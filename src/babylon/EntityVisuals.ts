@@ -73,6 +73,7 @@ import { Image } from "@babylonjs/gui/2D/controls/image";
 import { Control } from "@babylonjs/gui/2D/controls/control";
 import type { AppConfig } from "@/config/AppConfig";
 import { roomKey } from "@/config/roomKey";
+import { MAP_Z } from "./hitResolution";
 import { cameraMotionId } from "@/config/BinarySensorClasses";
 import { motionChanges, motionLit, motionRouting, NOTHING_LIT, type MotionLit, type MotionRouting } from "./motionRouting";
 import {
@@ -922,6 +923,9 @@ export class EntityVisuals {
   private clusters = new Map<string, ClusterControls>();
   /** The chip opened by its `+N` pill (a roomKey), or null — see setOpenChip. */
   private openChipKey: string | null = null;
+  /** The focused rooms' badges and cards drawn over the open chip this pass (liftFocus): empty while none is open. */
+  private liftedBadges = new Set<LabelControls>();
+  private liftedCards = new Set<Rectangle>();
   /** The roomKey of the chip DRAWN open this pass (renderChips), or null. */
   private openClusterKey: string | null = null;
   /** The camera's POSE when it was opened (cameraPose): a move, a zoom or a turn folds it. */
@@ -2067,6 +2071,8 @@ export class EntityVisuals {
     this.urgentBadges.clear();
     this.urgentChips.clear();
     this.urgentCounts.clear();
+    this.liftedBadges.clear();
+    this.liftedCards.clear();
     this.labels.clear();
     this.labelsNewestFirst.length = 0;
     this.lastState.clear();
@@ -3048,6 +3054,8 @@ export class EntityVisuals {
     // ensureEntityGroup would hand one back.
     for (const c of this.entityGroups.values()) c.node.dispose();
     this.entityGroups.clear();
+    this.liftedBadges.clear();
+    this.liftedCards.clear();
     this.pass.begin();
     this.labels.clear();
     this.labelLayer.rootContainer.isVisible = true;
@@ -3827,6 +3835,7 @@ export class EntityVisuals {
     }
     this.renderChips(chips);
     this.updateEntityGroups(shown, pending);
+    this.liftFocus(shown, pending, placeFrame.exempt);
     // Either channel, because this method emits BOTH the `place` line and the
     // flush of the `seat` buffer — asking for one of them must not silence the
     // other. Cheap enough to keep on the flag alone were it not for that.
@@ -5114,6 +5123,9 @@ export class EntityVisuals {
     container.thickness = 0;
     container.background = "";
     container.isPointerBlocker = false; // taps resolve via pickEntityGroupAt
+    // Over the badges, as it always painted (cards are built after them): said, so a badge that liftFocus put back
+    // does not land over a card.
+    container.zIndex = MAP_Z.card;
 
     layer.addControl(container);
     container.linkWithMesh(node);
@@ -5486,9 +5498,11 @@ export class EntityVisuals {
       c.container.linkOffsetXInPixels = lay.dx;
       c.container.linkOffsetYInPixels = -((rows * csm.size) / 2) * scale - lay.overhang + lay.dy;
       // An open chip is placed clear of everything (placementPass), and paints
-      // and answers taps first in case a pixel of slack is shared. Folded, a
-      // chip paints behind badges and cards (ensureCluster: 2.430.0).
-      c.container.zIndex = chip.open ? 2 : -1;
+      // and answers taps first in case a pixel of slack is shared: all but a
+      // focused room's badges and cards, which never make way for it and are
+      // drawn over it (liftFocus). Folded, a chip paints behind badges and
+      // cards (ensureCluster: 2.430.0).
+      c.container.zIndex = chip.open ? MAP_Z.openChip : MAP_Z.foldedChip;
       c.container.isVisible = true;
       // ── THE `+N` PILL, CENTRED ON THE BOTTOM BORDER ──────────────────────
       // Half over the chip, half below it, the height of a count pill; its
@@ -5507,7 +5521,7 @@ export class EntityVisuals {
         c.tab.scaleX = c.tab.scaleY = scale;
         c.tab.linkOffsetXInPixels = lay.dx;
         c.tab.linkOffsetYInPixels = -lay.overhang + lay.dy;
-        c.tab.zIndex = chip.open ? 3 : -1;
+        c.tab.zIndex = chip.open ? MAP_Z.openChipPill : MAP_Z.foldedChip;
         c.tabZone.width = `${2 * zone.hw}px`;
         c.tabZone.height = `${2 * zone.hh}px`;
         c.tabZone.linkOffsetXInPixels = zone.cx - chip.x;
@@ -5579,7 +5593,7 @@ export class EntityVisuals {
     // handleLongPress now ask pickClusterAt LAST among the GUI tiers; flipping
     // one without the other leaves a chip nobody can see stealing taps from the
     // badge drawn on top of it. Both were `chip first` and both moved together.
-    container.zIndex = -1;
+    container.zIndex = MAP_Z.foldedChip;
     layer.addControl(container);
     container.linkWithMesh(node);
     container.linkOffsetYInPixels = -sm.size / 2;
@@ -5722,6 +5736,46 @@ export class EntityVisuals {
       }
     }
     return null;
+  }
+
+  /**
+   * A FOCUSED ROOM'S BADGES AND CARDS ARE DRAWN OVER AN OPEN CHIP. An opened chip that finds no clear spot sends what
+   * it still covers to a chip (placementPass.settleOpen), except the focused rooms': their devices are what the
+   * person asked to see and are never grouped away, so they sat hidden under the open chip, which paints over every
+   * badge. While a chip is drawn open they are lifted over it (MAP_Z.focus), and answer there (pickLiftedAt); with
+   * none open every badge and card is back on its own step.
+   */
+  private liftFocus(shown: ShownLabel[], groups: PendingEntityGroup[], focus: ReadonlySet<string>): void {
+    const lift = this.openClusterKey !== null && focus.size > 0;
+    this.liftedBadges.clear();
+    this.liftedCards.clear();
+    for (const s of shown) {
+      const up = lift && s.lbl.container.isVisible && focus.has(roomKey(this.roomOf(s.id)));
+      s.lbl.container.zIndex = up ? MAP_Z.focus : MAP_Z.badge;
+      if (up) this.liftedBadges.add(s.lbl);
+    }
+    for (const g of groups) {
+      const c = this.entityGroups.get(g.key);
+      if (!c) continue;
+      const up = lift && g.focused && c.container.isVisible;
+      c.container.zIndex = up ? MAP_Z.focus : MAP_Z.card;
+      if (up) this.liftedCards.add(c.container);
+    }
+  }
+
+  /** A focused room's badge or card is drawn at this point, over the open chip (liftFocus): the same
+   *  Control.contains() test as pickBadgeAt and pickEntityGroupAt, on the point itself (no finger slop: a near miss
+   *  is the chip's). */
+  pickLiftedAt(clientX: number, clientY: number): boolean {
+    if (this.liftedBadges.size === 0 && this.liftedCards.size === 0) return false;
+    const at = this.guiPoint(clientX, clientY);
+    if (!at) return false;
+    for (const lbl of this.liftedBadges) {
+      if (!lbl.container.isVisible) continue;
+      if (lbl.badge.contains(at.px, at.py) || (lbl.valueWrap.isVisible && lbl.valueWrap.contains(at.px, at.py))) return true;
+    }
+    for (const card of this.liftedCards) if (card.isVisible && card.contains(at.px, at.py)) return true;
+    return false;
   }
 
   /** The roomKey of the chip a person opened with its `+N` pill, or null. */
