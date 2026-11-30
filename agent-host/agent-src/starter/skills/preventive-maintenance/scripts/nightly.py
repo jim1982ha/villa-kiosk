@@ -784,6 +784,10 @@ def battery_findings(pack, states: dict, params, today: date, stats: dict | None
     held: dict[str, set] = {}
     for o in store.findings(status="open") if store is not None else []:
         held.setdefault(o["entity_id"], set()).add(o["rule_id"])
+    # ⚠️ ONE PROBLEM, ONE FAULT (owner, 2026-12-01, #221): a battery the villa's own alert follows (E.alerted_battery)
+    # gets no "replace" fault here — none opened, and one open from before is no longer found, so it closes as handed
+    # over (endings "alert"), for the night and the recheck alike. Its trend line stays: the report's, never a fault.
+    alerted = E.holders(store, pack).battery if store is not None else {}
     for row in pack.entities("battery") if rows is None else rows:
         asset = _device_named(pack, pack.assets.get(row["asset"], {"slug": row["asset"], "name": row["name"],
                                                                    "critical": False}), row["entity_id"])
@@ -796,8 +800,11 @@ def battery_findings(pack, states: dict, params, today: date, stats: dict | None
         level = battery.level(level, (best or {}).get(row["entity_id"]))
         judged[row["entity_id"]] = level
         series = [(str(r["start"]), r["mean"]) for r in (stats or {}).get(row["entity_id"], []) if r.get("mean") is not None]
-        out += R.battery_rules(asset, row["entity_id"], row.get("unit"), level, series, params, today,
-                              frozenset(held.get(row["entity_id"], ())))
+        found = R.battery_rules(asset, row["entity_id"], row.get("unit"), level, series, params, today,
+                                frozenset(held.get(row["entity_id"], ())))
+        if (pack.physical_device_of(row["entity_id"]) or row["entity_id"]) in alerted:
+            found = [f for f in found if f.rule_id not in battery.REPLACE]
+        out += found
     if at is not None:
         battery.keep_judged(store, judged, at)
     return out

@@ -1094,6 +1094,13 @@ still off; an investigation calling a sensor with no value "stopped reporting").
   Status lines behind `heading`. Not done, on purpose: the desk's `ha_message` fields stay as they are (they are
   facts but for `alone` and `as_it_stands`, and a starter skill edited on a villa still writes them), and the
   engine keeps checking the shape of a script's answer where it reads it (the script is the villa's to edit).
+- **A low battery the villa's own alert follows is the alert's: preventive-maintenance `endings.alerted_battery`
+  (owner, 2026-12-01, #221).** `Holders.battery` = the devices whose battery sensor an alert names among its entities
+  while the alert still has its problem (`ALERT_HAS_IT`: open, clearing, awaiting its read-again, or held "Not a
+  problem") and is not about states (`store.alerted_states`). `nightly.battery_findings` leaves their LOW/CRIT out
+  (the night's and the recheck's one reading), so none opens and an open one is "no longer found": the endings'
+  "alert" (now about `_alerted`: offline or a battery's replace steps) closes it "Followed by alert #N, which follows
+  this battery." (`handed_to_alerts(store, pack, held)`). The trend line stays. Test: `test_recheck_all`.
 - **An alert's close is one line of its story: `notice.close_said` (architecture review 2026-11-27, item 3).** A close
   is said up to three times (a closing message sent, the close in its own words, the close once its watch is over);
   the one that says most takes the line, where the close stands (`status_story.standing`). `Notices.record`,
