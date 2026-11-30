@@ -1,3 +1,12 @@
+## 2.496.913
+
+- **A focused room's badges stay in sight over an open room chip.** With a room in focus, opening a room chip that
+  has no free spot no longer hides that room's badges under it: they are drawn over the open chip, and a tap on one
+  reaches the badge.
+- **A replaced 3D model is let go sooner.** Uploading a second 3D model without reloading the page no longer keeps
+  the previous model in memory while the new one downloads. If memory still climbs after several uploads on your
+  device, tell me: the rest can only be measured there.
+
 ## 2.496.912
 
 - **Alert buttons say the same words in VESTA UI and on Telegram.** "Done", "Not a problem", "Open Ticket" and "Need
