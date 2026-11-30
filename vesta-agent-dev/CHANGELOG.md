@@ -1,3 +1,11 @@
+## 0.12.547
+
+- **One fault for a low battery, not two.** When the villa's own Low battery Automation has alerted about a battery,
+  the nightly check no longer shows its own "replace within the week" or "replace now" fault for the same battery.
+  One already open closes within 5 minutes, saying "Followed by alert #221, which follows this battery." The alert
+  keeps the buttons. If you answer the alert "Not a problem", that answer stands for the battery too. A battery no
+  alert covers keeps its nightly fault as before.
+
 ## 0.12.546
 
 - Behind the scenes: an alert's close is kept as one Status line by one rule. A close can be told up to three times
