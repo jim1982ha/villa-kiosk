@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Callable, NamedTuple
 
 from vesta_shared import automation_words as AW  # an automation named by its own name
@@ -29,7 +29,8 @@ from vesta_shared.device_state import ANSWERS, ASLEEP_NOW, NO_VALUE_NOW, OFFLINE
 from vesta_shared import restart  # the settle time: a value-less state younger than it is still loading
 from vesta_shared.offline import device_answers  # a device that answers is not offline
 from vesta_shared.problems import alert_name  # "#41", as every message names an alert
-from vesta_shared.store import alerted_states  # which states an alert is about: the desk's reading
+from vesta_shared import alert_watch, battery  # where an alert's life stands; the battery's "replace" rules
+from vesta_shared.store import alerted_states, notes_of  # which states an alert is about: the desk's reading
 from vesta_shared.timeutil import clock
 import rules as R  # every rule described once (rules.RULES)
 
@@ -136,17 +137,54 @@ def alerted_offline(store, pack) -> dict[str, int]:
     return out
 
 
-def handed_to_alerts(store, pack, alerted: dict[str, int]) -> dict[tuple[str, str], str]:
-    """The open offline faults (PM-UNAVAILABLE) whose device an open alert now follows (`alerted`: Holders.alerted),
-    each (rule, entity) → the note it closes with: "Followed by alert #41, which says when it is back." ONE owner of the
-    hand-over: the night check and recheck.py (every 5 minutes) both close by it.
+#: Where an alert's life stands while it still has its problem (alert_watch.stage): open, its all-clear being waited
+#: out, a person's close waiting to be read again, or closed "Not a problem" while it lasts.
+ALERT_HAS_IT = (alert_watch.OPEN_NOW, alert_watch.CLEARING, alert_watch.AWAITING_READ, alert_watch.HELD)
+
+
+def alerted_battery(store, pack, now: datetime | None = None) -> dict[str, int]:
+    """The devices (pack.physical_device_of, else the entity) whose battery an alert of the villa's own follows now,
+    each with that alert's number: an alert that still has its problem (ALERT_HAS_IT), is not about states
+    (alerted_states: an "unavailable" alert says the sensor is gone, not that its battery is low) and names one of the
+    pack's battery sensors among its entities.
+
+    ⚠️ ONE PROBLEM, ONE FAULT, FOR A BATTERY TOO (owner, 2026-12-01, #221): a motion sensor at 19 % had the villa's
+    Low battery alert (reminded, escalated, said again each day) AND this check's "replace within the week" fault, two
+    lines with two sets of buttons on one Cockpit card. As for an offline device (alerted_offline), the alert has it.
+    Held too ("Not a problem" while it lasts): the person's answer to the alert is their answer to the battery."""
+    sensors = {r["entity_id"] for r in pack.entities("battery")}
+    at = now or datetime.now(timezone.utc)
+    out: dict[str, int] = {}
+    for inc in store.incidents(open_only=False):
+        if alerted_states(inc) is not None or alert_watch.stage(inc, at) not in ALERT_HAS_IT:
+            continue
+        named = list(notes_of(inc).get("entities") or []) + str(inc.get("entity_id") or "").split(",")
+        for e in named:
+            if e in sensors:
+                out.setdefault(pack.physical_device_of(e) or e, int(inc["id"]))
+    return out
+
+
+def handed_to_alerts(store, pack, held: "Holders") -> dict[tuple[str, str], str]:
+    """The open faults an alert of the villa's own now follows (`held`: Holders), each (rule, entity) → the note it
+    closes with: an offline fault (PM-UNAVAILABLE) whose device an open alert follows for being offline ("Followed by
+    alert #41, which says when it is back."), a battery's "replace" fault whose battery an alert follows ("Followed by
+    alert #221, which follows this battery."). ONE owner of the hand-over: the night check and recheck.py (every 5
+    minutes) both close by it.
 
     ⚠️ NOT AT 02:00 ONLY (architecture review N, 2026-10-27): a device offline at 5 minutes got its fault from the
     recheck, the villa's own alert took it up at 10 — and both stood in the Cockpit's Open issues until the night check
     handed the fault over, because only the night did."""
-    return {(o["rule_id"], o["entity_id"]): f"Followed by alert {alert_name(store, alerted[dev])}, which says when it is back."
-            for o in store.findings(status="open") if o["rule_id"] == OFFLINE_RULE
-            for dev in [pack.physical_device_of(o["entity_id"]) or o["entity_id"]] if dev in alerted}
+    out: dict[tuple[str, str], str] = {}
+    for o in store.findings(status="open"):
+        dev = pack.physical_device_of(o["entity_id"]) or o["entity_id"]
+        if o["rule_id"] == OFFLINE_RULE and dev in held.alerted:
+            out[(o["rule_id"], o["entity_id"])] = \
+                f"Followed by alert {alert_name(store, held.alerted[dev])}, which says when it is back."
+        elif o["rule_id"] in battery.REPLACE and dev in held.battery:
+            out[(o["rule_id"], o["entity_id"])] = \
+                f"Followed by alert {alert_name(store, held.battery[dev])}, which follows this battery."
+    return out
 
 
 def offline_open(store) -> set[str]:
@@ -165,13 +203,15 @@ class Holders(NamedTuple):
     0.12.541 had to add `told` at two call sites after one offline device got two messages (villa, 2026-11-25)."""
     alerted: dict[str, int]
     told: set[str]
+    #: the devices whose battery an alert of the villa's own follows now, each with its number (alerted_battery)
+    battery: dict[str, int] = {}
 
 
 def holders(store, pack) -> Holders:
     """The store's Holders now; none known without the store or the pack."""
     if store is None or pack is None:
         return Holders({}, set())
-    return Holders(alerted_offline(store, pack), offline_open(store))
+    return Holders(alerted_offline(store, pack), offline_open(store), alerted_battery(store, pack))
 
 
 class Reading(NamedTuple):
@@ -221,7 +261,7 @@ def read(client, faults, *, store=None, pack=None, now: datetime | None = None, 
     rows = [dict(o) for o in store.findings(status="open")] if store is not None else []
     known = {o["id"] for o in rows}
     rows += [dict(f) for f in faults if f.get("id") not in known]          # the faults asked, open or being closed
-    alerts = handed_to_alerts(store, pack, holders(store, pack).alerted) if store is not None and pack is not None else {}
+    alerts = handed_to_alerts(store, pack, holders(store, pack)) if store is not None and pack is not None else {}
     return Reading(client, states, gone, pack, now, minutes, missing_hands(rows, rows if missing is None else missing),
                    alerts, dict(battery or {}), offline_hands(rows))
 
@@ -248,6 +288,11 @@ def _key(f: dict) -> tuple[str, str]:
 
 def _offline(rule: str) -> bool:
     return rule == OFFLINE_RULE
+
+
+def _alerted(rule: str) -> bool:
+    """A rule whose fault an alert of the villa's own can take: the offline one, a battery's "replace" steps."""
+    return _offline(rule) or rule in battery.REPLACE
 
 
 def _device(rule: str) -> bool:
@@ -336,7 +381,8 @@ ENDS = (
     Ending("answers", _offline, lambda f, es, r: r.pack is not None and r.client is not None and bool(es)
            and device_answers(r.pack, es, r.client.states), lambda f, es, r: ANSWERS_NOTE),
     # still off, and the villa's own alert follows it now: one problem, the alert's (handed_to_alerts)
-    Ending("alert", _offline, lambda f, es, r: _key(f) in r.alerts, lambda f, es, r: r.alerts[_key(f)], handed=True),
+    # ...and a battery still low whose battery the villa's own alert follows (alerted_battery)
+    Ending("alert", _alerted, lambda f, es, r: _key(f) in r.alerts, lambda f, es, r: r.alerts[_key(f)], handed=True),
     # its device went offline since, and its offline fault follows it now (offline_hands)
     Ending("offline", _needs_answer, lambda f, es, r: _key(f) in r.offline, lambda f, es, r: r.offline[_key(f)],
            handed=True),

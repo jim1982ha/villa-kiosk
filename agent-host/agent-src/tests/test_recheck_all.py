@@ -419,6 +419,39 @@ def test_a_battery_that_moves_a_step_is_handed_over_never_cleared(tmp_path, was,
     assert out["edits"] == []                                     # no P2 message rewritten as cleared
 
 
+def test_a_low_battery_the_villas_own_alert_follows_is_one_fault_the_alerts(tmp_path):
+    """Owner, 2026-12-01 (#221): a motion sensor at 19 % showed two faults on one Cockpit card, the villa's Low battery
+    alert and this check's "replace within the week", each with its own buttons. While the alert has the battery (open,
+    or closed "Not a problem" while it lasts) this check's fault closes saying the alert follows it, and none opens; an
+    alert about the sensor being unavailable is not about its charge, and a battery no alert names keeps its fault."""
+    from vesta_shared.alert_watch import Notes
+    _pack(tmp_path)
+    store = Store(str(tmp_path / "s.sqlite"))
+    fid, tid = _found(store, "PM-BATTERY-LOW", BAT_LOW, "Door A battery at 15%: replace within the week.")
+    other, _ = _found(store, "PM-BATTERY-CRIT", BAT_CRIT, "Lock B battery at 5%: replace now.", "P2")
+    iid = store.new_incident("k", "automation.example_low_battery", BAT_LOW, "P2", {"entities": [BAT_LOW]})
+    # the lock's sensor is named by an alert about it being unavailable: that one says nothing of its charge
+    store.new_incident("k2", "automation.example_offline", BAT_CRIT, "P1",
+                       {"entities": [BAT_CRIT], "bad_states": ["unavailable"]})
+    _villa(tmp_path, {BAT_LOW: _st("15", 5), BAT_CRIT: _st("5", 5)})
+    _tick(tmp_path)
+    st = Store(str(tmp_path / "s.sqlite"))
+    assert st.finding(fid)["status"] == "closed"
+    note = st.task(tid)["close_note"]
+    assert note.startswith("Followed by alert #") and "Cleared" not in note
+    assert st.finding(other)["status"] == "open"
+    assert [f["entity_id"] for f in st.findings(status="open") if f["rule_id"].startswith("PM-BATTERY")] == [BAT_CRIT]
+    # closed "Not a problem" while it lasts: the person's answer to the alert stands for the battery, nothing opens
+    st.note(iid, {Notes.LASTING: {"since": NOW.isoformat(), "seen": NOW.isoformat()}}, closed_at=NOW.isoformat())
+    sys.path.insert(0, os.path.join(SKILL, "scripts"))
+    import endings
+    from vesta_shared.knowledge_pack import KnowledgePack
+    pack = KnowledgePack.load(str(tmp_path / "pack.json"))
+    assert endings.alerted_battery(st, pack, NOW + timedelta(hours=1)) == {"dev_a": iid}
+    # ...and once it no longer holds (no repeat for days), the battery is this check's again
+    assert endings.alerted_battery(st, pack, NOW + timedelta(days=30)) == {}
+
+
 def test_a_loop_stays_open_past_the_villas_midnight_before_utcs(tmp_path):
     # architecture review 24: the recheck judged the drops, filed under the villa's day, against the UTC date of now.
     # Between the villa's midnight and UTC's (02:05 in a villa at UTC+9, just after the night check), the newest day
