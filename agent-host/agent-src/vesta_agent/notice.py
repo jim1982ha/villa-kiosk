@@ -98,40 +98,54 @@ def note_press(state, incident: int, label: str, name: str, mark: str | None = N
     state.set_incident_history(incident, _kept(history))
 
 
+def close_said(history: list[dict], line: dict | None = None) -> list[dict] | None:
+    """An alert's close is ONE line of its story, whoever says it and however many times: `history` with close line
+    `line` as that line, or None when the close standing there says as much already. A close is said up to three
+    times, each saying more than the one before — a closing message sent ("Closing note sent 00:29 (to: FM)", no
+    words of its own), the close in its own words ("Done on Telegram (Wayan)"), the close once its watch is over
+    ("Cleared on … Watch 1h") — and the one that says most takes the line, where the close stands (`standing`: its
+    problem repeated while it lasts stays under it). No close standing (the alert is open, or came back since): a
+    new line. `line` None: only asked whether a close stands (None: it does).
+
+    ⚠️ ONE RULE, NOT ONE PER WRITER (architecture review 2026-11-27, item 3; owner, 2026-11-05, #118: "- Closing note
+    sent 00:19" above "- Cleared on … Watch 1h", then the villa's all-clear at 00:27 a second "Closing note sent").
+    Notices.record, close_step and note_step each had their own test of the line before them, fixed one after the
+    other. The alert's own record keeps THAT it closed and when; its words are the desk's, said once, so they are
+    kept here (skills before code: the engine never words a close itself)."""
+    def says(h: dict) -> int:
+        return {CLEARED_STAGE: 3, CLOSED_STEP: 2 if h.get("note") else 1}.get(h.get("stage"), 0)
+    at = standing(history)
+    stood = says(history[at]) if at is not None else 0
+    if line is None:
+        return None if stood else history
+    if not stood:
+        return history + [line]
+    return history[:at] + [line] + history[at + 1:] if says(line) > stood else None
+
+
 def close_step(state, incident: int, note: str, note_in: dict | None = None) -> None:
     """Incident `incident` closed with `note` (who closed it, where, when; `note_in`: its other languages): its closing
-    step in its history, in the close's own words — every close, however it was made.
+    step in its history, in the close's own words — every close, however it was made (`close_said`: once).
 
     ⚠️ A CLOSE KEEPS ITS OWN LINE (architecture review 22, card 6): it had one only when a closing message happened to be
     sent ("- Closing note sent 00:29 (to: FM)", the confirmation's time, not the close's), none at all for "Not a
-    problem" in the Cockpit, and never who closed it; an alert back within its watch then told its close three ways.
-    A closing step standing already is its close: a closing message's ("Closing note sent", no words) takes these words;
-    one with words, or the close's end (CLEARED), stays."""
-    history = state.incident_history(incident)
-    at = standing(history)          # a lasting repeat after a close leaves it where it stands
-    last = history[at] if at is not None else {}
-    if last.get("stage") == CLEARED_STAGE or (last.get("stage") == CLOSED_STEP and last.get("note")):
-        return
-    if last.get("stage") == CLOSED_STEP:
-        history.pop(at)
-        state.set_incident_history(incident, history)
+    problem" in the Cockpit, and never who closed it; an alert back within its watch then told its close three ways."""
     note_step(state, incident, CLOSED_STEP, note, note_in)
 
 
 def note_step(state, incident: int, stage: str, note: str, note_in: dict | None = None) -> None:
     """A step of incident `incident` that is not a notice sent — someone took it on in the Kiosk ("taken"), its close
-    once its watch is over ("cleared") — kept in its history in its own words, so a later "Status:" still lists it
-    (owner, 2026-10-15). `note_in`: the same words in other languages ({code: text}), each chat's line in its own."""
+    in its own words ("closed"), its close once its watch is over ("cleared") — kept in its history in its own words,
+    so a later "Status:" still lists it (owner, 2026-10-15). `note_in`: the same words in other languages ({code:
+    text}), each chat's line in its own. A close is one line (`close_said`), told in every chat as the close was."""
     history = state.incident_history(incident)
     langs = {k: str(v).rstrip(".") for k, v in (note_in or {}).items() if isinstance(v, str) and v}
     step = {"at": datetime.now(timezone.utc).isoformat(), "stage": stage, "note": note.rstrip("."),
             **({"note_in": langs} if langs else {})}
-    at = standing(history)
-    if stage == CLEARED_STAGE and at is not None and history[at].get("stage") == CLOSED_STEP:
-        # ⚠️ ONE LINE PER CLOSE (owner, 2026-11-05, #118): "- Closing note sent 00:19 (to: Owner & FM)" stood above
-        # "- Cleared on … Watch 1h", one close told twice. The close's own words take its closing step's place, told in
-        # every chat as the close was (its copy in each said it), above the line of its problem still repeated
-        history[at] = step
+    if stage in (CLOSED_STEP, CLEARED_STAGE):
+        history = close_said(history, step)
+        if history is None:
+            return
     else:
         history.append(step)
     state.set_incident_history(incident, _kept(history))
@@ -716,7 +730,7 @@ class Notices:
             # "Update sent", it told the same press as two events (architecture review, 2026-10-15)
             return 0
         history = self.state.incident_history(incident)
-        if stage == CLOSED_STEP and self._closed_again(history):
+        if stage == CLOSED_STEP and close_said(history) is None:
             # ⚠️ ONE CLOSE, ONE STEP (owner, 2026-11-05, #118): the villa's own all-clear at 00:27 of an alert closed with
             # "Not a problem" at 00:19 was a second "Closing note sent" — the same close, its message taken over
             return 0
@@ -754,13 +768,6 @@ class Notices:
         `incident`): {"reach": [words]}, or nothing when the desk did not say — the ONE shape record and heading compare."""
         reach = self._reach(incident) if incident is not None else reach
         return {"reach": [w for w in reach if w not in ROLE_WORDS]} if reach is not None else {}
-
-    @staticmethod
-    def _closed_again(history: list[dict]) -> bool:
-        """The incident's last step is its close already: nothing happened since (no return, no reopening; its problem
-        repeated while it lasts leaves the close where it stands: `standing`)."""
-        at = standing(history)
-        return at is not None and history[at].get("stage") in (CLOSED_STEP, CLEARED_STAGE)
 
     def _roles(self, h: dict) -> set[str]:
         """The roles a history line's notice went to, as recorded. A line recorded before 0.12.181 named people (`to`,

@@ -1094,6 +1094,15 @@ still off; an investigation calling a sensor with no value "stopped reporting").
   Status lines behind `heading`. Not done, on purpose: the desk's `ha_message` fields stay as they are (they are
   facts but for `alone` and `as_it_stands`, and a starter skill edited on a villa still writes them), and the
   engine keeps checking the shape of a script's answer where it reads it (the script is the villa's to edit).
+- **An alert's close is one line of its story: `notice.close_said` (architecture review 2026-11-27, item 3).** A close
+  is said up to three times (a closing message sent, the close in its own words, the close once its watch is over);
+  the one that says most takes the line, where the close stands (`status_story.standing`). `Notices.record`,
+  `close_step` and `note_step` all ask it (before: `_closed_again`, a pop-and-append and an in-place swap, each its own
+  test of the line before). A watch's end said twice is now one line. ⚠️ NOT read from the alert's own record, on
+  purpose: the store keeps that the current run closed and when, never the close's words (the desk's, in each
+  language, said once: skills before code) nor an earlier run's close, and a close reopened before it was told has no
+  `closed_at` left. So the words stay in the story, written once. `settle(final=, closed=)` and
+  `ha_message(as_it_stands=)` stay: they are the desk's facts about the close, not drawing rules.
 - **When a sensor really last reported: `vesta_shared/offline.reported_since`**, beside `held_since`: its
   last_reported when that moved alone (a real report of the same value), else since when it really holds its state,
   one history read for all of them. The silence check (`nightly.silent_findings`, read again by recheck.py every 5
