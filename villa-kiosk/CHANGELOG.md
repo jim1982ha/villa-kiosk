@@ -1,3 +1,8 @@
+## 2.496.914
+
+- Nothing changes in VESTA UI. One line of the old changelog named a device of this villa by its own name; it now
+  says it in general words, as every other line does.
+
 ## 2.496.913
 
 - **A focused room's badges stay in sight over an open room chip.** With a room in focus, opening a room chip that

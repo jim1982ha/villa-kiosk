@@ -2332,7 +2332,7 @@ What you will see — the map's badges, as you chose ("Corner dot", proposal 2):
   counted on the map, the top bar or the Recap. VESTA kept it because it was still in its own device list, without
   asking whether the villa's system still shows it.
 - The Cockpit's updates button no longer counts an update you hid in the villa's system (the media server's
-  "TheLysHouse_Theater"): it now lists what the villa's own Settings lists. A version you chose to skip there was
+  own update): it now lists what the villa's own Settings lists. A version you chose to skip there was
   already left out.
 
 ## 2.496.456
