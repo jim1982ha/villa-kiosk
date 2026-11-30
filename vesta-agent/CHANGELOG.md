@@ -1,3 +1,11 @@
+## 0.12.546
+
+- Behind the scenes: an alert's close is kept as one Status line by one rule. A close can be told up to three times
+  (the closing message, the close in the words of who closed it, and the close once its watch is over); the one
+  that says most takes the line. Before, three parts of the VESTA Agent each decided this on their own, which is
+  where "one close told twice" came from (#118). The only visible difference: a watch's end can no longer leave two
+  "Cleared" lines for the same close.
+
 ## 0.12.545
 
 - Behind the scenes, nothing you see changes. An alert's card (its title, "To:", Status lines and bottom line) is now
