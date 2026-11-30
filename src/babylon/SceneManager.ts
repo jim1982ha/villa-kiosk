@@ -1222,6 +1222,7 @@ export class SceneManager {
       entityGroupAt: (x, y) => this.visuals.pickEntityGroupAt(x, y),
       badgeAt: (x, y) => this.visuals.pickBadgeAt(x, y, verbose),
       clusterAt: (x, y) => this.visuals.pickClusterAt(x, y),
+      liftedAt: (x, y) => this.visuals.pickLiftedAt(x, y),
     };
   }
 
