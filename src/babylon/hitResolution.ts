@@ -10,8 +10,10 @@
 // what each answer MEANS to them.
 //
 // The order, and why:
-//  0. An OPEN room chip (its `+N` pill tapped) paints over everything, so it
-//     answers first for every pixel it covers.
+//  0. An OPEN room chip (its `+N` pill tapped) paints over everything but a
+//     FOCUSED room's badges and cards (MAP_Z.focus: the pass never sends those
+//     to a chip to make way, so they are drawn over it instead of lost under
+//     it), so it answers first for every pixel of it that is drawn.
 //  1. A GROUP CARD's cell is that device's only picture while the card draws.
 //     A point on the card but in no cell (a count, an empty corner) asks the
 //     badges next, because a card can be drawn over a badge from another pile
@@ -21,10 +23,31 @@
 //     (zIndex -1), so it must not answer for a pixel one of them is drawn on.
 //  4. Nothing — the caller falls through to the 3D mesh under the point.
 //
-// Pure: the three pickers are the seam. EntityVisuals is the adapter in the
+// Pure: the pickers are the seam. EntityVisuals is the adapter in the
 // app; tests/oracles/hit_resolution.mjs supplies fakes.
 
+/** The map's own stacking ladder, low to high: every zIndex of a control on the badge layer is one of these, so
+ *  a new one is placed against the others by name (the app's ladder, 01-base.css's --z-*, is the screen's: a canvas
+ *  control cannot read a CSS variable). ⚠️ PAINT ORDER AND HIT ORDER MUST AGREE: resolveHit, below, answers in
+ *  this order from the top. */
+export const MAP_Z = {
+  /** A folded room chip: it names a room you are not looking at. */
+  foldedChip: -1,
+  /** A device's badge. */
+  badge: 0,
+  /** A group card: drawn after the badges, so over one from another pile. */
+  card: 1,
+  /** The room chip opened by its `+N` pill, */
+  openChip: 2,
+  /** and its "−" pill, over its bottom border. */
+  openChipPill: 3,
+  /** A focused room's badges and cards, while a chip is open. */
+  focus: 4,
+} as const;
+
 export interface HitPickers {
+  /** A focused room's badge or card is drawn at the point, over the open chip (MAP_Z.focus). */
+  liftedAt(x: number, y: number): boolean;
   /** The group card under the point: `entityId` when the point is in a cell. */
   entityGroupAt(x: number, y: number): { room: string; entityIds: string[]; entityId: string | null } | null;
   /** The badge drawn under the point. */
@@ -55,10 +78,10 @@ type Hit =
   | { kind: "none" };
 
 export function resolveHit(p: HitPickers, x: number, y: number): Hit {
-  // 0. An OPEN chip (its `+N` pill tapped) paints over every tier, so it
-  //    answers first for every pixel it covers.
+  // 0. An OPEN chip (its `+N` pill tapped) paints over every tier but the
+  //    focused room's, so it answers first for every pixel of it drawn.
   const chip = p.clusterAt(x, y);
-  if (chip?.raised) return { kind: "room", ...chip };
+  if (chip?.raised && !p.liftedAt(x, y)) return { kind: "room", ...chip };
   const group = p.entityGroupAt(x, y);
   if (group?.entityId) return { kind: "device", entityId: group.entityId };
   const badge = p.badgeAt(x, y);
