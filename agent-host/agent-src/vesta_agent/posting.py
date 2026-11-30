@@ -13,7 +13,6 @@ from datetime import datetime, timezone
 from typing import Awaitable, Callable
 
 from vesta_shared.message_format import UNTITLED, audience, fill_to, pages
-from vesta_shared.status_words import pick
 
 from . import kiosk_messages, layout, ringing
 from .routing import Origin
@@ -78,7 +77,7 @@ class Poster:
         answering = bool(origin and origin.holds and chat == origin.chat)
         to = self.to_line(chat, roles, also) if incident is None else ""
         filled = fill_to(text, to) if incident is None and not plain else None
-        head = None
+        head = p = None
         if filled is not None:
             text = filled
         elif incident is None and not plain and (title or (self.notices and not answering)):
@@ -90,18 +89,14 @@ class Poster:
                 return mid
             head = layout.head(title, to or "this chat")
         elif incident is not None and self.notices and not plain and not answering:
-            head = self.notices.heading(chat, incident, roles, stage, also)
             # its own step, when and to whom, on its bottom line: a quiet copy elsewhere never reads as of its own time
             # ⚠️ IN THE CHAT'S LANGUAGE, KEPT AS THE STEP (owner, 2026-10-23): the step and the skill's words are kept
             # (`said`), so the copy another chat gets of it (IncidentThread.sync) is drawn in that chat's language
-            stepped = sorted(told or self.notices.roles_for(chat, roles))
-            said = layout.step_said(stage, stepped, now, status, status_in, incident)
-            lang = self.notices.lang(chat) if hasattr(self.notices, "lang") else "en"
-            status = self.notices.bottom(stage, stepped, pick(status, status_in, lang), now, incident=incident,
-                                         **({"lang": lang} if lang != "en" else {}))
-        p = layout.parts(body=text, status=status, head=head, lead=lead, mark=mark)
-        if said:
-            p["said"] = said
+            p = self.notices.card(chat, incident, stage, told or self.notices.roles_for(chat, roles), status,
+                                  status_in, now, to=roles, also=also, body=text, lead=lead, mark=mark)
+            status, said = p["status"], p.get("said")
+        if p is None:
+            p = layout.parts(body=text, status=status, head=head, lead=lead, mark=mark)
         # the alert's own words in the chat's language: known, the card goes translated; not yet, it goes as written and
         # is translated once recorded — never waited for (IncidentThread.own_words). The incident's own
         # card only: an approval's words are the agent's

@@ -62,15 +62,12 @@ def owed_for() -> timedelta:
 
 class PlainWords:
     """A thread's words as given: its copies' headings, Status and language with no notices to draw them (a test, or a
-    thread built before them). notice.Notices is the one the engine uses: the same eight methods."""
+    thread built before them). notice.Notices is the one the engine uses: the same methods."""
 
     def retitle(self, iid, head: str, chat: int = 0) -> str:
         return head
 
     def heading(self, chat: int, incident: int | None = None) -> str | None:
-        return None
-
-    def to_line(self, incident: int) -> None:
         return None
 
     def split(self, said: dict) -> None:
@@ -79,8 +76,12 @@ class PlainWords:
     def lang(self, chat: int) -> str:
         return "en"
 
-    def restatus(self, chat: int, p: dict) -> dict:
-        return p
+    def redrawn(self, chat: int, incident, parts: dict, head=None) -> dict:
+        return {**parts, "head": head if head is not None else parts.get("head") or ""}
+
+    def everyone(self, incident, parts: dict) -> dict:
+        h = layout.head_of(parts.get("head"))
+        return {**parts, "head": {k: v for k, v in h.items() if k != "lang"}} if h and h.get("lang") else parts
 
     def closed_now(self, incident: int) -> bool:
         return False
@@ -262,7 +263,7 @@ class IncidentThread:
         one a later copy does not carry (agent-contract.json vestaMessage.keptOnRewrite)."""
         if self.mirror is None:
             return
-        parts = self._for_everyone(self._latest_step(iid, parts), iid)
+        parts = self.words.everyone(iid, self._latest_step(iid, parts))
         keyboard = self._card_keyboard(iid, keyboard)
         self.state.set_incident_card(iid, {"parts": parts, "keyboard": keyboard})
         # ⚠️ THE VILLA'S OWN MESSAGES IT STANDS FOR (tickets 26-27 of "One inbox", owner 2026-10-28: "update the existing
@@ -295,25 +296,6 @@ class IncidentThread:
         except (KeyError, TypeError, ValueError):
             return parts
         return {**parts, "status": old.get("status") or "", "said": kept, "mark": old.get("mark")} if later else parts
-
-    def _for_everyone(self, parts: dict, iid=None) -> dict:
-        """A chat's copy as the tablet's card: in English, the languages it was said in carried beside it
-        (kiosk_messages.of_parts reads its step's `status_in` and the alert's translation `tr`).
-
-        ⚠️ THE TABLET'S OWN LANGUAGE, NOT THE LAST CHAT'S (architecture review 22, card 4): every chat's copy is told
-        here in turn and the last drawn was kept — the facility manager's chat reads French, so the tablet read "Rappel
-        envoyé …" under an English title. Its Status is drawn again from the step (`said`) for no chat (English), its
-        heading drawn in no chat's language, so its alert words are the ones written."""
-        h = layout.head_of(parts.get("head"))
-        if h and h.get("lang"):
-            h = {k: v for k, v in h.items() if k != "lang"}
-            parts = {**parts, "head": h}
-        # ⚠️ EVERYONE'S "TO:" (owner, 2026-11-12): a chat's copy names whom it went to; the tablet's card, everyone's,
-        # names every role the incident went to (notice.to_line for no chat)
-        every = self.words.to_line(int(iid)) if h and str(iid).isdigit() else None
-        if every:
-            parts = {**parts, "head": {**h, "to": every}}
-        return self.words.restatus(0, parts)
 
     def _card_keyboard(self, iid: int | str, keyboard: dict | None) -> dict | None:
         """The buttons of incident `iid`'s card on the tablet: every button a copy still answering shows (each once),
@@ -629,11 +611,8 @@ class IncidentThread:
                     continue
                 own = layout.of(rec)
                 p = {**parts, "limit": own.get("limit")}
-                if head_for:
-                    p["head"] = head_for(chat)                  # this chat's heading, in its language
-                else:
-                    p["head"] = self.words.retitle(iid, p.get("head") or "", chat)
-                p = self.words.restatus(chat, p)                # this step's bottom line in the chat's own language
+                # this chat's heading and this step's bottom line, in its own language (notice.Notices.redrawn)
+                p = self.words.redrawn(chat, iid, p, head_for(chat) if head_for else None)
                 # ⚠️ ITS OWN WORDS, NEVER THE ENGLISH BACK (owner, 2026-10-23): `parts` are another chat's copy — its
                 # translation, if any, is that chat's; this one draws its own
                 p = self._translate(iid, chat, p)

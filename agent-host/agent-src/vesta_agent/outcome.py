@@ -499,8 +499,7 @@ class Outcome:
             # ⚠️ THE VILLA'S CARDS ARE FINAL (owner's drill, 2026-11-07, #138): a visit that ended while VESTA was away is
             # the tablet's one card, drawn as every copy is (its heading, its story, its words), no chat's message touched
             if self.thread is not None and self.notices:
-                p = layout.parts(body=text, status=h.get("status") or "",
-                                 head=self.notices.heading(0, int(iid), stage=h.get("stage")))
+                p = self.notices.card(0, int(iid), h.get("stage"), (), "", stands=(h.get("status") or "", None), body=text)
                 self.thread.tell(int(iid), p)
             return []
         if named is not None:
@@ -532,26 +531,23 @@ class Outcome:
             # message is about the roles this step goes to, else those its priority reaches — never the roles of the
             # chat the rule posts in (a P3's message in the owner's group read "To: Owner")
             roles = self.notices.went_to(int(iid), chat, told, also) if self.notices else set(told or ())
-            said = None
+            # ⚠️ THE CLOSE IT SHOWS, WORD FOR WORD (owner, 2026-11-05, #118): "Not a problem" pressed at 00:19, the
+            # rule's own all-clear at 00:27 rewrote the card "Cleared on 00:27. Watch 1h" — the person's close gone
             held = self._close_shown(int(iid), chat) if h.get("as_it_stands") else None
-            if held:
-                # ⚠️ THE CLOSE IT SHOWS, WORD FOR WORD (owner, 2026-11-05, #118): "Not a problem" pressed at 00:19, the
-                # rule's own all-clear at 00:27 rewrote the card "Cleared on 00:27. Watch 1h" — the person's close gone
-                status, said = held
-            elif self.notices:
+            if self.notices:
                 # ⚠️ IN THE CHAT'S LANGUAGE (owner, 2026-10-23): the villa's own message is English (its template); taken
                 # over, its Status reads as the chat's other copies do, and the step is kept for the next redraw
-                lang = self.notices.lang(chat)
-                said = layout.step_said(h.get("stage"), roles, now, status, status_in, int(iid))
-                status = self.notices.bottom(h.get("stage"), roles, pick(status, status_in, lang), now,
-                                             incident=int(iid), lang=lang)
-            p = layout.parts(body=text, status=status,
-                             head=self.notices.heading(chat, int(iid), stage=h.get("stage"), also=also) if self.notices else "")
-            if said:
-                p["said"] = said
+                # (notice.Notices.card: the one drawing of a card's first copy)
+                p = self.notices.card(chat, int(iid), h.get("stage"), roles, status, status_in, now, also=also,
+                                      body=text, stands=held)
+            else:
+                p = layout.parts(body=text, status=held[0] if held else status, head="")
+                if held and held[1]:
+                    p["said"] = held[1]
+            status = p["status"]
             # its own words in the chat's language, as any card of the incident (translation.py): known, it is taken over
             # translated; not yet, as written, and translated once recorded — never waited for
-            if said:
+            if p.get("said"):
                 p = self.thread.own_words(int(iid), chat, p)
             if not await self.thread.adopt(int(iid), chat, mid, p, keyboard=kb):
                 # ⚠️ NO LONGER IN ITS CHAT (owner's drill #129: the group's card deleted there): the chat gets the
