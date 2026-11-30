@@ -1,3 +1,10 @@
+## 0.12.545
+
+- Behind the scenes, nothing you see changes. An alert's card (its title, "To:", Status lines and bottom line) is now
+  drawn in one place for each reader, whether VESTA sends the message itself, takes over the villa's own message, or
+  refreshes the copy in another chat or on VESTA UI. A change to the Status lines is made once instead of in each of
+  those places.
+
 ## 0.12.544
 
 - Behind the scenes, nothing you see changes. Whether a device that is offline belongs to the critical-devices

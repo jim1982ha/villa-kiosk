@@ -369,6 +369,58 @@ class Notices:
                            story=self.kept(int(incident), 0, before), day=self.day(int(incident)),
                            until=self.until(int(incident)))
 
+    def card(self, chat: int, incident: int, stage: str | None, roles, status: str, status_in: dict | None = None,
+             at: datetime | None = None, *, to=None, also=None, body: str = "", lead: str = "",
+             mark: str | None = None, stands: tuple | None = None) -> dict:
+        """The card chat `chat` reads (0: the tablet's, everyone's) of `incident` at a step of `stage` told to `roles`
+        at `at`, as its parts (layout.parts): its heading (`heading`: the title, "To:", the chat's own Status lines), its
+        bottom line in the chat's language (`bottom`: the step, then the skill's `status`, `status_in` its other
+        languages) and the step it was drawn from (`said`, so the copy another chat gets is drawn in its own:
+        `restatus`). `to`, `also`: whom the heading's "To:" may name (`heading`). `stands`: (bottom line, said) of a
+        close the copy shows already, kept word for word under the new heading (Outcome._close_shown).
+
+        ⚠️ ONE DRAWER OF A CARD'S FIRST DRAWING (architecture review 2026-11-26, item 3): the agent's own message
+        (posting.Poster.post) and the villa's taken over (Outcome.adopt_ha) each spelled these four steps, and the
+        per-chat Status change (#201) had to be made in both."""
+        head = self.heading(chat, incident, to, stage, also)
+        if stands is not None:
+            line, said = stands
+        else:
+            lang = self.lang(chat)
+            said = layout.step_said(stage, roles, at or datetime.now(timezone.utc), status, status_in, incident)
+            line = self.bottom(stage, said["roles"], status_words.pick(status, status_in, lang),
+                               at or datetime.now(timezone.utc), incident=incident, lang=lang)
+        p = layout.parts(body=body, status=line, head=head, lead=lead, mark=mark)
+        if said:
+            p["said"] = said
+        return p
+
+    def redrawn(self, chat: int, incident, parts: dict, head=None) -> dict:
+        """A copy's `parts` as chat `chat` reads them now: its heading (`head`: the one drawn for it, else its own
+        brought up to date: `retitle`) and its bottom line drawn again from its step in the chat's language
+        (`restatus`)."""
+        return self.restatus(chat, {**parts, "head": head if head is not None else
+                                    self.retitle(incident, parts.get("head") or "", chat)})
+
+    def everyone(self, incident, parts: dict) -> dict:
+        """A chat's copy as the tablet's card, everyone's: in English, the languages it was said in carried beside it
+        (kiosk_messages.of_parts reads its step's `status_in` and the alert's translation `tr`).
+
+        ⚠️ THE TABLET'S OWN LANGUAGE, NOT THE LAST CHAT'S (architecture review 22, card 4): every chat's copy is told
+        in turn and the last drawn was kept — the facility manager's chat reads French, so the tablet read "Rappel
+        envoyé …" under an English title. Its Status is drawn again from the step (`said`) for no chat (English), its
+        heading drawn in no chat's language, so its alert words are the ones written."""
+        h = layout.head_of(parts.get("head"))
+        if h and h.get("lang"):
+            h = {k: v for k, v in h.items() if k != "lang"}
+            parts = {**parts, "head": h}
+        # ⚠️ EVERYONE'S "TO:" (owner, 2026-11-12): a chat's copy names whom it went to; the tablet's card, everyone's,
+        # names every role the incident went to (to_line for no chat)
+        every = self.to_line(int(incident)) if h and str(incident).isdigit() else None
+        if every:
+            parts = {**parts, "head": {**h, "to": every}}
+        return self.restatus(0, parts)
+
     def until(self, incident: int) -> str | None:
         """Until when open visit `incident` is monitored, as a moment is written in the villa's time ("07/11/2026
         06:40"; layout.status_shown shortens it by the alert's day); None for any other incident."""

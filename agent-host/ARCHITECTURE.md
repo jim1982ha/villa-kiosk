@@ -1083,6 +1083,17 @@ still off; an investigation calling a sensor with no value "stopped reporting").
   run's battery steps and the night's fresh missing reading are handed in. `alerted_offline`, `handed_to_alerts`,
   `offline_open` and `missing_hands` moved from nightly.py to endings.py. `alert_wait_minutes` is still a setting:
   the critical-devices Automation's wait is not read from it yet.
+- **The card one reader sees: `notice.Notices.card`, `redrawn`, `everyone` (architecture review 2026-11-26, item 3).**
+  `card(chat, incident, stage, roles, status, …)` is the one first drawing of a copy: its heading (`heading`), its
+  bottom line in the chat's language (`bottom`) and the step it was drawn from (`said`), as parts. The agent's own
+  message (`posting.Poster.post`), the villa's taken over and a visit's tablet-only card (`Outcome.adopt_ha`;
+  `stands=` keeps a close the copy shows word for word) all ask it. `redrawn(chat, incident, parts, head=)` is a copy
+  another chat gets (`IncidentThread.sync`): its heading brought up to date and its bottom line in its own language.
+  `everyone(incident, parts)` is the tablet's card (was `IncidentThread._for_everyone`): English, everyone's "To:".
+  The thread sends and records; it no longer calls `restatus` or `to_line`. `status_story` stays the one list of
+  Status lines behind `heading`. Not done, on purpose: the desk's `ha_message` fields stay as they are (they are
+  facts but for `alone` and `as_it_stands`, and a starter skill edited on a villa still writes them), and the
+  engine keeps checking the shape of a script's answer where it reads it (the script is the villa's to edit).
 - **When a sensor really last reported: `vesta_shared/offline.reported_since`**, beside `held_since`: its
   last_reported when that moved alone (a real report of the same value), else since when it really holds its state,
   one history read for all of them. The silence check (`nightly.silent_findings`, read again by recheck.py every 5
