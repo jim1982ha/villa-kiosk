@@ -1281,6 +1281,11 @@ class Vesta:
             # read BEFORE the socket beats again: when the agent last heard the villa, before it stopped
             from vesta_shared.store import Store
             last_heard = Store(self.s.store_path).last_beat("ha_events")
+            # ⚠️ AN AGENT THAT WAS NOT RUNNING CANNOT CALL THE VILLA SILENT (owner, 2026-12-01, #255-P1: stopped ten
+            # hours, its first 5-minute tick ran before the socket had connected, read the beat of before the stop
+            # and told "Villa silent since Mon 30/11 23:58" at the start). Silence is counted from this start: said
+            # here, before the scheduler's first tick (no await since its task was made).
+            self.beat()
             events = HaEvents(self.s.ha_url, self.s.ha_token, self.on_ha_event, self.beat, headers=self.cf_headers)
             tasks.append(asyncio.create_task(events.run(stop)))
             tasks.append(asyncio.create_task(self._safe(self.catch_up(events.connected, last_heard))))
