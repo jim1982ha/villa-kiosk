@@ -53,8 +53,9 @@ Checked on 2026-09-28 against the running system and upstream sources.
 `rootfs/usr/share/vesta/agent-contract.json` (dev2). `vesta_host.kiosk_contract`
 reads it (its version); the self-test and `tests/fake_remote.py` use it. (The
 test mode — the "stub" and its demo message — went in 0.12.46: the slot always
-runs the VESTA Agent, after the self-test, once Home Assistant and Anthropic
-pass; the UI runs from the start so the files can be prepared.) `tests/test_kiosk_contract.py` fails when the
+runs the VESTA Agent, after the self-test, once Home Assistant passes — never
+waiting on Anthropic since 0.12.548: a rejected or missing key starts the agent
+without its AI, said in the log; the UI runs from the start so the files can be prepared.) `tests/test_kiosk_contract.py` fails when the
 copy and the Kiosk's file differ — when the Kiosk changes the agreement, copy
 its file here and release the host; never edit one side alone.
 `vesta_host.manifest` reads `vesta-agent.yaml` (slot, start banner, image

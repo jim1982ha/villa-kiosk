@@ -202,7 +202,9 @@ class Settings:
         """(what is missing, blocking). Said in the log at start, never the values."""
         out = []
         if not self.anthropic_api_key:
-            out.append(("ANTHROPIC_API_KEY is empty (the host's anthropic_api_key option)", True))
+            # not blocking (0.12.548): alerts, faults and the night check need no AI; each AI run fails on its own
+            out.append(("ANTHROPIC_API_KEY is empty (the host's anthropic_api_key option): no answer, translation "
+                        "or written report", False))
         if not self.ha_mcp_url:
             out.append(("VESTA_HA_MCP_URL is empty: the host's HA MCP sidecar is not running", True))
         if not (self.ha_url and self.ha_token):

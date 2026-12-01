@@ -124,11 +124,12 @@ def load() -> Options:
 
 def validate(o: Options) -> Options:
     """SPEC 6, since 0.12.46 (no test mode): a missing key never stops the start — the UI still runs, so
-    the rules and the skills can be prepared — and the agent slot waits until Home Assistant and Anthropic
-    both pass, saying what is missing (vesta-agent-slot's gate)."""
-    for name, what in (("anthropic_api_key", "Anthropic"), ("ha_token", "Home Assistant and HA MCP")):
-        if not o.has(name):
-            o.notes.append(f"{name} is empty: the agent waits until it is set ({what}) — Configuration page")
+    the rules and the skills can be prepared — and the agent slot waits until Home Assistant passes, saying
+    what is missing (vesta-agent-slot's gate). Without Anthropic the agent runs, without its AI (0.12.548)."""
+    if not o.has("ha_token"):
+        o.notes.append("ha_token is empty: the agent waits until it is set (Home Assistant and HA MCP) — Configuration page")
+    if not o.has("anthropic_api_key"):
+        o.notes.append("anthropic_api_key is empty: the agent runs without its AI until it is set (Anthropic) — Configuration page")
     if not o.has("kiosk_agent_token"):
         o.notes.append("kiosk_agent_token is empty: the VESTA Kiosk check will be skipped")
     if o.get("telegram_takeover") and not o.has("telegram_bot_token"):
