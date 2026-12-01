@@ -1,3 +1,10 @@
+## 2.496.915
+
+- **"Sign in again" no longer ends on a blank white screen in the installed app.** When the remote access sign-in
+  had expired, the app installed on a phone's home screen showed a blank page on the way back from the sign-in,
+  and the sign-in never completed. The way back now goes to the access gate as it should, and VESTA opens after
+  it. A phone already stuck on the blank screen needs the app removed from the home screen and added again, once.
+
 ## 2.496.914
 
 - Nothing changes in VESTA UI. One line of the old changelog named a device of this villa by its own name; it now
