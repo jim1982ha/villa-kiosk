@@ -1,3 +1,11 @@
+## 0.12.549
+
+- **No more false "Villa silent" alert when the VESTA Agent starts.** After the Agent had been stopped for a while
+  (10 hours on 01/12), its first check at start compared the clock with the last contact from before the stop and
+  sent a P1 "No contact with the villa's system. Villa silent since Mon 30/11 23:58", although the villa was
+  answering. The Agent now counts silence only from the moment it starts: it cannot know about the time it was not
+  running.
+
 ## 0.12.548
 
 - **The VESTA Agent now runs even when its Anthropic key is missing or refused.** Until now a key that stopped being
