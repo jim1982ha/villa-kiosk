@@ -135,6 +135,8 @@ eq("the add-on's live endpoints go to the network, bare (the standalone hostname
 eq("  ...and behind Ingress", r("/api/hassio_ingress/tok/fm-data"), "network");
 eq("another origin is not ours", swRoute(new URL("http://127.0.0.1:9/x.js"), "cors", "", O), "foreign");
 eq("a navigation is a page (this worker's own saved shell first)", r("/index.html", "navigate", "document"), "page");
+eq("the access gate's way back from its sign-in is the gate's, never the saved page",
+  r("/cdn-cgi/access/authorized?nonce=x", "navigate", "document"), "network");
 eq("a hashed asset is cache-first", r("/assets/index-abc.js"), "asset");
 eq("the web app manifest is read fresh (Android installs from it)", r("/manifest.json"), "fresh");
 

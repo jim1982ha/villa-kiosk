@@ -200,8 +200,13 @@ const NEVER_CACHE = [
 // "/fm-document/": a fault's report — deleted with its fault (2.496.326), so never kept on a device after it
 // "/announcement-photo/": a visitor's picture at the gate, deleted with its announcement: never kept on a device
 // "/vesta-speech/": VESTA's answer said aloud, the profile's own: never kept on a device either
+// "/cdn-cgi/": the remote access gate's OWN addresses on VESTA's hostname (its sign-in's way back,
+// /cdn-cgi/access/authorized). ⚠️ THE WAY BACK FROM THE SIGN-IN WAS ANSWERED WITH THE SAVED PAGE (owner, 2026-12-01: a
+// blank white screen on an iPhone after "Sign in again"): it is a navigation on our origin, so it was a "page" — the
+// gate never saw it and set no cookie, and the saved page, shown at that address, asked for its own files beside it
+// (./assets/… under /cdn-cgi/access/), which the gate refused: a page with no script and no style. Never ours.
 const NEVER_CACHE_FRAGMENTS = ["/api/", "/auth/", "/agent/v1/", "camera_proxy", "/fm-document/", "/announcement-photo/",
-  "/vesta-speech/"];
+  "/vesta-speech/", "/cdn-cgi/"];
 
 function swRoute(url, mode, destination, origin) {
   if (url.searchParams.has(SW_BYPASS_PARAM)) return "bypass";
