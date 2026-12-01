@@ -24,10 +24,12 @@ def test_settings_come_from_the_environment_contract_only(tmp_path):
     assert s.telegram_enabled and s.telegram_bot_token == "42:TG-SECRET"
 
 
-def test_only_the_key_and_the_mcp_address_block_start(tmp_path):
+def test_only_the_mcp_address_blocks_start_a_missing_ai_key_does_not(tmp_path):
     s = settings(str(tmp_path), ANTHROPIC_API_KEY="", VESTA_KIOSK_URL="", VESTA_HA_TOKEN="")
+    assert [p for p, b in s.problems() if b] == []
+    s = settings(str(tmp_path), ANTHROPIC_API_KEY="", VESTA_HA_MCP_URL="")
     blocking = [p for p, b in s.problems() if b]
-    assert len(blocking) == 1 and "ANTHROPIC_API_KEY" in blocking[0]
+    assert len(blocking) == 1 and "VESTA_HA_MCP_URL" in blocking[0]
 
 
 def test_policy_and_prompt_seeded_once_and_never_merged(tmp_path):

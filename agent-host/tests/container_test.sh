@@ -143,8 +143,8 @@ echo '{"ha_url":"http://homeassistant:8123","kiosk_url":"http://e66a2348-villa-k
 docker run -d --name vesta-ct "${PLATFORM[@]}" -v "$WORK/data:/data" -v "$WORK/config:/config" "$IMAGE" >/dev/null
 wait_log "agent start delayed" 90 || true
 [ "$(docker inspect vesta-ct --format '{{.State.Running}}')" = "true" ] && ok "the app keeps running" || bad "the app stopped"
-has "anthropic_api_key is empty: the agent waits until it is set" && ok "clear message in the log" || bad "no message"
-has "agent start delayed: Home Assistant, Anthropic not passing" && ok "the agent never started" || bad "the agent slot did not wait"
+has "anthropic_api_key is empty: the agent runs without its AI until it is set" && ok "clear message in the log" || bad "no message"
+has "agent start delayed: Home Assistant not passing" && ok "the agent never started" || bad "the agent slot did not wait"
 docker stop -t 30 vesta-ct >/dev/null
 
 echo "== 4. Standalone: VESTA_OPT_* variables, no options.json"
@@ -204,7 +204,7 @@ has "ha-mcp stopped cleanly" && [ "$took" -lt 30 ] && ok "sidecar stopped cleanl
 
 echo "== 6. The VESTA Agent itself, in this image, against a fake villa"
 # The real engine and its starter skills, started directly (the slot's gate
-# wants Home Assistant AND Anthropic to pass, and a CI run has neither): its
+# wants Home Assistant to pass, and a CI run has none): its
 # settings from the environment contract, its folders under /tmp, the fake
 # villa of tests/fake_remote.py on the host network (HA MCP, the Kiosk).
 FAKE_PORT=18080

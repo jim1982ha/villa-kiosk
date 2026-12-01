@@ -3,9 +3,18 @@
 
 s6 runs this as the `agent` longrun after `init-vesta` and `ha-mcp`. It knows
 the agent only through `vesta-agent.yaml` (SPEC H2): /opt/vesta/agent, after
-one self-test, and only once Home Assistant AND Anthropic pass (retried with
-backoff, SPEC 11) — an agent started without either would only fail on its own
-and restart in a loop. (A test mode, the "stub", filled the slot until 0.12.46:
+one self-test, and only once Home Assistant passes (retried with backoff,
+SPEC 11) — an agent started without it would only fail on its own and restart
+in a loop.
+
+⚠️ ANTHROPIC NEVER HOLDS THE START (owner, 2026-12-01: "can't this case be
+handled properly without Anthropic?"). Until 0.12.547 the gate waited on
+Anthropic too: a key that stopped being accepted kept the whole agent down, so
+a repeating alert was a new Telegram message every half hour (nothing folded
+them into one card), no fault was read again and the night check did not run.
+None of that needs the AI. The agent starts and says so; what the AI does
+(answers, translations, written reports) fails on its own, each with its
+fallback. (A test mode, the "stub", filled the slot until 0.12.46:
 the start-up self-test already proves every link, so it went.)
 Then it keeps the program running under the restart policy (supervise.py):
 backoff 5 s → 5 min, and no more restarts after 5 crashes in 10 min.
@@ -34,7 +43,7 @@ from vesta_host.redact import Redactor  # noqa: E402
 #: The stop grace (default and cap) is vesta_host.manifest's: the whole stop
 #: must fit in the Supervisor's `timeout: 30`.
 #: The start gate's backoff, same curve as the restart policy.
-GATE = ("home_assistant", "anthropic")
+GATE = ("home_assistant",)
 #: How long the sidecar may take to listen before the self-test runs anyway
 #: (and reports it failing). A Python server on the Yellow's CPU is not instant.
 SIDECAR_WAIT = 120
@@ -57,7 +66,7 @@ def wait_for_sidecar(host: HostState) -> None:
 
 
 def gate(env: dict[str, str], host: HostState) -> bool:
-    """Wait until Home Assistant and Anthropic pass. False = stopped."""
+    """Wait until Home Assistant passes. False = stopped."""
     delay = supervise.BACKOFF_START
     while not stop.is_set():
         results = selftest.execute(env, host, only=GATE, write=False)
@@ -88,7 +97,7 @@ def main() -> int:
     if stop.is_set():
         return 0
     # SPEC 11: at every start.
-    selftest.execute(env, host)
+    ai = [r for r in selftest.execute(env, host) if r.link == "Anthropic" and r.result != selftest.PASS]
 
     folder = paths.AGENT_DIR
     if not (folder / paths.MANIFEST).exists():
@@ -97,6 +106,10 @@ def main() -> int:
         return 0
     if not gate(env, host):
         return 0
+    for r in ai:
+        log("warning", f"starting without the AI (Anthropic: {r.detail}): alerts, faults and the night check work; "
+                       "no answer, translation or written report until the key is accepted — Configuration page, "
+                       "then restart")
 
     # The virtualenv the image build created for the agent's `install`
     # (Dockerfile, agent stage): first on PATH, so `python` / `pip` in the

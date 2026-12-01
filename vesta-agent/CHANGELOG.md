@@ -1,3 +1,12 @@
+## 0.12.548
+
+- **The VESTA Agent now runs even when its Anthropic key is missing or refused.** Until now a key that stopped being
+  accepted kept the whole Agent stopped: a repeating alert became a new Telegram message every half hour instead of
+  one card, faults were not read again and the night check did not run. Now the Agent starts anyway. Alerts are kept
+  as one card each, faults are followed and the night check runs. Only what the AI itself does is missing until the
+  key is accepted again: answers to questions, translations (cards stay in English) and written reports. The app's
+  log says "starting without the AI" with the reason.
+
 ## 0.12.547
 
 - **One fault for a low battery, not two.** When the villa's own Low battery Automation has alerted about a battery,
