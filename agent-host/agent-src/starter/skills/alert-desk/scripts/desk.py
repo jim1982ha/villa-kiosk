@@ -37,6 +37,7 @@ import yaml
 HERE = os.path.dirname(os.path.abspath(__file__))
 from vesta_shared.store import Incident, Notes, Store, alerted_states, notes_of  # noqa: E402  (PYTHONPATH is set by the engine)
 from vesta_shared import alert_watch as W  # noqa: E402  (a closed alert's watch: one owner)
+from vesta_shared import villa_contact  # noqa: E402  (when the villa was last heard, since when it is silent: one owner)
 from vesta_shared import close_kind as CK  # noqa: E402  (what each kind of close by a person promises: one owner)
 from vesta_shared.params import VillaParams  # noqa: E402
 from vesta_shared import occupancy as occupancy_now  # noqa: E402  (the villa's "empty" sensor: the Kiosk's pick)
@@ -245,7 +246,7 @@ def relabel(who) -> Said:
 
 #: What a person still being asked can answer: the last line of every message that carries the buttons.
 #: The beat the engine writes every minute while its Home Assistant connection is up.
-HA_BEAT = "ha_events"
+HA_BEAT = villa_contact.HEARD
 
 #: ⚠️ OVER WHEN WHAT IT CLAIMS NO LONGER HOLDS (owner, 2026-10-13; still_there): every open incident whose alert sent
 #: its `claim` — or, sent before rules carried one, its `bad_states` — is read again by the tick, whichever rule sent it.
@@ -2116,8 +2117,10 @@ def tick(store: Store, now: datetime, params: VillaParams | None = None, client=
             continue
         chase(store, inc, now, out, params, zone)
     # villa silent: the engine's Home Assistant connection has been down too long
-    last = store.last_beat(HA_BEAT)
-    if last and now - datetime.fromisoformat(last) > timedelta(minutes=silent_min):
+    # (vesta_shared.villa_contact: counted from the later of the last contact and the agent's own start — an agent
+    # that was stopped cannot call the villa silent, #255)
+    last = villa_contact.silent_since(store, now, silent_min)
+    if last:
         key = "critical_internet---villa_silent|agent"
         if not store.find_open_incident(key):
             iid = store.new_incident(key, "critical_internet---villa_silent", "agent", "P1",
@@ -2127,7 +2130,7 @@ def tick(store: Store, now: datetime, params: VillaParams | None = None, client=
             out["send"] += tell("P1", "new", incident=iid, ladder=False,   # the priority is the heading's; the villa's time
                                 text="No contact with the villa's system. Check power, the router and the internet link.",
                                 **_status(say("villa_silent", since=since_in(villa_time(last, zone or "UTC")))))
-    elif last:
+    elif villa_contact.in_contact(store, now, silent_min):
         cur = store.find_open_incident("critical_internet---villa_silent|agent")
         if cur:
             # ⚠️ BACK ONLINE CANNOT COME BACK (architecture review, 2026-10-26): its next outage opens a NEW number (no

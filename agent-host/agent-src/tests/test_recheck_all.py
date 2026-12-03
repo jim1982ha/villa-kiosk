@@ -21,6 +21,7 @@ from vesta_shared.store import Store
 
 SKILL = os.path.join(STARTER_SKILLS, "preventive-maintenance")
 NOW = datetime(2026, 10, 19, 12, 0, tzinfo=timezone.utc)
+BAT_FLAG = "binary_sensor.door_a_battery_low"
 BAT_LOW, BAT_CRIT, TEMP, HUMID = ("sensor.door_a_battery", "sensor.lock_b_battery", "sensor.room_c_temperature",
                                   "sensor.room_d_humidity")
 PUMP = "sensor.pump_e_power"
@@ -50,7 +51,9 @@ def _pack(tmp):
                      "level": [_row(TEMP, "Room C temperature", "level", "room_c", "dev_c"),
                                _row(HUMID, "Room D humidity", "level", "room_d", "dev_d")],
                      "power": [_row(PUMP, "Pump E power", "power", "pump_e", "dev_e")]},
-        "assets": {}}))
+        "assets": {},
+        # the door's "battery low" flag: no level, in no family — known by its device class (PACK_RULES 7)
+        "battery_flags": [BAT_FLAG], "entity_devices": {BAT_FLAG: "dev_a"}}))
 
 
 def _st(state, minutes_ago):
@@ -429,7 +432,9 @@ def test_a_low_battery_the_villas_own_alert_follows_is_one_fault_the_alerts(tmp_
     store = Store(str(tmp_path / "s.sqlite"))
     fid, tid = _found(store, "PM-BATTERY-LOW", BAT_LOW, "Door A battery at 15%: replace within the week.")
     other, _ = _found(store, "PM-BATTERY-CRIT", BAT_CRIT, "Lock B battery at 5%: replace now.", "P2")
-    iid = store.new_incident("k", "automation.example_low_battery", BAT_LOW, "P2", {"entities": [BAT_LOW]})
+    # ⚠️ AS THE VILLA'S AUTOMATION NAMES IT (owner, 2026-12-04: still two problems after 0.12.547): the device's
+    # "battery low" flag, never its level — the fault stands under the level, the alert under the flag, one device
+    iid = store.new_incident("k", "automation.example_low_battery", BAT_FLAG, "P2", {"entities": [BAT_FLAG]})
     # the lock's sensor is named by an alert about it being unavailable: that one says nothing of its charge
     store.new_incident("k2", "automation.example_offline", BAT_CRIT, "P1",
                        {"entities": [BAT_CRIT], "bad_states": ["unavailable"]})
@@ -447,9 +452,28 @@ def test_a_low_battery_the_villas_own_alert_follows_is_one_fault_the_alerts(tmp_
     import endings
     from vesta_shared.knowledge_pack import KnowledgePack
     pack = KnowledgePack.load(str(tmp_path / "pack.json"))
-    assert endings.alerted_battery(st, pack, NOW + timedelta(hours=1)) == {"dev_a": iid}
+    from vesta_shared import alert_cover
+    assert alert_cover.followed(st, pack, NOW + timedelta(hours=1))["battery"] == {"dev_a": iid}
     # ...and once it no longer holds (no repeat for days), the battery is this check's again
-    assert endings.alerted_battery(st, pack, NOW + timedelta(days=30)) == {}
+    assert alert_cover.followed(st, pack, NOW + timedelta(days=30))["battery"] == {}
+
+
+def test_an_offline_alert_naming_several_devices_follows_each_of_them_held_too(tmp_path):
+    """Architecture review, 2026-12-01: the offline hand-over read an alert its own way — an alert naming several
+    devices (the desk joins them with commas) followed none of them, and one closed "Not a problem" while it lasts
+    followed nothing, so each device kept this check's own offline fault beside the alert. One reader now."""
+    from vesta_shared import alert_cover
+    from vesta_shared.alert_watch import Notes
+    from vesta_shared.knowledge_pack import KnowledgePack
+    _pack(tmp_path)
+    store = Store(str(tmp_path / "s.sqlite"))
+    pack = KnowledgePack.load(str(tmp_path / "pack.json"))
+    iid = store.new_incident("k", "automation.example_offline", f"{PUMP},{TEMP}", "P2",
+                             {"bad_states": ["unavailable"]})
+    assert alert_cover.followed(store, pack, NOW)["offline"] == {"dev_e": iid, "dev_c": iid}
+    assert alert_cover.followed(store, pack, NOW)["battery"] == {}
+    store.note(iid, {Notes.LASTING: {"since": NOW.isoformat(), "seen": NOW.isoformat()}}, closed_at=NOW.isoformat())
+    assert alert_cover.followed(store, pack, NOW + timedelta(hours=1))["offline"] == {"dev_e": iid, "dev_c": iid}
 
 
 def test_a_loop_stays_open_past_the_villas_midnight_before_utcs(tmp_path):
@@ -484,3 +508,17 @@ def test_a_loop_stays_open_past_the_villas_midnight_before_utcs(tmp_path):
     assert r.returncode == 0, r.stderr
     row = Store(str(tmp_path / "s.sqlite")).finding(f_relay[0])
     assert row["status"] == "open" and row["summary"].startswith("Pool relay dropped and reconnected 12 times"), row
+
+
+def test_the_device_list_knows_a_battery_low_flag_as_a_battery_entity():
+    """The villa's Low battery Automation names a device's "battery low" flag (on/off, no level): the device list keeps
+    those flags beside the levels, so an alert naming one is known to follow that device's battery."""
+    from vesta_shared.knowledge_pack import build_pack
+    reg = {"areas": [], "devices": [{"device_id": "dev_a", "name": "Door A"}], "entities": [
+        {"entity_id": BAT_LOW, "name": "Door A battery", "device_id": "dev_a", "device_class": "battery",
+         "unit_of_measurement": "%"},
+        {"entity_id": BAT_FLAG, "name": "Door A battery low", "device_id": "dev_a", "device_class": "battery"},
+        {"entity_id": "binary_sensor.door_a_contact", "name": "Door A", "device_id": "dev_a", "device_class": "door"}]}
+    pack = build_pack(reg, [], {})
+    assert pack.battery_entities() == {BAT_LOW, BAT_FLAG}
+    assert pack.physical_device_of(BAT_FLAG) == pack.physical_device_of(BAT_LOW)

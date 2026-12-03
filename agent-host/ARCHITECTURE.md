@@ -468,7 +468,7 @@ its fault. Decided (owner: "implement the recommended finding", card 1 of 4):
 - **A code job finds the pack through `VESTA_PACK`** (as the store through `VESTA_STORE`): an `every_5_min` job is
   run without `inject`.
 - **One problem, one fault (card 3, 0.12.242)**: a device an open alert follows for being offline (its bad states hold
-  "unavailable") gets no PM-UNAVAILABLE finding (`nightly.alerted_offline`); the alert is its record. Needed once
+  "unavailable") gets no PM-UNAVAILABLE finding (`vesta_shared.alert_cover.followed`, asked through `endings.holders`); the alert is its record. Needed once
   card 1 made both fire at the same 10 minutes. The villa's own message beside the Agent's card stays, by design.
 - **One list of critical devices (card 2, 0.12.243; owner: "the list in the villa's critical devices offline")**:
   `vesta_shared.critical` reads every automation built from the agreement's `criticalDevices.blueprint`, input
@@ -1540,3 +1540,24 @@ order (reopen, bring up to date, resolve, the closed fault's watch) and adds the
 private `_moment` / `_when` / `_instant` / `_epoch` / `_at` copies went (tickets, problems, kiosk, notice, status_story,
 missed_at_start, past, history_memory, ha_client, demand, alert_watch, visit_state, the alert desk, the reports'
 playbook, the recheck); chat_facts, tickets, status and the store compare moments with `before`, never their text.
+
+## What an alert follows, and the agent's contact with the villa: one owner each (architecture review, 2026-12-01)
+
+- **Which alert already has this device's problem: `vesta_shared.alert_cover`.** `named(inc)` is the one reading of
+  the entities an alert names (its notes' `entities`, then its `entity_id` split on the desk's commas); `HAS_IT` the
+  stages in which an alert still has its problem (open, clearing, awaiting its read-again, held "Not a problem");
+  `KINDS` what each kind asks of the alert and of the entity (offline: an alert about "unavailable", every device it
+  names; battery: an alert not about states, a device whose battery entity it names); `followed(store, pack, now)`
+  answers every kind at once. `endings.alerted_offline` and `endings.alerted_battery` went: they read an alert two
+  ways (open only and the id whole; every stage and the id split), and the battery one knew only a level sensor while
+  the villa's Low battery Automation names the "battery low" flag, so 0.12.547's hand-over never happened on the villa
+  (#221). `KnowledgePack.battery_entities()` is the levels and the flags (`battery_flags`, device class battery with no
+  level; PACK_RULES 7). `endings.HANDED` is one row per kind (the fault's rules, its closing note): a new kind is that
+  row and a row of `KINDS`. `endings.Holders` keeps its fields, filled from `followed`.
+- **When the villa was last heard, since when it is silent: `vesta_shared.villa_contact`.** `heard(store, at)` is the
+  socket's beat; `started(store, at)` marks the agent's start in its own row and returns what was last heard before
+  (the catch-up's window), in the one right order; `silent_since(store, now, minutes)` counts from the later of the
+  two; `in_contact` is what "back online" needs (a restart during a real silence does not say the villa is back).
+  `app.main` calls `started` before the scheduler exists, with or without the villa's address set; the desk's tick
+  asks `silent_since` and no longer reads the row. The start line of 0.12.549 (a beat in `main`, right only while no
+  `await` stood before it) went. Tested through the desk with no event loop (test_alert_desk).

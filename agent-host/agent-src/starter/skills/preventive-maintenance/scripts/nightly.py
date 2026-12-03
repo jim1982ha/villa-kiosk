@@ -784,7 +784,7 @@ def battery_findings(pack, states: dict, params, today: date, stats: dict | None
     held: dict[str, set] = {}
     for o in store.findings(status="open") if store is not None else []:
         held.setdefault(o["entity_id"], set()).add(o["rule_id"])
-    # ⚠️ ONE PROBLEM, ONE FAULT (owner, 2026-12-01, #221): a battery the villa's own alert follows (E.alerted_battery)
+    # ⚠️ ONE PROBLEM, ONE FAULT (owner, 2026-12-01, #221): a battery the villa's own alert follows (vesta_shared.alert_cover)
     # gets no "replace" fault here — none opened, and one open from before is no longer found, so it closes as handed
     # over (endings "alert"), for the night and the recheck alike. Its trend line stays: the report's, never a fault.
     alerted = E.holders(store, pack).battery if store is not None else {}
