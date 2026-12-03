@@ -1,3 +1,17 @@
+## 0.12.550
+
+- **One problem on the card for a low battery, this time for real.** 0.12.547 was meant to close the nightly check's
+  "replace within the week" fault when the villa's Low battery alert already follows that battery. It did not on the
+  villa: the alert names the device's "battery low" signal, and the check only recognised the percentage sensor.
+  It now recognises both. Within 5 minutes of the update, Motion6's "New fault" line closes with "Followed by alert
+  #221, which follows this battery" and the card shows one problem.
+- **The same rule for an offline device in every case.** A device offline that the villa's alert already follows no
+  longer keeps a second fault of the nightly check when that alert names several devices at once, or when you
+  answered it "Not a problem" while it lasts.
+- **"Villa silent" cannot be sent because the Agent itself was stopped.** The fix of 0.12.549 is now built in properly
+  and checked by a test: silence is counted from the Agent's start, and an Agent restarted during a real silence
+  does not announce the villa as back before it has heard it again.
+
 ## 0.12.549
 
 - **No more false "Villa silent" alert when the VESTA Agent starts.** After the Agent had been stopped for a while
