@@ -783,8 +783,9 @@ class Vesta:
                                                "need an answer.", reply_to=q.get("id"))
 
     def beat(self) -> None:
+        from vesta_shared import villa_contact
         from vesta_shared.store import Store
-        Store(self.s.store_path).beat("ha_events", datetime.now(timezone.utc).isoformat())
+        villa_contact.heard(Store(self.s.store_path), datetime.now(timezone.utc))
 
     # ------------------------------------------------------------------ messages
     def gate(self, event_type: str, m: dict) -> intake.Intake:
@@ -1274,18 +1275,15 @@ class Vesta:
     async def main(self, stop: asyncio.Event):
         await self.start()
         await self._safe(self.tidy())
+        # the start, said before any check can run (vesta_shared.villa_contact): the time the agent was stopped is
+        # never the villa's silence, and what it last heard before is what the catch-up reads from
+        from vesta_shared import villa_contact
+        from vesta_shared.store import Store
+        last_heard = villa_contact.started(Store(self.s.store_path), datetime.now(timezone.utc))
         self.scheduler = Scheduler(self.s, self.skills, self.state, self.run_code_job, self.jobs.run,
                                    self.rebuild_pack, self.housekeeping, self.work)
         tasks = [asyncio.create_task(self.scheduler.run(stop))]
         if self.s.ha_url and self.s.ha_token:
-            # read BEFORE the socket beats again: when the agent last heard the villa, before it stopped
-            from vesta_shared.store import Store
-            last_heard = Store(self.s.store_path).last_beat("ha_events")
-            # ⚠️ AN AGENT THAT WAS NOT RUNNING CANNOT CALL THE VILLA SILENT (owner, 2026-12-01, #255-P1: stopped ten
-            # hours, its first 5-minute tick ran before the socket had connected, read the beat of before the stop
-            # and told "Villa silent since Mon 30/11 23:58" at the start). Silence is counted from this start: said
-            # here, before the scheduler's first tick (no await since its task was made).
-            self.beat()
             events = HaEvents(self.s.ha_url, self.s.ha_token, self.on_ha_event, self.beat, headers=self.cf_headers)
             tasks.append(asyncio.create_task(events.run(stop)))
             tasks.append(asyncio.create_task(self._safe(self.catch_up(events.connected, last_heard))))

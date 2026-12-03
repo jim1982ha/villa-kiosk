@@ -236,7 +236,7 @@ class Asset:
 #: guessed links kept beside its links (asset_links, owner 2026-10-30), so a choice of the page can be taken back.
 #: 6: the chats of the VESTA Kiosk's lists are a table of their own (`chats`), never merged into the villa's people by
 #: name (architecture review round 17, lead 6); the table itself retired, read by nothing (architecture review 20).
-PACK_RULES = 6
+PACK_RULES = 7
 
 
 
@@ -289,6 +289,15 @@ class KnowledgePack:
     # The entities hidden in the villa's system (left out of the families above): what the AI's own search must not
     # offer either (tools.without_hidden) — the Rules page says hidden devices are ignored by the agent.
     hidden: list[str] = field(default_factory=list)
+    # A device's "battery low" flags: entities of device class battery that are not a level (the `battery` family is
+    # the levels, "19 %"). The villa's Low battery Automation names the flag, so an alert following a battery is known
+    # by either (battery_entities; PACK_RULES 7). Empty in a pack built before.
+    battery_flags: list[str] = field(default_factory=list)
+
+    def battery_entities(self) -> set[str]:
+        """Every entity that speaks of a battery's charge: the levels (the `battery` family) and the "battery low"
+        flags."""
+        return {r["entity_id"] for r in self.entities("battery")} | set(self.battery_flags)
 
     @property
     def detailed_days(self) -> float | None:
@@ -757,6 +766,8 @@ def build_pack(registry: dict, helpers: list[dict], states: dict | None = None,
                  for d in registry.get("devices", []) if d.get("device_id")},
         entity_devices={e["entity_id"]: e["device_id"] for e in live if e.get("device_id")},
         rules=PACK_RULES,
+        battery_flags=sorted(e["entity_id"] for e in live
+                             if e.get("device_class") == "battery" and family_of(e) != "battery"),
         critical=sorted(set(critical or ())),
         hidden=sorted(e["entity_id"] for e in live if e["hidden"]),
     )

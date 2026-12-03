@@ -4,7 +4,6 @@ open OVERLOAD alert on the main meter must not count as already following the me
 from __future__ import annotations
 
 import os
-import sys
 
 from helpers import STARTER_SKILLS
 from vesta_shared.store import Store, alerted_states
@@ -22,6 +21,9 @@ STATE = {"blueprint": "critical_condition", "mode": "state", "bad_states": ["unl
 
 
 class _Pack:
+    def battery_entities(self):
+        return set()
+
     def physical_device_of(self, e):
         return {"sensor.meter_phase_a_power": "dev_meter", "lock.front_door": "dev_front", "lock.back_door": "dev_back"}.get(e)
 
@@ -41,9 +43,8 @@ def test_a_numeric_rule_is_not_about_its_states_a_state_rule_or_one_with_no_mode
 
 
 def test_the_night_check_opens_the_meters_offline_fault_while_its_overload_alert_is_open(tmp_path):
-    sys.path.insert(0, os.path.join(SKILL, "scripts"))
-    import endings
-    got = endings.alerted_offline(_store(tmp_path, OVERLOAD, WATCHED, STATE), _Pack())
+    from vesta_shared import alert_cover
+    got = alert_cover.followed(_store(tmp_path, OVERLOAD, WATCHED, STATE), _Pack())["offline"]
     assert "dev_meter" not in got                          # the overload alert does not follow the meter going offline
     assert set(got) == {"dev_front", "dev_back"}           # an alert about states that include "unavailable" does
 

@@ -723,6 +723,29 @@ def test_a_p2_stays_with_the_facility_manager_and_a_p3_is_never_chased(store):
     assert _who(desk.tell("P2", "closed", incident=iid, chased=True, text="x")) == [("fm", False, False)]
 
 
+def test_an_agent_that_was_stopped_does_not_call_the_villa_silent_at_its_start(store):
+    """Owner, 2026-12-01, #255-P1: stopped ten hours, the agent's first check at start told "Villa silent since Mon
+    30/11 23:58" to the owner and the facility manager while the villa answered. Silence counts from its start."""
+    from vesta_shared import villa_contact
+    villa_contact.heard(store, T0)
+    start = T0 + timedelta(hours=10)
+    assert villa_contact.started(store, start) == T0.isoformat()           # what the catch-up reads from
+    assert desk.tick(store, start + timedelta(seconds=5))["send"] == []     # the first check, before the socket is up
+    villa_contact.heard(store, start + timedelta(seconds=30))
+    assert desk.tick(store, start + timedelta(minutes=5))["send"] == []
+    # a villa that never answers after a start IS silent, since that start; another start does not say it is back
+    again = start + timedelta(hours=1)
+    villa_contact.started(store, again)
+    assert desk.tick(store, again + timedelta(minutes=10))["send"] == []
+    told = desk.tick(store, again + timedelta(minutes=40))["send"]
+    assert told and "Villa silent" in told[0]["status"]
+    villa_contact.started(store, again + timedelta(minutes=50))
+    assert desk.tick(store, again + timedelta(minutes=51))["send"] == []    # still open, not "back online"
+    assert store.find_open_incident("critical_internet---villa_silent|agent")
+    villa_contact.heard(store, again + timedelta(minutes=52))
+    assert desk.tick(store, again + timedelta(minutes=53))["send"]          # heard again: back online
+
+
 def test_the_villa_back_online_reaches_everyone_told_it_was_silent(store):
     store.beat("ha_events", T0.isoformat())
     silent = desk.tick(store, T0 + timedelta(minutes=40))["send"]
