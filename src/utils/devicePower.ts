@@ -42,6 +42,11 @@ export function devicePower(e: HassEntity | undefined, entityId?: string): Devic
   let position: SwitchPosition;
   if (domain === "media_player") {
     position = isUnavailable(e) || !e ? "unknown" : MEDIA_POWERED.has(e.state) ? "on" : "off";
+  } else if (domain === "siren") {
+    // ⚠️ A SIREN THAT HAS NEVER SAID WHETHER IT SOUNDS IS NOT SOUNDING (owner, 2026-12-04: a tap on one did nothing).
+    // Many report nothing until first sounded, so the villa's system holds "unknown": read as a missing position it
+    // left no service to send, and the tap sent none. Only lost contact ("unavailable", no entity) leaves no switch.
+    position = !e || e.state === "unavailable" ? "unknown" : e.state === "on" ? "on" : "off";
   } else if (domain === "cover") {
     // Open (or partly open) is "on" — the state a person acts on — and a
     // cover in motion is unknown, like a lock.
