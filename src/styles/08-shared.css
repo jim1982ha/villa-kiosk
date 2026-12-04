@@ -93,7 +93,10 @@
 /* over the Settings dialog, not inside its scrolling body, where a fixed notice can be clipped */
 .notice-stack.over-dialog { position: fixed; z-index: var(--z-tip); }
 .vesta-notice {
-  display: flex; align-items: center; justify-content: center; gap: 8px;
+  /* ⚠️ THE ICON ON THE TITLE'S LINE, AT THE LEFT, AND THE TITLE FROM THE LEFT (owner, 2026-12-04, for every notice):
+     centred on the notice's height, the bell of a notice with buttons stood between its title and its buttons. As
+     the ✕ at the right of that line (below). */
+  display: flex; align-items: flex-start; justify-content: flex-start; gap: 8px;
   max-width: 100%; padding: 8px 16px;
   background: color-mix(in srgb, var(--tone) 16%, var(--bg-modal));
   border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
@@ -104,11 +107,13 @@
   border-radius: 12px;
   color: var(--text-primary);
   font: inherit; font-size: var(--text-sm);
-  text-align: center;
+  text-align: left;
   animation: fadeIn 0.2s ease-out;
 }
-.vesta-notice > svg:first-child { flex: 0 0 auto; color: var(--tone); }
-.vesta-notice-text { min-width: 0; overflow-wrap: anywhere; }
+/* centred on the first line: 2px where a browser has no `lh` (an older iPad), the line's own middle where it has */
+.vesta-notice > svg:first-child { flex: 0 0 auto; color: var(--tone); margin-top: 2px; }
+@supports (height: 1lh) { .vesta-notice > svg:first-child { margin-top: calc((1lh - 16px) / 2); } }
+.vesta-notice-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 /* ⚠️ THE ✕ ON THE TITLE'S LINE (owner, 2026-11-20, the doorbell's notice: "in the header, next to the title, on the
    right", for every notice): centred on the notice's height it stood beside the photo. Pinned to the top right corner,
    on the first line whatever follows; a one-line notice reads as before, its ✕ centred on that line. */
@@ -155,7 +160,9 @@
 .vesta-notice-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
 .vesta-notice-action { pointer-events: auto; }
 .vesta-notice-said { color: var(--text-secondary); }
-.vesta-notice.tappable { pointer-events: auto; cursor: pointer; min-height: var(--touch-min); }
+/* the one notice taller than its line (a button's height): its icon and words in its middle */
+.vesta-notice.tappable { pointer-events: auto; cursor: pointer; min-height: var(--touch-min); align-items: center; }
+.vesta-notice.tappable > svg:first-child { margin-top: 0; }
 /* an announcement's words, photos and status, as its Inbox card and VESTA's conversation draw them (AnnouncementContent) */
 .announcement-full-title { overflow-wrap: anywhere; }
 .announcement-full-text { margin: 0; font-size: var(--text-xl); white-space: pre-line; overflow-wrap: anywhere; }
