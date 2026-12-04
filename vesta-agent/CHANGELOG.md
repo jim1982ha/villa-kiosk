@@ -1,4 +1,4 @@
-## 0.12.551
+## 0.12.552
 
 - **"Does not answer" no longer stays on an alert once the device answers again.** When a device of an open alert
   stopped answering, the alert said "... does not answer: VESTA cannot tell if it is right. Still open." When the

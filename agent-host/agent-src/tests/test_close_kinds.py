@@ -86,7 +86,7 @@ def test_an_alerts_life_from_open_to_over(store):
     assert W.stage(store.incident(iid), T0) == W.OPEN_NOW
     W.clearing(store, store.incident(iid), T0 + timedelta(minutes=1), 10)
     assert W.stage(store.incident(iid), T0) == W.CLEARING and W.closes_at(store.incident(iid))
-    W.holds(store, iid)
+    W.holds(store, store.incident(iid))
     assert W.stage(store.incident(iid), T0) == W.OPEN_NOW and W.closes_at(store.incident(iid)) is None
     W.close(store, iid, Incident.DONE, T0.isoformat(), by=DONE, person="Done (JM)")
     assert W.stage(store.incident(iid), T0) == W.AWAITING_READ and W.watch_decided(store.incident(iid))
