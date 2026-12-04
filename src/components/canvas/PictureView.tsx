@@ -12,6 +12,7 @@
 // opens its devices' list, as a tapped group card does on the 3D map (onClusterPicked). A TV is driven by a remote:
 // every badge is a button, the arrows move between them, OK (Enter) taps and holding it holds.
 
+import { onWake } from "@/utils/deviceWake";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConfig } from "@/config/ConfigContext";
 import { useHA } from "@/ha/HAStateStore";
@@ -73,6 +74,8 @@ const MAKERS = ROLE_ORDER.filter((r) => roleCan(r, "manageModel")).map((r) => `t
 
 /** No pictures yet: asked again this often, so a screen left on shows them once a capable device has made them. */
 const RECHECK_MS = 5 * 60_000;
+/** A read that did not reach the add-on (it is starting) is asked again after this, then twice as long each time. */
+const RETRY_FIRST_MS = 3_000;
 /** Between the floors, and around the free area. */
 const GAP_PX = 10;
 
@@ -85,25 +88,41 @@ function usePictures(): Pictures {
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // ⚠️ NOT REACHED IS NOT "NO PICTURES" (owner, 2026-12-05: "The pictures of the villa are not ready yet" after a
+    // restart of VESTA). A page opened while the add-on was still starting read its failure as "none made" and asked
+    // again 5 minutes later. Only the add-on's own word (no version, or no manifest: 404) is "none"; a read that did
+    // not reach it keeps the spinner and asks again in seconds, and at once when the page comes back.
+    let wait = RETRY_FIRST_MS;
+    const again = (ms: number) => { clearTimeout(timer); timer = setTimeout(() => void look(true), ms); };
     const look = async (fresh: boolean) => {
       // the first look shares the page's one answer; a later one asks again (the version moves when pictures are made)
       const cfg = fresh ? await readAddonConfig().then((a) => (a.ok ? a.cfg : null)) : await modelLifecycle.addonConfig();
+      if (!alive) return;
       const version = cfg?.views_version;
       let manifest: PicturesManifest | null = null;
+      let reached = cfg != null;
       // "" is the add-on saying there are none; absent, an add-on that does not say: asked anyway
-      if (version !== "") {
+      if (reached && version !== "") {
         try {
           const r = await backendFetch(viewUrl("manifest.json", version), { credentials: "same-origin" });
           if (r.ok) manifest = parseManifest(await r.json());
-        } catch { /* not there yet: the empty screen */ }
+          else reached = r.status === 404;
+        } catch { reached = false; }
       }
       if (!alive) return;
       if (manifest) { setGot({ kind: "ready", manifest, version }); return; }
+      if (!reached) {
+        again(wait);
+        wait = Math.min(wait * 2, RECHECK_MS);
+        return;
+      }
+      wait = RETRY_FIRST_MS;
       setGot({ kind: "none" });
-      timer = setTimeout(() => void look(true), RECHECK_MS);
+      again(RECHECK_MS);
     };
+    const offWake = onWake(() => void look(true));
     void look(false);
-    return () => { alive = false; clearTimeout(timer); };
+    return () => { alive = false; clearTimeout(timer); offWake(); };
   }, []);
   return got;
 }
