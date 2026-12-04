@@ -1,3 +1,21 @@
+## 0.12.554
+
+- **"Ask VESTA" and Telegram now agree on whether the AI can answer, day and night.** Before, only chats and reports
+  told the button about a problem: if the credit ran out at night, while only alert photos and translations used the
+  AI, the button stayed "ready" and you were not told. Now every use of the AI tells it, and you are told on Telegram
+  ("The AI cannot answer") whichever use met the problem.
+- **After a top-up, the button clears by itself within about 5 minutes.** While there is no credit, the Agent asks
+  Anthropic a one-word question every 5 minutes: refused, it costs nothing; the first one answered costs a few
+  millionths of a dollar. Before, only a chat or report that worked cleared it, which could take most of a day.
+- **You are told when the AI answers again.** After "The AI cannot answer", a second message, "The AI answers
+  again", says it works once more.
+- **An empty key says the key is missing.** With no Anthropic key in the app's Configuration, the button and Telegram
+  say "no Anthropic API key is set" instead of "Anthropic refused the API key".
+- **"Cannot hear" follows real spoken questions.** A question heard clears it; a question that could not be written
+  out any way shows it. Before, it read only the villa's voice settings, while questions are heard by Whisper directly.
+- **An alert about several devices is checked on all of them.** Its "still there?" check, its "expected" check and
+  its wording now read every device the alert names, one way.
+
 ## 0.12.553
 
 - **The Agent now tells VESTA UI when asking VESTA is not fully working.** Every minute it checks three things: that
