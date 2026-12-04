@@ -38,6 +38,8 @@ from zoneinfo import ZoneInfo
 from . import button_data, intake, press, requests_box, script_run, tablet, tool_access
 from .press import Press
 from .ask_health import AskHealth
+from .ai_link import AiLink
+from . import runner
 from .ai_jobs import AiJobs
 from .briefing import Briefing, run_check, skill_checks
 from .chat_facts import ChatFacts
@@ -46,7 +48,7 @@ from .in_progress import FAILED, InProgress
 from .incidents import Incidents
 from .siren import Siren
 from .actions import Actions, related_entities
-from .api_errors import NEEDS_THE_OWNER
+from .api_errors import NEEDS_THE_OWNER, cause
 from .delivery import Delivery
 from .config import STARTER_DIR
 from .ha_events import CONTEXT_KEY, REGISTRY_EVENTS, HaEvents
@@ -137,6 +139,9 @@ def _seconds_since(iso) -> float | None:
         return None
     return (datetime.now(timezone.utc) - at).total_seconds() if at.tzinfo else None
 
+
+#: The problem the owner was last told stops the AI, until told it answers again (app._ai_changed).
+OWNER_TOLD_OPEN = "owner_told:open"
 
 class Vesta:
     def __init__(self, settings, telegram: Telegram | None = None, reader=None, writer_factory=None,
@@ -279,10 +284,13 @@ class Vesta:
         # the reports (ai_jobs.py): run, made without the AI, started from a chat
         # one AI turn, decided once: its tools by who asks, its brain, limit, record and folder (turn.py)
         # what stops a question asked in the VESTA UI, told to the Kiosk with each heartbeat (ask_health.py)
-        self.ask_health = AskHealth(self.reader, settings.anthropic_api_key)
+        # whether the AI can answer now: one memory, told by every run of the AI (runner.LINK) and its own look
+        self.ai_link = AiLink(settings.anthropic_api_key)
+        runner.LINK = self.ai_link
+        self.ask_health = AskHealth(self.reader, self.ai_link)
+        self.voice.transcriber.spoken = self.ask_health.spoken     # a spoken question heard, or not, is news too
         self.turns = Turns(settings, self.state, self.policy, server_tools=self._server_tools, toolbox=self.toolbox,
-                           system_prompt=self.system_prompt, tell_owner=self._tell_owner, safe=self._safe,
-                           ended=self.ask_health.turn)
+                           system_prompt=self.system_prompt, tell_owner=self._tell_owner, safe=self._safe)
         self.jobs = AiJobs(settings, self.state, self.policy, self.skills, self.delivery, self.chat_jobs, self.outcome,
                            turns=self.turns, safe=self._safe)
         # a command skill a reply names, offered as a button and run as if typed (command_offers.py)
@@ -1148,8 +1156,23 @@ class Vesta:
         if last and now - datetime.fromisoformat(last) < timedelta(hours=again):
             return
         self.state.mark_owner_told(problem, now.isoformat())
+        self.state.put(OWNER_TOLD_OPEN, problem)
         await self.outcome.carry_out({"send": [{"to": "owner", "title": "The AI cannot answer", "text": text}]},
                                      skip=already_told)
+
+    async def _ai_changed(self, was: str | None, now: str | None) -> None:
+        """The AI link's lasting problem changed (ai_link.py, seen by Ask VESTA's look each minute). ⚠️ THE OWNER HEARS
+        WHAT THE BUTTON SHOWS (architecture review, 2026-12-05): a problem only a translation or a photo pick met at
+        night reached nobody, and "the AI answers again" was never said. Told: a problem that needs the owner, as a
+        turn tells it (the same 12-hour pause), and its end, once, when the owner was told of it."""
+        if now in NEEDS_THE_OWNER:
+            await self._tell_owner(now, [])
+        elif now is None and was and self.state.get(OWNER_TOLD_OPEN):
+            self.state.put(OWNER_TOLD_OPEN, "")
+            if Routing(self.policy()).target("owner"):
+                await self.outcome.carry_out({"send": [{"to": "owner", "title": "The AI answers again",
+                                                        "text": f"The VESTA Agent answers again. It had stopped "
+                                                                f"because {cause(was)}."}]})
 
     async def housekeeping(self) -> None:
         if not self.server_tools and _now_local(self.s.timezone).minute % 10 == 0:
@@ -1302,7 +1325,7 @@ class Vesta:
             tasks.append(asyncio.create_task(self.kiosk.heartbeats(stop, cadence=self.kiosk_cadence,
                                                                    answered=self.kiosk_answered,
                                                                    ask=lambda: self.ask_health.said)))
-            tasks.append(asyncio.create_task(self.ask_health.watch(stop, self._ask_changed)))
+            tasks.append(asyncio.create_task(self.ask_health.watch(stop, self._ask_changed, ai_changed=self._ai_changed)))
             # the tablets' questions (tablet.py): collected from the Kiosk, which never calls the agent
             tasks.append(asyncio.create_task(self.tablet.listen(stop, self.on_tablet)))
         tasks.append(asyncio.create_task(requests_box.serve(self.s.data_dir, self.on_request, stop)))

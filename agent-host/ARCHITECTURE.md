@@ -1572,3 +1572,16 @@ playbook, the recheck); chat_facts, tickets, status and the store compare moment
   that name no engine are not an outage. `watch` looks every minute; at each change `app._ask_changed` beats the Kiosk
   at once, and every regular beat carries the list (`Kiosk.heartbeat(ask=…)`, agent-contract.json
   `heartbeat.fields.ask`). The Kiosk draws it on its "Ask VESTA" button. Tested in test_ask_health.
+
+## Whether the AI can answer: one memory; which devices an alert names: one reading (architecture review, 2026-12-05, 0.12.554)
+
+`vesta_agent/ai_link.py` (`AiLink`) is the one memory of the AI's lasting problem (`api_errors.LASTING`: credit, key,
+no key, offline). Every run reports to it from inside `runner.run` (`runner.LINK`, set by the app), so the photo pick
+and the translations no longer go round it; `ask_health` asks it each minute (`look`: no key without asking; the
+models list read through `api_errors.classify`; while no credit, a one-token question every `CREDIT_PROBE_S`). The
+`Turns(ended=…)` hook is gone. `AskHealth.watch(ai_changed=…)` calls `app._ai_changed`, which tells the owner a problem
+that needs them (`_tell_owner`, same 12-hour pause) and, once told, "The AI answers again" (`OWNER_TOLD_OPEN`). The
+voice's "heard" is whichever was seen last: a change in the voice settings' speech-to-text, or a spoken question's
+outcome (`Transcriber(spoken=…)` → `AskHealth.spoken`). Which entities an alert names: `store.entity_names`, read by
+`alert_cover.named` / `named_in`, `store.alerted_states`, `Incidents.entities` and the desk's `expected`, `held_said`,
+`still_there`. Tested in test_ask_health, test_alert_names.

@@ -260,8 +260,12 @@ class VillaSpeech:
 
 
 class Transcriber:
-    def __init__(self, settings, state, headers: dict | None = None, adapters: dict | None = None, entity_ids=None):
+    def __init__(self, settings, state, headers: dict | None = None, adapters: dict | None = None, entity_ids=None,
+                 spoken=None):
         self.state = state
+        # told after each message: True when words came, False when every way of writing it out failed or was refused
+        # (the service down, not the person unclear): Ask VESTA's "cannot hear" (ask_health.AskHealth.spoken)
+        self.spoken = spoken
         self.adapters: dict[str, Adapter] = adapters or {"whisper": WhisperDirect(),
                                                          "villa": VillaSpeech(settings, headers, entity_ids)}
         # (stt entity, language) the villa's system refused while this app runs: never asked again (module doc)
@@ -328,6 +332,11 @@ class Transcriber:
                  f"words from {_name(done)}" + (f", detected {heard.language}" if heard and heard.language else "")
                  if done else "no words", took,
                  "; ".join(f"{_name(t)}: {t['why'] or 'words'}" for t in tried) or why)
+        if self.spoken is not None and audio is not None:
+            if heard:
+                self.spoken(True)
+            elif missed and all(m.kind in (FAILED, REFUSED) for s, m in missed if s is not None):
+                self.spoken(False)
         if heard:
             return heard
         return Unheard(unheard_words(plan, missed, only))

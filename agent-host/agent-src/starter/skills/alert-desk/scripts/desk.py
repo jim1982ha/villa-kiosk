@@ -37,6 +37,7 @@ import yaml
 HERE = os.path.dirname(os.path.abspath(__file__))
 from vesta_shared.store import Incident, Notes, Store, alerted_states, notes_of  # noqa: E402  (PYTHONPATH is set by the engine)
 from vesta_shared import alert_watch as W  # noqa: E402  (a closed alert's watch: one owner)
+from vesta_shared.alert_cover import named, named_in  # noqa: E402  (which entities an alert names: one reading)
 from vesta_shared import villa_contact  # noqa: E402  (when the villa was last heard, since when it is silent: one owner)
 from vesta_shared import close_kind as CK  # noqa: E402  (what each kind of close by a person promises: one owner)
 from vesta_shared.params import VillaParams  # noqa: E402
@@ -579,14 +580,12 @@ def expected(store: Store, p: dict, now: datetime, client) -> demand.Hold | None
     (vesta_shared.demand.hold, read through `client`). None — an alert as any other — otherwise, or when unread."""
     if client is None or p.get("reason") not in HELD_REASONS:
         return None
-    ents = p.get("entities")
-    eid = (ents[0] if isinstance(ents, list) and ents else ents if isinstance(ents, str) else p.get("entity_id")) or ""
-    return demand.hold(store, client, occupancy_now.sensor(), str(eid).split(",")[0], now)
+    return demand.hold(store, client, occupancy_now.sensor(), (named_in(p) or [""])[0], now)
 
 
 def held_said(store: Store, inc: dict, hold: demand.Hold, zone: str | None) -> Said:
     """Why a held alert is expected, in each language (words.yaml held / held_none)."""
-    eid = str(inc.get("entity_id") or "").split(",")[0]
+    eid = (named(inc) or [""])[0]
     device = demand.recorded(store)["devices"].get(eid, {}).get("name") or eid
     since = since_in(villa_time(hold.since.isoformat(), zone or "UTC"))
     need = lasting_in(hold.need_h * 3600)
@@ -958,7 +957,7 @@ def still_there(inc: dict, client, now: datetime | None = None) -> tuple[bool | 
     in the Kiosk — on a door still unlocked dropped the check without a word, and nothing watched the door again."""
     p = notes_of(inc)
     rs = rule_states(inc)
-    ents = rs[0] if rs else [e for e in (p.get("entities") or [inc["entity_id"]]) if e and "." in e]
+    ents = rs[0] if rs else named(inc)
     # ⚠️ ASLEEP IS NOT GONE (owner, 2026-10-21): a device unavailable by design reads its last real state here; the
     # rule's claim, rendered by the villa's system on "unavailable", cannot judge it, so its own states do instead
     # `now`: the tick's moment (the clock when not given), the same one seen_again reads the close at
