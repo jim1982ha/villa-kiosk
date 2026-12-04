@@ -1,3 +1,14 @@
+## 2.496.927
+
+- **Nothing you change in Settings or Advanced Settings reaches the villa before you press Save.** Some changes
+  (Maintenance mode, location, room glow, device edits, groups and others) went out to every screen and to VESTA about
+  a second after you made them, so a Cancel still left other screens showing them for a moment. Now every change waits
+  for Save; this screen still shows it at once, and Cancel undoes it everywhere. A typed value (a device's label, the
+  title, the coordinates) is kept after a 1.5 second pause, or at once when you leave the field.
+- **Every field on a device card is the same size.** A group's "Members" picker used small pills beside full fields;
+  it is now a full field. "Show in 3D" was a small checkbox; it is now an On | Off switch beside "Confirm before
+  toggling", like it.
+
 ## 2.496.926
 
 - **"The pictures of the villa are not ready yet" no longer shows after a restart of VESTA.** A page opened while the
