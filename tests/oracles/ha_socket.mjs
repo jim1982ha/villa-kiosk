@@ -21,7 +21,8 @@ class FakeSocket {
   constructor(url) {
     this.url = url; this.readyState = FakeSocket.CONNECTING; this.sent = [];
     sockets.push(this);
-    setTimeout(() => { this.readyState = FakeSocket.OPEN; this.onopen?.({}); this.emit({ type: "auth_required" }); }, 0);
+    // globalThis.stall: a socket opened while the phone held the page in the background, never answered
+    if (!globalThis.stall) setTimeout(() => { this.readyState = FakeSocket.OPEN; this.onopen?.({}); this.emit({ type: "auth_required" }); }, 0);
   }
   emit(msg) { this.onmessage?.({ data: JSON.stringify(msg), target: this }); }
   send(raw) {
@@ -159,4 +160,24 @@ ck("the proxy's 4401 'session ended' is reported to the profile's owner", lost =
 off();
 ws.disconnect();
 
+// ⚠️ BACK ON THE PAGE, BACK ON THE VILLA AT ONCE (owner, 2026-12-05): an attempt hung since the page was in the
+// background is dropped for a fresh one when the page comes back, and the hung one's late close changes nothing
+{
+  const w = new HAWebSocket();
+  const seen = [];
+  w.onStateChange = (s) => seen.push(s);
+  globalThis.stall = true;
+  w.connect().catch(() => {});
+  const before = sockets.length;
+  await new Promise((r) => setTimeout(r, 2100));
+  globalThis.stall = false;
+  const t0 = Date.now();
+  w["checkHealth"]();                                   // what the page's coming back calls (deviceWake.onWake)
+  const up = await until(() => seen.at(-1) === "connected", 1000);
+  ck("a hung attempt is replaced at once when the page comes back", up && Date.now() - t0 < 500 && sockets.length === before + 1,
+     { seen, ms: Date.now() - t0 });
+  sockets[before - 1].serverClose(1006);                // the hung socket finally closes
+  ck("  ...and the hung socket's late close leaves the fresh one connected", seen.at(-1) === "connected", seen);
+  w.disconnect();
+}
 done("✅ the socket's lifecycle, checked");
