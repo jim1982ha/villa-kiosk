@@ -14,7 +14,8 @@ import { ALL_READY, askProblems, askReadiness, sameReadiness, type AskReadiness 
 import { ASK_SAID, askVesta, fetchConversation, fetchSpeech, vestaRuns, type AskOutcome, type Turn } from "./conversation";
 import { answersOf, mergeTurns, threadView, type ThreadView } from "./conversationModel";
 import { Speaker } from "./speaker";
-import { pauseFor, watchFeed } from "./feed";
+import { wakeablePause } from "@/utils/deviceWake";
+import { watchFeed } from "./feed";
 import { TALK_IDLE, TalkSession, type TalkView } from "./talk";
 import { SILENT_PEAK_DB, VOICE, canRecord, microphoneAllowed, playSpeech, startRecording, stopSpeech, watchMicrophone,
   type RecordingMeasure } from "./voice";
@@ -62,7 +63,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       turns: mergeTurns(s.turns, items, full, first, kept), online: vestaRuns(got),
       // the same list while nothing changed: every read says it, and the buttons must not draw again for that
       ready: sameReadiness(s.ready, askReadiness(askProblems(got))),
-    })), stop.signal, pauseFor);
+    })), stop.signal, wakeablePause);
     return () => stop.abort();
   }, [role]);
   const [said, tell] = useState<string | null>(null);

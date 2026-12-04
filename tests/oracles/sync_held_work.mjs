@@ -220,13 +220,15 @@ console.log("\n  j3: an owner's setup change not sent, then the tablet handed to
   const { ConfigProvider, useConfig } = await import("@/config/ConfigContext");
   const { default: DeviceConfigSync } = await import("@/config/DeviceConfigSync");
   const E = await import("@/config/mappingEdits");
+  const { WAKE_BURST_MS } = await import("@/utils/deviceWake");
   let cfg, who;
   const Probe = () => { cfg = useConfig(); who = useProfile(); return null; };
   const h = React.createElement;
   await render(h(ProfileProvider, null, h(ConfigProvider, null, h(DeviceConfigSync), h(Probe))));
   await act(() => sleep(40));
   const label = (id) => cfg.config.entityMap[id]?.label;
-  const pull = async () => { await act(async () => { for (const fn of focus) fn(); await sleep(40); }); };
+  // a return to the page (utils/deviceWake: the events of one return, within WAKE_BURST_MS, are one read)
+  const pull = async () => { await act(async () => { await sleep(WAKE_BURST_MS + 20); for (const fn of focus) fn(); await sleep(40); }); };
   srv.put = 502;
   await act(async () => { cfg.update(E.patchMapping("light.a", { label: "Hall lamp" })); });
   await act(() => sleep(900 + 150));
