@@ -1,3 +1,9 @@
+## 0.12.555
+
+- **VESTA UI now knows which part of "Ask VESTA" is down.** Each reason the Agent sends names its part: hearing
+  (speech-to-text), answering (the AI) or the voice. VESTA UI 2.496.923 or later then marks only what does not work:
+  with only the voice down, talking still works and no 🚫 is shown.
+
 ## 0.12.554
 
 - **"Ask VESTA" and Telegram now agree on whether the AI can answer, day and night.** Before, only chats and reports
