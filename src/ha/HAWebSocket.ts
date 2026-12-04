@@ -35,6 +35,8 @@ const WAKE_PONG_MS = 2000;
 /** An attempt to connect still under way after this long when the page comes back is dropped for a fresh one (it
  *  started while the phone held the page in the background, with no network). */
 const STALE_ATTEMPT_MS = 2000;
+/** An attempt to connect that has not signed in after this long is given up (its socket too). */
+const CONNECT_TIMEOUT_MS = 10000;
 
 export class HAWebSocket {
   private ws: WebSocket | null = null;
@@ -185,7 +187,13 @@ export class HAWebSocket {
       let settled = false;
       // Guarantee the connect() promise always settles, so callers never hang
       // if HA is unreachable or the socket closes before authentication.
-      const timeout = setTimeout(() => finish(() => reject(new Error("Connection timed out, check the server address and that the device is reachable."))), 10000);
+      // ⚠️ A TIMED-OUT ATTEMPT GIVES UP ITS SOCKET (architecture review, 2026-12-05): 2.496.923 kept it as the page's
+      // socket, "connecting", and the retry that followed saw an attempt under way and opened nothing: "Reconnecting to
+      // the villa…" until the browser closed it, or the next return to the page
+      const timeout = setTimeout(() => {
+        if (mine !== null && mine === this.ws) this.dropSocket();
+        finish(() => reject(new Error("Connection timed out, check the server address and that the device is reachable.")));
+      }, CONNECT_TIMEOUT_MS);
       const finish = (action: () => void) => {
         if (settled) return;
         settled = true;
@@ -294,7 +302,7 @@ export class HAWebSocket {
 
       this.ws.onclose = (ev) => {
         // a socket given up for a fresh one (checkHealth): the fresh one owns the state and the reconnect
-        if (mine !== this.ws && this.ws !== null) {
+        if (mine !== this.ws && (this.ws !== null || this.state === "disconnected")) {
           finish(() => reject(new Error("Replaced by a fresh connection.")));
           return;
         }
@@ -368,6 +376,29 @@ export class HAWebSocket {
     this.pending.clear();
   }
 
+  /** Give up the page's socket NOW and reconnect: what its close would do, without waiting for it. ⚠️ A DEAD SOCKET'S
+   *  CLOSE WAITS ON THE BROWSER (architecture review, 2026-12-05): close() on a connection the network dropped waits
+   *  for the other end's answer, so the page stayed "connected", no banner, every tap into a closing socket, until it
+   *  gave up. The socket is detached first: its own close, whenever it comes, changes nothing (onclose). */
+  private dropSocket() {
+    const dead = this.ws;
+    if (!dead) return;
+    reportTelemetry("ha-connect", {
+      phase: "disconnect", code: 0, reason: "given up", wasClean: false,
+      upMs: this.connectedAt ? Date.now() - this.connectedAt : 0, byPong: this.pongTimedOut,
+      ...(this.closedBy ? { by: this.closedBy } : {}), attempts: this.reconnectAttempts,
+    });
+    this.ws = null;
+    try { dead.close(); } catch { /* already gone */ }
+    this.connectedAt = 0;
+    this.pongTimedOut = false;
+    this.closedBy = null;
+    this.stopHeartbeat();
+    this.setState("disconnected");
+    this.rejectAllPending(new Error("Connection closed"));
+    if (!this.manuallyClosed) this.scheduleReconnect();
+  }
+
   private scheduleReconnect() {
     if (this.reconnectTimer || this.manuallyClosed) return;
     // the first retry at once (a woken page wants the villa now), then 1, 2, 4 … at most 30 s
@@ -413,13 +444,13 @@ export class HAWebSocket {
     // reads every state again (entityStore.hydrate: only what changed is pushed) and subscribes afresh
     if (this.subscriptions.size > 0 && Date.now() - this.lastEventAt > QUIET_LIMIT_MS) {
       this.closedBy = "quiet";
-      this.ws.close();
+      this.dropSocket();
       return;
     }
     this.pongTimer = setTimeout(() => {
       this.pongTimer = null;
-      this.pongTimedOut = true; // read by onclose's disconnect record
-      this.ws?.close(); // dead socket → onclose → reconnect
+      this.pongTimedOut = true; // read by the disconnect record
+      this.dropSocket(); // dead socket: given up now, not when the browser finishes closing it
     }, answerMs);
     try {
       this.ws.send(JSON.stringify({ id: this.nextId(), type: "ping" }));
