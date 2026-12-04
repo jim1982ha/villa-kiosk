@@ -1092,7 +1092,13 @@ def seen_again(store: Store, now: datetime, client, clear_minutes: float, out: d
             continue
         if there:
             # still holds: whatever was seen clearing is not over
-            W.holds(store, inc["id"])
+            # ⚠️ "DOES NOT ANSWER" ENDS OUT LOUD (owner, 2026-12-04, #221: "Motion6 Battery does not answer: VESTA cannot
+            # tell if it is right" stayed on the card for days while the villa's system read the battery, low): the
+            # device answering again with its problem still there was noted without a word, so the last thing said
+            # stayed the silence. Said once, as the silence was.
+            if W.holds(store, inc):
+                out["send"] += tell(inc["severity"], "update", incident=inc["id"],
+                                    **about(inc, say("answers_again", words=joined(words))))
             _closes_at_changed(inc, None, out)
             continue
         if p.get("claim"):

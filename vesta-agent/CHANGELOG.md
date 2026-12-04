@@ -1,3 +1,11 @@
+## 0.12.551
+
+- **"Does not answer" no longer stays on an alert once the device answers again.** When a device of an open alert
+  stopped answering, the alert said "... does not answer: VESTA cannot tell if it is right. Still open." When the
+  device came back with its problem still there, nothing was said, so that line stayed on the card for days while
+  the villa's system read the device fine. The alert now says once "It answers again: ... Still open." An alert
+  already showing the old line keeps it until its next message.
+
 ## 0.12.550
 
 - **One problem on the card for a low battery, this time for real.** 0.12.547 was meant to close the nightly check's
