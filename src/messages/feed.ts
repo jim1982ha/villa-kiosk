@@ -82,6 +82,8 @@ export async function watchFeed<T>(
   pause: (ms: number, stop: AbortSignal) => Promise<void>,
 ): Promise<void> {
   let last: number | null = null;
+  const offWake = onWake(() => {});      // heard for the feed's life: lastWake knows when the page came back
+  stop.addEventListener("abort", offWake);
   let retriedWake = lastWake();
   while (!stop.aborted) {
     const asked = Date.now();

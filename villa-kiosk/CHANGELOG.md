@@ -1,4 +1,4 @@
-## 2.496.924
+## 2.496.925
 
 - **"Reconnecting to the villa…" no longer stays up after a connection attempt hangs.** 2.496.923 could leave it up
   until you switched apps when an attempt timed out while you stayed on the page. It now starts a new attempt at once.
