@@ -33,6 +33,10 @@ class Clock:
         return self.t
 
 
+def says(found):
+    return [f["say"] for f in found]
+
+
 def _health(villa, ai=None, key="a-key", paid=CREDIT, clock=None):
     answers = {"ai": ai, "paid": paid}
     link = AiLink(key, probe_ai=lambda k: answers["ai"], probe_paid=lambda k: answers["paid"],
@@ -49,19 +53,20 @@ def test_everything_working_says_nothing():
 def test_each_broken_link_is_said_and_goes_when_it_is_back():
     villa = Villa(stt="unavailable", tts="unavailable")
     h, answers = _health(villa, ai=KEY)
-    said = h.look()
+    said = says(h.look())
     assert len(said) == 3
+    assert [f["link"] for f in h.look()] == ["answered", "heard", "aloud"]
     assert "cannot answer" in said[0] and "API key" in said[0]
     assert "cannot hear" in said[1] and "cannot answer aloud" in said[2]
     villa.stt, answers["ai"] = "unknown", None                     # the speech-to-text and Anthropic are back
-    (left,) = h.look()
+    (left,) = says(h.look())
     assert "cannot answer aloud" in left
     villa.tts = "unknown"
     assert h.look() == []
 
 
 def test_a_speech_to_text_the_villa_no_longer_has_is_not_heard():
-    assert any("cannot hear" in s for s in _health(Villa(stt=None))[0].look())
+    assert any("cannot hear" in s for s in says(_health(Villa(stt=None))[0].look()))
 
 
 def test_a_villa_with_no_voice_settings_is_not_an_outage():
@@ -79,9 +84,9 @@ def test_the_villa_not_read_keeps_what_was_known():
 def test_no_credit_met_by_any_run_is_said_and_a_run_that_works_takes_it_away():
     h, _ = _health(Villa())                                        # Anthropic lists its models with no credit too
     h.link.ran(CREDIT)                                             # a translation at night, say: not only a chat
-    assert "credit" in h.look()[0]
+    assert "credit" in says(h.look())[0]
     h.link.ran(BUSY)                                               # a busy minute changes nothing
-    assert "credit" in h.look()[0]
+    assert "credit" in says(h.look())[0]
     h.link.ran(None)
     assert h.look() == []
 
@@ -90,17 +95,17 @@ def test_a_top_up_shows_by_itself_at_the_next_paid_look():
     clock = Clock()
     h, answers = _health(Villa(), clock=clock)
     h.link.ran(CREDIT)
-    assert "credit" in h.look()[0]                                 # asked at once: still refused
+    assert "credit" in says(h.look())[0]                                 # asked at once: still refused
     answers["paid"] = None                                         # the owner adds credit
     clock.t += CREDIT_PROBE_S - 1
-    assert "credit" in h.look()[0]                                 # not asked again before its time
+    assert "credit" in says(h.look())[0]                                 # not asked again before its time
     clock.t += 1
     assert h.look() == []                                          # no chat needed to know it
 
 
 def test_an_empty_key_says_it_is_missing_not_refused():
     h, _ = _health(Villa(), key="")
-    (said,) = h.look()
+    (said,) = says(h.look())
     assert "no Anthropic API key is set" in said
     h.link.ran(KEY)                                                # what Anthropic answers to no key
     assert h.link.problem == NO_KEY
@@ -109,17 +114,17 @@ def test_an_empty_key_says_it_is_missing_not_refused():
 def test_a_spoken_question_heard_corrects_the_look_and_a_later_change_corrects_it_back():
     villa = Villa(stt="unavailable")
     h, _ = _health(villa)
-    assert any("cannot hear" in s for s in h.look())
+    assert any("cannot hear" in s for s in says(h.look()))
     h.spoken(True)                                                 # Whisper asked directly heard it
     assert h.look() == []                                          # the same reading again is no news
     villa.stt = "on"
     assert h.look() == []
     h.spoken(False)                                                # every way of writing one out failed
-    assert any("cannot hear" in s for s in h.look())
+    assert any("cannot hear" in s for s in says(h.look()))
 
 
 def test_anthropic_not_reached_is_said():
-    assert "could not be reached" in _health(Villa(), ai=OFFLINE)[0].look()[0]
+    assert "could not be reached" in says(_health(Villa(), ai=OFFLINE)[0].look())[0]
 
 
 def test_the_kiosk_is_told_at_each_change_and_only_then():
@@ -138,7 +143,7 @@ def test_the_kiosk_is_told_at_each_change_and_only_then():
                 stop.set()
         await asyncio.wait_for(h.watch(stop, changed, every=0.01), 5)
     asyncio.run(run())
-    assert len(told) == 2 and "cannot hear" in told[0][0] and told[1] == []
+    assert len(told) == 2 and "cannot hear" in told[0][0]["say"] and told[1] == []
 
 
 def test_the_owner_is_told_when_the_ai_stops_and_when_it_answers_again(tmp_path):
