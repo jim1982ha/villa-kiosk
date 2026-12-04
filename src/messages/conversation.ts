@@ -78,6 +78,16 @@ export const fetchConversation = (after: number | null, stop: AbortSignal): Prom
 /** Whether a read says VESTA runs (the add-on reads its heartbeat: every profile is told, a guest too). */
 export const vestaRuns = (read: FeedRead<Turn>): boolean => read.said.vesta === "online";
 
+/** What stops a question asked now (the VESTA Agent's own sentences, with its heartbeat: the speech-to-text or the
+ *  voice not running, the AI not answering), [] when nothing does or the add-on does not say. Pure. */
+export function askBlocked(read: FeedRead<Turn>): string[] {
+  const said = read.said.ask;
+  return Array.isArray(said) ? said.filter((s): s is string => typeof s === "string" && s.length > 0) : [];
+}
+
+/** What the "Ask VESTA" button says under its own words while something stops a question. Pure. */
+export const blockedSaid = (blocked: readonly string[]): string => blocked.join(" ");
+
 /** What became of a question: kept for VESTA; VESTA is not running; too many at once; not sent. */
 export type AskOutcome = "sent" | "offline" | "busy" | "failed";
 

@@ -3850,7 +3850,7 @@ async def agent_heartbeat_handler(request: web.Request) -> web.Response:
     ⚠️ PERSISTED, SO A RESTART NEVER SHOWS A FALSE "ONLINE". Presence is
     computed from the last heartbeat's time on every read; an in-memory flag
     would come back from a restart either stale or wrong."""
-    status = cadence = None
+    status = cadence = ask = None
     if request.can_read_body:
         # any JSON: a beat whose body is not an object still counts (no status, no cadence)
         body = await _json_body(request)
@@ -3861,12 +3861,13 @@ async def agent_heartbeat_handler(request: web.Request) -> web.Response:
             return web.json_response({"error": "status must be a string of at most 200 characters"},
                                      status=400)
         cadence = body.get("cadence") if isinstance(body, dict) else None
+        ask = _agent_ask(body.get("ask")) if isinstance(body, dict) else None
     # ⚠️ A MALFORMED CADENCE NEVER REFUSES THE BEAT (owner, 2026-10-19). It answered 400 before the beat was recorded,
     # so a running Agent whose timing had one wrong field showed Offline for good. The beat counts; the timing is
     # dropped (stored null: the Kiosk then gives no number), logged once, and the answer says why.
     why = _agent_cadence_problem(cadence) if cadence is not None else None
     await AGENT_PRESENCE.replace({"last_seen": time.time(), "status": status,
-                                  "cadence": _agent_cadence(cadence)})
+                                  "cadence": _agent_cadence(cadence), "ask": ask})
     answer = {"ok": True, "offline_after_minutes": _agent_offline_minutes(), **_heartbeat_settings()}
     global _CADENCE_REFUSAL_LOGGED
     if why is not None:
@@ -4123,6 +4124,24 @@ def _agent_cadence(value) -> dict | None:
             **({"lastLookAt": look} if isinstance(look, str) and len(look) <= 40 and _iso_epoch(look) is not None else {})}
 
 
+def _agent_ask(value) -> list | None:
+    """What stops a question asked in the VESTA UI, as the agent's heartbeat says it (agent-contract.json
+    `heartbeat.fields.ask`): its sentences, [] when nothing does; None when the beat says none (an Agent that does not
+    look) or says them in another shape. ⚠️ DROPPED, NEVER REFUSED, as a malformed cadence: the beat still counts."""
+    if not isinstance(value, list) or len(value) > 5:
+        return None
+    if not all(isinstance(v, str) and 0 < len(v) <= 200 for v in value):
+        return None
+    return list(value)
+
+
+def _vesta_ask() -> list:
+    """What stops a question asked now, for the page's "Ask VESTA" button (owner, 2026-12-04): the last heartbeat's
+    sentences while the Agent is online; [] otherwise (offline, the button is not shown at all)."""
+    presence = _agent_presence()
+    return presence.get("ask") or [] if presence.get("state") == "online" else []
+
+
 def _agent_presence() -> dict:
     """not_configured / offline / online, from the token and the last heartbeat.
 
@@ -4143,6 +4162,7 @@ def _agent_presence() -> dict:
         .replace("+00:00", "Z") if last else None,
         "status": doc.get("status") if isinstance(doc, dict) else None,
         "cadence": _agent_cadence(doc.get("cadence")) if online and isinstance(doc, dict) else None,
+        "ask": _agent_ask(doc.get("ask")) if online and isinstance(doc, dict) else None,
         "offline_after_minutes": minutes,
     }
 
@@ -5286,11 +5306,11 @@ async def vesta_ask_handler(request: web.Request) -> web.Response:
 
 
 #: This session's profile's conversation, read as every feed is (_feed_handler): `{"turns", "last", "first", "kept",
-#: "vesta": "online"|"offline"}`, every profile, ⚠️ ONLY ITS OWN (a guest never reads what the owner asked), no picture for
+#: "vesta": "online"|"offline", "ask": [what stops a question now]}`, every profile, ⚠️ ONLY ITS OWN (a guest never reads what the owner asked), no picture for
 #: a profile that may not view cameras — and whether VESTA runs, which every profile is told (the top bar's VESTA button).
 vesta_conversation_handler = _feed_handler(
     CONVERSED, "turns", own=lambda t, profile: t.get("profile") == profile,
-    said=lambda: {"vesta": "online" if _vesta_online() else "offline"})
+    said=lambda: {"vesta": "online" if _vesta_online() else "offline", "ask": _vesta_ask()})
 
 
 def _offers(records: list, key, command, profile: str) -> bool:
