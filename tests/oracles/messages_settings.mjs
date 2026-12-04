@@ -85,7 +85,7 @@ console.log("\n  each announcement's own seconds:");
 console.log("\n  the rows, drawn:");
 {
   const { h, draw, inside } = await import("../consistency/screen.mjs");
-  const { PendingFields } = await import("@/hooks/usePendingField");
+  const { PendingFields } = await import("@/hooks/useDialogSetting");
   const { PendingEdits } = await import("@/config/pendingEdits");
   const { FullScreenAnnouncements } = await import("@/components/settings/MessagesSettings");
   const value = [{ title: "🔔 Visitor", seconds: 15 }, { title: "🔥 Overload", seconds: 300 }];

@@ -21,7 +21,7 @@ import SearchPicker from "@/components/common/SearchPicker";
 import { ObjectName } from "@/components/common/IdText";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { objectOffers, type ObjectLinks } from "@/config/deviceRecord";
-import { usePendingField } from "@/hooks/usePendingField";
+import { useDialogSetting } from "@/hooks/useDialogSetting";
 import { patchMapping } from "@/config/mappingEdits";
 import { CATEGORY_ORDER, CATEGORY_LABELS, effectiveCategory, subjectOf } from "@/config/EntityCategories";
 import { offersAskSetting } from "@/utils/domainRules";
@@ -29,28 +29,16 @@ import { labelField } from "@/config/EntityMap";
 import { ENTITY_DOMAINS, type HassEntity } from "@/types/ha.types";
 import type { Category, EntityMapping, EntityType } from "@/types/scene.types";
 
-/** How long a click on a device's field waits before it is written (a run of clicks is one write). */
-const FIELD_COMMIT_MS = 350;
-/** How long a device's label or intensity waits after the last key or drag step. */
-const TYPED_COMMIT_MS = 500;
-
 /**
- * A mapping row's pending edits: `draftField` stages a change (written after
- * the pause) and `m` is the mapping WITH those edits, so a control
- * reflects a click at once while the write is pending. Shared by this table
- * and the entity map's own row (written out in both until 2.496.263). The
- * changes wait in the dialog's one pending store (usePendingField, 2.496.500),
- * under the device's entity id: Save lights while they wait, and closing the
- * dialog writes them rather than dropping them.
+ * A mapping row's clicked fields (type, category, link, "ask first", "show in 3D"): `draftField` writes a change as the
+ * dialog (its setting's row, `deviceFields`: at once on this device, to every other one at Save) and `m` is the
+ * mapping. Shared by this table and the entity map's own row (written out in both until 2.496.263). A label and an
+ * intensity are typed: they wait the one pause (config/dialogSettings TYPED_DELAY_MS).
  */
 export function useMappingDraft(entryKey: string, mapping: EntityMapping) {
-  const field = usePendingField<Partial<EntityMapping>>(`device:${entryKey}:fields`, FIELD_COMMIT_MS);
-  const draftField = (change: Partial<EntityMapping>) => {
-    const merged = { ...field.shown, ...change };
-    field.draft(merged, patchMapping(entryKey, merged));
-  };
-  const m = field.shown ? { ...mapping, ...field.shown } : mapping;
-  return { draftField, m };
+  const fields = useDialogSetting("deviceFields", entryKey);
+  const draftField = (change: Partial<EntityMapping>) => fields.set(patchMapping(entryKey, change));
+  return { draftField, m: mapping };
 }
 
 export default function MappingFields({ entryKey, entityId, mapping, entity, objects }: {
@@ -63,13 +51,13 @@ export default function MappingFields({ entryKey, entityId, mapping, entity, obj
   /** Its "3D object" field: the objects that show it. */
   objects: ObjectsFieldProps;
 }) {
-  const label = usePendingField<string>(`device:${entryKey}:label`, TYPED_COMMIT_MS);
-  const intensity = usePendingField<number>(`device:${entryKey}:intensity`, TYPED_COMMIT_MS);
+  const label = useDialogSetting<"deviceLabel", string>("deviceLabel", entryKey);
+  const intensity = useDialogSetting<"deviceIntensity", number>("deviceIntensity", entryKey);
   const { draftField, m } = useMappingDraft(entryKey, mapping);
 
   // The owner's own name, or empty with the name actually shown in grey (EntityMap.labelField)
   const named = labelField(entityId, m.label, entity?.attributes.friendly_name as string | undefined);
-  const ratio = intensity.shown ?? m.lightIntensityRatio ?? 0;
+  const ratio = intensity.value ?? m.lightIntensityRatio ?? 0;
   const pct = Math.round(ratio * 100);
   return (
     <>
@@ -91,10 +79,10 @@ export default function MappingFields({ entryKey, entityId, mapping, entity, obj
           options={CATEGORY_ORDER.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
       </CardField>
       <CardField label="Label" tip="The name shown for this device. Leave it empty to use the device's own name.">
-        {/* Saved half a second after typing stops, or at once on leaving the field. */}
+        {/* Written after the one pause once typing stops (config/dialogSettings), or at once on leaving the field. */}
         <input placeholder={named.placeholder} aria-label="Label"
-          value={label.shown ?? named.value}
-          onChange={(e) => label.draft(e.target.value, patchMapping(entryKey, { label: e.target.value }))}
+          value={label.value ?? named.value}
+          onChange={(e) => label.set(e.target.value, patchMapping(entryKey, { label: e.target.value }))}
           onBlur={label.flush} />
       </CardField>
       {m.type === "light" && (
@@ -104,7 +92,7 @@ export default function MappingFields({ entryKey, entityId, mapping, entity, obj
             <input type="range" min={-100} max={100} step={5} value={pct}
               onChange={(e) => {
                 const r = Number(e.target.value) / 100;
-                intensity.draft(r, patchMapping(entryKey, { lightIntensityRatio: r }));
+                intensity.set(r, patchMapping(entryKey, { lightIntensityRatio: r }));
               }}
               onMouseUp={intensity.flush}
               onTouchEnd={intensity.flush}

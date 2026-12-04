@@ -3,13 +3,14 @@
 // Opened from the Settings modal's footer; "Back" returns to Settings. Rendering
 // it over the mounted Dashboard is what avoids the full GLB re-download/re-parse
 // that the old /config route caused every time you left it — every edit here
-// already applies to the live scene through ConfigContext.update(), so there is
+// already applies to the live scene on this device (its setting's row, useDialogSetting), so there is
 // nothing to reload on the way out.
 
 import Window, { WindowHeader } from "@/components/common/Window";
 import { roleCan } from "@/auth/permissions";
 import { useState, type ReactNode } from "react";
-import { FIELD_COMMIT_MS, PendingFields, typedNumber, useChoiceAfterSave, usePendingField, type PendingField } from "@/hooks/usePendingField";
+import { PendingFields, typedNumber, useDialogSetting } from "@/hooks/useDialogSetting";
+import type { TypedSetting } from "@/config/dialogSettings";
 import type { AppConfig } from "@/config/AppConfig";
 import { villaBounds } from "@/config/villaSettings";
 import { Boxes, CalendarClock, Home, Image as ImageIcon, LogOut, Wrench } from "lucide-react";
@@ -17,7 +18,7 @@ import SettingRow, { SettingSlider, settingValue } from "@/components/common/Set
 import ToolGroup from "@/components/common/ToolGroup";
 import InfoTip, { TipTitle } from "@/components/common/InfoTip";
 import ModalTabs, { type ModalTab } from "@/components/common/ModalTabs";
-import { DialogEdits, useConfig } from "@/config/ConfigContext";
+import { useConfig } from "@/config/ConfigContext";
 import { northOffsetFacing } from "@/babylon/skyMoment";
 import { useProfile } from "@/auth/ProfileContext";
 import CentralModelInfo from "./CentralModelInfo";
@@ -85,17 +86,17 @@ function VillaCoordinates() {
   // that landed with this dialog open the field kept the old number and a
   // blur wrote it back over the adopted one. A half-typed number ("-")
   // writes nothing; the field simply lapses to the stored value.
-  // ⚠️ THE TYPED TEXT WAITS IN THE DIALOG'S ONE PENDING STORE (usePendingField, 2.496.500): Save lights while it is
+  // ⚠️ THE TYPED TEXT WAITS IN THE DIALOG'S ONE STORE (useDialogSetting, a `typed` row): Save lights while it is
   // typed, and closing before the pause no longer drops it. What is no number is said (typedNumber).
-  const coord = (key: "latitude" | "longitude", label: string, field: PendingField<string>) => (
+  const coord = (key: "latitude" | "longitude", label: string, field: TypedSetting<string>) => (
     <label className="named-field villa-location-coord">
       <span>{label}</span>
       <input inputMode="decimal"
         {...typedNumber(field, coordinateText(config[key]), (text) => coordinateWrite(key, text), label, "a number")} />
     </label>
   );
-  const lat = usePendingField<string>("latitude", FIELD_COMMIT_MS);
-  const lng = usePendingField<string>("longitude", FIELD_COMMIT_MS);
+  const lat = useDialogSetting<"latitude", string>("latitude");
+  const lng = useDialogSetting<"longitude", string>("longitude");
   return (
     <>
       {coord("latitude", "Latitude", lat)}
@@ -123,9 +124,10 @@ function coordinateWrite(key: "latitude" | "longitude", text: string): Partial<A
  *  stores the offset that makes the view's heading true north
  *  (skyMoment.northOffsetFacing — it stored the heading itself until
  *  2.496.404, and the morning sun came up in the west). Ships at 0 rather than a seeded guess, which
- *  would be right for one villa only. Applies live, like everything on this tab. */
+ *  would be right for one villa only. The sky on this device follows each step; other devices get it at Save. */
 function NorthOffset({ viewHeadingDeg }: { viewHeadingDeg?: () => number | null }) {
-  const { config, update } = useConfig();
+  const { config } = useConfig();
+  const north = useDialogSetting("northOffsetDeg");
   const deg = config.northOffsetDeg;
   return (
     // ⚠️ ONE SETTING LINE, Set North THEN ITS SLIDER (owner, 2026-11-03: the title "shall be associated to both", the
@@ -137,12 +139,12 @@ function NorthOffset({ viewHeadingDeg }: { viewHeadingDeg?: () => number | null 
           Face the villa's real north side and press Set North, or drag the slider until the shadows match. Only fixes
           which wall the light comes from: sunrise and sunset times are already right.
         </>}
-        onChange={(northOffsetDeg) => update({ northOffsetDeg })}
+        onChange={(northOffsetDeg) => north.set({ northOffsetDeg })}
         before={
           // One control in two forms: the button measures it from the view, the slider sets it by hand.
           <Button disabled={!viewHeadingDeg} onClick={() => {
               const h = viewHeadingDeg?.();
-              if (h != null) update({ northOffsetDeg: northOffsetFacing(h) });
+              if (h != null) north.set({ northOffsetDeg: northOffsetFacing(h) });
             }}>
             Set North
           </Button>
@@ -154,7 +156,8 @@ function NorthOffset({ viewHeadingDeg }: { viewHeadingDeg?: () => number | null 
 /** The villa's "is it empty?" sensor (config/presence): a picker of the villa's on/off sensors, never free text —
  *  picked once for every screen (a shared setting, like the location). Nothing picked: no presence tile. */
 function PresenceSensor() {
-  const { config, update } = useConfig();
+  const { config } = useConfig();
+  const sensor = useDialogSetting("presenceSensor");
   return (
     <>
       {/* one (i) on the section title, the chosen sensor shown in its field like every linked entity (owner,
@@ -164,17 +167,20 @@ function PresenceSensor() {
         floors (Occupied, Empty or Unknown); tapping it tells why.
       </>} />
       <EntityPicker value={config.presenceSensor} domains={["binary_sensor"]} placeholder="Pick the villa's empty / occupied sensor"
-        onChange={(id) => update({ presenceSensor: id })} onClear={() => update({ presenceSensor: "" })} />
+        onChange={(id) => sensor.set({ presenceSensor: id })} onClear={() => sensor.set({ presenceSensor: "" })} />
     </>
   );
 }
 
 /** This device shows the villa as pictures rather than in 3D (owner, 2026-11-25: "a toggle in the advanced settings,
  *  to force display view even if the 3D view is displayed"). This device's choice, never the villa's, applied once
- *  Save has succeeded (useChoiceAfterSave): VESTA UI then opens again in it (deviceVerdict.switchDeviceView). */
+ *  Save has succeeded (its row's kind, `afterSave`): VESTA UI then opens again in it (deviceVerdict.switchDeviceView). */
 function PicturesOnThisDevice() {
-  const [on, set] = useChoiceAfterSave("device-view", deviceView() === "pictures",
-    (pictures) => switchDeviceView(pictures ? "pictures" : "3d"));
+  const now = deviceView() === "pictures";
+  const choice = useDialogSetting<"deviceView", boolean>("deviceView");
+  const on = choice.value ?? now;
+  const set = (pictures: boolean) =>
+    choice.set(pictures, pictures === now ? null : () => switchDeviceView(pictures ? "pictures" : "3d"));
   return (
     // its own line, the switch at its end, as Maintenance mode (owner, 2026-11-25)
     <OnOffToggle ariaLabel="The villa as pictures on this device" title="Show the villa as still pictures on this device"
@@ -194,7 +200,7 @@ const DAYS_KEPT = villaBounds("recordsKeptDays");
  *  nothing, the field falls back to the stored one and says so (typedNumber). */
 function RecordsKept() {
   const { config } = useConfig();
-  const field = usePendingField<string>("recordsKeptDays", FIELD_COMMIT_MS);
+  const field = useDialogSetting<"recordsKeptDays", string>("recordsKeptDays");
   const write = (text: string) => {
     const n = Number(text);
     return text.trim() !== "" && Number.isInteger(n) && n >= DAYS_KEPT.min && n <= DAYS_KEPT.max ? { recordsKeptDays: n } : null;
@@ -258,8 +264,8 @@ export function HeaderActions({ glbUpload, logout }: {
 }
 
 export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDeg }: Props) {
-  // ⚠️ ONE DRAFT FOR WHAT THIS DIALOG EDITS (configSlice.ADVANCED_SETTINGS_KEYS). Every edit below applies live through
-  // ConfigContext.update and reaches every tablet; the draft records what this dialog itself changed, item by item. Over
+  // ⚠️ ONE DRAFT FOR WHAT THIS DIALOG EDITS (configSlice.ADVANCED_SETTINGS_KEYS). Every edit below applies live on this
+  // device and reaches every tablet at Save; the draft records what this dialog itself changed, item by item. Over
   // Settings, Settings' draft records the same changes and this dialog just closes back to it; on its own, it is this
   // one's: Save keeps, Cancel (and Escape, and the backdrop) puts them back — the passing notices of every other dialog.
   // Opened over Settings (the way in from its footer), Settings' Save / Cancel are this dialog's (`own.nested`); on its
@@ -288,11 +294,11 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
   // app's top bar: it's an administration action scoped to Advanced Settings.
   const glbUpload = useGlbUpload(canUploadModel);
 
-  // ⚠️ EVERY CONTROL BELOW WRITES AS THE DIALOG (DialogEdits): what the open drafts' Cancel takes back. The model
-  // upload above writes its rooms from here (not as the dialog), and the devices the reloaded model finds are written
-  // by the 3D view: neither is a change to cancel (2.496.499).
+  // ⚠️ EVERY CONTROL BELOW WRITES AS THE DIALOG, BY ITS SETTING'S ROW (useDialogSetting): what the open drafts' Cancel
+  // takes back, and what no other device sees before Save. The model upload above writes its rooms through the config's
+  // plain update (not as the dialog), and the devices the reloaded model finds are written by the 3D view: neither is a
+  // change to cancel (2.496.499).
   return (
-    <DialogEdits>
     <PendingFields pending={own.pending}>
     <Window kind="content" label="Advanced Settings" onClose={exit} className="settings-modal config-editor-modal">
       {/* the title takes the first focus: the header's first button ("Upload Model", "Log Out All", or the (i)) would
@@ -403,6 +409,5 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
         actions={own.nested ? <span /> : undefined} />
     </Window>
     </PendingFields>
-    </DialogEdits>
   );
 }
