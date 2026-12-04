@@ -15,8 +15,8 @@
 import type { Category, EntityMapping, EntityType } from "@/types/scene.types";
 import type { AppConfig } from "@/config/AppConfig";
 import { CATEGORY_ORDER, effectiveCategory, subjectOf } from "@/config/EntityCategories";
-import { deviceTypeOf, mappingForEntityId, OWNER_DOMAIN, type DeniedKind } from "@/config/EntityMap";
-import { isDomain } from "@/utils/entityDomain";
+import { deviceTypeOf, mappingForEntityId, type DeniedKind } from "@/config/EntityMap";
+import { capabilityNeeded, GUARDED_DOMAINS } from "@/utils/domainRules";
 import type { Role } from "./roles";
 import ROLE_TABLE from "../../rootfs/usr/share/vesta/roles.json" with { type: "json" };
 
@@ -183,17 +183,18 @@ function isEntityAllowed(role: Role, type: EntityType, category: Category): bool
  * Pass `undefined` for an entity Home Assistant has not loaded. That is a
  * statement; omitting it was an accident nothing could see.
  */
-/** A siren placed on the map is the owner's, as a camera's own (ha-commands.json cameraControls: the add-on sends its
- *  state to no other profile and refuses them its services), so it is neither listed nor drawn for them. */
-function sirenAllowed(role: Role, entityId: string): boolean {
-  return !isDomain(entityId, OWNER_DOMAIN) || hasCapability(role, "controlCameras");
+/** A device whose domain needs a capability the profile lacks (domainRules: a siren is the owner's, as a camera's own
+ *  siren; the add-on sends its state to no other profile and refuses them its services) is neither listed nor drawn. */
+function domainAllowed(role: Role, entityId: string): boolean {
+  const needs = capabilityNeeded(entityId);
+  return !needs || hasCapability(role, needs);
 }
 
 export function isMappingAllowed(
   role: Role, entityId: string, mapping: EntityMapping,
   entity: { attributes?: { device_class?: unknown } } | undefined,
 ): boolean {
-  if (!sirenAllowed(role, entityId)) return false;
+  if (!domainAllowed(role, entityId)) return false;
   const category = effectiveCategory(subjectOf(entityId, mapping, entity));
   return isEntityAllowed(role, mapping.type, category);
 }
@@ -205,7 +206,7 @@ export function mayControlDevice(
   role: Role | null, entityId: string, mapping: EntityMapping | undefined,
   entity: { attributes?: { device_class?: unknown } } | undefined,
 ): boolean {
-  if (!role || !hasCapability(role, "controlEntities") || !sirenAllowed(role, entityId)) return false;
+  if (!role || !hasCapability(role, "controlEntities") || !domainAllowed(role, entityId)) return false;
   const type = deviceTypeOf(entityId, null, mapping);
   return isEntityAllowed(role, type, effectiveCategory(subjectOf(entityId, mapping, entity, type)));
 }
@@ -263,8 +264,8 @@ export function panelMapping(
 export function filterConfigForRole(config: AppConfig, role: Role): AppConfig {
   const perms = PERMISSION_MATRIX[role];
   const denied = deniedCategories(role);
-  // a siren is the owner's (OWNER_DOMAIN): denied to every profile that may not sound one
-  const kinds: DeniedKind[] = hasCapability(role, "controlCameras") ? perms.deniedTypes : [...perms.deniedTypes, OWNER_DOMAIN];
+  // a domain needing a capability the profile lacks (a siren) is denied as a whole (domainRules.GUARDED_DOMAINS)
+  const kinds: DeniedKind[] = [...perms.deniedTypes, ...GUARDED_DOMAINS.filter(([, cap]) => !hasCapability(role, cap)).map(([d]) => d)];
   if (denied.length === 0 && kinds.length === 0) return config;
 
   return {

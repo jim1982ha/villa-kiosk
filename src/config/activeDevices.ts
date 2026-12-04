@@ -14,6 +14,7 @@
 // temperature), a camera, a weather station is never "on".
 
 import { domainOf } from "@/utils/entityDomain";
+import { flipService, hasRowSwitch } from "@/utils/domainRules";
 import { countOf } from "@/utils/countOf";
 
 // ⚠️ POWER IS deviceActivity's (2.496.245). `hasOnOff` / `isActive` lived
@@ -30,18 +31,19 @@ interface BulkCall { domain: string; service: "turn_on" | "turn_off" | "lock" | 
 /**
  * Switch a mixed list all on or all off: ONE call PER DOMAIN, each with its
  * own ids — `light.turn_off` for the lights, `switch.turn_off` for the
- * switches; a lock is "on" while unlocked, so turning on UNLOCKS and off LOCKS. Only the domains asked are included.
+ * switches; a lock is "on" while unlocked, so turning on UNLOCKS and off LOCKS. Only devices whose list row carries a
+ * switch are included (domainRules.hasRowSwitch), each sent its own domain's service (domainRules.flipService).
  */
-export function bulkSwitchPlan(entityIds: readonly string[], turnOn: boolean, domains: ReadonlySet<string>): BulkCall[] {
+export function bulkSwitchPlan(entityIds: readonly string[], turnOn: boolean): BulkCall[] {
   const byDomain = new Map<string, string[]>();
   for (const id of entityIds) {
     const d = domainOf(id);
-    if (!domains.has(d)) continue;
+    if (!hasRowSwitch(id)) continue;
     byDomain.set(d, [...(byDomain.get(d) ?? []), id]);
   }
   return [...byDomain].map(([domain, ids]) => ({
     domain,
-    service: domain === "lock" ? (turnOn ? "unlock" : "lock") : (turnOn ? "turn_on" : "turn_off"),
+    service: flipService(domain, turnOn, true).service as BulkCall["service"],
     entityIds: ids,
   }));
 }
