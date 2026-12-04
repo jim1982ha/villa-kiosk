@@ -26,46 +26,39 @@
 type Unsubscribe = () => void;
 
 /** The three events of one return arrive within this (focus and visibilitychange together, online a moment later). */
-export const WAKE_BURST_MS = 1000;
+export const WAKE_BURST_MS = 300;
 /** After a return, a store reads again at these delays: the first read may meet the phone's network still waking. */
 export const AFTER_WAKE_MS: readonly number[] = [2000, 8000];
 
-const subscribers = new Set<() => void>();
 let wokeAt = -Infinity;
-let attached = false;
 
-function woke(): void {
-  if (typeof document !== "undefined" && document.hidden) return;
-  const now = Date.now();
-  if (now - wokeAt < WAKE_BURST_MS) return;
-  wokeAt = now;
-  for (const fn of [...subscribers]) fn();
-}
-
-function attach(): void {
-  // once, for the page's life: "when did the page last come back" holds whoever asks, subscribed or not
-  if (attached) return;
-  attached = true;
-  const doc = typeof document !== "undefined" ? document : null;
+/** Call `fn` once each time the page comes back: visible again, focused, or online (the three events of one return,
+ *  within WAKE_BURST_MS, are one call). Each subscriber listens itself, so a page (or a check) that replaces its
+ *  window's listeners is heard. Nothing is registered where there is no document/window (the oracles). */
+export function onWake(fn: () => void): Unsubscribe {
+  let called = -Infinity;
+  const woke = () => {
+    if (typeof document !== "undefined" && document.hidden) return;
+    const now = Date.now();
+    if (now - wokeAt >= WAKE_BURST_MS) wokeAt = now;
+    if (now - called < WAKE_BURST_MS) return;
+    called = now;
+    fn();
+  };
+  const doc = typeof document !== "undefined" && typeof document.addEventListener === "function" ? document : null;
   const win = typeof window !== "undefined" && typeof window.addEventListener === "function" ? window : null;
   doc?.addEventListener("visibilitychange", woke);
   win?.addEventListener("focus", woke);
   win?.addEventListener("online", woke);
+  return () => {
+    doc?.removeEventListener("visibilitychange", woke);
+    win?.removeEventListener("focus", woke);
+    win?.removeEventListener("online", woke);
+  };
 }
 
-/** Call `fn` once each time the page comes back: visible again, focused, or online. Nothing is registered where
- *  there is no document/window (the oracles). */
-export function onWake(fn: () => void): Unsubscribe {
-  subscribers.add(fn);
-  attach();
-  return () => { subscribers.delete(fn); };
-}
-
-/** When the page last came back (Date.now()), -Infinity before it ever did. */
-export function lastWake(): number {
-  attach();
-  return wokeAt;
-}
+/** When the page last came back (Date.now()), as any subscriber heard it; -Infinity before it ever did. */
+export const lastWake = (): number => wokeAt;
 
 /** Waits `ms`, or less when `stop` comes first or the page comes back. */
 export function wakeablePause(ms: number, stop: AbortSignal): Promise<void> {
