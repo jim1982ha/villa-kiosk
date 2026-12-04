@@ -1,3 +1,17 @@
+## 2.496.921
+
+- **A tap on a siren that has never sounded now asks to sound it.** A siren that has not reported anything yet reads
+  "unknown" in the villa's system. VESTA UI took that as "cannot be switched", so a tap on it did nothing. It is now
+  read as "not sounding": a tap asks "Sound Siren?" and sounds it on Confirm. A siren out of contact still cannot be
+  switched.
+
+## 2.496.920
+
+- **A notice is no longer wider on its right side.** Every notice kept an empty column at its right, the full
+  height of the notice, as room for its close button. On a notice with buttons or photos this left them off-centre,
+  with a gap at the right. The room is now kept on the title's line only: the notice's two sides are the same, and
+  its buttons and photos sit in its middle. This applies to every on-screen notice.
+
 ## 2.496.919
 
 - **A notice's icon is now on its title's line, at the left.** On a notice with buttons or a photo (an alert with
