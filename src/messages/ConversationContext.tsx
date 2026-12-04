@@ -10,7 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { HOLD_MS_HUD } from "@/utils/tapThresholds";
 import { backendFetch } from "@/auth/sessionLost";
 import { useProfile } from "@/auth/ProfileContext";
-import { ASK_SAID, askVesta, fetchConversation, fetchSpeech, vestaRuns, type AskOutcome, type Turn } from "./conversation";
+import { ASK_SAID, askBlocked, askVesta, fetchConversation, fetchSpeech, vestaRuns, type AskOutcome, type Turn } from "./conversation";
 import { answersOf, mergeTurns, threadView, type ThreadView } from "./conversationModel";
 import { Speaker } from "./speaker";
 import { pauseFor, watchFeed } from "./feed";
@@ -22,6 +22,8 @@ interface Conversation {
   thread: ThreadView;
   /** VESTA's short answers to this profile's presses, by press number (conversationModel.answersOf). */
   answers: ReadonlyMap<number, string>;
+  /** What stops a question now (conversation.askBlocked): the "Ask VESTA" buttons wear a mark and say why. */
+  blocked: readonly string[];
   /** Ask VESTA, words or a spoken question's WAV (the add-on stamps who asks), with its measure: what became of it. */
   ask: (question: string | Blob, measure?: RecordingMeasure) => Promise<AskOutcome>;
   /** Why the last question did not go (ASK_SAID, or a recording's TALK_SAID), null once one went. */
@@ -38,21 +40,31 @@ interface Conversation {
   stopListening: () => void;
 }
 
+const NOTHING_BLOCKED: readonly string[] = [];
 const ConversationContext = createContext<Conversation>({ thread: threadView([], false), answers: new Map(),
+  blocked: NOTHING_BLOCKED,
   ask: async () => "failed", said: null, tell: () => undefined, talker: null, talk: TALK_IDLE, listen: () => undefined,
   playing: null, stopListening: () => undefined });
 
+/** `held` when `next` says the same sentences, else `next`. */
+function sameList(held: readonly string[], next: readonly string[]): readonly string[] {
+  return held.length === next.length && held.every((h, i) => h === next[i]) ? held : next;
+}
+
 export function ConversationProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<{ turns: Turn[]; online: boolean }>({ turns: [], online: false });
+  const [state, setState] = useState<{ turns: Turn[]; online: boolean; blocked: readonly string[] }>(
+    { turns: [], online: false, blocked: NOTHING_BLOCKED });
   // ⚠️ READ AGAIN FROM NOTHING WHEN THE PROFILE CHANGES: the owner's lines must never stay on screen for the guest who
   // signs in after them on the same tablet
   const { role } = useProfile();
   useEffect(() => {
-    setState({ turns: [], online: false });
+    setState({ turns: [], online: false, blocked: NOTHING_BLOCKED });
     tell(null);
     const stop = new AbortController();
     void watchFeed(fetchConversation, (items, full, first, kept, got) => setState((s) => ({
       turns: mergeTurns(s.turns, items, full, first, kept), online: vestaRuns(got),
+      // the same list while nothing changed: every read says it, and the buttons must not draw again for that
+      blocked: sameList(s.blocked, askBlocked(got)),
     })), stop.signal, pauseFor);
     return () => stop.abort();
   }, [role]);
@@ -88,7 +100,8 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   }, [talker]);
   // a question being spoken never outlives the profile that held the button
   useEffect(() => () => talker?.close(), [role, talker]);
-  const value = useMemo(() => ({ thread: threadView(state.turns, state.online), answers: answersOf(state.turns), ask,
+  const value = useMemo(() => ({ thread: threadView(state.turns, state.online), answers: answersOf(state.turns),
+    blocked: state.blocked, ask,
     said, tell, talker, talk, listen, playing, stopListening }),
   [state, ask, said, talker, talk, listen, playing, stopListening]);
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;

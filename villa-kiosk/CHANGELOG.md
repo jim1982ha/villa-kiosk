@@ -1,3 +1,11 @@
+## 2.496.917
+
+- **The "Ask VESTA" button now shows when asking is not fully working.** When the villa's speech-to-text or its voice
+  is not running, or when VESTA's AI cannot answer, the button's icon is dimmed under a small "not available" sign,
+  and its tooltip says what is not working (for example "VESTA cannot hear a spoken question: the villa's
+  speech-to-text is not running."). The button still opens the conversation. The sign goes by itself, within about
+  a minute, once everything works again. It needs VESTA Agent 0.12.553 or later, which is what tells VESTA UI.
+
 ## 2.496.916
 
 - **Scroll bars now match VESTA UI.** A list that scrolls, such as the Cockpit's Inbox, showed the browser's own wide

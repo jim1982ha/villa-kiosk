@@ -10,9 +10,10 @@
 
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { MessageCircle, Mic } from "lucide-react";
+import { Ban, MessageCircle, Mic } from "lucide-react";
 import { useConversation } from "@/messages/ConversationContext";
 import type { TalkPlace } from "@/messages/talk";
+import { blockedSaid } from "@/messages/conversation";
 import Button from "@/components/common/Button";
 import VoiceOrb from "./VoiceOrb";
 
@@ -41,10 +42,15 @@ export default function TalkButton({ place, onOpen, onTap, className, idle, capt
   // the phone's menu row (owner, 2026-10-29: "when i long press on the Ask VESTA line on my mobile phone, the orb is not
   // displayed"): the same button, drawn as the menu's other rows (their glyph, their size)
   const menu = place === "menu";
-  const { talker, talk } = useConversation();
+  const { talker, talk, blocked } = useConversation();
   // a question sending is the page's (both buttons say so: neither takes a press then); listening, the held button's
   const phase = talk.phase === "sending" || talk.place === place ? talk.phase : "idle";
-  const label = phase === "idle" ? idle : SAYS[phase];
+  // ⚠️ THE BUTTON SAYS WHAT IS NOT WORKING, BEFORE THE PRESS (owner, 2026-12-04: "a graceful 🚫 icon over it with
+  // description in the tooltip … and update it when the service becomes available again"): the VESTA Agent says what
+  // stops a question now (the speech-to-text or the voice not running, the AI not answering), and the button wears the
+  // mark and says each one. It still opens the conversation: what does work (typing, an answer in words) stays usable.
+  const stopped = blocked.length > 0;
+  const label = phase === "idle" ? (stopped ? `${idle}. ${blockedSaid(blocked)}` : idle) : SAYS[phase];
   // ⚠️ THE BIG ORB IS THE HELD BUTTON'S, not every button of its place (2026-10-31): the top bar draws "bar" twice (the
   // roomy screen's, hidden on a phone, and the phone's beside its gear), and both drew the orb over the screen.
   const [pressed, setPressed] = useState(false);
@@ -52,13 +58,14 @@ export default function TalkButton({ place, onOpen, onTap, className, idle, capt
     <>
       <Button
         on={place === "bar" ? "map" : menu ? "menu" : undefined} role={menu ? "menuitem" : undefined}
-        className={`${className ? `${className} ` : ""}talk-btn${phase !== "idle" ? ` talk-${phase}` : ""}`}
+        className={`${className ? `${className} ` : ""}talk-btn${phase !== "idle" ? ` talk-${phase}` : ""}${stopped ? " talk-blocked" : ""}`}
         tip={label} label={label} caption={caption}
         // the icon in Button's own slot, so a caption comes under it as under every other top-bar icon
         icon={(
           <span className={menu ? "hud-menu-glyph" : "talk-btn-glyph"}>
             {talker && <Mic size={menu ? 18 : place === "bar" ? 24 : 16} aria-hidden />}
             {!talker && <MessageCircle size={menu ? 18 : 24} aria-hidden />}
+            {stopped && <Ban className="talk-btn-ban" size={menu ? 10 : place === "bar" ? 13 : 9} aria-hidden />}
           </span>
         )}
         onPointerDown={(e) => {
