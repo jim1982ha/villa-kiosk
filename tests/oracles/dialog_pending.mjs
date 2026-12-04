@@ -1,5 +1,5 @@
 // A value still being typed belongs to the dialog (2.496.500, config/pendingEdits through hooks/useDraftedSlice and
-// hooks/usePendingField), and the 3D view follows what Settings shows (hooks/useScenePreview).
+// hooks/useDialogSetting), and the 3D view follows what Settings shows (hooks/useScenePreview).
 //
 //   1. Advanced Settings' coordinates, the days records are kept, and a device's label and intensity each waited in a
 //      store of their own (hooks/useDraftCommit): Save stayed grey while one was typed, and closing the dialog before
@@ -16,15 +16,15 @@ import { ck, done } from "../consistency/check.mjs";
 import { mountRoot } from "../consistency/fakedom.mjs";
 const { React, act, render } = mountRoot();
 const h = React.createElement;
-const { ConfigProvider, useConfig, DialogEdits } = await import("@/config/ConfigContext");
+const { ConfigProvider, useConfig } = await import("@/config/ConfigContext");
 const { useDraftedSlice } = await import("@/hooks/useDraftedSlice");
-const { PendingFields, usePendingField } = await import("@/hooks/usePendingField");
+const { PendingFields, useDialogSetting } = await import("@/hooks/useDialogSetting");
 const { useScenePreview } = await import("@/hooks/useScenePreview");
 const { AppNoticeContext } = await import("@/components/hud/AppNotice");
 const { eyeHeightOf } = await import("@/babylon/walkerSpawn");
 const { ADVANCED_SETTINGS_KEYS: ADV } = await import("@/config/configSlice");
 
-const PAUSE = 60;                                     // the field's pause, short for the test
+const PAUSE = 80;                                     // the one pause of a typed value, short for the test
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** The 3D view: what the preview drives, and what the scene re-applies on a config change (CameraController.updateConfig). */
@@ -45,30 +45,29 @@ function Scene() {
 }
 
 let settings, advanced, lat, lng;
-const SLOW = 300;                                     // a second field, for a Cancel then typed again
-/** Advanced Settings: its own draft, its fields under its pending store, every control writing as the dialog. */
+/** Advanced Settings: its own draft, its fields under its store, every control asking for its setting by name. */
 function Advanced() {
-  advanced = useDraftedSlice(ADV);
-  return h(DialogEdits, null, h(PendingFields, { pending: advanced.pending }, h(Coordinate)));
+  advanced = useDraftedSlice(ADV, PAUSE);
+  return h(PendingFields, { pending: advanced.pending }, h(Coordinate));
 }
-function Coordinate() { lat = usePendingField("latitude", PAUSE); lng = usePendingField("longitude", SLOW); return null; }
+function Coordinate() { lat = useDialogSetting("latitude"); lng = useDialogSetting("longitude"); return null; }
 /** Settings: its draft (its keys and Advanced Settings'), the preview seam on its view, Advanced Settings over it. */
 function Settings({ withAdvanced }) {
-  settings = useDraftedSlice(["eyeHeight", "walkSpeed", "render", ...ADV]);
+  settings = useDraftedSlice(["eyeHeight", "walkSpeed", "render", ...ADV], PAUSE);
   useScenePreview(target, settings.view);
   return withAdvanced ? h(Advanced) : null;
 }
 /** What the villa view's notices are asked to say (hud/AppNotice): a number that was none is one of them. */
 const told = [];
 const app = (children) => h(AppNoticeContext.Provider, { value: (m) => told.push(m) }, h(ConfigProvider, null, h(Scene), children));
-const type = (text) => act(() => lat.draft(text, Number.isFinite(Number(text)) && text.trim() !== "" ? { latitude: Number(text) } : null));
+const type = (text) => act(() => lat.set(text, Number.isFinite(Number(text)) && text.trim() !== "" ? { latitude: Number(text) } : null));
 
 console.log("  Advanced Settings on its own, a latitude typed:");
 {
   await render(app(h(Advanced)));
   const before = config.latitude;
   await type("-8.65");
-  ck("the field shows it at once", lat.shown === "-8.65");
+  ck("the field shows it at once", lat.value === "-8.65");
   ck("Save is lit while it waits (it was grey)", advanced.dirty && config.latitude === before, { dirty: advanced.dirty });
   await act(() => advanced.save());
   ck("Save keeps it, and nothing is left to cancel", config.latitude === -8.65 && !advanced.dirty, { lat: config.latitude });
@@ -83,7 +82,7 @@ console.log("\n  Advanced Settings on its own, Cancel while a latitude waits:");
   await act(() => advanced.discard());
   await act(() => wait(PAUSE * 3));
   ck("the value is dropped, never written after the pause", config.latitude === before && !advanced.dirty, { lat: config.latitude });
-  ck("the field shows the stored value again", lat.shown === undefined);
+  ck("the field shows the stored value again", lat.value === undefined);
   await render(app(null));
 }
 
@@ -91,12 +90,12 @@ console.log("\n  Cancel, then the same field typed again at once:");
 {
   await render(app(h(Advanced)));
   const before = config.longitude;
-  await act(() => lng.draft("100", { longitude: 100 }));
-  await act(() => wait(SLOW * 2 / 3));
+  await act(() => lng.set("100", { longitude: 100 }));
+  await act(() => wait(PAUSE * 2 / 3));
   await act(() => advanced.discard());
-  await act(() => lng.draft("101", { longitude: 101 }));
-  await act(() => wait(SLOW / 2));                     // past the cancelled value's pause, before the new one's
-  ck("the new value waits its own pause (the cancelled one's timer died with it)", config.longitude === before && lng.shown === "101",
+  await act(() => lng.set("101", { longitude: 101 }));
+  await act(() => wait(PAUSE / 2));                    // past the cancelled value's pause, before the new one's
+  ck("the new value waits its own pause (the cancelled one's timer died with it)", config.longitude === before && lng.value === "101",
      { lng: config.longitude });
   await act(() => advanced.discard());
   await render(app(null));
@@ -190,26 +189,26 @@ console.log("\n  a half-typed number writes nothing:");
   await type("-");
   ck("Save is lit while it is typed", advanced.dirty);
   await act(() => wait(PAUSE * 3));
-  ck("after the pause nothing is written, and the field falls back", config.latitude === before && lat.shown === undefined && !advanced.dirty);
+  ck("after the pause nothing is written, and the field falls back", config.latitude === before && lat.value === undefined && !advanced.dirty);
   await render(app(null));
 }
 
 console.log("\n  a number that is none is said (it went back to the one before with no word):");
 {
   const LINE = '"Latitude" needs a number: the one before was kept.';
-  const typed = (text) => act(() => lat.draft(text, null, LINE));
+  const typed = (text) => act(() => lat.set(text, null, LINE));
   await render(app(h(Advanced)));
   const before = config.latitude;
   told.length = 0;
   await typed("8.6");
-  await act(() => lat.draft("8.65", { latitude: 8.65 }, LINE));
+  await act(() => lat.set("8.65", { latitude: 8.65 }, LINE));
   await act(() => wait(PAUSE * 3));
   ck("a number that is one says nothing", config.latitude === 8.65 && told.length === 0, told);
   await typed("north");
   ck("nothing is said while it is typed", told.length === 0, told);
   await act(() => wait(PAUSE * 3));
   ck("after the pause the field falls back, and a red notice says which field and what it needs",
-     config.latitude === 8.65 && lat.shown === undefined && JSON.stringify(told) === JSON.stringify([{ text: LINE, tone: "alert" }]), told);
+     config.latitude === 8.65 && lat.value === undefined && JSON.stringify(told) === JSON.stringify([{ text: LINE, tone: "alert" }]), told);
   told.length = 0;
   await typed("north");
   let saved;
@@ -221,7 +220,7 @@ console.log("\n  a number that is none is said (it went back to the one before w
   await act(() => advanced.discard());
   await act(() => wait(PAUSE * 3));
   ck("Cancel drops it with no word", told.length === 0, told);
-  await act(() => lat.draft(String(before), { latitude: before }));
+  await act(() => lat.set(String(before), { latitude: before }));
   await act(() => advanced.save());
   await render(app(null));
 }
@@ -262,12 +261,13 @@ console.log("\n  the wiring:");
      /useScenePreview\(manager, v\);/.test(st) && !/manager\?\.(camera|setRenderConfig)/.test(st));
   ck("Advanced Settings' fields wait in its draft's store",
      /<PendingFields pending=\{own\.pending\}>/.test(adv)
-     && ["latitude", "longitude", "recordsKeptDays"].every((k) => new RegExp(`usePendingField<string>\\("${k}"`).test(adv)));
+     && ["latitude", "longitude", "recordsKeptDays"].every((k) => new RegExp(`useDialogSetting<"${k}", string>\\("${k}"\\)`).test(adv)));
   ck("over Settings, Back closes the draft (what is typed written, what waits for Save handed over)", /const back = \(\) => \{ own\.close\(\); onBack\(\); \};/.test(adv)
      && /onClose=\{back\}/.test(adv));
   ck("a device's label, intensity and fields wait there too",
-     /usePendingField<string>\(`device:\$\{entryKey\}:label`/.test(mf) && /usePendingField<number>\(`device:\$\{entryKey\}:intensity`/.test(mf)
-     && /usePendingField<Partial<EntityMapping>>\(`device:\$\{entryKey\}:fields`/.test(mf));
+     /useDialogSetting<"deviceLabel", string>\("deviceLabel", entryKey\)/.test(mf)
+     && /useDialogSetting<"deviceIntensity", number>\("deviceIntensity", entryKey\)/.test(mf)
+     && /useDialogSetting\("deviceFields", entryKey\)/.test(mf));
   ck("no field keeps a store of its own any more", !existsSync(new URL("../../src/hooks/useDraftCommit.ts", import.meta.url)));
 }
 

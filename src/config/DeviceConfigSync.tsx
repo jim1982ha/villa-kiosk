@@ -58,8 +58,9 @@
 // must not be able to rewrite for the whole house.
 
 import { roleCan } from "@/auth/permissions";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useConfig } from "./ConfigContext";
+import { openDialogsVersion, subscribeOpenDialogs, withUnsavedPutBack } from "./pendingEdits";
 import { useProfile } from "@/auth/ProfileContext";
 import { useSyncReporter } from "@/utils/syncTelemetry";
 import { landPush, SyncedDocument } from "@/utils/syncedDocument";
@@ -72,10 +73,8 @@ import {
   type SharedDeviceConfig,
 } from "./deviceConfig";
 
-/** Debounce for outbound writes. Advanced Settings edits arrive in bursts (a
- *  label typed character by character already debounces at 500ms upstream via
- *  the dialog's pending store, config/pendingEdits, but a room/type change is immediate) — coalesce them into
- *  one PUT rather than one per keystroke. */
+/** Debounce for outbound writes: a dialog's changes arrive together at its Save (config/pendingEdits
+ *  withUnsavedPutBack), other writes (the 3D model's devices found on load) in bursts; coalesce them into one PUT. */
 const PUSH_DEBOUNCE_MS = 900;
 
 /** How many times pushOwnDiff will rebase-and-retry against a fresher server
@@ -94,8 +93,14 @@ export default function DeviceConfigSync() {
   // serialisation below; rebuilding both unconditionally meant stringifying
   // the entire entityMap on each of those renders, which is exactly the kind
   // of per-keystroke work the rest of this app goes out of its way to avoid.
+  //
+  // ⚠️ WITHOUT WHAT AN OPEN DIALOG HAS NOT SAVED (architecture review, 2026-12-05): its changes show on this device at
+  // once, but other tablets, the villa's stored settings and the VESTA Agent get them at its Save, never before
+  // (config/pendingEdits withUnsavedPutBack). Maintenance mode was pushed 0.9 s after the tap, before Save, and a Cancel
+  // still left every tablet and the Agent seeing it for a moment. Re-read when a dialog saves, cancels or closes.
+  const dialogs = useSyncExternalStore(subscribeOpenDialogs, openDialogsVersion);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const local = useMemo(() => pickSharedConfig(config), SHARED_CONFIG_KEYS.map((k) => config[k]));
+  const local = useMemo(() => pickSharedConfig(withUnsavedPutBack(config)), [...SHARED_CONFIG_KEYS.map((k) => config[k]), dialogs]);
   /** Serialised form of `local`, computed once per real change and reused for
    *  every comparison — the push gate below is a string compare, not a fresh
    *  deep-equal walk. */

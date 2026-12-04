@@ -30,7 +30,9 @@ ck("a key of the slice changed: changed", after({ ...config, walkSpeed: 2 }));
 ck("a key OUTSIDE the slice changed: not this dialog's change", !after({ ...config, theme: "light" }));
 const hook = readFileSync(new URL("../../src/hooks/useDraftedSlice.ts", import.meta.url), "utf8");
 // a value still waiting, the slice's or a field's, in the dialog's one store (config/pendingEdits; driven in dialog_pending.mjs)
-ck("a write still waiting: changed", /waitingCount > 0 \|\| ledgerDirty\(ledger\.current, config\)/.test(hook)
+const store = readFileSync(new URL("../../src/config/pendingEdits.ts", import.meta.url), "utf8");
+ck("a write still waiting: changed", /return this\.entries\.size > 0 \|\| ledgerDirty\(this\.ledger, config\);/.test(store)
+   && /pending\.dirtyOn\(config\), \[config, heard, waitingCount\]/.test(hook)
    && /useSyncExternalStore\(pending\.subscribe, \(\) => pending\.size\)/.test(hook));
 
 console.log("\n  the Settings window writes only through its slice:");

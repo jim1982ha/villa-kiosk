@@ -4,7 +4,7 @@
 // has announced, each with its own seconds (owner, 2026-11-03). Settings draws it under this tablet's own switch, for a
 // profile that may edit the villa's setup, and owns its writes (its one draft: Save keeps them, Cancel puts them back).
 
-import { FIELD_COMMIT_MS, typedNumber, usePendingField } from "@/hooks/usePendingField";
+import { typedNumber, useDialogSetting } from "@/hooks/useDialogSetting";
 import { FULL_SCREEN_S_DEFAULT, fullScreenSecondsOk, type AppConfig, type FullScreenAnnouncement } from "@/config/AppConfig";
 import { FULL_SCREEN_SECONDS } from "@/config/villaSettings";
 import { announcedTitles } from "@/messages/announcements";
@@ -68,9 +68,9 @@ export function secondsWrite(title: string, text: string): ((c: AppConfig) => Pa
 }
 
 /** One picked announcement: its title, how many seconds it fills the screen, its bin. The seconds commit on blur, Enter
- *  or a pause, in the dialog's one pending store (usePendingField). */
+ *  or the one pause (its setting's row, `fullScreenSeconds`: useDialogSetting). */
 function FullScreenCard({ item, onRemove }: { item: FullScreenAnnouncement; onRemove: () => void }) {
-  const field = usePendingField<string>(`fullScreen:${item.title}`, FIELD_COMMIT_MS);
+  const field = useDialogSetting<"fullScreenSeconds", string>("fullScreenSeconds", item.title);
   return (
     <RecordCard title={item.title} lead={<Maximize size={16} aria-hidden />}
       body={

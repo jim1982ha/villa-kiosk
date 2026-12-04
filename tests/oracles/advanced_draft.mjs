@@ -73,9 +73,11 @@ console.log("\n  the wiring:");
      && /const commit = own\.nested \? undefined : \{ dirty: own\.dirty, save: own\.save, discard: \(\) => \{ own\.discard\(\); \} \};/.test(adv)
      && /<ModalFooter onClose=\{back\} commit=\{commit\}/.test(adv) && /<Window kind="content" label="Advanced Settings" onClose=\{exit\}/.test(adv)
      && !/withinSettings/.test(adv + db));
+  // each control asks for its setting by name (hooks/useDialogSetting, config/dialogSettings): never the config's plain
+  // update turned into the dialog's by where it sits in the tree (ConfigContext's DialogEdits, gone)
   ck("its controls write as the dialog (what the drafts record), the model upload's rooms do not",
-     /return \(\s*<DialogEdits>\s*<PendingFields pending=\{own\.pending\}>\s*<Window\b/.test(adv)
-     && /<\/Window>\s*<\/PendingFields>\s*<\/DialogEdits>/.test(adv)
+     /return \(\s*<PendingFields pending=\{own\.pending\}>\s*<Window\b/.test(adv)
+     && /<\/Window>\s*<\/PendingFields>/.test(adv) && !/DialogEdits/.test(adv + src("config/ConfigContext.tsx"))
      && /const glbUpload = useGlbUpload\(/.test(adv));
 }
 

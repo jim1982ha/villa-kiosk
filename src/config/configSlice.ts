@@ -64,8 +64,9 @@ function fromItems(key: string, items: Keyed<unknown>): unknown {
 }
 
 /**
- * The ledger after a write a dialog's own control made (ConfigContext DialogEdits): every item of the slice it changed
- * (`prev` to `next`, per item) is added with the value it had before, unless already there (its first value stays).
+ * The ledger after a write a dialog's own control made (ConfigContext editByDialog, through its setting's row:
+ * config/dialogSettings): every item of the slice it changed (`prev` to `next`, per item) is added with the value it
+ * had before, unless already there (its first value stays).
  *
  * ⚠️ ONLY WHAT THE DIALOG ITSELF SET (2.496.499). The draft was a copy of the slice taken on open, so ANY write while
  * it was open read as the dialog's: a 3D model uploaded from Advanced Settings reloads the view, the new devices it
@@ -118,9 +119,9 @@ export function revertLedger(ledger: DraftLedger, config: AppConfig): Partial<Ap
 
 /**
  * What Advanced Settings edits — the villa's shared setup — as ONE slice, so the dialog that opens it owns it in its
- * draft (owner, 2026-10-22: Advanced Settings joins Settings' Save / Cancel). Its edits still apply live (the 3D view
- * follows a north-offset drag) and reach every tablet; Cancel writes these keys back as they were when the dialog
- * opened — through the same update, so the store and every tablet get the old values — and Save keeps them.
+ * draft (owner, 2026-10-22: Advanced Settings joins Settings' Save / Cancel). Its edits still apply live on this device
+ * (the 3D view follows a north-offset drag) and reach every tablet at Save, never before (config/pendingEdits
+ * withUnsavedPutBack); Cancel writes these keys back on this device as they were when the dialog opened.
  *
  * Every key a section of Advanced Settings writes, and nothing it merely triggers: the 3D model upload and "Log out
  * all devices" are actions, never reverted; the rooms a model's room data writes (teleportPoints) arrive with that
