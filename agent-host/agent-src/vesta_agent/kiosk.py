@@ -461,12 +461,17 @@ class Kiosk:
         return {str(d["entity_id"]): {"type": d.get("type"), "category": d.get("category")}
                 for d in data.get("devices") or [] if isinstance(d, dict) and d.get("entity_id")}
 
-    async def heartbeat(self, status: str | None = None, cadence: dict | None = None) -> dict:
+    async def heartbeat(self, status: str | None = None, cadence: dict | None = None,
+                        ask: list[str] | None = None) -> dict:
         """`cadence`: this agent's own timing (agent-contract.json `heartbeat`: checkMinutes, nightlyAt) — the Kiosk's
         Overview (i) says it instead of a copy of the defaults (architecture review, 2026-10-15). Returns the Kiosk's
         answer; its window (`offline_after_minutes`) sets the next interval (`every`, beat_every). A cadence the Kiosk
         did not take ("cadence": "refused: …", with a 200) is said once in the log — the beat itself counted."""
         body = {k: v for k, v in (("status", status), ("cadence", cadence)) if v}
+        # `ask`: what stops a question asked in the VESTA UI (ask_health.py), [] when nothing does: sent whenever it is
+        # known, so the Kiosk's "Ask VESTA" button clears as it marks. None: not looked at yet, nothing said.
+        if ask is not None:
+            body["ask"] = ask
         code, answer = await self._req("POST", "/agent/v1/heartbeat", body or None)
         if code != 200:
             raise KioskError(f"heartbeat answered {code}", status=code)
@@ -481,12 +486,12 @@ class Kiosk:
         return answer
 
     async def heartbeats(self, stop: asyncio.Event, status=lambda: None, cadence=lambda: None,
-                         answered=lambda answer: None) -> None:
+                         answered=lambda answer: None, ask=lambda: None) -> None:
         """`answered(answer)`: what the Kiosk said back to each beat (its list of devices unavailable by design)."""
         reported = None
         while not stop.is_set():
             try:
-                answered(await self.heartbeat(status(), cadence()))
+                answered(await self.heartbeat(status(), cadence(), ask()))
                 if reported:
                     log.info("Kiosk heartbeat: back")
                 reported = None
