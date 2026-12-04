@@ -128,15 +128,17 @@ console.log("\n  the wiring:");
   ck("the drafts hear it before the write, and the write applies it to the config as it is then",
      /for \(const listener of remoteListeners\.current\) listener\(change\);\s*update\(\(prev\) => applyRemoteChange\(prev, change\)\);/.test(ctx));
   ck("the draft says which of its own changes the same change replaced, measured on the ledger before it moves",
-     /const r = ledgerOnRemote\(ledger\.current, latest\.current\.config, change\);\s*ledger\.current = r\.ledger;\s*if \(r\.replaced\.length > 0\) setReplaced\(\(said\) => withReplaced\(said, r\.replaced\)\);/.test(hook)
+     /const r = pending\.heardRemote\(latest\.current, change\);\s*if \(r\.length > 0\) setReplaced\(\(said\) => withReplaced\(said, r\)\);/.test(hook)
+     && /const r = ledgerOnRemote\(this\.ledger, current, change\);\s*if \(r\.ledger !== this\.ledger\) \{ this\.ledger = r\.ledger;/.test(src("config/pendingEdits.ts"))
      && /replaced,\s*dismissReplaced: \(\) => setReplaced\(\[\]\)/.test(hook));
   const settings = src("components/settings/SettingsModal.tsx"), advanced = src("components/settings/ConfigEditorModal.tsx");
   ck("Settings and Advanced Settings show it, each from its own draft, just above the footer",
      /<RemoteReplacedNote replaced=\{slice\.replaced\} onDismiss=\{slice\.dismissReplaced\} \/>\s*<ModalFooter/.test(settings)
      && /<RemoteReplacedNote replaced=\{own\.replaced\} onDismiss=\{own\.dismissReplaced\} \/>\s*(<SaveProblemNote line=\{saveProblem\} onDismiss=\{\(\) => setSaveProblem\(null\)\} \/>\s*)?<ModalFooter/.test(advanced));
   ck("the draft's ledger records only the dialog's own writes, heard inside them",
-     /onDialogEdit\(\(prev, next\) => \{\s*ledger\.current = recordEdit\(ledger\.current, latest\.current\.keys, prev, next\);/.test(hook)
-     && !/onRemoteChange\([^)]*\) => \{[^}]*recordEdit/.test(hook));
+     /onDialogEdit\(\(prev, next\) => pending\.record\(prev, next\)\)/.test(hook)
+     && /this\.ledger = recordEdit\(this\.ledger, this\.keys/.test(src("config/pendingEdits.ts"))
+     && !/onRemoteChange\([^)]*\) => \{[^}]*record/.test(hook));
 }
 
 done("✅ Cancel undoes only this dialog's changes; another tablet's survive it");
