@@ -25,6 +25,14 @@
 .talk-btn.talk-sending { opacity: 0.6; }
 /* the icon's own box is the button's: drawn as before on the top bar and in the conversation */
 .talk-btn-glyph { display: contents; }
+/* Something stops a question now (owner, 2026-12-04; TalkButton `talk-blocked`): its icon rests dimmed under a small
+   "not available" sign at its lower right, in the grey of lost contact (not the amber of a fault: nothing in the villa
+   is wrong). The button still takes a tap; its tip says what is not working. */
+.talk-btn.talk-blocked svg:not(.talk-btn-ban) { opacity: 0.45; }
+svg.talk-btn-ban { position: absolute; right: 5px; bottom: 5px; padding: 1px; border-radius: var(--radius-pill);
+  background: var(--bg-card); color: var(--status-lost-ink); stroke-width: 2.5px; box-sizing: content-box;
+  pointer-events: none; }
+.hud-menu-glyph > .talk-btn-ban { right: -5px; bottom: -4px; }
 @keyframes talk-listening { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
   to { box-shadow: 0 0 0 12px color-mix(in srgb, var(--accent) 0%, transparent); } }
 
