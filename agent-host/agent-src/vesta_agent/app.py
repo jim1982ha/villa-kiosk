@@ -37,6 +37,7 @@ from zoneinfo import ZoneInfo
 
 from . import button_data, intake, press, requests_box, script_run, tablet, tool_access
 from .press import Press
+from .ask_health import AskHealth
 from .ai_jobs import AiJobs
 from .briefing import Briefing, run_check, skill_checks
 from .chat_facts import ChatFacts
@@ -277,8 +278,11 @@ class Vesta:
         self.server_tools: list[dict] = []
         # the reports (ai_jobs.py): run, made without the AI, started from a chat
         # one AI turn, decided once: its tools by who asks, its brain, limit, record and folder (turn.py)
+        # what stops a question asked in the VESTA UI, told to the Kiosk with each heartbeat (ask_health.py)
+        self.ask_health = AskHealth(self.reader, settings.anthropic_api_key)
         self.turns = Turns(settings, self.state, self.policy, server_tools=self._server_tools, toolbox=self.toolbox,
-                           system_prompt=self.system_prompt, tell_owner=self._tell_owner, safe=self._safe)
+                           system_prompt=self.system_prompt, tell_owner=self._tell_owner, safe=self._safe,
+                           ended=self.ask_health.turn)
         self.jobs = AiJobs(settings, self.state, self.policy, self.skills, self.delivery, self.chat_jobs, self.outcome,
                            turns=self.turns, safe=self._safe)
         # a command skill a reply names, offered as a button and run as if typed (command_offers.py)
@@ -1246,6 +1250,13 @@ class Vesta:
         return {"checkMinutes": int(scheduler_every().total_seconds() // 60), "nightlyAt": nightly,
                 **({"lastLookAt": look.astimezone(timezone.utc).isoformat(timespec="seconds")} if look else {})}
 
+    async def _ask_changed(self) -> None:
+        """What stops a question changed: the Kiosk is told now, not at the next beat (its button follows)."""
+        try:
+            self.kiosk_answered(await self.kiosk.heartbeat(None, self.kiosk_cadence(), self.ask_health.said))
+        except KioskError as e:
+            log.warning("Ask VESTA's state not told to the Kiosk: %s", e)
+
     async def _safe(self, coro):
         try:
             await coro
@@ -1289,7 +1300,9 @@ class Vesta:
             tasks.append(asyncio.create_task(self._safe(self.catch_up(events.connected, last_heard))))
         if self.kiosk.enabled:
             tasks.append(asyncio.create_task(self.kiosk.heartbeats(stop, cadence=self.kiosk_cadence,
-                                                                   answered=self.kiosk_answered)))
+                                                                   answered=self.kiosk_answered,
+                                                                   ask=lambda: self.ask_health.said)))
+            tasks.append(asyncio.create_task(self.ask_health.watch(stop, self._ask_changed)))
             # the tablets' questions (tablet.py): collected from the Kiosk, which never calls the agent
             tasks.append(asyncio.create_task(self.tablet.listen(stop, self.on_tablet)))
         tasks.append(asyncio.create_task(requests_box.serve(self.s.data_dir, self.on_request, stop)))

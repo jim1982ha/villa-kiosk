@@ -1561,3 +1561,14 @@ playbook, the recheck); chat_facts, tickets, status and the store compare moment
   `app.main` calls `started` before the scheduler exists, with or without the villa's address set; the desk's tick
   asks `silent_since` and no longer reads the row. The start line of 0.12.549 (a beat in `main`, right only while no
   `await` stood before it) went. Tested through the desk with no event loop (test_alert_desk).
+
+## What stops a question asked in the VESTA UI: known before someone asks (2026-12-04)
+
+- `vesta_agent/ask_health.py`: `AskHealth.look()` reads three links and answers sentences a person reads, [] when all
+  work: heard and aloud from the villa's voice settings (`reader.voice_pipeline`: its `stt_engine` / `tts_engine`
+  entity reads "unavailable" or is gone), answered from Anthropic (`probe`: its list of models read with the key, no
+  token spent: refused key, not reached) and from the turns (`Turns(ended=…)` → `turn(problem)`: no credit lasts until
+  a turn works). Only what is KNOWN broken is said: a failed read of the villa keeps what was known; voice settings
+  that name no engine are not an outage. `watch` looks every minute; at each change `app._ask_changed` beats the Kiosk
+  at once, and every regular beat carries the list (`Kiosk.heartbeat(ask=…)`, agent-contract.json
+  `heartbeat.fields.ask`). The Kiosk draws it on its "Ask VESTA" button. Tested in test_ask_health.

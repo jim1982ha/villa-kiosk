@@ -1,3 +1,11 @@
+## 0.12.553
+
+- **The Agent now tells VESTA UI when asking VESTA is not fully working.** Every minute it checks three things: that
+  the villa's speech-to-text is running (to hear a spoken question), that the AI answers (the Anthropic key is
+  accepted, Anthropic can be reached, there is credit), and that the villa's voice is running (to answer aloud).
+  What is not working is shown on VESTA UI's "Ask VESTA" button (VESTA UI 2.496.917 or later), and is taken away
+  within about a minute once it works again. Checking the AI costs nothing.
+
 ## 0.12.552
 
 - **"Does not answer" no longer stays on an alert once the device answers again.** When a device of an open alert
