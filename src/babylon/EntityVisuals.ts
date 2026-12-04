@@ -74,8 +74,9 @@ import { Control } from "@babylonjs/gui/2D/controls/control";
 import type { AppConfig } from "@/config/AppConfig";
 import { roomKey } from "@/config/roomKey";
 import { MAP_Z } from "./hitResolution";
-import { cameraMotionId } from "@/config/BinarySensorClasses";
-import { motionChanges, motionLit, motionRouting, NOTHING_LIT, type MotionLit, type MotionRouting } from "./motionRouting";
+import {
+  motionChanges, motionLit, motionRoutingOf, NOTHING_LIT, type MotionLit, type MotionRouting, type MotionSource,
+} from "./motionRouting";
 import {
   badgeMetricsFor, detectPointerClass, observePointerClass, type BadgeMetrics, type PointerClass,
   CHIP_MAX_VIEWPORT_FRACTION, CARD_MAX_VIEWPORT_FRACTION,
@@ -96,9 +97,10 @@ import type { HassEntity } from "@/types/ha.types";
 import type { Category, EntityMapping, EntityType } from "@/types/scene.types";
 import { resolveMeshToMapping, extractVariantSuffix, hasVariantSuffix, deviceTypeOf } from "@/config/EntityMap";
 import { groupMemberIds, groupForPrimary } from "@/config/deviceGroups";
-import { effectiveCategory, subjectOf, categorySurface } from "@/config/EntityCategories";
+import { categorySurface } from "@/config/EntityCategories";
+import { badgeCategory, badgeShown, badgeSubject, deviceBadge } from "@/utils/deviceBadge";
 import {
-  badgeOwnerOf, deviceLook, drawsBadge, isUrgent, lookMarks, mapLookSource, meshLookFor, NO_MARKS, sameMarks,
+  deviceLook, isUrgent, lookMarks, mapLookSource, meshLookFor, NO_MARKS, sameMarks,
   type DeviceMarks, type LookSource,
 } from "@/utils/deviceActivity";
 import { hsToRgb, kelvinToRgb } from "@/utils/colorUtils";
@@ -860,6 +862,21 @@ export class EntityVisuals {
   private readonly motionRoutes = new Map<string, MotionRouting>();
   /** The cones and rooms painted on now (relight switches only what differs from it). */
   private motionPainted: MotionLit = NOTHING_LIT;
+  /** This profile may see motion (permissions.profileView, setMotionAllowed): no profile yet, nothing lights. */
+  private motionAllowed = false;
+  /** What routeMotion reads a sensor's routing from (motionRouting.MotionSource), live through getters. */
+  private readonly motionSource: MotionSource = (() => {
+    const v = this; // the getters below are not arrows: they read the view through it
+    return {
+      get entityMap() { return v.config.entityMap; },
+      drawnType: (id: string) => v.mapping.get(id)?.type,
+      roomOf: (id: string) => deviceRoom(v.resolvedRooms, id),
+      linkedFrom: (id: string) => v.linkedEntityIndex.get(id) ?? [],
+      hasBeam: (cam: string) => v.beams.has(cam),
+      get motionAllowed() { return v.motionAllowed; },
+      get enabled() { return v.config.roomGlowAndCones; },
+    };
+  })();
   /** The map's LookSource (utils/deviceActivity): every badge, card cell,
    *  room-chip member and mesh here is painted from deviceLook / meshLookFor
    *  through this — the live cache above, the mesh-resolved mappings, and the
@@ -1299,6 +1316,14 @@ export class EntityVisuals {
       if (changed) this.mapping.set(entityId, { ...map, ...patch } as EntityMapping);
     }
     return relight;
+  }
+
+  /** Whether this profile may see motion (permissions.profileView(role).motion, the pictures' answer too): a profile
+   *  switch lights or puts out every glow and cone at once, never at the next sensor report. */
+  setMotionAllowed(allowed: boolean): void {
+    if (allowed === this.motionAllowed) return;
+    this.motionAllowed = allowed;
+    this.relight();
   }
 
   /** `mapDelta` is how the device list changed, as SceneManager's plan
@@ -1895,13 +1920,6 @@ export class EntityVisuals {
       list.push(map.entityId);
       target.set(driver, list);
     }
-  }
-
-  /** The cameras whose beam the presence detector `sensorId` drives: those it is linked to that watch with it
-   *  (BinarySensorClasses.cameraMotionId — a camera linked to a switch has no motion). */
-  private camerasWatchedBy(sensorId: string, deviceClass: string | undefined): string[] {
-    return (this.linkedEntityIndex.get(sensorId) ?? [])
-      .filter((cam) => cameraMotionId(this.config.entityMap[cam], () => deviceClass) === sensorId);
   }
 
   private buildLinkedEntityIndex(): void {
@@ -2676,7 +2694,7 @@ export class EntityVisuals {
   }
 
   /** Route a state change to whichever motion-driven visual it feeds:
-   *  - a presence detector linked to a camera  -> that camera's detection beam (camerasWatchedBy)
+   *  - a presence detector linked to a camera  -> that camera's detection beam (motionRoutingOf)
    *  - otherwise, a binary_sensor with a Room set -> that room's floor glow
    *  A sensor already driving a camera beam does NOT also glow its room —
    *  the two are separate treatments for separate device kinds (see the
@@ -2696,23 +2714,11 @@ export class EntityVisuals {
    *  either). Still real, still opt-in (only fires when the camera's own
    *  Room is set), never a guess about WHERE the camera is aiming. */
   private routeMotion(entity: HassEntity): void {
-    const deviceClass = entity.attributes.device_class as string | undefined;
-    // What lights is motionRouting's (pure, tests/oracles/room_glow_switch.mjs): the cone or the camera's room, or the
-    // sensor's own room — nothing for a profile denied motion sensors (the guest's, 2.496.210), nothing when Advanced
-    // Settings' "Room glow and camera cones" is off (owner, 2026-10-22). Only the painting is here.
-    const route = motionRouting({
-      entityId: entity.entity_id, deviceClass, on: entity.state === "on",
-      // ⚠️ THE MAP'S OWN MAPPING, AS ITS BADGE (owner, 2026-10-22: "I switch the sensor on in the villa's system, the
-      // badge turns red, but not the area"): this read the SAVED entity map only, and a sensor the model names by its
-      // object (auto-detected, never edited in Advanced Settings) is not in it. A sensor not drawn keeps its saved type.
-      type: this.mapping.get(entity.entity_id)?.type ?? this.config.entityMap[entity.entity_id]?.type,
-      room: deviceRoom(this.resolvedRooms, entity.entity_id),
-      cameras: this.camerasWatchedBy(entity.entity_id, deviceClass),
-      hasBeam: (cam) => this.beams.has(cam),
-      cameraRoom: (cam) => deviceRoom(this.resolvedRooms, cam),
-      denied: !!this.config.deniedTypes?.includes("binary_sensor"),
-      enabled: this.config.roomGlowAndCones,
-    });
+    // What lights is motionRouting's, its inputs read as the pictures read them (motionRoutingOf, tests/oracles/
+    // device_badge.mjs): the cone or the camera's room, or the sensor's own room — nothing for a profile that may not
+    // see motion (the guest's, 2.496.210), nothing when Advanced Settings' "Room glow and camera cones" is off (owner,
+    // 2026-10-22). Only the painting is here.
+    const route = motionRoutingOf(entity, this.motionSource);
     // kept per sensor: what is painted is every sensor's, not this one's alone (relight: a room or cone stays lit while
     // another of its sensors still reads "on")
     if (route.beams.length > 0 || route.rooms.length > 0) this.motionRoutes.set(entity.entity_id, route);
@@ -2776,28 +2782,7 @@ export class EntityVisuals {
    *  under Energy) since only THIS call site had the live device_class
    *  needed to resolve an enum sensor like a UniFi AP's "State" correctly. */
   categoryOf(entityId: string, type: EntityType): Category {
-    const sub = this.badgeSubject(entityId, type, this.lastState.get(entityId));
-    const dc = sub.entity?.attributes?.device_class as string | undefined;
-    return effectiveCategory(subjectOf(
-      sub.id, this.config.entityMap[sub.id], dc ? { attributes: { device_class: dc } } : undefined, sub.type));
-  }
-
-  /**
-   * Whose badge `entityId` wears: the device it is the LINKED entity of (deviceActivity.badgeOwnerOf — a pump's relay
-   * placed on the map on its own draws the pump's pictogram, category and colour), else itself (owner, 2026-10-22:
-   * badge proposal 2). Its id, how it is drawn, its live state and its badge colour — the face is always the badge's
-   * own entity's.
-   */
-  private badgeSubject(entityId: string, type: EntityType, entity: HassEntity | undefined): {
-    id: string; type: EntityType; entity: HassEntity | undefined; color: string | undefined;
-  } {
-    const own = this.config.entityMap[entityId]?.badgeColor;
-    const owner = badgeOwnerOf(entityId, this.config.entityMap);
-    if (owner === entityId) return { id: entityId, type, entity, color: own };
-    return {
-      id: owner, type: this.lookSource.typeOf(owner), entity: this.lastState.get(owner),
-      color: this.config.entityMap[owner]?.badgeColor ?? own,
-    };
+    return badgeCategory(entityId, this.lookSource, { type });
   }
 
   /** Follow FloorManager's floor toggle — only the active floor's badges are
@@ -3084,7 +3069,7 @@ export class EntityVisuals {
 
     for (const { entityId, anchor, type } of sources) {
       const category = this.categoryOf(entityId, type);
-      const subject = this.badgeSubject(entityId, type, this.lastState.get(entityId));
+      const subject = badgeSubject(entityId, this.lookSource, { type });
       // A compact column: a category-coloured squircle icon badge (see
       // badgeIcons.ts) over an optional value pill. The device CATEGORY reads
       // from the badge's fixed background colour, the device TYPE from its
@@ -3401,16 +3386,14 @@ export class EntityVisuals {
     const prevVisible = lbl.valueWrap.isVisible;
     // Re-resolve the filter category now that this state may carry the
     // device_class (e.g. an enum sensor → Network) — cullLabels reads it live.
-    // A linked entity placed on its own wears its device's badge (badgeSubject); its face is its own.
-    const subject = this.badgeSubject(entityId, type, entity);
-    lbl.category = effectiveCategory(
-      subjectOf(subject.id, this.config.entityMap[subject.id], subject.entity, subject.type));
-    // THREE independent facts, three independent sets of pixels (owner, 2026-10-22: badge proposal 2): the FACE is
-    // what the device does, the top-right MARK what is wrong with it, the BOTTOM-RIGHT pill its linked entity (owner,
-    // 2026-10-22: "one corner per device"). A COUNT summary reads the worst of both — see deviceActivity.groupLook.
-    const { face: state, mark, linkPill } = deviceLook(entityId, this.lookSource);
-    const iconKey = iconKeyFor(subject.type, subject.entity);
-    const override = subject.color;
+    // The badge as the pictures draw it too (utils/deviceBadge): a linked entity placed on its own wears its device's
+    // badge, its face its own. THREE independent facts, three independent sets of pixels (owner, 2026-10-22: badge
+    // proposal 2): the FACE is what the device does, the top-right MARK what is wrong with it, the BOTTOM-RIGHT pill its
+    // linked entity (owner, 2026-10-22: "one corner per device"). A COUNT summary reads the worst of both — see
+    // deviceActivity.groupLook.
+    const { bake } = deviceBadge(entityId, this.lookSource, { type, entity });
+    lbl.category = bake.category;
+    const { state, mark, linkPill, iconKey, color: override } = bake;
 
     // The face's own surface says "no trustworthy state" (faded, grey glyph — categorySurface's `faded`, baked into
     // the picture so the mark beside it stays whole) — no whole-badge alpha wash here.
@@ -3539,10 +3522,10 @@ export class EntityVisuals {
    * case silently stopped culling the fan's badge on the other floor.
    */
   private badgeEligible(id: string, lbl: LabelControls, hidden: readonly Category[]): boolean {
-    if (hidden.includes(lbl.category)) return false;
-    // ⚠️ HIDDEN IN THE VILLA'S SYSTEM: NO BADGE (owner, 2026-10-22: badge proposal 2). It was drawn quiet; it is no
-    // device on any other surface, so the map names nothing for it — and, not shown, it is in no room chip's count.
-    if (!drawsBadge(id, this.lookSource)) return false;
+    // A hidden category, or ⚠️ HIDDEN IN THE VILLA'S SYSTEM: NO BADGE (owner, 2026-10-22: badge proposal 2). It was drawn
+    // quiet; it is no device on any other surface, so the map names nothing for it — and, not shown, it is in no room
+    // chip's count. The pictures ask the same (deviceBadge.badgeShown).
+    if (!badgeShown(id, lbl.category, this.lookSource, hidden)) return false;
     // ── DISMISSAL DOES NOT HIDE A BADGE (2.254.0) ────────────────────────
     // It used to: `if (dismissedEntityIds.has(id)) return false`, added so the
     // map would stop disagreeing with the room's own modal about a device
@@ -5025,7 +5008,7 @@ export class EntityVisuals {
             const st = this.lastState.get(s2.id) ?? phantomEntity(s2.id);
             const { face, mark, linkPill } = model.cells[k];
             if (isUrgent({ mark, linkPill })) this.urgentChips.add(c.chips[k]);
-            const subject = this.badgeSubject(s2.id, s2.lbl.type, st);
+            const subject = badgeSubject(s2.id, this.lookSource, { type: s2.lbl.type, entity: st });
             const color = subject.color;
             c.chips[k].source = badgeImage({
               category: s2.lbl.category, iconKey: iconKeyFor(subject.type, subject.entity),

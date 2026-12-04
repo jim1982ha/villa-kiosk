@@ -10,7 +10,7 @@ import { sceneHandle } from "@/babylon/sceneHandle";
 import { formatProbe, registerProbeRunner } from "@/babylon/perfProbe";
 import { useConfig } from "@/config/ConfigContext";
 import { useProfile } from "@/auth/ProfileContext";
-import { filterConfigForRole, roleCan } from "@/auth/permissions";
+import { filterConfigForRole, profileView, roleCan } from "@/auth/permissions";
 import { useHAActions } from "@/ha/HAStateStore";
 import { centralRoomsUrl, roomsPathFor } from "@/utils/centralModel";
 import { modelLifecycle, useModel, tooHeavyLine, tooHeavyTitle } from "@/utils/modelLifecycle";
@@ -766,6 +766,11 @@ function VillaScene({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The room glows and camera cones this profile may see: profileView's answer, as the villa pictures and the motion
+  // toast read it (no profile yet: none). After the mount effect above, which sets the manager.
+  const motionAllowed = profileView(role).motion;
+  useEffect(() => { managerRef.current?.setMotionAllowed(motionAllowed); }, [motionAllowed]);
 
   // The villa pictures for the devices too weak for this view, made here when they are missing or stale (after the
   // mount effect above, which sets the manager it reads).

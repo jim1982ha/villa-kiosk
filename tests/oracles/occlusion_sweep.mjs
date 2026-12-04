@@ -231,6 +231,7 @@ console.log("\n  the walker's own room is never grouped (owner, 2026-10-08: insi
     setCeilingState: "light pools only",
     setProbeCacheKey: "the floor probe's and beams' caches only",
     setLightPoolIntensity: "light pools only",
+    setMotionAllowed: "room glows and camera cones only",
   };
   const setters = [...ev2.matchAll(/^  (set[A-Z]\w*)\([^)]*\)[^{]*\{([\s\S]*?)^  \}$/gm)].map((m) => [m[1], m[2]]);
   const forgot = setters.filter(([n, body]) => !(n in NOT_LAYOUT) && !/this\.markLayoutDirty\(\)/.test(body)).map(([n]) => n);
