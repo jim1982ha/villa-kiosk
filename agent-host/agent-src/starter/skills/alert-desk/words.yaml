@@ -255,6 +255,18 @@ confirmed_after_done:
   ja: "{who}。{after} 後に確認：正常。"
   ko: "{who}. {after} 후 확인: 정상."
 
+answers_again:
+  en: "It answers again: {words}. Still open."
+  fr: "Il répond de nouveau : {words}. Toujours ouvert."
+  id: "Sudah merespons lagi: {words}. Masih terbuka."
+  de: "Es antwortet wieder: {words}. Weiterhin offen."
+  es: "Vuelve a responder: {words}. Sigue abierta."
+  it: "Risponde di nuovo: {words}. Ancora aperto."
+  nl: "Het antwoordt weer: {words}. Nog open."
+  zh: "已恢复响应：{words}。仍未解决。"
+  ja: "再び応答しています：{words}。未解決です。"
+  ko: "다시 응답합니다: {words}. 아직 열림."
+
 cannot_tell:
   en: "{words}: VESTA cannot tell if it is right. Still open."
   fr: "{words}: VESTA ne peut pas savoir si c'est rétabli. Toujours ouvert."

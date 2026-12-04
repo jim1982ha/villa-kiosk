@@ -209,9 +209,12 @@ def repeated(store: Store, iid: int, notes: dict) -> dict:
     return store.note(iid, notes, drop=(CLEAR_SINCE,))
 
 
-def holds(store: Store, iid: int) -> None:
-    """Read again, open alert `iid` still holds: whatever was seen clearing is not over."""
-    store.note(iid, drop=(CLEAR_SINCE, SILENT_TOLD, Notes.CLOSES_AT))
+def holds(store: Store, inc) -> bool:
+    """Read again, open alert `inc` still holds: whatever was seen clearing is not over. Returns whether its device was
+    last said not to answer (cannot_tell): it answers again, and that is new to say."""
+    was_silent = bool(notes_of(inc).get(SILENT_TOLD))
+    store.note(dict(inc)["id"], drop=(CLEAR_SINCE, SILENT_TOLD, Notes.CLOSES_AT))
+    return was_silent
 
 
 def cannot_tell(store: Store, inc) -> bool:

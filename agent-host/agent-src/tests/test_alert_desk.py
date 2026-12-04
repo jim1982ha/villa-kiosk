@@ -263,6 +263,22 @@ def test_a_lock_gone_from_unlocked_to_jammed_is_never_cleared(store):
         assert not _tick(store, villa, minutes).get("cleared")
 
 
+def test_a_device_that_answers_again_with_its_problem_still_there_says_so_once(store):
+    # owner, 2026-12-04, #221: "does not answer: VESTA cannot tell if it is right" stayed the card's last word for days
+    # after the device answered again, its problem still there
+    timeline = {"lock.front_door": [(T0 - timedelta(minutes=10), "unlocked"), (T0 + timedelta(minutes=90), "locked")],
+                "lock.back_door": [(T0 - timedelta(days=2), "unavailable")]}
+    iid = _left_unlocked(store, entities=LOCKS)
+    _tick(store, Villa(**timeline), 101)                                                          # said: does not answer
+    timeline["lock.back_door"].append((T0 + timedelta(minutes=103), "unlocked"))                 # it answers: unlocked
+    out = _tick(store, Villa(**timeline), 106)
+    (said,) = [s for s in out["send"] if s["to"] == "fm"]
+    assert said["status"].startswith("It answers again: ") and said["status"].endswith(" Still open.")
+    assert "back_door" in said["status"] and "unlocked" in said["status"]
+    assert store.incident(iid)["closed_at"] is None
+    assert not [s for s in _tick(store, Villa(**timeline), 111)["send"] if "answers again" in s.get("status", "")]  # once
+
+
 def test_a_device_that_does_not_answer_keeps_the_alert_open_and_says_so_once(store):
     # owner's choice, architecture review 29 (reversing review 23's "no stricter than the rule"): the same offline lock
     # was "Cleared: … is unavailable" here and "VESTA cannot check this one" after a Done — never "over" without proof
