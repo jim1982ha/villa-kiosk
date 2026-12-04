@@ -525,7 +525,7 @@
   container-type: inline-size; }
 .entity-id-text { grid-area: name; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   line-clamp: 2; overflow: hidden; overflow-wrap: break-word; }
-.entity-id-confirm { grid-area: confirm; white-space: nowrap; }
+.entity-id-confirm { grid-area: confirm; white-space: nowrap; display: flex; gap: 8px; }
 @container (max-width: 520px) {
   .entity-id-confirm .setting-row-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .entity-id-confirm .on-off.config-confirm .on-off-switch { min-width: 84px; }
@@ -537,9 +537,8 @@
    id's line and the toggle's): the card's first line is one grid there, its id's line laid into it (display: contents),
    line 1 the box and the id, line 2 "Confirm before toggling" under them; on a laptop it stays one row. */
 @container work-row (max-width: 519px) {
-  .device-first-line { display: grid; grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas: "box name" "confirm confirm"; align-items: center; gap: 6px 10px; }
-  .device-first-line > input[type="checkbox"] { grid-area: box; }
+  .device-first-line { display: grid; grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "name" "confirm"; align-items: center; gap: 6px 10px; }
   .device-first-line > .entity-id-display { display: contents; }
   .entity-id-display .entity-id-confirm { display: flex; }
   .entity-id-display .entity-id-confirm:empty { display: none; }

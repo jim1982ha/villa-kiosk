@@ -32,7 +32,7 @@ import { SETTINGS_KEYS } from "@/config/configSlice";
 import type { SceneManager } from "@/babylon/SceneManager";
 import { fmtDuration } from "@/components/panels/chartUtils";
 import { ANNOUNCEMENT_NOTICE_MS, languageName, tabletLanguages } from "@/messages/announcements";
-import { PendingFields } from "@/hooks/usePendingField";
+import { PendingFields } from "@/hooks/useDialogSetting";
 import { FullScreenAnnouncements } from "./MessagesSettings";
 import WhoGetsMessages from "./WhoGetsMessages";
 import { LISTS_TITLE } from "@/messages/recipients";
@@ -67,15 +67,15 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ta
   // refuses to open this modal without "openSettings"; these narrow further.
   const can = (c: Capability) => roleCan(role, c);
 
-  // Every setting here applies AND persists live: the scene previews on every
-  // tick (load-bearing — a walk-speed slider that only took effect on Save
-  // would be untunable), the config write is debounced (the WHOLE config
-  // blob goes to localStorage on each write), and the draft records what THIS
-  // dialog changed, item by item (its ledger):
+  // Every setting here shows on this device at once: the scene previews on every tick (load-bearing: a walk-speed
+  // slider that only took effect on Save would be untunable), a typed or dragged value is written after the one pause
+  // (config/dialogSettings, each key's kind; the WHOLE config blob goes to localStorage on each write), and the draft
+  // records what THIS dialog changed, item by item (its ledger). Nothing reaches another device before Save:
   //
   //   dirty   = something it changed is not back to what it was, or a change is held for Save
-  //   Save    = keep it, send what is held to the villa (Who gets the messages' lists), and forget the ledger
-  //   Discard = put exactly those items back, which reverts the scene AND the store; drop what is held
+  //   Save    = keep it, send what is held to the villa (Who gets the messages' lists), and forget the ledger (the
+  //             villa's settings then go to every device)
+  //   Discard = put exactly those items back on this device, drop what is held
   //
   // All of that is useDraftedSlice. ⚠️ THE SLICE IS EVERY KEY THIS DIALOG WRITES (configSlice SETTINGS_KEYS, listed
   // once) — and it is the ONLY way this dialog writes (tests/oracles/settings_baseline.mjs, settings_save.mjs).
@@ -151,7 +151,7 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ta
         {can("customizeAppearance") && (
           <>
             <span className="settings-inline-label">Interface</span>
-          <SegmentedGroup ariaLabel="Interface theme" layout="natural" active={v.theme} onChange={(theme) => slice.set({ theme }, { now: true })} options={[
+          <SegmentedGroup ariaLabel="Interface theme" layout="natural" active={v.theme} onChange={(theme) => slice.set({ theme })} options={[
             { key: "light", title: "Light interface theme", label: <Sun size={17} /> },
             { key: "dark", title: "Dark interface theme", label: <Moon size={17} /> },
             { key: "auto", title: "Auto, follows the system, and dims to the night theme after dark", label: <Monitor size={17} /> },
@@ -177,10 +177,10 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ta
             {" "}{fmtDuration(ANNOUNCEMENT_NOTICE_MS)}.
           </>} />
           <OnOffToggle ariaLabel="Full screen on this device" title="Let a picked announcement fill the whole screen of this device"
-            on={v.ringsFullScreen} onChange={(ringsFullScreen) => slice.set({ ringsFullScreen }, { now: true })}
+            on={v.ringsFullScreen} onChange={(ringsFullScreen) => slice.set({ ringsFullScreen })}
             icon={<Maximize size={16} />} label="Full screen on this device" />
           {can("editConfig") && (
-            <FullScreenAnnouncements value={v.fullScreen} onChange={(fullScreen) => slice.set({ fullScreen }, { now: true })} />
+            <FullScreenAnnouncements value={v.fullScreen} onChange={(fullScreen) => slice.set({ fullScreen })} />
           )}
           {can("editConfig") && (
             <>
@@ -188,7 +188,7 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ta
                 Who gets the villa's alerts and VESTA's messages on Telegram: urgent (P1) alerts go to both lists, P2
                 alerts to the {ROLE_LABELS.ops}. With a list empty, they go to every Telegram chat.
               </>} />
-              <WhoGetsMessages languages={v.chatLanguages} onLanguages={(chatLanguages) => slice.set({ chatLanguages }, { now: true })} />
+              <WhoGetsMessages languages={v.chatLanguages} onLanguages={(chatLanguages) => slice.set({ chatLanguages })} />
             </>
           )}
           {/* ticket 28 of "One inbox" (owner, 2026-10-30): which of the chats' languages this tablet shows VESTA's
@@ -199,7 +199,7 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ta
               <SettingRow icon={<Languages size={16} />} label="Language on this device"
                 tip="The language VESTA's messages show in on this device: one of the chats' languages above.">
                 <SegmentedGroup ariaLabel="Language on this device" active={v.tabletLanguage}
-                  onChange={(code) => slice.set({ tabletLanguage: code }, { now: true })}
+                  onChange={(code) => slice.set({ tabletLanguage: code })}
                   options={languages.map((code) => (
                     { key: code, title: `VESTA's messages in ${languageName(code)} on this device`, label: languageName(code) }))} />
               </SettingRow>
@@ -246,18 +246,18 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ta
           one per line. */}
       <div className="setting-line">
         <OnOffToggle ariaLabel="Blue glow for clickable devices" title="Blue glow around clickable devices"
-          on={v.highlightInteractive} onChange={(highlightInteractive) => slice.set({ highlightInteractive }, { now: true })}
+          on={v.highlightInteractive} onChange={(highlightInteractive) => slice.set({ highlightInteractive })}
           icon={<MousePointerClick size={16} />} label="Clickable Glow" />
         {can("editConfig") && (
           <OnOffToggle ariaLabel="Room glow and camera cones" title="Room glow and camera cones, on every device"
-            on={v.roomGlowAndCones} onChange={(roomGlowAndCones) => slice.set({ roomGlowAndCones }, { now: true })}
+            on={v.roomGlowAndCones} onChange={(roomGlowAndCones) => slice.set({ roomGlowAndCones })}
             icon={<Radar size={16} />} label="Room glow" tip={<>
               Light up the room in red and draw the camera's cone when presence is detected or a sensor triggers (the
               devices themselves still glow). It applies to every device.
             </>} />
         )}
         <OnOffToggle ariaLabel="Natural scrolling" title="Natural scrolling in the bird's-eye view"
-          on={v.naturalScrolling} onChange={(naturalScrolling) => slice.set({ naturalScrolling }, { now: true })}
+          on={v.naturalScrolling} onChange={(naturalScrolling) => slice.set({ naturalScrolling })}
           icon={<Move size={16} />} label="Natural Scroll" />
       </div>
 
@@ -286,13 +286,13 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ta
           Icon: a badge with its reading on a small pill; Card: a coloured card with its icon and reading. The badge
           size, {settingValue.times(config.entityIconScale)}, is set with the +/- buttons in the top bar.
         </>}>
-          <SegmentedGroup ariaLabel="Floating badge style" active={v.badgeStyle} onChange={(badgeStyle) => slice.set({ badgeStyle }, { now: true })} options={[
+          <SegmentedGroup ariaLabel="Floating badge style" active={v.badgeStyle} onChange={(badgeStyle) => slice.set({ badgeStyle })} options={[
             { key: "classic", title: "Icon badge style, the reading sits on a small pill under the icon", label: <><Circle size={16} /> Icon</> },
             { key: "card", title: "Card badge style, the reading sits inline beside the icon (default)", label: <><CreditCard size={16} /> Card</> },
           ]} />
         </SettingRow>
         <OnOffToggle ariaLabel="Summary bar" title="The summary bar at the bottom of the screen"
-          on={v.showSummaryBar} onChange={(showSummaryBar) => slice.set({ showSummaryBar }, { now: true })}
+          on={v.showSummaryBar} onChange={(showSummaryBar) => slice.set({ showSummaryBar })}
           icon={<PanelBottom size={16} />} label="Summary bar" tip="The row of tiles at the bottom of the screen." />
         {/* the day/night preview override (AppConfig's dayNightPreview) only means anything for BAKED villas, whose
             day/night is a pre-rendered atlas crossfade worth previewing */}

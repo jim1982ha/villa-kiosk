@@ -6,6 +6,7 @@
 
 import { Wrench } from "lucide-react";
 import { useConfig } from "@/config/ConfigContext";
+import { useDialogSetting } from "@/hooks/useDialogSetting";
 import OnOffToggle from "@/components/common/OnOffToggle";
 import { ROLE_LABELS } from "@/auth/roles";
 
@@ -31,11 +32,13 @@ export function MaintenanceModeExplained() {
 /** The switch: one for every tablet (AppConfig.maintenanceMode), a setting line named as every other, what it does in
  *  its (i) (architecture review 19 #5: its line showed a grey sentence where its name goes). */
 export default function MaintenanceMode() {
-  const { config, update } = useConfig();
+  const { config } = useConfig();
+  // the dialog's setting (useDialogSetting): every tablet and the VESTA Agent get it at Save, never before
+  const mode = useDialogSetting("maintenanceMode");
   const on = config.maintenanceMode;
   return (
     <OnOffToggle ariaLabel="Maintenance mode" title="Maintenance mode, on every device" on={on}
-      onChange={(maintenanceMode) => update({ maintenanceMode })}
+      onChange={(maintenanceMode) => mode.set({ maintenanceMode })}
       icon={<Wrench size={16} />} label="Maintenance mode" tip={<MaintenanceModeExplained />} />
   );
 }

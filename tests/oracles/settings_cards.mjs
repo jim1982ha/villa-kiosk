@@ -44,7 +44,7 @@ const { __Ctx: ConfigCtx } = await import("@/config/ConfigContext");
 const { __Ctx: HACtx } = await import("@/ha/HAStateStore");
 const { VillaModelProvider } = await import("@/config/VillaModel");
 const { DEFAULT_CONFIG } = await import("@/config/AppConfig");
-const { PendingFields } = await import("@/hooks/usePendingField");
+const { PendingFields } = await import("@/hooks/useDialogSetting");
 const { PendingEdits } = await import("@/config/pendingEdits");
 
 const ent = (id, name, state = "on") => ({ entity_id: id, state, attributes: { friendly_name: name }, last_changed: "2026-11-05T09:00:00Z",
@@ -318,9 +318,10 @@ console.log("\n  a device of Devices: never folded, no room line, its toggle und
   ck("its fields always shown (Type, Category, Label…), no chevron, nothing to expand",
      /card-field-label[^"]*">Type</.test(card) && /card-field-label[^"]*">Label</.test(card) && !/lucide-chevron|aria-expanded|role="button"/.test(inside(card, "device-first-line")), inside(card, "device-first-line"));
   ck("  ...no quiet line (its room)", card !== "" && !/fm-record-meta/.test(card), card);
-  ck("  ...its id line: the box, the id, its Confirm before toggling (a switch, which a tap turns); no pencil, no \"3D object: …\"",
-     /type="checkbox"[\s\S]*entity-id-text[\s\S]*entity-id-confirm/.test(inside(card, "device-first-line"))
-     && /Confirm before toggling/.test(inside(card, "entity-id-confirm")) && text(inside(card, "entity-id-text")).replace(/\|/g, "") === "switch.example_pool_pump"
+  // architecture review 2026-12-05: "Show in 3D" is the same On | Off switch as "Confirm before toggling", beside it
+  ck("  ...its id line: the id, then Show in 3D and Confirm before toggling (two On | Off switches); no checkbox, no pencil, no \"3D object: …\"",
+     /entity-id-text[\s\S]*entity-id-confirm/.test(inside(card, "device-first-line")) && !/type="checkbox"/.test(inside(card, "device-first-line"))
+     && /Show in 3D[\s\S]*Confirm before toggling/.test(inside(card, "entity-id-confirm")) && text(inside(card, "entity-id-text")).replace(/\|/g, "") === "switch.example_pool_pump"
      && !/lucide-pencil|entity-id-tools|Redirect/.test(html) && !/3D object:/.test(text(html)), inside(card, "device-first-line"));
 }
 
