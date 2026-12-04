@@ -64,8 +64,10 @@ class AskHealth:
         latest of the two is what the button says, so a real question always corrects the look."""
         self._voice["heard"] = heard
 
-    def look(self) -> list[str]:
-        """The links read now (blocking: the villa's system, and Anthropic when it is due): the sentences."""
+    def look(self) -> list[dict]:
+        """The links read now (blocking: the villa's system, and Anthropic when it is due): each broken one as
+        {"link": heard | answered | aloud, "say": its sentence} (agent-contract.json heartbeat.fields.ask: the Kiosk
+        marks its talk button and its typed Ask by the part, architecture review 2026-12-05)."""
         ai = self.link.look()
         try:
             read = voice_links(self.reader)
@@ -79,9 +81,9 @@ class AskHealth:
             self._engines = read
         except Exception as e:  # noqa: BLE001 — the villa's system not read now: what was known stays
             log.debug("Ask VESTA's voice links not read (%s)", type(e).__name__)
-        return ([not_answered(ai)] if ai else []) \
-            + ([NOT_HEARD] if self._voice.get("heard") is False else []) \
-            + ([NOT_ALOUD] if self._voice.get("aloud") is False else [])
+        return ([{"link": "answered", "say": not_answered(ai)}] if ai else []) \
+            + ([{"link": "heard", "say": NOT_HEARD}] if self._voice.get("heard") is False else []) \
+            + ([{"link": "aloud", "say": NOT_ALOUD}] if self._voice.get("aloud") is False else [])
 
     async def watch(self, stop: asyncio.Event, changed: Callable[[], Awaitable[None]], every: float = LOOK_S,
                     ai_changed: Callable[[str | None, str | None], Awaitable[None]] | None = None) -> None:
@@ -97,7 +99,7 @@ class AskHealth:
                 was = now
                 if found != self.said:
                     self.said = found
-                    log.info("Ask VESTA: %s", "; ".join(found) if found else "every link works")
+                    log.info("Ask VESTA: %s", "; ".join(f["say"] for f in found) if found else "every link works")
                     await changed()
             except Exception:  # noqa: BLE001 — a look that fails is the next look's
                 log.exception("Ask VESTA's links could not be looked at")
