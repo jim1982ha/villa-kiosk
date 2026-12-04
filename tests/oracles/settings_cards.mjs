@@ -44,7 +44,7 @@ const { __Ctx: ConfigCtx } = await import("@/config/ConfigContext");
 const { __Ctx: HACtx } = await import("@/ha/HAStateStore");
 const { VillaModelProvider } = await import("@/config/VillaModel");
 const { DEFAULT_CONFIG } = await import("@/config/AppConfig");
-const { PendingFields } = await import("@/hooks/usePendingField");
+const { PendingFields } = await import("@/hooks/useDialogSetting");
 const { PendingEdits } = await import("@/config/pendingEdits");
 
 const ent = (id, name, state = "on") => ({ entity_id: id, state, attributes: { friendly_name: name }, last_changed: "2026-11-05T09:00:00Z",

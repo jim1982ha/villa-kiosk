@@ -6,6 +6,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { useConfig } from "@/config/ConfigContext";
+import { useDialogSetting } from "@/hooks/useDialogSetting";
 import SearchOrAdd, { SearchEmpty, useSearchHit } from "@/components/common/SearchOrAdd";
 import type { AddOffer } from "@/config/searchOrAdd";
 import { deviceMatches } from "@/config/deviceRecord";
@@ -23,11 +24,12 @@ export default function UnavailableByDesign({ title, tip, start }: {
   /** How it starts: folded, nothing typed, unless said. */
   start?: SectionStart;
 }) {
-  const { config, update } = useConfig();
+  const { config } = useConfig();
+  const list = useDialogSetting("unavailableByDesign");
   const ids = config.unavailableByDesign;
   // as every screen names a device (owner, 2026-10-28: one owner of a device's name; it printed the platform's)
   const name = useEntityLabel();
-  const set = (id: string, on: boolean) => update({ unavailableByDesign: withItem(ids, id, on) });
+  const set = (id: string, on: boolean) => list.set({ unavailableByDesign: withItem(ids, id, on) });
   const [search, setSearch] = useState(start?.search ?? "");
   const src = useDeviceSearch();
   const shown = useMemo(() => ids.filter((id) => deviceMatches(id, search, src)), [ids, search, src]);
