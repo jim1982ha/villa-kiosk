@@ -22,6 +22,8 @@ export interface Presses {
   press(a: Pressable, command: string): void;
   /** The number VESTA's short answer to `a`'s press of `command` names (one of VESTA's buttons, once sent). */
   numberOf(a: Pressable, command: string): number | undefined;
+  /** The add-on's reason for `a`'s last press that failed, when it gave one. */
+  whyFailed(a: Pressable): string | undefined;
   subscribe(listener: () => void): () => void;
 }
 
@@ -29,6 +31,7 @@ export interface Presses {
 export function pressesOf(send: (a: Pressable, command: string) => Promise<PressOutcome | PressResult>): Presses {
   let all: Record<string, PressState> = {};
   const numbers: Record<string, number> = {};
+  const whys: Record<string, string | undefined> = {};
   const listeners = new Set<() => void>();
   const set = (id: string, command: string, to: PressOutcome | "sending") => {
     all = { ...all, [id]: { ...(all[id] ?? NONE), [command]: to } };
@@ -46,10 +49,12 @@ export function pressesOf(send: (a: Pressable, command: string) => Promise<Press
       void send(a, command).then((got) => {
         const r = typeof got === "string" ? { outcome: got } : got;
         if (r.press !== undefined) numbers[`${id}|${command}`] = r.press;
+        whys[id] = r.outcome === "failed" ? ("said" in r ? r.said : undefined) : whys[id];
         set(id, command, r.outcome);
       });
     },
     numberOf: (a, command) => numbers[`${idOf(a)}|${command}`],
+    whyFailed: (a) => whys[idOf(a)],
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

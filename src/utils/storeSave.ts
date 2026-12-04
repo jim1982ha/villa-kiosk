@@ -25,6 +25,19 @@ export async function refusalOf(r: Pick<Response, "status" | "json">): Promise<s
   return typeof e?.error === "string" && e.error.trim() ? e.error.trim() : undefined;
 }
 
+/** The add-on's own sentence for an answer that is not OK (its body's `error`): why a question, a press or a write did
+ *  not go, in its words; undefined when it gave none (or the answer is OK). ⚠️ THE PAGE KEPT ITS OWN TABLES OF CODES
+ *  (architecture review, 2026-12-05): a recording with no sound, one too long, a profile that does not talk to VESTA,
+ *  a press while VESTA was not running all read "Not sent, try again", a retry that fails the same way, while the
+ *  add-on's answer said why. Only the add-on's own words are shown: sentences it writes for a person. */
+export async function answerSaid(r: Pick<Response, "ok" | "status"> & { json?: () => Promise<unknown> }): Promise<string | undefined> {
+  if (r.ok || !r.json) return undefined;
+  const e = (await r.json().catch(() => ({}))) as { error?: unknown } | null;
+  const said = typeof e?.error === "string" ? e.error.trim() : "";
+  // a sentence for a person starts with a capital and ends with a full stop; a terse reason for a program does not
+  return /^[A-Z].*[.!?]$/s.test(said) ? said : undefined;
+}
+
 /** The add-on's answer to a write, as a save result (keyedSync pushWithRebase reads it): 409 another write landed
  *  first; 400/403/413 refused; any other failure a transport one (kept here, sent again on the next refresh). A request
  *  that THREW is the caller's transport failure. */

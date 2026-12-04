@@ -83,6 +83,6 @@ export function carryOut(w: WorkWrite, writers: WorkWriters): Promise<Pick<FmSav
     case "raise": return writers.addTicket(w.fault, { then: w.then });
     case "visit":
       return pressVisit(w.key, w.option, writers.send)
-        .then(({ outcome }) => ({ done: outcome === "sent", note: outcome === "sent" ? null : PRESS_SAID[outcome] }));
+        .then(({ outcome, said }) => ({ done: outcome === "sent", note: outcome === "sent" ? null : said ?? PRESS_SAID[outcome] }));
   }
 }

@@ -413,7 +413,7 @@
     "fields": {
       "status": "string, at most 200 characters",
       "cadence": "{checkMinutes, nightlyAt, lastLookAt}, optional; lastLookAt (optional) the ISO moment its every-checkMinutes look last started: the card's Next check counts from it",
-      "ask": "list of at most 5 sentences of at most 200 characters, optional: what stops a question asked in the VESTA UI from being heard, answered or said aloud now, in words a person reads; [] when nothing does; absent from an Agent that does not look (the Kiosk then marks nothing). The Kiosk draws them on its Ask VESTA button while the Agent is online; a list of another shape is dropped, the beat still counts"
+      "ask": "list of at most 5 objects {\"link\": \"heard\" | \"answered\" | \"aloud\", \"say\": a sentence of at most 200 characters}, optional: what stops a question asked in the VESTA UI now, by the part that is down (heard: the speech-to-text, talking cannot work; answered: the AI, neither talking nor typing can; aloud: the voice, answers come as text), in words a person reads; [] when nothing does; absent from an Agent that does not look (the Kiosk then marks nothing). A bare sentence instead of an object is read as naming no part (it stops talking and typing). The Kiosk marks the talk button and the typed Ask by it and writes the sentences in the conversation while the Agent is online; a list of another shape is dropped, the beat still counts"
     },
     "answer": {
       "ok": "true",

@@ -29,6 +29,13 @@ interface PendingSubscription {
  *  after a restart of the villa's system, the one the VESTA Agent waits before calling a device missing. */
 export const QUIET_LIMIT_MS = RESTART_SETTLE_MS;
 
+/** How long a socket woken with the page has to answer a ping before it is taken as dead (a live one answers in well
+ *  under a second, even through the villa's remote access). */
+const WAKE_PONG_MS = 2000;
+/** An attempt to connect still under way after this long when the page comes back is dropped for a fresh one (it
+ *  started while the phone held the page in the background, with no network). */
+const STALE_ATTEMPT_MS = 2000;
+
 export class HAWebSocket {
   private ws: WebSocket | null = null;
   private messageId = 1;
@@ -73,6 +80,8 @@ export class HAWebSocket {
    *  arming twice is a no-op rather than a second registration that only one
    *  removal clears. */
   private wakeUnsubscribe: (() => void) | null = null;
+  /** When the attempt under way started (openSocket). */
+  private attemptAt = 0;
 
   /**
    * Arm the wake/online health checks.
@@ -105,12 +114,30 @@ export class HAWebSocket {
   }
 
   /** Ping a live-looking connection (dead sockets fail fast via the pong
-   *  timeout) or, when down, skip the backoff delay and reconnect now. */
+   *  timeout) or, when down, skip the backoff delay and reconnect now.
+   *
+   *  ⚠️ BACK ON THE PAGE, BACK ON THE VILLA AT ONCE (owner, 2026-12-05: "when I leave the VESTA UI page for more than
+   *  a few seconds and reselect it … the connection is taking ages to come back"). A phone keeps a page in the
+   *  background with its network cut: the socket dies unseen, retries fail and their wait grows to 30 s. Coming back
+   *  then waited for the 5 s pong, or for an attempt hung since the background (10 s), then the grown wait. Now a
+   *  woken connected socket gets WAKE_PONG_MS to answer, and an attempt older than STALE_ATTEMPT_MS is dropped for a
+   *  fresh one, with the wait reset. */
   private checkHealth() {
     if (this.manuallyClosed || !this.url) return;
     if (this.state === "connected") {
-      this.sendPing();
-    } else if (!["connecting", "authenticating"].includes(this.state)) {
+      this.sendPing(WAKE_PONG_MS);
+    } else if (["connecting", "authenticating"].includes(this.state)) {
+      if (Date.now() - this.attemptAt < STALE_ATTEMPT_MS) return;
+      const stale = this.ws;
+      this.ws = null;            // its close is a stale socket's (onclose): it changes nothing
+      try { stale?.close(); } catch { /* already gone */ }
+      if (this.reconnectTimer) {
+        clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+      }
+      this.reconnectAttempts = 0;
+      this.openSocket().catch(() => this.scheduleReconnect());
+    } else {
       if (this.reconnectTimer) {
         clearTimeout(this.reconnectTimer);
         this.reconnectTimer = null;
@@ -154,6 +181,7 @@ export class HAWebSocket {
   private openSocket(): Promise<void> {
     return new Promise((resolve, reject) => {
       this.setState("connecting");
+      this.attemptAt = Date.now();
       let settled = false;
       // Guarantee the connect() promise always settles, so callers never hang
       // if HA is unreachable or the socket closes before authentication.
@@ -165,8 +193,9 @@ export class HAWebSocket {
         action();
       };
 
+      let mine: WebSocket | null = null;   // this attempt's socket: a handler of a socket given up changes nothing
       try {
-        this.ws = new WebSocket(this.url);
+        this.ws = mine = new WebSocket(this.url);
       } catch (err) {
         finish(() => reject(err as Error));
         this.scheduleReconnect();
@@ -178,6 +207,11 @@ export class HAWebSocket {
         // which may have been replaced by a concurrent reconnect → "still in
         // CONNECTING state" errors).
         const socket = ev.target as WebSocket;
+        // a socket given up for a fresh one (checkHealth) never speaks for the page again
+        if (mine !== this.ws) {
+          try { socket.close(); } catch { /* already gone */ }
+          return;
+        }
         // JSON.parse returns `any` (the deserialization boundary); a non-JSON
         // frame should never reach us from HA, so ignore it rather than letting
         // the exception kill this onmessage handler.
@@ -259,6 +293,11 @@ export class HAWebSocket {
       };
 
       this.ws.onclose = (ev) => {
+        // a socket given up for a fresh one (checkHealth): the fresh one owns the state and the reconnect
+        if (mine !== this.ws && this.ws !== null) {
+          finish(() => reject(new Error("Replaced by a fresh connection.")));
+          return;
+        }
         // ── Why the CLOSE EVENT is reported (2.202.0) ─────────────────────
         // This handler used to take no argument at all, so the close code and
         // reason — the only facts that say WHY a socket died — were dropped on
@@ -331,10 +370,13 @@ export class HAWebSocket {
 
   private scheduleReconnect() {
     if (this.reconnectTimer || this.manuallyClosed) return;
-    const delay = Math.min(1000 * 2 ** this.reconnectAttempts, 30000); // 1,2,4..max 30s
+    // the first retry at once (a woken page wants the villa now), then 1, 2, 4 … at most 30 s
+    const delay = this.reconnectAttempts === 0 ? 0 : Math.min(1000 * 2 ** (this.reconnectAttempts - 1), 30000);
     this.reconnectAttempts++;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
+      // a fresh attempt already up or under way (a wake started it): no second socket
+      if (this.state === "connected" || (this.ws && ["connecting", "authenticating"].includes(this.state))) return;
       this.openSocket().catch(() => this.scheduleReconnect());
     }, delay);
   }
@@ -364,7 +406,7 @@ export class HAWebSocket {
     }
   }
 
-  private sendPing() {
+  private sendPing(answerMs = 5000) {
     if (this.state !== "connected" || !this.ws || this.pongTimer) return;
     // ⚠️ A SOCKET THAT ANSWERS PINGS BUT CARRIES NO EVENT IS DEAD TOO (owner, 2026-11-13: see resubscribe): a villa's
     // states change every minute, so a subscribed socket with no event for QUIET_LIMIT_MS is closed; the reconnect
@@ -378,7 +420,7 @@ export class HAWebSocket {
       this.pongTimer = null;
       this.pongTimedOut = true; // read by onclose's disconnect record
       this.ws?.close(); // dead socket → onclose → reconnect
-    }, 5000);
+    }, answerMs);
     try {
       this.ws.send(JSON.stringify({ id: this.nextId(), type: "ping" }));
     } catch {
