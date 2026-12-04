@@ -679,10 +679,11 @@
 .object-row { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); gap: 8px; align-items: center; }
 .object-row .config-search { margin-bottom: 0; }
 .object-model {
-  /* the compact search's size and shape beside it (.config-search-compact), its box dashed and its words dim: fixed */
-  display: flex; align-items: center; gap: 6px; min-width: 0; box-sizing: border-box; min-height: 28px; padding: 0 10px;
-  border-radius: var(--radius-pill); border: 1px dashed var(--hairline); background: transparent;
-  color: var(--text-dim); font-size: var(--text-xs); cursor: default; flex-wrap: wrap; column-gap: 4px; padding-block: 3px;
+  /* a field of the card's own size and shape (.config-search beside it, the fields under it), its box dashed and its
+     words dim: fixed. Its height, corners and text size are the shared field's (owner, 2026-12-04). */
+  display: flex; align-items: center; gap: 6px; min-width: 0; box-sizing: border-box; min-height: var(--touch-min);
+  padding: 4px var(--field-pad); border-radius: var(--field-radius); border: 1px dashed var(--hairline); background: transparent;
+  color: var(--text-dim); font-size: var(--field-text); cursor: default; flex-wrap: wrap; column-gap: 6px;
 }
 .object-model > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .object-model-words { white-space: nowrap; }

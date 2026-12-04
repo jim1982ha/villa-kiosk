@@ -411,7 +411,7 @@ export function meshLookFor(entityId: string, source: LookSource): MeshLook {
  *  someone passing, not something left on — under Access Control it read as
  *  "2 on" beside one unlocked door, and flickered every few seconds. */
 const ON_OFF_DOMAINS: ReadonlySet<string> = new Set([
-  "light", "switch", "fan", "input_boolean", "media_player", "lock", "cover", "climate",
+  "light", "switch", "fan", "input_boolean", "media_player", "lock", "cover", "climate", "siren",
 ]);
 
 /** POWER: whether this device has an on/off at all. */

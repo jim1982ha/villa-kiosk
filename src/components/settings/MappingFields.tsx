@@ -145,7 +145,8 @@ export interface ObjectsFieldProps {
 
 /**
  * ⚠️ ONE PLACE FOR A DEVICE'S 3D OBJECTS (owner, 2026-11-06): the objects that show it, linked by their name or bound,
- * then a compact "Add a 3D object…" search, as a group's Members. ⚠️ NO OBJECT IS TAKEN OFF A DEVICE HERE (owner,
+ * then an "Add a 3D object…" search, a field of the card's own size (owner, 2026-12-04: its small pills beside the
+ * full fields under them read as another style). ⚠️ NO OBJECT IS TAKEN OFF A DEVICE HERE (owner,
  * 2026-11-21: "remove hide"): since 2.496.868 each object is a row whose ✕ gives a re-mapped object back to the
  * model's own device; the hiding edit went with its pill. The search lists the model's
  * objects, those showing nothing first, each saying what it shows; picking one shows this device on it (bindMesh).
@@ -177,7 +178,7 @@ export function ObjectsField({ entityId, objects, links, onAdd, onMoveTo, onGive
                 <ObjectName name={o} /><span className="object-model-words">in the 3D model</span>
               </div>
               <div className="object-device">
-                <EntityPicker compact exclude={entityId} value={remapped ? entityId : undefined}
+                <EntityPicker exclude={entityId} value={remapped ? entityId : undefined}
                   placeholder="Uses the model's own device · search to show another one"
                   onChange={(to) => onMoveTo(entityId, to)}
                   onClear={remapped && onGiveBack ? () => onGiveBack(o, entityId) : undefined} />
@@ -191,7 +192,7 @@ export function ObjectsField({ entityId, objects, links, onAdd, onMoveTo, onGive
   return (
     <div className="group-members">
       <div className="group-members-add">
-        <SearchPicker compact placeholder="Add a 3D object…" onPick={(o) => onAdd(o, entityId)}
+        <SearchPicker placeholder="Add a 3D object…" onPick={(o) => onAdd(o, entityId)}
           empty={links.shows.size === 0 ? "No 3D model loaded yet." : undefined}
           rows={(q) => objectOffers(q, links, entityId).map(({ object, shows }) => ({
             key: object, label: <ObjectName name={object} />,

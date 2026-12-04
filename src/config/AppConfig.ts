@@ -1,8 +1,8 @@
 // src/config/AppConfig.ts
 // Config schema + defaults + load/save (localStorage). All runtime-editable.
 
-import type { Category, EntityMapping, EntityType, TeleportPoint } from "@/types/scene.types";
-import { hasVariantSuffix, inferTypeFromEntityId } from "./EntityMap";
+import type { Category, EntityMapping, TeleportPoint } from "@/types/scene.types";
+import { hasVariantSuffix, inferTypeFromEntityId, type DeniedKind } from "./EntityMap";
 import { ENTITY_MAP } from "./EntityMap";
 import { TELEPORT_POINTS } from "./TeleportPoints";
 import { DEFAULT_EYE_HEIGHT } from "@/babylon/walkerSpawn";
@@ -271,7 +271,7 @@ export interface AppConfig {
    *  a valid entity_id), which gave guests camera badges + highlights the
    *  matrix denies. Every resolver call passes this so a denied type resolves
    *  to null — the mesh stays visible, but as plain untappable geometry. */
-  deniedTypes?: EntityType[];
+  deniedTypes?: DeniedKind[];
   /** Draw a blue highlight outline around all interactive (bound) objects. */
   highlightInteractive: boolean;
   /**
