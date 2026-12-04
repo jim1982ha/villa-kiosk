@@ -1,3 +1,9 @@
+## 2.496.916
+
+- **Scroll bars now match VESTA UI.** A list that scrolls, such as the Cockpit's Inbox, showed the browser's own wide
+  light grey bar, which stood out on the dark theme. Every scroll bar is now thin and in the theme's own colours, in
+  light, dark and night.
+
 ## 2.496.915
 
 - **"Sign in again" no longer ends on a blank white screen in the installed app.** When the remote access sign-in
