@@ -152,7 +152,7 @@ export default function GroupedDevices({ title, tip, start }: {
                     <EntityPicker
                       onChange={(id) => addMember(group, id)}
                       placeholder="Add another entity…"
-                      compact
+                      // ⚠️ AT THE FIELD'S OWN SIZE (owner, 2026-12-04, the "3D object" row): never the small pills
                     />
                   </div>
                 </div></CardField>
