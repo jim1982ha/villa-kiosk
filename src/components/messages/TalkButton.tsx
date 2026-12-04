@@ -13,7 +13,6 @@ import { createPortal } from "react-dom";
 import { Ban, MessageCircle, Mic } from "lucide-react";
 import { useConversation } from "@/messages/ConversationContext";
 import type { TalkPlace } from "@/messages/talk";
-import { blockedSaid } from "@/messages/conversation";
 import Button from "@/components/common/Button";
 import VoiceOrb from "./VoiceOrb";
 
@@ -42,15 +41,18 @@ export default function TalkButton({ place, onOpen, onTap, className, idle, capt
   // the phone's menu row (owner, 2026-10-29: "when i long press on the Ask VESTA line on my mobile phone, the orb is not
   // displayed"): the same button, drawn as the menu's other rows (their glyph, their size)
   const menu = place === "menu";
-  const { talker, talk, blocked } = useConversation();
+  const { talker, talk, ready } = useConversation();
   // a question sending is the page's (both buttons say so: neither takes a press then); listening, the held button's
   const phase = talk.phase === "sending" || talk.place === place ? talk.phase : "idle";
   // ⚠️ THE BUTTON SAYS WHAT IS NOT WORKING, BEFORE THE PRESS (owner, 2026-12-04: "a graceful 🚫 icon over it with
   // description in the tooltip … and update it when the service becomes available again"): the VESTA Agent says what
   // stops a question now (the speech-to-text or the voice not running, the AI not answering), and the button wears the
   // mark and says each one. It still opens the conversation: what does work (typing, an answer in words) stays usable.
-  const stopped = blocked.length > 0;
-  const label = phase === "idle" ? (stopped ? `${idle}. ${blockedSaid(blocked)}` : idle) : SAYS[phase];
+  // ⚠️ ONLY WHAT STOPS TALKING (askReadiness, architecture review 2026-12-05): the villa's voice down leaves talking
+  // working (the answer comes as text), so no mark for it; what does stop it, a hold no longer records: the conversation
+  // opens instead, where the reasons are written (a tablet shows no tip)
+  const stopped = ready.talk.length > 0;
+  const label = phase === "idle" ? (stopped ? `${idle}. ${ready.talk.join(" ")}` : idle) : SAYS[phase];
   // ⚠️ THE BIG ORB IS THE HELD BUTTON'S, not every button of its place (2026-10-31): the top bar draws "bar" twice (the
   // roomy screen's, hidden on a phone, and the phone's beside its gear), and both drew the orb over the screen.
   const [pressed, setPressed] = useState(false);
@@ -70,7 +72,7 @@ export default function TalkButton({ place, onOpen, onTap, className, idle, capt
         )}
         onPointerDown={(e) => {
           // a finger that slides off while talking still sends on release
-          if (talker && e.button === 0 && talker.down(place, onOpen)) {
+          if (talker && !stopped && e.button === 0 && talker.down(place, onOpen)) {
             setPressed(true);
             e.currentTarget.setPointerCapture?.(e.pointerId);
           }
@@ -79,7 +81,10 @@ export default function TalkButton({ place, onOpen, onTap, className, idle, capt
         onPointerCancel={() => { setPressed(false); talker?.interrupted(); }}
         onContextMenu={(e) => { if (talker) e.preventDefault(); }}
         // the session says whether this click is a tap (never after a hold, nor a press refused while sending)
-        onClick={() => { if (!talker || talker.clicked()) onTap(); }}
+        onClick={() => {
+          if (stopped) { if (place !== "thread") onOpen(); return; }
+          if (!talker || talker.clicked()) onTap();
+        }}
       >
         {place === "thread" && phase === "listening" && <VoiceOrb size="small" />}
         {children}

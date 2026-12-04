@@ -352,14 +352,18 @@ async def main() -> None:
     # owner, 2026-12-04: what stops a question asked in the VESTA UI comes with the beat, and the page's read of the
     # conversation says it (the "Ask VESTA" button's mark); a beat that says none, or another shape, marks nothing
     said = []
-    for ask in (["VESTA cannot hear a spoken question."], [], None, "down", ["x" * 201]):
+    # architecture review 2026-12-05: each sentence names its part (heard / answered / aloud); a bare sentence, from an
+    # Agent before that, is kept with no part
+    heard = {"link": "heard", "say": "VESTA cannot hear a spoken question."}
+    for ask in ([heard], ["VESTA cannot hear a spoken question."], [], None, "down", ["x" * 201],
+                [{"link": "elsewhere", "say": "x"}], [{"say": "x", "more": 1}]):
         r = await post("/agent/v1/heartbeat", headers=bearer(), json={"status": "x", **({} if ask is None else {"ask": ask})})
         status, body = await jget("/vesta-conversation", cookie("guest"))
         said.append((r.status, body.get("vesta"), body.get("ask")))
-    ck("what stops a question comes with the beat and every profile's page reads it; no list, or a malformed one, marks nothing and the beat still counts",
-       said == [(200, "online", ["VESTA cannot hear a spoken question."])] + [(200, "online", [])] * 4, said)
+    ck("what stops a question comes with the beat, by its part, and every profile's page reads it; no list, or a malformed one, marks nothing and the beat still counts",
+       said == [(200, "online", [heard]), (200, "online", [{"link": None, "say": heard["say"]}])] + [(200, "online", [])] * 6, said)
     presence_file = TMP / "data" / "agent-presence.json"
-    presence_file.write_text(json.dumps({"last_seen": time.time() - 60 * 60, "status": None, "cadence": None, "ask": ["old"]}))
+    presence_file.write_text(json.dumps({"last_seen": time.time() - 60 * 60, "status": None, "cadence": None, "ask": [{"link": "heard", "say": "old"}]}))
     status, body = await jget("/vesta-conversation", cookie("guest"))
     ck("  ...and an Agent gone offline marks nothing (the button is not shown at all)", body.get("ask") == [], body)
     # ⚠️ THE BEAT USED TO BE REFUSED WHOLE (400, to 2.496.427): a running Agent whose timing had one wrong field showed

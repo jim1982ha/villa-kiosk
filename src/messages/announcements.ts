@@ -8,6 +8,7 @@
 // message_format): "<b>title</b>\nTo: roles\n<blockquote>text</blockquote>\n\nStatus:\n<blockquote><i>status</i>
 // </blockquote>" — or plain text when the layout is missing. Read here into its parts, never shown as HTML.
 
+import { answerSaid } from "@/utils/storeSave";
 import { CHAT_LANGUAGES } from "./recipients";
 import { ingressPath } from "@/ha/ingress";
 import { clockTime } from "@/utils/dateText";
@@ -478,7 +479,7 @@ export const PRESS_SAID: Record<PressOutcome, string> = {
  *  buttons stay, that one disabled; a failed press gives them back with "Not sent, try again". Every row of buttons
  *  (the notice, its full screen, the Inbox's card, VESTA's conversation) is drawn from this. Pure. */
 export function pressedRow<B extends { command: string; label: string }>(buttons: readonly B[],
-  presses: Readonly<Record<string, PressOutcome | "sending">>, answer?: string): { buttons: readonly B[]; said: string | null } {
+  presses: Readonly<Record<string, PressOutcome | "sending">>, answer?: string, why?: string): { buttons: readonly B[]; said: string | null } {
   const chosen = [...buttons].reverse().find((b) => presses[b.command] === "sent" || presses[b.command] === "withdrawn");
   if (chosen && presses[chosen.command] === "withdrawn") return { buttons: [], said: PRESS_SAID.withdrawn };
   if (chosen) {
@@ -486,11 +487,12 @@ export function pressedRow<B extends { command: string; label: string }>(buttons
     return { buttons: [], said: `✓ ${chosen.label}${more ? ` · ${more}` : ""}` };
   }
   const failed = buttons.some((b) => presses[b.command] === "failed");
-  return { buttons, said: answer || (failed ? PRESS_SAID.failed : null) };
+  // a failed press says the add-on's reason when it gave one (`why`: presses.whyFailed), else "Not sent, try again"
+  return { buttons, said: answer || (failed ? why ?? PRESS_SAID.failed : null) };
 }
 
 /** What a press came to: its outcome, and — one of VESTA's buttons — its number, which VESTA's short answer names. */
-export interface PressResult { outcome: PressOutcome; press?: number }
+export interface PressResult { outcome: PressOutcome; press?: number; /** the add-on's reason, when it gave one */ said?: string }
 
 /** ⚠️ ONE DOOR PER KIND OF RECORD, CHOSEN HERE (ticket 22 of "One inbox"): the villa's own buttons go to its press event
  *  (/announcement-press), VESTA's — a message's or a conversation turn's — to VESTA (/vesta-press, kept for it as a
@@ -517,7 +519,11 @@ async function pressAt(
       method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ key, command }),
     });
-    if (!r.ok) return { outcome: r.status === 409 ? "withdrawn" : "failed" };
+    if (!r.ok) {
+      if (r.status === 409) return { outcome: "withdrawn" };
+      const said = await answerSaid(r);       // "VESTA is not running.", "Too many at once: wait a minute."
+      return said ? { outcome: "failed", said } : { outcome: "failed" };
+    }
     const body = r.json ? ((await r.json().catch(() => null)) as { press?: unknown } | null) : null;
     return { outcome: "sent", ...(typeof body?.press === "number" ? { press: body.press } : {}) };
   } catch {

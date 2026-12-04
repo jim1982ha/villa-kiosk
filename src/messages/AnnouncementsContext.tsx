@@ -126,11 +126,12 @@ const NOTHING_PRESSED: PressState = Object.freeze({}) as PressState;
  *  what became of each press (the page's one record), a press, and the number VESTA's answer to one names. */
 export function useAnnouncementPress(a: Pressable | null): {
   presses: PressState; press: (command: string) => void; numberOf: (command: string) => number | undefined;
+  why: string | undefined;
 } {
   const { presses } = useAnnouncements();
   const snapshot = () => (a ? presses.get(a) : NOTHING_PRESSED);
   // the same snapshot drawn on a server (a check draws a card that owns its press)
   const state = useSyncExternalStore(presses.subscribe, snapshot, snapshot);
   return { presses: state, press: (command) => { if (a) presses.press(a, command); },
-    numberOf: (command) => (a ? presses.numberOf(a, command) : undefined) };
+    numberOf: (command) => (a ? presses.numberOf(a, command) : undefined), why: a ? presses.whyFailed(a) : undefined };
 }
