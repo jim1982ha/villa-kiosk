@@ -31,6 +31,8 @@ ck("a siren: on while it sounds, sounded by siren.turn_on and stopped by siren.t
 ck("sounding a siren always asks, with no setting and with the setting off; stopping it never asks, even with the setting on",
    siren("off").ask?.question === "Sound Gate siren?" && siren("off", { requireConfirm: false }).ask !== null
    && siren("on").ask === null && siren("on", { requireConfirm: true }).ask === null);
+ck("a siren that has never reported (\"unknown\") can be sounded, asked first; one out of contact cannot",
+   flip(p("siren.gate", "unknown")) === "siren.turn_on" && siren("unknown").ask !== null && p("siren.gate", "unavailable").flip === null);
 const table = JSON.parse(readFileSync(new URL("../../rootfs/usr/share/vesta/ha-commands.json", import.meta.url), "utf8"));
 // a siren is the owner's (cameraControls): sent by no other profile's page, refused to them by the add-on
 const outside = POWER_DOMAINS.filter((d) => d === "homeassistant" ? !table.homeassistantServices.includes("toggle")
