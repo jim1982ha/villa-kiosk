@@ -45,7 +45,8 @@ function refreshShared(): void {
   inflight = true;
   void fetchCriticalDevices().then((got) => {
     inflight = false;
-    readAt = Date.now();
+    // a read that failed is not fresh: the next (a return's second read) asks again
+    if (got) readAt = Date.now();
     if (!got || (shared.size === got.length && got.every((e) => shared.has(e)))) return;
     shared = new Set(got);
     for (const l of listeners) l();

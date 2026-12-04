@@ -11,7 +11,8 @@ import { backendFetch } from "@/auth/sessionLost";
 import { readJson, writeJson } from "@/utils/storedJson";
 import { fetchAnnouncements, fetchVestaMessages, inLanguage, pressOf, type Announcement, type Pressable } from "./announcements";
 import { useConfig } from "@/config/ConfigContext";
-import { pauseFor, watchFeed, type FeedRead } from "./feed";
+import { wakeablePause } from "@/utils/deviceWake";
+import { watchFeed, type FeedRead } from "./feed";
 import { afterRead, cardOfMessage, listedIssues, messagePlaces, readAtOpening, shownTogether } from "./messagesModel";
 import type { CardView } from "@/config/cockpitCard";
 import { pressesOf, type PressState, type Presses } from "./presses";
@@ -66,7 +67,7 @@ function useFeed(read: (after: number | null, stop: AbortSignal) => Promise<Feed
     void watchFeed(read, (items, full, first, kept) => setState((s) => {
       const { kept: held, arrived } = afterRead(s.kept, items, full, first, kept);
       return { kept: held, loaded: true, fresh: arrived.length ? { arrived, n: (s.fresh?.n ?? 0) + 1 } : s.fresh };
-    }), stop.signal, pauseFor);
+    }), stop.signal, wakeablePause);
     return () => stop.abort();
   }, [read]);
   return state;

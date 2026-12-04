@@ -1,3 +1,14 @@
+## 2.496.924
+
+- **"Reconnecting to the villa…" no longer stays up after a connection attempt hangs.** 2.496.923 could leave it up
+  until you switched apps when an attempt timed out while you stayed on the page. It now starts a new attempt at once.
+- **A connection the villa stopped answering is given up within 2 seconds.** Before, VESTA UI waited for the browser to
+  finish closing it, which could take up to a minute, while it still looked connected and taps did nothing.
+- **Coming back to the page refreshes everything at once.** Doorbell and other notices, VESTA's conversation and
+  whether Ask VESTA works are read again straight away when you return (it took 5 seconds, sometimes up to 35).
+  Settings, maintenance records, VESTA's status and the critical devices are read on return and again 2 and 8
+  seconds later, in case the phone's network was still waking (a failed read used to wait 1 to 5 minutes).
+
 ## 2.496.923
 
 - **Coming back to VESTA UI on a phone reconnects at once.** A phone keeps a page in the background with its network

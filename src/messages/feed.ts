@@ -5,6 +5,7 @@
 // 20-21 of "One inbox") bring only their address and how a record is read, so a tablet that slept recovers every
 // list the same way.
 
+import { lastWake, onWake, WAKE_BURST_MS } from "@/utils/deviceWake";
 import { ingressPath } from "@/ha/ingress";
 import { backendFetch } from "@/auth/sessionLost";
 
@@ -33,6 +34,9 @@ const RETRY_MS = 5_000;
  *  connection a sleeping tablet left behind, given up so the next read can start. */
 const READ_GIVE_UP_MS = 40_000;
 
+/** A held read older than this when the page comes back is taken as dead (fetchFeed). */
+const STALE_READ_MS = 3000;
+
 /** One read of the feed at `path` (its records under `field`, each read by `parse`; one it cannot read left out); with
  *  `after`, only newer ones, the add-on waiting for one to come. null = not reached. */
 export async function fetchFeed<T>(path: string, field: string, parse: (raw: unknown) => T | null,
@@ -41,6 +45,10 @@ export async function fetchFeed<T>(path: string, field: string, parse: (raw: unk
   const abort = () => ctl.abort();
   stop.addEventListener("abort", abort);
   const giveUp = setTimeout(abort, READ_GIVE_UP_MS);
+  // ⚠️ A READ THE BACKGROUND LEFT DEAD (owner, 2026-12-05): a held read open when the phone put the page away lived
+  // until its 40 s give-up. The page coming back ends one older than STALE_READ_MS; watchFeed reads again at once.
+  const started = Date.now();
+  const offWake = onWake(() => { if (Date.now() - started > STALE_READ_MS) abort(); });
   try {
     const r = await backendFetch(ingressPath(after === null ? path : `${path}?after=${after}`),
       { credentials: "same-origin", signal: ctl.signal });
@@ -57,6 +65,7 @@ export async function fetchFeed<T>(path: string, field: string, parse: (raw: unk
     return null;
   } finally {
     clearTimeout(giveUp);
+    offWake();
     stop.removeEventListener("abort", abort);
   }
 }
@@ -73,9 +82,17 @@ export async function watchFeed<T>(
   pause: (ms: number, stop: AbortSignal) => Promise<void>,
 ): Promise<void> {
   let last: number | null = null;
+  let retriedWake = lastWake();
   while (!stop.aborted) {
+    const asked = Date.now();
     const got = await read(last, stop);
     if (stop.aborted) return;
+    if (got === null && lastWake() >= asked - WAKE_BURST_MS && lastWake() !== retriedWake) {
+      // the page came back while (or just before) this read failed: read again at once, once per return
+      retriedWake = lastWake();
+      last = null;
+      continue;
+    }
     if (got === null) {
       // Not reached, or a read a sleeping tablet left open: what was kept meanwhile is not news now, and the next
       // read starts again from what is kept (a ring from an hour ago is never a notice).
