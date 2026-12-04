@@ -16,6 +16,7 @@ import SearchOrAdd, { SearchEmpty, useSearchHit } from "@/components/common/Sear
 import type { AddOffer } from "@/config/searchOrAdd";
 import Fold, { type SectionStart } from "./Fold";
 import { useConfig } from "@/config/ConfigContext";
+import { useDialogSetting } from "@/hooks/useDialogSetting";
 import { useHA } from "@/ha/HAStateStore";
 import {
   suggestDeviceGroups, removeGroup, newGroupId, groupEdit, type GroupEdit,
@@ -37,7 +38,8 @@ export default function GroupedDevices({ title, tip, start }: {
   /** How it starts: folded, nothing typed, its groups shown, unless said. */
   start?: SectionStart & { list?: GroupView };
 }) {
-  const { config, update } = useConfig();
+  const { config } = useConfig();
+  const groups = useDialogSetting("deviceGroups");
   const { entityDeviceIds } = useHA();
   const entityLabel = useEntityLabel();
   /** A refusal to show in the app's own dialog — see AskDialog for why this is
@@ -74,7 +76,7 @@ export default function GroupedDevices({ title, tip, start }: {
   const edit = (e: GroupEdit) => {
     const now = groupEdit(config, e);
     if (typeof now === "string") { setNotice(now); return false; }
-    update((c) => { const r = groupEdit(c, e); return typeof r === "string" ? {} : r; });
+    groups.set((c) => { const r = groupEdit(c, e); return typeof r === "string" ? {} : r; });
     return true;
   };
   const acceptSuggestion = (primaryEntityId: string, memberEntityId: string) =>
@@ -98,7 +100,7 @@ export default function GroupedDevices({ title, tip, start }: {
   const removeMember = (group: DeviceGroup, memberEntityId: string) =>
     edit({ kind: "remove-member", groupId: group.id, memberEntityId });
 
-  const deleteGroup = (groupId: string) => update((c) => removeGroup(c, groupId));
+  const deleteGroup = (groupId: string) => groups.set((c) => removeGroup(c, groupId));
 
   return (
     <div>
@@ -152,7 +154,7 @@ export default function GroupedDevices({ title, tip, start }: {
                     <EntityPicker
                       onChange={(id) => addMember(group, id)}
                       placeholder="Add another entity…"
-                      compact
+                      // ⚠️ AT THE FIELD'S OWN SIZE (owner, 2026-12-04, the "3D object" row): never the small pills
                     />
                   </div>
                 </div></CardField>

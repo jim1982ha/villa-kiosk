@@ -19,9 +19,10 @@ interface ConfigContextType {
    *  the same moment both land. An edit that changes nothing re-renders
    *  nothing. */
   update: (patch: Partial<AppConfig> | ConfigEdit) => void;
-  /** The same write, made by a dialog's own control (inside DialogEdits, where it IS `update`): told to every open
-   *  dialog's draft with the config before and after it — what that dialog's Save keeps and Cancel takes back
-   *  (configSlice recordEdit). A write through `update` (the 3D model's devices found on load, the sync) never is. */
+  /** The same write, made by a dialog's own control (its store's write: config/dialogSettings, never `update`): told
+   *  to every open dialog's draft with the config before and after it, what that dialog's Save keeps and Cancel takes
+   *  back (configSlice recordEdit). A write through `update` (the 3D model's devices found on load, the sync, the model
+   *  upload's rooms) never is. */
   editByDialog: (patch: Partial<AppConfig> | ConfigEdit) => void;
   /** Hear every dialog write (before, after); returns the unsubscribe. */
   onDialogEdit: (listener: (prev: AppConfig, next: AppConfig) => void) => () => void;
@@ -169,15 +170,6 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     }),
     [config, update, editByDialog, onDialogEdit, mergeRemote, onRemoteChange, saveProblem, storeProblem, resolvedRooms],
   );
-  return <ConfigContext.Provider value={value}>{children}</ConfigContext.Provider>;
-}
-
-/** A dialog's controls: inside, every `useConfig().update` is the dialog's own write (editByDialog), recorded by the
- *  open drafts. Settings' and Advanced Settings' bodies sit in one; the 3D view, the sync and the model upload's rooms
- *  write from outside it. */
-export function DialogEdits({ children }: { children: ReactNode }) {
-  const ctx = useConfig();
-  const value = useMemo(() => ({ ...ctx, update: ctx.editByDialog }), [ctx]);
   return <ConfigContext.Provider value={value}>{children}</ConfigContext.Provider>;
 }
 

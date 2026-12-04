@@ -18,6 +18,8 @@
 // remain necessary for the HEAVY commit itself, but neither one touches this
 // separate, purely-React cost.
 
+import OnOffToggle from "@/components/common/OnOffToggle";
+import { Box } from "lucide-react";
 import { memo, type RefObject } from "react";
 import IdText from "@/components/common/IdText";
 import EntityCard from "./EntityCard";
@@ -90,13 +92,6 @@ function DeviceFields({ entryKey, mapping, entity, stale, matchedRowRef, objects
   return (
     <div className="device-card" ref={matchedRowRef} data-tip={stale ? `${m.entityId} no longer exists` : undefined}>
       <div className="device-first-line">
-        <input
-          type="checkbox"
-          checked={!m.disabled}
-          onChange={(e) => draftField({ disabled: !e.target.checked })}
-          data-tip="Show this device in the 3D view (badge, highlight, tap). Turn off for devices modelled but not yet installed."
-          aria-label={`Show ${m.entityId} in the 3D view`}
-        />
         <div className="entity-id-display">
           {/* ⚠️ ONE FIRST LINE (owner, 2026-11-05): the id, never more than 2 lines (its whole text on hover), the
               toggle at its right; its 3D objects are its "3D object" field (owner, 2026-11-06), never on this line */}
@@ -104,6 +99,12 @@ function DeviceFields({ entryKey, mapping, entity, stale, matchedRowRef, objects
             <IdText id={m.entityId} />
           </span>
           <span className="entity-id-confirm">
+            {/* ⚠️ ONE SWITCH LOOK ON ONE LINE (architecture review, 2026-12-05): "Show in 3D" was a bare checkbox at the
+                line's start beside the "Confirm before toggling" On | Off; both are that switch now, side by side */}
+            <OnOffToggle compact ariaLabel={`Show ${m.entityId} in the 3D view`} className="config-confirm config-show-3d"
+              on={!m.disabled} onChange={(on) => draftField({ disabled: !on })}
+              title="Show this device in the 3D view (badge, highlight, tap). Turn off for devices modelled but not yet installed."
+              icon={<Box size={16} />} label="Show in 3D" />
             <ConfirmToggle m={m} draftField={draftField} />
           </span>
         </div>

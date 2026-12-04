@@ -25,6 +25,7 @@ import { TipTitle } from "@/components/common/InfoTip";
 import { SectionViewButtons } from "@/components/common/FoldedList";
 import type { AddOffer } from "@/config/searchOrAdd";
 import { useConfig } from "@/config/ConfigContext";
+import { useDialogSetting } from "@/hooks/useDialogSetting";
 import { addMapping, bindMesh, forgetMappings, giveObjectBack, repointDevice } from "@/config/mappingEdits";
 import { deviceMatches, matchesQuery, objectLinks } from "@/config/deviceRecord";
 import { inferTypeFromEntityId } from "@/config/EntityMap";
@@ -48,7 +49,9 @@ type ListView = "on" | "off";
 const NO_OBJECTS: readonly string[] = [];
 
 export default function ConfigEditor({ title, tip, initialSearch }: { title: string; tip?: ReactNode; initialSearch?: string }) {
-  const { config, update } = useConfig();
+  const { config } = useConfig();
+  // every change here is the dialog's, by its setting's row (useDialogSetting): Cancel takes it back, Save sends it
+  const edit = useDialogSetting("entityMap").set;
   const { entities, suppressedEntityIds } = useHA();
   const villa = useVillaModel();
   const { sceneEntityIds } = villa;
@@ -104,7 +107,7 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
   // after the entity), so deleting alone regenerated every one of them: the
   // reported "I press Remove and they come straight back, on this device and
   // the others".
-  const removeStale = useCallback(() => update(forgetMappings(staleIds)), [staleIds, update]);
+  const removeStale = useCallback(() => edit(forgetMappings(staleIds)), [staleIds, edit]);
 
   // Live filter by what every device search finds a device by, or one of its 3D objects (deviceRecord.deviceMatches):
   // it filtered on the stored label, entity-id fallbacks included, which nobody sees. It narrows the list shown.
@@ -124,7 +127,7 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
   const offShown = useTruncated(offFound);
 
   // Stable-identity commit path: every edit is computed from the LATEST
-  // config inside update() (config/mappingEdits.ts), so these callbacks close
+  // config inside the write (config/mappingEdits.ts), so these callbacks close
   // over nothing that changes — every row receives the exact same callbacks
   // on every ConfigEditor render, which is what lets React.memo skip
   // re-rendering rows a given edit doesn't touch (the edit's shallow spread
@@ -136,15 +139,15 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
   // it offered: a live entity's row is rebuilt by auto-detection on the next
   // model load, and a stale one merely disappeared from THIS table while
   // staying in the fault picker, the offline count and readiness.
-  const remove = useCallback((key: string) => update(forgetMappings([key])), [update]);
+  const remove = useCallback((key: string) => edit(forgetMappings([key])), [edit]);
 
   // Latest entities for the stable callbacks below (its name in the villa's system seeds a device made from nothing).
   const entitiesRef = useRef(entities);
   entitiesRef.current = entities;
   // a card's "3D object" field: an object picked shows this device (a device not on the map is then on it), its ✕
   // takes the object off it
-  const addObject = useCallback((object: string, id: string) => update(bindMesh(object, id, entitiesRef.current[id])), [update]);
-  const giveBack = useCallback((object: string, id: string) => update(giveObjectBack(object, id, entitiesRef.current[object])), [update]);
+  const addObject = useCallback((object: string, id: string) => edit(bindMesh(object, id, entitiesRef.current[id])), [edit]);
+  const giveBack = useCallback((object: string, id: string) => edit(giveObjectBack(object, id, entitiesRef.current[object])), [edit]);
   // a device on the map given another entity by its field's search (renamed in the villa's system): its 3D objects and
   // settings go there, asked first; the list then shows it under its new id
   const confirm = useConfirmDialog();
@@ -155,9 +158,9 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
   const ask = confirm.ask;
   // ONE move for both ("Point it there" on an object whose entity is gone): the list then shows it under its new id
   const pointAt = useCallback((id: string, to: string) => {
-    update(repointDevice(id, to, entitiesRef.current[to]));
+    edit(repointDevice(id, to, entitiesRef.current[to]));
     setSearch(to);
-  }, [update]);
+  }, [edit]);
   const moveTo = useCallback((id: string, to: string) => {
     if (id === to) return;
     const name = nameRef.current(id), toName = nameRef.current(to);
@@ -177,7 +180,7 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
     placeOf: (id) => (config.entityMap[id] ? "On the map" : offMapSet.has(id) ? "Not on the map" : null),
     addWords: "Prepare it", exactWords: (d) => `Prepare ${d}`, ahead: (id) => `Prepare “${id}”`,
   };
-  const addDevice = (id: string) => { update(addMapping(id, entities[id])); setView("on"); setSearch(""); };
+  const addDevice = (id: string) => { edit(addMapping(id, entities[id])); setView("on"); setSearch(""); };
   const found = (id: string) => { setView(config.entityMap[id] ? "on" : "off"); setSearch(id); };
 
   // EVERY 3D object whose entity Home Assistant does not have and that has no row of its own (auto-detection adopts

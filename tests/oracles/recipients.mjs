@@ -62,7 +62,8 @@ ck("each role picks among the villa's notify entities, never typed",
      line && prop(line, "label"));
 }
 ck("a change is held in the dialog's store and Save sends the list over the villa's text then",
-   /pending\.hold\(heldKey\(list\.role\), changes, send\(changes\)\)/.test(view)
+   /setting\(list\.role\)\.set\(changes, changes\.length === 0 \? null : send\(changes\)\)/.test(view)
+   && /dialogSetting<"recipients", ListChange\[\]>\(pending, "recipients", role\)/.test(view)
    && /HAServices\.setText\(now, list\.entityId, text\)/.test(view) && /villaIds\(list\.entityId, snapshot\(\)\)/.test(view));
 // owner, 2026-11-03: each chat's language is set here beside it, never on the VESTA Agent's page
 {

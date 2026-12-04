@@ -10,8 +10,9 @@
 //
 // ⚠️ SAVED BY THE DIALOG'S SAVE, LIKE EVERY OTHER SETTING (owner, 2026-11-06: a chat taken off was written to the villa
 // at once while Save stayed grey, so no one could tell it was saved). A list's change is HELD in the dialog's one
-// pending store (config/pendingEdits `hold`): the card shows it at once, Save lights, Save sends the list (over the
-// villa's list as it is then: another tablet's change meanwhile is kept), Cancel drops it. A chat's language is a key
+// store (its setting's row, `recipients`, of the `held` kind: config/dialogSettings): the card shows it at once, Save
+// lights, Save sends the list (over the villa's list as it is then: another tablet's change meanwhile is kept), Cancel
+// drops it. A chat's language is a key
 // of Settings' draft (configSlice SETTINGS_KEYS), as every other: Cancel puts it back. A chat on no list any more
 // loses its language with it, in the same draft. (Architecture review round 18 had made both "at once" instead.)
 
@@ -19,7 +20,8 @@ import { useRef, useState } from "react";
 import { useHA } from "@/ha/HAStateStore";
 import { HAServices } from "@/ha/HAServiceCalls";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
-import { usePendingStore } from "@/hooks/usePendingField";
+import { usePendingStore } from "@/hooks/useDialogSetting";
+import { dialogSetting } from "@/config/dialogSettings";
 import { ROLE_LABELS } from "@/auth/roles";
 import {
   CHAT_LANGUAGES, ROLE_LISTS, droppedChats, heldChanges, targetsOf, textOf, withChanges, withChatLanguage, type ListChange,
@@ -40,8 +42,6 @@ interface Props {
   onLanguages: (next: Record<string, string>) => void;
 }
 
-/** The pending store's key of a role's held changes. */
-const heldKey = (role: string) => `recipients:${role}`;
 
 /** The section's lists and what changes them, every change the dialog's (tests/oracles/settings_save.mjs drives it). */
 export function useRecipientLists({ languages, onLanguages }: Props) {
@@ -52,7 +52,9 @@ export function useRecipientLists({ languages, onLanguages }: Props) {
   const latest = useRef({ ws, getEntitiesSnapshot });
   latest.current = { ws, getEntitiesSnapshot };
   const villaIds = (entityId: string, now = entities) => targetsOf(now[entityId]?.state);
-  const heldOf = (role: string) => (pending.shown(heldKey(role)) as ListChange[] | undefined) ?? [];
+  /** A role's list, the dialog's setting (`recipients`, by role): what it holds for Save. */
+  const setting = (role: string) => dialogSetting<"recipients", ListChange[]>(pending, "recipients", role);
+  const heldOf = (role: string) => setting(role).value ?? [];
   const lists = ROLE_LISTS.map((list) => {
     const who = ROLE_LABELS[list.profile];
     const helper = entities[list.entityId];
@@ -74,8 +76,7 @@ export function useRecipientLists({ languages, onLanguages }: Props) {
         return;
       }
       setProblem(null);
-      if (changes.length === 0) pending.forget(heldKey(list.role));
-      else pending.hold(heldKey(list.role), changes, send(changes));
+      setting(list.role).set(changes, changes.length === 0 ? null : send(changes));
       // a chat now on no list loses its language (it is no one's to read any more): withChatLanguage's English
       const shown = ROLE_LISTS.map((l) => (l.role === list.role ? next : withChanges(villaIds(l.entityId), heldOf(l.role))));
       const gone = droppedChats(shown, ids);

@@ -151,17 +151,21 @@ console.log("\n  the wiring:");
   const ctx = src("config/ConfigContext.tsx"), hook = src("hooks/useDraftedSlice.ts"), canvas = src("components/canvas/BabylonCanvas.tsx");
   ck("the config store tells the drafts a dialog's write with the config it lands on, inside the write",
      /const next = applyConfigChange\(prev, change\);\s*if \(!next\) return prev;\s*for \(const listener of dialogListeners\.current\) listener\(prev, next\);/.test(ctx)
-     && /update: ctx\.editByDialog/.test(ctx));
+     && !/DialogEdits/.test(ctx));
+  const store = src("config/pendingEdits.ts");
   ck("the draft writes as the dialog, and Cancel puts back its ledger on the config as it is then",
-     /new PendingEdits\(editByDialog\)/.test(hook) && /editByDialog\(stored\);/.test(hook)
-     && /update\(\(now\) => revertLedger\(undo, now\)\);/.test(hook) && !/update\(baseline\)/.test(hook));
+     /new PendingEdits\(editByDialog, keys, typedDelayMs\)/.test(hook) && /editByDialog\(now as Partial<AppConfig>\);/.test(hook)
+     && /const edit: ConfigEdit = \(now\) => revertLedger\(undo, now\);\s*keep\(edit\);/.test(store)
+     && /pending\.cancel\(update\)/.test(hook) && !/update\(baseline\)/.test(hook));
   ck("the 3D view's devices found on load are written as any write, never as the dialog's",
      /update\(adoptDetected\(/.test(canvas) && !/editByDialog|DialogEdits/.test(canvas));
   const dirs = ["components", "pages", "hooks", "config"];
   const { tsFiles } = await import("../consistency/check.mjs");
+  // ⚠️ a write is the dialog's by its setting's row (hooks/useDialogSetting), never by where a hook sits in the tree
+  // (ConfigContext's DialogEdits, gone: architecture review, 2026-12-05)
   const users = dirs.flatMap((d) => tsFiles(new URL(`../../src/${d}`, import.meta.url).pathname))
-    .filter((f) => /<DialogEdits>/.test(readFileSync(f, "utf8"))).map((f) => f.replace(/^.*\/src\//, ""));
-  ck("only Advanced Settings' controls sit in it", users.join() === "components/settings/ConfigEditorModal.tsx", users);
+    .filter((f) => /DialogEdits|editByDialog/.test(strip(readFileSync(f, "utf8")))).map((f) => f.replace(/^.*\/src\//, "")).sort();
+  ck("only the config store and the dialog's draft name the dialog's write", users.join() === "config/ConfigContext.tsx,hooks/useDraftedSlice.ts", users);
 }
 
 done("✅ Cancel takes back only what the dialog set; this tablet's pushes go one at a time");
