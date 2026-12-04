@@ -11,7 +11,7 @@ from __future__ import annotations
 from vesta_shared.problems import Problems, alert_name, began, incident_runs, monitored_until, priority_of
 from datetime import datetime
 
-from vesta_shared import alert_watch
+from vesta_shared import alert_cover, alert_watch
 from vesta_shared.store import Incident, Notes, Store, notes_of
 
 
@@ -84,13 +84,7 @@ class Incidents:
         """The entities its alert is about, as its event named them (its notes' `entities`, else its key's entity ids):
         the names its text says of them are values, never words to translate (translation.py)."""
         inc = self._get(iid)
-        if not inc:
-            return []
-        ents = notes_of(inc).get("entities")
-        ents = [ents] if isinstance(ents, str) else ents
-        if not isinstance(ents, list):
-            ents = str(inc.get("entity_id") or "").split(",")
-        return [str(e).strip() for e in ents if isinstance(e, str) and "." in e]
+        return alert_cover.named(inc) if inc else []
 
     def unreached(self, iid: int) -> None:
         """Telegram refused every chat of the people asked to answer it: the alert desk hands it on at its next tick."""

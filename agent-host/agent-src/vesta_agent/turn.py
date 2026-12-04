@@ -147,10 +147,8 @@ class Turns:
     def __init__(self, settings, state, policy: Callable, *, server_tools: Callable[[], Awaitable[list]],
                  toolbox: Callable, system_prompt: Callable[[], str],
                  tell_owner: Callable[[str | None, list[int]], Awaitable[None]],
-                 safe: Callable[[Awaitable], Awaitable[None]],
-                 ended: Callable[[str | None], None] | None = None):
+                 safe: Callable[[Awaitable], Awaitable[None]]):
         self.s, self.state, self.policy = settings, state, policy
-        self.ended = ended               # every turn's end, its problem or None (ask_health: is the AI answering)
         self.server_tools, self.toolbox, self.system_prompt = server_tools, toolbox, system_prompt
         self.tell_owner, self._safe = tell_owner, safe
 
@@ -185,8 +183,6 @@ class Turns:
                          earlier=getattr(res, "earlier", ""), attached=list(getattr(tb, "attached", [])),
                          offered=len(getattr(tb, "offered", [])), pages=dict(getattr(tb, "pages", {})),
                          read=list(getattr(tb, "read", [])), about=list(getattr(tb, "about", [])))
-        if self.ended:
-            self.ended(out.problem)
         if out.problem:
             # no credit, a refused key: every reply and report stops until the owner acts (app._tell_owner decides)
             await self._safe(self.tell_owner(out.problem, told))

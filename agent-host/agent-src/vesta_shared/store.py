@@ -170,6 +170,19 @@ def notes_of(inc) -> dict:
     return p if isinstance(p, dict) else {}
 
 
+def entity_names(entities, entity_id) -> list[str]:
+    """The entities an alert names, once each, in its order: `entities` (a list, or one id), then `entity_id`, which
+    the desk joins with commas when the alert named several. The ONE reading (alert_cover.named for an incident,
+    alert_cover.named_in for an event; architecture review, 2026-12-05)."""
+    ents = [entities] if isinstance(entities, str) else entities if isinstance(entities, list) else []
+    out: list[str] = []
+    for e in list(ents) + str(entity_id or "").split(","):
+        e = str(e or "").strip()
+        if e and "." in e and e not in out:
+            out.append(e)
+    return out
+
+
 def alerted_states(inc) -> tuple[list[str], set[str]] | None:
     """(entities, bad states) when an incident's alert said which states are bad — its `bad_states`, else the `state`
     it alerted on — and its states are what it is about (no `mode`, or "state"); None otherwise.
@@ -181,7 +194,7 @@ def alerted_states(inc) -> tuple[list[str], set[str]] | None:
     p = notes_of(inc)
     if p.get("mode") not in (None, "state"):
         return None
-    ents = [e for e in (p.get("entities") or [(dict(inc) if inc is not None else {}).get("entity_id")]) if e]
+    ents = entity_names(p.get("entities"), (dict(inc) if inc is not None else {}).get("entity_id"))
     bad = p.get("bad_states") or ([p["state"]] if p.get("state") else [])
     return (ents, set(bad)) if ents and bad else None
 

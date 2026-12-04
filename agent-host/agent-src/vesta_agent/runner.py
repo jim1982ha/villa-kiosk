@@ -348,6 +348,10 @@ def message(prompt: str, image: tuple[str, str] | list[tuple[str, str]] | None =
     return one()
 
 
+#: Whether the AI can answer now (ai_link.AiLink), told by every run's end; None in tests that build no app.
+LINK = None
+
+
 async def run(settings, system_prompt: str, prompt: str, kit, terms, state, resume: str | None = None,
               asked: str | None = None, image: tuple[str, str] | list[tuple[str, str]] | None = None) -> RunResult:
     """One run: `kit` its built tools (tools.Toolbox.for_run), `terms` its brain, limit and record (turn.Terms);
@@ -413,6 +417,10 @@ async def run(settings, system_prompt: str, prompt: str, kit, terms, state, resu
                         # ⚠️ THE TOOLS IT USED (0.6.42): the Costs tab's "Tools used", and how often each tool is used
                         "steps": steps, "skills": skills_of(terms.skill, c.skills),
                         "session": session_id, "session_total_usd": total})
+    if LINK is not None and not retrying and (problem or not err):
+        # every run of the AI says how it ended, whoever started it (ai_link.py: the photo pick and the translations
+        # went round the one that told the button and the owner); a failure of no known kind says nothing
+        LINK.ran(problem)
     if retrying:
         # the session could not be resumed (lost, or from an older version): answer in a new one
         # the same run for the Costs tab: what was asked goes with it (it was dropped, so the answered run had none)

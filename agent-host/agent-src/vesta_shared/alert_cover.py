@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from typing import Callable, NamedTuple
 
 from . import alert_watch
-from .store import alerted_states, notes_of
+from .store import alerted_states, entity_names, notes_of
 
 #: Where an alert's life stands while it still has its problem (alert_watch.stage): open, its all-clear being waited
 #: out, a person's close waiting to be read again, or closed "Not a problem" while it lasts — the person's answer to
@@ -30,14 +30,16 @@ OFFLINE, BATTERY = "offline", "battery"
 
 def named(inc) -> list[str]:
     """The entities alert `inc` names, once each, in its order: its notes' `entities`, then its own `entity_id` (which
-    the desk joins with commas when the alert named several)."""
+    the desk joins with commas when the alert named several). ⚠️ THE ONE READING (architecture review, 2026-12-05):
+    four more readers took the first id only, ignored the notes, or kept a comma-joined id whole, so an alert about
+    several devices was checked on one of them, or on none."""
     row = dict(inc) if inc is not None else {}
-    out: list[str] = []
-    for e in list(notes_of(row).get("entities") or []) + str(row.get("entity_id") or "").split(","):
-        e = str(e or "").strip()
-        if e and e not in out:
-            out.append(e)
-    return out
+    return entity_names(notes_of(row).get("entities"), row.get("entity_id"))
+
+
+def named_in(event: dict) -> list[str]:
+    """The same reading of an alert's event (or its notes), whose `entities` and `entity_id` sit at its top."""
+    return entity_names((event or {}).get("entities"), (event or {}).get("entity_id"))
 
 
 class Kind(NamedTuple):

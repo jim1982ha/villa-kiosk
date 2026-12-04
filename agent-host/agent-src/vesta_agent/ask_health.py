@@ -8,8 +8,7 @@ refusing the key, hold to talk looked ready, and the person learned otherwise on
 Three links, each said only when it is KNOWN broken (a read that fails says nothing new: what was known stays):
   heard     the speech-to-text of the villa's voice settings (its preferred voice pipeline) reads "unavailable", or the
             villa's system no longer has it. Whisper asked directly (transcriber.py) is that same app.
-  answered  Anthropic refuses the key or cannot be reached (`probe`: its list of models, read with the key, no token
-            spent), or the last turn ended on no credit (told by `turn`; only a turn that worked takes that away).
+  answered  what the AI link knows (ai_link.py: every run of the AI and its own look at Anthropic).
   aloud     the text-to-speech of the villa's voice settings, read the same way as the speech-to-text.
 Voice settings that name no speech-to-text or no text-to-speech are a villa without one, not an outage: nothing said.
 
@@ -20,21 +19,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
-import urllib.error
-import urllib.request
 from typing import Awaitable, Callable
 
-from .api_errors import CREDIT, KEY, OFFLINE, cause
+from .api_errors import cause
 
 log = logging.getLogger("vesta")
 
-MODELS = "https://api.anthropic.com/v1/models"
-#: How often the links are looked at (seconds), and how often Anthropic is asked again while it answers.
+#: How often the links are looked at (seconds).
 LOOK_S = 60
-PROBE_OK_S = 30 * 60
-#: A turn's problems that last until something changes them (a busy or rate-limited minute is not an outage).
-LASTING = (CREDIT, KEY, OFFLINE)
 
 NOT_HEARD = "VESTA cannot hear a spoken question: the villa's speech-to-text is not running."
 NOT_ALOUD = "VESTA cannot answer aloud: the villa's voice is not running. Its answers come as text."
@@ -42,21 +34,6 @@ NOT_ALOUD = "VESTA cannot answer aloud: the villa's voice is not running. Its an
 
 def not_answered(problem: str) -> str:
     return f"VESTA cannot answer: {cause(problem)}."
-
-
-def probe(key: str, url: str = MODELS, timeout: float = 10) -> str | None:
-    """Anthropic asked for its models with `key`: KEY (refused), OFFLINE (not reached), or None (it answers; any other
-    answer is not known to stop a question). Never the key, never the answer's body."""
-    if not key:
-        return KEY
-    req = urllib.request.Request(url, headers={"x-api-key": key, "anthropic-version": "2023-06-01"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout):  # noqa: S310 — a fixed https address
-            return None
-    except urllib.error.HTTPError as e:
-        return KEY if e.code in (401, 403) else None
-    except OSError:
-        return OFFLINE
 
 
 def voice_links(reader) -> dict[str, bool]:
@@ -73,43 +50,51 @@ def voice_links(reader) -> dict[str, bool]:
 
 
 class AskHealth:
-    def __init__(self, reader, key: str, *, probe_ai: Callable[[str], str | None] = probe,
-                 clock: Callable[[], float] = time.monotonic):
-        self.reader, self.key, self.probe_ai, self.clock = reader, key, probe_ai, clock
+    def __init__(self, reader, link):
+        self.reader, self.link = reader, link   # link: ai_link.AiLink, the one memory of whether the AI answers
         #: what the Kiosk is told: None before the first look, then the sentences ([] when everything works)
         self.said: list[str] | None = None
-        self._ai: str | None = None            # the lasting problem with the AI, as last known
-        self._probed: float | None = None      # when Anthropic last answered a probe
-        self._voice: dict[str, bool] = {}      # the voice links as last read
+        self._voice: dict[str, bool] = {}      # the voice links as last known
+        self._engines: dict[str, bool] = {}    # the voice settings' engines as last READ (a change is news)
 
-    def turn(self, problem: str | None) -> None:
-        """A turn of the AI ended: on `problem`, or well (None). A turn that worked proves every lasting problem over."""
-        if problem is None:
-            self._ai, self._probed = None, self.clock()
-        elif problem in LASTING:
-            self._ai = problem
+    def spoken(self, heard: bool) -> None:
+        """A spoken question was written out (`heard`), or every way of writing it out failed (the service down, not
+        the person unclear). ⚠️ WHAT WAS LAST SEEN WINS (architecture review, 2026-12-05): the question is heard by
+        Whisper asked directly first (transcriber.py), the look below reads the voice settings' speech-to-text; the
+        latest of the two is what the button says, so a real question always corrects the look."""
+        self._voice["heard"] = heard
 
     def look(self) -> list[str]:
         """The links read now (blocking: the villa's system, and Anthropic when it is due): the sentences."""
-        due = self._ai is not None or self._probed is None or self.clock() - self._probed >= PROBE_OK_S
-        if due and self._ai != CREDIT:         # its list of models answers with no credit too: only a turn tells
-            found = self.probe_ai(self.key)
-            self._ai = found
-            if found is None:
-                self._probed = self.clock()
+        ai = self.link.look()
         try:
-            self._voice = voice_links(self.reader)
+            read = voice_links(self.reader)
+            # an engine is news only when its reading changed (or a link appears/goes): a spoken question since stays
+            for link in set(read) | set(self._engines):
+                if read.get(link) != self._engines.get(link):
+                    if link in read:
+                        self._voice[link] = read[link]
+                    else:
+                        self._voice.pop(link, None)
+            self._engines = read
         except Exception as e:  # noqa: BLE001 — the villa's system not read now: what was known stays
             log.debug("Ask VESTA's voice links not read (%s)", type(e).__name__)
-        return ([not_answered(self._ai)] if self._ai else []) \
+        return ([not_answered(ai)] if ai else []) \
             + ([NOT_HEARD] if self._voice.get("heard") is False else []) \
             + ([NOT_ALOUD] if self._voice.get("aloud") is False else [])
 
-    async def watch(self, stop: asyncio.Event, changed: Callable[[], Awaitable[None]], every: float = LOOK_S) -> None:
-        """Look every `every` seconds until `stop`; `changed()` when what is said differs from the look before."""
+    async def watch(self, stop: asyncio.Event, changed: Callable[[], Awaitable[None]], every: float = LOOK_S,
+                    ai_changed: Callable[[str | None, str | None], Awaitable[None]] | None = None) -> None:
+        """Look every `every` seconds until `stop`; `changed()` when what is said differs from the look before, and
+        `ai_changed(was, now)` when the AI's lasting problem did (the owner's Telegram, app._ai_changed)."""
+        was = self.link.problem
         while not stop.is_set():
             try:
                 found = await asyncio.to_thread(self.look)
+                now = self.link.problem
+                if now != was and ai_changed is not None:
+                    await ai_changed(was, now)
+                was = now
                 if found != self.said:
                     self.said = found
                     log.info("Ask VESTA: %s", "; ".join(found) if found else "every link works")
