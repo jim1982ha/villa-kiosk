@@ -20,9 +20,8 @@
 // Pure: tests/oracles/device_power.mjs.
 
 import type { HassEntity } from "@/types/ha.types";
-import { isUnavailable } from "@/utils/deviceHealth";
-import { switchPosition, type SwitchPosition } from "@/utils/entityState";
-import { domainOf } from "./entityDomain";
+import type { SwitchPosition } from "@/utils/entityState";
+import { alwaysAsks, flipService, powerPosition, type SwitchAsk } from "./domainRules";
 
 interface DevicePower {
   /** "unknown": not observed (unavailable, a lock in motion) — no switch. */
@@ -31,44 +30,15 @@ interface DevicePower {
   flip: { domain: string; service: string } | null;
 }
 
-/** A media player is powered in any of these (a paused or idle TV is ON). */
-const MEDIA_POWERED = new Set(["on", "idle", "playing", "paused", "buffering"]);
-/** Domains with their own toggle service. */
-const OWN_TOGGLE = new Set(["light", "switch", "fan", "input_boolean", "media_player"]);
-
+/** Which way a device's switch sits and the service that throws it: each domain's own answer (domainRules). */
 export function devicePower(e: HassEntity | undefined, entityId?: string): DevicePower {
   const id = e?.entity_id ?? entityId ?? "";
-  const domain = domainOf(id);
-  let position: SwitchPosition;
-  if (domain === "media_player") {
-    position = isUnavailable(e) || !e ? "unknown" : MEDIA_POWERED.has(e.state) ? "on" : "off";
-  } else if (domain === "siren") {
-    // ⚠️ A SIREN THAT HAS NEVER SAID WHETHER IT SOUNDS IS NOT SOUNDING (owner, 2026-12-04: a tap on one did nothing).
-    // Many report nothing until first sounded, so the villa's system holds "unknown": read as a missing position it
-    // left no service to send, and the tap sent none. Only lost contact ("unavailable", no entity) leaves no switch.
-    position = !e || e.state === "unavailable" ? "unknown" : e.state === "on" ? "on" : "off";
-  } else if (domain === "cover") {
-    // Open (or partly open) is "on" — the state a person acts on — and a
-    // cover in motion is unknown, like a lock.
-    position = isUnavailable(e) || !e ? "unknown"
-      : e.state === "opening" || e.state === "closing" ? "unknown"
-      : e.state === "closed" ? "off" : "on";
-  } else {
-    position = switchPosition(e, domain);
-  }
+  const position = powerPosition(e, id);
   if (position === "unknown") return { position, flip: null };
-  const on = position === "on";
-  const flip = domain === "lock" ? { domain, service: on ? "lock" : "unlock" }
-    : domain === "cover" ? { domain, service: on ? "close_cover" : "open_cover" }
-    : domain === "siren" ? { domain, service: on ? "turn_off" : "turn_on" }
-    : OWN_TOGGLE.has(domain) ? { domain, service: "toggle" }
-    : { domain: "homeassistant", service: "toggle" };
-  return { position, flip };
+  return { position, flip: flipService(id, position !== "on") };
 }
 
-/** Every domain a flip can be sent to — held to the one table of what the
- *  kiosk may send (ha-commands.json) by tests/oracles/device_power.mjs. */
-export const POWER_DOMAINS = ["lock", "cover", "siren", ...OWN_TOGGLE, "homeassistant"] as const;
+export { POWER_DOMAINS } from "./domainRules";
 
 // ── Asking first ──────────────────────────────────────────────────────────
 // ⚠️ THE CONFIRM RULE HAD THREE OWNERS AND TWO OMISSIONS (2.496.259). The
@@ -80,12 +50,7 @@ export const POWER_DOMAINS = ["lock", "cover", "siren", ...OWN_TOGGLE, "homeassi
 // answered here, and every place that throws a switch renders this answer
 // (hooks/useAskFirst).
 
-export interface SwitchAsk {
-  /** "Unlock Front door?" */
-  question: string;
-  /** The danger button's word. */
-  confirmLabel: string;
-}
+export type { SwitchAsk };
 
 /** What the owner's device settings say about asking (EntityMapping). */
 interface AskPolicy {
@@ -95,22 +60,16 @@ interface AskPolicy {
 }
 
 /**
- * Should a person be asked before sending `action`? Unlocking always asks: it
- * opens a door, and nothing on screen shows whether anyone is standing there.
- * Anything else asks only when the owner flagged the device. null = act now.
+ * Should a person be asked before sending `action`? Some always ask (domainRules.alwaysAsks: unlocking, sounding a
+ * siren); anything else asks only when the owner flagged the device. null = act now.
  */
 export function switchAsk(action: { domain: string; service: string } | null, policy: AskPolicy = {}): SwitchAsk | null {
   if (!action) return null;
   const name = policy.label?.trim() || "this device";
-  if (action.domain === "lock" && (action.service === "unlock" || action.service === "open")) {
-    // the question says what; the answer is "Confirm", in red (owner, 2026-11-15)
-    return { question: `Unlock ${name}?`, confirmLabel: "Confirm" };
-  }
-  // ⚠️ A SIREN NEEDS A PERSON'S OWN PRESS MADE FOR THAT SOUNDING (CLAUDE.md): sounding one always asks, whatever the
-  // device's setting says; stopping it never does (as the camera's own siren button, CameraDeviceButtons.pressSiren).
-  if (action.domain === "siren") {
-    return action.service === "turn_on" ? { question: `Sound ${name}?`, confirmLabel: "Sound siren" } : null;
-  }
+  // Unlocking a door and sounding a siren always ask, stopping a siren never does (domainRules.alwaysAsks); anything
+  // else is the device's own setting.
+  const always = alwaysAsks(action, name);
+  if (always !== undefined) return always;
   if (!policy.requireConfirm) return null;
   const verb = action.service === "lock" ? "Lock"
     : action.service === "open_cover" ? "Open"

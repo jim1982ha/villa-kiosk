@@ -17,13 +17,12 @@ import { iconKeyFor } from "@/babylon/badgeIconKeys";
 import { effectiveCategory, subjectOf } from "@/config/EntityCategories";
 import { badgeOwnerOf, deviceLook, lookMarks, storeLookSource, type LookSource } from "@/utils/deviceActivity";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
-import { ROW_SWITCH_DOMAINS } from "@/utils/quickAction";
+import { hasRowSwitch } from "@/utils/domainRules";
 import type { HassEntity } from "@/types/ha.types";
 import type { Category } from "@/types/scene.types";
 import { useVillaModel } from "@/config/VillaModel";
 import { deviceSwitch } from "@/utils/devicePower";
 import { NOT_SENT } from "@/ha/serviceOutcome";
-import { domainOf } from "@/utils/entityDomain";
 import { useMemo } from "react";
 
 interface RowOptions {
@@ -55,7 +54,6 @@ export function useDeviceRows(): { looks: LookSource; renderRow: (e: HassEntity,
 
   const renderRow = (e: HassEntity, { canControl, onOpen }: RowOptions) => {
     const id = e.entity_id;
-    const domain = domainOf(id);
     const look = deviceLook(id, looks);
     const type = look.type;
     // A device's LINKED entity wears that device's badge, as on the map (deviceActivity.badgeOwnerOf); its face is its own
@@ -90,7 +88,7 @@ export function useDeviceRows(): { looks: LookSource; renderRow: (e: HassEntity,
     const sw = deviceSwitch(e, id, { label, requireConfirm: config.entityMap[id]?.requireConfirm });
     const position = sw.position;
     const canToggle = canControl && rowInHa && position !== "unknown"
-      && ROW_SWITCH_DOMAINS.has(domain);
+      && hasRowSwitch(id);
     // EXACTLY what the map paints: `look` above is deviceLook, the map's own
     // rule with the map's own inputs. This used to re-derive the surface from
     // classifyDeviceActivity plus its own unavailable check, which matched the

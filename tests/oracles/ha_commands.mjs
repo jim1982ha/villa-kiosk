@@ -80,9 +80,9 @@ const badCalls = [...calls].filter(([c]) => {
 ck("every service domain is in the table (homeassistant.* by service)", badCalls.length === 0, badCalls);
 ck("the scene choice's domain is never a whole domain another profile may call or read (the proxy judges each select)",
    [...ownerDomains].every((d) => !domains.has(d) && !table.readDomains.includes(d)) && ownerDomains.has("select"), [...ownerDomains]);
-const { TOGGLEABLE_DOMAINS } = await import("@/utils/quickAction");
-const badToggle = [...TOGGLEABLE_DOMAINS].filter((d) => !domains.has(d));
-ck("every domain a tile toggles by variable (quickAction's toggle set) is in the table", badToggle.length === 0, badToggle);
+const { SWITCHED_DOMAINS } = await import("@/utils/domainRules");
+const badToggle = SWITCHED_DOMAINS.filter((d) => !domains.has(d));
+ck("every domain a tap or a row switch sends to by variable (domainRules) is in the table", badToggle.length === 0, badToggle);
 
 // ── and reads only the domains the proxy will relay to a non-owner ────────
 // The proxy narrows get_states / events / history / logbook / the registry to
