@@ -109,4 +109,22 @@ ck("  ...the people of the presence window are the owner's only",
    /const sees = profileView\(role\);[\s\S]*showPeople=\{sees\.people\}/.test(readFileSync(new URL("../../src/components/hud/PresenceTile.tsx", import.meta.url), "utf8")));
 ck(`every domain read by a fixed id or prefix scan is readable (${[...scanned.keys()].sort().join(", ")})`, scanned.has("sun") && scanned.has("scene") && unread.length === 0, unread);
 
+// A SIREN PLACED ON THE MAP (owner, 2026-12-04: one named in the model did not show at all): drawn as a switch for a
+// profile that may sound one, and for every other profile neither drawn, listed, opened nor switched, as the add-on
+// sends them none of its state.
+{
+  const P = await import("@/auth/permissions");
+  const M = await import("@/config/EntityMap");
+  const { DEFAULT_CONFIG } = await import("@/config/AppConfig");
+  const roles = JSON.parse(readFileSync(new URL("../../rootfs/usr/share/vesta/roles.json", import.meta.url), "utf8")).profiles;
+  const id = "siren.example_gate";
+  const drawn = (role) => M.resolveMeshToMapping(id, {}, {}, P.filterConfigForRole(DEFAULT_CONFIG, role).deniedTypes ?? []);
+  const wrong = Object.entries(roles).filter(([role, r]) => {
+    const may = r.capabilities.includes(table.cameraControls.capability);
+    return (drawn(role)?.type === "switch") !== may || !!P.panelMapping(id, {}, role, undefined, { control: true }) !== may
+      || P.mayControlDevice(role, id, undefined, undefined) !== may;
+  }).map(([role]) => role);
+  ck("a siren on the map is a switch for the profiles that may sound one, and nothing at all for the others", wrong.length === 0, wrong);
+}
+
 done("✅ the app sends Home Assistant only what the proxy was told about, and reads only what it relays");

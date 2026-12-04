@@ -55,6 +55,7 @@ export function devicePower(e: HassEntity | undefined, entityId?: string): Devic
   const on = position === "on";
   const flip = domain === "lock" ? { domain, service: on ? "lock" : "unlock" }
     : domain === "cover" ? { domain, service: on ? "close_cover" : "open_cover" }
+    : domain === "siren" ? { domain, service: on ? "turn_off" : "turn_on" }
     : OWN_TOGGLE.has(domain) ? { domain, service: "toggle" }
     : { domain: "homeassistant", service: "toggle" };
   return { position, flip };
@@ -62,7 +63,7 @@ export function devicePower(e: HassEntity | undefined, entityId?: string): Devic
 
 /** Every domain a flip can be sent to — held to the one table of what the
  *  kiosk may send (ha-commands.json) by tests/oracles/device_power.mjs. */
-export const POWER_DOMAINS = ["lock", "cover", ...OWN_TOGGLE, "homeassistant"] as const;
+export const POWER_DOMAINS = ["lock", "cover", "siren", ...OWN_TOGGLE, "homeassistant"] as const;
 
 // ── Asking first ──────────────────────────────────────────────────────────
 // ⚠️ THE CONFIRM RULE HAD THREE OWNERS AND TWO OMISSIONS (2.496.259). The
@@ -99,6 +100,11 @@ export function switchAsk(action: { domain: string; service: string } | null, po
   if (action.domain === "lock" && (action.service === "unlock" || action.service === "open")) {
     // the question says what; the answer is "Confirm", in red (owner, 2026-11-15)
     return { question: `Unlock ${name}?`, confirmLabel: "Confirm" };
+  }
+  // ⚠️ A SIREN NEEDS A PERSON'S OWN PRESS MADE FOR THAT SOUNDING (CLAUDE.md): sounding one always asks, whatever the
+  // device's setting says; stopping it never does (as the camera's own siren button, CameraDeviceButtons.pressSiren).
+  if (action.domain === "siren") {
+    return action.service === "turn_on" ? { question: `Sound ${name}?`, confirmLabel: "Sound siren" } : null;
   }
   if (!policy.requireConfirm) return null;
   const verb = action.service === "lock" ? "Lock"

@@ -23,8 +23,18 @@ ck("a TV's POWER: paused and idle are ON (its badge's activity is another questi
    && flip(p("media_player.tv", "paused")) === "media_player.toggle");
 ck("unavailable, or never reported: unknown, and nothing is sent", p("switch.a", "unavailable").flip === null && devicePower(undefined, "switch.a").position === "unknown");
 ck("a domain with no toggle of its own: homeassistant.toggle", flip(p("climate.a", "heat")) === "homeassistant.toggle");
+// A SIREN placed on the map (owner, 2026-12-04): on while it sounds, sounded and stopped by its own services;
+// sounding it always asks, whatever the device's setting, and stopping it never does.
+const siren = (state, policy) => deviceSwitch(e("siren.gate", state), undefined, { label: "Gate siren", ...policy });
+ck("a siren: on while it sounds, sounded by siren.turn_on and stopped by siren.turn_off",
+   p("siren.gate", "on").position === "on" && flip(p("siren.gate", "on")) === "siren.turn_off" && flip(p("siren.gate", "off")) === "siren.turn_on");
+ck("sounding a siren always asks, with no setting and with the setting off; stopping it never asks, even with the setting on",
+   siren("off").ask?.question === "Sound Gate siren?" && siren("off", { requireConfirm: false }).ask !== null
+   && siren("on").ask === null && siren("on", { requireConfirm: true }).ask === null);
 const table = JSON.parse(readFileSync(new URL("../../rootfs/usr/share/vesta/ha-commands.json", import.meta.url), "utf8"));
-const outside = POWER_DOMAINS.filter((d) => d === "homeassistant" ? !table.homeassistantServices.includes("toggle") : !table.serviceDomains.includes(d));
+// a siren is the owner's (cameraControls): sent by no other profile's page, refused to them by the add-on
+const outside = POWER_DOMAINS.filter((d) => d === "homeassistant" ? !table.homeassistantServices.includes("toggle")
+  : !table.serviceDomains.includes(d) && !table.cameraControls.domains.includes(d));
 ck("every domain a flip can reach is in the one table of what the kiosk may send", outside.length === 0, outside);
 
 const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
