@@ -1,3 +1,10 @@
+## 2.496.919
+
+- **A notice's icon is now on its title's line, at the left.** On a notice with buttons or a photo (an alert with
+  Done, Not a problem, Open Ticket, Need help), the bell stood at the left of the whole notice, between the title and
+  the buttons. Every notice now starts the same way: its icon, then its title, from the left, with the close button
+  at the right of that same line.
+
 ## 2.496.918
 
 - **A siren can now be placed on the map.** A siren of the villa's system (an entity whose id starts with `siren.`)
