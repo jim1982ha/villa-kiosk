@@ -1,3 +1,18 @@
+## 2.496.923
+
+- **Coming back to VESTA UI on a phone reconnects at once.** A phone keeps a page in the background with its network
+  cut, so the connection dies unseen and its retries wait longer and longer, up to 30 seconds. Coming back, VESTA UI
+  waited for those before trying again. Now, when you come back to the page, a connection that does not answer within
+  2 seconds, or an attempt still hanging from the background, is replaced by a fresh one straight away.
+- **"Ask VESTA" marks only what does not work.** With only the villa's voice down, the talk button no longer shows 🚫:
+  talking still works, the answer comes as text. With the speech-to-text down, holding the button opens the
+  conversation with the reason instead of recording a question that cannot be heard. With the AI down, the typed Ask
+  shows 🚫 too. The reasons are now written in the conversation window, so a tablet or phone shows them (they were
+  only in a tip, which a touch screen never shows). Needs VESTA Agent 0.12.555 to tell which part is down; an older
+  Agent marks both buttons, as before.
+- **A question or a press that did not go says why.** A recording with no sound, one too long, a profile that does
+  not talk to VESTA, or VESTA not running now says so in the add-on's own words, instead of "Not sent, try again".
+
 ## 2.496.922
 
 - **A siren's card no longer offers "Confirm before toggling".** A siren always asks before it sounds and never asks
