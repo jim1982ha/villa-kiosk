@@ -22,7 +22,7 @@
 // nothing beside the HA WebSocket's own 25s ping, and nothing at all while
 // hidden.
 
-import { onWake } from "@/utils/deviceWake";
+import { AFTER_WAKE_MS, onWake } from "@/utils/deviceWake";
 import { useEffect } from "react";
 
 /** Background cadence: slow enough to be invisible in battery/network terms,
@@ -55,12 +55,20 @@ export function useStoreRefresh(refresh: () => void, intervalMs: number = STORE_
     refresh();
     // Visible again, focused, or back online — the same three signals the HA
     // socket health-checks on (utils/deviceWake).
-    const stopWake = onWake(refresh);
+    // ...and again a moment later (AFTER_WAKE_MS): the first read on a phone's return may meet its network still
+    // waking, and the next would otherwise wait for the slow timer (1 to 5 minutes)
+    const later: ReturnType<typeof setTimeout>[] = [];
+    const stopWake = onWake(() => {
+      refresh();
+      later.splice(0).forEach(clearTimeout);
+      later.push(...AFTER_WAKE_MS.map((ms) => setTimeout(refresh, ms)));
+    });
     const heartbeat = setInterval(() => {
       if (document.visibilityState === "visible") refresh();
     }, intervalMs);
     return () => {
       stopWake();
+      later.forEach(clearTimeout);
       clearInterval(heartbeat);
     };
   }, [refresh, intervalMs]);
