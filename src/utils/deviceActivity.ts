@@ -24,7 +24,8 @@ import { statusRule, TRANSITIONAL_STATES, lockBolt, type StatusKey, type StatusR
 import { devicePower } from "@/utils/devicePower";
 import type { SwitchPosition } from "@/utils/entityState";
 import { phantomEntity } from "@/utils/phantomEntity";
-import { domainOf, isPicture } from "./entityDomain";
+import { isPicture } from "./entityDomain";
+import { countsAsOn } from "./domainRules";
 import { shownAsleep } from "@/ha/unavailableByDesign";
 import { lostParts, NO_PARTS, type PartsOf } from "./deviceHealth";
 
@@ -405,18 +406,11 @@ export function meshLookFor(entityId: string, source: LookSource): MeshLook {
 //
 // Pure: tests/oracles/device_look_source.mjs, tests/oracles/group_look.mjs.
 
-/** Domains a person can SWITCH, whose "on" is what a count of "N on" counts:
- *  power switches, locks (unlocked), covers (open), climate (running),
- *  speakers. ⚠️ NOT SENSORS (owner, 2.496.238): a motion sensor "on" is
- *  someone passing, not something left on — under Access Control it read as
- *  "2 on" beside one unlocked door, and flickered every few seconds. */
-const ON_OFF_DOMAINS: ReadonlySet<string> = new Set([
-  "light", "switch", "fan", "input_boolean", "media_player", "lock", "cover", "climate", "siren",
-]);
-
 /** POWER: whether this device has an on/off at all. */
 export function hasOnOff(entityId: string): boolean {
-  return ON_OFF_DOMAINS.has(domainOf(entityId));
+  // power switches, locks (unlocked), covers (open), climate (running), speakers, sirens: domainRules.countsAsOn.
+  // ⚠️ NOT SENSORS (owner, 2.496.238): a motion sensor "on" is someone passing, not something left on.
+  return countsAsOn(entityId);
 }
 
 /** POWER: whether this device is switched on right now (devicePower's

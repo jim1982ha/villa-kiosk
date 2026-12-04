@@ -24,7 +24,7 @@ import { objectOffers, type ObjectLinks } from "@/config/deviceRecord";
 import { usePendingField } from "@/hooks/usePendingField";
 import { patchMapping } from "@/config/mappingEdits";
 import { CATEGORY_ORDER, CATEGORY_LABELS, effectiveCategory, subjectOf } from "@/config/EntityCategories";
-import { CONFIRM_GATE_TYPES } from "@/utils/quickAction";
+import { offersAskSetting } from "@/utils/domainRules";
 import { labelField } from "@/config/EntityMap";
 import { ENTITY_DOMAINS, type HassEntity } from "@/types/ha.types";
 import type { Category, EntityMapping, EntityType } from "@/types/scene.types";
@@ -205,10 +205,11 @@ export function ObjectsField({ entityId, objects, links, onAdd, onMoveTo, onGive
 
 /**
  * "Confirm before toggling", on the device card's own line, at its right (owner, 2026-10-22: no checkbox among the
- * fields; owner, 2026-11-03: On | Off, as every on/off setting). Only for the types where a tap can act at once (CONFIRM_GATE_TYPES).
+ * fields; owner, 2026-11-03: On | Off, as every on/off setting). Only where a tap or its window's switch would act at once (domainRules.offersAskSetting): never on a
+ * siren, which always asks.
  */
 export function ConfirmToggle({ m, draftField }: { m: EntityMapping; draftField: (change: Partial<EntityMapping>) => void }) {
-  if (!CONFIRM_GATE_TYPES.has(m.type)) return null;
+  if (!offersAskSetting(m.entityId)) return null;
   return (
     <OnOffToggle compact ariaLabel="Confirm before toggling" className="config-confirm" on={!!m.requireConfirm}
       onChange={(requireConfirm) => draftField({ requireConfirm })}

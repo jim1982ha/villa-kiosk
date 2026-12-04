@@ -18,10 +18,9 @@ import { useHA } from "@/ha/HAStateStore";
 import { useProfile } from "@/auth/ProfileContext";
 import { panelMapping, profileView, roleCan } from "@/auth/permissions";
 import { ROLE_LABELS, ROLE_ORDER } from "@/auth/roles";
-import { iconKeyFor } from "@/babylon/badgeIconKeys";
-import { motionLit, motionRouting, type MotionRouting } from "@/babylon/motionRouting";
-import { effectiveCategory, subjectOf } from "@/config/EntityCategories";
-import { cameraMotionId } from "@/config/BinarySensorClasses";
+import { linkedIndex, motionLit, motionRoutingOf, type MotionSource } from "@/babylon/motionRouting";
+import { badgeShown, deviceBadge } from "@/utils/deviceBadge";
+import { deviceTypeOf } from "@/config/EntityMap";
 import { deviceRoom } from "@/config/devicePlace";
 import { roomKey } from "@/config/roomKey";
 import { clampIconScale } from "@/config/AppConfig";
@@ -34,7 +33,7 @@ import { BADGE_CORNER_FRACTION, PICTURE_SCALE } from "@/babylon/badgeLook";
 import { categorySurface } from "@/config/EntityCategories";
 import { formatCountBadge } from "@/utils/countBadge";
 import {
-  badgeOwnerOf, deviceLook, drawsBadge, groupLook, isUrgent, lookMarks, storeLookSource, type DeviceMarks,
+  deviceLook, groupLook, isUrgent, lookMarks, storeLookSource, type DeviceMarks,
 } from "@/utils/deviceActivity";
 import { STATUS_COLOR } from "@/utils/stateColors";
 import { modelLifecycle } from "@/utils/modelLifecycle";
@@ -202,35 +201,23 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
   const sky = pictureSky(new Date(now), config, config.render?.dayNightPreview ?? "auto",
     entities["sun.sun"] ? entities["sun.sun"].state === "above_horizon" : null);
 
-  // ── The room glow: the 3D view's routing (EntityVisuals.routeMotion), every sensor as it stands now ─────────────
-  // A camera's detector glows the camera's room (the pictures draw no cones: motionRouting's fallback for a camera
-  // with no cone). Its colour is the status table's: a room in use red, an alarm's room amber (RoomHighlight).
-  const watchers = useMemo(() => {
-    const out = new Map<string, string[]>();
-    for (const m of Object.values(config.entityMap)) {
-      if (!m.linkedEntityId) continue;
-      out.set(m.linkedEntityId, [...(out.get(m.linkedEntityId) ?? []), m.entityId]);
-    }
-    return out;
-  }, [config.entityMap]);
+  // ── The room glow: the 3D view's routing, its inputs read as the 3D view reads them (motionRoutingOf), every
+  // sensor as it stands now. The pictures draw no cones (no hasBeam): a camera's detector glows the camera's room. Its
+  // colour is the status table's: a room in use red, an alarm's room amber (RoomHighlight).
+  const linked = useMemo(() => linkedIndex(config.entityMap), [config.entityMap]);
   const lit = useMemo(() => {
-    const routes: MotionRouting[] = [];
-    const denied = !profileView(role).motion;
-    for (const [id, e] of Object.entries(entities)) {
-      if (!id.startsWith("binary_sensor.")) continue;
-      const deviceClass = e.attributes?.device_class as string | undefined;
-      routes.push(motionRouting({
-        entityId: id, deviceClass, on: e.state === "on",
-        type: config.entityMap[id]?.type ?? (manifest?.badges.some((b) => b.id === id) ? "binary_sensor" : undefined),
-        room: deviceRoom(resolvedRooms, id),
-        cameras: (watchers.get(id) ?? []).filter((cam) => cameraMotionId(config.entityMap[cam], () => deviceClass) === id),
-        hasBeam: () => false,
-        cameraRoom: (cam) => deviceRoom(resolvedRooms, cam),
-        denied, enabled: config.roomGlowAndCones,
-      }));
-    }
-    return motionLit(routes);
-  }, [entities, config.entityMap, config.roomGlowAndCones, resolvedRooms, role, watchers, manifest]);
+    const drawn = new Set(manifest?.badges.map((b) => b.id) ?? []);
+    const source: MotionSource = {
+      entityMap: config.entityMap,
+      // a sensor on the pictures is drawn as the 3D map drew it when they were made: its saved type, else its domain's
+      drawnType: (id) => (drawn.has(id) ? deviceTypeOf(id, null, config.entityMap[id]) : undefined),
+      roomOf: (id) => deviceRoom(resolvedRooms, id),
+      linkedFrom: (id) => linked.get(id) ?? [],
+      motionAllowed: profileView(role).motion,
+      enabled: config.roomGlowAndCones,
+    };
+    return motionLit(Object.values(entities).map((e) => motionRoutingOf(e, source)));
+  }, [entities, config.entityMap, config.roomGlowAndCones, resolvedRooms, role, linked, manifest]);
 
   // ── What is drawn live over the pictures (pictureOverlays: lamps, fans, curtains), each kind's stored items read
   // back by the kind itself, and what it draws them from ──────────────────────────────────────────────────────────
@@ -256,17 +243,11 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
       const drawn = manifest.badges.filter((b) => b.floor === floor.floor).flatMap((b) => {
         const entity = entities[b.id];
         if (!panelMapping(b.id, config.entityMap, role, entity, { control: false })) return [];
-        if (!drawsBadge(b.id, looks)) return [];
-        const owner = badgeOwnerOf(b.id, config.entityMap);
-        const type = looks.typeOf(owner);
-        const category = effectiveCategory(subjectOf(owner, config.entityMap[owner], entities[owner], type));
-        if (config.hiddenCategories.includes(category)) return [];
-        const { face, mark, linkPill } = deviceLook(b.id, looks);
-        const src = badgeImage({
-          category, iconKey: iconKeyFor(type, entities[owner]), state: face, mark, linkPill,
-          color: config.entityMap[owner]?.badgeColor ?? config.entityMap[b.id]?.badgeColor,
-          ring: "baked", bakePx: size * dpr,
-        });
+        // the badge as the 3D map draws it (utils/deviceBadge): its subject's category, pictogram and colour
+        const { bake } = deviceBadge(b.id, looks);
+        if (!badgeShown(b.id, bake.category, looks, config.hiddenCategories)) return [];
+        const { mark, linkPill } = bake;
+        const src = badgeImage({ ...bake, ring: "baked", bakePx: size * dpr });
         const urgent = isUrgent({ mark, linkPill });
         return [{ id: b.id, x: rect.x + b.u * rect.w, y: rect.y + b.v * rect.h, rank: urgent ? 2 : mark ? 1 : 0, src,
           room: deviceRoom(resolvedRooms, b.id) }];
