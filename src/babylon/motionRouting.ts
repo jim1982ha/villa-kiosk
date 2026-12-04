@@ -9,8 +9,10 @@
 // Pure: tests/oracles/room_glow_switch.mjs drives it (and motionLit / motionChanges, through EntityVisuals' real painter).
 
 import { glowIsAlarm, glowsRoom } from "@/config/deviceCondition";
+import { cameraMotionId } from "@/config/BinarySensorClasses";
 import { roomKey } from "@/config/roomKey";
-import type { EntityType } from "@/types/scene.types";
+import type { EntityMapping, EntityType } from "@/types/scene.types";
+import type { HassEntity } from "@/types/ha.types";
 
 interface MotionRoutingInput {
   entityId: string;
@@ -57,6 +59,54 @@ export function motionRouting(i: MotionRoutingInput): MotionRouting {
     return { beams: [], rooms: [{ room: i.room, on: i.on, ...(glowIsAlarm(i.entityId, i.deviceClass) ? { alarm: true } : {}) }] };
   }
   return none;
+}
+
+/** What a view holds that a sensor's routing is read from (motionRoutingOf). */
+export interface MotionSource {
+  entityMap: Readonly<Record<string, EntityMapping>>;
+  /** How this view draws the sensor, when it draws it (the 3D map: its mesh's mapping); else its saved type is read. */
+  drawnType: (entityId: string) => EntityType | undefined;
+  /** A device's room (devicePlace.deviceRoom over the resolved rooms). */
+  roomOf: (entityId: string) => string | undefined;
+  /** The devices whose linked entity this is (EntityMapping.linkedEntityId): the cameras among them watch with it. */
+  linkedFrom: (entityId: string) => readonly string[];
+  /** Whether a camera has a cone to light. None: this view draws no cones (the pictures), a camera's room glows. */
+  hasBeam?: (cameraId: string) => boolean;
+  /** This profile may see motion: permissions.profileView(role).motion, the one answer every surface asks (the toast,
+   *  the presence window). No profile yet: false. */
+  motionAllowed: boolean;
+  /** Advanced Settings' "Room glow and camera cones" (AppConfig.roomGlowAndCones). */
+  enabled: boolean;
+}
+
+/** What this sensor, as it stands now, lights: motionRouting's inputs read the same way by every view (the 3D map's
+ *  cones and glows, the pictures' glows). */
+export function motionRoutingOf(entity: HassEntity, s: MotionSource): MotionRouting {
+  const id = entity.entity_id;
+  const deviceClass = entity.attributes?.device_class as string | undefined;
+  return motionRouting({
+    entityId: id, deviceClass, on: entity.state === "on",
+    // ⚠️ THE MAP'S OWN MAPPING, AS ITS BADGE (owner, 2026-10-22: "I switch the sensor on in the villa's system, the
+    // badge turns red, but not the area"): a sensor the model names by its object (auto-detected, never edited in
+    // Advanced Settings) is not in the saved entity map. A sensor not drawn keeps its saved type.
+    type: s.drawnType(id) ?? s.entityMap[id]?.type,
+    room: s.roomOf(id),
+    cameras: s.linkedFrom(id).filter((cam) => cameraMotionId(s.entityMap[cam], () => deviceClass) === id),
+    hasBeam: s.hasBeam ?? (() => false),
+    cameraRoom: s.roomOf,
+    denied: !s.motionAllowed,
+    enabled: s.enabled,
+  });
+}
+
+/** Each device's linked entity, to the devices naming it (MotionSource.linkedFrom), in the entity map's order. */
+export function linkedIndex(entityMap: Readonly<Record<string, EntityMapping>>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const m of Object.values(entityMap)) {
+    if (!m.linkedEntityId) continue;
+    out.set(m.linkedEntityId, [...(out.get(m.linkedEntityId) ?? []), m.entityId]);
+  }
+  return out;
 }
 
 /** What is lit on the map: the cameras whose cone is on, and the rooms glowing (by roomKey, with a name to light it by,

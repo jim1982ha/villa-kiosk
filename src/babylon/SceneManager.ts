@@ -2469,6 +2469,12 @@ export class SceneManager {
     this.requestRender();
   }
 
+  /** Whether the active profile may see motion (permissions.profileView): the room glows and camera cones. */
+  setMotionAllowed(allowed: boolean): void {
+    this.visuals.setMotionAllowed(allowed);
+    this.requestRender();
+  }
+
   applyEntityState(entity: HassEntity): void {
     this.visuals.apply(entity);
   }
