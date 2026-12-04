@@ -437,6 +437,22 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* EVERY SCROLL BAR IN THE THEME'S OWN COLOURS (owner, 2026-12-04: the Cockpit's showed the browser's light grey bar on
+   the dark theme). One rule for the whole app: a thin thumb in the theme's strong hairline on a clear track, so it
+   follows light, dark and night with no colour of its own. The rows that hide theirs (scrollbar-width: none) keep
+   doing so: a rule on the element wins over this one. The -webkit- rules are for browsers that do not know the two
+   standard properties (Safari before 18.2); a browser that knows them ignores the -webkit- ones. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline-strong) transparent;
+}
+@supports not (scrollbar-color: auto) {
+  *::-webkit-scrollbar { width: 8px; height: 8px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: var(--hairline-strong); border-radius: var(--radius-pill); }
+  *::-webkit-scrollbar-corner { background: transparent; }
+}
+
 /* Every lucide-react icon in the app, standardised on ONE stroke weight
    (VESTA-DESIGN.md §1.3) — a CSS override of the `stroke-width` PRESENTATION
    ATTRIBUTE lucide renders (stroke-width="2" by default), not a change to
