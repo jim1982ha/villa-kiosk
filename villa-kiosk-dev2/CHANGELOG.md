@@ -1,3 +1,14 @@
+## 2.496.922
+
+- **A siren's card no longer offers "Confirm before toggling".** A siren always asks before it sounds and never asks
+  before it stops, so that setting did nothing on it. Every kind of device now takes what a tap does, whether its
+  list row has a switch, whether it counts in "N on" and who may see it from one place, so a new kind of device
+  behaves the same everywhere from its first release. Nothing else you see changes: sirens and curtains still count
+  in a group's "N on", and "Turn all on/off" still leaves them alone.
+- **The villa pictures show movement and badges as the 3D view does.** The pictures worked out each badge and each
+  room's movement glow by themselves; both views now share one answer. A profile that may not see movement no
+  longer sees a room glow in 3D in the moment after switching to it, nor before anyone has signed in.
+
 ## 2.496.921
 
 - **A tap on a siren that has never sounded now asks to sound it.** A siren that has not reported anything yet reads
