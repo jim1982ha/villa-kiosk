@@ -4124,15 +4124,28 @@ def _agent_cadence(value) -> dict | None:
             **({"lastLookAt": look} if isinstance(look, str) and len(look) <= 40 and _iso_epoch(look) is not None else {})}
 
 
+ASK_LINKS = ("heard", "answered", "aloud")
+
+
 def _agent_ask(value) -> list | None:
     """What stops a question asked in the VESTA UI, as the agent's heartbeat says it (agent-contract.json
-    `heartbeat.fields.ask`): its sentences, [] when nothing does; None when the beat says none (an Agent that does not
-    look) or says them in another shape. ⚠️ DROPPED, NEVER REFUSED, as a malformed cadence: the beat still counts."""
+    `heartbeat.fields.ask`): each {"link": its part, "say": its sentence}, [] when nothing does; None when the beat says
+    none (an Agent that does not look) or says them in another shape. A bare sentence (an Agent before parts were
+    named, architecture review 2026-12-05) is kept with no part. ⚠️ DROPPED, NEVER REFUSED, as a malformed cadence:
+    the beat still counts."""
     if not isinstance(value, list) or len(value) > 5:
         return None
-    if not all(isinstance(v, str) and 0 < len(v) <= 200 for v in value):
-        return None
-    return list(value)
+    out = []
+    for v in value:
+        if isinstance(v, str):
+            v = {"say": v}
+        if not isinstance(v, dict) or set(v) - {"link", "say"}:
+            return None
+        say, link = v.get("say"), v.get("link")
+        if not isinstance(say, str) or not 0 < len(say) <= 200 or (link is not None and link not in ASK_LINKS):
+            return None
+        out.append({"link": link, "say": say})
+    return out
 
 
 def _vesta_ask() -> list:

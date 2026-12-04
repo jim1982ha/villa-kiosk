@@ -7,7 +7,7 @@
 
 import { momentText } from "@/utils/dateText";
 import { useEffect, useRef, useState } from "react";
-import { Mic, RotateCcw, Send, Square, Volume2 } from "lucide-react";
+import { Ban, Mic, RotateCcw, Send, Square, Volume2 } from "lucide-react";
 import IconButton from "@/components/common/IconButton";
 import Window, { WindowHeader } from "@/components/common/Window";
 import ModalFooter from "@/components/common/ModalFooter";
@@ -66,7 +66,7 @@ export function WorkingBubble() {
 }
 
 export default function VestaWindow({ onClose, canOpenPage }: { onClose: () => void; canOpenPage: boolean }) {
-  const { thread, ask, said, tell, talker, talk, listen, playing, stopListening } = useConversation();
+  const { thread, ask, said, tell, talker, talk, listen, playing, stopListening, ready } = useConversation();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -112,9 +112,13 @@ export default function VestaWindow({ onClose, canOpenPage }: { onClose: () => v
             idle="Hold to talk to VESTA" />
         )}
         {/* one question at a time: never typed while a spoken one is still sending (talk.phase) */}
-        <Button look="main" icon={<Send size={16} aria-hidden />} type="submit"
+        {/* the AI not answering: the typed Ask wears the same 🚫 as the talk button (askReadiness) */}
+        <Button look="main" icon={ready.type.length ? <Ban size={16} aria-hidden /> : <Send size={16} aria-hidden />}
+          type="submit" tip={ready.type.length ? ready.type.join(" ") : undefined}
           disabled={sending || talk.phase === "sending" || !text.trim()}> Ask</Button>
       </form>
+      {/* what stops a question now, written where every screen shows it (askReadiness: a tablet shows no tip) */}
+      {ready.notes.map((n) => <p key={n} className="muted body-text vesta-thread-blocked">{n}</p>)}
       {said && <p className="muted body-text">{said}</p>}
       </div>
       <ModalFooter onClose={onClose} />

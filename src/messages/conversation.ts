@@ -5,6 +5,7 @@
 // writes its answer back; the page never names a profile, a role or the Agent. Each profile reads its own conversation,
 // apart from every Telegram chat.
 
+import { answerSaid } from "@/utils/storeSave";
 import { ingressPath } from "@/ha/ingress";
 import { backendFetch } from "@/auth/sessionLost";
 import { measureHeader, type RecordingMeasure } from "./voice";
@@ -78,15 +79,6 @@ export const fetchConversation = (after: number | null, stop: AbortSignal): Prom
 /** Whether a read says VESTA runs (the add-on reads its heartbeat: every profile is told, a guest too). */
 export const vestaRuns = (read: FeedRead<Turn>): boolean => read.said.vesta === "online";
 
-/** What stops a question asked now (the VESTA Agent's own sentences, with its heartbeat: the speech-to-text or the
- *  voice not running, the AI not answering), [] when nothing does or the add-on does not say. Pure. */
-export function askBlocked(read: FeedRead<Turn>): string[] {
-  const said = read.said.ask;
-  return Array.isArray(said) ? said.filter((s): s is string => typeof s === "string" && s.length > 0) : [];
-}
-
-/** What the "Ask VESTA" button says under its own words while something stops a question. Pure. */
-export const blockedSaid = (blocked: readonly string[]): string => blocked.join(" ");
 
 /** What became of a question: kept for VESTA; VESTA is not running; too many at once; not sent. */
 export type AskOutcome = "sent" | "offline" | "busy" | "failed";
@@ -126,9 +118,10 @@ export const NEW_CONVERSATION = "/new";
 /** Ask VESTA: words typed, or a spoken question's WAV (messages/voice: hold to talk) — the add-on stamps who asks.
  *  `send` is backendFetch (a check passes its own). */
 export async function askVesta(
-  question: string | Blob, send: (url: string, init: RequestInit) => Promise<Pick<Response, "ok" | "status">>,
+  question: string | Blob,
+  send: (url: string, init: RequestInit) => Promise<Pick<Response, "ok" | "status"> & { json?: () => Promise<unknown> }>,
   measure?: RecordingMeasure,
-): Promise<AskOutcome> {
+): Promise<{ outcome: AskOutcome; said?: string }> {
   const spoken = typeof question !== "string";
   try {
     const r = await send(ingressPath("vesta-ask"), {
@@ -138,9 +131,12 @@ export async function askVesta(
         ...(spoken && measure ? { "X-Recording": measureHeader(measure) } : {}) },
       body: spoken ? question : JSON.stringify({ text: question }),
     });
-    return r.ok ? "sent" : r.status === 503 ? "offline" : r.status === 429 ? "busy" : "failed";
+    const outcome: AskOutcome = r.ok ? "sent" : r.status === 503 ? "offline" : r.status === 429 ? "busy" : "failed";
+    // the add-on's own reason when it gave one (storeSave.answerSaid), else the page's word for the kind
+    const said = await answerSaid(r);
+    return said ? { outcome, said } : { outcome };
   } catch {
-    return "failed";
+    return { outcome: "failed" };
   }
 }
 

@@ -88,12 +88,14 @@ export function PageLink({ page, label = "Open the page" }: {
 /** A record's buttons, drawn — pure (a check draws it): the ones `buttons` lists (announcements.offeredButtons: what this
  *  profile is offered) until one is pressed, then the choice made with VESTA's own short answer (`answer`) or the
  *  add-on's word (announcements.pressedRow). */
-export function ButtonRow({ buttons, onPress, presses, answer }: {
+export function ButtonRow({ buttons, onPress, presses, answer, why }: {
   buttons: readonly AnnouncementButton[]; onPress: (b: AnnouncementButton) => void; presses: PressState; answer?: string;
+  /** the add-on's reason for a press that failed (presses.whyFailed) */
+  why?: string;
 }) {
   if (buttons.length === 0) return null;
   // the buttons still offered, or the choice made (announcements.pressedRow: every row of buttons alike)
-  const row = pressedRow(buttons, presses, answer);
+  const row = pressedRow(buttons, presses, answer, why);
   return (
     <span className="vesta-notice-actions">
       {row.buttons.map((b) => (
@@ -116,14 +118,14 @@ export function ButtonRow({ buttons, onPress, presses, answer }: {
  *  (announcements.pressOf); VESTA's short answer comes back in this profile's conversation (ConversationContext). */
 export function RecordButtons({ record }: { record: Pressable }) {
   const profile = useProfileOrNull();
-  const { presses, press, numberOf } = useAnnouncementPress(record);
+  const { presses, press, numberOf, why } = useAnnouncementPress(record);
   const { answers } = useConversation();
   const { ask, dialog } = useConfirmDialog();
   const offered = offeredButtons(record.buttons, roleCan(profile?.role ?? null, "viewAgent"));
   // VESTA's answer to the last of this record's presses that has one
   const answer = offered.map((b) => numberOf(b.command)).reverse()
     .map((n) => (n !== undefined ? answers.get(n) : undefined)).find(Boolean);
-  return <><ButtonRow buttons={offered} onPress={(b) => pressOrAsk(b, ask, press)} presses={presses} answer={answer} />
+  return <><ButtonRow buttons={offered} onPress={(b) => pressOrAsk(b, ask, press)} presses={presses} answer={answer} why={why} />
     {dialog}</>;
 }
 
