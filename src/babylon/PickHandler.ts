@@ -12,7 +12,7 @@ import type { PointerInfo } from "@babylonjs/core/Events/pointerEvents";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Node } from "@babylonjs/core/node";
-import { resolveMeshToMapping } from "@/config/EntityMap";
+import { resolveMeshToMapping, type DeniedKind } from "@/config/EntityMap";
 import { tapDebug } from "@/utils/tapDebug";
 import type { Category, EntityMapping, EntityType } from "@/types/scene.types";
 // Babylon prototype patches this module depends on — see babylonSideEffects.
@@ -26,7 +26,7 @@ export class PickHandler {
   private bindings: Record<string, string> = {};
   /** RBAC type denials (AppConfig.deniedTypes) — a mesh resolving to one of
    *  these is NOT interactive, even when its name is a valid entity_id. */
-  private deniedTypes: readonly EntityType[] = [];
+  private deniedTypes: readonly DeniedKind[] = [];
   /** HUD category filter (AppConfig.hiddenCategories) — a mesh whose entity
    *  falls in a category the user switched off is NOT interactive either.
    *  Mirrors SceneManager.applyHighlight's own gate (hidden categories don't
@@ -69,7 +69,7 @@ export class PickHandler {
   setMaps(
     map: Record<string, EntityMapping>,
     bindings: Record<string, string>,
-    deniedTypes: readonly EntityType[] = [],
+    deniedTypes: readonly DeniedKind[] = [],
     hiddenCategories: readonly Category[] = [],
   ): void {
     this.entityMap = map;
