@@ -17,6 +17,7 @@
 import type { Category, EntityMapping, EntityType } from "@/types/scene.types";
 import { ENTITY_DOMAINS } from "@/types/ha.types";
 import { domainOf, isDomain, isPicture } from "@/utils/entityDomain";
+import { GUARDED_DOMAINS } from "@/utils/domainRules";
 
 export type { EntityMapping, EntityType };
 
@@ -61,10 +62,16 @@ export function deviceTypeOf(entityId: string, drawn?: { type: EntityType } | nu
   return drawn?.type ?? saved?.type ?? inferTypeFromEntityId(entityId) ?? "sensor";
 }
 
-/** The domain drawn only for the owner: a siren (ha-commands.json cameraControls: the add-on sends no other profile
- *  its state and refuses them its services). In a role's `deniedTypes` beside the types it is denied. */
-export const OWNER_DOMAIN = "siren";
-export type DeniedKind = EntityType | typeof OWNER_DOMAIN;
+/** What a profile is denied the sight of: a drawn type, or a whole domain it lacks the capability for
+ *  (domainRules.GUARDED_DOMAINS: a siren, the owner's). In a role's `deniedTypes`. */
+export type DeniedKind = EntityType | string;
+
+/** Is `entityId` in a guarded domain this denial list names. Only a guarded domain is denied as a whole: a denied
+ *  TYPE ("binary_sensor" for a guest) still lets a device of that domain drawn as another type through, as before. */
+function isDeniedDomain(entityId: string, denied: readonly DeniedKind[]): boolean {
+  const domain = domainOf(entityId);
+  return denied.includes(domain) && GUARDED_DOMAINS.some(([d]) => d === domain);
+}
 
 export function inferTypeFromEntityId(entityId: string): EntityType | null {
   if (isPicture(entityId)) return "camera";
@@ -417,8 +424,9 @@ export function resolveMeshToMapping(
   // denies. A denied type resolves to null: no badge, no blue highlight, not
   // tappable — the mesh itself stays visible as plain geometry.
   if (mapping && deniedTypes.includes(mapping.type)) return null;
-  // ...and a siren, the owner's only (permissions.filterConfigForRole): no badge for a profile that cannot read it
-  if (mapping && isDomain(mapping.entityId, OWNER_DOMAIN) && deniedTypes.includes(OWNER_DOMAIN)) return null;
+  // ...and a domain the profile lacks the capability for (a siren: permissions.filterConfigForRole): no badge for a
+  // profile the add-on sends none of its state
+  if (mapping && isDeniedDomain(mapping.entityId, deniedTypes)) return null;
   // Per-device disable (Advanced Settings): same effect as a denied type — the
   // device drops out of every UI surface but the mesh stays as plain geometry.
   if (mapping?.disabled) return null;

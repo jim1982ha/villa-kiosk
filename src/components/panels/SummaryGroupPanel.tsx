@@ -19,7 +19,6 @@ import { useProfile } from "@/auth/ProfileContext";
 import type { HaSceneInfo } from "@/config/haScenes";
 import { deviceLook, groupLook, type LookSource } from "@/utils/deviceActivity";
 import { bulkSwitchPlan, bulkWords } from "@/config/activeDevices";
-import { ROW_SWITCH_DOMAINS } from "@/utils/quickAction";
 import { isLockSwitch } from "@/utils/switchWords";
 import { leadsTo } from "@/utils/stateColors";
 import type { HassEntity } from "@/types/ha.types";
@@ -102,7 +101,7 @@ function BulkToggle({ devices, looks }: { devices: HassEntity[]; looks: LookSour
   // the resting green, "Unlock…" or "Turn on" the in-use red
   const leads = leadsTo(devices[0].entity_id, locks ? (anyOn ? "locked" : "unlocked") : (anyOn ? "off" : "on")) as CSSProperties;
   const run = () => {
-    markPending(allSent(bulkSwitchPlan(devices.map((e) => e.entity_id), !anyOn, ROW_SWITCH_DOMAINS)
+    markPending(allSent(bulkSwitchPlan(devices.map((e) => e.entity_id), !anyOn)
       .map((call) => callService(call.domain, call.service, {}, { entity_id: call.entityIds }))));
     setConfirming(false);
   };
