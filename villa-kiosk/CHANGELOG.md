@@ -1,3 +1,14 @@
+## 2.496.918
+
+- **A siren can now be placed on the map.** A siren of the villa's system (an entity whose id starts with `siren.`)
+  was not a kind of device VESTA UI knew, so one named in the 3D model was not shown. It is now shown as a switch:
+  lit while it sounds, with the switch's window. Sounding it always asks first ("Sound Siren?"), whatever its
+  "Confirm before toggling" setting says, and stopping it never asks. It is the owner's only: the other profiles do
+  not see it, and it is not offered in Search or in a "Turn all on".
+- **A device's "3D object" row now matches the rows under it.** In Advanced Settings › Devices, the 3D object row
+  used small rounded pills while Type, Category, Label and Linked entity used full fields. Its boxes now have the
+  same height, corners and text size.
+
 ## 2.496.917
 
 - **The "Ask VESTA" button now shows when asking is not fully working.** When the villa's speech-to-text or its voice
