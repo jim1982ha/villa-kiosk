@@ -349,6 +349,19 @@ async def main() -> None:
     status, body = await jget("/agent-status", cookie("ops"))
     ck("the agreement's heartbeat: its timing is kept and shown (architecture review, 2026-10-15)",
        r.status == 200 and body.get("cadence") == beat["cadence"], (r.status, body))
+    # owner, 2026-12-04: what stops a question asked in the VESTA UI comes with the beat, and the page's read of the
+    # conversation says it (the "Ask VESTA" button's mark); a beat that says none, or another shape, marks nothing
+    said = []
+    for ask in (["VESTA cannot hear a spoken question."], [], None, "down", ["x" * 201]):
+        r = await post("/agent/v1/heartbeat", headers=bearer(), json={"status": "x", **({} if ask is None else {"ask": ask})})
+        status, body = await jget("/vesta-conversation", cookie("guest"))
+        said.append((r.status, body.get("vesta"), body.get("ask")))
+    ck("what stops a question comes with the beat and every profile's page reads it; no list, or a malformed one, marks nothing and the beat still counts",
+       said == [(200, "online", ["VESTA cannot hear a spoken question."])] + [(200, "online", [])] * 4, said)
+    presence_file = TMP / "data" / "agent-presence.json"
+    presence_file.write_text(json.dumps({"last_seen": time.time() - 60 * 60, "status": None, "cadence": None, "ask": ["old"]}))
+    status, body = await jget("/vesta-conversation", cookie("guest"))
+    ck("  ...and an Agent gone offline marks nothing (the button is not shown at all)", body.get("ask") == [], body)
     # ⚠️ THE BEAT USED TO BE REFUSED WHOLE (400, to 2.496.427): a running Agent whose timing had one wrong field showed
     # Offline for good. A malformed cadence is dropped, the beat still counts (owner, 2026-10-19).
     dropped = []

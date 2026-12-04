@@ -412,7 +412,8 @@
   "heartbeat": {
     "fields": {
       "status": "string, at most 200 characters",
-      "cadence": "{checkMinutes, nightlyAt, lastLookAt}, optional; lastLookAt (optional) the ISO moment its every-checkMinutes look last started: the card's Next check counts from it"
+      "cadence": "{checkMinutes, nightlyAt, lastLookAt}, optional; lastLookAt (optional) the ISO moment its every-checkMinutes look last started: the card's Next check counts from it",
+      "ask": "list of at most 5 sentences of at most 200 characters, optional: what stops a question asked in the VESTA UI from being heard, answered or said aloud now, in words a person reads; [] when nothing does; absent from an Agent that does not look (the Kiosk then marks nothing). The Kiosk draws them on its Ask VESTA button while the Agent is online; a list of another shape is dropped, the beat still counts"
     },
     "answer": {
       "ok": "true",
