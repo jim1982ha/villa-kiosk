@@ -1,3 +1,10 @@
+## 2.496.926
+
+- **"The pictures of the villa are not ready yet" no longer shows after a restart of VESTA.** A page opened while the
+  app was still starting could not read the stored pictures, took that as "no pictures made", and asked again only 5
+  minutes later. It now keeps loading, asks again within seconds, and again when you come back to the page; the message
+  shows only when VESTA says no pictures were made.
+
 ## 2.496.925
 
 - **"Reconnecting to the villa…" no longer stays up after a connection attempt hangs.** 2.496.923 could leave it up
