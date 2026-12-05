@@ -40,6 +40,7 @@ import { STATUS_COLOR } from "@/utils/stateColors";
 import { modelLifecycle } from "@/utils/modelLifecycle";
 import { readAddonConfig } from "@/utils/centralModel";
 import { readStoredPictures, viewUrl, type PicturesManifest } from "@/utils/villaPictures";
+import { lampLook } from "@/utils/lampLook";
 import { PICTURE_OVERLAYS, type OverlayLive } from "./pictureOverlays";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { useNow } from "@/hooks/useInterval";
@@ -234,7 +235,9 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
   })), [manifest]);
   const live = useMemo((): OverlayLive => ({
     entities, mayShow: (id) => !!panelMapping(id, config.entityMap, role, entities[id], { control: false }),
-  }), [entities, config.entityMap, role]);
+    lamp: (id) => { const e = entities[id]; return e ? lampLook(e, config.entityMap[id]?.lightIntensityRatio) : undefined; },
+    lightStrength: config.render.lightPoolIntensity,
+  }), [entities, config.entityMap, config.render.lightPoolIntensity, role]);
 
   // ── The badges this profile may see, as the 3D map draws them (EntityVisuals.updateLabel, classic style) ────────
   const size = badgeSizePx(w, h, config.entityIconScale);

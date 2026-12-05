@@ -50,6 +50,7 @@
 // clear (unload). Which rooms each lamp lights is lampRooms.ts's: it keeps up
 // with the fixtures and the plan by itself, in whatever order they come.
 
+import { WARM_GLOW_RGB } from "@/utils/lampLook";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
@@ -80,7 +81,7 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 
 /** The bulbs' own warm white — a fixture's baseline glow and a PointLight's
  *  colour before a state has named one. */
-export const WARM_GLOW = new Color3(1.0, 0.89, 0.63);
+export const WARM_GLOW = new Color3(WARM_GLOW_RGB.r, WARM_GLOW_RGB.g, WARM_GLOW_RGB.b);
 /** One fixture's worth of PointLight, at full brightness and slider 1. */
 const MAX_LIGHT_INTENSITY = 1.3;
 /** Metres — a fixture mesh with a side this long is a strip. */
