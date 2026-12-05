@@ -1446,6 +1446,12 @@ export class EntityVisuals {
     if (this.bulbs.setStrength(value)) this.requestRender();
   }
 
+  /** Settings' Clickable Glow (SceneManager.applyHighlight): off strips and markers stay drawn so their glow shows
+   *  (BulbSet.setOffStandInsDrawn). */
+  setClickableGlow(on: boolean): void {
+    if (this.bulbs.setOffStandInsDrawn(on)) this.requestRender();
+  }
+
   /** One light's state as its fixture shows it: on/off, colour, and the
    *  brightness fraction with the per-light override (Advanced Settings,
    *  -100%..+100%) applied ON TOP of HA's own dimmer level. The ONE copy of
