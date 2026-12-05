@@ -257,7 +257,7 @@ ck("no .ts/.tsx outside the table names a status or category token as a colour: 
      /\.btn\.action \{\s*background: color-mix\(in srgb, var\(--leads\) 18%/.test(css)
      && /stateFill\(pillKey\(shown\.tone\)\)/.test(read("components/panels/ControlFrame.tsx"))
      && (read("components/panels/CoverPanel.tsx").match(/look="action"/g) ?? []).length === 2
-     && /look="action"/.test(read("components/panels/MediaPanel.tsx")) && /big-toggle action/.test(read("components/panels/LockPanel.tsx")));
+     && /look="action"/.test(read("components/panels/MediaPanel.tsx")) && /big-toggle action/.test(read("components/panels/DeviceAction.tsx")) && /<DeviceAction /.test(read("components/panels/LockPanel.tsx")));
   ck("rule 2: red is only \"in use\": no app red (--status-danger), no second green (--status-on), no red button",
      !/--status-danger|--status-on\b/.test(css.replace(/\/\*[\s\S]*?\*\//g, "")) && !/\.btn\.danger|\.danger:hover/.test(css));
   ck("rule 3 (option B): a switch and a padlock filled in their state's colour, green at rest, red in use",

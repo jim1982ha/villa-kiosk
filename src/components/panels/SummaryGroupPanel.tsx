@@ -31,9 +31,8 @@ import { deviceRoom, floorOfRoom } from "@/config/devicePlace";
 // The group's shape is config/summaryGroups' (this screen only draws one).
 import type { SummaryGroup } from "@/config/summaryGroups";
 import { useVillaModel } from "@/config/VillaModel";
-import InlineConfirm from "@/components/common/InlineConfirm";
 import { allSent } from "@/ha/serviceOutcome";
-import { usePendingAck } from "@/hooks/usePendingAck";
+import CommandButton from "./CommandButton";
 import { NOT_IN_HA } from "@/utils/deviceHealth";
 import EmptyLine from "@/components/common/EmptyLine";
 import { useDeviceRows } from "./useDeviceRows";
@@ -85,11 +84,9 @@ interface Props {
  */
 function BulkToggle({ devices, looks }: { devices: HassEntity[]; looks: LookSource }) {
   const { callService } = useHAActions();
-  const [confirming, setConfirming] = useState(false);
   const anyOn = groupLook(devices.map((e) => deviceLook(e.entity_id, looks)), { showingDevices: true }).onCount > 0;
   // what it will change, said (owner, 2026-10-20): the devices now on when it turns off, else those now off
   const changing = devices.map((e) => e.entity_id).filter((id) => (deviceLook(id, looks).power === "on") === anyOn);
-  const { pending, markPending } = usePendingAck(changing.join());
   if (devices.length === 0) return null;
   const words = bulkWords(changing, !anyOn);
   // ⚠️ LOCKS ONLY, A PADLOCK (owner, 2026-11-22: a lock is a padlock, never an on/off switch — SwitchFace): a heading
@@ -101,17 +98,13 @@ function BulkToggle({ devices, looks }: { devices: HassEntity[]; looks: LookSour
   // the resting green, "Unlock…" or "Turn on" the in-use red
   const leads = leadsTo(devices[0].entity_id, locks ? (anyOn ? "locked" : "unlocked") : (anyOn ? "off" : "on"),
     deviceLook(devices[0].entity_id, looks).statusRule) as CSSProperties;
-  const run = () => {
-    markPending(allSent(bulkSwitchPlan(devices.map((e) => e.entity_id), !anyOn)
-      .map((call) => callService(call.domain, call.service, {}, { entity_id: call.entityIds }))));
-    setConfirming(false);
-  };
-  return confirming ? (
-    <InlineConfirm question={`${words}?`} confirmLabel={confirmLabel} onConfirm={run}
-      onCancel={() => setConfirming(false)} />
-  ) : (
-    <Button look="action" style={leads} icon={icon} label={words} busy={pending}
-      onClick={() => setConfirming(true)} />
+  // Always asked (many devices from one tap), sent and waited on as every device button (useDeviceCommand): it waits
+  // until one of the devices it switches says so; an unlock is felt as the lock window's.
+  return (
+    <CommandButton look="action" style={leads} icon={icon} label={words} watch={changing.join()}
+      ask={{ question: `${words}?`, confirmLabel }} firm={locks && !anyOn}
+      send={() => allSent(bulkSwitchPlan(devices.map((e) => e.entity_id), !anyOn)
+        .map((call) => callService(call.domain, call.service, {}, { entity_id: call.entityIds })))} />
   );
 }
 
