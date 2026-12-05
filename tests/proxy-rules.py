@@ -1119,6 +1119,13 @@ ck("a device's load and frames reports sit beside its render facts, each its lat
                       "load": {"visibleMs": 4210, "totalMs": 3900, "bootMs": 1200, "at": "2026-11-16T12:00:00+00:00"},
                       "frames": {"p50": 16.7, "p95": 41.2, "worst": 120.5, "fps": 60, "mode": "orbit",
                                  "at": "2026-11-16T12:00:00+00:00"}}, _devs["phone"])
+# owner, 2026-12-05: what the open villa holds in memory, per device, beside the rest
+_devs = proxy._render_devices(_devs, "phone", {"texMb": 464.2, "geoGpuMb": 150.1, "geoCpuMb": 140.3, "heapMb": None,
+                                               "ktris": 2131, "texImgs": 156, "texCompressed": 0, "ua": "x"}, _now, "memory")
+ck("a device's memory report sits beside its load and frames, the others kept",
+   _devs["phone"]["memory"] == {"texMb": 464.2, "geoGpuMb": 150.1, "geoCpuMb": 140.3, "heapMb": None, "ktris": 2131,
+                                "texImgs": 156, "texCompressed": 0, "at": "2026-11-16T12:00:00+00:00"}
+   and "load" in _devs["phone"] and "frames" in _devs["phone"], _devs["phone"])
 
 print()
 

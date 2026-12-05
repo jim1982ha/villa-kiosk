@@ -1,3 +1,10 @@
+## 2.496.931
+
+- **VESTA UI now reports how much memory the villa takes on each device.** 15 seconds after the villa appears, each
+  device adds to its line in the "VESTA UI devices" list in the villa's system: the memory its pictures and shapes
+  take, and how many triangles it draws. It is the measure for making VESTA lighter (first step of three); nothing
+  changes on screen.
+
 ## 2.496.930
 
 - **A laptop in Brave no longer opens on the villa pictures by mistake.** Brave tells each website a made-up memory
