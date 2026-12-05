@@ -10,11 +10,12 @@
 //
 // Estimates, from sizes Babylon keeps: an uncompressed picture is 4 bytes a pixel and a third more for its smaller
 // copies (mipmaps); a compressed one (KTX2, transcoded) about 1 byte a pixel with them. A shape is its corners times
-// the bytes each corner carries, plus its triangle list.
+// the bytes each corner carries, plus its triangle list. A drawing buffer (the screen's own, and each picture the
+// view draws into: glow, the effects) is its pixels times its bytes a pixel, times its samples when smoothed.
 
 import type { Scene } from "@babylonjs/core/scene";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
-import type { InternalTexture } from "@babylonjs/core/Materials/Textures/internalTexture";
+import { InternalTextureSource, type InternalTexture } from "@babylonjs/core/Materials/Textures/internalTexture";
 
 export interface SceneMemory {
   /** Pictures on the graphics card, MB. */
@@ -26,6 +27,11 @@ export interface SceneMemory {
   geoGpuMb: number;
   /** The page's own copy of the shapes, MB (0 for a shape whose copy was let go). */
   geoCpuMb: number;
+  /** The drawing buffers, MB: the screen's own and every picture the view draws into (owner, 2026-12-05: Brave's
+   *  graphics process held 1.24 GB for 147 MB of pictures and 69 MB of shapes; what the rest was, nothing said). */
+  drawMb: number;
+  /** The size the view draws at, in device pixels (its width × height). */
+  drawPx: string;
   /** Thousands of triangles drawn. */
   ktris: number;
   /** The page's JavaScript memory, MB, where the browser says it (Chromium); null elsewhere. */
@@ -54,13 +60,37 @@ export function pictureBytes(width: number, height: number, compressed: boolean,
   return mipmaps ? base * 4 / 3 : base;
 }
 
+/** Whether the view draws into this picture (a drawing buffer), rather than showing it. */
+const DRAWN_INTO = new Set<InternalTextureSource>([
+  InternalTextureSource.RenderTarget, InternalTextureSource.MultiRenderTarget,
+  InternalTextureSource.Depth, InternalTextureSource.DepthStencil,
+]);
+
+/** Bytes a pixel of a drawing buffer: by its kind of number (Babylon's type: 0 a byte a channel, 1 a float, 2 a half
+ *  float), four channels; a depth buffer 4. */
+function drawPixelBytes(internal: InternalTexture): number {
+  if (internal.source === InternalTextureSource.Depth || internal.source === InternalTextureSource.DepthStencil) return 4;
+  return internal.type === 1 ? 16 : internal.type === 2 ? 8 : 4;
+}
+
+/** What one drawing buffer costs, bytes: its pixels (six faces for a cube) times its bytes, plus its smoothed copy
+ *  (its samples) where it has one, plus a depth buffer for a picture drawn into with one. Pure. */
+export function drawBufferBytes(b: { width: number; height: number; bytesPerPixel: number; samples: number;
+  cube: boolean; depth: boolean }): number {
+  const px = b.width * b.height * (b.cube ? 6 : 1);
+  const one = px * b.bytesPerPixel;
+  const smoothed = b.samples > 1 ? px * b.bytesPerPixel * b.samples : 0;
+  const depth = b.depth ? px * 4 * Math.max(1, b.samples) : 0;
+  return one + smoothed + depth;
+}
+
 /** The villa's memory on this device now. */
 export function sceneMemory(scene: Scene): SceneMemory {
   const seen = new Set<InternalTexture>();
   let tex = 0, compressed = 0;
   for (const t of scene.textures) {
     const internal = t.getInternalTexture();
-    if (!internal || seen.has(internal)) continue;
+    if (!internal || seen.has(internal) || DRAWN_INTO.has(internal.source)) continue;
     seen.add(internal);
     const isCompressed = isCompressedPicture(internal);
     if (isCompressed) compressed++;
@@ -82,10 +112,24 @@ export function sceneMemory(scene: Scene): SceneMemory {
     gpu += count * (corners > 65535 ? 4 : 2);
     if (indices) cpu += "byteLength" in (indices as object) ? (indices as ArrayBufferView).byteLength : indices.length * 4;
   }
+  // ── the drawing buffers: every one the engine holds, then the screen's own (colour and depth, smoothed when the
+  // page asked for it)
+  const engine = scene.getEngine();
+  let draw = 0;
+  for (const internal of engine.getLoadedTexturesCache()) {
+    if (!DRAWN_INTO.has(internal.source)) continue;
+    draw += drawBufferBytes({ width: internal.width, height: internal.height, bytesPerPixel: drawPixelBytes(internal),
+      samples: internal.samples || 1, cube: internal.isCube,
+      depth: !!(internal as { _depthStencilTexture?: unknown })._depthStencilTexture });
+  }
+  const w = engine.getRenderWidth(), h = engine.getRenderHeight();
+  const attrs = (engine as { _gl?: { getContextAttributes?: () => { antialias?: boolean } | null } })._gl?.getContextAttributes?.();
+  draw += drawBufferBytes({ width: w, height: h, bytesPerPixel: 4, samples: attrs?.antialias ? 4 : 1, cube: false, depth: true });
   const mem = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
   return {
     texMb: round(tex / MB), texImgs: seen.size, texCompressed: compressed,
-    geoGpuMb: round(gpu / MB), geoCpuMb: round(cpu / MB), ktris: Math.round(tris / 1000),
+    geoGpuMb: round(gpu / MB), geoCpuMb: round(cpu / MB), drawMb: round(draw / MB), drawPx: `${w}x${h}`,
+    ktris: Math.round(tris / 1000),
     heapMb: mem ? round(mem.usedJSHeapSize / MB) : null,
   };
 }

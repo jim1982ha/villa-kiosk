@@ -1,3 +1,13 @@
+## 2.496.940
+
+- **A VESTA page left open no longer grows in memory.** Every live update from your system (several a second) kept
+  the whole list of devices it replaced, and that one kept the list before it, so a page left open grew by 0.15 to
+  0.9 GB an hour until it was closed: 2.6 GB on the MacBook overnight on 4 December. Only the current list is kept
+  now. Every device and every view: the 3D villa, the villa pictures, wall tablets, the TV and phones.
+- **The memory line of "Device telemetry" names the drawing buffers.** Two new fields: `drawMb`, what the screen's
+  own picture and the pictures the 3D view draws into hold, and `drawPx`, the size it draws at. Before, about 1 GB
+  of what the browser's graphics process holds on a computer had no name.
+
 ## 2.496.939
 
 - **Upload Model's "Made with" line no longer names a wrong version.** A model that does not say which pipeline made
