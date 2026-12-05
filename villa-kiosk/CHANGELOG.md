@@ -1,3 +1,9 @@
+## 2.496.935
+
+- **The telemetry's Clear asks without covering the other buttons.** Pressing Clear drew "Cancel" over "Download";
+  "Cancel" and "Erase every event?" now sit side by side in the toolbar, at its height. The same for "Log Out All" in
+  Advanced Settings.
+
 ## 2.496.934
 
 - **After a model upload, VESTA UI takes you straight to the new villa.** Once the uploaded model has loaded without
