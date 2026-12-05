@@ -89,6 +89,9 @@ export type TelemetryKind =
   // Which view this device was given, once per page (utils/deviceVerdict): the 3D villa or the villa pictures, why,
   // and what the device said of itself (GPU, WebGL, cores, memory, a TV's browser).
   | "device-view"
+  // A camera window's first picture (components/panels/cameraTiers): which way it played and each step's ms from the
+  // opening, kept per device in the sensor beside `memory` (owner, 2026-12-06: the spinner stays a few seconds).
+  | "camera"
   | "csp";            // a Content-Security-Policy violation the BROWSER posted (csp.conf report-uri)
   // "roomzoom" lived here from 2.361.0 and is GONE (2.427.0). It asked whether a
   // room shot was the WALL fit or a tighter badge-spread, and it got its answer:
