@@ -165,10 +165,6 @@ export function litHere(r: Pick<LightReading, "on">, mesh: Pick<AbstractMesh, "i
   return r.on && mesh.isEnabled();
 }
 
-/** An off stand-in's visibility while Clickable Glow is on: drawn, so Babylon draws its blue overlay and outline,
- *  and too faint to see itself. */
-const OFF_STAND_IN_TRACE = 0.001;
-
 export class BulbSet {
   /** Keyed by fixture MESH uniqueId, so every piece of a multi-piece entity
    *  (two bedside lamps, a strip's markers) has a light. A merged strip
@@ -179,7 +175,7 @@ export class BulbSet {
   private readonly fixtures = new Map<number, { mesh: AbstractMesh; box: FixtureBounds; strip: boolean }>();
   /** The fixtures that are only where a light is, not a body (see addFixture). */
   private readonly standIns = new Set<number>();
-  /** Clickable Glow is on: off stand-ins are drawn at OFF_STAND_IN_TRACE (setOffStandInsDrawn). */
+  /** Clickable Glow is on: off stand-ins are drawn for their glow alone (setOffStandInsDrawn). */
   private offStandInsDrawn = false;
   // Private: BulbSet's interface is the test surface — tests reached through
   // it into the pools (round 7). What the bulbs give the glow is `lamps()`.
@@ -405,13 +401,17 @@ export class BulbSet {
     return true;
   }
 
-  /** Settings' Clickable Glow: an off strip or marker stays drawn, at a trace, so its blue glow shows. Returns
-   *  whether it changed.
+  /** Settings' Clickable Glow: an off strip or marker stays drawn, writing no colour and no depth, so its blue glow
+   *  shows and nothing of the strip itself. Returns whether it changed.
    *
    *  ⚠️ AN OFF STRIP HAD NO CLICKABLE GLOW (owner, 2026-12-06: "the lights bulbs and lines are not appearing when the
    *  user select the glow clickable object feature … the LED line here, when it's turned off"). An off stand-in is
    *  `visibility` 0 (14fc54b58, the translucent stand-ins removed), and Babylon does not draw a mesh at 0 at all:
-   *  its blue overlay and outline (SceneManager.applyHighlight) went with it. */
+   *  its blue overlay and outline (SceneManager.applyHighlight) went with it.
+   *
+   *  ⚠️ NOT A FAINT VISIBILITY (owner, 2026-12-06, 2.496.944 on the laptop: black bars and dots). A visibility of
+   *  0.001 is see-through only while the material blends, and a lamp material forced opaque drew it solid, emissive
+   *  black. Colour and depth writes off hide it on every material; Babylon restores both before it draws the glow. */
   setOffStandInsDrawn(on: boolean): boolean {
     if (on === this.offStandInsDrawn) return false;
     this.offStandInsDrawn = on;
@@ -506,8 +506,13 @@ export class BulbSet {
    *  `visibility` 0, not isVisible: Babylon skips drawing it, and a tap on
    *  where the strip runs still finds it (picking reads isVisible). */
   private showFixture(mesh: AbstractMesh, r: LightReading): void {
-    if (this.standIns.has(mesh.uniqueId)) mesh.visibility = r.on ? 1 : this.offStandInsDrawn ? OFF_STAND_IN_TRACE : 0;
     const mat = mesh.material;
+    if (this.standIns.has(mesh.uniqueId)) {
+      // off under Clickable Glow: drawn with no colour and no depth, so only its blue glow shows (setOffStandInsDrawn)
+      const glowOnly = !r.on && this.offStandInsDrawn;
+      mesh.visibility = r.on || glowOnly ? 1 : 0;
+      if (mat) { mat.disableColorWrite = glowOnly; mat.disableDepthWrite = glowOnly; }
+    }
     const glow = r.on ? r.colour.scale(r.frac) : Color3.Black();
     if (mat instanceof PBRMaterial || mat instanceof StandardMaterial) mat.emissiveColor = glow;
   }

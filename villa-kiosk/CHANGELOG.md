@@ -1,3 +1,9 @@
+## 2.496.947
+
+- **No black bars or dots with Clickable Glow on.** 2.496.944 showed off LED lines and light markers as black bars and
+  dots on some computers, instead of their blue glow alone. With Clickable Glow on, an off LED line or marker now
+  shows only its blue glow on every device; with it off, they stay invisible as before.
+
 ## 2.496.946
 
 - **A lock's two buttons look the same.** While a lock cannot say whether it is locked, its window shows "Lock door"
