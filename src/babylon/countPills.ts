@@ -9,6 +9,28 @@ import { bakeSizeFor, inkNudge } from "./badgeIcons";
 /** The app's own UI typeface, as a canvas font stack (badgeText's TextBlocks use the same). */
 export const GUI_FONT_FAMILY = "\"Public Sans\", -apple-system, BlinkMacSystemFont, system-ui, sans-serif";
 
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+const widthCache = new Map<string, number>();
+
+/** How wide `text` is drawn at `fontPx` and `weight` in the GUI's font, px —
+ *  the canvas measure Babylon's TextBlock lays itself out with (and the villa pictures' room chips); NaN where no
+ *  canvas exists. Cached per string. */
+export function guiTextWidth(text: string, fontPx: number, weight: string): number {
+  const key = `${weight}|${fontPx}|${text}`;
+  const hit = widthCache.get(key);
+  if (hit !== undefined) return hit;
+  if (measureCtx === undefined) measureCtx = typeof document !== "undefined" ? document.createElement("canvas").getContext("2d") : null;
+  if (!measureCtx) return NaN;
+  measureCtx.font = `${weight} ${fontPx}px ${GUI_FONT_FAMILY}`;
+  const w = measureCtx.measureText(text).width;
+  // Not kept before the web font has loaded: measured in the fallback font.
+  if (!document.fonts || document.fonts.status === "loaded") {
+    if (widthCache.size > 2048) widthCache.clear();
+    widthCache.set(key, w);
+  }
+  return w;
+}
+
 /** A room chip's count pill, as the picture to draw. */
 interface CountBadgeSpec {
   /** The count as displayed (utils/countBadge.formatCountBadge). */
