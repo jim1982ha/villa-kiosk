@@ -1,3 +1,13 @@
+## 2.496.941
+
+- **A camera window starts its picture sooner.** Each opening asked the villa's system two questions one after the
+  other (does this camera play live video, and how to connect) before it even asked for the video, and the answers
+  never change. Now both are asked together on a camera's first opening and remembered while the page stays open,
+  so later openings skip them. No camera stream is kept open in the background.
+- **How long each camera opening took is kept per device**, in the same "VESTA UI devices" record as the memory and
+  load figures: which camera, how it played, and when the connection and the first picture came. This shows whether
+  the remaining wait is the connection or the camera itself.
+
 ## 2.496.940
 
 - **A VESTA page left open no longer grows in memory.** Every live update from your system (several a second) kept
