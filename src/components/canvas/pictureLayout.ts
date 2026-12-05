@@ -1,11 +1,27 @@
 // src/components/canvas/pictureLayout.ts
 // Where the villa pictures (PictureView) put things, as values: the floors stacked in the map's free area, each
-// picture contain-fitted in its band, the badges on their (u, v), those that would touch drawn as one group badge, the room a point is in,
-// the day or night picture, and the badge a remote's arrow key moves to. Pure; no Babylon, no DOM.
+// picture contain-fitted in its band, the badges on their (u, v) grouped by the 3D villa's own placement pass
+// (placePictureBadges), the room a point is in, the day or night picture, and the badge a remote's arrow key moves
+// to. Pure; nothing of the 3D engine (placementPass imports none of it), no DOM.
 
 import { skyMoment, guessedMoment } from "@/babylon/skyMoment";
 import type { PictureFloor, PictureRoom } from "@/utils/villaPictures";
-import { MARK_ORDER, type BadgeMark, type LinkPill } from "@/utils/deviceActivity";
+import type { DeviceLook } from "@/utils/deviceActivity";
+import type { Category, EntityType } from "@/types/scene.types";
+import { clampIconScale } from "@/config/AppConfig";
+import { roomKey } from "@/config/roomKey";
+import {
+  PlacementPass, GROUP_OVERLAP_ALLOW_WIDTHS, cellCapFor, layoutOf, perCardCapFor, roomOfEntity, summaryMetricsOf, viewportBudget,
+  type PassBadgeKind, type PlacementFrame, type ShownLabel, type SummaryMetrics,
+} from "@/babylon/placementPass";
+import { viewBasis } from "@/babylon/badgeProjection";
+import { badgeBox } from "@/babylon/badgeBox";
+import { cardLift, type CardArrangement } from "@/babylon/badgeCard";
+import { RoomFocus } from "@/babylon/roomFocus";
+import { CARD_MAX_VIEWPORT_FRACTION, CHIP_MAX_VIEWPORT_FRACTION, type BadgeMetrics } from "@/babylon/badgeMetrics";
+import { chipTextMetricsOf } from "@/babylon/labelLayout";
+import type { RoomChip } from "@/babylon/roomChips";
+import type { ScreenRect } from "@/babylon/chipPlace";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -84,84 +100,101 @@ export function roomAt(rooms: readonly PictureRoom[], floor: number, u: number, 
   return rooms.find((r) => r.floor === floor && insidePolygon(u, v, r.pts))?.name ?? null;
 }
 
-export interface BadgeSpot {
-  id: string; x: number; y: number;
-  /** 2 act now (isUrgent), 1 another corner mark, 0 none. */
-  rank: number;
-  /** The device's room (resolvedRooms), null: none known. */
-  room: string | null;
-}
-
-/** What is drawn on a floor's picture: one badge (`ids` of one) or a group badge standing for the badges that would
- *  have touched there. */
-export interface DrawnItem {
-  /** The badge's entity, or "group:" and its members' ids. */
-  key: string;
-  ids: string[];
+/** One badge on a floor's picture, before grouping: its device, its spot on the screen (CSS px), its kind (the
+ *  placement's rank: badgePriority) and its look (deviceActivity.deviceLook: a room chip's count colour). */
+export interface PictureSpot {
+  id: string;
   x: number;
   y: number;
-  /** Its most urgent member's rank: an alarm in a group keeps the group pulsing. */
-  rank: number;
-  /** Every member's room when they share one, else null. */
-  room: string | null;
+  type: EntityType;
+  category: Category;
+  look?: DeviceLook;
 }
 
-/** Room between two drawn badges, px: closer than this, they touch. */
-const BADGE_GAP_PX = 2;
+/** A group card the pass seated: its members in cell order and its centre on the screen (CSS px), entirely above
+ *  its members' centre as the 3D card is (cardLift); `lay` is badgeCard.arrange's, in unscaled units. */
+export interface PictureCard { key: string; room: string; ids: string[]; x: number; y: number; lay: CardArrangement }
+
+/** What the villa pictures draw over their floors, as THE 3D VILLA'S PLACEMENT PASS decided it. */
+export interface PicturePlacement {
+  /** Badges drawn alone, each on its spot. */
+  badges: { id: string; x: number; y: number }[];
+  cards: PictureCard[];
+  /** Room chips, measured and placed (roomChips.RoomChip: x, y its anchor, drawnLayout its box). */
+  chips: RoomChip[];
+  /** Every size below is the metrics' times this: the HUD's Bigger/Smaller (clampIconScale), as on the 3D map. */
+  scale: number;
+  metrics: BadgeMetrics;
+  summary: SummaryMetrics;
+}
 
 /**
- * The badges of one floor, `size` px each, as drawn: nothing on the map overlaps, and badges group only when they
- * touch (owner's standing rule, the 3D map's). Each badge sits on its spot, kept inside its picture (`frame`, so a
- * badge never reaches the next floor's); two that would touch become ONE group badge at their members' centre, and a
- * group that then touches another badge or group takes it in too, the closest pair first, until no two touch. Run
- * again whenever the size changes (a TV groups more than a laptop).
+ * THE 3D VILLA'S GROUPING, OVER THE PICTURES (owner, 2026-12-06: "in picture display mode, the same grouping as the
+ * 3D villa shall apply (with room name, etc.)"). Not a second grouping: the badges are handed to placementPass's
+ * PlacementPass, the one the 3D villa runs every layout, so badges that touch become the same cards (pairs, 2x2,
+ * a phone's pairs side by side), a crowded room the same chip with its name and count, chips that touch merge and
+ * fold behind a `+N` pill, and nothing overlaps (owner's rules).
+ *
+ * Each picture is a TOP-DOWN ORTHOGRAPHIC view of its floor, so a spot's screen position IS its place: the pass's
+ * world is the screen (x right, -z down the screen, one px per unit), measured through a straight-down view basis,
+ * and its camera (ScreenView) projects a point back to where it is drawn. A picture draws no value pills and hangs
+ * no badge above its spot: a badge's box is the 3D classic badge's round box (badgeBox), centred on the spot.
+ * `iconScale` is config.entityIconScale, clamped as the 3D clamps it; `cssWidth` is the view's (a phone's cards are
+ * pairs); `cover` what the HUD lays over it (a chip is kept clear of it); `open` the roomKey of the chip whose `+N`
+ * pill was tapped. Pure: tests/oracles/picture_layout.mjs.
  */
-export function groupBadges(spots: readonly BadgeSpot[], size: number, frame: Rect): DrawnItem[] {
-  const half = size / 2;
-  const clampX = (x: number) => (frame.w >= size ? Math.min(frame.x + frame.w - half, Math.max(frame.x + half, x)) : frame.x + frame.w / 2);
-  const clampY = (y: number) => (frame.h >= size ? Math.min(frame.y + frame.h - half, Math.max(frame.y + half, y)) : frame.y + frame.h / 2);
-  type Cluster = { members: BadgeSpot[]; x: number; y: number };
-  // the badges in id order, so the same devices group the same way whatever order they came in
-  let items: Cluster[] = [...spots].sort((a, b) => a.id.localeCompare(b.id))
-    .map((s) => ({ members: [s], x: clampX(s.x), y: clampY(s.y) }));
-  const reach = size + BADGE_GAP_PX;
-  for (;;) {
-    let pick: [number, number] | null = null, best = Infinity;
-    for (let i = 0; i < items.length; i++) {
-      for (let j = i + 1; j < items.length; j++) {
-        const dx = Math.abs(items[i].x - items[j].x), dy = Math.abs(items[i].y - items[j].y);
-        if (dx >= reach || dy >= reach) continue;
-        const d = dx * dx + dy * dy;
-        if (d < best) { best = d; pick = [i, j]; }
-      }
-    }
-    if (!pick) break;
-    const [i, j] = pick;
-    const members = [...items[i].members, ...items[j].members];
-    // the members' own spots' centre (kept inside the picture, a convex frame: it is)
-    const x = clampX(members.reduce((n, m) => n + clampX(m.x), 0) / members.length);
-    const y = clampY(members.reduce((n, m) => n + clampY(m.y), 0) / members.length);
-    items = [...items.slice(0, i), ...items.slice(i + 1, j), ...items.slice(j + 1), { members, x, y }];
-  }
-  return items.map(({ members, x, y }) => {
-    const ids = members.map((m) => m.id).sort();
-    const rooms = new Set(members.map((m) => m.room));
-    const room = rooms.size === 1 ? [...rooms][0] : null;
-    return {
-      key: ids.length === 1 ? ids[0] : `group:${ids.join(",")}`, ids, x, y,
-      rank: Math.max(...members.map((m) => m.rank)), room,
-    };
-  });
+export function placePictureBadges(
+  spots: readonly PictureSpot[],
+  view: { w: number; h: number; cover: readonly ScreenRect[] },
+  o: { metrics: BadgeMetrics; iconScale: number; rooms: Readonly<Record<string, string | undefined>>; open: string | null },
+): PicturePlacement {
+  const m = o.metrics;
+  const scale = clampIconScale(o.iconScale);
+  const summary = summaryMetricsOf(m, false);
+  const shape = { metrics: m, summary, perCardCap: perCardCapFor(view.w) };
+  const cardBudget = viewportBudget(view.w, scale, CARD_MAX_VIEWPORT_FRACTION);
+  const shown: ShownLabel<PassBadgeKind>[] = spots.map((s) => ({
+    id: s.id, lbl: { type: s.type, category: s.category }, x: s.x, y: s.y,
+    wx: s.x, wy: 0, wz: -s.y, sx: 0, sy: 0, sz: 0, inFront: true, occluded: false,
+  }));
+  // a picture draws no value: the round badge alone (a type that grows no pill), centred on its spot
+  const round = badgeBox({ card: false, type: "", valueText: "", valueShown: false }, m, scale);
+  const boxes = spots.map(() => ({ halfW: round.halfW, halfH: round.halfH, cy: 0 }));
+  const frame: PlacementFrame = {
+    ...shape,
+    rooms: o.rooms,
+    focus: new RoomFocus(),
+    exempt: new Set(),
+    scale,
+    cardBudget,
+    cellCap: cellCapFor(shape, cardBudget),
+    chips: {
+      members: spots.map((s) => ({ id: s.id, room: roomKey(roomOfEntity(o.rooms, s.id)), pos: { x: s.x, y: 0, z: -s.y }, look: s.look })),
+      view: { vp: { x: 0, y: 0, width: view.w, height: view.h }, project: (x, _y, z) => ({ x, y: -z, z: 0.5 }) },
+      text: chipTextMetricsOf(m, summary),
+      budget: viewportBudget(view.w, scale, CHIP_MAX_VIEWPORT_FRACTION),
+      cover: view.cover,
+      open: o.open,
+    },
+  };
+  const pass = new PlacementPass();
+  const { pending, chips } = pass.run(frame, shown, boxes,
+    { pxPerWorld: 1, allow: 1 - GROUP_OVERLAP_ALLOW_WIDTHS, basis: TOP_DOWN, refDepth: 0, gap: m.minGapPx * scale }, false);
+  return {
+    badges: shown.filter((s) => pass.drawnBadge(s.id)).map((s) => ({ id: s.id, x: s.x, y: s.y })),
+    cards: pending.map((g) => {
+      const lay = layoutOf(frame, g, g.members.length);
+      return { key: g.key, room: g.room, ids: g.members.map((i) => shown[i].id), x: g.sx, y: g.sy - cardLift(lay, scale), lay };
+    }),
+    chips,
+    scale,
+    metrics: m,
+    summary,
+  };
 }
 
-/** The corner mark a group badge wears: its members' most urgent problem, in the badges' own order (MARK_ORDER), on
- *  either of a member's corners; null when none has a problem ("in use" and "moving" are not shown on a group). */
-export function groupMark(members: readonly { mark: BadgeMark | null; linkPill: LinkPill }[]): Exclude<BadgeMark, "active" | "moving"> | null {
-  const seen = new Set<string>();
-  for (const m of members) { if (m.mark) seen.add(m.mark); if (m.linkPill) seen.add(m.linkPill); }
-  const worst = MARK_ORDER.find((k) => seen.has(k));
-  return worst && worst !== "active" && worst !== "moving" ? worst : null;
-}
+/** Straight down, north up the screen: projectToView's plane maps (x, z) to (x, -z) on the glass. */
+const TOP_DOWN = viewBasis(0, -1, 0, 0, "plane");
 
 export type Arrow = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";
 

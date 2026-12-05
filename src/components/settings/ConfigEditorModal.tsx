@@ -189,7 +189,8 @@ function PicturesOnThisDevice() {
     <OnOffToggle ariaLabel="The villa as pictures on this device" title="Show the villa as still pictures on this device"
       on={on} onChange={set} icon={<ImageIcon size={16} />} label="Pictures view" tip={<>
         A still picture of each floor on this device instead of the 3D villa, as a TV shows it. It shows at once;
-        Save keeps it, Cancel goes back. Pictures are made only by a device showing the 3D villa.
+        Save keeps it, Cancel goes back. Only this device: every other one keeps its own. Pictures are made only by a
+        device showing the 3D villa.
       </>} />
   );
 }
@@ -334,6 +335,9 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
             {/* the villa's maintenance mode (owner, 2026-10-29): VESTA reads it from here, and the top bar shows it;
                 owner, 2026-11-03: the Villa tab's first setting, still for the profiles that edit the villa only */}
             {roleCan(role, "editConfig") && <MaintenanceMode />}
+            {/* directly under Maintenance mode, no heading of its own (owner, 2026-12-06); its tip says it is
+                this device's choice only */}
+            <PicturesOnThisDevice />
             <TipTitle title="Villa location" tip="Drives the sun's position, and day and night, for this villa." />
             {/* Latitude, Longitude and the north offset on ONE line where there is room; on a phone the two
                 coordinates share a line and the offset takes the next (owner, 2026-10-22) */}
@@ -343,9 +347,6 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
             </div>
 
             <PresenceSensor />
-
-            <TipTitle title="This device" tip="Only this device: every other one keeps its own." />
-            <PicturesOnThisDevice />
           </>
         )}
 

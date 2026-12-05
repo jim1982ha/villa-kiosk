@@ -35,6 +35,12 @@ export function summaryFrame(ring: { ringRed: boolean; ringOn: boolean }): Summa
   return ring.ringRed ? "alert" : ring.ringOn ? "active" : "rest";
 }
 
+/** The surface a frame is painted with, as categorySurface("others", …) takes it: resting is the idle badge's "off";
+ *  "active" is "a member is on", never the attention red. The 3D card and the pictures' card alike. */
+export function summaryFrameState(frame: SummaryFrame): DeviceSurfaceState {
+  return frame === "rest" ? "off" : frame;
+}
+
 /** One device a group card stands for, as the map holds it. */
 interface CardMember {
   id: string;

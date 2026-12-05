@@ -7,6 +7,7 @@
 // runs the real bucketing and the real combine, inside the real merge loop.
 import { ck, done } from "../consistency/check.mjs";
 const { bucketRoomChips, combineChips } = await import("@/babylon/roomChips");
+const { screenViewOf } = await import("@/babylon/screenView");
 const { roomChipModel } = await import("@/babylon/summaryLook");
 const { healthPill } = await import("@/babylon/colors");
 const { mergeOverlapping } = await import("@/babylon/boxMerge");
@@ -127,7 +128,7 @@ console.log("\n  a merged chip is one line per room TALL, and the merge still se
       metrics: { minGapPx: 2, cardIconFraction: 0.8, countPillFraction: 0.4, countFontFraction: 0.6 },
       summary: { size: UNIT, font: 16, countSize: 16, countFont: 10 }, perCardCap: MAX_GRID_CHIPS,
       rooms: {}, focus: new RoomFocus(), exempt: new Set(), scale: 1, cardBudget: 10_000, cellCap: 6,
-      chips: { members, view: { tm: scene.getTransformMatrix(), vp }, text: { charPx: 7, padPx: 20 }, budget: 400, cover, open },
+      chips: { members, view: screenViewOf(scene.getTransformMatrix(), vp), text: { charPx: 7, padPx: 20 }, budget: 400, cover, open },
     });
     for (const m of members) { pass.roomDisplay.set(m.room, m.room); pass.chipRoom(m.room, "solver"); }
     return pass;
@@ -248,7 +249,7 @@ console.log("\n  a merged chip is one line per room TALL, and the merge still se
     const card = { key: "hall:fan.a", room: "Hall", roomKeys: ["hall"], members: [0, 1, 2, 3], grid: 4, focused: false,
                    wx: study.pos.x + 10 / pxPerM, wy: study.pos.y - 15 / pxPerM, wz: 6, sx: 0, sy: 0, sz: 0 };
     const pass = begin([study], cover);
-    const cardBox = drawnCardBox(pass.f, card, scene.getTransformMatrix(), vp);
+    const cardBox = drawnCardBox(pass.f, card, screenViewOf(scene.getTransformMatrix(), vp));
     const [bare] = pass.deriveChips();
     ck("the premise: the study's chip, where it stands, covers the hall's group card", !apart(chipBox(bare), cardBox), [chipBox(bare), cardBox]);
     const [kept] = pass.settleChips([], [], [card], null);
@@ -261,7 +262,7 @@ console.log("\n  a merged chip is one line per room TALL, and the merge still se
       const trio = [study, atPx("s2", "studio", cx0, 400), atPx("s3", "snug", cx0, 400)];
       const card2 = { ...card, wy: study.pos.y + 60 / pxPerM };
       const p2 = begin(trio, cover, "study");
-      const box2 = drawnCardBox(p2.f, card2, scene.getTransformMatrix(), vp);
+      const box2 = drawnCardBox(p2.f, card2, screenViewOf(scene.getTransformMatrix(), vp));
       const out = p2.settleChips([], [], [card2], null);
       const o2 = out.find((ch) => ch.open);
       ck("an open chip is placed clear of a group card, never over it",

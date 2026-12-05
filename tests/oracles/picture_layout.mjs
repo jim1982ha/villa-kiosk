@@ -1,9 +1,12 @@
 // tests/oracles/picture_layout.mjs
 // Where the villa pictures put things (components/canvas/pictureLayout), as a person sees them: 2F over 1F, a badge
-// on its spot, badges that would touch drawn as one group badge, a remote's arrow going the way it points. Owner, 2026-11-24: a
-// device too weak for the 3D villa shows a picture of each floor, 2F stacked over 1F, with live badges over it.
+// on its spot, badges that touch grouped as the 3D villa groups them (cards, room chips with their name and count),
+// a remote's arrow going the way it points. Owner, 2026-11-24: a device too weak for the 3D villa shows a picture of
+// each floor, 2F stacked over 1F, with live badges over it; 2026-12-06: "the same grouping as the 3D villa".
 import { ck, done } from "../consistency/check.mjs";
-const { floorBands, containRect, groupBadges, groupMark, badgeToward, roomAt, pictureSky, moonPath } = await import("@/components/canvas/pictureLayout");
+const { floorBands, containRect, placePictureBadges, badgeToward, roomAt, pictureSky, moonPath } = await import("@/components/canvas/pictureLayout");
+const { badgeMetricsFor } = await import("@/babylon/badgeMetrics");
+const { chipBox } = await import("@/babylon/roomChips");
 
 const floor = (n) => ({ floor: n, label: `${n}F`, day: `f${n}-day.webp`, night: `f${n}-night.webp`, width: 1600, height: 1000 });
 
@@ -23,50 +26,91 @@ console.log("\n  the floors:");
   ck("a picture keeps its shape, whole and centred in its band", Math.abs(r.w / r.h - 1.6) < 1e-9 && r.h === 300 && r.x > 0, r);
 }
 
-console.log("\n  the badges (owner's rule: nothing on the map overlaps; badges group only when they touch):");
+console.log("\n  the badges, grouped as the 3D villa groups them (owner's rules: nothing on the map overlaps; badges group only when they touch):");
 {
-  const frame = { x: 0, y: 0, w: 800, h: 500 };
-  const spot = (id, x, y, rank = 0, room = "<room-a>") => ({ id, x, y, rank, room });
-  const alone = groupBadges([spot("c", 400, 100), spot("d", 600, 300)], 30, frame);
-  ck("a badge with room around it stays exactly on its spot, alone", alone.length === 2
-     && alone.every((i) => i.ids.length === 1) && alone.find((i) => i.key === "c").x === 400 && alone.find((i) => i.key === "c").y === 100, alone);
-  const two = groupBadges([spot("a", 200, 200), spot("b", 220, 210)], 30, frame);
-  ck("two badges that would touch are one group badge, at their centre", two.length === 1
-     && two[0].ids.join() === "a,b" && two[0].x === 210 && two[0].y === 205, two);
-  ck("  ...named by their room when they share one", two[0].room === "<room-a>");
-  const mixed = groupBadges([spot("a", 200, 200), spot("b", 220, 210, 0, "<room-b>")], 30, frame);
-  ck("  ...and by none when they do not", mixed[0].room === null, mixed);
-  const urgent = groupBadges([spot("calm", 300, 300), spot("alarm", 305, 300, 2)], 30, frame);
-  ck("an alarm in a group keeps the group urgent (it pulses)", urgent.length === 1 && urgent[0].rank === 2, urgent);
-  ck("  ...and the group wears its members' most urgent mark",
-     groupMark([{ mark: "lost", linkPill: null }, { mark: null, linkPill: "alarm" }, { mark: "active", linkPill: "on" }]) === "alarm"
-     && groupMark([{ mark: "active", linkPill: "on" }, { mark: null, linkPill: null }]) === null);
-  const edge = groupBadges([spot("e", 2, 498)], 30, frame)[0];
-  ck("a badge on its picture's edge is kept inside the picture (never over the next floor's)", edge.x === 15 && edge.y === 485, edge);
+  const m = badgeMetricsFor("coarse");
+  const laptop = { w: 1366, h: 900, cover: [] };
+  const spot = (id, x, y, type = "light", category = "light") => ({ id, x, y, type, category });
+  const place = (spots, rooms, view = laptop, iconScale = 1, open = null) => placePictureBadges(spots, view, { metrics: m, iconScale, rooms, open });
+  // what is drawn, as boxes on the screen: a badge's round box, a card's whole arrangement, a chip's drawn box
+  const drawnBoxes = (p) => [
+    ...p.badges.map((b) => ({ what: b.id, cx: b.x, cy: b.y, hw: (m.badgeDiameterPx / 2) * p.scale, hh: m.classicHalfHPx * p.scale })),
+    ...p.cards.map((c) => ({ what: c.key, cx: c.x, cy: c.y, hw: (c.lay.width / 2) * p.scale, hh: (c.lay.height / 2) * p.scale })),
+    ...p.chips.map((c) => ({ what: `chip ${c.key}`, ...chipBox(c) })),
+  ];
+  const overlaps = (p) => {
+    const b = drawnBoxes(p), bad = [];
+    for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) {
+      if (Math.abs(b[i].cx - b[j].cx) < b[i].hw + b[j].hw - 0.01 && Math.abs(b[i].cy - b[j].cy) < b[i].hh + b[j].hh - 0.01) bad.push([b[i].what, b[j].what]);
+    }
+    return bad;
+  };
+  const everyOnce = (p, ids) => {
+    const all = [...p.badges.map((b) => b.id), ...p.cards.flatMap((c) => c.ids), ...p.chips.flatMap((c) => c.ids)].sort();
+    return all.length === ids.length && new Set(all).size === ids.length;
+  };
 
-  // the real thing: a hundred badges crowded on one floor, at a TV's size, a laptop's and a phone's
+  const alone = place([spot("light.c", 400, 100), spot("light.d", 700, 400)], { "light.c": "<room-a>", "light.d": "<room-a>" });
+  ck("a badge with room around it stays exactly on its spot, alone", alone.badges.length === 2 && alone.cards.length === 0
+     && alone.badges.some((b) => b.id === "light.c" && b.x === 400 && b.y === 100), alone.badges);
+  const two = place([spot("light.a", 400, 300), spot("light.b", 420, 305), spot("light.far", 900, 600)],
+    { "light.a": "<room-a>", "light.b": "<room-a>", "light.far": "<room-a>" });
+  ck("two badges that touch become one card showing both devices, as on the 3D map", two.cards.length === 1
+     && two.cards[0].ids.slice().sort().join() === "light.a,light.b" && two.cards[0].lay.cells === 2 && two.badges.length === 1, two.cards);
+  ck("  ...drawn entirely above the point between them, as the 3D card hangs over its devices",
+     two.cards[0].y + (two.cards[0].lay.height / 2) * two.scale <= 302.5 + 1e-6 && Math.abs(two.cards[0].x - 410) < 1e-6, two.cards[0]);
+  ck("  ...and on a phone a card of three is a pair beside a single, as on the 3D map's phone",
+     place([spot("light.a", 200, 300), spot("light.b", 212, 305), spot("light.e", 206, 312)], {}, { w: 390, h: 844, cover: [] })
+       .cards[0]?.lay.cards.every((c) => c.cells <= 2));
+  // a crowded room: more devices on one spot than a card can show
+  const crowd10 = Array.from({ length: 10 }, (_, i) => spot(`light.l${i}`, 300 + (i % 4) * 6, 300 + Math.floor(i / 4) * 6));
+  const rooms10 = Object.fromEntries(crowd10.map((s) => [s.id, "<room-living>"]));
+  const chipped = place(crowd10, rooms10);
+  ck("a room too crowded for a card is the room's chip: its name and its count", chipped.chips.length === 1 && chipped.badges.length === 0
+     && chipped.chips[0].lines[0].room === "<room-living>" && chipped.chips[0].ids.length === 10, chipped.chips.map((c) => c.lines));
+  // two crowded rooms side by side: one chip, its second room folded behind the `+N` pill, opened on demand
+  const crowdB = crowd10.map((s, i) => spot(`light.k${i}`, s.x + 40, s.y));
+  const roomsAB = { ...rooms10, ...Object.fromEntries(crowdB.map((s) => [s.id, "<room-kitchen>"])) };
+  const merged = place([...crowd10, ...crowdB], roomsAB, laptop, 1.6);
+  ck("two crowded rooms whose chips touch are one chip, a line per room, folded behind its +N pill",
+     merged.chips.length === 1 && merged.chips[0].lines.length === 2 && merged.chips[0].overhang > 0 && !merged.chips[0].open, merged.chips.map((c) => c.lines.map((l) => l.room)));
+  const opened = place([...crowd10, ...crowdB], roomsAB, laptop, 1.6, merged.chips[0].key);
+  ck("  ...and its pill opens it: every room's line drawn", !!opened.chips[0]?.open && opened.chips[0].open.rows * opened.chips[0].open.cols >= 2, opened.chips[0]?.open);
+
+  // the real thing: a hundred badges crowded on one floor, at a TV's size, a laptop's and a phone's, every label size
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const crowd = Array.from({ length: 109 }, (_, i) => spot(`light.n${i}`, 60 + rnd() * 300, 40 + rnd() * 160, i % 9 === 0 ? 2 : 0,
-    i % 3 ? "<room-a>" : "<room-b>"));
-  const pic = { x: 40, y: 20, w: 340, h: 200 };
-  let bad = [];
-  for (const size of [18, 22, 26, 28, 33, 40, 56, 72]) {
-    const items = groupBadges(crowd, size, pic);
-    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
-      if (Math.abs(items[i].x - items[j].x) < size && Math.abs(items[i].y - items[j].y) < size) bad.push([size, items[i].key, items[j].key]);
-    }
-    const all = items.flatMap((i) => i.ids).sort();
-    if (all.length !== crowd.length || new Set(all).size !== crowd.length) bad.push([size, "a badge drawn twice or lost", all.length]);
-    for (const it of items) {
-      const want = Math.max(...it.ids.map((id) => crowd.find((c) => c.id === id).rank));
-      if (it.rank !== want) bad.push([size, "an alarm hidden in", it.key]);
+  const crowd = Array.from({ length: 109 }, (_, i) => spot(`light.n${i}`, 60 + rnd() * 300, 80 + rnd() * 160));
+  const rooms = Object.fromEntries(crowd.map((s, i) => [s.id, i % 3 ? "<room-a>" : i % 2 ? "<room-b>" : "<room-c>"]));
+  const ids = crowd.map((s) => s.id);
+  const bad = [];
+  for (const view of [{ w: 960, h: 540, cover: [] }, laptop, { w: 390, h: 844, cover: [] }]) {
+    for (const k of [0.5, 0.8, 1, 1.3, 1.6, 2]) {
+      const p = place(crowd, rooms, view, k);
+      const o = overlaps(p);
+      if (o.length) bad.push([view.w, k, "overlap", o.slice(0, 2)]);
+      if (!everyOnce(p, ids)) bad.push([view.w, k, "a badge drawn twice or lost"]);
     }
   }
-  ck("109 crowded badges at every size from a phone's to the largest label size: no two drawn badges overlap, every badge "
-     + "is in exactly one drawn item, every group as urgent as its most urgent member", bad.length === 0, bad.slice(0, 4));
-  const tv = groupBadges(crowd, 28, pic).length, laptop = groupBadges(crowd, 18, pic).length;
-  ck("  ...and a smaller badge groups less (the grouping follows the size)", laptop > tv, { tv, laptop });
+  ck("109 crowded badges on a TV, a laptop and a phone, at every label size: nothing drawn overlaps, every badge is "
+     + "drawn exactly once (alone, in a card or in its room's chip)", bad.length === 0, bad.slice(0, 4));
+  // a floor with room to spare: how many badges stand alone at each label size
+  const sparse = Array.from({ length: 40 }, (_, i) => spot(`light.s${i}`, 100 + rnd() * 900, 120 + rnd() * 600));
+  const sparseRooms = Object.fromEntries(sparse.map((s, i) => [s.id, `<room-${i % 6}>`]));
+  const alone2 = Object.fromEntries([0.5, 1, 2].map((k) => [k, place(sparse, sparseRooms, laptop, k).badges.length]));
+  ck("  ...and Bigger groups more, Smaller less (the grouping follows the size, the full range)",
+     alone2[0.5] > alone2[1] && alone2[1] > alone2[2], alone2);
+  const sparseBad = [];
+  let cards = 0;
+  for (const k of [0.5, 0.8, 1, 1.3, 1.6, 2]) {
+    const p = place(sparse, sparseRooms, laptop, k);
+    cards += p.cards.length;
+    if (overlaps(p).length || !everyOnce(p, sparse.map((x) => x.id))) sparseBad.push([k, overlaps(p).slice(0, 2)]);
+  }
+  ck("  ...where cards form (a floor with room to spare), still nothing overlaps and nothing is lost", sparseBad.length === 0 && cards > 0, { sparseBad, cards });
+  const s1 = place(crowd.slice(0, 1), rooms, laptop, 1), s2 = place(crowd.slice(0, 1), rooms, laptop, 2);
+  ck("  ...a lone badge's size follows the label size past where the old picture size stopped (twice the size at 2)",
+     s2.scale === 2 * s1.scale, [s1.scale, s2.scale]);
 }
 
 console.log("\n  a remote's arrows:");
@@ -103,4 +147,4 @@ console.log("\n  the sky:");
      && moonPath(1, 0, true).includes("A1,1 0 0 0 0,-1"));
 }
 
-done("The villa pictures' layout: 2F over 1F, badges on their spots, touching ones grouped, none overlapping, arrows go where they point");
+done("The villa pictures' layout: 2F over 1F, badges on their spots, grouped as the 3D villa groups them, none overlapping, arrows go where they point");
