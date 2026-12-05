@@ -50,6 +50,12 @@ console.log("\n  what a device is judged by:");
   const v = device({ mem: 2 }).verdict();
   ck("a device that reports 2 GB of memory is given the pictures", v.view === "pictures", v);
 }
+{
+  const d = device({ mem: 0.5 });
+  d.inputs.memoryMadeUp = true;
+  const v = d.verdict();
+  ck("a laptop in Brave, which says a random memory size (here 0.5 GB), opens the 3D villa", v.view === "3d" && v.reason === "capable", v);
+}
 
 console.log("\n  this device's own record of the 3D villa:");
 {
