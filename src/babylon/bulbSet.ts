@@ -50,6 +50,7 @@
 // clear (unload). Which rooms each lamp lights is lampRooms.ts's: it keeps up
 // with the fixtures and the plan by itself, in whatever order they come.
 
+import { WARM_GLOW_RGB } from "@/utils/lampLook";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { PointLight } from "@babylonjs/core/Lights/pointLight";
@@ -80,7 +81,7 @@ import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 
 /** The bulbs' own warm white — a fixture's baseline glow and a PointLight's
  *  colour before a state has named one. */
-export const WARM_GLOW = new Color3(1.0, 0.89, 0.63);
+export const WARM_GLOW = new Color3(WARM_GLOW_RGB.r, WARM_GLOW_RGB.g, WARM_GLOW_RGB.b);
 /** One fixture's worth of PointLight, at full brightness and slider 1. */
 const MAX_LIGHT_INTENSITY = 1.3;
 /** Metres — a fixture mesh with a side this long is a strip. */
@@ -164,6 +165,10 @@ export function litHere(r: Pick<LightReading, "on">, mesh: Pick<AbstractMesh, "i
   return r.on && mesh.isEnabled();
 }
 
+/** An off stand-in's visibility while Clickable Glow is on: drawn, so Babylon draws its blue overlay and outline,
+ *  and too faint to see itself. */
+const OFF_STAND_IN_TRACE = 0.001;
+
 export class BulbSet {
   /** Keyed by fixture MESH uniqueId, so every piece of a multi-piece entity
    *  (two bedside lamps, a strip's markers) has a light. A merged strip
@@ -174,6 +179,8 @@ export class BulbSet {
   private readonly fixtures = new Map<number, { mesh: AbstractMesh; box: FixtureBounds; strip: boolean }>();
   /** The fixtures that are only where a light is, not a body (see addFixture). */
   private readonly standIns = new Set<number>();
+  /** Clickable Glow is on: off stand-ins are drawn at OFF_STAND_IN_TRACE (setOffStandInsDrawn). */
+  private offStandInsDrawn = false;
   // Private: BulbSet's interface is the test surface — tests reached through
   // it into the pools (round 7). What the bulbs give the glow is `lamps()`.
   private readonly pools: LightPoolSet;
@@ -398,6 +405,20 @@ export class BulbSet {
     return true;
   }
 
+  /** Settings' Clickable Glow: an off strip or marker stays drawn, at a trace, so its blue glow shows. Returns
+   *  whether it changed.
+   *
+   *  ⚠️ AN OFF STRIP HAD NO CLICKABLE GLOW (owner, 2026-12-06: "the lights bulbs and lines are not appearing when the
+   *  user select the glow clickable object feature … the LED line here, when it's turned off"). An off stand-in is
+   *  `visibility` 0 (14fc54b58, the translucent stand-ins removed), and Babylon does not draw a mesh at 0 at all:
+   *  its blue overlay and outline (SceneManager.applyHighlight) went with it. */
+  setOffStandInsDrawn(on: boolean): boolean {
+    if (on === this.offStandInsDrawn) return false;
+    this.offStandInsDrawn = on;
+    this.resync();
+    return true;
+  }
+
   /** Repaint every bulb from the current readings — after a floor switch (a
    *  hidden storey's bulbs go dark, PointLights included) or anything else
    *  that changes an input without a state event. */
@@ -485,7 +506,7 @@ export class BulbSet {
    *  `visibility` 0, not isVisible: Babylon skips drawing it, and a tap on
    *  where the strip runs still finds it (picking reads isVisible). */
   private showFixture(mesh: AbstractMesh, r: LightReading): void {
-    if (this.standIns.has(mesh.uniqueId)) mesh.visibility = r.on ? 1 : 0;
+    if (this.standIns.has(mesh.uniqueId)) mesh.visibility = r.on ? 1 : this.offStandInsDrawn ? OFF_STAND_IN_TRACE : 0;
     const mat = mesh.material;
     const glow = r.on ? r.colour.scale(r.frac) : Color3.Black();
     if (mat instanceof PBRMaterial || mat instanceof StandardMaterial) mat.emissiveColor = glow;

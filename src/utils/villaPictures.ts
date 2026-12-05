@@ -76,14 +76,30 @@ export function parseManifest(raw: unknown): PicturesManifest | null {
   return m as PicturesManifest;
 }
 
-/** The stored set's manifest, null when none is stored (no version) or it cannot be read as one. */
-export async function readStoredManifest(viewsVersion: string | null | undefined): Promise<PicturesManifest | null> {
-  if (!viewsVersion) return null;
+/** The stored set as the add-on answers for it: `ready` with its manifest, `none` when the add-on says there is none,
+ *  `unreached` when the question did not get an answer (the add-on is starting, the network dropped).
+ *
+ *  ⚠️ ONE READER FOR THE VIEWER AND THE MAKER (architecture review 2026-12-06, item 4). 2.496.940 taught the viewer that
+ *  not reached is not "no pictures"; the maker still read the manifest its own way, where every failure was "none", so
+ *  an add-on starting while a capable device looked would have it make and upload a whole new set. Both ask here. */
+export type StoredPictures =
+  | { kind: "ready"; manifest: PicturesManifest; version: string | undefined }
+  | { kind: "none" }
+  | { kind: "unreached" };
+
+/** Read the stored set for the version the add-on reports: "" is the add-on saying there is none; absent (an add-on
+ *  that does not say), the manifest is asked anyway. Only the add-on's own word is `none`: "", a 404, or a file that is
+ *  not a manifest. */
+export async function readStoredPictures(viewsVersion: string | undefined): Promise<StoredPictures> {
+  if (viewsVersion === "") return { kind: "none" };
   try {
-    const resp = await backendFetch(viewUrl("manifest.json", viewsVersion), { cache: "no-store" });
-    return resp.ok ? parseManifest(await resp.json()) : null;
+    const r = await backendFetch(viewUrl("manifest.json", viewsVersion), { credentials: "same-origin", cache: "no-store" });
+    if (r.status === 404) return { kind: "none" };
+    if (!r.ok) return { kind: "unreached" };
+    const manifest = parseManifest(await r.json());
+    return manifest ? { kind: "ready", manifest, version: viewsVersion } : { kind: "none" };
   } catch {
-    return null;
+    return { kind: "unreached" };
   }
 }
 

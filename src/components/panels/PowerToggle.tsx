@@ -9,13 +9,11 @@
 // the resting green, "Turn on" the in-use red; owner, 2026-11-22: "the colour of Locked state … for all other similar
 // button").
 
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Power } from "lucide-react";
-import { usePendingAck } from "@/hooks/usePendingAck";
-import { useAskFirst } from "@/hooks/useAskFirst";
 import type { SwitchAsk } from "@/utils/devicePower";
-import { tapFeedback } from "@/utils/haptics";
-import InlineConfirm from "@/components/common/InlineConfirm";
+import { useDeviceCommand } from "@/hooks/useDeviceCommand";
+import DeviceAction from "./DeviceAction";
 
 
 interface Props {
@@ -51,35 +49,9 @@ export function PowerSection({ beside, ...props }: Omit<Props, "compact"> & { be
 }
 
 export default function PowerToggle({ on, leads, onClick, ask = null, compact = false }: Props) {
-  // `on` is derived purely from HA's live entity state, so the button gave no
-  // feedback at all for the round-trip between a tap and the real
-  // state_changed event landing — on a slow link that read as "did that even
-  // register?". An earlier attempt at PREDICTING the outcome (optimistic
-  // toggle) was reverted project-wide after it mispredicted rapid ON->OFF
-  // taps (see CHANGELOG ~v2.32.7-20). This doesn't predict anything: it just
-  // acknowledges the tap with a brief pulse, and clears the moment `on`
-  // actually changes to whatever HA reports — so it can never show the wrong
-  // state, only "something is happening". The rules for that live in
-  // usePendingAck now, shared with the lock panel.
-  const { pending, markPending } = usePendingAck(on);
-
-    const { asking, request, confirm, cancel } = useAskFirst(ask, () => {
-    tapFeedback();
-    markPending(onClick());
-  });
-
-  if (asking) {
-    return <InlineConfirm question={asking.question} confirmLabel={asking.confirmLabel} onConfirm={confirm} onCancel={cancel} />;
-  }
-
-  return (
-    <button
-      className={`big-toggle action${compact ? " compact" : ""}`}
-      style={leads as CSSProperties}
-      onClick={request}
-      aria-busy={pending || undefined}
-    >
-      <Power size={compact ? 20 : 24} /> {on ? "Turn off" : "Turn on"}
-    </button>
-  );
+  // its command as every device button's (useDeviceCommand): asked first when it must be, felt, waiting until the
+  // device says it moved
+  const command = useDeviceCommand({ ask, watch: on, send: onClick });
+  return <DeviceAction command={command} leads={leads} compact={compact}
+    icon={<Power size={compact ? 20 : 24} />} label={on ? "Turn off" : "Turn on"} />;
 }

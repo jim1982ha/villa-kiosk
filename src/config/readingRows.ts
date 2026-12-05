@@ -12,7 +12,7 @@ import type { HassEntity } from "@/types/ha.types";
 import { labelOf } from "./EntityMap";
 import { readingOf, rowText, rowTone } from "./reading";
 import { domainOf } from "@/utils/entityDomain";
-import { PLAIN_STATUS, type StatusRule } from "@/utils/stateColors";
+import type { StatusRule } from "@/utils/stateColors";
 
 export interface ReadingRow {
   id: string;
@@ -29,7 +29,7 @@ export function readingRows(
   entities: Record<string, HassEntity>,
   entityMap: Record<string, { label?: string } | undefined>,
   /** The window's device's rule (DeviceLook.statusRule): a critical device's parts' lost contact is red too. */
-  rule: StatusRule = PLAIN_STATUS,
+  rule: StatusRule,
 ): ReadingRow[] {
   return ids.map((id) => {
     const e = entities[id];
