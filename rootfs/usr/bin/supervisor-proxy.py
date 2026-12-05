@@ -3355,6 +3355,9 @@ DEVICE_REPORTS = {
     "render": RENDER_FIELDS,
     "load": ("visibleMs", "totalMs", "bootMs"),
     "frames": ("p50", "p95", "worst", "fps", "mode"),
+    # what the open villa holds in memory (owner, 2026-12-05: about 2.3 GB on a MacBook): pictures and shapes on the
+    # graphics card, the page's own copy of the shapes, its JavaScript memory, thousands of triangles
+    "memory": ("texMb", "texImgs", "texCompressed", "geoGpuMb", "geoCpuMb", "heapMb", "ktris"),
 }
 RENDER_KEEP_DAYS = 14
 
