@@ -167,7 +167,9 @@ export class CameraBeams {
       // ray. Falls through to counting the hit when Babylon can't supply a
       // normal, so an unknown case still errs toward clipping (the safe side —
       // that is what stops a beam poking through a real wall).
-      const n = hit.getNormal(true);
+      // The triangle's own facing (from its corners), not the shading normals: the page lets those go once the
+      // villa is up (sceneMemory.releaseDrawOnlyData), and a wall's flat face is what a grazing test means anyway.
+      const n = hit.getNormal(true, false);
       if (n && Math.abs(Vector3.Dot(n, edgeDir)) < GRAZING_MIN_COS) continue;
 
       // Convert this edge ray's hit distance back to an AXIAL equivalent
