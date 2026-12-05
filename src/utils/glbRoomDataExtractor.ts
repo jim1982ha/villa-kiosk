@@ -50,7 +50,7 @@ function gltfDocument(glb: ArrayBuffer): MinimalGltfDocument | null {
   }
 }
 
-/** The pipeline version a GLB was made with (blender_pipeline.py ≥2.57.4 writes `vk_pipeline_version` on the room-data
+/** The pipeline version a GLB was made with (blender_pipeline.py ≥2.57.5 writes `vk_pipeline_version` on the room-data
  *  node), or "" for an older or foreign GLB. Shown in Upload Model's details (owner, 2026-12-05: "for future
  *  debugging"). Never throws. */
 export function pipelineVersion(glb: ArrayBuffer): string {

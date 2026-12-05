@@ -1,6 +1,6 @@
 // tests/oracles/pipeline_version.mjs
 // Upload Model's details say which pipeline made the villa's GLB (owner, 2026-12-05: "for future debugging"): the
-// version blender_pipeline.py ≥2.57.4 writes on its room-data node; nothing for an older GLB or a file that is not one.
+// version blender_pipeline.py ≥2.57.5 writes on its room-data node; nothing for an older GLB or a file that is not one.
 import { ck, done } from "../consistency/check.mjs";
 const { pipelineVersion } = await import("@/utils/glbRoomDataExtractor");
 
@@ -14,8 +14,8 @@ function glb(doc) {
   new Uint8Array(out.buffer, 20).set(body);
   return out.buffer;
 }
-ck("a GLB from pipeline 2.57.4 says 2.57.4",
-  pipelineVersion(glb({ nodes: [{}, { extras: { vk_rooms_json: "{}", vk_pipeline_version: "2.57.4" } }] })) === "2.57.4");
+ck("a GLB from pipeline 2.57.5 says 2.57.5",
+  pipelineVersion(glb({ nodes: [{}, { extras: { vk_rooms_json: "{}", vk_pipeline_version: "2.57.5" } }] })) === "2.57.5");
 ck("an older GLB says nothing", pipelineVersion(glb({ nodes: [{ extras: { vk_rooms_json: "{}" } }] })) === "");
 ck("a file that is not a GLB says nothing", pipelineVersion(new ArrayBuffer(8)) === "");
 done();
