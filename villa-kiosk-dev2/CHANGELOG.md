@@ -1,3 +1,10 @@
+## 2.496.949
+
+- **The villa pictures group badges exactly like the 3D villa.** Badges close together join into a small card that
+  keeps each device's own icon, colour and warning mark. A crowded room becomes a chip with the room's name and its
+  count, and chips that touch fold under one with a "+N" you tap to open them. A tap on a room line opens that room's
+  list. Bigger and Smaller now grow and shrink every badge, card and chip the same way as on the 3D villa.
+
 ## 2.496.948
 
 - **Pictures view switches at once.** In Advanced Settings, turning Pictures view on or off now changes the villa
