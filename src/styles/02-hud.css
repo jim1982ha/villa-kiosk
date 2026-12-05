@@ -964,6 +964,11 @@
 
 
 /* --- Virtual joystick --- */
+/* Above the summary bar, never over its tiles (owner, 2026-12-05, on a phone): lifted by the bar's measured top edge
+   (--summary-bar-clear, SummaryBar), less the bottom bar's own padding, plus 12px of air. No bar: no lift. */
+.bottom-bar > .joystick-base {
+  margin-bottom: max(0px, calc(var(--summary-bar-clear, 0px) + 12px - max(16px, var(--safe-bottom, 0px))));
+}
 .joystick-base {
   width: 120px; height: 120px; border-radius: 50%;
   position: relative; touch-action: none;
