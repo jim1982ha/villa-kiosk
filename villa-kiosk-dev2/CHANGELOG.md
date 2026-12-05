@@ -1,3 +1,10 @@
+## 2.496.945
+
+- **A critical device that lost contact is amber on every line of its window.** Its heading said amber, but a linked
+  sensor's row, its history bar and the camera window's linked strip still showed lost contact in grey. Every line of
+  the window now uses the device's own colours. The Play / Pause button and a group's "Lock all" / "Unlock all…"
+  button take their colour by the same rule.
+
 ## 2.496.944
 
 - **With Clickable Glow on, an LED line that is off glows blue again.** Since off strips and light markers stopped
