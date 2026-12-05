@@ -22,7 +22,9 @@
 import { isCrashLooping } from "./diagnostics";
 import { report } from "./telemetry";
 import { readString, removeStored, writeJson, writeString } from "./storedJson";
-import { reopen } from "./reopen";
+import { withoutViewAsked } from "./reopen";
+import { whenAllClosed } from "@/hooks/useBackToClose";
+import { chosenInOpenDialogs, subscribeOpenDialogs } from "@/config/pendingEdits";
 
 export type DeviceView = "3d" | "pictures";
 
@@ -166,9 +168,33 @@ export function deviceVerdict(): Verdict {
   return verdict;
 }
 
-/** This device's view. */
+// ── The view this device shows, and its preview ──────────────────────────────
+// ⚠️ PREVIEWED BEHIND SETTINGS, NOT AFTER A RELOAD (owner, 2026-12-06: "when selecting Picture View On or OFF in the
+// advanced settings, the screen shall directly update in the background before clicking on Back button. If I click
+// Cancel on the main settings page: then the layout shall revert"). The verdict above decides the first view; a
+// switch (Save, the slow screen's way out) replaces it at once, with no reload; and while a dialog holds Pictures view
+// as a choice waiting for Save (config/dialogSettings `afterSave`), that choice is what shows. The Dashboard reads
+// `shownDeviceView` and swaps the pictures and the 3D canvas live.
+
+let kept: DeviceView | null = null;
+const heardKept = new Set<() => void>();
+
+/** This device's view as kept: the verdict, or the last switch this page. */
 export function deviceView(): DeviceView {
-  return deviceVerdict().view;
+  return kept ?? deviceVerdict().view;
+}
+
+/** The view on screen now: a Pictures view choice waiting in an open dialog, else the kept one. */
+export function shownDeviceView(): DeviceView {
+  const chosen = chosenInOpenDialogs("deviceView");
+  return isView(chosen as string | null) ? chosen as DeviceView : deviceView();
+}
+
+/** Hear the shown view move (a switch, a choice set or dropped); returns the unsubscribe. */
+export function subscribeDeviceView(l: () => void): () => void {
+  heardKept.add(l);
+  const off = subscribeOpenDialogs(l);
+  return () => { heardKept.delete(l); off(); };
 }
 
 let reported = false;
@@ -181,12 +207,19 @@ export function reportDeviceView(): void {
   report("device-view", { view, reason, gpu, webgl, cores, devMemGb, tv });
 }
 
-/** Show `view` on this device from now on (Advanced Settings' Pictures view, the slow screen's way out): kept as its
- *  override, and VESTA UI opened again (utils/reopen: once the windows are closed, without `?view=`). */
+/** Show `view` on this device from now on (Advanced Settings' Pictures view once saved, the slow screen's way out):
+ *  kept as its override and shown at once, no reload. Once the windows are closed the address loses its `?view=`
+ *  (utils/reopen withoutViewAsked), so a later reload does not set the old view back. */
 export function switchDeviceView(view: DeviceView): void {
   if (view === "3d") forget3dRecord();
   writeString(VIEW_KEY, view);
-  reopen();
+  kept = view;
+  for (const l of [...heardKept]) l();
+  // once the windows are closed: closing Settings steps history back to the villa's own entry, the address to clean
+  whenAllClosed(() => {
+    const next = withoutViewAsked(location.href);
+    if (next !== location.href) history.replaceState(history.state, "", next);
+  });
 }
 
 /** How the 3D villa went on this device (BabylonCanvas): the next opening reads it. */

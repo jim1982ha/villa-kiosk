@@ -14,6 +14,7 @@
 //   typed       the value as typed          after TYPED_DELAY_MS or flush  nothing
 //   held        the change, at once         never: Save sends it           nothing
 //   afterSave   the choice, at once         once Save has succeeded        nothing (it is this device's)
+//               (and on screen behind the dialogs while it waits: pendingEdits chosenInOpenDialogs)
 //
 // Whatever the kind: NOTHING a dialog changes reaches other tablets, the villa's stored settings or the VESTA Agent before
 // Save (config/pendingEdits withUnsavedPutBack, what the shared store is sent); Cancel undoes every kind (written: put
@@ -75,7 +76,7 @@ export const DIALOG_SETTINGS = {
   /** The slider and Set North: the sky follows each step. */
   northOffsetDeg: row("now", "northOffsetDeg"),
   presenceSensor: row("now", "presenceSensor"),
-  /** This device shows the villa as pictures: applied once Save has succeeded (VESTA UI opens again in it). */
+  /** This device shows the villa as pictures ("pictures" or "3d"): previewed at once, kept once Save has succeeded. */
   deviceView: row("afterSave"),
   // ── Advanced Settings › Devices ──
   /** A device added, removed, re-pointed, or a 3D object given to it or taken off. */
