@@ -1,3 +1,8 @@
+## 2.496.950
+
+- **Pictures view sits under Maintenance mode.** In Advanced Settings, the "This device" heading is gone; Pictures
+  view is now the line right below Maintenance mode. Its tip still says it changes only this device.
+
 ## 2.496.949
 
 - **The villa pictures group badges exactly like the 3D villa.** Badges close together join into a small card that
