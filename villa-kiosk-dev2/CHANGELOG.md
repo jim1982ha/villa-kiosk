@@ -1,3 +1,9 @@
+## 2.496.930
+
+- **A laptop in Brave no longer opens on the villa pictures by mistake.** Brave tells each website a made-up memory
+  size, different each time it starts; when it said 2 GB or less, VESTA UI took the laptop for a weak device and
+  showed the pictures instead of the 3D villa. That figure is now ignored in Brave.
+
 ## 2.496.929
 
 - **A pendant lamp's cord is drawn as thin as it is.** The dining table pendants' cords showed as tubes as wide as
