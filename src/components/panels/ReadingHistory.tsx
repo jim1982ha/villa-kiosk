@@ -4,6 +4,7 @@
 // window that shows the same sensor's history (the villa's presence window, owner 2026-10-19: "show the mini-trend
 // chart directly in this modal"), so the two never draw it differently.
 
+import { useStatusRule } from "./PanelActionsContext";
 import LastDayTimeline from "./LastDayTimeline";
 import NumericHistory from "./NumericHistory";
 import { useHA } from "@/ha/HAStateStore";
@@ -21,7 +22,7 @@ export default function ReadingHistory({ entityId, mappingType }: {
   const { entities } = useHA();
   const { config } = useConfig();
   const entity = entities[entityId];
-  const r = readingOf(entityId, entity, mappingType ?? domainOf(entityId));
+  const r = readingOf(entityId, entity, mappingType ?? domainOf(entityId), useStatusRule());
   const unit = entity?.attributes.unit_of_measurement ?? "";
   const trend = useTrendColor();
   return historyOf(r) === "states" ? <LastDayTimeline entityId={entityId} colorFor={r.stateColor ?? undefined} />

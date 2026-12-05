@@ -13,6 +13,7 @@
 // No Babylon at run time here: a device shown the pictures never downloads the 3D engine (the scene comes in as a
 // type only).
 
+import type { LampLook } from "@/utils/lampLook";
 import type { ReactNode } from "react";
 import type { HassEntity } from "@/types/ha.types";
 import type { EntityVisuals } from "@/babylon/EntityVisuals";
@@ -36,6 +37,10 @@ export interface PicturePlacer {
 export interface OverlayLive {
   entities: Record<string, HassEntity | undefined>;
   mayShow(entityId: string): boolean;
+  /** A light as its lamps glow now (utils/lampLook, as the 3D villa reads it), undefined for no state. */
+  lamp(entityId: string): LampLook | undefined;
+  /** Settings' "Light effect strength", as the 3D villa's pools take it. */
+  lightStrength: number;
 }
 
 export interface PictureOverlay<W extends WorldItem, P extends PlacedItem> {

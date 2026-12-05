@@ -1,3 +1,37 @@
+## 2.496.946
+
+- **A lock's two buttons look the same.** While a lock cannot say whether it is locked, its window shows "Lock door"
+  and "Unlock door…"; the second one was a smaller, different button. Both are now the window's large button, each in
+  the colour of where it leads. Every device's on/off, lock and unlock button now asks, waits and vibrates the same
+  way, and a group's "Turn all on/off" vibrates on the tap like the others (it still always asks first).
+
+## 2.496.945
+
+- **A critical device that lost contact is amber on every line of its window.** Its heading said amber, but a linked
+  sensor's row, its history bar and the camera window's linked strip still showed lost contact in grey. Every line of
+  the window now uses the device's own colours. The Play / Pause button and a group's "Lock all" / "Unlock all…"
+  button take their colour by the same rule.
+
+## 2.496.944
+
+- **With Clickable Glow on, an LED line that is off glows blue again.** Since off strips and light markers stopped
+  showing as see-through shapes, they were not drawn at all when off, and their blue clickable glow went with them.
+  While Clickable Glow is on, they now show their blue glow whether the light is on or off; with it off, nothing
+  changes.
+
+## 2.496.943
+
+- **The villa pictures show each lamp as bright and in the colour it is.** A lamp dimmed to 10%, or set to a colour,
+  glowed on the villa pictures at full strength in warm white. It now glows there exactly as in the 3D villa: its
+  brightness, its colour, its own strength setting in Advanced Settings, and Settings' "Light effect strength".
+
+## 2.496.942
+
+- **A short outage no longer makes the villa pictures again.** The device that makes the villa pictures checked
+  whether a set existed its own way, and when VESTA was restarting for a few seconds it read "can't reach them" as
+  "there are none" and could make and upload a whole new set. It now asks exactly as the screen showing the pictures
+  does: only VESTA's own "there are none" counts, anything else waits and asks again.
+
 ## 2.496.941
 
 - **A camera window starts its picture sooner.** Each opening asked the villa's system two questions one after the

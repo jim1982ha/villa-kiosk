@@ -3,7 +3,7 @@
 // made again, while one made from the same placement is kept.
 import { ck, done } from "../consistency/check.mjs";
 const { pictureFrame, houseFrame, pictureSize, toUv, configKey, picturesStale, buildManifest } = await import("@/utils/pictureManifest");
-const { parseManifest } = await import("@/utils/villaPictures");
+const { parseManifest, readStoredPictures } = await import("@/utils/villaPictures");
 
 const frame = pictureFrame({ x: -10, z: -4 }, { x: 30, z: 16 });
 ck("the frame's north-west corner is the picture's top-left (0, 0)", JSON.stringify(toUv(frame, -10, 16)) === "[0,0]");
@@ -89,4 +89,23 @@ console.log("\n  the frame is the house, not the plot:");
   ck("  ...never past the whole model", h.maxX === 40, h);
 }
 
+
+// An add-on that is starting is not "no pictures": the screen keeps waiting and no device makes a new set.
+{
+  globalThis.window = globalThis.window ?? { location: { pathname: "/" } };     // the page's address, as addon_answer.mjs gives it
+  const real = globalThis.fetch;
+  const answer = (fn) => { globalThis.fetch = async () => fn(); };
+  const good = { v: 1, floors: [], badges: [], rooms: [], frame: { minX: 0, maxX: 1, minZ: 0, maxZ: 1 }, model_version: "m", rooms_version: "r", config_key: "k" };
+  answer(() => { throw new TypeError("network"); });
+  ck("not reached: unreached, not none", (await readStoredPictures("7")).kind === "unreached");
+  answer(() => new Response("", { status: 502 }));
+  ck("  ...nor an add-on answering 502 while it starts", (await readStoredPictures("7")).kind === "unreached");
+  answer(() => new Response("", { status: 404 }));
+  ck("the add-on's own 404 is none", (await readStoredPictures("7")).kind === "none");
+  ck("  ...and so is its empty version", (await readStoredPictures("")).kind === "none");
+  answer(() => new Response(JSON.stringify(good), { status: 200 }));
+  const got = await readStoredPictures("7");
+  ck("a stored set is ready, with its version", got.kind === "ready" && got.version === "7" && got.manifest.model_version === "m");
+  globalThis.fetch = real;
+}
 done();

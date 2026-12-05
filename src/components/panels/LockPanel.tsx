@@ -1,20 +1,16 @@
 // src/components/panels/LockPanel.tsx
 import { Lock, Unlock } from "lucide-react";
-import type { CSSProperties } from "react";
 import { leadsTo } from "@/utils/stateColors";
 import BasePanel from "./BasePanel";
 import type { PanelProps } from "@/types/panel.types";
 import { useHAActions } from "@/ha/HAStateStore";
 import { HAServices } from "@/ha/HAServiceCalls";
-import { usePendingAck } from "@/hooks/usePendingAck";
 import { lockBolt, lockButtons, lockPill } from "@/config/reading";
 import { useStatusRule } from "./PanelActionsContext";
-import { tapFeedback, successFeedback } from "@/utils/haptics";
 import ControlFrame from "./ControlFrame";
-import InlineConfirm from "@/components/common/InlineConfirm";
-import { useAskFirst } from "@/hooks/useAskFirst";
+import DeviceAction from "./DeviceAction";
+import { useDeviceCommand } from "@/hooks/useDeviceCommand";
 import { switchAsk } from "@/utils/devicePower";
-import Button from "@/components/common/Button";
 
 export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
   const { ws } = useHAActions();
@@ -39,22 +35,16 @@ export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
   // like it did nothing and invited a second tap on a physical lock. Watches
   // the raw state string, not just `locked`, so an intermediate "locking"/
   // "unlocking" report clears the pulse as soon as the motor actually moves.
-  const { pending, markPending } = usePendingAck(entity?.state);
-
   // Both buttons ask what every switch asks (devicePower.switchAsk): an
   // unlock always, a lock only when the owner set "ask before switching".
   // They name their direction rather than flipping, so a re-lock stays a lock.
-  const lock = useAskFirst(switchAsk({ domain: "lock", service: "lock" }, mapping), () => {
-    tapFeedback();
-    markPending(HAServices.lockDoor(ws, mapping.entityId));
-  });
-  const unlock = useAskFirst(switchAsk({ domain: "lock", service: "unlock" }, mapping), () => {
-    // successFeedback, not tapFeedback: unlocking is the consequential,
-    // deliberately-confirmed action of the two — the haptic should feel
-    // different from an ordinary acknowledgment.
-    successFeedback();
-    markPending(HAServices.unlockDoor(ws, mapping.entityId));
-  });
+  // Each waits on the raw state string, not just `locked`, so an intermediate
+  // "locking"/"unlocking" report ends the waiting as soon as the motor moves; an
+  // unlock, the consequential one, is felt differently (useDeviceCommand).
+  const lock = useDeviceCommand({ ask: switchAsk({ domain: "lock", service: "lock" }, mapping), watch: entity?.state,
+    send: () => HAServices.lockDoor(ws, mapping.entityId) });
+  const unlock = useDeviceCommand({ ask: switchAsk({ domain: "lock", service: "unlock" }, mapping), watch: entity?.state,
+    send: () => HAServices.unlockDoor(ws, mapping.entityId), firm: true });
 
   return (
     <BasePanel
@@ -72,27 +62,15 @@ export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
           back to the closed pose: never imply a door is open on anything
           short of the device saying so. */}
       {/* the action its bolt calls for, large; both only while the lock cannot say (panelRules.lockButtons) */}
+      {/* both the one large action (DeviceAction): same look, same behaviour (architecture review 2026-12-06) */}
       {buttons.map((b, n) => {
-        const ask = b === "lock" ? lock : unlock;
-        if (ask.asking) {
-          return <div key={b} className={n ? "mt" : undefined}><InlineConfirm flush={false} question={ask.asking.question}
-            confirmLabel={ask.asking.confirmLabel} onConfirm={ask.confirm} onCancel={ask.cancel} /></div>;
-        }
         const Icon = b === "lock" ? Lock : Unlock;
         // the colour of where it leads (owner, 2026-11-22): "Lock door" the locked green, "Unlock door…" the unlocked red
-        const leads = leadsTo(mapping.entityId, b === "lock" ? "locked" : "unlocked", rule) as CSSProperties;
-        return n === 0 ? (
-          <button key={b}
-            className="big-toggle action" style={leads}
-            onClick={ask.request}
-            aria-busy={pending || undefined}
-          >
-            <Icon size={22} /> {b === "lock" ? "Lock door" : "Unlock door…"}
-          </button>
-        ) : (
-          <div key={b} className="mt">
-            <Button look="action" icon={<Icon size={18} />} style={{ width: "100%", ...leads }}
-              onClick={ask.request}> {b === "lock" ? "Lock door" : "Unlock door…"}</Button>
+        const leads = leadsTo(mapping.entityId, b === "lock" ? "locked" : "unlocked", rule);
+        return (
+          <div key={b} className={n ? "mt" : undefined}>
+            <DeviceAction command={b === "lock" ? lock : unlock} leads={leads} flush={false}
+              icon={<Icon size={22} />} label={b === "lock" ? "Lock door" : "Unlock door…"} />
           </div>
         );
       })}

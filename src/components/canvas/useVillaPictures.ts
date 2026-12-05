@@ -14,7 +14,7 @@ import type { SceneManager } from "@/babylon/SceneManager";
 import type { AppConfig } from "@/config/AppConfig";
 import { captureVillaPictures, CaptureAborted, NoWebp, type CapturedSet } from "@/babylon/villaPictureCapture";
 import { configKey, picturesStale, type PictureSource } from "@/utils/pictureManifest";
-import { readStoredManifest, uploadView } from "@/utils/villaPictures";
+import { readStoredPictures, uploadView } from "@/utils/villaPictures";
 import { readAddonConfig } from "@/utils/centralModel";
 import { modelLifecycle } from "@/utils/modelLifecycle";
 import { deviceView } from "@/utils/deviceVerdict";
@@ -43,8 +43,9 @@ async function currentSource(config: AppConfig): Promise<PictureSource | { skip:
     return { skip: "skipped-model-changed" };                          // a new model is on its way: its page makes them
   }
   const source = { model_version: ans.cfg.model_version ?? "", rooms_version: ans.cfg.rooms_version ?? "", config_key: configKey(config) };
-  const stored = await readStoredManifest(ans.cfg.views_version);
-  return picturesStale(stored, source) ? source : { skip: "skipped-fresh" };
+  const stored = await readStoredPictures(ans.cfg.views_version );
+  if (stored.kind === "unreached") return null;                       // not an answer: ask again at the next tick
+  return picturesStale(stored.kind === "ready" ? stored.manifest : null, source) ? source : { skip: "skipped-fresh" };
 }
 
 async function store(set: CapturedSet): Promise<void> {

@@ -88,11 +88,12 @@ const row = src("components/panels/EntityRowToggle.tsx"), pt = src("components/p
 ck("the list row passes deviceSwitch's ask, and its switch only requests (never toggles straight away)",
    /ask=\{sw\.ask\}/.test(sg) && /useAskFirst\(ask,/.test(row) && /onClick=\{request\}/.test(row) && !/onClick=\{\(\) => \{ tapFeedback\(\); toggle\(\); \}\}/.test(row));
 ck("the power button: its ask comes from deviceSwitch, through the one hook",
-   /deviceSwitch\(entity, mapping\.entityId, mapping\)/.test(cf) && /ask=\{sw\.ask\}/.test(cf) && /useAskFirst\(ask,/.test(pt) && /onClick=\{request\}/.test(pt));
+   /deviceSwitch\(entity, mapping\.entityId, mapping\)/.test(cf) && /ask=\{sw\.ask\}/.test(cf) && /useDeviceCommand\(\{ ask,/.test(pt) && /useAskFirst\(ask,/.test(src("hooks/useDeviceCommand.ts"))
+   && /onClick=\{command\.request\}/.test(src("components/panels/DeviceAction.tsx")));
 ck("the lock panel: lock and unlock both through switchAsk and the hook; nothing unlocks outside it",
-   /useAskFirst\(switchAsk\(\{ domain: "lock", service: "unlock" \}, mapping\)/.test(lp)
-   && (lp.match(/unlockDoor/g) ?? []).length === 1 && /const ask = b === "lock" \? lock : unlock;/.test(lp)
-   && (lp.match(/onClick=\{ask\.request\}/g) ?? []).length === 2 && !/onClick=\{(?!ask\.request)/.test(lp));
+   /useDeviceCommand\(\{ ask: switchAsk\(\{ domain: "lock", service: "unlock" \}, mapping\)/.test(lp)
+   && (lp.match(/unlockDoor/g) ?? []).length === 1 && /command=\{b === "lock" \? lock : unlock\}/.test(lp)
+   && !/onClick=/.test(lp));
 // owner, 2026-10-21: one button, the action the bolt calls for; both only while the lock cannot say
 {
   const { lockButtons } = await import("@/config/reading");
