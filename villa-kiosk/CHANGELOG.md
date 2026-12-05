@@ -1,3 +1,10 @@
+## 2.496.928
+
+- **A light that is off no longer leaves a see-through ghost on the 3D map.** A lamp that is off is now drawn as the
+  solid object it is, lit by the lights around it like the furniture beside it. An LED strip, or a light that has no
+  lamp of its own in the model, is not drawn at all while it is off: no more pale bars under the ceiling. On, both
+  glow as before. A tap where an off strip runs still turns it on.
+
 ## 2.496.927
 
 - **Nothing you change in Settings or Advanced Settings reaches the villa before you press Save.** Some changes
