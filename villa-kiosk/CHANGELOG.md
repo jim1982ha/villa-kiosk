@@ -1,3 +1,9 @@
+## 2.496.939
+
+- **Upload Model's "Made with" line no longer names a wrong version.** A model that does not say which pipeline made
+  it now reads "an older pipeline (v2.57.4 or before)"; it said "before v2.57.4", though v2.57.4 models do not say
+  either. Models from the pipeline v2.57.5 or later show their version.
+
 ## 2.496.938
 
 - **On a computer, a VESTA tab left in the background gives its memory back.** After 5 minutes hidden (another tab
