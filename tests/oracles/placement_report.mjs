@@ -12,6 +12,7 @@ import { ck, done } from "../consistency/check.mjs";
 const { Matrix } = await import("@babylonjs/core/Maths/math.vector");
 const { Viewport } = await import("@babylonjs/core/Maths/math.viewport");
 const { PlacementPass, placementItems, glassScratch } = await import("@/babylon/placementPass");
+const { screenViewOf } = await import("@/babylon/screenView");
 const { PlacementCheck } = await import("@/babylon/placementCheck");
 const { RoomFocus } = await import("@/babylon/roomFocus");
 const { MAX_GRID_CHIPS } = await import("@/babylon/badgeCard");
@@ -40,7 +41,7 @@ function live(focusKeys = [], offsetX) {
     metrics, summary: { size: 40, font: 16, countSize: 16, countFont: 10 }, perCardCap: MAX_GRID_CHIPS,
     rooms, focus, exempt: new Set(focusKeys), scale: 1, cardBudget: 10_000, cellCap: 6,
     chips: { members: shown.map((s) => ({ id: s.id, room: rooms[s.id].toLowerCase(), pos: { x: s.wx, y: 0, z: 0 } })),
-             view: { tm, vp }, text: { charPx: 7, padPx: 20 }, budget: 0 },
+             view: screenViewOf(tm, vp), text: { charPx: 7, padPx: 20 }, budget: 0 },
   };
   const pass = new PlacementPass();
   const result = pass.run(frame, shown, boxes, clearance, false);

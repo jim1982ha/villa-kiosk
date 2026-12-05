@@ -52,8 +52,8 @@
 /* --- The villa pictures (canvas/PictureView: a device too weak for the 3D villa, owner 2026-11-24) ---
    Where the 3D canvas sits, under the HUD: every floor's picture is placed by its own box (pictureLayout), the rooms'
    glow and the badges over it. The empty screen keeps the HUD usable around it (no backdrop over the bars). */
-/* z-index 0: its own stacking layer, so nothing drawn in it (badges never overlap: pictureLayout.groupBadges) is ever
-   lifted over the HUD, a device window or a notice. */
+/* z-index 0: its own stacking layer, so nothing drawn in it (badges never overlap: the 3D map's placement pass,
+   pictureLayout.placePictureBadges) is ever lifted over the HUD, a device window or a notice. */
 .picture-view { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: var(--bg-base); }
 .picture-view-empty {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -92,25 +92,26 @@
   position: absolute; left: 6px; top: 6px; padding: 2px 8px; border-radius: var(--radius-pill);
   background: var(--chip-bg); color: var(--text-primary); font-size: var(--text-sm); font-weight: 600; pointer-events: none;
 }
-.picture-badge {
-  position: absolute; padding: 0; border: 0; background: none; cursor: pointer; border-radius: var(--radius-squircle);
+/* what a person presses on the pictures (PictureView.PictureButton): a badge, a group card and its cells, a room
+   chip's lines and its `+N` pill, each a button over its box; sizes, colours and stacking are the 3D map's (inline) */
+.picture-item {
+  position: absolute; padding: 0; border: 0; background: none; cursor: pointer; box-sizing: border-box;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none;
 }
-.picture-badge img { width: 100%; height: 100%; display: block; pointer-events: none; }
-/* a group badge (pictureLayout.groupBadges): a resting badge's square, its count pill centred, its worst mark on the
-   corner a badge wears one (inset and sizes from PictureView, the badge picture's own proportions) */
-.picture-group-square {
-  position: absolute; display: flex; align-items: center; justify-content: center; pointer-events: none;
-  border: 1px solid; box-sizing: border-box;
+.picture-item > img { position: absolute; display: block; pointer-events: none; }
+.picture-badge { border-radius: var(--radius-squircle); }
+.picture-chip { position: absolute; box-sizing: border-box; pointer-events: none; }
+.picture-chip-name {
+  position: absolute; inset: 0; box-sizing: border-box; display: block; text-align: left; font-weight: 600;
+  white-space: nowrap; overflow: hidden; pointer-events: none;
 }
-.picture-badge .picture-group-mark { position: absolute; height: auto; }
 /* a remote's focus: plainly visible from across a room */
-.picture-badge:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-/* an alarm or a critical device silent breathes, as on the 3D map (isUrgent) */
-.picture-badge.urgent > img, .picture-badge.urgent .picture-group-square { animation: picture-urgent 1.2s ease-in-out infinite; }
+.picture-item:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+/* an alarm or a critical device silent breathes, as on the 3D map (isUrgent; a chip's count in "needs attention") */
+.picture-item > img.urgent { animation: picture-urgent 1.2s ease-in-out infinite; }
 @keyframes picture-urgent { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
 @media (prefers-reduced-motion: reduce) {
-  .picture-room-glow, .picture-fan.on .picture-fan-blades, .picture-badge.urgent > img, .picture-badge.urgent .picture-group-square { animation: none; }
+  .picture-room-glow, .picture-fan.on .picture-fan-blades, .picture-item > img.urgent { animation: none; }
 }
 
 /* --- Central .sh3d background-refresh failure banner --- */

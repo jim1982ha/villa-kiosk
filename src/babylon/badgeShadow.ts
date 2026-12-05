@@ -73,3 +73,10 @@ export function badgeShadow(control: Control, tier: BadgeShadowTier = "badge"): 
   control.shadowOffsetX = 0;
   control.shadowOffsetY = 0;
 }
+
+/** The same halo as a CSS box-shadow (no offset, as above), its blur at `scale`: the villa pictures draw their
+ *  cards and room chips in HTML with the 3D map's own tiers. */
+export function cssBadgeShadow(tier: BadgeShadowTier, scale: number): string {
+  const t = TIERS[tier];
+  return `0 0 ${t.blur * scale}px ${t.color}`;
+}
