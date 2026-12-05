@@ -1,3 +1,12 @@
+## 2.496.932
+
+- **The Interface theme (light, dark, auto) is in the Cockpit's header too, and applies at once in both windows.** It
+  no longer waits for Save, and Cancel no longer puts it back: the look you pick is kept the moment you pick it.
+- **The villa stays visible, blurred, behind every window, in every theme.** In the dark theme, Advanced Settings
+  opened over Settings turned the background fully black: each window darkened what was behind it again, and the dark
+  themes darkened more than the light one. Now one window or several, the villa behind is darkened once, the same in
+  every theme.
+
 ## 2.496.931
 
 - **VESTA UI now reports how much memory the villa takes on each device.** 15 seconds after the villa appears, each
