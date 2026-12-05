@@ -1,3 +1,10 @@
+## 2.496.944
+
+- **With Clickable Glow on, an LED line that is off glows blue again.** Since off strips and light markers stopped
+  showing as see-through shapes, they were not drawn at all when off, and their blue clickable glow went with them.
+  While Clickable Glow is on, they now show their blue glow whether the light is on or off; with it off, nothing
+  changes.
+
 ## 2.496.943
 
 - **The villa pictures show each lamp as bright and in the colour it is.** A lamp dimmed to 10%, or set to a colour,
