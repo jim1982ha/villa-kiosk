@@ -64,7 +64,7 @@ import type { BadgeMetrics } from "./badgeMetrics";
 import { GUI_FONT_FAMILY } from "./countPills";
 // the count pills (countBadgeImage, tabBadgeImage) are pictures with no Babylon in them: countPills.ts (owner,
 // 2026-11-24: the villa pictures draw them too)
-export { countBadgeImage, countBaseline, tabBadgeImage } from "./countPills";
+export { countBadgeImage, countBaseline, guiTextWidth, tabBadgeImage } from "./countPills";
 
 interface BadgeTextOptions {
   /** In the GUI layer's own pixels — the caller has already scaled it. */
@@ -160,24 +160,5 @@ export function badgeText(name: string, opts: BadgeTextOptions): TextBlock {
 // (countPillFraction, countFontFraction) and the offset is measured on the
 // device that draws it. (The pills themselves: countPills.ts.)
 
-let measureCtx: CanvasRenderingContext2D | null | undefined;
-const widthCache = new Map<string, number>();
-
-/** How wide `text` is drawn at `fontPx` and `weight` in the GUI's font, px —
- *  the canvas measure Babylon's TextBlock lays itself out with; NaN where no
- *  canvas exists. Cached per string. */
-export function guiTextWidth(text: string, fontPx: number, weight: string): number {
-  const key = `${weight}|${fontPx}|${text}`;
-  const hit = widthCache.get(key);
-  if (hit !== undefined) return hit;
-  if (measureCtx === undefined) measureCtx = typeof document !== "undefined" ? document.createElement("canvas").getContext("2d") : null;
-  if (!measureCtx) return NaN;
-  measureCtx.font = `${weight} ${fontPx}px ${GUI_FONT_FAMILY}`;
-  const w = measureCtx.measureText(text).width;
-  // Not kept before the web font has loaded: measured in the fallback font.
-  if (!document.fonts || document.fonts.status === "loaded") {
-    if (widthCache.size > 2048) widthCache.clear();
-    widthCache.set(key, w);
-  }
-  return w;
-}
+// guiTextWidth, the canvas measure Babylon's TextBlock lays itself out with, lives in countPills.ts (no Babylon
+// there): the villa pictures measure their room chips' names with it too.

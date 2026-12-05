@@ -86,5 +86,5 @@ export class BadgeFrame {
 /** Is this badge DRAWN this pass: in front of the camera, not behind a wall, and kept by the placement pass. Both
  *  gates sit on drawing a badge whose grouping is already decided, so neither moves one or changes its pile. The
  *  PASS is given, not its method: drawnBadge reads the pass's own state, and a method handed over alone loses it. */
-export const drawnThisPass = (s: ShownLabel, pass: { drawnBadge(id: string): boolean }): boolean =>
+export const drawnThisPass = (s: Pick<ShownLabel, "id" | "inFront" | "occluded">, pass: { drawnBadge(id: string): boolean }): boolean =>
   s.inFront && !s.occluded && pass.drawnBadge(s.id);

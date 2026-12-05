@@ -27,6 +27,7 @@ ck("  ...while the same point in front is in the depth range", ahead.z >= 0 && a
 // on the real camera above: Kitchen stands ahead, the Pool six metres BEHIND
 // at the spot whose mirrored projection lands on Kitchen's chip.
 const { PlacementPass } = await import("@/babylon/placementPass");
+const { screenViewOf } = await import("@/babylon/screenView");
 const { RoomFocus } = await import("@/babylon/roomFocus");
 const { MAX_GRID_CHIPS } = await import("@/babylon/badgeCard");
 const member = (id, room, x, y, z) => ({ id, room, pos: { x, y, z } });
@@ -36,7 +37,7 @@ const chipsFor = (members) => {
     metrics: { minGapPx: 2, cardIconFraction: 0.8, countPillFraction: 0.4, countFontFraction: 0.6 },
     summary: { size: 40, font: 16, countSize: 16, countFont: 10 }, perCardCap: MAX_GRID_CHIPS,
     rooms: {}, focus: new RoomFocus(), exempt: new Set(), scale: 1, cardBudget: 10_000, cellCap: 6,
-    chips: { members, view: { tm: scene.getTransformMatrix(), vp }, text: { charPx: 7, padPx: 20 }, budget: 400 },
+    chips: { members, view: screenViewOf(scene.getTransformMatrix(), vp), text: { charPx: 7, padPx: 20 }, budget: 400 },
   });
   for (const m of members) { pass.roomDisplay.set(m.room, m.room); pass.chipRoom(m.room, "solver"); }
   return pass.deriveChips();

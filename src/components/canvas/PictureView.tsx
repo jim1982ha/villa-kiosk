@@ -6,11 +6,15 @@
 // draws (lamps lit, ceiling fans turning, curtains drawn). No Babylon here: this
 // file and everything it imports are loaded by a device that never downloads the 3D engine.
 //
-// A badge does what the 3D badge does: a tap is Dashboard's onEntityPicked (the profile decides look or control), a
-// hold its onEntityLongPressed. Badges that would touch are ONE group badge (pictureLayout.groupBadges: nothing on the
-// map overlaps, owner's rule), its count in the room chip's pill and its members' most urgent mark; a tap or a hold
-// opens its devices' list, as a tapped group card does on the 3D map (onClusterPicked). A TV is driven by a remote:
-// every badge is a button, the arrows move between them, OK (Enter) taps and holding it holds.
+// THE 3D VILLA'S GROUPING (owner, 2026-12-06): the badges go through the 3D map's own placement pass
+// (pictureLayout.placePictureBadges), so what touches becomes the same group card, a crowded room the same chip with
+// its name and count, chips merge and fold behind a `+N` pill, and nothing overlaps; their sizes are the 3D map's
+// metrics at the HUD's Bigger/Smaller. Drawn here in HTML with the 3D map's own pictures (badgeImage, the count and
+// `+N` pills) and its summaries' models (summaryLook). A badge or a card's cell does what the 3D one does: a tap is
+// Dashboard's onEntityPicked (the profile decides look or control), a hold its onEntityLongPressed. A card off its
+// cells, a chip's line (its room) and a held chip open the devices' list (onClusterPicked): the pictures have no room
+// to fly to. A TV is driven by a remote: every badge, cell, chip line and pill is a button, the arrows move between
+// them, OK (Enter) taps and holding it holds.
 
 import { onWake } from "@/utils/deviceWake";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -24,17 +28,19 @@ import { badgeShown, deviceBadge } from "@/utils/deviceBadge";
 import { deviceTypeOf } from "@/config/EntityMap";
 import { deviceRoom } from "@/config/devicePlace";
 import { roomKey } from "@/config/roomKey";
-import { clampIconScale } from "@/config/AppConfig";
-import { badgeImage, markImage } from "@/babylon/badgeIcons";
-import { countBadgeImage } from "@/babylon/countPills";
+import { badgeImage } from "@/babylon/badgeIcons";
+import { countBadgeImage, GUI_FONT_FAMILY, tabBadgeImage } from "@/babylon/countPills";
 import { healthPill } from "@/babylon/healthPill";
-import { roomHealth } from "@/babylon/summaryLook";
-import { badgeMetricsFor, SUMMARY_TEXT_OF_HEIGHT } from "@/babylon/badgeMetrics";
-import { BADGE_CORNER_FRACTION, PICTURE_SCALE } from "@/babylon/badgeLook";
+import { groupCardModel, roomChipModel, summaryFrameState } from "@/babylon/summaryLook";
+import { badgeMetricsFor, CHIP_COUNT_INSET_PX, detectPointerClass, observePointerClass } from "@/babylon/badgeMetrics";
+import { BADGE_CORNER_FRACTION, PICTURE_SCALE, badgeRing } from "@/babylon/badgeLook";
+import { glyphScaleFor } from "@/babylon/badgeLayout";
+import { chipLineCell, chipTabZone, drawnLayout } from "@/babylon/roomChips";
+import { MAP_Z } from "@/babylon/hitResolution";
+import { cssBadgeShadow } from "@/babylon/badgeShadow";
 import { categorySurface } from "@/config/EntityCategories";
-import { formatCountBadge } from "@/utils/countBadge";
 import {
-  deviceLook, groupLook, isUrgent, lookMarks, storeLookSource, type DeviceMarks,
+  deviceLook, isUrgent, lookMarks, storeLookSource, type DeviceMarks,
 } from "@/utils/deviceActivity";
 import { STATUS_COLOR } from "@/utils/stateColors";
 import { modelLifecycle } from "@/utils/modelLifecycle";
@@ -49,7 +55,8 @@ import { useLongPress } from "@/hooks/useLongPress";
 import { LONG_PRESS_MS } from "@/utils/tapThresholds";
 import type { CoverRect } from "@/components/hud/mapCover";
 import {
-  badgeToward, containRect, floorBands, groupBadges, groupMark, moonPath, pictureSky, roomAt, showsNight, type Arrow, type DrawnItem, type Rect,
+  badgeToward, containRect, floorBands, moonPath, pictureSky, placePictureBadges, roomAt, showsNight,
+  type Arrow, type PicturePlacement, type PictureSpot, type Rect,
 } from "./pictureLayout";
 
 /** What the pictures tell the page of the villa's devices: which ones are drawn ("on the map", as the 3D model's
@@ -59,7 +66,8 @@ export interface PicturePlaces { mapped: Set<string>; roomOf: (entityId: string)
 interface Props {
   onEntityPicked: (entityId: string, clientX: number, clientY: number) => void;
   onEntityLongPressed: (entityId: string, clientX: number, clientY: number) => void;
-  /** A group badge, tapped or held: its devices' list (Dashboard's handleClusterHeld, as a 3D group card's tap). */
+  /** A group card off its cells, a room chip's line or a held chip: its devices' list (Dashboard's
+   *  handleClusterHeld, as on the 3D map). */
   onClusterPicked: (room: string, entityIds: string[], roomNames: string[]) => void;
   /** The map's marks (VillaModel `marks`), as the 3D badges wear them. */
   marks: DeviceMarks;
@@ -156,33 +164,6 @@ function pictureRect(band: Rect, picW: number, picH: number, cover: readonly Cov
   return containRect({ x: left, y: band.y, w: band.x + band.w - left, h: band.h }, picW, picH);
 }
 
-/** What one button shows: a badge's picture, or a group's count pill and corner mark. */
-type Drawn = DrawnItem & { src: string; pill: string | null; mark: ReturnType<typeof groupMark> };
-
-/** A group's count pill, as a fraction of a badge's square: larger than the 3D room chip's (badgeMetrics'
- *  countPillFraction) so its number reads from across a room on a TV. Its number at the chip's own proportion. */
-const GROUP_PILL_OF_SQUARE = 0.74;
-const CHIP = badgeMetricsFor("coarse");
-const PILL_FONT_OF_SIZE = (SUMMARY_TEXT_OF_HEIGHT * CHIP.countFontFraction) / CHIP.countPillFraction;
-
-/** A group's list title: its room when its devices share one, else the rooms it spans ("<room-a> and <room-b>",
- *  "<room-a> and 2 more rooms"), else "Devices here". */
-function groupName(item: DrawnItem, roomOf: (id: string) => string | null): string {
-  if (item.room) return item.room;
-  const rooms = [...new Set(item.ids.map(roomOf).filter((r): r is string => !!r))];
-  if (rooms.length === 0) return "Devices here";
-  if (rooms.length === 1) return rooms[0];
-  if (rooms.length === 2) return `${rooms[0]} and ${rooms[1]}`;
-  return `${rooms[0]} and ${rooms.length - 1} more rooms`;
-}
-
-/** A badge's size on screen: legible from a sofa on a TV (960x540), not crowding a phone (390x844), the HUD's label
- *  size stepper applied as on the 3D map. */
-function badgeSizePx(w: number, h: number, scale: number): number {
-  const base = Math.min(40, Math.max(26, 0.052 * Math.min(w, h)));
-  return Math.round(Math.min(72, Math.max(18, base * clampIconScale(scale))));
-}
-
 export default function PictureView({ onEntityPicked, onEntityLongPressed, onClusterPicked, marks, cover, onPlaces }: Props) {
   const pictures = usePictures();
   const { config, resolvedRooms } = useConfig();
@@ -239,59 +220,58 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
     lightStrength: config.render.lightPoolIntensity,
   }), [entities, config.entityMap, config.render.lightPoolIntensity, role]);
 
-  // ── The badges this profile may see, as the 3D map draws them (EntityVisuals.updateLabel, classic style) ────────
-  const size = badgeSizePx(w, h, config.entityIconScale);
-  // a group's count pill: the room chip's proportion of a badge's square (the picture's square is PICTURE_SCALE
-  // smaller than its control: badgeLook's pill margin), made larger so its number reads from a sofa
-  const pillPx = Math.round((size / PICTURE_SCALE) * GROUP_PILL_OF_SQUARE);
+  // ── The badges this profile may see, as the 3D map draws them (EntityVisuals.updateLabel, classic style), and
+  // what the 3D map's placement pass makes of them (pictureLayout.placePictureBadges) ─────────────────────────────
+  const metrics = usePointerMetrics();
+  const [openChip, setOpenChip] = useState<string | null>(null);
   const looks = useMemo(() => storeLookSource(entities, { ...config, ...lookMarks(marks) }), [entities, config, marks]);
-  const layout = useMemo(() => {
+  const floors = useMemo(() => {
     if (!manifest || w === 0 || h === 0) return [];
     const area = freeArea(w, h, cover);
-    const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
-    return floorBands(area, manifest.floors, GAP_PX).map(({ floor, band }) => {
-      const rect = pictureRect(band, floor.width, floor.height, cover, w);
-      const drawn = manifest.badges.filter((b) => b.floor === floor.floor).flatMap((b) => {
-        const entity = entities[b.id];
-        if (!panelMapping(b.id, config.entityMap, role, entity, { control: false })) return [];
-        // the badge as the 3D map draws it (utils/deviceBadge): its subject's category, pictogram and colour
-        const { bake } = deviceBadge(b.id, looks);
-        if (!badgeShown(b.id, bake.category, looks, config.hiddenCategories)) return [];
-        const { mark, linkPill } = bake;
-        const src = badgeImage({ ...bake, ring: "baked", bakePx: size * dpr });
-        const urgent = isUrgent({ mark, linkPill });
-        return [{ id: b.id, x: rect.x + b.u * rect.w, y: rect.y + b.v * rect.h, rank: urgent ? 2 : mark ? 1 : 0, src,
-          room: deviceRoom(resolvedRooms, b.id) }];
-      });
-      const src = new Map(drawn.map((d) => [d.id, d.src]));
-      const items = groupBadges(drawn, size, rect).map((item): Drawn => {
-        if (item.ids.length === 1) return { ...item, src: src.get(item.ids[0])!, pill: null, mark: null };
-        // ── A GROUP: the room chip's count pill in its room's health colour (summaryLook.roomHealth over groupLook's
-        // count rule) and its members' most urgent corner mark, so an alarm in it still shows and pulses ──────────
-        const memberLooks = item.ids.map((id) => deviceLook(id, looks));
-        const health = roomHealth(groupLook(memberLooks, { showingDevices: false }));
-        const pill = countBadgeImage({
-          text: formatCountBadge(item.ids.length), ...healthPill(health),
-          drawnPx: Math.round(pillPx * dpr), fontOfSize: PILL_FONT_OF_SIZE,
-        });
-        return { ...item, src: "", pill, mark: groupMark(memberLooks) };
-      });
-      return { floor, rect, items };
-    });
-  }, [manifest, w, h, cover, entities, config, role, looks, size, pillPx, resolvedRooms]);
+    return floorBands(area, manifest.floors, GAP_PX).map(({ floor, band }) => ({ floor, rect: pictureRect(band, floor.width, floor.height, cover, w) }));
+  }, [manifest, w, h, cover]);
+  const place = useMemo((): PicturePlacement | null => {
+    if (!manifest || floors.length === 0) return null;
+    const spots: PictureSpot[] = floors.flatMap(({ floor, rect }) => manifest.badges.filter((b) => b.floor === floor.floor).flatMap((b) => {
+      if (!panelMapping(b.id, config.entityMap, role, entities[b.id], { control: false })) return [];
+      // the badge as the 3D map draws it (utils/deviceBadge): its subject's category, pictogram and colour
+      const { bake } = deviceBadge(b.id, looks);
+      if (!badgeShown(b.id, bake.category, looks, config.hiddenCategories)) return [];
+      return [{ id: b.id, x: rect.x + b.u * rect.w, y: rect.y + b.v * rect.h, category: bake.category,
+        type: deviceTypeOf(b.id, null, config.entityMap[b.id]), look: deviceLook(b.id, looks) }];
+    }));
+    return placePictureBadges(spots, { w, h, cover }, { metrics, iconScale: config.entityIconScale, rooms: resolvedRooms, open: openChip });
+  }, [manifest, floors, w, h, cover, entities, config, role, looks, metrics, resolvedRooms, openChip]);
+  // the opened chip is gone (its room went quiet, the screen changed): folded, so it does not spring open again
+  const drawnOpen = place?.chips.find((c) => c.open)?.key ?? null;
+  useEffect(() => { if (openChip && place && !drawnOpen) setOpenChip(null); }, [openChip, place, drawnOpen]);
 
+  // ── Every button drawn, and where: a remote's arrows go from one to the next ───────────────────────────────────
   const buttons = useRef(new Map<string, HTMLButtonElement>());
-  const allItems = useMemo(() => layout.flatMap((f) => f.items), [layout]);
-  // a remote's arrows go from badge to badge, group badges included
-  const moveFocus = useCallback((from: DrawnItem, arrow: Arrow) => {
-    const next = badgeToward(from, allItems.filter((b) => b.key !== from.key).map((b) => ({ id: b.key, x: b.x, y: b.y })), arrow);
+  const spots = useRef(new Map<string, { x: number; y: number }>());
+  const moveFocus = useCallback((from: string, arrow: Arrow) => {
+    const at = spots.current.get(from);
+    if (!at) return;
+    const next = badgeToward(at, [...spots.current].filter(([k]) => k !== from).map(([id, p]) => ({ id, ...p })), arrow);
     if (next) buttons.current.get(next)?.focus();
-  }, [allItems]);
-  const groupTitle = useCallback((item: DrawnItem) => groupName(item, (id) => deviceRoom(resolvedRooms, id)), [resolvedRooms]);
+  }, []);
+  /** A button's ref and its centre, for the arrows (none for one the arrows skip). */
+  const reg = (key: string, at: { x: number; y: number } | null) => (el: HTMLButtonElement | null) => {
+    if (el) buttons.current.set(key, el); else buttons.current.delete(key);
+    if (el && at) spots.current.set(key, at); else spots.current.delete(key);
+  };
+  // ⚠️ WHILE A CHIP IS OPEN, a tap anywhere off it only folds it (the 3D map's rule, SceneManager)
+  const act = (inOpenChip: boolean, f: (x: number, y: number) => void) => (x: number, y: number) => {
+    if (openChip && !inOpenChip) { setOpenChip(null); return; }
+    f(x, y);
+  };
+
+  const dpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
 
   return (
     <div ref={boxRef} className="picture-view"
-      style={{ background: `linear-gradient(to bottom, ${sky.top}, ${sky.bottom})` }}>
+      style={{ background: `linear-gradient(to bottom, ${sky.top}, ${sky.bottom})` }}
+      onClick={(e) => { if (openChip && !(e.target as Element).closest("button")) setOpenChip(null); }}>
       {sky.body && w > 0 && (
         <svg className={`picture-sky-body ${sky.body.kind}`} aria-hidden="true" width={SKY_BODY_PX} height={SKY_BODY_PX}
           viewBox="-1.5 -1.5 3 3" style={{ left: sky.body.x * w, top: sky.body.y * h }}>
@@ -312,7 +292,7 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
       {pictures.kind === "loading" && (
         <div className="picture-view-empty"><div className="spinner" role="status" aria-label="Loading the villa pictures" /></div>
       )}
-      {layout.map(({ floor, rect }) => (
+      {floors.map(({ floor, rect }) => (
         <div key={floor.floor} className="picture-floor"
           style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}>
           <img className="picture-floor-image" alt={`Floor ${floor.label}`} draggable={false}
@@ -330,23 +310,135 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
           <span className="picture-floor-label">{floor.label}</span>
         </div>
       ))}
-      {allItems.map((b) => {
-        const setRef = (el: HTMLButtonElement | null) => { if (el) buttons.current.set(b.key, el); else buttons.current.delete(b.key); };
-        if (b.ids.length === 1) {
-          return (
-            <PictureBadge key={b.key} b={b} size={size} label={label(b.ids[0])} setRef={setRef}
-              onTap={(x, y) => onEntityPicked(b.ids[0], x, y)} onHold={(x, y) => onEntityLongPressed(b.ids[0], x, y)}
-              onArrow={(arrow) => moveFocus(b, arrow)} />
-          );
-        }
-        const title = groupTitle(b);
-        const open = () => onClusterPicked(title, b.ids, []);
+      {place && (() => {
+        const { scale, metrics: m, summary: sm } = place;
+        const rest = categorySurface("others", "off");
+        const shadow = cssBadgeShadow("surface", scale);
+        const square = m.badgeDiameterPx * scale;
         return (
-          <PictureBadge key={b.key} b={b} size={size} setRef={setRef}
-            label={`${b.ids.length} devices${b.room ? ` in ${b.room}` : ""}, open their list`}
-            onTap={open} onHold={open} onArrow={(arrow) => moveFocus(b, arrow)} />
+          <>
+            {/* ── ROOM CHIPS: as renderChips draws them — one line per room shown (its name and its count pill in
+                its health colour), a merged chip folded behind a `+N` pill on its bottom border ──────────────── */}
+            {place.chips.map((chip) => {
+              const model = roomChipModel(chip, false, () => false);
+              const lay = drawnLayout(chip);
+              const open = !!chip.open;
+              const unit = sm.size * scale;
+              const left = chip.x + lay.dx - lay.halfW, top = chip.y + lay.dy - 2 * lay.halfH;
+              const colW = (2 * lay.halfW) / lay.cols;
+              const ring = badgeRing(rest, m.cardHeightPx, m);
+              const z = PICTURE_Z + (open ? MAP_Z.openChip : MAP_Z.foldedChip);
+              const pillPx = sm.countSize * scale;
+              const hold = act(open, () => onClusterPicked(model.displayName, model.entityIds, model.roomNames));
+              const zone = chipTabZone(chip);
+              return (
+                <Fragment key={chip.key}>
+                  <div className="picture-chip" aria-hidden="true" style={{ left, top, width: 2 * lay.halfW, height: lay.rows * unit, zIndex: z,
+                    background: rest.fill, border: `${ring.px * scale}px solid ${ring.color}`, boxShadow: shadow,
+                    borderRadius: sm.size * BADGE_CORNER_FRACTION * scale }} />
+                  {model.slots.map((slot, i) => {
+                    const line = model.lines[slot];
+                    const { col, row } = chipLineCell(i, lay.rows);
+                    const box = { left: left + col * colW, top: top + row * unit, width: colW, height: unit };
+                    const key = `chip:${chip.key}:${line.key}`;
+                    const pill = countBadgeImage({ text: line.count, ...healthPill(line.health),
+                      drawnPx: Math.round(pillPx * dpr), fontOfSize: sm.countFont / sm.countSize });
+                    return (
+                      <PictureButton key={key} className="picture-chip-line" box={box} z={z} setRef={reg(key, centreOf(box))}
+                        label={`${line.room}: ${line.count} ${line.entityIds.length === 1 ? "device" : "devices"}, open their list`}
+                        onTap={act(open, () => onClusterPicked(line.room, line.entityIds, [line.room]))} onHold={hold}
+                        onArrow={(a) => moveFocus(key, a)}>
+                        <span className="picture-chip-name" style={{ paddingLeft: m.chipTextPadPx * scale, paddingRight: pillPx + m.chipTextPadPx * scale,
+                          fontSize: sm.font * scale, lineHeight: `${unit}px`, color: rest.ink, fontFamily: GUI_FONT_FAMILY }}>{line.label}</span>
+                        <img className={line.health === "alert" ? "urgent" : undefined} src={pill} alt="" draggable={false} style={{
+                          width: pillPx, height: pillPx, right: CHIP_COUNT_INSET_PX * scale, top: (unit - pillPx) / 2 }} />
+                      </PictureButton>
+                    );
+                  })}
+                  {model.toggle && zone && (() => {
+                    const key = `chip:${chip.key}:toggle`;
+                    const img = tabBadgeImage({ label: model.toggle.label, ...healthPill(model.toggle.health),
+                      drawnPx: Math.round(pillPx * dpr), fontOfSize: sm.countFont / sm.countSize });
+                    const box = { left: zone.cx - zone.hw, top: zone.cy - zone.hh, width: 2 * zone.hw, height: 2 * zone.hh };
+                    const pillW = (pillPx * img.w) / img.h;
+                    // the pill straddles the lines' bottom border, its tap zone larger (roomChips.chipTabZone)
+                    const pillTop = chip.y + lay.dy - lay.overhang - pillPx / 2 - box.top;
+                    const hidden = chip.lines.length - model.slots.length;
+                    return (
+                      <PictureButton key={key} className="picture-chip-toggle" box={box}
+                        z={PICTURE_Z + (open ? MAP_Z.openChipPill : MAP_Z.foldedChip)} setRef={reg(key, centreOf(box))}
+                        label={open ? "Show fewer rooms" : `Show ${hidden} more ${hidden === 1 ? "room" : "rooms"}`}
+                        onTap={act(open, () => setOpenChip(open ? null : chip.key))} onHold={hold}
+                        onArrow={(a) => moveFocus(key, a)}>
+                        <img className={model.toggle.health === "alert" ? "urgent" : undefined} src={img.url} alt="" draggable={false}
+                          style={{ width: pillW, height: pillPx, left: (box.width - pillW) / 2, top: pillTop }} />
+                      </PictureButton>
+                    );
+                  })()}
+                </Fragment>
+              );
+            })}
+            {/* ── GROUP CARDS: as updateEntityGroups draws them — each cell that device's own badge picture ───── */}
+            {place.cards.map((card) => {
+              const { lay } = card;
+              const model = groupCardModel(card.ids.map((id) => ({ id, look: deviceLook(id, looks), reported: !!entities[id], occluded: false })),
+                lay.cells, false);
+              const surface = categorySurface("others", summaryFrameState(model.frame));
+              const ring = badgeRing(surface, m.cardHeightPx, m);
+              const openList = act(false, () => onClusterPicked(card.room, card.ids, []));
+              const chipPx = lay.chip * scale;
+              return (
+                <Fragment key={card.key}>
+                  {lay.cards.map((sub, k) => {
+                    const box = { left: card.x + (sub.left - sub.width / 2) * scale, top: card.y + (sub.top - sub.height / 2) * scale,
+                      width: sub.width * scale, height: sub.height * scale };
+                    // off its cells, a card opens its devices' list; the arrows go to its cells
+                    return (
+                      <PictureButton key={`${card.key}:${k}`} className="picture-card" box={box} z={PICTURE_Z + MAP_Z.card} tabIndex={-1}
+                        setRef={reg(`${card.key}:${k}`, null)} label={`${card.ids.length} devices in ${card.room}, open their list`}
+                        onTap={openList} onHold={openList} onArrow={() => {}}
+                        style={{ background: surface.fill, border: `${ring.px * scale}px solid ${ring.color}`, boxShadow: shadow,
+                          borderRadius: lay.pitch * BADGE_CORNER_FRACTION * scale }} />
+                    );
+                  })}
+                  {model.cells.map((cell, k) => {
+                    const id = cell.id;
+                    const cx = card.x + lay.cellLeft(k) * scale, cy = card.y + lay.cellTop(k) * scale;
+                    const box = { left: cx - (lay.zoneW * scale) / 2, top: cy - (lay.zoneH * scale) / 2, width: lay.zoneW * scale, height: lay.zoneH * scale };
+                    const { bake } = deviceBadge(id, looks);
+                    const src = badgeImage({ ...bake, ring: "baked", bakePx: chipPx * dpr, glyphScale: glyphScaleFor(m, false, lay.chip) });
+                    const key = `cell:${id}`;
+                    return (
+                      <PictureButton key={key} className="picture-cell" box={box} z={PICTURE_Z + MAP_Z.card} setRef={reg(key, { x: cx, y: cy })}
+                        label={label(id)} entity={id}
+                        onTap={act(false, (x, y) => onEntityPicked(id, x, y))} onHold={act(false, (x, y) => onEntityLongPressed(id, x, y))}
+                        onArrow={(a) => moveFocus(key, a)}>
+                        <img className={isUrgent(cell) ? "urgent" : undefined} src={src} alt="" draggable={false}
+                          style={centredIn(box, chipPx * PICTURE_SCALE)} />
+                      </PictureButton>
+                    );
+                  })}
+                </Fragment>
+              );
+            })}
+            {/* ── SINGLE BADGES: on their spots, the picture PICTURE_SCALE larger than its square (its pills' margin) ── */}
+            {place.badges.map((b) => {
+              const { bake } = deviceBadge(b.id, looks);
+              const src = badgeImage({ ...bake, ring: "baked", bakePx: square * dpr });
+              const box = { left: b.x - square / 2, top: b.y - square / 2, width: square, height: square };
+              return (
+                <PictureButton key={b.id} className="picture-badge" box={box} z={PICTURE_Z + MAP_Z.badge} setRef={reg(b.id, b)}
+                  label={label(b.id)} entity={b.id}
+                  onTap={act(false, (x, y) => onEntityPicked(b.id, x, y))} onHold={act(false, (x, y) => onEntityLongPressed(b.id, x, y))}
+                  onArrow={(a) => moveFocus(b.id, a)}>
+                  <img className={isUrgent(bake) ? "urgent" : undefined} src={src} alt="" draggable={false}
+                    style={centredIn(box, square * PICTURE_SCALE)} />
+                </PictureButton>
+              );
+            })}
+          </>
         );
-      })}
+      })()}
     </div>
   );
 }
@@ -354,30 +446,46 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
 /** The sun's or the moon's drawn size, its glow included. */
 const SKY_BODY_PX = 72;
 
+/** The badges' stacking over the floors: the 3D map's own ladder (hitResolution.MAP_Z) lifted above the pictures. */
+const PICTURE_Z = 10;
+
 const ARROWS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
-/** One badge: a button at its spot. A tap, a click, OK (Enter) or Space taps; a hold of the finger, the mouse, OK or
- *  Space holds (the 3D map's LONG_PRESS_MS); an arrow moves to the next badge that way. */
-function PictureBadge({ b, size, label, setRef, onTap, onHold, onArrow }: {
-  b: Drawn; size: number; label: string;
+/** A square picture of `px` centred in a box (its pills' margin overhangs it). */
+const centredIn = (b: { width: number; height: number }, px: number) => ({ width: px, height: px, left: (b.width - px) / 2, top: (b.height - px) / 2 });
+
+const centreOf = (b: { left: number; top: number; width: number; height: number }) => ({ x: b.left + b.width / 2, y: b.top + b.height / 2 });
+
+/** The 3D map's badge metrics for this screen's pointer (badgeMetrics: a finger's, or a mouse's), kept as it changes. */
+function usePointerMetrics() {
+  const [m, setM] = useState(() => badgeMetricsFor(detectPointerClass()));
+  useEffect(() => observePointerClass((p) => setM(badgeMetricsFor(p))), []);
+  return m;
+}
+
+/** One thing a person can press on the pictures — a badge, a card's cell or the card itself, a chip's line or its
+ *  pill — a button over its box. A tap, a click, OK (Enter) or Space taps; a hold of the finger, the mouse, OK or
+ *  Space holds (the 3D map's LONG_PRESS_MS); an arrow moves to the next one that way. */
+function PictureButton({ box, z, className, label, entity, tabIndex, style, setRef, onTap, onHold, onArrow, children }: {
+  box: { left: number; top: number; width: number; height: number }; z: number; className: string; label: string;
+  entity?: string; tabIndex?: number; style?: React.CSSProperties;
   setRef: (el: HTMLButtonElement | null) => void;
   onTap: (x: number, y: number) => void; onHold: (x: number, y: number) => void; onArrow: (arrow: Arrow) => void;
+  children?: React.ReactNode;
 }) {
   const el = useRef<HTMLButtonElement | null>(null);
   const centre = (): [number, number] => {
     const r = el.current?.getBoundingClientRect();
-    return r ? [r.left + r.width / 2, r.top + r.height / 2] : [b.x, b.y];
+    return r ? [r.left + r.width / 2, r.top + r.height / 2] : [box.left + box.width / 2, box.top + box.height / 2];
   };
   const hold = useLongPress(() => onHold(...centre()), { holdMs: LONG_PRESS_MS, nativeButton: true });
   // OK on a remote is Enter, whose native click comes on the key's DOWN: timed here instead (HUD's floor buttons),
   // so holding it is a hold and a press a tap
   const enter = useRef<{ timer: ReturnType<typeof setTimeout> | null; held: boolean }>({ timer: null, held: false });
   return (
-    <button ref={(x) => { el.current = x; setRef(x); }} type="button"
-      className={`picture-badge${b.rank === 2 ? " urgent" : ""}${b.pill !== null ? " picture-group" : ""}`}
-      data-entity={b.ids.length === 1 ? b.ids[0] : undefined} data-group={b.ids.length > 1 ? b.ids.join(" ") : undefined}
-      aria-label={label} title={label}
-      style={{ left: b.x - size / 2, top: b.y - size / 2, width: size, height: size }}
+    <button ref={(x) => { el.current = x; setRef(x); }} type="button" className={`picture-item ${className}`}
+      data-entity={entity} aria-label={label} title={label} tabIndex={tabIndex}
+      style={{ ...style, left: box.left, top: box.top, width: box.width, height: box.height, zIndex: z }}
       onClick={() => { if (!hold.consumeClick()) onTap(...centre()); }}
       onPointerDown={hold.onPointerDown} onPointerUp={hold.onPointerUp} onPointerLeave={hold.onPointerLeave}
       onPointerCancel={hold.onPointerCancel} onPointerMove={hold.onPointerMove}
@@ -395,32 +503,14 @@ function PictureBadge({ b, size, label, setRef, onTap, onHold, onArrow }: {
       }}
       onKeyUp={(e) => {
         if (e.key === "Enter") {
-          // a tap only for a press this badge timed (not the end of one that began elsewhere)
+          // a tap only for a press this button timed (not the end of one that began elsewhere)
           if (enter.current.timer) { clearTimeout(enter.current.timer); enter.current.timer = null; onTap(...centre()); }
           enter.current.held = false;
           return;
         }
         hold.onKeyUp();
       }}>
-      {b.pill === null ? <img src={b.src} alt="" draggable={false} /> : <GroupFace pill={b.pill} mark={b.mark} />}
+      {children}
     </button>
-  );
-}
-
-/** A group badge's face: a resting badge's square (its surface and hairline, at the badge picture's own square inside
- *  its pill margin), its count pill in the middle and its members' most urgent mark on the corner a badge wears it. */
-function GroupFace({ pill, mark }: { pill: string; mark: Drawn["mark"] }) {
-  const rest = categorySurface("others", "off");
-  const corner = mark ? markImage(mark) : null;
-  return (
-    <span className="picture-group-square" style={{ background: rest.fill, borderColor: rest.ring ?? "transparent",
-      inset: `${(1 - 1 / PICTURE_SCALE) * 50}%`, borderRadius: `${BADGE_CORNER_FRACTION * 100}%` }}>
-      <img className="picture-group-count" src={pill} alt="" draggable={false}
-        style={{ width: `${GROUP_PILL_OF_SQUARE * 100}%`, height: `${GROUP_PILL_OF_SQUARE * 100}%` }} />
-      {corner && (
-        <img className="picture-group-mark" src={corner.src} alt="" draggable={false} style={{
-          width: `${corner.size * 100}%`, top: `${-corner.out * 100}%`, right: `${-corner.out * 100}%` }} />
-      )}
-    </span>
   );
 }

@@ -477,6 +477,9 @@ const VALUE_FONT_OF_PILL = 0.55;
  */
 export const VALUE_CHAR_ADVANCE = 0.56;
 
+/** How far a room chip's count pill sits inside its line's right edge, CSS px (the 3D chip and the pictures' alike). */
+export const CHIP_COUNT_INSET_PX = 3;
+
 const COARSE: BadgeMetrics = {
   badgeDiameterPx: 44,
   labelHeightPx: 76,
