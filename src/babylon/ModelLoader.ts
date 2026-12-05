@@ -39,6 +39,8 @@ import { attachLampGlow } from "./lampGlow";
 import { flavourOf, lightingModeFor, type LightingMode } from "./lightingMode";
 import "./babylonSideEffects";
 import { backOneFacedSheets } from "./glassSheets";
+import { isCompressedPicture } from "./sceneMemory";
+import type { InternalTexture } from "@babylonjs/core/Materials/Textures/internalTexture";
 
 // Point Babylon at the bundled decoder. Set once at module load; the decoder is
 // still only instantiated lazily, when a model actually uses Draco — so an
@@ -481,7 +483,7 @@ export async function loadModelInto(
             // exactly what the context-lost events record. Reported so "is this
             // villa's GLB actually KTX2?" is answerable from telemetry instead
             // of by remembering which flags the bake was run with.
-            if ((internal as { _compression?: string | null })._compression) {
+            if (isCompressedPicture(internal as InternalTexture)) {
               compressedImages++;
             }
           }

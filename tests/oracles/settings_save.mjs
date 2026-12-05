@@ -126,7 +126,6 @@ console.log("\n  every control of Settings, through the same draft (a change lig
   const opened = JSON.parse(J(config));
   // [control, its write as the control makes it, written at once (a toggle) or after a pause (a slider, a title)]
   const CONTROLS = [
-    ["Interface theme", { theme: opened.theme === "dark" ? "light" : "dark" }, true],
     ["Dashboard title", { siteTitle: "Example House" }, false],
     ["Clickable Glow", { highlightInteractive: !opened.highlightInteractive }, true],
     ["Room glow", { roomGlowAndCones: !opened.roomGlowAndCones }, true],

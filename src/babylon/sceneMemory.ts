@@ -1,0 +1,129 @@
+// src/babylon/sceneMemory.ts
+// How much memory the villa holds on this device, once it is open: its pictures on the graphics card, its shapes on
+// the graphics card, the page's own copy of those shapes, and the page's whole JavaScript memory where the browser
+// tells it (Chromium only).
+//
+// ⚠️ MEASURED BEFORE ANYTHING IS CUT (owner, 2026-12-05: VESTA alone took about 2.3 GB in Brave on an 8 GB MacBook;
+// "the lightest the better"). The plan is three steps: compressed pictures, simpler plants and smaller pictures on
+// small objects in the export; then the page dropping the copies of shapes nothing reads. Each is judged against this
+// report, per device, in sensor.vesta_ui_devices under `memory`.
+//
+// Estimates, from sizes Babylon keeps: an uncompressed picture is 4 bytes a pixel and a third more for its smaller
+// copies (mipmaps); a compressed one (KTX2, transcoded) about 1 byte a pixel with them. A shape is its corners times
+// the bytes each corner carries, plus its triangle list.
+
+import type { Scene } from "@babylonjs/core/scene";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
+import type { InternalTexture } from "@babylonjs/core/Materials/Textures/internalTexture";
+
+export interface SceneMemory {
+  /** Pictures on the graphics card, MB. */
+  texMb: number;
+  /** Distinct pictures, and how many of them are compressed. */
+  texImgs: number;
+  texCompressed: number;
+  /** Shapes on the graphics card, MB. */
+  geoGpuMb: number;
+  /** The page's own copy of the shapes, MB (0 for a shape whose copy was let go). */
+  geoCpuMb: number;
+  /** Thousands of triangles drawn. */
+  ktris: number;
+  /** The page's JavaScript memory, MB, where the browser says it (Chromium); null elsewhere. */
+  heapMb: number | null;
+}
+
+const MB = 1024 * 1024;
+const round = (n: number) => Math.round(n * 10) / 10;
+
+type BufferLike = { byteStride: number; getData(): ArrayLike<number> | ArrayBuffer | ArrayBufferView | null; _ownsBuffer?: boolean };
+
+/** Whether a picture sits on the graphics card compressed.
+ *
+ * ⚠️ NOT ONLY `_compression` (2.496.933): a KTX2 picture never sets it. Babylon's KTX2 upload leaves the picture's
+ * `format` as the graphics card's compressed format itself (a GL number such as 0x8E8C for BC7 or 0x93B0 for ASTC),
+ * where an uncompressed picture keeps one of Babylon's own small format numbers (RGBA is 5). The first KTX2 villa
+ * (owner, 2026-12-05) reported 0 of 166 compressed and 405 MB of pictures, counted at 4 bytes a pixel. */
+export function isCompressedPicture(internal: InternalTexture): boolean {
+  if ((internal as { _compression?: string | null })._compression) return true;
+  return internal.format >= 0x8000;
+}
+
+/** What one picture costs on the graphics card, in bytes. */
+export function pictureBytes(width: number, height: number, compressed: boolean, mipmaps: boolean): number {
+  const base = width * height * (compressed ? 0.75 : 4);
+  return mipmaps ? base * 4 / 3 : base;
+}
+
+/** The villa's memory on this device now. */
+export function sceneMemory(scene: Scene): SceneMemory {
+  const seen = new Set<InternalTexture>();
+  let tex = 0, compressed = 0;
+  for (const t of scene.textures) {
+    const internal = t.getInternalTexture();
+    if (!internal || seen.has(internal)) continue;
+    seen.add(internal);
+    const isCompressed = isCompressedPicture(internal);
+    if (isCompressed) compressed++;
+    tex += pictureBytes(internal.width || internal.baseWidth, internal.height || internal.baseHeight, isCompressed,
+      internal.generateMipMaps);
+  }
+  let gpu = 0, cpu = 0, tris = 0;
+  for (const g of scene.geometries) {
+    const corners = g.getTotalVertices();
+    const buffers = g.getVertexBuffers() ?? {};
+    for (const vb of Object.values(buffers) as unknown as BufferLike[]) {
+      gpu += corners * vb.byteStride;
+      const data = vb.getData();
+      if (data) cpu += "byteLength" in (data as object) ? (data as ArrayBufferView).byteLength : (data as ArrayLike<number>).length * 4;
+    }
+    const indices = g.getIndices(false);
+    const count = g.getTotalIndices();
+    tris += count / 3;
+    gpu += count * (corners > 65535 ? 4 : 2);
+    if (indices) cpu += "byteLength" in (indices as object) ? (indices as ArrayBufferView).byteLength : indices.length * 4;
+  }
+  const mem = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory;
+  return {
+    texMb: round(tex / MB), texImgs: seen.size, texCompressed: compressed,
+    geoGpuMb: round(gpu / MB), geoCpuMb: round(cpu / MB), ktris: Math.round(tris / 1000),
+    heapMb: mem ? round(mem.usedJSHeapSize / MB) : null,
+  };
+}
+
+/** The kinds only the graphics card reads once the villa is up: how a corner is shaded and where it samples its
+ *  pictures. Nothing in VESTA reads them after the load (glass sheets, the vertex-light setup read them DURING it). */
+const DRAW_ONLY_KINDS = [
+  VertexBuffer.NormalKind, VertexBuffer.TangentKind, VertexBuffer.UVKind, VertexBuffer.UV2Kind,
+  VertexBuffer.UV3Kind, VertexBuffer.UV4Kind,
+];
+
+/** Lets go of the page's copy of every shape's draw-only data (normals, picture coordinates); returns the bytes.
+ *
+ * ⚠️ POSITIONS AND TRIANGLE LISTS STAY (step 3 of the memory plan, owner 2026-12-05). Every ray VESTA casts (a tap,
+ * the floor under the walker, the camera's view lines, the room map) and every collision reads them, and the
+ * furniture and plants are part of the villa's structure for all of those: letting them go would let a person walk
+ * and tap through a table. Colours stay too: the vertex-lit furniture swaps them between day and night.
+ *
+ * ⚠️ A LOST GRAPHICS CONTEXT CAN NO LONGER BE REBUILT FROM THE PAGE: Babylon re-uploads every buffer from this copy.
+ * SceneManager reopens VESTA UI on a restore after this ran (`drawOnlyReleased`).
+ *
+ * ⚠️ A buffer shared with the positions (interleaved) is kept whole. */
+export function releaseDrawOnlyData(scene: Scene): number {
+  let freed = 0;
+  for (const g of scene.geometries) {
+    const buffers = g.getVertexBuffers() ?? {};
+    const keep = new Set<unknown>();
+    for (const [kind, vb] of Object.entries(buffers)) {
+      if (!DRAW_ONLY_KINDS.includes(kind)) keep.add((vb as unknown as { _buffer?: unknown })._buffer);
+    }
+    for (const kind of DRAW_ONLY_KINDS) {
+      const vb = buffers[kind] as unknown as { _buffer?: { _data: ArrayBufferView | number[] | null } } | undefined;
+      const buf = vb?._buffer;
+      if (!buf || !buf._data || keep.has(buf)) continue;
+      freed += "byteLength" in buf._data ? buf._data.byteLength : buf._data.length * 4;
+      buf._data = null;
+    }
+  }
+  (scene.metadata ??= {}).drawOnlyReleased = true;
+  return freed;
+}

@@ -27,6 +27,14 @@ export const overlayOpen = (): boolean => backStack.overlayOpen();
  *  while a window closes would be cancelled by the close's own step back. */
 export const whenAllClosed = (fn: () => void): void => backStack.whenClosed(fn);
 
+/** Close every open window, top first, the way Back would (a window opened over another can reopen the one beneath
+ *  as it closes: Advanced Settings goes back to Settings), one per task, at most `max`. Only for windows holding
+ *  nothing unsaved: each close is the window's own Cancel. */
+export function closeAllWindows(max = 6): void {
+  if (max <= 0 || !backStack.dismissTop()) return;
+  setTimeout(() => closeAllWindows(max - 1), 0);
+}
+
 /**
  * Swallow one back press to close this surface.
  *

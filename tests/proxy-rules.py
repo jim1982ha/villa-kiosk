@@ -936,6 +936,20 @@ ck("  ...values capped, a non-numeric line dropped, the older directive key hono
 ck("the telemetry POST recognises a browser's report body",
    'if isinstance(body.get("csp-report"), dict):\n        body = _csp_event(body["csp-report"])' in PROXY.read_text())
 
+def _csp_at(at, ua="Brave"):
+    e = proxy._csp_event({"effective-directive": "script-src", "blocked-uri": "eval", "source-file": "/t.js",
+                          "line-number": 9})
+    e.update(at=at, ua=ua)
+    return e
+ring = proxy._with_csp_repeat([], _csp_at("2026-12-05T09:05:36+00:00"))
+for t in ("2026-12-05T09:05:36+00:00", "2026-12-05T09:05:37+00:00"):
+    ring = proxy._with_csp_repeat(ring, _csp_at(t))
+ck("the same report again within ten minutes counts on the first one",
+   len(ring) == 1 and ring[0]["repeats"] == 2, ring)
+ck("  ...another device's, or one twenty minutes later, is its own line",
+   len(proxy._with_csp_repeat(ring, _csp_at("2026-12-05T09:05:38+00:00", ua="Phone"))) == 2
+   and len(proxy._with_csp_repeat(ring, _csp_at("2026-12-05T09:25:36+00:00"))) == 2)
+
 # ── signing every device out also replaces the signing key ────────────────
 print("\n  the signing key:")
 with tempfile.TemporaryDirectory() as d:
@@ -1119,6 +1133,13 @@ ck("a device's load and frames reports sit beside its render facts, each its lat
                       "load": {"visibleMs": 4210, "totalMs": 3900, "bootMs": 1200, "at": "2026-11-16T12:00:00+00:00"},
                       "frames": {"p50": 16.7, "p95": 41.2, "worst": 120.5, "fps": 60, "mode": "orbit",
                                  "at": "2026-11-16T12:00:00+00:00"}}, _devs["phone"])
+# owner, 2026-12-05: what the open villa holds in memory, per device, beside the rest
+_devs = proxy._render_devices(_devs, "phone", {"texMb": 464.2, "geoGpuMb": 150.1, "geoCpuMb": 140.3, "heapMb": None,
+                                               "ktris": 2131, "texImgs": 156, "texCompressed": 0, "ua": "x"}, _now, "memory")
+ck("a device's memory report sits beside its load and frames, the others kept",
+   _devs["phone"]["memory"] == {"texMb": 464.2, "geoGpuMb": 150.1, "geoCpuMb": 140.3, "heapMb": None, "ktris": 2131,
+                                "texImgs": 156, "texCompressed": 0, "at": "2026-11-16T12:00:00+00:00"}
+   and "load" in _devs["phone"] and "frames" in _devs["phone"], _devs["phone"])
 
 print()
 

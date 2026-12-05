@@ -17,6 +17,10 @@ import { modelLifecycle, useModel, tooHeavyLine, tooHeavyTitle } from "@/utils/m
 import { sha256Hex } from "@/utils/modelInfo";
 import { fetchRoomData, roomDataPatch, type RoomDataFetch } from "@/config/roomData";
 import { report as reportTelemetry } from "@/utils/telemetry";
+import { releaseDrawOnlyData, sceneMemory } from "@/babylon/sceneMemory";
+
+/** How long after the villa is drawn its memory is read: its room map and lamp rooms are built by then. */
+const MEMORY_AFTER_MS = 15_000;
 import { markBoot, beginLoad, endLoad, bootTimeline, hiddenMsTotal, scheduleSpanCensus } from "@/utils/bootTimeline";
 import { saveMeshCatalog } from "@/utils/meshCatalog";
 import { debugFlagEnabled } from "@/utils/devLog";
@@ -656,6 +660,16 @@ function VillaScene({
             // a slow device): over deviceVerdict.SLOW_LOAD_MS, the next opening shows the villa pictures (owner,
             // 2026-11-24: a TV took 74s). A painted load only: one that never drew says nothing of its speed.
             if (painted) note3dOutcome({ kind: "ready", ms: tPaint - t.fetchDone - (hiddenMsTotal() - t.hiddenAtBytes) });
+            // What the open villa holds in memory (babylon/sceneMemory), once its late work (the room map, the lamp
+            // rooms) is done: the yardstick for making it lighter (owner, 2026-12-05).
+            if (painted) {
+              const scene = manager.scene;
+              setTimeout(() => {
+                if (scene.isDisposed) return;
+                const releasedMb = Math.round(releaseDrawOnlyData(scene) / 1048576 * 10) / 10;
+                reportTelemetry("memory", { ...sceneMemory(scene), releasedMb });
+              }, MEMORY_AFTER_MS);
+            }
             sendLoadTelemetry(tReady - tParseDone, tReady, {
               rvMeshNames: Math.round(tMeshNames - tParseDone),
               rvStates: Math.round(tStatesPainted - tMeshNames),

@@ -39,6 +39,31 @@ import { useVillaModel } from "@/config/VillaModel";
 import { deriveTiles, type SummaryTile } from "@/config/summaryTiles";
 import { countOf } from "@/utils/countOf";
 
+// ⚠️ THE WALKING JOYSTICK STAYS ABOVE THIS BAR (owner, 2026-12-05: on a phone it covered the bar's first tile): how far
+// the bar's top edge sits above the bottom of the area both are placed in, as --summary-bar-clear on the page, kept
+// current as the bar resizes (a tile appears, the phone turns). 02-hud.css lifts .bottom-bar's joystick by it. One
+// stable function, React calls it with the element and with null as the bar comes and goes.
+let barEl: HTMLElement | null = null;
+let barObserver: ResizeObserver | null = null;
+function measureBar(): void {
+  const el = barEl;
+  if (!el) return;
+  const bottom = (el.offsetParent as HTMLElement | null)?.getBoundingClientRect().bottom ?? window.innerHeight;
+  const clear = Math.max(0, Math.round(bottom - el.getBoundingClientRect().top));
+  document.documentElement.style.setProperty("--summary-bar-clear", `${clear}px`);
+}
+function trackSummaryBar(el: HTMLDivElement | null): void {
+  if (el === barEl) return;
+  barObserver?.disconnect();
+  window.removeEventListener("resize", measureBar);
+  barEl = el;
+  if (!el) { document.documentElement.style.removeProperty("--summary-bar-clear"); return; }
+  barObserver = new ResizeObserver(measureBar);
+  barObserver.observe(el);
+  window.addEventListener("resize", measureBar);
+  measureBar();
+}
+
 interface Props {
   /** Open an entity's full control panel (wired to Dashboard's setActivePanel). */
   onOpenEntity: (entityId: string) => void;
@@ -263,7 +288,7 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
 
   return (
     <>
-      <div className="summary-bar" role="toolbar" aria-label="Quick controls and summaries">
+      <div className="summary-bar" ref={trackSummaryBar} role="toolbar" aria-label="Quick controls and summaries">
         {deviceTiles.map((t) => <Tile key={t.id} t={t} onOpen={setOpenGroup} />)}
         {scenes.length > 0 && (
           <SceneMenu

@@ -54,6 +54,10 @@
      GPU-composited, so nothing here can cost a frame on the iPad. */
   animation: modal-in 0.18s cubic-bezier(0.2, 0, 0.2, 1);
 }
+/* ⚠️ ONE VEIL, HOWEVER MANY WINDOWS ARE OPEN (owner, 2026-12-05): a window opened over another (Advanced Settings over
+   Settings, a question over a window) adds no veil and no blur of its own; the villa behind stays as the first window
+   shows it. Every window's backdrop is drawn in the app's shell (common/DialogLayer), so a later one is a later sibling. */
+.modal-backdrop ~ .modal-backdrop { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
 @keyframes modal-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes modal-in {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
@@ -303,7 +307,13 @@
 .tool-group > button, .tool-group > div > button { flex: 0 0 auto; min-width: 44px; padding: 0 14px; color: var(--text-primary); }
 
 :is(.tool-group > button, .tool-group > div > button):disabled { opacity: 0.4; cursor: not-allowed; }
-.tool-group .btn-row { gap: 4px; }
+/* ⚠️ A TOOL THAT ASKS FIRST, ASKING (AskFirstButton's InlineConfirm in the track; owner, 2026-12-05: the telemetry's
+   "Clear" drew Cancel over "Download"): the question takes its full width in the track and never shrinks under its
+   neighbours (.btn-row's min-width: 0 let it, its buttons spilling left over the tool before); its two answers are
+   segments at the track's height, side by side. (No overflow on the track: the Diagnose menu opens out of it.) */
+.tool-group > .btn-row { flex: 0 0 auto; flex-wrap: nowrap; gap: 4px; }
+.tool-group .btn-pair { gap: 4px; margin-left: 0; }
+.tool-group .btn-pair > .btn { min-height: 40px; padding: 0 14px; font-size: var(--text-base); white-space: nowrap; }
 @media (max-width: 640px) {
   .tool-group > button, .tool-group > div > button { padding: 0 10px; }
 }
