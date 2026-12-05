@@ -22,5 +22,19 @@ internal._extension = ".ktx2";
 const after = sceneMemory(scene);
 ck("a KTX2 picture counts as compressed", after.texCompressed === 1, after);
 ck("  ...at about a fifth of a raw one's memory", after.texMb - before.texMb < 1.5, { before, after });
+
+// The drawing buffers: the screen the view draws into, and a picture drawn into (a glow), counted apart from the
+// pictures shown. Owner, 2026-12-05: Brave's graphics process held 1.24 GB, the report named 216 MB of it.
+const { RenderTargetTexture } = await import("@babylonjs/core/Materials/Textures/renderTargetTexture.js");
+const { drawBufferBytes } = await import("@/babylon/sceneMemory");
+const withRt = sceneMemory(scene);
+const rt = new RenderTargetTexture("glow", { width: 1024, height: 512 }, scene, false);
+const withGlow = sceneMemory(scene);
+ck("the view's drawing buffers are reported, with the size it draws at", withRt.drawMb > 0 && /^\d+x\d+$/.test(withRt.drawPx), withRt);
+ck("  ...a picture the view draws into adds to them, not to the pictures shown",
+  withGlow.drawMb - withRt.drawMb >= 1.9 && Math.abs(withGlow.texMb - withRt.texMb) < 0.01, { withRt, withGlow });
+ck("a smoothed 2880x1724 screen (4 samples, with its depth): about 170 MB",
+  Math.round(drawBufferBytes({ width: 2880, height: 1724, bytesPerPixel: 4, samples: 4, cube: false, depth: true }) / 1048576) === 170);
+rt.dispose();
 raw.dispose();
 done();
