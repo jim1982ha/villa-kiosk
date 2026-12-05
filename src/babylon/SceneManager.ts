@@ -2427,6 +2427,8 @@ export class SceneManager {
       m.renderOverlay = false;
     }
     this.highlightedMeshes = [];
+    // an off strip or marker is drawn only while it can glow (BulbSet.setOffStandInsDrawn)
+    this.visuals.setClickableGlow(this.config.highlightInteractive);
     if (!this.config.highlightInteractive) { this.requestRender(); return; }
 
     const blue = new Color3(0.25, 0.55, 1.0);
