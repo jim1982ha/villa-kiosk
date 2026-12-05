@@ -17,7 +17,7 @@ import { modelLifecycle, useModel, tooHeavyLine, tooHeavyTitle } from "@/utils/m
 import { sha256Hex } from "@/utils/modelInfo";
 import { fetchRoomData, roomDataPatch, type RoomDataFetch } from "@/config/roomData";
 import { report as reportTelemetry } from "@/utils/telemetry";
-import { sceneMemory } from "@/babylon/sceneMemory";
+import { releaseDrawOnlyData, sceneMemory } from "@/babylon/sceneMemory";
 
 /** How long after the villa is drawn its memory is read: its room map and lamp rooms are built by then. */
 const MEMORY_AFTER_MS = 15_000;
@@ -664,7 +664,11 @@ function VillaScene({
             // rooms) is done: the yardstick for making it lighter (owner, 2026-12-05).
             if (painted) {
               const scene = manager.scene;
-              setTimeout(() => { if (!scene.isDisposed) reportTelemetry("memory", { ...sceneMemory(scene) }); }, MEMORY_AFTER_MS);
+              setTimeout(() => {
+                if (scene.isDisposed) return;
+                const releasedMb = Math.round(releaseDrawOnlyData(scene) / 1048576 * 10) / 10;
+                reportTelemetry("memory", { ...sceneMemory(scene), releasedMb });
+              }, MEMORY_AFTER_MS);
             }
             sendLoadTelemetry(tReady - tParseDone, tReady, {
               rvMeshNames: Math.round(tMeshNames - tParseDone),

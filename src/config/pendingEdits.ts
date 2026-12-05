@@ -70,6 +70,8 @@ export const subscribeOpenDialogs = (l: () => void): (() => void) => {
   return () => { heard.delete(l); };
 };
 export const openDialogsVersion = (): number => openVersion;
+/** Does any open dialog hold a change not yet saved (or a value still waiting to be written)? */
+export const anyDialogUnsaved = (config: AppConfig): boolean => [...OPEN].some((s) => s.dirtyOn(config));
 
 /**
  * The config as the villa may see it: every open dialog's unsaved items put back as they were before it changed them

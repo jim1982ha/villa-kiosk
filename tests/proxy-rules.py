@@ -936,6 +936,20 @@ ck("  ...values capped, a non-numeric line dropped, the older directive key hono
 ck("the telemetry POST recognises a browser's report body",
    'if isinstance(body.get("csp-report"), dict):\n        body = _csp_event(body["csp-report"])' in PROXY.read_text())
 
+def _csp_at(at, ua="Brave"):
+    e = proxy._csp_event({"effective-directive": "script-src", "blocked-uri": "eval", "source-file": "/t.js",
+                          "line-number": 9})
+    e.update(at=at, ua=ua)
+    return e
+ring = proxy._with_csp_repeat([], _csp_at("2026-12-05T09:05:36+00:00"))
+for t in ("2026-12-05T09:05:36+00:00", "2026-12-05T09:05:37+00:00"):
+    ring = proxy._with_csp_repeat(ring, _csp_at(t))
+ck("the same report again within ten minutes counts on the first one",
+   len(ring) == 1 and ring[0]["repeats"] == 2, ring)
+ck("  ...another device's, or one twenty minutes later, is its own line",
+   len(proxy._with_csp_repeat(ring, _csp_at("2026-12-05T09:05:38+00:00", ua="Phone"))) == 2
+   and len(proxy._with_csp_repeat(ring, _csp_at("2026-12-05T09:25:36+00:00"))) == 2)
+
 # ── signing every device out also replaces the signing key ────────────────
 print("\n  the signing key:")
 with tempfile.TemporaryDirectory() as d:

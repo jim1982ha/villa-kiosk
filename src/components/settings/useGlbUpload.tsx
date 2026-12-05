@@ -13,6 +13,8 @@ import { Upload } from "lucide-react";
 import Button from "@/components/common/Button";
 import ProblemLine from "@/components/common/ProblemLine";
 import { useConfig } from "@/config/ConfigContext";
+import { anyDialogUnsaved } from "@/config/pendingEdits";
+import { closeAllWindows } from "@/hooks/useBackToClose";
 import { roomDataPatch } from "@/config/roomData";
 import { uploadCentralModel } from "@/utils/centralModel";
 import { modelLifecycle, useModel } from "@/utils/modelLifecycle";
@@ -31,6 +33,8 @@ export function uploadProgress(busy: boolean, pct: number | null, retry: { attem
 
 export function useGlbUpload(enabled: boolean) {
   const { config, update } = useConfig();
+  const configRef = useRef(config);
+  configRef.current = config;
   const model = useModel();
   // The add-on's answer is modelLifecycle's; asked here only if the villa's
   // load has not asked yet (cached once it answers).
@@ -99,7 +103,20 @@ export function useGlbUpload(enabled: boolean) {
     else setUploadMsg({ text: report.text, ok: false });
     // One call: the add-on is asked afresh (the upload has landed, so its
     // answer already carries the new version) and the villa reloads once.
-    if (report.reload) await modelLifecycle.replaced();
+    if (!report.reload) return;
+    const before = modelLifecycle.snapshot().generation;
+    await modelLifecycle.replaced();
+    // ⚠️ THE NEW VILLA, NOT THE WINDOWS (owner, 2026-12-05: "once it's loaded without error, automatically close the
+    // advanced settings and the settings"): once the uploaded model is in the 3D view, every window closes and the
+    // person sees it. A load that ended on another screen (an error, too heavy) leaves them open, its message there;
+    // and so does a change still waiting for Save, which closing (each window's Cancel) would throw away.
+    // (No version moved: the villa on screen already is this model.)
+    const shown = modelLifecycle.snapshot().generation === before
+      ? modelLifecycle.snapshot().state.kind === "ready"
+      : await modelLifecycle.shownAfter(before);
+    if (report.ok && shown && !anyDialogUnsaved(configRef.current)) {
+      closeAllWindows();
+    }
   };
 
   return {

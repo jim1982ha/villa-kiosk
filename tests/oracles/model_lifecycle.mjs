@@ -155,6 +155,26 @@ console.log("\n  the model replaced (an upload landed):");
      r.life.snapshot().state.kind === "ready", r.life.snapshot().state);
 }
 
+{
+  // What the upload waits for before closing the windows (owner, 2026-12-05).
+  const r = rig({ answers: [ok(holding(20 * MB, 1)), ok(holding(21 * MB, 2))] });
+  await r.life.load(unpack);
+  const gen = r.life.snapshot().generation;
+  await r.life.replaced();
+  const shown = r.life.shownAfter(gen);
+  await r.life.load(unpack);
+  ck("the uploaded model in the 3D view: shownAfter answers yes", await shown === true);
+}
+{
+  const r = rig({ answers: [ok(holding(20 * MB, 1)), ok(holding(21 * MB, 2))] });
+  await r.life.load(unpack);
+  const gen = r.life.snapshot().generation;
+  await r.life.replaced();
+  const shown = r.life.shownAfter(gen);
+  await r.life.load(async () => { throw new Error("not a model"); });
+  ck("  ...a load that ended on the error screen: no (the windows stay, the message with them)", await shown === false);
+}
+
 console.log("\n  the background download started on the profile screen:");
 {
   const r = rig({ answers: [ok(holding(20 * MB))] });
