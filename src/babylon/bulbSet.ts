@@ -135,6 +135,12 @@ function lampParts(mesh: AbstractMesh): AbstractMesh[] {
   return parts.includes(mesh) ? parts : [mesh];
 }
 
+/** Whether this mesh is one piece of a lamp drawn in several materials (a
+ *  pendant's cord, rod or shade): a body, never a strip, however thin. */
+export function isLampPiece(mesh: AbstractMesh): boolean {
+  return lampParts(mesh).length > 1;
+}
+
 /** The world box around these meshes. */
 function worldBox(meshes: readonly AbstractMesh[]): { min: Vector3; max: Vector3 } {
   let min: Vector3 | null = null, max: Vector3 | null = null;

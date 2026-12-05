@@ -1,3 +1,9 @@
+## 2.496.929
+
+- **A pendant lamp's cord is drawn as thin as it is.** The dining table pendants' cords showed as tubes as wide as
+  the lamp's top, because the cord was thickened like an LED strip to stay visible from afar. Only a strip is
+  thickened now; a lamp's own cord, rod or shade keeps its real size.
+
 ## 2.496.928
 
 - **A light that is off no longer leaves a see-through ghost on the 3D map.** A lamp that is off is now drawn as the

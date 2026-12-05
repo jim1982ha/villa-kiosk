@@ -167,7 +167,7 @@ import {
 import { type ChipTextMetrics } from "./labelLayout";
 import type { ScreenRect } from "./chipPlace";
 // Babylon prototype patches this module depends on — see babylonSideEffects.
-import { BulbSet, WARM_GLOW, STRIP_MIN_LENGTH, type BulbReading } from "./bulbSet";
+import { BulbSet, WARM_GLOW, STRIP_MIN_LENGTH, isLampPiece, type BulbReading } from "./bulbSet";
 import { lightingModeFor, type LightingMode } from "./lightingMode";
 import "./babylonSideEffects";
 import { onActiveFloor, stampedFloor } from "./floorOf";
@@ -1724,7 +1724,10 @@ export class EntityVisuals {
         // pipeline), the node position is (0,0,0) for every entity mesh and the
         // actual 3D location is encoded only in vertex data.
         m.computeWorldMatrix(true);
-        const filament = this.inflateThinStrip(m);
+        // ⚠️ NEVER A LAMP'S OWN PIECE (owner, 2026-12-05: the dining pendants'
+        // 6 mm cords drew as tubes as wide as their canopy). A cord is thin
+        // both ways like a strip's filament, and was fattened to 6 cm with it.
+        const filament = !isLampPiece(m) && this.inflateThinStrip(m);
         // Its PointLight and, on a baked villa, its floor pools: bulbSet.ts.
         this.bulbs.addFixture(m, this.lighting.pools, marker || filament);
       }
