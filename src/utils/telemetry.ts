@@ -77,6 +77,9 @@ export type TelemetryKind =
   // each device's latest in a Home Assistant sensor so it can be read without an export (owner, 2026-11-16: the
   // phone lit the next room for three releases while every computer showed it right).
   | "render"
+  // What the open villa holds in memory (babylon/sceneMemory), 15 s after it is drawn: kept per device in the Home
+  // Assistant sensor beside `render` (owner, 2026-12-05: VESTA alone took about 2.3 GB on a MacBook).
+  | "memory"
   // A model still unpacking past modelLifecycle.MODEL_UNPACK_LIMIT_MS: how far the import got and the device's GPU,
   // cores and memory (ModelLoader.importSoFar), as `load` comes only once a model is open.
   | "load-slow"

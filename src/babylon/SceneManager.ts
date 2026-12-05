@@ -703,6 +703,13 @@ export class SceneManager {
     });
     this.engine.onContextRestoredObservable.add(() => {
       console.warn("[SceneManager] WebGL context restored — forcing repaint");
+      // The page let go of the shapes' draw-only data (sceneMemory.releaseDrawOnlyData): Babylon cannot rebuild
+      // them, the villa would come back unshaded. Open VESTA UI again instead, when no window is open.
+      if ((this.scene.metadata as { drawOnlyReleased?: boolean } | null)?.drawOnlyReleased) {
+        reportTelemetry("context-restored", { phase: "reopen" });
+        reopen();
+        return;
+      }
       // How long the view was actually dead, and how long the rebuild itself
       // blocked. Restoring a context re-uploads every texture and buffer in
       // the scene on the MAIN thread, which is the leading candidate for the

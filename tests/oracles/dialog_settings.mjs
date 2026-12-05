@@ -35,7 +35,7 @@ const opened = normaliseConfig({
 
 /** One change per row, as its control makes it: [what the field shows, the write] (held: the list; afterSave: the view). */
 const SAMPLES = {
-  theme: { theme: "light" }, badgeStyle: { badgeStyle: "classic" }, highlightInteractive: { highlightInteractive: true },
+  badgeStyle: { badgeStyle: "classic" }, highlightInteractive: { highlightInteractive: true },
   naturalScrolling: { naturalScrolling: false }, showSummaryBar: { showSummaryBar: false },
   ringsFullScreen: { ringsFullScreen: false }, tabletLanguage: { tabletLanguage: "de" },
   siteTitle: { siteTitle: "Example House" }, render: { render: { ...opened.render, exposure: 1.4 } },
@@ -103,7 +103,7 @@ ck("every row writes only the dialogs' keys (Cancel can put each back)",
 ck("four kinds, and a sample change for every row", KEYS.every((k) => ["now", "typed", "held", "afterSave"].includes(DIALOG_SETTINGS[k].kind))
    && KEYS.every((k) => k in SAMPLES || ["held", "afterSave"].includes(DIALOG_SETTINGS[k].kind)), KEYS.filter((k) => !(k in SAMPLES)));
 ck("where a change goes once saved is read from the keys it writes: the villa's for a shared key, this device's otherwise",
-   reachOf("maintenanceMode") === "villa" && reachOf("theme") === "device" && reachOf("deviceLabel") === "villa"
+   reachOf("maintenanceMode") === "villa" && reachOf("badgeStyle") === "device" && reachOf("deviceLabel") === "villa"
    && reachOf("recipients") === "villa" && reachOf("deviceView") === "device"
    && KEYS.every((k) => DIALOG_SETTINGS[k].kind === "held" || (reachOf(k) === "villa") === DIALOG_SETTINGS[k].writes.some((w) => SHARED_CONFIG_KEYS.includes(w))));
 ck("one pause for every typed value", new PendingEdits(() => {}).typedDelayMs === TYPED_DELAY_MS && kindOfKey("latitude") === "typed"

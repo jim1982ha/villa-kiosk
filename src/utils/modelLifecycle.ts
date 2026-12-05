@@ -168,6 +168,9 @@ export interface ModelLifecycle {
   /** A model or its room data was uploaded: re-read the add-on and, when a
    *  version moved (or the add-on did not answer), reload exactly once. */
   replaced(): Promise<void>;
+  /** Once a model newer than `generation` has ended its load: true when it is in the 3D view, false when its load
+   *  ended on another screen (an error, too heavy, none). What the upload waits for before closing the windows. */
+  shownAfter(generation: number): Promise<boolean>;
 }
 
 /** The file size an add-on version stamp carries ("<mtime hex>-<size hex>",
@@ -368,6 +371,18 @@ export function createModelLifecycle(deps: ModelLifecycleDeps): ModelLifecycle {
     load,
     noteLoaded: (info) => set({ loaded: info }),
     replaced,
+    shownAfter: (generation) => new Promise<boolean>((resolve) => {
+      const ended = (): boolean => {
+        if (snap.generation <= generation) return false;
+        const k = snap.state.kind;
+        if (k === "ready") { resolve(true); return true; }
+        if (k === "error" || k === "too-heavy" || k === "none") { resolve(false); return true; }
+        return false;
+      };
+      if (ended()) return;
+      const off = (() => { subs.add(check); return () => { subs.delete(check); }; })();
+      function check() { if (ended()) off(); }
+    }),
   };
 }
 

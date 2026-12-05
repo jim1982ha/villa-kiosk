@@ -3306,6 +3306,34 @@ def _csp_event(r: dict) -> dict:
     }
 
 
+CSP_REPEAT_S = 600
+
+
+def _with_csp_repeat(events: list, ev: dict) -> list:
+    """The ring with one more event, except that a `csp` report the same page already sent in the last ten minutes
+    (same rule, same blocked thing, same file, same device) only counts on the first one: `repeats`. The picture
+    decoder's eval check alone sent 70 identical reports per load (2026-12-05), burying everything else."""
+    if ev.get("kind") == "csp":
+        key = tuple(ev.get(k) for k in ("directive", "blocked", "source", "line", "ua"))
+        try:
+            now = datetime.fromisoformat(ev["at"])
+        except (KeyError, TypeError, ValueError):
+            now = None
+        for prev in reversed(events[-400:]):
+            if prev.get("kind") != "csp" or tuple(prev.get(k) for k in (
+                    "directive", "blocked", "source", "line", "ua")) != key:
+                continue
+            try:
+                fresh = now is not None and (now - datetime.fromisoformat(prev["at"])).total_seconds() < CSP_REPEAT_S
+            except (KeyError, TypeError, ValueError):
+                fresh = False
+            if fresh:
+                prev["repeats"] = int(prev.get("repeats") or 0) + 1
+                return list(events)
+            break
+    return events + [ev]
+
+
 async def telemetry_post_handler(request: web.Request) -> web.Response:
     """Append one client event. Open to ANY authorized session (a guest's
     iPhone failing is exactly the case worth capturing), unlike the owner-only
@@ -3327,7 +3355,7 @@ async def telemetry_post_handler(request: web.Request) -> web.Response:
     max_events = _telemetry_max_events()
     try:
         _, ring, _ = await TELEMETRY.update(lambda events: _telemetry_ring_after(
-            events + [body], max_events, TELEMETRY_MAX_RING_BYTES))
+            _with_csp_repeat(events, body), max_events, TELEMETRY_MAX_RING_BYTES))
     except StoreUnreadable:
         # A corrupt ring is diagnostics, not a record: start a fresh one
         # rather than lose every event from here on.
@@ -3355,6 +3383,9 @@ DEVICE_REPORTS = {
     "render": RENDER_FIELDS,
     "load": ("visibleMs", "totalMs", "bootMs"),
     "frames": ("p50", "p95", "worst", "fps", "mode"),
+    # what the open villa holds in memory (owner, 2026-12-05: about 2.3 GB on a MacBook): pictures and shapes on the
+    # graphics card, the page's own copy of the shapes, its JavaScript memory, thousands of triangles
+    "memory": ("texMb", "texImgs", "texCompressed", "geoGpuMb", "geoCpuMb", "heapMb", "ktris", "releasedMb"),
 }
 RENDER_KEEP_DAYS = 14
 

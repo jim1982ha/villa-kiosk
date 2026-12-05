@@ -28,6 +28,7 @@ import { useVillaModel } from "@/config/VillaModel";
 import MessagesTab from "./MessagesTab";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import InfoTip from "@/components/common/InfoTip";
+import InterfaceTheme from "@/components/common/InterfaceTheme";
 import { countOf } from "@/utils/countOf";
 
 interface CockpitModalProps {
@@ -112,6 +113,8 @@ export default function CockpitModal({
             be a line at the bottom of the Overview, then a hover text a finger never read. */}
         {/* the updates waiting, at the right as Advanced Settings' header buttons are (the gear to Settings › Messages
             was removed: owner, 2026-10-29) */}
+        {/* the interface's theme, as in Settings' header (owner, 2026-12-05), applied at once */}
+        <InterfaceTheme />
         {updatesAvailable > 0 && (
           <InfoTip label={`${countOf(updatesAvailable, "update")} available`} trigger={<RefreshCw size={18} />}
             asButton={{ count: formatCountBadge(updatesAvailable) }}>

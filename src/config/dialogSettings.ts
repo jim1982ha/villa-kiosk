@@ -50,7 +50,6 @@ const row = <Kd extends SettingKind, W extends SettingsKey>(kind: Kd, ...writes:
  *  slice writes it by (hooks/useDraftedSlice `set`). */
 export const DIALOG_SETTINGS = {
   // ── Settings: this device's look and comfort ──
-  theme: row("now", "theme"),
   badgeStyle: row("now", "badgeStyle"),
   highlightInteractive: row("now", "highlightInteractive"),
   naturalScrolling: row("now", "naturalScrolling"),

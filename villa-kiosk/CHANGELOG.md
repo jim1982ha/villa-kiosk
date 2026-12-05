@@ -1,3 +1,48 @@
+## 2.496.936
+
+- **The walking joystick no longer covers the bottom bar.** On a phone in walk mode it sat over the bar's first tile;
+  it now stays just above the bar, whatever its height.
+
+## 2.496.935
+
+- **The telemetry's Clear asks without covering the other buttons.** Pressing Clear drew "Cancel" over "Download";
+  "Cancel" and "Erase every event?" now sit side by side in the toolbar, at its height. The same for "Log Out All" in
+  Advanced Settings.
+
+## 2.496.934
+
+- **After a model upload, VESTA UI takes you straight to the new villa.** Once the uploaded model has loaded without
+  an error, Advanced Settings and Settings close by themselves. If the load fails, they stay open with the message;
+  if a change in them still waits for Save, they stay open too, so nothing is lost.
+- **The villa takes about 30 MB less memory once it is open.** 15 seconds after the villa appears, VESTA UI lets go of
+  the part of its own copy of the 3D shapes that only the graphics card uses. Walking, tapping and the camera views
+  are unchanged. If a device's graphics restart (it can happen on phones and the TV), VESTA UI now reopens itself
+  instead of showing the villa unshaded.
+- **The devices list no longer fills with repeated security notes.** One harmless note from the picture decoder
+  arrived about 70 times on every load; it is now kept once, with a count.
+
+## 2.496.933
+
+- **The memory report now counts compressed pictures correctly.** The villa's pictures, now compressed by the export
+  script, were counted as if they were not: the "VESTA UI devices" list showed 0 compressed and about 400 MB of
+  pictures, when they take about a fifth of that. Nothing changes on screen.
+
+## 2.496.932
+
+- **The Interface theme (light, dark, auto) is in the Cockpit's header too, and applies at once in both windows.** It
+  no longer waits for Save, and Cancel no longer puts it back: the look you pick is kept the moment you pick it.
+- **The villa stays visible, blurred, behind every window, in every theme.** In the dark theme, Advanced Settings
+  opened over Settings turned the background fully black: each window darkened what was behind it again, and the dark
+  themes darkened more than the light one. Now one window or several, the villa behind is darkened once, the same in
+  every theme.
+
+## 2.496.931
+
+- **VESTA UI now reports how much memory the villa takes on each device.** 15 seconds after the villa appears, each
+  device adds to its line in the "VESTA UI devices" list in the villa's system: the memory its pictures and shapes
+  take, and how many triangles it draws. It is the measure for making VESTA lighter (first step of three); nothing
+  changes on screen.
+
 ## 2.496.930
 
 - **A laptop in Brave no longer opens on the villa pictures by mistake.** Brave tells each website a made-up memory
