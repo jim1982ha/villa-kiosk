@@ -1,3 +1,8 @@
+## 2.496.936
+
+- **The walking joystick no longer covers the bottom bar.** On a phone in walk mode it sat over the bar's first tile;
+  it now stays just above the bar, whatever its height.
+
 ## 2.496.935
 
 - **The telemetry's Clear asks without covering the other buttons.** Pressing Clear drew "Cancel" over "Download";
