@@ -22,7 +22,7 @@
 import { isCrashLooping } from "./diagnostics";
 import { report } from "./telemetry";
 import { readString, removeStored, writeJson, writeString } from "./storedJson";
-import { withoutViewAsked } from "./reopen";
+import { reopen, withoutViewAsked } from "./reopen";
 import { whenAllClosed } from "@/hooks/useBackToClose";
 import { chosenInOpenDialogs, subscribeOpenDialogs } from "@/config/pendingEdits";
 
@@ -209,10 +209,13 @@ export function reportDeviceView(): void {
 
 /** Show `view` on this device from now on (Advanced Settings' Pictures view once saved, the slow screen's way out):
  *  kept as its override and shown at once, no reload. Once the windows are closed the address loses its `?view=`
- *  (utils/reopen withoutViewAsked), so a later reload does not set the old view back. */
-export function switchDeviceView(view: DeviceView): void {
+ *  (utils/reopen withoutViewAsked), so a later reload does not set the old view back.
+ *  `fresh`: the crash and slow screens' way out opens VESTA UI again instead (utils/reopen), so a device that just
+ *  failed at 3D starts the pictures on a clean page, with no 3D engine or half-loaded model left in its memory. */
+export function switchDeviceView(view: DeviceView, opts: { fresh?: boolean } = {}): void {
   if (view === "3d") forget3dRecord();
   writeString(VIEW_KEY, view);
+  if (opts.fresh) { reopen(); return; }
   kept = view;
   for (const l of [...heardKept]) l();
   // once the windows are closed: closing Settings steps history back to the villa's own entry, the address to clean

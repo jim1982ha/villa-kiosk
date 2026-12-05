@@ -1014,10 +1014,10 @@ function VillaScene({
 }
 
 /** The way out of a 3D view this device cannot open (the crash screen, the slow screen): the villa pictures, kept as
- *  this device's view (deviceVerdict's override), at once. */
+ *  this device's view (deviceVerdict's override), on a fresh page: this device just failed at 3D. */
 function PicturesButton() {
   return (
-    <Button look="main" onClick={() => switchDeviceView("pictures")}>
+    <Button look="main" onClick={() => switchDeviceView("pictures", { fresh: true })}>
       Show the villa as pictures
     </Button>
   );
