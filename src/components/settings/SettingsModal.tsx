@@ -13,10 +13,11 @@ import ModalFooter, { footerExits } from "@/components/common/ModalFooter";
 import RemoteReplacedNote from "./RemoteReplacedNote";
 import { useAppNotice } from "@/components/hud/AppNotice";
 import SegmentedGroup from "@/components/common/SegmentedGroup";
+import InterfaceTheme from "@/components/common/InterfaceTheme";
 import OnOffToggle from "@/components/common/OnOffToggle";
 import SettingRow, { SettingSlider, settingValue } from "@/components/common/SettingRow";
 import {
-  Sliders, Sun, Sunrise, Moon, Monitor, SunMoon, MousePointerClick, Move, Circle, CreditCard, PanelBottom, Radar,
+  Sliders, Sunrise, Moon, SunMoon, MousePointerClick, Move, Circle, CreditCard, PanelBottom, Radar,
   Settings2, MessageSquare, Maximize, SunDim, MoonStar, CloudSun, Lightbulb, Map as MapIcon, Eye, Footprints, Languages,
 } from "lucide-react";
 import ModalTabs, { type ModalTab } from "@/components/common/ModalTabs";
@@ -117,47 +118,8 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ta
   return (
     <Window kind="content" label="Settings" onClose={closeModal} className="settings-modal">
       <WindowHeader title="Settings">
-        {/* Theme selector lives in the header, icon-only + right-aligned —
-            self-explanatory glyphs, no Save step (applies and persists
-            instantly). The day/night preview override used to sit here too
-            (a single invert toggle) — it's now a 3-way Day/Auto/Night
-            control down by the Brightness/Night dimming sliders it's most
-            related to, see the "Render quality & look" section below.
-
-            THREE options, not four. 2.144.0 added an explicit "night" button
-            beside Auto, which read as clutter for no gain: Auto ALREADY
-            resolves to the night theme after dusk on its own (see
-            utils/themeTime.ts), so the fourth glyph offered a state the
-            kiosk reaches by itself, sitting next to the control that
-            reaches it. The night theme itself is untouched — only the
-            redundant way of asking for it is gone. A device that already
-            has "night" stored keeps rendering in it; picking any of these
-            three moves it off, so nothing can get stuck.
-
-            ⚠️ THIS IS NOT THE DAY/NIGHT PREVIEW, and the two being mistaken
-            for each other is a REPORTED problem, not a hypothetical one —
-            by the person who commissioned both. They are genuinely
-            different and neither is redundant:
-              • this one themes the INTERFACE (panels, badges, text);
-              • dayNightPreview below relights the VILLA (which baked atlas
-                the 3D model shows), and only exists for a baked villa.
-            An earlier attempt to separate them swapped one icon (Sunrise
-            rather than Sun) and left both controls icon-only. That was not
-            enough: two unlabelled icon triplets of sun/moon glyphs on one
-            screen read as one duplicated control however the glyphs differ.
-            Both now carry a written label, which is the part that was
-            actually missing. Do not "de-duplicate" these by deleting one —
-            that removes real capability. */}
-        {can("customizeAppearance") && (
-          <>
-            <span className="settings-inline-label">Interface</span>
-          <SegmentedGroup ariaLabel="Interface theme" layout="natural" active={v.theme} onChange={(theme) => slice.set({ theme })} options={[
-            { key: "light", title: "Light interface theme", label: <Sun size={17} /> },
-            { key: "dark", title: "Dark interface theme", label: <Moon size={17} /> },
-            { key: "auto", title: "Auto, follows the system, and dims to the night theme after dark", label: <Monitor size={17} /> },
-          ]} />
-          </>
-        )}
+        {/* the interface's theme: applied at once, outside this window's Save and Cancel (common/InterfaceTheme) */}
+        <InterfaceTheme />
       </WindowHeader>
       {/* every profile that opens Settings: the Cockpit's gear opens it on Messages for the same profiles (doors.settings) */}
       <ModalTabs tabs={TABS} active={tab} onSelect={onTab} label="Settings sections" />

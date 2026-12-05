@@ -142,10 +142,13 @@ export const ADVANCED_SETTINGS_KEYS = [
  * ⚠️ `chatLanguages` TOO (owner, 2026-11-06: ONE WAY OF SAVING): a chat's language, set beside it in Who gets the
  * messages, was written at once outside the draft. The lists themselves are the villa's, not settings: their changes are
  * held in the draft's pending store and sent by Save (config/pendingEdits `hold`).
+ *
+ * ⚠️ NOT `theme` (owner, 2026-12-05): the interface's theme is applied at once, outside Save and Cancel, from Settings'
+ * and the Cockpit's headers alike (components/common/InterfaceTheme).
  */
 export const SETTINGS_KEYS = [
   "badgeStyle", "eyeHeight", "highlightInteractive", "naturalScrolling",
-  "render", "showSummaryBar", "siteTitle", "theme",
+  "render", "showSummaryBar", "siteTitle",
   "walkSpeed", "ringsFullScreen", "tabletLanguage",
   "fullScreen", "chatLanguages", "roomGlowAndCones",
   ...ADVANCED_SETTINGS_KEYS,
