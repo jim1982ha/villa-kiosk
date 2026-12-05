@@ -39,8 +39,7 @@ import {
 import { STATUS_COLOR } from "@/utils/stateColors";
 import { modelLifecycle } from "@/utils/modelLifecycle";
 import { readAddonConfig } from "@/utils/centralModel";
-import { backendFetch } from "@/auth/sessionLost";
-import { parseManifest, viewUrl, type PicturesManifest } from "@/utils/villaPictures";
+import { readStoredPictures, viewUrl, type PicturesManifest } from "@/utils/villaPictures";
 import { PICTURE_OVERLAYS, type OverlayLive } from "./pictureOverlays";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { useNow } from "@/hooks/useInterval";
@@ -98,20 +97,10 @@ function usePictures(): Pictures {
       // the first look shares the page's one answer; a later one asks again (the version moves when pictures are made)
       const cfg = fresh ? await readAddonConfig().then((a) => (a.ok ? a.cfg : null)) : await modelLifecycle.addonConfig();
       if (!alive) return;
-      const version = cfg?.views_version;
-      let manifest: PicturesManifest | null = null;
-      let reached = cfg != null;
-      // "" is the add-on saying there are none; absent, an add-on that does not say: asked anyway
-      if (reached && version !== "") {
-        try {
-          const r = await backendFetch(viewUrl("manifest.json", version), { credentials: "same-origin" });
-          if (r.ok) manifest = parseManifest(await r.json());
-          else reached = r.status === 404;
-        } catch { reached = false; }
-      }
+      const stored = cfg ? await readStoredPictures(cfg.views_version ) : { kind: "unreached" as const };
       if (!alive) return;
-      if (manifest) { setGot({ kind: "ready", manifest, version }); return; }
-      if (!reached) {
+      if (stored.kind === "ready") { setGot(stored); return; }
+      if (stored.kind === "unreached") {
         again(wait);
         wait = Math.min(wait * 2, RECHECK_MS);
         return;
