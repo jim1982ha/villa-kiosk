@@ -171,4 +171,27 @@ console.log("\n  where rooms meet with no wall, and where a wall with a doorway 
   ck("a lamp 0.7 m from the wall with a doorway: its patch stops at the wall, the doorway too", Math.max(...bx) <= 8 + 1e-6, Math.max(...bx));
 }
 
-done("✅ one lamp, one patch, under it and in its own room");
+// The owner (2026-12-05): an off light left a see-through ghost of its lamp,
+// and a pale bar where its strip runs. Off, a lamp is the object it is; a
+// strip, only where its light is, is not drawn at all.
+{
+  const sc = new Scene(new NullEngine());
+  const lamp = pendant(sc, "<lamp>", 2, 1);
+  for (const m of lamp) m.material = new PBRMaterial(`${m.name}_mat`, sc);
+  const led = MeshBuilder.CreateBox("<led>", { width: 3, height: 0.06, depth: 0.06 }, sc);
+  led.position.set(4, 2.6, 0.5); led.computeWorldMatrix(true);
+  led.material = new PBRMaterial("<led>_mat", sc);
+  let lit = false;
+  const set = new BulbSet(sc, floor, () => [{ meshes: lamp, reading: { ...on, on: lit } }, { meshes: [led], reading: { ...on, on: lit } }]);
+  for (const m of lamp) set.addFixture(m, true);
+  set.addFixture(led, true, true);
+  set.resync();
+  const drawn = (m) => m.isVisible && m.visibility > 0 && (m.material?.alpha ?? 1) === 1 && !m.material?.needAlphaBlending();
+  ck("lights off: the lamp is drawn whole, not see-through", lamp.every(drawn));
+  ck("lights off: the strip is not drawn", led.visibility === 0, led.visibility);
+  lit = true; set.resync();
+  ck("lights on: the strip is drawn, glowing", drawn(led) && led.material.emissiveColor.r > 0);
+  ck("lights on: the lamp glows", lamp.every((m) => drawn(m) && m.material.emissiveColor.r > 0));
+}
+
+done("✅ one lamp, one patch, under it and in its own room; an off strip not drawn");

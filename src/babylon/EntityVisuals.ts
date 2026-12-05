@@ -261,7 +261,7 @@ const MIN_STRIP_THICKNESS = 0.06; // metres (6 cm) — still reads as a slim cov
 // renderer. While the filament was sub-pixel-thin (the bug just fixed above)
 // that base colour never mattered; now that inflateThinStrip gives it real
 // ~6cm geometry, that same bright base reads as a solid glossy white tube
-// whenever the light is OFF (applyToMesh only ever overrides the EMISSIVE
+// whenever the light is OFF (the state only ever overrides the EMISSIVE
 // channel for on/off, never this base colour). Applied ONLY to meshes
 // inflateThinStrip actually inflates (the genuine filament pieces), so real
 // fixture geometry (lamp bodies, housings with their own baked look) keeps
@@ -270,14 +270,11 @@ const MIN_STRIP_THICKNESS = 0.06; // metres (6 cm) — still reads as a slim cov
 // The colour is deliberately a soft plaster-grey, NOT a dark "housing" tone:
 // a dark strip against white ceilings/walls is maximal contrast — from the
 // overview it printed as bold black frames above the beds, worse than the
-// white tube it replaced. Off-state unobtrusiveness comes from the housing
-// being faded out when the light is OFF (applyToMesh, via the tag set where
-// the strip is built), not from the colour; the colour's only job is to blend
-// with the ceiling around it for whatever alpha remains.
+// white tube it replaced. Off, the filament is not drawn at all (BulbSet's
+// stand-ins); the colour is what lies under its glow while on.
 const LED_HOUSING_COLOR = new Color3(0.8, 0.79, 0.77);
 // The inflated ~6cm bar is sized for the ON state, where the emissive core
-// needs several on-screen pixels to read as one continuous line. OFF, it goes
-// see-through like window glass — bulbSet's OFF_ALPHA, for every light fixture.
+// needs several on-screen pixels to read as one continuous line.
 // A rectangular LED cove (dining-table/sofa perimeter) is built from 4
 // separate straight strip pieces (top/bottom/left/right), one per side. Their
 // authored endpoints don't always reach far enough to overlap at the
@@ -1700,6 +1697,11 @@ export class EntityVisuals {
         // it's wired to HA. applyToMesh still overrides emissive from live state
         // (on = bright colour, off = black). Idempotent across re-index via the
         // same __entityMatCloned flag as the clone path.
+        // A shape that only says where a light is, not what it looks like: a
+        // marker the export made (VillaLightMarker), or none at all. Drawn only
+        // while its light is on (BulbSet.addFixture); a strip's filament too,
+        // below.
+        const marker = !m.material || /^VillaLightMarker/.test(m.material.name);
         if (!m.material) {
           const lit = new StandardMaterial(`litemarker_${m.uniqueId}`, this.scene);
           lit.diffuseColor = WARM_GLOW.scale(0.5);
@@ -1722,19 +1724,9 @@ export class EntityVisuals {
         // pipeline), the node position is (0,0,0) for every entity mesh and the
         // actual 3D location is encoded only in vertex data.
         m.computeWorldMatrix(true);
-        this.inflateThinStrip(m);
-        // EVERY light fixture mesh — marker sphere, inflated strip, or a
-        // fully modelled bulb/fixture from the SweetHome catalog — gets the
-        // same off-state alpha treatment in BulbSet.show (see its OFF_ALPHA):
-        // a smart light should read as "off" (translucent) the instant HA
-        // says so, not stay a permanently opaque, statically-coloured prop.
-        // That toggle needs depth writing while alpha-blended (see the
-        // window-glass/strip depth-sort note by OFF_ALPHA), so set it
-        // here, once, for every light mesh — not only the ones inflateThinStrip
-        // happens to touch.
-        if (mat) mat.forceDepthWrite = true;
+        const filament = this.inflateThinStrip(m);
         // Its PointLight and, on a baked villa, its floor pools: bulbSet.ts.
-        this.bulbs.addFixture(m, this.lighting.pools);
+        this.bulbs.addFixture(m, this.lighting.pools, marker || filament);
       }
     }
     endScan();
@@ -1967,31 +1959,26 @@ export class EntityVisuals {
    *  punching through the floor and ceiling — the giant glowing "light beam"
    *  artifact, not a lighting bug at all, just this function over-stretching
    *  the mesh it was supposed to gently thicken. A fixed target offset is
-   *  bounded for any input, including exactly zero, so it can't recur. */
-  private inflateThinStrip(mesh: AbstractMesh): void {
+   *  bounded for any input, including exactly zero, so it can't recur.
+   *  Returns whether the mesh is a filament: thin both ways, a line. A flat
+   *  panel lamp (thin one way only) is thickened too but is a real body. */
+  private inflateThinStrip(mesh: AbstractMesh): boolean {
     // Compare in WORLD metres — local sizes are in the model's own (cm) units.
     const { bb, unit, worldSize, longAxis } = stripExtent(mesh);
     const axes: Array<"x" | "y" | "z"> = ["x", "y", "z"];
     const thinAxes = axes.filter(
       (a) => a !== longAxis && unit[a] > 0 && worldSize[a] < MIN_STRIP_THICKNESS);
-    if (thinAxes.length === 0) return;
+    if (thinAxes.length === 0) return false;
 
     // This mesh is a genuine filament we're artificially thickening — mute its
-    // baked "self-lit" base colour to a ceiling-matched grey and tag it so
-    // applyToMesh can fade it out when the light is OFF. The dynamic on/off glow is carried entirely by
-    // the emissive channel, untouched by this.
+    // baked "self-lit" base colour to a ceiling-matched grey. The on/off glow
+    // is carried entirely by the emissive channel, untouched by this.
     const mat = mesh.material;
     if (mat instanceof StandardMaterial) mat.diffuseColor = LED_HOUSING_COLOR.clone();
     else if (mat instanceof PBRMaterial) mat.albedoColor = LED_HOUSING_COLOR.clone();
-    // Same depth-sort fix as window glass (see ModelLoader): while the strip
-    // is alpha-blended (OFF state), keep writing depth so its draw order
-    // can't flip against the glass walls as the camera moves. Harmless while
-    // opaque (ON) — opaque geometry writes depth anyway. Set once here; the
-    // per-state alpha/transparencyMode toggle lives in applyToMesh.
-    if (mat) mat.forceDepthWrite = true;
 
     const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
-    if (!positions) return;
+    if (!positions) return thinAxes.length === 2;
     for (const axis of thinAxes) {
       const idx = axis === "x" ? 0 : axis === "y" ? 1 : 2;
       const center = (bb.minimum[axis] + bb.maximum[axis]) / 2;
@@ -2004,6 +1991,7 @@ export class EntityVisuals {
     }
     mesh.setVerticesData(VertexBuffer.PositionKind, positions, true);
     mesh.refreshBoundingInfo(false, false);
+    return thinAxes.length === 2;
   }
 
   /** Tear down all entity light sources and their shadow generators. */

@@ -10,7 +10,9 @@
 // disagreement surfacing somewhere new. Architecture review, round 3.
 //
 // A bulb is one fixture mesh. Its OWN look, in every mode: it glows its light's
-// colour while on, and goes window-glass translucent while off (OFF_ALPHA).
+// colour while on; off, a real lamp stays the solid object it is, and a
+// stand-in (a strip's filament, a marker for a light with no body) is not
+// drawn at all (showFixture).
 // What it gives, by render mode:
 //   * a PointLight (every mode) — the room's real light on an unbaked villa;
 //     on a lightmapped one it is kept off every glowing mesh (glowEverythingLit)
@@ -89,17 +91,6 @@ const STRIP_DROP_FRACTION = 0.45;
 const STRIP_DROP_MAX = 1.1;
 /** Below this, a strip is already near what it lights and is not lowered. */
 const STRIP_DROP_MIN_GAP = 0.3;
-/**
- * An OFF bulb's material alpha: slightly clearer than window glass (0.38).
- * Every light fixture mesh — marker sphere, inflated strip, a modelled bulb
- * from the catalog — reads "off" the instant HA says so, by TYPE, never by
- * guessing which meshes look like stand-ins. Material alpha + ALPHABLEND, not
- * mesh.visibility: the fixture's material forces depth writes (EntityVisuals'
- * index pass), without which Babylon sorts it against the glass walls per frame
- * and it flickers. Transparency does not affect picking, so an off strip stays
- * clickable. On restores alpha 1 + OPAQUE, byte-identical to no treatment.
- */
-export const OFF_ALPHA = 0.25;
 /** One cube shadow map's face size, per lit entity. */
 const SHADOW_MAP_SIZE = 256;
 
@@ -175,6 +166,8 @@ export class BulbSet {
   /** Every fixture's box and whether it lights as a strip, whatever the villa's flavour: where its pools stand
    *  (fixtureSpots), for the villa pictures (lampSpots). A further piece of a lamp has none. */
   private readonly fixtures = new Map<number, { mesh: AbstractMesh; box: FixtureBounds; strip: boolean }>();
+  /** The fixtures that are only where a light is, not a body (see addFixture). */
+  private readonly standIns = new Set<number>();
   // Private: BulbSet's interface is the test surface — tests reached through
   // it into the pools (round 7). What the bulbs give the glow is `lamps()`.
   private readonly pools: LightPoolSet;
@@ -225,8 +218,17 @@ export class BulbSet {
   }
 
   /** A fixture mesh found on the load path: its PointLight (off until a state
-   *  turns it on) and, on a baked villa, its floor pools. */
-  addFixture(mesh: AbstractMesh, withPools: boolean): void {
+   *  turns it on) and, on a baked villa, its floor pools. A `standIn` is a
+   *  shape the model has only to say where a light is (a strip's filament, a
+   *  marker for a light with no body): it is drawn while its light is on, and
+   *  not at all while it is off.
+   *
+   *  ⚠️ NOT SEE-THROUGH WHILE OFF (owner, 2026-12-05: "wouldn't the solution
+   *  rather be to not generate it in the first place?"). Until 2.496.928 every
+   *  off fixture went translucent (OFF_ALPHA 0.25): a lamp became a glass ghost
+   *  and a strip a pale bar floating under the ceiling. */
+  addFixture(mesh: AbstractMesh, withPools: boolean, standIn = false): void {
+    if (standIn) this.standIns.add(mesh.uniqueId);
     // A further piece of a lamp already added shares its light; its pools
     // and its lamp for the furniture light are the first piece's (lampParts).
     const parts = lampParts(mesh);
@@ -281,8 +283,8 @@ export class BulbSet {
    * furniture light (lampGlow.ts) — the lightmapped structure ModelLoader gave
    * it to, and here everything else lit: a curtain, a door leaf, the TV, free
    * furniture. Then every PointLight is taken off every glowing mesh: there it
-   * was multiplied away, or a duplicate. Left out on purpose: the bulbs
-   * themselves (they glow by their own emissive), anything transparent (glass
+   * was multiplied away, or a duplicate. Left out on purpose: the
+   * stand-ins (drawn only while they glow), anything transparent (glass
    * would turn milky), unlit and non-PBR materials (markers, pools, badges).
    * Runs after the strips are merged, so it sees every light that exists.
    */
@@ -293,7 +295,9 @@ export class BulbSet {
     for (const m of this.scene.meshes) {
       const mat = m.material as (PBRMaterial & { unlit?: boolean }) | null;
       if (!(mat instanceof PBRMaterial) || hasLampGlow(mat) || mat.unlit) continue;
-      if (this.lights.has(m.uniqueId) || isHelperMesh(m)) continue;
+      // A real lamp is furniture while off: lit as the chair beside it (it was
+      // left out, and an off lamp drew black at night).
+      if (this.standIns.has(m.uniqueId) || isHelperMesh(m)) continue;
       if (mat.alpha < 1 || mat.transparencyMode === Material.MATERIAL_ALPHABLEND) continue;
       attachLampGlow(mat);
     }
@@ -303,7 +307,7 @@ export class BulbSet {
   }
 
   /** One light entity's state: every output of every bulb it has — its own
-   *  glow and transparency, its light, its pools and its shadow map. */
+   *  glow (and, a stand-in, whether it is drawn), its light, its pools and its shadow map. */
   show(meshes: readonly AbstractMesh[], r: LightReading): void {
     for (const mesh of meshes) {
       this.showFixture(mesh, r);
@@ -455,6 +459,7 @@ export class BulbSet {
     new Set(this.lights.values()).forEach((l) => l.dispose());
     this.lights.clear();
     this.fixtures.clear();
+    this.standIns.clear();
     this.pools.clear();
     this.glowMeshes = [];
     this.closed = [];
@@ -468,16 +473,16 @@ export class BulbSet {
     }
   }
 
-  /** The fixture's own look: its light's colour as glow while on, window-
-   *  glass translucent while off (OFF_ALPHA). The ENTITY's on, not the
-   *  storey's — a hidden storey's meshes are not drawn at all. */
+  /** The fixture's own look: its light's colour as glow while on; off, a lamp
+   *  as it is made and a stand-in not drawn. The ENTITY's on, not the
+   *  storey's — a hidden storey's meshes are not drawn at all.
+   *  `visibility` 0, not isVisible: Babylon skips drawing it, and a tap on
+   *  where the strip runs still finds it (picking reads isVisible). */
   private showFixture(mesh: AbstractMesh, r: LightReading): void {
+    if (this.standIns.has(mesh.uniqueId)) mesh.visibility = r.on ? 1 : 0;
     const mat = mesh.material;
-    if (!mat) return;
     const glow = r.on ? r.colour.scale(r.frac) : Color3.Black();
     if (mat instanceof PBRMaterial || mat instanceof StandardMaterial) mat.emissiveColor = glow;
-    mat.alpha = r.on ? 1 : OFF_ALPHA;
-    mat.transparencyMode = r.on ? Material.MATERIAL_OPAQUE : Material.MATERIAL_ALPHABLEND;
   }
 
   /**
