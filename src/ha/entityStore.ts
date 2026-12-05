@@ -167,6 +167,10 @@ export class EntityStore {
     this.batch = new PushBatch<HassEntity>(opts.pushWindowMs ?? 250, (drained) => {
       const next = { ...this.state.entities };
       for (const [id, e] of drained) next[id] = e;
+      // ⚠️ ONE LINK BACK, NEVER A CHAIN (2026-12-05): each record names the list it was laid over, so the record of
+      // THAT list would keep the one before it, and so on: every past copy of the villa's 1,500 devices, a computer's
+      // page growing 0.15 to 0.9 GB an hour. A reader only ever compares with the list just before (batteryIds).
+      PUSHED.delete(this.state.entities);
       PUSHED.set(next, { from: this.state.entities, ids: [...drained.keys()] });
       this.set({ entities: next });
     });
