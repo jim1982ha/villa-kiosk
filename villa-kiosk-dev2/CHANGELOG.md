@@ -1,3 +1,15 @@
+## 2.496.934
+
+- **After a model upload, VESTA UI takes you straight to the new villa.** Once the uploaded model has loaded without
+  an error, Advanced Settings and Settings close by themselves. If the load fails, they stay open with the message;
+  if a change in them still waits for Save, they stay open too, so nothing is lost.
+- **The villa takes about 30 MB less memory once it is open.** 15 seconds after the villa appears, VESTA UI lets go of
+  the part of its own copy of the 3D shapes that only the graphics card uses. Walking, tapping and the camera views
+  are unchanged. If a device's graphics restart (it can happen on phones and the TV), VESTA UI now reopens itself
+  instead of showing the villa unshaded.
+- **The devices list no longer fills with repeated security notes.** One harmless note from the picture decoder
+  arrived about 70 times on every load; it is now kept once, with a count.
+
 ## 2.496.933
 
 - **The memory report now counts compressed pictures correctly.** The villa's pictures, now compressed by the export
