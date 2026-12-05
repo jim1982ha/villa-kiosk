@@ -103,7 +103,7 @@ import {
   deviceLook, isUrgent, lookMarks, mapLookSource, meshLookFor, NO_MARKS, sameMarks,
   type DeviceMarks, type LookSource,
 } from "@/utils/deviceActivity";
-import { hsToRgb, kelvinToRgb } from "@/utils/colorUtils";
+import { lampLook } from "@/utils/lampLook";
 import { compactValue } from "@/utils/entityValue";
 import { badgeBox, dropTouchingValues, valuesWithText } from "./badgeBox";
 import { buildCardBadge, growGroupCard, placeGroupCard, setValueParts } from "./badgeControls";
@@ -183,14 +183,6 @@ import { isOffline } from "@/utils/deviceHealth";
 // wired; applyToMesh still overrides this from live HA state (on = bright, off
 // = black).
 const LIGHT_BASELINE_GLOW = 0.5;
-/** Clamp a per-light intensity override (Advanced Settings, -100%..+100%,
- *  stored as -1..1) to a safe range — a stale/hand-edited config value
- *  outside that range must not blow the fixture out or invert it. */
-function clampRatio(ratio: number | undefined): number {
-  return Math.max(-1, Math.min(1, ratio ?? 0));
-}
-
-
 // Strips — what counts as one, and why its light is lowered: bulbSet.ts.
 
 /**
@@ -1459,14 +1451,11 @@ export class EntityVisuals {
    *  -100%..+100%) applied ON TOP of HA's own dimmer level. The ONE copy of
    *  that formula — it was written three times, for the state pass, the
    *  dynamic-light resync and the pool resync, and they had to agree exactly
-   *  for a slider drag and the next state_changed to land on the same value. */
+   *  for a slider drag and the next state_changed to land on the same value. The reading itself is utils/lampLook's,
+   *  shared with the villa pictures. */
   private lightReading(state: HassEntity, map: EntityMapping): LightReading {
-    const brightnessFrac = state.attributes.brightness ? state.attributes.brightness / 255 : 1;
-    return {
-      on: state.state === "on",
-      colour: this.lightColour(state),
-      frac: brightnessFrac * (1 + clampRatio(map.lightIntensityRatio)),
-    };
+    const { on, rgb, frac } = lampLook(state, map.lightIntensityRatio);
+    return { on, colour: new Color3(rgb.r, rgb.g, rgb.b), frac };
   }
 
   /** Every light entity's bulbs and current reading, for BulbSet's bulk
@@ -5957,20 +5946,6 @@ export class EntityVisuals {
     if (mat instanceof StandardMaterial) return (c) => (mat.diffuseColor = c);
     if (mat instanceof PBRMaterial) return (c) => (mat.albedoColor = c);
     return null;
-  }
-
-  /** Resolve a light's colour from its attributes (hs > kelvin > warm white). */
-  private lightColour(state: HassEntity): Color3 {
-    const a = state.attributes;
-    if (a.hs_color) {
-      const { r, g, b } = hsToRgb(a.hs_color[0], a.hs_color[1]);
-      return new Color3(r, g, b);
-    }
-    if (a.color_temp_kelvin) {
-      const { r, g, b } = kelvinToRgb(a.color_temp_kelvin);
-      return new Color3(r, g, b);
-    }
-    return WARM_GLOW.clone();
   }
 
   private applyToMesh(mesh: AbstractMesh, map: EntityMapping, state: HassEntity): void {

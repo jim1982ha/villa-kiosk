@@ -1,3 +1,9 @@
+## 2.496.943
+
+- **The villa pictures show each lamp as bright and in the colour it is.** A lamp dimmed to 10%, or set to a colour,
+  glowed on the villa pictures at full strength in warm white. It now glows there exactly as in the 3D villa: its
+  brightness, its colour, its own strength setting in Advanced Settings, and Settings' "Light effect strength".
+
 ## 2.496.942
 
 - **A short outage no longer makes the villa pictures again.** The device that makes the villa pictures checked
