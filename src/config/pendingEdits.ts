@@ -70,6 +70,15 @@ export const subscribeOpenDialogs = (l: () => void): (() => void) => {
   return () => { heard.delete(l); };
 };
 export const openDialogsVersion = (): number => openVersion;
+/** What a choice (`afterSave`) shows in the newest open dialog (set there, else waiting in one under it); undefined
+ *  when none waits. What this device previews while it waits, behind the dialogs (deviceVerdict shownDeviceView): Save
+ *  keeps it, Cancel drops it and the screen goes back. Heard through subscribeOpenDialogs. */
+export function chosenInOpenDialogs(key: string): unknown {
+  let top: PendingEdits | null = null;
+  for (const s of OPEN) if (!top || s.order > top.order) top = s;
+  return top?.chosen(key);
+}
+
 /** Does any open dialog hold a change not yet saved (or a value still waiting to be written)? */
 export const anyDialogUnsaved = (config: AppConfig): boolean => [...OPEN].some((s) => s.dirtyOn(config));
 
@@ -132,7 +141,13 @@ export class PendingEdits {
   private changed(): void {
     this.version++;
     for (const l of this.listeners) l();
+    // a choice set, handed on, dropped or applied: what this device previews moves (chosenInOpenDialogs)
+    const choices = JSON.stringify([...this.entries].filter(([, e]) => e.kind === Kind.AfterSave || e.kind === Kind.Clears)
+      .map(([k, e]) => [k, e.shown]));
+    if (choices !== this.choicesSaid) { this.choicesSaid = choices; if (OPEN.has(this)) openChanged(); }
   }
+  /** The choices as last heard (changed): open dialogs' listeners hear only when they move. */
+  private choicesSaid = "[]";
 
   /** Moves on every change: what a section reading several of its values subscribes to (usePendingStore). */
   version = 0;

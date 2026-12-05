@@ -3,7 +3,20 @@
 // opening was slow. Owner, 2026-11-24: a TV took 74s to open the 3D villa; "test the device and automatically switch to
 // the picture view... I don't want to wait for the kiosk to fully load and fail before switching".
 import { ck, done } from "../consistency/check.mjs";
-const { judgeDevice, VIEW_KEY, RECORD_KEY, SLOW_LOAD_MS } = await import("@/utils/deviceVerdict");
+// this page's storage, in memory (the Pictures view switch keeps its override there)
+const stored = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (stored.has(k) ? stored.get(k) : null),
+  setItem: (k, v) => { stored.set(k, String(v)); },
+  removeItem: (k) => { stored.delete(k); },
+};
+// this page's address (it asked for the pictures), and its history
+globalThis.location = { href: "http://localhost:8123/api/hassio_ingress/abc/?view=pictures&debug=1" };
+globalThis.history = { state: null, replaceState: (_s, _t, url) => { globalThis.location.href = url; } };
+const { judgeDevice, VIEW_KEY, RECORD_KEY, SLOW_LOAD_MS, shownDeviceView, deviceView, subscribeDeviceView, switchDeviceView } =
+  await import("@/utils/deviceVerdict");
+const { PendingEdits } = await import("@/config/pendingEdits");
+const { dialogSetting } = await import("@/config/dialogSettings");
 const { withoutViewAsked } = await import("@/utils/reopen");
 
 const LAPTOP_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
@@ -102,6 +115,52 @@ console.log("\n  a switch of view opens the page again without ?view= (owner, 20
   const d = device({ ua: LAPTOP_UA, search: new URL(back).search, stored: { [VIEW_KEY]: "pictures" } });
   ck("an address that asked for 3D, switched to the pictures, opens on the pictures", d.verdict().view === "pictures", back);
   ck("  ...the rest of the address kept", back === "http://localhost:8123/api/hassio_ingress/abc/?debug=1#top", back);
+}
+
+console.log("\n  Pictures view, previewed behind Settings (owner, 2026-12-06: \"the screen shall directly update in the background\"):");
+{
+  switchDeviceView("3d");                                  // this device shows the 3D villa
+  let heard = 0;
+  const off = subscribeDeviceView(() => { heard++; });
+  /** Settings, then Advanced Settings over it, as the screens open them; the Pictures view switch set to `view`. */
+  const openBoth = () => {
+    const settings = new PendingEdits(() => {}); settings.open();
+    const advanced = new PendingEdits(() => {}); advanced.open();
+    return { settings, advanced };
+  };
+  const choose = (dialog, view) =>
+    dialogSetting(dialog, "deviceView").set(view, view === deviceView() ? null : () => switchDeviceView(view));
+  const back = (d) => { d.close(); d.closed(); };
+
+  let { settings, advanced } = openBoth();
+  heard = 0;
+  choose(advanced, "pictures");
+  ck("switched on: the pictures show at once, behind the open dialogs", shownDeviceView() === "pictures" && heard > 0, { heard });
+  ck("  ...and nothing is kept yet", deviceView() === "3d" && stored.get(VIEW_KEY) === "3d");
+  choose(advanced, "3d");
+  ck("switched off again before Back: the 3D villa shows again", shownDeviceView() === "3d");
+  choose(advanced, "pictures");
+  back(advanced);
+  ck("Back to Settings: still the pictures", shownDeviceView() === "pictures");
+  settings.cancel(() => {}); back(settings);
+  ck("Cancel on Settings: the 3D villa shows again, as when Settings opened", shownDeviceView() === "3d");
+  ck("  ...and nothing was kept", deviceView() === "3d" && stored.get(VIEW_KEY) === "3d");
+
+  ({ settings, advanced } = openBoth());
+  choose(advanced, "pictures");
+  back(advanced);
+  settings.save(() => {}); back(settings);
+  ck("Save on Settings: the pictures stay, kept for this device's next opening",
+    shownDeviceView() === "pictures" && deviceView() === "pictures" && stored.get(VIEW_KEY) === "pictures");
+  ck("  ...and the address no longer asks for a view (a reload would not set it back)",
+    location.href === "http://localhost:8123/api/hassio_ingress/abc/?debug=1", location.href);
+
+  ({ settings, advanced } = openBoth());
+  choose(advanced, "3d");
+  ck("from the pictures, switched off: the 3D villa shows at once", shownDeviceView() === "3d");
+  back(advanced); back(settings);
+  ck("Settings closed without Save or Cancel keeps it, as every change of the dialog", deviceView() === "3d" && stored.get(VIEW_KEY) === "3d");
+  off();
 }
 
 done("The device verdict: TVs, weak GPUs and slow or crashed openings get the villa pictures; ?view= overrides and is kept");
