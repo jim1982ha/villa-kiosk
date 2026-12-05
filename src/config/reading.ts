@@ -29,7 +29,7 @@ import { binaryLook } from "./binaryLook";
 import { stateLabelFor } from "./BinarySensorClasses";
 import { deviceRowText, formatSensorParts } from "@/utils/entityValue";
 import { domainOf } from "@/utils/entityDomain";
-import { isNoHistory, NO_RECORD, NO_RECORD_WORDS, NOT_KEPT, NOT_KEPT_COLOR, NOT_KEPT_WORDS, paintState, PLAIN_STATUS, powerStatus, statusKeyFor, STATUS_COLOR, STATUS_PILL_CLASS, type StatusKey, type StatusRule } from "@/utils/stateColors";
+import { isNoHistory, NO_RECORD, NO_RECORD_WORDS, NOT_KEPT, NOT_KEPT_COLOR, NOT_KEPT_WORDS, paintState, powerStatus, statusKeyFor, STATUS_COLOR, STATUS_PILL_CLASS, type StatusKey, type StatusRule } from "@/utils/stateColors";
 import { contactOf, isUnavailable, NOT_IN_HA } from "@/utils/deviceHealth";
 
 /** The stretch older than the villa's system keeps, as a history bar reads it (historySource.keptFrom). */
@@ -90,7 +90,7 @@ export function readingOf(
   id: string,
   entity: HassEntity | undefined,
   mappingType: string,
-  rule: StatusRule = PLAIN_STATUS,
+  rule: StatusRule,
 ): Reading {
   const kind = readingKind(entity, mappingType);
   const unavailable = isUnavailable(entity);
@@ -119,7 +119,9 @@ export function readingOf(
       alarm: lost || alarm,
       color: lost ? STATUS_COLOR[status] : "var(--text-primary)",
       seriesColor: LEVEL_COLOR[level],
-      stateColor: look.color,
+      // its history's states by its class's colours, its lost contact by its device's rule as its pill (a critical
+      // device's silence amber in its band too: colour code rule 4, a device speaks with one voice)
+      stateColor: (s) => (statusKeyFor(s, id) === "unavailable" ? STATUS_COLOR[rule("unavailable")] : look.color(s)),
     };
   }
   const level = readingLevel(entity, kind, undefined);
@@ -219,7 +221,7 @@ export function lockButtons(bolt: "thrown" | "open" | "jammed" | "moving" | "unk
  *  lock entity at all. A lock reporting "unknown" (no value, its device answering) takes the empty track's tone, never
  *  the grey of a lost lock (statusKeyFor). ⚠️ NOT SHOUTED BY ITS WORDS (owner, 2026-11-13: "LOCKED" beside a blind's
  *  "Open"): an alarm's pill is in capitals by its tone, every window alike (03-panels .status-pill). */
-export function lockPill(id: string, state: string | undefined, rule: StatusRule = PLAIN_STATUS): StatePill {
+export function lockPill(id: string, state: string | undefined, rule: StatusRule): StatePill {
   const words = (state ?? "unknown").replace(/_/g, " ");
   return { text: words.charAt(0).toUpperCase() + words.slice(1), tone: pillTone(id, state, rule) };
 }
@@ -229,7 +231,7 @@ export function lockPill(id: string, state: string | undefined, rule: StatusRule
  *  ("Cool", "Playing"). ⚠️ EVERY WINDOW SAYS ITS STATE THE SAME WAY (owner, 2026-11-13: "there is no pill showing the
  *  current state for the Fan as it appear for other device"): a light, a fan, a switch, a player and an A/C said it
  *  only on their power button, a lock and a blind in a pill above their buttons. */
-export function controlPill(id: string, entity: HassEntity | undefined, power: "on" | "off" | "unknown" | null, rule: StatusRule = PLAIN_STATUS): StatePill {
+export function controlPill(id: string, entity: HassEntity | undefined, power: "on" | "off" | "unknown" | null, rule: StatusRule): StatePill {
   if (power && power !== "unknown") return { text: power === "on" ? "On" : "Off", tone: STATUS_PILL_CLASS[rule(powerStatus(power, entity?.state, id))] };
   const dc = entity?.attributes.device_class as string | undefined;
   return { text: entity ? stateWords(id, dc)(entity.state) : NOT_IN_HA, tone: pillTone(id, entity?.state, rule) };
@@ -238,7 +240,7 @@ export function controlPill(id: string, entity: HassEntity | undefined, power: "
 /** The cover window's pill: "Open", "Partially open (40%)", "Closed" —
  *  `position` is the slider's (it follows a drag), undefined when the cover
  *  reports none; any other state as the villa's system sent it. */
-export function coverPill(id: string, state: string | undefined, position: number | undefined, rule: StatusRule = PLAIN_STATUS): StatePill {
+export function coverPill(id: string, state: string | undefined, position: number | undefined, rule: StatusRule): StatePill {
   // part of the way open: the moving colour, as its history bar (panelRules.PARTIALLY_OPEN)
   return { text: coverStateLabel(state, position), tone: pillTone(id, coverState(state, position), rule) };
 }

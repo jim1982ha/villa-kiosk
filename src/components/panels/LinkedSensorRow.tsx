@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { useHA } from "@/ha/HAStateStore";
 import { readingOf, stateWords } from "@/config/reading";
 import { historyStateColor } from "@/utils/stateColors";
+import { useStatusRule } from "./PanelActionsContext";
 import StateTimeline from "./StateTimeline";
 import { useFollowerBand, useSharedRange } from "./historyRange";
 import { AlignedToChart, useChartFrame } from "./chartFrame";
@@ -37,7 +38,9 @@ export default function LinkedSensorRow({ entityId, label, role, control }: {
   // ⚠️ THE DEVICE BAND'S WINDOW, NEVER ITS OWN (useFollowerBand): it moved back on its own when this sensor was
   // silent, and stayed on today when the device's band had moved
   const { data, status, end } = useFollowerBand(entityId);
-  const reading = control ? null : readingOf(entityId, entity, "binary_sensor");
+  // a part of the window's device, read with its rule (a critical device's part's lost contact amber, as its pill)
+  const rule = useStatusRule();
+  const reading = control ? null : readingOf(entityId, entity, "binary_sensor", rule);
   // ⚠️ UNDER THE WINDOW'S CHART, EXACTLY (owner, 2026-11-14): its bar over the plot's own columns and time (chartFrame)
   const frame = useChartFrame();
   const span = frame?.window;
@@ -53,7 +56,7 @@ export default function LinkedSensorRow({ entityId, label, role, control }: {
         grainMs={range.grainMs}
         end={span ? span.to : end}
         height={LINKED_BAND_PX}
-        colorFor={reading?.stateColor ?? historyStateColor(entityId)}
+        colorFor={reading?.stateColor ?? historyStateColor(entityId, rule)}
         labelFor={stateWords(entityId, entity?.attributes.device_class as string | undefined)}
       />
       </AlignedToChart>

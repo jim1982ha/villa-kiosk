@@ -268,8 +268,8 @@ export function statusKeyFor(state: string, domain?: string): StatusKey {
  * to read its states. Pass the entity_id — the domain is taken from it, so a
  * panel cannot accidentally colour a lock's history with a cover's rules.
  */
-export function historyStateColor(entityId: string): (state: string) => string {
-  return (state: string) => STATUS_COLOR[statusKeyFor(state, entityId)];
+export function historyStateColor(entityId: string, rule: StatusRule): (state: string) => string {
+  return (state: string) => STATUS_COLOR[rule(statusKeyFor(state, entityId))];
 }
 
 /** The meaning of a switchable device's power button (a light, a fan, a switch, a player): its switch's position read
@@ -307,7 +307,7 @@ export function stateFill(key: StatusKey): Record<string, string> {
  *  its icon shows that same end (a closed padlock on "Lock door"). Drawn tinted and outlined in it (`.action`,
  *  03-panels.css), never filled: a filled button is the state now (a list's switch and padlock, the chosen mode). A
  *  command that leads to no state (a blind's Stop) is plain. `target` is the state as the villa's system names it. */
-export function leadsTo(entityId: string, target: string, rule: StatusRule = PLAIN_STATUS): Record<string, string> {
+export function leadsTo(entityId: string, target: string, rule: StatusRule): Record<string, string> {
   return { "--leads": STATUS_COLOR[rule(statusKeyFor(target, entityId))] };
 }
 

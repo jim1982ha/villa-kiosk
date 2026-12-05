@@ -99,7 +99,8 @@ function BulkToggle({ devices, looks }: { devices: HassEntity[]; looks: LookSour
   const confirmLabel = locks ? (anyOn ? "Lock" : "Unlock") : (anyOn ? "Turn off" : "Turn on");
   // the colour of where it leads, as a window's button (stateColors.leadsTo; owner, 2026-11-22): "Lock" or "Turn off"
   // the resting green, "Unlock…" or "Turn on" the in-use red
-  const leads = leadsTo(devices[0].entity_id, locks ? (anyOn ? "locked" : "unlocked") : (anyOn ? "off" : "on")) as CSSProperties;
+  const leads = leadsTo(devices[0].entity_id, locks ? (anyOn ? "locked" : "unlocked") : (anyOn ? "off" : "on"),
+    deviceLook(devices[0].entity_id, looks).statusRule) as CSSProperties;
   const run = () => {
     markPending(allSent(bulkSwitchPlan(devices.map((e) => e.entity_id), !anyOn)
       .map((call) => callService(call.domain, call.service, {}, { entity_id: call.entityIds }))));
