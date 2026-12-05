@@ -195,9 +195,13 @@ console.log("\n  where rooms meet with no wall, and where a wall with a doorway 
   // The owner (2026-12-06): with Clickable Glow on, an off LED line had no blue glow. Babylon draws nothing of a mesh at
   // visibility 0, its glow included: while the glow is on, an off strip is drawn, too faint to see itself.
   lit = false; set.setOffStandInsDrawn(true);
-  ck("Clickable Glow on, lights off: the strip is still drawn, so its glow shows", led.visibility > 0 && led.visibility < 0.01, led.visibility);
-  set.setOffStandInsDrawn(false);
-  ck("  ...Clickable Glow off again: not drawn", led.visibility === 0, led.visibility);
+  // (2.496.944 drew it at visibility 0.001, which an opaque material drew as a solid black bar)
+  ck("Clickable Glow on, lights off: the strip is drawn for its glow, writing no colour and no depth",
+     led.visibility > 0 && led.material.disableColorWrite && led.material.disableDepthWrite, led.visibility);
+  lit = true; set.resync();
+  ck("  ...turned on: drawn whole, glowing", drawn(led) && !led.material.disableColorWrite && !led.material.disableDepthWrite);
+  lit = false; set.setOffStandInsDrawn(false);
+  ck("  ...Clickable Glow off again: not drawn", led.visibility === 0 && !led.material.disableColorWrite, led.visibility);
 }
 
 done("✅ one lamp, one patch, under it and in its own room; an off strip not drawn");
