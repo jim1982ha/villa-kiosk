@@ -1,3 +1,13 @@
+## 2.496.938
+
+- **On a computer, a VESTA tab left in the background gives its memory back.** After 5 minutes hidden (another tab
+  in front, the window minimised or covered), with no window open and nothing waiting to be sent, VESTA UI puts its
+  3D villa away: about 1.5 GB back to the computer. The tab stays open; when you come back, VESTA UI opens itself
+  again and the villa is there after a few seconds. Other tabs are never touched. Wall tablets, the TV and phones
+  are unchanged.
+- **Upload Model's details say which pipeline made the model.** A new line, "Made with pipeline v…", for models
+  exported with the pipeline script v2.57.4 or later.
+
 ## 2.496.937
 
 - **The villa should open faster with the new model.** Its compressed pictures are now decoded by more helpers at
