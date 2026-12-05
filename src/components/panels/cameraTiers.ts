@@ -21,7 +21,8 @@ import type Hls from "hls.js";
 import type { HAWebSocket } from "@/ha/HAWebSocket";
 import { cameraStreamUrl, cameraSnapshotUrl, cameraHlsUrl, pictureUrl } from "@/ha/HACameraProxy";
 import { isPicture } from "@/utils/entityDomain";
-import { cameraSupportsWebRtc, startCameraWebRtc } from "@/ha/HACameraWebRTC";
+import { cameraWebRtcPlan, forgetCameraWebRtcPlan, startCameraWebRtc } from "@/ha/HACameraWebRTC";
+import { report as reportTelemetry } from "@/utils/telemetry";
 import type { CameraTier } from "./cameraPlayer";
 
 // WebRTC is judged in two steps, because its two ways of failing look nothing
@@ -47,6 +48,35 @@ const SNAPSHOT_MAX_ERRORS = 3;
 
 export function cameraTiers(ws: HAWebSocket, entityId: string, pictureAt = ""): CameraTier[] {
   if (isPicture(entityId)) return [pictureTier(entityId, pictureAt)];
+  return timed(entityId, feedTiers(ws, entityId));
+}
+
+/** Each step of an opening, in ms from it: the villa's answer and the media path (WebRTC's), then the picture. */
+interface Steps { settingsMs?: number; connectedMs?: number }
+
+/** The tiers, reporting the opening's first picture once: which way played and when each step came, so a slow
+ *  opening says which step was slow (the villa's answer, the media path, or the camera's next full picture). */
+function timed(entityId: string, tiers: (steps: Steps, since: () => number) => CameraTier[]): CameraTier[] {
+  const t0 = performance.now();
+  const since = () => Math.round(performance.now() - t0);
+  const steps: Steps = {};
+  let told = false;
+  return tiers(steps, since).map((tier) => ({
+    ...tier,
+    start: (el, report) => tier.start(el, {
+      ...report,
+      frame() {
+        if (!told) {
+          told = true;
+          reportTelemetry("camera", { cam: entityId, mode: tier.mode, ...steps, pictureMs: since() });
+        }
+        report.frame();
+      },
+    }),
+  }));
+}
+
+const feedTiers = (ws: HAWebSocket, entityId: string) => (steps: Steps, since: () => number): CameraTier[] => {
   return [
     {
       mode: "webrtc", element: "video",
@@ -56,25 +86,31 @@ export function cameraTiers(ws: HAWebSocket, entityId: string, pictureAt = ""): 
         let cancelled = false;
         let stop: (() => void) | null = null;
         const onPlaying = () => report.frame();
+        const fail = (reason: string) => {
+          forgetCameraWebRtcPlan(ws, entityId);
+          report.fail(reason);
+        };
         video.addEventListener("playing", onPlaying);
         (async () => {
           if (typeof RTCPeerConnection === "undefined") {
             report.fail("WebRTC unsupported in this browser");
             return;
           }
-          if (!(await cameraSupportsWebRtc(ws, entityId))) {
+          const configuration = await cameraWebRtcPlan(ws, entityId);
+          steps.settingsMs = since();
+          if (cancelled) return;
+          if (!configuration) {
             report.fail("camera offers no WebRTC");
             return;
           }
-          if (cancelled) return;
           try {
-            const s = await startCameraWebRtc(ws, entityId, video, {
-              onConnected: () => report.connected(),
-              onFail: (reason) => report.fail(reason),
+            const s = await startCameraWebRtc(ws, entityId, video, configuration, {
+              onConnected: () => { steps.connectedMs = since(); report.connected(); },
+              onFail: fail,
             });
             if (cancelled) s(); else stop = s;
           } catch (err) {
-            report.fail(`offer failed: ${(err as Error).message}`);
+            fail(`offer failed: ${(err as Error).message}`);
           }
         })();
         return () => {
@@ -199,7 +235,7 @@ export function cameraTiers(ws: HAWebSocket, entityId: string, pictureAt = ""): 
       },
     },
   ];
-}
+};
 
 /** A picture's one tier: its picture, once (cameraTiers). */
 function pictureTier(entityId: string, at: string): CameraTier {

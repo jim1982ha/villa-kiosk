@@ -3386,6 +3386,9 @@ DEVICE_REPORTS = {
     # what the open villa holds in memory (owner, 2026-12-05: about 2.3 GB on a MacBook): pictures and shapes on the
     # graphics card, the page's own copy of the shapes, its JavaScript memory, thousands of triangles
     "memory": ("texMb", "texImgs", "texCompressed", "geoGpuMb", "geoCpuMb", "heapMb", "ktris", "releasedMb"),
+    # the last camera window's opening, step by step (owner, 2026-12-06: "I see the rolling icon for few seconds"): the
+    # camera, the way it played, the villa's answer, the media path up, the first picture, each in ms from the opening
+    "camera": ("cam", "mode", "settingsMs", "connectedMs", "pictureMs"),
 }
 RENDER_KEEP_DAYS = 14
 

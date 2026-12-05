@@ -17,16 +17,41 @@
 
 import type { HAWebSocket } from "./HAWebSocket";
 
-/** Whether HA offers WebRTC for this camera. False on any error — the caller
- *  then uses HLS exactly as before. */
-export async function cameraSupportsWebRtc(ws: HAWebSocket, entityId: string): Promise<boolean> {
-  try {
-    const caps = await ws.sendMessage<{ frontend_stream_types?: string[] }>(
-      "camera/capabilities", { entity_id: entityId });
-    return caps.frontend_stream_types?.includes("web_rtc") ?? false;
-  } catch {
-    return false;
-  }
+// ⚠️ ASKED ONCE PER CAMERA, BOTH AT ONCE (owner, 2026-12-06: "I see the rolling icon for few seconds"). Every
+// opening asked `camera/capabilities`, waited, then asked `camera/webrtc/get_client_config`, waited, and only then
+// sent its offer: two round trips over a remote link before anything started, and the answers never change. Now both
+// go out together on a camera's first opening and the answer is kept for the page's life; a failed question, or a
+// feed that then failed, forgets it so the next opening asks again. No stream is opened by asking.
+const plans = new WeakMap<HAWebSocket, Map<string, Promise<RTCConfiguration | null>>>();
+
+/** How to start this camera over WebRTC: HA's ICE configuration, or null
+ *  when the camera offers no WebRTC (the caller then uses HLS as before). */
+export function cameraWebRtcPlan(ws: HAWebSocket, entityId: string): Promise<RTCConfiguration | null> {
+  let byCamera = plans.get(ws);
+  if (!byCamera) { byCamera = new Map(); plans.set(ws, byCamera); }
+  const known = byCamera.get(entityId);
+  if (known) return known;
+  const caps = ws.sendMessage<{ frontend_stream_types?: string[] }>(
+    "camera/capabilities", { entity_id: entityId });
+  const config = ws.sendMessage<{ configuration?: RTCConfiguration }>(
+    "camera/webrtc/get_client_config", { entity_id: entityId });
+  config.catch(() => {}); // a camera without WebRTC may refuse it; caps decides
+  const plan = (async () => {
+    try {
+      if (!(await caps).frontend_stream_types?.includes("web_rtc")) return null;
+      return (await config).configuration ?? {};
+    } catch {
+      forgetCameraWebRtcPlan(ws, entityId);
+      return null;
+    }
+  })();
+  byCamera.set(entityId, plan);
+  return plan;
+}
+
+/** Ask again at the next opening (a failed feed may mean HA's answer changed). */
+export function forgetCameraWebRtcPlan(ws: HAWebSocket, entityId: string): void {
+  plans.get(ws)?.delete(entityId);
 }
 
 type OfferEvent =
@@ -36,7 +61,8 @@ type OfferEvent =
   | { type: "error"; code?: string; message?: string };
 
 /**
- * Negotiate a receive-only session and attach it to `video`. Resolves with a
+ * Negotiate a receive-only session and attach it to `video`, with the
+ * configuration cameraWebRtcPlan gave. Resolves with a
  * teardown once the offer is accepted; `onConnected` fires when the media path
  * is up (ICE connected), `onFail` on any error HA reports or a failed peer
  * connection. The first painted frame is the caller's `playing` event.
@@ -45,11 +71,10 @@ export async function startCameraWebRtc(
   ws: HAWebSocket,
   entityId: string,
   video: HTMLVideoElement,
+  configuration: RTCConfiguration,
   handlers: { onConnected: () => void; onFail: (reason: string) => void },
 ): Promise<() => void> {
-  const { configuration } = await ws.sendMessage<{ configuration?: RTCConfiguration }>(
-    "camera/webrtc/get_client_config", { entity_id: entityId });
-  const pc = new RTCPeerConnection(configuration ?? {});
+  const pc = new RTCPeerConnection(configuration);
   // Same transceivers as HA's own player: receive only, audio and video.
   pc.addTransceiver("audio", { direction: "recvonly" });
   pc.addTransceiver("video", { direction: "recvonly" });
