@@ -33,6 +33,8 @@ export interface LoadedModelInfo {
    *  the dominant cost, not this app's JS. */
   importMs: number;
   postMs: number;
+  /** The pipeline version that made the GLB (glbRoomDataExtractor.pipelineVersion), "" when it does not say. */
+  pipeline?: string;
 }
 
 /** SHA-256 of a buffer as lowercase hex. Returns "" if Web Crypto isn't available

@@ -33,10 +33,11 @@ import {
 } from "@/utils/diagnostics";
 import { adoptDetected } from "@/config/mappingEdits";
 import { forget3dRecord, note3dOutcome, switchDeviceView } from "@/utils/deviceVerdict";
-import { missingImagesMessage } from "@/utils/glbRoomDataExtractor";
+import { missingImagesMessage, pipelineVersion } from "@/utils/glbRoomDataExtractor";
 import Button from "@/components/common/Button";
 import { useVillaPictures } from "@/components/canvas/useVillaPictures";
-import { reopen } from "@/utils/reopen";
+import { canReopenNow, reopen } from "@/utils/reopen";
+import { PARK_AFTER_MS, shouldPark } from "@/utils/hiddenPark";
 
 interface Props {
   onManager: (m: SceneManager | null) => void;
@@ -518,6 +519,7 @@ function VillaScene({
               parseMs: Math.round(tParseDone - tRoomsDone),
               importMs: Math.round(importMs),
               postMs: Math.round(postMs),
+              pipeline: pipelineVersion(data),
             });
           }).catch(() => {});
           autoDetectEntities();
@@ -759,8 +761,42 @@ function VillaScene({
       }
     })();
 
+    // The villa put away while a computer's tab stays hidden (utils/hiddenPark), opened again on return.
+    let parkTimer = 0;
+    let hiddenSince = 0;
+    let parked = false;
+    const tryPark = () => {
+      parkTimer = 0;
+      if (parked || cancelled || !document.hidden) return;
+      const hiddenMs = performance.now() - hiddenSince;
+      const finePointer = typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
+      if (!shouldPark({ hiddenMs, finePointer, canReopen: canReopenNow() })) {
+        // a window open or unsent work: ask again a minute later, while still hidden
+        if (finePointer) parkTimer = window.setTimeout(tryPark, 60_000);
+        return;
+      }
+      parked = true;
+      reportTelemetry("lifecycle", { event: "parked", hiddenMs: Math.round(hiddenMs) });
+      handle.revoke();
+      cbRef.current.onManager(null);
+      manager.dispose();
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        hiddenSince = performance.now();
+        if (!parkTimer) parkTimer = window.setTimeout(tryPark, PARK_AFTER_MS);
+        return;
+      }
+      if (parkTimer) { clearTimeout(parkTimer); parkTimer = 0; }
+      if (parked) reopen();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    if (document.hidden) onVisibility();
+
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (parkTimer) clearTimeout(parkTimer);
       window.removeEventListener("pagehide", leave);
       leave();
       canvasEl.removeEventListener("webglcontextlost", onCtxLost as EventListener, false);

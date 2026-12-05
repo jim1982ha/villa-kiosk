@@ -50,6 +50,15 @@ function gltfDocument(glb: ArrayBuffer): MinimalGltfDocument | null {
   }
 }
 
+/** The pipeline version a GLB was made with (blender_pipeline.py ≥2.57.4 writes `vk_pipeline_version` on the room-data
+ *  node), or "" for an older or foreign GLB. Shown in Upload Model's details (owner, 2026-12-05: "for future
+ *  debugging"). Never throws. */
+export function pipelineVersion(glb: ArrayBuffer): string {
+  const v = gltfDocument(glb)?.nodes?.find((n) => typeof n.extras?.vk_pipeline_version === "string")
+    ?.extras?.vk_pipeline_version;
+  return typeof v === "string" ? v : "";
+}
+
 /**
  * The materials of a GLB that use a texture with no image (neither its own `source` nor an extension's, such as
  * EXT_texture_webp): the 3D view refuses the WHOLE model for one ("/textures/364/source: Failed to find index").
