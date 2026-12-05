@@ -1,3 +1,9 @@
+## 2.496.937
+
+- **The villa should open faster with the new model.** Its compressed pictures are now decoded by more helpers at
+  once (all the device's cores but one, instead of half): with the new model the last picture finished at the very
+  end of loading, 2 to 10 seconds on the MacBook. The device list's load line now shows how many helpers worked.
+
 ## 2.496.936
 
 - **The walking joystick no longer covers the bottom bar.** On a phone in walk mode it sat over the bar's first tile;
