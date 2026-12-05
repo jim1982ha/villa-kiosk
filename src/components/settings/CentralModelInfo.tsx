@@ -59,7 +59,7 @@ export default function CentralModelInfo({
                   post = this app's own mesh-indexing/structure setup after
                   that. Almost all of parse is normally import. */}
               <div className="row"><span>&nbsp;&nbsp;↳ parse split</span><span>import {loadedModel.importMs}ms · post {loadedModel.postMs}ms</span></div>
-              <div className="row"><span>Made with</span><span>{loadedModel.pipeline ? `pipeline v${loadedModel.pipeline}` : "a pipeline before v2.57.4 (it did not say)"}</span></div>
+              <div className="row"><span>Made with</span><span>{loadedModel.pipeline ? `pipeline v${loadedModel.pipeline}` : "an older pipeline (v2.57.4 or before: the model does not say which)"}</span></div>
               {loadedModel.sha256 && (
                 <div className="row"><span>SHA-256</span><span><code>{loadedModel.sha256}</code></span></div>
               )}
