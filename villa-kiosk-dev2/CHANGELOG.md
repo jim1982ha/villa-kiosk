@@ -1,3 +1,9 @@
+## 2.496.948
+
+- **Pictures view switches at once.** In Advanced Settings, turning Pictures view on or off now changes the villa
+  behind the settings straight away, with no reload. Save keeps it; Cancel on the main Settings page puts back the view
+  you had. The "Show the villa as pictures" button on the 3D villa's slow or failed screen still opens VESTA UI afresh.
+
 ## 2.496.947
 
 - **No black bars or dots with Clickable Glow on.** 2.496.944 showed off LED lines and light markers as black bars and
