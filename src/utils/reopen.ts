@@ -1,6 +1,7 @@
 // src/utils/reopen.ts
-// THE ONE WAY VESTA UI OPENS ITSELF AGAIN: the view switch, the update notice, the 04:00 reopen, the error screen,
-// "Try once more" and a scene found dead all ask here, for their own reason, and it decides when and how.
+// THE ONE WAY VESTA UI OPENS ITSELF AGAIN: the update notice, the 04:00 reopen, the error screen, "Try once more" and a
+// scene found dead all ask here, for their own reason, and it decides when and how. (The view switch no longer reopens:
+// it shows the other view at once, deviceVerdict switchDeviceView, owner 2026-12-06.)
 //
 // ⚠️ SIX PLACES, EACH WITH ITS OWN IDEA OF "SAFE" (architecture review, 2026-11-25): the view switch alone took three
 // fixes found by the owner one at a time (an address asking `?view=3d` set the old view back, a replace to the same

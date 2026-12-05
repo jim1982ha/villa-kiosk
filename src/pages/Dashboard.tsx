@@ -5,9 +5,9 @@ import { PresenceWindow } from "@/components/hud/PresenceTile";
 import { overlayOpen } from "@/hooks/useBackToClose";
 import { keyIsForCamera } from "@/babylon/overviewKeys";
 import { useInterval } from "@/hooks/useInterval";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import PictureView, { type PicturePlaces } from "@/components/canvas/PictureView";
-import { deviceView, reportDeviceView } from "@/utils/deviceVerdict";
+import { reportDeviceView, shownDeviceView, subscribeDeviceView } from "@/utils/deviceVerdict";
 import SummaryGroupPanel from "@/components/panels/SummaryGroupPanel";
 import { Layers } from "lucide-react";
 import HUD from "@/components/hud/HUD";
@@ -111,8 +111,10 @@ export default function Dashboard() {
   // The canvas's view of its scene (babylon/sceneHandle): once that scene is torn down, a call on it does nothing.
   // Null for good on a device shown the villa pictures: every use below reads it as "no scene".
   const [manager, setManager] = useState<SceneManager | null>(null);
-  // The 3D villa or its pictures, decided once for this device before any 3D work (utils/deviceVerdict).
-  const [view] = useState(deviceView);
+  // The 3D villa or its pictures: decided for this device before any 3D work, switched at once, and previewed while
+  // Settings holds Pictures view unsaved (utils/deviceVerdict shownDeviceView). A switch swaps the pictures and the
+  // 3D canvas here: the canvas unmounted frees its scene, mounted again it loads the model as on opening.
+  const view = useSyncExternalStore(subscribeDeviceView, shownDeviceView);
   useEffect(() => { reportDeviceView(); }, []);
   // What the pictures say of the devices they draw (PictureView): "on the map" and the room of one with no area.
   const [places, setPlaces] = useState<PicturePlaces | null>(null);
@@ -218,6 +220,18 @@ export default function Dashboard() {
   // during loading anyway, so there's no reason this initial value should
   // ever have differed from the view the user actually lands in.
   const [viewMode, setViewMode] = useState<"first-person" | "overview">("overview");
+  // A switch of view (utils/deviceVerdict) starts the new one as an opening does: the pictures' devices and rooms gone
+  // with them, the 3D scene's set empty until its scene says, the overview camera, no room under the camera.
+  const shownBefore = useRef(view);
+  useEffect(() => {
+    if (shownBefore.current === view) return;
+    shownBefore.current = view;
+    setPlaces(null);
+    // (the pictures' own set is laid by the effect above, which reads `view`)
+    if (view === "3d") setSceneEntityIds(new Set());
+    setViewMode("overview");
+    setRoom(null);
+  }, [view]);
   // Mirrors SceneManager.hasOverviewDefault() (a localStorage read) into React
   // state so the HUD button's pressed state updates immediately after
   // save/clear, without polling. Re-derived per manager since a model reload

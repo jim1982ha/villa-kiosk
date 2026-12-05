@@ -38,7 +38,7 @@ import { ADVANCED_SETTINGS_KEYS } from "@/config/configSlice";
 import ProblemLine from "@/components/common/ProblemLine";
 import Button from "@/components/common/Button";
 import OnOffToggle from "@/components/common/OnOffToggle";
-import { deviceView, switchDeviceView } from "@/utils/deviceVerdict";
+import { deviceView, switchDeviceView, type DeviceView } from "@/utils/deviceVerdict";
 
 /** ⚠️ EVERY TAB CARRIES TWO PANELS, AND THAT IS A RULE RATHER THAN AN
  *  ACCIDENT. This screen was a stack of six collapsible sections and read as
@@ -173,20 +173,23 @@ function PresenceSensor() {
 }
 
 /** This device shows the villa as pictures rather than in 3D (owner, 2026-11-25: "a toggle in the advanced settings,
- *  to force display view even if the 3D view is displayed"). This device's choice, never the villa's, applied once
- *  Save has succeeded (its row's kind, `afterSave`): VESTA UI then opens again in it (deviceVerdict.switchDeviceView). */
+ *  to force display view even if the 3D view is displayed"). This device's choice, never the villa's: shown at once
+ *  behind the dialogs (owner, 2026-12-06), kept once Save has succeeded, dropped by Cancel, the screen going back with
+ *  it (its row's kind, `afterSave`; deviceVerdict shownDeviceView and switchDeviceView). */
 function PicturesOnThisDevice() {
-  const now = deviceView() === "pictures";
-  const choice = useDialogSetting<"deviceView", boolean>("deviceView");
-  const on = choice.value ?? now;
-  const set = (pictures: boolean) =>
-    choice.set(pictures, pictures === now ? null : () => switchDeviceView(pictures ? "pictures" : "3d"));
+  const kept = deviceView();
+  const choice = useDialogSetting<"deviceView", DeviceView>("deviceView");
+  const on = (choice.value ?? kept) === "pictures";
+  const set = (pictures: boolean) => {
+    const view: DeviceView = pictures ? "pictures" : "3d";
+    choice.set(view, view === kept ? null : () => switchDeviceView(view));
+  };
   return (
     // its own line, the switch at its end, as Maintenance mode (owner, 2026-11-25)
     <OnOffToggle ariaLabel="The villa as pictures on this device" title="Show the villa as still pictures on this device"
       on={on} onChange={set} icon={<ImageIcon size={16} />} label="Pictures view" tip={<>
-        A still picture of each floor on this device instead of the 3D villa, as a TV shows it. Save opens VESTA UI
-        again. Pictures are made only by a device showing the 3D villa.
+        A still picture of each floor on this device instead of the 3D villa, as a TV shows it. It shows at once;
+        Save keeps it, Cancel goes back. Pictures are made only by a device showing the 3D villa.
       </>} />
   );
 }
