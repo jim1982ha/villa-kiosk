@@ -130,6 +130,21 @@ KhronosTextureContainer2.URLConfig = {
   wasmZSTDDecoder: null,
 };
 
+// How many helpers decode the compressed pictures (KTX2) at once. Babylon gives
+// half the cores, at most 4: on a Mac Brave reports 4 cores (it blurs the true
+// count), so 2 helpers. Unlike Draco (see `numWorkers` above, whose cost is on
+// the calling thread), this decoding really happens INSIDE the helpers, and with
+// a KTX2 villa the last picture finished at the very end of the import (field
+// data 2026-12-05: glTexReady 2.4-10.2 s against 0.7 s with WebP, importMs just
+// above it). All cores but one, 2 to 6: idle helpers are released by Babylon's
+// pool, so a phone pays for them only during the load. `glKtxWorkers` reports it.
+export function ktx2DecoderWorkers(cores: number | undefined): number {
+  if (!cores || cores < 2) return 1;
+  return Math.max(2, Math.min(6, cores - 1));
+}
+const KTX2_WORKERS = ktx2DecoderWorkers(typeof navigator === "object" ? navigator.hardwareConcurrency : undefined);
+KhronosTextureContainer2.DefaultNumWorkers = KTX2_WORKERS;
+
 export interface LoadResult {
   meshes: AbstractMesh[];
   /** True when the GLB carries pre-baked lighting (see BAKED_MATERIAL_PREFIX). */
@@ -517,6 +532,7 @@ export async function loadModelInto(
     gl.glTexMp = Math.round((texPx / 1e6) * 10) / 10;
     gl.glTexImgs = seenImages.size;
     gl.glTexCompressed = compressedImages;
+    if (compressedImages > 0) gl.glKtxWorkers = KTX2_WORKERS;
 
     // ── Anisotropic filtering: the one sharpness win that costs no memory ──
     // Babylon defaults every texture to 4x. A villa is looked at almost
