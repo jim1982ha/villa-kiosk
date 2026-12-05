@@ -36,6 +36,17 @@ const round = (n: number) => Math.round(n * 10) / 10;
 
 type BufferLike = { byteStride: number; getData(): ArrayLike<number> | ArrayBuffer | ArrayBufferView | null; _ownsBuffer?: boolean };
 
+/** Whether a picture sits on the graphics card compressed.
+ *
+ * ⚠️ NOT ONLY `_compression` (2.496.933): a KTX2 picture never sets it. Babylon's KTX2 upload leaves the picture's
+ * `format` as the graphics card's compressed format itself (a GL number such as 0x8E8C for BC7 or 0x93B0 for ASTC),
+ * where an uncompressed picture keeps one of Babylon's own small format numbers (RGBA is 5). The first KTX2 villa
+ * (owner, 2026-12-05) reported 0 of 166 compressed and 405 MB of pictures, counted at 4 bytes a pixel. */
+export function isCompressedPicture(internal: InternalTexture): boolean {
+  if ((internal as { _compression?: string | null })._compression) return true;
+  return internal.format >= 0x8000;
+}
+
 /** What one picture costs on the graphics card, in bytes. */
 export function pictureBytes(width: number, height: number, compressed: boolean, mipmaps: boolean): number {
   const base = width * height * (compressed ? 0.75 : 4);
@@ -50,7 +61,7 @@ export function sceneMemory(scene: Scene): SceneMemory {
     const internal = t.getInternalTexture();
     if (!internal || seen.has(internal)) continue;
     seen.add(internal);
-    const isCompressed = !!(internal as { _compression?: string | null })._compression;
+    const isCompressed = isCompressedPicture(internal);
     if (isCompressed) compressed++;
     tex += pictureBytes(internal.width || internal.baseWidth, internal.height || internal.baseHeight, isCompressed,
       internal.generateMipMaps);
