@@ -1,12 +1,15 @@
 // src/babylon/labelLayout.ts
 // Pure 2-D geometry helpers for the on-screen label/chip layout. No Babylon,
-// no scene, no state.
+// no scene, no state (chipTextMetricsOf measures with a canvas where there is one).
 //
 // This file also held relaxBoxes(), a force-relaxation solver that pushed
 // overlapping room-cluster chips apart. It was removed in 2.120.0 along with
 // its last caller: separating chips by DISPLACING them could fling one clear
 // off the villa (see EntityVisuals.updateClusters), and chips now resolve an
 // overlap by MERGING instead, which needs no solver.
+
+import { guiTextWidth } from "./countPills";
+import { VALUE_CHAR_ADVANCE } from "./badgeMetrics";
 
 /**
  * Estimated on-screen width of a room-cluster chip, from its TEXT ALONE.
@@ -67,6 +70,26 @@ export interface ChipTextMetrics {
    */
   textPx?: (text: string) => number;
 }
+/**
+ * The room chip's text model for metrics `m` and summary sizes `sm` — the ONE
+ * answer to "how wide will that chip be drawn", for the 3D villa
+ * (EntityVisuals.chipTextMetrics, which says where each term comes from) and
+ * the villa pictures, which draw the same chip in HTML: the advance of the
+ * summary's own font, the left inset plus the count pill's reserve, and the
+ * real width at weight 600 (guiTextWidth) where a canvas can measure it.
+ */
+export function chipTextMetricsOf(m: { chipTextPadPx: number }, sm: { font: number; countSize: number }): ChipTextMetrics {
+  return {
+    charPx: sm.font * VALUE_CHAR_ADVANCE,
+    padPx: m.chipTextPadPx * 2 + sm.countSize,
+    // Rounded UP: a reserve never short.
+    textPx: (t) => {
+      const w = guiTextWidth(t, sm.font, "600");
+      return Number.isFinite(w) ? Math.ceil(w) + 1 : t.length * sm.font * VALUE_CHAR_ADVANCE;
+    },
+  };
+}
+
 export function chipWidthPx(text: string, m: ChipTextMetrics): number {
   return (m.textPx ? m.textPx(text) : text.length * m.charPx) + m.padPx;
 }
