@@ -1,3 +1,9 @@
+## 2.496.933
+
+- **The memory report now counts compressed pictures correctly.** The villa's pictures, now compressed by the export
+  script, were counted as if they were not: the "VESTA UI devices" list showed 0 compressed and about 400 MB of
+  pictures, when they take about a fifth of that. Nothing changes on screen.
+
 ## 2.496.932
 
 - **The Interface theme (light, dark, auto) is in the Cockpit's header too, and applies at once in both windows.** It
