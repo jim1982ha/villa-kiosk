@@ -307,7 +307,13 @@
 .tool-group > button, .tool-group > div > button { flex: 0 0 auto; min-width: 44px; padding: 0 14px; color: var(--text-primary); }
 
 :is(.tool-group > button, .tool-group > div > button):disabled { opacity: 0.4; cursor: not-allowed; }
-.tool-group .btn-row { gap: 4px; }
+/* ⚠️ A TOOL THAT ASKS FIRST, ASKING (AskFirstButton's InlineConfirm in the track; owner, 2026-12-05: the telemetry's
+   "Clear" drew Cancel over "Download"): the question takes its full width in the track and never shrinks under its
+   neighbours (.btn-row's min-width: 0 let it, its buttons spilling left over the tool before); its two answers are
+   segments at the track's height, side by side. (No overflow on the track: the Diagnose menu opens out of it.) */
+.tool-group > .btn-row { flex: 0 0 auto; flex-wrap: nowrap; gap: 4px; }
+.tool-group .btn-pair { gap: 4px; margin-left: 0; }
+.tool-group .btn-pair > .btn { min-height: 40px; padding: 0 14px; font-size: var(--text-base); white-space: nowrap; }
 @media (max-width: 640px) {
   .tool-group > button, .tool-group > div > button { padding: 0 10px; }
 }
