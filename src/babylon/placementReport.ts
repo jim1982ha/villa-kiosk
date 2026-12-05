@@ -11,7 +11,7 @@
 // The snapshot the check reads is built HERE, for the live pass and the replay alike: one projection of what a
 // pass drew, never two that could disagree.
 
-import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Matrix } from "@babylonjs/core/Maths/math.vector";
 import { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import { roomKey } from "@/config/roomKey";
 import { drawnThisPass } from "./badgeFrame";
@@ -22,6 +22,7 @@ import {
 } from "./placementPass";
 import type { RoomChip } from "./roomChips";
 import { RoomFocus } from "./roomFocus";
+import { screenViewOf } from "./screenView";
 import type { LabelControls } from "./EntityVisuals";
 
 type Box = { halfW: number; halfH: number; cy: number };
@@ -70,9 +71,9 @@ export function passSnapshot(i: SnapshotInput): PassSnapshot {
   // layout's model here would report overlaps nobody can see and miss the ones
   // they can.
   const cards: { box: ScreenBox; ink: ScreenBox; focused: boolean; key: string }[] = [];
-  const p = new Vector3();
+  const view = screenViewOf(tm, vp);
   for (const g of i.groups) {
-    const box = drawnCardBox(frame, g, tm, vp, p);
+    const box = drawnCardBox(frame, g, view);
     if (!box) continue;
     // The square INSCRIBED in the card: a badge under it is BURIED, one under the
     // rest of the box only under the card's END (the self-check's two counters).
@@ -184,7 +185,7 @@ export function replayPlacement(rep: PlacementReport, opt: ReplayOptions = {}):
   focus.grant(opt.focus ? [...opt.focus] : rep.frame.focus);
   const frame: PlacementFrame = {
     ...rep.frame, focus, exempt: new Set(opt.focus ?? rep.frame.exempt),
-    chips: { ...rep.frame.chips, view: { tm, vp } },
+    chips: { ...rep.frame.chips, view: screenViewOf(tm, vp) },
   };
   // The pass reads a badge's rank inputs from its controls, and nothing else of them.
   const shown: ShownLabel[] = rep.shown.map((b) => ({

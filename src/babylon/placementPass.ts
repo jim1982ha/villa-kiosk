@@ -26,13 +26,17 @@
 // shape, the projection onto the glass and the chips' derivation are pure
 // functions here that the badge layer calls too, so both sides measure one way.
 // tests/oracles/placement_pass.mjs drives it with a frame of plain values.
+//
+// ⚠️ NO BABYLON HERE AT RUN TIME (owner, 2026-12-06: "in picture display mode, the same grouping as the 3D villa
+// shall apply"). The villa pictures (components/canvas/pictureLayout) run THIS pass over their badges on a device
+// that never downloads the 3D engine, so the camera reaches it as a plain projector (ScreenView: the 3D's from
+// screenView.screenViewOf, the pictures' a top-down one) and every import below is plain code or a type.
 
 import { roomKey, NO_ROOM_LABEL } from "@/config/roomKey";
 import { deviceRoomLabel } from "@/config/devicePlace";
 import type { LabelControls } from "./EntityVisuals";
-import { Vector3, Matrix } from "@babylonjs/core/Maths/math.vector";
-import type { Viewport } from "@babylonjs/core/Maths/math.viewport";
-import { type BadgeMetrics } from "./badgeMetrics";
+import type { Category, EntityType } from "@/types/scene.types";
+import { PHONE_MAX_CSS_WIDTH, SUMMARY_TEXT_OF_HEIGHT, type BadgeMetrics } from "./badgeMetrics";
 import { atReferenceDepth, projectToView, type MeasureFrame, type ProjectedPoint } from "./badgeProjection";
 import {
   mergeCollidingPiles, buildCliques, solvePlacement, createPlacementScratch,
@@ -43,14 +47,11 @@ import { bucketRoomChips, chipBox, chipFolds, chipSlots, combineChips, drawnBox,
 import { chipGrid, mapArea, placeChip, type PlaceBox, type ScreenRect } from "./chipPlace";
 import { drawnThisPass } from "./badgeFrame";
 import { RoomFocus } from "./roomFocus";
-import { arrange, cardLift, gridCells, MAX_TOTAL_CHIPS, type CardArrangement } from "./badgeCard";
+import { arrange, cardLift, gridCells, MAX_GRID_CHIPS, MAX_TOTAL_CHIPS, PHONE_MAX_GRID_CHIPS, type CardArrangement } from "./badgeCard";
 import { badgeRank } from "./badgePriority";
 import { onGlass, type GlassClearance } from "./badgeLayout";
 import { mergeOverlapping } from "./boxMerge";
 import { chipWidthPx, fitChipLabel, type ChipTextMetrics } from "./labelLayout";
-
-/** A chip's centre as the projection wants it (a chip holds plain numbers: roomChips is loaded without Babylon). */
-const CHIP_CENTRE = new Vector3();
 
 /** The comparison key of the no-room bucket, normalised ONCE at module level —
  *  `roomOf` hands out the LABEL and every map here is keyed by `roomKey`, so
@@ -226,11 +227,20 @@ export function roomSpanLabel(primary: string, roomCount: number): string {
   return roomCount > 1 ? `${primary} +${roomCount - 1}` : primary;
 }
 
+/** What the pass reads of a badge's controls: its kind (badgeRank) and, for the
+ *  `seat` log only, whether its value shows. The 3D hands its LabelControls; the
+ *  villa pictures, which draw no Babylon control, hand these alone. */
+export interface PassBadgeKind {
+  type: EntityType;
+  category: Category;
+  valueWrap?: { isVisible: boolean };
+}
+
 /** A badge that survived the per-entity culls (category / floor / enabled),
  *  with BOTH its world-space anchor and its projected screen position. */
-export interface ShownLabel {
+export interface ShownLabel<L extends PassBadgeKind = LabelControls> {
   id: string;
-  lbl: LabelControls;
+  lbl: L;
   /** Projected screen position of the anchor, in render pixels. */
   x: number;
   y: number;
@@ -266,6 +276,9 @@ export interface ShownLabel {
    *  once and through its own walls. */
   occluded: boolean;
 }
+
+/** A shown badge as the pass reads it (any controls carrying a PassBadgeKind). */
+type Shown = ShownLabel<PassBadgeKind>;
 
 /** An entity group decided this frame, before it has been checked for
  *  clearance and given controls. */
@@ -325,6 +338,26 @@ export interface PendingEntityGroup {
 
 /** A summary's sizes: the card or chip height, its text, its count pill. */
 export interface SummaryMetrics { size: number; font: number; countSize: number; countFont: number }
+
+/**
+ * How big a summary is drawn: EXACTLY the size of the badges it replaces — the
+ * style's badge height (`card`: the card style's, else the classic badge's) and
+ * its own fraction of that for the text (SUMMARY_TEXT_OF_HEIGHT), the count pill
+ * the metrics' fractions of those. One function for the 3D villa
+ * (EntityVisuals.summaryMetrics, which says why) and the villa pictures.
+ */
+export function summaryMetricsOf(m: BadgeMetrics, card: boolean): SummaryMetrics {
+  const size = card ? m.cardHeightPx : m.badgeDiameterPx;
+  const font = Math.round(size * SUMMARY_TEXT_OF_HEIGHT);
+  return { size, font, countSize: Math.round(size * m.countPillFraction), countFont: Math.round(font * m.countFontFraction) };
+}
+
+/** Cells per CARD on a screen `cssWidth` CSS px wide: a phone's cards are pairs
+ *  (PHONE_MAX_GRID_CHIPS), every other screen's 2x2s. 0 (no width yet): not a
+ *  phone. */
+export function perCardCapFor(cssWidth: number): number {
+  return cssWidth > 0 && cssWidth <= PHONE_MAX_CSS_WIDTH ? PHONE_MAX_GRID_CHIPS : MAX_GRID_CHIPS;
+}
 
 /** What a card's SHAPE depends on. */
 export interface CardShapeInput {
@@ -402,7 +435,7 @@ export function roomOfEntity(rooms: Readonly<Record<string, string | undefined>>
 }
 
 /** A card's members in reading order: by badge rank, then by id. Sorts in place. */
-export function sortCardMembers(shown: readonly ShownLabel[], members: number[]): number[] {
+export function sortCardMembers(shown: readonly Shown[], members: number[]): number[] {
   return members.sort((x, y) => {
     const a = shown[x], b = shown[y];
     const ra = badgeRank(a.lbl.type, a.lbl.category);
@@ -450,7 +483,7 @@ function blankItem(): PlacementItem {
  *  whether it is exempt (its room is focused). Fills `pool`, and stamps each
  *  badge's glass position (s.sx/sy/sz) for the steps after the solve. */
 export function placementItems(
-  shown: ShownLabel[], boxes: readonly { halfW: number; halfH: number; cy: number }[],
+  shown: Shown[], boxes: readonly { halfW: number; halfH: number; cy: number }[],
   clearance: GlassClearance, rooms: Readonly<Record<string, string | undefined>>,
   focusRooms: ReadonlySet<string>, pool: PlacementItem[], scratch: GlassScratch,
 ): PlacementItem[] {
@@ -474,12 +507,25 @@ export function placementItems(
   return pool;
 }
 
+/**
+ * The camera as the chips and cards are put on the screen with it: a world
+ * point projected to render px (`z` in [0, 1] in front of the camera), and the
+ * viewport in the same px. Plain on purpose: the 3D villa's comes from its
+ * scene (screenView.screenViewOf, true perspective), the villa pictures' is a
+ * top-down orthographic one, and neither brings the 3D engine into this file.
+ * `project` may return the same scratch object each call: read it at once.
+ */
+export interface ScreenView {
+  project(x: number, y: number, z: number): { x: number; y: number; z: number };
+  vp: { x: number; y: number; width: number; height: number };
+}
+
 /** What the chips are made of this frame, and how they are measured. */
 export interface ChipFrame {
   /** Every shown badge as a chip member: its room, anchor and kind. */
   members: readonly ChipMember[];
   /** The camera, to put a chip on the screen; null without one. */
-  view: { tm: Matrix; vp: Viewport } | null;
+  view: ScreenView | null;
   text: ChipTextMetrics;
   /** How wide a chip may be drawn, in chipWidthPx's units. */
   budget: number;
@@ -535,7 +581,7 @@ export class PlacementPass {
    */
   run(
     frame: PlacementFrame,
-    shown: ShownLabel[],
+    shown: Shown[],
     boxes: { halfW: number; halfH: number; cy: number }[],
     clearance: PassClearance | null,
     /** Keep the focused room's neighbours chipped (RoomFocus.step). */
@@ -595,8 +641,8 @@ export class PlacementPass {
             + ` dx=${dx.toFixed(0)}/${needX.toFixed(0)} dy=${dy.toFixed(0)}/${needY.toFixed(0)}`
             + ` halfW=${A.reach.toFixed(0)},${B.reach.toFixed(0)}`
             + ` halfH=${A.reachY.toFixed(0)},${B.reachY.toFixed(0)}`
-            + ` pill=${shown[ia].lbl.valueWrap.isVisible ? "y" : "n"}`
-            + `${shown[ib].lbl.valueWrap.isVisible ? "y" : "n"}`);
+            + ` pill=${shown[ia].lbl.valueWrap?.isVisible ? "y" : "n"}`
+            + `${shown[ib].lbl.valueWrap?.isVisible ? "y" : "n"}`);
         }
       }
       for (const room of result.chipRooms) this.chipRoom(room, "solver");
@@ -768,7 +814,7 @@ export class PlacementPass {
    * (which rooms escalate), and prunes `pending` in place to what survived.
    */
   placeEntityGroups(
-    shown: ShownLabel[],
+    shown: Shown[],
     boxes: { halfW: number; halfH: number; cy: number }[],
     pending: PendingEntityGroup[],
     /** This pass's own clearance — passed in rather than re-derived, so the
@@ -1241,7 +1287,7 @@ export class PlacementPass {
    *
    * Prunes `placed` IN PLACE.
    */
-  dropEscalatedGroups(placed: PendingEntityGroup[], shown: ShownLabel[]): void {
+  dropEscalatedGroups(placed: PendingEntityGroup[], shown: Shown[]): void {
     for (let round = 0; round <= placed.length; round++) {
       let dropped = false;
       for (let i = placed.length - 1; i >= 0; i--) {
@@ -1338,7 +1384,7 @@ export class PlacementPass {
    * the plane alongside it (see PendingEntityGroup.sx). Appends to `out`.
    */
   groupsFromBuckets(
-    shown: ShownLabel[], buckets: readonly DeferralBucket[], count: number,
+    shown: Shown[], buckets: readonly DeferralBucket[], count: number,
     clearance: MeasureFrame, out: PendingEntityGroup[],
   ): void {
     for (let b = 0; b < count; b++) {
@@ -1407,7 +1453,7 @@ export class PlacementPass {
    * badgePlacement is untouched.
    */
   pairFocusedRoom(
-    shown: ShownLabel[],
+    shown: Shown[],
     items: readonly PlacementItem[],
     clearance: MeasureFrame & { gap: number },
     pending: PendingEntityGroup[],
@@ -1665,7 +1711,7 @@ export class PlacementPass {
    * survived.
    */
   settleChips(
-    shown: ShownLabel[],
+    shown: Shown[],
     boxes: { halfW: number; halfH: number; cy: number }[],
     pending: PendingEntityGroup[],
     clearance: MeasureFrame | null,
@@ -1813,7 +1859,7 @@ export class PlacementPass {
    * chip is open: a folded map is the loop's answer alone.
    */
   private settleOpen(
-    rendered: RoomChip[], shown: ShownLabel[],
+    rendered: RoomChip[], shown: Shown[],
     boxes: readonly { halfW: number; halfH: number; cy: number }[], pending: PendingEntityGroup[],
   ): RoomChip[] {
     const focus = this.f.exempt;
@@ -1834,10 +1880,9 @@ export class PlacementPass {
         this.chipRoom(rk, "chip-v-open");
         escalated = true;
       }
-      const p = new Vector3();
       for (const g of pending) {
         if (g.focused || g.roomKeys.some((k) => this.roomClustered.get(k))) continue;
-        const box = drawnCardBox(this.f, g, view.tm, view.vp, p);
+        const box = drawnCardBox(this.f, g, view);
         if (!box || !under(box)) continue;
         for (const k of g.roomKeys) this.chipRoom(k, "chip-v-open");
         escalated = true;
@@ -1881,7 +1926,7 @@ export class PlacementPass {
       // Each line truncated on its own: one room's long name never shortens another's.
       for (const l of ch.lines) l.label = fitChipLabel(l.room, c.text, c.budget);
       if (c.view) {
-        const p = Vector3.Project(CHIP_CENTRE.set(ch.centre.x, ch.centre.y, ch.centre.z), Matrix.IdentityReadOnly, c.view.tm, c.view.vp);
+        const p = c.view.project(ch.centre.x, ch.centre.y, ch.centre.z);
         ch.x = p.x; ch.y = p.y;
         if (p.z >= 0 && p.z <= 1) behind.delete(ch); else behind.add(ch);
       }
@@ -2056,7 +2101,7 @@ export class PlacementPass {
    * entirely above its anchor, as a badge is by its own `cy`.
    */
   private chipObstacles(
-    shown: readonly ShownLabel[], boxes: readonly { halfW: number; halfH: number; cy: number }[],
+    shown: readonly Shown[], boxes: readonly { halfW: number; halfH: number; cy: number }[],
     pending: readonly PendingEntityGroup[],
   ): PlaceBox[] {
     const view = this.f.chips.view;
@@ -2067,9 +2112,8 @@ export class PlacementPass {
       if (!drawnThisPass(s2, this)) continue;
       out.push({ cx: s2.x, cy: s2.y + boxes[i].cy, hw: boxes[i].halfW, hh: boxes[i].halfH });
     }
-    const p = new Vector3();
     for (const g of pending) {
-      const box = drawnCardBox(this.f, g, view.tm, view.vp, p);
+      const box = drawnCardBox(this.f, g, view);
       if (box) out.push(box);
     }
     return out;
@@ -2080,11 +2124,10 @@ export class PlacementPass {
  *  anchor (updateEntityGroups lifts it by cardLift) — or null behind the
  *  camera. The one box the chips keep off and placementReport checks. */
 export function drawnCardBox(
-  f: PlacementFrame, g: PendingEntityGroup, tm: Matrix, vp: Viewport, p = new Vector3(),
+  f: PlacementFrame, g: PendingEntityGroup, view: ScreenView,
 ): { cx: number; cy: number; hw: number; hh: number } | null {
   const lay = layoutOf(f, g, g.members.length);
-  p.set(g.wx, g.wy, g.wz);
-  Vector3.ProjectToRef(p, Matrix.IdentityReadOnly, tm, vp, p);
+  const p = view.project(g.wx, g.wy, g.wz);
   if (!(p.z >= 0 && p.z <= 1)) return null;
   const hw = (lay.width / 2) * f.scale;
   const hh = cardLift(lay, f.scale);

@@ -80,9 +80,7 @@ import {
 import {
   badgeMetricsFor, detectPointerClass, observePointerClass, type BadgeMetrics, type PointerClass,
   CHIP_MAX_VIEWPORT_FRACTION, CARD_MAX_VIEWPORT_FRACTION,
-  PHONE_MAX_CSS_WIDTH,
-  snapToZoomLattice,
-  SUMMARY_TEXT_OF_HEIGHT, VALUE_CHAR_ADVANCE,
+  snapToZoomLattice, CHIP_COUNT_INSET_PX,
 } from "./badgeMetrics";
 import {
   viewBasis, VIEW_BASIS_STEPS,
@@ -127,7 +125,7 @@ import { LayoutGate } from "./layoutGate";
 import { WalkerView, walkExemptRooms } from "./walkerView";
 import { chipLineCell, chipTabZone, drawnLayout, type RoomChip } from "./roomChips";
 import { cameraPose, poseMoved } from "./cameraPose";
-import { groupCardModel, roomChipModel, type SummaryFrame } from "./summaryLook";
+import { groupCardModel, roomChipModel, summaryFrameState, type SummaryFrame } from "./summaryLook";
 import { rungAt, referenceDepthAt, iconZoomAt, cssExtent } from "./badgeScale";
 import { solveRoomZoom } from "./roomZoomSolver";
 import { RoomFocus } from "./roomFocus";
@@ -139,6 +137,7 @@ import { LIGHT_POOL_RADIUS } from "./lightPlacement";
 import {
   PlacementPass, GROUP_OVERLAP_ALLOW_WIDTHS, BADGE_PLACEMENT, cardOf as passCardOf, cellMax, drawnCells,
   roomOfEntity, placementItems as passItems, glassScratch, viewportBudget, cellCapFor, drawableMaxOf,
+  summaryMetricsOf, perCardCapFor,
   type ShownLabel, type PendingEntityGroup, type PlacementFrame, type CardShapeInput, type PassClearance,
 } from "./placementPass";
 import { glyphDrawPx, glyphBakePx, glyphScaleFor, type GlassClearance } from "./badgeLayout";
@@ -146,12 +145,12 @@ import type { FrameRequests } from "./frameScheduler";
 import { badgeImage, PICTURE_SCALE } from "./badgeIcons";
 import { applyBadgeFrame, badgeRing, badgeBakePx, BADGE_INSET_CARD, BADGE_CORNER_FRACTION, NO_RING } from "./badgeLook";
 import { DashableRectangle } from "./dashableRectangle";
-import { badgeText, countBadgeImage, guiTextWidth, tabBadgeImage } from "./badgeText";
+import { badgeText, countBadgeImage, tabBadgeImage } from "./badgeText";
 import { badgeShadow } from "./badgeShadow";
 import { groupValueText } from "./badgeValueText";
 import { cameraFrame } from "./cameraFrame";
 import {
-  cardLift, MAX_TOTAL_CHIPS, MAX_GRID_CHIPS, PHONE_MAX_GRID_CHIPS,
+  cardLift, MAX_TOTAL_CHIPS,
   type CardArrangement,
 } from "./badgeCard";
 import { iconKeyFor } from "./badgeIconKeys";
@@ -164,7 +163,8 @@ import {
   pickNearestVariant, desiredVariantWord, orderVariantWords, badgeMeshes, NO_BADGE_WORD,
 } from "./meshVariants";
 // Pure label/chip overlap geometry — see labelLayout.ts.
-import { type ChipTextMetrics } from "./labelLayout";
+import { chipTextMetricsOf, type ChipTextMetrics } from "./labelLayout";
+import { screenViewOf } from "./screenView";
 import type { ScreenRect } from "./chipPlace";
 // Babylon prototype patches this module depends on — see babylonSideEffects.
 import { BulbSet, WARM_GLOW, STRIP_MIN_LENGTH, isLampPiece, type BulbReading } from "./bulbSet";
@@ -512,8 +512,6 @@ const CAMERA_LOCAL_FORWARD = new Vector3(0, 0, 1);
  *  hue (green/orange/pink/gold/blue) so a chip reads as UI chrome — a
  *  navigation affordance, not a device — rather than any category's badge. */
 const CLUSTER_BG_COLOR = "#475569"; // until the first pass paints the idle badge's surface (renderChips)
-/** How far a room chip's count pill sits inside its line's top-right corner. */
-const CHIP_COUNT_INSET_PX = 3;
 /**
  * ── The summaries are ONE family, built from ONE unit ────────────────────
  * A summary is never given a size of its own. Every dimension of the room
@@ -2893,19 +2891,12 @@ export class EntityVisuals {
   private summaryMetrics(): {
     size: number; font: number; countSize: number; countFont: number;
   } {
-    const m = this.metrics;
-    const card = this.isCardStyle();
-    const size = card ? m.cardHeightPx : m.badgeDiameterPx;
-    // Its OWN fraction of the badge height — not the badge's VALUE font, which
-    // is a small secondary readout and was dragging the room name and the count
-    // digit down with it every time it was tuned. See SUMMARY_TEXT_OF_HEIGHT.
-    const font = Math.round(size * SUMMARY_TEXT_OF_HEIGHT);
-    return {
-      size,
-      font,
-      countSize: Math.round(size * m.countPillFraction),
-      countFont: Math.round(font * m.countFontFraction),
-    };
+    // Its text is its OWN fraction of the badge height — not the badge's VALUE
+    // font, which is a small secondary readout and was dragging the room name
+    // and the count digit down with it every time it was tuned. See
+    // SUMMARY_TEXT_OF_HEIGHT. One function with the villa pictures
+    // (placementPass.summaryMetricsOf).
+    return summaryMetricsOf(this.metrics, this.isCardStyle());
   }
 
   /**
@@ -2921,22 +2912,13 @@ export class EntityVisuals {
    * directions by enough to cancel at one name length and nowhere else.
    */
   private chipTextMetrics(): ChipTextMetrics {
-    const m = this.metrics;
-    const sm = this.summaryMetrics();
-    return {
-      // The advance follows the font THE CHIP ACTUALLY PRINTS, which since
-      // 2.447.0 is the summary's own — not the badge value's. Deriving it from
-      // the wrong font is the 2.422.0 defect in a new place: a width model that
-      // measures a string at a size nobody draws it at.
-      charPx: sm.font * VALUE_CHAR_ADVANCE,
-      padPx: m.chipTextPadPx * 2 + sm.countSize,
-      // The real width, as the chip's line text (weight 600) draws it; the
-      // estimate where no canvas can say. Rounded UP: a reserve never short.
-      textPx: (t) => {
-        const w = guiTextWidth(t, sm.font, "600");
-        return Number.isFinite(w) ? Math.ceil(w) + 1 : t.length * sm.font * VALUE_CHAR_ADVANCE;
-      },
-    };
+    // The advance follows the font THE CHIP ACTUALLY PRINTS, which since
+    // 2.447.0 is the summary's own — not the badge value's. Deriving it from
+    // the wrong font is the 2.422.0 defect in a new place: a width model that
+    // measures a string at a size nobody draws it at. The real width, as the
+    // chip's line text (weight 600) draws it; the estimate where no canvas can
+    // say. One function with the villa pictures (labelLayout.chipTextMetricsOf).
+    return chipTextMetricsOf(this.metrics, this.summaryMetrics());
   }
 
   /** Scale every badge container by user-size × zoom, around its anchor point. */
@@ -4353,7 +4335,7 @@ export class EntityVisuals {
         members,
         open: this.openChipKey,
         view: cam
-          ? { tm: this.scene.getTransformMatrix(), vp: cam.viewport.toGlobal(eng.getRenderWidth(), eng.getRenderHeight()) }
+          ? screenViewOf(this.scene.getTransformMatrix(), cam.viewport.toGlobal(eng.getRenderWidth(), eng.getRenderHeight()))
           : null,
         text: this.chipTextMetrics(),
         // How wide a chip may be DRAWN, in chipWidthPx's units: the viewport's
@@ -4825,28 +4807,6 @@ export class EntityVisuals {
     return viewportBudget(width, scale, CARD_MAX_VIEWPORT_FRACTION);
   }
 
-  /**
-   * Is this a PHONE, in CSS pixels — the one reading of that question.
-   *
-   * It now governs exactly one thing: cells per CARD (`perCardCap`). It used
-   * to ALSO cap the arrangement's total cell count, which on a phone pinned
-   * `drawableMax` at 2 and sent every pile of three to its room chip — see
-   * badgeMetrics' block where PHONE_MAX_TOTAL_CHIPS used to be.
-   *
-   * Read in CSS px, never render px: the resolution valve moves the render
-   * width whenever the camera starts and stops, and a device that stopped
-   * being a phone mid-gesture would regroup its badges for no reason. That is
-   * the same trap the focus-retention rule fell into in 2.354.0.
-   */
-  private isPhoneWidth(): boolean {
-    const engine = this.scene.getEngine();
-    // The canvas's own CSS width, through the SAME conversion the rung uses —
-    // render × hwScale truncates, and at a boundary width the valve's scale
-    // change flipped the answer with nothing moved (2.496.187).
-    const cssWidth = cssExtent(engine.getRenderWidth(), engine.getHardwareScalingLevel(),
-      engine.getRenderingCanvas()?.clientWidth);
-    return cssWidth > 0 && cssWidth <= PHONE_MAX_CSS_WIDTH;
-  }
 
   private cardCellCap(max = MAX_TOTAL_CHIPS): number {
     const width = this.scene.getEngine().getRenderWidth();
@@ -4884,11 +4844,26 @@ export class EntityVisuals {
     return { metrics: this.metrics, summary: this.summaryMetrics(), perCardCap: this.perCardCap() };
   }
 
-  /** Cells per CARD on this screen. A phone gets pairs — see
-   *  PHONE_MAX_GRID_CHIPS — so a pile of four is two pair-cards side by side
-   *  rather than one 2x2, with nothing hidden and no number drawn. */
+  /**
+   * Cells per CARD on this screen. A phone gets pairs — see
+   * PHONE_MAX_GRID_CHIPS — so a pile of four is two pair-cards side by side
+   * rather than one 2x2, with nothing hidden and no number drawn. Whether this
+   * is a phone is placementPass.perCardCapFor's answer, the one reading of that
+   * question (the villa pictures ask it too).
+   *
+   * Read in CSS px, never render px: the resolution valve moves the render
+   * width whenever the camera starts and stops, and a device that stopped
+   * being a phone mid-gesture would regroup its badges for no reason. That is
+   * the same trap the focus-retention rule fell into in 2.354.0.
+   */
   private perCardCap(): number {
-    return this.isPhoneWidth() ? PHONE_MAX_GRID_CHIPS : MAX_GRID_CHIPS;
+    const engine = this.scene.getEngine();
+    // The canvas's own CSS width, through the SAME conversion the rung uses —
+    // render × hwScale truncates, and at a boundary width the valve's scale
+    // change flipped the answer with nothing moved (2.496.187).
+    const cssWidth = cssExtent(engine.getRenderWidth(), engine.getHardwareScalingLevel(),
+      engine.getRenderingCanvas()?.clientWidth);
+    return perCardCapFor(cssWidth);
   }
 
   /** Draw (or hide) one badge-sized control per surviving entity group. */
@@ -4911,10 +4886,10 @@ export class EntityVisuals {
       // sitting among white squircles, which is what "very inconsistent"
       // meant. Re-read every pass, like the badges', so a theme change lands
       // without a rebuild.
-      const rest = categorySurface("others", "off");
+      const rest = categorySurface("others", summaryFrameState("rest"));
       const frames: Record<SummaryFrame, typeof rest> = {
-        alert: categorySurface("others", "alert"),
-        active: categorySurface("others", "active"),   // "a member is on": never the attention red
+        alert: categorySurface("others", summaryFrameState("alert")),
+        active: categorySurface("others", summaryFrameState("active")),   // "a member is on": never the attention red
         rest,
       };
       const surface = rest.fill;
