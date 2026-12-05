@@ -115,10 +115,12 @@ const { HAServices } = await import("@/ha/HAServiceCalls");
   // the outcome on. A test of the hooks stays green while a control drops it.
   const { readFileSync } = await import("node:fs");
   const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
+  // every device button sends through useDeviceCommand, which hands the outcome on
   ck("the power button and the lock pass the command's outcome to their pending look",
-     /markPending\(onClick\(\)\)/.test(src("components/panels/PowerToggle.tsx"))
-     && (src("components/panels/LockPanel.tsx").match(/markPending\(HAServices\./g) ?? []).length === 2
-     && !/markPending\(\)/.test(src("components/panels/LockPanel.tsx") + src("components/panels/PowerToggle.tsx")));
+     /markPending\(send\(\)\)/.test(src("hooks/useDeviceCommand.ts"))
+     && /send: onClick/.test(src("components/panels/PowerToggle.tsx"))
+     && (src("components/panels/LockPanel.tsx").match(/send: \(\) => HAServices\./g) ?? []).length === 2
+     && !/markPending/.test(src("components/panels/LockPanel.tsx") + src("components/panels/PowerToggle.tsx")));
   ck("the list row's switch hands its send's outcome back",
      /useCallback\(\(\) => onToggle\(\)/.test(src("components/panels/EntityRowToggle.tsx")));
 }

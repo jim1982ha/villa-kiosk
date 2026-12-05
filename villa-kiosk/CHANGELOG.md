@@ -1,3 +1,10 @@
+## 2.496.946
+
+- **A lock's two buttons look the same.** While a lock cannot say whether it is locked, its window shows "Lock door"
+  and "Unlock door…"; the second one was a smaller, different button. Both are now the window's large button, each in
+  the colour of where it leads. Every device's on/off, lock and unlock button now asks, waits and vibrates the same
+  way, and a group's "Turn all on/off" vibrates on the tap like the others (it still always asks first).
+
 ## 2.496.945
 
 - **A critical device that lost contact is amber on every line of its window.** Its heading said amber, but a linked
