@@ -14,7 +14,7 @@
 //      right even when the probes below missed;
 //   3. a TV or set-top box's browser (TV_UA);
 //   4. a throwaway WebGL probe: no WebGL2, a software renderer, or a GPU family too weak for the villa;
-//   5. a device that reports 2 GB of memory or less;
+//   5. a device that reports 2 GB of memory or less, unless its browser makes the figure up (Brave);
 //   else the 3D villa.
 // Synchronous and cheap (one tiny canvas, released at once), cached for the page. Every input is passed to
 // judgeDevice, so tests/oracles/device_verdict.mjs decides devices that are not here.
@@ -76,6 +76,9 @@ export interface VerdictInputs {
   ua: string;
   probe(): GpuProbe;
   deviceMemory: number | null;
+  /** The browser reports a made-up memory size: Brave gives each site a random figure from 0.5 GB up, a new one
+   *  each session. */
+  memoryMadeUp?: boolean;
   cores: number | null;
 }
 
@@ -117,7 +120,9 @@ export function judgeDevice(i: VerdictInputs): Verdict {
   if (probe.webgl !== "webgl2") return say("pictures", "no-webgl2");
   if (SOFTWARE_GPU.test(probe.gpu)) return say("pictures", "software-gpu");
   if (WEAK_GPU.test(probe.gpu)) return say("pictures", "weak-gpu");
-  if (i.deviceMemory !== null && i.deviceMemory <= 2) return say("pictures", "low-memory");
+  // ⚠️ NOT A MADE-UP FIGURE (owner, 2026-12-05: a MacBook in Brave opened on the pictures one day, the 3D villa
+  // the next). Brave says a random size to each site; a draw of 2 GB or less gave a laptop the pictures.
+  if (!i.memoryMadeUp && i.deviceMemory !== null && i.deviceMemory <= 2) return say("pictures", "low-memory");
   return say("3d", "capable");
 }
 
@@ -155,6 +160,7 @@ export function deviceVerdict(): Verdict {
     ua: navigator.userAgent,
     probe: probeGpu,
     deviceMemory: typeof nav.deviceMemory === "number" ? nav.deviceMemory : null,
+    memoryMadeUp: "brave" in navigator,
     cores: typeof navigator.hardwareConcurrency === "number" ? navigator.hardwareConcurrency : null,
   });
   return verdict;

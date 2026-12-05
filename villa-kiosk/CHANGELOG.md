@@ -1,3 +1,22 @@
+## 2.496.930
+
+- **A laptop in Brave no longer opens on the villa pictures by mistake.** Brave tells each website a made-up memory
+  size, different each time it starts; when it said 2 GB or less, VESTA UI took the laptop for a weak device and
+  showed the pictures instead of the 3D villa. That figure is now ignored in Brave.
+
+## 2.496.929
+
+- **A pendant lamp's cord is drawn as thin as it is.** The dining table pendants' cords showed as tubes as wide as
+  the lamp's top, because the cord was thickened like an LED strip to stay visible from afar. Only a strip is
+  thickened now; a lamp's own cord, rod or shade keeps its real size.
+
+## 2.496.928
+
+- **A light that is off no longer leaves a see-through ghost on the 3D map.** A lamp that is off is now drawn as the
+  solid object it is, lit by the lights around it like the furniture beside it. An LED strip, or a light that has no
+  lamp of its own in the model, is not drawn at all while it is off: no more pale bars under the ceiling. On, both
+  glow as before. A tap where an off strip runs still turns it on.
+
 ## 2.496.927
 
 - **Nothing you change in Settings or Advanced Settings reaches the villa before you press Save.** Some changes
