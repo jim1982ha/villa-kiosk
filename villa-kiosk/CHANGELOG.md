@@ -1,3 +1,10 @@
+## 2.496.942
+
+- **A short outage no longer makes the villa pictures again.** The device that makes the villa pictures checked
+  whether a set existed its own way, and when VESTA was restarting for a few seconds it read "can't reach them" as
+  "there are none" and could make and upload a whole new set. It now asks exactly as the screen showing the pictures
+  does: only VESTA's own "there are none" counts, anything else waits and asks again.
+
 ## 2.496.941
 
 - **A camera window starts its picture sooner.** Each opening asked the villa's system two questions one after the
