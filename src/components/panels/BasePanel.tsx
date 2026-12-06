@@ -106,13 +106,13 @@ export interface VideoLook {
   underTitle?: ReactNode;
   /** The device's own buttons, a group of their own (the camera's moves, siren and sound). */
   deviceControls?: ReactNode;
-  /** The window's own buttons, after the linked switch and before Back and Close (the camera list, fit, full screen). */
+  /** The window's own buttons, after the linked switch and before Back and Close (the camera's fit, full screen). */
   controls?: ReactNode;
   /** The bar beside the buttons (the camera's day); the linked sensor's strip is drawn under it by the frame. */
   status: ReactNode;
-  /** Drawn last, over the picture (the cameras' names, the camera picker). */
-  after?: ReactNode;
-  /** The window's own classes on the frame ("chrome-hidden", "has-names") and what it listens to there. */
+  /** A row right under the header's, always in sight while the rest comes and goes (the cameras' names). */
+  names?: ReactNode;
+  /** The window's own classes on the frame ("chrome-hidden") and what it listens to there. */
   className?: string;
   rootProps?: { onPointerMove?: (e: React.PointerEvent) => void; onKeyDown?: () => void };
   /** The frame's element, for the window's own use (full screen, a swipe anywhere in it). */
@@ -279,9 +279,9 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
 const VIDEO_LINKED_STRIP_PX = 16;
 
 /** ⚠️ THE FRAME OVER A FULL-SCREEN VIDEO (architecture review round 1, 2026-12-06): what CameraPanel drew by hand.
- *  The picture fills the window; the header (title, readings, Edit, Open Ticket, then the issue line folded under it),
- *  the bottom row (the bar, the buttons) and what the window adds last are laid over it, and come and go with the
- *  window's own `className` ("chrome-hidden"). Escape and Back, the focus kept in and the dialog's name are the frame's,
+ *  The picture fills the window; the header (title, readings, Edit, Open Ticket, then the window's `names` row, then
+ *  the issue line folded under it) and the bottom row (the bar, the buttons) are laid over it, and come and go with the
+ *  window's own `className` ("chrome-hidden"), the `names` row excepted. Escape and Back, the focus kept in and the dialog's name are the frame's,
  *  as Window's are the card's. */
 function VideoFrame({ title, label, entityId, offline, look, onClose }: {
   title: string; label: string; entityId?: string; offline: boolean; look: VideoLook; onClose: () => void;
@@ -329,6 +329,7 @@ function VideoFrame({ title, label, entityId, offline, look, onClose }: {
           <OpenTicketButton besideIssues />
         </div>
         </div>
+        {look.names}
         {/* what is wrong, one folded line, as in every device window */}
         <div className="camera-issues"><DeviceIssues onOpen={setIssuesOpen} /></div>
       </div>
@@ -355,7 +356,7 @@ function VideoFrame({ title, label, entityId, offline, look, onClose }: {
           {linkedSensor && <VideoLinkedStrip entityId={linkedSensor.entityId} label={linkedSensor.label} vertical={rail} />}
         </div>
         <div className="camera-controls">
-          {/* the device's own buttons: among the others, a line of their own on an upright phone */}
+          {/* the device's own buttons: one group among the others, on their line; it wraps whole when they do not fit */}
           <div className="camera-device-controls">{look.deviceControls}</div>
           {/* the linked switch, the card's linked row over a video: lit while on */}
           {linked && (
@@ -369,7 +370,6 @@ function VideoFrame({ title, label, entityId, offline, look, onClose }: {
           <Button on="photo" icon={<X />} label="Close" style={vOrder(1)} onClick={onClose} />
         </div>
       </div>
-      {look.after}
     </div>
   );
 }
