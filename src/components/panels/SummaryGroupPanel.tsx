@@ -9,19 +9,14 @@
 // panel) and the shared gradient badge (badgeImage) so it feels native.
 
 import { roleCan } from "@/auth/permissions";
-import { useState, type CSSProperties } from "react";
-import { Sparkles, Power, PowerOff, MapPin, Building2, Lock, Unlock } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Sparkles, MapPin, Building2 } from "lucide-react";
 import BasePanel from "./BasePanel";
-import { useHA, useHAActions } from "@/ha/HAStateStore";
+import { useHA } from "@/ha/HAStateStore";
 import { useConfig } from "@/config/ConfigContext";
 import { useSceneConfirm } from "@/hooks/useSceneConfirm";
 import { useProfile } from "@/auth/ProfileContext";
 import type { HaSceneInfo } from "@/config/haScenes";
-import { deviceLook, groupLook, type LookSource } from "@/utils/deviceActivity";
-import { bulkSwitchPlan, bulkWords } from "@/config/activeDevices";
-import { isLockSwitch } from "@/utils/switchWords";
-import { leadsTo } from "@/utils/stateColors";
-import type { HassEntity } from "@/types/ha.types";
 import { listSections, offersGrouping, summaryRows, type Grouping } from "@/config/summaryRows";
 import SegmentedGroup from "@/components/common/SegmentedGroup";
 import { TipTitle } from "@/components/common/InfoTip";
@@ -31,11 +26,10 @@ import { deviceRoom, floorOfRoom } from "@/config/devicePlace";
 // The group's shape is config/summaryGroups' (this screen only draws one).
 import type { SummaryGroup } from "@/config/summaryGroups";
 import { useVillaModel } from "@/config/VillaModel";
-import { allSent } from "@/ha/serviceOutcome";
-import CommandButton from "./CommandButton";
 import { NOT_IN_HA } from "@/utils/deviceHealth";
 import EmptyLine from "@/components/common/EmptyLine";
 import { useDeviceRows } from "./useDeviceRows";
+import BulkToggle from "./BulkToggle";
 import Button from "@/components/common/Button";
 
 interface Props {
@@ -68,44 +62,8 @@ interface Props {
    *  (Lights, AC, Unavailable devices, Facility…) isn't room-scoped, so it's
    *  omitted there rather than guessed at. See config/haScenes.ts. */
   roomScenes?: HaSceneInfo[];
-}
-
-/**
- * "Turn all on/off" for a set of devices, behind the same second tap — the
- * header's (the whole group) and each room's or floor's heading (listSections) are this one control.
- * Bulk-toggling many devices from one tap is easy to trigger by accident, so it
- * asks first, the LockPanel unlock pattern. Icon-only: the text cost too much
- * width, on a phone above all; the icon carries the direction (Power = will
- * turn on, PowerOff = will turn off; over locks alone the padlock it will throw) and the tooltip says what it will switch (bulkWords: "Turn off 1 fan"). "On" is
- * POWER (groupLook's onCount), and the switch is config/activeDevices' — one
- * call PER DOMAIN (a lock: lock / unlock). Shown over any heading with a device a row switches (owner, 2026-10-20:
- * one switch, four locks — every heading that has one). Once sent it waits as every command button does
- * (usePendingAck), until one of the devices it switches says so.
- */
-function BulkToggle({ devices, looks }: { devices: HassEntity[]; looks: LookSource }) {
-  const { callService } = useHAActions();
-  const anyOn = groupLook(devices.map((e) => deviceLook(e.entity_id, looks)), { showingDevices: true }).onCount > 0;
-  // what it will change, said (owner, 2026-10-20): the devices now on when it turns off, else those now off
-  const changing = devices.map((e) => e.entity_id).filter((id) => (deviceLook(id, looks).power === "on") === anyOn);
-  if (devices.length === 0) return null;
-  const words = bulkWords(changing, !anyOn);
-  // ⚠️ LOCKS ONLY, A PADLOCK (owner, 2026-11-22: a lock is a padlock, never an on/off switch — SwitchFace): a heading
-  // over locks alone shows the bolt it will throw, Lock with any unlocked, Unlock… with all locked, and says it so.
-  const locks = devices.every((e) => isLockSwitch(e.entity_id));
-  const icon = locks ? (anyOn ? <Lock size={18} /> : <Unlock size={18} />) : (anyOn ? <PowerOff size={18} /> : <Power size={18} />);
-  const confirmLabel = locks ? (anyOn ? "Lock" : "Unlock") : (anyOn ? "Turn off" : "Turn on");
-  // the colour of where it leads, as a window's button (stateColors.leadsTo; owner, 2026-11-22): "Lock" or "Turn off"
-  // the resting green, "Unlock…" or "Turn on" the in-use red
-  const leads = leadsTo(devices[0].entity_id, locks ? (anyOn ? "locked" : "unlocked") : (anyOn ? "off" : "on"),
-    deviceLook(devices[0].entity_id, looks).statusRule) as CSSProperties;
-  // Always asked (many devices from one tap), sent and waited on as every device button (useDeviceCommand): it waits
-  // until one of the devices it switches says so; an unlock is felt as the lock window's.
-  return (
-    <CommandButton look="action" style={leads} icon={icon} label={words} watch={changing.join()}
-      ask={{ question: `${words}?`, confirmLabel }} firm={locks && !anyOn}
-      send={() => allSent(bulkSwitchPlan(devices.map((e) => e.entity_id), !anyOn)
-        .map((call) => callService(call.domain, call.service, {}, { entity_id: call.entityIds })))} />
-  );
+  /** Opened at its scenes (the room strip's Scenes): the first scene button takes the focus. */
+  atScenes?: boolean;
 }
 
 // ⚠️ THE SECOND PRETTIFIER AND THE SECOND OFF-SET ARE BOTH GONE. The prettifier
@@ -119,7 +77,7 @@ function BulkToggle({ devices, looks }: { devices: HassEntity[]; looks: LookSour
 
 export default function SummaryGroupPanel({
   group, canControl, onClose, onOpenEntity, hideBulkToggle,
-  filterSuppressed = true, roomScenes,
+  filterSuppressed = true, roomScenes, atScenes,
 }: Props) {
   // Entities on the 3D map; anything else exists only in Home Assistant and
   // is listed last and tinted (config/VillaModel).
@@ -131,6 +89,17 @@ export default function SummaryGroupPanel({
   const { looks, renderRow } = useDeviceRows();
   const { role } = useProfile();
   const { ask: askScene, dialog: sceneDialog } = useSceneConfirm();
+  const scenesRef = useRef<HTMLDivElement>(null);
+  // after the window's own focus (useModalA11y, on mount), so the scene keeps it
+  useEffect(() => {
+    if (!atScenes) return;
+    const t = setTimeout(() => {
+      const first = scenesRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
+      scenesRef.current?.scrollIntoView({ block: "nearest" });
+      first?.focus();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [atScenes]);
 
   const roomOf = (id: string) => deviceRoom(resolvedRooms, id);
 
@@ -161,6 +130,19 @@ export default function SummaryGroupPanel({
       // visible, not scrolled past a long, room-grouped device list.
       headerActions={bulk && <BulkToggle devices={toggleables} looks={looks} />}
     >
+      {/* ⚠️ A ROOM'S SCENES FIRST, UNDER ITS TITLE (owner, 2026-12-06): they were last, under every device, where a
+          room's most-used shortcut needed a scroll. One tap sets the room, so they lead; the devices follow. */}
+      {!!roomScenes?.length && (
+        <div className="summary-room-scenes" ref={scenesRef}>
+          <div className="section-title">Scenes for this room</div>
+          <div className="summary-room-scenes-row">
+            {roomScenes.map((s) => (
+              <Button icon={<Sparkles size={16} />} key={s.entityId} disabled={!canControl}
+                onClick={() => askScene(s)}> {s.name}</Button>
+            ))}
+          </div>
+        </div>
+      )}
       {rows.length === 0 && <EmptyLine>No devices in this group.</EmptyLine>}
       {splits && (
         <SegmentedGroup ariaLabel="Group by" className="summary-grouping" active={grouping} onChange={setGrouping} options={[
@@ -191,19 +173,6 @@ export default function SummaryGroupPanel({
         </>
       )}
 
-      {/* Scenes last — the room's own devices are why this modal was opened,
-          scenes are a secondary shortcut for the same room. */}
-      {!!roomScenes?.length && (
-        <div className="summary-room-scenes">
-          <div className="section-title">Scenes for this room</div>
-          <div className="summary-room-scenes-row">
-            {roomScenes.map((s) => (
-              <Button icon={<Sparkles size={16} />} key={s.entityId} disabled={!canControl}
-                onClick={() => askScene(s)}> {s.name}</Button>
-            ))}
-          </div>
-        </div>
-      )}
       {sceneDialog}
     </BasePanel>
   );

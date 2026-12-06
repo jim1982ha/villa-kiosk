@@ -731,13 +731,10 @@
   min-height: 38px; margin: 0 2px 6px;
   font-size: var(--text-sm); font-weight: 700; letter-spacing: 0.04em; color: var(--text-primary);
 }
-/* "Scenes for this room" strip — SummaryGroupPanel's roomScenes, room-cluster
-   panel only. Sits BELOW the device list (the room's own devices are why the
-   modal was opened; scenes are a secondary shortcut for the same room),
-   separated by a hairline above so it still reads as a distinct action row
-   rather than another device. */
+/* "Scenes for this room" — SummaryGroupPanel's roomScenes, a room's list only. FIRST, under the title (owner,
+   2026-12-06), separated from the devices by a hairline below, so it reads as an action row, not another device. */
 .summary-room-scenes {
-  border-top: 1px solid var(--hairline); padding-top: 14px; margin-top: 14px;
+  border-bottom: 1px solid var(--hairline); padding-bottom: 14px; margin-bottom: 14px;
 }
 .summary-room-scenes .section-title { margin: 0 2px 6px; }
 .summary-room-scenes-row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1005,3 +1002,17 @@
   border: 1.5px solid var(--status-warning); color: var(--status-warning);
   background: var(--bg-overlay); font-size: 13px; font-weight: 600; white-space: nowrap;
 }
+
+/* The left column's Rooms button (HUD; owner, 2026-12-06): the rail's width, its icon and its word under it
+   (common/Button `caption`), the presence tile's footprint. */
+.hud-left-col .hud-rooms-btn {
+  width: 100%; height: auto; min-height: 44px; padding: 4px 0;
+  flex-direction: column; gap: 2px;
+}
+.hud-left-col .hud-rooms-btn .btn-caption { font-size: var(--text-2xs); font-weight: 700; line-height: 1; }
+
+/* A chosen room's strip (hud/RoomStrip; owner, 2026-12-06): the first of the notices' column, right under the top bar.
+   Its slot is always in the page (the map keeps clear of it: mapCover) and takes no room while empty; the strip is a
+   control, so it takes its own taps in the column that otherwise lets them through. */
+.room-strip { display: flex; justify-content: center; max-width: 100%; pointer-events: auto; }
+.room-strip:empty { display: none; }

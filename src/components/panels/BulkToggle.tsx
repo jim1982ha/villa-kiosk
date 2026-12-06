@@ -1,0 +1,55 @@
+// src/components/panels/BulkToggle.tsx
+// "Turn all on/off" for a set of devices: a device list's header (the whole list), each of its room's or floor's
+// headings, and a chosen room's "Lights off" (hud/RoomStrip, its lights alone) are this one control.
+
+import type { CSSProperties } from "react";
+import { Power, PowerOff, Lock, Unlock } from "lucide-react";
+import { useHAActions } from "@/ha/HAStateStore";
+import { deviceLook, groupLook, type LookSource } from "@/utils/deviceActivity";
+import { bulkSwitchPlan, bulkWords } from "@/config/activeDevices";
+import { isLockSwitch } from "@/utils/switchWords";
+import { leadsTo } from "@/utils/stateColors";
+import type { HassEntity } from "@/types/ha.types";
+import { allSent } from "@/ha/serviceOutcome";
+import CommandButton from "./CommandButton";
+
+/**
+ * "Turn all on/off" for a set of devices, behind the same second tap.
+ * Bulk-toggling many devices from one tap is easy to trigger by accident, so it
+ * asks first, in the app's one question dialog (CommandButton). Icon-only in a list: the text cost too much
+ * width, on a phone above all; the icon carries the direction (Power = will
+ * turn on, PowerOff = will turn off; over locks alone the padlock it will throw) and the tooltip says what it will switch (bulkWords: "Turn off 1 fan"). "On" is
+ * POWER (groupLook's onCount), and the switch is config/activeDevices' — one
+ * call PER DOMAIN (a lock: lock / unlock). Shown over any heading with a device a row switches (owner, 2026-10-20:
+ * one switch, four locks — every heading that has one). Once sent it waits as every command button does
+ * (usePendingAck), until one of the devices it switches says so.
+ * `words`: its short words beside the icon, where its neighbours have theirs (the room strip's "Lights off"); its
+ * tooltip and its question still say every device kind it switches.
+ */
+export default function BulkToggle({ devices, looks, words: shown }: { devices: HassEntity[]; looks: LookSource; words?: string }) {
+  const { callService } = useHAActions();
+  const anyOn = groupLook(devices.map((e) => deviceLook(e.entity_id, looks)), { showingDevices: true }).onCount > 0;
+  // what it will change, said (owner, 2026-10-20): the devices now on when it turns off, else those now off
+  const changing = devices.map((e) => e.entity_id).filter((id) => (deviceLook(id, looks).power === "on") === anyOn);
+  if (devices.length === 0) return null;
+  const words = bulkWords(changing, !anyOn);
+  // ⚠️ LOCKS ONLY, A PADLOCK (owner, 2026-11-22: a lock is a padlock, never an on/off switch — SwitchFace): a heading
+  // over locks alone shows the bolt it will throw, Lock with any unlocked, Unlock… with all locked, and says it so.
+  const locks = devices.every((e) => isLockSwitch(e.entity_id));
+  const icon = locks ? (anyOn ? <Lock size={18} /> : <Unlock size={18} />) : (anyOn ? <PowerOff size={18} /> : <Power size={18} />);
+  const confirmLabel = locks ? (anyOn ? "Lock" : "Unlock") : (anyOn ? "Turn off" : "Turn on");
+  // the colour of where it leads, as a window's button (stateColors.leadsTo; owner, 2026-11-22): "Lock" or "Turn off"
+  // the resting green, "Unlock…" or "Turn on" the in-use red
+  const leads = leadsTo(devices[0].entity_id, locks ? (anyOn ? "locked" : "unlocked") : (anyOn ? "off" : "on"),
+    deviceLook(devices[0].entity_id, looks).statusRule) as CSSProperties;
+  // Always asked (many devices from one tap), sent and waited on as every device button (useDeviceCommand): it waits
+  // until one of the devices it switches says so; an unlock is felt as the lock window's.
+  return (
+    <CommandButton look="action" style={leads} icon={icon} label={words} tip={words} watch={changing.join()}
+      ask={{ question: `${words}?`, confirmLabel }} firm={locks && !anyOn}
+      send={() => allSent(bulkSwitchPlan(devices.map((e) => e.entity_id), !anyOn)
+        .map((call) => callService(call.domain, call.service, {}, { entity_id: call.entityIds })))}>
+      {shown}
+    </CommandButton>
+  );
+}
