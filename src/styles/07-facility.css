@@ -454,6 +454,11 @@
 .fm-form h3 { margin: 0; font-size: var(--text-md); }
 /* a form's opening words sit close to its fields: the form's own gap is the only space (owner, 2026-10-14) */
 
+/* A ticket's Close form: its first button closes at once, the whole width, the words leading into the fields under it
+   (owner, 2026-12-06, option E2) */
+.fm-close-now { width: 100%; }
+.fm-close-or { text-align: center; margin: 2px 0 -4px; color: var(--text-secondary); }
+
 .fm-banner {
   padding: 10px 12px; border-radius: 10px; font-size: var(--text-sm);
   background: var(--bg-input); color: var(--text-secondary);
