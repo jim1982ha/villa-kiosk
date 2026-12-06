@@ -76,7 +76,7 @@ const CAMERA_BAR_LABEL: Record<string, string> = {
 
 export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEntity }: Props) {
   const { connected, ws, entities } = useHA();
-  const { devices, accessFor } = useVillaModel();
+  const { accessFor } = useVillaModel();
   const { config } = useConfig();
   const entityLabel = useEntityLabel();
   // `motion`: its linked entity when that detects presence (panelHeader, BinarySensorClasses.cameraMotionId), in this
@@ -211,8 +211,8 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // reading as "M" in the list) — so stepping and the names both match the
   // order a user would actually expect from what's on screen (panelRules.cameraOrder, the bottom bar's Cameras tile's
   // too). Wraps around at both ends.
-  // One per camera device of the villa, the stream placed in it (panelRules.cameraChoices, owner 2026-10-21).
-  // ⚠️ CHOSEN AGAIN ONLY WHEN WHAT IT READS CHANGES: `entities`, `devices` and `entityLabel` are new on every push of
+  // The cameras defined for the villa, each as itself (panelRules.cameraChoices, owner 2026-12-06).
+  // ⚠️ CHOSEN AGAIN ONLY WHEN WHAT IT READS CHANGES: `entities` and `entityLabel` are new on every push of
   // the villa's system, and the choice sorted every entity id of the villa each time. The key is everything
   // camerasToWatch reads, for the cameras and pictures alone (and the open one).
   // ⚠️ ONLY THE CAMERAS THIS PROFILE MAY WATCH (architecture review, 2026-12-06): the steps and the names
@@ -221,15 +221,14 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   const camKey = Object.keys(entities)
     .filter((id) => isDomain(id, "camera") || isPicture(id) || id === mapping.entityId)
     .map((id) => {
-      const dev = devices.deviceOf(id);
       const placed = config.entityMap[id];
-      return [id, entityLabel(id), dev, devices.has(dev), devices.isHidden(id), !!placed, placed?.type, placed?.category,
+      return [id, entityLabel(id), !!placed, placed?.disabled, placed?.type, placed?.category,
         entities[id]?.attributes.device_class].join("\u0001");
     })
     .join("\u0000");
   const watches = accessFor(role).watches;
   const cameraIds = useMemo(
-    () => camerasToWatch(watches, entities, config.entityMap, mapping.entityId, devices, entityLabel),
+    () => camerasToWatch(watches, entities, config.entityMap, mapping.entityId, entityLabel),
     [camKey, mapping.entityId, role]);
   // the camera watched last on this device: marked in the bottom bar's Cameras list (panelRules.cameraMenu)
   useEffect(() => { setLastCamera(mapping.entityId); }, [mapping.entityId]);

@@ -183,30 +183,13 @@ export function cameraControlsOf(
   return Object.keys(moves).length || siren ? { moves, siren } : null;
 }
 
-/** The cameras a camera's window steps through and its picker lists: ONE per camera device of the villa (owner,
- *  2026-10-21: "why do I see Tapo Storage Room HD Stream (Direct) … since the one configured in the villa is Tapo
- *  Storage Room HD Stream?" — every `camera.*` the villa's system had was listed, and a Tapo camera gives two streams
- *  of one device). Per device: the stream placed in the villa (the entity map), else the device's own entity when it is
- *  a camera, else the first; never one hidden or not a villa device (`devices`, VillaDevices) — unless placed on the
- *  map, which lists it whatever the villa's system says (its badge stands there). The open camera is
- *  always in it (stepping on from where it stands). Unsorted: cameraOrder sorts by name. */
-export function cameraChoices(
-  ids: readonly string[], current: string,
-  devices: { has(id: string): boolean; deviceOf(id: string): string; isHidden(id: string): boolean },
-  placed: (id: string) => boolean,
-): string[] {
-  const byDevice = new Map<string, string[]>();
-  for (const id of [...ids].sort()) {
-    // a picture (isPicture) is listed only where it is placed: a camera device is one of the villa's cameras by itself
-    if (!isDomain(id, "camera") && !(isPicture(id) && placed(id))) continue;
-    const dev = devices.deviceOf(id);
-    // ⚠️ A CAMERA PLACED ON THE MAP IS LISTED, HIDDEN OR NOT (owner, 2026-10-21: "why don't I see the Tapo Server Room
-    // camera … while it's well defined in the Kiosk configuration"): its placed stream was hidden in the villa's
-    // system, which made its whole device "no device" — gone from the list while its badge stood on the map.
-    if (!placed(id) && (devices.isHidden(id) || !devices.has(dev))) continue;
-    byDevice.set(dev, [...(byDevice.get(dev) ?? []), id]);
-  }
-  const out = [...byDevice].map(([dev, cams]) => cams.find(placed) ?? (cams.includes(dev) ? dev : cams[0]));
+/** The cameras a camera's window steps through and its picker lists. ⚠️ THE CAMERAS DEFINED FOR THE VILLA, NOTHING ELSE
+ *  (owner, 2026-12-06: "only the cameras defined in the GLB, or modified as per VESTA settings, need to be listed"):
+ *  each camera or picture placed in the villa (`placed`: its row in the entity map, switched on), as itself, the
+ *  generic rule of every placed thing; a stream nobody placed is never listed, whatever the villa's system says. The
+ *  open camera is always in it (stepping on from where it stands). Unsorted: cameraOrder sorts by name. */
+export function cameraChoices(ids: readonly string[], current: string, placed: (id: string) => boolean): string[] {
+  const out = [...ids].sort().filter((id) => placed(id) && (isDomain(id, "camera") || isPicture(id)));
   return out.includes(current) || !ids.includes(current) ? out : [...out, current];
 }
 
@@ -214,10 +197,9 @@ export function cameraChoices(
  *  never by id ("camera.doorbell_main" reads "Main Door Camera"). ⚠️ ONE ORDER (owner, 2026-12-06): the camera
  *  window's names and its steps, and the bottom bar's Cameras list. `current`: "" for none open. */
 export function cameraOrder(
-  ids: readonly string[], current: string, devices: Parameters<typeof cameraChoices>[2],
-  placed: (id: string) => boolean, label: (id: string) => string,
+  ids: readonly string[], current: string, placed: (id: string) => boolean, label: (id: string) => string,
 ): string[] {
-  return cameraChoices(ids, current, devices, placed).sort((a, b) => label(a).localeCompare(label(b)));
+  return cameraChoices(ids, current, placed).sort((a, b) => label(a).localeCompare(label(b)));
 }
 
 /** THE cameras this profile may watch, in the order every camera list shows them (cameraOrder), each one `watches`
@@ -228,10 +210,9 @@ export function cameraOrder(
  *  camera window by nothing, each its own way. */
 export function camerasToWatch(
   watches: (id: string) => boolean, entities: Readonly<Record<string, unknown>>,
-  entityMap: Readonly<Record<string, EntityMapping>>, current: string,
-  devices: Parameters<typeof cameraChoices>[2], label: (id: string) => string,
+  entityMap: Readonly<Record<string, EntityMapping>>, current: string, label: (id: string) => string,
 ): string[] {
-  return cameraOrder(Object.keys(entities), current, devices, (id) => id in entityMap, label).filter(watches);
+  return cameraOrder(Object.keys(entities), current, (id) => !!entityMap[id] && !entityMap[id].disabled, label).filter(watches);
 }
 
 /** The camera that took a photo, by the photo's camera name (AnnouncementPhoto `label`: the villa writes the camera's

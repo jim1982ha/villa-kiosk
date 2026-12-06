@@ -55,7 +55,7 @@ for (const role of Object.keys(roles)) {
      same(listed, devices.filter((id) => !denied(id))), { listed });
 
   // ── the bottom bar's tiles ──
-  const cameras = camerasToWatch(access.watches, all, entityMap, "", { deviceOf: (id) => id, has: () => true, isHidden: () => false },
+  const cameras = camerasToWatch(access.watches, all, entityMap, "",
     (id) => all[id]?.attributes.friendly_name ?? id);
   const tiles = deriveTiles(all, entityMap, resolvedRooms, access, null, undefined, "°C", cameras);
   const counted = tiles.flatMap((t) => t.entityIds);
