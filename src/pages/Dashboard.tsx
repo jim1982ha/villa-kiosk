@@ -14,14 +14,13 @@ import SummaryGroupPanel from "@/components/panels/SummaryGroupPanel";
 import { Layers } from "lucide-react";
 import HUD from "@/components/hud/HUD";
 import RoomLabel from "@/components/hud/RoomLabel";
-import { RoomStripFor } from "@/components/hud/RoomStrip";
+import RoomStrip from "@/components/hud/RoomStrip";
 import { useChosenRoom } from "./useChosenRoom";
 import { useMapCover, type CoverRect } from "@/components/hud/mapCover";
 import ConnectionBanner from "@/components/hud/ConnectionBanner";
 import UpdateBanner from "@/components/hud/UpdateBanner";
 import AnnouncementNotice from "@/components/hud/AnnouncementNotice";
 import { AnnouncementsProvider } from "@/messages/AnnouncementsContext";
-import { ConversationProvider } from "@/messages/ConversationContext";
 import VestaWindow from "@/components/messages/VestaThread";
 import AppNotice, { AppNoticeContext, useFailedCommandNotice, useRaisedNotices } from "@/components/hud/AppNotice";
 import ProblemNotices from "@/components/hud/ProblemNotices";
@@ -61,7 +60,7 @@ import { installDailyAutoReload } from "@/utils/autoReload";
 import type { SceneManager } from "@/babylon/SceneManager";
 import type { ActivePanel } from "@/types/panel.types";
 import type { TeleportPoint } from "@/types/scene.types";
-import { VillaModelProvider, useVillaModelValue, useVillaSets, useDeviceIdentity } from "@/config/VillaModel";
+import { VillaModelProvider, useVillaModel, useVillaModelValue, useVillaSets, useDeviceIdentity } from "@/config/VillaModel";
 import { deviceOf } from "@/config/deviceGroups";
 import { categoryMembers, occupiedCategories, roomMembers, type ListSource } from "@/config/villaVisibility";
 import { readSceneMirror } from "./sceneMirror";
@@ -85,8 +84,46 @@ const OPENING = (
   </DialogLayer>
 );
 
-
+/**
+ * THE VILLA PAGE: what every piece of the villa view shares, set up BEFORE the view, the view drawn inside it.
+ *
+ * ⚠️ NOTHING THE PAGE READS IS PROVIDED BY THE PAGE ITSELF (architecture review round 2, 2026-12-06): the villa model,
+ * the notice raiser and the announcements were provided in this page's own return, so a hook in its body read the
+ * provider's default instead: 2.496.963 crashed on opening (the chosen room read the villa model there), and a notice
+ * raised or an announcement read there would have gone nowhere, silently. They are built here, one level up, and the
+ * page body (VillaView) renders under all of them; tests/oracles/app_opens.mjs opens the whole app to hold it.
+ */
 export default function Dashboard() {
+  // what the map reports it draws (the 3D scene's objects, or the pictures' devices): the villa model is built on it
+  const [sceneEntityIds, setSceneEntityIds] = useState<Set<string>>(() => new Set());
+  const villa = useVillaModelValue(useVillaSets(sceneEntityIds));
+  // General app notices (e.g. "this floor isn't modelled yet") — themed,
+  // replaces a native alert() that used to break out of the kiosk's own
+  // dark/light chrome entirely. See AppNotice.
+  // What did not happen (a save refused, a number that was none, a command that failed) is raised the same way and
+  // drawn apart (ProblemNotices), so news never replaces it.
+  const notices = useRaisedNotices();
+  useFailedCommandNotice(notices.raise);
+  return (
+    <VillaModelProvider value={villa}>
+      <AppNoticeContext.Provider value={notices.raise}>
+        {/* the page's one watch on the villa's announcements: the notice and the Cockpit's Notifications read it (it
+            reads the villa model: the Cockpit's issues) */}
+        <AnnouncementsProvider>
+          <VillaView setSceneEntityIds={setSceneEntityIds} notices={notices} />
+        </AnnouncementsProvider>
+      </AppNoticeContext.Provider>
+    </VillaModelProvider>
+  );
+}
+
+/** The villa view: the map, the bars, every window. Rendered inside the villa page's providers (Dashboard above). */
+function VillaView({ setSceneEntityIds, notices }: {
+  /** Report what the map draws (the villa page builds the villa model on it). */
+  setSceneEntityIds: (ids: Set<string>) => void;
+  /** The raised notices, drawn here (raised anywhere through AppNoticeContext). */
+  notices: ReturnType<typeof useRaisedNotices>;
+}) {
   const { config, update, resolvedRooms, setResolvedRooms } = useConfig();
   const { role } = useProfile();
   const { connect, entities, suppressedEntityIds, ws, haConfig, subscribeAll, entityAreaNames } = useHA();
@@ -119,7 +156,7 @@ export default function Dashboard() {
   // The 3D villa or its pictures: decided for this device before any 3D work, switched at once, and previewed while
   // Settings holds Pictures view unsaved (utils/deviceVerdict shownDeviceView). A switch swaps the pictures and the
   // 3D canvas here: the canvas unmounted frees its scene, mounted again it loads the model as on opening.
-  const view = useSyncExternalStore(subscribeDeviceView, shownDeviceView);
+  const view = useSyncExternalStore(subscribeDeviceView, shownDeviceView, shownDeviceView);
   useEffect(() => { reportDeviceView(); }, []);
   // What the pictures say of the devices they draw (PictureView): "on the map" and the room of one with no area.
   const [places, setPlaces] = useState<PicturePlaces | null>(null);
@@ -159,10 +196,10 @@ export default function Dashboard() {
   );
   const [currentFloor, setCurrentFloor] = useState(1);
   const [floorsAvailable, setFloorsAvailable] = useState<number[]>([1]);
-  /** The entities the loaded model's objects are named after (manager.mappedEntityIds) — the RAW scene set. What the
-   *  rest of the page calls "on the map" is the villa model's `mappedEntityIds` below (these, plus every mapping's
-   *  linked entity, dismissed ones out): two sets, two names (architecture review, 2026-10-14). */
-  const [sceneEntityIds, setSceneEntityIds] = useState<Set<string>>(new Set());
+  // The entities the loaded model's objects are named after (manager.mappedEntityIds), the RAW scene set: reported to
+  // the villa page above (`setSceneEntityIds`), which builds the villa model on it. What the rest of the page calls "on
+  // the map" is the villa model's `mappedEntityIds` below (these, plus every mapping's linked entity, dismissed ones
+  // out): two sets, two names (architecture review, 2026-10-14).
   // A device with no badge/mesh of its own can still be represented ON the
   // map INDIRECTLY: it's some other mapped device's linkedEntityId (a switch,
   // or a camera's motion sensor driving its beam). Every "not on the map" / "devices offline" surface (HUD, the
@@ -183,11 +220,10 @@ export default function Dashboard() {
   useEffect(() => {
     if (places) setSceneEntityIds(places.mapped);
     else if (view === "pictures") setSceneEntityIds(new Set(Object.keys(config.entityMap)));
-  }, [places, view, config.entityMap]);
-  const villaSets = useVillaSets(sceneEntityIds);
-  // the villa model, built once here and handed down (VillaModelProvider below): this page reads the same value
-  const villa = useVillaModelValue(villaSets);
-  const { dismissedIds, mappedEntityIds } = villaSets;
+  }, [places, view, config.entityMap, setSceneEntityIds]);
+  // the villa model, built once by the villa page above (VillaPage) and read here as by every surface below
+  const villa = useVillaModel();
+  const { dismissedIds, mappedEntityIds } = villa;
   // The scenes this profile may run, ONE list for the bar's Scene menu, Search and a room's scenes (runnableScenes).
   const haScenes = useMemo(() => {
     const covers = villa.visibleTo(role);
@@ -251,13 +287,8 @@ export default function Dashboard() {
   // save/clear, without polling. Re-derived per manager since a model reload
   // swaps the manager but the saved device pose is still valid to show.
   const [hasOverviewDefault, setHasOverviewDefault] = useState(false);
-  // General app notices (e.g. "this floor isn't modelled yet") — themed,
-  // replaces a native alert() that used to break out of the kiosk's own
-  // dark/light chrome entirely. See AppNotice.
-  // What did not happen (a save refused, a number that was none, a command that failed) is raised the same way and
-  // drawn apart (ProblemNotices), so news never replaces it.
-  const { passing: notice, problems, raise: raiseNotice, expire: expireNotice, drop: dropProblem } = useRaisedNotices();
-  useFailedCommandNotice(raiseNotice);
+  // The villa page's notices (raised anywhere through its AppNoticeContext), drawn here.
+  const { passing: notice, problems, raise: raiseNotice, expire: expireNotice, drop: dropProblem } = notices;
   // The Quick tips, up at a sign-in: a guest's each one, any other profile's first on this device (FirstRunTips).
   const [showFirstRunTips, setShowFirstRunTips] = useFirstRunTips();
   /** Search (hud/SearchWindow), from the top bar's magnifier. */
@@ -578,6 +609,8 @@ export default function Dashboard() {
   const chosen = useChosenRoom({
     manager, view, viewMode, cameraRoom: room, currentFloor, onFloorChange,
     covered: !!screen.list || !!activePanel || Object.values(screen.windows).some(Boolean) || searchOpen || !!roomChoices,
+    roomDevices,
+    hasScenes: (r) => scenesForRoom(haScenes, r).length > 0,
   });
   const chooseRoom = chosen.choose;
 
@@ -795,12 +828,7 @@ export default function Dashboard() {
   }, []);
 
   return (
-    <VillaModelProvider value={villa}>
-    <AppNoticeContext.Provider value={raiseNotice}>
-    {/* the page's one watch on the villa's announcements: the notice and the Cockpit's Notifications read it */}
-    <AnnouncementsProvider>
-    {/* ...and on this profile's conversation with VESTA: the robot, Messages' pinned thread and "Ask VESTA" read it */}
-    <ConversationProvider>
+    <>
       {/* the same "Loading the villa…" the 3D view then shows with its % (VillaLoading), from the first frame */}
       <Suspense fallback={<VillaLoading />}>
         {view === "pictures" ? (
@@ -838,9 +866,8 @@ export default function Dashboard() {
         {/* first, right under the top bar: the chosen room's strip; its slot stays, so the map can keep clear of it */}
         <div className="room-strip">
           {/* hidden (not closed) under anything opened over the map: back to it when that closes (pages/chosenRoom) */}
-          {chosen.room && (
-            <RoomStripFor key={chosen.room} room={chosen.room} devices={roomDevices(chosen.room)}
-              hasScenes={scenesForRoom(haScenes, chosen.room).length > 0} canControl={canControl}
+          {chosen.strip && (
+            <RoomStrip key={chosen.strip.room} strip={chosen.strip} looks={chosen.looks} canControl={canControl}
               onDevices={(s) => go({ type: "openList", list: { kind: "room", room: s.room, entityIds: [...s.entityIds] } })}
               onScenes={(s) => go({ type: "openList",
                 list: { kind: "room", room: s.room, entityIds: [...s.entityIds], at: "scenes" } })}
@@ -1050,9 +1077,6 @@ export default function Dashboard() {
         />
         </Suspense>
       )}
-    </ConversationProvider>
-    </AnnouncementsProvider>
-    </AppNoticeContext.Provider>
-    </VillaModelProvider>
+    </>
   );
 }

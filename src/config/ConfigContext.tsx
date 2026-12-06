@@ -57,9 +57,16 @@ interface ConfigContextType {
 
 const ConfigContext = createContext<ConfigContextType | null>(null);
 
-export function ConfigProvider({ children }: { children: ReactNode }) {
-  const [config, setConfig] = useState<AppConfig>(() => loadConfig());
-  const [resolvedRooms, setResolvedRooms] = useState<Record<string, string>>({});
+/** A villa's config handed whole to the provider instead of this device's stored copy: a check's pretend villa
+ *  (tests/consistency/villa.mjs) opens the real app over it. Edits apply as in the app; nothing is stored. */
+export interface ConfigWorld { config: AppConfig; resolvedRooms?: Record<string, string> }
+
+/** ⚠️ `world` IS FOR A CHECK THAT OPENS THE WHOLE APP (architecture review round 2, 2026-12-06,
+ *  tests/oracles/app_opens.mjs); the app itself never passes one and reads this device's stored config. */
+export function ConfigProvider({ children, world }: { children: ReactNode; world?: ConfigWorld }) {
+  const [config, setConfig] = useState<AppConfig>(() => world?.config ?? loadConfig());
+  const [resolvedRooms, setResolvedRooms] = useState<Record<string, string>>(() => world?.resolvedRooms ?? {});
+  const stores = !world;
   const [saveProblem, setSaveProblem] = useState<string | null>(null);
   const [storeProblem, setStoreProblem] = useState<string | null>(null);
   const storing = useRef({ opening: true, said: false });
@@ -124,6 +131,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     // out of the state updater made it stop blocking React's commit, but it
     // still blocks the main thread when it runs — so it belongs in the set of
     // candidates a freeze record can name. See perfSpans.
+    if (!stores) return;   // a ready-made world (a check's) is never stored on the device
     const end = beginSpan("saveConfig");
     const stored = saveConfig(config);
     end();
@@ -134,7 +142,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     storing.current = { opening: false, said: !stored && (said || !opening) };
     if (stored) setStoreProblem(null);
     else if (!opening && !said) setStoreProblem(NOT_STORED_LINE);
-  }, [config]);
+  }, [config, stores]);
 
   // Reflect the chosen theme onto the document root so the CSS variable
   // blocks (:root[data-theme="dark"/"night"]) take effect. "auto" resolves

@@ -5,9 +5,11 @@
 
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import type { SceneManager } from "@/babylon/SceneManager";
-import { chosenRoomReducer, NO_ROOM, shownRoom, type Framing, type RoomChoice } from "./chosenRoom";
+import { useDeviceRows } from "@/components/panels/useDeviceRows";
+import type { LookSource } from "@/utils/deviceActivity";
+import { chosenRoomReducer, NO_ROOM, shownRoom, stripContents, type Framing, type RoomChoice, type RoomStripContents } from "./chosenRoom";
 
-export function useChosenRoom({ manager, view, viewMode, cameraRoom, currentFloor, onFloorChange, covered }: {
+export function useChosenRoom({ manager, view, viewMode, cameraRoom, currentFloor, onFloorChange, covered, roomDevices, hasScenes }: {
   manager: SceneManager | null;
   view: "3d" | "pictures";
   viewMode: "first-person" | "overview";
@@ -17,7 +19,10 @@ export function useChosenRoom({ manager, view, viewMode, cameraRoom, currentFloo
   onFloorChange: (floor: number) => void;
   /** anything open over the map (a list, a device, a window, Search, the room sheet): the strip hides under it */
   covered: boolean;
-}): { choose: (choice: RoomChoice) => void; close: () => void; room: string | null } {
+  /** a room's devices, as holding its chip lists them */
+  roomDevices: (room: string) => string[];
+  hasScenes: (room: string) => boolean;
+}): { choose: (choice: RoomChoice) => void; close: () => void; strip: RoomStripContents | null; looks: LookSource } {
   const [state, dispatch] = useReducer(chosenRoomReducer, NO_ROOM);
   const choose = useCallback(
     (choice: RoomChoice) => dispatch({ type: "choose", choice, scene: view === "3d" }), [view]);
@@ -62,7 +67,12 @@ export function useChosenRoom({ manager, view, viewMode, cameraRoom, currentFloo
     dispatch({ type: "viewSwitched" });
   }, [view]);
 
-  // ⚠️ THE ROOM ONLY, NOT WHAT ITS STRIP DRAWS (2.496.963 crashed on opening): this runs in the Dashboard, above the
-  // villa model's provider, and how devices look (useDeviceRows) needs that model; RoomStripFor reads it under it
-  return { choose, close, room: shownRoom(state, covered) };
+  // ── What the strip draws ──
+  // how every device looks, as the room's list reads it (its "Turn all off" too: RoomStrip's Lights off). ⚠️ The villa
+  // model this reads is set up by the villa page, above the page this runs in (architecture review round 2,
+  // 2026-12-06: 2.496.963 crashed on opening when the page provided it in its own return)
+  const { looks } = useDeviceRows();
+  const room = shownRoom(state, covered);
+  const strip = room ? stripContents(room, roomDevices(room), looks, hasScenes(room)) : null;
+  return { choose, close, strip, looks };
 }
