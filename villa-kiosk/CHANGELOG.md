@@ -1,3 +1,8 @@
+## 2.496.971
+
+- **A tighter "Unlocked today".** Folded, it is one line with no extra space above or below; opened, it lists the day's
+  unlocks straight away, without a second "Show all" (that only appears past ten).
+
 ## 2.496.970
 
 - **Your five choices.**
