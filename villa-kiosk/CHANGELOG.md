@@ -1,3 +1,10 @@
+## 2.496.978
+
+- **Camera names on one line, at the very top.** The camera window no longer repeats the camera's name as a title (the
+  picture shows it). The camera names are one line at the very top, with ‹ and › at its ends to show earlier or more
+  cameras (shown only when there are more that way); sliding a finger along the names does nothing, so it never
+  changes camera by mistake. The camera you are watching is filled with the accent colour and kept in view.
+
 ## 2.496.977
 
 - **The camera window, tidied.** At the top only the camera's name and the camera names, all of them visible at once on
