@@ -1,8 +1,8 @@
 // Search and quick control (config/quickSearch, owner-approved review P3-03, 2026-11-21): what a typed search lists,
-// with each profile's real rights (auth/permissions.mayControlDevice over roles.json), by value.
+// with each profile's real rights (auth/deviceAccess `controls` over roles.json), by value.
 import { ck, done } from "../consistency/check.mjs";
 const { quickSearch } = await import("@/config/quickSearch");
-const { mayControlDevice } = await import("@/auth/permissions");
+const { deviceAccess } = await import("@/auth/deviceAccess");
 const { matchesQuery } = await import("@/config/deviceRecord");
 const { runnableScenes, scenesForRoom } = await import("@/config/haScenes");
 
@@ -29,7 +29,7 @@ const scenes = [
   scene("scene.power_saving", "Power saving", ["sensor.house_power"]),
 ];
 const rooms = [{ name: "Master Bedroom", floor: 2 }, { name: "Entrance", floor: 1 }];
-const mayControl = (role) => (id) => mayControlDevice(role, id, undefined, entities[id]);
+const mayControl = (role) => deviceAccess({ role, entityMap: {}, entities }).controls;
 // what Dashboard hands every list of scenes: the ones this profile may run
 const runnable = (role) => runnableScenes(scenes, { listed: new Set(Object.keys(entities)), mayControl: mayControl(role) });
 const search = (role, q) => quickSearch(q, {

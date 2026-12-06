@@ -436,11 +436,6 @@ export function useFacilityLiveView(): void {
   useEffect(() => registerWatcher(), [registerWatcher]);
 }
 
-/** The Facility records' context, or null outside its provider (a card drawn alone, by a check). */
-export function useFmDataOrNull(): FmDataContextValue | null {
-  return useContext(FmDataContext);
-}
-
 export function useFmData(): FmDataContextValue {
   const ctx = useContext(FmDataContext);
   if (!ctx) throw new Error("useFmData must be used within an FmDataProvider");

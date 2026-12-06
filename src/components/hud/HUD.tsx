@@ -36,7 +36,7 @@ import { useConfig } from "@/config/ConfigContext";
 import InfoTip from "@/components/common/InfoTip";
 import { MaintenanceModeExplained } from "@/components/settings/MaintenanceMode";
 import { useProfile } from "@/auth/ProfileContext";
-import { isCategoryAllowed } from "@/auth/permissions";
+import { useVillaModel } from "@/config/VillaModel";
 import { ROLE_LABELS, ROLE_INITIALS } from "@/auth/roles";
 import { resolveSiteTitle } from "@/config/AppConfig";
 import { VestaAppIcon } from "@/components/VestaMark";
@@ -333,14 +333,15 @@ export default function HUD({
     return true;
   };
 
-  // Only the categories this profile may see get a filter button; the scene
-  // enforces the same set (see filterConfigForRole), so the HUD never offers
-  // a toggle that could reveal a denied category.
+  // Only the categories this profile may see get a filter button (its one answer, auth/deviceAccess: family); the
+  // scene enforces the same set (see filterConfigForRole), so the HUD never offers a toggle that could reveal a
+  // denied category.
+  const access = useVillaModel().accessFor(role);
   // The category buttons' colours are composited from the theme's tokens
   // (common/categoryChip): re-render when the theme changes.
   useResolvedTheme();
   const visibleCategories = (role
-    ? CATEGORY_ORDER.filter((c) => isCategoryAllowed(role, c))
+    ? CATEGORY_ORDER.filter(access.family)
     : CATEGORY_ORDER).filter((c) => !families || families.has(c));
 
   // The category pill still scrolls horizontally when its (variable) button

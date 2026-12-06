@@ -19,9 +19,9 @@ import { Info, Layers, LayoutGrid, Lightbulb, Lock, Search } from "lucide-react"
 import { guestTipsOff, guestTipsShownThisSignIn, hasSeenFirstRunTips, markFirstRunTipsSeen, turnGuestTipsOff } from "@/utils/viewPrefs";
 import ModalFooter from "@/components/common/ModalFooter";
 import { useProfile } from "@/auth/ProfileContext";
-import { isCategoryAllowed } from "@/auth/permissions";
 import { useConfig } from "@/config/ConfigContext";
 import { useSummaryTiles } from "./SummaryBar";
+import { useVillaModel } from "@/config/VillaModel";
 import type { Role } from "@/auth/roles";
 
 /** Whether the Quick tips are up, and its setter (the map legend's "Show the tips again" sets it too). They come up at
@@ -59,7 +59,8 @@ export default function FirstRunTips({ onClose }: { onClose: () => void }) {
   const { config } = useConfig();
   const lockTile = useSummaryTiles().deviceTiles.find((t) => t.kind === "locks");
   const locks = config.showSummaryBar === false ? undefined : lockTile;
-  const lights = !!role && isCategoryAllowed(role, "light");
+  // the lights family as this profile's one answer has it (auth/deviceAccess: family)
+  const lights = useVillaModel().accessFor(role).family("light");
   const one = locks?.entityIds.length === 1;
   const doors = locks?.canControl ? (one ? "lock or unlock the door" : "lock or unlock the doors")
     : one ? "see whether the door is locked" : "see whether the doors are locked";

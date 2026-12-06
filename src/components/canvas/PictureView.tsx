@@ -21,10 +21,11 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useConfig } from "@/config/ConfigContext";
 import { useHA } from "@/ha/HAStateStore";
 import { useProfile } from "@/auth/ProfileContext";
-import { panelMapping, profileView, roleCan } from "@/auth/permissions";
+import { profileView, roleCan } from "@/auth/permissions";
+import { useVillaModel } from "@/config/VillaModel";
 import { ROLE_LABELS, ROLE_ORDER } from "@/auth/roles";
 import { linkedIndex, motionLit, motionRoutingOf, type MotionSource } from "@/babylon/motionRouting";
-import { badgeShown, deviceBadge } from "@/utils/deviceBadge";
+import { deviceBadge } from "@/utils/deviceBadge";
 import { deviceTypeOf } from "@/config/EntityMap";
 import { deviceRoom } from "@/config/devicePlace";
 import { roomKey } from "@/config/roomKey";
@@ -56,7 +57,7 @@ import { useLongPress } from "@/hooks/useLongPress";
 import { LONG_PRESS_MS } from "@/utils/tapThresholds";
 import type { CoverRect } from "@/components/hud/mapCover";
 import {
-  badgeToward, containRect, floorBands, moonPath, pictureSky, placePictureBadges, roomAt, showsNight,
+  badgeToward, containRect, floorBands, moonPath, pictureSky, picturedBadges, placePictureBadges, roomAt, showsNight,
   type Arrow, type PicturePlacement, type PictureSpot, type Rect,
 } from "./pictureLayout";
 
@@ -172,6 +173,9 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
   const { config, resolvedRooms } = useConfig();
   const { entities } = useHA();
   const { role } = useProfile();
+  // what this profile may see of each device, and on the map now: the one answer the 3D map asks too (auth/deviceAccess)
+  const { accessFor } = useVillaModel();
+  const access = useMemo(() => accessFor(role), [accessFor, role]);
   const label = useEntityLabel();
   useResolvedTheme(); // the badge pictures are baked in the theme's colours: drawn again when it changes
   const now = useNow(60_000);
@@ -223,10 +227,10 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
     kind, items: (manifest?.overlays?.[kind.key] ?? []).filter(kind.read),
   })), [manifest]);
   const live = useMemo((): OverlayLive => ({
-    entities, mayShow: (id) => !!panelMapping(id, config.entityMap, role, entities[id], { control: false }),
+    entities, mayShow: (id) => !!access.panel(id, { control: false }),
     lamp: (id) => { const e = entities[id]; return e ? lampLook(e, config.entityMap[id]?.lightIntensityRatio) : undefined; },
     lightStrength: config.render.lightPoolIntensity,
-  }), [entities, config.entityMap, config.render.lightPoolIntensity, role]);
+  }), [entities, config.entityMap, config.render.lightPoolIntensity, access]);
 
   // ── The badges this profile may see, as the 3D map draws them (EntityVisuals.updateLabel, classic style), and
   // what the 3D map's placement pass makes of them (pictureLayout.placePictureBadges) ─────────────────────────────
@@ -240,15 +244,15 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
   }, [manifest, w, h, cover]);
   const badgeSpots = useMemo((): PictureSpot[] | null => {
     if (!manifest || floors.length === 0) return null;
-    return floors.flatMap(({ floor, rect }) => manifest.badges.filter((b) => b.floor === floor.floor).flatMap((b) => {
-      if (!panelMapping(b.id, config.entityMap, role, entities[b.id], { control: false })) return [];
+    // drawn as on the 3D map: the ones this profile's one answer puts on the map now (pictureLayout.picturedBadges)
+    const shown = picturedBadges(manifest.badges, access);
+    return floors.flatMap(({ floor, rect }) => shown.filter((b) => b.floor === floor.floor).flatMap((b) => {
       // the badge as the 3D map draws it (utils/deviceBadge): its subject's category, pictogram and colour
       const { bake } = deviceBadge(b.id, looks);
-      if (!badgeShown(b.id, bake.category, looks, config.hiddenCategories)) return [];
       return [{ id: b.id, x: rect.x + b.u * rect.w, y: rect.y + b.v * rect.h, category: bake.category,
         type: deviceTypeOf(b.id, null, config.entityMap[b.id]), look: deviceLook(b.id, looks) }];
     }));
-  }, [manifest, floors, entities, config, role, looks]);
+  }, [manifest, floors, config, access, looks]);
   // ⚠️ PLACED AGAIN ONLY WHEN WHAT IT PLACES CHANGES (speed audit): the spots are made again at every push from the
   // villa's system, the placement pass is the costly part. Their key is every field the pass reads (where, which,
   // and the whole look: a lamp switched on can change its room chip); JSON drops only the look's statusRule, a

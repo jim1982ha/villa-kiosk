@@ -15,9 +15,14 @@ import { NoticeView, type NoticeTone } from "./Notice";
 export interface AppNoticeMessage { text: string; tone: Extract<NoticeTone, "active" | "info" | "alert"> }
 
 /** Raise a notice from anywhere under the villa view — a window's Save or Cancel says what it did (owner,
- *  2026-10-20). Outside the view (a check rendering a window alone) it says nothing. */
-export const AppNoticeContext = createContext<(message: AppNoticeMessage) => void>(() => {});
-export const useAppNotice = () => useContext(AppNoticeContext);
+ *  2026-10-20). ⚠️ THROWS OUTSIDE THE VILLA PAGE (architecture review round 3, 2026-12-06): it said nothing there, so
+ *  a window drawn where no notice is shown lost its "Saved" silently. */
+export const AppNoticeContext = createContext<((message: AppNoticeMessage) => void) | null>(null);
+export function useAppNotice(): (message: AppNoticeMessage) => void {
+  const raise = useContext(AppNoticeContext);
+  if (!raise) throw new Error("useAppNotice must be used within the villa page's notices (pages/Dashboard)");
+  return raise;
+}
 
 /** The villa view's raised notices: the passing one (the latest replaces the one before), and what did not happen,
  *  each line once. ⚠️ NEWS NEVER REPLACES A PROBLEM: "Saved" follows a number that was not taken within the same

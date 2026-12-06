@@ -13,7 +13,6 @@
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import { ck, done } from "../consistency/check.mjs";
-const { h, draw, inside, text } = await import("../consistency/screen.mjs");
 
 // Runs before the alias hook (registered last, asked first): its transpiled module, opened
 const HOOK = `
@@ -34,6 +33,8 @@ export async function load(url, context, next) {
   return { ...r, source: src, shortCircuit: true };
 }`;
 register(`data:text/javascript,${encodeURIComponent(HOOK)}`);
+// (after the loader: the screen harness opens the whole app, these files among it)
+const { h, draw, inside, text } = await import("../consistency/screen.mjs");
 
 globalThis.localStorage = globalThis.localStorage ?? (() => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; })();
 // the model's objects: one bound by hand, one named after its device, one showing nothing, a wall

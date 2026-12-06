@@ -9,7 +9,7 @@ import { useState, type ReactNode } from "react";
 import { FileText } from "lucide-react";
 import { documentUrl } from "@/fm/fmApi";
 import Button from "@/components/common/Button";
-import { useProfileOrNull } from "@/auth/ProfileContext";
+import { useProfile } from "@/auth/ProfileContext";
 import { roleCan } from "@/auth/permissions";
 import { useConfirmDialog, type Question } from "@/hooks/useConfirmDialog";
 import { useAnnouncementPress } from "@/messages/AnnouncementsContext";
@@ -120,11 +120,11 @@ export function ButtonRow({ buttons, onPress, presses, answer, why, more }: {
  *  an approval, owner 2026-10-28); a press goes through the page's one record (useAnnouncementPress) to its record's door
  *  (announcements.pressOf); VESTA's short answer comes back in this profile's conversation (ConversationContext). */
 export function RecordButtons({ record, more }: { record: Pressable; more?: ReactNode }) {
-  const profile = useProfileOrNull();
+  const { role } = useProfile();
   const { presses, press, numberOf, why } = useAnnouncementPress(record);
   const { answers } = useConversation();
   const { ask, dialog } = useConfirmDialog();
-  const offered = offeredButtons(record.buttons, roleCan(profile?.role ?? null, "viewAgent"));
+  const offered = offeredButtons(record.buttons, roleCan(role, "viewAgent"));
   // VESTA's answer to the last of this record's presses that has one
   const answer = offered.map((b) => numberOf(b.command)).reverse()
     .map((n) => (n !== undefined ? answers.get(n) : undefined)).find(Boolean);

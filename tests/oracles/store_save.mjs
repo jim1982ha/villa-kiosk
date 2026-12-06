@@ -92,7 +92,10 @@ const h = React.createElement;
 let notices = [], raised = [];
 const Said = () => { notices = React.Children.toArray(ProblemNotices({ raised, onDrop: (line) => { raised = raised.filter((l) => l !== line); } }).props.children); return null; };
 const said = () => notices.map((n) => n.props.line);
-const tree = () => h(ProfileProvider, null, h(ConfigProvider, null, h(DeviceConfigSync), h(Probe), h(Said)));
+const { FmDataProvider } = await import("@/fm/FmDataContext");
+// the notices read the Facility record's problem too: a ready-made one with none, as App provides it around the villa
+const tree = () => h(ProfileProvider, null, h(ConfigProvider, null, h(DeviceConfigSync), h(Probe),
+  h(FmDataProvider, { world: { data: EMPTY_FM_DATA, retention: null } }, h(Said))));
 await render(tree());
 await act(() => sleep(40));
 const label = (id) => cfg.config.entityMap[id]?.label;

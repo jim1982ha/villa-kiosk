@@ -634,9 +634,9 @@ export function deviceLook(entityId: string, source: LookSource): DeviceLook {
  * Does the MAP draw a badge for this device at all? Not for one hidden in the villa's system (owner, 2026-10-22:
  * badge proposal 2 — it was drawn quiet): it is no device anywhere else, so its badge named something
  * no list had. Its 3D object stays as it is. And with no badge it is in no room chip's count either, as it is in no
- * list's (EntityVisuals.badgeEligible asks this).
+ * list's (auth/deviceAccess.mapShows asks this, for the map and the pictures).
  */
-export function drawsBadge(entityId: string, source: LookSource): boolean {
+export function drawsBadge(entityId: string, source: { config: Pick<LookSource["config"], "isHidden"> }): boolean {
   return !source.config.isHidden(entityId);
 }
 

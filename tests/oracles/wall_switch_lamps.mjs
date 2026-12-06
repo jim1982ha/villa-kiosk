@@ -28,7 +28,7 @@ function villa(states) {
   return { entities, devices };
 }
 const lightsTile = (entities, allowed) =>
-  deriveTiles(entities, entityMap, {}, () => true, null, allowed).find((t) => t.kind === "lights")?.value;
+  deriveTiles(entities, entityMap, {}, { has: () => true, controls: () => true }, null, allowed).find((t) => t.kind === "lights")?.value;
 
 const { entities, devices } = villa([ent(TOP, "off"), ent(CENTER, "off"), ent(BOTTOM, "on"), ent(GONE, "on")]);
 ck("the three lamps are one device of the villa, standing under the lamp placed first",

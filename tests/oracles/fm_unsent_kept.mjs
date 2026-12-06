@@ -62,7 +62,7 @@ function addOn(data) {
 let fm;
 let page = null;
 /** A page: the Facility store mounted over `storage`. Mounting a new one is the reload. */
-async function openPage(storage) {
+async function openPage(storage, world) {
   if (page) await page.unmount();
   page = mountRoot();
   globalThis.localStorage = storage.api;          // fakedom makes a fresh storage per mount; the browser's stays
@@ -75,7 +75,7 @@ async function openPage(storage) {
   const Probe = () => { fm = useFmData(); return null; };
   const h = page.React.createElement;
   fm = undefined;
-  await page.render(h(ProfileProvider, null, h(FmDataProvider, null, h(Probe))));
+  await page.render(h(ProfileProvider, null, h(FmDataProvider, world ? { world } : null, h(Probe))));
 }
 /** Wait until `cond` holds (each turn lets the page's effects and requests run), at most two seconds. */
 async function until(cond) {
@@ -290,8 +290,22 @@ console.log("\n  the wiring:");
   const src = (p) => strip(readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8"));
   ck("both stores count in the daily reload's wait (the device setup's and the Facility's)",
      ["config/DeviceConfigSync.tsx", "fm/FmDataContext.tsx"].every((f) => /useEffect\(\(\) => doc\.track\(\), \[doc\]\)/.test(src(f))));
-  // (the app's store: a check's ready-made world keeps nothing on the device, architecture review round 2, 2026-12-06)
-  ck("  ...the Facility store keeps its work through the keeper", /keep: world \? undefined : fmUnsentKeeper,/.test(src("fm/FmDataContext.tsx")));
+}
+{
+  // the app's store keeps its work through the keeper (above, by value); a check's ready-made world (App's `world`,
+  // architecture review round 2, 2026-12-06) neither reads nor touches it: drawn by value (round 3: a source-text pin)
+  const storage = browserStorage();
+  const srv = addOn({ ...EMPTY_FM_DATA, tickets: [pump] });
+  await openPage(storage);
+  await settled();
+  srv.down = true;
+  await page.act(async () => { await fm.addTicket({ title: "Water on the plant-room floor", photoIds: [] }); });
+  const was = kept(storage);
+  await openPage(storage, { data: { ...EMPTY_FM_DATA, tickets: [pump] }, retention: null });
+  ck("  ...the Facility store keeps its work through the keeper; a ready-made world starts from its own record, the work kept on this device left alone",
+     was !== null && await settled() && fm.data.tickets.map((t) => t.title).join() === "Pool pump noisy" && kept(storage) === was,
+     { was: !!was, shows: fm?.data.tickets.map((t) => t.title), still: kept(storage) === was });
+  srv.down = false;
 }
 
 await page.unmount();

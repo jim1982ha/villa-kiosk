@@ -19,7 +19,7 @@ import { usePanelActions } from "./PanelActionsContext";
 import { cardFocused } from "@/config/attention";
 import { foldWords, type CardView } from "@/config/cockpitCard";
 import { FoldToggle } from "@/components/common/FoldedList";
-import { useVillaModelOrNull } from "@/config/VillaModel";
+import { useVillaModel } from "@/config/VillaModel";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import { listedIssues } from "@/messages/messagesModel";
 import { CockpitAttentionRow } from "@/components/cockpit/IssueCard";
@@ -45,9 +45,9 @@ export function DeviceIssues({ onOpen }: {
 function useDeviceIssueCards(): CardView[] {
   const { faults } = usePanelActions();
   const { issues, kept } = useAnnouncements();
-  const deviceOf = useVillaModelOrNull()?.devices.deviceOf;
+  const { deviceOf } = useVillaModel().devices;
   const key = faults?.ids.join("|") ?? "";
-  return useMemo(() => (key && deviceOf
+  return useMemo(() => (key
     ? listedIssues(issues, kept).open.filter((c) => cardFocused(c.entityId, key.split("|"), deviceOf)) : []),
   [issues, kept, deviceOf, key]);
 }

@@ -15,7 +15,7 @@ import { ASK_SAID, askVesta, fetchConversation, fetchSpeech, vestaRuns, type Ask
 import { answersOf, mergeTurns, threadView, type ThreadView } from "./conversationModel";
 import { Speaker } from "./speaker";
 import { wakeablePause } from "@/utils/deviceWake";
-import { watchFeed } from "./feed";
+import { watchFeed, type FeedRead } from "./feed";
 import { TALK_IDLE, TalkSession, type TalkView } from "./talk";
 import { SILENT_PEAK_DB, VOICE, canRecord, microphoneAllowed, playSpeech, startRecording, stopSpeech, watchMicrophone,
   type RecordingMeasure } from "./voice";
@@ -42,41 +42,52 @@ interface Conversation {
   stopListening: () => void;
 }
 
-const ConversationContext = createContext<Conversation>({ thread: threadView([], false), answers: new Map(),
-  ready: ALL_READY,
-  ask: async () => "failed", said: null, tell: () => undefined, talker: null, talk: TALK_IDLE, listen: () => undefined,
-  playing: null, stopListening: () => undefined });
+const ConversationContext = createContext<Conversation | null>(null);
 
-/** `held` when `next` says the same sentences, else `next`. */
+/** This profile's conversation already answered (a read, as fetchConversation returns it), handed to the provider
+ *  instead of asking the add-on; a question is taken and sent nowhere. ⚠️ For a check only (architecture review round
+ *  3, 2026-12-06): the pretend villa (tests/consistency/villa.mjs) opens the app with it. */
+export interface ConversationWorld { read: FeedRead<Turn> }
 
-export function ConversationProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<{ turns: Turn[]; online: boolean; ready: AskReadiness }>(
-    { turns: [], online: false, ready: ALL_READY });
+type Held = { turns: Turn[]; online: boolean; ready: AskReadiness };
+const NOTHING_HELD: Held = { turns: [], online: false, ready: ALL_READY };
+/** What a read changes: the lines held, whether VESTA runs, what each way of asking can do. */
+const heldAfter = (s: Held, items: Turn[], full: boolean, first: number, kept: number[] | null, got: FeedRead<Turn>): Held => ({
+  turns: mergeTurns(s.turns, items, full, first, kept), online: vestaRuns(got),
+  // the same list while nothing changed: every read says it, and the buttons must not draw again for that
+  ready: sameReadiness(s.ready, askReadiness(askProblems(got))),
+});
+/** A question a ready-made world takes: kept, sent nowhere. */
+const TAKEN = async () => ({ ok: true, status: 200 });
+
+export function ConversationProvider({ children, world }: { children: ReactNode; world?: ConversationWorld }) {
+  const fromWorld = () => (world ? heldAfter(NOTHING_HELD, world.read.items, true, world.read.first, world.read.kept, world.read)
+    : NOTHING_HELD);
+  const [state, setState] = useState<Held>(fromWorld);
   // ⚠️ READ AGAIN FROM NOTHING WHEN THE PROFILE CHANGES: the owner's lines must never stay on screen for the guest who
   // signs in after them on the same tablet
   const { role } = useProfile();
   useEffect(() => {
-    setState({ turns: [], online: false, ready: ALL_READY });
+    setState(fromWorld());
     tell(null);
+    if (world) return;
     const stop = new AbortController();
-    void watchFeed(fetchConversation, (items, full, first, kept, got) => setState((s) => ({
-      turns: mergeTurns(s.turns, items, full, first, kept), online: vestaRuns(got),
-      // the same list while nothing changed: every read says it, and the buttons must not draw again for that
-      ready: sameReadiness(s.ready, askReadiness(askProblems(got))),
-    })), stop.signal, wakeablePause);
+    void watchFeed(fetchConversation, (items, full, first, kept, got) => setState((s) => heldAfter(s, items, full, first, kept, got)),
+      stop.signal, wakeablePause);
     return () => stop.abort();
-  }, [role]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fromWorld reads `world` only
+  }, [role, world]);
   const [said, tell] = useState<string | null>(null);
   // the answer said aloud: one speaker for the page (messages/speaker), told what happened
   const [speaker] = useState(() => new Speaker({ play: playSpeech, stop: stopSpeech, sound: fetchSpeech, tell,
     now: () => Date.now() }));
   const ask = useCallback(async (question: string | Blob, measure?: RecordingMeasure) => {
     tell(null);
-    const { outcome: out, said: why } = await askVesta(question, backendFetch, measure);
+    const { outcome: out, said: why } = await askVesta(question, world ? TAKEN : backendFetch, measure);
     tell(out === "sent" ? null : why ?? ASK_SAID[out]);
     if (out === "sent" && typeof question !== "string") speaker.asked();
     return out;
-  }, [speaker]);
+  }, [speaker, world]);
   useEffect(() => { void speaker.read(state.turns); }, [state.turns, speaker]);
   // the owner's answer never goes on speaking for the guest who signs in after them
   useEffect(() => () => speaker.close(), [role, speaker]);
@@ -105,4 +116,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   return <ConversationContext.Provider value={value}>{children}</ConversationContext.Provider>;
 }
 
-export const useConversation = (): Conversation => useContext(ConversationContext);
+/** ⚠️ THROWS OUTSIDE ITS PROVIDER (architecture review round 3, 2026-12-06): a stand-in (no lines, every question
+ *  "failed") hid a screen drawn where this profile's conversation is not. */
+export function useConversation(): Conversation {
+  const ctx = useContext(ConversationContext);
+  if (!ctx) throw new Error("useConversation must be used within a ConversationProvider (App)");
+  return ctx;
+}

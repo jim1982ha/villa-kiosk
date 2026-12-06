@@ -832,11 +832,43 @@ console.log("\n  one line per problem (owner, 2026-10-17: \"#49 · One mains pha
      g.entityId === "sensor.phase_b_voltage" && !/,sensor/.test(g.title), g.entityId, g.title);
 }
 
-ck("the screens ask stageOf (or its count, openCounts, or the record's life: recordLife, closedTickets), never the status themselves",
-   ["components/fm/TicketsTab.tsx", "components/fm/FaultForm.tsx", "components/fm/TodayTab.tsx"].every((f) => /stageOf\(|openCounts\(|recordLife\(|closedTickets\(/.test(src(f)) && !/status === "in_progress"|status !== "in_progress"|status === "open"/.test(src(f))));
-// owner, 2026-11-01: a record is called a ticket only while it is one, or closed as one; a reopened ex-ticket is a fault
-ck("the form's heading says Edit ticket for a ticket or a closed ticket (its life: recordLife) and Edit fault for anything else",
-   /const heading = !editing \? "Open a ticket" : recordLife\(editing\)\.ticket \? "Edit ticket" : "Edit fault";/.test(src("components/fm/FaultForm.tsx")));
+// ⚠️ DRAWN BY VALUE (architecture review round 3, 2026-12-06: these were source-text pins): the Facility tabs and the
+// fault form over the pretend villa (tests/consistency/villa.mjs) as the facility manager, its record holding a record
+// in every stage and life: a ticket in progress, an open fault, faults closed never taken on, a ticket closed, and an
+// ex-ticket reopened (a fault again)
+{
+  const { pretendVilla, withinVilla } = await import("../consistency/villa.mjs");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const world = await pretendVilla({ role: "ops" });
+  const HR = 3600_000, ago = (ms) => new Date(Date.now() - ms).toISOString();
+  const step = (at, status) => ({ at, status, by: "Facility Manager", role: "ops", photoIds: [] });
+  const wasTicket = { id: "t-was-ticket", title: "Porch lamp flickers", status: "resolved", openedAt: ago(30 * HR), resolvedAt: ago(20 * HR),
+    entityId: "light.example_entrance_porch", room: "Entrance", photoIds: [],
+    updates: [step(ago(30 * HR), "open"), step(ago(29 * HR), "in_progress"), step(ago(20 * HR), "resolved")] };
+  const reopened = { id: "t-reopened", title: "Kitchen counter light dead", status: "open", openedAt: ago(40 * HR),
+    entityId: "light.example_kitchen_counter", room: "Kitchen", photoIds: [],
+    updates: [step(ago(40 * HR), "open"), step(ago(39 * HR), "in_progress"), step(ago(30 * HR), "resolved"), step(ago(6 * HR), "open")] };
+  world.fm.data.tickets.push(wasTicket, reopened);
+  const shown = async (el) => text(renderToStaticMarkup(await withinVilla(world, el)));
+  const { default: TicketsTab } = await import("@/components/fm/TicketsTab");
+  const { default: TodayTab } = await import("@/components/fm/TodayTab");
+  const { default: FaultForm } = await import("@/components/fm/FaultForm");
+  const tickets = await shown(h(TicketsTab, { onOpenEntity() {}, deviceOptions: [] }));
+  const today = await shown(h(TodayTab));
+  ck("the screens say each record's stage as stageOf does: Tickets lists the ticket in progress only (never the open fault nor the "
+     + "reopened ex-ticket), Closed the closed ticket alone (never a fault closed untaken); Today counts 2 open faults, 1 ticket",
+     tickets.includes("|Gate lock jams when closing|") && !/Pool pump not running|Kitchen counter light dead/.test(tickets)
+     && tickets.includes("|Closed (1)|") && today.includes("|2|open faults|1|tickets in progress|"), [tickets, today]);
+  // owner, 2026-11-01: a record is called a ticket only while it is one, or closed as one; a reopened ex-ticket is a fault
+  const heading = async (editing) => /^\|([^|]*)\|/.exec(await shown(h(FaultForm, { editing, deviceOptions: [], onDone() {} })))?.[1];
+  const byId = (id) => world.fm.data.tickets.find((t) => t.id === id);
+  const said = {};
+  for (const id of ["t-212", "t-213", "t-hood", "t-was-ticket", "t-reopened"]) said[id] = await heading(byId(id));
+  said.none = await heading(undefined);
+  ck("the form's heading says Edit ticket for a ticket or a closed ticket (its life: recordLife) and Edit fault for anything else",
+     JSON.stringify(said) === JSON.stringify({ "t-212": "Edit ticket", "t-213": "Edit fault", "t-hood": "Edit fault",
+       "t-was-ticket": "Edit ticket", "t-reopened": "Edit fault", none: "Open a ticket" }), said);
+}
 ck("the fault form is one, shared by raising and editing", /<FaultForm editing=\{t\} /.test(tt) && !/<input value=\{title\}/.test(ov + tt));
 
 done("✅ one list of live issues; faults become tickets; the same with or without the Agent");

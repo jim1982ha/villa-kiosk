@@ -4,7 +4,11 @@
 // Both now ask utils/deviceBadge and motionRouting.motionRoutingOf; this drives them as each view feeds them and checks
 // what a person sees.
 import { ck, done } from "../consistency/check.mjs";
-const { badgeShown, deviceBadge } = await import("@/utils/deviceBadge");
+const { deviceBadge } = await import("@/utils/deviceBadge");
+// whether the map draws a badge: the one answer's (auth/deviceAccess.mapShows, architecture review round 3, 2026-12-06)
+const { accessSubject, mapShows } = await import("@/auth/deviceAccess");
+const NO_DENIAL = (hidden) => ({ hiddenCategories: hidden, deniedTypes: [] });
+const badgeShown = (id, looks, hidden) => mapShows(id, accessSubject(id, looks), NO_DENIAL(hidden), looks);
 const { linkedIndex, motionLit, motionRoutingOf } = await import("@/babylon/motionRouting");
 const { storeLookSource } = await import("@/utils/deviceActivity");
 const { profileView } = await import("@/auth/permissions");
@@ -43,11 +47,13 @@ console.log("\n  a device's badge:");
      storeLookSource(entities, { entityMap: lone, ...marks() })).bake.color === "#abcdef");
 
   const cat = pump.bake.category;
-  ck("a badge whose category the map filter hides is not drawn", !badgeShown("switch.<room>_pump", cat, looks, [cat])
-     && badgeShown("switch.<room>_pump", cat, looks, []));
+  ck("a badge whose category the map filter hides is not drawn", !badgeShown("switch.<room>_pump", looks, [cat])
+     && badgeShown("switch.<room>_pump", looks, []));
+  ck("  ...nor a linked entity's own badge, which wears its device's category",
+     accessSubject("switch.<room>_relay", looks).category === cat && !badgeShown("switch.<room>_relay", looks, [cat]));
   const hiddenLooks = storeLookSource(entities, { entityMap, ...marks(["switch.<room>_heater"]) });
-  ck("a device hidden in the villa's system has no badge", !badgeShown("switch.<room>_heater",
-     deviceBadge("switch.<room>_heater", hiddenLooks).bake.category, hiddenLooks, []));
+  ck("a device hidden in the villa's system has no badge", !badgeShown("switch.<room>_heater", hiddenLooks, [])
+     && badgeShown("switch.<room>_heater", looks, []));
 }
 
 console.log("\n  the room glow, in the 3D view and in the pictures:");

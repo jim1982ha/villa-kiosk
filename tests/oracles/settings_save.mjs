@@ -21,6 +21,7 @@ const { PendingFields } = await import("@/hooks/useDialogSetting");
 const { useRecipientLists } = await import("@/components/settings/WhoGetsMessages");
 const { SETTINGS_KEYS, ADVANCED_SETTINGS_KEYS } = await import("@/config/configSlice");
 const { ROLE_LISTS } = await import("@/messages/recipients");
+const { AppNoticeContext } = await import("@/components/hud/AppNotice");
 const J = JSON.stringify;
 
 // the villa: its two lists (the agreement's helpers), every write to it recorded, refused when `refuse` is set
@@ -50,7 +51,9 @@ function Section() {
     onLanguages: (chatLanguages) => dialog.set({ chatLanguages }, { now: true }) });
   return null;
 }
-const app = () => h(ConfigProvider, null, h(Probe), h(HAStateProvider, { world: ha() }, h(Settings)));
+// the villa page's notices around the dialog, as in the app (Settings' Save and Cancel say what they did there)
+const app = () => h(ConfigProvider, null, h(Probe), h(HAStateProvider, { world: ha() },
+  h(AppNoticeContext.Provider, { value: () => {} }, h(Settings))));
 const ids = (role) => lists.lists.find((l) => l.role === role).ids;
 const open = async (owner, fm) => { villa(owner, fm); sent.length = 0; refuse = false; await render(app()); };
 
