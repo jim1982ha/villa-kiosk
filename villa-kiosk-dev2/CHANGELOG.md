@@ -1,3 +1,12 @@
+## 2.496.956
+
+- **Cameras tile.** A tap opens a list of every camera; pick one to open its window. The camera you watched last on this
+  device is ticked, and one that lost contact shows "Unavailable".
+- **Small fixes from the before/after pictures.** A device's window no longer offers a ticket button twice (on its
+  problem card and at the bottom). Search's Scenes and Rooms headings look the same. On a phone the room strip's
+  Devices and Scenes sit in one row. "Show together with" fits its column in a device's settings. The Quick tips window
+  is only as tall as its tips.
+
 ## 2.496.955
 
 - **Rooms.** A Rooms button sits in the left column under 1F/2F. Choosing a room (Rooms, a room's chip, Search, or a
