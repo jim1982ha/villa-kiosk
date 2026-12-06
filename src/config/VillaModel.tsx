@@ -88,7 +88,7 @@ export interface VillaModel extends VillaSets {
    *  value every drawing of a device is handed (the map, the room lists, the open window, the room chooser). */
   marks: DeviceMarks;
   /** The marks as one profile sees the villa: its amber issues are the cards ITS Cockpit lists (attentionFor), the
-   *  same answer as a device window's warning sign (useDeviceIssue). Every window takes these — a device's own window,
+   *  same cards as a device window's issue line (DeviceIssues). Every window takes these — a device's own window,
    *  a device list, the room chooser — so a guest's badge never shows a problem its window, and its Cockpit, do not
    *  (architecture review N, card 5). The map is drawn the same for everyone (`marks`). */
   marksFor: (role: Role | null) => DeviceMarks;
@@ -141,8 +141,8 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
     return { devices, ...attentionOf({ devices, entities, entityMap, resolvedRooms, fmData, sinceOf, cadence }) };
   }, [devices, entities, entityMap, resolvedRooms, fmData, sinceOf, cadence]);
 
-  // what is wrong with each device, from the cards themselves (role-blind: the map's badges; a profile's sign reads its
-  // own cards, useDeviceIssue)
+  // what is wrong with each device, from the cards themselves (role-blind: the map's badges; a profile's window reads its
+  // own cards, DeviceIssues)
   const issues = useMemo(() => deviceIssues(groupAttention(attention.attentionItems)), [attention]);
 
   // Advanced Settings' device list and what it must say is missing — the same dismissal as every set above.

@@ -10,11 +10,29 @@
 // convention comes from — title truncates with an ellipsis (see
 // .modal-header .title h2 in styles.css) instead of fighting a footer button
 // for room.
+//
+// ⚠️ TWO LOOKS, ONE FRAME (architecture review round 1, 2026-12-06): the camera built its own frame by hand (its dialog
+// role, Escape and Back, its warning sign, Edit, Open Ticket, its notice, "Also on this device"), so every change made
+// to "every device window" needed a second copy for it, and the issue line never reached it. The frame now draws its
+// pieces in two looks: the card, and over a full-screen video (`video`: the camera hands its picture and its own
+// controls, the frame places the issue line, the notice, Edit, Open Ticket, the readings, the linked switch and
+// sensor, Back and Close around them).
 
 import Window, { WindowHeader } from "@/components/common/Window";
-import { useState, type ReactNode } from "react";
-import { linkedSwitchProps, usePanelActions } from "./PanelActionsContext";
-import SwitchFace from "./SwitchFace";
+import { useCallback, useEffect, useState, type CSSProperties, type MutableRefObject, type ReactNode } from "react";
+import { ArrowLeft, ListTree, X } from "lucide-react";
+import { linkedSwitchProps, usePanelActions, useStatusRule } from "./PanelActionsContext";
+import SwitchFace, { switchIcon } from "./SwitchFace";
+import Button from "@/components/common/Button";
+import { useModalA11y } from "@/hooks/useModalA11y";
+import { useBackToClose } from "@/hooks/useBackToClose";
+import { useRailLayout } from "@/utils/railLayout";
+import { useHistorySource } from "@/hooks/useHistorySource";
+import StateTimeline from "./StateTimeline";
+import { readingOf, stateWords } from "@/config/reading";
+import { historyStateColor } from "@/utils/stateColors";
+import { linkedStateWords } from "./panelHeader";
+import { switchTip } from "@/utils/switchWords";
 import { TrendHue } from "./trendHue";
 import { ChartFrameShare } from "./chartFrame";
 import { badgeImage } from "@/babylon/badgeIcons";
@@ -70,11 +88,38 @@ interface Props {
   /** The device has lost contact: the notice, above the window's own content. Default: its entity's own
    *  (deviceHealth.isOffline); a window of several readings says so only when every one is lost (DeviceGroupPanel). */
   lost?: boolean;
+  /** Over a full-screen video (the camera) instead of the card; a device the villa's system does not have keeps the
+   *  card (no picture to frame). */
+  video?: VideoLook;
   onClose: () => void;
   children: ReactNode;
 }
 
-export default function BasePanel({ title, entityId, icon, className, headerActions, footerLeading, history, deviceReadings, lost, onClose, children }: Props) {
+/** What a window over a full-screen video hands the frame: its picture and its own controls. The frame draws the rest
+ *  of every device window around them (VideoFrame). */
+export interface VideoLook {
+  /** The picture, filling the window (the camera's feed, its spinner, its "Try again"). */
+  view: ReactNode;
+  /** Under the title (the camera's "Reset zoom"). */
+  underTitle?: ReactNode;
+  /** The device's own buttons, a group of their own (the camera's moves, siren and sound). */
+  deviceControls?: ReactNode;
+  /** The window's own buttons, after the linked switch and before Back and Close (the camera list, fit, full screen). */
+  controls?: ReactNode;
+  /** The bar beside the buttons (the camera's day); the linked sensor's strip is drawn under it by the frame. */
+  status: ReactNode;
+  /** Drawn last, over the picture (the cameras' names, the camera picker). */
+  after?: ReactNode;
+  /** The window's own classes on the frame ("chrome-hidden", "has-names") and what it listens to there. */
+  className?: string;
+  rootProps?: { onPointerMove?: (e: React.PointerEvent) => void; onKeyDown?: () => void };
+  /** The frame's element, for the window's own use (full screen, a swipe anywhere in it). */
+  rootRef?: MutableRefObject<HTMLDivElement | null>;
+  /** The frame holds the controls up (its readings or issue cards open, the mouse over its buttons), or lets go. */
+  onHold?: (held: boolean) => void;
+}
+
+export default function BasePanel({ title, entityId, icon, className, headerActions, footerLeading, history, deviceReadings, lost, video, onClose, children }: Props) {
   const { may, badge, onSetBadgeColor, linked, linkedSensor, motion, back } = usePanelActions();
   // the device window's pieces (its issue cards, Edit, Open Ticket, readings) are DeviceWindowPieces'
   const { resolvedRooms } = useConfig();
@@ -87,6 +132,7 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
   const missing = !!entityId && missingFromHa(entities, entityId);
   const offline = !!entityId && !missing && (lost ?? isOffline(entities[entityId]));
   const [colorOpen, setColorOpen] = useState(false);
+  const label = room ? `${title}, ${room}` : title;
   // Escape + focus trap + focus restore, from one place (see useModalA11y).
   // This replaced a local Escape-only listener: behind every one of these
   // panels sits the live villa canvas and HUD, so a Tab out of an open panel
@@ -98,6 +144,7 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
   // is composited in JS, so neither re-themes through the cascade — a panel
   // left open across a dusk theme flip would keep its old-theme colours.
   const theme = useResolvedTheme();
+  if (video && !missing) return <VideoFrame title={title} label={label} entityId={entityId} offline={offline} look={video} onClose={onClose} />;
 
   // The exact map badge for this device (glyph + colour), shown in the header.
   // Clickable — when the profile may edit config — to recolour just this badge.
@@ -138,7 +185,7 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
     // `device`: a window about ONE device fits its content (owner, 2026-10-20: the one height of 2.496.447 "wrongly
     // applied to the Entity details ones … keep an adjusted height"); a list of devices keeps the one height. Escape /
     // Back goes back to the window it was opened from, when there is one.
-    <Window kind={entityId ? "device" : "content"} label={room ? `${title}, ${room}` : title} onClose={onClose}
+    <Window kind={entityId ? "device" : "content"} label={label} onClose={onClose}
       onEscape={back ? back.go : undefined} className={`panel-modal${className ? ` ${className}` : ""}`}
       layer="panel-modal-backdrop" outside={colorOpen && badge && may.edit && (
         <BadgeColorModal
@@ -221,5 +268,119 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
         </div>
       } />
     </Window>
+  );
+}
+
+/** The linked sensor's strip under the bar over a video (px): with the bar above it (the camera's 36 px), the
+ *  controls' 56 px. */
+const VIDEO_LINKED_STRIP_PX = 16;
+
+/** ⚠️ THE FRAME OVER A FULL-SCREEN VIDEO (architecture review round 1, 2026-12-06): what CameraPanel drew by hand.
+ *  The picture fills the window; the header (title, readings, Edit, Open Ticket, then the issue line folded under it),
+ *  the bottom row (the bar, the buttons) and what the window adds last are laid over it, and come and go with the
+ *  window's own `className` ("chrome-hidden"). Escape and Back, the focus kept in and the dialog's name are the frame's,
+ *  as Window's are the card's. */
+function VideoFrame({ title, label, entityId, offline, look, onClose }: {
+  title: string; label: string; entityId?: string; offline: boolean; look: VideoLook; onClose: () => void;
+}) {
+  const { linked, linkedSensor, back, readings } = usePanelActions();
+  const { connected } = useHA();
+  // Escape and Back (back one window when it was opened from another), the focus kept in: one call, as Window's
+  const a11yRef = useModalA11y(back ? back.go : onClose);
+  const { rootRef } = look;
+  const setRoot = useCallback((el: HTMLDivElement | null) => {
+    (a11yRef as MutableRefObject<HTMLDivElement | null>).current = el;
+    if (rootRef) rootRef.current = el;
+  }, [a11yRef, rootRef]);
+  // "Also on this device" opens over the picture under its button; Escape and Back close it first
+  const [readingsOpen, setReadingsOpen] = useState(false);
+  const closeReadings = useCallback(() => setReadingsOpen(false), []);
+  useBackToClose(closeReadings, readingsOpen);
+  const [issuesOpen, setIssuesOpen] = useState(false);
+  const [hovering, setHovering] = useState(false);
+  // what the frame has open, or the mouse over its buttons, keeps the controls up (the window's own timer)
+  const { onHold } = look;
+  const held = readingsOpen || issuesOpen || hovering;
+  useEffect(() => { onHold?.(held); }, [held, onHold]);
+  // the side rail's order of a button (a phone held sideways): Close first, then Back, the linked switch last
+  const rail = useRailLayout();
+  const vOrder = (n: number): CSSProperties | undefined => (rail ? { order: n } : undefined);
+  const hasReadings = !!readings && readings.length > 0;
+  return (
+    <div className={`camera-fullscreen${look.className ? ` ${look.className}` : ""}`} ref={setRoot}
+      role="dialog" aria-modal="true" aria-label={label} {...look.rootProps}>
+      {/* the title at the top of the screen, the device window's pieces at its top right, the issue line under them */}
+      <div className="camera-header">
+        <div className="camera-header-row">
+        <div className="camera-header-title">
+          <div className="label">{title}</div>
+          {look.underTitle}
+        </div>
+        <div className="camera-header-actions">
+          {hasReadings && (
+            <Button on="photo" lit={readingsOpen} icon={<ListTree size={16} aria-hidden="true" />}
+              label="Also on this device" aria-expanded={readingsOpen} onClick={() => setReadingsOpen((o) => !o)} />
+          )}
+          <EditButton on="photo" />
+          {/* the issue line holds the ticket's buttons while it shows, as in the card */}
+          <OpenTicketButton besideIssues />
+        </div>
+        </div>
+        {/* what is wrong, one folded line, as in every device window */}
+        <div className="camera-issues"><DeviceIssues onOpen={setIssuesOpen} /></div>
+      </div>
+      {readingsOpen && hasReadings && (
+        <>
+          <div className="camera-picker-backdrop" onClick={closeReadings} />
+          <div className="hud-menu camera-readings-menu" role="dialog" aria-label="Also on this device">
+            <DeviceReadings />
+          </div>
+        </>
+      )}
+      {look.view}
+      {/* lost contact: the notice every device window shows, since when, over the picture (no spinner) */}
+      {connected && offline && (
+        <div className="camera-loading"><UnavailableNotice entityId={entityId} /></div>
+      )}
+      <div className="camera-bottom-row"
+        // mouse only: a hover that holds the controls means nothing on touch, where it never clears
+        onPointerEnter={(e) => { if (e.pointerType === "mouse") setHovering(true); }}
+        onPointerLeave={(e) => { if (e.pointerType === "mouse") setHovering(false); }}>
+        <div className={`camera-status-bar${linkedSensor ? " has-linked" : ""}`}>
+          {look.status}
+          {/* the linked sensor's day under the bar: the band the card draws (LinkedSensorRow), named on hover */}
+          {linkedSensor && <VideoLinkedStrip entityId={linkedSensor.entityId} label={linkedSensor.label} vertical={rail} />}
+        </div>
+        <div className="camera-controls">
+          {/* the device's own buttons: among the others, a line of their own on an upright phone */}
+          <div className="camera-device-controls">{look.deviceControls}</div>
+          {/* the linked switch, the card's linked row over a video: lit while on */}
+          {linked && (
+            <Button on="photo" lit={linked.isOn} icon={switchIcon(linked.entityId, linked.isOn)} className="camera-linked-btn"
+              {...linkedSwitchProps(linked)}
+              tip={`${linked.label}: ${linkedStateWords(linked, linked.entityId)}${linked.known ? `, ${switchTip(linked.entityId, linked.isOn).toLowerCase()}` : ""}`}
+              style={vOrder(5)} />
+          )}
+          {look.controls}
+          {back && <Button on="photo" icon={<ArrowLeft />} label={`Back to ${back.label}`} style={vOrder(1)} onClick={back.go} />}
+          <Button on="photo" icon={<X />} label="Close" style={vOrder(1)} onClick={onClose} />
+        </div>
+      </div>
+      {look.after}
+    </div>
+  );
+}
+
+function VideoLinkedStrip({ entityId, label, vertical }: { entityId: string; label: string; vertical: boolean }) {
+  const { entities } = useHA();
+  const rule = useStatusRule();
+  const { data, status } = useHistorySource({ s: { kind: "states", ids: [entityId], hours: 24 } });
+  return (
+    <div className="camera-linked-strip" data-tip={`${label} (linked entity)`}>
+      <StateTimeline data={data?.s[entityId] ?? []} status={status} height={VIDEO_LINKED_STRIP_PX} vertical={vertical}
+        hours={24} legend={false}
+        colorFor={readingOf(entityId, entities[entityId], "binary_sensor", rule).stateColor ?? historyStateColor(entityId, rule)}
+        labelFor={stateWords(entityId, entities[entityId]?.attributes.device_class as string | undefined)} />
+    </div>
   );
 }
