@@ -1,3 +1,18 @@
+## 2.496.953
+
+- **Faster and lighter.** VESTA redraws much less on each live update from the villa and after each reconnect, and
+  nothing while its screen is hidden. The 3D download is about 250 KB smaller, the first download about 120 KB smaller,
+  and a device showing the villa pictures no longer loads code meant only for 3D, nor the other way round.
+- **Fixes.** A camera on its last fallback (still pictures) no longer spins forever: slow pictures now show, and a
+  silent camera offers Try again. On the villa pictures, choosing a room in "Which room?" opens that room's list. The
+  "model not found" error shows its Upload button. Advanced Settings opened from a device's Edit now greys Save while
+  saving and says why a Save was refused. Tapping a profile with no passcode shows "Signing in…" and ignores a second
+  tap. A failed Telemetry refresh keeps the list. VESTA's typing dots and "No answer came" update within 5s. After an
+  update, opening Settings or the Cockpit reloads the page once instead of "Something went wrong". In the Inbox, one
+  card asks "Close this?" at a time, as on Tickets.
+- **Keyboard and screen readers.** Sliders, the camera window and the rooms dial have names and work with a keyboard
+  or a TV remote; an issue card's device name is easier to tap.
+
 ## 2.496.951
 
 - **Trying the 3D villa again really tries.** After the 3D villa crashed on a device, turning Pictures view off in
