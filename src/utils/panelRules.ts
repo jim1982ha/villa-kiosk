@@ -10,6 +10,9 @@
 
 import { hsToRgb } from "./colorUtils";
 import { isDomain, isPicture } from "@/utils/entityDomain";
+import { mayWatchCamera } from "@/auth/permissions";
+import type { Role } from "@/auth/roles";
+import type { EntityMapping } from "@/types/scene.types";
 
 /** Labels for a fan with N discrete speeds (HA's percentage_step). */
 const SPEED_LABELS: Record<number, string[]> = {
@@ -217,6 +220,21 @@ export function cameraOrder(
   placed: (id: string) => boolean, label: (id: string) => string,
 ): string[] {
   return cameraChoices(ids, current, devices, placed).sort((a, b) => label(a).localeCompare(label(b)));
+}
+
+/** THE cameras this profile may watch, in the order every camera list shows them (cameraOrder), each passing
+ *  permissions.mayWatchCamera: the bottom bar's Cameras tile and its list, the camera window's steps, its names and its
+ *  picker. `current`: the open camera ("" for none), listed when this profile may watch it.
+ *
+ *  ⚠️ ONE LIST, ONE RULE (architecture review, 2026-12-06): the tile filtered cameraOrder by category alone and the
+ *  camera window by nothing, each its own way. */
+export function camerasToWatch(
+  role: Role | null, entities: Readonly<Record<string, { attributes?: { device_class?: unknown } }>>,
+  entityMap: Readonly<Record<string, EntityMapping>>, current: string,
+  devices: Parameters<typeof cameraChoices>[2], label: (id: string) => string,
+): string[] {
+  return cameraOrder(Object.keys(entities), current, devices, (id) => id in entityMap, label)
+    .filter((id) => mayWatchCamera(role, id, entityMap[id], entities[id]));
 }
 
 /** The rows of the bottom bar's Cameras list: every camera the tile counts, in its order (cameraOrder), each with the
