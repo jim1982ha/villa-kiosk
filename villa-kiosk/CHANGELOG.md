@@ -1,3 +1,9 @@
+## 2.496.983
+
+- **Only on matches the badges.** It now shows exactly what the badges show lit: a TV or speaker only while it plays,
+  a curtain only while left part-way. A TV that Home Assistant calls "on" but plays nothing is left out, as its badge
+  rests. The lights-on counts read the same.
+
 ## 2.496.982
 
 - **A curtain at rest is off.** Fully open or fully closed, a curtain counts as off (its badge at rest, hidden by Only
