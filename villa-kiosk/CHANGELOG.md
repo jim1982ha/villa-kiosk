@@ -1,3 +1,16 @@
+## 2.496.970
+
+- **Your five choices.**
+  - Inbox: Notifications and Reports show an amber count of what was unread when the Cockpit opened.
+  - Inbox: a fourth button, Visits: rings and visits only, newest first; each with Watch live, which opens the camera
+    that took the visit's main photo (none for a profile that may not watch cameras).
+  - Cockpit: the Recap tab is now named Readiness (the Monthly recap stays in Spend).
+  - Tickets: Close opens the form on "Close without details" first, a one-tap close; the form is still there for a cost
+    or a photo.
+  - Guests only: Comfort, Lights, Access… in the top bar open that family's list; hiding a family and the badge size
+    are in the guest's "Map" window. Your bar and the facility manager's are unchanged.
+- On a phone, the Inbox's four buttons sit as two rows instead of sliding off the screen.
+
 ## 2.496.969
 
 - **"Unlocked today" folded, under the trend.** In a lock's window, "Unlocked today (3)" now starts folded and sits

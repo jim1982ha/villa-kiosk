@@ -562,8 +562,9 @@ ck("  ...and no figures above them (in progress, mean resolution, closed with no
   const { withCount } = await import("@/utils/countBadge");
   const notesSection = JSX.elements(tab, "ListSection").find((s) => JSX.propText(s, "onToggle") === '() => fold("notes")');
   // owner, 2026-11-01: "Notifications if it fits". It does (below), so the short "Notifs" went with its code
-  ck("  ...the filters say Issues · Notifications · Reports, each with its count as a tab says it (\"Issues (6)\"); drawn from that one list; the section is \"Notifications\"",
-     FILTERS.map((f) => f.label).join(" · ") === "Issues · Notifications · Reports" && FILTERS.every((f) => !("short" in f))
+  // ...and Visits, the villa's rings and visits (owner, 2026-12-06, option B1)
+  ck("  ...the filters say Issues · Notifications · Reports · Visits, each with its count as a tab says it (\"Issues (6)\"); drawn from that one list; the section is \"Notifications\"",
+     FILTERS.map((f) => f.label).join(" · ") === "Issues · Notifications · Reports · Visits" && FILTERS.every((f) => !("short" in f))
      && /label: withCount\(f\.label, f\.count\)/.test(msg) && withCount("Issues", 6) === "Issues (6)" && withCount("Reports", 0) === "Reports"
      && withCount("Reports", null) === "Reports" && !!notesSection && JSX.propText(notesSection, "title") === '"Notifications"', FILTERS);
   // owner, 2026-10-31: "the corners are not the same: style them all the same"; 2026-11-10: one definition for every

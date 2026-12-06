@@ -253,6 +253,11 @@
 .first-run-off input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 
 /* Map colours legend (LegendModal). */
+/* The Map window's switches (LegendModal MapShown, owner 2026-12-06, option C2): one family a line, two to a line where
+   they fit; the badges' size between its Smaller and Bigger */
+.map-switches { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px 16px; margin: 8px 0 4px; }
+.map-size { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; }
+.map-size-value { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
 .legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-top: 10px; }
 .legend-row { display: flex; align-items: center; gap: 10px; font-size: var(--text-sm); }
 .legend-swatch { width: 20px; height: 20px; border-radius: 7px; flex-shrink: 0; border: 1px solid var(--hairline); }
@@ -295,6 +300,9 @@
    family colour). */
 .segmented-device button.active { background: var(--state, var(--accent-soft)); color: var(--state-ink, var(--accent)); }
 /* A choice the view has nothing to draw for: still there, greyed (SegmentedGroup `disabled`). */
+/* A segment's count (SegmentedGroup `count`): the app's count badge (.icon-btn-count) set in the line after its words,
+   not on a corner (owner, 2026-12-06, option A2). */
+.segmented button > .icon-btn-count { position: static; flex: 0 0 auto; box-shadow: none; }
 .segmented button:disabled { opacity: 0.35; cursor: not-allowed; }
 .segmented button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* under the mouse: the segment or the tool lifts off the track, in a choice and in a tool group alike */
@@ -310,6 +318,14 @@
    cells in a rounded box, never a pill stretched over several lines. */
 .segmented-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); border-radius: var(--radius-squircle); }
 .segmented-grid button { border-radius: 10px; min-width: 0; }
+/* A natural group that wraps whole on a phone (SegmentedGroup `wraps`: the Inbox's filters): the same grid of equal
+   cells, two a line, rather than a track sliding sideways with its first choice out of view; the laptop keeps the
+   natural line (owner, 2026-12-06) */
+@media (max-width: 640px) {
+  .segmented-natural.segmented-wraps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%;
+    overflow: visible; border-radius: var(--radius-squircle); }
+  .segmented-natural.segmented-wraps button { border-radius: 10px; min-width: 0; padding: 0 8px; }
+}
 
 /* THE TOOL GROUP (owner, 2026-11-06: "the header's icon buttons the same style as the Settings header's theme
    control"): Advanced Settings' header buttons and the telemetry's toolbar are one .segmented track, each tool a
