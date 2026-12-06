@@ -216,15 +216,12 @@ function SceneMenu({ scenes, apply }: {
   );
 }
 
-export default function SummaryBar({ onOpenEntity, scenes }: Props) {
+/** The bar's device tiles for the signed-in profile, and the weather station the Weather tile opens. Read by the bar
+ *  and by the Quick tips (FirstRunTips: the lock tile's own word), so the tips name a tile only as the bar draws it. */
+export function useSummaryTiles(): { deviceTiles: SummaryTile[]; station: ReturnType<typeof findWeatherStation> } {
   const { entityDeviceIds, haConfig, entities } = useHA();
-  const { ask: askScene, dialog: sceneDialog } = useSceneConfirm();
   const { role } = useProfile();
   const { config, resolvedRooms } = useConfig();
-
-  const [openGroup, setOpenGroup] = useState<SummaryTile | null>(null);
-
-
   // The villa's own devices — the same set the offline badge and the Facility
   // device count use. See lightsGroup for what counting by domain prefix alone
   // got wrong.
@@ -272,6 +269,16 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
     // finishes loading, which is exactly the moment the counts must move.
     [visibleEntities, config.entityMap, resolvedRooms, role, station, villaDeviceSet, cameras],
   );
+
+  return { deviceTiles, station };
+}
+
+export default function SummaryBar({ onOpenEntity, scenes }: Props) {
+  const { ask: askScene, dialog: sceneDialog } = useSceneConfirm();
+  const { config } = useConfig();
+  const { deviceTiles, station } = useSummaryTiles();
+
+  const [openGroup, setOpenGroup] = useState<SummaryTile | null>(null);
 
   // Hidden via Settings, or nothing to show. (The view-mode/default-view
   // buttons used to live in a left section here — they're back to always
