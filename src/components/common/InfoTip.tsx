@@ -30,7 +30,7 @@ import { infoTipPlacement, INFO_TIP_WIDTH } from "./infoTipPlacement";
 /** How long the pointer may be between the (i) and its card before a hover-opened card closes. */
 const HOVER_GRACE_MS = 150;
 
-/** A press inside the (i) or its card stays there (see above); Enter and Space are a hold's keys (useLongPress). */
+/** A press inside the (i) or its card stays there (see above); Enter and Space are a hold's keys (hooks/useTapOrHold). */
 export const KEEP_PRESS = {
   onPointerDown: (e: React.PointerEvent) => e.stopPropagation(),
   onClick: (e: React.MouseEvent) => e.stopPropagation(),

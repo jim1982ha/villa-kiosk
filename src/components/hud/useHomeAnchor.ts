@@ -9,30 +9,18 @@
 // has to render OUTSIDE .hud-brand (which clips overflow to stop a long
 // villa name from wrapping) while the button itself renders INSIDE it.
 //
-// The hold is the shared useLongPress (2.496.263) in its NATIVE-BUTTON mode:
-// this is a real <button>, whose click fires on ENTER'S KEYDOWN, so only
-// Space's keyup can time a genuine hold — `nativeButton` arms the keyboard
-// hold on Space only, which is exactly the finding this file used to hand-roll
-// a second timer (and a copy of the HUD hold time) for. Its drift tolerance
-// also means a finger that slides off no longer saves by accident.
+// The press is the one press reader (hooks/useTapOrHold): a finger, the mouse, OK or Space, held, saves.
+// ⚠️ OK HELD JUMPED HOME (architecture review, 2026-12-07: "Hold OK on the home icon a tap, never saves the view"): the
+// hold was armed on Space only, Enter clicking at once.
 
 import { useRef, useState } from "react";
-import { useLongPress, HOLD_MS_HUD } from "@/hooks/useLongPress";
-
-const FLASH_MS = 1800;
+import { useTapOrHold, type PressProps } from "@/hooks/useTapOrHold";
+import { SHORT_NOTICE_MS } from "@/messages/announcements";
 
 type HomeAnchorFlash = "applied" | "none" | "saved" | "unavailable";
 
-interface HomeAnchorButtonProps {
-  onPointerDown: (e: React.PointerEvent) => void;
-  onPointerUp: () => void;
-  onPointerLeave: () => void;
-  onPointerCancel: () => void;
-  onPointerMove: (e: React.PointerEvent) => void;
-  onClick: () => void;
+interface HomeAnchorButtonProps extends PressProps {
   onContextMenu: (e: React.MouseEvent) => void;
-  onKeyDown: (e: React.KeyboardEvent) => void;
-  onKeyUp: () => void;
 }
 
 /**
@@ -49,18 +37,13 @@ export function useHomeAnchor(onApply: () => boolean, onSave: () => boolean) {
   const flashView = (kind: HomeAnchorFlash) => {
     setFlash(kind);
     if (flashTimer.current) clearTimeout(flashTimer.current);
-    flashTimer.current = setTimeout(() => setFlash(null), FLASH_MS);
+    flashTimer.current = setTimeout(() => setFlash(null), SHORT_NOTICE_MS);
   };
   const doSave = () => flashView(onSave() ? "saved" : "unavailable");
-  const { consumeClick, ...hold } = useLongPress(doSave, { holdMs: HOLD_MS_HUD, nativeButton: true });
+  const press = useTapOrHold();
 
   const buttonProps: HomeAnchorButtonProps = {
-    ...hold,
-    onClick: () => {
-      // The click a completed hold leaves behind is the hold's, not a tap.
-      if (consumeClick()) return;
-      flashView(onApply() ? "applied" : "none");
-    },
+    ...press.acts({ tap: () => flashView(onApply() ? "applied" : "none"), hold: doSave }),
     onContextMenu: (e) => { e.preventDefault(); doSave(); },
   };
 

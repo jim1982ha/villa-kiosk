@@ -1,5 +1,7 @@
 // src/hooks/useLongPress.ts
-// Press-and-hold on a DOM element, as reusable props.
+// Press-and-hold on a DOM element, as reusable props: the Facility rows' erase gate (useSuperadminDelete), a
+// deliberately slower hold on a role="button" row. A BUTTON WITH A TAP AND A HOLD IS NOT THIS: it is the one press
+// reader, hooks/useTapOrHold (architecture review, 2026-12-07).
 //
 // The HUD hand-rolled this twice (category icons, floor buttons) with
 // its own timers and its own idea of how far a finger may drift. This exists so
@@ -19,32 +21,11 @@
 //     mouse-and-finger only.
 
 import { useCallback, useRef } from "react";
-import { HOLD_MS_DESTRUCTIVE, HOLD_MS_HUD, HOLD_SCROLL_TOL_PX } from "@/utils/tapThresholds";
+import { HOLD_MS_DESTRUCTIVE, HOLD_SCROLL_TOL_PX } from "@/utils/tapThresholds";
 
 // Every hold's timing is in utils/tapThresholds.ts, one table (2.496.252).
-// The default is the DESTRUCTIVE hold, because the gates this hook was written
-// for should not be easy to trip; HUD controls pass HOLD_MS_HUD.
-export { HOLD_MS_HUD };
-
-export interface LongPressOptions {
-  /** How long the hold must last. Defaults to HOLD_MS_DESTRUCTIVE. */
-  holdMs?: number;
-  /**
-   * The element is a NATIVE `<button>`, so arm the keyboard hold on Space only.
-   *
-   * ⚠️ Not a preference — a correctness flag, and getting it wrong double-fires.
-   * A native button dispatches its click on ENTER'S KEYDOWN but on SPACE'S
-   * KEYUP. So on a native button, arming this timer on Enter means the tap
-   * action runs immediately AND the hold action runs `holdMs` later while the
-   * key is still down: both gestures, from one press. Only Space's keyup can
-   * time a genuine hold on a native button (the brand icon's useHomeAnchor is
-   * the consumer this mode exists for).
-   *
-   * A `role="button"` div gets no native click on Enter at all, which is why
-   * the default (both keys) is correct for the hook's original consumers.
-   */
-  nativeButton?: boolean;
-}
+// It is the DESTRUCTIVE hold, because the gate this hook is for should not be
+// easy to trip.
 
 export interface LongPressHandlers {
   /** Swallows the click the browser fires after a completed hold. Without it
@@ -63,9 +44,9 @@ export interface LongPressHandlers {
 
 /** @param onLongPress fired once, when the hold completes. */
 export function useLongPress(
-  onLongPress: () => void, opts: LongPressOptions = {},
+  onLongPress: () => void,
 ): LongPressHandlers {
-  const { holdMs = HOLD_MS_DESTRUCTIVE, nativeButton = false } = opts;
+  const holdMs = HOLD_MS_DESTRUCTIVE;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const origin = useRef<{ x: number; y: number } | null>(null);
   /** Set when a hold completes, cleared by the click that follows it. */
@@ -108,7 +89,7 @@ export function useLongPress(
     // first press start the same timer a finger would.
     onKeyDown: (e) => {
       if (e.repeat) return;
-      if (e.key !== " " && !(e.key === "Enter" && !nativeButton)) return;
+      if (e.key !== " " && e.key !== "Enter") return;
       start(0, 0);
     },
     onKeyUp: cancel,
