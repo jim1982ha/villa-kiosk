@@ -155,6 +155,17 @@ export function cellBackground(states: readonly string[], colorFor: (s: string) 
   return `repeating-linear-gradient(45deg, ${stops})`;
 }
 
+/** Every state a band paints, in the order it first appears (a cell's own states, else its resting one). */
+export function distinctStates(cells: readonly Cell[]): string[] {
+  const seen: string[] = [];
+  for (const c of cells) {
+    for (const st of c.states.length ? c.states : c.baseline !== undefined ? [c.baseline] : []) {
+      if (!seen.includes(st)) seen.push(st);
+    }
+  }
+  return seen;
+}
+
 /** Adjacent cells of the same paint, merged into one drawn run. */
 export function timelineRuns(
   cells: readonly Cell[], colorFor: (s: string) => string,
@@ -179,12 +190,7 @@ export function timelineRuns(
 export function timelineLegend(
   cells: readonly Cell[], colorFor: (s: string) => string, wordsFor: (s: string) => string,
 ): { state: string; color: string; label: string }[] {
-  const seen: string[] = [];
-  for (const c of cells) {
-    for (const st of c.states.length ? c.states : c.baseline !== undefined ? [c.baseline] : []) {
-      if (!seen.includes(st)) seen.push(st);
-    }
-  }
+  const seen = distinctStates(cells);
   const out: { state: string; color: string; label: string }[] = [];
   const moving = (st: string) => TRANSITIONAL_STATES.has(st.trim().toLowerCase());
   for (const st of seen) {
