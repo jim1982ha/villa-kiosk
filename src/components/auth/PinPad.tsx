@@ -45,6 +45,9 @@ export default function PinPad({
 }: Props) {
   const PIN_LENGTH = length;
   const [digits, setDigits] = useState("");
+  // ⚠️ THE DIGITS ARE READ FROM HERE, NOT FROM A STATE UPDATER: StrictMode runs an updater twice, and the submit made
+  // inside one sent the code twice in development (two tries toward the lockout). Every setDigits sets this first.
+  const digitsRef = useRef("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // the remote access sign-in expired: said with its button, not as "couldn't reach" (auth/remoteSignIn)
@@ -74,6 +77,7 @@ export default function PinPad({
       onAccepted();
       return;
     }
+    digitsRef.current = "";
     setDigits("");
     if (result.kind === "locked") {
       setLockedFor(result.retryAfter);
@@ -94,17 +98,19 @@ export default function PinPad({
   const press = useCallback((d: string) => {
     if (busy || lockedFor > 0) return;
     setError(null);
-    setDigits((prev) => {
-      const next = (prev + d).slice(0, PIN_LENGTH);
-      if (next.length === PIN_LENGTH) void submit(next);
-      return next;
-    });
+    // a full code is already on its way: a key pressed before `busy` lands adds nothing and sends nothing
+    if (digitsRef.current.length >= PIN_LENGTH) return;
+    const next = digitsRef.current + d;
+    digitsRef.current = next;
+    setDigits(next);
+    if (next.length === PIN_LENGTH) void submit(next);
   }, [busy, lockedFor, submit, PIN_LENGTH]);
 
   const erase = useCallback(() => {
     if (busy) return;
     setError(null);
-    setDigits((prev) => prev.slice(0, -1));
+    digitsRef.current = digitsRef.current.slice(0, -1);
+    setDigits(digitsRef.current);
   }, [busy]);
 
   // Physical keyboard support for desktop browsers.
@@ -127,7 +133,7 @@ export default function PinPad({
       <h2 className="pinpad-title">{roleLabel}</h2>
       <p className="pinpad-sub">{subtitle ?? `Enter the ${PIN_LENGTH}-digit passcode`}</p>
 
-      <div className="pinpad-dots" aria-label={`${digits.length} of ${PIN_LENGTH} digits entered`}>
+      <div className="pinpad-dots" role="img" aria-label={`${digits.length} of ${PIN_LENGTH} digits entered`}>
         {Array.from({ length: PIN_LENGTH }, (_, i) => (
           <span key={i} className={`pinpad-dot${i < digits.length ? " filled" : ""}`} />
         ))}

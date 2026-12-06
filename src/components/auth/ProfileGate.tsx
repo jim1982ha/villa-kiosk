@@ -3,7 +3,7 @@
 // is configured), then the children render. Minimum-click funnel: a profile
 // without a configured PIN signs in with a single tap.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { UserRound, KeyRound, Wrench } from "lucide-react";
 import { useConfig } from "@/config/ConfigContext";
 import { resolveSiteTitle } from "@/config/AppConfig";
@@ -33,6 +33,10 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
   const [gateError, setGateError] = useState<string | null>(null);
   // the remote access sign-in expired: said with its button (auth/remoteSignIn), in place of the error line
   const [signIn, setSignIn] = useState(false);
+  // ⚠️ ONE SIGN-IN AT A TIME: a profile with no passcode opens on one tap, and a second tap before the server answered
+  // opened a second session. The ref refuses the tap at once (state lands a render later); the state draws it.
+  const [opening, setOpening] = useState<Role | null>(null);
+  const openingRef = useRef(false);
 
   // Kick off the (large) central GLB's background BYTE download as early as
   // possible, right when the gate screen first appears — a plain fetch(), no
@@ -85,12 +89,15 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
   const isSwitch = !!role && switching;
 
   const choose = (r: Role) => {
+    if (openingRef.current) return;
     setGateError(null);
     setSignIn(false);
     if (access && !access[r].pin) {
       // Un-gated profile: one tap and in — but still establish a server session
       // first, so direct/Cloudflare access is authorized (the cookie, not this
       // click, is what unlocks /core and /model).
+      openingRef.current = true;
+      setOpening(r);
       void openSession(r).then((res) => {
         if (res.kind === "accepted") {
           // A session cookie now exists; login() also retries the model
@@ -100,7 +107,7 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
         else if (res.kind === "closed") setGateError(res.text);
         else if (res.kind === "unavailable") setGateError("Couldn't reach VESTA, please try again.");
         else setGateError("Couldn't start a session, please try again.");
-      });
+      }).finally(() => { openingRef.current = false; setOpening(null); });
     } else {
       setPending(r);
     }
@@ -176,12 +183,13 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
                       key={r}
                       className="profile-card"
                       onClick={() => choose(r)}
-                      disabled={!access || closed}
+                      disabled={!access || closed || opening !== null}
                     >
                       <Icon size={34} aria-hidden="true" />
                       <span className="profile-card-name">{ROLE_LABELS[r]}</span>
                       <span className="profile-card-desc">
-                        {closed ? "No passcode set, not available from here." : ROLE_DESCRIPTIONS[r]}
+                        {closed ? "No passcode set, not available from here."
+                          : opening === r ? "Signing in…" : ROLE_DESCRIPTIONS[r]}
                       </span>
                     </button>
                   );

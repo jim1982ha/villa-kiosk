@@ -31,7 +31,7 @@ import EmptyLine from "@/components/common/EmptyLine";
 import Button from "@/components/common/Button";
 
 /** The list Grouped devices shows: its groups, or the groups it suggests. */
-export type GroupView = "groups" | "suggested";
+type GroupView = "groups" | "suggested";
 
 export default function GroupedDevices({ title, tip, start }: {
   title: string; tip?: ReactNode;

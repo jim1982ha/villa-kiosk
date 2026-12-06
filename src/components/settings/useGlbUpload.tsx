@@ -45,7 +45,7 @@ export function useGlbUpload(enabled: boolean) {
   // ⚠️ ONLY WHAT WENT WRONG IS A LINE (owner, 2026-11-13: "Uploaded 17.9 MB → villa.glb with its room data.
   // Reloading…" came as a green band over the Villa tab, pushing every setting down): progress, a retry and a landed
   // upload are said on the button itself (uploadProgress); a refusal or a failure, which the person must read, below
-  const [uploadMsg, setUploadMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [uploadMsg, setUploadMsg] = useState<string | null>(null);
   const [uploaded, setUploaded] = useState(false);
   useEffect(() => {
     if (!uploaded) return;
@@ -68,7 +68,7 @@ export function useGlbUpload(enabled: boolean) {
     setUploaded(false);
     const plan = await planModelUpload(files);
     if (!plan.ok) {
-      setUploadMsg({ text: plan.message, ok: false });
+      setUploadMsg(plan.message);
       return;
     }
     setUploadRetry(null);
@@ -100,7 +100,7 @@ export function useGlbUpload(enabled: boolean) {
     }
     const report = uploadReport(outcome);
     if (report.ok) setUploaded(true);
-    else setUploadMsg({ text: report.text, ok: false });
+    else setUploadMsg(report.text);
     // One call: the add-on is asked afresh (the upload has landed, so its
     // answer already carries the new version) and the villa reloads once.
     if (!report.reload) return;
@@ -136,7 +136,7 @@ export function useGlbUpload(enabled: boolean) {
 /** The hidden file input every upload entry point opens (openPicker): a lone
  *  .glb, a .glb with its .rooms.json, or a lone .rooms.json. One element for
  *  Settings and the no-model screen (written out in both until 2.496.263). */
-export function ModelFileInput({ upload }: { upload: ReturnType<typeof useGlbUpload> }) {
+function ModelFileInput({ upload }: { upload: ReturnType<typeof useGlbUpload> }) {
   return (
     <input
       ref={upload.glbUploadRef} type="file" multiple hidden
@@ -181,5 +181,5 @@ export function UploadProblem({ upload, className }: {
   /** Its place under what it follows, never its look. */
   className?: string;
 }) {
-  return <ProblemLine className={className}>{upload.uploadMsg?.text}</ProblemLine>;
+  return <ProblemLine className={className}>{upload.uploadMsg}</ProblemLine>;
 }

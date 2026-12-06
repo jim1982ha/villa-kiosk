@@ -70,7 +70,7 @@ console.log("\n  the wiring:");
   // dialog_pending.mjs; here, only that the footer reads it
   ck("Advanced Settings over Settings closes back to it; on its own, the same draft is its own Save / Cancel",
      /const own = useDraftedSlice\(ADVANCED_SETTINGS_KEYS\);/.test(adv)
-     && /const commit = own\.nested \? undefined : \{ dirty: own\.dirty, save: own\.save, discard: \(\) => \{ own\.discard\(\); \} \};/.test(adv)
+     && /const commit = own\.nested \? undefined : \{\s*dirty: own\.dirty, saving: own\.saving, error: own\.problem, save: own\.save, discard: \(\) => \{ own\.discard\(\); \},\s*\};/.test(adv)
      && /<ModalFooter onClose=\{back\} commit=\{commit\}/.test(adv) && /<Window kind="content" label="Advanced Settings" onClose=\{exit\}/.test(adv)
      && !/withinSettings/.test(adv + db));
   // each control asks for its setting by name (hooks/useDialogSetting, config/dialogSettings): never the config's plain
