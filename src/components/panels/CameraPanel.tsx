@@ -254,7 +254,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   const cameraIds = useMemo(
     () => cameraOrder(Object.keys(entities), mapping.entityId, devices, (id) => id in config.entityMap, entityLabel),
     [camKey, mapping.entityId]);
-  // the camera watched last on this device: the bottom bar's Cameras tile opens it again (panelRules.cameraToOpen)
+  // the camera watched last on this device: marked in the bottom bar's Cameras list (panelRules.cameraMenu)
   useEffect(() => { setLastCamera(mapping.entityId); }, [mapping.entityId]);
   const camIndex = cameraIds.indexOf(mapping.entityId);
   const canCycle = !!onOpenEntity && cameraIds.length > 1 && camIndex >= 0;

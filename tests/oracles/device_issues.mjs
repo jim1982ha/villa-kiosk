@@ -11,7 +11,7 @@ const { attentionOf, attentionFor, deviceIssues, issueSeverity, faultsFor, recor
 const { cockpitCard } = await import("@/config/cockpitCard");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
 const { devicesOf } = await import("../consistency/devices.mjs");
-const { ticketCards, openCounts, recordWorkKey } = await import("@/fm/deviceWork");
+const { ticketCards, openCounts, recordWorkKey, offersTicket, overviewActions, scheduleActions } = await import("@/fm/deviceWork");
 
 const ent = (id, state) => ({ entity_id: id, state, attributes: {}, last_changed: "2026-10-25T08:00:00Z", last_updated: "" });
 const old = new Date(Date.now() - 400 * 864e5).toISOString();
@@ -136,5 +136,12 @@ console.log("\n  a camera and its motion sensor (owner, 2026-11-07, visit #148-P
   ck("  ...an open visit naming the detection: no \"!\" at all, the detection's plain on pill; its card still listed",
      V.mark !== "fault" && V.linkPill === "on" && V.cards === 1, V);
 }
+
+console.log("\n  a device window's footer leaves the ticket to its issue card (UX review, 2026-12-06: Edit Ticket on the card, Open Ticket in the footer)");
+ck("a card of a ticket in progress offers its ticket (Edit Ticket): the footer's Open Ticket gives way",
+   offersTicket(overviewActions([{ id: "t1", stage: "ticket" }])));
+ck("  ...a fault's card (Open Ticket) and a device's with no record alike",
+   offersTicket(overviewActions([{ id: "f1", stage: "fault" }])) && offersTicket(overviewActions([], "lock.example")));
+ck("  ...a late task's card (Log alone) does not: the footer keeps its Open Ticket", !offersTicket(scheduleActions("s1")));
 
 done("✅ one answer per device: the badge, the window's sign and the Cockpit's card agree");

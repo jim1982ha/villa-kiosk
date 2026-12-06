@@ -163,6 +163,8 @@
 /* the buttons a ring offers (the doorbell's Unlock), under its words; they wrap on a narrow phone */
 .vesta-notice-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
 .vesta-notice-action { pointer-events: auto; }
+/* buttons that wrap together (hud/RoomStrip: Devices · Scenes), spaced as the row they sit in */
+.vesta-notice-action-group { display: flex; flex-wrap: wrap; justify-content: center; gap: inherit; }
 .vesta-notice-said { color: var(--text-secondary); }
 /* the one notice taller than its line (a button's height): its icon and words in its middle */
 .vesta-notice.tappable { pointer-events: auto; cursor: pointer; min-height: var(--touch-min); align-items: center; }
@@ -244,6 +246,12 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
   .notice-stack { max-width: calc(100% - 120px); }
   .vesta-notice { padding: 6px 12px; gap: 6px; font-size: var(--text-xs); }
   .vesta-notice-close { top: 4px; right: 6px; }
+  /* ⚠️ A NOTICE'S BUTTONS IN ONE ROW (UX review, 2026-12-06: a room strip's Devices and Scenes stacked in a wide box on
+     a 390px phone): the window's 18px sides and 15px words are for a dialog, not this capped column; compact, they
+     share a row down to 360px and wrap only when they truly do not fit */
+  .vesta-notice-actions { gap: 6px; }
+  /* :where: the night screen's big answers (.announcement-night-actions) keep theirs */
+  .vesta-notice-actions :where(.btn) { padding: 0 12px; font-size: var(--text-sm); }
   .conn-banner-full { display: none; }
   .conn-banner-short { display: inline; white-space: nowrap; }
 }

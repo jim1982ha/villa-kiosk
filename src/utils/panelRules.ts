@@ -211,7 +211,7 @@ export function cameraChoices(
 
 /** The villa's cameras in the order every camera list shows them: cameraChoices, by the name a person reads (`label`),
  *  never by id ("camera.doorbell_main" reads "Main Door Camera"). ⚠️ ONE ORDER (owner, 2026-12-06): the camera
- *  window's names and its steps, and the bottom bar's Cameras tile's first camera. `current`: "" for none open. */
+ *  window's names and its steps, and the bottom bar's Cameras list. `current`: "" for none open. */
 export function cameraOrder(
   ids: readonly string[], current: string, devices: Parameters<typeof cameraChoices>[2],
   placed: (id: string) => boolean, label: (id: string) => string,
@@ -219,10 +219,13 @@ export function cameraOrder(
   return cameraChoices(ids, current, devices, placed).sort((a, b) => label(a).localeCompare(label(b)));
 }
 
-/** The camera the bottom bar's Cameras tile opens: the last one watched on this device while it is still listed, the
- *  first of the list otherwise (owner, 2026-12-06). */
-export function cameraToOpen(order: readonly string[], last: string | null): string | undefined {
-  return last && order.includes(last) ? last : order[0];
+/** The rows of the bottom bar's Cameras list: every camera the tile counts, in its order (cameraOrder), each with the
+ *  name a person reads, whether it lost contact, and whether it is the one watched last on this device (`last`, marked
+ *  in place: the order stays the one every camera list shows). Owner, 2026-12-06: a tap on the tile lists the cameras. */
+export function cameraMenu(
+  order: readonly string[], last: string | null, label: (id: string) => string, lost: (id: string) => boolean,
+): { id: string; name: string; lost: boolean; last: boolean }[] {
+  return order.map((id) => ({ id, name: label(id), lost: lost(id), last: id === last }));
 }
 
 /** One state of a lock as the villa's system recorded it, its attributes with it (HAHistoryAPI.lockRows). */

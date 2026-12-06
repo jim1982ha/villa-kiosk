@@ -59,9 +59,11 @@ export default function SearchWindow({ scenes, onClose, onGoToRoom, onOpenEntity
   const devices = usePaged(found.devices);
   const sceneList = usePaged(found.scenes);
 
+  // ⚠️ ONE HEADING FOR EVERY SECTION (UX review, 2026-12-06: Scenes was a spaced-capitals eyebrow tight under the box,
+  // Rooms a plain bold heading): the typed results' summary-section heading, its spacing between sections
   const scenesShown = found.scenes.length > 0 && (
-    <div className="summary-room-scenes">
-      <div className="section-title">Scenes</div>
+    <div className="summary-section">
+      <div className="summary-section-heading"><span>Scenes</span></div>
       <div className="summary-room-scenes-row">
         {sceneList.page.map((s) => (
           <Button icon={<Sparkles size={16} />} key={s.entityId} onClick={() => scene.ask(s)}>{s.name}</Button>

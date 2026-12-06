@@ -610,7 +610,7 @@
   .summary-bar { bottom: max(8px, var(--safe-bottom-float)); }
 }
 .summary-bar::-webkit-scrollbar { display: none; }
-.summary-scene { display: flex; }
+.summary-menu-anchor { display: flex; }
 
 /* Tiles are flush against each other, separated by a hairline divider
    (VESTA-DESIGN.md §1.6) rather than each being its own floating card —
@@ -674,8 +674,8 @@
 
 
 
-/* Scene pop-up picker (portaled to <body>, anchored above the Scene tile). */
-.summary-scene-menu {
+/* A tile's drop-down list (hud/TileMenu: the Scenes and the Cameras tiles), portaled to <body>, above its tile. */
+.summary-menu {
   z-index: var(--z-scene-menu); pointer-events: auto;
   display: flex; flex-direction: column; gap: 2px;
   min-width: 190px; max-width: 300px; max-height: 46vh; overflow-y: auto;
@@ -684,7 +684,7 @@
   border: 1px solid var(--hairline); box-shadow: 0 10px 30px var(--shadow);
   animation: fadeIn 0.1s ease;
 }
-.summary-scene-item {
+.summary-menu-item {
   display: flex; align-items: center; gap: 10px;
   padding: 11px 12px; border-radius: 11px;
   background: transparent; border: none; cursor: pointer;
@@ -692,9 +692,16 @@
   text-align: left; white-space: nowrap;
 }
 @media (hover: hover) {
-  .summary-scene-item:hover { background: var(--bg-input); }
+  .summary-menu-item:hover { background: var(--bg-input); }
 }
-.summary-scene-item svg { color: var(--text-secondary); flex: 0 0 auto; }
+.summary-menu-item svg { color: var(--text-secondary); flex: 0 0 auto; }
+.summary-menu-item > span:not(.status-pill) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The row this device chose last (the camera watched last): filled and ticked, as .hud-menu-item.active marks the
+   camera on screen in the camera window's list. */
+.summary-menu-item.active, .summary-menu-item.active:hover { background: var(--accent); color: var(--text-on-accent); }
+.summary-menu-item.active svg { color: inherit; }
+/* Its word that needs attention (a camera that lost contact): the state pill at the row's end, at its one size. */
+.summary-menu-item > .status-pill { margin-left: auto; }
 
 /* --- SummaryGroupPanel: the modal a bottom-bar tile opens (entity list) --- */
 /* The group modal matches the SETTINGS/Advanced-Settings width (780px), not
