@@ -1,3 +1,13 @@
+## 2.496.951
+
+- **Trying the 3D villa again really tries.** After the 3D villa crashed on a device, turning Pictures view off in
+  Advanced Settings brought the crash screen straight back without loading. Now turning Pictures view off, "Try once
+  more" and "Upload a lighter model" all forget that crash and load the 3D villa again. Only a new crash brings the
+  crash screen back.
+- **Every Telemetry report has its line.** The memory, camera, pictures and lights reports showed an empty line in
+  Settings › Advanced › Device telemetry. Each now says what happened, for example a camera's first picture in 1.2s,
+  or the memory the villa holds. A new kind of report can no longer be added without its line.
+
 ## 2.496.950
 
 - **Pictures view sits under Maintenance mode.** In Advanced Settings, the "This device" heading is gone; Pictures
