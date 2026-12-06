@@ -182,11 +182,15 @@ export default function SummaryGroupPanel({
   function renderRooms(list: typeof rows) {
     return listSections(list, (e) => e.entity_id, roomOf, (room) => floorOfRoom(roomFloors, room), grouping).map((sec) => {
       const inSection = new Set(sec.items.map((e) => e.entity_id));
+      const sectionToggles = toggleables.filter((e) => inSection.has(e.entity_id));
+      // ⚠️ NO SECOND SWITCH FOR THE SAME DEVICES (owner, 2026-12-06: "remove the redundant Turn all on/off" in a room's
+      // list): a heading has its own only when it switches fewer devices than the window's header one
+      const ownToggle = bulk && sectionToggles.length > 0 && sectionToggles.length < toggleables.length;
       return (
         <div key={sec.key} className="summary-section">
           <div className="summary-section-heading">
             <span>{sec.title}</span>
-            {bulk && <BulkToggle devices={toggleables.filter((e) => inSection.has(e.entity_id))} looks={looks} />}
+            {ownToggle && <BulkToggle devices={sectionToggles} looks={looks} />}
           </div>
           <div className="summary-entity-grid">{sec.items.map((e) => renderRow(e, { canControl, onOpen: onOpenEntity }))}</div>
         </div>

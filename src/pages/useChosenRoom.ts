@@ -5,8 +5,6 @@
 
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import type { SceneManager } from "@/babylon/SceneManager";
-import { useDeviceRows } from "@/components/panels/useDeviceRows";
-import type { LookSource } from "@/utils/deviceActivity";
 import { chosenRoomReducer, NO_ROOM, shownRoom, stripContents, type Framing, type RoomChoice, type RoomStripContents } from "./chosenRoom";
 
 export function useChosenRoom({ manager, view, viewMode, cameraRoom, currentFloor, onFloorChange, covered, roomDevices, hasScenes }: {
@@ -22,7 +20,7 @@ export function useChosenRoom({ manager, view, viewMode, cameraRoom, currentFloo
   /** a room's devices, as holding its chip lists them */
   roomDevices: (room: string) => string[];
   hasScenes: (room: string) => boolean;
-}): { choose: (choice: RoomChoice) => void; close: () => void; strip: RoomStripContents | null; looks: LookSource } {
+}): { choose: (choice: RoomChoice) => void; close: () => void; strip: RoomStripContents | null } {
   const [state, dispatch] = useReducer(chosenRoomReducer, NO_ROOM);
   const choose = useCallback(
     (choice: RoomChoice) => dispatch({ type: "choose", choice, scene: view === "3d" }), [view]);
@@ -68,11 +66,7 @@ export function useChosenRoom({ manager, view, viewMode, cameraRoom, currentFloo
   }, [view]);
 
   // ── What the strip draws ──
-  // how every device looks, as the room's list reads it (its "Turn all off" too: RoomStrip's Lights off). ⚠️ The villa
-  // model this reads is set up by the villa page, above the page this runs in (architecture review round 2,
-  // 2026-12-06: 2.496.963 crashed on opening when the page provided it in its own return)
-  const { looks } = useDeviceRows();
   const room = shownRoom(state, covered);
-  const strip = room ? stripContents(room, roomDevices(room), looks, hasScenes(room)) : null;
-  return { choose, close, strip, looks };
+  const strip = room ? stripContents(room, roomDevices(room), hasScenes(room)) : null;
+  return { choose, close, strip };
 }

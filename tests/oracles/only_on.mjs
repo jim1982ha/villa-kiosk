@@ -111,4 +111,17 @@ console.log("\n  a curtain at rest is off, fully open or closed; one left part-w
   ck("part-way (81%): on", at(81) === "on");
 }
 
+console.log("\n  a device whose linked entity is on shows with Only on (owner, 2026-12-06: the jacuzzi pump's relay)");
+{
+  const e = (id, state) => ({ entity_id: id, state, attributes: {}, last_changed: "", last_updated: "" });
+  const em = { "sensor.pump_power": { entityId: "sensor.pump_power", type: "sensor", linkedEntityId: "switch.pump_relay" } };
+  const on = { "sensor.pump_power": e("sensor.pump_power", "0"), "switch.pump_relay": e("switch.pump_relay", "on") };
+  const off = { ...on, "switch.pump_relay": e("switch.pump_relay", "off") };
+  const a = (entities) => deviceAccess({ role: "owner", entityMap: em, entities, mapped: new Set(["sensor.pump_power"]), onlyOn: true });
+  ck("its relay on: the power sensor's badge stays on the map", a(on).onMap("sensor.pump_power"));
+  ck("  ...its relay off: it goes", !a(off).onMap("sensor.pump_power"));
+  ck("  ...and the map is not called empty while the relay is on",
+    !nothingOnShown(true, new Set(["sensor.pump_power"]), a(on), (id) => on[id], em));
+}
+
 done("✅ Only on: every profile's switch, the map shows what is on by the one reading, and says when nothing is");

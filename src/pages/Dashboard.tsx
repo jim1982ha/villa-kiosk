@@ -535,8 +535,8 @@ function VillaView({ setSceneEntityIds, notices }: {
     if (categoryGroup && families && !families.has(categoryGroup)) go({ type: "closeList" });
   }, [categoryGroup, families, go]);
   // ⚠️ ONLY ON WITH NOTHING ON (owner, 2026-12-06): the map shows no badge, so a notice says why, while it lasts
-  const nothingOn = useMemo(() => nothingOnShown(config.onlyOn, mappedEntityIds, access, (id) => entities[id]),
-    [config.onlyOn, mappedEntityIds, access, entities]);
+  const nothingOn = useMemo(() => nothingOnShown(config.onlyOn, mappedEntityIds, access, (id) => entities[id], config.entityMap),
+    [config.onlyOn, mappedEntityIds, access, entities, config.entityMap]);
   // the Map keys tab (hud/MapKeys) in Advanced Settings, or Settings for a profile without it: the top bar's families to
   // list (a list opens over the settings), the view's keys, the tips again
   const mapKeys: MapKeysProps = {
@@ -885,7 +885,7 @@ function VillaView({ setSceneEntityIds, notices }: {
         <div className="room-strip">
           {/* hidden (not closed) under anything opened over the map: back to it when that closes (pages/chosenRoom) */}
           {chosen.strip && (
-            <RoomStrip key={chosen.strip.room} strip={chosen.strip} looks={chosen.looks} canControl={canControl}
+            <RoomStrip key={chosen.strip.room} strip={chosen.strip}
               onDevices={(s) => go({ type: "openList", list: { kind: "room", room: s.room, entityIds: [...s.entityIds] } })}
               onScenes={(s) => go({ type: "openList",
                 list: { kind: "room", room: s.room, entityIds: [...s.entityIds], at: "scenes" } })}
