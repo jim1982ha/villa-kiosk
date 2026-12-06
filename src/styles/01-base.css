@@ -748,14 +748,8 @@ button {
   background: var(--chip-bg);
 }
 
-/* Colour-legend (?) separator at the END of the category row. The buttons it
-   fences off (.hud-cat-help, .hud-labelsize-btn) are hidden on phones — where
-   the overflow menu carries the same actions — but that rule CANNOT live here:
-   `.icon-btn { display: flex }` is declared just below at equal specificity
-   (0,1,0), so a `display: none` written above it silently loses the cascade and
-   the buttons stay visible. It lives in the compact-bar media query far below
-   instead, after .icon-btn, and scoped through .hud-center to outrank it
-   outright. */
+/* The separator at the END of the category row, before "Only on" (a different kind of control: what the map shows of
+   them all, not one family). */
 .hud-cat-sep {
   flex: 0 0 auto; width: 1px; align-self: stretch; margin: 3px 4px;
   background: var(--hairline-strong);

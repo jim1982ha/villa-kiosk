@@ -310,15 +310,9 @@
      category row and the overflow button once both its children were
      display:none. Its controls live in the overflow dropdown instead. */
   .hud-labelsize-group { display: none; }
-  /* Inline colour-legend (?) collapses into the overflow dropdown too (the
-     label-size buttons' own display:none is now redundant with the whole
-     group above, but harmless to keep — see .hud-labelsize-group). Declared
-     HERE (not next to .hud-cat-sep, where it reads more naturally) because
-     .icon-btn's `display: flex` sits below that spot at equal specificity
-     and would win the cascade; the .hud-center prefix also raises
-     specificity so this can't be re-broken by another equal-weight rule
-     later. */
-  .hud-center .hud-cat-help, .hud-center .hud-labelsize-btn { display: none; }
+  /* The label-size buttons' own display:none, redundant with the whole group above but harmless to keep (see
+     .hud-labelsize-group): scoped through .hud-center to outrank .icon-btn's `display: flex`. */
+  .hud-center .hud-labelsize-btn { display: none; }
 
   /* ── The category pill FILLS the row, and the top scrim goes with it ──────
      On a phone the pill hugged its six 32px buttons and left ~68px of bare
@@ -421,7 +415,6 @@
   .hud-left-col .hud-stack-sep.hud-view-btn { display: block; }
   .hud-labelsize-group { display: flex; }
   .hud-center .hud-labelsize-btn { display: flex; }
-  .hud-center .hud-cat-help { display: block; }
   /* …and with the inline controls back, the overflow duplicate goes away. */
   .hud-overflow { display: none; }
   /* …and the scrim comes back. That is ALL that is left here: this block used

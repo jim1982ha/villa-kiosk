@@ -252,15 +252,16 @@
   font-size: var(--text-sm); color: var(--text-secondary); }
 .first-run-off input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 
-/* Map colours legend (LegendModal). */
-/* The Map window's badge size (LegendModal MapShown): the size between its Smaller and Bigger */
+/* Map colours legend (hud/MapKeys). */
+/* Map keys' badge size (hud/MapKeys): the size between its Smaller and Bigger; its "Show the tips again" at the end */
 .map-size { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; }
 .map-size-value { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
+.map-keys-tips { display: flex; margin-top: 16px; }
 .legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-top: 10px; }
 .legend-row { display: flex; align-items: center; gap: 10px; font-size: var(--text-sm); }
 .legend-swatch { width: 20px; height: 20px; border-radius: 7px; flex-shrink: 0; border: 1px solid var(--hairline); }
 .legend-swatch-round { border-radius: 50%; }
-/* a map badge, drawn by the badge renderer itself (LegendModal BADGE_ITEMS): large enough to read its corner mark */
+/* a map badge, drawn by the badge renderer itself (MapKeys BADGE_ITEMS): large enough to read its corner mark */
 .legend-badge { width: 32px; height: 32px; flex-shrink: 0; display: block; transform: scale(var(--badge-picture-scale)); }
 /* The room chip's count, drawn as the chip draws it (colors.reportingPill). */
 /* The line under each row's name. */

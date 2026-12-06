@@ -13,7 +13,7 @@ import { PendingFields, typedNumber, useDialogSetting } from "@/hooks/useDialogS
 import type { TypedSetting } from "@/config/dialogSettings";
 import type { AppConfig } from "@/config/AppConfig";
 import { villaBounds } from "@/config/villaSettings";
-import { Boxes, CalendarClock, Home, Image as ImageIcon, LogOut, Wrench } from "lucide-react";
+import { Boxes, CalendarClock, Home, Image as ImageIcon, LogOut, Map as MapIcon, Wrench } from "lucide-react";
 import SettingRow, { SettingSlider, settingValue } from "@/components/common/SettingRow";
 import ToolGroup from "@/components/common/ToolGroup";
 import InfoTip, { TipTitle } from "@/components/common/InfoTip";
@@ -39,6 +39,7 @@ import { ADVANCED_SETTINGS_KEYS } from "@/config/configSlice";
 import ProblemLine from "@/components/common/ProblemLine";
 import Button from "@/components/common/Button";
 import OnOffToggle from "@/components/common/OnOffToggle";
+import MapKeys, { MAP_KEYS_TAB, type MapKeysProps } from "@/components/hud/MapKeys";
 import { deviceView, switchDeviceView, try3dAgain, type DeviceView } from "@/utils/deviceVerdict";
 
 /** ⚠️ EVERY TAB CARRIES TWO PANELS, AND THAT IS A RULE RATHER THAN AN
@@ -53,8 +54,12 @@ import { deviceView, switchDeviceView, try3dAgain, type DeviceView } from "@/uti
  *  with the villa's records (owner, 2026-10-20: moved here from the add-on's configuration page).
  *
  *  ⚠️ EVERY TAB IS EVERY VISITOR'S: only a profile that edits the villa's set-up opens this window (pages/surfaces
- *  mayOpen, the editDevices door), so no tab is filtered by role. */
-type SettingsTab = "villa" | "devices" | "system";
+ *  mayOpen, the editDevices door), so no tab is filtered by role.
+ *
+ *  Map keys (hud/MapKeys) is the top bar's (?) window made a tab (owner, 2026-12-06: "move the (?) icon and add it as a
+ *  tab in the Advanced Settings modal"): what the map's colours, marks and keys mean, and the badges' size. A profile
+ *  that does not open this window has it in Settings (SettingsModal). */
+type SettingsTab = "villa" | "devices" | "system" | "map";
 
 const TABS: ModalTab<SettingsTab>[] = [
   { id: "villa", label: "Villa", icon: Home },
@@ -62,6 +67,7 @@ const TABS: ModalTab<SettingsTab>[] = [
   // ⚠️ NO MESSAGES TAB (owner, 2026-11-03: its settings "shall appear directly in the main Settings page"): they are in
   // Settings › Messages, for the same profiles.
   { id: "system", label: "System", icon: Wrench },
+  { id: "map", label: MAP_KEYS_TAB, icon: MapIcon },
 ];
 
 interface Props {
@@ -69,6 +75,8 @@ interface Props {
   onBack: () => void;
   /** Opened from a device window's Edit: that device, whose own settings open instead (DeviceSettingsWindow). */
   focusEntityId?: string;
+  /** The Map keys tab's lists and tips (hud/MapKeys). */
+  mapKeys: MapKeysProps;
   /** The heading the 3D view looks along, in degrees (SceneManager.viewHeadingDeg) — what "Set North" adopts. */
   viewHeadingDeg?: () => number | null;
 }
@@ -274,7 +282,7 @@ export default function ConfigEditorModal(props: Props) {
     : <AdvancedSettings {...props} />;
 }
 
-function AdvancedSettings({ onBack, viewHeadingDeg }: Props) {
+function AdvancedSettings({ onBack, viewHeadingDeg, mapKeys }: Props) {
   // ⚠️ ONE DRAFT FOR WHAT THIS DIALOG EDITS (configSlice.ADVANCED_SETTINGS_KEYS). Every edit below applies live on this
   // device and reaches every tablet at Save; the draft records what this dialog itself changed, item by item. Over
   // Settings, Settings' draft records the same changes and this dialog just closes back to it; on its own, it is this
@@ -382,6 +390,8 @@ function AdvancedSettings({ onBack, viewHeadingDeg }: Props) {
             </>} />
           </>
         )}
+
+        {tab === "map" && <MapKeys {...mapKeys} />}
 
         {tab === "system" && (
           <>

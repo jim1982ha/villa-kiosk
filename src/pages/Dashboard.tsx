@@ -64,6 +64,7 @@ import { VillaModelProvider, useVillaModel, useVillaModelValue, useVillaSets, us
 import { deviceOf } from "@/config/deviceGroups";
 import { categoryMembers, occupiedCategories, roomMembers, type ListSource } from "@/config/villaVisibility";
 import { readSceneMirror } from "./sceneMirror";
+import { shownFamilies, type MapKeysProps } from "@/components/hud/MapKeys";
 
 // Settings, Advanced Settings and the Cockpit are their own files, fetched the first time one opens: the villa's
 // first screen no longer waits to read them. The service worker keeps every file of the build (asset-manifest.json),
@@ -532,6 +533,14 @@ function VillaView({ setSceneEntityIds, notices }: {
   useEffect(() => {
     if (categoryGroup && families && !families.has(categoryGroup)) go({ type: "closeList" });
   }, [categoryGroup, families, go]);
+  // the Map keys tab (hud/MapKeys) in Advanced Settings, or Settings for a profile without it: the top bar's families to
+  // list (a list opens over the settings), the view's keys, the tips again
+  const mapKeys: MapKeysProps = {
+    has3d: view === "3d",
+    listable: shownFamilies(role, access, families),
+    onListCategory: (category) => go({ type: "openList", list: { kind: "category", category } }),
+    onShowTips: () => setShowFirstRunTips(true),
+  };
   const categoryGroupEntityIds = useMemo(
     () => (categoryGroup ? categoryMembers(role, categoryGroup, listSource) : []),
     [categoryGroup, role, listSource]);
@@ -904,7 +913,6 @@ function VillaView({ setSceneEntityIds, notices }: {
         onOpenCockpit={() => go({ type: "openWindow", window: "cockpit", tab: "messages", inbox: "issues" })}
         onAskVesta={() => openSurface("vesta")}
         onOpenCategory={(category) => go({ type: "openList", list: { kind: "category", category } })}
-        onShowTips={() => setShowFirstRunTips(true)}
         onOpenSearch={() => setSearchOpen(true)}
         families={families}
         onOpenPresence={() => openSurface("presence")}
@@ -1062,6 +1070,7 @@ function VillaView({ setSceneEntityIds, notices }: {
           // existed. Nesting is what the stack was built for, so the hazard is
           // deleted rather than worked around.
           onOpenConfigEditor={() => openSurface("configEditor")}
+          mapKeys={mapKeys}
           tab={screen.settingsTab}
           onTab={(tab) => go({ type: "settingsTab", tab })}
         />
@@ -1079,6 +1088,7 @@ function VillaView({ setSceneEntityIds, notices }: {
           // there is nothing to restore and nothing to decide.
           onBack={() => closeSurface("configEditor")}
           viewHeadingDeg={manager ? () => manager.viewHeadingDeg() : undefined}
+          mapKeys={mapKeys}
         />
         </Suspense>
       )}
