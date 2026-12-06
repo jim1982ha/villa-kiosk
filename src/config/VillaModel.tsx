@@ -193,8 +193,8 @@ export function useDeviceIdentity() {
   const { entities, entityDeviceIds, deviceUnits, suppressedEntityIds, hiddenInHaEntityIds } = useHA();
   const { config } = useConfig();
   const { entityMap, deviceGroups } = config;
-  const folding = useMemo(() => deviceFolding(entityMap, deviceGroups, entityDeviceIds, deviceUnits),
-    [entityMap, deviceGroups, entityDeviceIds, deviceUnits]);
+  const folding = useMemo(() => deviceFolding(entityMap, deviceGroups, entityDeviceIds, deviceUnits, hiddenInHaEntityIds),
+    [entityMap, deviceGroups, entityDeviceIds, deviceUnits, hiddenInHaEntityIds]);
   const batteries = useBatteryIds(entities);
   // each device's parts: the ones its health asks (lookFacts builds the same, from the same inputs)
   const partsOf = useMemo(() => devicePartsOf({ hidden: hiddenInHaEntityIds, suppressed: suppressedEntityIds, batteries,
