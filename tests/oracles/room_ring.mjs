@@ -42,25 +42,30 @@ console.log("\n  where its chips go");
      && !ringFloorItems(ring, 2, null).find((f) => f.floor === 1).active);
   ck("the floor whose rooms show is marked", ringFloorItems(ring, 1, 2).find((f) => f.floor === 2).open);
   ck("a villa of one floor: no floor chip", ringFloorItems(openRoomRing([1], button, tablet), 1, 1).length === 0);
-  const { items, listAt } = ringRoomItems(points, 1, ring, tablet);
+  const { items, rows } = ringRoomItems(points, 1, ring, tablet);
   ck("on the tablet a floor's rooms are an arc, alphabetical, outside the floors",
-     listAt === null && items.map((i) => i.label).join() === "<a>,<b>"
+     rows === null && items.map((i) => i.label).join() === "<a>,<b>"
      && items.every((i) => i.x > Math.max(...floors.map((f) => f.x))));
   const many = Array.from({ length: 17 }, (_, i) => room(`<room ${String(i).padStart(2, "0")}>`, 1));
   const phoneRing = openRoomRing([1], button, phone);
   const onPhone = ringRoomItems(many, 1, phoneRing, phone);
-  ck("17 rooms on a phone held upright: one column, right of the floor chips",
-     onPhone.listAt !== null && onPhone.listAt > button.right);
+  ck("17 rooms on a phone held upright: in rows, right of the Rooms button",
+     onPhone.rows !== null && onPhone.rows.left > button.right && onPhone.items.every((i) => i.x > button.right));
   const twoFloors = [...many, room("<up>", 2)];
   const phoneRing2 = openRoomRing([1, 2], button, phone);
   const onPhone2 = ringRoomItems(twoFloors, 1, phoneRing2, phone);
-  ck("...and with two floors, right of the floor chips",
-     onPhone2.listAt !== null && onPhone2.listAt > Math.max(...ringFloorItems(phoneRing2, null, null).map((f) => f.x + 25)));
+  {
+    // the lines level with a floor chip start right of the chips (a line below them, beside the Rooms button)
+    const chips = ringFloorItems(phoneRing2, null, null).map(chipBox);
+    const level = onPhone2.items.map(chipBox).filter((p) => chips.some((c) => p.top < c.bottom && c.top < p.bottom));
+    ck("...and with two floors, right of the floor chips",
+       onPhone2.rows !== null && level.length > 0 && level.every((p) => p.left > Math.max(...chips.map((c) => c.right))));
+  }
 }
 
 // owner, 2026-12-06: "Show the room carousel more to the right, NOT overlapping the 1F/2F buttons" (his 2F has 13
 // rooms): no room pill, at its widest name, meets a floor chip, another pill or the Rooms button's column, and every
-// pill is on screen, on a laptop, the wall tablet and a phone (a column there)
+// pill is on screen, on a laptop, the wall tablet and a phone (in rows there)
 {
   const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
   // the Rooms button as each screen places it (the left column's first button, under the top bar; measured)
@@ -74,15 +79,14 @@ console.log("\n  where its chips go");
     for (const [name, vp, btn] of screens) {
       const ring = openRoomRing([1, 2], btn, vp);
       const chips = ringFloorItems(ring, 1, 2).map(chipBox);
-      const { items, listAt } = ringRoomItems(lots, 2, ring, vp);
+      const { items, rows } = ringRoomItems(lots, 2, ring, vp);
       const chipsRight = Math.max(...chips.map((c) => c.right));
-      if (listAt !== null) {
-        ck(`${n} rooms, ${name}: one column, ${12}px or more right of the floor chips`, listAt >= chipsRight + 12, { listAt, chipsRight });
-        continue;
-      }
       const pills = items.map(chipBox);
-      ck(`${n} rooms, ${name}: no room pill meets a floor chip, the rooms start 12px or more right of them`,
-         pills.every((p) => chips.every((c) => !meet(p, c))) && Math.min(...pills.map((p) => p.left)) >= chipsRight + 12,
+      // in rows (a phone) a line below the chips starts beside the Rooms button: the lines level with a chip are the
+      // ones 12px right of them
+      const level = rows ? pills.filter((p) => chips.some((c) => p.top < c.bottom && c.top < p.bottom)) : pills;
+      ck(`${n} rooms, ${name}: no room pill meets a floor chip, the rooms ${rows ? "level with them " : ""}start 12px or more right of them`,
+         pills.every((p) => chips.every((c) => !meet(p, c))) && Math.min(...level.map((p) => p.left)) >= chipsRight + 12,
          { chipsRight, pills: pills.map((p) => [Math.round(p.left), Math.round(p.top)]) });
       ck(`${n} rooms, ${name}: no two room pills meet`, pills.every((p, i) => pills.every((q, j) => i === j || !meet(p, q))));
       ck(`${n} rooms, ${name}: every pill on screen, right of the Rooms button, none above it (under the top bar)`,
@@ -90,9 +94,56 @@ console.log("\n  where its chips go");
     }
   }
   const lots = Array.from({ length: 13 }, (_, i) => room(`<r${i}>`, 2));
-  ck("13 rooms on a phone held upright: one column",
-     ringRoomItems(lots, 2, openRoomRing([1, 2], screens[2][2], screens[2][1]), screens[2][1]).listAt !== null);
-  ck("13 rooms on a laptop: an arc", ringRoomItems(lots, 2, openRoomRing([1, 2], screens[0][2], screens[0][1]), screens[0][1]).listAt === null);
+  ck("13 rooms on a phone held upright: in rows",
+     ringRoomItems(lots, 2, openRoomRing([1, 2], screens[2][2], screens[2][1]), screens[2][1]).rows !== null);
+  ck("13 rooms on a laptop: an arc", ringRoomItems(lots, 2, openRoomRing([1, 2], screens[0][2], screens[0][1]), screens[0][1]).rows === null);
+}
+
+// owner, 2026-12-06: "Fix the carousel display on mobile phone, so rooms don't appear as a vertical list" (his 1F has 16
+// rooms, one column of big pills running behind the bottom bar): on a phone either way up, his 16 rooms flow in lines of
+// several pills, read left to right, every one on screen above the bottom bar (the summary tiles), clear of the floor
+// chips, the Rooms button's column and each other
+{
+  const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const names = ["<bedroom 1>", "<guest bathroom>", "<kitchen>", "<laundry room>", "<living room>", "<main bathroom>",
+    "<main bedroom>", "<outdoor bath>", "<outdoor>", "<outdoor terrace>", "<patio 1>", "<utility room>", "<side back>",
+    "<side front>", "<staircase>", "<storage room>"];
+  const sixteen = [...names.map((n) => room(n, 1)), room("<up>", 2)];
+  // the Rooms button and the summary tiles' top as each phone places them (measured, the harness)
+  const phones = [
+    ["phone 360x780", { width: 360, height: 780, barTop: 696 }, { right: 55, top: 65, height: 40 }],
+    ["phone 390x844", { width: 390, height: 844, barTop: 760 }, { right: 55, top: 65, height: 40 }],
+    ["phone on its side 844x390", { width: 844, height: 390, barTop: 298 }, { right: 55, top: 65, height: 40 }],
+  ];
+  for (const [name, vp, btn] of phones) {
+    const ring = openRoomRing([1, 2], btn, vp);
+    const chips = ringFloorItems(ring, 1, 1).map(chipBox);
+    const { items, rows } = ringRoomItems(sixteen, 1, ring, vp);
+    const pills = items.map(chipBox);
+    const lines = [...new Set(pills.map((p) => p.top))];
+    const perLine = lines.map((t) => pills.filter((p) => p.top === t).length);
+    ck(`16 rooms, ${name}: in rows, more than one pill on a line, fewer lines than rooms`,
+       rows !== null && Math.max(...perLine) > 1 && lines.length < 16, perLine);
+    ck(`16 rooms, ${name}: read left to right, line by line (the keys' order)`,
+       pills.every((p, i) => i === 0 || p.top > pills[i - 1].top || (p.top === pills[i - 1].top && p.left > pills[i - 1].right)));
+    ck(`16 rooms, ${name}: every pill on screen, under the Rooms button's top, none past the bottom bar, no scrolling`,
+       !rows.scrolls && pills.every((p) => p.left > btn.right && p.right <= vp.width && p.top >= btn.top && p.bottom <= vp.barTop),
+       pills.map((p) => [Math.round(p.left), Math.round(p.bottom)]));
+    ck(`16 rooms, ${name}: no pill meets a floor chip, the Rooms button's column or another pill; those level with a chip 12px or more right of it`,
+       pills.every((p, i) => chips.every((c) => !meet(p, c)) && p.left > btn.right + 8 && pills.every((q, j) => i === j || !meet(p, q)))
+       && pills.filter((p) => chips.some((c) => p.top < c.bottom && c.top < p.bottom))
+         .every((p) => p.left >= Math.max(...chips.map((c) => c.right)) + 12));
+    ck(`16 rooms, ${name}: a pill a finger can take (44px wide or more)`, pills.every((p) => p.right - p.left >= 44));
+  }
+  // a villa of very many rooms: still rows, the box scrolling inside itself, every line right of the floor chips (a
+  // line passing under them as it scrolls would meet them)
+  const huge = [...Array.from({ length: 90 }, (_, i) => room(`<a long room name ${String(i).padStart(2, "0")}>`, 1)), room("<up>", 2)];
+  const [, vp, btn] = phones[0];
+  const ring = openRoomRing([1, 2], btn, vp);
+  const chipsRight = Math.max(...ringFloorItems(ring, 1, 1).map(chipBox).map((c) => c.right));
+  const { items, rows } = ringRoomItems(huge, 1, ring, vp);
+  ck("90 rooms on a phone: rows that scroll, every pill right of the floor chips",
+     rows !== null && rows.scrolls && rows.left >= chipsRight + 12 && items.every((i) => i.x >= chipsRight + 12));
 }
 
 console.log("\n  what it opens on");
