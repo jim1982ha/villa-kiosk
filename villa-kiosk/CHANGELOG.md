@@ -1,3 +1,19 @@
+## 2.496.954
+
+- **The villa view.** A failed 3D load now offers Try again and Show the villa as pictures to everyone. On the villa
+  pictures, the app icon is just the VESTA mark (no 3D tips), and the Map colours help describes the pictures' keys
+  and taps. If the villa's system cannot be reached when VESTA opens, a notice says so after 10s. The Scene menu, a
+  room's scenes and Search now offer the same scenes to each profile. "Loading the villa…" shows from the start.
+- **Device windows.** Air conditioning + and − count every quick tap and send one command when you stop; the buttons
+  breathe until the unit answers and grey out at the end of the range. The media button says Play or Pause, and is
+  not shown while the player is off. A camera that lost contact shows "UNAVAILABLE SINCE …" at once. The plain
+  window shows its state as a pill and its id as every notice does.
+- **Cockpit.** Open issues and Tickets come in pages of ten. Spend names its month on the totals card and goes back
+  to this month after Record spend. "Delete all" tasks moved into Maintenance schedule, under the tasks, from two
+  tasks up.
+- **Settings.** A Log Out All failure and a refused grouping are a line in the window, not squeezed into the header or
+  a box to dismiss. Back or Escape leaves Switch profile. The On/Off switches and header tools are 44 px tall.
+
 ## 2.496.953
 
 - **Faster and lighter.** VESTA redraws much less on each live update from the villa and after each reconnect, and
