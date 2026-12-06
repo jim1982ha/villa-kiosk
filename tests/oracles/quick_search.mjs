@@ -36,6 +36,7 @@ const search = (role, q) => quickSearch(q, {
   devices: Object.keys(entities), src, rooms, scenes: runnable(role), mayControl: mayControl(role),
 });
 const ids = (r) => r.devices.join();
+const sceneIds = (list) => list.map((s) => s.entityId).sort().join();
 
 ck("each typed word on its own: \"master AC\" finds the master bedroom's AC, not the guest room's",
    ids(search("owner", "master AC")) === "climate.master_ac", search("owner", "master AC"));
@@ -43,7 +44,11 @@ ck("  ...in either order", ids(search("owner", "AC master")) === "climate.master
 ck("  ...one word finds every match", ids(search("owner", "ac")).split(",").sort().join() === "climate.guest_ac,climate.master_ac");
 ck("  ...the rule every search box shares (matchesQuery): a word in one text, a word in another",
    matchesQuery("kitchen tap", "Tap", "Kitchen") && !matchesQuery("kitchen sink", "Tap", "Kitchen") && matchesQuery("", "x"));
-ck("an empty search lists nothing", JSON.stringify(search("owner", "  ")) === JSON.stringify({ rooms: [], devices: [], scenes: [] }));
+// owner, 2026-12-06: an empty box suggests this profile's scenes (the Scene menu's own list) and every room, no device
+ck("an empty search suggests every room and the scenes this profile may run, no device",
+   JSON.stringify(search("owner", "  ")) === JSON.stringify({ rooms, devices: [], scenes: runnable("owner") }), search("owner", "  "));
+ck("  ...a Guest's suggested scenes are its Scene menu's, none it may not run",
+   sceneIds(search("guest", "").scenes) === sceneIds(runnable("guest")) && sceneIds(search("guest", "").scenes) === "scene.evening");
 
 ck("a guest is offered only what it may switch: no energy device", ids(search("guest", "house")) === ""
    && ids(search("owner", "house")) === "sensor.house_power");
@@ -55,7 +60,6 @@ ck("a siren is never listed, for any profile", ["owner", "ops", "guest"].every((
 ck("  ...nor a scene that sets one", ["owner", "guest"].every((r) => search(r, "alarm").scenes.length === 0));
 ck("a scene that only presses a helper (an automation's start) is not listed", search("owner", "outdoor").scenes.length === 0);
 ck("a scene of switchable devices is listed, by its name", search("guest", "evening").scenes.map((s) => s.entityId).join() === "scene.evening");
-const sceneIds = (list) => list.map((s) => s.entityId).sort().join();
 const guestMenu = runnable("guest");
 const guestRooms = [...new Set(Object.values(resolvedRooms))].flatMap((r) => scenesForRoom(guestMenu, r));
 const guestSearch = scenes.flatMap((s) => search("guest", s.name).scenes);
@@ -64,4 +68,4 @@ ck("a Guest's Scene menu, Search and the rooms' scene lists offer the same scene
    && sceneIds([...new Set(guestSearch)]) === sceneIds(guestMenu), { guestMenu, guestRooms, guestSearch });
 ck("a room is found by its name, for the fly-to", search("guest", "master").rooms.map((r) => r.name).join() === "Master Bedroom");
 
-done("✅ Search lists what each profile may switch, by every typed word, never a siren");
+done("✅ Search suggests the scenes and rooms before typing, lists what each profile may switch by every typed word, never a siren");

@@ -24,6 +24,7 @@ import { useProfile } from "@/auth/ProfileContext";
 import CentralModelInfo from "./CentralModelInfo";
 import { useGlbUpload, UploadModelButton, UploadProblem } from "./useGlbUpload";
 import ConfigEditor from "./ConfigEditor";
+import DeviceSettingsWindow from "./DeviceSettingsWindow";
 import TelemetryPanel from "./TelemetryPanel";
 import GroupedDevices from "./GroupedDevices";
 import UnavailableByDesign from "./UnavailableByDesign";
@@ -66,8 +67,7 @@ const TABS: ModalTab<SettingsTab>[] = [
 interface Props {
   /** Return to the Settings modal this was opened from. */
   onBack: () => void;
-  /** When opened from a device panel's edit shortcut, pre-filter the entity
-   *  table to this entity_id so its row is right there. */
+  /** Opened from a device window's Edit: that device, whose own settings open instead (DeviceSettingsWindow). */
   focusEntityId?: string;
   /** The heading the 3D view looks along, in degrees (SceneManager.viewHeadingDeg) — what "Set North" adopts. */
   viewHeadingDeg?: () => number | null;
@@ -265,7 +265,16 @@ export function HeaderActions({ glbUpload, logout }: {
   );
 }
 
-export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDeg }: Props) {
+/** ⚠️ A DEVICE WINDOW'S EDIT OPENS THAT DEVICE'S OWN SETTINGS (owner, 2026-12-06): `focusEntityId` set, the short
+ *  window (DeviceSettingsWindow), through the same door and the same way back (pages/screen editDevice); otherwise
+ *  Advanced Settings, the full list. */
+export default function ConfigEditorModal(props: Props) {
+  return props.focusEntityId
+    ? <DeviceSettingsWindow entityId={props.focusEntityId} onClose={props.onBack} />
+    : <AdvancedSettings {...props} />;
+}
+
+function AdvancedSettings({ onBack, viewHeadingDeg }: Props) {
   // ⚠️ ONE DRAFT FOR WHAT THIS DIALOG EDITS (configSlice.ADVANCED_SETTINGS_KEYS). Every edit below applies live on this
   // device and reaches every tablet at Save; the draft records what this dialog itself changed, item by item. Over
   // Settings, Settings' draft records the same changes and this dialog just closes back to it; on its own, it is this
@@ -284,12 +293,7 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
   const exit = commit ? footerExits(commit, onBack, notice).cancel : back;
   // Focus trap + Escape + focus restore (see useModalA11y).
   const { role } = useProfile();
-  // ⚠️ THE EDIT SHORTCUT OPENS ON "Devices". Arriving from a device panel's
-  // "edit" and landing on Villa would hide the row the operator came for —
-  // the same defect the old collapse's `defaultOpen` guarded against one level
-  // down, which is the guard this tab replaces rather than drops.
-  const [tab, setTab] = useState<SettingsTab>(
-    focusEntityId ? "devices" : "villa");
+  const [tab, setTab] = useState<SettingsTab>("villa");
   const canUploadModel = roleCan(role, "manageModel");
   // ⚠️ TELEMETRY AND LOG OUT ALL ARE THE SERVER'S `administer` (supervisor-proxy _routes), not editConfig: asking the
   // same right the server checks shows them to exactly the profiles it answers.
@@ -359,10 +363,8 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
                 nothing else. Each shows its first few rows with a filter above
                 and a "Show all" beneath (`common/TruncatedList`), which
                 answers "how many devices does this villa have" by looking
-                rather than by clicking. Arriving from a device panel's "edit"
-                pre-fills the filter, so the row that was come for is one of
-                the few on screen. */}
-            <ConfigEditor initialSearch={focusEntityId} title="Auto-detected entity settings" tip={<>
+                rather than by clicking. */}
+            <ConfigEditor title="Auto-detected entity settings" tip={<>
               {/* ⚠️ TWO SHORT SENTENCES (owner, 2026-11-06: nine lines no one reads at a glance) */}
               Every device the 3D villa can show, with its settings. Pick a list above; type in the search to find a
               device, or to prepare one whose 3D object is not in the model yet.

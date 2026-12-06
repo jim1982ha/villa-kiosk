@@ -666,6 +666,10 @@
 .card-field-label { grid-column: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-field > :not(.card-field-label) { grid-column: 2; min-width: 0; }
 .card-field > .unit-field { width: auto; }
+/* a device's own settings (settings/DeviceSettingsWindow, owner 2026-12-06): its longest name, "Show together with…",
+   with room; its room read only, the line saying where it is changed under it */
+.device-settings-window { --card-field-label: 170px; }
+.device-settings-room { display: flex; flex-direction: column; gap: 2px; }
 /* a name with its (i) (.with-tip): the (i)'s finger area and focus ring are not cut by the name's column */
 .card-field-label.with-tip { overflow: visible; }
 /* ...and its (i) adds no height to the name's line, so a name with one and a name without are the same line */

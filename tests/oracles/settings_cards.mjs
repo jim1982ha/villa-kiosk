@@ -494,4 +494,37 @@ console.log("\n  a chat's name and its id, in its strip:");
      && /title=\{<NamedId name=\{name\(id\)\} id=\{id\} \/>\}/.test(readFileSync(new URL("WhoGetsMessages.tsx", dir), "utf8")), drawers);
 }
 
+// owner, 2026-12-06: a device window's Edit opens that device's own short settings: its name first, its room read
+// only, "Show together with…" (its group, joined or made as Grouped devices does), the other fields folded under "More"
+console.log("\n  a device's own settings:");
+{
+  const { DeviceSettingsFields } = await import("@/components/settings/DeviceSettingsWindow");
+  const { showTogetherEdit, showApartEdit, groupEdit } = await import("@/config/deviceGroups");
+  const words = (id) => text(drawIn(h(DeviceSettingsFields, { entityId: id })));
+  const pump = words("switch.example_pool_pump");
+  const at = (w) => pump.indexOf(w);
+  ck("its fields in order: Label, Room, Show together with…, More", at("Label") >= 0 && at("Label") < at("Room")
+     && at("Room") < at("Show together with…") && at("Show together with…") < at("More"), pump);
+  ck("  ...its room as the villa resolves it, read only, saying where it is changed",
+     pump.includes("Pool · set in the villa's system") && pump.includes("The room is changed in the villa's system, not here."), pump);
+  ck("  ...\"More\" folded: Type, Category and Linked entity are not drawn until it is opened",
+     !pump.includes("Type") && !pump.includes("Category") && !pump.includes("Linked entity"), pump);
+  ck("  ...a device in a group shows the devices it is shown with", words("sensor.example_kitchen_humidity").includes("Kitchen Temperature"));
+  const g = config.deviceGroups;
+  const applied = (e) => { const r = groupEdit(config, e); return typeof r === "string" ? r : r.deviceGroups; };
+  ck("showing a device with another in no group makes a group, this device keeping the badge",
+     JSON.stringify(applied(showTogetherEdit(g, "switch.example_pool_pump", "sensor.example_pool_pump_power", "g2")).at(-1))
+       === JSON.stringify({ id: "g2", primaryEntityId: "switch.example_pool_pump", memberEntityIds: ["sensor.example_pool_pump_power"] }));
+  ck("  ...with a device of a group: this one joins that group",
+     applied(showTogetherEdit(g, "switch.example_pool_pump", "sensor.example_kitchen_humidity", "g2"))[0].memberEntityIds.join()
+       === "sensor.example_kitchen_humidity,switch.example_pool_pump");
+  ck("  ...a device already in a group brings the other into its own",
+     applied(showTogetherEdit(g, "sensor.example_kitchen_temperature", "switch.example_pool_pump", "g2"))[0].memberEntityIds.join()
+       === "sensor.example_kitchen_humidity,switch.example_pool_pump");
+  ck("no longer shown with: a member leaves its group, the badge's device lets a member go",
+     applied(showApartEdit(g, "sensor.example_kitchen_humidity", "sensor.example_kitchen_temperature"))[0].memberEntityIds.length === 0
+     && applied(showApartEdit(g, "sensor.example_kitchen_temperature", "sensor.example_kitchen_humidity"))[0].memberEntityIds.length === 0
+     && showApartEdit(g, "switch.example_pool_pump", "sensor.example_kitchen_humidity") === null);
+}
+
 done("✅ Settings' records are the Cockpit's card, each remove an icon at its strip's right; the telemetry a log in time order; Devices' counts show its lists, each device's 3D objects its field");

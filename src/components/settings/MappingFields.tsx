@@ -41,7 +41,7 @@ export function useMappingDraft(entryKey: string, mapping: EntityMapping) {
   return { draftField, m: mapping };
 }
 
-export default function MappingFields({ entryKey, entityId, mapping, entity, objects }: {
+export interface MappingFieldsProps {
   /** The device's key in the map: what its changes are written to. */
   entryKey: string;
   entityId: string;
@@ -50,7 +50,20 @@ export default function MappingFields({ entryKey, entityId, mapping, entity, obj
   entity: HassEntity | undefined;
   /** Its "3D object" field: the objects that show it. */
   objects: ObjectsFieldProps;
-}) {
+}
+
+/** The card in Advanced Settings › Devices: every field, "3D object" first. */
+export default function MappingFields(props: MappingFieldsProps) {
+  const f = useMappingFieldParts(props);
+  return <>{f.object}{f.type}{f.category}{f.label}{f.intensity}{f.linked}</>;
+}
+
+/**
+ * ⚠️ EACH FIELD DEFINED ONCE, LAID OUT BY TWO WINDOWS (owner, 2026-12-06): the Devices card shows them all, "3D object"
+ * first (MappingFields); a device's own settings (DeviceSettingsWindow) shows its Label first and folds the rest under
+ * "More". Each part is the same field, its words, its draft and its (i), wherever it is drawn.
+ */
+export function useMappingFieldParts({ entryKey, entityId, mapping, entity, objects }: MappingFieldsProps) {
   const label = useDialogSetting<"deviceLabel", string>("deviceLabel", entryKey);
   const intensity = useDialogSetting<"deviceIntensity", number>("deviceIntensity", entryKey);
   const { draftField, m } = useMappingDraft(entryKey, mapping);
@@ -59,16 +72,18 @@ export default function MappingFields({ entryKey, entityId, mapping, entity, obj
   const named = labelField(entityId, m.label, entity?.attributes.friendly_name as string | undefined);
   const ratio = intensity.value ?? m.lightIntensityRatio ?? 0;
   const pct = Math.round(ratio * 100);
-  return (
-    <>
-      {/* ⚠️ "3D OBJECT" FIRST (owner, 2026-11-06): right under the card's first line, above Type; a device not on the
-          map shows it alone, so the field is at the same place on both lists' cards */}
-      <CardField label={OBJECT_FIELD}><ObjectsField {...objects} /></CardField>
+  return {
+    // ⚠️ "3D OBJECT" FIRST on the Devices card (owner, 2026-11-06): right under the card's first line, above Type; a
+    // device not on the map shows it alone, so the field is at the same place on both lists' cards
+    object: <CardField label={OBJECT_FIELD}><ObjectsField {...objects} /></CardField>,
+    type: (
       <CardField label="Type" tip="What kind of device this is: it decides the window that opens for it.">
         <Dropdown<EntityType> value={m.type} ariaLabel="Type"
           onChange={(type) => draftField({ type })}
           options={ENTITY_DOMAINS.map((t) => ({ value: t, label: t }))} />
       </CardField>
+    ),
+    category: (
       <CardField label="Category" tip="Which of the map's filter groups this device belongs to.">
         <Dropdown<Category> value={effectiveCategory(subjectOf(entityId, m, entity))}
           // `categoryPicked` records that this was CHOSEN. Without it the pick
@@ -78,6 +93,8 @@ export default function MappingFields({ entryKey, entityId, mapping, entity, obj
           ariaLabel="Category"
           options={CATEGORY_ORDER.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
       </CardField>
+    ),
+    label: (
       <CardField label="Label" tip="The name shown for this device. Leave it empty to use the device's own name.">
         {/* Written after the one pause once typing stops (config/dialogSettings), or at once on leaving the field. */}
         <input placeholder={named.placeholder} aria-label="Label"
@@ -85,25 +102,27 @@ export default function MappingFields({ entryKey, entityId, mapping, entity, obj
           onChange={(e) => label.set(e.target.value, patchMapping(entryKey, { label: e.target.value }))}
           onBlur={label.flush} />
       </CardField>
-      {m.type === "light" && (
-        <CardField label="Intensity" tip="This light's glow on the map, more or less than its live brightness and the Light effect strength setting give it. 0% changes nothing.">
-          {/* its value right of its track, as a Settings slider's on a wide screen (.setting-row-value) */}
-          <div className="card-slider">
-            <input type="range" min={-100} max={100} step={5} value={pct}
-              onChange={(e) => {
-                const r = Number(e.target.value) / 100;
-                intensity.set(r, patchMapping(entryKey, { lightIntensityRatio: r }));
-              }}
-              onMouseUp={intensity.flush}
-              onTouchEnd={intensity.flush}
-              aria-label={`Intensity override for ${entityId}`} />
-            <span className="setting-row-value">{pct > 0 ? "+" : ""}{pct}%</span>
-          </div>
-        </CardField>
-      )}
-      {/* ONE link for every type (owner, 2026-10-22: a camera's "Motion sensor" merged into it) — see
-          EntityMapping.linkedEntityId. What it drives follows what it is: a switch gets an on/off in the device's
-          window, a motion sensor linked to a camera drives its beam; every one is the badge's bottom-right pill. */}
+    ),
+    intensity: m.type === "light" && (
+      <CardField label="Intensity" tip="This light's glow on the map, more or less than its live brightness and the Light effect strength setting give it. 0% changes nothing.">
+        {/* its value right of its track, as a Settings slider's on a wide screen (.setting-row-value) */}
+        <div className="card-slider">
+          <input type="range" min={-100} max={100} step={5} value={pct}
+            onChange={(e) => {
+              const r = Number(e.target.value) / 100;
+              intensity.set(r, patchMapping(entryKey, { lightIntensityRatio: r }));
+            }}
+            onMouseUp={intensity.flush}
+            onTouchEnd={intensity.flush}
+            aria-label={`Intensity override for ${entityId}`} />
+          <span className="setting-row-value">{pct > 0 ? "+" : ""}{pct}%</span>
+        </div>
+      </CardField>
+    ),
+    // ONE link for every type (owner, 2026-10-22: a camera's "Motion sensor" merged into it) — see
+    // EntityMapping.linkedEntityId. What it drives follows what it is: a switch gets an on/off in the device's
+    // window, a motion sensor linked to a camera drives its beam; every one is the badge's bottom-right pill.
+    linked: (
       <CardField label="Linked entity">
         <EntityPicker value={m.linkedEntityId}
           onChange={(id) => draftField({ linkedEntityId: id })}
@@ -111,8 +130,8 @@ export default function MappingFields({ entryKey, entityId, mapping, entity, obj
           allowCustom
           placeholder={m.type === "camera" ? "Linked entity, its motion sensor or a switch…" : "Linked entity, a switch or a sensor…"} />
       </CardField>
-    </>
-  );
+    ),
+  };
 }
 
 /** The "3D object" field's name: a device's card in Devices, on the map or not. */

@@ -48,8 +48,8 @@ export interface Screen {
   /** A guest's problem report: the device it is about, "" for none (the
    *  Messages' "Report a problem"); null when no report is open. */
   guestReportFor: string | null;
-  /** The device Advanced Settings was opened for (its table filtered to it);
-   *  null when opened from Settings. */
+  /** The device whose own settings open in Advanced Settings' place (a device window's Edit); null for Advanced
+   *  Settings itself. */
   editorFocus: string | null;
   /** The device panel a window was opened FROM (its wrench: Advanced Settings, the Cockpit's fault form, the guest's
    *  report), with its own Back: closing that window opens it again. null when the window was opened otherwise. */
@@ -85,7 +85,8 @@ export type ScreenAction =
   | { type: "openFromList"; panel: ActivePanel | null }
   /** One step back: a panel, a window or a list. */
   | { type: "back" }
-  /** The open device's row in Advanced Settings. */
+  /** The open device's own settings (owner, 2026-12-06: settings/DeviceSettingsWindow, through Advanced Settings'
+   *  door; closing them gives the device back). */
   | { type: "editDevice" }
   /** The open device's fault: the Tickets tab's "Open a ticket" with the device
    *  filled in for a profile that manages faults, the guest's one-screen report for
