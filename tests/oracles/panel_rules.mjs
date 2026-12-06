@@ -44,7 +44,26 @@ ck("ACPanel steps through climateStep, reads HA's unit, writes no °C literal",
    /climateStep\(/.test(ac) && /unit_system\?\.temperature/.test(ac) && !/°C/.test(ac.replace(/\/\/.*$/gm, "")));
 ck("FanPanel's levels come from fanLevels (no SPEED_LABELS of its own)", /fanLevels\(/.test(fan) && !/SPEED_LABELS/.test(fan));
 // The draft's rules (hold, send on any release, back on a refusal) are
-// utils/liveDraft.draftStep, driven by value in live_draft.mjs (2.496.231).
+// utils/liveDraft.draftStep (2.496.231).
+// owner, 2026-12-06: three quick taps on the thermostat's + are three steps, sent once when the taps stop
+{
+  const { draftStep } = await import("@/utils/liveDraft");
+  let s = { value: 21, live: 21, held: false, waiting: false };
+  const effects = [];
+  const run = (e) => { const r = draftStep(s, e); s = r.state; effects.push(r.effect); };
+  for (let i = 0; i < 3; i++) run({ type: "move", value: R.climateStep(s.value, 1, 0.5, band) });
+  // the hook restarts one timer on each "send-soon": a burst sends once, after the last tap
+  ck("three quick taps on + end three steps up, sent once when they stop",
+     s.value === 22.5 && effects.every((e) => e === "send-soon"), { s, effects });
+  run({ type: "live", value: 21.5 });
+  ck("  ...the device's answer to an earlier tap does not put a waiting target back", s.value === 22.5 && s.live === 21.5, s);
+  run({ type: "refused" });
+  ck("  ...nor a refusal of an earlier value", s.value === 22.5, s);
+  run({ type: "sent" }); run({ type: "live", value: 23 });
+  ck("  ...once sent, it follows the device again", s.value === 23 && !s.waiting, s);
+}
+ck("the thermostat's + and − nudge the target (a burst is one command), each off at the end of the range",
+   /target\.nudge\(/.test(ac) && !/target\.commit\(/.test(ac) && (ac.match(/disabled=\{next\(-?1\) === target\.value\}/g) ?? []).length === 2);
 ck("the light's sliders and the cover's follow the device (useLiveDraft, one set of range handlers)",
    (light.match(/useLiveDraft</g) ?? []).length === 2 && (light.match(/\.rangeProps\}/g) ?? []).length === 2
    && /useLiveDraft</.test(cover) && /position\.rangeProps\}/.test(cover) && !/useState/.test(light));

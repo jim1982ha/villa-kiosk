@@ -28,8 +28,9 @@ import { useBackToClose } from "@/hooks/useBackToClose";
 import { tapDebug } from "@/utils/tapDebug";
 import { WHEEL_IDLE_MS, swipeStep, wheelOwner, wheelStep } from "./cameraGestures";
 import { STATUS_COLOR } from "@/utils/stateColors";
-import { missingFromHa } from "@/utils/deviceHealth";
+import { isOffline, missingFromHa } from "@/utils/deviceHealth";
 import BasePanel from "./BasePanel";
+import UnavailableNotice from "./UnavailableNotice";
 import { TAP_MOVE_TOL_PX, LONG_PRESS_MS } from "@/utils/tapThresholds";
 import { useHistorySource } from "@/hooks/useHistorySource";
 import { cameraBarHistory } from "./cameraStatusBar";
@@ -113,11 +114,15 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   const [attempt, setAttempt] = useState(0);
   // A picture (isPicture) is asked again each time the villa's system takes another: its state is when it was taken.
   const pictureAt = isPicture(mapping.entityId) ? entities[mapping.entityId]?.state ?? "" : "";
+  // ⚠️ A CAMERA THAT LOST CONTACT SAYS SO AT ONCE (owner, 2026-12-06): it was asked for a stream all the same and
+  // span until every tier gave up. No player while contact is lost; one is made when it comes back (`lost`).
+  const lost = isOffline(entities[mapping.entityId]);
   useEffect(() => {
+    if (lost) { setOwned(null); return; }
     const p = createCameraPlayer(cameraTiers(ws, mapping.entityId, pictureAt), { log: tapDebug });
     setOwned({ entityId: mapping.entityId, player: p });
     return () => p.dispose();
-  }, [ws, mapping.entityId, attempt, pictureAt]);
+  }, [ws, mapping.entityId, attempt, pictureAt, lost]);
   const player = owned?.entityId === mapping.entityId ? owned.player : null;
   const subscribeFeed = useCallback(
     (l: () => void) => (player ? player.subscribe(l) : () => {}), [player]);
@@ -709,9 +714,16 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
           {renderView()}
         </div>
 
+        {/* a camera that lost contact: the notice every device window shows, since when, instead of a spinner */}
+        {connected && lost && (
+          // its (i) is pressed for itself: the press does not also reach the picture, where a tap shows or hides the controls
+          <div className="camera-loading" onPointerDown={(e) => e.stopPropagation()}>
+            <UnavailableNotice entityId={mapping.entityId} />
+          </div>
+        )}
         {/* An empty <video>/<img> mid-setup reads as "broken" rather than
             "loading" — cover it with a spinner until a real frame arrives. */}
-        {connected &&
+        {connected && !lost &&
           mode !== "failed" &&
           !frameReady && (
             <div className="camera-loading">
@@ -720,7 +732,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
           )}
         {/* ⚠️ A FEED THAT GAVE UP OFFERS "TRY AGAIN" (UI scan, 2026-11-10): the only way out was to close the window
             and open it again. Outside the zoom layer, which takes every press on the picture for its gestures. */}
-        {connected && mode === "failed" && (
+        {connected && !lost && mode === "failed" && (
           <div className="camera-loading">
             <Unavailable label="Camera stream unavailable." onRetry={() => setAttempt((n) => n + 1)} />
           </div>

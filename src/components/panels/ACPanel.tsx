@@ -8,6 +8,7 @@ import ControlFrame from "./ControlFrame";
 import DeviceChoice from "./DeviceChoice";
 import { climateRange, climateStep, fmtTemp } from "@/utils/panelRules";
 import { useLiveDraft } from "@/hooks/useLiveDraft";
+import { usePendingAck } from "@/hooks/usePendingAck";
 
 const MODE_LABELS: Record<string, string> = {
   cool: "Cool", heat: "Heat", fan_only: "Fan", auto: "Auto", off: "Off",
@@ -23,10 +24,17 @@ export default function ACPanel({ entity, mapping, onClose }: PanelProps) {
   const range = climateRange(a);
   // The target FOLLOWS the device (useLiveDraft); a step is clamped and
   // rounded to the step's precision (panelRules.climateStep).
-  const target = useLiveDraft<number>(a?.temperature as number | undefined, 24,
-    (v) => HAServices.setTemperature(ws, mapping.entityId, v));
-  // A press sends at once; a refused one puts the device's set-point back.
-  const commit = (dir: 1 | -1) => target.commit(climateStep(target.value, dir, step, range));
+  // Sent, the buttons wear the in-flight look every command button wears (usePendingAck) until the device answers.
+  const { pending, markPending } = usePendingAck(a?.temperature);
+  const target = useLiveDraft<number>(a?.temperature as number | undefined, 24, (v) => {
+    const sent = HAServices.setTemperature(ws, mapping.entityId, v);
+    markPending(sent);
+    return sent;
+  });
+  // ⚠️ EVERY TAP COUNTS (owner, 2026-12-06): a press moves the target and the taps are sent as one, once they stop
+  // (useLiveDraft.nudge); a refused one puts the device's set-point back.
+  const next = (dir: 1 | -1) => climateStep(target.value, dir, step, range);
+  const nudge = (dir: 1 | -1) => target.nudge(next(dir));
 
   const hvacModes = (a?.hvac_modes ?? ["cool", "fan_only", "auto", "off"]) as string[];
   const fanModes = (a?.fan_modes ?? []) as string[];
@@ -40,9 +48,12 @@ export default function ACPanel({ entity, mapping, onClose }: PanelProps) {
       </div>
 
       <div className="temp-stepper">
-        <button onClick={() => commit(-1)} aria-label="Lower target temperature"><Minus size={26} /></button>
+        {/* at the end of the device's range the button that would change nothing is off */}
+        <button onClick={() => nudge(-1)} aria-label="Lower target temperature" aria-busy={pending || undefined}
+          disabled={next(-1) === target.value}><Minus size={26} /></button>
         <div className="target">{fmtTemp(target.value, unit)}</div>
-        <button onClick={() => commit(1)} aria-label="Raise target temperature"><Plus size={26} /></button>
+        <button onClick={() => nudge(1)} aria-label="Raise target temperature" aria-busy={pending || undefined}
+          disabled={next(1) === target.value}><Plus size={26} /></button>
       </div>
 
         <div className="field">

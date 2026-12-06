@@ -204,6 +204,8 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 /* --- Temperature control --- */
 .temp-stepper { display: flex; align-items: center; justify-content: center; gap: 24px; margin: 16px 0; }
 .temp-stepper button { width: 64px; height: 64px; border-radius: 50%; background: var(--bg-input); font-size: var(--text-2xl); }
+/* at the end of the device's range: off, as every off button (.btn:disabled) */
+.temp-stepper button:disabled { opacity: 0.4; pointer-events: none; }
 .temp-stepper .target { font-size: var(--text-display); font-weight: 300; min-width: 110px; text-align: center; }
 
 /* --- Camera fullscreen --- */

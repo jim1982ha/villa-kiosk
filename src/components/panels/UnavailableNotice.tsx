@@ -47,9 +47,7 @@ export default function UnavailableNotice({ entityId }: Props) {
             {missingAdvice(mappedEntityIds.has(entityId!), seen)}
           </p>
         )}
-        <p className="fine-print under center">
-          Its id in the villa's system: <code>{entityId}</code>
-        </p>
+        <IdLine entityId={entityId!} />
       </>
     );
   }
@@ -67,5 +65,15 @@ export default function UnavailableNotice({ entityId }: Props) {
     }}>
       UNAVAILABLE{since ? ` SINCE ${statusMoment(since, Date.now())}` : ""}
     </StatusPill>
+  );
+}
+
+/** The id the villa's system knows a device by, small, under a window's words: what whoever fixes it searches for
+ *  there or in Edit. One line for this notice and the plain window (GenericPanel). */
+export function IdLine({ entityId }: { entityId: string }) {
+  return (
+    <p className="fine-print under center">
+      Its id in the villa's system: <code>{entityId}</code>
+    </p>
   );
 }
