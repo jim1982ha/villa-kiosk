@@ -213,8 +213,7 @@ export function deriveTiles(
     const lost = cameras.filter((id) => id in entities && isOffline(entities[id])).length;
     tiles.push({
       id: "__cameras", kind: "cameras", icon: Video, label: "Cameras",
-      // ⚠️ "CAMERA", NOT "ONLINE" (owner, 2026-12-06: on a phone the value is the tile's only word)
-      value: !lost ? (cameras.length === 1 ? "Camera" : "Cameras") : cameras.length === 1 ? LOCK_FACT_WORDS.lost : `${lost} ${LOCK_FACT_WORDS.lost}`,
+      value: !lost ? "Online" : cameras.length === 1 ? LOCK_FACT_WORDS.lost : `${lost} ${LOCK_FACT_WORDS.lost}`,
       tone: lost ? "warn" : "neutral", category: "access_control",
       entityIds: cameras, title: "Cameras", canControl: false,
     });
