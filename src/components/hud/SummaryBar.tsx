@@ -220,7 +220,7 @@ export function useSummaryTiles(): { deviceTiles: SummaryTile[]; station: Return
   // are excluded up front (the villa model's visibleEntities) so a tile's
   // "3 On" count never disagrees with the (also-filtered, see
   // SummaryGroupPanel) list its tap opens.
-  const { visibleDevices, visibleEntities, devices, accessFor } = useVillaModel();
+  const { visibleDevices, visibleEntities, accessFor } = useVillaModel();
   const entityLabel = useEntityLabel();
   // What this profile may list, switch and watch: the one answer (auth/deviceAccess). The tiles count only what it
   // lists — the SAME set the list a tile opens shows (SummaryGroupPanel), so a guest's tile cannot count an off-map
@@ -244,9 +244,9 @@ export function useSummaryTiles(): { deviceTiles: SummaryTile[]; station: Return
 
   // The Cameras tile's cameras: the camera window's list, those this profile may watch (panelRules.camerasToWatch)
   const cameras = useMemo(
-    () => camerasToWatch(access.watches, entities, config.entityMap, "", devices, entityLabel),
+    () => camerasToWatch(access.watches, entities, config.entityMap, "", entityLabel),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [visibleEntities, devices, config.entityMap, access],
+    [visibleEntities, config.entityMap, access],
   );
   const deviceTiles = useMemo(
     () => deriveTiles(visibleEntities, config.entityMap, resolvedRooms, access, station, villaDeviceSet, haConfig?.unit_system?.temperature, cameras),
