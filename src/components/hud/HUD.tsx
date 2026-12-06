@@ -115,7 +115,7 @@ interface Props {
   onAskVesta: () => void;
   /** Long-press (or hold Enter/Space) a category filter icon — list every
    *  device in that category, the same group-modal every SummaryBar tile
-   *  already opens. A plain tap keeps toggling that category's visibility. */
+   *  already opens. A plain tap toggles that category's visibility, for every profile. */
   onOpenCategory: (category: Category) => void;
   /** The families with at least one device (villaVisibility.occupiedCategories): only these have a button, in order,
    *  no gaps (owner, 2026-11-14). Null or absent while the villa loads: every family, so the bar never flashes empty. */
@@ -156,10 +156,10 @@ export default function HUD({
   //  - A WORD UNDER EACH ICON (owner, 2026-11-21, review P3-01): a walk-up guest cannot learn icon-only chrome by
   //    hovering. The bar grows for it (--hud-bar-h, 01-base.css), and what sits under the bar (the left column, the
   //    notices) follows that one height.
-  //  - A FAMILY'S BUTTON OPENS ITS LIST (owner, 2026-12-06, option C2), as the bottom bar's tile does; showing or hiding
-  //    it on the map and the badges' size are in the Help window, named Map (LegendModal `map`), and the bar has no
-  //    Smaller and Bigger.
-  // Other profiles keep the icon-only bar, a tap hiding a family, Smaller and Bigger, and the Help window.
+  //  - NO SMALLER AND BIGGER in the bar: the badges' size is in the Map window.
+  // ⚠️ A FAMILY'S BUTTON IS EVERY PROFILE'S (owner, 2026-12-06: "In guest profile, let the user click to hide an entity
+  // badge family on VESTA; only a long press on these icons shall open the modal, the same way it's handled for other
+  // profiles"): a tap shows or hides it on the map, a hold opens its list. (Option C2 made a guest's tap open the list.)
   const simple = simpleTopBar(role);
   const captions = simple;
   const caption = (word: string) => (captions ? word : undefined);
@@ -431,8 +431,7 @@ export default function HUD({
   };
   const onCatClick = (cat: Category) => () => {
     if (catConsume()) return;
-    if (simple) onOpenCategory(cat);
-    else toggleCategory(cat);
+    toggleCategory(cat);
   };
 
   // Clamped on READ too, so a value persisted before the floor existed (a
@@ -551,8 +550,8 @@ export default function HUD({
                   // (common/categoryChip): shown = the category's own tint,
                   // hidden = the neutral surface, dimmed. Not `.active`, whose
                   // accent fill would paint every category the same green.
-                  className={`hud-cat-btn${hidden && !simple ? " is-hidden" : ""}`}
-                  style={categoryChipStyle(cat, simple || !hidden)}
+                  className={`hud-cat-btn${hidden ? " is-hidden" : ""}`}
+                  style={categoryChipStyle(cat, !hidden)}
                   {...catHold}
                   onPointerDown={onCatPointerDown(cat)}
                   // Space-only, and that now comes from the hook's nativeButton
@@ -560,11 +559,10 @@ export default function HUD({
                   onKeyDown={onCatKeyDown(cat)}
                   onContextMenu={(e) => e.preventDefault()}
                   onClick={onCatClick(cat)}
-                  tip={simple ? `The ${CATEGORY_LABELS[cat]} devices, as a list`
-                    : `${hidden ? "Show" : "Hide"} ${CATEGORY_LABELS[cat]} devices on the map, hold to list them`}
-                  label={simple ? `${CATEGORY_WORDS[cat]} list` : `${CATEGORY_LABELS[cat]} devices on the map`}
+                  tip={`${hidden ? "Show" : "Hide"} ${CATEGORY_LABELS[cat]} devices on the map, hold to list them`}
+                  label={`${CATEGORY_LABELS[cat]} devices on the map`}
                   caption={caption(CATEGORY_WORDS[cat])}
-                  aria-pressed={simple ? undefined : !hidden}
+                  aria-pressed={!hidden}
                 />
               );
             })}
@@ -576,7 +574,7 @@ export default function HUD({
             <span className="hud-cat-sep hud-cat-help" aria-hidden="true" />
             <Button on="map" icon={<CircleHelp size={24} />} className="hud-cat-help"
               onClick={() => setLegendOpen(true)}
-              tip={simple ? "The map: what it shows, the badges' size, what the colours mean" : "What do these colours mean, and the keyboard keys"}
+              tip={simple ? "The map: the badges' size, what the colours mean" : "What do these colours mean, and the keyboard keys"}
               label={simple ? "Map" : "Map colours and keyboard keys"}
               caption={caption(simple ? "Map" : "Help")} />
           </div>
@@ -771,8 +769,7 @@ export default function HUD({
 
       {legendOpen && (
         <LegendModal onClose={() => setLegendOpen(false)} listable={visibleCategories} has3d={has3d}
-          map={simple ? { hidden: config.hiddenCategories, onToggle: toggleCategory, scale: labelScale,
-            canSmaller: labelScale > ENTITY_ICON_SCALE_MIN, canBigger: labelScale < ENTITY_ICON_SCALE_MAX,
+          map={simple ? { scale: labelScale, canSmaller: labelScale > ENTITY_ICON_SCALE_MIN, canBigger: labelScale < ENTITY_ICON_SCALE_MAX,
             onStep: (bigger) => stepLabelScale(bigger ? LABEL_SCALE_STEP : -LABEL_SCALE_STEP) } : undefined}
           onListCategory={(category) => { setLegendOpen(false); onOpenCategory(category); }}
           onShowTips={() => { setLegendOpen(false); onShowTips(); }} />

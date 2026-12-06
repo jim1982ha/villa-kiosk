@@ -7,7 +7,7 @@
 // that reference, one tap away, not shown by default.
 
 import Window, { WindowHeader } from "@/components/common/Window";
-import { CATEGORY_ORDER, CATEGORY_LABELS, CATEGORY_ICONS, CATEGORY_WORDS, categorySurface, type DeviceSurfaceState } from "@/config/EntityCategories";
+import { CATEGORY_ORDER, CATEGORY_LABELS, categorySurface, type DeviceSurfaceState } from "@/config/EntityCategories";
 import { badgeImage } from "@/babylon/badgeIcons";
 import type { BadgeMark, LinkPill } from "@/utils/deviceActivity";
 import { useResolvedTheme } from "@/hooks/useResolvedTheme";
@@ -19,7 +19,6 @@ import type { RoomHealth } from "@/babylon/summaryLook";
 import ModalFooter from "@/components/common/ModalFooter";
 import IconButton from "@/components/common/IconButton";
 import { Lightbulb, List, Minus, Plus } from "lucide-react";
-import OnOffToggle from "@/components/common/OnOffToggle";
 import Button from "@/components/common/Button";
 import type { Category } from "@/types/scene.types";
 
@@ -78,11 +77,10 @@ const STATUS_ITEMS: { label: string; swatch: string; note: string }[] = [
   { label: "Not kept", swatch: NOT_KEPT_COLOR, note: "A history older than the villa's system keeps" },
 ];
 
-/** What the simple top bar moved into this window (permissions.simpleTopBar; owner, 2026-12-06, option C2): each
- *  family shown or hidden on the map, the badges' size; the top bar's own handlers, so both bars do it one way. */
+/** What the simple top bar keeps in this window (permissions.simpleTopBar): the badges' size, by the top bar's own
+ *  handler, so both bars do it one way. (Each family's show/hide switch went back to its top-bar button, owner
+ *  2026-12-06.) */
 export interface MapSettings {
-  hidden: readonly Category[];
-  onToggle: (category: Category) => void;
   /** The badges' size now (1 = 100%), whether it may go down or up, and a step. */
   scale: number;
   canSmaller: boolean;
@@ -91,8 +89,7 @@ export interface MapSettings {
 }
 
 export default function LegendModal({ onClose, listable, onListCategory, onShowTips, has3d = true, map }: {
-  /** The simple top bar's (permissions.simpleTopBar): the window is "Map", opening on what the map shows and the
-   *  badges' size. None: "Map colours & keys", as for every other profile. */
+  /** The simple top bar's (permissions.simpleTopBar): the window is "Map", opening on the badges' size. None: "Map colours & keys", as for every other profile. */
   map?: MapSettings;
   onClose: () => void;
   /** False on the villa pictures: the keys and the chip's line say what the pictures do (PictureView). */
@@ -120,7 +117,7 @@ export default function LegendModal({ onClose, listable, onListCategory, onShowT
     <Window kind="content" label={map ? "Map" : "Map colours and keys"} onClose={onClose} className="settings-modal" frameKey={theme}>
       <WindowHeader title={map ? "Map" : "Map colours & keys"} />
       <div className="modal-body">
-        {map && <MapShown map={map} families={listable} />}
+        {map && <MapShown map={map} />}
         <div className="section-title">Device category (badge colour when on)</div>
         <p className="muted body-text" style={{ marginTop: 4 }}>
           A device's badge is plain at rest, its icon in its category
@@ -245,23 +242,10 @@ export default function LegendModal({ onClose, listable, onListCategory, onShowT
   );
 }
 
-/** ⚠️ THE MAP'S SWITCHES, IN THE MAP WINDOW (owner, 2026-12-06, option C2: for the simple top bar, a family's button
- *  opens its list, so showing or hiding it on the map moved here): each family this profile may see, On or Off on the
- *  map, two to a line where they fit; then the badges' size, Smaller and Bigger around it. */
-function MapShown({ map, families }: { map: MapSettings; families: readonly Category[] }) {
+/** The badges' size in the Map window, Smaller and Bigger around it (permissions.simpleTopBar: its bar has neither). */
+function MapShown({ map }: { map: MapSettings }) {
   return (
     <>
-      <div className="section-title">Show on the map</div>
-      <div className="map-switches">
-        {families.map((c) => {
-          const Icon = CATEGORY_ICONS[c];
-          return (
-            <OnOffToggle key={c} on={!map.hidden.includes(c)} onChange={() => map.onToggle(c)}
-              ariaLabel={`${CATEGORY_LABELS[c]} badges on the map`} label={CATEGORY_WORDS[c]} icon={<Icon size={18} />}
-              title={`Show the ${CATEGORY_LABELS[c]} badges on the map`} />
-          );
-        })}
-      </div>
       <div className="section-title">Badge size</div>
       <div className="map-size">
         <Button icon={<Minus size={18} />} label="Smaller badges" onClick={() => map.onStep(false)} disabled={!map.canSmaller}> Smaller</Button>
