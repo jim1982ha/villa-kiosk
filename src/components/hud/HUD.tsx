@@ -797,7 +797,10 @@ export default function HUD({
           bar (kept free for the tiles + joystick) nor the top bar (already
           tight on a phone) had room for a clearly-labelled home. */}
       <div className="hud-left-col">
-        {has3d && <div className="hud-stack">
+        {/* ⚠️ FLOORS AND ROOMS, ONE SECTION (owner, 2026-12-06: "show 1F, 2F and room icons in the same vertical
+            section, on the left menu"): Rooms closes the floors' pill, under a hairline, instead of a box of its own */}
+        <div className="hud-stack">
+        {has3d && <>
           {availFloors.map((f) => (
             <Button key={f} on="map" lit={currentFloor === f} className="hud-floor-btn"
               tip={`Show floor ${f}`} label={`Show floor ${f}`} aria-pressed={currentFloor === f}
@@ -811,11 +814,11 @@ export default function HUD({
               query, the same breakpoints as .hud-right-inline). */}
           <span className="hud-stack-sep hud-view-btn" aria-hidden="true" />
           <ViewControls className="hud-view-btn" viewMode={viewMode} onToggleViewMode={onToggleViewMode} />
-        </div>}
+          <span className="hud-stack-sep" aria-hidden="true" />
+        </>}
         {/* ⚠️ ROOMS, LABELLED, ON EVERY SCREEN (owner, 2026-12-06): the rooms picker was a row of the account menu and
             a hold on 1F/2F. A word under its icon, as the presence tile below; the pictures have it too. Its hold is
             the rooms ring (owner, 2026-12-06: "Make it appear now when user long press on the Room button itself"). */}
-        <div className="hud-stack">
           <Button ref={roomsBtn} on="map" icon={<LayoutGrid size={18} aria-hidden />} caption="Rooms"
             className="hud-rooms-btn has-hold-action" label="Rooms" tip="Choose a room, hold for floors and rooms"
             aria-describedby="rooms-btn-hint" style={{ touchAction: "none" }}
