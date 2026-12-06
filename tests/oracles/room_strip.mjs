@@ -90,17 +90,69 @@ console.log("\n  the strip holds the room and its devices, no word of what is on
      !/\b(on|off|lights?)\b/i.test(said.replace(/\[[^\]]*\]/g, "")) && /<room>/.test(said), said);
 }
 
-console.log("\n  a device with a part in another room: each room lists what is in it (owner, 2026-12-06, the Gym Room)");
+console.log("\n  what the owner placed stands for itself; only what nobody placed folds (owner, 2026-12-06: \"no exceptions\")");
 {
-  const { roomMembers } = await import("@/config/villaVisibility");
-  const map = { "light.top": { type: "light" }, "light.bottom": { type: "light" } };
-  const ctx = { entityMap: map, entities: Object.fromEntries(Object.keys(map).map((id) => [id, { entity_id: id, state: "off", attributes: {} }])),
-    dismissed: new Set(), suppressed: new Set(), mapped: new Set(Object.keys(map)),
-    deviceOf: () => "light.bottom", roomOf: (id) => (id === "light.top" ? "Gym Room" : "Outdoor 2F") };
-  ck("the Gym Room lists its light, though the device's row is outdoors", roomMembers("owner", "Gym Room", ctx).join() === "light.top");
-  ck("  ...and outdoors, the device's row", roomMembers("owner", "Outdoor 2F", ctx).join() === "light.bottom");
-  const same = { ...ctx, roomOf: () => "Gym Room" };
-  ck("  ...both parts in one room: each on the map, each listed (a badge each)", roomMembers("owner", "Gym Room", same).join() === "light.top,light.bottom");
+  // Built as the villa model builds it (deviceFolding → lookFacts → villaDevices), its lists as the Dashboard draws them
+  // (roomMembers on the same ListSource), its badges as the map draws them (drawsBadge). Invented ids.
+  const { deviceFolding, villaDevices, lookFacts, deviceReadings, groupMemberIds } = await import("@/config/deviceGroups");
+  const { roomMembers, categoryMembers } = await import("@/config/villaVisibility");
+  const { drawsBadge } = await import("@/utils/deviceActivity");
+  const villa = ({ placed, rooms, registry, hidden = [], groups = [] }) => {
+    const entityMap = Object.fromEntries(Object.entries(placed).map(([id, type]) => [id, { entityId: id, type, label: id }]));
+    const ids = [...new Set([...Object.keys(entityMap), ...Object.keys(registry)])];
+    const entities = Object.fromEntries(ids.map((id) => [id, { entity_id: id, state: "off", attributes: {} }]));
+    const input = { entityMap, deviceGroups: groups, dismissed: new Set(), hidden: new Set(hidden), suppressed: new Set(hidden),
+      batteries: new Set(), mappedEntityIds: new Set(Object.keys(entityMap)), entities, entityDeviceIds: registry, deviceUnits: {} };
+    const folding = deviceFolding(entityMap, groups, registry, {}, input.hidden);
+    const facts = lookFacts(input, folding);
+    const devices = villaDevices({ ...input, folding, facts });
+    const list = { entityMap, entities, dismissed: new Set(), suppressed: input.suppressed, mapped: input.mappedEntityIds,
+      isHidden: devices.isHidden, grouped: groupMemberIds(groups), roomOf: (id) => rooms[id] ?? "" };
+    return {
+      devices,
+      room: (r) => roomMembers("owner", r, list).join(),
+      lights: () => categoryMembers("owner", "light", list).join(),
+      badge: (id) => drawsBadge(id, { config: { isHidden: devices.isHidden } }),
+      window: (id) => deviceReadings(devices.deviceOf(id), folding, facts.partsOf, entities).join(),
+    };
+  };
+  const cases = [
+    ["a two-gang wall switch, its light in the Gym Room and its row outdoors: the Gym Room lists its light", () => {
+      const v = villa({ placed: { "light.bottom": "light", "light.top": "light" }, rooms: { "light.top": "Gym Room", "light.bottom": "Outdoor 2F" },
+        registry: { "light.bottom": "gang", "light.top": "gang" } });
+      return v.room("Gym Room") === "light.top" && v.room("Outdoor 2F") === "light.bottom" && v.lights() === "light.bottom,light.top"
+        && v.badge("light.top") && v.badge("light.bottom") && v.devices.ids.join() === "light.bottom";
+    }],
+    ["a lock wrapping a relay hidden in the villa's system: the lock keeps its badge, is listed and is the device", () => {
+      const v = villa({ placed: { "switch.relay": "switch", "lock.parking": "lock" }, rooms: { "switch.relay": "Parking", "lock.parking": "Parking" },
+        registry: { "switch.relay": "box", "lock.parking": "box" }, hidden: ["switch.relay"] });
+      return v.badge("lock.parking") && !v.badge("switch.relay") && v.room("Parking") === "lock.parking"
+        && v.devices.ids.join() === "lock.parking" && !v.devices.isHidden("lock.parking") && v.devices.deviceOf("switch.relay") === "lock.parking";
+    }],
+    ["a reading nobody placed folds under its device: listed in that device's window, no row of its own", () => {
+      const v = villa({ placed: { "switch.pump": "switch" }, rooms: { "switch.pump": "Plant" },
+        registry: { "switch.pump": "plug", "sensor.pump_power": "plug" } });
+      return v.devices.deviceOf("sensor.pump_power") === "switch.pump" && v.window("switch.pump") === "sensor.pump_power"
+        && v.room("Plant") === "switch.pump" && v.devices.ids.join() === "switch.pump";
+    }],
+    ["two placed readings of one device: two badges, two rows, one device and one window with both readings", () => {
+      const v = villa({ placed: { "sensor.combo_temperature": "sensor", "sensor.combo_humidity": "sensor" },
+        rooms: { "sensor.combo_temperature": "Gym Room", "sensor.combo_humidity": "Gym Room" },
+        registry: { "sensor.combo_temperature": "combo", "sensor.combo_humidity": "combo", "sensor.combo_battery": "combo" } });
+      return v.badge("sensor.combo_temperature") && v.badge("sensor.combo_humidity")
+        && v.room("Gym Room") === "sensor.combo_temperature,sensor.combo_humidity" && v.devices.ids.join() === "sensor.combo_temperature"
+        && v.window("sensor.combo_humidity") === "sensor.combo_battery,sensor.combo_humidity"
+        && v.window("sensor.combo_temperature") === v.window("sensor.combo_humidity");
+    }],
+    ["a reading the owner grouped under another's badge: no badge's row, its reading in that window", () => {
+      const v = villa({ placed: { "sensor.a_temperature": "sensor", "sensor.a_humidity": "sensor" },
+        rooms: { "sensor.a_temperature": "Gym Room", "sensor.a_humidity": "Gym Room" }, registry: {},
+        groups: [{ id: "g", primaryEntityId: "sensor.a_temperature", memberEntityIds: ["sensor.a_humidity"] }] });
+      return v.room("Gym Room") === "sensor.a_temperature" && v.window("sensor.a_temperature") === "sensor.a_humidity"
+        && v.devices.ids.join() === "sensor.a_temperature";
+    }],
+  ];
+  for (const [name, holds] of cases) ck(name, holds());
 }
 
 done("✅ a chosen room opens and closes by its rules, says its lights, and its list opens at its scenes");
