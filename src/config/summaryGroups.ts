@@ -39,14 +39,14 @@ const friendly = (e: HassEntity | undefined, id: string, entityMap: Record<strin
  * read showed an OPEN DOOR beside "1 Unknown", the exact "lie about a door"
  * villaSummary exists to stop. The icon now follows the facts: a closed door
  * when all are locked, an open door only when one IS unlocked, a plain lock
- * when one cannot be read. `lock.*` only — a switch that merely looks like a
- * door relay by name is not a lock (a "door" substring once matched every
- * "outdoor" light switch). Null: no locks.
+ * when one cannot be read. What the owner PLACED as a lock (villaSummary's
+ * header) — never a switch that merely looks like a door relay by name (a
+ * "door" substring once matched every "outdoor" light switch). Null: no locks.
  */
 export function locksGroup(
   facts: LockFacts | null,
   entities: Record<string, HassEntity>,
-  entityMap: Record<string, EntityMapping> = {},
+  entityMap: Record<string, EntityMapping>,
 ): SummaryGroup | null {
   if (!facts || facts.ids.length === 0) return null;
   const single = facts.ids.length === 1;
@@ -58,8 +58,9 @@ export function locksGroup(
   };
 }
 
-/** Every light of the villa, from villaSummary's facts (scoped to the villa's
- *  own devices there — a helper light or a neighbour's is not one). */
+/** Every light of the villa, from villaSummary's facts: what the owner placed
+ *  as a light, scoped to the villa's own devices (a helper light or a
+ *  neighbour's is not one). */
 export function lightsGroup(facts: OnOffFacts | null): SummaryGroup | null {
   if (!facts || facts.ids.length === 0) return null;
   return { title: "Lights", icon: Lightbulb, entityIds: facts.ids.slice() };

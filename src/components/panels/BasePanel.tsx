@@ -38,6 +38,8 @@ import { ChartFrameShare } from "./chartFrame";
 import { badgeImage } from "@/babylon/badgeIcons";
 import { DeviceIssues, EditButton, OpenTicketButton } from "./DeviceWindowPieces";
 import DeviceReadings from "./DeviceReadings";
+import MergedReadings, { mergedIds } from "./MergedReadings";
+import { groupForPrimary } from "@/config/deviceGroups";
 import { useConfig } from "@/config/ConfigContext";
 import { categorySurface } from "@/config/EntityCategories";
 import { useResolvedTheme } from "@/hooks/useResolvedTheme";
@@ -76,20 +78,15 @@ interface Props {
    *  own content and ABOVE "Also on this device", so every window orders them
    *  the same. Omitted → the shared on/off band (LastDayTimeline); a panel
    *  whose history the band cannot express passes its own chart HERE (a
-   *  sensor's numbers, a group's series, a palette legend), never in its
+   *  sensor's numbers, a palette legend; a merged device's are added by
+   *  the frame: MergedReadings), never in its
    *  children — that is how the lock window came to show its readings above
    *  its chart while the sensor window showed them below (2.496.440). false
    *  only for a window with no single device (WindowPieces). The default is
    *  what guarantees a new panel type can't quietly ship without history. */
   history?: false | ReactNode;
-  /** Opt OUT of "Also on this device" (PanelActions.readings) — only for a
-   *  panel that already shows every reading of the device (DeviceGroupPanel). */
-  deviceReadings?: false;
   /** A panel's own section under the history and its linked rows, above "Also on this device" (a lock's unlocks). */
   belowHistory?: ReactNode;
-  /** The device has lost contact: the notice, above the window's own content. Default: its entity's own
-   *  (deviceHealth.isOffline); a window of several readings says so only when every one is lost (DeviceGroupPanel). */
-  lost?: boolean;
   /** Over a full-screen video (the camera) instead of the card; a device the villa's system does not have keeps the
    *  card (no picture to frame). */
   video?: VideoLook;
@@ -121,18 +118,25 @@ export interface VideoLook {
   onHold?: (held: boolean) => void;
 }
 
-export default function BasePanel({ title, entityId, icon, className, headerActions, footerLeading, history, deviceReadings, belowHistory, lost, video, onClose, children }: Props) {
+export default function BasePanel({ title, entityId, icon, className, headerActions, footerLeading, history, belowHistory, video, onClose, children }: Props) {
   const { may, badge, onSetBadgeColor, linked, linkedSensor, motion, back } = usePanelActions();
   // the device window's pieces (its issue cards, Edit, Open Ticket, readings) are DeviceWindowPieces'
-  const { resolvedRooms } = useConfig();
+  const { resolvedRooms, config } = useConfig();
   const { entities } = useHA();
   const room = entityId ? deviceRoom(resolvedRooms, entityId) : "";
+  // ⚠️ A MERGED DEVICE HAS ONE WINDOW, WHATEVER IT IS (owner, 2026-12-06: "one device (one card, one window with its
+  // readings' graph together) per device the owner merged"): its own window, its merged readings drawn here, by the
+  // frame, under its controls (MergedReadings), never twice under "Also on this device"
+  const group = entityId ? groupForPrimary(config.deviceGroups, entityId) : undefined;
+  const merged = group ? mergedIds(group) : [];
   // ⚠️ ONE NOTICE, DRAWN BY THE ONE FRAME (architecture review 2026-10-31 round 12 #1): three windows placed it by
   // hand, so a missing sensor said only "UNAVAILABLE" and a missing camera "Camera unavailable", without the "missing
   // since" and the advice the lock's window gave. Missing: the notice instead of the window's own content (it has
   // nothing to show or command). Lost contact: the notice, at the same place, above what the window still shows.
   const missing = !!entityId && missingFromHa(entities, entityId);
-  const offline = !!entityId && !missing && (lost ?? isOffline(entities[entityId]));
+  // a merged device has lost contact when every one of its entities has: one lost reading shows its own pill
+  const offline = !!entityId && !missing
+    && (group ? merged.every((id) => isOffline(entities[id])) : isOffline(entities[entityId]));
   const [colorOpen, setColorOpen] = useState(false);
   const label = room ? `${title}, ${room}` : title;
   // Escape + focus trap + focus restore, from one place (see useModalA11y).
@@ -233,8 +237,9 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
             through the same slot (the `history` prop), so it sits at the
             same place. */}
         {/* Not for an entity Home Assistant does not have: it has no history to wait for (its notice says why). */}
-        {history !== false && entityId && !missing
-          && (history ?? <LastDayTimeline entityId={entityId} />)}
+        {history !== false && entityId && !missing && (group
+          ? <MergedReadings group={group} own={history ?? <LastDayTimeline entityId={entityId} />} />
+          : history ?? <LastDayTimeline entityId={entityId} />)}
         {/* A linked SENSOR has nothing to switch: its band, under the device's own, at its width and over its range
             (owner, 2026-10-21) — LinkedSensorRow */}
         {linkedSensor && <LinkedSensorRow entityId={linkedSensor.entityId} label={linkedSensor.label} role="linked entity" />}
@@ -255,7 +260,7 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
             read-only summary, and a pump plug's energy meter had no panel of
             its own to be found in. */}
         {!missing && belowHistory}
-        {deviceReadings !== false && <DeviceReadings />}
+        <DeviceReadings except={merged} />
         </HistoryRangeShare>
         </ChartFrameShare>
         </TrendHue.Provider>

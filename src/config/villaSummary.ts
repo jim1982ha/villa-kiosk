@@ -10,25 +10,27 @@
 // The tile rules also lived inside SummaryBar.tsx, where no test can import
 // them (a 1000x kW error sat there for releases — 28a3144a).
 //
-// ⚠️ SCOPE IS A PER-DOMAIN RULE, AND "THE VILLA'S DEVICES" IS NOT ALWAYS IT.
-// Locks, lights and AC count only the villa's own devices (villaDevices): a
-// helper, a neighbouring integration or a dismissed entity is not one of this
-// villa's doors. They count each PART of those devices (VillaDevices.hasPart),
-// not the entity a device stands under: three lamps on one wall switch are one
-// device, and only the first was counted (owner, 2026-11-25). POWER SENSORS count every entity, on
-// purpose — the villa device set is FOLDED (a multi-entity device appears once,
-// under its primary), so a plug's or a pump's power sensor is usually a member,
-// not a device, and scoping by it would silently drop real draw from the
-// Energy total.
+// ⚠️ A LIGHT IS WHAT YOU PLACED AS A LIGHT (review approved by the owner, 2026-12-07). The facts sorted devices by the villa system's kind (an id starting "light."), while the map, the family
+// buttons and Only on read the kind the owner placed them as: a wall switch placed as a light, on, lit its badge and
+// the Lights family button while this tile said "All Off". Each device is now read as it is drawn (placedKinds): the
+// lights are the Lights family's (the family button's own answer, effectiveCategory), the locks and AC units what is
+// drawn as a lock or an A/C (the badge's own type, onSource.typeOf), the power sensors what is drawn as a sensor.
+//
+// Locks, lights and AC count only the villa's own devices (villaDevices): a helper, a neighbouring integration or a
+// dismissed entity is not one of this villa's doors. They count each PART of those devices (VillaDevices.hasPart),
+// not the entity a device stands under: three lamps on one wall switch are one device, and only the first was counted
+// (owner, 2026-11-25). POWER SENSORS count every sensor, on purpose — the villa device set is FOLDED (a multi-entity
+// device appears once, under its primary), so a plug's or a pump's power sensor is usually a member, not a device,
+// and scoping by it would silently drop real draw from the Energy total.
 
 import type { HassEntity } from "@/types/ha.types";
-// POWER, by name: "N on" counts a device switched on (deviceActivity owns both
-// meanings of "on"; a lights/AC tile counts this one).
-import { isOnNow, onSource } from "@/utils/deviceActivity";
+import type { Category, EntityMapping, EntityType } from "@/types/scene.types";
+import { effectiveCategory, subjectOf } from "./EntityCategories";
+// ON NOW, by name: "N On" counts a device whose badge is lit (deviceActivity owns the three meanings of "on").
+import { isOnNow, onSource, type OnSource } from "@/utils/deviceActivity";
 import { lockBolt, type LockBolt } from "@/utils/stateColors";
 import { contactOf, isOffline } from "@/utils/deviceHealth";
 import { effectiveSensorClass, toBaseUnit } from "./SensorClasses";
-import { domainOf, isDomain } from "@/utils/entityDomain";
 
 /** Only `.has` is called — villaDevices(...) satisfies it, and so does a Set. */
 type Allowed = { has(entityId: string): boolean };
@@ -80,28 +82,35 @@ interface VillaSummary {
   power: PowerFacts | null;
 }
 
-/** Every entity, by domain — ONE pass over the store. The four fact
- *  functions each scanned every entity for their own domain (2.496.197). */
-type DomainIndex = ReadonlyMap<string, readonly HassEntity[]>;
-export function domainIndex(entities: Record<string, HassEntity>): DomainIndex {
-  const out = new Map<string, HassEntity[]>();
-  for (const e of Object.values(entities)) {
-    const d = domainOf(e.entity_id);
-    const list = out.get(d);
-    if (list) list.push(e); else out.set(d, [e]);
-  }
-  return out;
+/** Every entity, by the kind it is placed as and by its family — ONE pass over the store — and the one "on now"
+ *  reading of it. */
+export interface PlacedKinds {
+  of(kind: EntityType): readonly HassEntity[];
+  /** Its family button's devices: the family its badge is in (effectiveCategory, as the top bar's buttons sort). */
+  inFamily(family: Category): readonly HassEntity[];
+  /** The badge's own source: its drawn type is the entity map's, else its domain's (onSource). */
+  source: OnSource;
 }
-const ofDomain = (entities: Record<string, HassEntity>, d: string, allowed?: Allowed, index?: DomainIndex) => {
-  const all = index ? (index.get(d) ?? []) : Object.values(entities).filter((e) => isDomain(e.entity_id, d));
-  return allowed ? all.filter((e) => allowed.has(e.entity_id)) : [...all];
-};
+/** The entities by the kind each is drawn as (onSource.typeOf: the badge's, the family buttons' and Only on's type).
+ *  ⚠️ THE ENTITY MAP IS REQUIRED: without it a device is its domain's kind again (owner, 2026-12-07). */
+export function placedKinds(entities: Record<string, HassEntity>, entityMap: Record<string, EntityMapping>): PlacedKinds {
+  const source = onSource((id) => entities[id], entityMap);
+  const kinds = new Map<EntityType, HassEntity[]>(), families = new Map<Category, HassEntity[]>();
+  const add = <K>(m: Map<K, HassEntity[]>, k: K, e: HassEntity) => { const l = m.get(k); if (l) l.push(e); else m.set(k, [e]); };
+  for (const e of Object.values(entities)) {
+    const id = e.entity_id, kind = source.typeOf(id);
+    add(kinds, kind, e);
+    add(families, effectiveCategory(subjectOf(id, entityMap[id], e, kind)), e);
+  }
+  return { of: (kind) => kinds.get(kind) ?? [], inFamily: (family) => families.get(family) ?? [], source };
+}
+const scoped = (all: readonly HassEntity[], allowed?: Allowed) => (allowed ? all.filter((e) => allowed.has(e.entity_id)) : [...all]);
 const idsOf = (es: readonly HassEntity[]) => es.map((e) => e.entity_id);
-/** On now, by the one answer the badges, Only on and the map read (deviceActivity.isOnNow). */
-const onNow = (e: HassEntity) => isOnNow(e.entity_id, onSource(() => e));
+/** On now, by the one answer the badges, Only on and the map read (deviceActivity.isOnNow), drawn as placed. */
+const onNow = (placed: PlacedKinds) => (e: HassEntity) => isOnNow(e.entity_id, placed.source);
 
-export function lockFacts(entities: Record<string, HassEntity>, allowed?: Allowed, index?: DomainIndex): LockFacts | null {
-  const locks = ofDomain(entities, "lock", allowed, index);
+export function lockFacts(placed: PlacedKinds, allowed?: Allowed): LockFacts | null {
+  const locks = scoped(placed.of("lock"), allowed);
   if (!locks.length) return null;
   // the one reading of a lock (stateColors.lockBolt): an "open" lock is unlocked too; jammed, moving, unknown are
   // neither — and "unknown" is split by contact (contactOf): lost, or answering with no value
@@ -117,15 +126,15 @@ export function lockFacts(entities: Record<string, HassEntity>, allowed?: Allowe
   };
 }
 
-export function lightFacts(entities: Record<string, HassEntity>, allowed?: Allowed, index?: DomainIndex): OnOffFacts | null {
-  const lights = ofDomain(entities, "light", allowed, index);
-  return lights.length ? { ids: idsOf(lights), on: idsOf(lights.filter(onNow)) } : null;
+export function lightFacts(placed: PlacedKinds, allowed?: Allowed): OnOffFacts | null {
+  const lights = scoped(placed.inFamily("light"), allowed);
+  return lights.length ? { ids: idsOf(lights), on: idsOf(lights.filter(onNow(placed))) } : null;
 }
 
-export function climateFacts(entities: Record<string, HassEntity>, allowed?: Allowed, index?: DomainIndex): ClimateFacts | null {
-  const units = ofDomain(entities, "climate", allowed, index);
+export function climateFacts(placed: PlacedKinds, allowed?: Allowed): ClimateFacts | null {
+  const units = scoped(placed.of("climate"), allowed);
   if (!units.length) return null;
-  const active = units.filter(onNow);
+  const active = units.filter(onNow(placed));
   const temps = active
     .map((e) => e.attributes.current_temperature)
     .filter((t): t is number => typeof t === "number");
@@ -138,9 +147,9 @@ export function climateFacts(entities: Record<string, HassEntity>, allowed?: All
   };
 }
 
-export function powerFacts(entities: Record<string, HassEntity>, index?: DomainIndex): PowerFacts | null {
+export function powerFacts(placed: PlacedKinds, allowed?: Allowed): PowerFacts | null {
   // By CLASS, not a regex over the unit — "kW" is power too (SensorClasses).
-  const sensors = ofDomain(entities, "sensor", undefined, index).filter(
+  const sensors = scoped(placed.of("sensor"), allowed).filter(
     (e) => effectiveSensorClass(e.attributes.device_class as string | undefined,
                                 e.attributes.unit_of_measurement as string | undefined) === "power");
   if (!sensors.length) return null;
@@ -153,16 +162,18 @@ export function powerFacts(entities: Record<string, HassEntity>, index?: DomainI
 
 export function villaSummary(input: {
   entities: Record<string, HassEntity>;
+  /** The owner's placements (config.entityMap): what kind each device is (see header). */
+  entityMap: Record<string, EntityMapping>;
   /** The villa's own devices' parts (VillaDevices.hasPart) — scopes locks, lights and AC (see header). */
   devices: Allowed;
   resolvedRooms: Record<string, string>;
 }): VillaSummary {
-  const { entities, devices } = input;
-  const index = domainIndex(entities);
+  const { devices } = input;
+  const placed = placedKinds(input.entities, input.entityMap);
   return {
-    locks: lockFacts(entities, devices, index),
-    lights: lightFacts(entities, devices, index),
-    climate: climateFacts(entities, devices, index),
-    power: powerFacts(entities, index),
+    locks: lockFacts(placed, devices),
+    lights: lightFacts(placed, devices),
+    climate: climateFacts(placed, devices),
+    power: powerFacts(placed),
   };
 }

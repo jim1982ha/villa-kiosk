@@ -9,6 +9,10 @@
 import { ck, done } from "../consistency/check.mjs";
 const { isOffline, isUnavailable } = await import("@/utils/deviceHealth");
 const { villaDevices, deviceFolding } = await import("@/config/deviceGroups");
+const { onTheMap } = await import("@/config/onTheMap");
+/** What is on the map, the one answer (config/onTheMap): `scene` drawn by 3D objects, the rows the villa's system has. */
+const mapOf = (scene, entityMap, entities, hidden = new Set(), dismissed = new Set()) => onTheMap({ sceneEntityIds: new Set(scene),
+  entityMap, inHa: (id) => !entities || id in entities, hidden, dismissed });
 const { attentionOf, groupAttention, villaHealthFrom, attentionTone } = await import("@/config/attention");
 const { cockpitCard } = await import("@/config/cockpitCard");
 // a problem's icons as its card draws them (cockpitCard: the card's lead icons are its first problem's)
@@ -33,8 +37,9 @@ const entities = {
 };
 const ids = Object.keys(entities);
 const entityMap = Object.fromEntries(ids.map((id) => [id, { entityId: id, type: id.split(".")[0], label: id }]));
-const folding = deviceFolding(entityMap, [], { "lock.door": "dev-door", "sensor.door_battery": "dev-door" });
-const d = villaDevices({ entityMap, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(), mappedEntityIds: new Set(ids),
+const onMap = mapOf(ids, entityMap, entities);
+const folding = deviceFolding(onMap.placed, [], { "lock.door": "dev-door", "sensor.door_battery": "dev-door" }, {});
+const d = villaDevices({ entityMap, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(), map: onMap,
   entities, entityDeviceIds: { "lock.door": "dev-door", "sensor.door_battery": "dev-door" }, deviceUnits: {}, folding });
 ck("the Cockpit's offline list leaves out the unknown sensor and keeps the lost ones",
    !d.unavailable.includes("sensor.windchill") && d.unavailable.includes("sensor.th_humidity") && d.unavailable.includes("lock.door"),
@@ -43,7 +48,7 @@ ck("the Cockpit's offline list leaves out the unknown sensor and keeps the lost 
 console.log("  one list of critical devices:");
 // the villa's devices with the rule's critical list — the device list answers which are critical (villaDevices.isCritical)
 const build = (critical) => attentionOf({ devices: villaDevices({ entityMap, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(),
-  mappedEntityIds: new Set(ids), entities, entityDeviceIds: { "lock.door": "dev-door", "sensor.door_battery": "dev-door" }, deviceUnits: {}, folding, critical }),
+  map: onMap, entities, entityDeviceIds: { "lock.door": "dev-door", "sensor.door_battery": "dev-door" }, deviceUnits: {}, folding, critical }),
   entities, entityMap, resolvedRooms: {}, fmData: EMPTY_FM_DATA }).attentionItems;
 // the rule names the lock's BATTERY sensor; the model shows the lock: the device is critical
 const items = build(new Set(["sensor.door_battery"]));
@@ -85,7 +90,7 @@ console.log("  a critical device that lost contact is red everywhere, not only o
   const { STATUS_PILL_CLASS, statusRule } = await import("@/utils/stateColors");
   const RED = statusRule({ critical: true, hidden: false }), PLAIN = statusRule({ critical: false, hidden: false });
   const { markSurface, categorySurface } = await import("@/config/EntityCategories");
-  const crit = villaDevices({ entityMap, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(), mappedEntityIds: new Set(ids),
+  const crit = villaDevices({ entityMap, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(), map: onMap,
     entities, entityDeviceIds: { "lock.door": "dev-door", "sensor.door_battery": "dev-door" }, deviceUnits: {}, folding,
     critical: new Set(["sensor.door_battery"]) });
   const config = { entityMap, isCritical: crit.isCritical, isHidden: () => false, hasFault: () => false, partsOf: () => [] };
@@ -145,12 +150,13 @@ console.log("  a critical door UNLOCKED is red on every surface, an ordinary one
   const FRONT = "lock.example_front", BACK = "lock.example_back";
   const ents = { [FRONT]: e(FRONT, "unlocked"), [BACK]: e(BACK, "unlocked") };
   const map = { [FRONT]: { entityId: FRONT, type: "lock", label: "Front door" }, [BACK]: { entityId: BACK, type: "lock", label: "Back door" } };
-  const fold = deviceFolding(map, [], {});
+  const at = mapOf([FRONT, BACK], map, ents);
+  const fold = deviceFolding(at.placed, [], {}, {});
   const input = { entityMap: map, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(),
-    mappedEntityIds: new Set([FRONT, BACK]), entities: ents, entityDeviceIds: {}, deviceUnits: {}, folding: fold, critical: new Set([FRONT]) };
+    map: at, entities: ents, entityDeviceIds: {}, deviceUnits: {}, folding: fold, critical: new Set([FRONT]) };
   const facts = lookFacts(input, fold);
   const devices = villaDevices({ ...input, facts });
-  const src = storeLookSource(ents, { entityMap: map, ...lookMarks(marksOf(facts, new Set())) });
+  const src = storeLookSource(ents, { entityMap: map, ...lookMarks(marksOf(facts, at.placed, new Set())) });
   const front = deviceLook(FRONT, src), back = deviceLook(BACK, src);
   ck("its badge: the amber \"!\" of an alarm (urgent); the ordinary door's the plain dot of a door in use",
      front.mark === "alarm" && back.mark === "active", { front: front.mark, back: back.mark });
@@ -185,13 +191,14 @@ console.log("  a critical camera whose motion detection (its linked entity) lost
   const ents = { [CAMERA]: e(CAMERA, "idle"), [MOTION]: { entity_id: MOTION, state: "unavailable", attributes: { device_class: "motion" } } };
   const map = { [CAMERA]: { entityId: CAMERA, type: "camera", label: "Gate camera", linkedEntityId: MOTION } };
   const registry = { [CAMERA]: "dev-gate", [MOTION]: "dev-gate" };
-  const fold = deviceFolding(map, [], registry);
+  const at = mapOf([CAMERA, MOTION], map, ents);
+  const fold = deviceFolding(at.placed, [], registry, {});
   const view = (critical) => {
     const input = { entityMap: map, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(),
-      mappedEntityIds: new Set([CAMERA, MOTION]), entities: ents, entityDeviceIds: registry, deviceUnits: {}, folding: fold, critical };
+      map: at, entities: ents, entityDeviceIds: registry, deviceUnits: {}, folding: fold, critical };
     const facts = lookFacts(input, fold);
     const devices = villaDevices({ ...input, facts });
-    const look = deviceLook(CAMERA, storeLookSource(ents, { entityMap: map, ...lookMarks(marksOf(facts, new Set())) }));
+    const look = deviceLook(CAMERA, storeLookSource(ents, { entityMap: map, ...lookMarks(marksOf(facts, at.placed, new Set())) }));
     const att = attentionFor({ devices, attentionItems: attentionOf({ devices, entities: ents, entityMap: map, resolvedRooms: {},
       fmData: EMPTY_FM_DATA }).attentionItems }, () => true);
     return { look, room: roomLook([look]).health, card: att.attentionGroups[0] && lineSources(att.attentionGroups[0].items[0]).severities[0],

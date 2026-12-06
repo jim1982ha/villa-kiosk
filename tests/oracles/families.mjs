@@ -32,13 +32,18 @@ ck("  ...a problem sensor naming no device of its own stays where its type goes 
 
 console.log("\n  the top bar draws a family's button only while something is in it:");
 {
-  const ctx = (map) => ({ entityMap: map, entities: Object.fromEntries(Object.keys(map).map((id) => [id, { entity_id: id, state: "off", attributes: {} }])),
-    dismissed: new Set(), suppressed: new Set(), mapped: new Set(Object.keys(map)), grouped: new Set() });
+  const { deviceAccess } = await import("@/auth/deviceAccess");
+  const { onTheMap } = await import("@/config/onTheMap");
+  const ctx = (entityMap) => {
+    const entities = Object.fromEntries(Object.keys(entityMap).map((id) => [id, { entity_id: id, state: "off", attributes: {} }]));
+    const map = onTheMap({ sceneEntityIds: new Set(), entityMap, inHa: (id) => id in entities, hidden: new Set(), dismissed: new Set() });
+    return { access: deviceAccess({ role: "owner", entityMap, entities, map }), entityMap, entities, placed: map.placed, grouped: new Set() };
+  };
   const map = { "light.<room>": { entityId: "light.<room>", type: "light", label: "L" }, "lock.<door>": { entityId: "lock.<door>", type: "lock", label: "D" } };
-  const got = occupiedCategories("owner", ctx(map), true);
+  const got = occupiedCategories(ctx(map), true);
   ck("a light and a lock: the light and access control families, nothing else", [...got].join() === "light,access_control", [...got]);
-  ck("  ...while the villa loads, every family (the bar never flashes empty)", occupiedCategories("owner", ctx({}), false) === null);
-  ck("  ...loaded with nothing mapped: none", occupiedCategories("owner", ctx({}), true)?.size === 0);
+  ck("  ...while the villa loads, every family (the bar never flashes empty)", occupiedCategories(ctx({}), false) === null);
+  ck("  ...loaded with nothing mapped: none", occupiedCategories(ctx({}), true)?.size === 0);
 }
 
 console.log("\n  the bottom bar's tiles follow the top bar's family order:");

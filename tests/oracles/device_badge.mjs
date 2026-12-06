@@ -8,7 +8,11 @@ const { deviceBadge } = await import("@/utils/deviceBadge");
 // whether the map draws a badge: the one answer's (auth/deviceAccess.mapShows, architecture review round 3, 2026-12-06)
 const { accessSubject, mapShows } = await import("@/auth/deviceAccess");
 const NO_DENIAL = (hidden) => ({ hiddenCategories: hidden, deniedTypes: [] });
-const badgeShown = (id, looks, hidden) => mapShows(id, accessSubject(id, looks), NO_DENIAL(hidden), looks);
+// what is placed on the map: the one answer (config/onTheMap, architecture review 2026-12-07), `hiddenInHa` hidden there
+const { onTheMap } = await import("@/config/onTheMap");
+const placedOf = (looks, hiddenInHa = []) => onTheMap({ sceneEntityIds: new Set(), entityMap: looks.config.entityMap,
+  inHa: (id) => !!looks.state(id), hidden: new Set(hiddenInHa), dismissed: new Set() }).placed;
+const badgeShown = (id, looks, hidden, hiddenInHa) => mapShows(id, accessSubject(id, looks), NO_DENIAL(hidden), looks, placedOf(looks, hiddenInHa));
 const { linkedIndex, motionLit, motionRoutingOf } = await import("@/babylon/motionRouting");
 const { storeLookSource } = await import("@/utils/deviceActivity");
 const { profileView } = await import("@/auth/permissions");
@@ -52,7 +56,7 @@ console.log("\n  a device's badge:");
   ck("  ...nor a linked entity's own badge, which wears its device's category",
      accessSubject("switch.<room>_relay", looks).category === cat && !badgeShown("switch.<room>_relay", looks, [cat]));
   const hiddenLooks = storeLookSource(entities, { entityMap, ...marks(["switch.<room>_heater"]) });
-  ck("a device hidden in the villa's system has no badge", !badgeShown("switch.<room>_heater", hiddenLooks, [])
+  ck("a device hidden in the villa's system has no badge", !badgeShown("switch.<room>_heater", hiddenLooks, [], ["switch.<room>_heater"])
      && badgeShown("switch.<room>_heater", looks, []));
 }
 

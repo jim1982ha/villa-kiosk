@@ -6,6 +6,10 @@
 // (issueSeverity), the badge (deviceLook) and its room (roomLook).
 import { ck, done } from "../consistency/check.mjs";
 const { deviceFolding, villaDevices, lookFacts, deviceReadings } = await import("@/config/deviceGroups");
+const { onTheMap } = await import("@/config/onTheMap");
+/** What is on the map, the one answer (config/onTheMap): `scene` drawn by 3D objects, the rows the villa's system has. */
+const mapOf = (scene, entityMap, entities, hidden = new Set(), dismissed = new Set()) => onTheMap({ sceneEntityIds: new Set(scene),
+  entityMap, inHa: (id) => !entities || id in entities, hidden, dismissed });
 const { buildReadiness } = await import("@/fm/readiness");
 const { attentionOf, attentionFor, issueSeverity } = await import("@/config/attention");
 const { cockpitCard, cardTop } = await import("@/config/cockpitCard");
@@ -28,17 +32,18 @@ const CAM = "camera.shed", PERSON = "binary_sensor.shed_person", SIGNAL = "senso
 const registry = Object.fromEntries([CAM, PERSON, SIGNAL, PRIVACY, RESTART, PET, BATTERY, PRESET].map((id) => [id, "dev-shed"]));
 const entityMap = { [CAM]: { entityId: CAM, type: "camera", label: "Shed camera" } };
 const suppressed = new Set([SIGNAL, PRIVACY, RESTART, BATTERY]), hidden = new Set([PRIVACY]);
-const folding = deviceFolding(entityMap, [], registry);
+const folding = deviceFolding(mapOf([CAM], entityMap, null, hidden).placed, [], registry, {});
 
 function villa(states, fmData = EMPTY_FM_DATA, may = () => true) {
   const entities = Object.fromEntries(states.map((e) => [e.entity_id, e]));
-  const input = { entityMap, deviceGroups: [], dismissed: new Set(), hidden, suppressed, batteries: new Set([BATTERY]), mappedEntityIds: new Set([CAM]),
+  const at = mapOf([CAM], entityMap, entities, hidden);
+  const input = { entityMap, deviceGroups: [], dismissed: new Set(), hidden, suppressed, batteries: new Set([BATTERY]), map: at,
     entities, entityDeviceIds: registry, deviceUnits: {}, folding };
   const facts = lookFacts(input, folding);
   const devices = villaDevices({ ...input, facts });
   const view = attentionFor({ devices, attentionItems: attentionOf({ devices, entities, entityMap,
     resolvedRooms: { [CAM]: "Shed" }, fmData }).attentionItems }, may);
-  const look = deviceLook(CAM, storeLookSource(entities, { entityMap, ...lookMarks(marksOf(facts, new Set())) }));
+  const look = deviceLook(CAM, storeLookSource(entities, { entityMap, ...lookMarks(marksOf(facts, at.placed, new Set())) }));
   const card = view.attentionGroups[0] ? cardTop(cockpitCard(view.attentionGroups[0], null)) : null;
   return { devices, view, look, card, sign: issueSeverity(view.attentionGroups, [CAM], devices.deviceOf),
     // what its window lists under "Also on this device", and the Recap's "All devices reporting"

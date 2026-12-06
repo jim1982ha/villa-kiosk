@@ -13,10 +13,11 @@
 import { usePanelActions } from "./PanelActionsContext";
 import ReadingsSection from "./ReadingsSection";
 
-/** `opened`: drawn inside the camera's "Also on this device" menu, whose button is its fold. */
-export default function DeviceReadings({ opened }: { opened?: boolean } = {}) {
+/** `opened`: drawn inside the camera's "Also on this device" menu, whose button is its fold. `except`: readings the
+ *  window already shows (a merged device's, MergedReadings), never listed twice. */
+export default function DeviceReadings({ opened, except = [] }: { opened?: boolean; except?: readonly string[] } = {}) {
   const { readings, onOpenReading } = usePanelActions();
-  const list = readings ?? [];
+  const list = (readings ?? []).filter((r) => !except.includes(r.id));
   return (
     // ⚠️ ANOTHER DEVICE STARTS AT THE FIRST FEW: its own "Show all" survived a switch to the next camera or reading
     <ReadingsSection title="Also on this device" noun="reading" opened={opened} resetOn={list.map((r) => r.id).join()}

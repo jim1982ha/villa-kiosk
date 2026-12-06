@@ -8,7 +8,7 @@ import type { ComponentType } from "react";
 import { Snowflake, Zap, CloudSun, Video } from "lucide-react";
 import { isOffline } from "@/utils/deviceHealth";
 import { locksGroup, lightsGroup } from "./summaryGroups";
-import { LOCK_FACT_WORDS, villaSummary } from "./villaSummary";
+import { LOCK_FACT_WORDS, villaSummary, placedKinds, powerFacts } from "./villaSummary";
 import { fmtTemp } from "@/utils/panelRules";
 import { formatUnitValue, formatSensorParts } from "@/utils/entityValue";
 import type { WeatherStation } from "./weatherStation";
@@ -17,7 +17,6 @@ import type { HassEntity } from "@/types/ha.types";
 import type { Category, EntityMapping } from "@/types/scene.types";
 import { CATEGORY_ORDER } from "./EntityCategories";
 import type { DeviceAccess } from "@/auth/deviceAccess";
-import { powerFacts } from "./villaSummary";
 
 type IconType = ComponentType<{ size?: number | string }>;
 
@@ -73,18 +72,15 @@ export function deriveTiles(
   // tile and the report can no longer disagree about the same door. This
   // function only chooses the words, the tone and what a tap opens.
   const facts = villaSummary({
-    entities, devices: { has: (id) => (allowed?.has(id) ?? true) && access.has(id) }, resolvedRooms,
+    entities, entityMap, devices: { has: (id) => (allowed?.has(id) ?? true) && access.has(id) }, resolvedRooms,
   });
   // the tile's switches: offered when the profile may switch every device it lists
   const can = (ids: readonly string[]) => ids.length > 0 && ids.every(access.controls);
 
   // ── Door locks ───────────────────────────────────────────────────────
-  // `lock.*` entities only — see locksGroup's own docstring for why this
-  // isn't extended to switches that merely LOOK like a door/gate relay by
-  // name (tried once, matched every "outdoor" light switch in the villa via
-  // an unanchored "door" substring — reverted). Shared with the Facility
-  // Readiness tab's "View doors" shortcut (see summaryGroups.ts) so both
-  // open the identical group, not two independently-derived lists.
+  // What the owner placed as a lock (villaSummary's header), never a switch that merely LOOKS like a door relay by
+  // name (tried once, matched every "outdoor" light switch via an unanchored "door" substring — reverted). Shared
+  // with the Facility Readiness tab's "View doors" shortcut (see summaryGroups.ts) so both open the identical group.
   const locksG = locksGroup(facts.locks, entities, entityMap);
   if (locksG && facts.locks) {
     const f = facts.locks;
@@ -196,7 +192,7 @@ export function deriveTiles(
   // power sensor is a FOLDED member, not a device (see villaSummary's header).
   // Only the power sensors the profile lists — the tile opens the Energy window, and the guest profile excludes
   // energy (2.496.210); one it may not see is neither counted nor summed.
-  const power = facts.power && powerFacts(Object.fromEntries(facts.power.ids.filter(access.has).map((id) => [id, entities[id]])));
+  const power = facts.power && powerFacts(placedKinds(entities, entityMap), access);
   if (power) {
     const totalW = power.totalW;
     tiles.push({
@@ -218,7 +214,8 @@ export function deriveTiles(
   // ⚠️ A WAY TO THE CAMERAS (owner, 2026-12-06): they were reached only from a map badge, Search or a hold. Only for a
   // villa that has cameras; a tap lists them, the one picked opens in the camera window (SummaryBar.CameraMenu).
   if (cameras?.length) {
-    // one hidden in the villa's system yet placed on the map is listed, and not in `entities`: not counted lost for it
+    // ⚠️ A HIDDEN PLACED CAMERA IS IN NO LIST (owner, 2026-12-07): the camera window's list (camerasToWatch) leaves it
+    // out; one not among the entities this bar counts is never counted lost
     const lost = cameras.filter((id) => id in entities && isOffline(entities[id])).length;
     tiles.push({
       id: "__cameras", kind: "cameras", icon: Video, label: "Cameras",

@@ -30,6 +30,9 @@ const { default: App } = await import("@/App");
 const { deviceAccess, nothingOnShown } = await import("@/auth/deviceAccess");
 const { deviceLook, storeLookSource, lookMarks, NO_MARKS, hasOnOff } = await import("@/utils/deviceActivity");
 const { picturedBadges } = await import("@/components/canvas/pictureLayout");
+const { onTheMap } = await import("@/config/onTheMap");
+/** The map with `ids` placed on it (each drawn by a 3D object): the one answer (config/onTheMap). */
+const mapOf = (ids, entityMap) => onTheMap({ sceneEntityIds: new Set(ids), entityMap, inHa: () => true, hidden: new Set(), dismissed: new Set() });
 
 /** The app opened as `role`, Only on pressed or not: its "Only on" button's tag. */
 async function onlyOnButton(role, onlyOn) {
@@ -58,8 +61,9 @@ const world = await pretendVilla({ role: "owner" });
 const { entities } = world.ha.state;
 const { entityMap } = world.config.config;
 const ids = Object.keys(entityMap);
-const mapped = new Set(ids);
-const access = (role, more = {}) => deviceAccess({ role, entityMap, entities, mapped, ...more });
+const map = mapOf(ids, entityMap);
+const mapped = map.placed;
+const access = (role, more = {}) => deviceAccess({ role, entityMap, entities, map, ...more });
 const shown = (a) => ids.filter((id) => a.onMap(id)).sort();
 // "on" is what the badge shows (owner, 2026-12-06: a TV at rest, a curtain fully open, are off): a device with an
 // on/off whose badge face is lit, or whose linked dot is filled by a linked entity with an on/off
@@ -95,16 +99,16 @@ console.log("\n  nothing on:");
 const dark = Object.fromEntries(Object.entries(entities).map(([id, e]) =>
   [id, ["light", "media_player", "cover", "climate", "switch", "fan"].includes(id.split(".")[0])
     ? { ...e, state: id.startsWith("cover.") ? "closed" : "off" } : e]));
-const darkAccess = deviceAccess({ role: "owner", entityMap, entities: dark, mapped, onlyOn: true });
+const darkAccess = deviceAccess({ role: "owner", entityMap, entities: dark, map, onlyOn: true });
 const lit = (id) => entities[id], none = (id) => dark[id];
 ck("Only on with nothing on: no badge on the map, and the notice says so",
-   shown(darkAccess).length === 0 && nothingOnShown(true, mapped, darkAccess, none));
+   shown(darkAccess).length === 0 && nothingOnShown(true, mapped, darkAccess, none, entityMap));
 ck("  ...not while something is on, not when Only on is off, not while the map is still loading",
-   !nothingOnShown(true, mapped, access("owner", { onlyOn: true }), lit) && !nothingOnShown(false, mapped, darkAccess, none)
-   && !nothingOnShown(true, new Set(), darkAccess, none));
+   !nothingOnShown(true, mapped, access("owner", { onlyOn: true }), lit, entityMap) && !nothingOnShown(false, mapped, darkAccess, none, entityMap)
+   && !nothingOnShown(true, new Set(), darkAccess, none, entityMap));
 const everyFamilyHidden = access("owner", { onlyOn: true, filter: ["comfort", "light", "network", "energy", "access_control", "others"] });
 ck("  ...nor when what is on is only hidden by the family buttons (it is not \"nothing is on\")",
-   !nothingOnShown(true, mapped, everyFamilyHidden, lit));
+   !nothingOnShown(true, mapped, everyFamilyHidden, lit, entityMap));
 
 console.log("\n  a curtain at rest is off, fully open or closed; one left part-way is on (owner, 2026-12-06)");
 {
@@ -122,7 +126,7 @@ console.log("\n  a device whose linked entity is on shows with Only on (owner, 2
   const em = { "sensor.pump_power": { entityId: "sensor.pump_power", type: "sensor", linkedEntityId: "switch.pump_relay" } };
   const on = { "sensor.pump_power": e("sensor.pump_power", "0"), "switch.pump_relay": e("switch.pump_relay", "on") };
   const off = { ...on, "switch.pump_relay": e("switch.pump_relay", "off") };
-  const a = (entities) => deviceAccess({ role: "owner", entityMap: em, entities, mapped: new Set(["sensor.pump_power"]), onlyOn: true });
+  const a = (entities) => deviceAccess({ role: "owner", entityMap: em, entities, map: mapOf(["sensor.pump_power"], em), onlyOn: true });
   ck("its relay on: the power sensor's badge stays on the map", a(on).onMap("sensor.pump_power"));
   ck("  ...its relay off: it goes", !a(off).onMap("sensor.pump_power"));
   ck("  ...and the map is not called empty while the relay is on",
@@ -131,7 +135,7 @@ console.log("\n  a device whose linked entity is on shows with Only on (owner, 2
 
 console.log("\n  one answer: the badge, its linked dot, Only on and the counts agree, state by state (owner, 2026-12-06)");
 {
-  const { lightFacts, climateFacts } = await import("@/config/villaSummary");
+  const { lightFacts, climateFacts, placedKinds } = await import("@/config/villaSummary");
   const e = (id, state, attributes = {}) => ({ entity_id: id, state, attributes, last_changed: "", last_updated: "" });
   const host = "sensor.example_host_power";
   // [name, entity, on as the owner reads it]
@@ -160,10 +164,11 @@ console.log("\n  one answer: the badge, its linked dot, Only on and the counts a
     const em = { [id]: { entityId: id }, [host]: { entityId: host, type: "sensor", linkedEntityId: id } };
     const ents = { [id]: dev, [host]: e(host, "12") };
     const src = storeLookSource(ents, { entityMap: em, ...lookMarks(NO_MARKS) });
-    const a = deviceAccess({ role: "owner", entityMap: em, entities: ents, mapped: new Set([id, host]), onlyOn: true });
+    const a = deviceAccess({ role: "owner", entityMap: em, entities: ents, map: mapOf([id, host], em), onlyOn: true });
     const lit = hasOnOff(id) && deviceLook(id, src).face === "active";
     const dot = deviceLook(host, src).linkPill;
-    const counted = (id.startsWith("light.") ? lightFacts(ents)?.on : id.startsWith("climate.") ? climateFacts(ents)?.active : null);
+    const placed = placedKinds(ents, em);
+    const counted = (id.startsWith("light.") ? lightFacts(placed)?.on : id.startsWith("climate.") ? climateFacts(placed)?.active : null);
     const seen = {
       badge: lit, onlyOn: a.onMap(id), linkedOnlyOn: a.onMap(host), dot, counted,
       nothingOn: nothingOnShown(true, new Set([id, host]), a, (x) => ents[x], em),
