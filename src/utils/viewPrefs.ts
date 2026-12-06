@@ -110,3 +110,14 @@ export function cameraFitsView(): boolean {
 export function setCameraFitsView(fit: boolean): void {
   writeString(CAMERA_FIT_KEY, fit ? "1" : "0");
 }
+
+const LAST_CAMERA_KEY = "villa-kiosk:last-camera";
+
+/** The camera last watched on this device: the bottom bar's Cameras tile opens it again (panelRules.cameraToOpen). */
+export function lastCamera(): string | null {
+  return readString(LAST_CAMERA_KEY);
+}
+
+export function setLastCamera(entityId: string): void {
+  if (readString(LAST_CAMERA_KEY) !== entityId) writeString(LAST_CAMERA_KEY, entityId);
+}

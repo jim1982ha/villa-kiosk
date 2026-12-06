@@ -130,8 +130,44 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
      R.cameraChoices(all, "camera.hik", hid, placed));
   const { readFileSync } = await import("node:fs");
   ck("  ...and the camera window steps through and lists exactly that",
-     /const cameraIds = cameraChoices\(Object\.keys\(entities\), mapping\.entityId, devices, \(id\) => id in config\.entityMap\)/
+     /cameraOrder\(Object\.keys\(entities\), mapping\.entityId, devices, \(id\) => id in config\.entityMap, entityLabel\)/
        .test(readFileSync(new URL("../../src/components/panels/CameraPanel.tsx", import.meta.url), "utf8")));
+  // owner, 2026-12-06: one order for the window's names and the bottom bar's Cameras tile — by the name a person reads
+  const names = { "camera.hik": "Zeta gate", "camera.tapo_hd": "Alpha room", "camera.solo_direct": "Mid hall" };
+  const order = R.cameraOrder(all, "", devices, placed, (id) => names[id] ?? id);
+  ck("the cameras' order is by their names, never their ids", order.join() === "camera.tapo_hd,camera.solo_direct,camera.hik", order);
+  ck("  ...and the bar's Cameras tile opens the camera last watched here while listed, else the first",
+     R.cameraToOpen(order, "camera.hik") === "camera.hik" && R.cameraToOpen(order, "camera.gone") === "camera.tapo_hd"
+       && R.cameraToOpen(order, null) === "camera.tapo_hd" && R.cameraToOpen([], null) === undefined);
+  ck("  ...and the bar draws the tile for the same list",
+     /cameraOrder\(Object\.keys\(entities\), "", devices, \(id\) => id in config\.entityMap, entityLabel\)/
+       .test(readFileSync(new URL("../../src/components/hud/SummaryBar.tsx", import.meta.url), "utf8")));
+}
+
+// owner, 2026-12-06: the gate's window lists who came in and how — each unlock with what the lock said with it,
+// whatever the lock calls it (no names known here)
+{
+  const day = Date.parse("2026-12-06T00:00:00Z");
+  const at = (h, m, s = 0) => new Date(day + ((h * 60 + m) * 60 + s) * 1000).toISOString();
+  const row = (state, t, attributes = {}) => ({ state, last_changed: t, last_updated: t, attributes: { friendly_name: "Gate", ...attributes } });
+  const rows = [
+    row("locked", at(0, 0), { unlock_type: "app", number: 1 }),
+    row("unlocked", at(8, 12), { unlock_type: "app", number: 1 }),
+    row("unlocked", at(8, 12, 2), { unlock_type: "card", number: 2 }),   // its attributes just after
+    row("locked", at(8, 13), { unlock_type: "card", number: 2 }),
+    row("unlocked", at(9, 0), { unlock_type: "card", number: 2 }),       // the same card again: unchanged, still said
+    row("locked", at(9, 1), { unlock_type: "card", number: 2 }),
+    row("unavailable", at(10, 0)),
+    row("unlocked", at(10, 5), { unlock_type: "card", number: 2 }),      // found again: no unlock
+  ];
+  const u = R.lockUnlocks(rows, day);
+  const line = (x) => x.facts.map((f) => `${f.words}: ${f.value}`).join(" · ");
+  ck("a lock's unlocks today, each with what changed with it, as words", u.length === 2
+     && line(u[0]) === "unlock type: card · number: 2" && line(u[1]) === "unlock type: card · number: 2", u);
+  ck("  ...the state it was in at midnight and a lock found again are no unlocks", u[0].at === Date.parse(at(8, 12)) && u[1].at === Date.parse(at(9, 0)));
+  const plain = R.lockUnlocks([row("locked", at(0, 0)), row("unlocked", at(7, 0)), row("locked", at(7, 1))], day);
+  ck("  ...a lock that says nothing more: the time alone", plain.length === 1 && plain[0].facts.length === 0, plain);
+  ck("an attribute's key as words, generically", R.attributeWords("card_user_id") === "card user id" && R.attributeWords("unlockType") === "unlock type");
 }
 
 // owner, 2026-11-26: a doorbell's latest snapshot (an image entity) opens in the camera window. Placed on the map, it

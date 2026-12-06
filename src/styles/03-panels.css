@@ -519,6 +519,32 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
     opacity: 0; visibility: hidden; pointer-events: none;
   }
 }
+/* ⚠️ THE CAMERAS' NAMES, ALWAYS IN SIGHT ON A TABLET, A LAPTOP OR A TV (CameraPanel, owner 2026-12-06): a row of their
+   own under the timeline, outside .camera-bottom-row so it never fades with the controls, one line that scrolls
+   sideways when they do not fit, the one watched marked. There the list button (.camera-list-btn) goes: one way to
+   switch. A phone (narrower than 721px, or shorter than 561px when held sideways) keeps the list and the swipe. */
+.camera-names { display: none; }
+@media (min-width: 721px) and (min-height: 561px) {
+  .camera-fullscreen { --cam-names: calc(var(--touch-min) + 12px + var(--safe-bottom, 0px)); }
+  .camera-list-btn { display: none; }
+  .camera-fullscreen.has-names { padding-bottom: var(--cam-names); box-sizing: border-box; }
+  .camera-names {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: var(--z-above);
+    height: var(--cam-names); box-sizing: border-box; background: #000;
+    display: flex; align-items: center; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin;
+    padding: 6px calc(20px + env(safe-area-inset-right, 0px)) calc(6px + var(--safe-bottom, 0px))
+             calc(20px + env(safe-area-inset-left, 0px));
+  }
+  .camera-names > .media-btn { flex: 0 0 auto; white-space: nowrap; min-height: var(--touch-min); }
+  .camera-names > .media-btn.on { border-color: var(--accent); }
+  /* the controls and the timeline sit above it, in the row layout and in a tablet's side rails alike */
+  .camera-fullscreen.has-names .camera-bottom-row,
+  .camera-fullscreen.has-names .camera-status-bar,
+  .camera-fullscreen.has-names .camera-controls { bottom: var(--cam-names); }
+}
+/* A lock's unlocks today (LockPanel): rows to read, not to press, lined as "Also on this device" */
+.lock-unlock-row { padding: 8px 4px; color: var(--text-primary); }
+.lock-unlock-row + .lock-unlock-row { border-top: 1px solid var(--hairline); }
 /* Wraps the HLS <video> together with its instant snapshot preview so the two
    overlap regardless of the video's own (pre-metadata) intrinsic size. */
 /* pointer-events: none — this spans the WHOLE panel (inset: 0), including

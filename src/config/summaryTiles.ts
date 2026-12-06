@@ -5,7 +5,8 @@
 // match its source text; the bar now only draws what this returns.
 
 import type { ComponentType } from "react";
-import { Snowflake, Zap, CloudSun } from "lucide-react";
+import { Snowflake, Zap, CloudSun, Video } from "lucide-react";
+import { isOffline } from "@/utils/deviceHealth";
 import { locksGroup, lightsGroup } from "./summaryGroups";
 import { LOCK_FACT_WORDS, villaSummary } from "./villaSummary";
 import { fmtTemp } from "@/utils/panelRules";
@@ -18,7 +19,7 @@ import { CATEGORY_ORDER } from "./EntityCategories";
 
 type IconType = ComponentType<{ size?: number | string }>;
 
-export type TileKind = "locks" | "weather" | "lights" | "climate" | "energy";
+export type TileKind = "locks" | "weather" | "lights" | "climate" | "energy" | "cameras";
 
 /** One rendered tile. Clicking it opens a SummaryGroupPanel listing (and
  *  controlling) the `entityIds` it represents. `value`/`tone` are the at-a-
@@ -58,6 +59,8 @@ export function deriveTiles(
   allowed?: { has(entityId: string): boolean },
   /** Home Assistant's temperature unit ("°C", "°F"), when known. */
   tempUnit?: string,
+  /** The villa's cameras this profile may watch, in the camera window's order (panelRules.cameraOrder). */
+  cameras?: string[],
 ): SummaryTile[] {
   const tiles: SummaryTile[] = [];
   // The FACTS are villaSummary's — shared with the readiness report, so the
@@ -199,6 +202,21 @@ export function deriveTiles(
       tone: "neutral",
       category: "energy",
       entityIds: facts.power.ids, title: "Energy", canControl: false,
+    });
+  }
+
+  // ── Cameras ──────────────────────────────────────────────────────────
+  // ⚠️ A WAY TO THE CAMERAS (owner, 2026-12-06): they were reached only from a map badge, Search or a hold. Only for a
+  // villa that has cameras; a tap opens the camera last watched on this device (panelRules.cameraToOpen, asked at the
+  // tap), its window naming every camera.
+  if (cameras?.length) {
+    // one hidden in the villa's system yet placed on the map is listed, and not in `entities`: not counted lost for it
+    const lost = cameras.filter((id) => id in entities && isOffline(entities[id])).length;
+    tiles.push({
+      id: "__cameras", kind: "cameras", icon: Video, label: "Cameras",
+      value: !lost ? "Online" : cameras.length === 1 ? LOCK_FACT_WORDS.lost : `${lost} ${LOCK_FACT_WORDS.lost}`,
+      tone: lost ? "warn" : "neutral", category: "access_control",
+      entityIds: cameras, title: "Cameras", canControl: false,
     });
   }
 

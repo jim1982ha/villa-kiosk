@@ -26,7 +26,7 @@ import { useHA } from "@/ha/HAStateStore";
 import { useConfig } from "@/config/ConfigContext";
 import { useProfile } from "@/auth/ProfileContext";
 import { isCategoryAllowed, listedDevices } from "@/auth/permissions";
-import { categorySurface, type DeviceSurfaceState } from "@/config/EntityCategories";
+import { categorySurface, effectiveCategory, subjectOf, type DeviceSurfaceState } from "@/config/EntityCategories";
 import { useResolvedTheme } from "@/hooks/useResolvedTheme";
 import { markImage } from "@/babylon/badgeIcons";
 import type { HaSceneInfo } from "@/config/haScenes";
@@ -38,6 +38,9 @@ import { useSceneConfirm } from "@/hooks/useSceneConfirm";
 import { useVillaModel } from "@/config/VillaModel";
 import { deriveTiles, type SummaryTile } from "@/config/summaryTiles";
 import { countOf } from "@/utils/countOf";
+import { cameraOrder, cameraToOpen } from "@/utils/panelRules";
+import { lastCamera } from "@/utils/viewPrefs";
+import { useEntityLabel } from "@/hooks/useEntityLabel";
 
 // The Energy window (its charts and figures) is its own file, read the first time it opens: the villa's first screen
 // does not wait for it.
@@ -216,7 +219,7 @@ function SceneMenu({ scenes, apply }: {
 }
 
 export default function SummaryBar({ onOpenEntity, scenes }: Props) {
-  const { entityDeviceIds, haConfig } = useHA();
+  const { entityDeviceIds, haConfig, entities } = useHA();
   const { ask: askScene, dialog: sceneDialog } = useSceneConfirm();
   const { role } = useProfile();
   const { config, resolvedRooms } = useConfig();
@@ -233,7 +236,8 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
   // are excluded up front (the villa model's visibleEntities) so a tile's
   // "3 On" count never disagrees with the (also-filtered, see
   // SummaryGroupPanel) list its tap opens.
-  const { visibleDevices, mappedEntityIds, visibleEntities } = useVillaModel();
+  const { visibleDevices, mappedEntityIds, visibleEntities, devices } = useVillaModel();
+  const entityLabel = useEntityLabel();
   // What this profile's lists cover — the SAME set the list a tile opens
   // shows (SummaryGroupPanel), so a guest's tile cannot count an off-map
   // device their list leaves out.
@@ -254,14 +258,21 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const station = useMemo(() => found, [stationKey]);
 
+  // The Cameras tile's cameras: the camera window's list, in its order (panelRules.cameraOrder), those this profile may see
+  const cameras = useMemo(
+    () => cameraOrder(Object.keys(entities), "", devices, (id) => id in config.entityMap, entityLabel)
+      .filter((id) => role && isCategoryAllowed(role, effectiveCategory(subjectOf(id, config.entityMap[id], entities[id], "camera")))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visibleEntities, devices, config.entityMap, role],
+  );
   const deviceTiles = useMemo(
-    () => deriveTiles(visibleEntities, config.entityMap, resolvedRooms, (c) => (role ? isCategoryAllowed(role, c) : false), station, villaDeviceSet, haConfig?.unit_system?.temperature),
+    () => deriveTiles(visibleEntities, config.entityMap, resolvedRooms, (c) => (role ? isCategoryAllowed(role, c) : false), station, villaDeviceSet, haConfig?.unit_system?.temperature, cameras),
     // ⚠️ villaDeviceSet, NOT villaDevices. This read `villaDevices` — the
     // imported FUNCTION, a module constant that never changes — so the two
     // inputs unique to the set above (mappedEntityIds, entityDeviceIds) could
     // not invalidate the tiles. mappedEntityIds arrives late, when the GLB
     // finishes loading, which is exactly the moment the counts must move.
-    [visibleEntities, config.entityMap, resolvedRooms, role, station, villaDeviceSet],
+    [visibleEntities, config.entityMap, resolvedRooms, role, station, villaDeviceSet, cameras],
   );
 
   // Hidden via Settings, or nothing to show. (The view-mode/default-view
@@ -288,7 +299,11 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
   return (
     <>
       <div className="summary-bar" ref={trackSummaryBar} role="toolbar" aria-label="Quick controls and summaries">
-        {deviceTiles.map((t) => <Tile key={t.id} t={t} onOpen={setOpenGroup} />)}
+        {/* the Cameras tile opens a camera itself: the one last watched on this device, else the first (cameraToOpen) */}
+        {deviceTiles.map((t) => <Tile key={t.id} t={t} onOpen={(x) => {
+          const cam = x.kind === "cameras" ? cameraToOpen(x.entityIds, lastCamera()) : undefined;
+          if (cam) onOpenEntity(cam); else setOpenGroup(x);
+        }} />)}
         {scenes.length > 0 && (
           <SceneMenu
             scenes={scenes}
