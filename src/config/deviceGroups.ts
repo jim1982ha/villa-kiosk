@@ -104,6 +104,8 @@ export function suggestDeviceGroups(
   entityMap: Record<string, EntityMapping>,
   existingGroups: DeviceGroup[],
   entityDeviceIds: Record<string, string> = {},
+  /** Hidden in the villa's system: never the row that stands for its device while another is not. */
+  hidden: ReadonlySet<string> = new Set(),
 ): DeviceGroupSuggestion[] {
   const already = groupedEntityIds(existingGroups);
   const ids = Object.keys(entityMap);
@@ -122,7 +124,11 @@ export function suggestDeviceGroups(
   for (const members of byDevice.values()) {
     if (members.length < 2) continue;
     // in the order the owner placed them (the entity map's own order: PLACED_ORDER)
-    const primary = members.find((id) => id.endsWith("_temperature")) ?? members[0];
+    // ⚠️ NEVER A SWITCHED-OFF ROW (owner, 2026-12-06): a row the owner turned off in Advanced Settings does not stand
+    // for its device while another of its rows is on
+    // nor one Home Assistant hides (a switch_as_x lock's own relay switch)
+    const on = members.filter((id) => !entityMap[id]?.disabled && !hidden.has(id));
+    const primary = on.find((id) => id.endsWith("_temperature")) ?? on[0] ?? members[0];
     for (const id of members) {
       if (id === primary) continue;
       suggestions.push({ primaryEntityId: primary, memberEntityId: id });
@@ -188,8 +194,12 @@ export function suggestDeviceGroups(
 /** Hidden in the villa's system: the entity, or the entity its device stands under (the fold) — ONE predicate for the
  *  device list (selectableDeviceIds) and every look (VillaDevices.isHidden → deviceActivity's LookSource), so the map
  *  can never paint red a device the Cockpit no longer lists (architecture review, 2026-10-21). */
-export function hiddenIn(hidden: ReadonlySet<string>, repOf: ReadonlyMap<string, string>): (entityId: string) => boolean {
-  return (id) => hidden.has(id) || hidden.has(repOf.get(id) ?? id);
+export function hiddenIn(hidden: ReadonlySet<string>, repOf: ReadonlyMap<string, string>,
+  placed?: (entityId: string) => boolean): (entityId: string) => boolean {
+  // ⚠️ A PLACED THING IS JUDGED BY ITSELF (owner, 2026-12-06: the parking door's lock, a switch_as_x wrapper, had no
+  // badge: its device stood under the relay switch it wraps, which Home Assistant hides): what the owner placed on the
+  // map is hidden only when it is hidden itself; the device's fold hides only the parts nobody placed.
+  return (id) => hidden.has(id) || (!placed?.(id) && hidden.has(repOf.get(id) ?? id));
 }
 
 function selectableDeviceIds(
@@ -231,6 +241,7 @@ export function deviceFolding(
   entityDeviceIds: Record<string, string>,
   /** device_id → the whole device it is a part of (registryResolve.deviceUnits). */
   deviceUnits: Readonly<Record<string, string>> = {},
+  hidden: ReadonlySet<string> = new Set(),
 ): Map<string, string> {
   const repOf = new Map<string, string>();
   for (const g of deviceGroups) {
@@ -245,7 +256,7 @@ export function deviceFolding(
   // but whose entities do not match that pair was ONE device in Settings and
   // TWO in the offline count: exactly the drift `unavailableDeviceIds`'
   // docstring claims was paid for and ended.
-  for (const s of suggestDeviceGroups(entityMap, [...deviceGroups], entityDeviceIds)) {
+  for (const s of suggestDeviceGroups(entityMap, [...deviceGroups], entityDeviceIds, hidden)) {
     if (!repOf.has(s.memberEntityId)) repOf.set(s.memberEntityId, s.primaryEntityId);
   }
   // ⚠️ AN ENTITY THAT IS NOT ON THE MAP STILL BELONGS TO ITS DEVICE (2.496.258).
@@ -385,7 +396,7 @@ export function lookFacts(input: Pick<VillaDeviceInput, "critical" | "hidden" | 
   | "deviceUnits" | "entityMap" | "deviceGroups">, folding: ReadonlyMap<string, string>): LookFacts {
   return {
     critical: criticalDevices(input.critical, folding, input.entityDeviceIds, input.deviceUnits),
-    isHidden: hiddenIn(input.hidden, folding),
+    isHidden: hiddenIn(input.hidden, folding, (id) => id in input.entityMap),
     partsOf: devicePartsOf(input, folding),
   };
 }
@@ -481,7 +492,7 @@ export interface VillaDevices {
 export function villaDevices(input: VillaDeviceInput): VillaDevices {
   // the villa model's own set-up when no fold is handed in (VillaModel: useDeviceIdentity, lookFacts), sub-devices
   // included: a check builds the villa the way the app does
-  const folding = input.folding ?? deviceFolding(input.entityMap, input.deviceGroups, input.entityDeviceIds, input.deviceUnits);
+  const folding = input.folding ?? deviceFolding(input.entityMap, input.deviceGroups, input.entityDeviceIds, input.deviceUnits, input.hidden);
   const facts = input.facts ?? lookFacts(input, folding);
   const { ids, parts } = selectableDeviceIds(input.entityMap, input.mappedEntityIds, input.entities, input.dismissed,
     folding, facts.isHidden);

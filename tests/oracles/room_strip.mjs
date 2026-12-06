@@ -106,7 +106,7 @@ console.log("\n  a device with a part in another room: each room lists what is i
   ck("the Gym Room lists its light, though the device's row is outdoors", roomMembers("owner", "Gym Room", ctx).join() === "light.top");
   ck("  ...and outdoors, the device's row", roomMembers("owner", "Outdoor 2F", ctx).join() === "light.bottom");
   const same = { ...ctx, roomOf: () => "Gym Room" };
-  ck("  ...both parts in one room: one row, the device's", roomMembers("owner", "Gym Room", same).join() === "light.bottom");
+  ck("  ...both parts in one room: each on the map, each listed (a badge each)", roomMembers("owner", "Gym Room", same).join() === "light.top,light.bottom");
 }
 
 done("✅ a chosen room opens and closes by its rules, says its lights, and its list opens at its scenes");
