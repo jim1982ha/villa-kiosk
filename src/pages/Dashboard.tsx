@@ -8,6 +8,7 @@ import { useInterval } from "@/hooks/useInterval";
 import { Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { PicturePlaces } from "@/components/canvas/PictureView";
 import { lazyReloading } from "@/utils/lazyReloading";
+import VillaLoading from "@/components/canvas/VillaLoading";
 import { reportDeviceView, shownDeviceView, subscribeDeviceView } from "@/utils/deviceVerdict";
 import SummaryGroupPanel from "@/components/panels/SummaryGroupPanel";
 import { Layers } from "lucide-react";
@@ -39,14 +40,14 @@ import { loadSyncBaseline, locationToAdopt } from "@/config/deviceConfig";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import RoomChoiceSheet, { type RoomChoice } from "@/components/hud/RoomChoiceSheet";
 import { useProfile } from "@/auth/ProfileContext";
-import { panelMapping, profileView, roleCan } from "@/auth/permissions";
+import { mayControlDevice, panelMapping, profileView, roleCan } from "@/auth/permissions";
 import { doorsFor } from "@/auth/doors";
 import { useAgent } from "@/agent/AgentContext";
 import GuestReportModal from "@/components/fm/GuestReportModal";
 import { useHA } from "@/ha/HAStateStore";
 import { displayLabelFor } from "@/config/EntityMap";
 import { deviceRoom, entityIdsKey, resolveRooms, roomIdSet } from "@/config/devicePlace";
-import { deriveHaScenes, scenesForRoom } from "@/config/haScenes";
+import { deriveHaScenes, runnableScenes, scenesForRoom } from "@/config/haScenes";
 import { CATEGORY_ICONS, CATEGORY_LABELS } from "@/config/EntityCategories";
 import { deviceLook, lookMarks, storeLookSource } from "@/utils/deviceActivity";
 import { chipRooms, shown as surfaceShown, mergeTeleportPoints, roomChoicesFor, type Surface } from "./surfaces";
@@ -152,7 +153,7 @@ export default function Dashboard() {
   // added/edited/removed in HA's own Scene Editor shows up here on the very
   // next entity update. Computed once here (not per-panel-open) since both
   // the cluster panel below AND SummaryBar's global tile need it.
-  const haScenes = useMemo(
+  const allScenes = useMemo(
     () => deriveHaScenes(entities, suppressedEntityIds, resolvedRooms),
     [entities, suppressedEntityIds, resolvedRooms],
   );
@@ -187,6 +188,14 @@ export default function Dashboard() {
   // the villa model, built once here and handed down (VillaModelProvider below): this page reads the same value
   const villa = useVillaModelValue(villaSets);
   const { dismissedIds, mappedEntityIds } = villaSets;
+  // The scenes this profile may run, ONE list for the bar's Scene menu, Search and a room's scenes (runnableScenes).
+  const haScenes = useMemo(() => {
+    const covers = villa.visibleTo(role);
+    return runnableScenes(allScenes, {
+      listed: { has: (id) => id in villa.visibleEntities && covers.has(id) },
+      mayControl: (id) => mayControlDevice(role, id, config.entityMap[id], entities[id]),
+    });
+  }, [allScenes, villa, role, config.entityMap, entities]);
   // Mirrored into a ref for the motion-toast subscription below, which reads
   // it from inside a subscribeAll callback set up once ([subscribeAll] only)
   // — a plain closure over the memo would freeze on whatever set existed at
@@ -806,7 +815,8 @@ export default function Dashboard() {
     <AnnouncementsProvider>
     {/* ...and on this profile's conversation with VESTA: the robot, Messages' pinned thread and "Ask VESTA" read it */}
     <ConversationProvider>
-      <Suspense fallback={<div className="center-overlay center-overlay-loading"><div className="spinner" aria-hidden="true" /></div>}>
+      {/* the same "Loading the villa…" the 3D view then shows with its % (VillaLoading), from the first frame */}
+      <Suspense fallback={<VillaLoading />}>
         {view === "pictures" ? (
           <PictureView onEntityPicked={onEntityPicked} onEntityLongPressed={onEntityLongPressed}
             onClusterPicked={handleClusterHeld} marks={marks}

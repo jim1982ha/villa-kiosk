@@ -478,25 +478,31 @@ export default function HUD({
               never an .active/lit background once one IS set, which would
               read as a stray toggle sitting on the app icon rather than the
               brand mark it still is the rest of the time. */}
-          <button
-            type="button"
-            className={`hud-home-btn${hasOverviewDefault ? "" : " has-hold-action"}`}
-            {...homeButtonProps}
-            data-tip="Tap for this device's default view · long-press / right-click to set it to the current view"
-            aria-label="Go to this device's default overview view"
-            aria-describedby="home-btn-hint"
-          >
-            {/* Sized to very nearly fill .hud-home-btn (--hud-pill-h): the
-                mark is its own squircle, so its height IS the app icon's
-                perceived height — a smaller glyph in a correctly-sized box
-                looks exactly like the undersized icon this was reported as.
-                A couple of px shy of the box so the focus ring and the
-                has-hold-action dot still have somewhere to land. */}
-            {/* size={null}: the rail width (--hud-rail-w) sizes it in CSS,
-                so the tile and the floor block under it are one number. */}
-            <VestaAppIcon />
-          </button>
-          <span id="home-btn-hint" className="sr-only">Hold Space (or right-click) to save the current view as the default</span>
+          {/* ⚠️ ON THE PICTURES THE ICON IS THE PLAIN MARK (owner, 2026-12-06): a default view is a 3D camera, and a tap
+              there said "No default view saved yet, long-press…", a hold "Switch to overview…". Same box, no action. */}
+          {has3d ? (<>
+            <button
+              type="button"
+              className={`hud-home-btn${hasOverviewDefault ? "" : " has-hold-action"}`}
+              {...homeButtonProps}
+              data-tip="Tap for this device's default view · long-press / right-click to set it to the current view"
+              aria-label="Go to this device's default overview view"
+              aria-describedby="home-btn-hint"
+            >
+              {/* Sized to very nearly fill .hud-home-btn (--hud-pill-h): the
+                  mark is its own squircle, so its height IS the app icon's
+                  perceived height — a smaller glyph in a correctly-sized box
+                  looks exactly like the undersized icon this was reported as.
+                  A couple of px shy of the box so the focus ring and the
+                  has-hold-action dot still have somewhere to land. */}
+              {/* size={null}: the rail width (--hud-rail-w) sizes it in CSS,
+                  so the tile and the floor block under it are one number. */}
+              <VestaAppIcon />
+            </button>
+            <span id="home-btn-hint" className="sr-only">Hold Space (or right-click) to save the current view as the default</span>
+          </>) : (
+            <span className="hud-home-btn hud-home-mark"><VestaAppIcon /></span>
+          )}
           {/* The text clips here, not on .hud-brand: the app icon beside it
               carries the left rail's shadow, which a clipping parent would
               cut off (see .hud-brand-text). */}
@@ -791,7 +797,7 @@ export default function HUD({
       </div>
 
       {legendOpen && (
-        <LegendModal onClose={() => setLegendOpen(false)} listable={visibleCategories}
+        <LegendModal onClose={() => setLegendOpen(false)} listable={visibleCategories} has3d={has3d}
           onListCategory={(category) => { setLegendOpen(false); onOpenCategory(category); }}
           onShowTips={() => { setLegendOpen(false); onShowTips(); }} />
       )}
