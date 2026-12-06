@@ -1,3 +1,14 @@
+## 2.496.962
+
+- **Rooms right under 2F.** In the left column, Rooms now comes straight after 1F and 2F; the walk / bird's-eye
+  switch closes the section below it.
+- **The floors ring level with Rooms.** Holding Rooms now shows 1F and 2F at the button's own height, not below it;
+  only a long arc of rooms moves to fit the screen.
+- **An unknown opener is not shown.** When a lock does not know who opened it ("Unspecified", "unknown"), its unlock
+  shows just the time.
+- **The new-version notice comes sooner.** The installed app now checks for a new version every 2 minutes (was 10), and
+  also as soon as the window gets focus back or the network returns.
+
 ## 2.496.961
 
 - **A device's problem in one line.** A device window with a fault or a ticket now starts with one folded line at the
