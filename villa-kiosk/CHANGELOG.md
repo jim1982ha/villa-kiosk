@@ -1,3 +1,8 @@
+## 2.496.980
+
+- **Rooms, simpler.** The floor you are on is a small pill on the Rooms icon (the green dot is gone). In the ring, a tap
+  on 1F or 2F shows that floor and closes the ring; holding it shows that floor's rooms.
+
 ## 2.496.979
 
 - **Rooms: a tap for floors and rooms.** A tap on Rooms now opens the ring: the floors as big buttons, the floor shown
