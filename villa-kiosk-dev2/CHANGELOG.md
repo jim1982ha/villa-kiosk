@@ -1,3 +1,11 @@
+## 2.496.973
+
+- **The room notice, tidy.** When you land in a room, the ✕ ends the notice's line instead of covering the Devices
+  button. A room with no lights now says what it has ("2 devices", or "No devices on the map") instead of its name alone.
+- **"Also on this device" folded.** In every device window it starts as one line with its count, like "Unlocked today";
+  the two folded lines sit together without a line between them. Opened, it lists its rows straight away, without a
+  second "Show all" (that only appears past ten).
+
 ## 2.496.972
 
 - **Camera names at the top.** In the camera window the row of camera names now sits right under the title, on every
