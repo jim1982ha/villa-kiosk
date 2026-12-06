@@ -16,14 +16,18 @@
 // a room does what choosing it in the Rooms window does.
 // ⚠️ A TAP ON A FLOOR SHOWS IT, A HOLD ITS ROOMS (owner, 2026-12-06: "when simply clicking on the contextual 1F / 2F
 // buttons ... don't show the rest of the carousel. The room details shall only appear when the user long-presses
-// 1F / 2F"): a tap switches the villa and closes the ring; a hold switches it and shows that floor's rooms.
+// 1F / 2F"): a tap switches the villa and closes the ring; a hold shows that floor's rooms.
+// ⚠️ A HOLD ONLY LISTS THE ROOMS, THE VILLA STAYS (owner, 2026-12-06: "don't show the 2F floor without selecting a 2F
+// room or confirming the end of the long press on the 2F button"): the floor changes when one of its rooms is chosen or
+// its chip is tapped; closing the ring leaves the villa on the floor it shows.
 
 import type { TeleportPoint } from "@/types/scene.types";
 
 export interface RadialItem {
   key: string;
   label: string;
-  /** Viewport coordinates (position: fixed) of the chip centre. */
+  /** Viewport coordinates (position: fixed): a floor chip's centre; a room pill's left edge, at its middle height (the
+   *  pill grows rightwards, away from the floor chips, whatever its name's length). */
   x: number;
   y: number;
   /** A floor, or a room of the floor `floor`. */
@@ -31,28 +35,38 @@ export interface RadialItem {
   floor: number;
   /** Lit (the accent): the floor the villa shows, as the left column's floor buttons marked it. */
   active: boolean;
-  /** A floor whose rooms show (outlined when it is not the lit one: a walker's floor stays until a room is chosen). */
+  /** A floor whose rooms show (outlined when it is not the lit one: the villa stays on its floor until a room of this one
+   *  is chosen or this chip tapped). */
   open?: boolean;
 }
 
-/** Where an open ring sits: its centre beside the Rooms button, and its floors, lowest first. */
-/** `cy`: the rooms' arc centre (clamped so the largest arc fits); `floorCy`: the floors' (the first level with the Rooms button). */
-export interface RoomRing { cx: number; cy: number; floorCy: number; floors: number[] }
+/** The box a chip covers on screen (a room pill at its widest name), for "nothing overlaps". */
+export interface ChipBox { left: number; top: number; right: number; bottom: number }
+
+/** Where an open ring sits: its centre beside the Rooms button, and its floors, lowest first. `mid`, `top`: the Rooms
+ *  button's middle and top (a floor's rooms are centred on its middle, never above its top: under the top bar);
+ *  `floorCy`: the floors' arc centre (the first level with the Rooms button). */
+export interface RoomRing { cx: number; mid: number; top: number; floorCy: number; floors: number[] }
 
 export interface Viewport { width: number; height: number }
 
-const ROOM_R = 228;            // baseline outer-arc radius — the original, always-fine "few rooms" size
-const ROOM_MIN_ARC_PX = 48;    // safe arc-length per room AT that baseline (228px radius, ~12° steps)
+const ROOM_R = 228;            // the rooms' arc radius for a few rooms — the original, always-fine size
+const ROOM_ARC_MAX_DEG = 72;   // a long list's arc bends at most this far either side, its radius growing instead
 const ROOM_VIEWPORT_PAD = 40;  // top/bottom breathing room — matches the cy-clamp margin below
-const ROOM_R_FLOOR = 90;       // sanity floor so an extreme case never collapses the fan onto the button
-const RADIAL_CHIP_HALF_W = 95; // half the widest room chip (.radial-item max-width: 190px)
+// ⚠️ A ROOM PILL'S BOX (.radial-item: max-width 190px, ~30px tall): the rooms are one row each, this far apart, so no
+// two pills ever touch however the arc bends (they used to step 12° along it: near its ends a step was ~20px tall)
+export const ROOM_PILL_W = 190;
+export const ROOM_PILL_H = 32;
+const ROOM_ROW_PX = 40;        // a pill's height and its gap, top to bottom
 const ANCHOR_GAP = 16;         // the ring's centre sits this far right of the Rooms button
-const FLOOR_R = 72;            // the floors' inner arc, inside every room arc (rooms sit at ROOM_R or more)
+const FLOOR_R = 72;            // the floors' inner arc
 // ⚠️ THE FLOOR CHIPS ARE THE OLD FLOOR BUTTONS' SIZE (owner, 2026-12-06: "Make the contextual 1F / 2F buttons appear
 // bigger"): the Rooms button's footprint (--hud-rail-w, 50px; .radial-floor), a finger's 44px and more
 const FLOOR_STEP_PX = 58;      // one floor chip's height (50px) and its gap, along that arc
 const FLOOR_CHIP_HALF_W = 25;  // half a floor chip ("1F")
-const LIST_GAP = 12;           // the rooms' column starts this far right of the floor chips
+// ⚠️ THE ROOMS START RIGHT OF THE FLOOR CHIPS (owner, 2026-12-06: "Show the room carousel more to the right, NOT
+// overlapping the 1F/2F buttons"): the arc's leftmost pill and the column both begin this far right of every chip
+const LIST_GAP = 12;
 
 /** A floor's rooms, alphabetical — reads as a deliberately organised list
  *  rather than whatever order rooms happened to be added. */
@@ -60,60 +74,51 @@ export function roomsOnFloor(points: readonly TeleportPoint[], floor: number): T
   return points.filter((p) => (p.floor ?? 1) === floor).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Half-angle (deg) of the room fan for `n` rooms: a tight ~12° step per room
- *  until the spread saturates at ±86°. */
-function halfAngle(n: number): number {
-  return n <= 1 ? 0 : Math.min(86, ((n - 1) * 12) / 2);
-}
+/** Half the rooms' height on the arc: their middles, first to last, one row apart. */
+const halfSpan = (n: number): number => (Math.max(0, n - 1) * ROOM_ROW_PX) / 2;
 
-/** The radius `n` rooms need for their safe label spacing on the arc —
- *  asked by both the radius and the does-it-fit test (2.496.263). */
-function neededRadius(n: number): number {
-  const half = halfAngle(n);
-  let needed = ROOM_R;
-  if (n > 1) {
-    const stepRad = ((2 * half) / (n - 1)) * (Math.PI / 180);
-    if (stepRad > 0) needed = Math.max(ROOM_R, ROOM_MIN_ARC_PX / stepRad);
-  }
-  return needed;
-}
+/** The rooms' arc radius: the few rooms' size, larger for a long list so it bends at most ROOM_ARC_MAX_DEG. */
+const arcRadius = (n: number): number => Math.max(ROOM_R, halfSpan(n) / Math.sin((ROOM_ARC_MAX_DEG * Math.PI) / 180));
 
-/**
- * Outer arc radius for `n` rooms. The baseline (228px) reproduces the original
- * "few rooms" look. Past ~15 rooms the spread saturates at ±86°, so the radius
- * grows instead to keep the same safe per-room spacing — capped by the
- * viewport's height so the dial is never pushed off-screen.
- */
-function radiusFor(n: number, vp: Viewport): number {
-  const maxForViewport = vp.height / 2 - ROOM_VIEWPORT_PAD;
-  // ⚠️ NOT clamp(needed, ROOM_R_FLOOR, maxForViewport), which it looks like.
-  // The FLOOR wins here: on a short viewport maxForViewport can fall below
-  // ROOM_R_FLOOR, and clamp() would let the ceiling win and collapse the fan
-  // to something unreadable. Written this way on purpose — do not converge.
-  return Math.max(ROOM_R_FLOOR, Math.min(neededRadius(n), maxForViewport));
-}
+/** How far the arc's middle pill sits right of its ends' (the arc's bend). */
+const bulge = (n: number): number => {
+  const r = arcRadius(n), h = halfSpan(n);
+  return r - Math.sqrt(r * r - h * h);
+};
+
+/** Where the rooms start (the arc's ends, the column's left edge): right of the floor chips and a gap, or, for a villa
+ *  of one floor (no chip), the ring's own start beside the Rooms button. */
+const roomsLeft = (ring: RoomRing): number =>
+  ring.floors.length > 1 ? ring.cx + FLOOR_R + FLOOR_CHIP_HALF_W + LIST_GAP : ring.cx;
 
 /**
- * Whether `n` rooms fit the arc at their safe spacing on this screen, and the
- * arc fits across it.
+ * Whether `n` rooms fit the arc on this screen, top to bottom and across.
  *
  * ⚠️ OVERLAP IS NO LONGER THE FALLBACK (owner, 2026-10-01). Past the viewport
  * cap the arc used to let labels overlap: on a phone held upright, 17 rooms
  * stacked onto each other — unreadable, and a tap could land on the wrong
  * room. When the arc does not fit, the same rooms show as one scrollable
- * column instead; the arc stays wherever it fits (the wall tablet).
+ * column instead; the arc stays wherever it fits (the wall tablet, a laptop).
  */
-function arcFits(n: number, cx: number, vp: Viewport): boolean {
-  const needed = neededRadius(n);
-  return needed <= vp.height / 2 - ROOM_VIEWPORT_PAD && cx + needed + RADIAL_CHIP_HALF_W <= vp.width - 8;
+function arcFits(n: number, ring: RoomRing, vp: Viewport): boolean {
+  return 2 * halfSpan(n) + ROOM_PILL_H <= vp.height - ROOM_VIEWPORT_PAD - ring.top
+    && roomsLeft(ring) + bulge(n) + ROOM_PILL_W <= vp.width - 8;
 }
 
-/** A point of an arc of `n` chips spread ±`half` degrees around the ring's centre (the floors' and the rooms' one
- *  layout). */
+/** A point of the floors' arc: `n` chips spread ±`half` degrees around the ring's centre. */
 function onArc(i: number, n: number, half: number, radius: number, cx: number, cy: number): { x: number; y: number } {
   const deg = n <= 1 ? 0 : -half + (2 * half) * (i / (n - 1));
   const rad = (deg * Math.PI) / 180;
   return { x: cx + radius * Math.cos(rad), y: cy + radius * Math.sin(rad) };
+}
+
+/** The box a chip covers on screen: a floor chip's square round its centre; a room pill from its left edge, at its
+ *  widest. The arc's pills never meet a floor chip nor each other (tests/oracles/room_ring.mjs). */
+export function chipBox(it: Pick<RadialItem, "kind" | "x" | "y">): ChipBox {
+  if (it.kind === "floor") {
+    return { left: it.x - FLOOR_CHIP_HALF_W, right: it.x + FLOOR_CHIP_HALF_W, top: it.y - FLOOR_CHIP_HALF_W, bottom: it.y + FLOOR_CHIP_HALF_W };
+  }
+  return { left: it.x, right: it.x + ROOM_PILL_W, top: it.y - ROOM_PILL_H / 2, bottom: it.y + ROOM_PILL_H / 2 };
 }
 
 /** The ring's floors: the model's storeys where there is a 3D view, else (the villa pictures, every floor on screen)
@@ -123,20 +128,11 @@ export function ringFloors(has3d: boolean, storeys: readonly number[], points: r
   return [...new Set(points.map((p) => p.floor ?? 1))].sort((a, b) => a - b);
 }
 
-/** Open the ring beside the Rooms button (`anchor`, its client rect): centre clamped so the largest floor's room arc
- *  is never clipped top or bottom. */
+/** Open the ring beside the Rooms button (`anchor`, its client rect). */
 export function openRoomRing(
-  floors: readonly number[], points: readonly TeleportPoint[],
-  anchor: { right: number; top: number; height: number }, vp: Viewport,
+  floors: readonly number[], anchor: { right: number; top: number; height: number }, vp: Viewport,
 ): RoomRing {
-  const most = Math.max(0, ...floors.map((f) => roomsOnFloor(points, f).length));
-  const radius = radiusFor(most, vp);
   const cx = anchor.right + ANCHOR_GAP;
-  const margin = radius + ROOM_VIEWPORT_PAD;
-  const cy = Math.max(
-    Math.min(margin, vp.height / 2),
-    Math.min(anchor.top + anchor.height / 2, vp.height - margin),
-  );
   // ⚠️ THE FLOORS LEVEL WITH ROOMS (owner, 2026-12-06: "make sure the contextual 1F / 2F submenu appears at the same
   // height as the Room button, rather than below it"): only the rooms' arc moves to fit the screen. The FIRST floor is
   // level with it and the others go down: centred on it, the bigger chips (owner, 2026-12-06) reached up into the top
@@ -144,7 +140,7 @@ export function openRoomRing(
   const mid = anchor.top + anchor.height / 2;
   const drop = FLOOR_R * Math.sin(floorHalfAngle(floors.length));   // the arc's centre below its first chip
   const floorCy = Math.min(mid + drop, vp.height - drop - ROOM_VIEWPORT_PAD);
-  return { cx, cy, floorCy, floors: [...floors] };
+  return { cx, mid, top: anchor.top, floorCy, floors: [...floors] };
 }
 
 /** Half the floors' arc (radians): one chip and its gap per floor along it. */
@@ -173,8 +169,10 @@ export function ringOpensOn(floors: readonly number[], current: number | null, k
   return current != null && floors.includes(current) ? current : floors[0];
 }
 
-/** Floor `floor`'s rooms: on the outer arc, or, when they do not fit it on this screen, one column right of the floor
- *  chips (of the Rooms button, for a villa of one floor) (`listAt`, its left edge; the menu lays the column out, so x/y are unused there). */
+/** Floor `floor`'s rooms: on an arc right of the floor chips, one row each, its ends level with the chips' right and a
+ *  gap, its middle bent further right; or, when they do not fit it on this screen, one column starting there (`listAt`,
+ *  its left edge; the menu lays the column out, so x/y are unused there). A villa of one floor has no chip: they start
+ *  beside the Rooms button. */
 export function ringRoomItems(
   points: readonly TeleportPoint[], floor: number, ring: RoomRing, vp: Viewport,
 ): { items: RadialItem[]; listAt: number | null } {
@@ -182,28 +180,34 @@ export function ringRoomItems(
   const n = rooms.length;
   const item = (p: TeleportPoint, at: { x: number; y: number }): RadialItem =>
     ({ key: `r${p.name}`, label: p.name, kind: "room", floor, ...at, active: false });
-  if (!arcFits(n, ring.cx, vp)) {
-    const listAt = ring.floors.length > 1 ? ring.cx + FLOOR_R + FLOOR_CHIP_HALF_W + LIST_GAP : ring.cx;   // no chip: no gap
-    return { items: rooms.map((p) => item(p, { x: 0, y: 0 })), listAt };
-  }
-  const half = halfAngle(n);
-  const radius = radiusFor(n, vp);
-  return { items: rooms.map((p, i) => item(p, onArc(i, n, half, radius, ring.cx, ring.cy))), listAt: null };
+  const left = roomsLeft(ring);
+  if (!arcFits(n, ring, vp)) return { items: rooms.map((p) => item(p, { x: 0, y: 0 })), listAt: left };
+  const r = arcRadius(n), h = halfSpan(n), ends = Math.sqrt(r * r - h * h);
+  // centred on the Rooms button, moved down to start no higher than its top, up to end above the screen's foot
+  const cy = Math.max(ring.top + h + ROOM_PILL_H / 2, Math.min(ring.mid, vp.height - ROOM_VIEWPORT_PAD - h - ROOM_PILL_H / 2));
+  return {
+    items: rooms.map((p, i) => {
+      const dy = -h + i * ROOM_ROW_PX;
+      return item(p, { x: left + Math.sqrt(r * r - dy * dy) - ends, y: cy + dy });
+    }),
+    listAt: null,
+  };
 }
 
 // ── WHAT THE RING DOES ──────────────────────────────────────────────────────
 
-/** What a press on the open ring does: switch the villa to a floor as its button did (`rooms`: the ring stays and shows
- *  that floor's rooms; else it closes), choose a room as the Rooms window does, or close. */
+/** What a press on the open ring does: switch the villa to a floor as its button did and close; list a floor's rooms,
+ *  the villa staying on the floor it shows; choose a room as the Rooms window does (that switches the floor); or close. */
 export type RingAct =
-  | { do: "floor"; floor: number; rooms: boolean } | { do: "room"; floor: number; name: string } | { do: "close" };
+  | { do: "floor"; floor: number } | { do: "rooms"; floor: number }
+  | { do: "room"; floor: number; name: string } | { do: "close" };
 
 /** A press on the open ring (a tap, a key's Enter or Space; `held`: a hold, the HUD hold time or Enter held): on a
- *  floor, that floor (the villa switches to it; a tap closes the ring, a hold shows its rooms); on a room, that room;
- *  anywhere else the ring closes. */
+ *  floor, a tap switches the villa to it and closes the ring, a hold lists its rooms (the villa stays); on a room, that
+ *  room; anywhere else the ring closes. */
 export function ringTap(item: Pick<RadialItem, "kind" | "floor" | "label"> | null, held = false): RingAct {
   if (item?.kind === "room") return { do: "room", floor: item.floor, name: item.label };
-  if (item?.kind === "floor") return { do: "floor", floor: item.floor, rooms: held };
+  if (item?.kind === "floor") return held ? { do: "rooms", floor: item.floor } : { do: "floor", floor: item.floor };
   return { do: "close" };
 }
 
@@ -211,8 +215,8 @@ export function ringTap(item: Pick<RadialItem, "kind" | "floor" | "label"> | nul
 export type RingAt = { kind: "floor"; floor: number } | { kind: "room"; floor: number; name: string };
 
 /** A key on the open ring (keyboard, TV remote): Up/Down move along the level, Right enters the floor's rooms, Left
- *  or Escape comes back to the floor, Escape on a floor closes. The floor the keyboard is on shows its rooms. Enter is
- *  the chip's own (ringTap: on a floor, a tap, held a hold). null: not the ring's key. */
+ *  or Escape comes back to the floor, Escape on a floor closes. The floor the keyboard is on shows its rooms, the villa
+ *  staying on its own floor (a preview, as a hold). Enter is the chip's own (ringTap: on a floor, a tap, held a hold). null: not the ring's key. */
 export function ringKey(
   key: string, at: RingAt | null, floors: readonly number[], roomsOf: (floor: number) => readonly string[],
 ): { at: RingAt; open: number } | "close" | null {

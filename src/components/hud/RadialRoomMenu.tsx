@@ -11,7 +11,9 @@
 // backdrop and dismiss it.
 // ⚠️ A FLOOR CHIP IS A TAP OR A HOLD (owner, 2026-12-06: "The room details shall only appear when the user long-presses
 // 1F / 2F"): it acts when let go before the hold time (a tap, onPick) or when that time is reached (onHold): the Rooms
-// button's own hold (useLongPress, HOLD_MS_HUD), Enter held too.
+// button's own hold (useLongPress, HOLD_MS_HUD), Enter held too. The hold only lists that floor's rooms (owner,
+// 2026-12-06: "don't show the 2F floor without selecting a 2F room or confirming the end of the long press"): the chip
+// is outlined, the villa stays on the floor it shows (roomDial.ringTap).
 
 import { useEffect, useRef } from "react";
 import { useLongPress, HOLD_MS_HUD } from "@/hooks/useLongPress";
@@ -26,7 +28,7 @@ interface Props {
   open: boolean;
   /** A chip pressed (a floor: tapped), or a key's Enter/Space on it. */
   onPick: (item: RadialItem) => void;
-  /** A floor chip held (the HUD hold time), or Enter held on it. */
+  /** A floor chip held (the HUD hold time), or Enter held on it: its rooms listed, the floor unchanged. */
   onHold: (item: RadialItem) => void;
   /** Press outside any chip → dismiss. */
   onBackdrop: () => void;
