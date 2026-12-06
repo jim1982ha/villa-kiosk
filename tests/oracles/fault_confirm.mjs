@@ -239,8 +239,10 @@ console.log("\n  a hidden device: no device card in any section, its faults file
      && quiet.watched.map((c) => c.key).join() === "watched:device:lock.back,watched:w1,watched:device:switch.pump,watched:device:lock.side"
      && quiet.open.length === seen.open.length,
      { open: quiet.open.map((c) => c.key), watched: quiet.watched.map((c) => c.key) });
+  // read once for the page by the announcements' provider, which hands them to Messages
   ck("  ...and Messages draws exactly these, its open issues and its Watched rows from useCockpitIssues (the profile's view)",
-     /const \{ open, watched, closed \} = useCockpitIssues\(\);/.test(readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8"))
+     /const \{ open, watched, closed \} = issues;/.test(readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8"))
+     && /const issues = useCockpitIssues\(\);[\s\S]*cardOf, issues \}/.test(readFileSync(new URL("../../src/messages/AnnouncementsContext.tsx", import.meta.url), "utf8"))
      && /const view = useVillaAttention\(\);[\s\S]*cockpitIssues\(view, /.test(readFileSync(new URL("../../src/components/cockpit/useVillaAttention.ts", import.meta.url), "utf8")));
 }
 

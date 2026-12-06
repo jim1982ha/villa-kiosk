@@ -130,8 +130,8 @@ export function RecordButtons({ record }: { record: Pressable }) {
 }
 
 /** A tap on `b`: sent at once, or — a button that asks first (an approval: its kind's `confirm`) — asked in the one
- *  confirmation box, sent only once confirmed. Pure: tests/oracles/conversation_model.mjs. */
-export function pressOrAsk(b: AnnouncementButton, ask: (q: Question) => void, press: (command: string) => void): void {
+ *  confirmation box, sent only once confirmed. */
+function pressOrAsk(b: AnnouncementButton, ask: (q: Question) => void, press: (command: string) => void): void {
   if (b.confirm) ask({ title: b.label, message: b.confirm, confirmLabel: b.label, run: () => press(b.command) });
   else press(b.command);
 }

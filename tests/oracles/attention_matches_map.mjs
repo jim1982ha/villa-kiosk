@@ -94,6 +94,6 @@ ck("the top-bar badge and the phone menu's \"Cockpit (N)\" read the open issues 
    && !/attentionItems/.test(hud)
    // the Cockpit's list: one card per row of that same view (config/cockpitIssues; its count by value: fault_confirm)
    && /const view = useVillaAttention\(\);/.test(src("components/cockpit/useVillaAttention.ts"))
-   && /const \{ open, watched, closed \} = useCockpitIssues\(\);/.test(cockpit) && /title="Open issues" count=\{view\.openCount\}/.test(cockpit));
+   && /const \{ open, watched, closed \} = issues;/.test(cockpit) && /const issues = useCockpitIssues\(\);[\s\S]*cardOf, issues \}/.test(src("messages/AnnouncementsContext.tsx")) && /title="Open issues" count=\{view\.openCount\}/.test(cockpit));
 
 done("✅ a red badge is always in Needs attention");

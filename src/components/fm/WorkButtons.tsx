@@ -31,7 +31,7 @@ interface PressOpts { raised?: (entityId: string) => RaisedFault; onOpen?: (go: 
 
 /** The presses of one list's cards, carried out — one per list, keyed by card, so a second card's question puts the
  *  first one's buttons back. */
-interface CardWork {
+export interface CardWork {
   /** The card whose close question is being asked, and which button asked it (No action needed). */
   asking: { key: string; kind: WorkActionKind } | null;
   /** Why the last step on this card did not land; null when it did, or none was tried. */

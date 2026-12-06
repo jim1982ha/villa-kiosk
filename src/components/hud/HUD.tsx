@@ -425,7 +425,8 @@ export default function HUD({
   // category row is a horizontal scroller on a phone, and a hold that fired
   // mid-flick opened a device list nobody asked for.
   const heldCat = useRef<Category | null>(null);
-  const catHold = useLongPress(() => {
+  // consumeClick apart (as useHomeAnchor): spread onto the <button>, it was an attribute React warned about
+  const { consumeClick: catConsume, ...catHold } = useLongPress(() => {
     if (heldCat.current) onOpenCategory(heldCat.current);
   }, { holdMs: HOLD_MS_HUD, nativeButton: true });
   const onCatPointerDown = (cat: Category) => (e: React.PointerEvent) => {
@@ -437,7 +438,7 @@ export default function HUD({
     catHold.onKeyDown(e);
   };
   const onCatClick = (cat: Category) => () => {
-    if (catHold.consumeClick()) return;
+    if (catConsume()) return;
     toggleCategory(cat);
   };
 
