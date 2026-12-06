@@ -15,6 +15,7 @@ const { watchFeed } = await import("@/messages/feed");
 const { afterRead, announcementWords } = await import("@/messages/messagesModel");
 const { pressesOf } = await import("@/messages/presses");
 const { AnnouncementNoticeView } = await import("@/components/hud/AnnouncementNotice");
+const { noticeTime } = await import("@/components/hud/Notice");
 const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
 
 console.log("  an announcement read into its parts:");
@@ -154,8 +155,8 @@ console.log("\n  what is on screen, announcement by announcement (owner, 2026-10
   const power = { ...a(41), title: "⚡ Power dropped", status: "⚠️ New alert" };
   let st = go(NO_NOTICE, arrive(ringB), arrive(power));
   ck("a ring offering Unlock and another arriving after it are BOTH shown, each for the one notice time (10s)",
-     seqs(st) === "40,41" && st.shown.every((x) => x.ms === ANNOUNCEMENT_NOTICE_MS), st);
-  st = go(st, { type: "noticeEnded", id: "40" });
+     seqs(st) === "40,41" && st.shown.every((x) => noticeFor(x.announcement, S).noticeMs === noticeTime("passes")), st);
+  st = go(st, { type: "dismissed", id: "40" });
   ck("  ...the ring's time over, it goes (its card keeps the Unlock in the Inbox); the other is still there",
      seqs(st) === "41", st);
   st = go(NO_NOTICE, arrive(ringB), arrive({ ...ringB, seq: 42, buttons: [], status: "✅ Opened at 14:05" }, true));
@@ -521,8 +522,9 @@ ck("a notice that goes by itself carries its ✕ too (owner, 2026-10-30: closed 
 {
   const { elements, parseTsx, propText } = await import("../consistency/jsx.mjs");
   const view = elements(parseTsx("components/hud/AnnouncementNotice.tsx"), "NoticeView");
-  ck("  ...its ✕ tells the notices' record (noticeModel \"dismissed\"), whatever the notice offers",
-     view.length === 1 && /onDismiss/.test(propText(view[0], "onDismiss") || "") && !/buttons\.length/.test(view[0].getText()),
+  ck("  ...its ✕ and its time tell the notices' record (noticeModel \"dismissed\"), whatever the notice offers",
+     view.length === 1 && /onDismiss/.test(propText(view[0], "onGone") || "") && propText(view[0], "leaves") === '"passes"'
+     && !/buttons\.length/.test(view[0].getText()),
      view.map((v) => v.getText().slice(0, 120)));
 }
 ck("  ...the tablet's notice decides by this rule (the notice model calls it), with the villa's and this tablet's settings",

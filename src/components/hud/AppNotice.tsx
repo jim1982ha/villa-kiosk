@@ -1,6 +1,6 @@
 // src/components/hud/AppNotice.tsx
-// A passing notice of the villa view — "Motion detected · Kitchen", "Floor 3 isn't modelled yet" — gone after a few
-// seconds. Drawn as every notice is (Notice): its tone says what it is, from the map's own colours.
+// A passing notice of the villa view — "Motion detected · Kitchen", "Floor 3 isn't modelled yet" — gone after the
+// short time (Notice "short"). Drawn as every notice is (Notice): its tone says what it is, from the map's own colours.
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Activity, Info } from "lucide-react";
@@ -52,22 +52,20 @@ export function useFailedCommandNotice(raise: (message: AppNoticeMessage) => voi
   }, [serviceError]);
 }
 
+/** Each message raised, its own number: a new one (the same words again included) is a new notice, its own time. */
+const numbers = new WeakMap<AppNoticeMessage, number>();
+let raisedCount = 0;
+const numberOf = (m: AppNoticeMessage): number => {
+  if (!numbers.has(m)) numbers.set(m, ++raisedCount);
+  return numbers.get(m)!;
+};
+
 export default function AppNotice({ message, onExpire }: { message: AppNoticeMessage | null; onExpire: () => void }) {
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    if (!message) return;
-    setVisible(true);
-    const t = setTimeout(() => { setVisible(false); onExpire(); }, 3500);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [message]);
-
-  if (!visible || !message || message.tone === "alert") return null;
+  if (!message || message.tone === "alert") return null;
   // a sensor's notice belongs to the villa map: never over the fullscreen camera's live picture
   return (
-    <NoticeView tone={message.tone} icon={message.tone === "active" ? <Activity size={16} /> : <Info size={16} />}
-      belowCamera={message.tone === "active"}>
+    <NoticeView key={numberOf(message)} tone={message.tone} icon={message.tone === "active" ? <Activity size={16} /> : <Info size={16} />}
+      leaves="short" onGone={onExpire} belowCamera={message.tone === "active"}>
       {message.text}
     </NoticeView>
   );

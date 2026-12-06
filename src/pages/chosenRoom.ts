@@ -107,7 +107,3 @@ export interface RoomStripContents {
   hasScenes: boolean;
 }
 
-/** The strip's contents. */
-export function stripContents(room: string, entityIds: readonly string[], hasScenes: boolean): RoomStripContents {
-  return { room, entityIds, hasScenes };
-}

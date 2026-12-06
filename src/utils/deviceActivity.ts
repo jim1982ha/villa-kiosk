@@ -52,10 +52,8 @@ export interface DeviceReading {
   /** Does this device have a LINKED entity at all (EntityMapping.linkedEntityId) — its badge then carries the
    *  bottom-right pill (linkPillOf). */
   linked: boolean;
-  /** Is the entity this one is LINKED to switched on — the pump behind a
-   *  pump-power sensor. Held differently by each caller (the map keeps a live
-   *  set, a panel reads the store), so the RULE is shared and not the plumbing.
-   *  The bottom-right pill says it (owner, 2026-10-22) — never the face. */
+  /** Is the entity this one is LINKED to on now (isOnNow) — the pump behind a pump-power sensor. The bottom-right pill
+   *  says it (owner, 2026-10-22) — never the face. */
   linkedOn: boolean;
   /** The LINKED entity's own reading (its own link never followed: one step, never a loop), or null — no linked
    *  entity, or one never reported. Its problem is the badge's BOTTOM-RIGHT pill, judged by the same badgeMarkOf
@@ -94,6 +92,10 @@ export interface DeviceReading {
    *  "unavailable" else (the grey "?"); null when no part is lost. */
   partStatus: StatusKey | null;
 }
+
+/** What a badge's KIND and FACE are read from: what the device is drawn as, its state, its condition, and whether it
+ *  is hidden (the rest of a reading only says what is wrong, in its corners). */
+type ActivityReading = Pick<DeviceReading, "type" | "entity" | "condition" | "hidden">;
 
 /** The five-way live-state reading a badge is painted from: this module's own
  *  four, plus "unavailable", which outranks all of them. */
@@ -164,7 +166,7 @@ export type LinkPill = Exclude<BadgeMark, "active"> | "on" | "off" | null;
  * ⚠️ NOR DOES A LINKED ENTITY'S ALARM MAKE IT "ALERT" (owner, 2026-10-22: "one corner per device"): the kind is the
  * device's OWN reading; the linked entity's alarm is the bottom-right pill, and its own line in "Needs attention".
  */
-export function badgeKindFor(r: DeviceReading): BadgeKind {
+export function badgeKindFor(r: ActivityReading): BadgeKind {
   // ⚠️ HIDDEN IS NO DEVICE, ON EVERY SURFACE (architecture review, 2026-10-21): the Cockpit, its counts and the update
   // pill leave a hidden device out, so nothing may paint it red or lost. The map now draws no badge for it
   // at all (drawsBadge, owner 2026-10-22: badge proposal 2); this quiet kind is what its 3D object (meshLookFor) and a
@@ -189,7 +191,7 @@ export function badgeKindFor(r: DeviceReading): BadgeKind {
  * (badgeMarkOf) says the problem now. An alarming device keeps its activity look: a jammed lock is not secured ("active"),
  * a leak sensor reading wet is on, a low battery reading is a reading (resting).
  */
-export function badgeFace(r: DeviceReading): DeviceSurfaceState {
+export function badgeFace(r: ActivityReading): DeviceSurfaceState {
   const own = badgeKindFor(r);
   if (own === "unavailable") return "unavailable";
   if (own === "on") return "active";
@@ -255,7 +257,7 @@ export function linkPillOf(r: DeviceReading): LinkPill {
    that did not ring. One table now answers, and it is the one the Map-colours
    legend documents. */
 
-export function classifyDeviceActivity({ type, entity: s, condition }: DeviceReading): DeviceActivity {
+export function classifyDeviceActivity({ type, entity: s, condition }: Pick<DeviceReading, "type" | "entity" | "condition">): DeviceActivity {
   // what is wrong is the condition's (config/deviceCondition: a jammed lock, a binary sensor's problem state, a
   // sensor's fault word); this says only what the device does
   if (condition === "wrong") return "alert";
@@ -398,14 +400,18 @@ export function meshLookFor(entityId: string, source: LookSource): MeshLook {
 // still supplies is where it keeps state (the map: a live cache fed by state
 // events; a panel: the React store).
 //
-// ⚠️ TWO MEANINGS OF "ON", BOTH OWNED HERE, NEVER MERGED (devicePower.ts):
-//   ACTIVITY  `active` — the device is doing something: what the badge face,
-//             its ring and a room chip's ring say. An idle camera is active
-//             (connected, capturing); a paused TV is not.
-//   POWER     `power` / a group's `onCount` — the device is switched on: what
-//             the "N on" counts say. Only switchable domains have one; a
-//             sensor, a camera, a weather station are "none", never "on".
-// A summary names which one it counts, by the field it reads.
+// ⚠️ THREE QUESTIONS, ALL OWNED HERE, NEVER MERGED:
+//   ACTIVITY  `active` / `face` — the device is doing something: what the badge
+//             face, its ring and a room chip's ring say. An idle camera is
+//             active (connected, capturing); a paused TV is not.
+//   ON NOW    isOnNow / onOrLinkedOn — a device WITH A SWITCH whose badge is
+//             lit: Only on, the nothing-on notice, the "N lights on" counts,
+//             the badge's linked dot and the map's re-layout all ask it. A
+//             sensor, a camera, a weather station are never on.
+//   POWER     `power` / a group's `onCount` — which way its switch sits
+//             (devicePower): which way a tap throws it, its window's On/Off,
+//             "Turn all". A fully open curtain sits "on" here and closes on a tap.
+// A summary names which one it asks, by the function or field it reads.
 //
 // Pure: tests/oracles/device_look_source.mjs, tests/oracles/group_look.mjs.
 
@@ -416,30 +422,51 @@ export function hasOnOff(entityId: string): boolean {
   return countsAsOn(entityId);
 }
 
-/** POWER: whether this device is switched on right now (devicePower's
- *  position). Unknown or unavailable is not on; a device without an on/off is
- *  never on. A locked lock is not on; a TV is on while it plays, a curtain while part-way (as their badges). */
-export function isSwitchedOn(entity: HassEntity | undefined, entityId: string): boolean {
-  if (!hasOnOff(entityId) || !entity) return false;
-  // ⚠️ ON IS WHAT THE BADGE SHOWS LIT (owner, 2026-12-06: the TV's badge rested, yet Only on kept it — "how come I see
-  // the TV while it is off"): a speaker or TV is on while it plays, a curtain while left part-way, as their badges
-  // read them (classifyDeviceActivity). Which way a tap throws them stays the switch's own position (devicePower).
-  const domain = entityId.split(".")[0];
-  if (domain === "cover" || domain === "media_player") {
-    return classifyDeviceActivity({ type: domain, entity } as DeviceReading) === "on";
-  }
-  return devicePower(entity, entityId).position === "on";
+/** Where "is it on now" reads: the state as the caller holds it, how it draws a device (its badge's type) and the
+ *  entity map (its linked entity). A LookSource is one; a caller that draws nothing takes onSource. */
+export interface OnSource {
+  state(entityId: string): HassEntity | undefined;
+  typeOf(entityId: string): EntityType;
+  config: { entityMap: Record<string, EntityMapping> };
+}
+
+/** An OnSource for a caller that draws no badge: a device is drawn as the entity map says, else as its domain. */
+export function onSource(
+  state: (entityId: string) => HassEntity | undefined, entityMap: Record<string, EntityMapping> = {},
+): OnSource {
+  return { state, typeOf: (id) => deviceTypeOf(id, null, entityMap[id]), config: { entityMap } };
+}
+
+/**
+ * IS THIS DEVICE ON NOW: THE one answer, the device alone (its linked entity: onOrLinkedOn). A device with an on/off
+ * (hasOnOff) whose badge face is lit, read by the badge's own rule (badgeFace) from the same state and drawn type.
+ * Never reported, out of contact or without a value: not on.
+ *
+ * ⚠️ FIVE READERS, THREE RULES (architecture review round 3, 2026-12-06): the badge face read activity, Only on and the
+ * counts a mix (isSwitchedOn: activity for covers and players, the switch's position for the rest), the badge's linked
+ * dot the switch's position, the map's re-layout its own copy, the Only on check a fourth. A linked curtain fully open
+ * filled the dot while Only on hid the device. Every one asks this now.
+ * ⚠️ ON IS WHAT THE BADGE SHOWS LIT (owner, 2026-12-06: "for the curtains, you can consider them OFF when they are
+ * either 0% or 100%"; a TV at rest, "how come I see the TV while it is off"): a curtain only part-way, a TV or speaker
+ * only while it plays; a lock unlocked, a climate running, a siren sounding, a light, switch or fan on. Which way a
+ * tap throws it stays its switch's own position (devicePower): a fully open curtain still closes on a tap.
+ */
+export function isOnNow(entityId: string, source: Omit<OnSource, "config">): boolean {
+  // ⚠️ NOT SENSORS (owner, 2.496.238): a motion sensor "on" is someone passing, not something left on.
+  if (!hasOnOff(entityId)) return false;
+  const entity = source.state(entityId);
+  if (!entity) return false;
+  const type = source.typeOf(entityId);
+  return badgeFace({ type, entity, condition: conditionOf(type, entity), hidden: false }) === "active";
 }
 
 /** Only on's question (owner, 2026-12-06: "I expect the badge visible with Only on, since the linked entity is ON …
  *  for all linked entity states"): the device is on, or the entity linked to it is (a pump's power sensor whose relay
- *  is on: its badge's bottom-right pill lit). */
-export function onOrLinkedOn(
-  entityId: string, entityMap: Record<string, EntityMapping>, state: (id: string) => HassEntity | undefined,
-): boolean {
-  if (isSwitchedOn(state(entityId), entityId)) return true;
-  const link = entityMap[entityId]?.linkedEntityId;
-  return !!link && link !== entityId && isSwitchedOn(state(link), link);
+ *  is on: its badge's bottom-right dot filled, by the same isOnNow). */
+export function onOrLinkedOn(entityId: string, source: OnSource): boolean {
+  if (isOnNow(entityId, source)) return true;
+  const link = source.config.entityMap[entityId]?.linkedEntityId;
+  return !!link && link !== entityId && isOnNow(link, source);
 }
 
 /** A device's POWER as a summary counts it: devicePower's position, or "none"
@@ -558,10 +585,11 @@ export interface DeviceLook {
 
   /** Hidden in the villa's system: the map draws no badge for it (drawsBadge). */
   hidden: boolean;
-  /** POWER: its switch's position, "none" when it has no switch. */
+  /** POWER: its switch's position, "none" when it has no switch: which way a tap throws it, never "is it on now"
+   *  (isOnNow: a fully open curtain sits "on" here and its badge rests). */
   power: PowerState;
-  /** Whether the entity it is LINKED to is on (devicePower: an unlocked lock,
-   *  an open cover). */
+  /** Whether the entity it is LINKED to is on now (isOnNow: an unlocked lock, a curtain part-way, a TV playing): its
+   *  bottom-right dot filled, and Only on keeps it (onOrLinkedOn). */
   linkedOn: boolean;
 }
 
@@ -576,9 +604,10 @@ function deviceReadingOf(entityId: string, source: LookSource): DeviceReading {
   let link: DeviceReading | null = null;
   if (linkedId) {
     const pending = source.pendingPower?.(linkedId);
-    linkedOn = pending !== undefined
-      ? pending
-      : devicePower(source.state(linkedId), linkedId).position === "on";
+    // ⚠️ THE DOT IS ONLY ON'S ANSWER (owner, 2026-12-06: a curtain at 0% or 100% is off, a TV on while it plays): it
+    // read the switch's position, so a linked curtain fully open or a linked paused TV filled it while Only on hid the
+    // device. The switch the person has just thrown (pending) shows at once, as before.
+    linkedOn = pending !== undefined ? pending : isOnNow(linkedId, source);
     // the linked entity's OWN reading, by the one rule — its own link not followed (one step, never a loop). Never
     // reported: no reading, so its pill is a plain hollow one, not a "?" for an entity the map has not heard from yet.
     if (source.state(linkedId)) {

@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import type { SceneManager } from "@/babylon/SceneManager";
-import { chosenRoomReducer, NO_ROOM, shownRoom, stripContents, type Framing, type RoomChoice, type RoomStripContents } from "./chosenRoom";
+import { chosenRoomReducer, NO_ROOM, shownRoom, type Framing, type RoomChoice, type RoomStripContents } from "./chosenRoom";
 
 export function useChosenRoom({ manager, view, viewMode, cameraRoom, currentFloor, onFloorChange, covered, roomDevices, hasScenes }: {
   manager: SceneManager | null;
@@ -67,6 +67,6 @@ export function useChosenRoom({ manager, view, viewMode, cameraRoom, currentFloo
 
   // ── What the strip draws ──
   const room = shownRoom(state, covered);
-  const strip = room ? stripContents(room, roomDevices(room), hasScenes(room)) : null;
+  const strip: RoomStripContents | null = room ? { room, entityIds: roomDevices(room), hasScenes: hasScenes(room) } : null;
   return { choose, close, strip };
 }

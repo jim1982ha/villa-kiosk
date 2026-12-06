@@ -2,7 +2,7 @@
 // What the villa's announcements and VESTA's messages put on the screen as they arrive: the one taking the whole screen,
 // and the notices passing, each for its own time. How each shows is noticeFor's (messages/announcements: one time for
 // every notice); this keeps them together. Pure: tests/oracles/announcements.mjs drives it event by event;
-// components/hud/AnnouncementNotice holds the state and each notice's timer.
+// components/hud/AnnouncementNotice holds the state; each notice's clock is the notices' own (hud/Notice "passes").
 //
 // ⚠️ EACH NOTICE ITS OWN TIME, NONE REPLACING ANOTHER (owner, 2026-10-29: an approval's notice "replaced by the other
 // notifications about a sensor being triggered"; then: every notice "shall remain few seconds … the user will find the
@@ -18,8 +18,8 @@ export const NOTICES_SHOWN = 3;
 interface NoticeState {
   /** The one holding the whole screen, for `ms`. */
   full: { announcement: Announcement; ms: number } | null;
-  /** The notices showing, oldest first, each for its own `ms` (noticeFor: one time for all). */
-  shown: { announcement: Announcement; ms: number }[];
+  /** The notices showing, oldest first, each going after the notices' one time (noticeFor; hud/Notice runs it). */
+  shown: { announcement: Announcement }[];
   /** The ones on screen that arrived as a rewrite (messagesModel.idOf): their notice says what changed (its step). */
   steps: readonly string[];
 }
@@ -31,9 +31,7 @@ type NoticeEvent =
   | { type: "arrived"; announcement: Announcement; rewrite: boolean; settings: ShowSettings }
   /** The full screen's time ran out, Close, or this tablet's switch turned off. */
   | { type: "fullEnded" }
-  /** A notice's own time ran out (`id`: which — messagesModel.idOf). */
-  | { type: "noticeEnded"; id: string }
-  /** Its ✕. */
+  /** A notice went: its time ran out, its ✕, its Open (`id`: which — messagesModel.idOf); the notice tells it once. */
   | { type: "dismissed"; id: string }
   /** Everything the add-on keeps now (both feeds), after any read. */
   | { type: "kept"; kept: readonly Announcement[] };
@@ -49,11 +47,10 @@ export function noticeStep(s: NoticeState, e: NoticeEvent): NoticeState {
       const steps = e.rewrite ? [...s.steps, idOf(a)] : s.steps;
       const how = noticeFor(a, e.settings, { rewrite: e.rewrite });
       if (how.fullScreenMs !== null) return { full: { announcement: a, ms: how.fullScreenMs }, shown, steps };
-      return { full, shown: [...shown, { announcement: a, ms: how.noticeMs }].slice(-NOTICES_SHOWN), steps };
+      return { full, shown: [...shown, { announcement: a }].slice(-NOTICES_SHOWN), steps };
     }
     case "fullEnded":
       return s.full ? { ...s, full: null } : s;
-    case "noticeEnded":
     case "dismissed": {
       const shown = s.shown.filter((x) => idOf(x.announcement) !== e.id);
       return shown.length === s.shown.length ? s : { ...s, shown };
