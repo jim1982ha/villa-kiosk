@@ -51,6 +51,14 @@ console.log("\n  the bottom bar's tiles follow the top bar's family order:");
   const ranks = tiles.map((t) => CATEGORY_ORDER.indexOf(t.category));
   ck("comfort, then light, then access control: never a family before one the top bar puts first",
      tiles.length >= 3 && ranks.every((r, i) => i === 0 || ranks[i - 1] <= r), tiles.map((t) => `${t.title}:${t.category}`));
+  // owner, 2026-12-06: a Cameras tile, only for a villa with cameras; a camera that lost contact says so
+  const cams = { ...entities, "camera.<a>": e("camera.<a>", "idle"), "camera.<b>": e("camera.<b>", "unavailable") };
+  const cam = (ids) => deriveTiles(cams, map, {}, () => true, null, undefined, undefined, ids).find((t) => t.kind === "cameras");
+  ck("a Cameras tile only when the villa has cameras, with the access control family",
+     !cam([]) && !cam(undefined) && cam(["camera.<a>"])?.label === "Cameras" && cam(["camera.<a>"]).category === "access_control");
+  ck("  ...all reachable: Online; one lost: said, in amber",
+     cam(["camera.<a>"]).value === "Online" && cam(["camera.<a>", "camera.<b>"]).value === "1 Unavailable"
+       && cam(["camera.<a>", "camera.<b>"]).tone === "warn", cam(["camera.<a>", "camera.<b>"]));
 }
 
 done("✅ every device in a family, and the families in one order");

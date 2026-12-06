@@ -11,7 +11,7 @@ import { ingressApiBase } from "./ingress";
 import { backendFetch } from "@/auth/sessionLost";
 import { heldWindow, opensAsleep } from "./unavailableByDesign";
 import type { HistoryGap } from "@/types/ha.types";
-import { coverState } from "@/utils/panelRules";
+import { coverState, type LockRow } from "@/utils/panelRules";
 
 /** Anything that can read the recorder's statistics — the HA websocket. */
 type StatisticsPort = Pick<HistoryPort, "getStatisticsDuringPeriod">;
@@ -77,6 +77,13 @@ export async function recordedStates(ids: readonly string[], from: number, to: n
       last_changed: r.last_changed }));
   }
   return { ...plain, ...named };
+}
+
+/** One lock's every recorded change between `from` and `to`, WITH its attributes (how it was opened, which card).
+ *  ⚠️ A SECOND READ, FOR A LOCK'S WINDOW ONLY (owner, 2026-12-06: the gate's window lists who came in and how): every
+ *  other read stays without attributes (recordedStates); this one is one lock, today (LockPanel), so it stays light. */
+export async function lockRows(entityId: string, from: number, to: number): Promise<LockRow[]> {
+  return ((await readHistory([entityId], from, to, "&significant_changes_only=0")) as Record<string, LockRow[]>)[entityId] ?? [];
 }
 
 /** One REST read of the villa's history for `ids`, with the query's own `extra` options, per entity. */
