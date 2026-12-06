@@ -108,44 +108,36 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
      JSON.stringify(loud.calls) === JSON.stringify(["siren.turn_off siren.cam_siren"]) && loud.asked.length === 0, loud);
 }
 
-// owner, 2026-10-21: "why do I see Tapo Storage Room HD Stream (Direct) in the list … since the one configured in the
-// villa is HD Stream?" — a Tapo camera gives two streams of ONE device; the picker lists one per device, the placed one
+// owner, 2026-12-06: "only the cameras defined in the GLB, or modified as per VESTA settings, need to be listed" (a
+// Tapo camera's second stream nobody placed, a camera the villa's system has but nobody placed: never listed)
 {
-  const dev = { "camera.tapo_hd": "d1", "camera.tapo_hd_direct": "d1", "button.tapo_move_up": "d1",
-    "camera.hik": "camera.hik", "camera.hidden_cam": "camera.hidden_cam", "camera.dismissed": "camera.dismissed",
-    "camera.solo_direct": "d2" };
-  const devices = { deviceOf: (id) => dev[id] ?? id, has: (d) => ["d1", "camera.hik", "camera.hidden_cam", "d2"].includes(d),
-    isHidden: (id) => id === "camera.hidden_cam" };
-  const all = Object.keys(dev);
-  const placed = (id) => ["camera.tapo_hd", "camera.hik"].includes(id);
-  const got = (cur) => R.cameraChoices(all, cur, devices, placed).sort();
-  ck("one camera per device — the stream placed in the villa; never a hidden one or a device the villa does not have",
-     got("camera.hik").join() === "camera.hik,camera.solo_direct,camera.tapo_hd", got("camera.hik"));
+  const all = ["camera.tapo_hd", "camera.tapo_hd_direct", "button.tapo_move_up", "camera.hik", "camera.hidden_cam",
+    "camera.solo_direct"];
+  const placed = (id) => ["camera.tapo_hd", "camera.hik", "camera.hidden_cam"].includes(id);
+  const got = (cur) => R.cameraChoices(all, cur, placed).sort();
+  ck("the cameras placed in the villa, each as itself, and no other",
+     got("camera.hik").join() === "camera.hidden_cam,camera.hik,camera.tapo_hd", got("camera.hik"));
   ck("  ...the open camera is always in it, to step on from",
-     got("camera.tapo_hd_direct").join() === "camera.hik,camera.solo_direct,camera.tapo_hd,camera.tapo_hd_direct");
-  // owner, 2026-10-21: the Server Room camera's placed stream was hidden in the villa's system — gone from the list
-  const hid = { ...devices, has: (d) => d !== "d1" && devices.has(d), isHidden: (id) => dev[id] === "d1" || devices.isHidden(id) };
-  ck("  ...a camera placed on the map is listed even when the villa's system hides it — never its other stream",
-     R.cameraChoices(all, "camera.hik", hid, placed).sort().join() === "camera.hik,camera.solo_direct,camera.tapo_hd",
-     R.cameraChoices(all, "camera.hik", hid, placed));
+     got("camera.tapo_hd_direct").join() === "camera.hidden_cam,camera.hik,camera.tapo_hd,camera.tapo_hd_direct");
   const { readFileSync } = await import("node:fs");
   ck("  ...and the camera window steps through and lists exactly that",
-     /camerasToWatch\(watches, entities, config\.entityMap, mapping\.entityId, devices, entityLabel\)/
+     /camerasToWatch\(watches, entities, config\.entityMap, mapping\.entityId, entityLabel\)/
        .test(readFileSync(new URL("../../src/components/panels/CameraPanel.tsx", import.meta.url), "utf8")));
   // owner, 2026-12-06: one order for the window's names and the bottom bar's Cameras tile — by the name a person reads
-  const names = { "camera.hik": "Zeta gate", "camera.tapo_hd": "Alpha room", "camera.solo_direct": "Mid hall" };
-  const order = R.cameraOrder(all, "", devices, placed, (id) => names[id] ?? id);
-  ck("the cameras' order is by their names, never their ids", order.join() === "camera.tapo_hd,camera.solo_direct,camera.hik", order);
+  const names = { "camera.hik": "Zeta gate", "camera.tapo_hd": "Alpha room", "camera.hidden_cam": "Mid hall" };
+  const order = R.cameraOrder(all, "", placed, (id) => names[id] ?? id);
+  ck("the cameras' order is by their names, never their ids", order.join() === "camera.tapo_hd,camera.hidden_cam,camera.hik", order);
   // architecture review, 2026-12-06: the tile asked the category alone (a guest's include access_control, where a
   // doorbell camera sits) and the camera window asked nothing; one list now, by the profile's rule for a device
   {
     const roles = JSON.parse(readFileSync(new URL("../../rootfs/usr/share/vesta/roles.json", import.meta.url), "utf8")).profiles;
     const entities = Object.fromEntries(all.map((id) => [id, { entity_id: id, state: "idle", attributes: {} }]));
     const map = { "camera.tapo_hd": { entityId: "camera.tapo_hd", type: "camera", category: "access_control" },
-      "camera.hik": { entityId: "camera.hik", type: "camera", category: "access_control" } };
+      "camera.hik": { entityId: "camera.hik", type: "camera", category: "access_control" },
+      "camera.hidden_cam": { entityId: "camera.hidden_cam", type: "camera", category: "access_control" } };
     const { deviceAccess } = await import("@/auth/deviceAccess");
     // each profile's one answer (auth/deviceAccess: watches), as the bar and the camera window ask it
-    const watch = (role) => R.camerasToWatch(deviceAccess({ role, entityMap: map, entities }).watches, entities, map, "", devices,
+    const watch = (role) => R.camerasToWatch(deviceAccess({ role, entityMap: map, entities }).watches, entities, map, "",
       (id) => names[id] ?? id);
     const seenBy = Object.fromEntries(Object.keys(roles).map((r) => [r, watch(r).join()]));
     ck("a profile denied cameras watches none, even a doorbell camera in a category it may see; every other profile all, in order",
@@ -158,7 +150,7 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
   const { TileMenuList } = await import("@/components/hud/TileMenu");
   const { Video } = await import("lucide-react");
   const list = (last) => draw(h(TileMenuList, { label: "Cameras", onPick: () => {},
-    items: R.cameraMenu(order, last, (id) => names[id] ?? id, (id) => id === "camera.solo_direct").map((c) => ({
+    items: R.cameraMenu(order, last, (id) => names[id] ?? id, (id) => id === "camera.hidden_cam").map((c) => ({
       id: c.id, name: c.name, icon: Video, current: c.last, attention: c.lost ? "Unavailable" : undefined })) }));
   const seen = list("camera.hik");
   ck("  ...and the bar's Cameras list names every camera in that order, the lost one marked Unavailable",
@@ -168,7 +160,7 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
   ck("  ...and none marked when the one watched last is no longer listed",
      !/aria-checked="true"/.test(list("camera.gone")));
   ck("  ...and the bar draws the tile for the same list",
-     /camerasToWatch\(access\.watches, entities, config\.entityMap, "", devices, entityLabel\)/
+     /camerasToWatch\(access\.watches, entities, config\.entityMap, "", entityLabel\)/
        .test(readFileSync(new URL("../../src/components/hud/SummaryBar.tsx", import.meta.url), "utf8")));
 }
 
@@ -204,9 +196,8 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
 // owner, 2026-11-26: a doorbell's latest snapshot (an image entity) opens in the camera window. Placed on the map, it
 // is one of the pictures the window steps through; not placed, it is not (a camera device is listed by itself).
 {
-  const devices = { deviceOf: (id) => id, has: () => true, isHidden: () => false };
   const ids = ["camera.gate", "image.bell_snapshot", "image.weather_map"];
-  const got = R.cameraChoices(ids, "camera.gate", devices, (id) => id === "image.bell_snapshot").sort().join();
+  const got = R.cameraChoices(ids, "camera.gate", (id) => ["camera.gate", "image.bell_snapshot"].includes(id)).sort().join();
   ck("a picture placed on the map is listed with the cameras; one not placed is not",
      got === "camera.gate,image.bell_snapshot", got);
   const { inferTypeFromEntityId } = await import("@/config/EntityMap");

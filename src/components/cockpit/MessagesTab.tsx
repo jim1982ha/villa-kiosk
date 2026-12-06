@@ -98,7 +98,7 @@ function useVisitCamera(): (a: Announcement) => VisitCamera | null {
   const { entities } = useHA();
   const { config } = useConfig();
   const { role } = useProfile();
-  const { devices, accessFor } = useVillaModel();
+  const { accessFor } = useVillaModel();
   const entityLabel = useEntityLabel();
   // the camera lists' one list (camerasToWatch: the bottom bar's Cameras tile, the camera window), made once a draw and
   // only when a photo names a camera: it sorts the villa's every entity, and the villa's system pushes many times a second
@@ -107,7 +107,7 @@ function useVisitCamera(): (a: Announcement) => VisitCamera | null {
   return (a) => {
     const label = photoOrder(a.photos).photos[0]?.label ?? "";
     if (!label) return null;
-    cameras ??= camerasToWatch(accessFor(role).watches, entities, config.entityMap, "", devices, entityLabel);
+    cameras ??= camerasToWatch(accessFor(role).watches, entities, config.entityMap, "", entityLabel);
     const id = cameraOfPhoto(label, cameras, names);
     return id ? { id, name: entityLabel(id) } : null;
   };
