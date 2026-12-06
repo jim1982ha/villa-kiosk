@@ -62,7 +62,7 @@ export default function FirstRunTips({ onClose, has3d = true }: { onClose: () =>
   const locks = config.showSummaryBar === false ? undefined : lockTile;
   const lights = !!role && isCategoryAllowed(role, "light");
   const one = locks?.entityIds.length === 1;
-  const doors = locks?.canControl ? (one ? "see the door and unlock it" : "see the doors and unlock them")
+  const doors = locks?.canControl ? (one ? "lock or unlock the door" : "lock or unlock the doors")
     : one ? "see whether the door is locked" : "see whether the doors are locked";
   // ── THE WHOLE DIALOG CONTRACT, NOT HALF OF IT (2.433.0) ──────────────────
   // This called `useBackToClose` directly and had no focus trap, no Escape and
