@@ -21,7 +21,7 @@ import type { ServerSession } from "./sessionLost";
  *  the person is already signed in (the server decides; see _profile_enabled). */
 export interface ProfileAccess { pin: boolean; enabled: boolean }
 
-export function parseProfileAccess(data: unknown): Record<Role, ProfileAccess> {
+function parseProfileAccess(data: unknown): Record<Role, ProfileAccess> {
   const roles = (data as { roles?: Record<string, { pinRequired?: unknown; enabled?: unknown }> } | null)?.roles ?? {};
   const out = {} as Record<Role, ProfileAccess>;
   for (const r of ROLE_ORDER) {

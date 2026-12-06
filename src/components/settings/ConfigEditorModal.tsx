@@ -51,17 +51,16 @@ import { deviceView, switchDeviceView, try3dAgain, type DeviceView } from "@/uti
  *  System holds a third since 2.496.454: how long the maintenance record is kept, a setting of what this box does
  *  with the villa's records (owner, 2026-10-20: moved here from the add-on's configuration page).
  *
- *  ⚠️ AND THE NON-OWNER VIEW WAS SIZED TOO. Every System panel is owner-only,
- *  so that whole tab is filtered out rather than rendered empty — a non-owner
- *  gets two tabs holding two panels apiece, which is the same shape. */
+ *  ⚠️ EVERY TAB IS EVERY VISITOR'S: only a profile that edits the villa's set-up opens this window (pages/surfaces
+ *  mayOpen, the editDevices door), so no tab is filtered by role. */
 type SettingsTab = "villa" | "devices" | "system";
 
-const TABS: (ModalTab<SettingsTab> & { owner?: true })[] = [
+const TABS: ModalTab<SettingsTab>[] = [
   { id: "villa", label: "Villa", icon: Home },
   { id: "devices", label: "Devices", icon: Boxes },
   // ⚠️ NO MESSAGES TAB (owner, 2026-11-03: its settings "shall appear directly in the main Settings page"): they are in
   // Settings › Messages, for the same profiles.
-  { id: "system", label: "System", icon: Wrench, owner: true },
+  { id: "system", label: "System", icon: Wrench },
 ];
 
 interface Props {
@@ -107,7 +106,7 @@ function VillaCoordinates() {
 
 /** A stored coordinate as the field shows it while it is not being typed: six decimals at most, about 10 cm on the
  *  ground (owner, 2026-11-06: the villa's system hands it with thirteen); the stored number is never rounded. */
-export function coordinateText(n: number): string {
+function coordinateText(n: number): string {
   return String(Number(n.toFixed(6)));
 }
 
@@ -278,24 +277,26 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
   // own (a device window's "edit"), it draws its own (owner, 2026-10-22: Advanced Settings joins Save / Cancel).
   const own = useDraftedSlice(ADVANCED_SETTINGS_KEYS);
   const notice = useAppNotice();
-  const commit = own.nested ? undefined : { dirty: own.dirty, save: own.save, discard: () => { own.discard(); } };
+  // ⚠️ saving and its refusal go with it, as Settings' do: Save greys while it sends, and a refused Save says why
+  const commit = own.nested ? undefined : {
+    dirty: own.dirty, saving: own.saving, error: own.problem, save: own.save, discard: () => { own.discard(); },
+  };
   // Back: what is still being typed is written, and over Settings every change waiting for Save is handed to it
   // (DraftedSlice.close), where Settings' Save / Cancel own it like every other change made here.
   const back = () => { own.close(); onBack(); };
   const exit = commit ? footerExits(commit, onBack, notice).cancel : back;
   // Focus trap + Escape + focus restore (see useModalA11y).
   const { role } = useProfile();
-  // ⚠️ FILTERED BEFORE THE INITIAL VALUE IS CHOSEN, so a non-owner can never
-  // start on a tab that is not in their strip — which would render an empty
-  // body under a tab bar highlighting nothing.
-  const tabs = TABS.filter((t) => roleCan(role, "editConfig") || !t.owner);
   // ⚠️ THE EDIT SHORTCUT OPENS ON "Devices". Arriving from a device panel's
   // "edit" and landing on Villa would hide the row the operator came for —
   // the same defect the old collapse's `defaultOpen` guarded against one level
   // down, which is the guard this tab replaces rather than drops.
   const [tab, setTab] = useState<SettingsTab>(
-    focusEntityId ? "devices" : (tabs[0]?.id ?? "villa"));
+    focusEntityId ? "devices" : "villa");
   const canUploadModel = roleCan(role, "manageModel");
+  // ⚠️ TELEMETRY AND LOG OUT ALL ARE THE SERVER'S `administer` (supervisor-proxy _routes), not editConfig: asking the
+  // same right the server checks shows them to exactly the profiles it answers.
+  const administers = roleCan(role, "administer");
   // Central GLB/room-data upload — Owner only. In this modal's header, beside Log Out All (HeaderActions), not the main
   // app's top bar: it's an administration action scoped to Advanced Settings.
   const glbUpload = useGlbUpload(canUploadModel);
@@ -314,8 +315,8 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
             Log out all devices and the Back button, so that Back appears at the same position as where Advanced
             Settings is in the previous menu"): Settings → Advanced Settings → Back is one spot under the finger. The
             model's upload joined them here (owner, 2026-10-25), with one (i) for both. */}
-        {(canUploadModel || roleCan(role, "editConfig")) && (
-          <HeaderActions glbUpload={canUploadModel ? glbUpload : null} logout={roleCan(role, "editConfig") && <LogoutAll />} />
+        {(canUploadModel || administers) && (
+          <HeaderActions glbUpload={canUploadModel ? glbUpload : null} logout={administers && <LogoutAll />} />
         )}
       </WindowHeader>
 
@@ -323,7 +324,7 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
           the body scrolls; putting the tabs inside would scroll them out of
           reach on the long tabs — the entity table is hundreds of rows. */}
       <ModalTabs
-        tabs={tabs}
+        tabs={TABS}
         active={tab}
         onSelect={setTab}
         label="Settings sections"
@@ -336,7 +337,7 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
           <>
             {/* the villa's maintenance mode (owner, 2026-10-29): VESTA reads it from here, and the top bar shows it;
                 owner, 2026-11-03: the Villa tab's first setting, still for the profiles that edit the villa only */}
-            {roleCan(role, "editConfig") && <MaintenanceMode />}
+            <MaintenanceMode />
             {/* directly under Maintenance mode, no heading of its own (owner, 2026-12-06); its tip says it is
                 this device's choice only */}
             <PicturesOnThisDevice />
@@ -381,11 +382,7 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
           </>
         )}
 
-        {/* Owner only: the telemetry endpoint itself 403s other roles (it
-            carries other people's user-agents and error text), and logging
-            every device out is an owner act. The tab is not rendered for
-            other roles rather than rendered-and-403 — see the TABS filter. */}
-        {tab === "system" && roleCan(role, "editConfig") && (
+        {tab === "system" && (
           <>
             <TipTitle title="Maintenance records" tip={<>
               How many days faults, tickets, attachments and messages are kept: photos, repaired faults, work done, money
@@ -398,11 +395,17 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
                 for an outer collapse to save — and hiding the section also
                 hid the Refresh/Copy/Download/Probe buttons, which are the
                 reason somebody opens this tab. */}
-            <TipTitle title="Device telemetry" tip={<>
-              What every device that opens the VESTA UI has reported, newest first: load times, errors and pauses.
-              Copy and Download give every detail; Clear empties the list.
-            </>} />
-            <TelemetryPanel />
+            {/* the telemetry endpoint answers `administer` only: it carries other people's user-agents and error
+                text, so it is not drawn for a profile it would refuse */}
+            {administers && (
+              <>
+                <TipTitle title="Device telemetry" tip={<>
+                  What every device that opens the VESTA UI has reported, newest first: load times, errors and pauses.
+                  Copy and Download give every detail; Clear empties the list.
+                </>} />
+                <TelemetryPanel />
+              </>
+            )}
 
           </>
         )}

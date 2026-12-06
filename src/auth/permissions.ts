@@ -24,8 +24,8 @@ import ROLE_TABLE from "../../rootfs/usr/share/vesta/roles.json" with { type: "j
  *  only these (tests/oracles/role_table.mjs); the proxy's own `administer`
  *  sits here too so the one table stays one list. */
 export const CAPABILITIES = [
-  /** Server-side only: exempt from the proxy's Home Assistant allow-lists.
-   *  The app never asks for it. */
+  /** The proxy's: exempt from its Home Assistant allow-lists, may read telemetry and sign every device out. The app
+   *  asks it only to draw those two (Advanced Settings), so they show to exactly the profiles the server answers. */
   "administer",
   /** Toggle / drive devices from the map and panels. */
   "controlEntities",

@@ -27,6 +27,7 @@ import { refusalOf } from "@/utils/storeSave";
 import { useOutsideClose } from "@/hooks/useOutsideClose";
 import { STATUS_COLOR } from "@/utils/stateColors";
 import Button from "@/components/common/Button";
+import ProblemLine from "@/components/common/ProblemLine";
 
 interface TelemetryEvent {
   // ⚠️ `string`, not TelemetryKind, and deliberately (2.427.0): these events are
@@ -332,7 +333,7 @@ function summarise(e: TelemetryEvent): string {
 
 /** When an event happened, as every moment in the app is written, its seconds kept (events seconds apart are told
  *  apart): "05/11/2026 17:55:13", on the villa's clock. "" for an event with no time or one that is not a time. Pure. */
-export function telemetryTime(at: string | undefined): string {
+function telemetryTime(at: string | undefined): string {
   return at ? momentText(at, true) : "";
 }
 
@@ -403,7 +404,8 @@ export default function TelemetryPanel() {
       if (!r.ok) {
         const why = await refusalOf(r);
         setError(why ? `The server refused: ${why}` : `Couldn't load telemetry (HTTP ${r.status}).`);
-        setEvents([]);
+        // ⚠️ A FAILED READ KEEPS THE LIST ON SCREEN: a Refresh that could not reach the server used to wipe it
+        setEvents((e) => e ?? []);
         return;
       }
       const d = (await r.json()) as { events?: TelemetryEvent[] };
@@ -417,7 +419,7 @@ export default function TelemetryPanel() {
       setEvents(clear ? [] : Array.isArray(d.events) ? [...d.events].reverse() : []); // newest first
     } catch {
       setError("Couldn't reach the server.");
-      setEvents([]);
+      setEvents((e) => e ?? []);
     } finally {
       setBusy(false);
     }
@@ -568,7 +570,8 @@ export default function TelemetryPanel() {
         </div>
       )}
 
-      {error && <div className="muted body-text">{error}</div>}
+      <ProblemLine>{error}</ProblemLine>
+      {events === null && busy && <div className="muted body-text">Loading…</div>}
       {!error && events?.length === 0 && (
         <div className="muted body-text">
           Nothing reported yet.

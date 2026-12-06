@@ -36,8 +36,10 @@ export const NO_SURFACES: Surfaces = {
  *  opener asks here, so a window a profile may not see never opens. */
 export function mayOpen(s: Surface, doors: Doors): boolean {
   switch (s) {
-    case "settings":
-    case "configEditor": return doors.settings;
+    case "settings": return doors.settings;
+    // ⚠️ every way into Advanced Settings is a set-up edit (Settings' opener, a device's Edit, Upload Model): a
+    // profile that may not edit the set-up never opens it, rather than opening a window of controls it cannot use
+    case "configEditor": return doors.editDevices;
     default: return true;
   }
 }
