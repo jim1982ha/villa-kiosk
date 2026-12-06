@@ -129,6 +129,13 @@ console.log("\n  the top bar's Cockpit opens on Inbox › Issues (owner, 2026-11
   const warn = run(OWNER, { type: "openDevice", panel: P("lock.a") }, { type: "openFaults", ids: ["lock.a"] });
   ck("  ...a device window's warning opens it its own way (its issue), not the top bar's",
      warn.windows.cockpit && warn.inboxStart === null && warn.faultsFocus?.[0] === "lock.a");
+  // owner, 2026-12-06: a device window draws its issue's card with its buttons
+  const edit = run(OWNER, { type: "openDevice", panel: P("lock.a") }, { type: "editTicket", id: "t1" });
+  const back = screenReducer(edit, { type: "closeWindow", window: "cockpit" }, OWNER);
+  const raise = run(OWNER, { type: "openDevice", panel: P("lock.a") }, { type: "raiseTicket", id: "lock.a" });
+  ck("  ...its card's Edit Ticket and Open Ticket in a device window: the Tickets tab's form over it, the device back on close",
+     edit.windows.cockpit && edit.cockpitTab === "tickets" && edit.ticketFor === "t1" && !edit.nav.panel
+     && back.nav.panel?.entityId === "lock.a" && raise.windows.cockpit && raise.faultFor === "lock.a" && !raise.nav.panel);
 }
 
 done("✅ every move between windows, panels and lists, by value");

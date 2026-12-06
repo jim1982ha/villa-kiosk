@@ -166,6 +166,14 @@
    control in its tab shape. ⚠️ NEVER SHRINKS (owner, 2026-10-01): the window is a flex column, and a long tab's body
    squeezed the band below its own height, the chosen tab cut in half. */
 .modal-tabs { display: flex; min-width: 0; padding: 10px 28px; border-bottom: 1px solid var(--hairline); flex: 0 0 auto; }
+/* ⚠️ EVERY TAB ON A PHONE (owner, 2026-12-06: the Cockpit's row was cut after Schedule on a 390 px phone): each tab its
+   icon over its word, as the guest's top bar draws its buttons, the tabs sharing the band equally; a word with its count
+   ("Tickets (12)") goes over two lines rather than out of view. Five fit from 360 px. */
+@media (max-width: 520px) {
+  .modal-tabs .segmented-natural { width: 100%; }
+  .modal-tabs .segmented-natural button { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; padding: 4px 2px;
+    font-size: var(--text-2xs); white-space: normal; text-align: center; line-height: 1.15; }
+}
 /* The header's theme control now carries a written word. Two icon-only
    sun/moon triplets on one screen (this and Villa lighting) were reported as
    reading like the same duplicated control — see SettingsModal's note. The

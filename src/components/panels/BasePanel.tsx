@@ -18,7 +18,7 @@ import SwitchFace from "./SwitchFace";
 import { TrendHue } from "./trendHue";
 import { ChartFrameShare } from "./chartFrame";
 import { badgeImage } from "@/babylon/badgeIcons";
-import { EditButton, FaultsButton, OpenTicketButton, useDeviceWarning } from "./DeviceWindowPieces";
+import { DeviceIssues, EditButton, OpenTicketButton } from "./DeviceWindowPieces";
 import DeviceReadings from "./DeviceReadings";
 import { useConfig } from "@/config/ConfigContext";
 import { categorySurface } from "@/config/EntityCategories";
@@ -76,8 +76,7 @@ interface Props {
 
 export default function BasePanel({ title, entityId, icon, className, headerActions, footerLeading, history, deviceReadings, lost, onClose, children }: Props) {
   const { may, badge, onSetBadgeColor, linked, linkedSensor, motion, back } = usePanelActions();
-  // the device window's pieces (warning, Edit, Open Ticket, readings) are DeviceWindowPieces', drawn by the camera's too
-  const warning = useDeviceWarning();
+  // the device window's pieces (its issue cards, Edit, Open Ticket, readings) are DeviceWindowPieces'
   const { resolvedRooms } = useConfig();
   const { entities } = useHA();
   const room = entityId ? deviceRoom(resolvedRooms, entityId) : "";
@@ -152,13 +151,8 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
 >
       {/* the title takes the first focus, never the badge (WindowHeader `focus`) */}
       <WindowHeader focus title={title} icon={headerIcon} under={room}>
-        {(headerActions || back || warning) && (
+        {(headerActions || back) && (
           <>
-            {/* ⚠️ ITS OPEN ISSUES, ONE TAP AWAY (owner, 2026-10-24, top right: "not top left"): while the Cockpit's
-                Open issues list an issue for the device or its linked entity (useDeviceIssue: a fault, an offline
-                device, an alarm, late maintenance), the Cockpit's own warning sign, in that issue's colour, opens the
-                Messages on that issue. Gone once it leaves Open issues. */}
-            {warning && <FaultsButton onOpen={warning.open} severity={warning.severity} />}
             {headerActions}
             {back && <BackButton onClick={back.go} label={back.label} />}
           </>
@@ -170,6 +164,9 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
         {/* one range for the window's bands: the device's and its linked sensor's (HistoryRangeShare) */}
         <HistoryRangeShare device={entityId}
           follow={[linked?.entityId, linkedSensor?.entityId, motion?.entityId].filter((id): id is string => !!id)}>
+        {/* ⚠️ WHAT IS WRONG, FIRST, WITH ITS BUTTONS (owner, 2026-12-06): the Inbox's card of this device's open issues
+            (DeviceIssues), where the header's warning sign only led to it (owner, 2026-10-24) */}
+        <DeviceIssues />
         {(missing || offline) && <UnavailableNotice entityId={entityId} />}
         {!missing && children}
         {/* The "last N hours" history section — rendered HERE, in the shared

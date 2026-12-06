@@ -112,7 +112,12 @@ export interface PanelActions {
   /** This profile manages faults: the device and its linked entity (`ids`), whose Cockpit issues the header's warning
    *  shows while Open issues lists any (useDeviceIssue), and opens Messages on that issue (screen "openFaults").
    *  Undefined: no button. */
-  faults?: { ids: string[]; open: () => void };
+  faults?: {
+    ids: string[]; open: () => void;
+    /** Its issue card's Edit Ticket and Open Ticket (DeviceIssues): the Tickets tab, that ticket's form or the form
+     *  pointed at the device; closing the Cockpit gives the device back. */
+    editTicket: (ticketId: string) => void; raiseTicket: (entityId: string) => void;
+  };
 }
 
 /** No panel open, or a panel outside the provider: nothing allowed, nothing to call. */
