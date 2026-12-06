@@ -9,6 +9,7 @@
 // places the group in its line, it never restyles a segment.
 
 import type { ReactNode } from "react";
+import { formatCountBadge } from "@/utils/countBadge";
 
 interface SegmentedOption<K extends string> {
   key: K;
@@ -19,6 +20,10 @@ interface SegmentedOption<K extends string> {
   /** Shown, greyed and not pressable: a choice this view has nothing to draw for (owner, 2026-10-20: "the toggle
    *  UI consistent everywhere, but grey the buttons that are not applicable"). */
   disabled?: boolean;
+  /** How many it holds that are new, in the app's count badge (Button `count`, .icon-btn-count) after its words; none:
+   *  no badge. ⚠️ THE INBOX'S UNREAD ON ITS FILTERS (owner, 2026-12-06, option A2: "Notifications" and "Reports" say how
+   *  many came unread, as the top bar does). */
+  count?: number | null;
 }
 
 /** How the group takes its line: `fill` shares it in equal segments (a grid of equal cells past four choices);
@@ -57,6 +62,7 @@ export default function SegmentedGroup<K extends string>({
             {...(tabs ? { "aria-selected": on } : { "aria-pressed": on })} aria-busy={o.key === pending || undefined}
             onClick={() => { if (!o.disabled) onChange(o.key); }} data-tip={o.title} aria-label={o.title}>
             {o.label}
+            {!!o.count && <span className="icon-btn-count">{formatCountBadge(o.count)}</span>}
           </button>
         );
       })}

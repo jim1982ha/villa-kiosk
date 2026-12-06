@@ -23,7 +23,7 @@ import type { CardView } from "@/config/cockpitCard";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import { backendFetch } from "@/auth/sessionLost";
 import { useInView } from "@/hooks/useInView";
-import { announcementWords, isReport, messagesView, followingFilter, openingFilter, type MessageItem,
+import { announcementWords, isReport, messagesView, followingFilter, openingFilter, unreadBadges, type MessageItem,
   type MessagesFilter } from "@/messages/messagesModel";
 import FaultTiming from "@/components/fm/FaultTiming";
 import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
@@ -110,6 +110,12 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   useEffect(() => {
     if (!chosen) setFilter((f) => followingFilter(f, unread, opening, unreadReports));
   }, [chosen, unread, unreadReports]);     // `opening`: the Cockpit's, fixed while the tab is open
+  // ⚠️ THE UNREAD ON THE FILTERS (owner, 2026-12-06, option A2): what was unread in the first draw (the opening marks it
+  // all read), on each filter until it is looked at (unreadBadges)
+  const [atOpening] = useState(() => ({ unread, unreadReports }));
+  const [looked, setLooked] = useState<ReadonlySet<MessagesFilter>>(() => new Set([filter]));
+  useEffect(() => setLooked((s) => (s.has(filter) ? s : new Set([...s, filter]))), [filter]);
+  const badges = unreadBadges(atOpening, new Set([...looked, filter]));
   const [selected, setSelected] = useState<string | null>(null);
   // a device window's warning: the list on Open issues, its issue in view
   const focusKey = (focusFaults ?? []).join("|");
@@ -154,7 +160,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
           narrow phone wraps the button whole under the filters, never squeezing them */}
       <div className="messages-toolbar">
         <SegmentedGroup layout="natural" ariaLabel="Show" active={filter} onChange={pickFilter}
-          options={view.filters.map((f) => ({ key: f.id, label: withCount(f.label, f.count) }))} />
+          options={view.filters.map((f) => ({ key: f.id, label: withCount(f.label, f.count), count: badges[f.id] }))} />
         {/* only while the issues are listed, as when it sat over Open issues */}
         {showsIssues && !canManage && canReport && (
           <div className="messages-toolbar-actions">
