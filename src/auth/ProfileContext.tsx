@@ -7,7 +7,7 @@
 // never syncs across tabs or devices. The PIN itself is never stored.
 
 import {
-  createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode,
+  createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode,
 } from "react";
 import { isRole, type Role } from "./roles";
 import { serverSession } from "./PinVerifier";
@@ -114,11 +114,32 @@ function browserAdapters(): SessionAdapters {
   };
 }
 
-export function ProfileProvider({ children }: { children: ReactNode }) {
+/** Who is signed in, handed to the provider instead of asking the server: a check's pretend villa
+ *  (tests/consistency/villa.mjs) opens the real app as that profile. Signing in and out work on this page only. */
+export interface ProfileWorld { role: Role | null }
+
+/** ⚠️ `world` IS FOR A CHECK THAT OPENS THE WHOLE APP (architecture review round 2, 2026-12-06,
+ *  tests/oracles/app_opens.mjs); the app itself never passes one and asks the server's session. */
+export function ProfileProvider({ children, world }: { children: ReactNode; world?: ProfileWorld }) {
+  return world ? <ReadyProfile world={world}>{children}</ReadyProfile> : <LiveProfile>{children}</LiveProfile>;
+}
+
+function ReadyProfile({ world, children }: { world: ProfileWorld; children: ReactNode }) {
+  const [state, setState] = useState({ role: world.role, switching: false });
+  const value = useMemo<ProfileContextType>(() => ({
+    role: state.role, switching: state.switching, resolving: false,
+    login: (role) => setState({ role, switching: false }), logout: () => setState({ role: null, switching: false }),
+    logoutAll: async () => { setState({ role: null, switching: false }); return true; },
+    beginSwitch: () => setState((s) => ({ ...s, switching: true })), cancelSwitch: () => setState((s) => ({ ...s, switching: false })),
+  }), [state]);
+  return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>;
+}
+
+function LiveProfile({ children }: { children: ReactNode }) {
   const sessionRef = useRef<ProfileSession>();
   if (!sessionRef.current) sessionRef.current = new ProfileSession(browserAdapters());
   const session = sessionRef.current;
-  const state = useSyncExternalStore(session.onChange, session.getState);
+  const state = useSyncExternalStore(session.onChange, session.getState, session.getState);
 
   useEffect(() => { void session.start(); }, [session]);
   useEffect(() => onSessionLost((source) => { void session.sessionLost(source); }), [session]);

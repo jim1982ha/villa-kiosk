@@ -36,8 +36,8 @@ import { beginSpan } from "@/utils/perfSpans";
  *  health line) is attention.attentionFor — see useVillaAttention. */
 export type { VillaProblems };
 
-/** The sets the villa model is built on — from useVillaSets, which the
- *  Dashboard calls (it also reads them itself, above the provider it renders). */
+/** The sets the villa model is built on — from useVillaSets, which the villa
+ *  page (pages/Dashboard) calls before the view it provides the model to. */
 interface VillaSets {
   /** Entities the 3D model carries, plus every mapping's linked and motion
    *  entity — dismissed ones excluded (villaVisibility.effectiveMapped). */
@@ -96,9 +96,10 @@ export interface VillaModel extends VillaSets {
 
 const Ctx = createContext<VillaModel | null>(null);
 
-/** The villa model, built ONCE by the Dashboard (useVillaModelValue) and handed to every reader below it: the
- *  Dashboard opens panels and feeds the map, above the provider it renders, and reads the same value (review L: it
- *  folded the faults a second time, from the records, while the lists read the cards). */
+/** The villa model, built ONCE by the villa page (pages/Dashboard, useVillaModelValue) and handed to every reader below
+ *  it, the villa view that opens panels and feeds the map included (review L: it folded the faults a second time, from
+ *  the records, while the lists read the cards). ⚠️ Set up BEFORE the view, never in the view's own return
+ *  (architecture review round 2, 2026-12-06: 2.496.963 read it above the provider and crashed on opening). */
 export function VillaModelProvider({ value, children }: { value: VillaModel; children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -174,10 +175,11 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
 /**
  * "Which device is this entity, and what else does it read?" — for every
  * opener (the map, Cockpit, the Agent, Facility, the lists) and for Settings
- * (2.496.260). A hook rather than a field of the villa model because the
- * Dashboard, which opens panels, is what PROVIDES that model. The fold is a
- * function of config and the registry only, so it is rebuilt when those
- * change, never on a state push.
+ * (2.496.260). The fold is a function of config and the registry only, so it
+ * is rebuilt when those change, never on a state push. ⚠️ It was a hook rather
+ * than a field of the villa model because the Dashboard, which opens panels,
+ * provided that model; the villa page now provides it before the view
+ * (architecture review round 2, 2026-12-06), so it could become a field.
  */
 export function useDeviceIdentity() {
   const { entities, entityDeviceIds, deviceUnits, suppressedEntityIds, hiddenInHaEntityIds } = useHA();
@@ -234,6 +236,6 @@ export function useVillaModelOrNull(): VillaModel | null {
 
 export function useVillaModel(): VillaModel {
   const m = useContext(Ctx);
-  if (!m) throw new Error("useVillaModel must be used within a VillaModelProvider (Dashboard)");
+  if (!m) throw new Error("useVillaModel must be used within a VillaModelProvider (the villa page, pages/Dashboard)");
   return m;
 }
