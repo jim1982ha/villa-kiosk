@@ -100,4 +100,14 @@ const everyFamilyHidden = access("owner", { onlyOn: true, filter: ["comfort", "l
 ck("  ...nor when what is on is only hidden by the family buttons (it is not \"nothing is on\")",
    !nothingOnShown(true, mapped, everyFamilyHidden, lit));
 
+console.log("\n  a curtain at rest is off, fully open or closed; one left part-way is on (owner, 2026-12-06)");
+{
+  const { classifyDeviceActivity } = await import("@/utils/deviceActivity");
+  const at = (pos) => classifyDeviceActivity({ type: "cover", entity: { entity_id: "cover.c", state: pos > 0 ? "open" : "closed",
+    attributes: { current_position: pos } }, condition: "ok" });
+  ck("closed (0%): off", at(0) === "off");
+  ck("fully open (100%): off", at(100) === "off");
+  ck("part-way (81%): on", at(81) === "on");
+}
+
 done("✅ Only on: every profile's switch, the map shows what is on by the one reading, and says when nothing is");

@@ -1,3 +1,9 @@
+## 2.496.982
+
+- **A curtain at rest is off.** Fully open or fully closed, a curtain counts as off (its badge at rest, hidden by Only
+  on, not in the counts); only one left part-way is on. A tap on it still opens or closes it as before.
+- **The Rooms window closes on a click beside the rooms**, like every other window.
+
 ## 2.496.981
 
 - **Only on.** A new button in the top bar shows on the map only what is on right now: lights, switches and fans on, a
