@@ -1,3 +1,11 @@
+## 2.496.989
+
+- **"Is it on", one answer everywhere.** The badge, its small linked dot, Only on and the counts now read on/off the
+  same way. A linked curtain fully open or a linked TV paused no longer fills the dot while Only on hides the device;
+  a device whose linked entity is a reading (no on/off) shows a hollow dot.
+- **Behind the scenes:** the Rooms ring's taps and holds and every notice's display time each live in one checked
+  place; nothing else changes on screen (the Telemetry "copied" notice now stays 3.5s, like "Saved").
+
 ## 2.496.988
 
 - **Rooms on a phone, in rows.** Holding 1F or 2F on a phone lists the floor's rooms as small buttons several to a
