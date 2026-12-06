@@ -3,8 +3,8 @@
 // thread, whether VESTA runs (the robot, the thread and "Ask VESTA" show only then, for every profile: the add-on says it
 // with each read, a guest included), and a question asked, typed or spoken (hold to talk, messages/voice) — with the
 // ONE line saying why the last one did not go, shown under the thread's box whichever way it was asked — and the page's
-// one spoken question (messages/talk: both talk buttons and the orb read it). Mounted beside the announcements' watch
-// (pages/Dashboard).
+// one spoken question (messages/talk: both talk buttons and the orb read it). Mounted in App, around the villa page
+// (pages/Dashboard) and its announcements' watch.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { HOLD_MS_HUD } from "@/utils/tapThresholds";

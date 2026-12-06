@@ -9,6 +9,7 @@ import ProfileGate from "@/components/auth/ProfileGate";
 import { TipLayer } from "@/components/common/Tip";
 import { SuperadminGate } from "@/auth/SuperadminGate";
 import Dashboard from "@/pages/Dashboard";
+import { ConversationProvider } from "@/messages/ConversationContext";
 import { markBoot } from "@/utils/bootTimeline";
 
 export default function App() {
@@ -56,7 +57,12 @@ export default function App() {
                       gate like the stores above, and asking nothing for a
                       profile without viewAgent (see AgentProvider). */}
                   <AgentProvider>
-                    <Dashboard />
+                    {/* This profile's conversation with VESTA: the robot, Messages' pinned thread and "Ask VESTA"
+                        read it. ⚠️ Set up before the villa page, not in its return (architecture review round 2,
+                        2026-12-06): it reads nothing of the page, only the profile. */}
+                    <ConversationProvider>
+                      <Dashboard />
+                    </ConversationProvider>
                   </AgentProvider>
                 </SuperadminGate>
               </FmDataProvider>
