@@ -56,8 +56,8 @@ console.log("\n  the bottom bar's tiles follow the top bar's family order:");
   const cam = (ids) => deriveTiles(cams, map, {}, () => true, null, undefined, undefined, ids).find((t) => t.kind === "cameras");
   ck("a Cameras tile only when the villa has cameras, with the access control family",
      !cam([]) && !cam(undefined) && cam(["camera.<a>"])?.label === "Cameras" && cam(["camera.<a>"]).category === "access_control");
-  ck("  ...all reachable: Online; one lost: said, in amber",
-     cam(["camera.<a>"]).value === "Online" && cam(["camera.<a>", "camera.<b>"]).value === "1 Unavailable"
+  ck("  ...all reachable: named Camera(s); one lost: said, in amber",
+     cam(["camera.<a>"]).value === "Camera" && cam(["camera.<a>", "camera.<c>"]).value === "Cameras" && cam(["camera.<a>", "camera.<b>"]).value === "1 Unavailable"
        && cam(["camera.<a>", "camera.<b>"]).tone === "warn", cam(["camera.<a>", "camera.<b>"]));
 }
 
