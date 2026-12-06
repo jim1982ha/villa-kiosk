@@ -353,6 +353,12 @@
 }
 .radial-item.radial-floor.open:not(.active) { border: 2px solid var(--accent); }
 @keyframes radial-pop { from { opacity: 0; transform: translate(-50%, -50%) scale(0.8); } }
+/* ⚠️ A ROOM PILL ON THE ARC GROWS RIGHT FROM ITS POINT (owner, 2026-12-06: "Show the room carousel more to the right, NOT
+   overlapping the 1F/2F buttons"): roomDial places its left edge, right of the floor chips and a gap, whatever the
+   name's length; its box there (ROOM_PILL_W/H) is this max-width and height. Before the column's rules, which win. */
+.radial-item.radial-room { transform: translate(0, -50%); height: 32px; animation-name: radial-pop-room; }
+.radial-item.radial-room:active { transform: translate(0, -50%) scale(0.94); }
+@keyframes radial-pop-room { from { opacity: 0; transform: translate(0, -50%) scale(0.8); } }
 /* The rooms as ONE scrollable column, when they do not fit the arc on this
    screen (a phone held upright, a long room list): never overlapping, right of
    the floor chips. */
@@ -950,13 +956,8 @@
   background: var(--bg-overlay); font-size: 13px; font-weight: 600; white-space: nowrap;
 }
 
-/* The left column's Rooms button (HUD; owner, 2026-12-06): the rail's width, its icon and its word under it
-   (common/Button `caption`), the presence tile's footprint. */
-.hud-left-col .hud-rooms-btn {
-  width: 100%; height: auto; min-height: 44px; padding: 4px 0;
-  flex-direction: column; gap: 2px;
-}
-.hud-left-col .hud-rooms-btn .btn-caption { font-size: var(--text-2xs); font-weight: 700; line-height: 1; }
+/* The left column's Rooms button (HUD): its icon alone, the view switch's size under it (.hud-stack .icon-btn; owner,
+   2026-12-06: "Remove the 'Rooms' text from the Rooms icon"). */
 /* ⚠️ THE FLOOR THE VILLA SHOWS, A PILL ON ROOMS' ICON (owner, 2026-12-06: "Remove the 1F / 2F bottom icons, and show it as
    a PILL in the baseline Rooms icon"): the top bar's count badge (common/Button `count`, .icon-btn-count) at its top
    right, in the accent the ring's floor chip wears, not the count's amber (a floor needs no attention) */
