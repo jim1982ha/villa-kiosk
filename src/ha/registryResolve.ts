@@ -110,6 +110,30 @@ export function partOf(child: HassDeviceRegistryEntry, parent: HassDeviceRegistr
   return true;
 }
 
+/** One registry fact the store holds: a set of entity ids, or a map from an id to a name, number or id. */
+type RegistryFact = ReadonlySet<string> | Readonly<Record<string, string | number>>;
+
+/**
+ * Do two answers of the same fact say the same thing? The store keeps the one it holds when they do.
+ *
+ * ⚠️ A REFRESH THAT CHANGED NOTHING REDREW EVERY BADGE: each one built new sets and maps, a new object is a change to
+ * whatever folds them (the villa's look facts, sameMarks), and every badge was built again for a registry event about
+ * another device, or an integration reload that moved nothing.
+ */
+export function sameFact(a: RegistryFact, b: RegistryFact): boolean {
+  if (a === b) return true;
+  if (a instanceof Set || b instanceof Set) {
+    if (!(a instanceof Set && b instanceof Set) || a.size !== b.size) return false;
+    for (const id of a) if (!b.has(id)) return false;
+    return true;
+  }
+  const ra = a as Readonly<Record<string, string | number>>, rb = b as Readonly<Record<string, string | number>>;
+  const keys = Object.keys(ra);
+  if (keys.length !== Object.keys(rb).length) return false;
+  for (const k of keys) if (ra[k] !== rb[k]) return false;
+  return true;
+}
+
 /** The three registries a refresh asks for — `null` for one whose request
  *  FAILED (as opposed to answering with nothing). */
 interface RegistryAnswers {

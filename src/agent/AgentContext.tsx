@@ -38,7 +38,10 @@ export function AgentProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => {
     if (!allowed) return;
     // unreachable keeps the last status: a blip must not blank the presence
-    void fetchAgentStatus().then((s) => { if (s) setStatus(s); });
+    // ⚠️ THE SAME ANSWER KEEPS THE SAME OBJECT: a fresh one each minute redrew every reader of the Agent's presence
+    void fetchAgentStatus().then((s) => {
+      if (s) setStatus((held) => (held && JSON.stringify(held) === JSON.stringify(s) ? held : s));
+    });
   }, [allowed]);
 
   // Switching to a profile without viewAgent must drop what the last one saw.
