@@ -321,7 +321,9 @@
 /* Timeline header: the range label and its picker (the compact control below) on one line. */
 .timeline-head {
   display: flex; align-items: center; justify-content: space-between;
-  gap: 10px; flex-wrap: wrap;
+  gap: 10px;
+  /* never wrapped, and the container the narrow heading's rule measures: THE HEADING ALWAYS ON ONE LINE, below */
+  flex-wrap: nowrap; container-type: inline-size;
   /* The label used to be a direct child of .field and inherited the standard
      label rhythm from `.field > label`. Wrapping it in this row broke that
      descendant relationship, so the gap to the chart went to zero — the
@@ -340,8 +342,7 @@
    pressed already says ("Last 24 hours": the "24h" pill), kept for a screen reader and said in full in its (i), and
    its pills are compact. Measured in headless Chromium with the app's fonts: "LAST 24 HOURS · 5-min avg (i)" 216px,
    the pills 188px (148px tightened), "5-min avg (i)" 106px. The tightening is the compact shape's own, for any line
-   that narrow (no caller restyles a segment). */
-.timeline-head { flex-wrap: nowrap; container-type: inline-size; }
+   that narrow (no caller restyles a segment). The heading's own rule above is the container this measures. */
 @container (max-width: 425px) {
   .timeline-head .chart-range-words, .timeline-head .chart-step-sep {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;

@@ -969,7 +969,8 @@ function VillaScene({
             ? <span style={{ whiteSpace: "pre-line" }}>{model.message}</span>
             : undefined}
           detail={report}
-          actions={!(model.kind === "error" && model.addon) && canManageModel
+          // the add-on's model missing says "Re-upload it from Settings › Advanced Settings": the button it names
+          actions={canManageModel
             ? <Button onClick={() => cbRef.current.onNeedModel()}>Upload Model</Button>
             : undefined}
         />

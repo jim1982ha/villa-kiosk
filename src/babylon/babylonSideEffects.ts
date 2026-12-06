@@ -44,4 +44,45 @@ import "@babylonjs/core/Collisions/collisionCoordinator";
 import "@babylonjs/core/Culling/Octrees/octreeSceneComponent";
 // The glTF/GLB loader plugin registration — same hazard, different registry:
 // without it `SceneLoader` simply has no handler for the villa's own model.
-import "@babylonjs/loaders/glTF";
+// glTFFileLoader registers the plugin; glTFLoader is the 2.0 loader it creates.
+// ⚠️ NOT THE "@babylonjs/loaders/glTF" BARREL: it also brings glTF 1.0 and every
+// 2.0 extension, including KHR_interactivity (the whole FlowGraph, ~183 KB),
+// KHR_node_hoverability/selectability (which need it), MSFT_audio_emitter and
+// MSFT_minecraftMesh, none of which a baked villa carries. Each extension
+// registers itself on import; an extension left out is ignored by the loader
+// (or refused, if a file marks it required). Every material, texture and
+// compression extension stays: the villa's model uses Draco, WebP, BasisU,
+// ior and specular, and a re-bake may add others.
+import "@babylonjs/loaders/glTF/glTFFileLoader";
+import "@babylonjs/loaders/glTF/2.0/glTFLoader";
+import "@babylonjs/loaders/glTF/2.0/Extensions/EXT_lights_image_based";
+import "@babylonjs/loaders/glTF/2.0/Extensions/EXT_mesh_gpu_instancing";
+import "@babylonjs/loaders/glTF/2.0/Extensions/EXT_meshopt_compression";
+import "@babylonjs/loaders/glTF/2.0/Extensions/EXT_texture_webp";
+import "@babylonjs/loaders/glTF/2.0/Extensions/EXT_texture_avif";
+import "@babylonjs/loaders/glTF/2.0/Extensions/EXT_lights_ies";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_draco_mesh_compression";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_lights_punctual";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_pbrSpecularGlossiness";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_unlit";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_clearcoat";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_iridescence";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_anisotropy";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_emissive_strength";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_sheen";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_specular";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_ior";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_variants";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_transmission";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_diffuse_transmission";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_volume";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_dispersion";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_mesh_quantization";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_texture_basisu";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_texture_transform";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_xmp_json_ld";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_animation_pointer";
+import "@babylonjs/loaders/glTF/2.0/Extensions/MSFT_lod";
+import "@babylonjs/loaders/glTF/2.0/Extensions/MSFT_sRGBFactors";
+import "@babylonjs/loaders/glTF/2.0/Extensions/KHR_node_visibility";
+import "@babylonjs/loaders/glTF/2.0/Extensions/ExtrasAsMetadata";

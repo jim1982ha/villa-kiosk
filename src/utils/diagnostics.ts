@@ -23,117 +23,15 @@
 import { modelLifecycle } from "./modelLifecycle";
 import { isStandalone, report } from "./telemetry";
 import { detectPointerClass } from "@/babylon/badgeMetrics";
-import { readJson, writeJson } from "@/utils/storedJson";
+import { crashLoopInfo, readDiag as read, writeDiag as write, type CapturedError, type DiagState, type LoadPhase } from "./crashLoop";
 
-const DIAG_KEY = "villa-kiosk:diag";
-// ⚠️ ONE LOAD THAT NEVER ENDED STOPS THE NEXT (owner, 2026-11-24: opening the villa crashed a TV, and the next try
-// would have crashed it again; two in 90 s caught an iPhone reload loop but never a device reopened by hand). Only a
-// page killed mid-load leaves its attempt standing (a reload, a hidden page, a caught error all end theirs), so one
-// is already the signal; "Try once more" clears it. The window only forgets a kill from another day.
-const CRASH_LOOP_THRESHOLD = 1;
-const CRASH_LOOP_WINDOW_MS = 6 * 3600_000;
-
-type LoadPhase =
-  | "engine-init"
-  | "fetch-config"
-  | "fetch-model"
-  | "import-mesh"      // Babylon ImportMeshAsync: Draco decode + texture decode + GPU upload — the usual OOM point
-  | "post-process"
-  | "ready";
-
-export interface CapturedError {
-  code: string;
-  message: string;
-  stack?: string;
-  source?: string;
-  at: number;
-}
-
-/** One scene-load start. `id` tells two starts apart, so ending one never drops another's. */
-interface StoredAttempt { id: string; at: number }
-
-interface DiagState {
-  attempts: StoredAttempt[];        // the scene-load starts that have not ended yet
-  phase?: LoadPhase;                // furthest phase reached on the last attempt
-  model?: { path?: string; bytes?: number; sha256?: string };
-  lastError?: CapturedError | null; // most recent captured JS error (may predate a crash)
-  /** How far the last import got (ModelLoader.importSoFar), kept as it runs: what a killed page reached. */
-  progress?: Record<string, number | string> | null;
-  contextLosses?: number;
-}
-
-/** A stored attempt, or none. A bare number is the format before attempts had an id: its start time is its id. */
-function storedAttempt(a: unknown): StoredAttempt[] {
-  if (typeof a === "number" && Number.isFinite(a)) return [{ id: String(a), at: a }];
-  const o = a as Partial<StoredAttempt> | null;
-  return o && typeof o === "object" && typeof o.id === "string" && typeof o.at === "number" ? [{ id: o.id, at: o.at }] : [];
-}
-
-function read(): DiagState {
-  const s = readJson<DiagState>(DIAG_KEY, (v): v is DiagState => !!v && typeof v === "object");
-  if (!s) return { attempts: [] };
-  return { ...s, attempts: Array.isArray(s.attempts) ? s.attempts.flatMap(storedAttempt) : [] };
-}
-
-function write(patch: Partial<DiagState>): void {
-  // Storage full/blocked: diagnostics are best-effort.
-  writeJson(DIAG_KEY, { ...read(), ...patch });
-}
-
-/** Recent (in-window) load starts that never ended. */
-function recentAttempts(now = Date.now()): StoredAttempt[] {
-  return read().attempts.filter((a) => now - a.at < CRASH_LOOP_WINDOW_MS);
-}
-
-/** True when the scene has already failed to load repeatedly in quick
- *  succession — call BEFORE building the scene so the caller can bail instead
- *  of triggering another crash. */
-export function isCrashLooping(): boolean {
-  return recentAttempts().length >= CRASH_LOOP_THRESHOLD;
-}
-
-export function crashLoopInfo(): { count: number; sinceMs: number } {
-  const a = recentAttempts();
-  return { count: a.length, sinceMs: a.length ? Date.now() - Math.min(...a.map((x) => x.at)) : 0 };
-}
-
-/**
- * How a load attempt ended. "ready": the villa is on screen (every attempt still open is dropped: this device copes
- * with the model, so an earlier one cannot have been a crash). "failed": an error this page caught and shows itself
- * (WebGL refused, a broken model, a fetch refused, the context lost before ready). "left": the load stopped by the
- * page's own code (the canvas unmounted, the page hidden or closed, no model to show).
- */
-export type LoadOutcome = "ready" | "failed" | "left";
-
-export interface LoadAttempt {
-  /** Ends the attempt; only the first call counts. True when this call ended it. */
-  end(outcome: LoadOutcome): boolean;
-  readonly ended: boolean;
-}
-
-/**
- * Start a scene-load attempt. It is stored until it ends, and every way the load can stop ends it, so the only
- * attempts left standing are the loads whose page was killed before it could run any code again (an out-of-memory
- * kill): those, and only those, count towards the crash loop.
- * ⚠️ A FAILURE THIS PAGE CAUGHT WAS CALLED OUT OF MEMORY (owner, 2026-11-12): a GLB with a texture missing its image
- * failed at import twice with its own MODEL_LOAD_FAILED; the third opening said "The device most likely ran out of
- * memory". A WebGL refusal never dropped its attempt at all, and the drop took the LAST attempt, not its own.
- */
-export function startLoadAttempt(now = Date.now()): LoadAttempt {
-  const id = `${now}-${Math.random().toString(36).slice(2, 8)}`;
-  write({ attempts: [...recentAttempts(now), { id, at: now }], phase: "engine-init" });
-  let ended = false;
-  return {
-    get ended() { return ended; },
-    end(outcome) {
-      if (ended) return false;
-      ended = true;
-      if (outcome === "ready") write({ attempts: [], phase: "ready", lastError: null });
-      else write({ attempts: read().attempts.filter((a) => a.id !== id) });
-      return true;
-    },
-  };
-}
+// ⚠️ THE LOAD-ATTEMPT RECORD IS ITS OWN FILE (crashLoop): deviceVerdict reads it to choose the view, and importing it
+// from here made a circle (diagnostics → modelLifecycle → deviceVerdict → diagnostics). Said again here for the
+// screens and tests that ask diagnostics.
+export {
+  isCrashLooping, crashLoopInfo, startLoadAttempt, clearCrashLoop,
+  type CapturedError, type LoadOutcome, type LoadAttempt,
+} from "./crashLoop";
 
 export function noteLoadPhase(phase: LoadPhase): void {
   write({ phase });
@@ -152,11 +50,6 @@ export function lastLoad(): { phase?: LoadPhase; progress?: Record<string, numbe
 
 export function noteModel(model: DiagState["model"]): void {
   write({ model: { ...read().model, ...model } });
-}
-
-/** Manual "try again": reset the loop counter so the next load runs normally. */
-export function clearCrashLoop(): void {
-  write({ attempts: [] });
 }
 
 /** The same error is reported at most once per this window. ONE throwing

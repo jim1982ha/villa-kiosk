@@ -6,7 +6,7 @@
 import { ingressPath } from "@/ha/ingress";
 import { devLog } from "@/utils/devLog";
 import { backendFetch } from "@/auth/sessionLost";
-import { fmtDuration } from "@/components/panels/chartUtils";
+import { fmtDuration } from "@/utils/dateText";
 
 
 // ── Add-on central configuration ────────────────────────────────────────────
