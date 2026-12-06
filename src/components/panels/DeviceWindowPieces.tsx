@@ -10,7 +10,7 @@
 // none of these, so an offline camera listed in the Cockpit had no warning sign, no Edit and no wrench in its window,
 // and its readings were nowhere — each piece added to BasePanel had to be copied into it, and the last few were not.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Pencil, TriangleAlert } from "lucide-react";
 import { WorkButton, useCardWork } from "@/components/fm/WorkButtons";
 import { offersTicket } from "@/fm/deviceWork";
@@ -80,24 +80,24 @@ function DeviceIssueCards({ cards, faults, onOpen }: {
 
 /** Edit: this device's own settings (settings/DeviceSettingsWindow), for a profile that may edit devices. The card
  *  look words it; the look over a video, all icons over its picture, draws the pencil (`on="photo"`). */
-export function EditButton({ on }: { on?: "photo" }) {
+export function EditButton({ on, style }: { on?: "photo"; style?: CSSProperties }) {
   const { may, onEdit } = usePanelActions();
   if (!may.edit) return null;
   return on
-    ? <Button on={on} icon={<Pencil size={16} aria-hidden="true" />} label="Edit this device" tip="Edit this device" onClick={onEdit} />
+    ? <Button on={on} icon={<Pencil aria-hidden="true" />} label="Edit this device" tip="Edit this device" style={style} onClick={onEdit} />
     : <Button onClick={onEdit}>Edit</Button>;
 }
 
 /** ⚠️ THE COCKPIT'S OPEN TICKET (owner, 2026-11-06: an icon-only wrench sat beside Edit, a second look for the act the
  *  Cockpit's cards call Open Ticket): the one WorkButton, the Cockpit's icon, words and look, opening "Open a ticket"
- *  pointed at this device, in every device window (the card's footer, the header over a video).
+ *  pointed at this device, in the card's footer (none over a video: owner, 2026-12-06, "Remove the Open Ticket button").
  *  ⚠️ NOT BESIDE THE ISSUE CARD (UX review, 2026-12-06: the Gate's card said Edit Ticket and the footer Open Ticket for
- *  the one ticket in progress): `besideIssues` (the frame, which draws DeviceIssues in both looks) leaves the ticket to the
- *  card while one offers Open Ticket or Edit Ticket (deviceWork.offersTicket); a late task's card, Log alone, keeps it. */
-export function OpenTicketButton({ besideIssues }: { besideIssues?: boolean }) {
+ *  the one ticket in progress): it leaves the ticket to the card (DeviceIssues, drawn by the same frame) while one offers
+ *  Open Ticket or Edit Ticket (deviceWork.offersTicket); a late task's card, Log alone, keeps it. */
+export function OpenTicketButton() {
   const { may, onReportFault } = usePanelActions();
   const cards = useDeviceIssueCards();
   if (!may.reportFault) return null;
-  if (besideIssues && cards.some((c) => c.lines.some((l) => offersTicket(l.actions)))) return null;
+  if (cards.some((c) => c.lines.some((l) => offersTicket(l.actions)))) return null;
   return <WorkButton kind="raiseTicket" onClick={onReportFault} />;
 }

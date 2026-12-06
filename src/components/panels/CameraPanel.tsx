@@ -5,9 +5,9 @@
 // the fallback between them — is cameraPlayer.ts driving cameraTiers.ts.
 // This file is everything around the picture: gestures, chrome, zoom, the
 // cameras' names and the status bar. ⚠️ ITS FRAME IS THE DEVICE WINDOW'S (architecture review round 1, 2026-12-06):
-// BasePanel's look over a full-screen video draws the dialog, Escape and Back, the issue line, the notice, Edit, Open
-// Ticket, "Also on this device", the linked switch and sensor, Back and Close; this hands it the picture and its own
-// controls.
+// BasePanel's look over a full-screen video draws the dialog, Escape and Back, the issue line, the notice, Edit,
+// "Also on this device", the linked switch and sensor, Back and Close; this hands it the picture, its own controls and
+// the cameras' names.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { VideoOff, Maximize2, Minimize2, ZoomOut, Video, Volume2, VolumeX, RotateCw, Expand, Shrink } from "lucide-react";
@@ -292,16 +292,6 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // instead", "make this top bar visible on mobile phone screen too, instead of the button at the bottom"): the
   // cameras' names are a row under the title on a phone as on a TV (.camera-names); the phone's List button and its
   // menu are gone. The arrow keys, the swipe and the trackpad still step.
-  const namesRef = useRef<HTMLDivElement | null>(null);
-  // the one watched scrolled into the row's view (a long row scrolls sideways), on opening and at every change of camera
-  useEffect(() => {
-    const row = namesRef.current;
-    const cur = row?.querySelector<HTMLElement>("[aria-current]");
-    if (!row || !cur) return;
-    const r = row.getBoundingClientRect(), c = cur.getBoundingClientRect();
-    // the row alone scrolls (scrollIntoView would scroll the window's ancestors too)
-    row.scrollLeft += c.left + c.width / 2 - (r.left + r.width / 2);
-  }, [mapping.entityId, cameraIds]);
   // the frame holds the chrome up (its readings or issue cards open, the mouse over the buttons: BasePanel onHold)
   const [frameHeld, setFrameHeld] = useState(false);
 
@@ -339,7 +329,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     let downX = 0, downY = 0, downT = 0, tracking = false;
     const onDown = (e: PointerEvent) => {
       if (zoomedRef.current || !canCycleRef.current || !inPanel(e)) return;
-      // the names' row scrolls sideways under a finger: never a step
+      // a finger on a camera's name picks that camera: never a step as well
       if (e.target instanceof Element && e.target.closest(".camera-names")) return;
       tracking = true;
       downX = e.clientX; downY = e.clientY; downT = Date.now();
@@ -645,9 +635,10 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
         />
       ),
       // ⚠️ THE CAMERA'S OWN BUTTONS ON THE SAME ROW AS FULL SCREEN AND CLOSE (owner, 2026-12-06: "can you move the
-      // additional control buttons at the same row as the extend / close buttons?"): its moves, its siren and its sound,
-      // one group (.camera-device-controls) among the usual buttons on every screen, wrapping whole only when the row
-      // cannot hold them. No explicit icon `size`: .media-btn sizes every icon to the same share of its button.
+      // additional control buttons at the same row as the extend / close buttons?"), at the bottom with every other
+      // button (owner, 2026-12-06: "The control buttons shall stay at the bottom"): its moves, its siren and its sound,
+      // one group (.camera-device-controls) beside the window's, wrapping whole only when the row cannot hold them. No
+      // explicit icon `size`: .media-btn sizes every icon to the same share of its button.
       deviceControls: (
         <>
           {/* the camera's own moves and siren, the owner's (CameraDeviceButtons) */}
@@ -675,14 +666,17 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
         </>
       ),
       names: canCycle && (
-        // ⚠️ THE CAMERAS' NAMES AT THE TOP, ON EVERY SCREEN (owner, 2026-12-06): right under the title, always in sight
-        // while the controls come and go, the one watched marked; one line that scrolls sideways when they do not fit
-        // (a finger scrolling it is never a swipe to the next camera: the swipe's guard above).
-        <div className="camera-names" role="group" aria-label="Cameras" ref={namesRef}>
+        // ⚠️ THE CAMERAS' NAMES AT THE TOP, ON EVERY SCREEN (owner, 2026-12-06), the one watched marked. ⚠️ EVERY NAME
+        // IN SIGHT, NEVER SCROLLED SIDEWAYS (owner, 2026-12-06: "scrolling right or left makes the video stream switch
+        // to the next / previous camera"): the names wrap onto as many lines as they need, each cut at a width of its
+        // own. They come and go with the other controls, so the picture can be seen whole; a tap brings them back.
+        <div className="camera-names" role="group" aria-label="Cameras">
           {cameraIds.map((id) => (
             <Button key={id} on="photo" lit={id === mapping.entityId} aria-current={id === mapping.entityId || undefined}
               icon={<Video aria-hidden="true" />} tip={null}
-              onClick={() => { if (id !== mapping.entityId) onOpenEntity?.(id); }}>{entityLabel(id)}</Button>
+              onClick={() => { if (id !== mapping.entityId) onOpenEntity?.(id); }}>
+              <span className="camera-name">{entityLabel(id)}</span>
+            </Button>
           ))}
         </div>
       ),
