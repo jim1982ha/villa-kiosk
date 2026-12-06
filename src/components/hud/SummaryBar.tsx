@@ -212,8 +212,7 @@ export function useSummaryTiles(): { deviceTiles: SummaryTile[]; station: Return
   const { role } = useProfile();
   const { config, resolvedRooms } = useConfig();
   // The villa's own devices — the same set the offline badge and the Facility
-  // device count use. See lightsGroup for what counting by domain prefix alone
-  // got wrong.
+  // device count use; each counted as the kind it is placed as (villaSummary).
   // `visibleEntities`, not the raw store: this bar counts what the profile can
   // actually see. The set is the value's own now — no caller builds one.
   // Entities hidden in HA, or filed under entity_category config/diagnostic,

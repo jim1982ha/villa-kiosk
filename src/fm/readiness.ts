@@ -15,7 +15,7 @@ import { isOffline, missingFromHa, NOT_IN_HA } from "@/utils/deviceHealth";
 import { isTicketOpen, stageOf } from "./fmEngine";
 import { openCounts } from "./deviceWork";
 import { faultSource, ISSUE_SOURCES, type IssueSource } from "./issueSource";
-import { lockFacts, lightFacts, climateFacts } from "@/config/villaSummary";
+import { lockFacts, lightFacts, climateFacts, placedKinds } from "@/config/villaSummary";
 import { locksGroup, lightsGroup, type SummaryGroup } from "@/config/summaryGroups";
 import type { EntityMapping } from "@/types/scene.types";
 import { AirVent, Cctv, WifiOff } from "lucide-react";
@@ -24,7 +24,6 @@ import { lostPartsLine, type VillaAttention } from "@/config/attention";
 import { labelOf } from "@/config/EntityMap";
 import type { Tone } from "./tone";
 import { countOf } from "@/utils/countOf";
-import { isDomain } from "@/utils/entityDomain";
 
 export type CheckState = "pass" | "warn" | "fail";
 
@@ -162,6 +161,9 @@ export function buildReadiness(
   // owner, 2026-11-25: three lamps on one wall switch were counted as the first one only)
   const parts: Record<string, HassEntity> = { ...own };
   for (const [id, e] of Object.entries(entities)) if (devices.hasPart(id) && !held(id)) parts[id] = e;
+  // ⚠️ EACH THE KIND THE OWNER PLACED IT AS (review approved by the owner, 2026-12-07: "A light is what you placed as
+  // a light"), as the summary tiles and the map read it (villaSummary.placedKinds), never its id's domain
+  const placedParts = placedKinds(parts, entityMap), placedOwn = placedKinds(own, entityMap);
 
   // ── No alarm ─────────────────────────────────────────────────────────────
   // ⚠️ AN ALARM MADE THE VILLA "READY, WITH THINGS WORTH FIXING" (architecture review, 2026-10-19 evening): these checks
@@ -171,7 +173,7 @@ export function buildReadiness(
   // ⚠️ A JAMMED LOCK WAS COUNTED TWICE (owner, 2026-10-28): its condition is wrong, so the Cockpit lists it as an alarm,
   // and "Doors locked" below names it "jammed" too: two lines of the recap for one door. A lock is that check's alone;
   // this one keeps every other device in alarm.
-  const locks = lockFacts(parts), lockIds = new Set(locks?.ids ?? []);
+  const locks = lockFacts(placedParts), lockIds = new Set(locks?.ids ?? []);
   const sounding = alarms.filter((a) => a.kind === "alarm" && !(a.entityId && lockIds.has(a.entityId)));
   checks.push({
     id: "alarms",
@@ -187,7 +189,6 @@ export function buildReadiness(
   const offlineState = (ids: readonly string[]): CheckState =>
     ids.length === 0 ? "pass" : ids.some((id) => devices.isCritical(id)) ? "fail" : "warn";
 
-  const byDomain = (d: string) => Object.values(own).filter((e) => isDomain(e.entity_id, d));
   /** "2 offline, 1 missing": the devices not answering, the ones the villa's system no longer has named apart. */
   const notAnswering = (ids: readonly string[], word: string, noun = "") => {
     const gone = ids.filter((id) => missingFromHa(entities, id)).length, off = ids.length - gone;
@@ -225,9 +226,9 @@ export function buildReadiness(
 
 
   // ── Doors locked ─────────────────────────────────────────────────────────
-  // `lock.*` entities only — see summaryGroups.locksGroup's docstring for why
-  // this isn't extended to switches that merely look like a door/gate relay
-  // by name (tried once, misfired on every "outdoor" light switch — reverted).
+  // What the owner placed as a lock — see summaryGroups.locksGroup's docstring
+  // for why never a switch that merely looks like a door/gate relay by name
+  // (tried once, misfired on every "outdoor" light switch — reverted).
   //
   // ⚠️ THE SAME FACTS AS THE SUMMARY TILE (villaSummary.lockFacts). This used
   // `state !== "locked"` and reported an unavailable or jammed lock as "not
@@ -265,7 +266,7 @@ export function buildReadiness(
   }
 
   // ── Lights off (a lit empty villa is burned Direct Expense) ──────────────
-  const lights = lightFacts(parts);
+  const lights = lightFacts(placedParts);
   if (lights) {
     const lit = lights.on.length;
     checks.push({
@@ -279,7 +280,7 @@ export function buildReadiness(
   }
 
   // ── Climate reachable ────────────────────────────────────────────────────
-  const climate = climateFacts(parts);
+  const climate = climateFacts(placedParts);
   if (climate) {
     const broken = climate.unreachable;
     checks.push({
@@ -295,7 +296,7 @@ export function buildReadiness(
   }
 
   // ── Cameras healthy (security is part of the house rules obligation) ─────
-  const cameras = byDomain("camera");
+  const cameras = placedOwn.of("camera");
   if (cameras.length) {
     // "online" is lost contact or not (isOffline): one meaning with every offline list (2026-10-18)
     const down = cameras.filter((c) => isOffline(c));

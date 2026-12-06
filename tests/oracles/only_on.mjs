@@ -135,7 +135,7 @@ console.log("\n  a device whose linked entity is on shows with Only on (owner, 2
 
 console.log("\n  one answer: the badge, its linked dot, Only on and the counts agree, state by state (owner, 2026-12-06)");
 {
-  const { lightFacts, climateFacts } = await import("@/config/villaSummary");
+  const { lightFacts, climateFacts, placedKinds } = await import("@/config/villaSummary");
   const e = (id, state, attributes = {}) => ({ entity_id: id, state, attributes, last_changed: "", last_updated: "" });
   const host = "sensor.example_host_power";
   // [name, entity, on as the owner reads it]
@@ -167,7 +167,8 @@ console.log("\n  one answer: the badge, its linked dot, Only on and the counts a
     const a = deviceAccess({ role: "owner", entityMap: em, entities: ents, map: mapOf([id, host], em), onlyOn: true });
     const lit = hasOnOff(id) && deviceLook(id, src).face === "active";
     const dot = deviceLook(host, src).linkPill;
-    const counted = (id.startsWith("light.") ? lightFacts(ents)?.on : id.startsWith("climate.") ? climateFacts(ents)?.active : null);
+    const placed = placedKinds(ents, em);
+    const counted = (id.startsWith("light.") ? lightFacts(placed)?.on : id.startsWith("climate.") ? climateFacts(placed)?.active : null);
     const seen = {
       badge: lit, onlyOn: a.onMap(id), linkedOnlyOn: a.onMap(host), dot, counted,
       nothingOn: nothingOnShown(true, new Set([id, host]), a, (x) => ents[x], em),
