@@ -16,10 +16,11 @@ import { HAWebSocket, type ConnectionState } from "./HAWebSocket";
 import { devLog } from "@/utils/devLog";
 import { report as reportTelemetry } from "@/utils/telemetry";
 import { hasBootMark } from "@/utils/bootTimeline";
-import { placesAfterRefresh, entityRegistryFacts, deviceUnits } from "./registryResolve";
+import { placesAfterRefresh, entityRegistryFacts, deviceUnits, sameFact } from "./registryResolve";
+import { beginSpan } from "@/utils/perfSpans";
 import type { HassEntity, HassServiceTarget } from "@/types/ha.types";
 import type { ServiceOutcome } from "./serviceOutcome";
-import { UnavailableByDesign, lastReport, type RecordedState } from "./unavailableByDesign";
+import { UnavailableByDesign, lastReport, shownAsleep, type RecordedState } from "./unavailableByDesign";
 import { recordedStates, villaKeptFrom } from "./HAHistoryAPI";
 import { readBackFrom } from "./historySource";
 import { setVillaTimeZone } from "@/utils/villaClock";
@@ -28,8 +29,9 @@ import { setVillaTimeZone } from "@/utils/villaClock";
 /** What a batch of pushes changed: the entities it was laid over, and the ids it set (nothing is removed by a push). */
 export interface PushedChange { from: Readonly<Record<string, HassEntity>>; ids: readonly string[] }
 const PUSHED = new WeakMap<object, PushedChange>();
-/** The push that made this entities object from the previous one, if a push did (a reconnect's full read is none):
- *  a reader that kept the previous object looks again at these ids only (config/batteryIds). */
+/** The push that made this entities object from the previous one, if a push did (a first read, or a reconnect's that
+ *  added or removed a device, is none; a reconnect's that only changed some is one): a reader that kept the previous
+ *  object looks again at these ids only (config/batteryIds). */
 export function pushedChange(entities: object): PushedChange | undefined { return PUSHED.get(entities); }
 
 export interface HAConfig {
@@ -108,6 +110,15 @@ export interface EntityStoreState {
 
 type EntityCallback = (entity: HassEntity) => void;
 
+/** What a registry refresh sets (refreshRegistry). */
+type RegistryKey = "suppressedEntityIds" | "hiddenInHaEntityIds" | "entityDeviceIds" | "deviceUnits"
+  | "entityAreaNames" | "entityFloorNumbers";
+
+/** A state read again that says what the app already holds: kept as the same object (hydrate). `last_updated`, not
+ *  `last_changed`: the villa's system bumps it on an attributes-only change too (brightness, a track). */
+const sameState = (a: HassEntity, b: HassEntity) =>
+  a.state === b.state && a.last_updated === b.last_updated && shownAsleep(a) === shownAsleep(b);
+
 interface StateChangedEvent {
   event_type: string;
   data: { entity_id: string; new_state: HassEntity | null; old_state: HassEntity | null };
@@ -157,6 +168,7 @@ export class EntityStore {
    *  on-connected pass waits for, so the states are read AFTER the
    *  subscription and no change can fall between them. */
   private subscribed: Promise<void> = Promise.resolve();
+  private offVisibility: () => void = () => {};
 
   constructor(ws: HAWebSocket = new HAWebSocket(), opts: EntityStoreOptions = {}) {
     this.ws = ws;
@@ -174,6 +186,15 @@ export class EntityStore {
       PUSHED.set(next, { from: this.state.entities, ids: [...drained.keys()] });
       this.set({ entities: next });
     });
+    // ⚠️ A HIDDEN PAGE DRAINS NOTHING: no one reads what React draws, and a screen off all night still redrew every
+    // list four times a second. What arrives is kept (the newest per device) and drained once when the page shows.
+    // The 3D map is not behind the batch (notify), nor is an imperative reader (snapshot lays the kept states over).
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      const onVisibility = () => { if (document.hidden) this.batch.hold(); else this.batch.release(); };
+      onVisibility();
+      document.addEventListener("visibilitychange", onVisibility);
+      this.offVisibility = () => document.removeEventListener("visibilitychange", onVisibility);
+    }
   }
 
   // ── what React reads ─────────────────────────────────────────────────────
@@ -275,6 +296,7 @@ export class EntityStore {
   /** Close the socket and every timer — the provider's final teardown. */
   dispose(): void {
     this.batch.dispose();
+    this.offVisibility();
     clearTimeout(this.registryTimer);
     this.ws.disconnect();
   }
@@ -340,21 +362,36 @@ export class EntityStore {
     const t0 = performance.now();
     const all = await this.ws.getStates();
     const tFetched = performance.now();
+    const end = beginSpan("hydrate");
     const prev = this.state.entities;
     const map: Record<string, HassEntity> = {};
-    const seen = all.map((e) => this.byDesign.see(e));   // a device asleep by design: as it last reported
-    for (const e of seen) map[e.entity_id] = e;
+    const changed: HassEntity[] = [];
+    let added = false;
+    let kept = 0;
+    for (const raw of all) {
+      const e = this.byDesign.see(raw);   // a device asleep by design: as it last reported
+      const before = prev[e.entity_id];
+      if (before) kept++; else added = true;
+      // ⚠️ THE SAME OBJECT WHEN NOTHING MOVED: 1,500 new objects on every reconnect were 1,500 changes to every
+      // reader comparing by reference, for a link that dropped and came back with nothing new
+      if (before && sameState(before, e)) { map[e.entity_id] = before; continue; }
+      map[e.entity_id] = e;
+      changed.push(e);
+    }
+    const removed = kept < Object.keys(prev).length;
     // A full fetch supersedes anything still batched (it is at least as new).
     this.batch.dispose();
-    this.set({ entities: map });
-    void this.recall();
-    let pushed = 0;
-    for (const e of seen) {
-      const before = prev[e.entity_id];
-      if (before && before.state === e.state && before.last_updated === e.last_updated) continue;
-      pushed++;
-      this.notify(e);
+    if (changed.length > 0 || removed) {
+      // Only changes to devices already held read like a push (pushedChange: "it removes none"); an added or removed
+      // one has its readers look at everything, as on the first read.
+      PUSHED.delete(prev);
+      if (!added && !removed) PUSHED.set(map, { from: prev, ids: changed.map((e) => e.entity_id) });
+      this.set({ entities: map });
     }
+    end();
+    void this.recall();
+    for (const e of changed) this.notify(e);
+    const pushed = changed.length;
     reportTelemetry("ha-connect", {
       phase: "hydrate", states: all.length, pushed,
       fetchMs: Math.round(tFetched - t0),
@@ -378,23 +415,33 @@ export class EntityStore {
         phase: "registry", rows: rows.length,
         ms: Math.round(performance.now() - tReg), preLogin: !hasBootMark("scene"),
       });
-      const facts = entityRegistryFacts(rows);
-      this.set({
-        suppressedEntityIds: facts.suppressed,
-        hiddenInHaEntityIds: facts.hiddenInHa,
-        entityDeviceIds: facts.deviceIds,
-      });
       const failed = () => null;
       const [devices, areas, floors] = await Promise.all([
         this.ws.getDeviceRegistry().catch(failed),
         this.ws.getAreaRegistry().catch(failed),
         this.ws.getFloorRegistry().catch(failed),
       ]);
-      if (devices !== null) this.set({ deviceUnits: deviceUnits(devices) });
-      const prev = { areaNames: this.state.entityAreaNames, floorNumbers: this.state.entityFloorNumbers };
-      const places = placesAfterRefresh(prev, rows, { devices, areas, floors });
-      if (places === prev) return;
-      this.set({ entityAreaNames: places.areaNames, entityFloorNumbers: places.floorNumbers });
+      const end = beginSpan("registry");
+      try {
+        const facts = entityRegistryFacts(rows);
+        const prev = { areaNames: this.state.entityAreaNames, floorNumbers: this.state.entityFloorNumbers };
+        const places = placesAfterRefresh(prev, rows, { devices, areas, floors });
+        // ⚠️ ONE CHANGE, AND ONLY OF WHAT MOVED (sameFact): each separate set() and each new-but-equal map rebuilt
+        // every badge of the villa, two or three times per refresh
+        const patch: Partial<EntityStoreState> = {};
+        const take = <K extends RegistryKey>(key: K, value: EntityStoreState[K]) => {
+          if (!sameFact(this.state[key], value)) patch[key] = value;
+        };
+        take("suppressedEntityIds", facts.suppressed);
+        take("hiddenInHaEntityIds", facts.hiddenInHa);
+        take("entityDeviceIds", facts.deviceIds);
+        if (devices !== null) take("deviceUnits", deviceUnits(devices));
+        take("entityAreaNames", places.areaNames);
+        take("entityFloorNumbers", places.floorNumbers);
+        if (Object.keys(patch).length > 0) this.set(patch);
+      } finally {
+        end();
+      }
     } catch (err) {
       devLog("[HA] entity_registry/list failed (hidden filter + area names skipped)", err);
     }

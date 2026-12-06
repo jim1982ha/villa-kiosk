@@ -12,8 +12,8 @@
 // metrics at the HUD's Bigger/Smaller. Drawn here in HTML with the 3D map's own pictures (badgeImage, the count and
 // `+N` pills) and its summaries' models (summaryLook). A badge or a card's cell does what the 3D one does: a tap is
 // Dashboard's onEntityPicked (the profile decides look or control), a hold its onEntityLongPressed. A card off its
-// cells, a chip's line (its room) and a held chip open the devices' list (onClusterPicked): the pictures have no room
-// to fly to. A TV is driven by a remote: every badge, cell, chip line and pill is a button, the arrows move between
+// cells and a held chip open the devices' list (onClusterPicked); a chip's line chooses its room (onRoomPicked: its
+// strip, owner 2026-12-06), as a tap on a 3D room chip does, with no room to fly to. A TV is driven by a remote: every badge, cell, chip line and pill is a button, the arrows move between
 // them, OK (Enter) taps and holding it holds.
 
 import { onWake } from "@/utils/deviceWake";
@@ -48,6 +48,7 @@ import { readAddonConfig } from "@/utils/centralModel";
 import { readStoredPictures, viewUrl, type PicturesManifest } from "@/utils/villaPictures";
 import { lampLook } from "@/utils/lampLook";
 import { PICTURE_OVERLAYS, type OverlayLive } from "./pictureOverlays";
+import VillaLoading from "./VillaLoading";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { useNow } from "@/hooks/useInterval";
 import { useResolvedTheme } from "@/hooks/useResolvedTheme";
@@ -66,9 +67,11 @@ export interface PicturePlaces { mapped: Set<string>; roomOf: (entityId: string)
 interface Props {
   onEntityPicked: (entityId: string, clientX: number, clientY: number) => void;
   onEntityLongPressed: (entityId: string, clientX: number, clientY: number) => void;
-  /** A group card off its cells, a room chip's line or a held chip: its devices' list (Dashboard's
+  /** A group card off its cells or a held chip: its devices' list (Dashboard's
    *  handleClusterHeld, as on the 3D map). */
   onClusterPicked: (room: string, entityIds: string[], roomNames: string[]) => void;
+  /** A room chip's line: that room chosen (Dashboard's room strip). */
+  onRoomPicked: (room: string) => void;
   /** The map's marks (VillaModel `marks`), as the 3D badges wear them. */
   marks: DeviceMarks;
   /** What the HUD covers of the map (mapCover): the pictures are drawn clear of it. */
@@ -164,7 +167,7 @@ function pictureRect(band: Rect, picW: number, picH: number, cover: readonly Cov
   return containRect({ x: left, y: band.y, w: band.x + band.w - left, h: band.h }, picW, picH);
 }
 
-export default function PictureView({ onEntityPicked, onEntityLongPressed, onClusterPicked, marks, cover, onPlaces }: Props) {
+export default function PictureView({ onEntityPicked, onEntityLongPressed, onClusterPicked, onRoomPicked, marks, cover, onPlaces }: Props) {
   const pictures = usePictures();
   const { config, resolvedRooms } = useConfig();
   const { entities } = useHA();
@@ -195,6 +198,11 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
   // sensor as it stands now. The pictures draw no cones (no hasBeam): a camera's detector glows the camera's room. Its
   // colour is the status table's: a room in use red, an alarm's room amber (RoomHighlight).
   const linked = useMemo(() => linkedIndex(config.entityMap), [config.entityMap]);
+  // ⚠️ READ AGAIN ONLY WHEN A SENSOR'S "ON" CHANGES (speed audit): `entities` is a new object at every push from the
+  // villa's system. A sensor not "on" lights nothing (motionLit), and of a sensor motionRoutingOf reads only its id,
+  // its state and its device class: those of the sensors on are all the glow depends on, with the settings below.
+  const onNow = Object.values(entities).filter((e) => e.state === "on");
+  const onKey = onNow.map((e) => `${e.entity_id}\u0000${String(e.attributes?.device_class ?? "")}`).join("\u0001");
   const lit = useMemo(() => {
     const drawn = new Set(manifest?.badges.map((b) => b.id) ?? []);
     const source: MotionSource = {
@@ -206,8 +214,8 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
       motionAllowed: profileView(role).motion,
       enabled: config.roomGlowAndCones,
     };
-    return motionLit(Object.values(entities).map((e) => motionRoutingOf(e, source)));
-  }, [entities, config.entityMap, config.roomGlowAndCones, resolvedRooms, role, linked, manifest]);
+    return motionLit(onNow.map((e) => motionRoutingOf(e, source)));
+  }, [onKey, config.entityMap, config.roomGlowAndCones, resolvedRooms, role, linked, manifest]);
 
   // ── What is drawn live over the pictures (pictureOverlays: lamps, fans, curtains), each kind's stored items read
   // back by the kind itself, and what it draws them from ──────────────────────────────────────────────────────────
@@ -230,9 +238,9 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
     const area = freeArea(w, h, cover);
     return floorBands(area, manifest.floors, GAP_PX).map(({ floor, band }) => ({ floor, rect: pictureRect(band, floor.width, floor.height, cover, w) }));
   }, [manifest, w, h, cover]);
-  const place = useMemo((): PicturePlacement | null => {
+  const badgeSpots = useMemo((): PictureSpot[] | null => {
     if (!manifest || floors.length === 0) return null;
-    const spots: PictureSpot[] = floors.flatMap(({ floor, rect }) => manifest.badges.filter((b) => b.floor === floor.floor).flatMap((b) => {
+    return floors.flatMap(({ floor, rect }) => manifest.badges.filter((b) => b.floor === floor.floor).flatMap((b) => {
       if (!panelMapping(b.id, config.entityMap, role, entities[b.id], { control: false })) return [];
       // the badge as the 3D map draws it (utils/deviceBadge): its subject's category, pictogram and colour
       const { bake } = deviceBadge(b.id, looks);
@@ -240,8 +248,16 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
       return [{ id: b.id, x: rect.x + b.u * rect.w, y: rect.y + b.v * rect.h, category: bake.category,
         type: deviceTypeOf(b.id, null, config.entityMap[b.id]), look: deviceLook(b.id, looks) }];
     }));
-    return placePictureBadges(spots, { w, h, cover }, { metrics, iconScale: config.entityIconScale, rooms: resolvedRooms, open: openChip });
-  }, [manifest, floors, w, h, cover, entities, config, role, looks, metrics, resolvedRooms, openChip]);
+  }, [manifest, floors, entities, config, role, looks]);
+  // ⚠️ PLACED AGAIN ONLY WHEN WHAT IT PLACES CHANGES (speed audit): the spots are made again at every push from the
+  // villa's system, the placement pass is the costly part. Their key is every field the pass reads (where, which,
+  // and the whole look: a lamp switched on can change its room chip); JSON drops only the look's statusRule, a
+  // function the pass never reads (a window's pills do). The drawing itself (each badge's picture, a card's cells)
+  // is read from `looks` at every draw, so a badge whose look changes is drawn again either way.
+  const spotsKey = badgeSpots ? JSON.stringify(badgeSpots) : "";
+  const place = useMemo((): PicturePlacement | null => (badgeSpots
+    ? placePictureBadges(badgeSpots, { w, h, cover }, { metrics, iconScale: config.entityIconScale, rooms: resolvedRooms, open: openChip })
+    : null), [spotsKey, w, h, cover, metrics, config.entityIconScale, resolvedRooms, openChip]);
   // the opened chip is gone (its room went quiet, the screen changed): folded, so it does not spring open again
   const drawnOpen = place?.chips.find((c) => c.open)?.key ?? null;
   useEffect(() => { if (openChip && place && !drawnOpen) setOpenChip(null); }, [openChip, place, drawnOpen]);
@@ -290,7 +306,7 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
         </div>
       )}
       {pictures.kind === "loading" && (
-        <div className="picture-view-empty"><div className="spinner" role="status" aria-label="Loading the villa pictures" /></div>
+        <VillaLoading />
       )}
       {floors.map(({ floor, rect }) => (
         <div key={floor.floor} className="picture-floor"
@@ -345,8 +361,8 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
                       drawnPx: Math.round(pillPx * dpr), fontOfSize: sm.countFont / sm.countSize });
                     return (
                       <PictureButton key={key} className="picture-chip-line" box={box} z={z} setRef={reg(key, centreOf(box))}
-                        label={`${line.room}: ${line.count} ${line.entityIds.length === 1 ? "device" : "devices"}, open their list`}
-                        onTap={act(open, () => onClusterPicked(line.room, line.entityIds, [line.room]))} onHold={hold}
+                        label={`${line.room}: ${line.count} ${line.entityIds.length === 1 ? "device" : "devices"}, show its controls`}
+                        onTap={act(open, () => onRoomPicked(line.room))} onHold={hold}
                         onArrow={(a) => moveFocus(key, a)}>
                         <span className="picture-chip-name" style={{ paddingLeft: m.chipTextPadPx * scale, paddingRight: pillPx + m.chipTextPadPx * scale,
                           fontSize: sm.font * scale, lineHeight: `${unit}px`, color: rest.ink, fontFamily: GUI_FONT_FAMILY }}>{line.label}</span>

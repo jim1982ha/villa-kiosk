@@ -5,7 +5,7 @@
 
 import { statusMoment } from "@/utils/dateText";
 import type { ReactNode } from "react";
-import WorkButtons, { useCardWork } from "@/components/fm/WorkButtons";
+import WorkButtons, { type CardWork } from "@/components/fm/WorkButtons";
 import type { RaisedFault } from "@/fm/workPress";
 import { useRecordPlace } from "@/components/fm/useRecordPlace";
 import type { RecordPlace } from "@/fm/recordPlace";
@@ -25,10 +25,13 @@ import { AnnouncementContent } from "@/components/messages/AnnouncementContent";
  *  Agent; Need help asks the owner to act; "Open Ticket" makes them a ticket, then "Edit Ticket" opens it in the Tickets
  *  tab. A problem that is only what the villa's system reports raises its fault with a Done or a Need help, and Open
  *  Ticket opens the ticket form for its device (owner, 2026-10-29). */
-export function CockpitAttentionRow({ card, onOpenEntity, canManage, onEditTicket, onRaiseTicket, focused }: {
+export function CockpitAttentionRow({ card, onOpenEntity, canManage, work, onEditTicket, onRaiseTicket, focused }: {
   card: CardView;
   onOpenEntity: (id: string) => void;
   canManage: boolean;
+  /** The list's one carrier of its cards' presses (WorkButtons useCardWork): a second card's question puts the first
+   *  one's buttons back. */
+  work: CardWork;
   onEditTicket: (ticketId: string) => void;
   /** Open the ticket form pointed at this device: a problem with no record's Open Ticket. */
   onRaiseTicket: (entityId: string) => void;
@@ -37,7 +40,7 @@ export function CockpitAttentionRow({ card, onOpenEntity, canManage, onEditTicke
 }) {
   // a profile that does not manage Facility work, or a problem with nothing to do (a watched one): no buttons
   const buttons = (line: CardLine) => (canManage && line.actions.length > 0
-    ? <LineActions card={card} line={line} onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket} /> : null);
+    ? <LineActions card={card} line={line} work={work} onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket} /> : null);
   const fm = useFmDataOrNull();
   return <AttentionCard card={card} onOpenEntity={onOpenEntity} buttons={buttons} focused={focused}
     erase={fm ? cardErase(card, fm.removeTicket, (a, token) => eraseMessage(a, token, backendFetch)) : undefined} />;
@@ -147,13 +150,13 @@ function LineWords({ line, look }: { line: CardLine; look: CardView["look"] }) {
  *  (its line's `actions`: fm/deviceWork, tested by value); WorkButtons draws them. Done closes the records (VESTA reads
  *  each again), Need help writes a "help" step on them, Open Ticket takes them on; on a line with no record, Done and
  *  Need help raise its device's fault with the press. */
-function LineActions({ card, line, onEditTicket, onRaiseTicket }: {
+function LineActions({ card, line, work, onEditTicket, onRaiseTicket }: {
   card: CardView;
   line: CardLine;
+  work: CardWork;
   onEditTicket: (ticketId: string) => void;
   onRaiseTicket: (entityId: string) => void;
 }) {
-  const work = useCardWork();
   const place = useRecordPlace();
   return (
     <WorkButtons actions={line.actions} cardKey={`${card.key}|${line.key}`} work={work} name={card.title}

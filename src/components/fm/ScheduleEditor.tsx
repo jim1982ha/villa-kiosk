@@ -11,7 +11,7 @@ import InfoTip from "@/components/common/InfoTip";
 import { useState } from "react";
 import Dropdown from "@/components/common/Dropdown";
 import SegmentedGroup from "@/components/common/SegmentedGroup";
-import { Plus, Pencil } from "lucide-react";
+import { Plus, Pencil, Trash2 } from "lucide-react";
 import { useConfig } from "@/config/ConfigContext";
 import { useFmData } from "@/fm/FmDataContext";
 import { useCardRoom } from "@/config/VillaModel";
@@ -25,9 +25,10 @@ import { useListEditor } from "./ListEditor";
 import ProblemLine from "@/components/common/ProblemLine";
 import EmptyLine from "@/components/common/EmptyLine";
 import Button from "@/components/common/Button";
+import AskFirstButton from "@/components/common/AskFirstButton";
 
 export default function ScheduleEditor() {
-  const { data, addSchedule, updateSchedule, removeSchedule } = useFmData();
+  const { data, addSchedule, updateSchedule, removeSchedule, removeAllSchedules } = useFmData();
   const roomOf = useCardRoom();
   const { config } = useConfig();
   const [draft, setDraft] = useState<Draft>(EMPTY);
@@ -134,6 +135,16 @@ export default function ScheduleEditor() {
           ), () => form);
         })}
       </div>
+      {/* ⚠️ UNDER THE TASKS IT DELETES (owner, 2026-12-06): it sat on the Today tab, above the daily task cards. Bulk
+          delete is destructive across every task at once: it asks first (AskFirstButton). data.schedules.length, the
+          paused tasks too: removeAllSchedules clears every schedule, so the confirm count is what gets deleted. From two
+          tasks: one task has its own delete on its card (no "Delete all 1 tasks?"). */}
+      {data.schedules.length > 1 && (
+        <div className="row" style={{ justifyContent: "flex-end" }}>
+          <AskFirstButton icon={<Trash2 size={16} />} confirmLabel={`Delete all ${data.schedules.length} tasks?`}
+            onConfirm={removeAllSchedules}> Delete all</AskFirstButton>
+        </div>
+      )}
     </div>
   );
 }

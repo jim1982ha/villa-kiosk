@@ -166,6 +166,14 @@
    control in its tab shape. ⚠️ NEVER SHRINKS (owner, 2026-10-01): the window is a flex column, and a long tab's body
    squeezed the band below its own height, the chosen tab cut in half. */
 .modal-tabs { display: flex; min-width: 0; padding: 10px 28px; border-bottom: 1px solid var(--hairline); flex: 0 0 auto; }
+/* ⚠️ EVERY TAB ON A PHONE (owner, 2026-12-06: the Cockpit's row was cut after Schedule on a 390 px phone): each tab its
+   icon over its word, as the guest's top bar draws its buttons, the tabs sharing the band equally; a word with its count
+   ("Tickets (12)") goes over two lines rather than out of view. Five fit from 360 px. */
+@media (max-width: 640px) {
+  .modal-tabs .segmented-natural { width: 100%; }
+  .modal-tabs .segmented-natural button { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; padding: 4px 2px;
+    font-size: var(--text-2xs); white-space: normal; text-align: center; line-height: 1.15; }
+}
 /* The header's theme control now carries a written word. Two icon-only
    sun/moon triplets on one screen (this and Villa lighting) were reported as
    reading like the same duplicated control — see SettingsModal's note. The
@@ -239,6 +247,10 @@
 .first-run-tip-list li { display: flex; align-items: flex-start; gap: 12px; font-size: var(--text-base); line-height: 1.5; }
 .first-run-tip-list li > svg { flex-shrink: 0; margin-top: 2px; color: var(--accent); }
 .first-run-dot-demo { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+/* A guest's "Don't show again" (FirstRunTips), the footer's left: its box and words one tap target, a finger high. */
+.first-run-off { display: inline-flex; align-items: center; gap: 8px; min-height: var(--touch-min); cursor: pointer;
+  font-size: var(--text-sm); color: var(--text-secondary); }
+.first-run-off input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 
 /* Map colours legend (LegendModal). */
 .legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-top: 10px; }
@@ -267,7 +279,7 @@
 .segmented, .tool-group { display: flex; gap: 4px; padding: 4px; border-radius: var(--radius-pill); background: var(--bg-input); }
 .segmented button, .tool-group > button, .tool-group > div > button {
   flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px;
-  min-height: 40px; border-radius: var(--radius-pill); font-size: var(--text-base); font-weight: 500;
+  min-height: var(--touch-min); border-radius: var(--radius-pill); font-size: var(--text-base); font-weight: 500;
   color: var(--text-secondary); transition: background 0.15s, color 0.15s, box-shadow 0.15s;
 }
 .segmented button svg, .tool-group > button svg, .tool-group > div > button svg { flex: 0 0 auto; }
@@ -313,7 +325,7 @@
    segments at the track's height, side by side. (No overflow on the track: the Diagnose menu opens out of it.) */
 .tool-group > .btn-row { flex: 0 0 auto; flex-wrap: nowrap; gap: 4px; }
 .tool-group .btn-pair { gap: 4px; margin-left: 0; }
-.tool-group .btn-pair > .btn { min-height: 40px; padding: 0 14px; font-size: var(--text-base); white-space: nowrap; }
+.tool-group .btn-pair > .btn { min-height: var(--touch-min); padding: 0 14px; font-size: var(--text-base); white-space: nowrap; }
 @media (max-width: 640px) {
   .tool-group > button, .tool-group > div > button { padding: 0 10px; }
 }
@@ -321,7 +333,9 @@
 /* Timeline header: the range label and its picker (the compact control below) on one line. */
 .timeline-head {
   display: flex; align-items: center; justify-content: space-between;
-  gap: 10px; flex-wrap: wrap;
+  gap: 10px;
+  /* never wrapped, and the container the narrow heading's rule measures: THE HEADING ALWAYS ON ONE LINE, below */
+  flex-wrap: nowrap; container-type: inline-size;
   /* The label used to be a direct child of .field and inherited the standard
      label rhythm from `.field > label`. Wrapping it in this row broke that
      descendant relationship, so the gap to the chart went to zero — the
@@ -340,8 +354,7 @@
    pressed already says ("Last 24 hours": the "24h" pill), kept for a screen reader and said in full in its (i), and
    its pills are compact. Measured in headless Chromium with the app's fonts: "LAST 24 HOURS · 5-min avg (i)" 216px,
    the pills 188px (148px tightened), "5-min avg (i)" 106px. The tightening is the compact shape's own, for any line
-   that narrow (no caller restyles a segment). */
-.timeline-head { flex-wrap: nowrap; container-type: inline-size; }
+   that narrow (no caller restyles a segment). The heading's own rule above is the container this measures. */
 @container (max-width: 425px) {
   .timeline-head .chart-range-words, .timeline-head .chart-step-sep {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
@@ -665,6 +678,10 @@
 .card-field-label { grid-column: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-field > :not(.card-field-label) { grid-column: 2; min-width: 0; }
 .card-field > .unit-field { width: auto; }
+/* a device's own settings (settings/DeviceSettingsWindow, owner 2026-12-06): its longest name, "Show together with…",
+   with room; its room read only, the line saying where it is changed under it */
+.device-settings-window { --card-field-label: 170px; }
+.device-settings-room { display: flex; flex-direction: column; gap: 2px; }
 /* a name with its (i) (.with-tip): the (i)'s finger area and focus ring are not cut by the name's column */
 .card-field-label.with-tip { overflow: visible; }
 /* ...and its (i) adds no height to the name's line, so a name with one and a name without are the same line */

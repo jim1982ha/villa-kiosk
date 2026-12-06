@@ -226,10 +226,11 @@ console.log("\n  the callers:");
 const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
 const vm = src("config/VillaModel.tsx"), cockpit = (src("components/cockpit/CockpitModal.tsx") + src("components/cockpit/MessagesTab.tsx") + src("components/cockpit/IssueCard.tsx"));
 const hud = src("components/hud/HUD.tsx");
-// the top bar's round badge (formatCountBadge) and the phone menu's "Cockpit (N)" (withCount, the one writing of a name's count)
+// the top bar's round badge (formatCountBadge), ONE button drawn on the roomy bar and beside the phone's gear (owner,
+// 2026-12-06: the phone menu's "Cockpit (N)" row went with it)
 const counted = [...hud.matchAll(/formatCountBadge\(([^)]*)\)/g), ...hud.matchAll(/withCount\("Cockpit", ([^)]*)\)/g)].map((m) => m[1]).filter((a) => a !== "facilityAttention");
-ck("every Cockpit count in the top bar and the phone menu is the number of ROWS",
-   counted.length === 2 && counted.every((a) => a === "openIssues"), counted);
+ck("every Cockpit count in the top bar, the phone's included, is the number of ROWS",
+   counted.length === 1 && counted.every((a) => a === "openIssues") && (hud.match(/\{cockpitButton\}/g) ?? []).length === 2, counted);
 // 2.496.268: grouped ONCE, per profile — the villa model's role-blind
 // grouping had no reader and ran on every state push anyway.
 ck("the villa model hands attentionOf its device list (the fold and the critical list inside), and leaves the grouping to the profile's view",
@@ -258,7 +259,8 @@ ck("the villa model hands attentionOf its device list (the fold and the critical
   // ⚠️ THE CARDS ARE config/cockpitIssues' (architecture review, 2026-10-26): one card per group, made there, drawn here
   ck("  ...and the Cockpit draws the cards cockpitIssues made, one per group, asking attention for no part of a card",
      // Messages since ticket 17: one card per group, in the model's order, whole
-     /messagesView\(\{\s*open, watched, /.test(cockpit) && /view\.issues\.map\(card\)/.test(cockpit)
+     /messagesView\(\{\s*open, watched, /.test(cockpit) && /usePaged\(view\.issues, PAGE_CARDS\)/.test(cockpit)
+     && /issuesPaged\.page\.map\(card\)/.test(cockpit)
      && /<CockpitAttentionRow card=\{item\.card\}/.test(cockpit)
      && !/cockpitCard\(/.test(cockpit) && /cockpitIssues\(view, /.test(src("components/cockpit/useVillaAttention.ts"))
      && !/(cardActions|itemActions|attentionLineIn|lineIcon|lineSources|nextCheck)\(/.test(cockpit)

@@ -44,7 +44,26 @@ ck("ACPanel steps through climateStep, reads HA's unit, writes no °C literal",
    /climateStep\(/.test(ac) && /unit_system\?\.temperature/.test(ac) && !/°C/.test(ac.replace(/\/\/.*$/gm, "")));
 ck("FanPanel's levels come from fanLevels (no SPEED_LABELS of its own)", /fanLevels\(/.test(fan) && !/SPEED_LABELS/.test(fan));
 // The draft's rules (hold, send on any release, back on a refusal) are
-// utils/liveDraft.draftStep, driven by value in live_draft.mjs (2.496.231).
+// utils/liveDraft.draftStep (2.496.231).
+// owner, 2026-12-06: three quick taps on the thermostat's + are three steps, sent once when the taps stop
+{
+  const { draftStep } = await import("@/utils/liveDraft");
+  let s = { value: 21, live: 21, held: false, waiting: false };
+  const effects = [];
+  const run = (e) => { const r = draftStep(s, e); s = r.state; effects.push(r.effect); };
+  for (let i = 0; i < 3; i++) run({ type: "move", value: R.climateStep(s.value, 1, 0.5, band) });
+  // the hook restarts one timer on each "send-soon": a burst sends once, after the last tap
+  ck("three quick taps on + end three steps up, sent once when they stop",
+     s.value === 22.5 && effects.every((e) => e === "send-soon"), { s, effects });
+  run({ type: "live", value: 21.5 });
+  ck("  ...the device's answer to an earlier tap does not put a waiting target back", s.value === 22.5 && s.live === 21.5, s);
+  run({ type: "refused" });
+  ck("  ...nor a refusal of an earlier value", s.value === 22.5, s);
+  run({ type: "sent" }); run({ type: "live", value: 23 });
+  ck("  ...once sent, it follows the device again", s.value === 23 && !s.waiting, s);
+}
+ck("the thermostat's + and − nudge the target (a burst is one command), each off at the end of the range",
+   /target\.nudge\(/.test(ac) && !/target\.commit\(/.test(ac) && (ac.match(/disabled=\{next\(-?1\) === target\.value\}/g) ?? []).length === 2);
 ck("the light's sliders and the cover's follow the device (useLiveDraft, one set of range handlers)",
    (light.match(/useLiveDraft</g) ?? []).length === 2 && (light.match(/\.rangeProps\}/g) ?? []).length === 2
    && /useLiveDraft</.test(cover) && /position\.rangeProps\}/.test(cover) && !/useState/.test(light));
@@ -111,8 +130,44 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
      R.cameraChoices(all, "camera.hik", hid, placed));
   const { readFileSync } = await import("node:fs");
   ck("  ...and the camera window steps through and lists exactly that",
-     /const cameraIds = cameraChoices\(Object\.keys\(entities\), mapping\.entityId, devices, \(id\) => id in config\.entityMap\)/
+     /cameraOrder\(Object\.keys\(entities\), mapping\.entityId, devices, \(id\) => id in config\.entityMap, entityLabel\)/
        .test(readFileSync(new URL("../../src/components/panels/CameraPanel.tsx", import.meta.url), "utf8")));
+  // owner, 2026-12-06: one order for the window's names and the bottom bar's Cameras tile — by the name a person reads
+  const names = { "camera.hik": "Zeta gate", "camera.tapo_hd": "Alpha room", "camera.solo_direct": "Mid hall" };
+  const order = R.cameraOrder(all, "", devices, placed, (id) => names[id] ?? id);
+  ck("the cameras' order is by their names, never their ids", order.join() === "camera.tapo_hd,camera.solo_direct,camera.hik", order);
+  ck("  ...and the bar's Cameras tile opens the camera last watched here while listed, else the first",
+     R.cameraToOpen(order, "camera.hik") === "camera.hik" && R.cameraToOpen(order, "camera.gone") === "camera.tapo_hd"
+       && R.cameraToOpen(order, null) === "camera.tapo_hd" && R.cameraToOpen([], null) === undefined);
+  ck("  ...and the bar draws the tile for the same list",
+     /cameraOrder\(Object\.keys\(entities\), "", devices, \(id\) => id in config\.entityMap, entityLabel\)/
+       .test(readFileSync(new URL("../../src/components/hud/SummaryBar.tsx", import.meta.url), "utf8")));
+}
+
+// owner, 2026-12-06: the gate's window lists who came in and how — each unlock with what the lock said with it,
+// whatever the lock calls it (no names known here)
+{
+  const day = Date.parse("2026-12-06T00:00:00Z");
+  const at = (h, m, s = 0) => new Date(day + ((h * 60 + m) * 60 + s) * 1000).toISOString();
+  const row = (state, t, attributes = {}) => ({ state, last_changed: t, last_updated: t, attributes: { friendly_name: "Gate", ...attributes } });
+  const rows = [
+    row("locked", at(0, 0), { unlock_type: "app", number: 1 }),
+    row("unlocked", at(8, 12), { unlock_type: "app", number: 1 }),
+    row("unlocked", at(8, 12, 2), { unlock_type: "card", number: 2 }),   // its attributes just after
+    row("locked", at(8, 13), { unlock_type: "card", number: 2 }),
+    row("unlocked", at(9, 0), { unlock_type: "card", number: 2 }),       // the same card again: unchanged, still said
+    row("locked", at(9, 1), { unlock_type: "card", number: 2 }),
+    row("unavailable", at(10, 0)),
+    row("unlocked", at(10, 5), { unlock_type: "card", number: 2 }),      // found again: no unlock
+  ];
+  const u = R.lockUnlocks(rows, day);
+  const line = (x) => x.facts.map((f) => `${f.words}: ${f.value}`).join(" · ");
+  ck("a lock's unlocks today, each with what changed with it, as words", u.length === 2
+     && line(u[0]) === "unlock type: card · number: 2" && line(u[1]) === "unlock type: card · number: 2", u);
+  ck("  ...the state it was in at midnight and a lock found again are no unlocks", u[0].at === Date.parse(at(8, 12)) && u[1].at === Date.parse(at(9, 0)));
+  const plain = R.lockUnlocks([row("locked", at(0, 0)), row("unlocked", at(7, 0)), row("locked", at(7, 1))], day);
+  ck("  ...a lock that says nothing more: the time alone", plain.length === 1 && plain[0].facts.length === 0, plain);
+  ck("an attribute's key as words, generically", R.attributeWords("card_user_id") === "card user id" && R.attributeWords("unlockType") === "unlock type");
 }
 
 // owner, 2026-11-26: a doorbell's latest snapshot (an image entity) opens in the camera window. Placed on the map, it

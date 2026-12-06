@@ -116,7 +116,8 @@ export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, r
       linked: header.linked ? { ...header.linked, toggle: linkedAsk.request } : undefined,
       motion: header.motion ?? undefined,
       linkedSensor: header.linkedSensor ?? undefined,
-      faults: doors.facility ? { ids: header.issueIds, open: () => go({ type: "openFaults", ids: header.issueIds }) } : undefined,
+      faults: doors.facility ? { ids: header.issueIds, open: () => go({ type: "openFaults", ids: header.issueIds }),
+        editTicket: (id) => go({ type: "editTicket", id }), raiseTicket: (id) => go({ type: "raiseTicket", id }) } : undefined,
     },
   };
 }

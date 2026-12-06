@@ -96,13 +96,6 @@ export default function CockpitModal({
   const ticketsOpen = useMemo(() => openCounts(data.tickets, cardOfRecord).tickets, [data.tickets, cardOfRecord]);
   const held = heldLine(heldFor);
   const recordLine = fmRecordLine({ ready, unreachable });
-  // Firmware / add-on updates waiting — Home Assistant's own `update` domain counts them, per device and per add-on.
-  const { entities, hiddenInHaEntityIds } = useHA();
-  const { config } = useConfig();
-  // ...and WHICH (owner, 2026-10-20), in the card a tap or a mouse opens (config/updatesWaiting).
-  const updates = useMemo(() => (doors.updates ? updatesWaiting(entities, hiddenInHaEntityIds, config.entityMap) : []),
-    [entities, hiddenInHaEntityIds, config.entityMap, doors.updates]);
-  const updatesAvailable = updates.length;
 
   return (
     <Window kind="content" label="Cockpit" onClose={onClose} className="settings-modal cockpit-modal">
@@ -115,13 +108,7 @@ export default function CockpitModal({
             was removed: owner, 2026-10-29) */}
         {/* the interface's theme, as in Settings' header (owner, 2026-12-05), applied at once */}
         <InterfaceTheme />
-        {updatesAvailable > 0 && (
-          <InfoTip label={`${countOf(updatesAvailable, "update")} available`} trigger={<RefreshCw size={18} />}
-            asButton={{ count: formatCountBadge(updatesAvailable) }}>
-            <strong className="info-pop-title">Updates available for</strong>
-            {updates.map((n) => <div key={n}>{n}</div>)}
-          </InfoTip>
-        )}
+        <UpdatesWaiting doors={doors} />
       </WindowHeader>
       {tabs.length > 1 && <ModalTabs tabs={tabs} active={shownTab} onSelect={onTab} label="Cockpit sections"
         counts={{ tickets: ticketsOpen }} />}
@@ -141,5 +128,25 @@ export default function CockpitModal({
 
       <ModalFooter onClose={onClose} />
     </Window>
+  );
+}
+
+/** The updates the villa's system has waiting (firmware, add-ons, this one included): its header button, nothing when
+ *  none or for a profile without `doors.updates`. ⚠️ ITS OWN COMPONENT: it reads every entity (useHA), so each push
+ *  from the villa's system re-draws this button alone, never the whole Cockpit. */
+function UpdatesWaiting({ doors }: { doors: Doors }) {
+  // Home Assistant's own `update` domain counts them, per device and per add-on...
+  const { entities, hiddenInHaEntityIds } = useHA();
+  const { config } = useConfig();
+  // ...and WHICH (owner, 2026-10-20), in the card a tap or a mouse opens (config/updatesWaiting).
+  const updates = useMemo(() => (doors.updates ? updatesWaiting(entities, hiddenInHaEntityIds, config.entityMap) : []),
+    [entities, hiddenInHaEntityIds, config.entityMap, doors.updates]);
+  if (updates.length === 0) return null;
+  return (
+    <InfoTip label={`${countOf(updates.length, "update")} available`} trigger={<RefreshCw size={18} />}
+      asButton={{ count: formatCountBadge(updates.length) }}>
+      <strong className="info-pop-title">Updates available for</strong>
+      {updates.map((n) => <div key={n}>{n}</div>)}
+    </InfoTip>
   );
 }

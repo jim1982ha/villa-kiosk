@@ -8,8 +8,10 @@
 import { ck, done } from "../consistency/check.mjs";
 const { START, screenReducer, backLabel } = await import("@/pages/screen");
 
-const OWNER = { settings: true, facility: true, agent: true, updates: true };
-const GUEST = { settings: false, facility: false, agent: false, updates: false };
+const OWNER = { settings: true, facility: true, agent: true, updates: true, editDevices: true };
+const GUEST = { settings: false, facility: false, agent: false, updates: false, editDevices: false };
+// Settings but not the set-up (the facility manager): Advanced Settings is not theirs
+const OPS = { ...OWNER, editDevices: false };
 const P = (entityId) => ({ entityId });
 const run = (doors, ...acts) => acts.reduce((s, a) => screenReducer(s, a, doors), START);
 const label = (s) => backLabel(s, (id) => `dev:${id}`, (c) => `cat:${c}`);
@@ -96,6 +98,9 @@ console.log("\n  report a fault, edit this device");
   ck("  ...closing it forgets the row; opened from Settings it has none", screenReducer(e, { type: "closeWindow", window: "configEditor" }, OWNER).editorFocus === null
      && run(OWNER, { type: "openWindow", window: "settings" }, { type: "openWindow", window: "configEditor" }).editorFocus === null);
   ck("  ...a profile without Settings: nothing happens (the panel stays)", run(GUEST, { type: "openDevice", panel: P("light.a") }, { type: "editDevice" }).nav.panel.entityId === "light.a");
+  ck("  ...a profile with Settings that may not edit the set-up: no Advanced Settings, by edit or from Settings",
+     run(OPS, { type: "openDevice", panel: P("light.a") }, { type: "editDevice" }).nav.panel.entityId === "light.a"
+     && !run(OPS, { type: "openWindow", window: "settings" }, { type: "openWindow", window: "configEditor" }).windows.configEditor);
 }
 
 console.log("\n  the doors");
@@ -124,6 +129,13 @@ console.log("\n  the top bar's Cockpit opens on Inbox › Issues (owner, 2026-11
   const warn = run(OWNER, { type: "openDevice", panel: P("lock.a") }, { type: "openFaults", ids: ["lock.a"] });
   ck("  ...a device window's warning opens it its own way (its issue), not the top bar's",
      warn.windows.cockpit && warn.inboxStart === null && warn.faultsFocus?.[0] === "lock.a");
+  // owner, 2026-12-06: a device window draws its issue's card with its buttons
+  const edit = run(OWNER, { type: "openDevice", panel: P("lock.a") }, { type: "editTicket", id: "t1" });
+  const back = screenReducer(edit, { type: "closeWindow", window: "cockpit" }, OWNER);
+  const raise = run(OWNER, { type: "openDevice", panel: P("lock.a") }, { type: "raiseTicket", id: "lock.a" });
+  ck("  ...its card's Edit Ticket and Open Ticket in a device window: the Tickets tab's form over it, the device back on close",
+     edit.windows.cockpit && edit.cockpitTab === "tickets" && edit.ticketFor === "t1" && !edit.nav.panel
+     && back.nav.panel?.entityId === "lock.a" && raise.windows.cockpit && raise.faultFor === "lock.a" && !raise.nav.panel);
 }
 
 done("✅ every move between windows, panels and lists, by value");

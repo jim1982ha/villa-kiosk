@@ -5,13 +5,17 @@ import { PresenceWindow } from "@/components/hud/PresenceTile";
 import { overlayOpen } from "@/hooks/useBackToClose";
 import { keyIsForCamera } from "@/babylon/overviewKeys";
 import { useInterval } from "@/hooks/useInterval";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
-import PictureView, { type PicturePlaces } from "@/components/canvas/PictureView";
+import { Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import type { PicturePlaces } from "@/components/canvas/PictureView";
+import { lazyReloading } from "@/utils/lazyReloading";
+import VillaLoading from "@/components/canvas/VillaLoading";
 import { reportDeviceView, shownDeviceView, subscribeDeviceView } from "@/utils/deviceVerdict";
 import SummaryGroupPanel from "@/components/panels/SummaryGroupPanel";
 import { Layers } from "lucide-react";
 import HUD from "@/components/hud/HUD";
 import RoomLabel from "@/components/hud/RoomLabel";
+import RoomStrip from "@/components/hud/RoomStrip";
+import { roomKey } from "@/config/roomKey";
 import { useMapCover, type CoverRect } from "@/components/hud/mapCover";
 import ConnectionBanner from "@/components/hud/ConnectionBanner";
 import UpdateBanner from "@/components/hud/UpdateBanner";
@@ -22,11 +26,10 @@ import VestaWindow from "@/components/messages/VestaThread";
 import AppNotice, { AppNoticeContext, useFailedCommandNotice, useRaisedNotices } from "@/components/hud/AppNotice";
 import ProblemNotices from "@/components/hud/ProblemNotices";
 import { NoticeStack } from "@/components/hud/Notice";
-import FirstRunTips from "@/components/hud/FirstRunTips";
+import FirstRunTips, { useFirstRunTips } from "@/components/hud/FirstRunTips";
 import SearchWindow from "@/components/hud/SearchWindow";
 import SummaryBar from "@/components/hud/SummaryBar";
 import TapRipple, { RIPPLE_LIFETIME_MS, type Ripple } from "@/components/hud/TapRipple";
-import { hasSeenFirstRunTips } from "@/utils/viewPrefs";
 import TeleportMenu from "@/components/teleport/TeleportMenu";
 import { openDevice } from "@/components/panels/openDevice";
 import PanelRouter from "@/components/panels/PanelRouter";
@@ -38,14 +41,14 @@ import { loadSyncBaseline, locationToAdopt } from "@/config/deviceConfig";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import RoomChoiceSheet, { type RoomChoice } from "@/components/hud/RoomChoiceSheet";
 import { useProfile } from "@/auth/ProfileContext";
-import { panelMapping, profileView, roleCan } from "@/auth/permissions";
+import { mayControlDevice, panelMapping, profileView, roleCan } from "@/auth/permissions";
 import { doorsFor } from "@/auth/doors";
 import { useAgent } from "@/agent/AgentContext";
 import GuestReportModal from "@/components/fm/GuestReportModal";
 import { useHA } from "@/ha/HAStateStore";
 import { displayLabelFor } from "@/config/EntityMap";
 import { deviceRoom, entityIdsKey, resolveRooms, roomIdSet } from "@/config/devicePlace";
-import { deriveHaScenes, scenesForRoom } from "@/config/haScenes";
+import { deriveHaScenes, runnableScenes, scenesForRoom } from "@/config/haScenes";
 import { CATEGORY_ICONS, CATEGORY_LABELS } from "@/config/EntityCategories";
 import { deviceLook, lookMarks, storeLookSource } from "@/utils/deviceActivity";
 import { chipRooms, shown as surfaceShown, mergeTeleportPoints, roomChoicesFor, type Surface } from "./surfaces";
@@ -67,13 +70,16 @@ import { readSceneMirror } from "./sceneMirror";
 // Settings, Advanced Settings and the Cockpit are their own files, fetched the first time one opens: the villa's
 // first screen no longer waits to read them. The service worker keeps every file of the build (asset-manifest.json),
 // so opening one without a network still works. While its file is read, the window's backdrop shows the spinner.
-const SettingsModal = lazy(() => import("@/components/settings/SettingsModal"));
-const ConfigEditorModal = lazy(() => import("@/components/settings/ConfigEditorModal"));
-const CockpitModal = lazy(() => import("@/components/cockpit/CockpitModal"));
+// lazyReloading: a page left open across an update reopens for the new build's files instead of an error screen.
+const SettingsModal = lazyReloading(() => import("@/components/settings/SettingsModal"));
+const ConfigEditorModal = lazyReloading(() => import("@/components/settings/ConfigEditorModal"));
+const CockpitModal = lazyReloading(() => import("@/components/cockpit/CockpitModal"));
 // ⚠️ THE 3D VIEW IS ITS OWN FILE, FETCHED ONLY WHERE IT IS SHOWN (owner, 2026-11-24): a device given the villa
 // pictures (deviceVerdict) never downloads the 3D engine (2.7 MB) nor the model. A device that shows it starts the
 // fetch as the page opens (main.tsx), so it is in hand by the time this page mounts.
-const BabylonCanvas = lazy(() => import("@/components/canvas/BabylonCanvas"));
+const BabylonCanvas = lazyReloading(() => import("@/components/canvas/BabylonCanvas"));
+// The pictures likewise: a 3D device never reads them, and a pictures device starts their fetch in main.tsx.
+const PictureView = lazyReloading(() => import("@/components/canvas/PictureView"));
 const OPENING = (
   <DialogLayer className="modal-backdrop">
     <div className="spinner" role="status" aria-label="Opening…" style={{ margin: "auto" }} />
@@ -148,7 +154,7 @@ export default function Dashboard() {
   // added/edited/removed in HA's own Scene Editor shows up here on the very
   // next entity update. Computed once here (not per-panel-open) since both
   // the cluster panel below AND SummaryBar's global tile need it.
-  const haScenes = useMemo(
+  const allScenes = useMemo(
     () => deriveHaScenes(entities, suppressedEntityIds, resolvedRooms),
     [entities, suppressedEntityIds, resolvedRooms],
   );
@@ -183,6 +189,14 @@ export default function Dashboard() {
   // the villa model, built once here and handed down (VillaModelProvider below): this page reads the same value
   const villa = useVillaModelValue(villaSets);
   const { dismissedIds, mappedEntityIds } = villaSets;
+  // The scenes this profile may run, ONE list for the bar's Scene menu, Search and a room's scenes (runnableScenes).
+  const haScenes = useMemo(() => {
+    const covers = villa.visibleTo(role);
+    return runnableScenes(allScenes, {
+      listed: { has: (id) => id in villa.visibleEntities && covers.has(id) },
+      mayControl: (id) => mayControlDevice(role, id, config.entityMap[id], entities[id]),
+    });
+  }, [allScenes, villa, role, config.entityMap, entities]);
   // Mirrored into a ref for the motion-toast subscription below, which reads
   // it from inside a subscribeAll callback set up once ([subscribeAll] only)
   // — a plain closure over the memo would freeze on whatever set existed at
@@ -231,6 +245,7 @@ export default function Dashboard() {
     if (view === "3d") setSceneEntityIds(new Set());
     setViewMode("overview");
     setRoom(null);
+    setStrip(null);
   }, [view]);
   // Mirrors SceneManager.hasOverviewDefault() (a localStorage read) into React
   // state so the HUD button's pressed state updates immediately after
@@ -244,11 +259,8 @@ export default function Dashboard() {
   // drawn apart (ProblemNotices), so news never replaces it.
   const { passing: notice, problems, raise: raiseNotice, expire: expireNotice, drop: dropProblem } = useRaisedNotices();
   useFailedCommandNotice(raiseNotice);
-  // First-ever login on this device — see FirstRunTips/utils/viewPrefs'
-  // hasSeenFirstRunTips docstring. Checked once, lazily, so it reflects
-  // whatever was in localStorage when this component first mounted rather
-  // than being re-evaluated (and potentially flipping on) on every render.
-  const [showFirstRunTips, setShowFirstRunTips] = useState(() => !hasSeenFirstRunTips());
+  // The Quick tips, up at a sign-in: a guest's each one, any other profile's first on this device (FirstRunTips).
+  const [showFirstRunTips, setShowFirstRunTips] = useFirstRunTips();
   /** Search (hud/SearchWindow), from the top bar's magnifier. */
   const [searchOpen, setSearchOpen] = useState(false);
   // Tap-acknowledgment ripples for the in-scene quick-toggle gesture (tap a
@@ -488,10 +500,18 @@ export default function Dashboard() {
   const categoryGroupEntityIds = useMemo(
     () => (categoryGroup ? categoryMembers(role, categoryGroup, listSource) : []),
     [categoryGroup, role, listSource]);
-  /** A room's devices, for the Rooms window's "list" button on each room: what holding the room's chip lists. */
+  /** A room's devices, as holding the room's chip lists them (its list, the room strip's Devices). */
   const roomDevices = useCallback(
     (room: string) => roomMembers(role, room, { ...listSource, roomOf: (id) => deviceRoom(resolvedRooms, id) }),
     [role, listSource, resolvedRooms]);
+  // ⚠️ A CHOSEN ROOM'S STRIP (owner, 2026-12-06: "tap a room: its controls in one strip"; hud/RoomStrip): every way of
+  // choosing ONE room (the Rooms picker, a room chip's tap, Search's Go, the floor's hold dial, a room line of the
+  // pictures) frames it as before and shows its controls under the top bar. It closes at its ✕, when another room is
+  // chosen, and when the view leaves the room: zoomed out of it in the overview (SceneManager.onRoomFocusEnd), walked
+  // out of it in first person (`arrived`: once the camera stood in it, so the glide there through other rooms does
+  // not close it), or the view switched.
+  const [strip, setStrip] = useState<{ room: string; arrived: boolean } | null>(null);
+  const chooseRoom = useCallback((name: string | null) => setStrip(name ? { room: name, arrived: false } : null), []);
   // The open device as it is set NOW (components/panels/openDevice): its window, header and actions all read this, so a
   // change made in Advanced Settings or on another tablet shows at once. Removed, or no longer this profile's to see:
   // the window closes.
@@ -643,11 +663,11 @@ export default function Dashboard() {
 
   const handleTeleport = useCallback(
     (point: TeleportPoint) => {
-      // no scene to fly (the villa pictures): the room's devices instead, what holding its chip lists
+      // no scene to fly (the villa pictures): the room's strip alone (its Devices is what holding its chip lists)
       if (!manager) {
         if (view === "3d") return;
         closeSurface("rooms");
-        go({ type: "openList", list: { kind: "room", room: point.name, entityIds: roomDevices(point.name) } });
+        chooseRoom(point.name);
         return;
       }
       // Switch floors in BOTH camera modes: floor visibility is real now
@@ -657,9 +677,10 @@ export default function Dashboard() {
         onFloorChange(point.floor);
       }
       manager.navigateTo(point);
+      chooseRoom(point.name);
       closeSurface("rooms");
     },
-    [manager, view, currentFloor, onFloorChange, closeSurface, go, roomDevices],
+    [manager, view, currentFloor, onFloorChange, closeSurface, chooseRoom],
   );
 
   // Tapping a room-cluster chip on the map does the SAME thing tapping that
@@ -731,9 +752,12 @@ export default function Dashboard() {
       // chooser is still there for when narrowing to ONE room is what you
       // want — it moved to press-and-hold, which is where this app puts every
       // "give me the options" action.
-      goToRooms(chipRooms(roomNames, room));
+      const rooms = chipRooms(roomNames, room);
+      goToRooms(rooms);
+      // one room's strip; a merged chip's several rooms have none (its hold chooses one)
+      chooseRoom(rooms.length === 1 ? rooms[0] : null);
     },
-    [goToRooms],
+    [goToRooms, chooseRoom],
   );
 
   // ── Hover tooltip: what is this badge? ────────────────────────────────
@@ -778,6 +802,20 @@ export default function Dashboard() {
 
   const pinContinuous = useCallback(() => manager?.pinContinuous() ?? (() => {}), [manager]);
 
+  // The view leaves a chosen room: zoomed out of it in the overview, walked out of it in first person (`strip` above).
+  useEffect(() => {
+    if (!manager || !strip || viewMode !== "overview") return;
+    return manager.onRoomFocusEnd(() => setStrip(null));
+  }, [manager, strip, viewMode]);
+  useEffect(() => {
+    if (viewMode !== "first-person" || !strip) return;
+    const here = !!room && roomKey(room) === roomKey(strip.room);
+    if (here && !strip.arrived) setStrip({ ...strip, arrived: true });
+    else if (!here && strip.arrived) setStrip(null);
+  }, [room, strip, viewMode]);
+  // a switch of camera leaves the room as it was framed
+  useEffect(() => { setStrip(null); }, [viewMode]);
+
   // Swap between first-person walking and the bird's-eye overview camera.
   const toggleViewMode = useCallback(() => {
     if (!manager) return;
@@ -795,6 +833,17 @@ export default function Dashboard() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [viewMode, toggleViewMode]);
 
+  // ⚠️ "/" OPENS SEARCH (owner, 2026-12-06), on a laptop or a TV, only when no window is open and no field has the key
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || overlayOpen() || !keyIsForCamera(e)) return;
+      e.preventDefault();
+      setSearchOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <VillaModelProvider value={villa}>
     <AppNoticeContext.Provider value={raiseNotice}>
@@ -802,12 +851,13 @@ export default function Dashboard() {
     <AnnouncementsProvider>
     {/* ...and on this profile's conversation with VESTA: the robot, Messages' pinned thread and "Ask VESTA" read it */}
     <ConversationProvider>
-      {view === "pictures" ? (
-        <PictureView onEntityPicked={onEntityPicked} onEntityLongPressed={onEntityLongPressed}
-          onClusterPicked={handleClusterHeld} marks={marks}
-          cover={mapCover} onPlaces={setPlaces} />
-      ) : (
-        <Suspense fallback={<div className="center-overlay center-overlay-loading"><div className="spinner" aria-hidden="true" /></div>}>
+      {/* the same "Loading the villa…" the 3D view then shows with its % (VillaLoading), from the first frame */}
+      <Suspense fallback={<VillaLoading />}>
+        {view === "pictures" ? (
+          <PictureView onEntityPicked={onEntityPicked} onEntityLongPressed={onEntityLongPressed}
+            onClusterPicked={handleClusterHeld} onRoomPicked={chooseRoom} marks={marks}
+            cover={mapCover} onPlaces={setPlaces} />
+        ) : (
           <BabylonCanvas
             onManager={setManager}
             onEntityPicked={onEntityPicked}
@@ -819,8 +869,8 @@ export default function Dashboard() {
             // straight to where the upload button is (it opened Settings on General, which has none: UI scan, 2026-11-10)
             onNeedModel={() => openSurface("configEditor")}
           />
-        </Suspense>
-      )}
+        )}
+      </Suspense>
 
       <RoomLabel room={room} />
 
@@ -835,10 +885,23 @@ export default function Dashboard() {
           hidden), a new version, what did not happen (a failed tap, a save), what the villa announced, then what just
           happened. The 3D canvas's own joins it. */}
       <NoticeStack>
+        {/* first, right under the top bar: the chosen room's strip; its slot stays, so the map can keep clear of it */}
+        <div className="room-strip">
+          {/* hidden (not closed) under anything opened over the map: back to it when that closes */}
+          {strip && !screen.list && !activePanel && !Object.values(screen.windows).some(Boolean) && !searchOpen
+            && !roomChoices && (
+            <RoomStrip key={strip.room} room={strip.room} entityIds={roomDevices(strip.room)}
+              hasScenes={scenesForRoom(haScenes, strip.room).length > 0} canControl={canControl}
+              onDevices={() => go({ type: "openList", list: { kind: "room", room: strip.room, entityIds: roomDevices(strip.room) } })}
+              onScenes={() => go({ type: "openList",
+                list: { kind: "room", room: strip.room, entityIds: roomDevices(strip.room), at: "scenes" } })}
+              onClose={() => setStrip(null)} />
+          )}
+        </div>
         <ConnectionBanner />
         <UpdateBanner />
         <ProblemNotices raised={problems} onDrop={dropProblem} />
-        <AnnouncementNotice />
+        <AnnouncementNotice go={go} />
         <AppNotice message={notice} onExpire={expireNotice} />
       </NoticeStack>
 
@@ -891,11 +954,6 @@ export default function Dashboard() {
           currentFloor={currentFloor}
           onClose={() => closeSurface("rooms")}
           onTeleport={handleTeleport}
-          devicesOf={roomDevices}
-          onListDevices={(room, entityIds) => {
-            closeSurface("rooms");
-            go({ type: "openList", list: { kind: "room", room, entityIds } });
-          }}
         />
       )}
 
@@ -931,7 +989,9 @@ export default function Dashboard() {
           onClose={() => setRoomChoices(null)}
           onPick={(room) => {
             setRoomChoices(null);
-            goToRooms([room]);
+            // framed where there is a scene, and its strip shown either way, as handleTeleport does
+            if (manager) goToRooms([room]);
+            chooseRoom(room);
           }}
         />
       )}
@@ -942,6 +1002,7 @@ export default function Dashboard() {
           onClose={() => go({ type: "closeList" })}
           onOpenEntity={openFromList}
           roomScenes={scenesForRoom(haScenes, clusterGroup.room)}
+          atScenes={clusterGroup.at === "scenes"}
           // Same rule as the category browse (Dashboard.tsx's categoryGroup,
           // below) and for the same reason: every id in clusterGroup.entityIds
           // came from EntityVisuals.updateClusters, which only ever includes

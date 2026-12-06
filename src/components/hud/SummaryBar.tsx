@@ -18,7 +18,7 @@
 // scrollable centre strip so it never fights the corner controls
 // (view toggle / joystick) in the bottom bar.
 
-import { useMemo, useRef, useState } from "react";
+import { Suspense, useMemo, useRef, useState } from "react";
 import { useOutsideClose } from "@/hooks/useOutsideClose";
 import { createPortal } from "react-dom";
 import { Sparkles } from "lucide-react";
@@ -26,18 +26,25 @@ import { useHA } from "@/ha/HAStateStore";
 import { useConfig } from "@/config/ConfigContext";
 import { useProfile } from "@/auth/ProfileContext";
 import { isCategoryAllowed, listedDevices } from "@/auth/permissions";
-import { CATEGORY_ORDER, categorySurface, type DeviceSurfaceState } from "@/config/EntityCategories";
+import { categorySurface, effectiveCategory, subjectOf, type DeviceSurfaceState } from "@/config/EntityCategories";
 import { useResolvedTheme } from "@/hooks/useResolvedTheme";
 import { markImage } from "@/babylon/badgeIcons";
 import type { HaSceneInfo } from "@/config/haScenes";
 import { findWeatherStation } from "@/config/weatherStation";
 import WeatherPanel from "@/components/panels/WeatherPanel";
 import SummaryGroupPanel from "@/components/panels/SummaryGroupPanel";
-import EnergyPanel from "@/components/panels/EnergyPanel";
+import { lazyReloading } from "@/utils/lazyReloading";
 import { useSceneConfirm } from "@/hooks/useSceneConfirm";
 import { useVillaModel } from "@/config/VillaModel";
 import { deriveTiles, type SummaryTile } from "@/config/summaryTiles";
 import { countOf } from "@/utils/countOf";
+import { cameraOrder, cameraToOpen } from "@/utils/panelRules";
+import { lastCamera } from "@/utils/viewPrefs";
+import { useEntityLabel } from "@/hooks/useEntityLabel";
+
+// The Energy window (its charts and figures) is its own file, read the first time it opens: the villa's first screen
+// does not wait for it.
+const EnergyPanel = lazyReloading(() => import("@/components/panels/EnergyPanel"));
 
 // ⚠️ THE WALKING JOYSTICK STAYS ABOVE THIS BAR (owner, 2026-12-05: on a phone it covered the bar's first tile): how far
 // the bar's top edge sits above the bottom of the area both are placed in, as --summary-bar-clear on the page, kept
@@ -67,8 +74,8 @@ function trackSummaryBar(el: HTMLDivElement | null): void {
 interface Props {
   /** Open an entity's full control panel (wired to Dashboard's setActivePanel). */
   onOpenEntity: (entityId: string) => void;
-  /** Live HA scenes (config/haScenes.ts) — computed once in Dashboard since
-   *  the room-cluster panel needs the exact same derivation. */
+  /** The scenes this profile may run (haScenes.runnableScenes), computed once in Dashboard: Search and a room's
+   *  scenes list the same ones. */
   scenes: HaSceneInfo[];
 }
 
@@ -126,9 +133,8 @@ function Tile({ t, onOpen }: { t: SummaryTile; onOpen: (t: SummaryTile) => void 
  *  no "currently active scene" concept here the way the kiosk's own former
  *  capture-and-compare scenes had (HA doesn't track "which scene is this
  *  live state a match for"), so the tile's value is just the scene count. */
-function SceneMenu({ scenes, canRun, apply }: {
+function SceneMenu({ scenes, apply }: {
   scenes: HaSceneInfo[];
-  canRun: boolean;
   apply: (s: HaSceneInfo) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -161,7 +167,7 @@ function SceneMenu({ scenes, canRun, apply }: {
       <button
         ref={btnRef}
         type="button"
-        className="summary-tile summary-tile-iconly tone-neutral"
+        className="summary-tile tone-neutral"
         style={{
           // Same reason as Tile above: composited in JS, so re-theming needs
           // a re-render rather than the cascade.
@@ -172,20 +178,17 @@ function SceneMenu({ scenes, canRun, apply }: {
           // Every other tile passes a real category through Tile above.
           ["--tile-glyph" as string]: categorySurface("others", "off").ink,
         }}
-        disabled={!canRun}
         aria-haspopup="menu"
         aria-expanded={open}
-        // ⚠️ The tile draws NO text (see .summary-tile-iconly), so the
-        // accessible name has to be stated — a glyph-only button with neither
-        // a label nor an aria-label announces as "button" and nothing else.
-        // The count belongs in the tooltip, not on the bar: the menu this
-        // opens IS the list, so printing its length beside it said the same
-        // thing twice, which is what was reported as clutter.
+        // The count belongs in the tooltip and the name, not on the bar: the menu this opens IS the list, so printing
+        // its length beside it said the same thing twice, which is what was reported as clutter.
         aria-label={`Scenes (${scenes.length})`}
         data-tip={`${countOf(scenes.length, "scene")}, tap to run one`}
         onClick={toggle}
       >
         <span className="summary-tile-icon"><Sparkles size={20} /></span>
+        {/* ⚠️ ITS WORD, AS EVERY TILE HAS ITS VALUE (owner, 2026-12-06): a bare sparkle told nobody it ran scenes */}
+        <span className="summary-tile-text"><span className="summary-tile-value">Scenes</span></span>
       </button>
       {open && pos && createPortal(
         <div
@@ -213,15 +216,12 @@ function SceneMenu({ scenes, canRun, apply }: {
   );
 }
 
-export default function SummaryBar({ onOpenEntity, scenes }: Props) {
-  const { entityDeviceIds, haConfig } = useHA();
-  const { ask: askScene, dialog: sceneDialog } = useSceneConfirm();
+/** The bar's device tiles for the signed-in profile, and the weather station the Weather tile opens. Read by the bar
+ *  and by the Quick tips (FirstRunTips: the lock tile's own word), so the tips name a tile only as the bar draws it. */
+export function useSummaryTiles(): { deviceTiles: SummaryTile[]; station: ReturnType<typeof findWeatherStation> } {
+  const { entityDeviceIds, haConfig, entities } = useHA();
   const { role } = useProfile();
   const { config, resolvedRooms } = useConfig();
-
-  const [openGroup, setOpenGroup] = useState<SummaryTile | null>(null);
-
-
   // The villa's own devices — the same set the offline badge and the Facility
   // device count use. See lightsGroup for what counting by domain prefix alone
   // got wrong.
@@ -231,7 +231,8 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
   // are excluded up front (the villa model's visibleEntities) so a tile's
   // "3 On" count never disagrees with the (also-filtered, see
   // SummaryGroupPanel) list its tap opens.
-  const { visibleDevices, mappedEntityIds, visibleEntities } = useVillaModel();
+  const { visibleDevices, mappedEntityIds, visibleEntities, devices } = useVillaModel();
+  const entityLabel = useEntityLabel();
   // What this profile's lists cover — the SAME set the list a tile opens
   // shows (SummaryGroupPanel), so a guest's tile cannot count an off-map
   // device their list leaves out.
@@ -252,18 +253,32 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const station = useMemo(() => found, [stationKey]);
 
+  // The Cameras tile's cameras: the camera window's list, in its order (panelRules.cameraOrder), those this profile may see
+  const cameras = useMemo(
+    () => cameraOrder(Object.keys(entities), "", devices, (id) => id in config.entityMap, entityLabel)
+      .filter((id) => role && isCategoryAllowed(role, effectiveCategory(subjectOf(id, config.entityMap[id], entities[id], "camera")))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [visibleEntities, devices, config.entityMap, role],
+  );
   const deviceTiles = useMemo(
-    () => deriveTiles(visibleEntities, config.entityMap, resolvedRooms, (c) => (role ? isCategoryAllowed(role, c) : false), station, villaDeviceSet, haConfig?.unit_system?.temperature),
+    () => deriveTiles(visibleEntities, config.entityMap, resolvedRooms, (c) => (role ? isCategoryAllowed(role, c) : false), station, villaDeviceSet, haConfig?.unit_system?.temperature, cameras),
     // ⚠️ villaDeviceSet, NOT villaDevices. This read `villaDevices` — the
     // imported FUNCTION, a module constant that never changes — so the two
     // inputs unique to the set above (mappedEntityIds, entityDeviceIds) could
     // not invalidate the tiles. mappedEntityIds arrives late, when the GLB
     // finishes loading, which is exactly the moment the counts must move.
-    [visibleEntities, config.entityMap, resolvedRooms, role, station, villaDeviceSet],
+    [visibleEntities, config.entityMap, resolvedRooms, role, station, villaDeviceSet, cameras],
   );
 
-  // A scene spans categories — allow running one if the profile may control ANY.
-  const canRunScenes = !!role && CATEGORY_ORDER.some((c) => isCategoryAllowed(role, c));
+  return { deviceTiles, station };
+}
+
+export default function SummaryBar({ onOpenEntity, scenes }: Props) {
+  const { ask: askScene, dialog: sceneDialog } = useSceneConfirm();
+  const { config } = useConfig();
+  const { deviceTiles, station } = useSummaryTiles();
+
+  const [openGroup, setOpenGroup] = useState<SummaryTile | null>(null);
 
   // Hidden via Settings, or nothing to show. (The view-mode/default-view
   // buttons used to live in a left section here — they're back to always
@@ -289,11 +304,14 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
   return (
     <>
       <div className="summary-bar" ref={trackSummaryBar} role="toolbar" aria-label="Quick controls and summaries">
-        {deviceTiles.map((t) => <Tile key={t.id} t={t} onOpen={setOpenGroup} />)}
+        {/* the Cameras tile opens a camera itself: the one last watched on this device, else the first (cameraToOpen) */}
+        {deviceTiles.map((t) => <Tile key={t.id} t={t} onOpen={(x) => {
+          const cam = x.kind === "cameras" ? cameraToOpen(x.entityIds, lastCamera()) : undefined;
+          if (cam) onOpenEntity(cam); else setOpenGroup(x);
+        }} />)}
         {scenes.length > 0 && (
           <SceneMenu
             scenes={scenes}
-            canRun={canRunScenes}
             // ⚠️ ASKS FIRST, THROUGH THE SHARED HOOK. This used to send the
             // scene on the tap that selected it. The haptic and the call now
             // live in `useSceneConfirm` so this surface and the room panel's
@@ -309,7 +327,9 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
       {/* Energy: Home Assistant's Energy dashboard, laid out (EnergyPanel) — or,
           on an install with none, the list of power sensors as before. */}
       {openGroup?.kind === "energy" && (
-        <EnergyPanel onClose={() => setOpenGroup(null)} fallback={() => groupList(openGroup)} />
+        <Suspense fallback={null}>
+          <EnergyPanel onClose={() => setOpenGroup(null)} fallback={() => groupList(openGroup)} />
+        </Suspense>
       )}
       {/* Deliberately DON'T close the group when drilling into one of its
           rows — leave this modal mounted underneath (groupList). */}

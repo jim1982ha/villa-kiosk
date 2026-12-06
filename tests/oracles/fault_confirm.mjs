@@ -161,7 +161,7 @@ ck("  ...and a fault only a person closes has no next check: nothing checks it",
   // own named Watch, below Notifications, at the same level, then Closed (owner, 2026-10-28)
   ck("  ...Messages draws them in the Watch section, after Open issues AND Notifications, then Closed; never among the open issues",
      !!watch && !!closedSec && !!issuesSec && !!notesSec && propText(watch, "rows") === "view.watched"
-     && /view\.issues\.map\(card\)/.test(issuesSec?.getText() ?? "") && watch.getStart() > notesSec.getEnd() && notesSec.getStart() > issuesSec.getEnd()
+     && /issuesPaged\.page\.map\(card\)/.test(issuesSec?.getText() ?? "") && watch.getStart() > notesSec.getEnd() && notesSec.getStart() > issuesSec.getEnd()
      && closedSec.getStart() > watch.getEnd(),
      [!!issuesSec, !!notesSec, !!watch, !!closedSec]);
   ck("  ...the count stays the open issues' (listedIssues' open cards), never the watched",
@@ -195,8 +195,9 @@ ck("  ...and a fault only a person closes has no next check: nothing checks it",
      [pager(1), pager(3, "report")]);
   // and Notifications and Reports titled with theirs too (architecture review 19 #4: they kept "12 notifications")
   const counted = [...elements(tab, "Pager"), ...elements(parseTsx("components/common/FoldedList.tsx"), "Pager")];
-  ck("  ...Notifications, Reports, Watch, Closed, Tickets' Closed and Recent work, each titled with its count, pass the pager no count's word",
-     counted.length === 3 && counted.every((e) => propText(e, "unit") == null)
+  // Open issues paged too (owner, 2026-12-06: "long lists are pages of ten"): its own Pager, titled with its count
+  ck("  ...Open issues, Notifications, Reports, Watch, Closed, Tickets' Closed and Recent work, each titled with its count, pass the pager no count's word",
+     counted.length === 4 && counted.every((e) => propText(e, "unit") == null)
      && ["Notifications", "Reports"].every((t) => /^view\.\w+\.length$/.test(propText(named(t), "count") ?? "")),
      counted.map((e) => propText(e, "unit")));
 }
@@ -239,8 +240,10 @@ console.log("\n  a hidden device: no device card in any section, its faults file
      && quiet.watched.map((c) => c.key).join() === "watched:device:lock.back,watched:w1,watched:device:switch.pump,watched:device:lock.side"
      && quiet.open.length === seen.open.length,
      { open: quiet.open.map((c) => c.key), watched: quiet.watched.map((c) => c.key) });
+  // read once for the page by the announcements' provider, which hands them to Messages
   ck("  ...and Messages draws exactly these, its open issues and its Watched rows from useCockpitIssues (the profile's view)",
-     /const \{ open, watched, closed \} = useCockpitIssues\(\);/.test(readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8"))
+     /const \{ open, watched, closed \} = issues;/.test(readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8"))
+     && /const issues = useCockpitIssues\(\);[\s\S]*cardOf, issues \}/.test(readFileSync(new URL("../../src/messages/AnnouncementsContext.tsx", import.meta.url), "utf8"))
      && /const view = useVillaAttention\(\);[\s\S]*cockpitIssues\(view, /.test(readFileSync(new URL("../../src/components/cockpit/useVillaAttention.ts", import.meta.url), "utf8")));
 }
 

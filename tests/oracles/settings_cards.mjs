@@ -315,8 +315,8 @@ console.log("\n  a device of Devices: never folded, no room line, its toggle und
   const html = devices();
   const card = cards(html).find((c) => c.name === "Pool Pump")?.card ?? "";
   // owner, 2026-11-06: what the chevron opened is always shown; its room under its name said nothing more
-  ck("its fields always shown (Type, Category, Label…), no chevron, nothing to expand",
-     /card-field-label[^"]*">Type</.test(card) && /card-field-label[^"]*">Label</.test(card) && !/lucide-chevron|aria-expanded|role="button"/.test(inside(card, "device-first-line")), inside(card, "device-first-line"));
+  ck("its fields always shown (Type, Category, Name…), no chevron, nothing to expand",
+     /card-field-label[^"]*">Type</.test(card) && /card-field-label[^"]*">Name</.test(card) && !/lucide-chevron|aria-expanded|role="button"/.test(inside(card, "device-first-line")), inside(card, "device-first-line"));
   ck("  ...no quiet line (its room)", card !== "" && !/fm-record-meta/.test(card), card);
   // architecture review 2026-12-05: "Show in 3D" is the same On | Off switch as "Confirm before toggling", beside it
   ck("  ...its id line: the id, then Show in 3D and Confirm before toggling (two On | Off switches); no checkbox, no pencil, no \"3D object: …\"",
@@ -408,16 +408,16 @@ console.log("\n  every card's field: its name in the one column, its control bes
   const FIELDS = [
     ["a device group", grouped(), "Kitchen Temperature", ["Members"]],
     // owner, 2026-11-06: "3D object" first, right under the card's first line, above Type (it was the last)
-    ["a device of Devices (a switch)", devices(), "Pool Pump", ["3D object", "Type", "Category", "Label", "Linked entity"]],
-    ["  ...a light, its intensity too", devices("on", "terrace"), "Terrace Lamp", ["3D object", "Type", "Category", "Label", "Intensity", "Linked entity"]],
+    ["a device of Devices (a switch)", devices(), "Pool Pump", ["3D object", "Type", "Category", "Name", "Linked entity"]],
+    ["  ...a light, its intensity too", devices("on", "terrace"), "Terrace Lamp", ["3D object", "Type", "Category", "Name", "Intensity", "Linked entity"]],
     ["a device not on the map", devices("off"), "Ceiling Fan", ["3D object"]],
     ["a full-screen announcement", drawIn(h(FullScreenAnnouncements, { value: config.fullScreen, onChange: noop })), "Front gate doorbell", ["On screen"]],
     ["a chat that gets the messages", drawIn(h(WhoGetsMessages, { languages: {}, onLanguages: noop })), "Example House FM group (notify.example_fm_group)", ["Language"]],
   ];
   for (const [kind, html, name, want] of FIELDS)
     ck(`${kind}: ${want.map((w) => `"${w}"`).join(", ")}`, JSON.stringify(named(html, name)) === JSON.stringify(want), named(html, name));
-  ck("  ...what a light's fields are for is each name's (i), a tap away: Type, Category, Label, Intensity",
-     JSON.stringify(tipped(devices("on", "terrace"), "Terrace Lamp")) === JSON.stringify(["Type", "Category", "Label", "Intensity"]), tipped(devices("on", "terrace"), "Terrace Lamp"));
+  ck("  ...what a light's fields are for is each name's (i), a tap away: Type, Category, Name, Intensity",
+     JSON.stringify(tipped(devices("on", "terrace"), "Terrace Lamp")) === JSON.stringify(["Type", "Category", "Name", "Intensity"]), tipped(devices("on", "terrace"), "Terrace Lamp"));
   const group = cards(grouped()).find((c) => c.name === "Kitchen Temperature")?.card ?? "";
   ck("  ...a group's members and its \"Add another entity…\" inside its Members field", /card-field-label">Members<\/span><div class="group-members">/.test(group), group);
 }
@@ -492,6 +492,39 @@ console.log("\n  a chat's name and its id, in its strip:");
   ck("  ...every other Settings card naming an entity has its id line (EntityCard); an announcement is no entity",
      JSON.stringify(drawers.sort()) === JSON.stringify(["EntityCard.tsx", "MessagesSettings.tsx", "WhoGetsMessages.tsx"])
      && /title=\{<NamedId name=\{name\(id\)\} id=\{id\} \/>\}/.test(readFileSync(new URL("WhoGetsMessages.tsx", dir), "utf8")), drawers);
+}
+
+// owner, 2026-12-06: a device window's Edit opens that device's own short settings: its name first, its room read
+// only, "Show together with…" (its group, joined or made as Grouped devices does), the other fields folded under "More"
+console.log("\n  a device's own settings:");
+{
+  const { DeviceSettingsFields } = await import("@/components/settings/DeviceSettingsWindow");
+  const { showTogetherEdit, showApartEdit, groupEdit } = await import("@/config/deviceGroups");
+  const words = (id) => text(drawIn(h(DeviceSettingsFields, { entityId: id })));
+  const pump = words("switch.example_pool_pump");
+  const at = (w) => pump.indexOf(w);
+  ck("its fields in order: Name, Room, Show together with…, More", at("Name") >= 0 && at("Name") < at("Room")
+     && at("Room") < at("Show together with…") && at("Show together with…") < at("More"), pump);
+  ck("  ...its room as the villa resolves it, read only, saying where it is changed",
+     pump.includes("Pool · set in the villa's system") && pump.includes("The room is changed in the villa's system, not here."), pump);
+  ck("  ...\"More\" folded: Type, Category and Linked entity are not drawn until it is opened",
+     !pump.includes("Type") && !pump.includes("Category") && !pump.includes("Linked entity"), pump);
+  ck("  ...a device in a group shows the devices it is shown with", words("sensor.example_kitchen_humidity").includes("Kitchen Temperature"));
+  const g = config.deviceGroups;
+  const applied = (e) => { const r = groupEdit(config, e); return typeof r === "string" ? r : r.deviceGroups; };
+  ck("showing a device with another in no group makes a group, this device keeping the badge",
+     JSON.stringify(applied(showTogetherEdit(g, "switch.example_pool_pump", "sensor.example_pool_pump_power", "g2")).at(-1))
+       === JSON.stringify({ id: "g2", primaryEntityId: "switch.example_pool_pump", memberEntityIds: ["sensor.example_pool_pump_power"] }));
+  ck("  ...with a device of a group: this one joins that group",
+     applied(showTogetherEdit(g, "switch.example_pool_pump", "sensor.example_kitchen_humidity", "g2"))[0].memberEntityIds.join()
+       === "sensor.example_kitchen_humidity,switch.example_pool_pump");
+  ck("  ...a device already in a group brings the other into its own",
+     applied(showTogetherEdit(g, "sensor.example_kitchen_temperature", "switch.example_pool_pump", "g2"))[0].memberEntityIds.join()
+       === "sensor.example_kitchen_humidity,switch.example_pool_pump");
+  ck("no longer shown with: a member leaves its group, the badge's device lets a member go",
+     applied(showApartEdit(g, "sensor.example_kitchen_humidity", "sensor.example_kitchen_temperature"))[0].memberEntityIds.length === 0
+     && applied(showApartEdit(g, "sensor.example_kitchen_temperature", "sensor.example_kitchen_humidity"))[0].memberEntityIds.length === 0
+     && showApartEdit(g, "switch.example_pool_pump", "sensor.example_kitchen_humidity") === null);
 }
 
 done("✅ Settings' records are the Cockpit's card, each remove an icon at its strip's right; the telemetry a log in time order; Devices' counts show its lists, each device's 3D objects its field");

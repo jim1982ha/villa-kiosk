@@ -188,7 +188,7 @@ export function cameraControlsOf(
  *  of one device). Per device: the stream placed in the villa (the entity map), else the device's own entity when it is
  *  a camera, else the first; never one hidden or not a villa device (`devices`, VillaDevices) — unless placed on the
  *  map, which lists it whatever the villa's system says (its badge stands there). The open camera is
- *  always in it (stepping on from where it stands). Unsorted: the window sorts by name. */
+ *  always in it (stepping on from where it stands). Unsorted: cameraOrder sorts by name. */
 export function cameraChoices(
   ids: readonly string[], current: string,
   devices: { has(id: string): boolean; deviceOf(id: string): string; isHidden(id: string): boolean },
@@ -207,6 +207,77 @@ export function cameraChoices(
   }
   const out = [...byDevice].map(([dev, cams]) => cams.find(placed) ?? (cams.includes(dev) ? dev : cams[0]));
   return out.includes(current) || !ids.includes(current) ? out : [...out, current];
+}
+
+/** The villa's cameras in the order every camera list shows them: cameraChoices, by the name a person reads (`label`),
+ *  never by id ("camera.doorbell_main" reads "Main Door Camera"). ⚠️ ONE ORDER (owner, 2026-12-06): the camera
+ *  window's names and its steps, and the bottom bar's Cameras tile's first camera. `current`: "" for none open. */
+export function cameraOrder(
+  ids: readonly string[], current: string, devices: Parameters<typeof cameraChoices>[2],
+  placed: (id: string) => boolean, label: (id: string) => string,
+): string[] {
+  return cameraChoices(ids, current, devices, placed).sort((a, b) => label(a).localeCompare(label(b)));
+}
+
+/** The camera the bottom bar's Cameras tile opens: the last one watched on this device while it is still listed, the
+ *  first of the list otherwise (owner, 2026-12-06). */
+export function cameraToOpen(order: readonly string[], last: string | null): string | undefined {
+  return last && order.includes(last) ? last : order[0];
+}
+
+/** One state of a lock as the villa's system recorded it, its attributes with it (HAHistoryAPI.lockRows). */
+export interface LockRow {
+  state: string | null;
+  last_changed: string;
+  last_updated?: string;
+  attributes?: Record<string, unknown>;
+}
+
+/** One unlock: when, and what the lock said with it ("unlock type", "card"), in the order it said them. */
+export interface LockUnlock {
+  at: number;
+  facts: { words: string; value: string }[];
+}
+
+/** An attribute's key as words: "unlock_type" → "unlock type", "cardUserId" → "card user id". Generic: nothing here
+ *  knows one lock's attribute names. */
+export function attributeWords(key: string): string {
+  return key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_\-.]+/g, " ").trim().toLowerCase();
+}
+
+/** How long after an unlock the lock may still report what came with it (its attributes often arrive just after). */
+const UNLOCK_SETTLE_MS = 30_000;
+/** A lock not secured: unlocked, or its latch opened. */
+const UNSECURED = new Set(["unlocked", "open"]);
+/** A state after which "unlocked" is the lock found again, not an unlock. */
+const NOT_KNOWN = new Set(["unavailable", "unknown"]);
+
+/** A lock's unlocks in `rows` (oldest first, from `from`), oldest first. ⚠️ WHO CAME IN AND HOW (owner, 2026-12-06):
+ *  each unlock carries the attributes that changed with it, and every attribute that changed with any other unlock
+ *  that day (a card used twice is the same number twice: unchanged, yet said). Its time alone when the lock reports
+ *  nothing. A state carried in from before `from`, or a lock found again after losing contact, is no unlock. */
+export function lockUnlocks(rows: readonly LockRow[], from: number): LockUnlock[] {
+  const t = (r: LockRow) => Date.parse(r.last_updated ?? r.last_changed);
+  const said = (v: unknown): v is string | number | boolean =>
+    (typeof v === "string" && v.trim() !== "") || typeof v === "number" || typeof v === "boolean";
+  const found: { at: number; attrs: Record<string, unknown>; changed: string[] }[] = [];
+  rows.forEach((r, i) => {
+    const prev = i > 0 ? rows[i - 1] : null;
+    if (!UNSECURED.has(r.state ?? "") || UNSECURED.has(prev?.state ?? "")) return;
+    if (prev ? prev.state === null || NOT_KNOWN.has(prev.state) : t(r) <= from + 1000) return;
+    // what it says once settled: the rows that follow while it stays unsecured, a short while
+    let j = i;
+    while (j + 1 < rows.length && UNSECURED.has(rows[j + 1].state ?? "") && t(rows[j + 1]) - t(r) <= UNLOCK_SETTLE_MS) j++;
+    const attrs = rows[j].attributes ?? {};
+    const before = prev?.attributes ?? {};
+    found.push({ at: t(r), attrs, changed: prev ? Object.keys(attrs).filter((k) => said(attrs[k]) && before[k] !== attrs[k]) : [] });
+  });
+  const withUnlocks = new Set(found.flatMap((u) => u.changed));
+  return found.map(({ at, attrs }) => ({
+    at,
+    facts: Object.keys(attrs).filter((k) => withUnlocks.has(k) && said(attrs[k]))
+      .map((k) => ({ words: attributeWords(k), value: String(attrs[k]) })),
+  }));
 }
 
 /** A scene select's options (its `options` attribute, names only). */

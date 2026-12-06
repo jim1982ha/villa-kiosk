@@ -59,6 +59,19 @@ ck("a card that is only what Home Assistant reports: Done · Open Ticket · Need
    said(cardActions(lock)));
 const [lone] = groupAttention([{ id: "alarm:x", kind: "alarm", title: "Water leak", detail: "" }]);
 ck("  ...a problem on no device has nothing to open a ticket for: no button", cardActions(lone).length === 0, said(cardActions(lone)));
+// ⚠️ owner, 2026-12-06: a late task's line had its device's Done, which raised a fault and closed it, the task still late
+{
+  const late = (entityId) => item("schedule:s1", "schedule", entityId, { scheduleId: "s1", detail: "Overdue" });
+  const [onDevice] = groupAttention([late("sensor.pump_power"), item("unavailable:sensor.pump_power", "unavailable", "sensor.pump_power")]);
+  const [alone] = groupAttention([{ ...late(undefined), device: undefined }]);
+  const logOf = (g) => cockpitCard(g, null).lines.find((l) => l.key === "schedule:s1")?.actions ?? [];
+  const P0 = await import("@/fm/workPress");
+  ck("a late task's line: Log alone, on its task, on a device's card or on none; the device's own line keeps its buttons; pressed, the Schedule tab's form",
+     said(logOf(onDevice)).join(" | ") === "Log → s1" && said(logOf(alone)).join(" | ") === "Log → s1"
+     && cockpitCard(onDevice, null).lines.find((l) => l.key !== "schedule:s1")?.actions.some((a) => a.kind === "doneNew")
+     && JSON.stringify(P0.pressOutcome(logOf(alone)[0])) === JSON.stringify({ does: "log", scheduleId: "s1" }),
+     [said(logOf(onDevice)), said(logOf(alone))]);
+}
 const srcAt = (p) => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8");
 const MT = srcAt("components/cockpit/MessagesTab.tsx");
 const JSX = await import("../consistency/jsx.mjs");
@@ -359,7 +372,10 @@ const recent = readFileSync(new URL("../../src/components/fm/RecentWorkList.tsx"
 const ticketsTab = readFileSync(new URL("../../src/components/fm/TicketsTab.tsx", import.meta.url), "utf8");
 ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets' Closed and Schedule's Recent work",
    /<FoldedList title="Closed" rows=\{closed\}/.test(ticketsTab) && /<FoldedList title="Recent work" rows=\{rows\}/.test(recent)
-   && !/usePaged|<Pager|\.slice\(0, limit\)/.test(recent + ticketsTab));
+   && !/usePaged|<Pager|\.slice\(0, limit\)/.test(recent) && !/\.slice\(0, limit\)/.test(ticketsTab)
+   // the tickets in progress are paged ten cards a time (owner, 2026-12-06), the tab's one pager; Closed stays FoldedList's
+   && (ticketsTab.match(/usePaged\(/g) ?? []).length === 1 && /usePaged\(tickets, PAGE_CARDS\)/.test(ticketsTab)
+   && /paged\.page\.map\(ticket\)/.test(ticketsTab));
 
 // a ticket's card AS DRAWN (pill on the title line, buttons inside on the right): tests/oracles/cockpit_cards.mjs; its
 // buttons as drawn: "the buttons, drawn" below. WIRING the Tickets tab alone holds (it needs the Facility data to render):
@@ -588,7 +604,9 @@ ck("a card draws what cardActions says (no rule of its own)",
 // and stage form, and neither said what a Need help did. Both hand their buttons the one useCardWork; neither writes a
 // step, nor opens a stage form, itself
 ck("both tabs carry out their buttons' steps through the one useCardWork, never a step of their own",
-   [ov, tt].every((f) => /useCardWork\(\)/.test(f) && !/helpTickets|addTicket|advanceTickets|FaultStageModal|setStaging/.test(f))
+   // the Inbox's one is its list's (MessagesTab), handed down to every issue card's buttons
+   [MT, tt].every((f) => /useCardWork\(\)/.test(f)) && !/useCardWork\(\)/.test(ov)
+   && [ov, MT, tt].every((f) => !/helpTickets|addTicket|advanceTickets|FaultStageModal|setStaging/.test(f))
    && [icButtons, ...JSX.elements(JSX.parseTsx("components/fm/TicketsTab.tsx"), "WorkButtons")].every((b) => JSX.propText(b, "work") === "work"));
 
 console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
@@ -609,13 +627,17 @@ console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
      && (drawButtons(ovActs).match(/fm-bar-main/g) ?? []).length === 1 && /^<button type="button" class="btn fm-bar-main"/.test(drawButtons(tkActs))
      && !/fm-bar-main/.test(drawButtons(W.closedActions({ id: "r", stage: "closed" }, true)))
      && seen(drawButtons(ovActs, null, { name: "Pump" })) === "|[icon] Done|[icon] Not a problem|[icon] Open Ticket|[icon] Need help|"
-     && /aria-label="Done “Pump”"/.test(drawButtons(ovActs, null, { name: "Pump" })) && /aria-label="Open Ticket"/.test(drawButtons(ovActs)), seen(drawButtons(ovActs)));
+     // its words are its name (owner, 2026-12-06: one wording on every screen, no short word beside it to hide)
+     && /aria-label="Done “Pump”"/.test(drawButtons(ovActs, null, { name: "Pump" })) && /<span class="work-words">Open Ticket<\/span>/.test(drawButtons(ovActs))
+     && !/aria-label="Open Ticket"/.test(drawButtons(ovActs)), seen(drawButtons(ovActs)));
   // owner, 2026-11-04 (iPhone screenshot): "use 1 word label and icon in the button … open/edit a ticket shall also
-  // appear on the same line"
-  ck("  ...on a narrow row, one word each under its icon, in the same order: Done · Ignore · Ticket · Help, and the Tickets tab's Close · Dismiss · Help",
-     seen(drawButtons(ovActs), true) === "|[icon] Done|[icon] Ignore|[icon] Ticket|[icon] Help|"
-     && seen(drawButtons(W.overviewActions([{ id: "a", stage: "ticket" }])), true) === "|[icon] Done|[icon] Ticket|[icon] Help|"
-     && seen(drawButtons(tkActs), true) === "|[icon] Close|[icon] Dismiss|[icon] Help|",
+  // appear on the same line"; ⚠️ owner, 2026-12-06: "one word per button on every screen": Ignore, Dismiss, Help and a
+  // "Ticket" for both Open and Edit Ticket were the narrow row's own words
+  ck("  ...on a narrow row, the same words under its icon, in the same order, Open Ticket and Edit Ticket kept apart",
+     seen(drawButtons(ovActs), true) === "|[icon] Done|[icon] Not a problem|[icon] Open Ticket|[icon] Need help|"
+     && seen(drawButtons(W.overviewActions([{ id: "a", stage: "ticket" }])), true) === "|[icon] Done|[icon] Edit Ticket|[icon] Need help|"
+     && seen(drawButtons(tkActs), true) === "|[icon] Close|[icon] No action needed|[icon] Need help|"
+     && Object.values(W.WORK_ACTIONS).every((s) => !("short" in s)),
      [seen(drawButtons(ovActs), true), seen(drawButtons(tkActs), true)]);
   // owner, 2026-10-31 (iPhone screenshot): Open Ticket wrapped under Done · Need help. Measured on that screenshot, a
   // 390 px wide iPhone: the card 354 px wide (the screen less 36 px); the labels' own widths at 15 px: Done 34, Need
@@ -640,10 +662,16 @@ console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
     const bar = (labels) => labels.length * (Math.max(...labels) + ICON + 2 * pad) + (labels.length - 1) * hair;
     const room = (screen) => screen - 36;
     const full = Math.max(bar([34, 68, 98, 79]), bar([40, 68, 121]));
-    // the one words: Done, Help, Ignore, Ticket on an issue (Ticket, the widest, 46 px); Close, Help, Dismiss (53 px) on a ticket
-    const tiles = Math.max(bar([34, 32, 44, 46]), bar([40, 32, 53]));
-    ck("  ...every label in full only on a card that holds the widest card's four; one words below, the four on one line on every phone, 360 to 430 px",
+    // ⚠️ THE SAME WORDS UNDER THEIR ICON (owner, 2026-12-06): below, each label under its icon in the narrow rule's type,
+    // over two lines where it has a space; its longest word must fit its quarter. Widths at 15 px scaled to the rule's
+    // 12 px (--text-xs): problem (Not a problem's) 54 px, needed 51, Ticket 46, action 45 at 15 px
+    const narrow = /@container work-row \(max-width: \d+px\) \{[^@]*?\.fm-record-actions \.btn:has\(> \.work-words\) \{([^}]*)\}/.exec(fac)?.[1] ?? "";
+    const npad = num(/padding: \d+px (\d+)px/, narrow);
+    const word = Math.ceil(54 * 12 / 15) + 2 * npad;
+    const tiles = 4 * word + 3 * hair;
+    ck("  ...every label in full in a line only on a card that holds the widest card's four; below, each under its icon, the four on one line on every phone, 360 to 430 px",
        pad > 0 && iconGap > 0 && hair === 1 && /flex: 1 1 0; min-width: 0;/.test(seg) && full <= narrowBelow
+       && /flex-direction: column;/.test(narrow) && /white-space: normal;/.test(narrow) && /font-size: var\(--text-xs\);/.test(narrow) && npad >= 0
        && [360, 375, 390, 412, 430].every((w) => room(w) < narrowBelow && tiles <= room(w))
        && /\.work-short \{ display: none; \}/.test(fac) && /^\.fm-record \{ container: work-row \/ inline-size; \}$/m.test(fac)
        // the CARD is measured: a row sized by its buttons (right of the words on a wide card) measured 0 px (owner, 2026-11-04)

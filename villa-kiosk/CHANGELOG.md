@@ -1,3 +1,63 @@
+## 2.496.955
+
+- **Rooms.** A Rooms button sits in the left column under 1F/2F. Choosing a room (Rooms, a room's chip, Search, or a
+  room line on the pictures) shows a strip at the top: "Living · 2 lights on" with Lights off (the lights only, asking
+  first), Devices and Scenes. A room's list now shows its scenes first. "Are you sure?" questions open as a small box
+  instead of squeezing into a list's title.
+- **Things that need attention.** Your phone's top bar shows the Cockpit with its amber count; Search moved into the
+  phone's menu. A device's window shows its problem's card with Done and the other buttons. An alert's pop-up has
+  Open. An overdue task's card has Log (the completion form), no longer a Done that opened a fault.
+- **Cameras and the gate.** A Cameras tile opens the camera you watched last on this device. On a tablet, laptop or TV
+  the camera names are always shown under the picture (Previous and Next are gone; swipe and arrow keys still step).
+  A lock's window lists today's unlocks with how each opened, as the villa's system reports it.
+- **Search and settings.** Search suggests scenes and rooms before you type; "/" opens it on a computer or TV. Edit on
+  a device opens its own short settings: Name, its room, "Show together with…", and More. The name field is called
+  "Name" everywhere.
+- **Everyone.** Phone bottom-bar tiles show their value ("2 On", "26°C"); the scene tile says "Scenes". Every Cockpit
+  tab fits on a phone. Buttons keep the same words on every screen. A guest sees task tips at each sign-in until
+  "Don't show again", and the Cockpit button reads "Report".
+
+## 2.496.954
+
+- **The villa view.** A failed 3D load now offers Try again and Show the villa as pictures to everyone. On the villa
+  pictures, the app icon is just the VESTA mark (no 3D tips), and the Map colours help describes the pictures' keys
+  and taps. If the villa's system cannot be reached when VESTA opens, a notice says so after 10s. The Scene menu, a
+  room's scenes and Search now offer the same scenes to each profile. "Loading the villa…" shows from the start.
+- **Device windows.** Air conditioning + and − count every quick tap and send one command when you stop; the buttons
+  breathe until the unit answers and grey out at the end of the range. The media button says Play or Pause, and is
+  not shown while the player is off. A camera that lost contact shows "UNAVAILABLE SINCE …" at once. The plain
+  window shows its state as a pill and its id as every notice does.
+- **Cockpit.** Open issues and Tickets come in pages of ten. Spend names its month on the totals card and goes back
+  to this month after Record spend. "Delete all" tasks moved into Maintenance schedule, under the tasks, from two
+  tasks up.
+- **Settings.** A Log Out All failure and a refused grouping are a line in the window, not squeezed into the header or
+  a box to dismiss. Back or Escape leaves Switch profile. The On/Off switches and header tools are 44 px tall.
+
+## 2.496.953
+
+- **Faster and lighter.** VESTA redraws much less on each live update from the villa and after each reconnect, and
+  nothing while its screen is hidden. The 3D download is about 250 KB smaller, the first download about 120 KB smaller,
+  and a device showing the villa pictures no longer loads code meant only for 3D, nor the other way round.
+- **Fixes.** A camera on its last fallback (still pictures) no longer spins forever: slow pictures now show, and a
+  silent camera offers Try again. On the villa pictures, choosing a room in "Which room?" opens that room's list. The
+  "model not found" error shows its Upload button. Advanced Settings opened from a device's Edit now greys Save while
+  saving and says why a Save was refused. Tapping a profile with no passcode shows "Signing in…" and ignores a second
+  tap. A failed Telemetry refresh keeps the list. VESTA's typing dots and "No answer came" update within 5s. After an
+  update, opening Settings or the Cockpit reloads the page once instead of "Something went wrong". In the Inbox, one
+  card asks "Close this?" at a time, as on Tickets.
+- **Keyboard and screen readers.** Sliders, the camera window and the rooms dial have names and work with a keyboard
+  or a TV remote; an issue card's device name is easier to tap.
+
+## 2.496.951
+
+- **Trying the 3D villa again really tries.** After the 3D villa crashed on a device, turning Pictures view off in
+  Advanced Settings brought the crash screen straight back without loading. Now turning Pictures view off, "Try once
+  more" and "Upload a lighter model" all forget that crash and load the 3D villa again. Only a new crash brings the
+  crash screen back.
+- **Every Telemetry report has its line.** The memory, camera, pictures and lights reports showed an empty line in
+  Settings › Advanced › Device telemetry. Each now says what happened, for example a camera's first picture in 1.2s,
+  or the memory the villa holds. A new kind of report can no longer be added without its line.
+
 ## 2.496.950
 
 - **Pictures view sits under Maintenance mode.** In Advanced Settings, the "This device" heading is gone; Pictures

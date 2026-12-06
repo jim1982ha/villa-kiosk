@@ -30,6 +30,7 @@ import { useAgent } from "@/agent/AgentContext";
 import { attentionOf, deviceIssues, recordRoom, faultsFor, groupAttention, sinceEntities, type DeviceIssues, type VillaProblems } from "./attention";
 import { deviceRows, type DeviceRow } from "./deviceRecord";
 import { dismissedEntitySet, inventoryGaps } from "./dismissedEntities";
+import { beginSpan } from "@/utils/perfSpans";
 
 /** The villa's problems, role-blind; a profile's view (grouped, with its
  *  health line) is attention.attentionFor — see useVillaAttention. */
@@ -114,6 +115,8 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
   // Which entity stands for which device — a function of CONFIG and the
   // registry, so it is computed when those change, not on every state push.
   const { folding, batteries } = useDeviceIdentity();
+  // the derivations below, timed as one (utils/perfSpans): they run in the render, so a freeze they cause is a render's
+  const endSpan = beginSpan("villaModel");
   // the villa's look facts (critical, hidden), built ONCE: the devices below answer from them and the map's marks hold
   // them (deviceGroups.lookFacts). They change only with the registry, the critical list and the config, never per
   // state push (the map repaints on them)
@@ -152,7 +155,7 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
     return { rows, ...gaps };
   }, [entityMap, config.meshBindings, dismissedIds, sceneEntityIds, entities, connected]);
 
-  return useMemo(
+  const model = useMemo(
     (): VillaModel => ({
       ...sets, devices, visibleDevices, attention, settings, issues,
       visibleTo: (role) => visibleTo(role, { mapped: mappedEntityIds, entityMap, entities }),
@@ -164,6 +167,8 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
     }),
     [sets, mappedEntityIds, devices, visibleDevices, attention, settings, entityMap, entities, issues, facts],
   );
+  endSpan();
+  return model;
 }
 
 /**

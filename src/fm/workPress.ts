@@ -39,6 +39,8 @@ export type PressOutcome =
   /** the stage form (FaultStageModal) on the records, to `to` */
   | { does: "stage"; ids: readonly string[]; to: FmTicketStatus }
   | { does: "go"; go: WorkGo }
+  /** a late task's completion form (the Schedule tab's Log), under the card */
+  | { does: "log"; scheduleId: string }
   /** nothing to do: a raise with no fault to raise (the card names no device) */
   | { does: "nothing" };
 
@@ -59,6 +61,7 @@ export function pressOutcome(a: WorkAction, opts: { confirmed?: boolean; raised?
     case "stage": return { does: "stage", ids: a.ids, to: step.to };
     case "raise": return { does: "go", go: { to: "raiseTicket", id: a.ids[0] } };
     case "edit": return { does: "go", go: { to: "editTicket", id: a.ids[0] } };
+    case "log": return { does: "log", scheduleId: a.ids[0] };
   }
 }
 

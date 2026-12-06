@@ -7,31 +7,24 @@
 // maintenance-standard clause exists to prevent, whatever that clause is.
 
 import InfoTip from "@/components/common/InfoTip";
-import { Fragment, useState } from "react";
-import { Check, CalendarClock, Trash2 } from "lucide-react";
+import { Fragment } from "react";
+import { CalendarClock } from "lucide-react";
 import { useFmData } from "@/fm/FmDataContext";
 import { useCardRoom, useVillaModel } from "@/config/VillaModel";
 import { openCounts } from "@/fm/deviceWork";
-import { budgetStatus, scheduleBoard, parseAmount, fmAttention } from "@/fm/fmEngine";
+import { budgetStatus, scheduleBoard, fmAttention } from "@/fm/fmEngine";
 import { COST_CATEGORY_NAMES } from "@/fm/fmTypes";
 import { useFmTerms } from "@/fm/useFmTerms";
-import EvidenceRow from "./EvidenceRow";
 import RecentWorkList from "./RecentWorkList";
-import NotesField from "./NotesField";
-import AskFirstButton from "@/components/common/AskFirstButton";
 import RecordCard from "./RecordCard";
 import TaskCard from "./TaskCard";
 import { formatMoney } from "@/utils/money";
-import CostFields from "./CostFields";
-import FormActions from "./FormActions";
-import WorkerName from "./WorkerName";
-import { useWorkFields } from "./useWorkFields";
-import FmForm from "./FmForm";
 import { useListEditor } from "./ListEditor";
-import Button from "@/components/common/Button";
+import LogCompletion from "./LogCompletion";
+import { WorkButton } from "./WorkButtons";
 
-export default function TodayTab({ onOpenEntity }: { onOpenEntity: (id: string) => void }) {
-  const { data, logCompletion, removeSchedule, removeAllSchedules } = useFmData();
+export default function TodayTab() {
+  const { data, removeSchedule } = useFmData();
   const roomOf = useCardRoom();
   const { cardOfRecord } = useVillaModel().devices;
   const terms = useFmTerms();
@@ -89,38 +82,20 @@ export default function TodayTab({ onOpenEntity }: { onOpenEntity: (id: string) 
         </div>
       </div>
 
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        {/* Bulk delete is destructive across every task at once: it asks first (AskFirstButton).
-            data.schedules.length, not board.length: the board only shows ENABLED tasks (scheduleBoard filters paused
-            ones out), but removeAllSchedules clears every schedule regardless — the confirm count must match what
-            actually gets deleted. */}
-        <AskFirstButton icon={<Trash2 size={16} />} confirmLabel={`Delete all ${data.schedules.length} tasks?`}
-          onConfirm={removeAllSchedules}> Delete all</AskFirstButton>
-      </div>
-
       <div className="fm-list">
         {board.map((s) => (
           <Fragment key={s.schedule.id}>
           {/* THE task's card, the Schedule tab's too (TaskCard): Log and the bin in its bar */}
           <TaskCard status={s} room={roomOf(s.schedule)} onRemove={() => removeSchedule(s.schedule.id)}
             actions={
-              <Button icon={<Check size={16} />}
-                onClick={() => (log.editing === s.schedule.id ? log.close() : log.edit(s.schedule.id))}> Log</Button>
+              // ⚠️ THE ONE LOG BUTTON (owner, 2026-12-06): a late task's line on an Inbox card offers the same (WorkButton)
+              <WorkButton kind="logTask" main
+                onClick={() => (log.editing === s.schedule.id ? log.close() : log.edit(s.schedule.id))} />
             } />
           {/* ⚠️ ITS LOG UNDER ITS CARD (owner, 2026-11-01: a form opened away from what it was asked on): it was drawn
               under Recent work, below every task */}
           {log.editing === s.schedule.id && (
-            <LogCompletion
-              scheduleId={s.schedule.id}
-              onCancel={log.close}
-              onSave={async (payload, cost) => {
-                // Close only when saved or queued; a refused save keeps the form (2.496.252).
-                const { done, note: why } = await logCompletion(payload, cost);
-                if (done) log.close();
-                return done ? null : why;
-              }}
-              onOpenEntity={onOpenEntity}
-            />
+            <LogCompletion scheduleId={s.schedule.id} onClose={log.close} />
           )}
           </Fragment>
         ))}
@@ -131,72 +106,5 @@ export default function TodayTab({ onOpenEntity }: { onOpenEntity: (id: string) 
       <RecentWorkList />
 
     </div>
-  );
-}
-
-/** The completion form. Cost is optional and defaults to Minor — but the moment
- *  it would take the month past the owner's monthly cap (see
- *  fmEngine's budgetStatus().cap), the operator is told BEFORE
- *  saving, because that is when the minor-vs-major decision is still theirs
- *  to make. No-op with no cap configured — projectedSpend is never over then. */
-function LogCompletion({
-  scheduleId, onCancel, onSave,
-}: {
-  scheduleId: string;
-  onCancel: () => void;
-  onSave: (
-    c: { scheduleId: string; at: string; by: string; who?: string; note?: string; photoIds: string[] },
-    cost?: { amountIdr: number; label: string; category: "minor" | "major" },
-  ) => Promise<string | null>;   // null = saved/queued; else why it was refused
-  onOpenEntity: (id: string) => void;
-}) {
-  const { data } = useFmData();
-  const schedule = data.schedules.find((s) => s.id === scheduleId);
-  const { who, setWho, note, setNote, photoIds, setPhotoIds, amount, setAmount, work } = useWorkFields();
-  /** Why the save was refused — the form keeps what was typed (2.496.252). */
-  const [saveError, setSaveError] = useState<string | null>(null);
-
-  const amountIdr = parseAmount(amount);
-
-  return (
-    <FmForm>
-      <h3>Log: {schedule?.title}</h3>
-
-      {/* the name typed, never offered (WorkerName); `by` is the signed-in profile, stamped by the store */}
-      <div className="named-field">
-        <span>Done by</span>
-        <WorkerName value={who} onChange={setWho} />
-      </div>
-
-      <NotesField
-        label="Note (optional)"
-        value={note}
-        onChange={setNote}
-        placeholder="What was done, anything found or worth flagging for next time"
-      />
-
-      {/* A completion's cost is always the capped kind (CostFields). */}
-      <CostFields amount={amount} onAmount={setAmount} optional />
-
-      <div className="named-field">
-        <span>Photo evidence</span>
-        <EvidenceRow photoIds={photoIds} onChange={setPhotoIds} />
-      </div>
-
-      <FormActions
-        error={saveError} onCancel={onCancel}
-        saveLabel="Save completion"
-        onSave={async () => {
-            setSaveError(null);
-            const refused = await onSave(
-              { scheduleId, at: new Date().toISOString(), by: "", ...work() },
-              amountIdr > 0
-                ? { amountIdr, label: schedule?.title ?? "Maintenance", category: "minor" }
-                : undefined,
-            );
-            if (refused) setSaveError(refused);
-          }}
-      />
-    </FmForm>
   );
 }

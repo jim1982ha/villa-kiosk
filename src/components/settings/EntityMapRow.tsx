@@ -20,7 +20,7 @@
 
 import OnOffToggle from "@/components/common/OnOffToggle";
 import { Box } from "lucide-react";
-import { memo, type RefObject } from "react";
+import { memo } from "react";
 import IdText from "@/components/common/IdText";
 import EntityCard from "./EntityCard";
 import CardField from "./CardField";
@@ -51,7 +51,6 @@ interface Props {
   /** A device on the map: its objects and settings moved to another entity (its "3D object" field's search). */
   onMoveTo?: ObjectsFieldProps["onMoveTo"];
   onGiveBack?: ObjectsFieldProps["onGiveBack"];
-  matchedRowRef?: RefObject<HTMLDivElement>;
   /** The device's name on every screen (useEntityLabel, read by the list: a row reads no live table of its own). */
   name: string;
   /** Absent for an object the 3D model names: it is never removed here (dismissedEntities). */
@@ -59,7 +58,7 @@ interface Props {
 }
 
 function EntityMapRow({
-  entryKey, mapping, entity, stale, objects, links, onAddObject, onMoveTo, onGiveBack, matchedRowRef, name, onRemove,
+  entryKey, mapping, entity, stale, objects, links, onAddObject, onMoveTo, onGiveBack, name, onRemove,
 }: Props) {
   const field: ObjectsFieldProps = { entityId: entryKey, objects, links, onAdd: onAddObject, onMoveTo, onGiveBack };
   // ⚠️ THE COCKPIT'S CARD (owner, 2026-11-06: "the same card in Settings and Advanced Settings"): the device's name in
@@ -73,7 +72,7 @@ function EntityMapRow({
     <EntityCard entityId={entryKey} idLine={!mapping} tone={mapping?.disabled ? "device-card-off" : undefined}
       status={stale ? { text: "No longer exists", tone: "tone-warn" } : undefined}
       body={mapping
-        ? <DeviceFields entryKey={entryKey} mapping={mapping} entity={entity} stale={stale} matchedRowRef={matchedRowRef} objects={field} />
+        ? <DeviceFields entryKey={entryKey} mapping={mapping} entity={entity} stale={stale} objects={field} />
         : <CardField label={OBJECT_FIELD}><ObjectsField {...field} /></CardField>}
       // an object the 3D model names is never removed here
       remove={onRemove && { label: `Remove ${name}'s settings`, run: () => onRemove(entryKey) }} />
@@ -81,16 +80,15 @@ function EntityMapRow({
 }
 
 /** A device on the map: its shown box, its id and Confirm before toggling on its first line, then its fields. */
-function DeviceFields({ entryKey, mapping, entity, stale, matchedRowRef, objects }: {
-  entryKey: string; mapping: EntityMapping; entity: HassEntity | undefined; stale?: boolean;
-  matchedRowRef?: RefObject<HTMLDivElement>; objects: ObjectsFieldProps;
+function DeviceFields({ entryKey, mapping, entity, stale, objects }: {
+  entryKey: string; mapping: EntityMapping; entity: HassEntity | undefined; stale?: boolean; objects: ObjectsFieldProps;
 }) {
   // A change waits in the dialog's one pending store under this row's entity
   // id (MappingFields.useMappingDraft): only this row re-renders while it waits.
   // The show-in-3D toggle is this row's own field; every other field is MappingFields'.
   const { draftField, m } = useMappingDraft(entryKey, mapping);
   return (
-    <div className="device-card" ref={matchedRowRef} data-tip={stale ? `${m.entityId} no longer exists` : undefined}>
+    <div className="device-card" data-tip={stale ? `${m.entityId} no longer exists` : undefined}>
       <div className="device-first-line">
         <div className="entity-id-display">
           {/* ⚠️ ONE FIRST LINE (owner, 2026-11-05): the id, never more than 2 lines (its whole text on hover), the

@@ -6,16 +6,64 @@
 // several controls' long-press actions had no discovery path beyond a hover
 // tooltip (useless on a touchscreen kiosk). A non-blocking card, not a guided
 // tour — dismiss by tapping the backdrop or "Got it", never shown again on
-// this device either way.
+// this device either way (a guest apart: below).
 
+// ⚠️ THE TASKS FIRST, NOT THE GESTURES (owner, 2026-12-06: a guest's first minute teaches the tasks): switching a
+// light, going to a room, finding anything, the doors. Every profile is taught them; the others keep the hold and the
+// colours below them. A guest is shown them at each sign-in until "Don't show again" (utils/viewPrefs); every other
+// profile once per device, as before.
+
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import Window, { WindowHeader } from "@/components/common/Window";
-import { Armchair, Info, Layers } from "lucide-react";
-import { markFirstRunTipsSeen } from "@/utils/viewPrefs";
+import { Info, Layers, LayoutGrid, Lightbulb, Lock, Search } from "lucide-react";
+import { guestTipsOff, guestTipsShownThisSignIn, hasSeenFirstRunTips, markFirstRunTipsSeen, turnGuestTipsOff } from "@/utils/viewPrefs";
 import ModalFooter from "@/components/common/ModalFooter";
+import { useProfile } from "@/auth/ProfileContext";
+import { isCategoryAllowed } from "@/auth/permissions";
+import { useConfig } from "@/config/ConfigContext";
+import { useSummaryTiles } from "./SummaryBar";
+import type { Role } from "@/auth/roles";
+
+/** Whether the Quick tips are up, and its setter (the map legend's "Show the tips again" sets it too). They come up at
+ *  a sign-in: a guest's each one until "Don't show again", any other profile's first on this device. */
+export function useFirstRunTips(): [boolean, Dispatch<SetStateAction<boolean>>] {
+  const { role } = useProfile();
+  const [shown, setShown] = useState(false);
+  const was = useRef<Role | null>(null);
+  useEffect(() => {
+    const before = was.current;
+    was.current = role;
+    if (role === before) return;
+    if (role !== "guest") {
+      guestTipsShownThisSignIn(false);
+      if (role && !hasSeenFirstRunTips()) setShown(true);
+      return;
+    }
+    if (guestTipsOff() || guestTipsShownThisSignIn()) return;
+    guestTipsShownThisSignIn(true);
+    setShown(true);
+  }, [role]);
+  return [shown, setShown];
+}
 
 /** `has3d` false: the villa pictures (deviceVerdict), which have no floor buttons to hold. */
 export default function FirstRunTips({ onClose, has3d = true }: { onClose: () => void; has3d?: boolean }) {
-  const dismiss = () => { markFirstRunTipsSeen(); onClose(); };
+  const { role } = useProfile();
+  const guest = role === "guest";
+  const [off, setOff] = useState(false);
+  const dismiss = () => {
+    if (!guest) markFirstRunTipsSeen();
+    else if (off) turnGuestTipsOff();
+    onClose();
+  };
+  // the lock tile as the bottom bar draws it: its own word ("Locks", or "Door Lock" for one), only where it is drawn
+  const { config } = useConfig();
+  const lockTile = useSummaryTiles().deviceTiles.find((t) => t.kind === "locks");
+  const locks = config.showSummaryBar === false ? undefined : lockTile;
+  const lights = !!role && isCategoryAllowed(role, "light");
+  const one = locks?.entityIds.length === 1;
+  const doors = locks?.canControl ? (one ? "lock or unlock the door" : "lock or unlock the doors")
+    : one ? "see whether the door is locked" : "see whether the doors are locked";
   // ── THE WHOLE DIALOG CONTRACT, NOT HALF OF IT (2.433.0) ──────────────────
   // This called `useBackToClose` directly and had no focus trap, no Escape and
   // no focus restore — it did one quarter of what every other surface sharing
@@ -49,21 +97,44 @@ export default function FirstRunTips({ onClose, has3d = true }: { onClose: () =>
       <WindowHeader title="Quick tips" />
       <div className="modal-body">
         <ul className="first-run-tip-list">
+          {lights && (
+            <li>
+              <Lightbulb size={18} />
+              <span>Tap a light to switch it on or off.</span>
+            </li>
+          )}
           <li>
-            <Armchair size={18} />
-            <span>The coloured icons in the top bar filter which devices show on the map, tap one to hide or show that category.</span>
+            <LayoutGrid size={18} />
+            <span>Tap <strong>Rooms</strong> to go to a room.</span>
           </li>
           <li>
-            <Layers size={18} />
-            <span>A button with a small <span className="first-run-dot-demo" aria-hidden="true" /> dot also does something extra when you press and hold it{has3d ? ": try holding a floor button to see its rooms." : "."}</span>
+            <Search size={18} />
+            <span>Tap <strong>Search</strong> to find any device, room or scene. On a phone it is in the menu.</span>
           </li>
-          <li>
-            <Info size={18} />
-            <span>Tap the <strong>?</strong> icon anytime to see what the map's colours mean. On a phone it is in the menu, beside Label size.</span>
-          </li>
+          {locks && (
+            <li>
+              <Lock size={18} />
+              <span>Tap <strong>{locks.label}</strong> on the bar at the bottom to {doors}.</span>
+            </li>
+          )}
+          {!guest && (<>
+            <li>
+              <Layers size={18} />
+              <span>A button with a small <span className="first-run-dot-demo" aria-hidden="true" /> dot also does something extra when you press and hold it{has3d ? ": try holding a floor button to see its rooms." : "."}</span>
+            </li>
+            <li>
+              <Info size={18} />
+              <span>Tap the <strong>?</strong> icon anytime to see what the map's colours mean. On a phone it is in the menu, beside Label size.</span>
+            </li>
+          </>)}
         </ul>
       </div>
-      <ModalFooter onClose={dismiss} closeLabel="Got it, thanks" />
+      <ModalFooter onClose={dismiss} closeLabel="Got it, thanks" leading={guest ? (
+        <label className="first-run-off">
+          <input type="checkbox" checked={off} onChange={(e) => setOff(e.target.checked)} />
+          <span>Don't show again</span>
+        </label>
+      ) : undefined} />
     </Window>
   );
 }

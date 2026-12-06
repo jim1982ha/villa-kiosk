@@ -26,10 +26,10 @@ export type PinOutcome =
 
 /** Seconds a lockout lasts when the server did not say: the add-on option pin_lockout_minutes' own default (5), so
  *  the wait shown is never shorter than the one the add-on applies by default (2026-10-23: it said 60 s). */
-export const DEFAULT_LOCKOUT_SECONDS = 5 * 60;
+const DEFAULT_LOCKOUT_SECONDS = 5 * 60;
 
 /** The server's answer (status + parsed body, or null) as an outcome. Pure. */
-export function readPinAnswer(status: number, body: unknown): PinOutcome {
+function readPinAnswer(status: number, body: unknown): PinOutcome {
   const b = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
   if (status === 429) {
     const n = Number(b.retryAfter);

@@ -6,7 +6,6 @@
 
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
-import AskDialog from "@/components/common/AskDialog";
 import { Layers, Plus, Sparkles } from "lucide-react";
 import EntityCard from "./EntityCard";
 import CardField from "./CardField";
@@ -19,7 +18,7 @@ import { useConfig } from "@/config/ConfigContext";
 import { useDialogSetting } from "@/hooks/useDialogSetting";
 import { useHA } from "@/ha/HAStateStore";
 import {
-  suggestDeviceGroups, removeGroup, newGroupId, groupEdit, type GroupEdit,
+  suggestDeviceGroups, removeGroup, newGroupId, groupEdit, groupOf as groupIn, type GroupEdit,
 } from "@/config/deviceGroups";
 import type { DeviceGroup } from "@/config/AppConfig";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
@@ -29,9 +28,35 @@ import { groupMatches } from "@/config/deviceRecord";
 import { useDeviceSearch } from "@/hooks/useDeviceSearch";
 import EmptyLine from "@/components/common/EmptyLine";
 import Button from "@/components/common/Button";
+import ProblemLine from "@/components/common/ProblemLine";
+
+/**
+ * A change to the groups, as the dialog (its setting's row, useDialogSetting), or its refusal said on a line under
+ * the field (`notice`). ⚠️ A LINE, NOT A BOX (owner, 2026-12-06): it was a dialog with OK to tap away; the line goes
+ * when the field is typed in or an edit succeeds. Grouped devices and a device's own settings ("Show together with…")
+ * both edit through this.
+ */
+export function useGroupEdit() {
+  const { config } = useConfig();
+  const groups = useDialogSetting("deviceGroups");
+  const [notice, setNotice] = useState<string | null>(null);
+  // Every edit goes through deviceGroups.groupEdit, which enforces "one
+  // entity, one group" (2.496.260). It is asked TWICE: once against what this
+  // render shows, to explain a refusal, and again inside update() against
+  // the config the change is applied to — so two edits in a row, or a change
+  // from another device, can never sneak a duplicate past the first check.
+  const edit = (e: GroupEdit) => {
+    const now = groupEdit(config, e);
+    if (typeof now === "string") { setNotice(now); return false; }
+    groups.set((c) => { const r = groupEdit(c, e); return typeof r === "string" ? {} : r; });
+    setNotice(null);
+    return true;
+  };
+  return { edit, notice, setNotice, groups };
+}
 
 /** The list Grouped devices shows: its groups, or the groups it suggests. */
-export type GroupView = "groups" | "suggested";
+type GroupView = "groups" | "suggested";
 
 export default function GroupedDevices({ title, tip, start }: {
   title: string; tip?: ReactNode;
@@ -39,12 +64,9 @@ export default function GroupedDevices({ title, tip, start }: {
   start?: SectionStart & { list?: GroupView };
 }) {
   const { config } = useConfig();
-  const groups = useDialogSetting("deviceGroups");
+  const { edit, notice, setNotice, groups } = useGroupEdit();
   const { entityDeviceIds } = useHA();
   const entityLabel = useEntityLabel();
-  /** A refusal to show in the app's own dialog — see AskDialog for why this is
-   *  not `alert()`. */
-  const [notice, setNotice] = useState<string | null>(null);
   // ⚠️ ITS TWO LISTS ARE ITS TITLE'S COUNTS (owner, 2026-11-06: "Show fewer" and the suggestions' own "15 suggested
   // groups" toggle sat side by side on one line): "N groups · N suggested", one shown at a time, the groups first
   const [picked, setPicked] = useState<GroupView>(start?.list ?? "groups");
@@ -68,23 +90,12 @@ export default function GroupedDevices({ title, tip, start }: {
   const shownSuggestions = useTruncated(suggested);
   // no suggestion left (the last one created): the groups
   const view: GroupView = suggestions.length ? picked : "groups";
-  // Every edit goes through deviceGroups.groupEdit, which enforces "one
-  // entity, one group" (2.496.260). It is asked TWICE: once against what this
-  // render shows, to explain a refusal, and again inside update() against
-  // the config the change is applied to — so two edits in a row, or a change
-  // from another device, can never sneak a duplicate past the first check.
-  const edit = (e: GroupEdit) => {
-    const now = groupEdit(config, e);
-    if (typeof now === "string") { setNotice(now); return false; }
-    groups.set((c) => { const r = groupEdit(c, e); return typeof r === "string" ? {} : r; });
-    return true;
-  };
   const acceptSuggestion = (primaryEntityId: string, memberEntityId: string) =>
     edit({ kind: "accept", primaryEntityId, memberEntityId, id: newGroupId() });
   // ⚠️ ONE FIELD (owner, 2026-11-06): it narrows the groups, and its suggestions are the devices — one in a group shows
   // that group, one in none creates a group with it as the primary (the old "New group" picker and its Create button)
   const { hit, marked, listRef } = useSearchHit();
-  const groupOf = (id: string) => config.deviceGroups.find((g) => g.primaryEntityId === id || g.memberEntityIds.includes(id));
+  const groupOf = (id: string) => groupIn(config.deviceGroups, id);
   const offer: AddOffer = {
     placeOf: (id) => { const g = groupOf(id); return g ? `In group ${entityLabel(g.primaryEntityId)}` : null; },
     addWords: "Create a group", exactWords: (d) => `Create a group with ${d}`,
@@ -94,7 +105,7 @@ export default function GroupedDevices({ title, tip, start }: {
     if (edit({ kind: "create", primaryEntityId, id })) { setSearch(""); hit(id); }
   };
   const showGroup = (entityId: string) => { setSearch(entityId); hit(groupOf(entityId)?.id ?? null); };
-  const typed = (q: string) => { setSearch(q); hit(null); };
+  const typed = (q: string) => { setSearch(q); hit(null); setNotice(null); };
   const addMember = (group: DeviceGroup, memberEntityId: string) =>
     edit({ kind: "add", groupId: group.id, memberEntityId });
   const removeMember = (group: DeviceGroup, memberEntityId: string) =>
@@ -104,16 +115,6 @@ export default function GroupedDevices({ title, tip, start }: {
 
   return (
     <div>
-      {notice && (
-        <AskDialog
-          title="Cannot group this entity"
-          message={notice}
-          confirmLabel="OK"
-          notice
-          onConfirm={() => setNotice(null)}
-          onCancel={() => setNotice(null)}
-        />
-      )}
       {/* what this section does is its title's (i) (ConfigEditorModal, owner 2026-10-22: no visible description) */}
 
       <Fold title={title} tip={tip} summary={countOf(config.deviceGroups.length, "group")} views={suggestions.length ? {
@@ -126,6 +127,7 @@ export default function GroupedDevices({ title, tip, start }: {
 
       <SearchOrAdd query={search} onQuery={typed} placeholder="Search groups, or a device to group…"
         offer={offer} onAdd={createGroup} onFound={showGroup} startOpen={start?.picking} />
+      <ProblemLine>{notice}</ProblemLine>
 
       {view === "groups" && config.deviceGroups.length === 0 && !search.trim() && <EmptyLine>No grouped devices yet.</EmptyLine>}
 
