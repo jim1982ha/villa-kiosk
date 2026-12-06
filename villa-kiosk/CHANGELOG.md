@@ -1,3 +1,15 @@
+## 2.496.987
+
+- **Only on counts linked devices.** A device whose linked entity is on stays on the map with Only on: the Jacuzzi
+  Pump Power while its relay is on, and every other device with a linked switch, lock or light the same way.
+
+## 2.496.986
+
+- **The room notice, plain.** Choosing a room shows its name and its Devices button (and Scenes when it has some), no
+  more lights count, and it goes by itself after the usual notice time.
+- **One "Turn all on/off" in a room's list.** A heading keeps its own switch only when it switches fewer devices than
+  the one at the top of the window.
+
 ## 2.496.985
 
 - **A held floor, let go, shows that floor.** While you hold 1F or 2F in the ring, its rooms are listed and the villa

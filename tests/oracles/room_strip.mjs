@@ -1,16 +1,9 @@
 // A chosen room's strip (owner, 2026-12-06: "tap a room: its controls in one strip", hud/RoomStrip), the chosen room's
 // life (pages/chosenRoom: one way in, step by step) and the room's list it opens, driven by value.
 import { ck, done } from "../consistency/check.mjs";
-const { lightsWords } = await import("@/components/hud/RoomStrip");
 const { START, screenReducer } = await import("@/pages/screen");
 const { chosenRoomReducer: step, NO_ROOM, shownRoom, stripContents } = await import("@/pages/chosenRoom");
 const { storeLookSource, lookMarks, NO_MARKS } = await import("@/utils/deviceActivity");
-
-console.log("  what the strip says of the room's lights");
-ck("a room with no light says nothing of lights", lightsWords(0, 0) === null);
-ck("none on: 'No lights on'", lightsWords(3, 0) === "No lights on");
-ck("one on: '1 light on'", lightsWords(3, 1) === "1 light on");
-ck("two on: '2 lights on'", lightsWords(3, 2) === "2 lights on");
 
 console.log("\n  the strip's Scenes opens the room's list at its scenes, and Back keeps it there");
 {
@@ -73,27 +66,11 @@ console.log("\n  the chosen room, step by step (one way in: how it was chosen)")
     { type: "viewSwitched" }).room === null);
 }
 
-console.log("\n  the strip's lights are what the map draws as lights");
+console.log("\n  the strip holds the room and its devices, no word of what is on (owner, 2026-12-06)");
 {
-  const e = (id, state) => ({ entity_id: id, state, attributes: {}, last_changed: "", last_updated: "" });
-  const entities = {
-    "light.<room>_ceiling": e("light.<room>_ceiling", "off"),
-    "switch.<room>_lamp": e("switch.<room>_lamp", "on"),
-    "switch.<room>_pump": e("switch.<room>_pump", "on"),
-    "sensor.<room>_temperature": e("sensor.<room>_temperature", "21"),
-  };
-  const entityMap = {
-    "light.<room>_ceiling": { entityId: "light.<room>_ceiling", type: "light" },
-    // a lamp on a wall switch: drawn as a light because its category was picked
-    "switch.<room>_lamp": { entityId: "switch.<room>_lamp", type: "switch", category: "light", categoryPicked: true },
-    "switch.<room>_pump": { entityId: "switch.<room>_pump", type: "switch" },
-  };
-  const looks = storeLookSource(entities, { entityMap, ...lookMarks(NO_MARKS) });
-  const c = stripContents("<room>", Object.keys(entities), looks, false);
-  ck("a lamp on a wall switch counts as a light, a pump does not",
-    c.lights.map((l) => l.entity_id).sort().join() === "light.<room>_ceiling,switch.<room>_lamp");
-  ck("  ...and it is the one on", c.lightsOn === 1 && lightsWords(c.lights.length, c.lightsOn) === "1 light on");
-  ck("the strip lists every device of the room", c.entityIds.length === 4);
+  const c = stripContents("<room>", ["light.a", "switch.b", "sensor.c"], true);
+  ck("the strip lists every device of the room, and its scenes", c.entityIds.length === 3 && c.hasScenes);
+  ck("  ...and says nothing of lights", !("lights" in c) && !("lightsOn" in c));
 }
 
 console.log("\n  a device with a part in another room: each room lists what is in it (owner, 2026-12-06, the Gym Room)");

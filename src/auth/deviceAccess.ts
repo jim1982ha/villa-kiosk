@@ -24,7 +24,7 @@ import type { Role } from "./roles";
 import { allowanceOf, hasCapability, isCategoryAllowed, isTypeAllowed, type Allowance } from "./permissions";
 import { deviceTypeOf, isDeniedDomain, mappingForEntityId } from "@/config/EntityMap";
 import { badgeSubject, subjectCategory, type Own, type SubjectSource } from "@/utils/deviceBadge";
-import { drawsBadge, isSwitchedOn } from "@/utils/deviceActivity";
+import { drawsBadge, onOrLinkedOn, type LookSource } from "@/utils/deviceActivity";
 
 interface IdSet { has(id: string): boolean }
 
@@ -67,9 +67,10 @@ export interface MapFilter extends Allowance {
  *  Only on is pressed, switched on. Its room chip counts it by the same answer. */
 export function mapShows(
   id: string, s: AccessSubject, allowed: MapFilter,
-  source: Parameters<typeof drawsBadge>[1] & { state(id: string): HassEntity | undefined },
+  source: { config: Pick<LookSource["config"], "isHidden" | "entityMap"> } & { state(id: string): HassEntity | undefined },
 ): boolean {
-  return admits(allowed, id, s) && drawsBadge(id, source) && (!allowed.onlyOn || isSwitchedOn(source.state(id), id));
+  return admits(allowed, id, s) && drawsBadge(id, source)
+    && (!allowed.onlyOn || onOrLinkedOn(id, source.config.entityMap, (x) => source.state(x)));
 }
 
 /** Only on pressed and not one of the map's devices this profile sees switched on (`mapped`: the devices on the map,
@@ -78,12 +79,13 @@ export function mapShows(
  *  light on with Lights hidden is still something on, and the bar shows Lights hidden. */
 export function nothingOnShown(
   onlyOn: boolean, mapped: Iterable<string>, access: Pick<DeviceAccess, "sees">, state: (id: string) => HassEntity | undefined,
+  entityMap: Record<string, EntityMapping> = {},
 ): boolean {
   if (!onlyOn) return false;
   let any = false;
   for (const id of mapped) {
     any = true;
-    if (access.sees(id) && isSwitchedOn(state(id), id)) return false;
+    if (access.sees(id) && onOrLinkedOn(id, entityMap, state)) return false;
   }
   return any;
 }
@@ -160,7 +162,7 @@ export function deviceAccess(input: AccessInput): DeviceAccess {
     sees,
     has: (id) => sees(id) && (listsAll || mapped.has(id)),
     onMap: (id, drawnType) => !!mapAllowed
-      && mapShows(id, subject(id, drawnType), mapAllowed, { config: { isHidden }, state: (e) => entities[e] }),
+      && mapShows(id, subject(id, drawnType), mapAllowed, { config: { isHidden, entityMap }, state: (e) => entities[e] }),
     controls: (id) => controlsAny && sees(id),
     watches: (id) => !!role && isTypeAllowed(role, "camera") && sees(id),
     panel: (id, { control }) => {
