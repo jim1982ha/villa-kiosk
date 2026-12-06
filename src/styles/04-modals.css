@@ -631,6 +631,11 @@
    the device's other readings, each a row that opens its own panel. */
 .panel-readings { margin-top: 18px; border-top: 1px solid var(--hairline); padding-top: 12px; }
 .panel-readings .section-title { margin: 0 0 6px; }
+/* ⚠️ FOLDED, ONE LINE AND NO MORE (owner, 2026-12-06: "remove the redundant space before and after the UNLOCKED TODAY
+   title"): its touch-high title alone between two hairlines, the next section closing up under it */
+.panel-readings.folded { margin-top: 8px; padding-top: 0; }
+.panel-readings.folded .section-title { margin: 0; }
+.panel-readings.folded + .panel-readings { margin-top: 0; }
 .panel-reading-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--touch-min); padding: 6px 4px; border: none; background: none; color: var(--text-primary); text-align: left; cursor: pointer; border-radius: 10px; }
 .panel-reading-row + .panel-reading-row { border-top: 1px solid var(--hairline); border-radius: 0; }
 /* the app's own error said in a list's place: amber, as every error (ReadingsSection's emptyTone) */

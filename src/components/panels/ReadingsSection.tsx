@@ -30,13 +30,15 @@ export default function ReadingsSection({ title, rows, noun, resetOn, empty, emp
   /** "warn": `empty` says the app could not read the list (amber, as every error of the app's own). */
   emptyTone?: "warn";
 }) {
-  const list = useTruncated([...rows], undefined, resetOn);
+  // ⚠️ OPENED, IT SHOWS ITS ROWS (owner, 2026-12-06: "remove the redundant Show all, 1 more unlock"): the fold is the
+  // section's one "show more"; a folded section lists up to a page of ten before its own Show all
+  const list = useTruncated([...rows], folded ? 10 : undefined, resetOn);
   const [open, setOpen] = useState(!folded);
   useEffect(() => { setOpen(!folded); }, [folded, resetOn]);
   if (rows.length === 0 && !empty) return null;
   if (!open) {
     return (
-      <div className="panel-readings">
+      <div className="panel-readings folded">
         <FoldToggle open={false} onToggle={() => setOpen(true)} className="section-title">{withCount(title, rows.length)}</FoldToggle>
       </div>
     );
