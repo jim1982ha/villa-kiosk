@@ -24,7 +24,7 @@
 import type { HassEntity } from "@/types/ha.types";
 // POWER, by name: "N on" counts a device switched on (deviceActivity owns both
 // meanings of "on"; a lights/AC tile counts this one).
-import { isSwitchedOn } from "@/utils/deviceActivity";
+import { isOnNow, onSource } from "@/utils/deviceActivity";
 import { lockBolt, type LockBolt } from "@/utils/stateColors";
 import { contactOf, isOffline } from "@/utils/deviceHealth";
 import { effectiveSensorClass, toBaseUnit } from "./SensorClasses";
@@ -97,6 +97,8 @@ const ofDomain = (entities: Record<string, HassEntity>, d: string, allowed?: All
   return allowed ? all.filter((e) => allowed.has(e.entity_id)) : [...all];
 };
 const idsOf = (es: readonly HassEntity[]) => es.map((e) => e.entity_id);
+/** On now, by the one answer the badges, Only on and the map read (deviceActivity.isOnNow). */
+const onNow = (e: HassEntity) => isOnNow(e.entity_id, onSource(() => e));
 
 export function lockFacts(entities: Record<string, HassEntity>, allowed?: Allowed, index?: DomainIndex): LockFacts | null {
   const locks = ofDomain(entities, "lock", allowed, index);
@@ -117,13 +119,13 @@ export function lockFacts(entities: Record<string, HassEntity>, allowed?: Allowe
 
 export function lightFacts(entities: Record<string, HassEntity>, allowed?: Allowed, index?: DomainIndex): OnOffFacts | null {
   const lights = ofDomain(entities, "light", allowed, index);
-  return lights.length ? { ids: idsOf(lights), on: idsOf(lights.filter((e) => isSwitchedOn(e, e.entity_id))) } : null;
+  return lights.length ? { ids: idsOf(lights), on: idsOf(lights.filter(onNow)) } : null;
 }
 
 export function climateFacts(entities: Record<string, HassEntity>, allowed?: Allowed, index?: DomainIndex): ClimateFacts | null {
   const units = ofDomain(entities, "climate", allowed, index);
   if (!units.length) return null;
-  const active = units.filter((e) => isSwitchedOn(e, e.entity_id));
+  const active = units.filter(onNow);
   const temps = active
     .map((e) => e.attributes.current_temperature)
     .filter((t): t is number => typeof t === "number");
