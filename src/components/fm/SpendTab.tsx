@@ -22,6 +22,7 @@ import { roleCan } from "@/auth/permissions";
 import ContractTermsEditor from "./ContractTermsEditor";
 import type { FmCost } from "@/fm/fmTypes";
 import { useMonthlyDocument } from "@/fm/useMonthlyDocument";
+import { defaultMonth } from "@/fm/monthlyDocument";
 import type { DocumentInputs } from "@/fm/monthlyDocument";
 import EvidenceRow from "./EvidenceRow";
 import DeviceSearchPicker, { type DeviceOption } from "./DeviceSearchPicker";
@@ -153,7 +154,11 @@ export default function SpendTab(
               ? await updateCost(editingId, fields)
               : await addCost({ ...fields, at: new Date().toISOString() });
             // Empty the form only when saved or queued (2.496.252).
-            if (done) editor.close(); else setFormError(why);
+            if (!done) { setFormError(why); return; }
+            editor.close();
+            // ⚠️ A NEW ENTRY IS NEVER SAVED OUT OF SIGHT (owner, 2026-12-06): it is this month's, so the tab goes back
+            // to this month when another was chosen; the same month keeps its recap
+            if (!editingId && month !== defaultMonth()) recap.setMonth(defaultMonth());
           }}
       />
     </FmForm>
@@ -168,6 +173,8 @@ export default function SpendTab(
         {/* the month's money on ONE line — minor (against the cap), major (outside it), total — and Record spend at
             its right (owner, 2026-10-14: "what about total or major spend?"); the three share the width equally, each
             word ABOVE its amount (owner, 2026-10-14) */}
+        {/* the month these totals are, a quiet first line (owner, 2026-12-06): the Month that chooses it is at the bottom */}
+        <p className="fine-print fm-cap-month">{monthLabel(month)}</p>
         <div className="fm-cap-totals">
           <div className="fm-cap-total"><span className="muted">{COST_CATEGORY_NAMES.minor}{b.cap > 0 ? ` · cap ${money(b.cap)}` : ""}</span><strong>{money(b.minorSpend)}</strong></div>
           <div className="fm-cap-total"><span className="muted">{COST_CATEGORY_NAMES.major}</span><strong>{money(b.majorSpend)}</strong></div>

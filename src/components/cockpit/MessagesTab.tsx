@@ -26,7 +26,7 @@ import { useInView } from "@/hooks/useInView";
 import { announcementWords, isReport, messagesView, followingFilter, openingFilter, type MessageItem,
   type MessagesFilter } from "@/messages/messagesModel";
 import FaultTiming from "@/components/fm/FaultTiming";
-import { Pager, usePaged } from "@/components/common/Paged";
+import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
 import FoldedList, { ListSection } from "@/components/common/FoldedList";
 import SegmentedGroup from "@/components/common/SegmentedGroup";
 import { AnnouncementContent, RecordButtons } from "@/components/messages/AnnouncementContent";
@@ -122,6 +122,15 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
     ? (card: CardView) => cardFocused(card.entityId, focusFaults, devices.deviceOf) : undefined;
 
   const view = messagesView({ open, watched, closed, announcements: kept, filter, selected });
+  // ⚠️ OPEN ISSUES IN PAGES OF TEN, AS THE OTHERS (owner, 2026-12-06: "long lists are pages of ten")
+  const issuesPaged = usePaged(view.issues, PAGE_CARDS);
+  // ⚠️ A WARNING OPENS ON ITS CARD'S PAGE (owner, 2026-12-06): after usePaged, so its reset to the first page, when the
+  // issues are listed (they are empty under another filter) or their count moves, comes first and this one last
+  const focusAt = isFocus ? view.issues.findIndex((i) => i.kind === "issue" && isFocus(i.card)) : -1;
+  useEffect(() => {
+    if (focusAt >= 0) issuesPaged.go(Math.floor(focusAt / PAGE_CARDS));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusKey, focusAt, view.issues.length]);
   const paged = usePaged(view.notifications);
   const reportsPaged = usePaged(view.reports);
   // which sections are open: Open issues, Notifications and Reports open, Watch and Closed folded (owner, 2026-10-25,
@@ -156,8 +165,8 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
       {showsIssues && (
         <ListSection title="Open issues" count={view.openCount} open={folds.issues} onToggle={() => fold("issues")}
           tip={canManage ? <FaultTiming /> : undefined}>
-          {view.issues.map(card)}
-          {view.openCount === 0 && <EmptyLine>Nothing needs attention.</EmptyLine>}
+          {issuesPaged.page.map(card)}
+          {view.openCount === 0 ? <EmptyLine>Nothing needs attention.</EmptyLine> : <Pager paged={issuesPaged} />}
         </ListSection>
       )}
       {showsNotes && (

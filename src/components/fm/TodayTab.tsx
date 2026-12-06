@@ -8,7 +8,7 @@
 
 import InfoTip from "@/components/common/InfoTip";
 import { Fragment, useState } from "react";
-import { Check, CalendarClock, Trash2 } from "lucide-react";
+import { Check, CalendarClock } from "lucide-react";
 import { useFmData } from "@/fm/FmDataContext";
 import { useCardRoom, useVillaModel } from "@/config/VillaModel";
 import { openCounts } from "@/fm/deviceWork";
@@ -18,7 +18,6 @@ import { useFmTerms } from "@/fm/useFmTerms";
 import EvidenceRow from "./EvidenceRow";
 import RecentWorkList from "./RecentWorkList";
 import NotesField from "./NotesField";
-import AskFirstButton from "@/components/common/AskFirstButton";
 import RecordCard from "./RecordCard";
 import TaskCard from "./TaskCard";
 import { formatMoney } from "@/utils/money";
@@ -31,7 +30,7 @@ import { useListEditor } from "./ListEditor";
 import Button from "@/components/common/Button";
 
 export default function TodayTab({ onOpenEntity }: { onOpenEntity: (id: string) => void }) {
-  const { data, logCompletion, removeSchedule, removeAllSchedules } = useFmData();
+  const { data, logCompletion, removeSchedule } = useFmData();
   const roomOf = useCardRoom();
   const { cardOfRecord } = useVillaModel().devices;
   const terms = useFmTerms();
@@ -87,15 +86,6 @@ export default function TodayTab({ onOpenEntity }: { onOpenEntity: (id: string) 
           <span className="n">{formatMoney(budgetStatus(data.costs, undefined, terms).minorSpend, terms.currency)}</span>
           <span className="l">{COST_CATEGORY_NAMES.minor} spend this month</span>
         </div>
-      </div>
-
-      <div className="row" style={{ justifyContent: "flex-end" }}>
-        {/* Bulk delete is destructive across every task at once: it asks first (AskFirstButton).
-            data.schedules.length, not board.length: the board only shows ENABLED tasks (scheduleBoard filters paused
-            ones out), but removeAllSchedules clears every schedule regardless — the confirm count must match what
-            actually gets deleted. */}
-        <AskFirstButton icon={<Trash2 size={16} />} confirmLabel={`Delete all ${data.schedules.length} tasks?`}
-          onConfirm={removeAllSchedules}> Delete all</AskFirstButton>
       </div>
 
       <div className="fm-list">
