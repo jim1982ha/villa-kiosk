@@ -8,7 +8,7 @@
 import { ck, done } from "../consistency/check.mjs";
 const { deviceLook, storeLookSource } = await import("@/utils/deviceActivity");
 const { attentionOf, attentionFor, deviceIssues, issueSeverity, faultsFor, recordDevicePill } = await import("@/config/attention");
-const { cockpitCard } = await import("@/config/cockpitCard");
+const { cockpitCard, foldWords } = await import("@/config/cockpitCard");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
 const { devicesOf } = await import("../consistency/devices.mjs");
 const { ticketCards, openCounts, recordWorkKey, offersTicket, overviewActions, scheduleActions } = await import("@/fm/deviceWork");
@@ -35,7 +35,7 @@ function seen(id, { state, unavailable = [], tickets = [], schedules = [] }) {
   const group = att.attentionGroups.find((g) => g.entityId === id);
   const card = group && cockpitCard(group, { checkMinutes: 5, nightlyAt: "02:00" });
   const cardTone = !card ? null : worstOf([...(card.lead?.severities ?? []), ...card.lines.flatMap((l) => l.own?.severities ?? [])]);
-  return { mark, markTone: MARK_TONE[mark] ?? null, sign, cardTone };
+  return { mark, markTone: MARK_TONE[mark] ?? null, sign, cardTone, card };
 }
 
 const A = seen("sensor.cellar_temp", { state: "unavailable", unavailable: ["sensor.cellar_temp"],
@@ -143,5 +143,19 @@ ck("a card of a ticket in progress offers its ticket (Edit Ticket): the footer's
 ck("  ...a fault's card (Open Ticket) and a device's with no record alike",
    offersTicket(overviewActions([{ id: "f1", stage: "fault" }])) && offersTicket(overviewActions([], "lock.example")));
 ck("  ...a late task's card (Log alone) does not: the footer keeps its Open Ticket", !offersTicket(scheduleActions("s1")));
+
+console.log("\n  a device window folds its issues to one line (owner, 2026-12-06: \"collapse the ticket/fault card (to only show 1 liner)\")");
+{
+  const inProgress = seen("sensor.cellar_temp", { state: "unavailable", unavailable: ["sensor.cellar_temp"],
+    tickets: [{ ...ticket("t1", "sensor.cellar_temp", "Sensor_1234 has been offline for over 8d 13h."), status: "in_progress" }] }).card;
+  ck("a ticket in progress on an offline sensor: where it stands, then what is wrong, without the name or a period",
+     foldWords([inProgress]) === "Ticket in progress · offline for over 8d 13h", foldWords([inProgress]));
+  ck("  ...a new fault says so", foldWords([A.card]) === "New fault · offline for 9 h", foldWords([A.card]));
+  const two = seen("switch.pool_pump", { state: "on",
+    tickets: [{ ...ticket("t4", "switch.pool_pump", "Pump noisy"), status: "in_progress" }],
+    schedules: [{ id: "s1", title: "Clean pool pump filter", everyDays: 30, entityId: "switch.pool_pump", enabled: true, createdAt: old }] }).card;
+  ck("  ...several problems: their count, then each one's state once",
+     /^2 problems · Ticket in progress, \S/.test(foldWords([two])), foldWords([two]));
+}
 
 done("✅ one answer per device: the badge, the window's sign and the Cockpit's card agree");
