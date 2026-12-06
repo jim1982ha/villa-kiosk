@@ -7,7 +7,19 @@
 //
 // Drawn by react-dom/server: the first render only (no effect runs), which is where a provider read from above itself
 // breaks. The map's own file is fetched lazily, so its slot holds "Loading the villa…" here as on a device's first frame.
+import { register } from "node:module";
 import { ck, done } from "../consistency/check.mjs";
+// ⚠️ THE 3D VIEW'S FILE STAYS "LOADING" HERE, ON EVERY MACHINE (2.496.966's CI): the 3D view cannot load in Node (its
+// Draco decoder is a .wasm file, its Babylon sources use syntax Node will not strip), and when its lazy import failed
+// before the next screen was drawn (a slower machine) the page tried to reopen itself. A device's first frame shows
+// the map's slot loading, so here the file is one that never arrives: the same first frame on every run.
+register("data:text/javascript," + encodeURIComponent(`
+  export async function resolve(specifier, context, next) {
+    if (specifier === "@/components/canvas/BabylonCanvas") {
+      return { url: "data:text/javascript," + encodeURIComponent("const never = new Promise(() => {}); export default function BabylonCanvas() { throw never; }"), shortCircuit: true };
+    }
+    return next(specifier, context);
+  }`));
 import { pretendDevice, pretendVilla } from "../consistency/villa.mjs";
 pretendDevice({ search: "?view=3d" });
 const React = (await import("react")).default;

@@ -1,4 +1,4 @@
-## 2.496.966
+## 2.496.967
 
 - **Behind the scenes: VESTA cannot ship if it does not open.** Every update is now opened on a pretend villa before
   it is published, as the owner, as a guest, and on the villa pictures; one that would stop on opening (as 2.496.963
