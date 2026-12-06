@@ -64,7 +64,6 @@ import type { TeleportPoint } from "@/types/scene.types";
 import { VillaModelProvider, useVillaModelValue, useVillaSets, useDeviceIdentity } from "@/config/VillaModel";
 import { deviceOf } from "@/config/deviceGroups";
 import { categoryMembers, occupiedCategories, roomMembers, type ListSource } from "@/config/villaVisibility";
-import AskDialog from "@/components/common/AskDialog";
 import { readSceneMirror } from "./sceneMirror";
 
 // Settings, Advanced Settings and the Cockpit are their own files, fetched the first time one opens: the villa's
@@ -918,10 +917,7 @@ export default function Dashboard() {
           />
         </PanelActionsProvider>
       )}
-      {linkedAsk.asking && (
-        <AskDialog title={linkedAsk.asking.question} confirmLabel={linkedAsk.asking.confirmLabel} danger
-          onConfirm={linkedAsk.confirm} onCancel={linkedAsk.cancel} />
-      )}
+      {linkedAsk.question}
 
       {/* Hover tooltip: the badge's name, follows the pointer. pointer-events
           are off so it can never become the hover target itself and flicker. */}
