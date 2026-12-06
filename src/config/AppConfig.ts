@@ -353,8 +353,8 @@ export interface AppConfig {
   /** Manually-grouped entities that are really one physical device (e.g. a
    *  combo sensor exposing separate `_temperature`/`_humidity` entities).
    *  Only `primaryEntityId` gets a badge/mesh presence on the map; every
-   *  `memberEntityIds` entity is folded into that badge's detail view
-   *  instead (see components/panels/DeviceGroupPanel). Editable in Advanced
+   *  `memberEntityIds` entity is folded into that badge's window, its
+   *  readings drawn together there (components/panels/MergedReadings). Editable in Advanced
    *  Settings. */
   deviceGroups: DeviceGroup[];
 }

@@ -3046,8 +3046,8 @@ export class EntityVisuals {
     // Every mesh-bound entity feeds the same badge pipeline, anchored at its
     // own bounding-box top (see buildLabelAnchors) — except an entity folded
     // into a device group as a non-primary member (config.deviceGroups):
-    // its reading lives in the primary's detail view instead (see
-    // DeviceGroupPanel), so it gets no badge of its own.
+    // its reading lives in the primary's window instead (see
+    // MergedReadings), so it gets no badge of its own.
     const hiddenMembers = groupMemberIds(this.config.deviceGroups);
     const sources: { entityId: string; anchor: TransformNode; type: EntityType }[] = [];
     for (const [entityId, meshes] of this.byEntity) {

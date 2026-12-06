@@ -344,7 +344,7 @@ export function binaryStatus(state: string, alertState?: string): StatusKey {
 }
 
 /** A text sensor's own values that the table does not name are SERIES, told apart by colour, never statuses: the brand
- *  accents, which carry no status meaning (as DeviceGroupPanel's series). */
+ *  accents, which carry no status meaning (as MergedReadings' series). */
 const SERIES = ["var(--accent)", "var(--accent-warm)", "var(--accent-strong)", "var(--accent-teal)"];
 
 /** The meaning a state word has wherever it is used (the transitional and universal tables), or undefined: a word
