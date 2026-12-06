@@ -1,3 +1,9 @@
+## 2.496.975
+
+- **A room lists every device in it.** A device with parts in two rooms (the Gym Light wall switch: one light in the Gym
+  Room, one outdoors) was listed only in the room of its main part, so the Gym Room said "No devices on the map". Each
+  room now lists the part that is in it: the Gym Room shows Indoor Top, its lights and its Devices button.
+
 ## 2.496.974
 
 - **Upload Model closes the settings at once.** As soon as a new 3D model has finished uploading, Advanced Settings and

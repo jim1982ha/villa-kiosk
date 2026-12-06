@@ -96,4 +96,17 @@ console.log("\n  the strip's lights are what the map draws as lights");
   ck("the strip lists every device of the room", c.entityIds.length === 4);
 }
 
+console.log("\n  a device with a part in another room: each room lists what is in it (owner, 2026-12-06, the Gym Room)");
+{
+  const { roomMembers } = await import("@/config/villaVisibility");
+  const map = { "light.top": { type: "light" }, "light.bottom": { type: "light" } };
+  const ctx = { entityMap: map, entities: Object.fromEntries(Object.keys(map).map((id) => [id, { entity_id: id, state: "off", attributes: {} }])),
+    dismissed: new Set(), suppressed: new Set(), mapped: new Set(Object.keys(map)),
+    deviceOf: () => "light.bottom", roomOf: (id) => (id === "light.top" ? "Gym Room" : "Outdoor 2F") };
+  ck("the Gym Room lists its light, though the device's row is outdoors", roomMembers("owner", "Gym Room", ctx).join() === "light.top");
+  ck("  ...and outdoors, the device's row", roomMembers("owner", "Outdoor 2F", ctx).join() === "light.bottom");
+  const same = { ...ctx, roomOf: () => "Gym Room" };
+  ck("  ...both parts in one room: one row, the device's", roomMembers("owner", "Gym Room", same).join() === "light.bottom");
+}
+
 done("✅ a chosen room opens and closes by its rules, says its lights, and its list opens at its scenes");
