@@ -13,8 +13,9 @@ globalThis.localStorage = {
 // this page's address (it asked for the pictures), and its history
 globalThis.location = { href: "http://localhost:8123/api/hassio_ingress/abc/?view=pictures&debug=1" };
 globalThis.history = { state: null, replaceState: (_s, _t, url) => { globalThis.location.href = url; } };
-const { judgeDevice, VIEW_KEY, RECORD_KEY, SLOW_LOAD_MS, shownDeviceView, deviceView, subscribeDeviceView, switchDeviceView } =
+const { judgeDevice, VIEW_KEY, RECORD_KEY, SLOW_LOAD_MS, shownDeviceView, deviceView, subscribeDeviceView, switchDeviceView, try3dAgain } =
   await import("@/utils/deviceVerdict");
+const { startLoadAttempt, isCrashLooping } = await import("@/utils/diagnostics");
 const { PendingEdits } = await import("@/config/pendingEdits");
 const { dialogSetting } = await import("@/config/dialogSettings");
 const { withoutViewAsked } = await import("@/utils/reopen");
@@ -107,6 +108,22 @@ console.log("\n  the override (?view=), kept by the device:");
 {
   const d = device({ crashed: true, search: "?view=3d" });
   ck("the override wins over a crash: the 3D view's own crash screen then shows", d.verdict().view === "3d");
+}
+
+console.log("\n  trying the 3D villa again after a crash really tries (2026-12-06 review):");
+{
+  /** This page's device after a 3D opening killed mid-way: its attempt left standing, its record a crash. */
+  const crashedHere = () => {
+    startLoadAttempt();                                    // never ended: the page was killed
+    localStorage.setItem(RECORD_KEY, JSON.stringify({ kind: "crashed", at: 1 }));
+  };
+  crashedHere();
+  switchDeviceView("3d");
+  ck("Pictures view Off, saved: the 3D view starts its load instead of the crash screen", !isCrashLooping());
+  ck("  ...and the next opening is not sent to the pictures for that crash", localStorage.getItem(RECORD_KEY) === null);
+  crashedHere();
+  try3dAgain();                                            // the crash screen's "Try once more" / "Upload a lighter model"
+  ck("the crash screen's ways back to 3D forget the crash in both places", !isCrashLooping() && localStorage.getItem(RECORD_KEY) === null);
 }
 
 console.log("\n  a switch of view opens the page again without ?view= (owner, 2026-11-25: \"nothing happens\"):");

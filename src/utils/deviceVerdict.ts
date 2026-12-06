@@ -19,7 +19,7 @@
 // Synchronous and cheap (one tiny canvas, released at once), cached for the page. Every input is passed to
 // judgeDevice, so tests/oracles/device_verdict.mjs decides devices that are not here.
 
-import { isCrashLooping } from "./diagnostics";
+import { clearCrashLoop, isCrashLooping } from "./diagnostics";
 import { report } from "./telemetry";
 import { readString, removeStored, writeJson, writeString } from "./storedJson";
 import { reopen, withoutViewAsked } from "./reopen";
@@ -213,7 +213,7 @@ export function reportDeviceView(): void {
  *  `fresh`: the crash and slow screens' way out opens VESTA UI again instead (utils/reopen), so a device that just
  *  failed at 3D starts the pictures on a clean page, with no 3D engine or half-loaded model left in its memory. */
 export function switchDeviceView(view: DeviceView, opts: { fresh?: boolean } = {}): void {
-  if (view === "3d") forget3dRecord();
+  if (view === "3d") try3dAgain();
   writeString(VIEW_KEY, view);
   if (opts.fresh) { reopen(); return; }
   kept = view;
@@ -230,7 +230,14 @@ export function note3dOutcome(o: { kind: "ready"; ms: number } | { kind: "slow" 
   writeJson(RECORD_KEY, o.kind === "ready" ? { kind: "ready", ms: Math.round(o.ms), at: Date.now() } : { kind: "slow", at: Date.now() });
 }
 
-/** "Try once more" on the crash screen: the record of that crash is forgotten with its attempt. */
-export function forget3dRecord(): void {
+/** Try the 3D villa again on this device, from scratch: "Try once more" and "Upload a lighter model" on the crash
+ *  screen, Pictures view set Off (previewed or saved). A crash is kept in two places, the load attempt left standing
+ *  (diagnostics, which the 3D view checks before it starts) and this device's record (which the next opening reads);
+ *  both are forgotten here, together.
+ *  ⚠️ ONE CLEARED, THE OTHER STOOD (2026-12-06 review): Pictures view Off forgot only the record, so within 6 hours of a
+ *  crash the 3D view opened straight on the crash screen without trying; "Upload a lighter model" forgot only the
+ *  attempt, so the next opening still went to the pictures. */
+export function try3dAgain(): void {
+  clearCrashLoop();
   removeStored(RECORD_KEY);
 }

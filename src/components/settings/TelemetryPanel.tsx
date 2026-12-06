@@ -67,22 +67,13 @@ function ms(v: unknown): string {
 /** The one-line summary per event kind — the fields that actually matter for
  *  that kind, rather than a raw JSON dump nobody reads. */
 function summarise(e: TelemetryEvent): string {
-  // ── NARROWED, SO A DEAD RENDERER IS A COMPILE ERROR (2.427.0) ─────────────
-  // /dry-audit: the channel list in telemetry.ts and the renderers here are two
-  // lists that must agree, and nothing made them. `TelemetryEvent.kind` was
-  // `string`, so `switch (e.kind)` narrowed nothing and every case label went
-  // unchecked — proven the same hour: "roomzoom" was deleted from TelemetryKind
-  // and its `case` here still compiled clean.
-  //
-  // The cast fixes the direction that fails SILENTLY: a channel retired or
-  // renamed now breaks the build at its renderer instead of leaving dead code.
-  //
-  // The other direction — a NEW channel with no renderer — is deliberately not
-  // converged. It would need a Record<TelemetryKind, …> to be exhaustive, and
-  // that is a second list to maintain for a failure that announces itself the
-  // first time anyone opens the panel (the event falls to `default` and prints
-  // raw). Noted here rather than left as a silent divergence.
-  switch (e.kind as TelemetryKind) {
+  // ── EVERY KIND HAS ITS LINE, OR THE BUILD FAILS ───────────────────────────
+  // The kinds (telemetry.ts TelemetryKind) and their lines here are two lists that must agree. A kind retired breaks
+  // the build at its `case` (2.427.0); a kind added with no `case` breaks it at `default`, where `kind` is then not
+  // `never`. ⚠️ FOUR KINDS SHOWED AN EMPTY LINE (2026-12-06 review): render, memory, pictures and camera were sent
+  // with no line here, as that direction was left to "announce itself the first time anyone opens the panel".
+  const kind = e.kind as TelemetryKind;
+  switch (kind) {
     case "load": {
       // Post-phase step timings arrive as loose keys on the event (see
       // BabylonCanvas) — surface the biggest, since that's the actionable one.
@@ -306,8 +297,36 @@ function summarise(e: TelemetryEvent): string {
       return `${e.view === "pictures" ? "villa pictures" : "3D villa"} (${e.reason ?? "?"})`
         + ` · ${e.gpu || "GPU unknown"} · ${e.webgl ?? "?"}${e.tv ? " · TV browser" : ""}`
         + ` · ${e.cores ?? "?"} cores, ${e.devMemGb ?? "?"} GB`;
-    default:
-      return "";
+    case "render":
+      return `${e.lamps ?? "?"} lights, ${e.lampsNoRoom ?? "?"} with no room`
+        + ` · room map ${e.roomMap ? "built" : "not built"} · uniform buffers ${e.ubo ? "on" : "off"}`
+        + ` · glow ${e.glow ? "on" : "off"} · WebGL ${e.webgl ?? "?"} · ${e.gpu || "GPU unknown"}`;
+    case "memory":
+      // `heapMb` is what the browser says the page holds; the rest is what the villa itself put on the graphics card
+      return `${e.heapMb ?? "?"} MB in use · textures ${e.texMb ?? "?"} MB (${e.texImgs ?? "?"} images)`
+        + ` · geometry ${e.geoGpuMb ?? "?"} MB on the GPU, ${e.geoCpuMb ?? "?"} MB kept`
+        + `${typeof e.drawMb === "number" ? ` · drawing ${e.drawMb} MB at ${e.drawPx ?? "?"}` : ""}`
+        + ` · ${e.ktris ?? "?"}k triangles${typeof e.releasedMb === "number" ? ` · ${e.releasedMb} MB released` : ""}`;
+    case "pictures":
+      if (e.outcome === "made") {
+        return `pictures made in ${ms(e.ms)} · ${e.floors ?? "?"} floor(s), ${typeof e.bytes === "number" ? `${Math.round(e.bytes / 1024)} kB` : "?"}`;
+      }
+      if (e.outcome === "failed") return `pictures FAILED after ${ms(e.ms)}: ${String(e.error ?? "unknown").slice(0, 120)}`;
+      return `no pictures made: ${String(e.outcome ?? "?").replace(/^skipped-/, "").replace(/-/g, " ")}`;
+    case "camera": {
+      // each step's ms from the window's opening: the camera's settings read, the stream connected, the first picture
+      const steps = [
+        typeof e.settingsMs === "number" ? `settings ${ms(e.settingsMs)}` : null,
+        typeof e.connectedMs === "number" ? `connected ${ms(e.connectedMs)}` : null,
+      ].filter(Boolean).join(", ");
+      return `${String(e.cam ?? "?").replace(/^camera\./, "")}: first picture in ${ms(e.pictureMs)} by ${e.mode ?? "?"}`
+        + `${steps ? ` (${steps})` : ""}`;
+    }
+    default: {
+      // a kind with no line above is a build error here; at run time, an event of a kind since retired
+      const unlined: never = kind;
+      return String(unlined);
+    }
   }
 }
 
