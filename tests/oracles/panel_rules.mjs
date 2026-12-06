@@ -178,6 +178,9 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
   ck("  ...the state it was in at midnight and a lock found again are no unlocks", u[0].at === Date.parse(at(8, 12)) && u[1].at === Date.parse(at(9, 0)));
   const plain = R.lockUnlocks([row("locked", at(0, 0)), row("unlocked", at(7, 0)), row("locked", at(7, 1))], day);
   ck("  ...a lock that says nothing more: the time alone", plain.length === 1 && plain[0].facts.length === 0, plain);
+  const nobody = R.lockUnlocks([row("locked", at(0, 0), { changed_by: "Alice" }), row("unlocked", at(8, 59), { changed_by: "Unspecified" }),
+    row("locked", at(9, 0), { changed_by: "Unspecified" })], day);
+  ck("  ...an unknown opener (\"Unspecified\") is not said: the time alone", nobody.length === 1 && nobody[0].facts.length === 0, nobody);
   ck("an attribute's key as words, generically", R.attributeWords("card_user_id") === "card user id" && R.attributeWords("unlockType") === "unlock type");
 }
 
