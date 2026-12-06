@@ -48,4 +48,47 @@ const lights = ready.checks.find((c) => c.id === "lights");
 ck("\"Lights off before arrival\" names the lamp still on", lights?.detail === "1 still on." && lights.entityIds.join() === BOTTOM,
    lights);
 
-done("✅ a wall switch's lamps are counted one by one, on the Lights tile and in the readiness report");
+// owner, 2026-12-07 ("A light is what you placed as a light"): a wall switch placed as a light, on, lit its badge and
+// the Lights family button while the Lights tile said "All Off" and did not list it. The tiles, their lists and the
+// readiness report read the kind each device is PLACED as, as the family buttons do.
+console.log("\n  a device is the kind the owner placed it as, on the tiles, their lists and the readiness report:");
+{
+  const { categoryMembers } = await import("@/config/villaVisibility");
+  const RELAY = "switch.example_wall_relay", CEILING = "light.example_ceiling", OTHER = "light.example_fountain";
+  const GATE = "switch.example_gate_relay", AC = "switch.example_ac_relay";
+  const map = {
+    [RELAY]: { entityId: RELAY, type: "light", label: "Wall lamp" },
+    [CEILING]: { entityId: CEILING, type: "light", label: "Ceiling" },
+    [OTHER]: { entityId: OTHER, type: "fan", label: "A light placed as a fan" },
+    [GATE]: { entityId: GATE, type: "lock", label: "Gate" },
+    [AC]: { entityId: AC, type: "climate", label: "AC relay" },
+  };
+  const ids = Object.keys(map);
+  const states = (relay) => Object.fromEntries([ent(RELAY, relay), ent(CEILING, "off"), ent(OTHER, "on"), ent(GATE, "on"), ent(AC, "on")]
+    .map((e) => [e.entity_id, e]));
+  const own = { ids, hasPart: (id) => ids.includes(id), deviceOf: (id) => id, has: (id) => ids.includes(id),
+    unavailable: [], partlyLost: [], isCritical: () => false, cardOfRecord: (id) => id };
+  const tiles = (entities) => deriveTiles(entities, map, {}, { has: () => true, controls: () => true }, null, own);
+  const tile = (entities, kind) => tiles(entities).find((t) => t.kind === kind);
+  const on = states("on"), off = states("off");
+  const sorted = (xs) => [...(xs ?? [])].sort().join();
+  ck("a switch placed as a light is in the Lights tile's list: \"1 On\" while on, \"All Off\" while off",
+     sorted(tile(on, "lights")?.entityIds) === sorted([RELAY, CEILING]) && tile(on, "lights").value === "1 On"
+     && tile(off, "lights").value === "All Off",
+     [tile(on, "lights"), tile(off, "lights")?.value]);
+  const fam = categoryMembers("owner", "light", { entityMap: map, entities: on, dismissed: new Set(), suppressed: new Set(),
+    mapped: new Set(ids), grouped: new Set() });
+  ck("  ...the same set as the Lights family button", sorted(fam) === sorted(tile(on, "lights")?.entityIds), fam);
+  ck("  ...a light placed as something else is in neither, though it is on", !tile(on, "lights").entityIds.includes(OTHER) && !fam.includes(OTHER));
+  ck("a switch placed as a lock is the Locks tile's, a switch placed as an A/C the AC tile's",
+     tile(on, "locks")?.entityIds.join() === GATE && tile(on, "climate")?.entityIds.join() === AC,
+     [tile(on, "locks")?.entityIds, tile(on, "climate")?.entityIds]);
+  const ready = buildReadiness(on, EMPTY_FM_DATA, { devices: own, attentionItems: [] }, map);
+  const check = (id) => ready.checks.find((c) => c.id === id);
+  ck("the readiness report agrees: the placed light still on, the placed lock its door, the placed A/C its unit",
+     check("lights")?.detail === "1 still on." && check("lights").entityIds.join() === RELAY
+     && sorted(check("lights").opens?.group.entityIds) === sorted([RELAY, CEILING]) && check("locks")?.opens?.group.entityIds.join() === GATE
+     && check("climate")?.opens?.group.entityIds.join() === AC, ready.checks.map((c) => [c.id, c.detail]));
+}
+
+done("✅ a wall switch's lamps are counted one by one, and each device as the kind it is placed as, on the tiles and in the readiness report");

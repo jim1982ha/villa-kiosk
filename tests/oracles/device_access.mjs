@@ -63,9 +63,13 @@ for (const role of Object.keys(roles)) {
   ck("  ...the tiles count only devices it lists, each one it may open",
      counted.every((id) => access.has(id) && access.panel(id, { control: false })), counted.filter((id) => !access.has(id)));
   const ofDomain = (d) => listed.filter((id) => domain(id) === d);
+  // owner, 2026-12-07 ("A light is what you placed as a light"): the Lights tile is the Lights family's (the hand-filed
+  // lamp is not), the Locks and AC tiles what is placed as a lock or an A/C
+  const placedAs = (t) => listed.filter((id) => entityMap[id]?.type === t);
   const tile = (kind) => tiles.find((t) => t.kind === kind)?.entityIds ?? [];
   ck("  ...and every light, lock and AC unit it lists, in its tile",
-     same(tile("lights"), ofDomain("light")) && same(tile("locks"), ofDomain("lock")) && same(tile("climate"), ofDomain("climate")),
+     same(tile("lights"), listed.filter((id) => access.category(id) === "light")) && same(tile("locks"), placedAs("lock"))
+     && same(tile("climate"), placedAs("climate")),
      { lights: tile("lights"), locks: tile("locks"), climate: tile("climate") });
   ck("  ...the Cameras tile and the camera list: the cameras it may watch, and every one",
      same(tile("cameras"), cameras) && same(cameras, ofDomain("camera").filter(access.watches))
