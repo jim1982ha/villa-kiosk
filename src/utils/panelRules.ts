@@ -234,6 +234,17 @@ export function camerasToWatch(
   return cameraOrder(Object.keys(entities), current, devices, (id) => id in entityMap, label).filter(watches);
 }
 
+/** The camera that took a photo, by the photo's camera name (AnnouncementPhoto `label`: the villa writes the camera's
+ *  own name there, its friendly name): of `cameras` (camerasToWatch, those this profile may watch), the one one of whose
+ *  `names` (the name a person reads, the villa's own) is that label, letter case and edges aside; null for a photo with
+ *  no camera named, or a camera this profile may not watch. ⚠️ THE VISIT'S WATCH LIVE (owner, 2026-12-06, option B1):
+ *  the villa does not send the photo's camera id, only its name. Pure: tests/oracles/inbox_choices.mjs. */
+export function cameraOfPhoto(label: string, cameras: readonly string[], names: (id: string) => readonly string[]): string | null {
+  const said = label.trim().toLowerCase();
+  if (!said) return null;
+  return cameras.find((id) => names(id).some((n) => n.trim().toLowerCase() === said)) ?? null;
+}
+
 /** The rows of the bottom bar's Cameras list: every camera the tile counts, in its order (cameraOrder), each with the
  *  name a person reads, whether it lost contact, and whether it is the one watched last on this device (`last`, marked
  *  in place: the order stays the one every camera list shows). Owner, 2026-12-06: a tap on the tile lists the cameras. */

@@ -183,8 +183,8 @@ ck("  ...and a fault only a person closes has no next check: nothing checks it",
   ck("  ...Tickets' Closed and Schedule's Recent work are the same folded list, each with its empty line, Closed with its (i)",
      closedTickets.length === 2 && closedTickets.every((e) => propText(e, "empty") !== null)
      && propText(closedTickets[0], "tip") !== null, closedTickets.length);
-  ck("  ...Watch and Closed start folded; Open issues, Notifications and Reports open",
-     /useState\(\{ issues: true, notes: true, reports: true, watch: false, closed: false \}\)/.test(readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8")));
+  ck("  ...Watch and Closed start folded; Open issues, Notifications, Reports and Visits open",
+     /useState\(\{ issues: true, notes: true, reports: true, visits: true, watch: false, closed: false \}\)/.test(readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8")));
   // owner, 2026-11-03: "remove all the redundant sub-text mentioning how many items are included in each section" ("1
   // watched item" under Watch (1)): a section whose title shows its count says it nowhere else
   const { Pager } = await import("@/components/common/Paged");
@@ -196,9 +196,9 @@ ck("  ...and a fault only a person closes has no next check: nothing checks it",
   // and Notifications and Reports titled with theirs too (architecture review 19 #4: they kept "12 notifications")
   const counted = [...elements(tab, "Pager"), ...elements(parseTsx("components/common/FoldedList.tsx"), "Pager")];
   // Open issues paged too (owner, 2026-12-06: "long lists are pages of ten"): its own Pager, titled with its count
-  ck("  ...Open issues, Notifications, Reports, Watch, Closed, Tickets' Closed and Recent work, each titled with its count, pass the pager no count's word",
-     counted.length === 4 && counted.every((e) => propText(e, "unit") == null)
-     && ["Notifications", "Reports"].every((t) => /^view\.\w+\.length$/.test(propText(named(t), "count") ?? "")),
+  ck("  ...Open issues, Notifications, Reports, Visits, Watch, Closed, Tickets' Closed and Recent work, each titled with its count, pass the pager no count's word",
+     counted.length === 5 && counted.every((e) => propText(e, "unit") == null)
+     && ["Notifications", "Reports", "Visits"].every((t) => /^view\.\w+\.length$/.test(propText(named(t), "count") ?? "")),
      counted.map((e) => propText(e, "unit")));
 }
 
