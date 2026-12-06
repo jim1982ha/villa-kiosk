@@ -983,3 +983,9 @@
    control, so it takes its own taps in the column that otherwise lets them through. */
 .room-strip { display: flex; justify-content: center; max-width: 100%; pointer-events: auto; }
 .room-strip:empty { display: none; }
+/* the strip, one compact line: name and buttons side by side while they fit, the buttons wrapping as a group, left */
+.room-strip .vesta-notice { align-items: center; }
+.room-strip .vesta-notice-text { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.room-strip .room-strip-name { white-space: nowrap; }
+.room-strip .vesta-notice-actions, .room-strip .vesta-notice-action-group { justify-content: flex-start; margin-top: 0; gap: 6px; }
+.room-strip .vesta-notice.closable .vesta-notice-text::before { display: none; }
