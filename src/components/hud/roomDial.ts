@@ -1,8 +1,7 @@
 // src/components/hud/roomDial.ts
-// THE ROOMS RING: what holding the Rooms button offers (the floors, then the
-// rooms of the floor the finger is on), whether a floor's rooms fit an arc on
-// this screen, where each chip goes, and what lifting the finger or a key
-// does there. Pure — the screen size is an argument, so
+// THE ROOMS RING: what tapping the Rooms button offers (the floors, then the
+// rooms of the floor chosen), whether a floor's rooms fit an arc on this
+// screen, where each chip goes, and what a tap or a key does there. Pure — the screen size is an argument, so
 // tests/oracles/room_ring.mjs drives it at a phone and the wall tablet.
 //
 // ⚠️ IT LIVED INSIDE THE HUD COMPONENT (until 2.496.268): ~110 lines of polar
@@ -10,11 +9,11 @@
 // directly, so "does the arc fit, else one column" — adjusted by the owner in
 // 2.496.240 and 2.496.263 — could only be checked by a regex over HUD.tsx.
 //
-// ⚠️ HELD FROM ROOMS, NOT FROM 1F/2F (owner, 2026-12-06: "Since the room button appears in the left menu now, it
-// doesn't make sense to long press on either 1F or 2F left button to see the individual room carousel. Make it appear
-// now when user long press on the Room button itself, presenting first 1F / 2F sub-menu, then the rooms themselves").
-// Lifting the finger on a floor does what that floor's button does, on a room what choosing it in the Rooms picker
-// does.
+// ⚠️ A TAP ON ROOMS OPENS IT, A HOLD THE ROOMS WINDOW (owner, 2026-12-06: "Invert the long / normal press effect
+// for the Rooms button: by default it shall open the carousel menu, and if the user long-presses, then the Rooms modal
+// appears"). It was held from Rooms, then slid onto a floor and a room; now it stands open for taps. A floor chip does
+// what the left column's 1F/2F buttons did (they are gone: "remove the dedicated vertically stacked 1F / 2F buttons")
+// and shows that floor's rooms; a room does what choosing it in the Rooms window does.
 
 import type { TeleportPoint } from "@/types/scene.types";
 
@@ -27,12 +26,14 @@ export interface RadialItem {
   /** A floor, or a room of the floor `floor`. */
   kind: "floor" | "room";
   floor: number;
-  /** Lit: the floor whose rooms show, the chip under the finger. */
+  /** Lit (the accent): the floor the villa shows, as the left column's floor buttons marked it. */
   active: boolean;
+  /** A floor whose rooms show (outlined when it is not the lit one: a walker's floor stays until a room is chosen). */
+  open?: boolean;
 }
 
-/** Where an open ring sits: its centre beside the Rooms button, and its floors in the left column's order. */
-/** `cy`: the rooms' arc centre (clamped so the largest arc fits); `floorCy`: the floors' (level with the Rooms button). */
+/** Where an open ring sits: its centre beside the Rooms button, and its floors, lowest first. */
+/** `cy`: the rooms' arc centre (clamped so the largest arc fits); `floorCy`: the floors' (the first level with the Rooms button). */
 export interface RoomRing { cx: number; cy: number; floorCy: number; floors: number[] }
 
 export interface Viewport { width: number; height: number }
@@ -44,8 +45,10 @@ const ROOM_R_FLOOR = 90;       // sanity floor so an extreme case never collapse
 const RADIAL_CHIP_HALF_W = 95; // half the widest room chip (.radial-item max-width: 190px)
 const ANCHOR_GAP = 16;         // the ring's centre sits this far right of the Rooms button
 const FLOOR_R = 72;            // the floors' inner arc, inside every room arc (rooms sit at ROOM_R or more)
-const FLOOR_STEP_PX = 48;      // one floor chip's height and its gap, along that arc
-const FLOOR_CHIP_HALF_W = 28;  // half a floor chip ("1F")
+// ⚠️ THE FLOOR CHIPS ARE THE OLD FLOOR BUTTONS' SIZE (owner, 2026-12-06: "Make the contextual 1F / 2F buttons appear
+// bigger"): the Rooms button's footprint (--hud-rail-w, 50px; .radial-floor), a finger's 44px and more
+const FLOOR_STEP_PX = 58;      // one floor chip's height (50px) and its gap, along that arc
+const FLOOR_CHIP_HALF_W = 25;  // half a floor chip ("1F")
 const LIST_GAP = 12;           // the rooms' column starts this far right of the floor chips
 
 /** A floor's rooms, alphabetical — reads as a deliberately organised list
@@ -110,10 +113,10 @@ function onArc(i: number, n: number, half: number, radius: number, cx: number, c
   return { x: cx + radius * Math.cos(rad), y: cy + radius * Math.sin(rad) };
 }
 
-/** The ring's floors: the left column's floor buttons where there is a 3D view (the model's storeys), else (the
- *  villa pictures, no floor buttons) the floors the rooms are on. */
-export function ringFloors(has3d: boolean, floorButtons: readonly number[], points: readonly TeleportPoint[]): number[] {
-  if (has3d) return [...floorButtons];
+/** The ring's floors: the model's storeys where there is a 3D view, else (the villa pictures, every floor on screen)
+ *  the floors the rooms are on. */
+export function ringFloors(has3d: boolean, storeys: readonly number[], points: readonly TeleportPoint[]): number[] {
+  if (has3d) return [...storeys];
   return [...new Set(points.map((p) => p.floor ?? 1))].sort((a, b) => a - b);
 }
 
@@ -132,25 +135,43 @@ export function openRoomRing(
     Math.min(anchor.top + anchor.height / 2, vp.height - margin),
   );
   // ⚠️ THE FLOORS LEVEL WITH ROOMS (owner, 2026-12-06: "make sure the contextual 1F / 2F submenu appears at the same
-  // height as the Room button, rather than below it"): only the rooms' arc moves to fit the screen
+  // height as the Room button, rather than below it"): only the rooms' arc moves to fit the screen. The FIRST floor is
+  // level with it and the others go down: centred on it, the bigger chips (owner, 2026-12-06) reached up into the top
+  // bar, now that Rooms is the column's first button
   const mid = anchor.top + anchor.height / 2;
-  const floorHalf = Math.max(0, (floors.length - 1) * FLOOR_STEP_PX) / 2 + ROOM_VIEWPORT_PAD;
-  const floorCy = Math.max(floorHalf, Math.min(mid, vp.height - floorHalf));
+  const drop = FLOOR_R * Math.sin(floorHalfAngle(floors.length));   // the arc's centre below its first chip
+  const floorCy = Math.min(mid + drop, vp.height - drop - ROOM_VIEWPORT_PAD);
   return { cx, cy, floorCy, floors: [...floors] };
 }
 
-/** The floors' chips, on the inner arc, top to bottom in the left column's order. */
-export function ringFloorItems(ring: RoomRing, open: number | null): RadialItem[] {
+/** Half the floors' arc (radians): one chip and its gap per floor along it. */
+function floorHalfAngle(n: number): number {
+  return n <= 1 ? 0 : ((n - 1) * FLOOR_STEP_PX) / FLOOR_R / 2;
+}
+
+/** The floors' chips, on the inner arc, top to bottom: `lit` the floor the villa shows (null: none, the villa
+ *  pictures show every floor), `open` the floor whose rooms show. A villa of one floor has none: its rooms alone. */
+export function ringFloorItems(ring: RoomRing, lit: number | null, open: number | null): RadialItem[] {
   const n = ring.floors.length;
-  const half = n <= 1 ? 0 : (((n - 1) * FLOOR_STEP_PX) / FLOOR_R) * (90 / Math.PI);
+  if (n <= 1) return [];
+  const half = floorHalfAngle(n) * (180 / Math.PI);
   return ring.floors.map((f, i) => ({
     key: `f${f}`, label: `${f}F`, kind: "floor" as const, floor: f, ...onArc(i, n, half, FLOOR_R, ring.cx, ring.floorCy),
-    active: f === open,
+    active: f === lit, open: f === open,
   }));
 }
 
+/** The floor whose rooms show when the ring opens: a villa of one floor shows its rooms at once; a keyboard starts on
+ *  the floor the villa shows (else the first), its rooms showing (the arrows' way in); a finger sees the floors first
+ *  (owner, 2026-12-06: "presenting first 1F / 2F sub-menu, then the rooms themselves"). */
+export function ringOpensOn(floors: readonly number[], current: number | null, keyed: boolean): number | null {
+  if (floors.length === 1) return floors[0];
+  if (!keyed || floors.length === 0) return null;
+  return current != null && floors.includes(current) ? current : floors[0];
+}
+
 /** Floor `floor`'s rooms: on the outer arc, or, when they do not fit it on this screen, one column right of the floor
- *  chips (`listAt`, its left edge; the menu lays the column out, so x/y are unused there). */
+ *  chips (of the Rooms button, for a villa of one floor) (`listAt`, its left edge; the menu lays the column out, so x/y are unused there). */
 export function ringRoomItems(
   points: readonly TeleportPoint[], floor: number, ring: RoomRing, vp: Viewport,
 ): { items: RadialItem[]; listAt: number | null } {
@@ -159,7 +180,8 @@ export function ringRoomItems(
   const item = (p: TeleportPoint, at: { x: number; y: number }): RadialItem =>
     ({ key: `r${p.name}`, label: p.name, kind: "room", floor, ...at, active: false });
   if (!arcFits(n, ring.cx, vp)) {
-    return { items: rooms.map((p) => item(p, { x: 0, y: 0 })), listAt: ring.cx + FLOOR_R + FLOOR_CHIP_HALF_W + LIST_GAP };
+    const listAt = ring.floors.length > 1 ? ring.cx + FLOOR_R + FLOOR_CHIP_HALF_W + LIST_GAP : ring.cx;   // no chip: no gap
+    return { items: rooms.map((p) => item(p, { x: 0, y: 0 })), listAt };
   }
   const half = halfAngle(n);
   const radius = radiusFor(n, vp);
@@ -168,43 +190,16 @@ export function ringRoomItems(
 
 // ── WHAT THE RING DOES ──────────────────────────────────────────────────────
 
-/** What the ring does now: frame a floor as its button does, choose a room as the Rooms picker does, show a floor's
- *  rooms, stay open for a tap, or close. */
-export type RingAct =
-  | { do: "floor"; floor: number } | { do: "room"; floor: number; name: string } | { do: "show"; floor: number }
-  | { do: "stay" } | { do: "close" };
+/** What a tap on the open ring does: switch the villa to a floor as its button did and show its rooms, choose a room
+ *  as the Rooms window does, or close. */
+export type RingAct = { do: "floor"; floor: number } | { do: "room"; floor: number; name: string } | { do: "close" };
 
-/** Where the finger is lifted, or what is tapped, and how it got there. */
-export interface RingRelease {
-  /** The chip under the finger, null for anywhere else. */
-  item: Pick<RadialItem, "kind" | "floor" | "label"> | null;
-  /** The press that opened the ring (held on Rooms, then slid), not a later tap on the open ring. */
-  opening: boolean;
-  /** Lifted on the Rooms button itself: held there and never slid onto the ring. */
-  onButton: boolean;
-  /** The floor whose rooms show. */
-  open: number | null;
-  /** A keyboard's Enter or Space on the chip. */
-  keyed: boolean;
-}
-
-/** ⚠️ THE FINGER DECIDES WHERE IT IS LIFTED (owner, 2026-12-06: "view updates when the user leaves the touch on either
- *  a level (in that case, the same as clicking on 1F / 2F button), or directly on a room"). Lifted on Rooms itself
- *  after the hold, the ring stays for a tap (the column of a long room list scrolls only then); a later tap on a floor
- *  shows its rooms, and on the floor already showing them, or with a key, frames it. */
-export function ringRelease(r: RingRelease): RingAct {
-  const it = r.item;
-  if (it?.kind === "room") return { do: "room", floor: it.floor, name: it.label };
-  if (it?.kind === "floor") {
-    return r.opening || r.keyed || r.open === it.floor ? { do: "floor", floor: it.floor } : { do: "show", floor: it.floor };
-  }
-  return r.opening && r.onButton ? { do: "stay" } : { do: "close" };
-}
-
-/** The floor whose rooms show while the finger moves: the floor it is on, else the one already showing (sliding from
- *  a floor onto its rooms keeps them). */
-export function ringOver(item: Pick<RadialItem, "kind" | "floor"> | null, open: number | null): number | null {
-  return item?.kind === "floor" ? item.floor : open;
+/** A tap (or a key's Enter/Space) on the open ring: on a floor, that floor (the villa switches to it, the ring stays and
+ *  shows its rooms; a second tap on it shows them again); on a room, that room; anywhere else the ring closes. */
+export function ringTap(item: Pick<RadialItem, "kind" | "floor" | "label"> | null): RingAct {
+  if (item?.kind === "room") return { do: "room", floor: item.floor, name: item.label };
+  if (item?.kind === "floor") return { do: "floor", floor: item.floor };
+  return { do: "close" };
 }
 
 /** A chip the keyboard is on: a floor, or a room (by name) of a floor. */
@@ -212,12 +207,17 @@ export type RingAt = { kind: "floor"; floor: number } | { kind: "room"; floor: n
 
 /** A key on the open ring (keyboard, TV remote): Up/Down move along the level, Right enters the floor's rooms, Left
  *  or Escape comes back to the floor, Escape on a floor closes. The floor the keyboard is on shows its rooms. Enter is
- *  the chip's own click (ringRelease, keyed). null: not the ring's key. */
+ *  the chip's own click (ringTap). null: not the ring's key. */
 export function ringKey(
   key: string, at: RingAt | null, floors: readonly number[], roomsOf: (floor: number) => readonly string[],
 ): { at: RingAt; open: number } | "close" | null {
   if (floors.length === 0) return key === "Escape" ? "close" : null;
-  const here: RingAt = at ?? { kind: "floor", floor: floors[0] };
+  // a villa of one floor has no floor chip: the keys start on its first room, and Left or Escape there closes
+  const chips = floors.length > 1;
+  const first = roomsOf(floors[0])[0];
+  const here: RingAt | null = at ?? (chips ? { kind: "floor", floor: floors[0] }
+    : first !== undefined ? { kind: "room", floor: floors[0], name: first } : null);
+  if (!here) return key === "Escape" ? "close" : null;
   const step = key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0;
   if (here.kind === "floor") {
     const i = Math.max(0, floors.indexOf(here.floor));
@@ -238,9 +238,11 @@ export function ringKey(
     const j = Math.max(0, rooms.indexOf(here.name));
     return { at: { ...here, name: rooms[Math.min(rooms.length - 1, Math.max(0, j + step))] }, open: here.floor };
   }
-  if (key === "ArrowLeft" || key === "Escape") return { at: { kind: "floor", floor: here.floor }, open: here.floor };
+  if (key === "ArrowLeft" || key === "Escape") {
+    return chips ? { at: { kind: "floor", floor: here.floor }, open: here.floor } : key === "Escape" ? "close" : null;
+  }
   return null;
 }
 
-/** A chip's key, as the menu marks it (data-ring-key) for the finger's hit test and the keyboard's focus. */
+/** A chip's key, as the menu marks it (data-ring-key) for the keyboard's focus. */
 export const ringChipKey = (at: RingAt): string => (at.kind === "floor" ? `f${at.floor}` : `r${at.name}`);
