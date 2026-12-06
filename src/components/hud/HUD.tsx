@@ -57,7 +57,7 @@ import LegendModal from "./LegendModal";
 import type { Doors } from "@/auth/doors";
 import { useVillaAttention } from "@/components/cockpit/useVillaAttention";
 import type { VillaHealthLevel } from "@/config/attention";
-import { formatCountBadge, withCount } from "@/utils/countBadge";
+import { formatCountBadge } from "@/utils/countBadge";
 import { useConversation } from "@/messages/ConversationContext";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import { countOf } from "@/utils/countOf";
@@ -153,10 +153,6 @@ export default function HUD({
   // floor buttons, the notices) follows that one height. Other profiles keep the icon-only bar.
   const captions = role === "guest";
   const caption = (word: string) => (captions ? word : undefined);
-  const searchButton = (
-    <Button on="map" icon={<Search size={24} />} label="Search devices, rooms and scenes" onClick={onOpenSearch}
-      caption={caption("Search")} />
-  );
   useEffect(() => {
     if (!captions) return;
     document.documentElement.classList.add("hud-captioned");
@@ -197,6 +193,25 @@ export default function HUD({
   const { unread, openIssues } = useAnnouncements();
   const unreadSaid = unread > 0 ? `, ${countOf(unread, "unread message")}` : "";
   const unreadMark = unread > 0 && <span className="unread-mark" aria-hidden="true" />;
+  // ⚠️ ONE COCKPIT BUTTON, ON THE PHONE'S BAR TOO (owner, 2026-12-06): a phone showed the open-issues count only inside
+  // the gear's menu ("Cockpit (9)"), so its first screen never said a problem was open. The same element sits in the
+  // roomy screen's right-hand group and beside the phone's gear; the menu's Cockpit row is gone with it.
+  // ⚠️ A GUEST READS "Report" (owner, 2026-12-06): what a guest does there is report a problem (MessagesTab).
+  const cockpitSaid = captions ? "Report a problem, villa status at a glance" : "Open Cockpit, villa status at a glance";
+  const cockpitButton = (
+    <Button on="map" icon={robot ? <Bot size={24} /> : <TriangleAlert size={24} />}
+      className={`${robot ? "agent-btn" : ""}${HEALTH_CLASS[health.level]}`.trim() || undefined}
+      onClick={onOpenCockpit}
+      tip={(attentionGroups.length > 0 ? health.summary : captions ? cockpitSaid : "Cockpit, villa status at a glance")
+        + (robot ? ` · ${agentTitle}` : "") + unreadSaid}
+      label={`${cockpitSaid}${robot ? ` (${agentTitle})` : ""}${unreadSaid}`}
+      count={openIssues > 0 ? formatCountBadge(openIssues) : null}
+      caption={caption("Report")}
+    >
+      {robot && agentDot}
+      {unreadMark}
+    </Button>
+  );
 
   // ── Floor buttons now do double duty, no separate Rooms button any more:
   // a normal tap/click keeps the original behaviour (switch to that floor,
@@ -624,9 +639,10 @@ export default function HUD({
             </span>
           )}
           <div className="hud-right-inline hud-group">
-            {/* Search, first of this group on a roomy screen (owner-approved review P3-03, 2026-11-21); beside the gear on
-                a phone, below */}
-            {searchButton}
+            {/* Search, first of this group on a roomy screen (owner-approved review P3-03, 2026-11-21); a row of the
+                gear's menu on a phone, below */}
+            <Button on="map" icon={<Search size={24} />} label="Search devices, rooms and scenes" onClick={onOpenSearch}
+              caption={caption("Search")} />
             {/* ONE button for the Cockpit and the agent (2.496.242): with an
                 agent configured the Cockpit's icon IS the robot — its count
                 (top right) stays the Cockpit's, the agent's presence dot sits
@@ -637,18 +653,7 @@ export default function HUD({
               <TalkButton place="bar" onOpen={onAskVesta} onTap={onAskVesta}
                 idle={talker ? "Ask VESTA: tap to open, hold to talk" : "Ask VESTA"} caption={caption("Voice")} />
             )}
-            <Button on="map" icon={robot ? <Bot size={24} /> : <TriangleAlert size={24} />}
-              className={`${robot ? "agent-btn" : ""}${HEALTH_CLASS[health.level]}`.trim() || undefined}
-              onClick={onOpenCockpit}
-              tip={(attentionGroups.length > 0 ? health.summary : "Cockpit, villa status at a glance")
-                + (robot ? ` · ${agentTitle}` : "") + unreadSaid}
-              label={`Open Cockpit, villa status at a glance${robot ? ` (${agentTitle})` : ""}${unreadSaid}`}
-              count={openIssues > 0 ? formatCountBadge(openIssues) : null}
-              caption={caption("Cockpit")}
-            >
-              {robot && agentDot}
-              {unreadMark}
-            </Button>
+            {cockpitButton}
             {/* (The colour-legend button moved into the category row — it
                 explains those very colours. See .hud-cat-help.) */}
             {/* (The first-person / bird's-eye switch moved to the left
@@ -688,45 +693,24 @@ export default function HUD({
               <TalkButton place="bar" onOpen={onAskVesta} onTap={onAskVesta} className="hud-bar-mic"
                 idle={talker ? "Ask VESTA: tap to open, hold to talk" : "Ask VESTA"} caption={caption("Voice")} />
             )}
-            {searchButton}
+            {/* the Cockpit with its amber count, the roomy screen's own button (cockpitButton); Search went into the
+                menu to make it room at 360px (owner, 2026-12-06) */}
+            {cockpitButton}
+            {/* A gear: this button is where Settings lives on a phone (on a roomy screen it is in the role badge's
+                menu, with the same rows: accountRows). What is unread is marked on the Cockpit beside it now. */}
             <Button on="map" lit={menuOpen} className="hud-gear" onClick={() => setMenuOpen((o) => !o)}
-              tip={`Menu${unreadSaid}`} label={`Menu${unreadSaid}`} aria-haspopup="menu" aria-expanded={menuOpen}
-              icon={<Settings size={24} />} caption={caption("Menu")}
-            >
-              {/* A gear: this button is where Settings lives on a phone (on a
-                  roomy screen it is in the role badge's menu, with the same
-                  rows — accountRows). */}
-              {unreadMark}
-            </Button>
+              tip="Menu" label="Menu" aria-haspopup="menu" aria-expanded={menuOpen}
+              icon={<Settings size={24} />} caption={caption("Menu")} />
             {menuOpen && (
               <div className="hud-menu" role="menu" aria-label="Settings and profile">
                 {/* Settings first on the phone's menu (owner, 2026-11-21: "move the Settings line right above Cockpit");
                     the roomy screen's account menu keeps Settings, Rooms, Logout */}
                 {settingsRow(() => setMenuOpen(false))}
-                {/* Cockpit/Facility — the same two buttons that sit beside
-                    the profile chip on a roomy screen (see
-                    .hud-right-inline), collapsed into menu items here so a
-                    phone doesn't lose access to either, just an extra tap
-                    to reach them. Count shown inline rather than as a
-                    floating badge — this is a text row, not an icon. */}
-                <button
-                  role="menuitem"
-                  className="hud-menu-item"
-                  onClick={() => { setMenuOpen(false); onOpenCockpit(); }}
-                  data-tip={robot ? agentTitle : undefined}
-                >
-                  {/* The agent's presence is the dot on its robot, as in the
-                      top bar (owner, 2.496.247) — no "· agent online" text. */}
-                  <span className="hud-menu-glyph">
-                    {robot ? <Bot size={18} /> : <TriangleAlert size={18} />}
-                    {robot && agentDot}
-                  </span>
-                  <span>
-                    {withCount("Cockpit", openIssues)}
-                    {robot && <span className="sr-only">{`, ${agentTitle}`}</span>}
-                    {unreadSaid && <span className="sr-only">{unreadSaid}</span>}
-                  </span>
-                  {unreadMark}
+                {/* Search, the roomy screen's top-bar magnifier: on a phone its place on the bar went to the Cockpit
+                    (owner, 2026-12-06) */}
+                <button role="menuitem" className="hud-menu-item" onClick={() => { setMenuOpen(false); onOpenSearch(); }}>
+                  <Search size={18} />
+                  <span>Search</span>
                 </button>
                 {/* VESTA's thread straight away (spec story 31; ticket 21 of "One inbox"), every profile, while VESTA runs */}
                 {/* ...and held, VESTA listens (ticket 23; owner 2026-10-29: the phone's one way to it): the top bar's own button */}

@@ -230,6 +230,10 @@
        already shrinks to icon+dot only via the ≤860px tier above), and the
        two equal-weight side tracks are what CENTRES .hud-center in the
        middle of the bar, same algebra as the desktop layout. */
+    /* ⚠️ NEITHER SIDE NARROWER THAN WHAT IT HOLDS (owner, 2026-12-06): a plain 1fr let the left track shrink under the
+       app icon (34px for a 50px icon at 360px), and the category row slid over the icon. Each side keeps its content's
+       width; the row takes what is left and pans, still centred while there is room. */
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   }
   /* Tighter gap; icon buttons shrink further below. .hud-brand is NOT hidden
      here — it already dropped its title/clock in the wider tiers above, so
@@ -244,6 +248,10 @@
      two different sizes (they were, at 32 vs 40, which is what made the lone
      button read as lopsided). --hud-pill-h above is derived from this number. */
   .hud-center .icon-btn, .hud-overflow .icon-btn { width: 32px; height: 32px; }
+  /* ⚠️ THE GEAR AND THE COCKPIT BESIDE IT ARE A FINGER WIDE (owner, 2026-12-06: the gear measured 32px): the same height
+     as the category row's, so the two pills still line up, and --touch-min across. Only the category row, which runs
+     out of width, keeps the 32px look with its 44px touch area below. */
+  .hud-overflow > .icon-btn { width: var(--touch-min); }
   /* These shrink to 32px because the centred category row genuinely runs out
      of width on a phone (the comments around this block record real overflow
      bugs fixed by exactly that) — but 32px is below both this codebase's own
@@ -528,5 +536,6 @@
 @media (max-width: 640px), (max-height: 560px) {
   :root.hud-captioned { --hud-pill-h: 50px; }
   .hud-group .icon-btn.captioned { height: 40px; min-width: 40px; padding: 2px 3px; gap: 1px; }
+  .hud-group.hud-overflow > .icon-btn.captioned { min-width: var(--touch-min); }
   .hud-group .icon-btn.captioned svg { width: 20px; height: 20px; }
 }
