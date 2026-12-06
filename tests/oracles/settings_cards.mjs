@@ -315,8 +315,8 @@ console.log("\n  a device of Devices: never folded, no room line, its toggle und
   const html = devices();
   const card = cards(html).find((c) => c.name === "Pool Pump")?.card ?? "";
   // owner, 2026-11-06: what the chevron opened is always shown; its room under its name said nothing more
-  ck("its fields always shown (Type, Category, Label…), no chevron, nothing to expand",
-     /card-field-label[^"]*">Type</.test(card) && /card-field-label[^"]*">Label</.test(card) && !/lucide-chevron|aria-expanded|role="button"/.test(inside(card, "device-first-line")), inside(card, "device-first-line"));
+  ck("its fields always shown (Type, Category, Name…), no chevron, nothing to expand",
+     /card-field-label[^"]*">Type</.test(card) && /card-field-label[^"]*">Name</.test(card) && !/lucide-chevron|aria-expanded|role="button"/.test(inside(card, "device-first-line")), inside(card, "device-first-line"));
   ck("  ...no quiet line (its room)", card !== "" && !/fm-record-meta/.test(card), card);
   // architecture review 2026-12-05: "Show in 3D" is the same On | Off switch as "Confirm before toggling", beside it
   ck("  ...its id line: the id, then Show in 3D and Confirm before toggling (two On | Off switches); no checkbox, no pencil, no \"3D object: …\"",
@@ -408,16 +408,16 @@ console.log("\n  every card's field: its name in the one column, its control bes
   const FIELDS = [
     ["a device group", grouped(), "Kitchen Temperature", ["Members"]],
     // owner, 2026-11-06: "3D object" first, right under the card's first line, above Type (it was the last)
-    ["a device of Devices (a switch)", devices(), "Pool Pump", ["3D object", "Type", "Category", "Label", "Linked entity"]],
-    ["  ...a light, its intensity too", devices("on", "terrace"), "Terrace Lamp", ["3D object", "Type", "Category", "Label", "Intensity", "Linked entity"]],
+    ["a device of Devices (a switch)", devices(), "Pool Pump", ["3D object", "Type", "Category", "Name", "Linked entity"]],
+    ["  ...a light, its intensity too", devices("on", "terrace"), "Terrace Lamp", ["3D object", "Type", "Category", "Name", "Intensity", "Linked entity"]],
     ["a device not on the map", devices("off"), "Ceiling Fan", ["3D object"]],
     ["a full-screen announcement", drawIn(h(FullScreenAnnouncements, { value: config.fullScreen, onChange: noop })), "Front gate doorbell", ["On screen"]],
     ["a chat that gets the messages", drawIn(h(WhoGetsMessages, { languages: {}, onLanguages: noop })), "Example House FM group (notify.example_fm_group)", ["Language"]],
   ];
   for (const [kind, html, name, want] of FIELDS)
     ck(`${kind}: ${want.map((w) => `"${w}"`).join(", ")}`, JSON.stringify(named(html, name)) === JSON.stringify(want), named(html, name));
-  ck("  ...what a light's fields are for is each name's (i), a tap away: Type, Category, Label, Intensity",
-     JSON.stringify(tipped(devices("on", "terrace"), "Terrace Lamp")) === JSON.stringify(["Type", "Category", "Label", "Intensity"]), tipped(devices("on", "terrace"), "Terrace Lamp"));
+  ck("  ...what a light's fields are for is each name's (i), a tap away: Type, Category, Name, Intensity",
+     JSON.stringify(tipped(devices("on", "terrace"), "Terrace Lamp")) === JSON.stringify(["Type", "Category", "Name", "Intensity"]), tipped(devices("on", "terrace"), "Terrace Lamp"));
   const group = cards(grouped()).find((c) => c.name === "Kitchen Temperature")?.card ?? "";
   ck("  ...a group's members and its \"Add another entity…\" inside its Members field", /card-field-label">Members<\/span><div class="group-members">/.test(group), group);
 }
@@ -503,7 +503,7 @@ console.log("\n  a device's own settings:");
   const words = (id) => text(drawIn(h(DeviceSettingsFields, { entityId: id })));
   const pump = words("switch.example_pool_pump");
   const at = (w) => pump.indexOf(w);
-  ck("its fields in order: Label, Room, Show together with…, More", at("Label") >= 0 && at("Label") < at("Room")
+  ck("its fields in order: Name, Room, Show together with…, More", at("Name") >= 0 && at("Name") < at("Room")
      && at("Room") < at("Show together with…") && at("Show together with…") < at("More"), pump);
   ck("  ...its room as the villa resolves it, read only, saying where it is changed",
      pump.includes("Pool · set in the villa's system") && pump.includes("The room is changed in the villa's system, not here."), pump);

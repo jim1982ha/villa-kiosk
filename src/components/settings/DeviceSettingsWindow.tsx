@@ -98,7 +98,7 @@ export function DeviceSettingsFields({ entityId }: { entityId: string }) {
   );
 }
 
-/** A device on the map: its Label first, the room, together with, and every other field of its card under "More". */
+/** A device on the map: its Name first, the room, together with, and every other field of its card under "More". */
 function MappedFields({ entityId, mapping, objects, room }: {
   entityId: string; mapping: EntityMapping; objects: ObjectsFieldProps; room: ReactNode;
 }) {
