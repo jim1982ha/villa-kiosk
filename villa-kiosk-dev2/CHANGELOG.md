@@ -1,3 +1,11 @@
+## 2.496.976
+
+- **Each thing on the map counts in its own room.** A room's list now holds every device badge in that room, each by
+  itself, never the device it is a part of: the Gym Room lists Indoor Top, wherever the rest of the Gym Light switch is.
+- **The parking door's badge.** A device on the map is hidden only when it is hidden itself: the parking door's lock was
+  hidden through its relay switch, which Home Assistant hides because the lock wraps it. A row switched off in Advanced
+  Settings, or hidden in Home Assistant, no longer stands for its device.
+
 ## 2.496.975
 
 - **A room lists every device in it.** A device with parts in two rooms (the Gym Light wall switch: one light in the Gym
