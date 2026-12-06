@@ -4,13 +4,13 @@
 // The feed itself — which of four ways reaches the camera, the watchdogs and
 // the fallback between them — is cameraPlayer.ts driving cameraTiers.ts.
 // This file is everything around the picture: gestures, chrome, zoom, the
-// camera picker and the status bar. ⚠️ ITS FRAME IS THE DEVICE WINDOW'S (architecture review round 1, 2026-12-06):
+// cameras' names and the status bar. ⚠️ ITS FRAME IS THE DEVICE WINDOW'S (architecture review round 1, 2026-12-06):
 // BasePanel's look over a full-screen video draws the dialog, Escape and Back, the issue line, the notice, Edit, Open
 // Ticket, "Also on this device", the linked switch and sensor, Back and Close; this hands it the picture and its own
 // controls.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { VideoOff, Maximize2, Minimize2, ZoomOut, Check, Video, Volume2, VolumeX, RotateCw, List, Expand, Shrink } from "lucide-react";
+import { VideoOff, Maximize2, Minimize2, ZoomOut, Video, Volume2, VolumeX, RotateCw, Expand, Shrink } from "lucide-react";
 import { cameraFitsView, setCameraFitsView, setLastCamera } from "@/utils/viewPrefs";
 import type { PanelProps } from "@/types/panel.types";
 import { useRailLayout } from "@/utils/railLayout";
@@ -20,7 +20,6 @@ import { createCameraPlayer, type CameraPlayer, type CameraPlayerState } from ".
 import { cameraTiers } from "./cameraTiers";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { useMediaZoom } from "@/hooks/useMediaZoom";
-import { useBackToClose } from "@/hooks/useBackToClose";
 import { tapDebug } from "@/utils/tapDebug";
 import { WHEEL_IDLE_MS, swipeStep, wheelOwner, wheelStep } from "./cameraGestures";
 import { STATUS_COLOR } from "@/utils/stateColors";
@@ -43,7 +42,7 @@ import Button from "@/components/common/Button";
 interface Props extends PanelProps {
   /** Lets the camera pin continuous rendering while the stream is open. */
   pinContinuous?: () => () => void;
-  /** Swap this panel to another entity — drives the camera names, the list and the swipe. */
+  /** Swap this panel to another entity — drives the camera names, the arrow keys and the swipe. */
   onOpenEntity?: (entityId: string) => void;
 }
 
@@ -160,9 +159,8 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
 
   // ── Escape, and the focus contract that comes with it ────────────────────
   // The frame's (BasePanel's look over a video: useModalA11y on its root, Back to the window it came from). Escape and
-  // Back unwind INNERMOST FIRST — picker, then feed, then villa — because each surface registers itself with
+  // Back unwind INNERMOST FIRST — the readings menu, then feed, then villa — because each surface registers itself with
   // `useBackToClose` and both gestures dismiss the top of that one stack.
-  const closePicker = useCallback(() => setPickerOpen(false), []);
   // The frame's root, handed back: the full screen and a swipe anywhere in the window read it.
   const rootRef = useRef<HTMLDivElement | null>(null);
   const zoom = useMediaZoom<HTMLDivElement>();
@@ -200,7 +198,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   const railVertical = useRailLayout();
   // Reorders .camera-controls' vertical (phone-landscape) column ONLY — the
   // portrait row keeps its natural DOM order untouched. Close-top/fullscreen-
-  // 2nd/the list-then-the rest reads more natural for a one-handed reach down a
+  // 2nd/then-the rest reads more natural for a one-handed reach down a
   // side rail than the portrait row's order does; flexbox `order` gets there
   // without a second copy of the buttons.
   const vOrder = (n: number): React.CSSProperties | undefined =>
@@ -216,7 +214,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // ⚠️ CHOSEN AGAIN ONLY WHEN WHAT IT READS CHANGES: `entities`, `devices` and `entityLabel` are new on every push of
   // the villa's system, and the choice sorted every entity id of the villa each time. The key is everything
   // camerasToWatch reads, for the cameras and pictures alone (and the open one).
-  // ⚠️ ONLY THE CAMERAS THIS PROFILE MAY WATCH (architecture review, 2026-12-06): the steps, the names and the picker
+  // ⚠️ ONLY THE CAMERAS THIS PROFILE MAY WATCH (architecture review, 2026-12-06): the steps and the names
   // listed every camera of the villa, whatever the profile; they read the tile's one list (panelRules.camerasToWatch).
   const { role } = useProfile();
   const camKey = Object.keys(entities)
@@ -290,18 +288,22 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   onFeedWheelRef.current = onFeedWheel;
   useEffect(() => () => window.clearTimeout(wheelIdle.current), []);
 
-  // ⚠️ ONE WAY TO SWITCH (owner, 2026-12-06): on a tablet, a laptop or a TV the cameras' names are a row of their own,
-  // shown from the start (.camera-names); on a phone, the list (List, on the first tap) and the swipe. Previous, Next
-  // and the hold on Next that opened the list are gone; the arrow keys, the swipe and the trackpad still step.
-  const [pickerOpen, setPickerOpen] = useState(false);
-  // The picker is a surface too, so it registers like one — that is what puts
-  // it ABOVE the feed on the stack and makes "innermost first" a fact of the
-  // registration order rather than a rule either gesture has to remember.
-  useBackToClose(closePicker, pickerOpen);
-  // the frame holds the chrome up too (its readings or issue cards open, the mouse over the buttons: BasePanel onHold)
+  // ⚠️ ONE WAY TO SWITCH, ON EVERY SCREEN (owner, 2026-12-06: "show the bar at the bottom with all cameras at the top
+  // instead", "make this top bar visible on mobile phone screen too, instead of the button at the bottom"): the
+  // cameras' names are a row under the title on a phone as on a TV (.camera-names); the phone's List button and its
+  // menu are gone. The arrow keys, the swipe and the trackpad still step.
+  const namesRef = useRef<HTMLDivElement | null>(null);
+  // the one watched scrolled into the row's view (a long row scrolls sideways), on opening and at every change of camera
+  useEffect(() => {
+    const row = namesRef.current;
+    const cur = row?.querySelector<HTMLElement>("[aria-current]");
+    if (!row || !cur) return;
+    const r = row.getBoundingClientRect(), c = cur.getBoundingClientRect();
+    // the row alone scrolls (scrollIntoView would scroll the window's ancestors too)
+    row.scrollLeft += c.left + c.width / 2 - (r.left + r.width / 2);
+  }, [mapping.entityId, cameraIds]);
+  // the frame holds the chrome up (its readings or issue cards open, the mouse over the buttons: BasePanel onHold)
   const [frameHeld, setFrameHeld] = useState(false);
-  // a menu over the feed (the camera picker, the frame's) holds the chrome up while it is open
-  const menuOpen = pickerOpen || frameHeld;
 
   // ── Left/Right arrows step cameras — the keyboard's swipe ────────────────
   // The same direction as the touch gesture, so Right always means "the next camera" whichever way
@@ -309,11 +311,8 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // that gate exists because a one-finger drag is also how you pan a zoomed
   // feed, and a key press competes with nothing.
   //
-  // Not registered while the picker is open — the arrows belong to whatever is
-  // on top, and stepping the feed behind an open list would change the thing
-  // the list is offering to change.
   // (Modifier keys and a focused text field are left alone — useArrowStep.)
-  useArrowStep((delta) => stepCameraRef.current(delta), canCycle && !pickerOpen);
+  useArrowStep((delta) => stepCameraRef.current(delta), canCycle);
 
   // Swipe left/right on the feed itself cycles cameras. Gated on NOT zoomed: a single-finger
   // drag is already a complete no-op in useMediaZoom until the feed is zoomed
@@ -425,7 +424,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // already-small screen on a bar the user only needs for a moment at a time.
   //
   // `chromeHeld` is a separate, non-expiring reason to stay visible (hovering
-  // the controls with a mouse, or having the camera picker open) — a cluster
+  // the controls with a mouse, or having the readings menu open) — a cluster
   // that vanished from under the cursor mid-reach would be worse than one
   // that never hid at all. The timer restarts on every activity event; the
   // effect re-runs only when a HELD state changes, not on every mouse move,
@@ -436,10 +435,10 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // also how the close button is reached.
   const [chromeVisible, setChromeVisible] = useState(false);
   // Read through a ref, not a dependency: bumpChrome must keep a STABLE
-  // identity or every hover/picker change would re-run the effect below and
+  // identity or every hover/menu change would re-run the effect below and
   // re-show chrome the user had just dismissed.
   const heldRef = useRef(false);
-  heldRef.current = menuOpen;
+  heldRef.current = frameHeld;
   const idleTimer = useRef<number | undefined>(undefined);
 
   /** Show, and (re)start the idle countdown unless something is holding it. */
@@ -454,7 +453,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     setChromeVisible(false);
   }, []);
 
-  // Holding (mouse over the controls, or the camera picker menu open) freezes
+  // Holding (mouse over the controls, or the readings menu open) freezes
   // the countdown; releasing restarts it. Also supplies the initial "visible"
   // state on mount, since it runs once with nothing held.
   // Freeze the countdown while something holds the chrome open, and re-arm it
@@ -463,11 +462,11 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // appear for its first few seconds on every open.
   const wasHeld = useRef(false);
   useEffect(() => {
-    const held = menuOpen;
+    const held = frameHeld;
     if (held) window.clearTimeout(idleTimer.current);
     else if (wasHeld.current) bumpChrome();
     wasHeld.current = held;
-  }, [menuOpen, bumpChrome]);
+  }, [frameHeld, bumpChrome]);
   useEffect(() => () => window.clearTimeout(idleTimer.current), []);
 
   // ── Input-type-specific chrome behaviour (the standard video contract) ──
@@ -571,7 +570,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // line never came. It hands the frame its picture and its own controls.
   return (
     <BasePanel title={mapping.label} entityId={mapping.entityId} icon={<Video size={22} />} onClose={onClose} video={{
-      className: `${chromeVisible || menuOpen ? "" : "chrome-hidden"}${canCycle ? " has-names" : ""}`.trim(),
+      className: chromeVisible || frameHeld ? "" : "chrome-hidden",
       rootRef, rootProps: chromeActivity, onHold: setFrameHeld,
       // Exiting zoom used to add a button to .camera-controls, shifting every icon there the instant you zoomed in: a
       // pill under the title instead, out of the way of the cluster the user is about to reach for.
@@ -645,9 +644,10 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
           )}
         />
       ),
-      // ⚠️ THE CAMERA'S OWN BUTTONS, ONE LINE OF THEIR OWN ON A PHONE (owner, 2026-10-21): its moves, its siren and its
-      // sound, one group (.camera-device-controls) — a line above the usual ones on an upright phone, among them
-      // everywhere else. No explicit icon `size`: .media-btn sizes every icon to the same share of its button.
+      // ⚠️ THE CAMERA'S OWN BUTTONS ON THE SAME ROW AS FULL SCREEN AND CLOSE (owner, 2026-12-06: "can you move the
+      // additional control buttons at the same row as the extend / close buttons?"): its moves, its siren and its sound,
+      // one group (.camera-device-controls) among the usual buttons on every screen, wrapping whole only when the row
+      // cannot hold them. No explicit icon `size`: .media-btn sizes every icon to the same share of its button.
       deviceControls: (
         <>
           {/* the camera's own moves and siren, the owner's (CameraDeviceButtons) */}
@@ -660,15 +660,9 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
         </>
       ),
       // Vertical (phone-landscape) rail order differs from this DOM/portrait order — see vOrder: Close top, Fullscreen
-      // 2nd, the list 3rd, the linked switch last.
+      // 2nd, the linked switch last.
       controls: (
         <>
-          {/* The list of cameras, the phone's way to switch (with the swipe): hidden where the names' row shows them
-              (.camera-list-btn, 03-panels.css). */}
-          {canCycle && (
-            <Button on="photo" lit={pickerOpen} icon={<List />} label="Choose a camera" aria-haspopup="menu"
-              className="camera-list-btn" aria-expanded={pickerOpen} style={vOrder(3)} onClick={() => setPickerOpen(true)} />
-          )}
           {fitMatters && (
             <Button on="photo" lit={fit} icon={fit ? <Shrink /> : <Expand />} aria-pressed={fit}
               label={fit ? "Actual size" : "Fit to screen"} style={vOrder(2)} onClick={toggleFit} />
@@ -680,51 +674,17 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
           )}
         </>
       ),
-      after: (
-        <>
-          {/* ⚠️ THE CAMERAS' NAMES, ALWAYS IN SIGHT ON A TABLET, A LAPTOP OR A TV (owner, 2026-12-06): a row under the
-              timeline, outside the controls that come and go, the one watched marked; one line that scrolls sideways
-              when they do not fit. Not on a phone, where the list does it (.camera-names, 03-panels.css). */}
-          {canCycle && (
-            <div className="camera-names" role="group" aria-label="Cameras">
-              {cameraIds.map((id) => (
-                <Button key={id} on="photo" lit={id === mapping.entityId} aria-current={id === mapping.entityId || undefined}
-                  icon={<Video aria-hidden="true" />} tip={null}
-                  onClick={() => { if (id !== mapping.entityId) onOpenEntity?.(id); }}>{entityLabel(id)}</Button>
-              ))}
-            </div>
-          )}
-          {/* Camera picker — opened by its own button (a phone's). A plain list rather than a radial dial: this is a
-              flat list of names, nothing spatial about it. */}
-          {pickerOpen && (
-            <>
-              <div className="camera-picker-backdrop" onClick={() => setPickerOpen(false)} />
-              <div className="hud-menu camera-picker-menu" role="menu" aria-label="Choose a camera">
-                <div className="hud-menu-header">Cameras</div>
-                <div className="camera-picker-list">
-                  {cameraIds.map((id) => {
-                    const isCurrent = id === mapping.entityId;
-                    return (
-                      <button
-                        key={id}
-                        role="menuitemradio"
-                        aria-checked={isCurrent}
-                        className={`hud-menu-item${isCurrent ? " active" : ""}`}
-                        onClick={() => {
-                          setPickerOpen(false);
-                          if (!isCurrent) onOpenEntity?.(id);
-                        }}
-                      >
-                        {isCurrent ? <Check size={16} /> : <Video size={16} />}
-                        <span>{entityLabel(id)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </>
-          )}
-        </>
+      names: canCycle && (
+        // ⚠️ THE CAMERAS' NAMES AT THE TOP, ON EVERY SCREEN (owner, 2026-12-06): right under the title, always in sight
+        // while the controls come and go, the one watched marked; one line that scrolls sideways when they do not fit
+        // (a finger scrolling it is never a swipe to the next camera: the swipe's guard above).
+        <div className="camera-names" role="group" aria-label="Cameras" ref={namesRef}>
+          {cameraIds.map((id) => (
+            <Button key={id} on="photo" lit={id === mapping.entityId} aria-current={id === mapping.entityId || undefined}
+              icon={<Video aria-hidden="true" />} tip={null}
+              onClick={() => { if (id !== mapping.entityId) onOpenEntity?.(id); }}>{entityLabel(id)}</Button>
+          ))}
+        </div>
       ),
     }}>{null}</BasePanel>
   );
