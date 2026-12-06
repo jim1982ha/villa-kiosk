@@ -266,9 +266,12 @@ const buttons = [...elements(hud, "button"), ...elements(hud, "Button")];
 const buttonName = (b) => propText(b, "aria-label") ?? propText(b, "label") ?? "";
 const holds = (pick) => buttons.filter(pick).some((b) => b.getText().includes("{unreadMark}"));
 ck("  ...on the robot, apart from its count of open issues", holds((b) => propText(b, "onClick") === "onOpenCockpit"));
-ck("  ...on a phone, on the gear and on the menu's Cockpit row",
-   holds((b) => /Menu/.test(buttonName(b))) && holds((b) => propText(b, "role") === '"menuitem"'
-     && /onOpenCockpit\(\)/.test(propText(b, "onClick") ?? "")));
+// ⚠️ ONE COCKPIT BUTTON ON BOTH BARS (owner, 2026-12-06): the phone draws the roomy screen's own button beside its gear,
+// so the mark is on it there too; the gear and the menu's Cockpit row it used to sit on are gone from the phone's way in
+const group = (cls) => elements(hud, "div").find((e) => propText(e, "className") === `"${cls}"`)?.getText() ?? "";
+ck("  ...on a phone, on that same Cockpit button beside the gear",
+   /const cockpitButton = \(\s*<Button[\s\S]*?\{unreadMark\}\s*<\/Button>\s*\);/.test(hud.getText())
+   && group("hud-group hud-overflow").includes("{cockpitButton}") && group("hud-right-inline hud-group").includes("{cockpitButton}"));
 ck("Messages opens where its opening says (the top bar: Issues), else where the model says, and marks nothing itself (the Cockpit's opening does: readAtOpening)",
    /useState<MessagesFilter>\(\(\) => start \?\? openingFilter\(unread, opening, unreadReports\)\)/.test(tab) && !/shown\(/.test(tab)
    // ...and until a filter is chosen it follows what is unread (VESTA's feed read after the Cockpit opened)
