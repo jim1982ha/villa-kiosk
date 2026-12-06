@@ -1,6 +1,6 @@
 // src/components/hud/RoomStrip.tsx
 // A CHOSEN ROOM'S CONTROLS, IN ONE STRIP (owner, 2026-12-06: "tap a room: its controls in one strip"): choosing a room
-// (the Rooms picker, a room chip's tap, Search's Go, the floor's hold dial, a room line of the villa pictures) shows,
+// (the Rooms picker, a room chip's tap, Search's Go, the Rooms ring, a room line of the villa pictures) shows,
 // just under the top bar in the notices' column, "<Room> · N lights on" and what can be done there: Lights off (only
 // while one is on), its Devices (the room's list, what holding its chip opens) and its Scenes (only when it has some
 // this profile may run). Dashboard says when it shows and closes; this draws it.

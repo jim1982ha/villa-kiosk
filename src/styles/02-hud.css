@@ -334,10 +334,8 @@
 /* offline: lost contact, grey as every lost contact (owner, 2026-11-22, colour code rule 2) */
 .conn-dot.offline .dot { background: var(--status-lost); box-shadow: 0 0 8px var(--status-lost); }
 
-/* Rooms dial button — vertically centred on the left edge so its long-press
-   radial fans out symmetrically over the full height. */
-/* The Rooms dial button + the 1F/2F floor toggle now flow together in the
-   left-column .hud-stack (see HUD). "1F"/"2F" are text, not icons. */
+/* The 1F/2F floor toggle flows in the left-column .hud-stack (see HUD).
+   "1F"/"2F" are text, not icons. */
 .hud-floor-btn { font-size: var(--text-sm); font-weight: 700; letter-spacing: 0.02em; }
 /* The floor block is the left rail's width (--hud-rail-w, shared with the
    app-icon tile above it); its buttons fill it. ::before, not ::after, for
@@ -350,9 +348,10 @@
 /* The invisible 44px touch target of the floor buttons and the app-icon tile: every map button's ::before, one body
    with every other small control's reach (01-base.css "A finger's reach"). */
 
-/* Rooms dial popup: tappable floating chips on arcs beside the button (see
-   RadialRoomMenu). The full-screen backdrop catches an outside tap to dismiss;
-   a faint scrim focuses attention and reads as "modal". */
+/* The Rooms ring: floating chips on arcs beside the Rooms button, the floors
+   inside, the rooms of the floor being looked at outside (see RadialRoomMenu).
+   The full-screen backdrop catches an outside tap to dismiss; a faint scrim
+   focuses attention and reads as "modal". */
 .radial-room-menu { position: fixed; inset: 0; z-index: var(--z-fullscreen); pointer-events: auto; background: var(--scrim); backdrop-filter: blur(1px); }
 .radial-item {
   position: fixed; transform: translate(-50%, -50%);
@@ -375,12 +374,12 @@
 .radial-item.active { background: var(--accent); color: var(--text-on-accent); border-color: var(--accent); }
 @keyframes radial-pop { from { opacity: 0; transform: translate(-50%, -50%) scale(0.8); } }
 /* The rooms as ONE scrollable column, when they do not fit the arc on this
-   screen (a phone held upright, a long room list): never overlapping, always
-   above the "Manage rooms" button. */
+   screen (a phone held upright, a long room list): never overlapping, right of
+   the floor chips. */
 .radial-list {
   position: fixed; z-index: var(--z-raised);
   top: calc(var(--safe-top) + var(--hud-bar-h) + 12px);
-  bottom: calc(max(28px, var(--safe-bottom-float)) + 64px);
+  bottom: max(28px, var(--safe-bottom-float));
   display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
   overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   padding: 4px 8px 4px 4px; max-width: calc(100vw - 24px);
@@ -388,28 +387,6 @@
 .radial-list .radial-item { position: static; transform: none; flex: 0 0 auto; animation: radial-pop-list 0.12s ease-out; }
 .radial-list .radial-item:active { transform: scale(0.94); }
 @keyframes radial-pop-list { from { opacity: 0; transform: scale(0.9); } }
-
-/* "Manage rooms" — the full Rooms list (create/edit/re-anchor), the one
-   thing the old Rooms button's long-press reached that this dial's floor/
-   room picking doesn't cover. Pinned at a FIXED screen position (bottom
-   centre), deliberately NOT part of the arc layout above: the arcs are
-   anchored to whichever floor button was held and their size varies with
-   the room count, so anything sharing that coordinate system could collide
-   with a long room list. A fixed, independent spot can't. */
-.radial-manage-btn {
-  position: fixed; left: 50%; bottom: max(28px, var(--safe-bottom-float));
-  transform: translateX(-50%);
-  display: flex; align-items: center; gap: 8px;
-  padding: 10px 18px; border-radius: 999px; white-space: nowrap; cursor: pointer;
-  font-size: var(--text-sm); font-weight: 600; color: var(--text-primary);
-  background: var(--bg-overlay); border: 1px solid var(--hairline-strong);
-  box-shadow: 0 6px 20px var(--shadow); backdrop-filter: blur(8px);
-  animation: radial-pop 0.12s ease-out;
-}
-@media (hover: hover) {
-  .radial-manage-btn:hover { background: var(--accent); color: var(--text-on-accent); border-color: var(--accent); }
-}
-.radial-manage-btn:active { transform: translateX(-50%) scale(0.96); }
 
 /* Left-side control column: floor switch, then the Room + Switch View stack,
    all aligned under the brand on the left edge. */

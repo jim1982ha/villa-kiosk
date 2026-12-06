@@ -67,7 +67,7 @@ export function isDoublePress(elapsedMs: number, dx: number, dy: number): boolea
 /** A hold that DESTROYS something (the superadmin delete gate on Facility
  *  rows): deliberately slower, so it is hard to trip by accident. */
 export const HOLD_MS_DESTRUCTIVE = 600;
-/** The top bar's icons and floor buttons — what they have always used. A hold
+/** The top bar's icons and the Rooms button — what they have always used. A hold
  *  on a top-bar icon competes with nothing; 600 there would be a 25% slower
  *  hold on the app's most-used buttons. */
 export const HOLD_MS_HUD = 480;
