@@ -130,7 +130,7 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
      R.cameraChoices(all, "camera.hik", hid, placed));
   const { readFileSync } = await import("node:fs");
   ck("  ...and the camera window steps through and lists exactly that",
-     /camerasToWatch\(role, entities, config\.entityMap, mapping\.entityId, devices, entityLabel\)/
+     /camerasToWatch\(watches, entities, config\.entityMap, mapping\.entityId, devices, entityLabel\)/
        .test(readFileSync(new URL("../../src/components/panels/CameraPanel.tsx", import.meta.url), "utf8")));
   // owner, 2026-12-06: one order for the window's names and the bottom bar's Cameras tile — by the name a person reads
   const names = { "camera.hik": "Zeta gate", "camera.tapo_hd": "Alpha room", "camera.solo_direct": "Mid hall" };
@@ -143,7 +143,10 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
     const entities = Object.fromEntries(all.map((id) => [id, { entity_id: id, state: "idle", attributes: {} }]));
     const map = { "camera.tapo_hd": { entityId: "camera.tapo_hd", type: "camera", category: "access_control" },
       "camera.hik": { entityId: "camera.hik", type: "camera", category: "access_control" } };
-    const watch = (role) => R.camerasToWatch(role, entities, map, "", devices, (id) => names[id] ?? id);
+    const { deviceAccess } = await import("@/auth/deviceAccess");
+    // each profile's one answer (auth/deviceAccess: watches), as the bar and the camera window ask it
+    const watch = (role) => R.camerasToWatch(deviceAccess({ role, entityMap: map, entities }).watches, entities, map, "", devices,
+      (id) => names[id] ?? id);
     const seenBy = Object.fromEntries(Object.keys(roles).map((r) => [r, watch(r).join()]));
     ck("a profile denied cameras watches none, even a doorbell camera in a category it may see; every other profile all, in order",
        roles.guest.allowedCategories.includes("access_control") && roles.guest.deniedTypes.includes("camera")
@@ -165,7 +168,7 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
   ck("  ...and none marked when the one watched last is no longer listed",
      !/aria-checked="true"/.test(list("camera.gone")));
   ck("  ...and the bar draws the tile for the same list",
-     /camerasToWatch\(role, entities, config\.entityMap, "", devices, entityLabel\)/
+     /camerasToWatch\(access\.watches, entities, config\.entityMap, "", devices, entityLabel\)/
        .test(readFileSync(new URL("../../src/components/hud/SummaryBar.tsx", import.meta.url), "utf8")));
 }
 

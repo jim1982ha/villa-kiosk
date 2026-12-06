@@ -16,6 +16,8 @@ import { onOffSummary } from "@/utils/entityState";
 import type { HassEntity } from "@/types/ha.types";
 import type { Category, EntityMapping } from "@/types/scene.types";
 import { CATEGORY_ORDER } from "./EntityCategories";
+import type { DeviceAccess } from "@/auth/deviceAccess";
+import { powerFacts } from "./villaSummary";
 
 type IconType = ComponentType<{ size?: number | string }>;
 
@@ -47,7 +49,11 @@ export function deriveTiles(
   entities: Record<string, HassEntity>,
   entityMap: Record<string, EntityMapping>,
   resolvedRooms: Record<string, string>,
-  can: (c: Category) => boolean,
+  /** What the signed-in profile may do with each device (auth/deviceAccess): a tile counts only what it lists (`has`)
+   *  and offers its switches only where it may switch them (`controls`).
+   *  ⚠️ IT ASKED THE FAMILY ALONE (architecture review round 3, 2026-12-06): `can(category)`, so a guest's tile could
+   *  count a device whose window refused the guest, the mistake ae42cc3ab fixed for the Cameras tile. */
+  access: Pick<DeviceAccess, "has" | "controls">,
   /** HA's device registry (entity_id → device_id) — how the weather station's
    *  sensors are grouped into one station. */
   /** The villa's weather station, found ONCE by the caller (it is O(entities
@@ -67,8 +73,10 @@ export function deriveTiles(
   // tile and the report can no longer disagree about the same door. This
   // function only chooses the words, the tone and what a tap opens.
   const facts = villaSummary({
-    entities, devices: allowed ?? { has: () => true }, resolvedRooms,
+    entities, devices: { has: (id) => (allowed?.has(id) ?? true) && access.has(id) }, resolvedRooms,
   });
+  // the tile's switches: offered when the profile may switch every device it lists
+  const can = (ids: readonly string[]) => ids.length > 0 && ids.every(access.controls);
 
   // ── Door locks ───────────────────────────────────────────────────────
   // `lock.*` entities only — see locksGroup's own docstring for why this
@@ -118,7 +126,7 @@ export function deriveTiles(
       category: "access_control",
       entityIds: locksG.entityIds,
       title: locksG.title,
-      canControl: can("access_control"),
+      canControl: can(f.ids),
     });
   }
 
@@ -149,7 +157,7 @@ export function deriveTiles(
       id: "__lights", kind: "lights", icon: lightsG.icon, label: "Lights",
       value: onOffSummary(n, facts.lights.ids.length),
       tone: n > 0 ? "on" : "off", category: "light",
-      entityIds: lightsG.entityIds, title: lightsG.title, canControl: can("light"),
+      entityIds: lightsG.entityIds, title: lightsG.title, canControl: can(facts.lights.ids),
     });
   }
 
@@ -174,7 +182,7 @@ export function deriveTiles(
         ? fmtTemp(avg, tempUnit)
         : onOffSummary(active.length, f.ids.length),
       tone: active.length ? "on" : "off", category: "comfort",
-      entityIds: f.ids, title: "Climate", canControl: can("comfort"),
+      entityIds: f.ids, title: "Climate", canControl: can(f.ids),
     });
   }
 
@@ -186,10 +194,11 @@ export function deriveTiles(
   // along, three files away; this now asks it.
   // Every power sensor, not only the villa's devices — a plug's or a pump's
   // power sensor is a FOLDED member, not a device (see villaSummary's header).
-  // Only for a profile that may see the energy category — the tile opens the
-  // Energy window, and the guest profile excludes energy (2.496.210).
-  if (facts.power && can("energy")) {
-    const totalW = facts.power.totalW;
+  // Only the power sensors the profile lists — the tile opens the Energy window, and the guest profile excludes
+  // energy (2.496.210); one it may not see is neither counted nor summed.
+  const power = facts.power && powerFacts(Object.fromEntries(facts.power.ids.filter(access.has).map((id) => [id, entities[id]])));
+  if (power) {
+    const totalW = power.totalW;
     tiles.push({
       id: "__energy", kind: "energy", icon: Zap, label: "Energy",
       // ⚠️ ASKED, NOT RESTATED. This was a third copy of the ≥1000 → kW rule,
@@ -201,7 +210,7 @@ export function deriveTiles(
       // `totalW > 3000` once made the tile permanently red on one install and never lit on another).
       tone: "neutral",
       category: "energy",
-      entityIds: facts.power.ids, title: "Energy", canControl: false,
+      entityIds: power.ids, title: "Energy", canControl: false,
     });
   }
 

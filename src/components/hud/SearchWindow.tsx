@@ -17,7 +17,6 @@ import { Pager, usePaged } from "@/components/common/Paged";
 import { useConfig } from "@/config/ConfigContext";
 import { useHA } from "@/ha/HAStateStore";
 import { useProfile } from "@/auth/ProfileContext";
-import { mayControlDevice } from "@/auth/permissions";
 import { ROLE_LABELS } from "@/auth/roles";
 import { useVillaModel } from "@/config/VillaModel";
 import { useDeviceSearch } from "@/hooks/useDeviceSearch";
@@ -39,18 +38,17 @@ export default function SearchWindow({ scenes, onClose, onGoToRoom, onOpenEntity
   const { config } = useConfig();
   const { entities } = useHA();
   const { role } = useProfile();
-  const { visibleEntities, visibleTo } = useVillaModel();
+  const { visibleEntities, accessFor } = useVillaModel();
   const src = useDeviceSearch();
   const { renderRow } = useDeviceRows();
   const scene = useSceneConfirm();
 
-  const listed = useMemo(() => {
-    const covers = visibleTo(role);
-    return Object.keys(visibleEntities).filter((id) => covers.has(id)).sort();
-  }, [visibleEntities, visibleTo, role]);
+  // what this profile may list and switch: the one answer (auth/deviceAccess), as the tiles and the map ask it
+  const access = useMemo(() => accessFor(role), [accessFor, role]);
+  const listed = useMemo(() => Object.keys(visibleEntities).filter(access.has).sort(), [visibleEntities, access]);
   const found = quickSearch(query, {
     devices: listed,
-    mayControl: (id) => mayControlDevice(role, id, config.entityMap[id], entities[id]),
+    mayControl: access.controls,
     src, rooms: config.teleportPoints, scenes,
   });
   const nothing = query.trim() && !found.rooms.length && !found.devices.length && !found.scenes.length;

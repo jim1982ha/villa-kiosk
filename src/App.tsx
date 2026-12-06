@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ConfigProvider, type ConfigWorld } from "@/config/ConfigContext";
 import DeviceConfigSync from "@/config/DeviceConfigSync";
 import UnavailableByDesignSync from "@/ha/UnavailableByDesignSync";
@@ -9,16 +10,25 @@ import ProfileGate from "@/components/auth/ProfileGate";
 import { TipLayer } from "@/components/common/Tip";
 import { SuperadminGate } from "@/auth/SuperadminGate";
 import Dashboard from "@/pages/Dashboard";
-import { ConversationProvider } from "@/messages/ConversationContext";
+import { ConversationProvider, type ConversationWorld } from "@/messages/ConversationContext";
+import type { MessagesWorld } from "@/messages/AnnouncementsContext";
 import { markBoot } from "@/utils/bootTimeline";
 
-/** A whole villa already answered (the villa's system, the config, who is signed in, the Agent, the Facility record),
- *  each handed to its store's provider instead of that store's live connection. ⚠️ For a check only (architecture
- *  review round 2, 2026-12-06): tests/oracles/app_opens.mjs opens the whole app over a pretend villa
+/** A whole villa already answered (the villa's system, the config, who is signed in, the Agent, the Facility record,
+ *  the villa's messages and VESTA's cards, this profile's conversation), each handed to its store's provider instead of
+ *  that store's live connection. ⚠️ For a check only (architecture review round 2, 2026-12-06; the inbox and the
+ *  conversation: round 3): tests/oracles/app_opens.mjs opens the whole app over a pretend villa
  *  (tests/consistency/villa.mjs). The app itself is opened with none (main.tsx). */
-export interface VillaWorld { ha: HAWorld; config: ConfigWorld; profile: ProfileWorld; agent: AgentWorld; fm: FmWorld }
+export interface VillaWorld {
+  ha: HAWorld; config: ConfigWorld; profile: ProfileWorld; agent: AgentWorld; fm: FmWorld;
+  messages: MessagesWorld; conversation: ConversationWorld;
+}
 
-export default function App({ world }: { world?: VillaWorld }) {
+export default function App({ world, piece }: {
+  world?: VillaWorld;
+  /** ⚠️ A check's piece of the villa view, drawn in its place under every provider (pages/Dashboard `piece`). */
+  piece?: ReactNode;
+}) {
   // React reached the app. First-write-wins, so re-renders and StrictMode's
   // double-invoke are both harmless.
   markBoot("react");
@@ -66,8 +76,8 @@ export default function App({ world }: { world?: VillaWorld }) {
                     {/* This profile's conversation with VESTA: the robot, Messages' pinned thread and "Ask VESTA"
                         read it. ⚠️ Set up before the villa page, not in its return (architecture review round 2,
                         2026-12-06): it reads nothing of the page, only the profile. */}
-                    <ConversationProvider>
-                      <Dashboard />
+                    <ConversationProvider world={world?.conversation}>
+                      <Dashboard world={world?.messages} piece={piece} />
                     </ConversationProvider>
                   </AgentProvider>
                 </SuperadminGate>

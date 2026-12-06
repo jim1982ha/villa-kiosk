@@ -305,7 +305,7 @@ export function aboutActivity(item: Pick<AttentionItem, "monitoredUntil">): bool
   return !!item.monitoredUntil;
 }
 
-/** The amber issues one profile's Cockpit lists (`may`: the devices it may see, villaVisibility.visibleTo): what a
+/** The amber issues one profile's Cockpit lists (`may`: the devices it may see, VillaModel.accessFor): what a
  *  badge's amber "!" reads in every window that profile opens, the same cards its window's warning sign reads
  *  (issueSeverity) — a guest's badge never shows a problem its own Cockpit does not (architecture review N, card 5). */
 export function faultsFor(problems: VillaProblems, may: (entityId: string) => boolean): ReadonlySet<string> {
@@ -749,7 +749,7 @@ export function attentionFor(att: VillaProblems, may: (entityId: string) => bool
   // (attentionOf has already filed a hidden device's problems under "Other").
   const shows = (id: string) => !att.devices.isHidden(id) && may(id);
   // ⚠️ ASKED OF THE DEVICE, NOT OF THE PART (architecture review item 8, 2026-11-14): a dead part's line names the part,
-  // and a profile that may open only what is on the map (listedDevices) was refused it — the map showed the device's
+  // and a profile that may open only what is on the map (deviceAccess: `has`) was refused it — the map showed the device's
   // "?" to everyone while that profile's Open issues dropped its card, and a fault on an unplaced part of a device it
   // may open was dropped the same way. A problem is raised to whoever may open its device.
   const raises = (id: string) => may(att.devices.deviceOf(id));

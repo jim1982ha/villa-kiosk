@@ -3,7 +3,7 @@
 // announce the last ring again. Texts in the shape the villa's layout writes (custom_templates/vesta_message.jinja's
 // own example and a ring), with placeholder words.
 import { readFileSync } from "node:fs";
-import { h, draw } from "../consistency/screen.mjs";
+import { h, draw, React } from "../consistency/screen.mjs";
 import { ck, done, hasClass } from "../consistency/check.mjs";
 import { parseTsx, elements, propText } from "../consistency/jsx.mjs";
 const { readLayout, parseAnnouncement, parseVestaMessage, ANNOUNCEMENT_NOTICE_MS, noticeFor, pressOf, PRESS_SAID, titleSentences,
@@ -207,13 +207,70 @@ console.log("\n  one record of presses for the page (review Q 2):");
   ck("  ...VESTA's card keeps its press through a quiet rewrite (same step, new number); a new step starts afresh",
      sentCard.get({ ...card, seq: 6 })["a:ap1:y"] === "sent"
      && Object.keys(sentCard.get({ ...card, seq: 7, status: "Approved" })).length === 0);
-  const content = src("components/messages/AnnouncementContent.tsx");
-  // ⚠️ ONE BUTTON ROW (owner, 2026-10-29: "DRY, centralising all the configuration and layout"): RecordButtons presses
-  // through the page's one record, and every screen that shows a record's buttons draws it
-  ck("  ...no screen keeps its own: one button row (RecordButtons) presses through the page's one (AnnouncementsContext)",
-     !/function useAnnouncementPress|PressState>\(/.test(content) && /useAnnouncementPress\(record\)/.test(content)
-     && ["components/hud/AnnouncementNotice.tsx", "components/cockpit/MessagesTab.tsx", "components/messages/VestaThread.tsx"]
-       .every((f) => /<RecordButtons record=/.test(src(f)) && !/useAnnouncementPress/.test(src(f))));
+}
+
+// ⚠️ ONE BUTTON ROW, ONE ROW OF PHOTOS, ON EVERY SCREEN (owner, 2026-10-29: "DRY, centralising all the configuration and
+// layout"; rules "One card, every case"). Drawn by value over the pretend villa (tests/consistency/villa.mjs: a visit at
+// the gate with two photos and its Unlock, VESTA's card of the gate's alert #212 with its photo and Done · Need help,
+// VESTA asking an approval, a conversation whose answer carries a photo and Continue), as the owner, the facility
+// manager and a guest: the notice, the Inbox, the conversation and the Cockpit's issue show each record's same buttons
+// and photos, and a press made anywhere on the page is seen on every one of them (architecture review round 3,
+// 2026-12-06: these were source-text pins, as no screen could be opened with an inbox).
+console.log("\n  every screen shows a record's same buttons and photos, for every profile:");
+{
+  const { pretendVilla } = await import("../consistency/villa.mjs");
+  const { drawAs, inside } = await import("../consistency/screen.mjs");
+  const { OneNotice } = await import("@/components/hud/AnnouncementNotice");
+  const { default: MessagesTab } = await import("@/components/cockpit/MessagesTab");
+  const { default: VestaWindow } = await import("@/components/messages/VestaThread");
+  const { useAnnouncementPress } = await import("@/messages/AnnouncementsContext");
+  const { pressableOf } = await import("@/messages/conversation");
+  const { doorsFor } = await import("@/auth/doors");
+  const J = JSON.stringify;
+  const { messages, conversation } = await pretendVilla();
+  const [visit] = messages.villa.items, [alert, approval] = messages.vesta.items, answer = conversation.read.items[1];
+  const notice = (rec) => h(OneNotice, { announcement: rec, onDismiss: () => {}, step: false, card: null });
+  const inbox = (role, start) => h(MessagesTab, { onOpenEntity() {}, doors: doorsFor(role, true), onRaiseTicket() {},
+    onEditTicket() {}, onReportProblem() {}, start });
+  const thread = h(VestaWindow, { onClose() {}, canOpenPage: true });
+  /** A press made by the page's one record (useAnnouncementPress), drawn before the screens that read it. */
+  const Press = ({ record, command }) => { useAnnouncementPress(record).press(command); return null; };
+  /** A screen's buttons in the one row: each label, and whether it is held while its press is sent. */
+  const buttons = (html) => [...html.matchAll(/<button[^>]*class="[^"]*\bvesta-notice-action\b[^"]*"([^>]*)>([^<]*)<\/button>/g)]
+    .map((m) => m[2] + (/disabled=""/.test(m[1]) ? " (sending)" : ""));
+  /** A screen's photos in the one row: each tile's photo, opened full size by its button. */
+  const photos = (html) => [...html.matchAll(/<figure class="photo-tile[^"]*"><button type="button" class="photo-tile-open"[^>]*><img src="\/announcement-photo\/([0-9a-f]{32}\.jpg)" alt=""\/><\/button>/g)]
+    .map((m) => m[1]);
+  /** The Inbox's card that names `title` (each card its own `messages-card`). */
+  const cardOf = (html, title) => html.split('<div class="messages-card">').slice(1).find((c) => c.includes(title)) ?? "";
+  for (const role of ["owner", "ops", "guest"]) {
+    console.log(`    as ${role}:`);
+    const acts = role !== "guest";
+    const notes = await drawAs(role, inbox(role, "notifications"));
+    const issues = await drawAs(role, inbox(role, "issues"));
+    const visitNotice = await drawAs(role, notice(visit)), approvalNotice = await drawAs(role, notice(approval));
+    const alertNotice = await drawAs(role, notice(alert));
+    ck("    the gate's visit: its Unlock on the notice and on its Inbox card alike, for every profile",
+       J(buttons(visitNotice)) === J(["🔓 Unlock"]) && J(buttons(cardOf(notes, "Visitor at the gate"))) === J(["🔓 Unlock"]),
+       [buttons(visitNotice), buttons(cardOf(notes, "Visitor at the gate"))]);
+    ck("      ...its two photos on its notice, in the one row, in order", J(photos(visitNotice)) === J(visit.photos.map((x) => x.id)), photos(visitNotice));
+    ck(`    VESTA's approval: ${acts ? "Approve · Refuse" : "no button (a guest acts on nothing)"} on the notice and on its Inbox card alike`,
+       J(buttons(approvalNotice)) === J(acts ? ["Approve", "Refuse"] : []) && J(buttons(cardOf(notes, approval.title))) === J(buttons(approvalNotice)),
+       [buttons(approvalNotice), buttons(cardOf(notes, approval.title))]);
+    ck(`    VESTA's alert #212: ${acts ? "Done · Need help" : "no button"} on its notice, its photo there ${acts ? "and in its Cockpit issue" : "(a guest's Inbox lists it folded)"}`,
+       J(buttons(alertNotice)) === J(acts ? ["Done", "Need help"] : []) && J(photos(alertNotice)) === J(alert.photos.map((x) => x.id))
+       && (!acts || J(photos(inside(issues, "messages-card-body"))) === J(photos(alertNotice))),
+       [buttons(alertNotice), photos(alertNotice), photos(inside(issues, "messages-card-body"))]);
+    const talk = await drawAs(role, thread);
+    ck("    the conversation: VESTA's answer with its photo and its Continue (it acts on nothing: every profile)",
+       J(photos(talk)) === J(answer.photos) && J(buttons(talk)) === J(["Continue"]), [photos(talk), buttons(talk)]);
+    // a press made on the page is the page's one record: every screen drawn after it shows it being sent
+    const pressed = await drawAs(role, h(React.Fragment, null, h(Press, { record: visit, command: "/unlock" }),
+      h(Press, { record: pressableOf(answer), command: answer.buttons[0].command }), notice(visit), inbox(role, "notifications"), thread));
+    ck("      ...Unlock pressed once: held while it is sent on the notice and on the Inbox card alike; Continue likewise in the conversation",
+       J(buttons(pressed)) === J(["🔓 Unlock (sending)", "🔓 Unlock (sending)", ...(acts ? ["Approve", "Refuse"] : []), "Continue (sending)"]),
+       buttons(pressed));
+  }
 }
 
 console.log("\n  one wording on every screen (review Q 5):");
@@ -270,19 +327,8 @@ ck("a photo's words: its camera and its time, the time alone when no camera is n
        ["View photo 3 of 4, Entrance left · 18:34", ID("c"), "Entrance left · 18:34"], ["View photo 4 of 4, Main door · 18:35", ID("d"), "Main door · 18:35"]]),
      [tiles, card]);
   const one = draw(h(AnnouncementContent, { announcement: { ...a(9), title: "Ring", photos: [visitPhotos[1]] } }));
-  // ONE ROW ON EVERY SCREEN (rules "One card, every case"): the notice, the full screen, the Inbox's, Watch's and Closed's
-  // cards and an issue's (AnnouncementContent), VESTA's conversation: each draws PhotoRow, none an announcement photo itself
-  const { readdirSync } = await import("node:fs");
-  const tsx = readdirSync(new URL("../../src/", import.meta.url), { recursive: true }).filter((f) => /\.tsx?$/.test(f));
-  const servers = tsx.filter((f) => /announcementPhotoUrl\(/.test(src(f).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")));
-  const rows = tsx.filter((f) => /<PhotoRow /.test(src(f))).sort();
-  ck("  ...the photos drawn by the one row only: the announcement's content, the notice and full screen, the conversation",
-     JSON.stringify(servers.filter((f) => !f.endsWith("messages/announcements.ts")))
-       === JSON.stringify(["components/messages/AnnouncementContent.tsx"])
-     && JSON.stringify(rows) === JSON.stringify(["components/hud/AnnouncementNotice.tsx",
-       "components/messages/AnnouncementContent.tsx", "components/messages/VestaThread.tsx"])
-     && ["components/cockpit/IssueCard.tsx", "components/cockpit/MessagesTab.tsx"].every((f) => /<AnnouncementContent /.test(src(f))),
-     [servers, rows]);
+  // (ONE ROW ON EVERY SCREEN, the notice, the Inbox, the issue and the conversation alike: drawn over the pretend villa
+  // above, "every screen shows a record's same buttons and photos")
   ck("  ...a ring's one photo: a row of one; none: no row", (one.match(/class="photo-tile"/g) ?? []).length === 1
      && !draw(h(AnnouncementContent, { announcement: { ...a(9), title: "Ring" } })).includes("photo-"), one);
   // the tap: the tile opens the one viewer, every photo of the row in it (its words under each), never a second viewer
