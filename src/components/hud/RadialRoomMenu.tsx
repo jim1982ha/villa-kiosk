@@ -39,13 +39,15 @@ interface Props {
   /** Left edge (px) of the one-column list shown when the rooms do not fit the
    *  arc on this screen (roomDial.ringRoomItems); null: the arc. */
   listAt?: number | null;
+  /** A floor chip's hold let go on that chip: the villa shows that floor, its rooms still listed. */
+  onHoldEnd?: (item: RadialItem) => void;
 }
 
 /** A keyboard's Enter or Space on a button: a click no pointer made (`detail` 0). The arc's chips pick on pointerdown,
  *  so a pointer's own click after it is not a second pick. */
 const keyed = (e: React.MouseEvent) => e.detail === 0;
 
-export default function RadialRoomMenu({ floors, rooms, open, onPick, onHold, onBackdrop, onKey, focusKey, listAt = null }: Props) {
+export default function RadialRoomMenu({ floors, rooms, open, onPick, onHold, onHoldEnd, onBackdrop, onKey, focusKey, listAt = null }: Props) {
   const menu = useRef<HTMLDivElement>(null);
   /** The floor chip being pressed (a finger, or Enter/Space down on it), for the hold's end. */
   const pressed = useRef<RadialItem | null>(null);
@@ -54,7 +56,13 @@ export default function RadialRoomMenu({ floors, rooms, open, onPick, onHold, on
   const release = (it: RadialItem) => {
     const was = pressed.current;
     pressed.current = null;
-    if (!floorHold.consumeClick() && was?.key === it.key) onPick(it);
+    const held = floorHold.consumeClick();
+    if (was?.key !== it.key) return;
+    // ⚠️ THE HOLD ENDED ON ITS CHIP SHOWS THAT FLOOR (owner, 2026-12-06: "the selected floor shall update on the map only
+    // if I simply click 1F/2F or leave the long press on the long-pressed button"): while held the rooms are listed and
+    // the villa stays; lifted on the chip, the villa shows that floor, its rooms still listed. Slid off: nothing moves.
+    if (held) onHoldEnd?.(it);
+    else onPick(it);
   };
   // ⚠️ THE KEYBOARD STARTS ON THE RING (a11y audit): opened, its first floor holds the focus, so the arrows and Enter
   // reach the chips without walking the whole page; then the chip the arrows moved to
