@@ -76,7 +76,7 @@ const CAMERA_BAR_LABEL: Record<string, string> = {
 
 export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEntity }: Props) {
   const { connected, ws, entities } = useHA();
-  const { devices } = useVillaModel();
+  const { devices, accessFor } = useVillaModel();
   const { config } = useConfig();
   const entityLabel = useEntityLabel();
   // `motion`: its linked entity when that detects presence (panelHeader, BinarySensorClasses.cameraMotionId), in this
@@ -228,8 +228,9 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
         entities[id]?.attributes.device_class].join("\u0001");
     })
     .join("\u0000");
+  const watches = accessFor(role).watches;
   const cameraIds = useMemo(
-    () => camerasToWatch(role, entities, config.entityMap, mapping.entityId, devices, entityLabel),
+    () => camerasToWatch(watches, entities, config.entityMap, mapping.entityId, devices, entityLabel),
     [camKey, mapping.entityId, role]);
   // the camera watched last on this device: marked in the bottom bar's Cameras list (panelRules.cameraMenu)
   useEffect(() => { setLastCamera(mapping.entityId); }, [mapping.entityId]);

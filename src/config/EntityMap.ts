@@ -68,7 +68,7 @@ export type DeniedKind = EntityType | string;
 
 /** Is `entityId` in a guarded domain this denial list names. Only a guarded domain is denied as a whole: a denied
  *  TYPE ("binary_sensor" for a guest) still lets a device of that domain drawn as another type through, as before. */
-function isDeniedDomain(entityId: string, denied: readonly DeniedKind[]): boolean {
+export function isDeniedDomain(entityId: string, denied: readonly DeniedKind[]): boolean {
   const domain = domainOf(entityId);
   return denied.includes(domain) && GUARDED_DOMAINS.some(([d]) => d === domain);
 }

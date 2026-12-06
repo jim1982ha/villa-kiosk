@@ -114,6 +114,7 @@ ck(`every domain read by a fixed id or prefix scan is readable (${[...scanned.ke
 // sends them none of its state.
 {
   const P = await import("@/auth/permissions");
+  const A = await import("@/auth/deviceAccess");
   const M = await import("@/config/EntityMap");
   const { DEFAULT_CONFIG } = await import("@/config/AppConfig");
   const roles = JSON.parse(readFileSync(new URL("../../rootfs/usr/share/vesta/roles.json", import.meta.url), "utf8")).profiles;
@@ -121,8 +122,8 @@ ck(`every domain read by a fixed id or prefix scan is readable (${[...scanned.ke
   const drawn = (role) => M.resolveMeshToMapping(id, {}, {}, P.filterConfigForRole(DEFAULT_CONFIG, role).deniedTypes ?? []);
   const wrong = Object.entries(roles).filter(([role, r]) => {
     const may = r.capabilities.includes(table.cameraControls.capability);
-    return (drawn(role)?.type === "switch") !== may || !!P.panelMapping(id, {}, role, undefined, { control: true }) !== may
-      || P.mayControlDevice(role, id, undefined, undefined) !== may;
+    const access = A.deviceAccess({ role, entityMap: {}, entities: {} });
+    return (drawn(role)?.type === "switch") !== may || !!access.panel(id, { control: true }) !== may || access.controls(id) !== may;
   }).map(([role]) => role);
   ck("a siren on the map is a switch for the profiles that may sound one, and nothing at all for the others", wrong.length === 0, wrong);
 }

@@ -23,7 +23,8 @@ import { useCriticalDevices } from "@/ha/criticalDevices";
 import { villaDevices, deviceFolding, deviceOf, devicePartsOf, deviceReadings, lookFacts, recordDeviceOf, type VillaDevices } from "./deviceGroups";
 import { roomLabel } from "./devicePlace";
 import { marksOf, type DeviceMarks } from "@/utils/deviceActivity";
-import { effectiveMapped, visibleEntitiesOf, visibleTo } from "./villaVisibility";
+import { effectiveMapped, visibleEntitiesOf } from "./villaVisibility";
+import { deviceAccess, type DeviceAccess } from "@/auth/deviceAccess";
 import type { Role } from "@/auth/roles";
 import type { HassEntity } from "@/types/ha.types";
 import { useAgent } from "@/agent/AgentContext";
@@ -76,9 +77,10 @@ export interface VillaModel extends VillaSets {
    *  overdue schedules, active alarms. Shown only through a profile's view
    *  (useVillaAttention → attention.attentionFor), never counted directly. */
   attention: VillaProblems;
-  /** The devices this profile's lists may name (villaVisibility.visibleTo) —
-   *  the attention badge, the Cockpit list and anything else that asks. */
-  visibleTo: (role: Role | null) => { has(id: string): boolean };
+  /** What this profile may do with each device (auth/deviceAccess): see it (listed, counted: `has`), see it on the map
+   *  now, switch it, watch it, open it. THE one answer every tile, list, badge, tap, Search and camera list asks.
+   *  ⚠️ It replaced `visibleTo`, one of seven answers (architecture review round 3, 2026-12-06). */
+  accessFor: (role: Role | null) => DeviceAccess;
   /** Advanced Settings' devices: one row per stored device, and what is missing (dismissedEntities.inventoryGaps). */
   settings: { rows: DeviceRow[]; stale: string[]; orphans: string[] };
   /** What is wrong with each device, from the Overview's own cards (attention.deviceIssues): the ONE answer the map's
@@ -156,18 +158,24 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
     return { rows, ...gaps };
   }, [entityMap, config.meshBindings, dismissedIds, sceneEntityIds, entities, connected]);
 
-  const model = useMemo(
-    (): VillaModel => ({
-      ...sets, devices, visibleDevices, attention, settings, issues,
-      visibleTo: (role) => visibleTo(role, { mapped: mappedEntityIds, entityMap, entities }),
+  const filter = config.hiddenCategories;
+  const model = useMemo((): VillaModel => {
+    // one answer per profile, built once per model (deviceAccess indexes the links)
+    const access = new Map<Role | null, DeviceAccess>();
+    const accessFor = (role: Role | null) => {
+      let a = access.get(role);
+      if (!a) access.set(role, a = deviceAccess({ role, entityMap, entities, mapped: mappedEntityIds, filter, isHidden: devices.isHidden }));
+      return a;
+    };
+    return {
+      ...sets, devices, visibleDevices, attention, settings, issues, accessFor,
       marks: marksOf(facts, issues.amber),
       marksFor: (role) => {
-        const sees = visibleTo(role, { mapped: mappedEntityIds, entityMap, entities });
+        const sees = accessFor(role);
         return marksOf(facts, faultsFor(attention, (id) => sees.has(id)));
       },
-    }),
-    [sets, mappedEntityIds, devices, visibleDevices, attention, settings, entityMap, entities, issues, facts],
-  );
+    };
+  }, [sets, mappedEntityIds, devices, visibleDevices, attention, settings, entityMap, entities, issues, facts, filter]);
   endSpan();
   return model;
 }

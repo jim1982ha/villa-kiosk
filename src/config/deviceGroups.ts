@@ -513,7 +513,7 @@ export function villaDevices(input: VillaDeviceInput): VillaDevices {
   };
 }
 
-/** The devices ONE PROFILE is shown: the villa's, those `may` open (villaVisibility.visibleTo) — what the Overview, the
+/** The devices ONE PROFILE is shown: the villa's, those `may` open (VillaModel.accessFor) — what the Overview, the
  *  top bar and the Recap count (attention.attentionFor). The fold and the critical list are the villa's own. */
 export function devicesFor(devices: VillaDevices, may: (entityId: string) => boolean): VillaDevices {
   const ids = devices.ids.filter(may);

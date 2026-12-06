@@ -1,5 +1,5 @@
 // src/config/villaVisibility.ts
-// "Which devices is this" — the three sets every Dashboard surface reads,
+// "Which devices is this" — the sets every Dashboard surface reads,
 // decided ONCE (2.496.226). The villa model (VillaModel.tsx) is their only
 // caller; before, the Dashboard derived the on-map set itself, the summary
 // bar rebuilt the visible entities the villa model already had, and the
@@ -8,7 +8,7 @@
 import type { EntityMapping } from "@/types/scene.types";
 import type { HassEntity } from "@/types/ha.types";
 import type { Role } from "@/auth/roles";
-import { isMappingAllowed, listedDevices } from "@/auth/permissions";
+import { deviceAccess } from "@/auth/deviceAccess";
 import { CATEGORY_ORDER, effectiveCategory, subjectOf } from "./EntityCategories";
 import { roomKey } from "./roomKey";
 import type { Category } from "@/types/scene.types";
@@ -49,27 +49,6 @@ export function visibleEntitiesOf(
   return out;
 }
 
-/**
- * The devices a profile's lists may name: those its lists cover
- * (permissions.listedDevices — a guest's cover only what is on the map) AND
- * whose mapping its profile may see (category and type). An entity with no
- * mapping is judged by the first rule alone. No profile: nothing.
- */
-export function visibleTo(
-  role: Role | null,
-  ctx: { mapped: IdSet; entityMap: Record<string, EntityMapping>; entities: Record<string, HassEntity> },
-): IdSet {
-  if (role === null) return { has: () => false };
-  const listed = listedDevices(role, { has: () => true }, ctx.mapped);
-  return {
-    has: (id) => {
-      if (!listed.has(id)) return false;
-      const m = ctx.entityMap[id];
-      return !m || isMappingAllowed(role, id, m, ctx.entities[id]);
-    },
-  };
-}
-
 /** What a list of the villa's devices is drawn from (the Dashboard's, as it is now). */
 export interface ListSource {
   entityMap: Record<string, EntityMapping>; entities: Record<string, HassEntity>;
@@ -84,6 +63,8 @@ export interface ListSource {
  *  and a room's (below). */
 function listMembers(role: Role | null, ctx: ListSource, wanted: (id: string, mapping: EntityMapping) => boolean): string[] {
   if (role === null) return [];
+  // what this profile may see of each device: the one answer (auth/deviceAccess)
+  const access = deviceAccess({ role, entityMap: ctx.entityMap, entities: ctx.entities });
   return Object.entries(ctx.entityMap)
     .filter(([id, mapping]) => {
       // ⚠️ THE VILLA'S DEVICES, AS THE COUNTS AND THE COCKPIT HAVE THEM (architecture review A, 2026-10-22): this list
@@ -93,7 +74,7 @@ function listMembers(role: Role | null, ctx: ListSource, wanted: (id: string, ma
       if (ctx.isHidden?.(id)) return false;
       if (ctx.deviceOf && ctx.deviceOf(id) !== id) return false;
       if (ctx.dismissed.has(id)) return false;
-      if (!isMappingAllowed(role, id, mapping, ctx.entities[id])) return false;
+      if (!access.sees(id, mapping.type)) return false;
       return wanted(id, mapping);
     })
     .map(([id]) => id);
