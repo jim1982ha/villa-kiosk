@@ -202,11 +202,15 @@ console.log("\n  a reading nobody placed on the map (2.496.258):");
 // A pump: its power sensor is placed, its energy meter is not. The agent's
 // energy-drop ticket names the meter. Driven through the REAL fold.
 const { deviceFolding } = await import("@/config/deviceGroups");
+const { onTheMap } = await import("@/config/onTheMap");
+/** What is on the map, the one answer (config/onTheMap): `scene` drawn by 3D objects, the rows the villa's system has. */
+const mapOf = (scene, entityMap, entities, hidden = new Set(), dismissed = new Set()) => onTheMap({ sceneEntityIds: new Set(scene),
+  entityMap, inHa: (id) => !entities || id in entities, hidden, dismissed });
 const pumpEntities = { ...entities, "sensor.pump_power": ent("sensor.pump_power", "34", "Pump power"),
   "sensor.pump_energy": ent("sensor.pump_energy", "21.6", "Pump energy") };
 const pumpMap = { ...entityMap, "sensor.pump_power": { entityId: "sensor.pump_power", type: "sensor" } };
 const registry = { "sensor.pump_power": "dev-pump", "sensor.pump_energy": "dev-pump", "lock.door": "dev-door" };
-const pumpFold = deviceFolding(pumpMap, [], registry);
+const pumpFold = deviceFolding(mapOf([], pumpMap, pumpEntities).placed, [], registry, {});
 const pumpRows = groupAttention(attentionOf({
   devices: devicesOf({ ids: Object.keys(pumpMap), folding: pumpFold }), entities: pumpEntities, entityMap: pumpMap,
   resolvedRooms: { ...resolvedRooms, "sensor.pump_power": "Pool" },
@@ -220,7 +224,7 @@ ck("  ...so the meter's ticket is the pump's row, with the pump's room",
 ck("  ...and tapping it opens the pump the map shows, not the meter",
    pumpRow?.entityId === "sensor.pump_power", pumpRow?.entityId);
 ck("  ...while a placed entity is never re-folded and a device with nothing placed adds nothing",
-   !pumpFold.has("sensor.pump_power") && deviceFolding(entityMap, [], { "sensor.x": "dev-none" }).size === 0);
+   !pumpFold.has("sensor.pump_power") && deviceFolding(mapOf([], entityMap).placed, [], { "sensor.x": "dev-none" }, {}).size === 0);
 
 console.log("\n  the callers:");
 const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");

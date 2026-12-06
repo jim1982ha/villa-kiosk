@@ -10,6 +10,10 @@
 import { ck, done } from "../consistency/check.mjs";
 import { h, draw } from "../consistency/screen.mjs";
 const { villaDevices } = await import("@/config/deviceGroups");
+const { onTheMap } = await import("@/config/onTheMap");
+/** What is on the map, the one answer (config/onTheMap): `scene` drawn by 3D objects, the rows the villa's system has. */
+const mapOf = (scene, entityMap, entities, hidden = new Set(), dismissed = new Set()) => onTheMap({ sceneEntityIds: new Set(scene),
+  entityMap, inHa: (id) => !entities || id in entities, hidden, dismissed });
 const { attentionOf, attentionFor } = await import("@/config/attention");
 const { cockpitCard } = await import("@/config/cockpitCard");
 const { NOT_IN_HA } = await import("@/utils/deviceHealth");
@@ -30,7 +34,7 @@ const alert = parseVestaMessage({ seq: 1, key: "incident:7", title: "#7-P1 (new)
 
 function cockpit(entities, tickets = []) {
   const devices = villaDevices({ entityMap: {}, deviceGroups: [], dismissed: new Set(), hidden: new Set(), suppressed: new Set(), batteries: new Set(),
-    mappedEntityIds: mapped, entities, entityDeviceIds: {}, deviceUnits: {} });
+    map: mapOf(mapped, {}, entities), entities, entityDeviceIds: {}, deviceUnits: {} });
   const problems = { devices, attentionItems: attentionOf({ devices, entities, entityMap: {}, resolvedRooms: {},
     fmData: { ...EMPTY_FM_DATA, tickets } }).attentionItems };
   const view = attentionFor(problems, () => true);

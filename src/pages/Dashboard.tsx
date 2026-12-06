@@ -206,32 +206,25 @@ function VillaView({ setSceneEntityIds, notices }: {
   const [floorsAvailable, setFloorsAvailable] = useState<number[]>([1]);
   // The entities the loaded model's objects are named after (manager.mappedEntityIds), the RAW scene set: reported to
   // the villa page above (`setSceneEntityIds`), which builds the villa model on it. What the rest of the page calls "on
-  // the map" is the villa model's `mappedEntityIds` below (these, plus every mapping's linked entity, dismissed ones
-  // out): two sets, two names (architecture review, 2026-10-14).
-  // A device with no badge/mesh of its own can still be represented ON the
-  // map INDIRECTLY: it's some other mapped device's linkedEntityId (a switch,
-  // or a camera's motion sensor driving its beam). Every "not on the map" / "devices offline" surface (HUD, the
-  // SummaryBar group modals, Facility readiness) reads THIS augmented set
-  // rather than the raw one, so a device like "AP Living Room LED" — no
-  // geometry of its own, but the linkedEntityId of a mapped light switch —
-  // stops being reported as missing from the map it's actually reachable
-  // from. Recomputed from config, not baked into the raw set at load time,
-  // so re-linking a device in Settings takes effect without a model reload.
-  //
-  // Which entities are on the map (the model's objects, plus every mapping's
-  // linked and motion entity, dismissed ones out), which are dismissed, and
-  // which a profile can see at all — decided once, by the villa model
-  // (config/villaVisibility.ts), and read here as by every surface below.
+  // the map" is the villa model's one answer (config/onTheMap): `placedIds`, each thing placed by itself (these
+  // objects and the Settings rows, switched on, not hidden in the villa's system), and `mappedEntityIds`, those plus
+  // the entities they are linked to. A device with no badge/mesh of its own can still be represented ON the map
+  // INDIRECTLY: it's some placed device's linkedEntityId (a switch, or a camera's motion sensor driving its beam), so
+  // the "not on the map" / "devices offline" surfaces (HUD, the SummaryBar group modals, Facility readiness) read
+  // `mappedEntityIds`: a device like "AP Living Room LED" — no geometry of its own, but the linkedEntityId of a placed
+  // light switch — is not reported missing from the map it's reachable from. Recomputed from config, not baked into
+  // the raw set at load time, so re-linking a device in Settings takes effect without a model reload.
   // On the pictures, the devices they draw stand for the model's objects (PictureView's places). ⚠️ BEFORE ANY
-  // PICTURES EXIST every mapped device does (owner, 2026-11-24: with none made yet the summary tiles all vanished, as
-  // nothing counted as on the map).
+  // PICTURES EXIST the devices placed in Settings are on the map, as on every view (owner, 2026-11-24: with none made
+  // yet the summary tiles all vanished, as nothing counted as on the map). It was every Settings row here, a row
+  // switched off included: the one answer (config/onTheMap) decides it now (architecture review, 2026-12-07, item 1).
   useEffect(() => {
     if (places) setSceneEntityIds(places.mapped);
-    else if (view === "pictures") setSceneEntityIds(new Set(Object.keys(config.entityMap)));
-  }, [places, view, config.entityMap, setSceneEntityIds]);
+    else if (view === "pictures") setSceneEntityIds(new Set());
+  }, [places, view, setSceneEntityIds]);
   // the villa model, built once by the villa page above (VillaPage) and read here as by every surface below
   const villa = useVillaModel();
-  const { dismissedIds, mappedEntityIds } = villa;
+  const { mappedEntityIds, placedIds } = villa;
   // what this profile may do with each device: the one answer (auth/deviceAccess) the scenes, a tap and a window ask
   const access = useMemo(() => villa.accessFor(role), [villa, role]);
   // The scenes this profile may run, ONE list for the bar's Scene menu, Search and a room's scenes (runnableScenes).
@@ -245,27 +238,10 @@ function VillaView({ setSceneEntityIds, notices }: {
   // subscribe time.
   const mappedIdsRef = useRef(mappedEntityIds);
   mappedIdsRef.current = mappedEntityIds;
-  // Diagnostic/hidden-in-HA entities are excluded UNLESS they're actually on
-  // the map (mappedEntityIds — real geometry, or linked/motion to
-  // something that has it): the same distinction the map badge itself uses
-  // (a UniFi AP's diagnostic "State" sensor someone deliberately bound to a
-  // mesh stays visible). This is NOT "show every diagnostic entity in this
-  // category" — an orphan RSSI/battery/uptime sensor that was never bound to
-  // anything visual stays filtered out exactly like before, category by
-  // category, entity by entity; only ones with real map presence get the
-  // exception.
-  //
-  // The profile's own check (deviceAccess) matters here specifically because this list
-  // is built directly from the RAW config.entityMap, bypassing the Babylon
-  // layer entirely — unlike a room-cluster's entityIds (sourced from
-  // EntityVisuals, which already never creates a badge for a denied-type
-  // entity — see indexMeshes/resolveMeshToMapping), nothing upstream of this
-  // computation has applied RBAC at all. Without this check, a category a
-  // role CAN see (e.g. "access_control") could still list an individually
-  // denied TYPE within it (a role that allows cameras but denies locks,
-  // say) — connected-profile-aware from the start, not left to the shared
-  // SummaryGroupPanel to somehow guess.
-  // (the category's members: computed below, once the villa's hidden devices and its fold are known)
+  // A category's list and a room's are what is placed on the map (config/onTheMap), each as this profile may see it
+  // (deviceAccess): a diagnostic entity someone placed (a UniFi AP's "State" sensor bound to a 3D object) is listed, an
+  // orphan signal sensor nobody placed is not; a category a role CAN see never lists an individually denied TYPE in it.
+  // (the category's members: computed below, villaVisibility.categoryMembers)
   // A model reload (modelLifecycle's generation, the canvas builds a new scene) may still call the old scene before
   // onManager(null) arrives: that call does nothing (babylon/sceneHandle), so nothing here drops the manager by hand.
   // Starts "overview" to match the actual landing view (see the one-shot
@@ -511,7 +487,6 @@ function VillaView({ setSceneEntityIds, notices }: {
   // lost contact is red, a hidden one quiet (in no Cockpit list), one with a fault or late maintenance its amber "!"
   // (architecture review N: this page gathered them itself, folding two a second time).
   const marks = villa.marks;
-  const isHidden = marks.isHidden;
   useEffect(() => { manager?.setDeviceMarks(marks); }, [manager, marks]);
   // What the HUD covers of the map (its bars, rail and tiles, measured off the page): room chips are drawn clear of it.
   const [mapCover, setMapCover] = useState<CoverRect[]>([]);
@@ -523,20 +498,18 @@ function VillaView({ setSceneEntityIds, notices }: {
   const windowMarks = useMemo(() => villa.marksFor(role), [villa, role]);
   // What a category's list and a room's are drawn from: one source, so the two cannot list a device differently.
   const listSource = useMemo<ListSource>(() => ({
-    entityMap: config.entityMap, entities, dismissed: dismissedIds,
-    suppressed: suppressedEntityIds, mapped: mappedEntityIds,
-    isHidden, grouped: groupMemberIds(config.deviceGroups),
-  }), [config.entityMap, config.deviceGroups, entities, suppressedEntityIds, mappedEntityIds, dismissedIds, isHidden]);
+    access, entityMap: config.entityMap, entities, placed: placedIds, grouped: groupMemberIds(config.deviceGroups),
+  }), [access, config.entityMap, config.deviceGroups, entities, placedIds]);
   // the families with something in them: only those have a top bar button (owner, 2026-11-14); null while loading
   const statesIn = Object.keys(entities).length > 0;
-  const families = useMemo(() => occupiedCategories(role, listSource, statesIn), [role, listSource, statesIn]);
+  const families = useMemo(() => occupiedCategories(listSource, statesIn), [listSource, statesIn]);
   // a family's list open when its last device leaves it closes (its button is gone)
   useEffect(() => {
     if (categoryGroup && families && !families.has(categoryGroup)) go({ type: "closeList" });
   }, [categoryGroup, families, go]);
   // ⚠️ ONLY ON WITH NOTHING ON (owner, 2026-12-06): the map shows no badge, so a notice says why, while it lasts
-  const nothingOn = useMemo(() => nothingOnShown(config.onlyOn, mappedEntityIds, access, (id) => entities[id], config.entityMap),
-    [config.onlyOn, mappedEntityIds, access, entities, config.entityMap]);
+  const nothingOn = useMemo(() => nothingOnShown(config.onlyOn, placedIds, access, (id) => entities[id], config.entityMap),
+    [config.onlyOn, placedIds, access, entities, config.entityMap]);
   // the Map keys tab (hud/MapKeys) in Advanced Settings, or Settings for a profile without it: the top bar's families to
   // list (a list opens over the settings), the view's keys, the tips again
   const mapKeys: MapKeysProps = {
@@ -546,17 +519,17 @@ function VillaView({ setSceneEntityIds, notices }: {
     onShowTips: () => setShowFirstRunTips(true),
   };
   const categoryGroupEntityIds = useMemo(
-    () => (categoryGroup ? categoryMembers(role, categoryGroup, listSource) : []),
-    [categoryGroup, role, listSource]);
+    () => (categoryGroup ? categoryMembers(categoryGroup, listSource) : []),
+    [categoryGroup, listSource]);
   /** A room's devices, as holding the room's chip lists them (its list, the room strip's Devices). */
   const roomDevices = useCallback(
-    (room: string) => roomMembers(role, room, { ...listSource, roomOf: (id) => deviceRoom(resolvedRooms, id) }),
-    [role, listSource, resolvedRooms]);
+    (room: string) => roomMembers(room, { ...listSource, roomOf: (id) => deviceRoom(resolvedRooms, id) }),
+    [listSource, resolvedRooms]);
   // The open device as it is set NOW (components/panels/openDevice): its window, header and actions all read this, so a
   // change made in Advanced Settings or on another tablet shows at once. Removed, or no longer this profile's to see:
   // the window closes.
   const activePanel = useMemo(
-    () => openDevice(screen.nav.panel, config.entityMap, role, entities), [screen.nav.panel, config.entityMap, role, entities]);
+    () => openDevice(screen.nav.panel, access, entities), [screen.nav.panel, access, entities]);
   const panelGone = !!screen.nav.panel && !activePanel;
   useEffect(() => { if (panelGone) closePanel(); }, [panelGone, closePanel]);
   const openPanel = useOpenPanelActions({

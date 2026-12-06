@@ -10,7 +10,6 @@
 
 import { hsToRgb } from "./colorUtils";
 import { isDomain, isPicture } from "@/utils/entityDomain";
-import type { EntityMapping } from "@/types/scene.types";
 
 /** Labels for a fan with N discrete speeds (HA's percentage_step). */
 const SPEED_LABELS: Record<number, string[]> = {
@@ -185,34 +184,32 @@ export function cameraControlsOf(
 
 /** The cameras a camera's window steps through and its picker lists. ⚠️ THE CAMERAS DEFINED FOR THE VILLA, NOTHING ELSE
  *  (owner, 2026-12-06: "only the cameras defined in the GLB, or modified as per VESTA settings, need to be listed"):
- *  each camera or picture placed in the villa (`placed`: its row in the entity map, switched on), as itself, the
- *  generic rule of every placed thing; a stream nobody placed is never listed, whatever the villa's system says. The
- *  open camera is always in it (stepping on from where it stands). Unsorted: cameraOrder sorts by name. */
-export function cameraChoices(ids: readonly string[], current: string, placed: (id: string) => boolean): string[] {
-  const out = [...ids].sort().filter((id) => placed(id) && (isDomain(id, "camera") || isPicture(id)));
-  return out.includes(current) || !ids.includes(current) ? out : [...out, current];
+ *  each camera or picture placed on the map (`placed`: config/onTheMap, the one answer — a 3D object or a Settings row,
+ *  switched on, not hidden in the villa's system), as itself; a stream nobody placed is never listed, whatever the
+ *  villa's system says. ⚠️ Owner, 2026-12-07: a placed camera hidden in the villa's system is in none of them, like
+ *  every hidden device. No exception for the open camera either: one not on the map is in no list (its window opens,
+ *  with nothing to step to). Sorted by id: cameraOrder sorts by name. */
+export function cameraChoices(placed: Iterable<string>): string[] {
+  return [...placed].filter((id) => isDomain(id, "camera") || isPicture(id)).sort();
 }
 
 /** The villa's cameras in the order every camera list shows them: cameraChoices, by the name a person reads (`label`),
  *  never by id ("camera.doorbell_main" reads "Main Door Camera"). ⚠️ ONE ORDER (owner, 2026-12-06): the camera
  *  window's names and its steps, and the bottom bar's Cameras list. `current`: "" for none open. */
-export function cameraOrder(
-  ids: readonly string[], current: string, placed: (id: string) => boolean, label: (id: string) => string,
-): string[] {
-  return cameraChoices(ids, current, placed).sort((a, b) => label(a).localeCompare(label(b)));
+export function cameraOrder(placed: Iterable<string>, label: (id: string) => string): string[] {
+  return cameraChoices(placed).sort((a, b) => label(a).localeCompare(label(b)));
 }
 
 /** THE cameras this profile may watch, in the order every camera list shows them (cameraOrder), each one `watches`
  *  says (auth/deviceAccess, the profile's one answer): the bottom bar's Cameras tile and its list, the camera window's
- *  steps, its names and its picker. `current`: the open camera ("" for none), listed when this profile may watch it.
+ *  steps, its names and its picker. `placed`: what is placed on the map (VillaModel.placedIds).
  *
  *  ⚠️ ONE LIST, ONE RULE (architecture review, 2026-12-06): the tile filtered cameraOrder by category alone and the
  *  camera window by nothing, each its own way. */
 export function camerasToWatch(
-  watches: (id: string) => boolean, entities: Readonly<Record<string, unknown>>,
-  entityMap: Readonly<Record<string, EntityMapping>>, current: string, label: (id: string) => string,
+  watches: (id: string) => boolean, placed: ReadonlySet<string>, label: (id: string) => string,
 ): string[] {
-  return cameraOrder(Object.keys(entities), current, (id) => !!entityMap[id] && !entityMap[id].disabled, label).filter(watches);
+  return cameraOrder(placed, label).filter(watches);
 }
 
 /** The camera that took a photo, by the photo's camera name (AnnouncementPhoto `label`: the villa writes the camera's

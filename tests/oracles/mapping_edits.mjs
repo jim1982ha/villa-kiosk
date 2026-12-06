@@ -278,9 +278,12 @@ console.log("\n  a device's id changed: every reference the config holds to it f
   // the villa built from it, as the app builds it: one device, its member on its card, nothing "Missing"
   const now = (id, state) => ({ entity_id: id, state, attributes: {} });
   const entities = { [NEW]: now(NEW, "on"), [POWER]: now(POWER, "12"), [PLUG]: now(PLUG, "on"), "light.a": now("light.a", "off") };
-  const folding = deviceFolding(after.entityMap, after.deviceGroups, {});
+  const { onTheMap } = await import("@/config/onTheMap");
+  const at = onTheMap({ sceneEntityIds: new Set([NEW]), entityMap: after.entityMap, inHa: (id) => id in entities, hidden: new Set(),
+    dismissed: new Set() });
+  const folding = deviceFolding(at.placed, after.deviceGroups, {}, {});
   const devices = villaDevices({ entityMap: after.entityMap, deviceGroups: after.deviceGroups, dismissed: new Set(), hidden: new Set(),
-    suppressed: new Set(), batteries: new Set(), mappedEntityIds: new Set([NEW]), entities, entityDeviceIds: {}, deviceUnits: {}, folding });
+    suppressed: new Set(), batteries: new Set(), map: at, entities, entityDeviceIds: {}, deviceUnits: {}, folding });
   ck("  ...the villa has the new device and no ghost of the old one, its power reading on the new device's card",
      devices.has(NEW) && !devices.has(OLD) && devices.unavailable.length === 0 && devices.deviceOf(POWER) === NEW,
      { ids: devices.ids, unavailable: devices.unavailable, power: devices.deviceOf(POWER) });
