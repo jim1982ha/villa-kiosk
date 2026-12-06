@@ -617,6 +617,8 @@
 .panel-readings .section-title { margin: 0 0 6px; }
 .panel-reading-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--touch-min); padding: 6px 4px; border: none; background: none; color: var(--text-primary); text-align: left; cursor: pointer; border-radius: 10px; }
 .panel-reading-row + .panel-reading-row { border-top: 1px solid var(--hairline); border-radius: 0; }
+/* the app's own error said in a list's place: amber, as every error (ReadingsSection's emptyTone) */
+.panel-reading-label.warn { color: var(--status-warning); }
 /* "Show all (n)" — the rest of a busy device's readings, on request (DeviceReadings). */
 @media (hover: hover) {
   .panel-reading-row:hover:not(:disabled) { background: var(--bg-input); }

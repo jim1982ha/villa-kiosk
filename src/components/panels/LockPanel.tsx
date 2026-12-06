@@ -16,7 +16,7 @@ import { lockRows } from "@/ha/HAHistoryAPI";
 import { lockUnlocks, type LockUnlock } from "@/utils/panelRules";
 import { wallClock, villaTime } from "@/utils/villaClock";
 import { clockTime } from "@/utils/dateText";
-import { Pager, usePaged } from "@/components/common/Paged";
+import ReadingsSection from "./ReadingsSection";
 
 export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
   const { ws } = useHAActions();
@@ -59,6 +59,9 @@ export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
       icon={<PadIcon size={22} />}
       onClose={onClose}
     >
+      {/* ⚠️ FIRST, ABOVE ITS STATE (owner, 2026-12-06: "show it above the stage pill, for consistency"): where a device
+          window says its issue (BasePanel draws DeviceIssues before this body, so the issue comes first) */}
+      <UnlocksToday entityId={mapping.entityId} stamp={entity?.last_updated} />
       {/* The shared frame: nothing to command when the villa's system has lost the lock (the window's notice says
           so: BasePanel), the state pill and the buttons otherwise (ControlFrame). */}
       <ControlFrame entity={entity} mapping={mapping} pill={{ ...pill, icon: PadIcon }}>
@@ -82,14 +85,15 @@ export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
       })}
 
       </ControlFrame>
-      <UnlocksToday entityId={mapping.entityId} stamp={entity?.last_updated} />
     </BasePanel>
   );
 }
 
-/** ⚠️ WHO CAME IN TODAY AND HOW (owner, 2026-12-06): the lock's unlocks since the villa's midnight, newest first, by
- *  ten, each with what the lock said with it ("08:12 · unlock type: card · number: 2", panelRules.lockUnlocks), its
- *  time alone when the lock says nothing. Read again whenever the lock reports (`stamp`): one lock, today. */
+/** ⚠️ WHO CAME IN TODAY AND HOW (owner, 2026-12-06): the lock's unlocks since the villa's midnight, newest first,
+ *  each its time and what the lock said with it ("08:12" | "unlock type: card · number: 2", panelRules.lockUnlocks),
+ *  its time alone when the lock says nothing. Read again whenever the lock reports (`stamp`): one lock, today.
+ *  ⚠️ STYLED AS "ALSO ON THIS DEVICE" (owner, 2026-12-06: "fully reuse code, to comply with DRY"): the one
+ *  ReadingsSection, its first few then Show all. */
 function UnlocksToday({ entityId, stamp }: { entityId: string; stamp?: string }) {
   const [unlocks, setUnlocks] = useState<LockUnlock[] | "failed" | null>(null);
   useEffect(() => {
@@ -102,19 +106,12 @@ function UnlocksToday({ entityId, stamp }: { entityId: string; stamp?: string })
       .catch(() => { if (live) setUnlocks("failed"); });
     return () => { live = false; };
   }, [entityId, stamp]);
-  const paged = usePaged(Array.isArray(unlocks) ? unlocks : []);
   if (unlocks === null) return null;
+  const rows = unlocks === "failed" ? [] : unlocks.map((u, i) => ({ key: `${u.at}-${i}`, label: clockTime(u.at),
+    value: u.facts.map((f) => `${f.words}: ${f.value}`).join(" · ") }));
   return (
-    <div className="panel-readings">
-      <div className="section-title">Unlocked today</div>
-      {unlocks === "failed" ? <div className="muted body-text">Today's unlocks could not be read.</div>
-        : unlocks.length === 0 ? <div className="muted body-text">No unlocks today.</div>
-        : paged.page.map((u, i) => (
-          <div key={`${u.at}-${i}`} className="lock-unlock-row">
-            {[clockTime(u.at), ...u.facts.map((f) => `${f.words}: ${f.value}`)].join(" · ")}
-          </div>
-        ))}
-      {Array.isArray(unlocks) && unlocks.length > 0 && <Pager paged={paged} unit="unlock" />}
-    </div>
+    <ReadingsSection title="Unlocked today" noun="unlock" resetOn={entityId} rows={rows}
+      empty={unlocks === "failed" ? "Today's unlocks could not be read" : "No unlocks today"}
+      emptyTone={unlocks === "failed" ? "warn" : undefined} />
   );
 }
