@@ -42,9 +42,9 @@ interface PanelHeader {
   linkedSensor: { entityId: string; label: string } | null;
   /** A camera's motion sensor (read-only): its band under the camera's (LinkedSensorRow). */
   motion: { entityId: string; label: string } | null;
-  /** The device and its linked entity: whose Cockpit issues the window's warning shows and opens (owner, 2026-10-24).
-   *  Whether there are any is the Overview's own list, read live by the window (cockpit/useVillaAttention
-   *  useDeviceIssue): every issue it lists, an offline device's included, never only the badge's fault records. */
+  /** The device and its linked entity: whose Cockpit issues the window's issue line shows and opens (owner, 2026-10-24).
+   *  Whether there are any is the Inbox's own list, read live by the window (DeviceWindowPieces.DeviceIssues): every
+   *  issue it lists, an offline device's included, never only the badge's fault records. */
   issueIds: string[];
 }
 
