@@ -208,6 +208,15 @@ export function overviewActions(records: readonly WorkRecord[], device?: string)
   ];
 }
 
+/** The buttons that open or take on a ticket: Open Ticket (with or without a record) and Edit Ticket. */
+const TICKET_BUTTONS: ReadonlySet<WorkActionKind> = new Set(["openTicket", "raiseTicket", "editTicket"]);
+
+/** A card's buttons hold its ticket's own (Open Ticket or Edit Ticket): a device window's footer then leaves the ticket
+ *  to the card (panels/DeviceWindowPieces.OpenTicketButton). Pure. */
+export function offersTicket(actions: readonly WorkAction[]): boolean {
+  return actions.some((a) => TICKET_BUTTONS.has(a.kind));
+}
+
 /** The buttons of a late maintenance task's line (an Inbox card's, a device window's): Log, its completion form, the
  *  Schedule tab's. No Done, Open Ticket or Need help: those raise a fault for its device, and the task stays late. */
 export function scheduleActions(scheduleId: string): WorkAction[] {

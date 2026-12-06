@@ -92,7 +92,9 @@ export default function FirstRunTips({ onClose, has3d = true }: { onClose: () =>
     // these it fell through to the base full-screen top-anchored sheet meant
     // for long forms (Settings), which is why it rendered up at the top with a
     // big empty area below instead of centered like every other popup.
-    <Window kind="content" label="Quick tips" onClose={dismiss} className="panel-modal"
+    // ⚠️ AS TALL AS ITS TIPS (UX review, 2026-12-06: a phone's card was mostly empty under four short tips): a few
+    // lines read and acknowledged, a question box's own size (Window kind "question"), never a window of content's
+    <Window kind="question" label="Quick tips" onClose={dismiss} className="panel-modal"
       layer="panel-modal-backdrop first-run-backdrop">
       <WindowHeader title="Quick tips" />
       <div className="modal-body">

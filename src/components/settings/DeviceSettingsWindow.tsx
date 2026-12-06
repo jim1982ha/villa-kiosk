@@ -118,7 +118,7 @@ function MappedFields({ entityId, mapping, objects, room }: {
   );
 }
 
-/** "Show together with…": the devices this one is shown with on the map (its group), each with its ✕, and a picker of
+/** "Show together with": the devices this one is shown with on the map (its group), each with its ✕, and a picker of
  *  the villa's devices to add one (deviceGroups.showTogetherEdit: joins or makes the group, as Grouped devices does). */
 function ShowTogether({ entityId }: { entityId: string }) {
   const { config } = useConfig();
@@ -128,7 +128,7 @@ function ShowTogether({ entityId }: { entityId: string }) {
   const mates = group ? [group.primaryEntityId, ...group.memberEntityIds].filter((id) => id !== entityId) : [];
   return (
     <>
-      <CardField label="Show together with…" tip={<>
+      <CardField label="Show together with" tip={<>
         Devices that are really one, such as a sensor for temperature and humidity, shown as one badge on the map. The
         first device keeps the badge; the others show in its window.
       </>}>

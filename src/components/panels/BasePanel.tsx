@@ -216,7 +216,8 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
         <div className="btn-row">
           {footerLeading}
           <EditButton />
-          <OpenTicketButton />
+          {/* the issue card holds the ticket's buttons while it shows */}
+          <OpenTicketButton besideIssues />
         </div>
       } />
     </Window>
