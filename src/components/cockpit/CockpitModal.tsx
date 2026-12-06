@@ -66,7 +66,7 @@ interface CockpitModalProps {
  *  Messages › Open issues. */
 export type CockpitTab = "messages" | FacilityTab;
 // ⚠️ "INBOX" (owner, 2026-10-29: "rename the Messages tab to something more consistent"): one word beside Tickets,
-// Schedule, Recap, Spend — its issues, notifications and reports, VESTA's conversation having its own window
+// Schedule, Readiness, Spend — its issues, notifications and reports, VESTA's conversation having its own window
 const MESSAGES_TAB: ModalTab<CockpitTab> = { id: "messages", label: "Inbox", icon: Inbox };
 
 export default function CockpitModal({

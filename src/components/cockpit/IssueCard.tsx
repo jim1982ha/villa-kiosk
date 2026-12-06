@@ -25,7 +25,7 @@ import { AnnouncementContent } from "@/components/messages/AnnouncementContent";
  *  Agent; Need help asks the owner to act; "Open Ticket" makes them a ticket, then "Edit Ticket" opens it in the Tickets
  *  tab. A problem that is only what the villa's system reports raises its fault with a Done or a Need help, and Open
  *  Ticket opens the ticket form for its device (owner, 2026-10-29). */
-export function CockpitAttentionRow({ card, onOpenEntity, canManage, work, onEditTicket, onRaiseTicket, focused }: {
+export function CockpitAttentionRow({ card, onOpenEntity, canManage, work, onEditTicket, onRaiseTicket, focused, more }: {
   card: CardView;
   onOpenEntity: (id: string) => void;
   canManage: boolean;
@@ -37,10 +37,16 @@ export function CockpitAttentionRow({ card, onOpenEntity, canManage, work, onEdi
   onRaiseTicket: (entityId: string) => void;
   /** The device a window's warning opened the Cockpit for: its card marked. */
   focused?: boolean;
+  /** A button of the list's own after a problem's (a visit's Watch live), in the same bar; none: nothing. */
+  more?: (line: CardLine) => ReactNode;
 }) {
   // a profile that does not manage Facility work, or a problem with nothing to do (a watched one): no buttons
-  const buttons = (line: CardLine) => (canManage && line.actions.length > 0
+  const own = (line: CardLine) => (canManage && line.actions.length > 0
     ? <LineActions card={card} line={line} work={work} onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket} /> : null);
+  const buttons = (line: CardLine) => {
+    const mine = own(line), also = more?.(line);
+    return mine && also ? <>{mine}{also}</> : mine ?? also ?? null;
+  };
   const { removeTicket } = useFmData();
   return <AttentionCard card={card} onOpenEntity={onOpenEntity} buttons={buttons} focused={focused}
     erase={cardErase(card, removeTicket, (a, token) => eraseMessage(a, token, backendFetch))} />;

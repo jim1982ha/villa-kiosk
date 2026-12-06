@@ -34,6 +34,9 @@ import NotesField from "./NotesField";
 import CostFields from "./CostFields";
 import WorkerName from "./WorkerName";
 import { useWorkFields } from "./useWorkFields";
+import Button from "@/components/common/Button";
+import { Check } from "lucide-react";
+import { DONE_STEP } from "@/fm/fmCommands";
 
 // A fault becomes a TICKET when someone takes it on (owner, 2026-10-14): the dialog speaks of the ticket.
 const STAGE_COPY: Record<FmTicketStatus, { title: string; cta: string; note: string }> = {
@@ -69,6 +72,18 @@ export default function FaultStageModal({
   const [failed, setFailed] = useState<string | null>(null);
 
   const copy = STAGE_COPY[to];
+  // ⚠️ A TICKET CLOSES WITHOUT A WORD FIRST (owner, 2026-12-06, option E2): Close still opens this form, its first button
+  // closes the ticket at once as a Done (DONE_STEP, the cards' own Done: one resolve step, nothing asked); the fields
+  // under it are for saying what was done
+  const closesNow = to === "resolved";
+  const [closingNow, setClosingNow] = useState(false);
+  const closeNow = async () => {
+    setFailed(null);
+    setClosingNow(true);
+    const { done, note: why } = await advanceTickets(tickets.map((t) => t.id), to, DONE_STEP);
+    setClosingNow(false);
+    if (done) onClose(); else setFailed(why);
+  };
   // Cost belongs to the end of the job, not the middle of it — asking for it
   // while work is still in progress invites a guess.
   const asksCost = to === "resolved";
@@ -104,6 +119,13 @@ export default function FaultStageModal({
       <FormBody className="fm-stack">
         {/* the fault as its card names it (fmEngine.faultTitle: "#5 · …", a duration worded now) — not the stored title */}
         {tickets.map((t) => <div key={t.id} className="fm-banner">{faultTitle(t)}</div>)}
+        {closesNow && (
+          <>
+            <Button className="fm-bar-main fm-close-now" icon={<Check size={16} aria-hidden />} busy={closingNow}
+              disabled={closingNow} onClick={() => { void closeNow(); }}> {copy.cta} without details</Button>
+            <p className="body-text fm-close-or">or say what was done, then {copy.cta}:</p>
+          </>
+        )}
         {/* the name typed, never offered (WorkerName) */}
         <div className="named-field">
           <span>Who{asksCost ? " did the work" : "'s handling it"} (optional)</span>

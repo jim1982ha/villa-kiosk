@@ -17,12 +17,12 @@ const ann = (seq, extra = {}) => ({ seq, at: `2026-10-28T1${seq % 10}:00:00+08:0
 const J = JSON.stringify;
 
 console.log("  the filters, on one line:");
-ck("Issues · Notifications · Reports, in that order, no All (owner, 2026-10-30; 2026-11-01: \"Notifications if it fits\": it does, so no short word is kept; 2026-10-28: \"Issues\" holds open, watched and closed; ticket 20: Reports)",
-   J(FILTERS.map((f) => f.label)) === J(["Issues", "Notifications", "Reports"]) && FILTERS.every((f) => !("short" in f)));
+ck("Issues · Notifications · Reports · Visits, in that order, no All (owner, 2026-10-30; 2026-11-01: \"Notifications if it fits\": it does, so no short word is kept; 2026-10-28: \"Issues\" holds open, watched and closed; ticket 20: Reports; 2026-12-06: Visits)",
+   J(FILTERS.map((f) => f.label)) === J(["Issues", "Notifications", "Reports", "Visits"]) && FILTERS.every((f) => !("short" in f)));
 const base = { open: [card("a"), card("b")], watched: [card("w", { look: "watched" })], announcements: [ann(1), ann(2), ann(3)] };
 const issues = messagesView({ ...base, filter: "issues", selected: null });
 ck("  ...Issues counts the open issues only (the watched never counted); the others no count",
-   J(issues.filters.map((f) => [f.id, f.count])) === J([["issues", 2], ["notifications", null], ["reports", null]]), issues.filters);
+   J(issues.filters.map((f) => [f.id, f.count])) === J([["issues", 2], ["notifications", null], ["reports", null], ["visits", null]]), issues.filters);
 
 console.log("\n  what each filter lists:");
 ck("Issues: the open issues in their order, the watched folded after them, no notification",
@@ -46,8 +46,8 @@ ck("  ...one the filter does not list is not kept: every card folded",
 ck("  ...one gone (an issue that cleared) leaves no other open in its place",
    messagesView({ ...base, filter: "issues", selected: "gone" }).selected === null);
 ck("which parts each filter shows (the tab draws those, never its own rule)",
-   J(issues.shows) === J({ issues: true, notifications: false, reports: false })
-   && J(notes.shows) === J({ issues: false, notifications: true, reports: false }));
+   J(issues.shows) === J({ issues: true, notifications: false, reports: false, visits: false })
+   && J(notes.shows) === J({ issues: false, notifications: true, reports: false, visits: false }));
 
 console.log("\n  the facility manager's reports (ticket 20 of \"One inbox\"):");
 const digest = parseVestaMessage({ seq: 30, at: "2026-10-29T07:00:00+08:00", key: "note:d1", title: "Daily digest", to: "FM",
@@ -165,10 +165,10 @@ ck("a guest (one tab, Messages) gets no tab strip: the strip is drawn only with 
    !!strip && guardsOf(strip).some((g) => /tabs\.length > 1/.test(g)), strip && guardsOf(strip));
 const tab = readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8");
 ck("  ...the tab lists, counts and opens what messagesView says, from the open issues and the page's announcements",
-   /const \{ kept, unread, unreadReports, issues \} = useAnnouncements\(\);/.test(tab) && /const \{ open, watched, closed \} = issues;/.test(tab)
-   && /messagesView\(\{\s*open, watched, closed, announcements: kept, filter, selected \}/.test(tab)
+   /const \{ kept, villa, unread, unreadReports, issues \} = useAnnouncements\(\);/.test(tab) && /const \{ open, watched, closed \} = issues;/.test(tab)
+   && /messagesView\(\{\s*open, watched, closed, announcements: kept, villa, filter, selected \}/.test(tab)
    && /view\.filters\.map\(/.test(tab) && /const item = view\.selected;/.test(tab)
-   && /const \{ issues: showsIssues, notifications: showsNotes, reports: showsReports \} = view\.shows;/.test(tab));
+   && /const \{ issues: showsIssues, notifications: showsNotes, reports: showsReports, visits: showsVisits \} = view\.shows;/.test(tab));
 
 {
   // owner, 2026-11-01: "I expect to see them go in the closed section"
@@ -191,8 +191,10 @@ ck("  ...the tab lists, counts and opens what messagesView says, from the open i
   // owner, 2026-11-01: "shall not have a collapsed version", "the header … shall always be visible"
   const propsOf = elements(parseTsx("components/cockpit/MessagesTab.tsx"), "InboxCard")[0];
   const css = readFileSync(new URL("../../src/styles/08-shared.css", import.meta.url), "utf8");
-  ck("under Issues every card is whole and not pressed; a notification or a report folds",
-     propText(propsOf, "opened") === "showsIssues || item?.key === i.key" && /^showsIssues \? undefined : /.test(propText(propsOf, "onToggle")), propText(propsOf, "onToggle"));
+  // ...and under Visits (owner, 2026-12-06, option B1: each ring and visit whole, its Watch live in view)
+  ck("under Issues and Visits every card is whole and not pressed; a notification or a report folds",
+     /const whole = showsIssues \|\| showsVisits;/.test(readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8"))
+     && propText(propsOf, "opened") === "whole || item?.key === i.key" && /^whole \? undefined : /.test(propText(propsOf, "onToggle")), propText(propsOf, "onToggle"));
   ck("  ...and the filters' line stays in view, over what scrolls", /\.messages-toolbar \{[^}]*position: sticky;[^}]*background: var\(--bg-modal\);/.test(css));
   // owner, 2026-11-06: a card's "Reopened … next check" read through above and beside the pills on a phone: a sticky bar
   // stops at the body's padding, so it stops at the body's very top and spans its gutters, in the window's solid colour

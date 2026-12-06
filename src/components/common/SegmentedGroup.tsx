@@ -9,6 +9,7 @@
 // places the group in its line, it never restyles a segment.
 
 import type { ReactNode } from "react";
+import { formatCountBadge } from "@/utils/countBadge";
 
 interface SegmentedOption<K extends string> {
   key: K;
@@ -19,6 +20,10 @@ interface SegmentedOption<K extends string> {
   /** Shown, greyed and not pressable: a choice this view has nothing to draw for (owner, 2026-10-20: "the toggle
    *  UI consistent everywhere, but grey the buttons that are not applicable"). */
   disabled?: boolean;
+  /** How many it holds that are new, in the app's count badge (Button `count`, .icon-btn-count) after its words; none:
+   *  no badge. ⚠️ THE INBOX'S UNREAD ON ITS FILTERS (owner, 2026-12-06, option A2: "Notifications" and "Reports" say how
+   *  many came unread, as the top bar does). */
+  count?: number | null;
 }
 
 /** How the group takes its line: `fill` shares it in equal segments (a grid of equal cells past four choices);
@@ -27,7 +32,7 @@ interface SegmentedOption<K extends string> {
 export type SegmentedLayout = "fill" | "natural" | "compact";
 
 export default function SegmentedGroup<K extends string>({
-  options, active, onChange, ariaLabel, layout = "fill", tabs = false, device = false, pending = null, className = "",
+  options, active, onChange, ariaLabel, layout = "fill", tabs = false, device = false, pending = null, wraps = false, className = "",
 }: {
   options: readonly SegmentedOption<K>[];
   /** The pressed option, or null for none (a toggle that is off). */
@@ -41,13 +46,17 @@ export default function SegmentedGroup<K extends string>({
   device?: boolean;
   /** The option pressed and not yet answered by the device: it shows the app's waiting sign (panels/DeviceChoice). */
   pending?: K | null;
+  /** `natural` only: on a phone the group wraps whole, two equal cells a line, rather than sliding sideways with its
+   *  first choice out of view (rules: "controls that stop fitting wrap as a group"; owner, 2026-12-06: the Inbox's four
+   *  filters and their badges are wider than a 390 px phone). */
+  wraps?: boolean;
   /** Where the group sits in its line (a margin, a width). Never a segment's look. */
   className?: string;
 }) {
   // more than four choices wrap on a phone: a grid of equal cells, not a pill over several lines (owner, 2026-11-03)
   const shape = layout === "fill" ? (options.length > 4 ? " segmented-grid" : "") : ` segmented-${layout}`;
   return (
-    <div className={`segmented${shape}${device ? " segmented-device" : ""}${className ? ` ${className}` : ""}`}
+    <div className={`segmented${shape}${wraps && layout === "natural" ? " segmented-wraps" : ""}${device ? " segmented-device" : ""}${className ? ` ${className}` : ""}`}
       role={tabs ? "tablist" : "group"} aria-label={ariaLabel}>
       {options.map((o) => {
         const on = o.key === active;
@@ -57,6 +66,7 @@ export default function SegmentedGroup<K extends string>({
             {...(tabs ? { "aria-selected": on } : { "aria-pressed": on })} aria-busy={o.key === pending || undefined}
             onClick={() => { if (!o.disabled) onChange(o.key); }} data-tip={o.title} aria-label={o.title}>
             {o.label}
+            {!!o.count && <span className="icon-btn-count">{formatCountBadge(o.count)}</span>}
           </button>
         );
       })}

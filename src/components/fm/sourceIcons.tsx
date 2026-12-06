@@ -76,7 +76,7 @@ export function cardLead(card: Pick<CardView, "look" | "lead">): ReactNode {
   return card.lead ? <SourceIcons {...card.lead} /> : undefined;
 }
 
-/** The sources of several faults on one line ("Check the ⏾ ⚑ faults in Messages", the Recap's readiness) — side by
+/** The sources of several faults on one line ("Check the ⏾ ⚑ faults in Messages", the Readiness tab) — side by
  *  side, each in the line's severity (a fault is a warning: amber, owner 2026-10-18), named for a screen reader. */
 export function SourceIconRow({ sources, severity }: {
   sources: readonly IssueSource[];

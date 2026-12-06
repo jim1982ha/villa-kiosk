@@ -13,8 +13,13 @@
 // Ticket for a device with no record opens the Tickets tab's form pointed at it.
 
 import { momentText } from "@/utils/dateText";
-import { useEffect, useState } from "react";
-import { Bell, FileText, Plus } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Bell, FileText, Plus, Video } from "lucide-react";
+import { useHA } from "@/ha/HAStateStore";
+import { useConfig } from "@/config/ConfigContext";
+import { useProfile } from "@/auth/ProfileContext";
+import { useEntityLabel } from "@/hooks/useEntityLabel";
+import { camerasToWatch, cameraOfPhoto } from "@/utils/panelRules";
 import type { Doors } from "@/auth/doors";
 import { useVillaModel } from "@/config/VillaModel";
 import { cardFocused } from "@/config/attention";
@@ -23,7 +28,7 @@ import type { CardView } from "@/config/cockpitCard";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import { backendFetch } from "@/auth/sessionLost";
 import { useInView } from "@/hooks/useInView";
-import { announcementWords, isReport, messagesView, followingFilter, openingFilter, type MessageItem,
+import { announcementWords, isReport, messagesView, followingFilter, openingFilter, unreadBadges, visitOf, type MessageItem,
   type MessagesFilter } from "@/messages/messagesModel";
 import FaultTiming from "@/components/fm/FaultTiming";
 import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
@@ -31,7 +36,7 @@ import FoldedList, { ListSection } from "@/components/common/FoldedList";
 import SegmentedGroup from "@/components/common/SegmentedGroup";
 import { AnnouncementContent, RecordButtons } from "@/components/messages/AnnouncementContent";
 import RecordCard, { type RecordCardProps } from "@/components/fm/RecordCard";
-import { eraseMessage, titleSentences, type Announcement } from "@/messages/announcements";
+import { eraseMessage, photoOrder, titleSentences, type Announcement } from "@/messages/announcements";
 import { QUIET_PILL } from "@/fm/tone";
 import { CockpitAttentionRow } from "./IssueCard";
 import { useCardWork, type CardWork } from "@/components/fm/WorkButtons";
@@ -43,7 +48,7 @@ import Button from "@/components/common/Button";
  *  cards"): whole under Issues (`opened`, no `onToggle`: the card itself is not pressed, its buttons are); a notification
  *  or a report folded until tapped, opened in its place and brought into view. A device window's warning brings its
  *  issue into view too. The look is RecordCard's alone, here only which card it is. */
-export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntity, onEditTicket, onRaiseTicket, focused }: {
+export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntity, onEditTicket, onRaiseTicket, focused, watch }: {
   item: MessageItem;
   opened: boolean;
   onToggle?: () => void;
@@ -55,21 +60,57 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
   onEditTicket: (ticketId: string) => void;
   onRaiseTicket: (entityId: string) => void;
   focused?: boolean;
+  /** A ring or a visit (messagesModel.visitOf) and the camera that took its main photo, which this profile may watch
+   *  (visitCamera): its Watch live, after its own buttons. None: no Watch live. */
+  watch?: { record: Announcement; camera: VisitCamera } | null;
 }) {
   const ref = useInView<HTMLDivElement>(!!focused || (opened && !!onToggle), "start");
+  const live = watch ? <WatchLive camera={watch.camera} onOpenEntity={onOpenEntity} /> : null;
   return (
     <div ref={ref} className="messages-card">
       {item.kind === "issue"
         ? <CockpitAttentionRow card={item.card} onOpenEntity={onOpenEntity} canManage={canManage} work={work}
-            onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket} focused={focused} />
+            onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket} focused={focused}
+            more={live ? (line) => (line.told === watch!.record ? live : null) : undefined} />
         : <AnnouncementCard item={item} canManage={canManage} folded={opened ? undefined : announcementWords(item.announcement).line}
-            onToggle={onToggle} />}
+            onToggle={onToggle} more={live} />}
     </div>
   );
 }
 
-function AnnouncementCard({ item, canManage, ...shown }: CardShown & { item: Exclude<MessageItem, { kind: "issue" }>; canManage: boolean }) {
+/** ⚠️ A VISIT'S WATCH LIVE (owner, 2026-12-06, option B1): the camera that took the visit's main photo, opened in the
+ *  camera window as from any camera list; its tip names that camera. */
+function WatchLive({ camera, onOpenEntity }: { camera: VisitCamera; onOpenEntity: (id: string) => void }) {
+  return <Button icon={<Video size={14} aria-hidden />} tip={camera.name} onClick={() => onOpenEntity(camera.id)}>Watch live</Button>;
+}
+
+/** The camera a Watch live opens: its id and the name a person reads. */
+interface VisitCamera { id: string; name: string }
+
+function AnnouncementCard({ item, canManage, ...shown }: CardShown & { item: Exclude<MessageItem, { kind: "issue" }>; canManage: boolean; more?: ReactNode }) {
   return <NoteDetail announcement={item.announcement} canOpenPage={canManage} {...shown} />;
+}
+
+/** The camera a ring or a visit's Watch live opens: the one that took its main photo (the visit's strongest step's,
+ *  photoOrder), found by the photo's camera name among the cameras this profile may watch (panelRules.cameraOfPhoto);
+ *  null when no camera is named, none answers to the name, or this profile may not watch it. */
+function useVisitCamera(): (a: Announcement) => VisitCamera | null {
+  const { entities } = useHA();
+  const { config } = useConfig();
+  const { role } = useProfile();
+  const { devices, accessFor } = useVillaModel();
+  const entityLabel = useEntityLabel();
+  // the camera lists' one list (camerasToWatch: the bottom bar's Cameras tile, the camera window), made once a draw and
+  // only when a photo names a camera: it sorts the villa's every entity, and the villa's system pushes many times a second
+  let cameras: string[] | null = null;
+  const names = (id: string) => [entityLabel(id), String(entities[id]?.attributes.friendly_name ?? "")];
+  return (a) => {
+    const label = photoOrder(a.photos).photos[0]?.label ?? "";
+    if (!label) return null;
+    cameras ??= camerasToWatch(accessFor(role).watches, entities, config.entityMap, "", devices, entityLabel);
+    const id = cameraOfPhoto(label, cameras, names);
+    return id ? { id, name: entityLabel(id) } : null;
+  };
 }
 
 export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEditTicket, onReportProblem, focusFaults, start }: {
@@ -95,7 +136,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
 
   // ⚠️ THE PROVIDER'S ISSUES (AnnouncementsContext: useCockpitIssues, read once for the page): a second read here
   // recomputed every card on each push from the villa's system
-  const { kept, unread, unreadReports, issues } = useAnnouncements();
+  const { kept, villa, unread, unreadReports, issues } = useAnnouncements();
   const { open, watched, closed } = issues;
   // ⚠️ ONE PER LIST (WorkButtons CardWork, as the Tickets tab's): one per card line, a second card's question left the
   // first one asking
@@ -110,6 +151,12 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   useEffect(() => {
     if (!chosen) setFilter((f) => followingFilter(f, unread, opening, unreadReports));
   }, [chosen, unread, unreadReports]);     // `opening`: the Cockpit's, fixed while the tab is open
+  // ⚠️ THE UNREAD ON THE FILTERS (owner, 2026-12-06, option A2): what was unread in the first draw (the opening marks it
+  // all read), on each filter until it is looked at (unreadBadges)
+  const [atOpening] = useState(() => ({ unread, unreadReports }));
+  const [looked, setLooked] = useState<ReadonlySet<MessagesFilter>>(() => new Set([filter]));
+  useEffect(() => setLooked((s) => (s.has(filter) ? s : new Set([...s, filter]))), [filter]);
+  const badges = unreadBadges(atOpening, new Set([...looked, filter]));
   const [selected, setSelected] = useState<string | null>(null);
   // a device window's warning: the list on Open issues, its issue in view
   const focusKey = (focusFaults ?? []).join("|");
@@ -121,7 +168,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   const isFocus = focusKey
     ? (card: CardView) => cardFocused(card.entityId, focusFaults, devices.deviceOf) : undefined;
 
-  const view = messagesView({ open, watched, closed, announcements: kept, filter, selected });
+  const view = messagesView({ open, watched, closed, announcements: kept, villa, filter, selected });
   // ⚠️ OPEN ISSUES IN PAGES OF TEN, AS THE OTHERS (owner, 2026-12-06: "long lists are pages of ten")
   const issuesPaged = usePaged(view.issues, PAGE_CARDS);
   // ⚠️ A WARNING OPENS ON ITS CARD'S PAGE (owner, 2026-12-06): after usePaged, so its reset to the first page, when the
@@ -133,18 +180,29 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   }, [focusKey, focusAt, view.issues.length]);
   const paged = usePaged(view.notifications);
   const reportsPaged = usePaged(view.reports);
+  // ⚠️ THE VILLA'S RINGS AND VISITS, PAGES OF TEN (owner, 2026-12-06, option B1)
+  const visitsPaged = usePaged(view.visits, PAGE_CARDS);
+  const visitCamera = useVisitCamera();
+  /** A ring or a visit's Watch live, wherever its card is listed (one card, every list alike). */
+  const watchOf = (i: MessageItem) => {
+    const record = visitOf(i, villa);
+    const camera = record && visitCamera(record);
+    return record && camera ? { record, camera } : null;
+  };
   // which sections are open: Open issues, Notifications and Reports open, Watch and Closed folded (owner, 2026-10-25,
   // 2026-10-28)
-  const [folds, setFolds] = useState({ issues: true, notes: true, reports: true, watch: false, closed: false });
+  const [folds, setFolds] = useState({ issues: true, notes: true, reports: true, visits: true, watch: false, closed: false });
   const fold = (k: keyof typeof folds) => setFolds((f) => ({ ...f, [k]: !f[k] }));
-  const { issues: showsIssues, notifications: showsNotes, reports: showsReports } = view.shows;
+  const { issues: showsIssues, notifications: showsNotes, reports: showsReports, visits: showsVisits } = view.shows;
   const item = view.selected;
   // ⚠️ UNDER ISSUES EVERY CARD IS WHOLE AND NOT PRESSED (owner, 2026-11-01); elsewhere a tap opens one, or folds the one open
+  // ...and under Visits, every ring and visit whole, its Watch live in view
+  const whole = showsIssues || showsVisits;
   const card = (i: MessageItem) => (
-    <InboxCard key={i.key} item={i} opened={showsIssues || item?.key === i.key} canManage={canManage} work={work}
-      onToggle={showsIssues ? undefined : () => setSelected(item?.key === i.key ? null : i.key)}
+    <InboxCard key={i.key} item={i} opened={whole || item?.key === i.key} canManage={canManage} work={work}
+      onToggle={whole ? undefined : () => setSelected(item?.key === i.key ? null : i.key)}
       onOpenEntity={onOpenEntity} onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket}
-      focused={i.kind === "issue" && !!isFocus?.(i.card)} />
+      focused={i.kind === "issue" && !!isFocus?.(i.card)} watch={watchOf(i)} />
   );
 
   return (
@@ -153,8 +211,8 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
           its right a guest's "Report a problem" (Open Ticket is the Tickets tab's, owner 2026-11-02): two groups, so a
           narrow phone wraps the button whole under the filters, never squeezing them */}
       <div className="messages-toolbar">
-        <SegmentedGroup layout="natural" ariaLabel="Show" active={filter} onChange={pickFilter}
-          options={view.filters.map((f) => ({ key: f.id, label: withCount(f.label, f.count) }))} />
+        <SegmentedGroup layout="natural" wraps ariaLabel="Show" active={filter} onChange={pickFilter}
+          options={view.filters.map((f) => ({ key: f.id, label: withCount(f.label, f.count), count: badges[f.id] }))} />
         {/* only while the issues are listed, as when it sat over Open issues */}
         {showsIssues && !canManage && canReport && (
           <div className="messages-toolbar-actions">
@@ -175,6 +233,13 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
           {view.notifications.length === 0
             ? <EmptyLine>{view.notificationsEmpty}</EmptyLine>
             : <Pager paged={paged} />}
+        </ListSection>
+      )}
+      {/* the villa's rings and visits alone, open and closed, newest first (owner, 2026-12-06, option B1) */}
+      {showsVisits && (
+        <ListSection title="Visits" count={view.visits.length} open={folds.visits} onToggle={() => fold("visits")}>
+          {visitsPaged.page.map(card)}
+          {view.visits.length === 0 ? <EmptyLine>No ring or visit yet.</EmptyLine> : <Pager paged={visitsPaged} />}
         </ListSection>
       )}
       {/* VESTA's reports (ticket 20 of "One inbox"): the daily digest, the weekly and monthly reports, the night check */}
@@ -217,8 +282,10 @@ type CardShown = Pick<RecordCardProps, "folded"> & { onToggle?: () => void };
  *  Facility record is (owner, 2026-10-29: a card left from an older format). ⚠️ IT OWNS ITS PRESS (architecture review
  *  2026-10-29 #4): the screens each decided whether to pass one — an issue's card and a report passed none — so whatever
  *  buttons a message carries are pressed here, the same wherever it shows (RecordButtons, the one button row). */
-export function NoteDetail({ announcement: a, canOpenPage = false, folded, onToggle }: CardShown & {
+export function NoteDetail({ announcement: a, canOpenPage = false, folded, onToggle, more }: CardShown & {
   announcement: Announcement;
+  /** A button of the list's own after the record's (a ring's Watch live), in the same row. */
+  more?: ReactNode;
   /** This profile is served VESTA's pages (the owner and the facility manager: fm-document), so no one is offered a
    *  page they cannot open. */
   canOpenPage?: boolean;
@@ -236,6 +303,6 @@ export function NoteDetail({ announcement: a, canOpenPage = false, folded, onTog
       erase={{ title: "Delete message", detail: a.title, run: (token) => eraseMessage(a, token, backendFetch) }}
       body={<div className="messages-card-body"><AnnouncementContent announcement={a} /></div>}
       pages={a.page && canOpenPage ? [{ id: a.page, label: "Open the page", short: "Page" }] : undefined}
-      actions={a.buttons.length > 0 ? <RecordButtons record={a} /> : undefined} />
+      actions={a.buttons.length > 0 || more ? <RecordButtons record={a} more={more} /> : undefined} />
   );
 }

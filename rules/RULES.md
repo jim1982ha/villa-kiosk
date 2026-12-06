@@ -54,6 +54,9 @@ Keep this file short: add a rule only when the owner states one, and remove rule
 - Sun and moon follow the real clock. The ~1.2s freeze is not ours. Telegram calling the door intercom: declined.
 - Asleep devices are one list, in the Kiosk's Advanced Settings. The bake pipeline's job table is the owner's.
 - Automation descriptions are one or two sentences; history goes in the blueprints' HISTORY.md.
+- One device may have several badges: a badge per entity the owner named in the GLB, one device (one card, one window
+  with its readings' graph together) per device the owner merged. Map badges and device counts are not to be unified
+  (owner, 2026-12-06).
 
 ## The villa's system
 

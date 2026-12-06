@@ -10,7 +10,7 @@
 //   Faults     the work queue
 //   Spend      this month against the owner's monthly cap
 //   Schedule   what the Today board measures against — configured, then acted on
-//   Recap      the month's operations recap, the annex to whatever owner report already exists
+//   (the month's operations recap is the Spend tab's Monthly recap)
 //
 // Fixed height (every .settings-modal, 04-modals.css) on desktop/tablet: this modal switches
 // between views with wildly different content — Spend can be two rows,
@@ -42,16 +42,17 @@ import SpendTab from "./SpendTab";
 import ScheduleEditor from "./ScheduleEditor";
 import { useVillaModel } from "@/config/VillaModel";
 
-export type FacilityTab = "tickets" | "schedule" | "recap" | "spend";
+export type FacilityTab = "tickets" | "schedule" | "readiness" | "spend";
 
 /** The Facility tabs, shown in the Cockpit after its own view (2.496.273). Owner, 2026-10-14: Tickets right after
- *  the Overview; "Today" and "Schedule" are one tab (today's board, then the schedule it measures against). Recap is
- *  the live readiness check; the month's recap is the Spend tab's (owner, 2026-11-05: the recap and the spend
+ *  the Overview; "Today" and "Schedule" are one tab (today's board, then the schedule it measures against). Readiness
+ *  is the live readiness check (⚠️ "READINESS", NOT "RECAP": owner, 2026-12-06, option D2, the tab named for what it
+ *  holds; the Spend tab's Monthly recap is the recap); the month's recap is the Spend tab's (owner, 2026-11-05: the recap and the spend
  *  statement, one document). */
 export const FACILITY_TABS: ModalTab<FacilityTab>[] = [
   { id: "tickets", label: "Tickets", icon: Wrench },
   { id: "schedule", label: "Schedule", icon: CalendarCog },
-  { id: "recap", label: "Recap", icon: FileText },
+  { id: "readiness", label: "Readiness", icon: FileText },
   { id: "spend", label: "Spend", icon: Wallet },
 ];
 
@@ -93,7 +94,7 @@ export default function FacilitySections({
   const [checkList, setCheckList] = useState<CheckTarget | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   // ONE profile view (useVillaAttention): the devices this profile is shown and its problems, Open issues' — so the
-  // Recap counts what Open issues lists for the same person, and readiness and the top bar agree
+  // Readiness counts what Open issues lists for the same person, and readiness and the top bar agree
   const view = useVillaAttention();
   const readiness = useMemo(() => buildReadiness(entities, data, view, config.entityMap),
     [entities, data, view, config.entityMap]);
@@ -127,7 +128,7 @@ export default function FacilitySections({
         </>
       )}
       {/* ⚠️ NO "VILLA OCCUPIED SINCE …" HERE (owner, 2026-11-05: removed from this tab) */}
-      {ready && tab === "recap" && (
+      {ready && tab === "readiness" && (
         <ReadinessTab inputs={inputs} onOpenEntity={onOpenEntity} onOpenCheck={setCheckList} onGo={go} />
       )}
       {ready && tab === "tickets" && (
