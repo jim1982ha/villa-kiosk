@@ -10,11 +10,9 @@
 // command that failed: AppNotice.useFailedCommandNotice) passes after the notices' one time. This is the only piece that
 // draws any of them.
 
-import { useEffect } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useConfig } from "@/config/ConfigContext";
 import { useFmData } from "@/fm/FmDataContext";
-import { ANNOUNCEMENT_NOTICE_MS } from "@/messages/announcements";
 import { NoticeView } from "./Notice";
 
 export default function ProblemNotices({ raised, onDrop }: { raised: readonly string[]; onDrop: (line: string) => void }) {
@@ -40,13 +38,9 @@ export default function ProblemNotices({ raised, onDrop }: { raised: readonly st
   );
 }
 
-/** One of them. `passes`: nothing will say it is over, so it leaves by itself after the notices' one time. */
+/** One of them. `passes`: nothing will say it is over, so it leaves by itself after the notices' one time (Notice
+ *  "passes"); a store's line stays until its ✕ or its store says it is over. */
 function ProblemNotice({ line, passes, onGone }: { line: string; passes: boolean; onGone: () => void }) {
-  useEffect(() => {
-    if (!passes) return;
-    const t = setTimeout(onGone, ANNOUNCEMENT_NOTICE_MS);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- one time per line, not per draw
-  }, [passes]);
-  return <NoticeView tone="error" role="alert" icon={<AlertTriangle size={16} />} onDismiss={onGone}>{line}</NoticeView>;
+  return <NoticeView tone="error" role="alert" icon={<AlertTriangle size={16} />} leaves={passes ? "passes" : "untilClosed"}
+    onGone={onGone}>{line}</NoticeView>;
 }

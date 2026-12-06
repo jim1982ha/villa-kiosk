@@ -70,13 +70,13 @@ export default function ConnectionBanner() {
   // map's "contact lost" amber.
   if (show === "opening") {
     return (
-      <NoticeView tone="unavailable" icon={<WifiOff size={16} />} stays>
+      <NoticeView tone="unavailable" icon={<WifiOff size={16} />} leaves="lasts">
         Can&rsquo;t reach the villa&rsquo;s system, retrying…
       </NoticeView>
     );
   }
   return (
-    <NoticeView tone="unavailable" icon={<WifiOff size={16} />} stays>
+    <NoticeView tone="unavailable" icon={<WifiOff size={16} />} leaves="lasts">
       <span className="conn-banner-full">
         Disconnected, reconnecting…
         {" "}

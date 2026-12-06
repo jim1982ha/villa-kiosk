@@ -20,8 +20,8 @@ import { countOf } from "@/utils/countOf";
 // ⚠️ POWER IS deviceActivity's (2.496.245). `hasOnOff` / `isActive` lived
 // here while the badge's ACTIVITY lived there — two meanings of "on" in two
 // modules, each summary picking one by which file it happened to import. Both
-// meanings are owned by utils/deviceActivity now (isSwitchedOn = POWER,
-// DeviceLook.active = ACTIVITY); this module keeps the counting and the bulk
+// meanings are owned by utils/deviceActivity now (DeviceLook.power = POWER,
+// DeviceLook.active = ACTIVITY, isOnNow = on now); this module keeps the counting and the bulk
 // switch, and counts POWER, by name.
 
 

@@ -218,8 +218,12 @@ export function announcedTitles(kept: readonly Announcement[], picked: readonly 
   return [...new Set(kept.map((a) => a.title))].filter((t) => t && !picked.includes(t)).sort((x, y) => x.localeCompare(y));
 }
 
-/** How long a new announcement stays on screen as a notice. */
+/** How long a new announcement stays on screen as a notice: the notices' one time (components/hud/Notice "passes"). */
 export const ANNOUNCEMENT_NOTICE_MS = 10_000;
+/** How long a short confirmation stays ("Motion detected · Kitchen", "Saved": Notice "short"). ⚠️ KEPT AT 3.5s, NOT
+ *  THE 10s ABOVE (architecture review, 2026-12-06, asked: "should a sensor's passing notice and "Saved" keep their
+ *  short 3.5s, or take the 10s every other notice has?", not yet answered): the time they always had, now said here. */
+export const SHORT_NOTICE_MS = 3_500;
 /** The settings that decide how an announcement shows (AppConfig, Settings › Messages › "Full-screen announcements":
  *  the first the villa's, the second this tablet's). */
 export interface ShowSettings {

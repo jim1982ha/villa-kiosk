@@ -2,7 +2,9 @@
 // life (pages/chosenRoom: one way in, step by step) and the room's list it opens, driven by value.
 import { ck, done } from "../consistency/check.mjs";
 const { START, screenReducer } = await import("@/pages/screen");
-const { chosenRoomReducer: step, NO_ROOM, shownRoom, stripContents } = await import("@/pages/chosenRoom");
+const { chosenRoomReducer: step, NO_ROOM, shownRoom } = await import("@/pages/chosenRoom");
+const { h, draw, text } = await import("../consistency/screen.mjs");
+const { default: RoomStrip } = await import("@/components/hud/RoomStrip");
 const { storeLookSource, lookMarks, NO_MARKS } = await import("@/utils/deviceActivity");
 
 console.log("\n  the strip's Scenes opens the room's list at its scenes, and Back keeps it there");
@@ -68,9 +70,24 @@ console.log("\n  the chosen room, step by step (one way in: how it was chosen)")
 
 console.log("\n  the strip holds the room and its devices, no word of what is on (owner, 2026-12-06)");
 {
-  const c = stripContents("<room>", ["light.a", "switch.b", "sensor.c"], true);
-  ck("the strip lists every device of the room, and its scenes", c.entityIds.length === 3 && c.hasScenes);
-  ck("  ...and says nothing of lights", !("lights" in c) && !("lightsOn" in c));
+  // drawn as the villa view draws it, its buttons pressed (the strip is the room, its Devices and its Scenes)
+  const strip = { room: "<room>", entityIds: ["light.a", "switch.b", "sensor.c"], hasScenes: true };
+  const opened = [];
+  const props = { strip, onDevices: (s) => opened.push(["devices", s]), onScenes: (s) => opened.push(["scenes", s]), onClose: () => {} };
+  const buttons = [];
+  const walk = (n) => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (n.props?.onClick && typeof n.props.children === "string") buttons.push(n);
+    walk(n.props?.children);
+  };
+  walk(RoomStrip(props));
+  buttons.forEach((b) => b.props.onClick());
+  ck("the strip's Devices opens every device of the room, and its Scenes the room's scenes",
+     opened.length === 2 && opened.every(([, s]) => s.entityIds.length === 3) && opened.map(([k]) => k).join() === "devices,scenes", opened);
+  const said = text(draw(h(RoomStrip, props)));
+  ck("  ...and it says nothing of lights: the room and its two buttons, no other words",
+     !/\b(on|off|lights?)\b/i.test(said.replace(/\[[^\]]*\]/g, "")) && /<room>/.test(said), said);
 }
 
 console.log("\n  a device with a part in another room: each room lists what is in it (owner, 2026-12-06, the Gym Room)");
