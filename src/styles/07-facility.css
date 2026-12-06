@@ -469,6 +469,8 @@
 .fm-cap-bar > span { display: block; height: 100%; background: var(--status-usual); }
 :is(.tone-warn, .tone-danger) .fm-cap-bar > span { background: var(--tone); }
 .fm-cap-note { margin: 0; }
+/* the Spend card's month, its quiet first line */
+.fm-cap-month { margin: 0 0 6px; }
 
 /* Evidence thumbnails */
 .fm-evidence { display: flex; flex-direction: column; gap: 6px; }

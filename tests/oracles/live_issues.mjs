@@ -359,7 +359,10 @@ const recent = readFileSync(new URL("../../src/components/fm/RecentWorkList.tsx"
 const ticketsTab = readFileSync(new URL("../../src/components/fm/TicketsTab.tsx", import.meta.url), "utf8");
 ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets' Closed and Schedule's Recent work",
    /<FoldedList title="Closed" rows=\{closed\}/.test(ticketsTab) && /<FoldedList title="Recent work" rows=\{rows\}/.test(recent)
-   && !/usePaged|<Pager|\.slice\(0, limit\)/.test(recent + ticketsTab));
+   && !/usePaged|<Pager|\.slice\(0, limit\)/.test(recent) && !/\.slice\(0, limit\)/.test(ticketsTab)
+   // the tickets in progress are paged ten cards a time (owner, 2026-12-06), the tab's one pager; Closed stays FoldedList's
+   && (ticketsTab.match(/usePaged\(/g) ?? []).length === 1 && /usePaged\(tickets, PAGE_CARDS\)/.test(ticketsTab)
+   && /paged\.page\.map\(ticket\)/.test(ticketsTab));
 
 // a ticket's card AS DRAWN (pill on the title line, buttons inside on the right): tests/oracles/cockpit_cards.mjs; its
 // buttons as drawn: "the buttons, drawn" below. WIRING the Tickets tab alone holds (it needs the Facility data to render):
