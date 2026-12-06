@@ -26,7 +26,7 @@ import { useHA } from "@/ha/HAStateStore";
 import { useConfig } from "@/config/ConfigContext";
 import { useProfile } from "@/auth/ProfileContext";
 import { isCategoryAllowed, listedDevices } from "@/auth/permissions";
-import { CATEGORY_ORDER, categorySurface, type DeviceSurfaceState } from "@/config/EntityCategories";
+import { categorySurface, type DeviceSurfaceState } from "@/config/EntityCategories";
 import { useResolvedTheme } from "@/hooks/useResolvedTheme";
 import { markImage } from "@/babylon/badgeIcons";
 import type { HaSceneInfo } from "@/config/haScenes";
@@ -71,8 +71,8 @@ function trackSummaryBar(el: HTMLDivElement | null): void {
 interface Props {
   /** Open an entity's full control panel (wired to Dashboard's setActivePanel). */
   onOpenEntity: (entityId: string) => void;
-  /** Live HA scenes (config/haScenes.ts) — computed once in Dashboard since
-   *  the room-cluster panel needs the exact same derivation. */
+  /** The scenes this profile may run (haScenes.runnableScenes), computed once in Dashboard: Search and a room's
+   *  scenes list the same ones. */
   scenes: HaSceneInfo[];
 }
 
@@ -130,9 +130,8 @@ function Tile({ t, onOpen }: { t: SummaryTile; onOpen: (t: SummaryTile) => void 
  *  no "currently active scene" concept here the way the kiosk's own former
  *  capture-and-compare scenes had (HA doesn't track "which scene is this
  *  live state a match for"), so the tile's value is just the scene count. */
-function SceneMenu({ scenes, canRun, apply }: {
+function SceneMenu({ scenes, apply }: {
   scenes: HaSceneInfo[];
-  canRun: boolean;
   apply: (s: HaSceneInfo) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -176,7 +175,6 @@ function SceneMenu({ scenes, canRun, apply }: {
           // Every other tile passes a real category through Tile above.
           ["--tile-glyph" as string]: categorySurface("others", "off").ink,
         }}
-        disabled={!canRun}
         aria-haspopup="menu"
         aria-expanded={open}
         // ⚠️ The tile draws NO text (see .summary-tile-iconly), so the
@@ -266,9 +264,6 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
     [visibleEntities, config.entityMap, resolvedRooms, role, station, villaDeviceSet],
   );
 
-  // A scene spans categories — allow running one if the profile may control ANY.
-  const canRunScenes = !!role && CATEGORY_ORDER.some((c) => isCategoryAllowed(role, c));
-
   // Hidden via Settings, or nothing to show. (The view-mode/default-view
   // buttons used to live in a left section here — they're back to always
   // rendering standalone via HUD instead, see ViewControls' own docstring —
@@ -297,7 +292,6 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
         {scenes.length > 0 && (
           <SceneMenu
             scenes={scenes}
-            canRun={canRunScenes}
             // ⚠️ ASKS FIRST, THROUGH THE SHARED HOOK. This used to send the
             // scene on the tap that selected it. The haptic and the call now
             // live in `useSceneConfirm` so this surface and the room panel's

@@ -477,6 +477,11 @@
   .hud-home-btn:hover { background: var(--bg-input); }
 }
 .hud-home-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The pictures' plain mark (HUD.tsx): the same box, nothing to press, so no pointer and no hover cue. */
+.hud-home-mark { cursor: default; }
+@media (hover: hover) {
+  .hud-home-mark:hover { background: none; }
+}
 /* Invisible 44px hit area: .hud-home-btn::before, grouped with the floor buttons' above — on ::before, not ::after,
    because ::after is already spoken for by .has-hold-action's "hold does more" dot below. */
 /* The confirmation flash (applied/saved/etc.) renders as a TOPBAR-level

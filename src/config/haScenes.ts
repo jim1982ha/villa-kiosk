@@ -72,6 +72,24 @@ export function deriveHaScenes(
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The scenes this profile may run: THE one rule every list of scenes reads (the bar's Scene menu, Search, a room's
+ *  "Scenes for this room"), applied once in Dashboard. A scene is runnable when it sets a device this profile's lists
+ *  name (`listed`) and may switch (`mayControl`), and sets no siren.
+ *  ⚠️ NEVER A SIREN (CLAUDE.md: the siren needs a person's own press made for that sounding): a scene that sets one is
+ *  never offered; a siren is sounded from its camera's own button, which asks.
+ *  ⚠️ ONE RULE, THREE LISTS (owner, 2026-12-06): it lived in Search alone, so the Scene menu and a room's list offered
+ *  a Guest scenes Search did not, and one that only presses a helper (an automation's start) or sounds a siren. */
+export function runnableScenes(scenes: readonly HaSceneInfo[], s: {
+  listed: { has(id: string): boolean };
+  mayControl: (entityId: string) => boolean;
+}): HaSceneInfo[] {
+  return scenes.filter((sc) =>
+    !sc.memberEntityIds.some(isSiren)
+    && sc.memberEntityIds.some((id) => s.listed.has(id) && s.mayControl(id)));
+}
+
+const isSiren = (id: string) => isDomain(id, "siren");
+
 /** Scenes relevant to one room — any scene touching at least one entity
  *  mapped to it. Case/whitespace-insensitive, matching every other room-name
  *  comparison in this app. */

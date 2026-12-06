@@ -3,9 +3,9 @@
 // devices this profile may switch, the scenes it may run. Pure: tests/oracles/quick_search.mjs drives it by value.
 //
 // ⚠️ NEVER A SIREN (CLAUDE.md: the siren needs a person's own press made for that sounding): no siren is listed, nor a
-// scene that sets one; a siren is sounded from its camera's own button, which asks.
-// ⚠️ A SCENE IS LISTED ONLY WHEN IT SETS A DEVICE THIS PROFILE MAY SWITCH: one that only sets a helper (the press of
-// an automation) or devices the profile cannot control is not this profile's to run.
+// scene that sets one (runnableScenes); a siren is sounded from its camera's own button, which asks.
+// ⚠️ THE SCENES IT IS HANDED ARE ALREADY THIS PROFILE'S (haScenes.runnableScenes, applied once in Dashboard for every
+// list of scenes): it only matches them against the words.
 
 import { deviceSearchTexts, matchesQuery, type SearchSource } from "./deviceRecord";
 import type { HaSceneInfo } from "./haScenes";
@@ -24,6 +24,7 @@ export interface QuickSearchSource {
   src: SearchSource;
   /** The rooms with a viewpoint (the Rooms window's). */
   rooms: readonly TeleportPoint[];
+  /** The scenes this profile may run (haScenes.runnableScenes). */
   scenes: readonly HaSceneInfo[];
 }
 
@@ -39,14 +40,10 @@ const isSiren = (id: string) => isDomain(id, "siren");
 export function quickSearch(query: string, s: QuickSearchSource): QuickSearchResult {
   if (!query.trim()) return { rooms: [], devices: [], scenes: [] };
   const switchable = (id: string) => !isSiren(id) && s.mayControl(id);
-  const listed = new Set(s.devices);
   const rooms = s.rooms.filter((r) => matchesQuery(query, r.name));
   const devices = s.devices
     .filter((id) => switchable(id) && matchesQuery(query, ...deviceSearchTexts(id, s.src)))
     .slice(0, SEARCH_DEVICE_LIMIT);
-  const scenes = s.scenes.filter((sc) =>
-    !sc.memberEntityIds.some(isSiren)
-    && sc.memberEntityIds.some((id) => listed.has(id) && switchable(id))
-    && matchesQuery(query, sc.name, ...sc.rooms));
+  const scenes = s.scenes.filter((sc) => matchesQuery(query, sc.name, ...sc.rooms));
   return { rooms, devices, scenes };
 }

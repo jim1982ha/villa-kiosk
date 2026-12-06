@@ -48,6 +48,7 @@ import { readAddonConfig } from "@/utils/centralModel";
 import { readStoredPictures, viewUrl, type PicturesManifest } from "@/utils/villaPictures";
 import { lampLook } from "@/utils/lampLook";
 import { PICTURE_OVERLAYS, type OverlayLive } from "./pictureOverlays";
+import VillaLoading from "./VillaLoading";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { useNow } from "@/hooks/useInterval";
 import { useResolvedTheme } from "@/hooks/useResolvedTheme";
@@ -303,7 +304,7 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
         </div>
       )}
       {pictures.kind === "loading" && (
-        <div className="picture-view-empty"><div className="spinner" role="status" aria-label="Loading the villa pictures" /></div>
+        <VillaLoading />
       )}
       {floors.map(({ floor, rect }) => (
         <div key={floor.floor} className="picture-floor"
