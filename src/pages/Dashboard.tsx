@@ -15,7 +15,7 @@ import { Layers } from "lucide-react";
 import HUD from "@/components/hud/HUD";
 import RoomLabel from "@/components/hud/RoomLabel";
 import RoomStrip from "@/components/hud/RoomStrip";
-import { roomKey } from "@/config/roomKey";
+import { useChosenRoom } from "./useChosenRoom";
 import { useMapCover, type CoverRect } from "@/components/hud/mapCover";
 import ConnectionBanner from "@/components/hud/ConnectionBanner";
 import UpdateBanner from "@/components/hud/UpdateBanner";
@@ -64,7 +64,6 @@ import type { TeleportPoint } from "@/types/scene.types";
 import { VillaModelProvider, useVillaModelValue, useVillaSets, useDeviceIdentity } from "@/config/VillaModel";
 import { deviceOf } from "@/config/deviceGroups";
 import { categoryMembers, occupiedCategories, roomMembers, type ListSource } from "@/config/villaVisibility";
-import AskDialog from "@/components/common/AskDialog";
 import { readSceneMirror } from "./sceneMirror";
 
 // Settings, Advanced Settings and the Cockpit are their own files, fetched the first time one opens: the villa's
@@ -245,7 +244,7 @@ export default function Dashboard() {
     if (view === "3d") setSceneEntityIds(new Set());
     setViewMode("overview");
     setRoom(null);
-    setStrip(null);
+    // (the chosen room's strip closes too: useChosenRoom hears the switch)
   }, [view]);
   // Mirrors SceneManager.hasOverviewDefault() (a localStorage read) into React
   // state so the HUD button's pressed state updates immediately after
@@ -504,14 +503,6 @@ export default function Dashboard() {
   const roomDevices = useCallback(
     (room: string) => roomMembers(role, room, { ...listSource, roomOf: (id) => deviceRoom(resolvedRooms, id) }),
     [role, listSource, resolvedRooms]);
-  // ⚠️ A CHOSEN ROOM'S STRIP (owner, 2026-12-06: "tap a room: its controls in one strip"; hud/RoomStrip): every way of
-  // choosing ONE room (the Rooms picker, a room chip's tap, Search's Go, the Rooms ring, a room line of the
-  // pictures) frames it as before and shows its controls under the top bar. It closes at its ✕, when another room is
-  // chosen, and when the view leaves the room: zoomed out of it in the overview (SceneManager.onRoomFocusEnd), walked
-  // out of it in first person (`arrived`: once the camera stood in it, so the glide there through other rooms does
-  // not close it), or the view switched.
-  const [strip, setStrip] = useState<{ room: string; arrived: boolean } | null>(null);
-  const chooseRoom = useCallback((name: string | null) => setStrip(name ? { room: name, arrived: false } : null), []);
   // The open device as it is set NOW (components/panels/openDevice): its window, header and actions all read this, so a
   // change made in Advanced Settings or on another tablet shows at once. Removed, or no longer this profile's to see:
   // the window closes.
@@ -577,6 +568,20 @@ export default function Dashboard() {
     },
     [manager, raiseNotice],
   );
+
+  /** Rooms offered by a merged chip's hold, until one is chosen. */
+  const [roomChoices, setRoomChoices] = useState<RoomChoice[] | null>(null);
+  // ⚠️ THE CHOSEN ROOM, ONE MODULE (architecture review, 2026-12-06; owner, 2026-12-06: "tap a room: its controls in
+  // one strip"): every way of choosing a room says `chosen.choose(how)`; pages/chosenRoom frames it (once the scene is
+  // shown, a choice made while it loads included), opens its strip and closes it (its ✕, another room, zoomed or
+  // walked out of it, the view switched), hidden under anything opened over the map. This page only reports.
+  const chosen = useChosenRoom({
+    manager, view, viewMode, cameraRoom: room, currentFloor, onFloorChange,
+    covered: !!screen.list || !!activePanel || Object.values(screen.windows).some(Boolean) || searchOpen || !!roomChoices,
+    roomDevices,
+    hasScenes: (r) => scenesForRoom(haScenes, r).length > 0,
+  });
+  const chooseRoom = chosen.choose;
 
   // A floor's button, or the Rooms ring lifted on a floor. This only decides what the SCENE does,
   // and it must PRESERVE the current view mode:
@@ -660,26 +665,13 @@ export default function Dashboard() {
     return manager.onScene(recompute, false);
   }, [manager, places, entityAreaNames, config.entityMap, mappedEntityIds, haIdsKey, setResolvedRooms]);
 
+  // The Rooms picker, the Rooms ring, Search's Go: the room's saved viewpoint (its floor shown, in both camera modes).
   const handleTeleport = useCallback(
-    (point: TeleportPoint) => {
-      // no scene to fly (the villa pictures): the room's strip alone (its Devices is what holding its chip lists)
-      if (!manager) {
-        if (view === "3d") return;
-        closeSurface("rooms");
-        chooseRoom(point.name);
-        return;
-      }
-      // Switch floors in BOTH camera modes: floor visibility is real now
-      // (split-structure GLBs hide the upper storey), so panning the
-      // bird's-eye camera to a 2F room must also reveal the 2F.
-      if (point.floor !== currentFloor) {
-        onFloorChange(point.floor);
-      }
-      manager.navigateTo(point);
-      chooseRoom(point.name);
+    (how: "picker" | "ring" | "search", point: TeleportPoint) => {
+      chooseRoom({ how, point });
       closeSurface("rooms");
     },
-    [manager, view, currentFloor, onFloorChange, closeSurface, chooseRoom],
+    [chooseRoom, closeSurface],
   );
 
   // Tapping a room-cluster chip on the map does the SAME thing tapping that
@@ -691,29 +683,6 @@ export default function Dashboard() {
   // nothing villa-specific to compute here. A room with no saved point
   // (e.g. the catch-all "Other" bucket) falls back to the long-press
   // behaviour — the entity list — rather than silently doing nothing.
-  /** Rooms offered by a merged chip's tap, until one is chosen. */
-  const [roomChoices, setRoomChoices] = useState<RoomChoice[] | null>(null);
-
-  const goToRooms = useCallback(
-    (rooms: string[]) => {
-      // ── Tapping a room ALWAYS shows that room's badges ─────────────────
-      // One call, no branches, no outcome to inspect. focusRoom exempts the
-      // room from grouping (unconditional — see its docstring) and frames it;
-      // it cannot report failure because there is no failure mode left to
-      // report. Everything that used to sit here — "can it declutter?", a
-      // saved-viewpoint fallback, a device-list fallback — existed to choose
-      // between outcomes, and choosing is precisely what made one gesture
-      // behave three different ways.
-      //
-      // In particular this must NEVER open the device list. A modal over the
-      // map is not "showing the room"; it is the answer to a different
-      // question (long-press, which still opens it), and reaching it from a
-      // plain tap is what the report was about.
-      manager?.focusRooms(rooms);
-    },
-    [manager],
-  );
-
   /**
    * Press-and-hold on a room chip. A chip that names ONE room hands its devices
    * to the summary panel, as it always has. A MERGED chip asks which of its
@@ -747,16 +716,14 @@ export default function Dashboard() {
       // that flying to whichever room won the chip's label would pick for the
       // user. The reasoning was sound and the answer was wrong: a plain tap is
       // the "show me" gesture, and answering it with a question is the same
-      // mistake as answering it with a device list (see goToRooms). The
+      // mistake as answering it with a device list (see useChosenRoom). The
       // chooser is still there for when narrowing to ONE room is what you
       // want — it moved to press-and-hold, which is where this app puts every
       // "give me the options" action.
-      const rooms = chipRooms(roomNames, room);
-      goToRooms(rooms);
-      // one room's strip; a merged chip's several rooms have none (its hold chooses one)
-      chooseRoom(rooms.length === 1 ? rooms[0] : null);
+      // one room's strip; a merged chip's several rooms have none (its hold chooses one): pages/chosenRoom
+      chooseRoom({ how: "chip", rooms: chipRooms(roomNames, room) });
     },
-    [goToRooms, chooseRoom],
+    [chooseRoom],
   );
 
   // ── Hover tooltip: what is this badge? ────────────────────────────────
@@ -801,20 +768,6 @@ export default function Dashboard() {
 
   const pinContinuous = useCallback(() => manager?.pinContinuous() ?? (() => {}), [manager]);
 
-  // The view leaves a chosen room: zoomed out of it in the overview, walked out of it in first person (`strip` above).
-  useEffect(() => {
-    if (!manager || !strip || viewMode !== "overview") return;
-    return manager.onRoomFocusEnd(() => setStrip(null));
-  }, [manager, strip, viewMode]);
-  useEffect(() => {
-    if (viewMode !== "first-person" || !strip) return;
-    const here = !!room && roomKey(room) === roomKey(strip.room);
-    if (here && !strip.arrived) setStrip({ ...strip, arrived: true });
-    else if (!here && strip.arrived) setStrip(null);
-  }, [room, strip, viewMode]);
-  // a switch of camera leaves the room as it was framed
-  useEffect(() => { setStrip(null); }, [viewMode]);
-
   // Swap between first-person walking and the bird's-eye overview camera.
   const toggleViewMode = useCallback(() => {
     if (!manager) return;
@@ -854,7 +807,7 @@ export default function Dashboard() {
       <Suspense fallback={<VillaLoading />}>
         {view === "pictures" ? (
           <PictureView onEntityPicked={onEntityPicked} onEntityLongPressed={onEntityLongPressed}
-            onClusterPicked={handleClusterHeld} onRoomPicked={chooseRoom} marks={marks}
+            onClusterPicked={handleClusterHeld} onRoomPicked={(r) => chosen.choose({ how: "pictures", room: r })} marks={marks}
             cover={mapCover} onPlaces={setPlaces} />
         ) : (
           <BabylonCanvas
@@ -886,15 +839,13 @@ export default function Dashboard() {
       <NoticeStack>
         {/* first, right under the top bar: the chosen room's strip; its slot stays, so the map can keep clear of it */}
         <div className="room-strip">
-          {/* hidden (not closed) under anything opened over the map: back to it when that closes */}
-          {strip && !screen.list && !activePanel && !Object.values(screen.windows).some(Boolean) && !searchOpen
-            && !roomChoices && (
-            <RoomStrip key={strip.room} room={strip.room} entityIds={roomDevices(strip.room)}
-              hasScenes={scenesForRoom(haScenes, strip.room).length > 0} canControl={canControl}
-              onDevices={() => go({ type: "openList", list: { kind: "room", room: strip.room, entityIds: roomDevices(strip.room) } })}
-              onScenes={() => go({ type: "openList",
-                list: { kind: "room", room: strip.room, entityIds: roomDevices(strip.room), at: "scenes" } })}
-              onClose={() => setStrip(null)} />
+          {/* hidden (not closed) under anything opened over the map: back to it when that closes (pages/chosenRoom) */}
+          {chosen.strip && (
+            <RoomStrip key={chosen.strip.room} strip={chosen.strip} looks={chosen.looks} canControl={canControl}
+              onDevices={(s) => go({ type: "openList", list: { kind: "room", room: s.room, entityIds: [...s.entityIds] } })}
+              onScenes={(s) => go({ type: "openList",
+                list: { kind: "room", room: s.room, entityIds: [...s.entityIds], at: "scenes" } })}
+              onClose={chosen.close} />
           )}
         </div>
         <ConnectionBanner />
@@ -909,7 +860,7 @@ export default function Dashboard() {
         floorsAvailable={floorsAvailable}
         onShowFloor={handleShowFloor}
         onOpenTeleport={() => openSurface("rooms")}
-        onNavigateRoom={handleTeleport}
+        onNavigateRoom={(p) => handleTeleport("ring", p)}
         doors={doors}
         onOpenSettings={() => openSurface("settings")}
         onMove={(x, y) => manager?.camera.setMovement(x, y)}
@@ -937,7 +888,7 @@ export default function Dashboard() {
         scenes={haScenes}
       />
       {searchOpen && (
-        <SearchWindow scenes={haScenes} onClose={() => setSearchOpen(false)} onGoToRoom={handleTeleport}
+        <SearchWindow scenes={haScenes} onClose={() => setSearchOpen(false)} onGoToRoom={(p) => handleTeleport("search", p)}
           onOpenEntity={openDevicePanel} />
       )}
 
@@ -952,7 +903,7 @@ export default function Dashboard() {
           manager={manager}
           currentFloor={currentFloor}
           onClose={() => closeSurface("rooms")}
-          onTeleport={handleTeleport}
+          onTeleport={(p) => handleTeleport("picker", p)}
         />
       )}
 
@@ -966,10 +917,7 @@ export default function Dashboard() {
           />
         </PanelActionsProvider>
       )}
-      {linkedAsk.asking && (
-        <AskDialog title={linkedAsk.asking.question} confirmLabel={linkedAsk.asking.confirmLabel} danger
-          onConfirm={linkedAsk.confirm} onCancel={linkedAsk.cancel} />
-      )}
+      {linkedAsk.question}
 
       {/* Hover tooltip: the badge's name, follows the pointer. pointer-events
           are off so it can never become the hover target itself and flicker. */}
@@ -988,9 +936,7 @@ export default function Dashboard() {
           onClose={() => setRoomChoices(null)}
           onPick={(room) => {
             setRoomChoices(null);
-            // framed where there is a scene, and its strip shown either way, as handleTeleport does
-            if (manager) goToRooms([room]);
-            chooseRoom(room);
+            chosen.choose({ how: "sheet", room });
           }}
         />
       )}

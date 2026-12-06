@@ -24,7 +24,7 @@ import { contactOf } from "@/utils/deviceHealth";
 import { lookMarks, type DeviceMarks } from "@/utils/deviceActivity";
 import { HAServices } from "@/ha/HAServiceCalls";
 import { useOptimisticToggle } from "@/hooks/useOptimisticToggle";
-import { useAskFirst, type AskFirst } from "@/hooks/useAskFirst";
+import { useDeviceCommand, type DeviceCommand } from "@/hooks/useDeviceCommand";
 import { backLabel, type Screen, type ScreenAction } from "@/pages/screen";
 import type { ActivePanel, OpenDevice } from "@/types/panel.types";
 import type { ReadingRow } from "@/config/readingRows";
@@ -48,10 +48,10 @@ interface OpenPanelInput {
 }
 
 /** The open panel's actions (null when no panel is open), and the linked
- *  switch's "ask first" question, which the page draws as a dialog. */
+ *  switch's command, whose question (a dialog) the page draws. */
 export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, readingsOf, doors, marks }: OpenPanelInput): {
   actions: PanelActions | null;
-  linkedAsk: AskFirst;
+  linkedAsk: DeviceCommand;
 } {
   const { config, update } = useConfig();
   const { entities, ws } = useHA();
@@ -84,7 +84,10 @@ export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, r
   // The panel row and the camera's rail both draw this switch; the question
   // is asked by the page, as a dialog, so neither can skip it and the
   // camera's narrow rail needs no room for an inline prompt.
-  const linkedAsk = useAskFirst(linkedPower?.ask ?? null, linkedToggle.toggle);
+  // ⚠️ A DEVICE COMMAND LIKE ANY OTHER (architecture review, 2026-12-06): it asked through useAskFirst with no feel,
+  // no waiting and a `danger` answer of the page's own drawing; the question, feel and waiting are useDeviceCommand's.
+  const linkedAsk = useDeviceCommand({ ask: linkedPower?.ask ?? null, watch: linkedPower?.position,
+    send: linkedToggle.toggle, where: "dialog" });
 
   if (!activePanel) return { actions: null, linkedAsk };
   // The device's exact map badge, its linked switch and its motion line —
@@ -113,7 +116,7 @@ export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, r
       onReportFault: () => go({ type: "reportFault" }),
       badge: header.badge,
       onSetBadgeColor: (hex) => update(patchMapping(activePanel.entityId, { badgeColor: hex ?? undefined }, activePanel.mapping)),
-      linked: header.linked ? { ...header.linked, toggle: linkedAsk.request } : undefined,
+      linked: header.linked ? { ...header.linked, toggle: linkedAsk.request, pending: linkedAsk.pending } : undefined,
       motion: header.motion ?? undefined,
       linkedSensor: header.linkedSensor ?? undefined,
       faults: doors.facility ? { ids: header.issueIds, open: () => go({ type: "openFaults", ids: header.issueIds }),

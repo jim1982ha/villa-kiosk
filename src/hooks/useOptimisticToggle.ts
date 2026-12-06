@@ -31,8 +31,9 @@ import { onFailure } from "@/ha/serviceOutcome";
 interface OptimisticToggle {
   /** What the switch should render: pending intent if any, else real state. */
   isOn: boolean;
-  /** Flip it: paint the new state now, fire the service call, reconcile later. */
-  toggle: () => void;
+  /** Flip it: paint the new state now, fire the service call, reconcile later. Hands the call's outcome back (a
+   *  device command waits on it: useDeviceCommand). */
+  toggle: () => unknown;
 }
 
 export function useOptimisticToggle(
@@ -89,7 +90,9 @@ export function useOptimisticToggle(
     const attempt = ++attempts.current;
     // Refused: show the real state again now — unless a newer tap has
     // already replaced this intent.
-    onFailure(sendRef.current(), () => { if (attempt === attempts.current) clearPending(); });
+    const sent = sendRef.current();
+    onFailure(sent, () => { if (attempt === attempts.current) clearPending(); });
+    return sent;
   }, [pending, actualOn, timeoutMs, clearPending]);
 
   return { isOn: pending ?? actualOn, toggle };

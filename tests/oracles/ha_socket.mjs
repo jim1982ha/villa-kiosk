@@ -117,7 +117,7 @@ const { HAServices } = await import("@/ha/HAServiceCalls");
   const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
   // every device button sends through useDeviceCommand, which hands the outcome on
   ck("the power button and the lock pass the command's outcome to their pending look",
-     /markPending\(send\(\)\)/.test(src("hooks/useDeviceCommand.ts"))
+     /markPending\(send\(\)\)/.test(src("hooks/useDeviceCommand.tsx"))
      && /send: onClick/.test(src("components/panels/PowerToggle.tsx"))
      && (src("components/panels/LockPanel.tsx").match(/send: \(\) => HAServices\./g) ?? []).length === 2
      && !/markPending/.test(src("components/panels/LockPanel.tsx") + src("components/panels/PowerToggle.tsx")));
