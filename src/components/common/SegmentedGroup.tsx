@@ -32,7 +32,7 @@ interface SegmentedOption<K extends string> {
 export type SegmentedLayout = "fill" | "natural" | "compact";
 
 export default function SegmentedGroup<K extends string>({
-  options, active, onChange, ariaLabel, layout = "fill", tabs = false, device = false, pending = null, className = "",
+  options, active, onChange, ariaLabel, layout = "fill", tabs = false, device = false, pending = null, wraps = false, className = "",
 }: {
   options: readonly SegmentedOption<K>[];
   /** The pressed option, or null for none (a toggle that is off). */
@@ -46,13 +46,17 @@ export default function SegmentedGroup<K extends string>({
   device?: boolean;
   /** The option pressed and not yet answered by the device: it shows the app's waiting sign (panels/DeviceChoice). */
   pending?: K | null;
+  /** `natural` only: on a phone the group wraps whole, two equal cells a line, rather than sliding sideways with its
+   *  first choice out of view (rules: "controls that stop fitting wrap as a group"; owner, 2026-12-06: the Inbox's four
+   *  filters and their badges are wider than a 390 px phone). */
+  wraps?: boolean;
   /** Where the group sits in its line (a margin, a width). Never a segment's look. */
   className?: string;
 }) {
   // more than four choices wrap on a phone: a grid of equal cells, not a pill over several lines (owner, 2026-11-03)
   const shape = layout === "fill" ? (options.length > 4 ? " segmented-grid" : "") : ` segmented-${layout}`;
   return (
-    <div className={`segmented${shape}${device ? " segmented-device" : ""}${className ? ` ${className}` : ""}`}
+    <div className={`segmented${shape}${wraps && layout === "natural" ? " segmented-wraps" : ""}${device ? " segmented-device" : ""}${className ? ` ${className}` : ""}`}
       role={tabs ? "tablist" : "group"} aria-label={ariaLabel}>
       {options.map((o) => {
         const on = o.key === active;

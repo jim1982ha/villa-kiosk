@@ -152,7 +152,8 @@
   .fm-record-actions :is(.btn, .fm-document-link):hover:not(:disabled) {
     background: color-mix(in srgb, var(--accent) 10%, var(--bg-card)); color: var(--text-primary); }
 }
-.fm-record-actions .fm-bar-main { color: var(--accent); font-weight: 600; }
+/* the main action's look: a card bar's Done, and a ticket's Close form's Close without details (owner, 2026-12-06, E2) */
+.fm-record-actions .fm-bar-main, .fm-bar-main.fm-close-now { color: var(--accent); font-weight: 600; }
 /* what a button did or why it did not land, a standing Need help: a line of its own above the segments */
 .fm-record-actions :is(.fm-work-asked, .problem-line, .vesta-notice-said) { flex: 1 1 100%; min-width: 0; margin: 0;
   padding: 8px 16px; background: var(--bg-card); }
