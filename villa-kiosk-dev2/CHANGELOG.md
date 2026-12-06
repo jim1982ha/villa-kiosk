@@ -1,3 +1,10 @@
+## 2.496.960
+
+- **Floors and Rooms in one section.** In the left column, Rooms now sits in the same box as 1F and 2F, under a thin
+  line, instead of a box of its own.
+- **The Cameras tile says "Online" again** when every camera answers (2.496.958 had changed it to "Cameras"), as the
+  other tiles show their state. One camera without contact shows "1 Unavailable" in amber.
+
 ## 2.496.959
 
 - **A tidier room strip.** Tapping a room's name now shows one compact line: the room, its lights ("1 light on"), then
