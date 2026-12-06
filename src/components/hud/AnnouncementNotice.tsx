@@ -46,7 +46,8 @@ export function openCardMoves(card: Pick<CardView, "entityId">): ScreenAction[] 
  *  when it has some (a ring's snapshot, a visit's every camera: PhotoRow), then `buttons` (its
  *  RecordButtons: the doorbell's Unlock, an approval's Approve / Refuse). A rewrite of the same record replaces it in
  *  place (the add-on's key). ⚠️ WORDS FIRST (owner, 2026-11-19: a visit's fifteen photos pushed the title and what
- *  happened to the bottom; "make sure the title and the sub-title appear at the top"). Its ✕ (NoticeView: every notice's) closes it before its time (`onDismiss`: the notices'
+ *  happened to the bottom; "make sure the title and the sub-title appear at the top"). It goes after the notices' one
+ *  time (Notice "passes"), or at its ✕ before it (NoticeView: every notice's); either tells `onDismiss` once (the notices'
  *  record, noticeModel "dismissed"). `card`: the Cockpit's card of it (an alert's): the notice is that card's head. */
 export function AnnouncementNoticeView({ announcement, onDismiss, buttons, step = false, card = null }: {
   announcement: Announcement;
@@ -64,7 +65,7 @@ export function AnnouncementNoticeView({ announcement, onDismiss, buttons, step 
   const top = card ? cardFace(card) : null;
   const strip = top ? stripTone(top.status, top.tone) : null;
   return (
-    <NoticeView tone={strip ?? "info"} icon={strip ? null : <Bell size={16} />} onDismiss={onDismiss}>
+    <NoticeView tone={strip ?? "info"} icon={strip ? null : <Bell size={16} />} leaves="passes" onGone={onDismiss}>
       {card && top && strip
         ? <RecordHead title={card.title} lead={cardLead(card)} number={top.number} when={top.when} status={top.status}
             statusTip={top.statusTip} tone={strip}>{cardWords(card, { step })}</RecordHead>
@@ -199,23 +200,11 @@ export default function AnnouncementNotice({ go }: { go?: Go }) {
       {/* keyed by the announcement: a new one on screen starts its own countdown */}
       {state.full && <OneFullScreen key={idOf(state.full.announcement)} announcement={state.full.announcement} ms={state.full.ms}
         onDismiss={() => send({ type: "fullEnded" })} />}
-      {state.shown.map(({ announcement: a, ms }) => (
-        <TimedNotice key={idOf(a)} announcement={a} ms={ms} step={state.steps.includes(idOf(a))} card={cardOf(a)} go={go}
-          onEnded={() => send({ type: "noticeEnded", id: idOf(a) })} onDismiss={() => send({ type: "dismissed", id: idOf(a) })} />
+      {/* each notice goes by itself (Notice "passes": noticeFor's one time), or at its ✕ or its Open */}
+      {state.shown.map(({ announcement: a }) => (
+        <OneNotice key={idOf(a)} announcement={a} step={state.steps.includes(idOf(a))} card={cardOf(a)} go={go}
+          onDismiss={() => send({ type: "dismissed", id: idOf(a) })} />
       ))}
     </>
   );
-}
-
-/** One notice for its own time (noticeFor: one time for every notice), then gone; its card stays in the Inbox. */
-function TimedNotice({ announcement, ms, step, card, go, onEnded, onDismiss }: {
-  announcement: Announcement; ms: number; step: boolean; card: CardView | null; go?: Go; onEnded: () => void; onDismiss: () => void;
-}) {
-  const ended = useRef(onEnded);
-  ended.current = onEnded;
-  useEffect(() => {
-    const t = setTimeout(() => ended.current(), ms);
-    return () => clearTimeout(t);
-  }, [ms]);
-  return <OneNotice announcement={announcement} onDismiss={onDismiss} step={step} card={card} go={go} />;
 }

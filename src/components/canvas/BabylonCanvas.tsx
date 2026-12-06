@@ -998,7 +998,7 @@ function VillaScene({
       )}
       {/* drawn as every notice is, in the villa view's one column (Notice) — it was a red box of its own at the bottom */}
       {sh3dSyncMsg && (
-        <Notice tone="error" role="alert" icon={<AlertTriangle size={16} />} onDismiss={() => setSh3dSyncMsg(null)}>
+        <Notice tone="error" role="alert" icon={<AlertTriangle size={16} />} leaves="untilClosed" onGone={() => setSh3dSyncMsg(null)}>
           {sh3dSyncMsg}
         </Notice>
       )}

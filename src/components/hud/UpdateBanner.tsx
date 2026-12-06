@@ -15,7 +15,7 @@ export default function UpdateBanner() {
   const ready = useSyncExternalStore(subscribeUpdate, updateReady, () => false);
   if (!ready) return null;
   return (
-    <NoticeView tone="info" icon={<RefreshCw size={16} />} onTap={applyUpdate}>
+    <NoticeView tone="info" icon={<RefreshCw size={16} />} leaves="tapped" onTap={applyUpdate}>
       A new version of VESTA is ready, tap to reload
     </NoticeView>
   );
