@@ -45,6 +45,9 @@ const STREAM_WATCHDOG_MS = 6000;
 // failures to tolerate before declaring the camera unavailable.
 const SNAPSHOT_INTERVAL_MS = 800;
 const SNAPSHOT_MAX_ERRORS = 3;
+// A snapshot that never answers fires neither load nor error either; the watchdog only waits for the first
+// picture (cameraPlayer clears it on a frame), so a slow but working camera keeps playing.
+const SNAPSHOT_WATCHDOG_MS = 10_000;
 
 export function cameraTiers(ws: HAWebSocket, entityId: string, pictureAt = ""): CameraTier[] {
   if (isPicture(entityId)) return [pictureTier(entityId, pictureAt)];
@@ -210,27 +213,34 @@ const feedTiers = (ws: HAWebSocket, entityId: string) => (steps: Steps, since: (
       },
     },
     {
-      mode: "snapshot", element: "img",
+      mode: "snapshot", element: "img", watchdogMs: SNAPSHOT_WATCHDOG_MS,
       start(el, report) {
         const img = el as HTMLImageElement;
         const base = cameraSnapshotUrl(entityId);
         const sep = base.includes("?") ? "&" : "?";
         let n = 0;
         let errors = 0;
+        let stopped = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
         // Cache-bust each poll so the browser actually re-requests the frame.
         const poll = () => { img.src = `${base}${sep}_=${n++}`; };
-        const onLoad = () => { errors = 0; report.frame(); };
+        // ⚠️ The next poll waits for this one's answer: a new src drops the pending request without load or
+        // error, so a fixed interval on a camera slower than it never painted a frame nor counted a failure.
+        const next = () => { if (!stopped) timer = setTimeout(poll, SNAPSHOT_INTERVAL_MS); };
+        const onLoad = () => { errors = 0; report.frame(); next(); };
         const onError = () => {
           if (++errors >= SNAPSHOT_MAX_ERRORS) report.fail(`${errors} snapshots in a row failed`);
+          else next();
         };
         img.addEventListener("load", onLoad);
         img.addEventListener("error", onError);
         poll();
-        const id = setInterval(poll, SNAPSHOT_INTERVAL_MS);
         return () => {
-          clearInterval(id);
+          stopped = true;
+          clearTimeout(timer);
           img.removeEventListener("load", onLoad);
           img.removeEventListener("error", onError);
+          img.removeAttribute("src");
         };
       },
     },

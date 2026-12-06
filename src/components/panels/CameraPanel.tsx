@@ -42,7 +42,7 @@ import { readingOf, stateWords } from "@/config/reading";
 import { historyStateColor } from "@/utils/stateColors";
 import { useArrowStep } from "@/hooks/useArrowStep";
 import { feedHasSound } from "./feedSound";
-import { isPicture } from "@/utils/entityDomain";
+import { isDomain, isPicture } from "@/utils/entityDomain";
 import Button from "@/components/common/Button";
 
 interface Props extends PanelProps {
@@ -237,12 +237,24 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // the picker list both match the order a user would actually expect from
   // what's on screen. Wraps around at both ends.
   // One per camera device of the villa, the stream placed in it (panelRules.cameraChoices, owner 2026-10-21).
-  const cameraIds = cameraChoices(Object.keys(entities), mapping.entityId, devices, (id) => id in config.entityMap)
-    .sort((a, b) => {
+  // ⚠️ CHOSEN AGAIN ONLY WHEN WHAT IT READS CHANGES: `entities`, `devices` and `entityLabel` are new on every push of
+  // the villa's system, and the choice sorted every entity id of the villa each time. The key is everything
+  // cameraChoices and the sort read, for the cameras and pictures alone (and the open one).
+  const camKey = Object.keys(entities)
+    .filter((id) => isDomain(id, "camera") || isPicture(id) || id === mapping.entityId)
+    .map((id) => {
+      const dev = devices.deviceOf(id);
+      return [id, entityLabel(id), dev, devices.has(dev), devices.isHidden(id), id in config.entityMap].join("\u0001");
+    })
+    .join("\u0000");
+  const cameraIds = useMemo(() => {
+    const cameraIds = cameraChoices(Object.keys(entities), mapping.entityId, devices, (id) => id in config.entityMap);
+    return cameraIds.sort((a, b) => {
       const labelA = entityLabel(a);
       const labelB = entityLabel(b);
       return labelA.localeCompare(labelB);
     });
+  }, [camKey, mapping.entityId]);
   const camIndex = cameraIds.indexOf(mapping.entityId);
   const canCycle = !!onOpenEntity && cameraIds.length > 1 && camIndex >= 0;
   const stepCamera = (delta: number) => {
@@ -607,6 +619,8 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     <div
       className={`camera-fullscreen${chromeVisible || hoveringControls || menuOpen ? "" : " chrome-hidden"}`}
       ref={rootRef}
+      // the focus it keeps (useModalA11y) is a window's: said as one, as common/Window says its own
+      role="dialog" aria-modal="true" aria-label={mapping.label}
       {...chromeActivity}
     >
       {/* Everything that visually belongs to "the live feed" (video, title
