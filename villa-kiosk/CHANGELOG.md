@@ -1,4 +1,4 @@
-## 2.496.952
+## 2.496.953
 
 - **Faster and lighter.** VESTA redraws much less on each live update from the villa and after each reconnect, and
   nothing while its screen is hidden. The 3D download is about 250 KB smaller, the first download about 120 KB smaller,
