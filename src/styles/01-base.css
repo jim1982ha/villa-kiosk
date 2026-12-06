@@ -115,7 +115,7 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 
   /* Reduced clearance for a FLOATING bottom element (the summary bar, the
-     radial-menu manage button) as opposed to one flush with the screen edge
+     rooms ring's column) as opposed to one flush with the screen edge
      (a modal footer, the camera control scrim).
 
      iOS's ~34px inset is sized so that content sitting AT the edge isn't
@@ -730,7 +730,7 @@ button {
    keeps only its tint: a blur is redone on each frame the picture under it changes, which is every frame of a move.
    The same picture at rest is unchanged. A new blurred box over the view joins this list. */
 :root[data-camera-moving] :is(.icon-btn, .hud-group, .hud-stack, .hud-menu, .room-label, .joystick-base, .summary-bar,
-  .summary-menu, .overview-hint, .badge-tooltip, .spark-tip, .radial-room-menu, .radial-item, .radial-manage-btn,
+  .summary-menu, .overview-hint, .badge-tooltip, .spark-tip, .radial-room-menu, .radial-item,
   .teleport-grid, .modal-backdrop, .talk-orb-overlay) {
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }

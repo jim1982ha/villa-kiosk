@@ -149,8 +149,8 @@ interface SceneManagerOptions {
    *  it; a plain tap now navigates to the room instead (onClusterTapped). */
   onClusterPicked?: (room: string, entityIds: string[], roomNames: string[]) => void;
   /** A room-cluster chip was tapped (short press) — the same "tap a room →
-   *  zoom there" gesture the radial room dial already uses (HUD's
-   *  onRadialPick), so pressing whatever currently represents "this room" —
+   *  zoom there" gesture the Rooms ring already uses (HUD's
+   *  ringAct), so pressing whatever currently represents "this room" —
    *  a dial chip or a crowded map badge cluster — always does the same
    *  thing and builds the same muscle memory. */
   onClusterTapped?: (room: string, entityIds: string[], roomNames: string[]) => void;

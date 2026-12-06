@@ -1,13 +1,12 @@
 // src/hooks/useLongPress.ts
 // Press-and-hold on a DOM element, as reusable props.
 //
-// The HUD already hand-rolls this twice (category icons, floor buttons) with
+// The HUD hand-rolled this twice (category icons, floor buttons) with
 // its own timers and its own idea of how far a finger may drift. This exists so
 // the next place that needs it — starting with the superadmin delete gate on
 // Facility rows — does not become a third copy with slightly different
-// behaviour. Those two are worth migrating onto this, but that is a change to
-// working gesture code and belongs in its own pass, not smuggled into a
-// feature.
+// behaviour. Both are gone: the category icons moved onto this, and the
+// rooms hold left the floor buttons for the Rooms button, which uses this.
 //
 // Deliberate details:
 //   * pointer events, so one path covers touch, mouse and pen;

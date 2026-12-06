@@ -505,7 +505,7 @@ export default function Dashboard() {
     (room: string) => roomMembers(role, room, { ...listSource, roomOf: (id) => deviceRoom(resolvedRooms, id) }),
     [role, listSource, resolvedRooms]);
   // ⚠️ A CHOSEN ROOM'S STRIP (owner, 2026-12-06: "tap a room: its controls in one strip"; hud/RoomStrip): every way of
-  // choosing ONE room (the Rooms picker, a room chip's tap, Search's Go, the floor's hold dial, a room line of the
+  // choosing ONE room (the Rooms picker, a room chip's tap, Search's Go, the Rooms ring, a room line of the
   // pictures) frames it as before and shows its controls under the top bar. It closes at its ✕, when another room is
   // chosen, and when the view leaves the room: zoomed out of it in the overview (SceneManager.onRoomFocusEnd), walked
   // out of it in first person (`arrived`: once the camera stood in it, so the glide there through other rooms does
@@ -578,8 +578,7 @@ export default function Dashboard() {
     [manager, raiseNotice],
   );
 
-  // Picking a floor chip in the Rooms dial. The dial reveals that floor's room
-  // chips regardless (HUD-local state); this only decides what the SCENE does,
+  // A floor's button, or the Rooms ring lifted on a floor. This only decides what the SCENE does,
   // and it must PRESERVE the current view mode:
   //   • Overview  → switch to that storey and frame the whole floor (this
   //                 device's saved bird's-eye default, or the auto-fit).
@@ -877,7 +876,7 @@ export default function Dashboard() {
       <TapRipple ripples={ripples} />
 
       {role && showFirstRunTips && (
-        <FirstRunTips onClose={() => setShowFirstRunTips(false)} has3d={view === "3d"} />
+        <FirstRunTips onClose={() => setShowFirstRunTips(false)} />
       )}
 
       {/* EVERY notice of the villa view, in one column under the top bar, drawn by one piece (Notice) — the most
