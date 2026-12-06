@@ -3,7 +3,7 @@
 // (the Rooms picker, a room chip's tap, Search's Go, the Rooms ring, a room line of the villa pictures) shows,
 // just under the top bar in the notices' column, "<Room> · N lights on" and what can be done there: Lights off (only
 // while one is on), its Devices (the room's list, what holding its chip opens) and its Scenes (only when it has some
-// this profile may run). Dashboard says when it shows and closes; this draws it.
+// this profile may run). pages/chosenRoom says when it shows and what it holds (its lights too); this draws it.
 //
 // ⚠️ A NOTICE'S SHAPE, IN THE NOTICES' COLUMN, NEVER OVER THE MAP'S BADGES: drawn by the notices' one piece
 // (NoticeView), and its slot (Dashboard's `.room-strip`) is one of the HUD pieces the map keeps its room chips clear of (mapCover).
@@ -11,11 +11,8 @@
 import { List, MapPin, Sparkles } from "lucide-react";
 import Button from "@/components/common/Button";
 import BulkToggle from "@/components/panels/BulkToggle";
-import { useDeviceRows } from "@/components/panels/useDeviceRows";
-import { useHA } from "@/ha/HAStateStore";
-import { deviceLook } from "@/utils/deviceActivity";
-import { useConfig } from "@/config/ConfigContext";
-import { effectiveCategory, subjectOf } from "@/config/EntityCategories";
+import type { LookSource } from "@/utils/deviceActivity";
+import type { RoomStripContents } from "@/pages/chosenRoom";
 import { countOf } from "@/utils/countOf";
 import { NoticeView } from "./Notice";
 
@@ -25,26 +22,17 @@ export function lightsWords(lights: number, on: number): string | null {
   return on === 0 ? "No lights on" : `${countOf(on, "light")} on`;
 }
 
-export default function RoomStrip({ room, entityIds, hasScenes, canControl, onDevices, onScenes, onClose }: {
-  room: string;
-  /** The room's devices, as its list shows them (Dashboard's roomDevices). */
-  entityIds: readonly string[];
-  /** The room has scenes this profile may run. */
-  hasScenes: boolean;
+export default function RoomStrip({ strip, looks, canControl, onDevices, onScenes, onClose }: {
+  /** What to show of the chosen room (pages/chosenRoom's stripContents). */
+  strip: RoomStripContents;
+  /** How every device looks (its lights' "Lights off"). */
+  looks: LookSource;
   canControl: boolean;
-  onDevices: () => void;
-  onScenes: () => void;
+  onDevices: (strip: RoomStripContents) => void;
+  onScenes: (strip: RoomStripContents) => void;
   onClose: () => void;
 }) {
-  const { entities } = useHA();
-  // how every device looks, as the room's list reads it (its "Turn all on/off" too)
-  const { looks } = useDeviceRows();
-  const { config } = useConfig();
-  // ⚠️ A LIGHT IS WHAT THE MAP DRAWS AS ONE (owner, 2026-12-06: a lamp on a wall switch was left out): the room's
-  // devices whose category is light, as their badges are, not only the `light.*` entities
-  const lights = entityIds.filter((id) => entities[id]
-    && effectiveCategory(subjectOf(id, config.entityMap[id], entities[id], looks.typeOf(id))) === "light").map((id) => entities[id]);
-  const on = lights.filter((e) => deviceLook(e.entity_id, looks).power === "on").length;
+  const { room, entityIds, lights, lightsOn: on, hasScenes } = strip;
   const said = lightsWords(lights.length, on);
   return (
     // ⚠️ ONE COMPACT LINE (owner, 2026-12-06: "it's pretty bad"): the room's name and its lights, then its buttons on
@@ -61,10 +49,10 @@ export default function RoomStrip({ room, entityIds, hasScenes, canControl, onDe
         {(entityIds.length > 0 || hasScenes) && (
           <span className="vesta-notice-action-group">
             {entityIds.length > 0 && (
-              <Button className="vesta-notice-action" icon={<List size={16} />} onClick={onDevices}>Devices</Button>
+              <Button className="vesta-notice-action" icon={<List size={16} />} onClick={() => onDevices(strip)}>Devices</Button>
             )}
             {hasScenes && (
-              <Button className="vesta-notice-action" icon={<Sparkles size={16} />} onClick={onScenes}>Scenes</Button>
+              <Button className="vesta-notice-action" icon={<Sparkles size={16} />} onClick={() => onScenes(strip)}>Scenes</Button>
             )}
           </span>
         )}
