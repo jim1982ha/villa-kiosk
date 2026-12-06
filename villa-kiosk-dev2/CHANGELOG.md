@@ -1,3 +1,10 @@
+## 2.496.957
+
+- **Hold Rooms for the floors, then their rooms.** Holding 1F or 2F no longer opens anything: a tap switches the
+  floor. Holding the Rooms button opens a ring of the floors; slide onto a floor to show its rooms. Let go on a floor
+  to switch to it, on a room to go there and show its strip, anywhere else to close. Let go on Rooms itself and the
+  ring stays open for taps. On a keyboard or TV remote: hold Enter on Rooms, arrows to move, Enter to pick.
+
 ## 2.496.956
 
 - **Cameras tile.** A tap opens a list of every camera; pick one to open its window. The camera you watched last on this
