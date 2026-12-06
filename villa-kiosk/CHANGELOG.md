@@ -1,3 +1,13 @@
+## 2.496.981
+
+- **Only on.** A new button in the top bar shows on the map only what is on right now: lights, switches and fans on, a
+  speaker or TV on, a lock unlocked, a cover open, the AC running, a siren sounding. Tap it again to see everything.
+  It works with the hidden families, and this device remembers it.
+- **Map keys moved into the settings.** The (?) button left the top bar: the map's colours and keys, and the badge size,
+  are now a "Map keys" tab in Advanced Settings (in Settings for a guest or a facility manager).
+- **Guests hide families like everyone.** A guest's tap on Comfort, Lights, Network or Access hides or shows those
+  badges; holding it opens the list.
+
 ## 2.496.980
 
 - **Rooms, simpler.** The floor you are on is a small pill on the Rooms icon (the green dot is gone). In the ring, a tap
