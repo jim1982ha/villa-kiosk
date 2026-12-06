@@ -8,7 +8,7 @@
 // none of these, so an offline camera listed in the Cockpit had no warning sign, no Edit and no wrench in its window,
 // and its readings were nowhere — each piece added to BasePanel had to be copied into it, and the last few were not.
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Pencil, TriangleAlert } from "lucide-react";
 import { WorkButton, useCardWork } from "@/components/fm/WorkButtons";
 import { offersTicket } from "@/fm/deviceWork";
@@ -16,7 +16,8 @@ import Button from "@/components/common/Button";
 import { usePanelActions } from "./PanelActionsContext";
 import { useDeviceIssue } from "@/components/cockpit/useVillaAttention";
 import { cardFocused, type AttentionSeverity } from "@/config/attention";
-import type { CardView } from "@/config/cockpitCard";
+import { foldWords, type CardView } from "@/config/cockpitCard";
+import { FoldToggle } from "@/components/common/FoldedList";
 import { useVillaModelOrNull } from "@/config/VillaModel";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import { listedIssues } from "@/messages/messagesModel";
@@ -55,7 +56,8 @@ export function FaultsButton({ onOpen, severity, on }: {
 export function DeviceIssues() {
   const { faults } = usePanelActions();
   const cards = useDeviceIssueCards();
-  return faults && cards.length > 0 ? <DeviceIssueCards cards={cards} faults={faults} /> : null;
+  // folded again for another device (its window opened from this one)
+  return faults && cards.length > 0 ? <DeviceIssueCards key={faults.ids.join("|")} cards={cards} faults={faults} /> : null;
 }
 
 /** The Inbox's open issue cards of the open window's device and its linked entity; none for a profile that does not
@@ -73,9 +75,17 @@ function useDeviceIssueCards(): CardView[] {
 function DeviceIssueCards({ cards, faults }: { cards: CardView[]; faults: NonNullable<ReturnType<typeof usePanelActions>["faults"]> }) {
   // ONE carrier per window, as one per Inbox: a second card's question puts the first one's buttons back
   const work = useCardWork();
+  // ⚠️ ONE LINE UNTIL ASKED (owner, 2026-12-06: "collapse the ticket/fault card (to only show 1 liner) in the device
+  // modal"): the app's one "this opens more" (FoldToggle), the amber sign of what needs attention and what the cards
+  // say (cockpitCard.foldWords); open, the cards as the Inbox draws them, with their buttons. Folded at every opening.
+  const [open, setOpen] = useState(false);
   return (
     <div className="panel-issues">
-      {cards.map((c) => (
+      <FoldToggle open={open} onToggle={() => setOpen((o) => !o)} className="panel-issue-fold">
+        <TriangleAlert size={16} className="cockpit-attention-warn" aria-hidden="true" />
+        <span className="panel-issue-fold-words">{foldWords(cards)}</span>
+      </FoldToggle>
+      {open && cards.map((c) => (
         <CockpitAttentionRow key={c.key} card={c} canManage work={work} onOpenEntity={faults.open}
           onEditTicket={faults.editTicket} onRaiseTicket={faults.raiseTicket} />
       ))}

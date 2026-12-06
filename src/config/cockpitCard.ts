@@ -596,3 +596,31 @@ function clearedCard(t: FmTicket, did: string, opts: CardsOpts, own: Pick<CardVi
     tone: own.look === "watched" ? "handled" : "lost",
   }];
 }
+
+/** A problem's words without the device's name the window's title already says, nor its period: "Sensor_1234 has
+ *  been offline for over 8d 13h." on that sensor's card says "offline for over 8d 13h". The card's own words
+ *  (its line, else the title of VESTA's message of it); "" when it says none. */
+function shortWords(card: Pick<CardView, "title">, line: CardLine): string {
+  let words = (line.text || line.told?.title || "").trim().replace(/\.$/, "");
+  // another of the device's names before "has been" (the night check's "<entity name> has been offline for …")
+  const named = /^\S+\s+has been\s+(.+)$/i.exec(words);
+  if (words.toLowerCase().startsWith(`${card.title.toLowerCase()} `)) words = words.slice(card.title.length).trim();
+  else if (named) words = named[1];
+  return words.replace(/^(?:has been|is|was)\s+/i, "");
+}
+
+/** ⚠️ A DEVICE WINDOW'S ISSUES, FOLDED TO ONE LINE (owner, 2026-12-06: "collapse the ticket/fault card (to only show 1
+ *  liner) in the device modal"): what its open cards say, in the cards' own words. One problem: where it stands, then
+ *  what is wrong ("Ticket in progress · offline for over 8d 13h"); several: their count, then each one's state once
+ *  ("2 problems · Ticket in progress, Unavailable"). DeviceIssues draws it. Pure. */
+export function foldWords(cards: readonly CardView[]): string {
+  const parts = cards.flatMap((card) => card.lines.map((line) => ({ card, line })));
+  if (parts.length === 1) {
+    const { card, line } = parts[0];
+    const state = cardStrip(card).status.map((s) => s.text).join(", ");
+    return [state, shortWords(card, line)].filter(Boolean).join(" · ");
+  }
+  const states = parts.map(({ line }) => lineStrip(line).status[0]?.text ?? "").filter(Boolean);
+  const once = states.filter((s, i) => states.indexOf(s) === i);
+  return [`${parts.length} problems`, once.join(", ")].filter(Boolean).join(" · ");
+}
