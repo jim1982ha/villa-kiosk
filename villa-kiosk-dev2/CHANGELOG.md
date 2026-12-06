@@ -1,3 +1,13 @@
+## 2.496.968
+
+- **One rule for what a profile may see and use.** The map, the villa pictures, the bottom bar's tiles, Search, the
+  camera list, taps and the glow now all ask the same question. For you and the facility manager nothing changes. For a
+  guest: a tile never counts a device the guest cannot open, a camera's linked switches are hidden with the camera,
+  and switching to the Guest profile hides the camera badges on the 3D map at once.
+- **Behind the scenes.** The checks run before each update now also open the message notices, the Inbox and VESTA's
+  conversation as owner, facility manager and guest; a screen reading shared information in the wrong place now fails
+  those checks instead of silently showing nothing.
+
 ## 2.496.967
 
 - **Behind the scenes: VESTA cannot ship if it does not open.** Every update is now opened on a pretend villa before
