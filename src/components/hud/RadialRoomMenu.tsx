@@ -1,9 +1,9 @@
 // src/components/hud/RadialRoomMenu.tsx
 // The overlay half of the Rooms ring: floating chips laid out on semi-circular
 // arcs beside the Rooms button that opened it (the floors on the inner arc,
-// the rooms of the floor chosen on the outer arc, or one column when they do
-// not fit). Where each chip goes and what each tap does is roomDial's; this
-// draws them.
+// the rooms of the floor chosen on the outer arc, or in rows of compact pills
+// when they do not fit: a phone). Where each chip goes and what each tap does
+// is roomDial's; this draws them.
 //
 // The ring opens on the Rooms button's CLICK (HUD; owner, 2026-12-06: a tap opens it, a hold the Rooms window), so
 // the press that opened it is over before it shows. A chip on the arc acts on POINTERDOWN, not click: a fresh
@@ -18,8 +18,20 @@
 import { useEffect, useRef } from "react";
 import { useLongPress, HOLD_MS_HUD } from "@/hooks/useLongPress";
 
-import type { RadialItem } from "./roomDial";
+import { ROW_PILL_H } from "./roomDial";
+import type { RadialItem, RoomRows } from "./roomDial";
 export type { RadialItem };
+
+/** A room name's drawn width in a row pill (its font: 02-hud.css .radial-rows .radial-item, the page's UI font at
+ *  --text-2xs, weight 600), for roomDial.ringRows; a few pixels over, so a font still loading never cuts a name. */
+let pen: CanvasRenderingContext2D | null = null;
+export function rowLabelWidth(label: string): number {
+  if (!pen) pen = document.createElement("canvas").getContext("2d");
+  if (!pen) return label.length * 7;
+  const css = getComputedStyle(document.documentElement);
+  pen.font = `600 ${css.getPropertyValue("--text-2xs").trim() || "11px"} ${css.getPropertyValue("--font-ui").trim() || "sans-serif"}`;
+  return pen.measureText(label).width + 3;
+}
 
 interface Props {
   floors: RadialItem[];
@@ -36,9 +48,9 @@ interface Props {
   onKey: (key: string, at: string | null) => boolean;
   /** The chip the keyboard is on (its key); null: the first floor. */
   focusKey: string | null;
-  /** Left edge (px) of the one-column list shown when the rooms do not fit the
-   *  arc on this screen (roomDial.ringRoomItems); null: the arc. */
-  listAt?: number | null;
+  /** The box the rooms flow in, in rows, when they do not fit the arc on this screen (roomDial.ringRoomItems); null:
+   *  the arc. */
+  rows?: RoomRows | null;
   /** A floor chip's hold let go on that chip: the villa shows that floor, its rooms still listed. */
   onHoldEnd?: (item: RadialItem) => void;
 }
@@ -47,7 +59,7 @@ interface Props {
  *  so a pointer's own click after it is not a second pick. */
 const keyed = (e: React.MouseEvent) => e.detail === 0;
 
-export default function RadialRoomMenu({ floors, rooms, open, onPick, onHold, onHoldEnd, onBackdrop, onKey, focusKey, listAt = null }: Props) {
+export default function RadialRoomMenu({ floors, rooms, open, onPick, onHold, onHoldEnd, onBackdrop, onKey, focusKey, rows = null }: Props) {
   const menu = useRef<HTMLDivElement>(null);
   /** The floor chip being pressed (a finger, or Enter/Space down on it), for the hold's end. */
   const pressed = useRef<RadialItem | null>(null);
@@ -69,10 +81,13 @@ export default function RadialRoomMenu({ floors, rooms, open, onPick, onHold, on
   useEffect(() => {
     if (!open) return;
     const at = focusKey ? `[data-ring-key="${CSS.escape(focusKey)}"]` : "button";
-    menu.current?.querySelector<HTMLButtonElement>(at)?.focus({ preventScroll: true });
+    const el = menu.current?.querySelector<HTMLButtonElement>(at);
+    el?.focus({ preventScroll: true });
+    // rows that scroll inside themselves bring the keyboard's room into view (the page itself never scrolls)
+    if (el?.closest(".radial-rows.scrolls")) el.scrollIntoView({ block: "nearest" });
   }, [open, focusKey]);
   if (!open) return null;
-  // On the arc a chip is picked on POINTERDOWN (see the header). In the column
+  // On the arc a chip is picked on POINTERDOWN (see the header). In the rows
   // a finger that lands on a name may be starting a SCROLL: there a room is
   // picked by a completed tap (click), never by the touch that begins a drag.
   const floorPress = (it: RadialItem) => ({
@@ -108,7 +123,9 @@ export default function RadialRoomMenu({ floors, rooms, open, onPick, onHold, on
       key={it.key}
       data-ring-key={it.key}
       className={`radial-item radial-${it.kind}${it.active ? " active" : ""}${it.open ? " open" : ""}`}
-      style={inList ? undefined : { left: `${it.x}px`, top: `${it.y}px` }}
+      style={inList && rows
+        ? { left: `${it.x - rows.left}px`, top: `${it.y - ROW_PILL_H / 2 - rows.top}px`, width: `${it.w}px` }
+        : { left: `${it.x}px`, top: `${it.y}px` }}
       {...(it.kind === "floor"
         ? { "aria-label": `Floor ${it.floor}`, "aria-pressed": it.active, "aria-describedby": "ring-floor-hint",
             "data-tip": "Tap to show this floor, hold for its rooms" }
@@ -137,10 +154,12 @@ export default function RadialRoomMenu({ floors, rooms, open, onPick, onHold, on
     >
       {floors.length > 0 && <span id="ring-floor-hint" className="sr-only">Tap to show this floor, hold for its rooms</span>}
       {floors.map((it) => chip(it, false))}
-      {listAt != null ? (
-        // A pointerdown on the column's empty space or while scrolling must not
-        // dismiss: only the backdrop around it does.
-        <div className="radial-list" style={{ left: `${listAt}px`, maxWidth: `calc(100vw - ${listAt + 8}px)` }}
+      {rows != null ? (
+        // The rows' box lets a press through to the backdrop (it closes the ring) unless it scrolls: then a pointerdown
+        // on its empty space or while scrolling must not dismiss, only the backdrop around it does. A pill's own
+        // pointerdown never reaches the backdrop.
+        <div className={`radial-rows${rows.scrolls ? " scrolls" : ""}`}
+          style={{ left: `${rows.left}px`, top: `${rows.top}px`, width: `${rows.width}px`, height: `${rows.height}px` }}
           onPointerDown={(e) => e.stopPropagation()}>
           {rooms.map((it) => chip(it, true))}
         </div>
