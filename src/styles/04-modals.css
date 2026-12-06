@@ -295,6 +295,9 @@
    family colour). */
 .segmented-device button.active { background: var(--state, var(--accent-soft)); color: var(--state-ink, var(--accent)); }
 /* A choice the view has nothing to draw for: still there, greyed (SegmentedGroup `disabled`). */
+/* A segment's count (SegmentedGroup `count`): the app's count badge (.icon-btn-count) set in the line after its words,
+   not on a corner (owner, 2026-12-06, option A2). */
+.segmented button > .icon-btn-count { position: static; flex: 0 0 auto; box-shadow: none; }
 .segmented button:disabled { opacity: 0.35; cursor: not-allowed; }
 .segmented button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* under the mouse: the segment or the tool lifts off the track, in a choice and in a tool group alike */

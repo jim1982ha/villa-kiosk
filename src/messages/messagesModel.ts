@@ -442,6 +442,17 @@ export function followingFilter(current: MessagesFilter, unread: number,
   return unread > 0 ? openingFilter(unread, opening, unreadReports) : current;
 }
 
+/** ⚠️ EACH FILTER'S UNREAD, ON ITS BUTTON (owner, 2026-12-06, option A2: the Issues / Notifications / Reports buttons
+ *  stay, Notifications and Reports carry the count badge): what was unread when the Cockpit OPENED (`atOpening`, read in
+ *  the Inbox's first draw: the opening marks it all read, readAtOpening), on Notifications and Reports, until that
+ *  filter is looked at (`looked`, the one shown now among them). Issues keeps its open count in its words. Pure. */
+export function unreadBadges(atOpening: { unread: number; unreadReports: number },
+  looked: ReadonlySet<MessagesFilter>): Partial<Record<MessagesFilter, number>> {
+  const counts: [MessagesFilter, number][] = [
+    ["notifications", Math.max(0, atOpening.unread - atOpening.unreadReports)], ["reports", Math.max(0, atOpening.unreadReports)]];
+  return Object.fromEntries(counts.filter(([f, n]) => n > 0 && !looked.has(f)));
+}
+
 /** Notifications listing nothing, and nothing anywhere else either. */
 export const NOTHING_YET = "Nothing announced yet.";
 /** ⚠️ "NOTHING ANNOUNCED YET" WAS NOT TRUE (owner, 2026-10-30: the doorbell had rung twice, both rings answered and so
