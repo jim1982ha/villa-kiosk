@@ -162,7 +162,7 @@ export default function LegendModal({ onClose, listable, onListCategory, onShowT
           with a small "+3" on its bottom edge for the other rooms. Tap the +3
           to see every room, each with its own number, and the "−" to fold it
           again. The +3 takes the colour of anything wrong in the rooms it
-          hides. {has3d ? "Tap a room's line to go to that room." : "Tap a room's line to list its devices."}
+          hides. {has3d ? "Tap a room's line to go to that room." : "Tap a room's line to show its controls."}
         </p>
         <div className="legend-grid">
           {CHIP_COUNTS.map((n) => (

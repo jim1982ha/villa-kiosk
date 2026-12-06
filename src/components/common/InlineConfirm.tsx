@@ -1,6 +1,6 @@
 // src/components/common/InlineConfirm.tsx
 // The second step of a two-step action, in place of its button: an optional
-// question, Cancel, and the danger button that does it.
+// question, Cancel, and the answer that does it.
 //
 // ⚠️ WRITTEN OUT FIVE TIMES (round 11, 2.496.173) — the power toggle, the
 // lock's unlock, a device group's "all on/off", "log out every device" and
@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 
 import Answers from "./Answers";
 
-export default function InlineConfirm({ question, confirmLabel, onConfirm, onCancel, flush = true }: {
+export default function InlineConfirm({ question, confirmLabel, onConfirm, onCancel, flush = true, danger = true }: {
   /** Shown before the buttons (left-aligned), when the confirm label alone
    *  does not say what is being asked. */
   question?: ReactNode;
@@ -21,6 +21,9 @@ export default function InlineConfirm({ question, confirmLabel, onConfirm, onCan
   onCancel: () => void;
   /** No outer margin — sitting in a header or a row. */
   flush?: boolean;
+  /** Its answer cannot be taken back (Answers' plain button). A device command answers in the accent, as its dialog
+   *  does (hooks/useDeviceCommand). */
+  danger?: boolean;
 }) {
   return (
     <div className={`btn-row end${flush ? "" : " below"}`}>
@@ -28,7 +31,7 @@ export default function InlineConfirm({ question, confirmLabel, onConfirm, onCan
       {/* ⚠️ THE TWO ANSWERS STAY TOGETHER (owner, 2026-11-15: "Confirm unlock" fell to the next line under Cancel): the
           question wraps above them on a narrow screen, never one answer away from the other */}
       <span className="btn-pair">
-        <Answers onCancel={onCancel} answer={{ label: confirmLabel, danger: true, onPress: onConfirm }} />
+        <Answers onCancel={onCancel} answer={{ label: confirmLabel, danger, onPress: onConfirm }} />
       </span>
     </div>
   );

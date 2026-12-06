@@ -48,9 +48,9 @@ export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
   // "locking"/"unlocking" report ends the waiting as soon as the motor moves; an
   // unlock, the consequential one, is felt differently (useDeviceCommand).
   const lock = useDeviceCommand({ ask: switchAsk({ domain: "lock", service: "lock" }, mapping), watch: entity?.state,
-    send: () => HAServices.lockDoor(ws, mapping.entityId) });
+    send: () => HAServices.lockDoor(ws, mapping.entityId), where: "below" });
   const unlock = useDeviceCommand({ ask: switchAsk({ domain: "lock", service: "unlock" }, mapping), watch: entity?.state,
-    send: () => HAServices.unlockDoor(ws, mapping.entityId), firm: true });
+    send: () => HAServices.unlockDoor(ws, mapping.entityId), where: "below" });
 
   return (
     <BasePanel
@@ -78,7 +78,7 @@ export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
         const leads = leadsTo(mapping.entityId, b === "lock" ? "locked" : "unlocked", rule);
         return (
           <div key={b} className={n ? "mt" : undefined}>
-            <DeviceAction command={b === "lock" ? lock : unlock} leads={leads} flush={false}
+            <DeviceAction command={b === "lock" ? lock : unlock} leads={leads}
               icon={<Icon size={22} />} label={b === "lock" ? "Lock door" : "Unlock door…"} />
           </div>
         );

@@ -15,8 +15,9 @@
 // `confirm()` and already carries the focus trap, Escape and phone-Back.
 //
 // ⚠️ ONE LOOK OF THE QUESTION (owner, 2026-12-06): a list's "Turn off 2 lights?" squeezed its question and two
-// answers into the list's title bar, where the scenes asked in this small dialog. QuestionDialog is the drawing both
-// use: this hook, and a device command that asks first (CommandButton), which keeps its own two steps (useAskFirst).
+// answers into the list's title bar, where the scenes asked in this small dialog. Both ask in AskDialog with the same
+// answer: this hook, and a device command asked as a dialog (hooks/useDeviceCommand). The QuestionDialog that stood
+// between them only passed its props on (architecture review, 2026-12-06: deleted).
 
 import { useState } from "react";
 
@@ -39,21 +40,12 @@ interface ConfirmDialog {
   dialog: React.ReactNode;
 }
 
-/** The question, drawn: its title, what makes a person read it again (none when the title says it all), Cancel and
- *  its answer. */
-export function QuestionDialog({ title, message, confirmLabel, onConfirm, onCancel }: {
-  title: string; message?: string; confirmLabel: string; onConfirm: () => void; onCancel: () => void;
-}) {
-  return <AskDialog title={title} message={message} confirmLabel={confirmLabel} onConfirm={() => { onConfirm(); }}
-    onCancel={onCancel} />;
-}
-
 export function useConfirmDialog(): ConfirmDialog {
   const [pending, setPending] = useState<Question | null>(null);
   return {
     ask: setPending,
     dialog: pending && (
-      <QuestionDialog
+      <AskDialog
         title={pending.title}
         message={pending.message}
         confirmLabel={pending.confirmLabel}

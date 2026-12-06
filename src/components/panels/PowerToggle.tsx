@@ -51,7 +51,7 @@ export function PowerSection({ beside, ...props }: Omit<Props, "compact"> & { be
 export default function PowerToggle({ on, leads, onClick, ask = null, compact = false }: Props) {
   // its command as every device button's (useDeviceCommand): asked first when it must be, felt, waiting until the
   // device says it moved
-  const command = useDeviceCommand({ ask, watch: on, send: onClick });
+  const command = useDeviceCommand({ ask, watch: on, send: onClick, where: "inline" });
   return <DeviceAction command={command} leads={leads} compact={compact}
     icon={<Power size={compact ? 20 : 24} />} label={on ? "Turn off" : "Turn on"} />;
 }

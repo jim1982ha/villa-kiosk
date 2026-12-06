@@ -25,7 +25,7 @@ import { useHA } from "@/ha/HAStateStore";
 import { useConfig } from "@/config/ConfigContext";
 import { useProfile } from "@/auth/ProfileContext";
 import { isCategoryAllowed, listedDevices } from "@/auth/permissions";
-import { categorySurface, effectiveCategory, subjectOf, type DeviceSurfaceState } from "@/config/EntityCategories";
+import { categorySurface, type DeviceSurfaceState } from "@/config/EntityCategories";
 import { useResolvedTheme } from "@/hooks/useResolvedTheme";
 import { markImage } from "@/babylon/badgeIcons";
 import type { HaSceneInfo } from "@/config/haScenes";
@@ -37,7 +37,7 @@ import { useSceneConfirm } from "@/hooks/useSceneConfirm";
 import { useVillaModel } from "@/config/VillaModel";
 import { deriveTiles, type SummaryTile } from "@/config/summaryTiles";
 import { countOf } from "@/utils/countOf";
-import { cameraOrder, cameraMenu } from "@/utils/panelRules";
+import { camerasToWatch, cameraMenu } from "@/utils/panelRules";
 import { lastCamera } from "@/utils/viewPrefs";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { isOffline } from "@/utils/deviceHealth";
@@ -243,10 +243,9 @@ export function useSummaryTiles(): { deviceTiles: SummaryTile[]; station: Return
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const station = useMemo(() => found, [stationKey]);
 
-  // The Cameras tile's cameras: the camera window's list, in its order (panelRules.cameraOrder), those this profile may see
+  // The Cameras tile's cameras: the camera window's list, those this profile may watch (panelRules.camerasToWatch)
   const cameras = useMemo(
-    () => cameraOrder(Object.keys(entities), "", devices, (id) => id in config.entityMap, entityLabel)
-      .filter((id) => role && isCategoryAllowed(role, effectiveCategory(subjectOf(id, config.entityMap[id], entities[id], "camera")))),
+    () => camerasToWatch(role, entities, config.entityMap, "", devices, entityLabel),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [visibleEntities, devices, config.entityMap, role],
   );

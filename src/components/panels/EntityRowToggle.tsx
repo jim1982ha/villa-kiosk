@@ -22,13 +22,15 @@
 // render from confirmed HA state only, deliberately, so a prediction here can
 // never disagree with the 3D view for more than the moment before truth
 // arrives.
+//
+// ⚠️ A DEVICE COMMAND LIKE ANY OTHER (architecture review, 2026-12-06): it asked through useAskFirst with its own
+// drawing and an ordinary tap feel (an unlock too), and showed no waiting. It is now useDeviceCommand's: the same
+// question, feel and waiting look as the window's buttons, the question under the row.
 
 import { useCallback } from "react";
 import { useOptimisticToggle } from "@/hooks/useOptimisticToggle";
-import { tapFeedback } from "@/utils/haptics";
-import { useAskFirst } from "@/hooks/useAskFirst";
+import { useDeviceCommand } from "@/hooks/useDeviceCommand";
 import type { SwitchAsk } from "@/utils/devicePower";
-import InlineConfirm from "@/components/common/InlineConfirm";
 import SwitchFace from "./SwitchFace";
 import { switchA11y } from "@/utils/switchWords";
 
@@ -51,17 +53,14 @@ interface Props {
 export default function EntityRowToggle({ entityId, actualOn, label, onToggle, ask = null }: Props) {
   const send = useCallback(() => onToggle(), [onToggle]);
   const { isOn, toggle } = useOptimisticToggle(entityId, actualOn, send);
-  const { asking, request, confirm, cancel } = useAskFirst(ask, () => { tapFeedback(); toggle(); });
+  const command = useDeviceCommand({ ask, watch: actualOn, send: toggle, where: "inline" });
 
   return (
     <>
     {/* the toggle, or a lock's padlock (SwitchFace) */}
-    <SwitchFace entityId={entityId} isOn={isOn} onClick={request} {...switchA11y(entityId, label, isOn)} />
-    {asking && (
-      <div className="summary-entity-confirm">
-        <InlineConfirm question={asking.question} confirmLabel={asking.confirmLabel} onConfirm={confirm} onCancel={cancel} />
-      </div>
-    )}
+    <SwitchFace entityId={entityId} isOn={isOn} onClick={command.request} aria-busy={command.pending || undefined}
+      {...switchA11y(entityId, label, isOn)} />
+    {command.question && <div className="summary-entity-confirm">{command.question}</div>}
     </>
   );
 }

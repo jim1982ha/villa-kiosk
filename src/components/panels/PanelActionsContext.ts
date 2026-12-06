@@ -77,6 +77,8 @@ export interface PanelActions {
      *  is panelHeader.linkedStateWords — "Unavailable" only when LOST. */
     contact: "lost" | "no-value" | "ok";
     toggle: () => void;
+    /** Its command sent, the device not yet moved (useDeviceCommand): the waiting look. */
+    pending: boolean;
   };
   /** The open device's OTHER readings (deviceGroups.deviceReadings: its
    *  group's members and the registry siblings nobody placed — a pump plug's
@@ -141,6 +143,7 @@ export function linkedSwitchProps(linked: NonNullable<PanelActions["linked"]>) {
   return {
     onClick: linked.known ? linked.toggle : undefined,
     disabled: !linked.known,
+    "aria-busy": linked.pending || undefined,
     // a switch, or a lock's padlock button naming its bolt (utils/switchWords)
     ...switchA11y(linked.entityId, linked.label, linked.isOn, linkedStateWords(linked, linked.entityId)),
   };

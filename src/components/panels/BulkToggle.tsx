@@ -46,7 +46,7 @@ export default function BulkToggle({ devices, looks, words: shown }: { devices: 
   // until one of the devices it switches says so; an unlock is felt as the lock window's.
   return (
     <CommandButton look="action" style={leads} icon={icon} label={words} tip={words} watch={changing.join()}
-      ask={{ question: `${words}?`, confirmLabel }} firm={locks && !anyOn}
+      ask={{ question: `${words}?`, confirmLabel, firm: locks && !anyOn }}
       send={() => allSent(bulkSwitchPlan(devices.map((e) => e.entity_id), !anyOn)
         .map((call) => callService(call.domain, call.service, {}, { entity_id: call.entityIds })))}>
       {shown}
