@@ -253,9 +253,7 @@
 .first-run-off input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 
 /* Map colours legend (LegendModal). */
-/* The Map window's switches (LegendModal MapShown, owner 2026-12-06, option C2): one family a line, two to a line where
-   they fit; the badges' size between its Smaller and Bigger */
-.map-switches { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px 16px; margin: 8px 0 4px; }
+/* The Map window's badge size (LegendModal MapShown): the size between its Smaller and Bigger */
 .map-size { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; }
 .map-size-value { min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
 .legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-top: 10px; }
