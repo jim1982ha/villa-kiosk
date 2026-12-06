@@ -1,6 +1,6 @@
 // src/components/hud/RoomStrip.tsx
 // A CHOSEN ROOM'S CONTROLS, IN ONE STRIP (owner, 2026-12-06: "tap a room: its controls in one strip"): choosing a room
-// (the Rooms picker, a room chip's tap, Search's Go, the floor's hold dial, a room line of the villa pictures) shows,
+// (the Rooms picker, a room chip's tap, Search's Go, the Rooms ring, a room line of the villa pictures) shows,
 // just under the top bar in the notices' column, "<Room> · N lights on" and what can be done there: Lights off (only
 // while one is on), its Devices (the room's list, what holding its chip opens) and its Scenes (only when it has some
 // this profile may run). Dashboard says when it shows and closes; this draws it.
@@ -14,7 +14,8 @@ import BulkToggle from "@/components/panels/BulkToggle";
 import { useDeviceRows } from "@/components/panels/useDeviceRows";
 import { useHA } from "@/ha/HAStateStore";
 import { deviceLook } from "@/utils/deviceActivity";
-import { isDomain } from "@/utils/entityDomain";
+import { useConfig } from "@/config/ConfigContext";
+import { effectiveCategory, subjectOf } from "@/config/EntityCategories";
 import { countOf } from "@/utils/countOf";
 import { NoticeView } from "./Notice";
 
@@ -38,12 +39,18 @@ export default function RoomStrip({ room, entityIds, hasScenes, canControl, onDe
   const { entities } = useHA();
   // how every device looks, as the room's list reads it (its "Turn all on/off" too)
   const { looks } = useDeviceRows();
-  const lights = entityIds.filter((id) => isDomain(id, "light") && entities[id]).map((id) => entities[id]);
+  const { config } = useConfig();
+  // ⚠️ A LIGHT IS WHAT THE MAP DRAWS AS ONE (owner, 2026-12-06: a lamp on a wall switch was left out): the room's
+  // devices whose category is light, as their badges are, not only the `light.*` entities
+  const lights = entityIds.filter((id) => entities[id]
+    && effectiveCategory(subjectOf(id, config.entityMap[id], entities[id], looks.typeOf(id))) === "light").map((id) => entities[id]);
   const on = lights.filter((e) => deviceLook(e.entity_id, looks).power === "on").length;
   const said = lightsWords(lights.length, on);
   return (
+    // ⚠️ ONE COMPACT LINE (owner, 2026-12-06: "it's pretty bad"): the room's name and its lights, then its buttons on
+    // the same line while they fit, wrapping as a group under the name, left-aligned, never a lone button in the middle
     <NoticeView tone="info" icon={<MapPin size={16} aria-hidden />} onDismiss={onClose}>
-      <strong>{room}</strong>{said && ` · ${said}`}
+      <span className="room-strip-name"><strong>{room}</strong>{said && <span className="vesta-notice-said"> · {said}</span>}</span>
       <span className="vesta-notice-actions">
         {/* the room's lights alone, through the lists' own "Turn all off": it asks first, as it does there */}
         {canControl && on > 0 && (
