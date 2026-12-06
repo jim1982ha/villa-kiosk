@@ -43,6 +43,10 @@ function assetManifestPlugin(pkgVersion: string): Plugin {
       const assets = fs
         .readdirSync(assetsDir)
         .filter((f) => !f.endsWith(".map"))
+        // ⚠️ NOT THE asm.js DRACO DECODER (~510 KB): Babylon loads it only where WebAssembly is missing, and every
+        // browser the VESTA UI runs on has it, so the WASM decoder is the one used. Left out of the precache, it is
+        // still fetched (and cached) on the day a browser does need it.
+        .filter((f) => !/^draco_decoder_gltf-.*\.js$/.test(f))
         .map((f) => `assets/${f}`);
       fs.writeFileSync(
         path.join(outDir, "asset-manifest.json"),
@@ -69,6 +73,34 @@ function assetManifestPlugin(pkgVersion: string): Plugin {
       // buildStart already refused a source with no placeholder, so reaching
       // here without one means public/ was not copied as expected.
       fs.writeFileSync(swPath, sw.split("__SW_BUILD__").join(pkgVersion));
+    },
+  };
+}
+
+// The shared tables in rootfs/usr/share/vesta/ (agent-contract.json, roles.json…) are read by the app, the add-on
+// and the Agent, and carry their reasons as `_`-prefixed keys ("_what", "_" on each worked case). The app never reads
+// one, yet the JSON import shipped all of them (~30 KB of agent-contract.json alone) in the main chunk.
+// ⚠️ ONLY THE BUILT APP LOSES THEM: the oracles import the same files through Node, never through this config, so
+// every test still reads the full file with its notes.
+const SHARED_TABLE = /[\\/]rootfs[\\/]usr[\\/]share[\\/]vesta[\\/][^\\/]+\.json$/;
+function withoutNotes(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNotes);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).filter(([k]) => !k.startsWith("_")).map(([k, v]) => [k, withoutNotes(v)]),
+    );
+  }
+  return value;
+}
+function sharedTableNotesPlugin(): Plugin {
+  return {
+    name: "villa-kiosk-shared-table-notes",
+    apply: "build",
+    enforce: "pre",
+    load(id) {
+      const file = id.split("?")[0];
+      if (!SHARED_TABLE.test(file)) return null;
+      return JSON.stringify(withoutNotes(JSON.parse(fs.readFileSync(file, "utf8"))));
     },
   };
 }
@@ -125,6 +157,7 @@ export default defineConfig(({ command }) => {
     },
     plugins: [
       react(),
+      sharedTableNotesPlugin(),
       assetManifestPlugin(pkgVersion),
       // Only fall back to a self-signed cert when no trusted cert is provided.
       ...(serving && !haveTrustedCert ? [basicSsl()] : []),
@@ -207,11 +240,11 @@ export default defineConfig(({ command }) => {
       include: [
         "react",
         "react-dom/client",
-        "react-router-dom",
         "lucide-react",
         "@babylonjs/core",
         "@babylonjs/gui",
-        "@babylonjs/loaders/glTF",
+        "@babylonjs/loaders/glTF/glTFFileLoader",
+        "@babylonjs/loaders/glTF/2.0/glTFLoader",
         "@babylonjs/materials/sky/skyMaterial",
       ],
       // The Inspector is large and only loaded on demand (calibration). Keep it out

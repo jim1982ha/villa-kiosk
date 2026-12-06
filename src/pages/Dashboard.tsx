@@ -5,8 +5,9 @@ import { PresenceWindow } from "@/components/hud/PresenceTile";
 import { overlayOpen } from "@/hooks/useBackToClose";
 import { keyIsForCamera } from "@/babylon/overviewKeys";
 import { useInterval } from "@/hooks/useInterval";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
-import PictureView, { type PicturePlaces } from "@/components/canvas/PictureView";
+import { Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import type { PicturePlaces } from "@/components/canvas/PictureView";
+import { lazyReloading } from "@/utils/lazyReloading";
 import { reportDeviceView, shownDeviceView, subscribeDeviceView } from "@/utils/deviceVerdict";
 import SummaryGroupPanel from "@/components/panels/SummaryGroupPanel";
 import { Layers } from "lucide-react";
@@ -67,13 +68,16 @@ import { readSceneMirror } from "./sceneMirror";
 // Settings, Advanced Settings and the Cockpit are their own files, fetched the first time one opens: the villa's
 // first screen no longer waits to read them. The service worker keeps every file of the build (asset-manifest.json),
 // so opening one without a network still works. While its file is read, the window's backdrop shows the spinner.
-const SettingsModal = lazy(() => import("@/components/settings/SettingsModal"));
-const ConfigEditorModal = lazy(() => import("@/components/settings/ConfigEditorModal"));
-const CockpitModal = lazy(() => import("@/components/cockpit/CockpitModal"));
+// lazyReloading: a page left open across an update reopens for the new build's files instead of an error screen.
+const SettingsModal = lazyReloading(() => import("@/components/settings/SettingsModal"));
+const ConfigEditorModal = lazyReloading(() => import("@/components/settings/ConfigEditorModal"));
+const CockpitModal = lazyReloading(() => import("@/components/cockpit/CockpitModal"));
 // ⚠️ THE 3D VIEW IS ITS OWN FILE, FETCHED ONLY WHERE IT IS SHOWN (owner, 2026-11-24): a device given the villa
 // pictures (deviceVerdict) never downloads the 3D engine (2.7 MB) nor the model. A device that shows it starts the
 // fetch as the page opens (main.tsx), so it is in hand by the time this page mounts.
-const BabylonCanvas = lazy(() => import("@/components/canvas/BabylonCanvas"));
+const BabylonCanvas = lazyReloading(() => import("@/components/canvas/BabylonCanvas"));
+// The pictures likewise: a 3D device never reads them, and a pictures device starts their fetch in main.tsx.
+const PictureView = lazyReloading(() => import("@/components/canvas/PictureView"));
 const OPENING = (
   <DialogLayer className="modal-backdrop">
     <div className="spinner" role="status" aria-label="Opening…" style={{ margin: "auto" }} />
@@ -802,12 +806,12 @@ export default function Dashboard() {
     <AnnouncementsProvider>
     {/* ...and on this profile's conversation with VESTA: the robot, Messages' pinned thread and "Ask VESTA" read it */}
     <ConversationProvider>
-      {view === "pictures" ? (
-        <PictureView onEntityPicked={onEntityPicked} onEntityLongPressed={onEntityLongPressed}
-          onClusterPicked={handleClusterHeld} marks={marks}
-          cover={mapCover} onPlaces={setPlaces} />
-      ) : (
-        <Suspense fallback={<div className="center-overlay center-overlay-loading"><div className="spinner" aria-hidden="true" /></div>}>
+      <Suspense fallback={<div className="center-overlay center-overlay-loading"><div className="spinner" aria-hidden="true" /></div>}>
+        {view === "pictures" ? (
+          <PictureView onEntityPicked={onEntityPicked} onEntityLongPressed={onEntityLongPressed}
+            onClusterPicked={handleClusterHeld} marks={marks}
+            cover={mapCover} onPlaces={setPlaces} />
+        ) : (
           <BabylonCanvas
             onManager={setManager}
             onEntityPicked={onEntityPicked}
@@ -819,8 +823,8 @@ export default function Dashboard() {
             // straight to where the upload button is (it opened Settings on General, which has none: UI scan, 2026-11-10)
             onNeedModel={() => openSurface("configEditor")}
           />
-        </Suspense>
-      )}
+        )}
+      </Suspense>
 
       <RoomLabel room={room} />
 
@@ -931,7 +935,9 @@ export default function Dashboard() {
           onClose={() => setRoomChoices(null)}
           onPick={(room) => {
             setRoomChoices(null);
-            goToRooms([room]);
+            // no scene to frame it (the villa pictures): the room's devices, as handleTeleport opens them there
+            if (!manager) go({ type: "openList", list: { kind: "room", room, entityIds: roomDevices(room) } });
+            else goToRooms([room]);
           }}
         />
       )}

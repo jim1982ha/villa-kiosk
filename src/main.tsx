@@ -71,8 +71,10 @@ installLeakConsole(currentLoadSeq);
 modelLifecycle.prefetch();
 // ...and the 3D view's own code (the 3D engine), where it is shown: Dashboard loads it lazily so a device given the
 // villa pictures never downloads it (deviceVerdict, owner 2026-11-24), and this keeps the 3D path from waiting for the
-// page to mount before asking for it. Asked here, at the same moment as the model.
+// page to mount before asking for it. Asked here, at the same moment as the model. The pictures are their own file
+// too (a 3D device never reads them), so a pictures device asks for theirs here likewise.
 if (deviceView() === "3d") void import("./components/canvas/BabylonCanvas");
+else void import("./components/canvas/PictureView");
 
 // Register the PWA service worker (best-effort). Skip it under HA Ingress: the
 // add-on is served from a per-session path (/api/hassio_ingress/<token>/), so a

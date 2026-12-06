@@ -18,7 +18,7 @@
 // scrollable centre strip so it never fights the corner controls
 // (view toggle / joystick) in the bottom bar.
 
-import { useMemo, useRef, useState } from "react";
+import { Suspense, useMemo, useRef, useState } from "react";
 import { useOutsideClose } from "@/hooks/useOutsideClose";
 import { createPortal } from "react-dom";
 import { Sparkles } from "lucide-react";
@@ -33,11 +33,15 @@ import type { HaSceneInfo } from "@/config/haScenes";
 import { findWeatherStation } from "@/config/weatherStation";
 import WeatherPanel from "@/components/panels/WeatherPanel";
 import SummaryGroupPanel from "@/components/panels/SummaryGroupPanel";
-import EnergyPanel from "@/components/panels/EnergyPanel";
+import { lazyReloading } from "@/utils/lazyReloading";
 import { useSceneConfirm } from "@/hooks/useSceneConfirm";
 import { useVillaModel } from "@/config/VillaModel";
 import { deriveTiles, type SummaryTile } from "@/config/summaryTiles";
 import { countOf } from "@/utils/countOf";
+
+// The Energy window (its charts and figures) is its own file, read the first time it opens: the villa's first screen
+// does not wait for it.
+const EnergyPanel = lazyReloading(() => import("@/components/panels/EnergyPanel"));
 
 // ⚠️ THE WALKING JOYSTICK STAYS ABOVE THIS BAR (owner, 2026-12-05: on a phone it covered the bar's first tile): how far
 // the bar's top edge sits above the bottom of the area both are placed in, as --summary-bar-clear on the page, kept
@@ -309,7 +313,9 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
       {/* Energy: Home Assistant's Energy dashboard, laid out (EnergyPanel) — or,
           on an install with none, the list of power sensors as before. */}
       {openGroup?.kind === "energy" && (
-        <EnergyPanel onClose={() => setOpenGroup(null)} fallback={() => groupList(openGroup)} />
+        <Suspense fallback={null}>
+          <EnergyPanel onClose={() => setOpenGroup(null)} fallback={() => groupList(openGroup)} />
+        </Suspense>
       )}
       {/* Deliberately DON'T close the group when drilling into one of its
           rows — leave this modal mounted underneath (groupList). */}

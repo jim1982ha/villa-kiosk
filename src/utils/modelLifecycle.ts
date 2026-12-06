@@ -45,7 +45,7 @@ import { keepModel, keptModel } from "./modelCache";
 import { forgetBrowserModel } from "./localModel";
 import type { LoadedModelInfo } from "./modelInfo";
 import { fmtBytes } from "./modelUpload";
-import { fmtDuration } from "@/components/panels/chartUtils";
+import { fmtDuration } from "@/utils/dateText";
 import { deviceView } from "./deviceVerdict";
 
 /**

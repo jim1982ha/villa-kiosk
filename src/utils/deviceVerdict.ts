@@ -19,7 +19,7 @@
 // Synchronous and cheap (one tiny canvas, released at once), cached for the page. Every input is passed to
 // judgeDevice, so tests/oracles/device_verdict.mjs decides devices that are not here.
 
-import { clearCrashLoop, isCrashLooping } from "./diagnostics";
+import { clearCrashLoop, isCrashLooping } from "./crashLoop";
 import { report } from "./telemetry";
 import { readString, removeStored, writeJson, writeString } from "./storedJson";
 import { reopen, withoutViewAsked } from "./reopen";
