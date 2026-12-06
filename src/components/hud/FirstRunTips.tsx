@@ -15,7 +15,7 @@
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import Window, { WindowHeader } from "@/components/common/Window";
-import { Info, Layers, LayoutGrid, Lightbulb, Lock, Search } from "lucide-react";
+import { Info, Layers, LayoutGrid, Lightbulb, Lock, Search, ToggleRight } from "lucide-react";
 import { guestTipsOff, guestTipsShownThisSignIn, hasSeenFirstRunTips, markFirstRunTipsSeen, turnGuestTipsOff } from "@/utils/viewPrefs";
 import ModalFooter from "@/components/common/ModalFooter";
 import { useProfile } from "@/auth/ProfileContext";
@@ -23,6 +23,8 @@ import { useConfig } from "@/config/ConfigContext";
 import { useSummaryTiles } from "./SummaryBar";
 import { useVillaModel } from "@/config/VillaModel";
 import type { Role } from "@/auth/roles";
+import { roleCan } from "@/auth/permissions";
+import { MAP_KEYS_TAB } from "./MapKeys";
 
 /** Whether the Quick tips are up, and its setter (the map legend's "Show the tips again" sets it too). They come up at
  *  a sign-in: a guest's each one until "Don't show again", any other profile's first on this device. */
@@ -113,6 +115,10 @@ export default function FirstRunTips({ onClose }: { onClose: () => void }) {
             <Search size={18} />
             <span>Tap <strong>Search</strong> to find any device, room or scene. On a phone it is in the menu.</span>
           </li>
+          <li>
+            <ToggleRight size={18} />
+            <span>Tap <strong>Only on</strong> in the top bar to see only what is on.</span>
+          </li>
           {locks && (
             <li>
               <Lock size={18} />
@@ -126,7 +132,10 @@ export default function FirstRunTips({ onClose }: { onClose: () => void }) {
             </li>
             <li>
               <Info size={18} />
-              <span>Tap the <strong>?</strong> icon anytime to see what the map's colours mean. On a phone it is in the menu, beside Label size.</span>
+              {/* ⚠️ THE (?) LEFT THE TOP BAR (owner, 2026-12-06): what the colours mean is the settings' Map keys tab,
+                  in Advanced Settings for a profile that opens it (MapKeys) */}
+              <span>What the map's colours mean is in <strong>Settings</strong>{roleCan(role, "editConfig")
+                ? <>, <strong>Advanced Settings</strong></> : null}, <strong>{MAP_KEYS_TAB}</strong>.</span>
             </li>
           </>)}
         </ul>

@@ -45,7 +45,7 @@
 //   PER-DEVICE — describes THIS CLIENT's look/feel, where different answers on
 //   different hardware are correct, not a drift to be reconciled: render
 //   quality (a phone should not inherit a desktop's settings), theme,
-//   eyeHeight/walkSpeed, badgeStyle, showSummaryBar, hiddenCategories, ringsFullScreen,
+//   eyeHeight/walkSpeed, badgeStyle, showSummaryBar, hiddenCategories, onlyOn, ringsFullScreen,
 //   entityIconScale, currentFloor.
 //
 // sh3dRooms/sh3dEntities are excluded: they're DERIVED from the model's

@@ -117,9 +117,10 @@ export function roleCan(role: Role | null | undefined, cap: Capability): boolean
   return role != null && hasCapability(role, cap);
 }
 
-/** ⚠️ THE SIMPLE TOP BAR (roles.json `topBar`; owner, 2026-12-06, option C2, and 2026-11-21, review P3-01): a word under
- *  each icon, a tap on a family opens its list, the map's show/hide switches and the badges' size in the Map window. The
- *  ONE answer to "which top bar", read from the table (a guest's today), never by a profile's name. No role: the full. */
+/** ⚠️ THE SIMPLE TOP BAR (roles.json `topBar`; owner, 2026-11-21, review P3-01): a word under each icon, no Smaller and
+ *  Bigger (the badges' size is in Settings › Map keys). A family's button works as on every bar (owner, 2026-12-06: a tap
+ *  hides it, a hold lists it). The ONE answer to "which top bar", read from the table (a guest's today), never by a
+ *  profile's name. No role: the full. */
 export function simpleTopBar(role: Role | null | undefined): boolean {
   return role != null && PERMISSION_MATRIX[role].topBar === "simple";
 }
