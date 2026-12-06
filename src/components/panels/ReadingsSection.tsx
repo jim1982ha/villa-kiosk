@@ -4,7 +4,10 @@
 // the first few, then "Show all" (common/TruncatedList). "Also on this device" (DeviceReadings) and a lock's
 // "Unlocked today" (LockPanel) are each this one piece.
 
+import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
+import { FoldToggle } from "@/components/common/FoldedList";
+import { withCount } from "@/utils/countBadge";
 import { ShowAll, useTruncated } from "@/components/common/TruncatedList";
 
 export interface ReadingsRow {
@@ -19,16 +22,30 @@ export interface ReadingsRow {
 
 /** `resetOn`: what the list is about (the device): another one starts again at the first few. `empty`: the one row
  *  said when there is none; without it, no section at all. */
-export default function ReadingsSection({ title, rows, noun, resetOn, empty, emptyTone }: {
+export default function ReadingsSection({ title, rows, noun, resetOn, empty, emptyTone, folded }: {
   title: string; rows: readonly ReadingsRow[]; noun: string; resetOn?: string; empty?: string;
+  /** ⚠️ STARTS FOLDED (owner, 2026-12-06: "the Unlocked today section must appear collapsed by default"): its title
+   *  with its count is the app's one "this opens more" (FoldToggle); it folds again for another device. */
+  folded?: boolean;
   /** "warn": `empty` says the app could not read the list (amber, as every error of the app's own). */
   emptyTone?: "warn";
 }) {
   const list = useTruncated([...rows], undefined, resetOn);
+  const [open, setOpen] = useState(!folded);
+  useEffect(() => { setOpen(!folded); }, [folded, resetOn]);
   if (rows.length === 0 && !empty) return null;
+  if (!open) {
+    return (
+      <div className="panel-readings">
+        <FoldToggle open={false} onToggle={() => setOpen(true)} className="section-title">{withCount(title, rows.length)}</FoldToggle>
+      </div>
+    );
+  }
   return (
     <div className="panel-readings">
-      <div className="section-title">{title}</div>
+      {folded
+        ? <FoldToggle open onToggle={() => setOpen(false)} className="section-title">{withCount(title, rows.length)}</FoldToggle>
+        : <div className="section-title">{title}</div>}
       {/* a row that opens nothing is the same row, disabled (its words in the rows' size: a button's) */}
       {rows.length === 0 && (
         <button type="button" className="panel-reading-row" disabled>
