@@ -1,3 +1,8 @@
+## 2.496.969
+
+- **"Unlocked today" folded, under the trend.** In a lock's window, "Unlocked today (3)" now starts folded and sits
+  under the history chart and the linked device's trend, above "Also on this device". Tap it to see the times.
+
 ## 2.496.968
 
 - **One rule for what a profile may see and use.** The map, the villa pictures, the bottom bar's tiles, Search, the

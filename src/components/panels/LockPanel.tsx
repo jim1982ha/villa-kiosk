@@ -58,10 +58,10 @@ export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
       entityId={mapping.entityId}
       icon={<PadIcon size={22} />}
       onClose={onClose}
+      // ⚠️ UNDER THE LINKED ENTITY'S TREND, FOLDED (owner, 2026-12-06: "must appear collapsed by default, and under the
+      // linked entity mini-chart trend"): after the history and its linked rows, before "Also on this device"
+      belowHistory={<UnlocksToday entityId={mapping.entityId} stamp={entity?.last_updated} />}
     >
-      {/* ⚠️ FIRST, ABOVE ITS STATE (owner, 2026-12-06: "show it above the stage pill, for consistency"): where a device
-          window says its issue (BasePanel draws DeviceIssues before this body, so the issue comes first) */}
-      <UnlocksToday entityId={mapping.entityId} stamp={entity?.last_updated} />
       {/* The shared frame: nothing to command when the villa's system has lost the lock (the window's notice says
           so: BasePanel), the state pill and the buttons otherwise (ControlFrame). */}
       <ControlFrame entity={entity} mapping={mapping} pill={{ ...pill, icon: PadIcon }}>
@@ -110,7 +110,7 @@ function UnlocksToday({ entityId, stamp }: { entityId: string; stamp?: string })
   const rows = unlocks === "failed" ? [] : unlocks.map((u, i) => ({ key: `${u.at}-${i}`, label: clockTime(u.at),
     value: u.facts.map((f) => `${f.words}: ${f.value}`).join(" · ") }));
   return (
-    <ReadingsSection title="Unlocked today" noun="unlock" resetOn={entityId} rows={rows}
+    <ReadingsSection title="Unlocked today" noun="unlock" resetOn={entityId} rows={rows} folded
       empty={unlocks === "failed" ? "Today's unlocks could not be read" : "No unlocks today"}
       emptyTone={unlocks === "failed" ? "warn" : undefined} />
   );
