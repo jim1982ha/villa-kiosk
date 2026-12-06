@@ -4,32 +4,28 @@
 // The feed itself — which of four ways reaches the camera, the watchdogs and
 // the fallback between them — is cameraPlayer.ts driving cameraTiers.ts.
 // This file is everything around the picture: gestures, chrome, zoom, the
-// camera picker and the status bar.
+// camera picker and the status bar. ⚠️ ITS FRAME IS THE DEVICE WINDOW'S (architecture review round 1, 2026-12-06):
+// BasePanel's look over a full-screen video draws the dialog, Escape and Back, the issue line, the notice, Edit, Open
+// Ticket, "Also on this device", the linked switch and sensor, Back and Close; this hands it the picture and its own
+// controls.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, X, VideoOff, Maximize2, Minimize2, ZoomOut, Check, Video, Volume2, VolumeX, ListTree, RotateCw, List, Expand, Shrink } from "lucide-react";
+import { VideoOff, Maximize2, Minimize2, ZoomOut, Check, Video, Volume2, VolumeX, RotateCw, List, Expand, Shrink } from "lucide-react";
 import { cameraFitsView, setCameraFitsView, setLastCamera } from "@/utils/viewPrefs";
 import type { PanelProps } from "@/types/panel.types";
 import { useRailLayout } from "@/utils/railLayout";
-import { linkedSwitchProps, usePanelActions, useStatusRule } from "./PanelActionsContext";
-import { linkedStateWords } from "./panelHeader";
-import { switchIcon } from "./SwitchFace";
-import { switchTip } from "@/utils/switchWords";
-import { EditButton, FaultsButton, OpenTicketButton, useDeviceWarning } from "./DeviceWindowPieces";
-import DeviceReadings from "./DeviceReadings";
+import { usePanelActions, useStatusRule } from "./PanelActionsContext";
 import { useHA } from "@/ha/HAStateStore";
 import { createCameraPlayer, type CameraPlayer, type CameraPlayerState } from "./cameraPlayer";
 import { cameraTiers } from "./cameraTiers";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { useMediaZoom } from "@/hooks/useMediaZoom";
-import { useModalA11y } from "@/hooks/useModalA11y";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { tapDebug } from "@/utils/tapDebug";
 import { WHEEL_IDLE_MS, swipeStep, wheelOwner, wheelStep } from "./cameraGestures";
 import { STATUS_COLOR } from "@/utils/stateColors";
-import { isOffline, missingFromHa } from "@/utils/deviceHealth";
+import { isOffline } from "@/utils/deviceHealth";
 import BasePanel from "./BasePanel";
-import UnavailableNotice from "./UnavailableNotice";
 import { TAP_MOVE_TOL_PX, LONG_PRESS_MS } from "@/utils/tapThresholds";
 import { useHistorySource } from "@/hooks/useHistorySource";
 import { cameraBarHistory } from "./cameraStatusBar";
@@ -39,8 +35,6 @@ import { camerasToWatch } from "@/utils/panelRules";
 import { useProfile } from "@/auth/ProfileContext";
 import { useVillaModel } from "@/config/VillaModel";
 import { useConfig } from "@/config/ConfigContext";
-import { readingOf, stateWords } from "@/config/reading";
-import { historyStateColor } from "@/utils/stateColors";
 import { useArrowStep } from "@/hooks/useArrowStep";
 import { feedHasSound } from "./feedSound";
 import { isDomain, isPicture } from "@/utils/entityDomain";
@@ -72,8 +66,7 @@ const TAP_MAX_MS = LONG_PRESS_MS;
 /** The feed before its player exists: the first tier, nothing painted. */
 const FEED_STARTING: CameraPlayerState = { mode: "webrtc", frameReady: false };
 
-/** The linked sensor's strip under the camera bar (px), and the bar above it: together the controls' 56 px. */
-const CAMERA_LINKED_STRIP_PX = 16;
+/** The bar above a linked sensor's strip (px; the frame draws the strip, 16 px): together the controls' 56 px. */
 const CAMERA_BAR_WITH_LINKED_PX = 36;
 
 /** The camera bar's synthesized states, as the tooltip says them. */
@@ -86,19 +79,11 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   const { devices } = useVillaModel();
   const { config } = useConfig();
   const entityLabel = useEntityLabel();
-  // Same linked-entity switch every OTHER panel gets from the shared BasePanel
-  // chrome — this panel is the one that doesn't use BasePanel (it's a
-  // fullscreen feed, not a modal card), so it reads the identical context and
-  // renders the control in its own bottom bar instead of re-deriving anything.
-  // `motion`: its linked entity when that detects presence (panelHeader, BinarySensorClasses.cameraMotionId).
-  // ⚠️ AND THE SAME PIECES AS EVERY DEVICE WINDOW (architecture review P, 2026-10-27): its warning sign, Edit,
-  // Open Ticket and "Also on this device" are DeviceWindowPieces', placed in this window's header; a critical camera that
-  // lost contact is red (its device's rule, badge.statusRule), as the Cockpit and the map paint it.
-  const { linked, linkedSensor, motion, back, readings } = usePanelActions();
-  const warning = useDeviceWarning();
-  // its device's rule, for every colour of this window (a critical camera's lost contact amber, its linked parts too)
+  // `motion`: its linked entity when that detects presence (panelHeader, BinarySensorClasses.cameraMotionId), in this
+  // window's own bar; the linked switch and sensor, Back and the readings are the frame's (BasePanel `video`).
+  const { linkedSensor, motion } = usePanelActions();
+  // its device's rule, for the bar's colours (a critical camera's lost contact amber, its motion part too)
   const rule = useStatusRule();
-  const [readingsOpen, setReadingsOpen] = useState(false);
   // ── The feed ─────────────────────────────────────────────────────────────
   // One player per camera, made in an EFFECT rather than a memo: StrictMode
   // runs effect cleanups once on mount, and a memoised player would be
@@ -174,26 +159,12 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   };
 
   // ── Escape, and the focus contract that comes with it ────────────────────
-  // This surface is a dialog like any other and now says so through the shared
-  // hook rather than a keydown listener of its own — Escape closes it, focus
-  // enters it and cannot Tab out into the live villa controls underneath.
-  // Until 2.324.0 it had NEITHER: Escape did nothing (the only Escape handler
-  // here closed the camera picker) so the one key that dismisses every other
-  // surface in the app left the full-screen feed sitting there.
-  //
-  // Escape and Back unwind INNERMOST FIRST — picker, then feed, then villa —
-  // and they agree because they ask the SAME question. Each surface registers
-  // itself with `useBackToClose`; `dismissTop` is what both gestures call, so
-  // the order lives in the stack and not in a condition either handler has to
-  // keep true. Escape used to branch on the picker here while Back stacked,
-  // which was one rule written twice.
+  // The frame's (BasePanel's look over a video: useModalA11y on its root, Back to the window it came from). Escape and
+  // Back unwind INNERMOST FIRST — picker, then feed, then villa — because each surface registers itself with
+  // `useBackToClose` and both gestures dismiss the top of that one stack.
   const closePicker = useCallback(() => setPickerOpen(false), []);
-  // The hook's ref IS this panel's root — one element, one ref, so the focus
-  // trap and the chrome/fullscreen logic below cannot drift onto two nodes.
-  // useModalA11y registers the Back entry too (see its docstring), so the feed
-  // is on the dismissal stack from this one call — no second registration.
-  // Back (when it was opened from another window) — as BasePanel does.
-  const rootRef = useModalA11y(back ? back.go : onClose);
+  // The frame's root, handed back: the full screen and a swipe anywhere in the window read it.
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const zoom = useMediaZoom<HTMLDivElement>();
   const [isFs, setIsFs] = useState(false);
   // ⚠️ A SMALL STREAM FITTED TO THE VIEW (owner, 2026-11-21: a 640x360 stream sat at its own size in the middle of a
@@ -326,10 +297,10 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // it ABOVE the feed on the stack and makes "innermost first" a fact of the
   // registration order rather than a rule either gesture has to remember.
   useBackToClose(closePicker, pickerOpen);
-  const closeReadings = useCallback(() => setReadingsOpen(false), []);
-  useBackToClose(closeReadings, readingsOpen);
-  // a menu over the feed (the camera picker, the readings) holds the chrome up while it is open
-  const menuOpen = pickerOpen || readingsOpen;
+  // the frame holds the chrome up too (its readings or issue cards open, the mouse over the buttons: BasePanel onHold)
+  const [frameHeld, setFrameHeld] = useState(false);
+  // a menu over the feed (the camera picker, the frame's) holds the chrome up while it is open
+  const menuOpen = pickerOpen || frameHeld;
 
   // ── Left/Right arrows step cameras — the keyboard's swipe ────────────────
   // The same direction as the touch gesture, so Right always means "the next camera" whichever way
@@ -417,11 +388,9 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // pinned to the screen edge. A camera linked to anything else (a switch)
   // shows its reachability only.
   const motionId = motion?.entityId;
-  // ⚠️ AND ITS LINKED SENSOR, A STRIP UNDER IT (architecture review, 2026-10-21): a linked binary_sensor lost its
-  // switch in 2.496.465 and got its band in every other window (BasePanel, LinkedSensorRow) — this one showed nothing.
-  const linkedId = linkedSensor?.entityId;
+  // (a linked sensor's strip under it is the frame's: BasePanel's VideoLinkedStrip)
   const { data: barStates, status: statusFetch } = useHistorySource({ s: {
-    kind: "states", ids: [mapping.entityId, ...(motionId ? [motionId] : []), ...(linkedId ? [linkedId] : [])], hours: 24 } });
+    kind: "states", ids: [mapping.entityId, ...(motionId ? [motionId] : [])], hours: 24 } });
   const statusHistory = useMemo(() => barStates
     ? cameraBarHistory(barStates.s[mapping.entityId] ?? [], motionId ? barStates.s[motionId] ?? [] : undefined)
     : [], [barStates, mapping.entityId, motionId]);
@@ -465,12 +434,11 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // tapping (touch). A first tap anywhere on the video reveals it, which is
   // also how the close button is reached.
   const [chromeVisible, setChromeVisible] = useState(false);
-  const [hoveringControls, setHoveringControls] = useState(false);
   // Read through a ref, not a dependency: bumpChrome must keep a STABLE
   // identity or every hover/picker change would re-run the effect below and
   // re-show chrome the user had just dismissed.
   const heldRef = useRef(false);
-  heldRef.current = hoveringControls || menuOpen;
+  heldRef.current = menuOpen;
   const idleTimer = useRef<number | undefined>(undefined);
 
   /** Show, and (re)start the idle countdown unless something is holding it. */
@@ -494,11 +462,11 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // appear for its first few seconds on every open.
   const wasHeld = useRef(false);
   useEffect(() => {
-    const held = hoveringControls || menuOpen;
+    const held = menuOpen;
     if (held) window.clearTimeout(idleTimer.current);
     else if (wasHeld.current) bumpChrome();
     wasHeld.current = held;
-  }, [hoveringControls, menuOpen, bumpChrome]);
+  }, [menuOpen, bumpChrome]);
   useEffect(() => () => window.clearTimeout(idleTimer.current), []);
 
   // ── Input-type-specific chrome behaviour (the standard video contract) ──
@@ -595,240 +563,105 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     return <img key={key} ref={attachFeed} alt={mapping.label} />;
   };
 
-  // ⚠️ A MISSING CAMERA SAID ONLY "Camera unavailable" (architecture review 2026-10-31 round 12 #1): it has no
-  // stream to try, so its window is the one device window's frame, whose notice says since when and what to check
-  if (missingFromHa(entities, mapping.entityId)) {
-    return <BasePanel title={mapping.label} entityId={mapping.entityId} icon={<Video size={22} />} onClose={onClose}>{null}</BasePanel>;
-  }
-
+  // A camera the villa's system does not have keeps the card (the frame decides: no picture to frame), whose notice
+  // says since when and what to check (architecture review 2026-10-31 round 12 #1).
+  // ⚠️ ONE FRAME (architecture review round 1, 2026-12-06): this window built its own (dialog, Escape, warning sign,
+  // Edit, Open Ticket, notice, readings) and every "every device window" change needed a second copy here; the issue
+  // line never came. It hands the frame its picture and its own controls.
   return (
-    <div
-      className={`camera-fullscreen${chromeVisible || hoveringControls || menuOpen ? "" : " chrome-hidden"}${canCycle ? " has-names" : ""}`}
-      ref={rootRef}
-      // the focus it keeps (useModalA11y) is a window's: said as one, as common/Window says its own
-      role="dialog" aria-modal="true" aria-label={mapping.label}
-      {...chromeActivity}
-    >
-      {/* Everything that visually belongs to "the live feed" (video, title
-          watermark, loading spinner) is grouped under ONE wrapper so it can be
-          sized as a distinct region — flex:1 above the status/controls row
-          (see .camera-viewport) — on every screen size/orientation, instead
-          of every layer sharing the same full-bleed box the bottom row also
-          overlaps. Used to be desktop-only (gated behind a min-width media
-          query); a phone in portrait needs this exactly as much as a laptop
-          does, so it's now the only layout. */}
-      {/* Title — anchored to the TOP OF THE PANEL, i.e. the top of the screen,
-          NOT to the video region. It used to live inside .camera-viewport, so
-          it followed that region's own top edge: on a phone in portrait that
-          left it stranded in the middle of the black bar above the feed, and
-          on a wide screen (where the feed is letterboxed the other way) it
-          landed ON the video's top-left corner. Pinning it here puts it above
-          the feed in every aspect/orientation, which is the one placement
-          that reads the same everywhere. */}
-      <div className="camera-header">
-        <div className="camera-header-title">
-        <div className="label">{mapping.label}</div>
-        {/* Exiting zoom used to add a button to .camera-controls — every
-            existing icon there shifted position the instant you zoomed in,
-            which read as broken chrome rather than a new control appearing.
-            A pill under the title instead: same "Reset zoom" action, same
-            tap-to-clear affordance, but it doesn't perturb a cluster of
-            controls the user is about to reach for (the list/fullscreen/
-            close) while they're mid-gesture on the feed. */}
-        {zoom.zoomed && (
-          <Button on="photo" icon={<ZoomOut size={16} />} className="camera-zoom-pill" onClick={zoom.reset}
-            tip="Reset zoom"
-            label="Reset zoom"> Zoomed in, tap to reset</Button>
-        )}
-        </div>
-        {/* the device window's own pieces, at its top right as in every device window: the warning first */}
-        <div className="camera-header-actions">
-          {warning && <FaultsButton onOpen={warning.open} severity={warning.severity} on="photo" />}
-          {readings && readings.length > 0 && (
-            <Button on="photo" lit={readingsOpen} icon={<ListTree size={16} aria-hidden="true" />}
-              label="Also on this device"
-              aria-expanded={readingsOpen} onClick={() => setReadingsOpen((o) => !o)} />
-          )}
-          <EditButton on="photo" />
-          <OpenTicketButton />
-        </div>
-      </div>
-      {/* "Also on this device", the list every device window draws, over the feed under its button */}
-      {readingsOpen && readings && readings.length > 0 && (
-        <>
-          <div className="camera-picker-backdrop" onClick={() => setReadingsOpen(false)} />
-          <div className="hud-menu camera-readings-menu" role="dialog" aria-label="Also on this device">
-            <DeviceReadings />
+    <BasePanel title={mapping.label} entityId={mapping.entityId} icon={<Video size={22} />} onClose={onClose} video={{
+      className: `${chromeVisible || menuOpen ? "" : "chrome-hidden"}${canCycle ? " has-names" : ""}`.trim(),
+      rootRef, rootProps: chromeActivity, onHold: setFrameHeld,
+      // Exiting zoom used to add a button to .camera-controls, shifting every icon there the instant you zoomed in: a
+      // pill under the title instead, out of the way of the cluster the user is about to reach for.
+      underTitle: zoom.zoomed && (
+        <Button on="photo" icon={<ZoomOut size={16} />} className="camera-zoom-pill" onClick={zoom.reset}
+          tip="Reset zoom" label="Reset zoom"> Zoomed in, tap to reset</Button>
+      ),
+      view: (
+        // Everything that belongs to "the live feed" (video, spinner, "Try again") under ONE region, flex:1, on every
+        // screen size. The detection ring is drawn on the media ELEMENT (.camera-detecting), already sized to the
+        // picture, its colour from the shared vocabulary.
+        <div
+          ref={setViewport}
+          className={`camera-viewport${motionActive ? " camera-detecting" : ""}${fit ? " camera-fit" : ""}`}
+          // motion seen is "on, doing something", never an alarm (owner, 2026-11-13: the camera's motion marks were red)
+          style={{ ["--detect-color" as string]: STATUS_COLOR.active }}
+          // On the FEED region, not the panel root: a tap on a control is that control's business, and must not also
+          // toggle the chrome away from under the finger that is pressing it.
+          onPointerDown={onFeedPointerDown}
+          onPointerUp={onFeedPointerUp}
+          onPointerCancel={() => { tapStart.current = null; }}
+        >
+          {/* Zoom/pan layer — FIRST child so what follows paints on top of it and stays clickable. */}
+          <div className="camera-zoom" ref={zoom.ref} style={zoom.style}>
+            {renderView()}
           </div>
-        </>
-      )}
-
-      {/* Ring the feed itself while the sensor is tripped, so someone WATCHING
-          the stream is told a detection is happening now — the status bar below
-          only answers the same question in retrospect. On the viewport, not on
-          .camera-zoom: that element carries the pinch-zoom transform, so a
-          border there would scale and slide with the zoom instead of framing
-          the feed. Colour from the shared vocabulary, so it is the same green the
-          bar and the legend already use for a detection. */}
-      {/* The ring is drawn on the media ELEMENT (see .camera-detecting in
-          styles.css), which is already sized to exactly the picture — the
-          feed's own max-width/max-height sizing means its box IS the contained
-          image, with the letterbox being empty space around it rather than
-          part of the element. So the outline lands on the picture with no
-          aspect-ratio maths at all. Colour passed down as a custom property so
-          it still comes from the shared vocabulary. */}
-      <div
-        ref={setViewport}
-        className={`camera-viewport${motionActive ? " camera-detecting" : ""}${fit ? " camera-fit" : ""}`}
-        // motion seen is "on, doing something", never an alarm (owner, 2026-11-13: the camera's motion marks were red)
-        style={{ ["--detect-color" as string]: STATUS_COLOR.active }}
-        // On the FEED region, not the panel root: a tap on a control is that
-        // control's business, and must not also toggle the chrome away from
-        // under the finger that is pressing it.
-        onPointerDown={onFeedPointerDown}
-        onPointerUp={onFeedPointerUp}
-        onPointerCancel={() => { tapStart.current = null; }}
-      >
-        {/* Zoom/pan layer — FIRST child so the controls below paint on top of
-            it and stay clickable while it captures pinch/wheel/drag gestures. */}
-        <div className="camera-zoom" ref={zoom.ref} style={zoom.style}>
-          {renderView()}
-        </div>
-
-        {/* a camera that lost contact: the notice every device window shows, since when, instead of a spinner */}
-        {connected && lost && (
-          // its (i) is pressed for itself: the press does not also reach the picture, where a tap shows or hides the controls
-          <div className="camera-loading" onPointerDown={(e) => e.stopPropagation()}>
-            <UnavailableNotice entityId={mapping.entityId} />
-          </div>
-        )}
-        {/* An empty <video>/<img> mid-setup reads as "broken" rather than
-            "loading" — cover it with a spinner until a real frame arrives. */}
-        {connected && !lost &&
-          mode !== "failed" &&
-          !frameReady && (
+          {/* An empty <video>/<img> mid-setup reads as "broken" rather than "loading": a spinner until a real frame
+              arrives. A camera that lost contact has the frame's notice instead (`lost`: no stream is asked). */}
+          {connected && !lost && mode !== "failed" && !frameReady && (
             <div className="camera-loading">
               <div className="spinner" />
             </div>
           )}
-        {/* ⚠️ A FEED THAT GAVE UP OFFERS "TRY AGAIN" (UI scan, 2026-11-10): the only way out was to close the window
-            and open it again. Outside the zoom layer, which takes every press on the picture for its gestures. */}
-        {connected && !lost && mode === "failed" && (
-          <div className="camera-loading">
-            <Unavailable label="Camera stream unavailable." onRetry={() => setAttempt((n) => n + 1)} />
-          </div>
-        )}
-      </div>
-
-      {/* Bottom row: status strip (green online / red motion / grey gap)
-          sharing the same offset + height as the control cluster, sized to
-          fill the space left of it (see .camera-bottom-row flex rule) so it
-          stays aligned with the list/zoom/fullscreen/close regardless of
-          how many of those are currently rendered. */}
-      <div
-        className="camera-bottom-row"
-        // Mouse only (pointer:fine): a hover that pins the chrome open is
-        // meaningless on touch, where the finger IS the tap and a lingering
-        // "hover" state would just never clear.
-        onPointerEnter={(e) => { if (e.pointerType === "mouse") setHoveringControls(true); }}
-        onPointerLeave={(e) => { if (e.pointerType === "mouse") setHoveringControls(false); }}
-      >
-        <div className={`camera-status-bar${linkedSensor ? " has-linked" : ""}`}>
-          <StateTimeline
-            data={statusHistory}
-            status={statusFetch}
-            // with a linked sensor's strip under it, the two together keep the buttons' 56 px
-            height={linkedSensor ? CAMERA_BAR_WITH_LINKED_PX : 56}
-            vertical={railVertical}
-            // Five-minute intervals, as every timeline (utils/trendInterval):
-            // this bar answers "was there presence / was the camera down in
-            // this slice", not "for exactly how long".
-            hours={24}
-            // `online` is the resting state — the camera being fine is not
-            // news, so it is neither painted nor listed. What remains is a
-            // bare track marked only where something actually happened.
-            baselineStates={["online"]}
-            // an overlay on the video, aligned with its buttons: no legend row under it (its colours are the map's)
-            legend={false}
-            // The bar's own words: these states are synthesized here.
-            labelFor={(s) => CAMERA_BAR_LABEL[s] ?? s}
-            // Straight from the shared vocabulary the "Map colours" legend
-            // documents (utils/stateColors STATUS_COLOR) — this bar used to
-            // paint a camera HA had lost contact with in its own literal
-            // black, while the legend told the user that means amber.
-            //
-            // Written out rather than routed through statusKeyFor, because
-            // these three words are SYNTHESIZED here (see the status
-            // derivation above) and don't all mean what HA means by them:
-            // "offline" here is us failing to reach the camera — genuinely
-            // unavailable — whereas an entity whose STATE STRING is "offline"
-            // is a device successfully reporting a fault, which that map
-            // paints red alongside "error"/"unreachable". Same word, two
-            // vocabularies; don't collapse them.
-            colorFor={(s) => (
-              // ⚠️ MOTION IS ACTIVE (owner, 2026-11-13: one colour code for every status): someone seen is the camera
-              // doing its job, red "in use" as an occupied room; a problem is amber
-              s === "motion" ? STATUS_COLOR.active
-                // the camera unreachable: amber for a critical one, as the Cockpit and the map (its device's rule)
-                // and its motion part lost: the same rule, a part of a critical device as the device
-                : s === "offline" || s === "motion-unavailable" ? STATUS_COLOR[rule("unavailable")]
-                  // A camera that is up and recording is alive in its usual
-                  // state: the usual green. It is emphatically not the empty track,
-                  // which painted a perfectly healthy camera the same colour
-                  // as a stretch with nothing to show.
-                  : STATUS_COLOR.usual
-            )}
-          />
-          {/* the linked sensor (a noise or door sensor): its state over the same day, named on hover — the strip the
-              other windows draw as a band under the device's own (LinkedSensorRow) */}
-          {linkedSensor && linkedId && (
-            <div className="camera-linked-strip" data-tip={`${linkedSensor.label} (linked entity)`}>
-              <StateTimeline
-                data={barStates?.s[linkedId] ?? []}
-                status={statusFetch}
-                height={CAMERA_LINKED_STRIP_PX}
-                vertical={railVertical}
-                hours={24}
-                legend={false}
-                colorFor={readingOf(linkedId, entities[linkedId], "binary_sensor", rule).stateColor ?? historyStateColor(linkedId, rule)}
-                labelFor={stateWords(linkedId, entities[linkedId]?.attributes.device_class as string | undefined)}
-              />
+          {/* ⚠️ A FEED THAT GAVE UP OFFERS "TRY AGAIN" (UI scan, 2026-11-10): the only way out was to close the window
+              and open it again. Outside the zoom layer, which takes every press on the picture for its gestures. */}
+          {connected && !lost && mode === "failed" && (
+            <div className="camera-loading">
+              <Unavailable label="Camera stream unavailable." onRetry={() => setAttempt((n) => n + 1)} />
             </div>
           )}
         </div>
-        <div className="camera-controls">
-          {/* ⚠️ THE CAMERA'S OWN BUTTONS, ONE LINE OF THEIR OWN ON A PHONE (owner, 2026-10-21: "show the control, alert
-              and sound button in 1 line, and all other buttons at the same place as for other cameras"): its moves,
-              its siren and its sound, in one group (.camera-device-controls) — a line above the usual ones on an
-              upright phone, among them everywhere else (display: contents). */}
-          <div className="camera-device-controls">
-            {/* the camera's own moves and siren, the owner's (CameraDeviceButtons) */}
-            <CameraDeviceButtons cameraId={mapping.entityId} order={vOrder} />
-            {/* its sound, off until tapped (soundOn) — only a video feed that carries one (hasSound) */}
-            {(mode === "webrtc" || mode === "hls") && hasSound && (
-              <Button on="photo" lit={soundOn} icon={soundOn ? <Volume2 /> : <VolumeX />} className="camera-sound-btn"
-                label={soundOn ? "Mute" : "Sound on"} aria-pressed={soundOn} style={vOrder(11)} onClick={toggleSound} />
-            )}
-          </div>
-          {/* Linked entity on/off — the camera's stand-in for the switch
-              BasePanel shows at the top of every other panel. One of this
-              cluster's buttons; .on marks the live state, matching the
-              badge's ring.
-              Vertical (phone-landscape) rail order deliberately differs from
-              this DOM/portrait order — see vOrder: Close top, Fullscreen 2nd,
-              the list 3rd, this detection toggle last. Portrait order
-              (this DOM order) is untouched.
-              No explicit icon `size` on any button below: .media-btn sizes
-              every icon to the same share of its button, at every breakpoint,
-              instead of a hand-picked pixel value per icon. */}
-          {linked && (
-            <Button on="photo" lit={linked.isOn} icon={switchIcon(linked.entityId, linked.isOn)} className="camera-linked-btn"
-              {...linkedSwitchProps(linked)}
-              // its word as the card windows say it (linkedStateWords: Unavailable only when lost, else Unknown)
-              // and a lock its bolt and padlock, as every switch of it (SwitchFace, utils/switchWords)
-              tip={`${linked.label}: ${linkedStateWords(linked, linked.entityId)}${linked.known ? `, ${switchTip(linked.entityId, linked.isOn).toLowerCase()}` : ""}`}
-              style={vOrder(5)} />
+      ),
+      // Status strip: this camera's online/offline day layered with its motion sensor's (cameraStatusBar), through the
+      // SAME StateTimeline every other panel's history uses, slim and aligned with the buttons.
+      status: (
+        <StateTimeline
+          data={statusHistory}
+          status={statusFetch}
+          // with a linked sensor's strip under it (the frame's), the two together keep the buttons' 56 px
+          height={linkedSensor ? CAMERA_BAR_WITH_LINKED_PX : 56}
+          vertical={railVertical}
+          // Five-minute intervals, as every timeline (utils/trendInterval): "was there presence / was the camera down
+          // in this slice", not "for exactly how long".
+          hours={24}
+          // `online` is the resting state — the camera being fine is not news, so it is neither painted nor listed.
+          baselineStates={["online"]}
+          // an overlay on the video, aligned with its buttons: no legend row under it (its colours are the map's)
+          legend={false}
+          // The bar's own words: these states are synthesized here.
+          labelFor={(s) => CAMERA_BAR_LABEL[s] ?? s}
+          // From the shared vocabulary the "Map colours" legend documents (STATUS_COLOR). Written out rather than routed
+          // through statusKeyFor: these words are SYNTHESIZED here ("offline" is us failing to reach the camera, while
+          // an entity whose STATE is "offline" is a device reporting a fault). Same word, two vocabularies.
+          colorFor={(s) => (
+            // ⚠️ MOTION IS ACTIVE (owner, 2026-11-13: one colour code for every status)
+            s === "motion" ? STATUS_COLOR.active
+              // the camera unreachable, or its motion part lost: its device's rule (amber for a critical one)
+              : s === "offline" || s === "motion-unavailable" ? STATUS_COLOR[rule("unavailable")]
+                // a camera up and recording is alive in its usual state: the usual green, never the empty track
+                : STATUS_COLOR.usual
           )}
+        />
+      ),
+      // ⚠️ THE CAMERA'S OWN BUTTONS, ONE LINE OF THEIR OWN ON A PHONE (owner, 2026-10-21): its moves, its siren and its
+      // sound, one group (.camera-device-controls) — a line above the usual ones on an upright phone, among them
+      // everywhere else. No explicit icon `size`: .media-btn sizes every icon to the same share of its button.
+      deviceControls: (
+        <>
+          {/* the camera's own moves and siren, the owner's (CameraDeviceButtons) */}
+          <CameraDeviceButtons cameraId={mapping.entityId} order={vOrder} />
+          {/* its sound, off until tapped (soundOn) — only a video feed that carries one (hasSound) */}
+          {(mode === "webrtc" || mode === "hls") && hasSound && (
+            <Button on="photo" lit={soundOn} icon={soundOn ? <Volume2 /> : <VolumeX />} className="camera-sound-btn"
+              label={soundOn ? "Mute" : "Sound on"} aria-pressed={soundOn} style={vOrder(11)} onClick={toggleSound} />
+          )}
+        </>
+      ),
+      // Vertical (phone-landscape) rail order differs from this DOM/portrait order — see vOrder: Close top, Fullscreen
+      // 2nd, the list 3rd, the linked switch last.
+      controls: (
+        <>
           {/* The list of cameras, the phone's way to switch (with the swipe): hidden where the names' row shows them
               (.camera-list-btn, 03-panels.css). */}
           {canCycle && (
@@ -844,60 +677,55 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
               label={isFs ? "Exit fullscreen" : "Fullscreen"}
               style={vOrder(2)} onClick={toggleFullscreen} />
           )}
-          {back && (
-            <Button on="photo" icon={<ArrowLeft />} label={`Back to ${back.label}`} style={vOrder(1)}
-              onClick={back.go} />
-          )}
-          <Button on="photo" icon={<X />} label="Close" style={vOrder(1)} onClick={onClose} />
-        </div>
-      </div>
-
-      {/* ⚠️ THE CAMERAS' NAMES, ALWAYS IN SIGHT ON A TABLET, A LAPTOP OR A TV (owner, 2026-12-06): a row under the
-          timeline, outside the controls that come and go, the one watched marked; one line that scrolls sideways when
-          they do not fit. Not on a phone, where the list does it (.camera-names, 03-panels.css). */}
-      {canCycle && (
-        <div className="camera-names" role="group" aria-label="Cameras">
-          {cameraIds.map((id) => (
-            <Button key={id} on="photo" lit={id === mapping.entityId} aria-current={id === mapping.entityId || undefined}
-              icon={<Video aria-hidden="true" />} tip={null}
-              onClick={() => { if (id !== mapping.entityId) onOpenEntity?.(id); }}>{entityLabel(id)}</Button>
-          ))}
-        </div>
-      )}
-
-      {/* Camera picker — opened by its own button (a phone's). A plain
-          list rather than a radial dial (the Rooms menu's style): this is a
-          flat list of names, nothing spatial about it. */}
-      {pickerOpen && (
-        <>
-          <div className="camera-picker-backdrop" onClick={() => setPickerOpen(false)} />
-          <div className="hud-menu camera-picker-menu" role="menu" aria-label="Choose a camera">
-            <div className="hud-menu-header">Cameras</div>
-            <div className="camera-picker-list">
-              {cameraIds.map((id) => {
-                const isCurrent = id === mapping.entityId;
-                const label = entityLabel(id);
-                return (
-                  <button
-                    key={id}
-                    role="menuitemradio"
-                    aria-checked={isCurrent}
-                    className={`hud-menu-item${isCurrent ? " active" : ""}`}
-                    onClick={() => {
-                      setPickerOpen(false);
-                      if (!isCurrent) onOpenEntity?.(id);
-                    }}
-                  >
-                    {isCurrent ? <Check size={16} /> : <Video size={16} />}
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </>
-      )}
-    </div>
+      ),
+      after: (
+        <>
+          {/* ⚠️ THE CAMERAS' NAMES, ALWAYS IN SIGHT ON A TABLET, A LAPTOP OR A TV (owner, 2026-12-06): a row under the
+              timeline, outside the controls that come and go, the one watched marked; one line that scrolls sideways
+              when they do not fit. Not on a phone, where the list does it (.camera-names, 03-panels.css). */}
+          {canCycle && (
+            <div className="camera-names" role="group" aria-label="Cameras">
+              {cameraIds.map((id) => (
+                <Button key={id} on="photo" lit={id === mapping.entityId} aria-current={id === mapping.entityId || undefined}
+                  icon={<Video aria-hidden="true" />} tip={null}
+                  onClick={() => { if (id !== mapping.entityId) onOpenEntity?.(id); }}>{entityLabel(id)}</Button>
+              ))}
+            </div>
+          )}
+          {/* Camera picker — opened by its own button (a phone's). A plain list rather than a radial dial: this is a
+              flat list of names, nothing spatial about it. */}
+          {pickerOpen && (
+            <>
+              <div className="camera-picker-backdrop" onClick={() => setPickerOpen(false)} />
+              <div className="hud-menu camera-picker-menu" role="menu" aria-label="Choose a camera">
+                <div className="hud-menu-header">Cameras</div>
+                <div className="camera-picker-list">
+                  {cameraIds.map((id) => {
+                    const isCurrent = id === mapping.entityId;
+                    return (
+                      <button
+                        key={id}
+                        role="menuitemradio"
+                        aria-checked={isCurrent}
+                        className={`hud-menu-item${isCurrent ? " active" : ""}`}
+                        onClick={() => {
+                          setPickerOpen(false);
+                          if (!isCurrent) onOpenEntity?.(id);
+                        }}
+                      >
+                        {isCurrent ? <Check size={16} /> : <Video size={16} />}
+                        <span>{entityLabel(id)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+        </>
+      ),
+    }}>{null}</BasePanel>
   );
 }
 

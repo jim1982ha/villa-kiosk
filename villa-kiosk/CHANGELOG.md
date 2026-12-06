@@ -1,3 +1,9 @@
+## 2.496.965
+
+- **The camera window like every device window.** A camera with a problem now shows the same folded one-line problem
+  under its title (tap it for Done, Not a problem, Open Ticket, Need help) instead of the old warning triangle. Its
+  window is now built by the same frame as every other device window, so every later change reaches the camera too.
+
 ## 2.496.964
 
 - **VESTA opens again.** 2.496.963 stopped on opening ("Something went wrong") on every screen: the room strip's new
