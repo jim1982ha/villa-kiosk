@@ -249,28 +249,20 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 /* Zoom/pan layer: fills its container, centres the feed, and is transformed
    by useMediaZoom. will-change keeps the transform on the compositor (cheap). */
 .camera-zoom { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; will-change: transform; }
-/* Header holds ONLY the title, pinned to the top of the PANEL (= the screen),
-   above the feed in every aspect/orientation — see the JSX comment for why it
-   can't live inside .camera-viewport. z-index keeps it over the letterboxed
-   feed on a screen where the video does reach the top edge. */
+/* The header, pinned to the top of the PANEL (= the screen), above the feed in every aspect/orientation. z-index keeps
+   it over the letterboxed feed on a screen where the video does reach the top edge. */
 .camera-header {
   position: absolute; top: 0; left: 0; right: 0; z-index: var(--z-above);
   padding: calc(20px + var(--safe-top)) calc(24px + env(safe-area-inset-right, 0px))
            24px calc(24px + env(safe-area-inset-left, 0px));
-  pointer-events: none; /* the label and the names re-enable it; the scrim between them lets taps reach the feed */
-  /* ⚠️ THE TITLE AND THE CAMERAS' NAMES ONLY (owner, 2026-12-06: "The control buttons shall stay at the bottom"): the
-     title, the names under it, the issue line under them, as in every device window (BasePanel's look over a video) */
+  pointer-events: none; /* the names and the issue line re-enable it; the scrim under them lets taps reach the feed */
+  /* ⚠️ THE CAMERAS' NAMES FIRST, NO TITLE (owner, 2026-12-06: "Make sure the bar with all the cameras really appears at
+     the top of the window … You can remove the title completely"): the names, the issue line under them, then Reset
+     zoom (BasePanel's look over a video) */
   display: flex; flex-direction: column; gap: 10px;
   /* Matches the bottom row's scrim so the two read as one chrome layer that comes and goes together (see .chrome-hidden
      below). */
   background: linear-gradient(to bottom, rgba(0, 0, 0, 0.6) 0%, transparent 100%);
-}
-.camera-header-title { min-width: 0; }
-.camera-header .label {
-  pointer-events: auto;
-  font-size: var(--text-lg); background: var(--chip-scrim); color: #fff;
-  padding: 8px 16px; border-radius: 10px; min-width: 0; max-width: 100%; display: inline-block;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top;
 }
 /* ⚠️ THE ISSUE LINE OVER THE PICTURE (architecture review round 1, 2026-12-06: the camera kept a warning sign after every
    card window had the line): the card's one folded line (DeviceIssues), on a row of its own under the header, on the
@@ -284,11 +276,9 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 /* folded, the line itself on the window's surface; open (the line and its cards), the whole on it, as one panel */
 .camera-issues .fold-toggle.panel-issue-fold { background: var(--bg-modal); }
 .camera-issues .panel-issues:has(> :nth-child(2)) { padding: 6px; border-radius: 14px; background: var(--bg-modal); }
-/* "Reset zoom" pill, on its own line under the title — replaces a button that
-   used to appear in .camera-controls the instant you zoomed in, which shifted
-   every other icon in that cluster over. block+margin-top puts it on a new
-   line under the label without needing a wrapping container. */
-.camera-zoom-pill { display: flex; width: fit-content; margin-top: 8px; }
+/* "Reset zoom" pill, on its own line under the names and the issue line — replaces a button that used to appear in
+   .camera-controls the instant you zoomed in, which shifted every other icon in that cluster over. */
+.camera-zoom-pill { display: flex; width: fit-content; }
 /* Bottom row: the status strip, and under it every button of the window at the right (owner, 2026-12-06: "The
    control buttons shall stay at the bottom"). OVERLAYS the feed (and auto-hides — see .chrome-hidden below) rather than
    reserving flow space beneath it: the picture is the content and gets the
@@ -450,7 +440,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
   /* each button its own place in the columns (the vOrder of CameraPanel and BasePanel) */
   .camera-device-controls, .camera-window-controls { display: contents; }
   .camera-controls { --media-btn: var(--cam-btn); }
-  /* the title, the names and the issue line clear of the status rail at the left and of the control columns at the
+  /* the names, the issue line and Reset zoom clear of the status rail at the left and of the control columns at the
      right (two at most: every button of a camera with its moves fits two columns at a phone's height) */
   .camera-header {
     padding-left: calc(var(--cam-rail) + 18px + env(safe-area-inset-left, 0px));
@@ -527,34 +517,41 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
     opacity: 0; visibility: hidden; pointer-events: none;
   }
 }
-/* ⚠️ THE CAMERAS' NAMES, AT THE TOP ON EVERY SCREEN (CameraPanel, owner 2026-12-06: "show the bar at the bottom with
-   all cameras at the top instead", "make this top bar visible on mobile phone screen too"): under the title, the one
-   watched marked. ⚠️ ALL IN SIGHT, NEVER SCROLLED SIDEWAYS (owner, 2026-12-06: "scrolling right or left makes the
-   video stream switch to the next / previous camera"): they wrap onto as many lines as they need, a long name cut. Only
-   the names take a press: between them, a tap reaches the picture. */
-.camera-names { pointer-events: none; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* ⚠️ THE CAMERAS' NAMES, THE TOP OF THE WINDOW ON EVERY SCREEN (CameraNames, owner 2026-12-06: "show the bar at the
+   bottom with all cameras at the top instead", "make this top bar visible on mobile phone screen too"). ⚠️ ONE LINE
+   BETWEEN A ‹ AND A › (owner, 2026-12-06: "put back all the camera names in a single row with left / right buttons on
+   each side of the row"). ⚠️ NEVER SCROLLED BY A FINGER (owner, 2026-12-06: "scrolling right or left makes the video
+   stream switch to the next / previous camera"): no scroll of its own (overflow hidden) and no sideways pan
+   (touch-action); the buttons move it. Its arrows are the window's round buttons (.media-btn), hidden at their end. */
+.camera-names-bar { pointer-events: none; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.camera-names {
+  pointer-events: auto; position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px;
+  overflow: hidden; touch-action: pan-y; padding: 4px 0;
+}
 .camera-names > .media-btn {
-  pointer-events: auto; position: relative; flex: 0 1 auto; min-width: 0; max-width: min(240px, 100%);
-  min-height: var(--touch-min);
+  position: relative; flex: 0 0 auto; max-width: 240px; min-height: var(--touch-min);
 }
 .camera-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.camera-names > .media-btn.on { border-color: var(--accent); font-weight: 600; }
-/* A phone (upright, or held sideways): smaller names, without their icon, so few lines hold them all; each 36 px tall
-   with a finger's 44 px to press (its ::after, 4 px over and under: the lines 8 px apart, the presses meet, never
-   overlap). Upright, three to a line at least (a name longer than a third of the line is cut), the header closer to
-   the screen's edges. */
+/* ⚠️ THE ONE WATCHED FILLED IN THE ACCENT (owner, 2026-12-06: "Highlight the background colour of the button (with the
+   accent colour) for the selected camera feed"), as every other chosen item (.hud-menu-item.active) */
+.camera-names > .media-btn.on { background: var(--accent); color: var(--text-on-accent); border-color: transparent; font-weight: 600; }
+.camera-names-arrow { position: relative; }
+.camera-names-arrow.is-away { visibility: hidden; }
+/* A phone (upright, or held sideways): smaller names, without their icon, so several fit between the arrows; each 36 px
+   tall with a finger's 44 px to press (its ::after, 4 px over and under, 3 px each side: the gaps 6 px, the presses
+   meet, never overlap); the arrows the same, the header closer to the screen's edges. */
 @media (max-width: 720px), (orientation: landscape) and (pointer: coarse) {
-  .camera-names { gap: 8px 6px; }
-  .camera-names > .media-btn { min-height: 36px; padding: 4px 8px; font-size: var(--text-xs); max-width: min(132px, 100%); }
+  .camera-names-bar, .camera-names { gap: 6px; }
+  .camera-names > .media-btn { min-height: 36px; padding: 4px 8px; font-size: var(--text-xs); max-width: 132px; }
   .camera-names > .media-btn > svg { display: none; }
-  .camera-names > .media-btn::after { content: ""; position: absolute; inset: -4px -3px; }
+  .camera-names-arrow { --media-btn: 36px; }
+  .camera-names > .media-btn::after, .camera-names-arrow::after { content: ""; position: absolute; inset: -4px -3px; }
 }
 @media (max-width: 720px) {
   .camera-header {
     padding: calc(12px + var(--safe-top)) calc(12px + env(safe-area-inset-right, 0px)) 16px
              calc(12px + env(safe-area-inset-left, 0px));
   }
-  .camera-names > .media-btn { max-width: calc((100% - 12px) / 3); }
 }
 /* Wraps the HLS <video> together with its instant snapshot preview so the two
    overlap regardless of the video's own (pre-metadata) intrinsic size. */
