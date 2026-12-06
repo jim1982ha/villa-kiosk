@@ -5,20 +5,36 @@
 // copy of this harness; they import it from here now.
 //
 //   import { h, draw, inside, text } from "../consistency/screen.mjs";
-//   const html = draw(h(SomeScreen, props));          // the markup React renders, as a string
+//   const html = draw(h(SomeScreen, props));          // the markup React renders, as a string, in the pretend villa
+//   drawAs("guest", h(SomeScreen, props))             // ...as another profile (owner | ops | guest)
 //   inside(html, "fm-record-head")                    // the markup of the first element with that class
 //   text(html)                                        // what a reader sees: words, an [icon] for each svg, "|" between
 //
 // The alias hook (the `@/` imports, .tsx screens, stylesheets emptied) is registered once for the run (register.mjs).
+import { pretendVilla, withinVilla } from "./villa.mjs";
 const React = (await import("react")).default;
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { SuperadminGate } = await import("@/auth/SuperadminGate");
 
 export { React };
 export const h = React.createElement;
 
-/** The markup `el` draws. Inside the superadmin gate's context, as every screen in the app is. */
-export const draw = (el) => renderToStaticMarkup(h(SuperadminGate, null, el));
+/** The pretend villa for each profile, made once (tests/consistency/villa.mjs). */
+const worlds = new Map();
+const PIECE = "vesta-check-piece";
+
+/** The markup `el` draws as `role`, a piece of the villa view in the pretend villa: under every provider the app sets
+ *  up (App `piece`), so it reads what it reads in the app, and a read outside its provider throws as it would there
+ *  (architecture review round 3, 2026-12-06: the stand-ins that answered such a read are gone). */
+export async function drawAs(role, el) {
+  if (!worlds.has(role)) worlds.set(role, await pretendVilla({ role }));
+  return pieceOf(renderToStaticMarkup(await withinVilla(worlds.get(role), h(PIECE, null, el))));
+}
+const pieceOf = (html) => html.slice(html.indexOf(`<${PIECE}>`) + PIECE.length + 2, html.lastIndexOf(`</${PIECE}>`));
+
+const owner = await pretendVilla({ role: "owner" });
+const { default: App } = await import("@/App");
+/** The markup `el` draws, as the owner, in the pretend villa (drawAs). */
+export const draw = (el) => pieceOf(renderToStaticMarkup(h(App, { world: owner, piece: h(PIECE, null, el) })));
 
 /** The markup between the first element whose class starts with `cls` and its own closing tag — exact for nested
  *  divs; "" when there is none. */

@@ -12,7 +12,7 @@ import type { RecordPlace } from "@/fm/recordPlace";
 import { cardFace, toldShown, type CardLine, type CardView } from "@/config/cockpitCard";
 import { cardLead, SourceIcons } from "@/components/fm/sourceIcons";
 import RecordCard, { type CardPart, type RecordCardProps } from "@/components/fm/RecordCard";
-import { useFmDataOrNull } from "@/fm/FmDataContext";
+import { useFmData } from "@/fm/FmDataContext";
 import { backendFetch } from "@/auth/sessionLost";
 import { eraseMessage, type Announcement } from "@/messages/announcements";
 import { AnnouncementContent } from "@/components/messages/AnnouncementContent";
@@ -41,9 +41,9 @@ export function CockpitAttentionRow({ card, onOpenEntity, canManage, work, onEdi
   // a profile that does not manage Facility work, or a problem with nothing to do (a watched one): no buttons
   const buttons = (line: CardLine) => (canManage && line.actions.length > 0
     ? <LineActions card={card} line={line} work={work} onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket} /> : null);
-  const fm = useFmDataOrNull();
+  const { removeTicket } = useFmData();
   return <AttentionCard card={card} onOpenEntity={onOpenEntity} buttons={buttons} focused={focused}
-    erase={fm ? cardErase(card, fm.removeTicket, (a, token) => eraseMessage(a, token, backendFetch)) : undefined} />;
+    erase={cardErase(card, removeTicket, (a, token) => eraseMessage(a, token, backendFetch))} />;
 }
 
 /** ⚠️ EVERY CLOSED RECORD IS ERASED THE SAME WAY (owner, 2026-11-07: a hold on #134-P1's card under Closed did nothing,

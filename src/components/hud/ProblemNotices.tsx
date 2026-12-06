@@ -13,13 +13,13 @@
 import { useEffect } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useConfig } from "@/config/ConfigContext";
-import { useFmDataOrNull } from "@/fm/FmDataContext";
+import { useFmData } from "@/fm/FmDataContext";
 import { ANNOUNCEMENT_NOTICE_MS } from "@/messages/announcements";
 import { NoticeView } from "./Notice";
 
 export default function ProblemNotices({ raised, onDrop }: { raised: readonly string[]; onDrop: (line: string) => void }) {
   const { saveProblem, setSaveProblem, storeProblem, setStoreProblem } = useConfig();
-  const fm = useFmDataOrNull();
+  const fm = useFmData();
   // each line once, whoever says it: with no connection the device setup and the Facility record say the same words
   const said = new Map<string, { gone: (() => void)[]; passes: boolean }>();
   const say = (line: string | null | undefined, gone: () => void, passes = false) => {
@@ -29,7 +29,7 @@ export default function ProblemNotices({ raised, onDrop }: { raised: readonly st
   };
   say(saveProblem, () => setSaveProblem(null));
   say(storeProblem, () => setStoreProblem(null));
-  say(fm?.saveError, () => fm?.dismissSaveError());
+  say(fm.saveError, () => fm.dismissSaveError());
   for (const line of raised) say(line, () => onDrop(line), true);
   return (
     <>

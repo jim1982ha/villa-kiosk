@@ -5,7 +5,7 @@ import { PresenceWindow } from "@/components/hud/PresenceTile";
 import { overlayOpen } from "@/hooks/useBackToClose";
 import { keyIsForCamera } from "@/babylon/overviewKeys";
 import { useInterval } from "@/hooks/useInterval";
-import { Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { PicturePlaces } from "@/components/canvas/PictureView";
 import { lazyReloading } from "@/utils/lazyReloading";
 import VillaLoading from "@/components/canvas/VillaLoading";
@@ -20,7 +20,7 @@ import { useMapCover, type CoverRect } from "@/components/hud/mapCover";
 import ConnectionBanner from "@/components/hud/ConnectionBanner";
 import UpdateBanner from "@/components/hud/UpdateBanner";
 import AnnouncementNotice from "@/components/hud/AnnouncementNotice";
-import { AnnouncementsProvider } from "@/messages/AnnouncementsContext";
+import { AnnouncementsProvider, type MessagesWorld } from "@/messages/AnnouncementsContext";
 import VestaWindow from "@/components/messages/VestaThread";
 import AppNotice, { AppNoticeContext, useFailedCommandNotice, useRaisedNotices } from "@/components/hud/AppNotice";
 import ProblemNotices from "@/components/hud/ProblemNotices";
@@ -93,7 +93,13 @@ const OPENING = (
  * raised or an announcement read there would have gone nowhere, silently. They are built here, one level up, and the
  * page body (VillaView) renders under all of them; tests/oracles/app_opens.mjs opens the whole app to hold it.
  */
-export default function Dashboard() {
+export default function Dashboard({ world, piece }: {
+  /** The villa's messages and VESTA's cards already answered: a check's pretend villa (App's `world`), never the app's. */
+  world?: MessagesWorld;
+  /** ⚠️ A check's piece of the villa view, drawn in the view's place under every provider of the page (architecture
+   *  review round 3, 2026-12-06: tests/consistency/villa.mjs `withinVilla`); never the app's. */
+  piece?: ReactNode;
+}) {
   // what the map reports it draws (the 3D scene's objects, or the pictures' devices): the villa model is built on it
   const [sceneEntityIds, setSceneEntityIds] = useState<Set<string>>(() => new Set());
   const villa = useVillaModelValue(useVillaSets(sceneEntityIds));
@@ -109,8 +115,8 @@ export default function Dashboard() {
       <AppNoticeContext.Provider value={notices.raise}>
         {/* the page's one watch on the villa's announcements: the notice and the Cockpit's Notifications read it (it
             reads the villa model: the Cockpit's issues) */}
-        <AnnouncementsProvider>
-          <VillaView setSceneEntityIds={setSceneEntityIds} notices={notices} />
+        <AnnouncementsProvider world={world}>
+          {piece ?? <VillaView setSceneEntityIds={setSceneEntityIds} notices={notices} />}
         </AnnouncementsProvider>
       </AppNoticeContext.Provider>
     </VillaModelProvider>

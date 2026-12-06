@@ -4,15 +4,18 @@
 // presence and the Facility record, each handed to its store's provider in place of its live connection (App's
 // `world`). Nothing is fetched, sent or stored.
 //
-//   import { pretendVilla, pretendDevice } from "../consistency/villa.mjs";
+//   import { pretendVilla, pretendDevice, withinVilla } from "../consistency/villa.mjs";
 //   pretendDevice();                                   // the browser pieces a first render reads (before importing src)
-//   const world = pretendVilla({ role: "guest" });     // owner | ops | guest | null (nobody signed in)
+//   const world = await pretendVilla({ role: "guest" });   // owner | ops | guest | null (nobody signed in)
 //   renderToString(h(App, { world }))
+//   renderToStaticMarkup(await withinVilla(world, h(MessagesTab, props)))   // one piece of the villa view, in the villa
 //
 // Copied from the UI harness's "Villa Serenity" (.scratch/ui-harness/ux.tsx, gitignored), with placeholder ids: rooms
 // Living, Kitchen, Entrance (1F); Master Bedroom, Bath, Study (2F); five lights on, three cameras, the gate lock and
 // the front door, scenes per room; an overdue task, an open fault, a ticket in progress, a fault on Watch, closed
-// faults, a sensor not answering. Every date is relative to now.
+// faults, a sensor not answering. Every date is relative to now. The add-on's messages (architecture review round 3,
+// 2026-12-06): a visit at the gate with two photos and its Unlock, VESTA's card of the gate's alert #212 with its photo,
+// VESTA asking for an approval (Approve / Refuse), and a short conversation, VESTA's answer with a photo and Continue.
 
 const H = 3600_000, D = 24 * H;
 const ago = (ms) => new Date(Date.now() - ms).toISOString();
@@ -102,6 +105,36 @@ function quietActions(entities) {
   };
 }
 
+/** A photo the add-on keeps, by its id (32 hex digits). */
+const photoId = (c) => `${c.repeat(32)}.jpg`;
+/** A read of one of the add-on's feeds holding everything it keeps (messages/feed FeedRead). */
+const feedRead = (items, said = {}) => ({ items, last: Math.max(0, ...items.map((x) => x.seq)), first: 0, kept: null, said });
+
+/** The add-on's messages, as its feeds answer (read by the app's own readers): the villa's, VESTA's, the conversation. */
+async function messages() {
+  const { parseAnnouncement, parseVestaMessage } = await import("@/messages/announcements");
+  const { parseTurn } = await import("@/messages/conversation");
+  const visit = { seq: 1, at: ago(10 * 60_000), key: "visit:example-gate", buttons: [[["🔓 Unlock", "/unlock"]]],
+    message: "<b>🔔 Visitor at the gate</b>\nTo: Owner &amp; FM\n<blockquote>Someone is at the gate.</blockquote>",
+    photos: [{ id: photoId("a"), label: "Gate camera", at: ago(10 * 60_000) }, { id: photoId("b"), label: "Parking camera", at: ago(9 * 60_000) }] };
+  const alert = { seq: 1, at: ago(28 * H), key: "incident:212", title: "#212-P2", to: "Owner & FM", lead: "🔒 Gate lock jams",
+    body: "The gate did not lock after closing.", status: ["Alert sent (to: FM)", "⚙️ Still open"],
+    photos: [{ id: photoId("c"), label: "Gate camera", at: ago(28 * H) }],
+    buttons: [{ label: "Done", kind: "d", id: "212" }, { label: "Need help", kind: "w", id: "212" }] };
+  const approval = { seq: 2, at: ago(30 * 60_000), key: "thread:example-approval", title: "Turn the pool pump on for 2h?",
+    body: "It has been off for 30h.", status: ["Waiting for approval"],
+    buttons: [{ label: "Approve", kind: "a", id: "example-approval:y" }, { label: "Refuse", kind: "a", id: "example-approval:n" }] };
+  const turns = [
+    { seq: 1, key: "q1", from: "person", at: ago(5 * 60_000), text: "Is the pool pump running?" },
+    { seq: 2, key: "a1", from: "vesta", at: ago(4 * 60_000), text: "No: it has been off for 30h. Here is the plant room.",
+      photos: [photoId("d")], buttons: [{ label: "Continue", kind: "c", id: "example-more" }] },
+  ];
+  return {
+    messages: { villa: feedRead([parseAnnouncement(visit)]), vesta: feedRead([parseVestaMessage(alert), parseVestaMessage(approval)]) },
+    conversation: { read: feedRead(turns.map(parseTurn), { vesta: "online" }) },
+  };
+}
+
 /** The pretend villa, as App's `world`: `role` is who is signed in (null: nobody yet, the profile picker). */
 export async function pretendVilla({ role = "owner" } = {}) {
   const { DEFAULT_CONFIG } = await import("@/config/AppConfig");
@@ -128,7 +161,16 @@ export async function pretendVilla({ role = "owner" } = {}) {
     agent: { status: { state: "online", lastSeen: new Date().toISOString(),
       cadence: { checkMinutes: 5, nightlyAt: "02:00", lastLookAt: ago(60_000) } } },
     fm: { data: facilityRecord(), retention: null },
+    ...(await messages()),
   };
+}
+
+/** `piece` drawn as a piece of the villa view: in the view's place, under every provider the app sets up over `world`
+ *  (App `piece`), so it reads what it reads in the app, and a read outside a provider throws as it would there. */
+export async function withinVilla(world, piece) {
+  const { default: App } = await import("@/App");
+  const React = (await import("react")).default;
+  return React.createElement(App, { world, piece });
 }
 
 /** The browser pieces the app's first render reads, on Node: the page's address (`search`: `?view=pictures` is a device
@@ -140,6 +182,8 @@ export function pretendDevice({ search = "" } = {}) {
   globalThis.localStorage = storage();
   globalThis.sessionStorage = storage();
   globalThis.location = { search, href: `http://localhost/${search}`, pathname: "/", origin: "http://localhost", hash: "" };
+  // the page's own address read through `window` too (a photo's address: the add-on's, no Ingress prefix)
+  globalThis.window = { location: globalThis.location };
   globalThis.history = { state: null, length: 1, replaceState: noop, pushState: noop, back: noop };
   localStorage.setItem("villa-kiosk:first-run-tips-seen", "1");
   localStorage.setItem("villa-kiosk:guest-tips-off", "1");
