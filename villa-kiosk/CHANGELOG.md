@@ -1,3 +1,8 @@
+## 2.496.992
+
+- **No more separator lines** between the Rooms button and the view button on the left, nor between the tiles of the
+  bottom bar.
+
 ## 2.496.991
 
 - **The camera lists hold the cameras you defined, and no other.** The bottom bar's Cameras list and the camera window
