@@ -61,7 +61,8 @@ export interface ListSource {
 
 /** The villa's devices a profile's list may show, among them the `wanted` ones: the one rule under a category's list
  *  and a room's (below). */
-function listMembers(role: Role | null, ctx: ListSource, wanted: (id: string, mapping: EntityMapping) => boolean): string[] {
+function listMembers(role: Role | null, ctx: ListSource, wanted: (id: string, mapping: EntityMapping) => boolean,
+  ownRow?: (id: string) => boolean): string[] {
   if (role === null) return [];
   // what this profile may see of each device: the one answer (auth/deviceAccess)
   const access = deviceAccess({ role, entityMap: ctx.entityMap, entities: ctx.entities });
@@ -72,7 +73,7 @@ function listMembers(role: Role | null, ctx: ListSource, wanted: (id: string, ma
       // placed on the map, and each member of a device group were listed here and nowhere else.
       if (mapping.disabled) return false;
       if (ctx.isHidden?.(id)) return false;
-      if (ctx.deviceOf && ctx.deviceOf(id) !== id) return false;
+      if (ctx.deviceOf && ctx.deviceOf(id) !== id && !ownRow?.(id)) return false;
       if (ctx.dismissed.has(id)) return false;
       if (!access.sees(id, mapping.type)) return false;
       return wanted(id, mapping);
@@ -110,5 +111,10 @@ export function roomMembers(
   role: Role | null, room: string, ctx: ListSource & { roomOf: (id: string) => string },
 ): string[] {
   const key = roomKey(room);
-  return listMembers(role, ctx, (id) => ctx.mapped.has(id) && roomKey(ctx.roomOf(id)) === key);
+  // ⚠️ A DEVICE'S PART IN ANOTHER ROOM IS THAT ROOM'S ROW (owner, 2026-12-06, the Gym Room: "there are devices in the
+  // Gym Room, so how come VESTA doesn't see them"): a two-gang wall switch is one device with a light in the Gym Room
+  // and one outdoors; its row is the light that stands for it, outdoors, so the Gym Room listed nothing. A part whose
+  // room is not its device's room is listed in its own room, under its own name.
+  const elsewhere = (id: string) => !!ctx.deviceOf && roomKey(ctx.roomOf(ctx.deviceOf(id))) !== roomKey(ctx.roomOf(id));
+  return listMembers(role, ctx, (id) => ctx.mapped.has(id) && roomKey(ctx.roomOf(id)) === key, elsewhere);
 }
