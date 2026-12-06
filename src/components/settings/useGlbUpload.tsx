@@ -104,19 +104,13 @@ export function useGlbUpload(enabled: boolean) {
     // One call: the add-on is asked afresh (the upload has landed, so its
     // answer already carries the new version) and the villa reloads once.
     if (!report.reload) return;
-    const before = modelLifecycle.snapshot().generation;
+    // ⚠️ THE NEW VILLA LOADING, NOT THE WINDOWS (owner, 2026-12-06: "as soon as the model is uploaded, I want this
+    // Advanced Settings / Settings to close so I can see the new model loading in the main VESTA window"; it was once
+    // the model was shown, 2026-12-05): once the upload has landed every window closes and the villa loads in front of
+    // the person, its own loading screen showing progress or what went wrong (with Upload Model there to try again).
+    // A change still waiting for Save stays open: closing (each window's Cancel) would throw it away.
+    if (report.ok && !anyDialogUnsaved(configRef.current)) closeAllWindows();
     await modelLifecycle.replaced();
-    // ⚠️ THE NEW VILLA, NOT THE WINDOWS (owner, 2026-12-05: "once it's loaded without error, automatically close the
-    // advanced settings and the settings"): once the uploaded model is in the 3D view, every window closes and the
-    // person sees it. A load that ended on another screen (an error, too heavy) leaves them open, its message there;
-    // and so does a change still waiting for Save, which closing (each window's Cancel) would throw away.
-    // (No version moved: the villa on screen already is this model.)
-    const shown = modelLifecycle.snapshot().generation === before
-      ? modelLifecycle.snapshot().state.kind === "ready"
-      : await modelLifecycle.shownAfter(before);
-    if (report.ok && shown && !anyDialogUnsaved(configRef.current)) {
-      closeAllWindows();
-    }
   };
 
   return {

@@ -636,6 +636,9 @@
 .panel-readings.folded { margin-top: 8px; padding-top: 0; }
 .panel-readings.folded .section-title { margin: 0; }
 .panel-readings.folded + .panel-readings { margin-top: 0; }
+/* ⚠️ FOLDED SECTIONS ONE AFTER THE OTHER ARE ONE GROUP (owner, 2026-12-06: "Also on this device … with no separator
+   before/after the existing Unlocked today"): no hairline between two folded lines, the group's one above them */
+.panel-readings.folded + .panel-readings.folded { border-top: none; margin-top: 0; }
 .panel-reading-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--touch-min); padding: 6px 4px; border: none; background: none; color: var(--text-primary); text-align: left; cursor: pointer; border-radius: 10px; }
 .panel-reading-row + .panel-reading-row { border-top: 1px solid var(--hairline); border-radius: 0; }
 /* the app's own error said in a list's place: amber, as every error (ReadingsSection's emptyTone) */
