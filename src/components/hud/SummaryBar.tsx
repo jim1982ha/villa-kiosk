@@ -18,10 +18,9 @@
 // scrollable centre strip so it never fights the corner controls
 // (view toggle / joystick) in the bottom bar.
 
-import { Suspense, useMemo, useRef, useState } from "react";
-import { useOutsideClose } from "@/hooks/useOutsideClose";
-import { createPortal } from "react-dom";
+import { Suspense, useMemo, useState, type RefObject } from "react";
 import { Sparkles } from "lucide-react";
+import TileMenu, { type TileMenuItem } from "./TileMenu";
 import { useHA } from "@/ha/HAStateStore";
 import { useConfig } from "@/config/ConfigContext";
 import { useProfile } from "@/auth/ProfileContext";
@@ -38,9 +37,11 @@ import { useSceneConfirm } from "@/hooks/useSceneConfirm";
 import { useVillaModel } from "@/config/VillaModel";
 import { deriveTiles, type SummaryTile } from "@/config/summaryTiles";
 import { countOf } from "@/utils/countOf";
-import { cameraOrder, cameraToOpen } from "@/utils/panelRules";
+import { cameraOrder, cameraMenu } from "@/utils/panelRules";
 import { lastCamera } from "@/utils/viewPrefs";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
+import { isOffline } from "@/utils/deviceHealth";
+import { LOCK_FACT_WORDS } from "@/config/villaSummary";
 
 // The Energy window (its charts and figures) is its own file, read the first time it opens: the villa's first screen
 // does not wait for it.
@@ -79,7 +80,12 @@ interface Props {
   scenes: HaSceneInfo[];
 }
 
-function Tile({ t, onOpen }: { t: SummaryTile; onOpen: (t: SummaryTile) => void }) {
+/** A device tile. `menu`: it opens a TileMenu (the Cameras tile), whose anchor it is. */
+function Tile({ t, onOpen, menu }: {
+  t: SummaryTile;
+  onOpen: () => void;
+  menu?: { ref: RefObject<HTMLButtonElement>; open: boolean };
+}) {
   const Icon = t.icon;
   // Neutral by default (VESTA-DESIGN.md §0): the icon chip only takes its
   // category's hue once the tile's own tone says something in it is
@@ -99,6 +105,7 @@ function Tile({ t, onOpen }: { t: SummaryTile; onOpen: (t: SummaryTile) => void 
   const surface = categorySurface(t.category, state);
   return (
     <button
+      ref={menu?.ref}
       type="button"
       className={`summary-tile tone-${t.tone}`}
       // --tile-fill/--tile-glyph: the icon chip's state-driven colours.
@@ -109,8 +116,10 @@ function Tile({ t, onOpen }: { t: SummaryTile; onOpen: (t: SummaryTile) => void 
         ["--tile-glyph" as string]: surface.glyph,
         ...(surface.ring ? { ["--tile-ring" as string]: surface.ring } : {}),
       }}
-      onClick={() => onOpen(t)}
-      data-tip={`${t.label}: ${t.value}, tap to see & control everything it includes`}
+      onClick={onOpen}
+      aria-haspopup={menu ? "menu" : undefined}
+      aria-expanded={menu ? menu.open : undefined}
+      data-tip={`${t.label}: ${t.value}, ${menu ? "tap to choose one" : "tap to see & control everything it includes"}`}
     >
       <span className="summary-tile-icon">
         <Icon size={20} />
@@ -127,92 +136,73 @@ function Tile({ t, onOpen }: { t: SummaryTile; onOpen: (t: SummaryTile) => void 
   );
 }
 
-/** ONE "Scene" tile for however many live HA scenes exist. A single scene
- *  applies on tap; two or more open a pop-up picker above the tile. Reads
- *  Home Assistant's own scene.* entities (see config/haScenes.ts) — there is
- *  no "currently active scene" concept here the way the kiosk's own former
- *  capture-and-compare scenes had (HA doesn't track "which scene is this
- *  live state a match for"), so the tile's value is just the scene count. */
+/** ONE "Scenes" tile for however many live scenes exist: its list (TileMenu) runs the one picked. Reads the villa's
+ *  own scene.* entities (config/haScenes.ts): the villa's system does not say which scene the house is in now, so no
+ *  row is marked. */
 function SceneMenu({ scenes, apply }: {
   scenes: HaSceneInfo[];
   apply: (s: HaSceneInfo) => void;
 }) {
-  const [open, setOpen] = useState(false);
   useResolvedTheme(); // its tile chip is composited in JS too — see Tile
-  // The pop-up is PORTALED to <body>: the summary-bar has a transform +
-  // overflow, so a menu nested inside it would be clipped and mis-positioned.
-  // We anchor it to the tile via the tile's viewport rect (position: fixed).
-  const [pos, setPos] = useState<{ right: number; bottom: number } | null>(null);
-  const btnRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  // A non-modal popover: outside tap, Escape or Back closes it (useOutsideClose
-  // says why that is not useModalA11y's contract). Back closes the scene list,
-  // never the app: only the villa map lets a press through to the platform.
-  useOutsideClose([btnRef, menuRef], open, () => setOpen(false));
-
-  const toggle = () => {
-    // Tapping the tile NEVER applies a scene directly (even with just one) —
-    // it always opens the menu; a scene is only applied when SELECTED from it.
-    // This keeps the bar's rule uniform: an icon tap opens a chooser/modal,
-    // never a direct state change.
-    if (open) { setOpen(false); return; }
-    const r = btnRef.current?.getBoundingClientRect();
-    if (r) setPos({ right: window.innerWidth - r.right, bottom: window.innerHeight - r.top + 8 });
-    setOpen(true);
-  };
-
   return (
-    <div className="summary-scene">
-      <button
-        ref={btnRef}
-        type="button"
-        className="summary-tile tone-neutral"
-        style={{
-          // Same reason as Tile above: composited in JS, so re-theming needs
-          // a re-render rather than the cascade.
-          ["--tile-fill" as string]: categorySurface("others", "off").fill,
-          // .ink, not .glyph: the Scene tile is the app's OWN chrome, not a
-          // device, and CATEGORY_COLORS hues are reserved for devices (a room
-          // chip once drew in the Energy blue and read as a mis-tagged badge).
-          // Every other tile passes a real category through Tile above.
-          ["--tile-glyph" as string]: categorySurface("others", "off").ink,
-        }}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        // The count belongs in the tooltip and the name, not on the bar: the menu this opens IS the list, so printing
-        // its length beside it said the same thing twice, which is what was reported as clutter.
-        aria-label={`Scenes (${scenes.length})`}
-        data-tip={`${countOf(scenes.length, "scene")}, tap to run one`}
-        onClick={toggle}
-      >
-        <span className="summary-tile-icon"><Sparkles size={20} /></span>
-        {/* ⚠️ ITS WORD, AS EVERY TILE HAS ITS VALUE (owner, 2026-12-06): a bare sparkle told nobody it ran scenes */}
-        <span className="summary-tile-text"><span className="summary-tile-value">Scenes</span></span>
-      </button>
-      {open && pos && createPortal(
-        <div
-          ref={menuRef}
-          className="summary-scene-menu"
-          role="menu"
-          aria-label="Scenes"
-          style={{ position: "fixed", right: pos.right, bottom: pos.bottom }}
+    <TileMenu
+      label="Scenes"
+      items={() => scenes.map((s): TileMenuItem => ({ id: s.entityId, name: s.name, icon: Sparkles }))}
+      onPick={(id) => { const s = scenes.find((x) => x.entityId === id); if (s) apply(s); }}
+    >
+      {({ ref, open, toggle }) => (
+        <button
+          ref={ref}
+          type="button"
+          className="summary-tile tone-neutral"
+          style={{
+            // Same reason as Tile above: composited in JS, so re-theming needs
+            // a re-render rather than the cascade.
+            ["--tile-fill" as string]: categorySurface("others", "off").fill,
+            // .ink, not .glyph: the Scene tile is the app's OWN chrome, not a
+            // device, and CATEGORY_COLORS hues are reserved for devices (a room
+            // chip once drew in the Energy blue and read as a mis-tagged badge).
+            // Every other tile passes a real category through Tile above.
+            ["--tile-glyph" as string]: categorySurface("others", "off").ink,
+          }}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          // The count belongs in the tooltip and the name, not on the bar: the menu this opens IS the list, so printing
+          // its length beside it said the same thing twice, which is what was reported as clutter.
+          aria-label={`Scenes (${scenes.length})`}
+          data-tip={`${countOf(scenes.length, "scene")}, tap to run one`}
+          onClick={toggle}
         >
-          {scenes.map((s) => (
-            <button
-              key={s.entityId}
-              type="button"
-              role="menuitem"
-              className="summary-scene-item"
-              onClick={() => { apply(s); setOpen(false); }}
-            >
-              <Sparkles size={16} /><span>{s.name}</span>
-            </button>
-          ))}
-        </div>,
-        document.body,
+          <span className="summary-tile-icon"><Sparkles size={20} /></span>
+          {/* ⚠️ ITS WORD, AS EVERY TILE HAS ITS VALUE (owner, 2026-12-06): a bare sparkle told nobody it ran scenes */}
+          <span className="summary-tile-text"><span className="summary-tile-value">Scenes</span></span>
+        </button>
       )}
-    </div>
+    </TileMenu>
+  );
+}
+
+/** The Cameras tile: its list names every camera it counts, in the camera window's order, and the one picked opens
+ *  in the camera window (onOpenEntity, as a map badge opens it). ⚠️ A LIST, NOT THE LAST CAMERA (owner, 2026-12-06:
+ *  "Normal click on the camera icon in the bottom bar shall open a dropdown with all the cameras, so user can select
+ *  which one to open the camera view modal"): the camera watched last on this device is marked in it
+ *  (panelRules.cameraMenu), no longer opened straight away. */
+function CameraMenu({ t, onOpenEntity }: { t: SummaryTile; onOpenEntity: (entityId: string) => void }) {
+  const { entities } = useHA();
+  const entityLabel = useEntityLabel();
+  return (
+    <TileMenu
+      label="Cameras"
+      items={() => cameraMenu(t.entityIds, lastCamera(), entityLabel, (id) => id in entities && isOffline(entities[id]))
+        .map((c): TileMenuItem => ({
+          id: c.id, name: c.name, icon: t.icon, current: c.last,
+          attention: c.lost ? LOCK_FACT_WORDS.lost : undefined,
+          tip: c.last ? "Watched last on this device" : undefined,
+        }))}
+      onPick={onOpenEntity}
+    >
+      {({ ref, open, toggle }) => <Tile t={t} onOpen={toggle} menu={{ ref, open }} />}
+    </TileMenu>
   );
 }
 
@@ -304,11 +294,9 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
   return (
     <>
       <div className="summary-bar" ref={trackSummaryBar} role="toolbar" aria-label="Quick controls and summaries">
-        {/* the Cameras tile opens a camera itself: the one last watched on this device, else the first (cameraToOpen) */}
-        {deviceTiles.map((t) => <Tile key={t.id} t={t} onOpen={(x) => {
-          const cam = x.kind === "cameras" ? cameraToOpen(x.entityIds, lastCamera()) : undefined;
-          if (cam) onOpenEntity(cam); else setOpenGroup(x);
-        }} />)}
+        {deviceTiles.map((t) => t.kind === "cameras"
+          ? <CameraMenu key={t.id} t={t} onOpenEntity={onOpenEntity} />
+          : <Tile key={t.id} t={t} onOpen={() => setOpenGroup(t)} />)}
         {scenes.length > 0 && (
           <SceneMenu
             scenes={scenes}

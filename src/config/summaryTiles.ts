@@ -207,8 +207,7 @@ export function deriveTiles(
 
   // ── Cameras ──────────────────────────────────────────────────────────
   // ⚠️ A WAY TO THE CAMERAS (owner, 2026-12-06): they were reached only from a map badge, Search or a hold. Only for a
-  // villa that has cameras; a tap opens the camera last watched on this device (panelRules.cameraToOpen, asked at the
-  // tap), its window naming every camera.
+  // villa that has cameras; a tap lists them, the one picked opens in the camera window (SummaryBar.CameraMenu).
   if (cameras?.length) {
     // one hidden in the villa's system yet placed on the map is listed, and not in `entities`: not counted lost for it
     const lost = cameras.filter((id) => id in entities && isOffline(entities[id])).length;
