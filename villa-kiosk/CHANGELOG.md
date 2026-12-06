@@ -1,3 +1,9 @@
+## 2.496.985
+
+- **A held floor, let go, shows that floor.** While you hold 1F or 2F in the ring, its rooms are listed and the villa
+  stays where it is; lift your finger on that same button and the villa shows that floor, its rooms still listed to
+  pick from. Slide off the button before lifting and nothing changes.
+
 ## 2.496.984
 
 - **Rooms, refined.** The Rooms button is its icon alone, with the floor's pill. Holding 1F or 2F in the ring lists that

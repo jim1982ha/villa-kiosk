@@ -436,6 +436,7 @@ export default function HUD({
         focusKey={ring?.focus ?? null}
         onPick={(it) => ringAct(ringTap(it))}
         onHold={(it) => ringAct(ringTap(it, true))}
+        onHoldEnd={(it) => { if (it.kind === "floor") onShowFloor(it.floor); }}
         onBackdrop={() => setRing(null)}
         onKey={onRingKey}
       />
