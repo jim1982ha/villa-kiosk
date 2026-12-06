@@ -26,11 +26,10 @@ import VestaWindow from "@/components/messages/VestaThread";
 import AppNotice, { AppNoticeContext, useFailedCommandNotice, useRaisedNotices } from "@/components/hud/AppNotice";
 import ProblemNotices from "@/components/hud/ProblemNotices";
 import { NoticeStack } from "@/components/hud/Notice";
-import FirstRunTips from "@/components/hud/FirstRunTips";
+import FirstRunTips, { useFirstRunTips } from "@/components/hud/FirstRunTips";
 import SearchWindow from "@/components/hud/SearchWindow";
 import SummaryBar from "@/components/hud/SummaryBar";
 import TapRipple, { RIPPLE_LIFETIME_MS, type Ripple } from "@/components/hud/TapRipple";
-import { hasSeenFirstRunTips } from "@/utils/viewPrefs";
 import TeleportMenu from "@/components/teleport/TeleportMenu";
 import { openDevice } from "@/components/panels/openDevice";
 import PanelRouter from "@/components/panels/PanelRouter";
@@ -260,11 +259,8 @@ export default function Dashboard() {
   // drawn apart (ProblemNotices), so news never replaces it.
   const { passing: notice, problems, raise: raiseNotice, expire: expireNotice, drop: dropProblem } = useRaisedNotices();
   useFailedCommandNotice(raiseNotice);
-  // First-ever login on this device — see FirstRunTips/utils/viewPrefs'
-  // hasSeenFirstRunTips docstring. Checked once, lazily, so it reflects
-  // whatever was in localStorage when this component first mounted rather
-  // than being re-evaluated (and potentially flipping on) on every render.
-  const [showFirstRunTips, setShowFirstRunTips] = useState(() => !hasSeenFirstRunTips());
+  // The Quick tips, up at a sign-in: a guest's each one, any other profile's first on this device (FirstRunTips).
+  const [showFirstRunTips, setShowFirstRunTips] = useFirstRunTips();
   /** Search (hud/SearchWindow), from the top bar's magnifier. */
   const [searchOpen, setSearchOpen] = useState(false);
   // Tap-acknowledgment ripples for the in-scene quick-toggle gesture (tap a

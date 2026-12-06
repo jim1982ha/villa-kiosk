@@ -19,7 +19,7 @@ import { storageWorks } from "@/utils/storedJson";
 // reach a touchscreen. FirstRunTips shows a one-time card covering both, gated
 // per-BROWSER (not per-profile): whichever profile is first to log in on a
 // given kiosk/device sees it, and it never reappears there afterward, even for
-// a different profile signing in later. Simple default; villa staff can reset
+// a different profile signing in later (a guest apart: below). Simple default; villa staff can reset
 // it (along with everything else per-device) by clearing site data.
 
 const FIRST_RUN_TIPS_KEY = "villa-kiosk:first-run-tips-seen";
@@ -33,6 +33,31 @@ export function hasSeenFirstRunTips(): boolean {
 
 export function markFirstRunTipsSeen(): void {
   writeString(FIRST_RUN_TIPS_KEY, "1");
+}
+
+// ⚠️ A GUEST IS SHOWN THE TIPS AT EACH SIGN-IN (owner, 2026-12-06: "a guest's first minute teaches the tasks"): a
+// villa's guests change, and the device's one-time mark was spent by whoever signed in first. Until a guest ticks
+// "Don't show again", kept for this device. Storage disabled reads as off, as above: a card that can never be turned
+// off is not shown. "This sign-in" is the tab's own (sessionStorage, like the signed-in profile itself), so a reload
+// is not a new sign-in.
+const GUEST_TIPS_OFF_KEY = "villa-kiosk:guest-tips-off";
+const GUEST_TIPS_SHOWN_KEY = "villa-kiosk:guest-tips-shown";
+
+export function guestTipsOff(): boolean {
+  return readString(GUEST_TIPS_OFF_KEY) === "1" || !storageWorks();
+}
+
+export function turnGuestTipsOff(): void {
+  writeString(GUEST_TIPS_OFF_KEY, "1");
+}
+
+/** Whether this sign-in already showed a guest the tips; `shown` records it (true) or forgets it (false: signed out). */
+export function guestTipsShownThisSignIn(shown?: boolean): boolean {
+  try {
+    if (shown === true) sessionStorage.setItem(GUEST_TIPS_SHOWN_KEY, "1");
+    else if (shown === false) sessionStorage.removeItem(GUEST_TIPS_SHOWN_KEY);
+    return sessionStorage.getItem(GUEST_TIPS_SHOWN_KEY) === "1";
+  } catch { return false; }
 }
 
 const OVERVIEW_VIEW_KEY = "villa-kiosk:overview-view";

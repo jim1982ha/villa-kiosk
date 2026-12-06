@@ -247,6 +247,10 @@
 .first-run-tip-list li { display: flex; align-items: flex-start; gap: 12px; font-size: var(--text-base); line-height: 1.5; }
 .first-run-tip-list li > svg { flex-shrink: 0; margin-top: 2px; color: var(--accent); }
 .first-run-dot-demo { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
+/* A guest's "Don't show again" (FirstRunTips), the footer's left: its box and words one tap target, a finger high. */
+.first-run-off { display: inline-flex; align-items: center; gap: 8px; min-height: var(--touch-min); cursor: pointer;
+  font-size: var(--text-sm); color: var(--text-secondary); }
+.first-run-off input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 
 /* Map colours legend (LegendModal). */
 .legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-top: 10px; }
