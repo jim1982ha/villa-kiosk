@@ -14,7 +14,9 @@ import { useEffect, useRef } from "react";
 export interface CoverRect { left: number; top: number; right: number; bottom: number }
 
 /** The HUD pieces drawn over the map, each a container whose box is what it covers. */
-const MAP_COVER = [".hud-topbar", ".hud-left-col", ".bottom-bar", ".summary-bar"];
+/** ⚠️ `.room-strip` (owner, 2026-12-06: a chosen room's strip, under the top bar, never over the map's badges): its slot
+ *  is always in the page, empty and unmeasured until a room is chosen, so the watch below sees it appear. */
+const MAP_COVER = [".hud-topbar", ".hud-left-col", ".bottom-bar", ".summary-bar", ".room-strip"];
 
 function measure(): CoverRect[] {
   const out: CoverRect[] = [];

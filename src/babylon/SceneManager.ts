@@ -2365,6 +2365,12 @@ export class SceneManager {
     return this.phases.subscribe(cb, replay);
   }
 
+  /** Told when the overview leaves the room(s) focusRooms showed (zoomed out of them: roomFocus): a chosen room's
+   *  strip closes then (owner, 2026-12-06). */
+  onRoomFocusEnd(cb: () => void): () => void {
+    return this.visuals.onFocusEnd(cb);
+  }
+
   /**
    * Names of meshes a user could bind to an entity (excludes helper/structural
    * meshes). Powers the binding UI for an arbitrary villa.

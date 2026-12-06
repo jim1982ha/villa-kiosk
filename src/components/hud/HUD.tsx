@@ -358,13 +358,13 @@ export default function HUD({
   const connClass =
     connection === "connected" ? "online" : connection === "connecting" ? "connecting" : "offline";
 
-  /** Rooms, Settings, then "Logout (<role>)": the rows the phone's menu ends with and
+  /** Settings, then "Logout (<role>)": the rows the phone's menu ends with and
    *  the desktop's account menu holds — written once (owner, 2026-10-12). The
    *  logout row wears the role's round badge with the connection dot, and goes
    *  to the profile screen (beginSwitch: the villa stays loaded under the PIN
    *  pad). `close`: the menu it sits in.
-   *  ⚠️ "Rooms" IS THE ROOMS WINDOW'S VISIBLE WAY IN (UI scan, 2026-11-10): it was reached only by holding a floor
-   *  button and then pressing the dial's own button, which nobody on a phone finds. The hold still opens the dial. */
+   *  ⚠️ NO "Rooms" ROW (owner, 2026-12-06): the Rooms window's way in is its labelled button in the left column, under
+   *  1F/2F, on every screen; a menu row beside it was a second way to the same window. */
   const settingsRow = (close: () => void) => (
     <>
       {doors.settings && (
@@ -383,15 +383,6 @@ export default function HUD({
   const accountRows = (close: () => void, settings = true) => (
     <>
       {settings && settingsRow(close)}
-      {/* after Settings (owner, 2026-11-14: Settings, Rooms, Logout) */}
-      <button
-        role="menuitem"
-        className="hud-menu-item"
-        onClick={() => { close(); onOpenTeleport(); }}
-      >
-        <LayoutGrid size={18} />
-        <span>Rooms</span>
-      </button>
       {role && (
         <button
           role="menuitem"
@@ -803,8 +794,8 @@ export default function HUD({
       )}
 
 
-      {/* Left column: the floor toggle (1F / 2F — the ONLY entry to the
-          rooms dial, no separate Rooms button any more). A plain tap/click
+      {/* Left column: the floor toggle (1F / 2F — a hold is the way to the
+          rooms dial; the Rooms picker is its own labelled button below). A plain tap/click
           on 1F/2F keeps the original behaviour (switch to that floor, frame
           its whole bird's-eye view); a LONG-PRESS opens the radial
           room-picker dial, pre-scoped to THAT floor's rooms — see
@@ -850,6 +841,12 @@ export default function HUD({
           <span className="hud-stack-sep hud-view-btn" aria-hidden="true" />
           <ViewControls className="hud-view-btn" viewMode={viewMode} onToggleViewMode={onToggleViewMode} />
         </div>}
+        {/* ⚠️ ROOMS, LABELLED, ON EVERY SCREEN (owner, 2026-12-06): the rooms picker was a row of the account menu and
+            a hold on 1F/2F. A word under its icon, as the presence tile below; the pictures have it too. */}
+        <div className="hud-stack">
+          <Button on="map" icon={<LayoutGrid size={18} aria-hidden />} caption="Rooms" className="hud-rooms-btn"
+            label="Rooms" tip="Choose a room" onClick={onOpenTeleport} />
+        </div>
         {/* Is the villa seen as empty or occupied — its own section, on every screen (owner, 2026-10-18) */}
         <PresenceTile onOpen={onOpenPresence} />
       </div>

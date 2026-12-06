@@ -2208,6 +2208,13 @@ export class EntityVisuals {
    * apart from marking the layout dirty, which it must, since the exemption
    * changes what the very next pass will draw.
    */
+  /** Told when the focus ends because the view left it (roomFocus.step: zoomed out), not when another room takes it. */
+  onFocusEnd(cb: () => void): () => void {
+    this.focusEnded.add(cb);
+    return () => { this.focusEnded.delete(cb); };
+  }
+  private readonly focusEnded = new Set<() => void>();
+
   setFocusedRooms(rooms: readonly string[] | null): void {
     if (!this.focus.grant((rooms ?? []).map(roomKey).filter(Boolean))) return;
     this.markLayoutDirty();
@@ -3604,8 +3611,10 @@ export class EntityVisuals {
     // Resolved BEFORE any grouping runs, so a single pass cannot group with a
     // focus it is about to drop. The zoom is the CSS-px rung (cssRung) — the one
     // comparison made BETWEEN frames, which the resolution valve cannot move.
-    const suppressOthers = this.focus.size > 0
-      && this.focus.step(this.cssRung(shown));
+    const focused = this.focus.size > 0;
+    const suppressOthers = focused && this.focus.step(this.cssRung(shown));
+    // the view left the room(s) asked for (zoomed out of them): whoever shows a chosen room is told (Dashboard's strip)
+    if (focused && this.focus.size === 0) for (const cb of this.focusEnded) cb();
 
     // ── Layout ───────────────────────────────────────────────────────────
     // Grouping is decided in world space against the current zoom alone, so

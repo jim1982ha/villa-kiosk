@@ -12,8 +12,8 @@
 // metrics at the HUD's Bigger/Smaller. Drawn here in HTML with the 3D map's own pictures (badgeImage, the count and
 // `+N` pills) and its summaries' models (summaryLook). A badge or a card's cell does what the 3D one does: a tap is
 // Dashboard's onEntityPicked (the profile decides look or control), a hold its onEntityLongPressed. A card off its
-// cells, a chip's line (its room) and a held chip open the devices' list (onClusterPicked): the pictures have no room
-// to fly to. A TV is driven by a remote: every badge, cell, chip line and pill is a button, the arrows move between
+// cells and a held chip open the devices' list (onClusterPicked); a chip's line chooses its room (onRoomPicked: its
+// strip, owner 2026-12-06), as a tap on a 3D room chip does, with no room to fly to. A TV is driven by a remote: every badge, cell, chip line and pill is a button, the arrows move between
 // them, OK (Enter) taps and holding it holds.
 
 import { onWake } from "@/utils/deviceWake";
@@ -67,9 +67,11 @@ export interface PicturePlaces { mapped: Set<string>; roomOf: (entityId: string)
 interface Props {
   onEntityPicked: (entityId: string, clientX: number, clientY: number) => void;
   onEntityLongPressed: (entityId: string, clientX: number, clientY: number) => void;
-  /** A group card off its cells, a room chip's line or a held chip: its devices' list (Dashboard's
+  /** A group card off its cells or a held chip: its devices' list (Dashboard's
    *  handleClusterHeld, as on the 3D map). */
   onClusterPicked: (room: string, entityIds: string[], roomNames: string[]) => void;
+  /** A room chip's line: that room chosen (Dashboard's room strip). */
+  onRoomPicked: (room: string) => void;
   /** The map's marks (VillaModel `marks`), as the 3D badges wear them. */
   marks: DeviceMarks;
   /** What the HUD covers of the map (mapCover): the pictures are drawn clear of it. */
@@ -165,7 +167,7 @@ function pictureRect(band: Rect, picW: number, picH: number, cover: readonly Cov
   return containRect({ x: left, y: band.y, w: band.x + band.w - left, h: band.h }, picW, picH);
 }
 
-export default function PictureView({ onEntityPicked, onEntityLongPressed, onClusterPicked, marks, cover, onPlaces }: Props) {
+export default function PictureView({ onEntityPicked, onEntityLongPressed, onClusterPicked, onRoomPicked, marks, cover, onPlaces }: Props) {
   const pictures = usePictures();
   const { config, resolvedRooms } = useConfig();
   const { entities } = useHA();
@@ -359,8 +361,8 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
                       drawnPx: Math.round(pillPx * dpr), fontOfSize: sm.countFont / sm.countSize });
                     return (
                       <PictureButton key={key} className="picture-chip-line" box={box} z={z} setRef={reg(key, centreOf(box))}
-                        label={`${line.room}: ${line.count} ${line.entityIds.length === 1 ? "device" : "devices"}, open their list`}
-                        onTap={act(open, () => onClusterPicked(line.room, line.entityIds, [line.room]))} onHold={hold}
+                        label={`${line.room}: ${line.count} ${line.entityIds.length === 1 ? "device" : "devices"}, show its controls`}
+                        onTap={act(open, () => onRoomPicked(line.room))} onHold={hold}
                         onArrow={(a) => moveFocus(key, a)}>
                         <span className="picture-chip-name" style={{ paddingLeft: m.chipTextPadPx * scale, paddingRight: pillPx + m.chipTextPadPx * scale,
                           fontSize: sm.font * scale, lineHeight: `${unit}px`, color: rest.ink, fontFamily: GUI_FONT_FAMILY }}>{line.label}</span>

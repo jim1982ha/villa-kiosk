@@ -85,7 +85,9 @@ export default function AskDialog({
     <Window kind="question" label={title} onClose={onCancel} className="panel-modal" layer="panel-modal-backdrop"
       zIndex="var(--z-modal-screen)" style={{ maxWidth: 420 }}>
       <WindowHeader title={title} />
-      <div className="modal-body">
+      {/* ⚠️ NO EMPTY BODY (owner, 2026-12-06): a question whose title says it all ("Turn off 2 lights?") stood over a
+          blank band before its buttons */}
+      {(message || input) && <div className="modal-body">
         {message && <p style={{ margin: input ? "0 0 14px" : 0 }}>{message}</p>}
         {input && (
           <label className="named-field">
@@ -110,7 +112,7 @@ export default function AskDialog({
             />
           </label>
         )}
-      </div>
+      </div>}
       {/* ⚠️ THE APP'S ONE FOOTER (owner, 2026-11-10: one definition): the box wrote its own, with its own Cancel. */}
       {notice
         ? <ModalFooter onClose={submit} closeLabel={confirmLabel} />
