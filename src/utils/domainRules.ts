@@ -27,8 +27,10 @@ import { domainOf } from "./entityDomain";
 export interface SwitchAsk {
   /** "Unlock Front door?" */
   question: string;
-  /** The danger button's word. */
+  /** The answer's word. */
   confirmLabel: string;
+  /** A consequential command (an unlock): its tap is felt differently from an ordinary one (useDeviceCommand). */
+  firm?: boolean;
 }
 
 interface DomainRule {
@@ -71,8 +73,8 @@ const RULES: Readonly<Record<string, DomainRule>> = {
     // unlocked is "on", the state a person acts on (entityState.switchPosition reads the bolt)
     flip: { on: "unlock", off: "lock" }, rowSwitch: true, counted: true,
     // Unlocking always asks: it opens a door, and nothing on screen shows whether anyone is standing there. The
-    // question says what; the answer is "Confirm", in red (owner, 2026-11-15).
-    alwaysAsks: (service, name) => (service === "unlock" || service === "open" ? { question: `Unlock ${name}?`, confirmLabel: "Confirm" } : undefined),
+    // question says what; the answer is "Confirm" (owner, 2026-11-15), felt firm wherever it is asked.
+    alwaysAsks: (service, name) => (service === "unlock" || service === "open" ? { question: `Unlock ${name}?`, confirmLabel: "Confirm", firm: true } : undefined),
   },
   cover: {
     // Open (or partly open) is "on", the state a person acts on; a cover in motion is unknown, like a lock.

@@ -25,6 +25,8 @@ type Props = {
   isOn: boolean;
   onClick?: () => unknown;
   disabled?: boolean;
+  /** Its command sent, the device not yet moved (useDeviceCommand): the waiting look, button[aria-busy]. */
+  "aria-busy"?: boolean;
 } & ReturnType<typeof switchA11y>;
 
 /** A device's inline switch: the sliding toggle, or a lock's padlock. */

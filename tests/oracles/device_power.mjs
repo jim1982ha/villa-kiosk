@@ -86,9 +86,9 @@ ck("the map's quick tap reads the SAME answer: a flagged switch opens its panel,
 const row = src("components/panels/EntityRowToggle.tsx"), pt = src("components/panels/PowerToggle.tsx"),
       lp = src("components/panels/LockPanel.tsx"), cf = src("components/panels/ControlFrame.tsx"), sg = src("components/panels/useDeviceRows.tsx");
 ck("the list row passes deviceSwitch's ask, and its switch only requests (never toggles straight away)",
-   /ask=\{sw\.ask\}/.test(sg) && /useAskFirst\(ask,/.test(row) && /onClick=\{request\}/.test(row) && !/onClick=\{\(\) => \{ tapFeedback\(\); toggle\(\); \}\}/.test(row));
+   /ask=\{sw\.ask\}/.test(sg) && /useDeviceCommand\(\{ ask,/.test(row) && /onClick=\{command\.request\}/.test(row) && !/onClick=\{\(\) => \{ tapFeedback\(\); toggle\(\); \}\}/.test(row));
 ck("the power button: its ask comes from deviceSwitch, through the one hook",
-   /deviceSwitch\(entity, mapping\.entityId, mapping\)/.test(cf) && /ask=\{sw\.ask\}/.test(cf) && /useDeviceCommand\(\{ ask,/.test(pt) && /useAskFirst\(ask,/.test(src("hooks/useDeviceCommand.ts"))
+   /deviceSwitch\(entity, mapping\.entityId, mapping\)/.test(cf) && /ask=\{sw\.ask\}/.test(cf) && /useDeviceCommand\(\{ ask,/.test(pt) && /useAskFirst\(ask,/.test(src("hooks/useDeviceCommand.tsx"))
    && /onClick=\{command\.request\}/.test(src("components/panels/DeviceAction.tsx")));
 ck("the lock panel: lock and unlock both through switchAsk and the hook; nothing unlocks outside it",
    /useDeviceCommand\(\{ ask: switchAsk\(\{ domain: "lock", service: "unlock" \}, mapping\)/.test(lp)
@@ -103,8 +103,9 @@ ck("the lock panel: lock and unlock both through switchAsk and the hook; nothing
      && /const buttons = lockButtons\(bolt\);/.test(lp) && /\{buttons\.map\(\(b, n\) =>/.test(lp));
 }
 ck("the linked switch: deviceSwitch with the linked device's own flag, asked by a dialog the panels cannot skip",
-   /deviceSwitch\(entities\[linkedEntityId\], linkedEntityId,/.test(op) && /useAskFirst\(linkedPower\?\.ask \?\? null, linkedToggle\.toggle\)/.test(op)
-   && /toggle: linkedAsk\.request \}/.test(op) && /linkedAsk\.asking && \(\s*<AskDialog/.test(d));
+   /deviceSwitch\(entities\[linkedEntityId\], linkedEntityId,/.test(op)
+   && /useDeviceCommand\(\{ ask: linkedPower\?\.ask \?\? null,[^}]*send: linkedToggle\.toggle, where: "dialog" \}\)/.test(op)
+   && /toggle: linkedAsk\.request,/.test(op) && /\{linkedAsk\.question\}/.test(d));
 ck("no switch site reads requireConfirm for itself any more",
    [row, pt, lp, cf, sg].every((t) => !/requireConfirm \?/.test(t)) && !/mapping\.requireConfirm\) return false/.test(src("utils/quickAction.ts")));
 ck("HAServices keeps no per-domain toggle of its own", !/toggle(Light|Fan|Switch|Entity|Media)\b/.test(src("ha/HAServiceCalls.ts")));
