@@ -102,15 +102,15 @@ interface Props {
 export interface VideoLook {
   /** The picture, filling the window (the camera's feed, its spinner, its "Try again"). */
   view: ReactNode;
-  /** Under the title (the camera's "Reset zoom"). */
-  underTitle?: ReactNode;
+  /** Under the names and the issue line (the camera's "Reset zoom"). */
+  underNames?: ReactNode;
   /** The device's own buttons, a group of their own (the camera's moves, siren and sound). */
   deviceControls?: ReactNode;
   /** The window's own buttons, after the linked switch and before Back and Close (the camera's fit, full screen). */
   controls?: ReactNode;
   /** The bar above the buttons (the camera's day); the linked sensor's strip is drawn under it by the frame. */
   status: ReactNode;
-  /** A row under the title, coming and going with the rest (the cameras' names). */
+  /** The top row, coming and going with the rest (the cameras' names). */
   names?: ReactNode;
   /** The window's own classes on the frame ("chrome-hidden") and what it listens to there. */
   className?: string;
@@ -146,7 +146,7 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
   // is composited in JS, so neither re-themes through the cascade — a panel
   // left open across a dusk theme flip would keep its old-theme colours.
   const theme = useResolvedTheme();
-  if (video && !missing) return <VideoFrame title={title} label={label} entityId={entityId} offline={offline} look={video} onClose={onClose} />;
+  if (video && !missing) return <VideoFrame label={label} entityId={entityId} offline={offline} look={video} onClose={onClose} />;
 
   // The exact map badge for this device (glyph + colour), shown in the header.
   // Clickable — when the profile may edit config — to recolour just this badge.
@@ -279,13 +279,14 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
 const VIDEO_LINKED_STRIP_PX = 16;
 
 /** ⚠️ THE FRAME OVER A FULL-SCREEN VIDEO (architecture review round 1, 2026-12-06): what CameraPanel drew by hand.
- *  The picture fills the window; the header (the title, the window's `names` row, the issue line folded under them)
+ *  The picture fills the window; the header (the window's `names` row, the issue line folded under it; no title: its
+ *  name is the dialog's, for a screen reader, and the camera's picture shows it already)
  *  and the bottom row (the bar, every button under it) are laid over it, and come and go together with the window's
  *  own `className` ("chrome-hidden"). No Open Ticket over a video (owner, 2026-12-06: "Remove the Open Ticket
  *  button"): the issue line's cards keep the ticket's own buttons. Escape and Back, the focus kept in and the dialog's
  *  name are the frame's, as Window's are the card's. */
-function VideoFrame({ title, label, entityId, offline, look, onClose }: {
-  title: string; label: string; entityId?: string; offline: boolean; look: VideoLook; onClose: () => void;
+function VideoFrame({ label, entityId, offline, look, onClose }: {
+  label: string; entityId?: string; offline: boolean; look: VideoLook; onClose: () => void;
 }) {
   const { linked, linkedSensor, back, readings } = usePanelActions();
   const { connected } = useHA();
@@ -329,16 +330,15 @@ function VideoFrame({ title, label, entityId, offline, look, onClose }: {
   return (
     <div className={`camera-fullscreen${look.className ? ` ${look.className}` : ""}`} ref={setRoot}
       role="dialog" aria-modal="true" aria-label={label} {...look.rootProps}>
-      {/* ⚠️ THE TOP IS THE TITLE AND THE NAMES ONLY (owner, 2026-12-06: "I asked you to only move the camera shortcut
-          ones. The control buttons shall stay at the bottom"): the title, the window's `names` row, the issue line */}
+      {/* ⚠️ THE TOP IS THE NAMES ONLY (owner, 2026-12-06: "I asked you to only move the camera shortcut ones. The
+          control buttons shall stay at the bottom"). ⚠️ NO TITLE (owner, 2026-12-06: "You can remove the title
+          completely, as it appears in the camera overlay already"): the dialog's `label` still names it to a screen
+          reader. The window's `names` row first, the issue line and its own extra (Reset zoom) under it. */}
       <div className="camera-header">
-        <div className="camera-header-title">
-          <div className="label">{title}</div>
-          {look.underTitle}
-        </div>
         {look.names}
         {/* what is wrong, one folded line, as in every device window */}
         <div className="camera-issues"><DeviceIssues onOpen={setIssuesOpen} /></div>
+        {look.underNames}
       </div>
       {readingsOpen && hasReadings && (
         <>
