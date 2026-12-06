@@ -257,29 +257,21 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
   position: absolute; top: 0; left: 0; right: 0; z-index: var(--z-above);
   padding: calc(20px + var(--safe-top)) calc(24px + env(safe-area-inset-right, 0px))
            24px calc(24px + env(safe-area-inset-left, 0px));
-  pointer-events: none; /* the label and the buttons re-enable it; the scrim between them lets taps reach the feed */
-  /* the title on the left, the device window's pieces (readings, Edit, Open Ticket) at the top right, the cameras' names
-     and the issue line on rows of their own under them, as in every device window (BasePanel's look over a video) */
+  pointer-events: none; /* the label and the names re-enable it; the scrim between them lets taps reach the feed */
+  /* ⚠️ THE TITLE AND THE CAMERAS' NAMES ONLY (owner, 2026-12-06: "The control buttons shall stay at the bottom"): the
+     title, the names under it, the issue line under them, as in every device window (BasePanel's look over a video) */
   display: flex; flex-direction: column; gap: 10px;
-}
-/* Matches the bottom row's scrim so the two read as one chrome layer that comes and goes together (see .chrome-hidden
-   below): on its own layer, since the names' row in the header stays when the rest goes. */
-.camera-header::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  /* Matches the bottom row's scrim so the two read as one chrome layer that comes and goes together (see .chrome-hidden
+     below). */
   background: linear-gradient(to bottom, rgba(0, 0, 0, 0.6) 0%, transparent 100%);
 }
-/* the title and the buttons on one line, the title cut first */
-.camera-header-row { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
-.camera-header-title { min-width: 0; flex: 0 1 auto; }
+.camera-header-title { min-width: 0; }
 .camera-header .label {
   pointer-events: auto;
   font-size: var(--text-lg); background: var(--chip-scrim); color: #fff;
   padding: 8px 16px; border-radius: 10px; min-width: 0; max-width: 100%; display: inline-block;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top;
 }
-.camera-header-actions { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }
-/* the Cockpit's Open Ticket (WorkButton, its own look) among the chips: pressable through the header, at their height */
-.camera-header-actions > .btn { pointer-events: auto; }
 /* ⚠️ THE ISSUE LINE OVER THE PICTURE (architecture review round 1, 2026-12-06: the camera kept a warning sign after every
    card window had the line): the card's one folded line (DeviceIssues), on a row of its own under the header, on the
    window's surface so it reads over any picture; open, its cards scroll inside it rather than cover the whole feed. */
@@ -297,9 +289,8 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
    every other icon in that cluster over. block+margin-top puts it on a new
    line under the label without needing a wrapping container. */
 .camera-zoom-pill { display: flex; width: fit-content; margin-top: 8px; }
-/* Bottom row: status strip + control cluster (prev/next/zoom-reset/
-   fullscreen/close) share one flex row so they're always the same height.
-   OVERLAYS the feed (and auto-hides — see .chrome-hidden below) rather than
+/* Bottom row: the status strip, and under it every button of the window at the right (owner, 2026-12-06: "The
+   control buttons shall stay at the bottom"). OVERLAYS the feed (and auto-hides — see .chrome-hidden below) rather than
    reserving flow space beneath it: the picture is the content and gets the
    whole screen, which is the standard every native/serious video viewer
    follows. It previously sat in normal flow on a solid black backing, which
@@ -312,7 +303,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
   position: absolute; left: 0; right: 0; bottom: 0; z-index: var(--z-above);
   width: 100%; box-sizing: border-box;
   background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.55) 55%, transparent 100%);
-  display: flex; align-items: center; gap: 10px;
+  display: flex; flex-direction: column; align-items: stretch; gap: 10px;
   padding: 28px calc(20px + env(safe-area-inset-right, 0px))
             max(16px, var(--safe-bottom)) calc(20px + env(safe-area-inset-left, 0px));
 }
@@ -321,14 +312,12 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
    back (the root's own pointerdown handler, which still receives it). Opacity
    + visibility rather than display:none so the fade is animatable, and so the
    layout underneath never reflows when it comes and goes. */
-/* The header's pieces fade one by one: its row of cameras' names (.camera-names) stays in sight. */
-.camera-fullscreen .camera-header::before,
-.camera-fullscreen :is(.camera-header-row, .camera-issues),
+/* The header, the cameras' names with it, fades as the buttons do: the picture seen whole, a tap brings all back. */
+.camera-fullscreen .camera-header,
 .camera-fullscreen .camera-bottom-row {
   transition: opacity var(--dur) var(--ease), visibility var(--dur) var(--ease);
 }
-.camera-fullscreen.chrome-hidden .camera-header::before,
-.camera-fullscreen.chrome-hidden :is(.camera-header-row, .camera-issues),
+.camera-fullscreen.chrome-hidden .camera-header,
 .camera-fullscreen.chrome-hidden .camera-bottom-row {
   opacity: 0; visibility: hidden; pointer-events: none;
 }
@@ -337,8 +326,8 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 .camera-fullscreen.chrome-hidden { cursor: none; }
 /* its buttons are THE button over a video (.media-btn, 01-base.css), larger here: the view's main controls */
 .camera-controls {
-  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px;
-  margin-left: auto; --media-btn: 56px;
+  display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-end; gap: 10px;
+  --media-btn: 56px;
 }
 /* Linked-entity toggle in the camera's control cluster: filled red while on (in use, a lock unlocked), plain like the
    rail's other buttons at rest. ⚠️ NOT GREEN AT REST (owner, 2026-11-22: "the siren button highlighted in this colour
@@ -350,9 +339,12 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 }
 /* ⚠️ THE CAMERA'S OWN BUTTONS ON THE ROW OF FULL SCREEN AND CLOSE, ON A PHONE TOO (owner, 2026-12-06: "can you move
    the additional control buttons at the same row as the extend / close buttons?"): its moves, siren and sound
-   (CameraPanel) are one group among the others; when the row cannot hold them all, the group stays whole on the line
-   above and the usual buttons keep the bottom right corner. */
-.camera-device-controls { display: flex; gap: inherit; }
+   (CameraPanel) are one group, the window's (readings, Edit, the linked switch, fit, full screen, Back, Close) the
+   other; when the row cannot hold both, the device's group stays whole on the line above and the window's keep the
+   bottom right corner. A group wider than the screen by itself wraps inside, still at the right. */
+.camera-device-controls, .camera-window-controls {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: inherit; min-width: 0; max-width: 100%;
+}
 .camera-device-controls:empty { display: none; }
 /* A siren sounding: the amber of "needs attention", not the switch's colour (CameraDeviceButtons) */
 .camera-controls .camera-siren-btn.on.alarm { background: var(--status-warning); }
@@ -378,7 +370,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
    square rather than stretching — a real bug on mobile, not just a cosmetic
    one, since the tiny square is roughly the SAME footprint as the control
    buttons next to it and reads as a stray extra button. */
-.camera-status-bar { flex: 1 1 auto; min-width: 0; }
+.camera-status-bar { flex: 0 0 auto; min-width: 0; }
 .camera-status-bar .state-timeline,
 .camera-status-bar .state-timeline-skeleton {
   width: 100%; border-radius: 14px; background: rgba(255,255,255,0.12);
@@ -389,17 +381,8 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 .camera-status-bar .camera-linked-strip .state-timeline,
 .camera-status-bar .camera-linked-strip .state-timeline-skeleton { border-radius: 6px; }
 @media (max-width: 720px) {
-  /* On a phone the row layout leaves too little width for the bar to read
-     gracefully next to 3-4 56px buttons. Stack instead: status bar on its
-     own full-width row above the controls, which stay anchored at the true
-     bottom edge exactly as before. */
-  .camera-bottom-row { flex-direction: column; align-items: stretch; gap: 10px; }
-  /* width: 100% already the base rule now — only the flex basis needs to
-     change here, so the bar can stack on its own full-width row above the
-     controls instead of sharing a row with them. */
-  .camera-status-bar { flex: 0 0 auto; }
   .camera-bottom-row { padding-left: calc(10px + env(safe-area-inset-left, 0px)); padding-right: calc(10px + env(safe-area-inset-right, 0px)); }
-  .camera-controls { margin-left: 0; gap: 6px; }
+  .camera-controls { gap: 6px; }
   /* a camera with its own buttons: seven a finger's size on one line at 360px (four moves, the siren, full screen,
      Close), larger up to the usual 56px where the screen allows; the moves sit closer, one group */
   .camera-controls:has(.camera-device-controls > *) { --media-btn: clamp(var(--touch-min), calc((100vw - 52px) / 7), 56px); }
@@ -460,20 +443,19 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
     grid-auto-columns: var(--media-btn); direction: rtl;
     align-content: start; justify-content: start;
     gap: clamp(6px, 1.6dvh, 12px) 8px;
-    margin-left: 0;
     padding: 8px var(--cam-edge) 8px 10px;
     background: #000;
   }
   .camera-controls > * { direction: ltr; }
-  /* each of the camera's own buttons its own place in the columns (CameraPanel's vOrder) */
-  .camera-device-controls { display: contents; }
-  /* the header's buttons (readings, Edit, Open Ticket) right above the column: its size, its right edge */
-  .camera-header { padding-right: var(--cam-edge); }
-  .camera-controls, .camera-header { --media-btn: var(--cam-btn); }
-  .camera-header-actions > .btn { min-height: var(--cam-btn); }
-  .camera-readings-menu { right: var(--cam-edge); }
-  /* the issue line and the names clear of the control column at the right edge, and of the status rail at the left */
-  .camera-issues, .camera-names { padding-right: calc(var(--cam-btn) + 8px); padding-left: calc(var(--cam-rail) + 4px); box-sizing: border-box; }
+  /* each button its own place in the columns (the vOrder of CameraPanel and BasePanel) */
+  .camera-device-controls, .camera-window-controls { display: contents; }
+  .camera-controls { --media-btn: var(--cam-btn); }
+  /* the title, the names and the issue line clear of the status rail at the left and of the control columns at the
+     right (two at most: every button of a camera with its moves fits two columns at a phone's height) */
+  .camera-header {
+    padding-left: calc(var(--cam-rail) + 18px + env(safe-area-inset-left, 0px));
+    padding-right: calc(2 * var(--cam-btn) + 16px + var(--cam-edge));
+  }
   /* svg sizing is the base (non-landscape) rule now — same 55% at every
      button size this cluster ever renders at, so it doesn't need repeating
      here too. */
@@ -525,13 +507,12 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
     left: 0;
     background: linear-gradient(to right, rgba(0, 0, 0, 0.8) 0%, transparent 100%);
   }
+  /* ⚠️ ITS BOX IS WIDER THAN ITS COLUMNS: a grid's own width counts its buttons as one row, so it reached far into the
+     picture, over the cameras' names (camrow2, 2026-12-06). Its presses are its buttons' alone (.media-btn takes them
+     back), and its scrim is two columns wide, measured from the edge. */
   .camera-controls {
-    right: 0;
-    background: linear-gradient(to left, rgba(0, 0, 0, 0.8) 0%, transparent 100%);
-  }
-  /* never under the header's buttons (Open Ticket, the readings…) at the top right: the column starts below them */
-  .camera-fullscreen:has(.camera-header-actions > *) .camera-controls {
-    top: calc(var(--safe-top) + 20px + var(--cam-btn));
+    right: 0; pointer-events: none;
+    background: linear-gradient(to left, rgba(0, 0, 0, 0.8) 0, transparent calc(2 * var(--cam-btn) + 40px));
   }
   .camera-viewport { width: 100%; }
   /* Re-target the fade: .camera-bottom-row generates no box here (display:
@@ -547,14 +528,34 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
   }
 }
 /* ⚠️ THE CAMERAS' NAMES, AT THE TOP ON EVERY SCREEN (CameraPanel, owner 2026-12-06: "show the bar at the bottom with
-   all cameras at the top instead", "make this top bar visible on mobile phone screen too"): a row under the title, in
-   sight while the rest comes and goes, one line that scrolls sideways when they do not fit, the one watched marked. */
-.camera-names {
-  pointer-events: auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 2px 0;
-  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin;
+   all cameras at the top instead", "make this top bar visible on mobile phone screen too"): under the title, the one
+   watched marked. ⚠️ ALL IN SIGHT, NEVER SCROLLED SIDEWAYS (owner, 2026-12-06: "scrolling right or left makes the
+   video stream switch to the next / previous camera"): they wrap onto as many lines as they need, a long name cut. Only
+   the names take a press: between them, a tap reaches the picture. */
+.camera-names { pointer-events: none; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.camera-names > .media-btn {
+  pointer-events: auto; position: relative; flex: 0 1 auto; min-width: 0; max-width: min(240px, 100%);
+  min-height: var(--touch-min);
 }
-.camera-names > .media-btn { flex: 0 0 auto; white-space: nowrap; min-height: var(--touch-min); }
-.camera-names > .media-btn.on { border-color: var(--accent); }
+.camera-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.camera-names > .media-btn.on { border-color: var(--accent); font-weight: 600; }
+/* A phone (upright, or held sideways): smaller names, without their icon, so few lines hold them all; each 36 px tall
+   with a finger's 44 px to press (its ::after, 4 px over and under: the lines 8 px apart, the presses meet, never
+   overlap). Upright, three to a line at least (a name longer than a third of the line is cut), the header closer to
+   the screen's edges. */
+@media (max-width: 720px), (orientation: landscape) and (pointer: coarse) {
+  .camera-names { gap: 8px 6px; }
+  .camera-names > .media-btn { min-height: 36px; padding: 4px 8px; font-size: var(--text-xs); max-width: min(132px, 100%); }
+  .camera-names > .media-btn > svg { display: none; }
+  .camera-names > .media-btn::after { content: ""; position: absolute; inset: -4px -3px; }
+}
+@media (max-width: 720px) {
+  .camera-header {
+    padding: calc(12px + var(--safe-top)) calc(12px + env(safe-area-inset-right, 0px)) 16px
+             calc(12px + env(safe-area-inset-left, 0px));
+  }
+  .camera-names > .media-btn { max-width: calc((100% - 12px) / 3); }
+}
 /* Wraps the HLS <video> together with its instant snapshot preview so the two
    overlap regardless of the video's own (pre-metadata) intrinsic size. */
 /* pointer-events: none — this spans the WHOLE panel (inset: 0), including
