@@ -1,3 +1,11 @@
+## 2.496.961
+
+- **A device's problem in one line.** A device window with a fault or a ticket now starts with one folded line at the
+  top, for example "Ticket in progress · offline for over 8d 13h". Tap it to see the full card with Done, Edit Ticket
+  and Need help.
+- **"Unlocked today" like "Also on this device".** A lock's unlocks are now listed first in its window, in the same
+  style as "Also on this device": the time on the left, how it opened on the right, the first few then "Show all".
+
 ## 2.496.960
 
 - **Floors and Rooms in one section.** In the left column, Rooms now sits in the same box as 1F and 2F, under a thin
