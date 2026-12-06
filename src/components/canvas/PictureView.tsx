@@ -70,7 +70,7 @@ interface Props {
   /** A group card off its cells or a held chip: its devices' list (Dashboard's
    *  handleClusterHeld, as on the 3D map). */
   onClusterPicked: (room: string, entityIds: string[], roomNames: string[]) => void;
-  /** A room chip's line: that room chosen (Dashboard's room strip). */
+  /** A room chip's line: that room chosen (pages/chosenRoom: its strip, nothing to frame). */
   onRoomPicked: (room: string) => void;
   /** The map's marks (VillaModel `marks`), as the 3D badges wear them. */
   marks: DeviceMarks;
