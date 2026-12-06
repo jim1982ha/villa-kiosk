@@ -619,7 +619,7 @@ function VillaView({ setSceneEntityIds, notices }: {
   });
   const chooseRoom = chosen.choose;
 
-  // A floor's button, or the Rooms ring lifted on a floor. This only decides what the SCENE does,
+  // A floor chip of the Rooms ring (the 1F/2F buttons' job). This only decides what the SCENE does,
   // and it must PRESERVE the current view mode:
   //   • Overview  → switch to that storey and frame the whole floor (this
   //                 device's saved bird's-eye default, or the auto-fit).

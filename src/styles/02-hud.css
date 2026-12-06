@@ -9,8 +9,8 @@
   display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: center;
   padding: 0 18px; gap: 16px;
   background: linear-gradient(180deg, var(--topbar-fade), transparent);
-  /* Above the floating floor switch (z-21) so the dropdown menus, which live
-     inside this bar's stacking context, paint OVER the 1F/2F selector when open. */
+  /* Above the floating left column (z-21) so the dropdown menus, which live
+     inside this bar's stacking context, paint OVER the Rooms button when open. */
   z-index: var(--z-hud-top); pointer-events: none;
 }
 .hud-topbar > * { pointer-events: auto; }
@@ -47,7 +47,7 @@
   height: max(var(--hud-pill-h), var(--hud-rail-w));
   /* Left padding matches .hud-stack's own 4px (not the right side's 16px,
      kept for the villa-name text) so the home icon's left edge lines up
-     exactly under the 1F/2F floor buttons directly below it — both are now
+     exactly under the left column's buttons directly below it — both are now
      the same 40px box (see .hud-home-btn), which is what made a mismatched
      inset (this used to be 10px both sides) actually visible as two
      same-sized squares not lining up, rather than a small icon floating
@@ -314,18 +314,16 @@
 /* offline: lost contact, grey as every lost contact (owner, 2026-11-22, colour code rule 2) */
 .conn-dot.offline .dot { background: var(--status-lost); box-shadow: 0 0 8px var(--status-lost); }
 
-/* The 1F/2F floor toggle flows in the left-column .hud-stack (see HUD).
-   "1F"/"2F" are text, not icons. */
-.hud-floor-btn { font-size: var(--text-sm); font-weight: 700; letter-spacing: 0.02em; }
-/* The floor block is the left rail's width (--hud-rail-w, shared with the
-   app-icon tile above it); its buttons fill it. ::before, not ::after, for
-   the invisible 44px touch target — ::after is .has-hold-action's dot. */
+/* The left column's block (Rooms, the view switch) is the left rail's width
+   (--hud-rail-w, shared with the app-icon tile above it); its buttons fill
+   it. ::before, not ::after, for the invisible 44px touch target — ::after
+   is .has-hold-action's dot. */
 .hud-left-col .hud-stack { width: var(--hud-rail-w); }
 .hud-left-col .hud-stack .icon-btn { width: 100%; }
-/* Between 1F/2F and the view switch under them: the floor section's own
+/* Between Rooms and the view switch under it: the block's own
    hairline, horizontal (.hud-cat-sep is the category row's, vertical). */
 .hud-stack-sep { flex: 0 0 auto; height: 1px; margin: 0 4px; background: var(--hairline-strong); }
-/* The invisible 44px touch target of the floor buttons and the app-icon tile: every map button's ::before, one body
+/* The invisible 44px touch target of the left column's buttons and the app-icon tile: every map button's ::before, one body
    with every other small control's reach (01-base.css "A finger's reach"). */
 
 /* The Rooms ring: floating chips on arcs beside the Rooms button, the floors
@@ -352,6 +350,15 @@
 }
 .radial-item:active { transform: translate(-50%, -50%) scale(0.94); }
 .radial-item.active { background: var(--accent); color: var(--text-on-accent); border-color: var(--accent); }
+/* ⚠️ THE FLOOR CHIPS, THE OLD FLOOR BUTTONS' SIZE (owner, 2026-12-06: "Make the contextual 1F / 2F buttons appear
+   bigger"): the Rooms button's footprint (the rail's width, square: roomDial FLOOR_STEP_PX/FLOOR_CHIP_HALF_W), the
+   floor the villa shows in the accent as the 1F/2F buttons were, the one whose rooms show (a walker's other floor)
+   outlined in it. */
+.radial-item.radial-floor {
+  width: var(--hud-rail-w); height: var(--hud-rail-w); padding: 0; border-radius: var(--panel-radius);
+  font-size: var(--text-base); font-weight: 700; letter-spacing: 0.02em;
+}
+.radial-item.radial-floor.open:not(.active) { border: 2px solid var(--accent); }
 @keyframes radial-pop { from { opacity: 0; transform: translate(-50%, -50%) scale(0.8); } }
 /* The rooms as ONE scrollable column, when they do not fit the arc on this
    screen (a phone held upright, a long room list): never overlapping, right of
@@ -402,10 +409,10 @@
 .hud-home-btn {
   display: inline-flex; align-items: center; justify-content: center;
   position: relative; flex: 0 0 auto;
-  /* Same footprint as the 1F/2F floor buttons (.hud-stack .icon-btn) right
-     below it, so the two left-edge controls read as one consistent size
+  /* Same footprint as the left column's buttons (.hud-stack .icon-btn)
+     right below it, so the two left-edge controls read as one consistent size
      instead of this one looking small next to them. Matched again in the
-     ≤640px compact-bar query, where the floor buttons grow to 40x40. */
+     ≤640px compact-bar query, where those buttons grow to 40x40. */
   /* Matches the header SECTION (--hud-pill-h), not the buttons inside it.
      2.309.0 sized this to .hud-group .icon-btn (40px, and 32px on phones) on
      the reasoning that the app icon had become "the first button of the top
@@ -439,7 +446,7 @@
 @media (hover: hover) {
   .hud-home-mark:hover { background: none; }
 }
-/* Invisible 44px hit area: .hud-home-btn::before, grouped with the floor buttons' above — on ::before, not ::after,
+/* Invisible 44px hit area: .hud-home-btn::before, grouped with the left column's above — on ::before, not ::after,
    because ::after is already spoken for by .has-hold-action's "hold does more" dot below. */
 /* The confirmation flash (applied/saved/etc.) renders as a TOPBAR-level
    sibling of .hud-brand, not a child of it — .hud-brand clips overflow to
@@ -952,11 +959,20 @@
 
 /* The left column's Rooms button (HUD; owner, 2026-12-06): the rail's width, its icon and its word under it
    (common/Button `caption`), the presence tile's footprint. */
-.hud-left-col .hud-rooms-btn {
+/* (.hud-stack in the selector: it outranks the phone's fixed 40px stack button, 05-layout, so the floor's pill under the
+   word never squeezes the icon) */
+.hud-left-col .hud-stack .hud-rooms-btn {
   width: 100%; height: auto; min-height: 44px; padding: 4px 0;
   flex-direction: column; gap: 2px;
 }
 .hud-left-col .hud-rooms-btn .btn-caption { font-size: var(--text-2xs); font-weight: 700; line-height: 1; }
+/* The floor the villa shows, a pill under Rooms' word, in the accent the 1F/2F buttons marked it with and the ring's
+   floor chip wears (owner, 2026-12-06: those buttons are gone; a corner tag sat on the icon in a 40px button) */
+.hud-left-col .hud-rooms-floor {
+  display: block; padding: 2px 6px; border-radius: var(--radius-pill); pointer-events: none;
+  font-size: var(--text-2xs); font-weight: 700; line-height: 1; letter-spacing: 0.02em;
+  background: var(--accent); color: var(--text-on-accent);
+}
 
 /* A chosen room's strip (hud/RoomStrip; owner, 2026-12-06): the first of the notices' column, right under the top bar.
    Its slot is always in the page (the map keeps clear of it: mapCover) and takes no room while empty; the strip is a

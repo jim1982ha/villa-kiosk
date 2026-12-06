@@ -245,8 +245,8 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
 .conn-banner-short { display: none; }
 
 /* Phone: a long sentence wrapped to five lines inside a shrink-to-fit pill, which read as a slab dropped over the
-   villa — and pushed down far enough to sit alongside the floor buttons. Tighter box, one line where the notice has
-   a short phrasing; the width cap keeps the column clear of the floor stack on the left and the overflow button on
+   villa — and pushed down far enough to sit alongside the left column. Tighter box, one line where the notice has
+   a short phrasing; the width cap keeps the column clear of the left column and the overflow button on
    the right. */
 @media (max-width: 640px) {
   .notice-stack { max-width: calc(100% - 120px); }

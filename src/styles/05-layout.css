@@ -300,7 +300,7 @@
   /* the maintenance mark keeps its wrench only: the phone's bar has no room for the word (its title still says it) */
   .maintenance-mark { padding: 4px 6px; }
   .maintenance-mark-word { display: none; }
-  /* The view switch under 1F/2F goes with the inline controls: a phone has
+  /* The view switch under Rooms goes with the inline controls: a phone has
      it in the overflow menu. Scoped through .hud-left-col to outrank
      `.icon-btn { display: flex }`. */
   .hud-left-col .hud-view-btn { display: none; }
@@ -431,7 +431,7 @@
      person keeps both halves in step for no reason. */
   .hud-topbar { background: linear-gradient(180deg, var(--topbar-fade), transparent); }
 }
-  /* Left control stack (1F/2F/rooms): sized to match the bottom bar's own
+  /* Left control stack (Rooms, the view switch): sized to match the bottom bar's own
      icon chips (.summary-tile-icon's mobile size, see its media query) so
      the two floating icon groups read as the same family of control instead
      of the stack looking undersized next to the summary tiles below it. */
