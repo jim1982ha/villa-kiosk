@@ -1,3 +1,8 @@
+## 2.496.964
+
+- **VESTA opens again.** 2.496.963 stopped on opening ("Something went wrong") on every screen: the room strip's new
+  code read the villa's devices before the page had set them up. Fixed.
+
 ## 2.496.963
 
 - **One "are you sure?" everywhere.** Unlocking from a list row or a window's linked switch now asks the same question,
