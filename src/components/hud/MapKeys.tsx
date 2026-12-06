@@ -1,25 +1,31 @@
-// src/components/hud/LegendModal.tsx
+// src/components/hud/MapKeys.tsx
 // "What do these colours mean?" — the category filter icons already double as
 // a colour legend (a lit icon uses the same gradient as that category's map
 // badges — see HUD.tsx), and each device panel's status pill explains its OWN
 // state colour, but nothing ties the whole colour language together in one
 // place. A first-time user has to tap around and learn it by trial. This is
-// that reference, one tap away, not shown by default.
+// that reference, with the badges' size above it.
+//
+// ⚠️ A TAB OF THE SETTINGS, NO (?) IN THE TOP BAR (owner, 2026-12-06: "for all profiles, move the (?) icon and add it
+// as a tab in the Advanced Settings modal"): it was its own window ("Map colours & keys", and a guest's "Map"), opened
+// by a (?) at the end of the family buttons. It is the "Map keys" tab of Advanced Settings now; a profile that does
+// not open Advanced Settings (the guest, the facility manager) has it as a tab of Settings, where its own settings open
+// (SettingsModal). Its place in the bar went to "Only on".
 
-import Window, { WindowHeader } from "@/components/common/Window";
-import { CATEGORY_ORDER, CATEGORY_LABELS, CATEGORY_ICONS, CATEGORY_WORDS, categorySurface, type DeviceSurfaceState } from "@/config/EntityCategories";
+import { CATEGORY_ORDER, CATEGORY_LABELS, categorySurface, type DeviceSurfaceState } from "@/config/EntityCategories";
 import { badgeImage } from "@/babylon/badgeIcons";
 import type { BadgeMark, LinkPill } from "@/utils/deviceActivity";
 import { useResolvedTheme } from "@/hooks/useResolvedTheme";
 import { NOT_KEPT_COLOR, STATUS_COLOR } from "@/utils/stateColors";
 import { useConfig } from "@/config/ConfigContext";
+import { ENTITY_ICON_SCALE_MIN, ENTITY_ICON_SCALE_MAX, clampIconScale } from "@/config/AppConfig";
+import type { DeviceAccess } from "@/auth/deviceAccess";
+import type { Role } from "@/auth/roles";
 import { overviewKeyHelp } from "@/babylon/overviewKeys";
 import { healthPill } from "@/babylon/healthPill";
 import type { RoomHealth } from "@/babylon/summaryLook";
-import ModalFooter from "@/components/common/ModalFooter";
 import IconButton from "@/components/common/IconButton";
 import { Lightbulb, List, Minus, Plus } from "lucide-react";
-import OnOffToggle from "@/components/common/OnOffToggle";
 import Button from "@/components/common/Button";
 import type { Category } from "@/types/scene.types";
 
@@ -78,49 +84,61 @@ const STATUS_ITEMS: { label: string; swatch: string; note: string }[] = [
   { label: "Not kept", swatch: NOT_KEPT_COLOR, note: "A history older than the villa's system keeps" },
 ];
 
-/** What the simple top bar moved into this window (permissions.simpleTopBar; owner, 2026-12-06, option C2): each
- *  family shown or hidden on the map, the badges' size; the top bar's own handlers, so both bars do it one way. */
-export interface MapSettings {
-  hidden: readonly Category[];
-  onToggle: (category: Category) => void;
-  /** The badges' size now (1 = 100%), whether it may go down or up, and a step. */
-  scale: number;
-  canSmaller: boolean;
-  canBigger: boolean;
-  onStep: (bigger: boolean) => void;
+/** The badges' size: one step of the top bar's Smaller and Bigger, and of this tab's. Clamped to the shared
+ *  [ENTITY_ICON_SCALE_MIN, ENTITY_ICON_SCALE_MAX] (see ENTITY_ICON_SCALE_MIN for why its floor is not zero). */
+const BADGE_SIZE_STEP = 0.25;
+
+/** The badges' size and its one step, for the top bar's Smaller and Bigger and this tab's: written at once on this
+ *  device (AppConfig.entityIconScale, per device), as the bar always did, outside a window's Save and Cancel.
+ *  Clamped on READ too, so a value stored before the floor existed (a 0) shows a valid size. */
+export function useBadgeSize() {
+  const { config, update } = useConfig();
+  const scale = clampIconScale(config.entityIconScale);
+  const step = (bigger: boolean) =>
+    update({ entityIconScale: clampIconScale(Math.round((scale + (bigger ? BADGE_SIZE_STEP : -BADGE_SIZE_STEP)) * 4) / 4) });
+  return { scale, canSmaller: scale > ENTITY_ICON_SCALE_MIN, canBigger: scale < ENTITY_ICON_SCALE_MAX, step };
 }
 
-export default function LegendModal({ onClose, listable, onListCategory, onShowTips, has3d = true, map }: {
-  /** The simple top bar's (permissions.simpleTopBar): the window is "Map", opening on what the map shows and the
-   *  badges' size. None: "Map colours & keys", as for every other profile. */
-  map?: MapSettings;
-  onClose: () => void;
+/** The families this profile has a top-bar button for, in order: those it may see (deviceAccess.family) with at least
+ *  one device (`families`, villaVisibility.occupiedCategories; null while the villa loads: every one). The bar's
+ *  buttons and this tab's list buttons. */
+export function shownFamilies(role: Role | null, access: Pick<DeviceAccess, "family">, families?: ReadonlySet<Category> | null): Category[] {
+  return (role ? CATEGORY_ORDER.filter(access.family) : CATEGORY_ORDER).filter((c) => !families || families.has(c));
+}
+
+/** The tab's name, in Advanced Settings and in Settings alike. */
+export const MAP_KEYS_TAB = "Map keys";
+
+/** What the Map keys tab needs from the page: the families to list, which view is shown, the two ways out of it. */
+export interface MapKeysProps {
   /** False on the villa pictures: the keys and the chip's line say what the pictures do (PictureView). */
-  has3d?: boolean;
+  has3d: boolean;
   /** Open the Quick tips card again (FirstRunTips), as on a first sign-in; the device's "seen" mark is left as it is. */
   onShowTips: () => void;
-  /** The categories this profile may list. */
+  /** The categories this profile may list (shownFamilies). */
   listable: readonly Category[];
   /** A category's device list: what holding its icon in the top bar opens (UI scan, 2026-11-10: a list reached only
-   *  by a hold gets something to press). */
+   *  by a hold gets something to press). It opens over the settings window. */
   onListCategory: (category: Category) => void;
-}) {
+}
+
+/** The Map keys tab's body: the badges' size, then what every colour, mark and key means, then the tips again. */
+export default function MapKeys({ listable, onListCategory, onShowTips, has3d }: MapKeysProps) {
   const { config } = useConfig();
-  // Focus trap + Escape + focus restore (see useModalA11y).
+  const size = useBadgeSize();
   // Every swatch below is a colour composited in JS from the theme's tokens,
   // not a CSS variable the cascade would re-evaluate — so this legend has to
   // re-render when the theme changes or it documents the wrong colours.
-  const theme = useResolvedTheme();
+  useResolvedTheme();
   return (
-    // Same shell as every other full modal (Settings, Config Editor, group
-    // panels) — .settings-modal's 780px width, not the narrow device-panel
-    // card. It already reuses .modal-header/-body/-footer below; sharing
-    // the outer width too means this is a genuine "same modal, different
-    // content" reuse instead of its own one-off sizing.
-    <Window kind="content" label={map ? "Map" : "Map colours and keys"} onClose={onClose} className="settings-modal" frameKey={theme}>
-      <WindowHeader title={map ? "Map" : "Map colours & keys"} />
-      <div className="modal-body">
-        {map && <MapShown map={map} families={listable} />}
+    <>
+        {/* the badges' size: a guest's only way to it (its top bar has no Smaller and Bigger: permissions.simpleTopBar) */}
+        <div className="section-title">Badge size</div>
+        <div className="map-size">
+          <Button icon={<Minus size={18} />} label="Smaller badges" onClick={() => size.step(false)} disabled={!size.canSmaller}> Smaller</Button>
+          <span className="map-size-value">{Math.round(size.scale * 100)}%</span>
+          <Button icon={<Plus size={18} />} label="Bigger badges" onClick={() => size.step(true)} disabled={!size.canBigger}> Bigger</Button>
+        </div>
         <div className="section-title">Device category (badge colour when on)</div>
         <p className="muted body-text" style={{ marginTop: 4 }}>
           A device's badge is plain at rest, its icon in its category
@@ -235,39 +253,9 @@ export default function LegendModal({ onClose, listable, onListCategory, onShowT
             </div>
           ))}
         </div>
-      </div>
-      <ModalFooter onClose={onClose} leading={
-        // the footer's own button, as Settings' "Advanced Settings": it leaves this window for the tips card
-        <Button icon={<Lightbulb size={18} aria-hidden />} onClick={onShowTips} label="Show the tips again"
-          shortOnPhone>Show the tips again</Button>
-      } />
-    </Window>
-  );
-}
-
-/** ⚠️ THE MAP'S SWITCHES, IN THE MAP WINDOW (owner, 2026-12-06, option C2: for the simple top bar, a family's button
- *  opens its list, so showing or hiding it on the map moved here): each family this profile may see, On or Off on the
- *  map, two to a line where they fit; then the badges' size, Smaller and Bigger around it. */
-function MapShown({ map, families }: { map: MapSettings; families: readonly Category[] }) {
-  return (
-    <>
-      <div className="section-title">Show on the map</div>
-      <div className="map-switches">
-        {families.map((c) => {
-          const Icon = CATEGORY_ICONS[c];
-          return (
-            <OnOffToggle key={c} on={!map.hidden.includes(c)} onChange={() => map.onToggle(c)}
-              ariaLabel={`${CATEGORY_LABELS[c]} badges on the map`} label={CATEGORY_WORDS[c]} icon={<Icon size={18} />}
-              title={`Show the ${CATEGORY_LABELS[c]} badges on the map`} />
-          );
-        })}
-      </div>
-      <div className="section-title">Badge size</div>
-      <div className="map-size">
-        <Button icon={<Minus size={18} />} label="Smaller badges" onClick={() => map.onStep(false)} disabled={!map.canSmaller}> Smaller</Button>
-        <span className="map-size-value">{Math.round(map.scale * 100)}%</span>
-        <Button icon={<Plus size={18} />} label="Bigger badges" onClick={() => map.onStep(true)} disabled={!map.canBigger}> Bigger</Button>
-      </div>
+        <div className="map-keys-tips">
+          <Button icon={<Lightbulb size={18} aria-hidden />} onClick={onShowTips} label="Show the tips again">Show the tips again</Button>
+        </div>
     </>
   );
 }

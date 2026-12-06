@@ -24,7 +24,7 @@ import type { Role } from "./roles";
 import { allowanceOf, hasCapability, isCategoryAllowed, isTypeAllowed, type Allowance } from "./permissions";
 import { deviceTypeOf, isDeniedDomain, mappingForEntityId } from "@/config/EntityMap";
 import { badgeSubject, subjectCategory, type Own, type SubjectSource } from "@/utils/deviceBadge";
-import { drawsBadge } from "@/utils/deviceActivity";
+import { drawsBadge, isSwitchedOn } from "@/utils/deviceActivity";
 
 interface IdSet { has(id: string): boolean }
 
@@ -54,11 +54,38 @@ export function admits(allowed: Allowance, id: string, s: AccessSubject): boolea
   return !allowed.hiddenCategories.includes(s.category);
 }
 
-/** Does the map (3D or pictures) draw this device's badge now: the rule, and not hidden in the villa's system. */
+/** What the map shows now: the profile's allowance with the family filter folded in, and "Only on". */
+export interface MapFilter extends Allowance {
+  /** ⚠️ ONLY ON (owner, 2026-12-06: "an 'Only On' icon that will allow to only display entities on the MAP view that
+   *  are ON … to quickly see only the devices/entities that are currently ON at home"): only the badges of devices
+   *  switched on now, by the app's one reading of POWER (deviceActivity.isSwitchedOn, deviceLook's `power` "on": what
+   *  "N lights on" counts). AppConfig.onlyOn, this device's. */
+  onlyOn?: boolean;
+}
+
+/** Does the map (3D or pictures) draw this device's badge now: the rule, not hidden in the villa's system, and, while
+ *  Only on is pressed, switched on. Its room chip counts it by the same answer. */
 export function mapShows(
-  id: string, s: AccessSubject, allowed: Allowance, source: Parameters<typeof drawsBadge>[1],
+  id: string, s: AccessSubject, allowed: MapFilter,
+  source: Parameters<typeof drawsBadge>[1] & { state(id: string): HassEntity | undefined },
 ): boolean {
-  return admits(allowed, id, s) && drawsBadge(id, source);
+  return admits(allowed, id, s) && drawsBadge(id, source) && (!allowed.onlyOn || isSwitchedOn(source.state(id), id));
+}
+
+/** Only on pressed and not one of the map's devices this profile sees switched on (`mapped`: the devices on the map,
+ *  VillaModel.mappedEntityIds; none yet while the map loads, which says nothing): the map shows no badge, and a notice
+ *  says why (owner, 2026-12-06: "Nothing is on right now"). A family hidden in the bar is left out of the question: a
+ *  light on with Lights hidden is still something on, and the bar shows Lights hidden. */
+export function nothingOnShown(
+  onlyOn: boolean, mapped: Iterable<string>, access: Pick<DeviceAccess, "sees">, state: (id: string) => HassEntity | undefined,
+): boolean {
+  if (!onlyOn) return false;
+  let any = false;
+  for (const id of mapped) {
+    any = true;
+    if (access.sees(id) && isSwitchedOn(state(id), id)) return false;
+  }
+  return any;
 }
 
 /** What one profile may do with each device. `drawnType`: how the asking surface draws it (a mesh's resolved mapping,
@@ -73,7 +100,7 @@ export interface DeviceAccess {
    *  `listUnmappedDevices` (a guest) lists only what is on the map. `has` makes the answer an id set. */
   has(id: string): boolean;
   /** Drawn ON THE MAP NOW (3D or pictures): it sees it, its family is not filtered off, it is not hidden in the villa's
-   *  system. The 3D map asks the same rule with its own config (admits). */
+   *  system, and it is on while Only on is pressed. The 3D map asks the same rule with its own config (mapShows). */
   onMap(id: string, drawnType?: EntityType): boolean;
   /** May SWITCH it: sees it, and controls devices at all. */
   controls(id: string): boolean;
@@ -94,6 +121,8 @@ export interface AccessInput {
   mapped?: IdSet;
   /** The map filter now (AppConfig.hiddenCategories). */
   filter?: readonly Category[];
+  /** Only on, pressed (AppConfig.onlyOn): the map shows what is switched on only. */
+  onlyOn?: boolean;
   /** Hidden in the villa's system (VillaDevices.isHidden). */
   isHidden?: (id: string) => boolean;
 }
@@ -101,7 +130,7 @@ export interface AccessInput {
 const NOWHERE: IdSet = { has: () => false };
 
 export function deviceAccess(input: AccessInput): DeviceAccess {
-  const { role, entityMap, entities, mapped = NOWHERE, filter = [], isHidden = () => false } = input;
+  const { role, entityMap, entities, mapped = NOWHERE, filter = [], onlyOn = false, isHidden = () => false } = input;
   // whose badge each linked entity wears, indexed once (badgeOwnerOf reads the whole map per call): the first device
   // naming it, the order badgeOwnerOf reads
   const owners = new Map<string, string>();
@@ -121,7 +150,7 @@ export function deviceAccess(input: AccessInput): DeviceAccess {
     return s;
   };
   const roleAllowed = role ? allowanceOf(role) : null;
-  const mapAllowed = role ? allowanceOf(role, filter) : null;
+  const mapAllowed: MapFilter | null = role ? { ...allowanceOf(role, filter), onlyOn } : null;
   const listsAll = !!role && hasCapability(role, "listUnmappedDevices");
   const controlsAny = !!role && hasCapability(role, "controlEntities");
   const sees = (id: string, drawnType?: EntityType) => !!roleAllowed && admits(roleAllowed, id, subject(id, drawnType));
@@ -130,7 +159,8 @@ export function deviceAccess(input: AccessInput): DeviceAccess {
     category: (id) => subject(id).category,
     sees,
     has: (id) => sees(id) && (listsAll || mapped.has(id)),
-    onMap: (id, drawnType) => !!mapAllowed && mapShows(id, subject(id, drawnType), mapAllowed, { config: { isHidden } }),
+    onMap: (id, drawnType) => !!mapAllowed
+      && mapShows(id, subject(id, drawnType), mapAllowed, { config: { isHidden }, state: (e) => entities[e] }),
     controls: (id) => controlsAny && sees(id),
     watches: (id) => !!role && isTypeAllowed(role, "camera") && sees(id),
     panel: (id, { control }) => {

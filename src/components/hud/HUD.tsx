@@ -31,7 +31,7 @@ import {
   // MapIcon, not Map: the bare name shadows the global Map constructor,
   // which this file also uses.
   Settings, Map as MapIcon, PersonStanding,
-  Minus, Plus, CircleHelp, TriangleAlert, Bot, Wrench, LayoutGrid, Power, Search } from "lucide-react";
+  Minus, Plus, Scaling, ToggleRight, TriangleAlert, Bot, Wrench, LayoutGrid, Power, Search } from "lucide-react";
 import { useHA } from "@/ha/HAStateStore";
 import { useConfig } from "@/config/ConfigContext";
 import InfoTip from "@/components/common/InfoTip";
@@ -41,10 +41,9 @@ import { useVillaModel } from "@/config/VillaModel";
 import { ROLE_LABELS, ROLE_INITIALS } from "@/auth/roles";
 import { resolveSiteTitle } from "@/config/AppConfig";
 import { VestaAppIcon } from "@/components/VestaMark";
-import { CATEGORY_ORDER, CATEGORY_LABELS, CATEGORY_ICONS, CATEGORY_WORDS } from "@/config/EntityCategories";
+import { CATEGORY_LABELS, CATEGORY_ICONS, CATEGORY_WORDS } from "@/config/EntityCategories";
 import { categoryChipStyle } from "@/components/common/categoryChip";
 import { useResolvedTheme } from "@/hooks/useResolvedTheme";
-import { ENTITY_ICON_SCALE_MIN, ENTITY_ICON_SCALE_MAX, clampIconScale } from "@/config/AppConfig";
 import type { Category, TeleportPoint } from "@/types/scene.types";
 import VirtualJoystick from "./VirtualJoystick";
 import ViewControls from "./ViewControls";
@@ -56,7 +55,7 @@ import {
   openRoomRing, ringChipKey, ringFloorItems, ringFloors, ringKey, ringOpensOn, ringRoomItems, ringTap, roomsOnFloor,
   type RingAct, type RingAt, type RoomRing,
 } from "./roomDial";
-import LegendModal from "./LegendModal";
+import { shownFamilies, useBadgeSize } from "./MapKeys";
 import type { Doors } from "@/auth/doors";
 import { useVillaAttention } from "@/components/cockpit/useVillaAttention";
 import type { VillaHealthLevel } from "@/config/attention";
@@ -66,13 +65,6 @@ import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import { countOf } from "@/utils/countOf";
 import Button from "@/components/common/Button";
 import { simpleTopBar } from "@/auth/permissions";
-
-// Label-size stepper (next to the category filter): each click moves
-// entityIconScale by this much, clamped to the shared
-// [ENTITY_ICON_SCALE_MIN, ENTITY_ICON_SCALE_MAX] bounds. The floor is NOT
-// zero any more — see ENTITY_ICON_SCALE_MIN for why scale-to-zero was
-// removed.
-const LABEL_SCALE_STEP = 0.25;
 
 interface Props {
   currentFloor: number;
@@ -89,8 +81,6 @@ interface Props {
    *  whether its callback was passed. */
   doors: Doors;
   onOpenSettings: () => void;
-  /** Open the Quick tips card again (the map legend's "Show the tips again"). */
-  onShowTips: () => void;
   /** Open Search (devices, rooms, scenes: hud/SearchWindow). */
   onOpenSearch: () => void;
   onMove: (x: number, y: number) => void;
@@ -115,7 +105,7 @@ interface Props {
   onAskVesta: () => void;
   /** Long-press (or hold Enter/Space) a category filter icon — list every
    *  device in that category, the same group-modal every SummaryBar tile
-   *  already opens. A plain tap keeps toggling that category's visibility. */
+   *  already opens. A plain tap toggles that category's visibility, for every profile. */
   onOpenCategory: (category: Category) => void;
   /** The families with at least one device (villaVisibility.occupiedCategories): only these have a button, in order,
    *  no gaps (owner, 2026-11-14). Null or absent while the villa loads: every family, so the bar never flashes empty. */
@@ -147,7 +137,7 @@ export default function HUD({
   doors, onOpenSettings, onMove,
   viewMode, onToggleViewMode,
   hasOverviewDefault, onApplyOverviewDefault, onSaveOverviewDefault,
-  onOpenCockpit, onAskVesta, onOpenCategory, onOpenPresence, onShowTips, onOpenSearch, families, has3d = true,
+  onOpenCockpit, onAskVesta, onOpenCategory, onOpenPresence, onOpenSearch, families, has3d = true,
 }: Props) {
   const { connection, haConfig } = useHA();
   const { config, update } = useConfig();
@@ -156,10 +146,10 @@ export default function HUD({
   //  - A WORD UNDER EACH ICON (owner, 2026-11-21, review P3-01): a walk-up guest cannot learn icon-only chrome by
   //    hovering. The bar grows for it (--hud-bar-h, 01-base.css), and what sits under the bar (the left column, the
   //    notices) follows that one height.
-  //  - A FAMILY'S BUTTON OPENS ITS LIST (owner, 2026-12-06, option C2), as the bottom bar's tile does; showing or hiding
-  //    it on the map and the badges' size are in the Help window, named Map (LegendModal `map`), and the bar has no
-  //    Smaller and Bigger.
-  // Other profiles keep the icon-only bar, a tap hiding a family, Smaller and Bigger, and the Help window.
+  //  - NO SMALLER AND BIGGER in the bar: the badges' size is in Settings › Map keys (MapKeys).
+  // ⚠️ A FAMILY'S BUTTON IS EVERY PROFILE'S (owner, 2026-12-06: "In guest profile, let the user click to hide an entity
+  // badge family on VESTA; only a long press on these icons shall open the modal, the same way it's handled for other
+  // profiles"): a tap shows or hides it on the map, a hold opens its list. (Option C2 made a guest's tap open the list.)
   const simple = simpleTopBar(role);
   const captions = simple;
   const caption = (word: string) => (captions ? word : undefined);
@@ -324,9 +314,7 @@ export default function HUD({
   // The category buttons' colours are composited from the theme's tokens
   // (common/categoryChip): re-render when the theme changes.
   useResolvedTheme();
-  const visibleCategories = (role
-    ? CATEGORY_ORDER.filter(access.family)
-    : CATEGORY_ORDER).filter((c) => !families || families.has(c));
+  const visibleCategories = shownFamilies(role, access, families);
 
   // The category pill still scrolls horizontally when its (variable) button
   // count exceeds the width its grid track got — it just no longer announces
@@ -349,7 +337,6 @@ export default function HUD({
   const barMic = barMicShown(thread.shown, useBarRoom(barRef));
   // ...and the menu's row only where that button is not (owner, 2026-10-31): one decision for both
   const menuAsk = menuAskShown(thread.shown, barMic);
-  const [legendOpen, setLegendOpen] = useState(false);
 
   // The view toggle + default-view anchor (and their tap-vs-hold gesture) live
   // in <ViewControls>, rendered either here or inside the SummaryBar.
@@ -431,17 +418,11 @@ export default function HUD({
   };
   const onCatClick = (cat: Category) => () => {
     if (catConsume()) return;
-    if (simple) onOpenCategory(cat);
-    else toggleCategory(cat);
+    toggleCategory(cat);
   };
 
-  // Clamped on READ too, so a value persisted before the floor existed (a
-  // stored 0) shows the stepper in a valid state instead of a stuck "-".
-  const labelScale = clampIconScale(config.entityIconScale);
-  const stepLabelScale = (delta: number) => {
-    const next = clampIconScale(Math.round((labelScale + delta) * 4) / 4);
-    update({ entityIconScale: next });
-  };
+  // the badges' size, the same step as Map keys' (MapKeys.useBadgeSize)
+  const size = useBadgeSize();
 
 
   return (
@@ -551,8 +532,8 @@ export default function HUD({
                   // (common/categoryChip): shown = the category's own tint,
                   // hidden = the neutral surface, dimmed. Not `.active`, whose
                   // accent fill would paint every category the same green.
-                  className={`hud-cat-btn${hidden && !simple ? " is-hidden" : ""}`}
-                  style={categoryChipStyle(cat, simple || !hidden)}
+                  className={`hud-cat-btn${hidden ? " is-hidden" : ""}`}
+                  style={categoryChipStyle(cat, !hidden)}
                   {...catHold}
                   onPointerDown={onCatPointerDown(cat)}
                   // Space-only, and that now comes from the hook's nativeButton
@@ -560,30 +541,30 @@ export default function HUD({
                   onKeyDown={onCatKeyDown(cat)}
                   onContextMenu={(e) => e.preventDefault()}
                   onClick={onCatClick(cat)}
-                  tip={simple ? `The ${CATEGORY_LABELS[cat]} devices, as a list`
-                    : `${hidden ? "Show" : "Hide"} ${CATEGORY_LABELS[cat]} devices on the map, hold to list them`}
-                  label={simple ? `${CATEGORY_WORDS[cat]} list` : `${CATEGORY_LABELS[cat]} devices on the map`}
+                  tip={`${hidden ? "Show" : "Hide"} ${CATEGORY_LABELS[cat]} devices on the map, hold to list them`}
+                  label={`${CATEGORY_LABELS[cat]} devices on the map`}
                   caption={caption(CATEGORY_WORDS[cat])}
-                  aria-pressed={simple ? undefined : !hidden}
+                  aria-pressed={!hidden}
                 />
               );
             })}
-            {/* The colour-legend (?) lives INSIDE the category row — it explains
-                exactly these colours, so it belongs with them — fenced off by a
-                separator. Roomy screens only: on a phone it stays in the
-                overflow menu (see .hud-cat-help's media query), which is where
-                the whole right-hand cluster collapses to. */}
-            <span className="hud-cat-sep hud-cat-help" aria-hidden="true" />
-            <Button on="map" icon={<CircleHelp size={24} />} className="hud-cat-help"
-              onClick={() => setLegendOpen(true)}
-              tip={simple ? "The map: what it shows, the badges' size, what the colours mean" : "What do these colours mean, and the keyboard keys"}
-              label={simple ? "Map" : "Map colours and keyboard keys"}
-              caption={caption(simple ? "Map" : "Help")} />
+            {/* ⚠️ ONLY ON, WHERE THE (?) WAS, FOR EVERY PROFILE (owner, 2026-12-06: "Instead of this (?) icon, show an
+                'Only On' icon that will allow to only display entities on the MAP view that are ON. The objective is
+                for the user to quickly see only the devices/entities that are currently ON at home"): pressed, the map
+                (3D or pictures) shows the badges of devices switched on now only, with the family filter (both apply);
+                the accent fill while pressed, as anything selected. Kept on this device as the family filter is
+                (AppConfig.onlyOn); which devices count as on is deviceAccess.MapFilter's. After a separator: it is
+                about every family, not one. */}
+            <span className="hud-cat-sep" aria-hidden="true" />
+            <Button on="map" icon={<ToggleRight size={24} />} className="hud-only-on" lit={config.onlyOn}
+              onClick={() => update({ onlyOn: !config.onlyOn })}
+              tip="Show only what is on" label="Only on: show only what is on" caption={caption("Only on")}
+              aria-pressed={config.onlyOn} />
           </div>
 
           {/* Label size: steps the in-scene badge scale by 0.25 per click,
               down to 0 (hidden). Replaces the old Settings slider. Hidden on
-              a phone (.hud-labelsize-btn, same breakpoint as .hud-cat-help) —
+              a phone (.hud-labelsize-btn, the compact bar's breakpoint) —
               a scrollable category row plus this pill was more than a narrow
               screen can show without scrolling to reach it; the SAME control
               lives in the overflow dropdown (.hud-right) instead, always
@@ -596,11 +577,9 @@ export default function HUD({
               the overflow button. */}
           {!simple && <div className="hud-group hud-labelsize-group" role="toolbar" aria-label="Label size">
             <Button on="map" icon={<Minus size={24} />} className="hud-labelsize-btn" label="Decrease label size"
-              caption={caption("Smaller")}
-              onClick={() => stepLabelScale(-LABEL_SCALE_STEP)} disabled={labelScale <= ENTITY_ICON_SCALE_MIN} />
+              onClick={() => size.step(false)} disabled={!size.canSmaller} />
             <Button on="map" icon={<Plus size={24} />} className="hud-labelsize-btn" label="Increase label size"
-              caption={caption("Bigger")}
-              onClick={() => stepLabelScale(LABEL_SCALE_STEP)} disabled={labelScale >= ENTITY_ICON_SCALE_MAX} />
+              onClick={() => size.step(true)} disabled={!size.canBigger} />
           </div>}
         </div>
 
@@ -646,8 +625,7 @@ export default function HUD({
                 idle={talker ? "Ask VESTA: tap to open, hold to talk" : "Ask VESTA"} caption={caption("Voice")} />
             )}
             {cockpitButton}
-            {/* (The colour-legend button moved into the category row — it
-                explains those very colours. See .hud-cat-help.) */}
+            {/* (The colour legend is Map keys, a tab of the settings: hud/MapKeys.) */}
             {/* (The first-person / bird's-eye switch moved to the left
                 column, under Rooms — see .hud-left-col below.) */}
             {/* Who is signed in, as ONE round badge, last on the right
@@ -721,33 +699,19 @@ export default function HUD({
                     stepping size is inherently a repeated action, and
                     re-opening the dropdown after every click would be far
                     more annoying than leaving it open. */}
-                {/* the simple top bar (a guest's): the Map window, which holds the badges' size (owner, 2026-12-06, C2) */}
-                {simple ? (
-                  <button role="menuitem" className="hud-menu-item" onClick={() => { setMenuOpen(false); setLegendOpen(true); }}>
-                    <CircleHelp size={18} aria-hidden="true" />
-                    <span>Map</span>
-                  </button>
-                ) : <div className="hud-menu-item hud-menu-stepper" role="none">
-                  {/* "(?) Label size": the title is the way to the map-colours
-                      legend on a phone (owner, 2.496.246) — it replaced the
-                      menu's own "Map colours" row. Only the title opens it;
-                      the −/+ beside it still only step the size. */}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="hud-menu-help"
-                    onClick={() => { setMenuOpen(false); setLegendOpen(true); }}
-                    aria-label="Label size, what the map colours mean"
-                  >
-                    {/* the (?) where every other row has its icon, so the words line up (owner, 2026-10-14) */}
-                    <CircleHelp size={18} aria-hidden="true" />
+                {/* the simple top bar (a guest's) has no Smaller and Bigger: its badges' size is in Settings › Map keys */}
+                {!simple && <div className="hud-menu-item hud-menu-stepper" role="none">
+                  {/* ⚠️ NO (?) HERE ANY MORE (owner, 2026-12-06): the row's title opened the map's colours, which are
+                      Map keys, a tab of the settings, now; the title is the row's name only */}
+                  <span className="hud-menu-stepper-name">
+                    <Scaling size={18} aria-hidden="true" />
                     <span>Label size</span>
-                  </button>
+                  </span>
                   <div className="row" style={{ gap: 6 }}>
                     <Button on="map" icon={<Minus size={16} />} label="Decrease label size"
-                      onClick={() => stepLabelScale(-LABEL_SCALE_STEP)} disabled={labelScale <= ENTITY_ICON_SCALE_MIN} />
+                      onClick={() => size.step(false)} disabled={!size.canSmaller} />
                     <Button on="map" icon={<Plus size={16} />} label="Increase label size"
-                      onClick={() => stepLabelScale(LABEL_SCALE_STEP)} disabled={labelScale >= ENTITY_ICON_SCALE_MAX} />
+                      onClick={() => size.step(true)} disabled={!size.canBigger} />
                   </div>
                 </div>}
                 {/* Same view switch as the inline row's, immediately before
@@ -768,16 +732,6 @@ export default function HUD({
           </div>
         </div>
       </div>
-
-      {legendOpen && (
-        <LegendModal onClose={() => setLegendOpen(false)} listable={visibleCategories} has3d={has3d}
-          map={simple ? { hidden: config.hiddenCategories, onToggle: toggleCategory, scale: labelScale,
-            canSmaller: labelScale > ENTITY_ICON_SCALE_MIN, canBigger: labelScale < ENTITY_ICON_SCALE_MAX,
-            onStep: (bigger) => stepLabelScale(bigger ? LABEL_SCALE_STEP : -LABEL_SCALE_STEP) } : undefined}
-          onListCategory={(category) => { setLegendOpen(false); onOpenCategory(category); }}
-          onShowTips={() => { setLegendOpen(false); onShowTips(); }} />
-      )}
-
 
       {/* Left column: the labelled Rooms button (a tap: the rooms ring, its
           floors, a floor held its rooms; a hold: the Rooms window). (The default-view "anchor" that used to live

@@ -223,18 +223,9 @@
   .hud-menu-stepper:hover { background: transparent; }
 }
 .hud-menu-stepper .icon-btn { width: 32px; height: 32px; }
-/* "(?) Label size": the row's title is itself a button, opening the colour
-   legend — the (?) in the icon column and the 10px gap of every other row, so
-   its words start where theirs do; its -6px margin cancels its own padding. */
-.hud-menu-help {
-  display: inline-flex; align-items: center; gap: 10px;
-  margin: -6px -6px; padding: 6px; border: none; border-radius: 8px;
-  background: transparent; color: inherit; font: inherit; cursor: pointer;
-}
-.hud-menu-help:active { background: var(--bg-input); }
-@media (hover: hover) {
-  .hud-menu-help:hover { background: var(--bg-input); }
-}
+/* "Label size": the row's name, its icon in the icon column and the 10px gap of every other row, so its words start
+   where theirs do (the (?) that opened the map's colours from here went to Settings › Map keys, owner 2026-12-06). */
+.hud-menu-stepper-name { display: inline-flex; align-items: center; gap: 10px; }
 /* A menu's row that is the current choice (Button on="menu" lit). */
 .hud-menu-item.active { background: var(--accent); color: var(--text-on-accent); }
 .hud-menu-item.active svg { color: inherit; }
