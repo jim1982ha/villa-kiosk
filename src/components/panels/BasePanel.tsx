@@ -337,7 +337,7 @@ function VideoFrame({ title, label, entityId, offline, look, onClose }: {
         <>
           <div className="camera-picker-backdrop" onClick={closeReadings} />
           <div className="hud-menu camera-readings-menu" role="dialog" aria-label="Also on this device">
-            <DeviceReadings />
+            <DeviceReadings opened />
           </div>
         </>
       )}

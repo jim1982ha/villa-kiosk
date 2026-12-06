@@ -123,6 +123,12 @@
 .vesta-notice.closable { position: relative; }
 .vesta-notice.closable .vesta-notice-text::before { content: ""; float: right; width: 26px; height: 18px; }
 .vesta-notice-close { position: absolute; top: 6px; right: 10px; display: flex; }
+/* ⚠️ A NOTICE WHOSE BUTTONS SIT ON ITS FIRST LINE (owner, 2026-12-06: the room notice's ✕ "overlapping the Devices
+   button"): the spacer only keeps words off the ✕, a button in that line ran under it. There the ✕ is the line's last
+   item, centred on it, so nothing can reach under it; any notice that lays its buttons inline says so with .inline */
+.vesta-notice.closable.inline { align-items: center; }
+.vesta-notice.closable.inline .vesta-notice-close { position: static; flex: 0 0 auto; margin-right: -6px; }
+.vesta-notice.closable.inline .vesta-notice-text::before { display: none; }
 /* ⚠️ AN ALERT'S NOTICE IS ITS CARD'S HEAD (UI scan, 2026-11-10; RecordCard RecordHead): the card's own strip and first
    line, in the strip's colour (--tone is its --strip: 07-facility.css .strip-*). The notice is the band: the strip
    brings no band, padding or height of its own, the first line reads on, at the notice's size, from the left. */

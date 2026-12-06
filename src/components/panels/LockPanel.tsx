@@ -110,7 +110,7 @@ function UnlocksToday({ entityId, stamp }: { entityId: string; stamp?: string })
   const rows = unlocks === "failed" ? [] : unlocks.map((u, i) => ({ key: `${u.at}-${i}`, label: clockTime(u.at),
     value: u.facts.map((f) => `${f.words}: ${f.value}`).join(" · ") }));
   return (
-    <ReadingsSection title="Unlocked today" noun="unlock" resetOn={entityId} rows={rows} folded
+    <ReadingsSection title="Unlocked today" noun="unlock" resetOn={entityId} rows={rows}
       empty={unlocks === "failed" ? "Today's unlocks could not be read" : "No unlocks today"}
       emptyTone={unlocks === "failed" ? "warn" : undefined} />
   );
