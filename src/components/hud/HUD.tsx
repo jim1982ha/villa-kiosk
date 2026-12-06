@@ -51,10 +51,9 @@ import { useLongPress, HOLD_MS_HUD } from "@/hooks/useLongPress";
 import { useHomeAnchor } from "./useHomeAnchor";
 import { barMicShown, menuAskShown, useBarRoom } from "./barRoom";
 import RadialRoomMenu, { rowLabelWidth } from "./RadialRoomMenu";
-import {
-  openRoomRing, ringChipKey, ringFloorItems, ringFloors, ringKey, ringOpensOn, ringRoomItems, ringTap, roomsOnFloor,
-  type RingAct, type RingAt, type RoomRing,
-} from "./roomDial";
+import { openRoomRing, ringFloorItems, ringFloors, ringRoomItems, roomsOnFloor } from "./roomDial";
+import { RING_CLOSED, ringStep, type RingEvent, type RingState, type RingVilla } from "./roomRing";
+import { useTapOrHold } from "./useTapOrHold";
 import { shownFamilies, useBadgeSize } from "./MapKeys";
 import type { Doors } from "@/auth/doors";
 import { useVillaAttention } from "@/components/cockpit/useVillaAttention";
@@ -236,38 +235,34 @@ export default function HUD({
   // the villa staying on its floor (owner, 2026-12-06, twice: "The room details shall only appear when the user
   // long-presses 1F / 2F"; "don't show the 2F floor without selecting a 2F room"); a room does what
   // choosing it in the Rooms window does (onNavigateRoom: framed, its strip shown); anywhere else closes.
-  // A HOLD opens the Rooms window; the hold is useLongPress's: its timing and the finger's drift tolerance. What each
-  // tap and key does is roomDial's (ringTap, ringKey, ringOpensOn).
+  // A HOLD opens the Rooms window. What every press and key does is roomRing's (ringStep); the hold's timing is
+  // useTapOrHold's, for Rooms and the floor chips alike. This wires them: the state, and what each act does here.
   const roomsBtn = useRef<HTMLButtonElement>(null);
-  /** The open ring: where it sits, the floor whose rooms show, the chip the keys are on. */
-  const [ring, setRing] = useState<{ at: RoomRing; open: number | null; focus: string | null } | null>(null);
-  useBackToClose(() => setRing(null), ring !== null);
+  /** The ring's state; the press steps come from timers and listeners, so each reads the latest (ringRef). */
+  const [ring, setRing] = useState<RingState>(RING_CLOSED);
+  const ringRef = useRef(ring);
   const ringStoreys = ringFloors(has3d, availFloors, config.teleportPoints);
   /** The floor the villa shows, the pill on the Rooms button and lit in the ring (a walker's floor in first person): none for a villa of one floor, nor on the
    *  villa pictures (every floor on screen). */
   const shownFloor = has3d && availFloors.length > 1 ? currentFloor : null;
-  const openRing = (keyed: boolean) => {
-    const b = roomsBtn.current?.getBoundingClientRect();
-    if (!b) return;
-    if (ringStoreys.length === 0) { onOpenTeleport(); return; }   // no room yet: the Rooms window says how to add one
-    setRing({ at: openRoomRing(ringStoreys, b, viewport()),
-      open: ringOpensOn(ringStoreys, shownFloor, keyed), focus: null });
+  const villa: RingVilla = {
+    shown: shownFloor,
+    roomsOf: (f) => roomsOnFloor(config.teleportPoints, f).map((p) => p.name),
+    place: () => {
+      const b = roomsBtn.current?.getBoundingClientRect();
+      return b ? openRoomRing(ringStoreys, b, viewport()) : null;
+    },
   };
-  // not nativeButton: Enter held opens the Rooms window too, its keydown kept from clicking (onRoomsKeyDown)
-  const roomsHold = useLongPress(onOpenTeleport, { holdMs: HOLD_MS_HUD });
-
-  const ringFloorChips = ring ? ringFloorItems(ring.at, shownFloor, ring.open) : [];
-  const ringRooms = ring && ring.open != null
-    ? ringRoomItems(config.teleportPoints, ring.open, ring.at, viewport(), rowLabelWidth) : { items: [], rows: null };
-  const ringChips = [...ringFloorChips, ...ringRooms.items];
-
-  const ringAct = (a: RingAct) => {
-    // ⚠️ A HOLD ONLY LISTS (owner, 2026-12-06: "don't show the 2F floor without selecting a 2F room or confirming the
-    // end of the long press on the 2F button"): the villa stays on its floor; a room of that floor, or a tap, moves it
-    if (a.do === "rooms") { setRing((r) => r && { ...r, open: a.floor }); return; }
-    if (a.do === "floor") { onShowFloor(a.floor); setRing(null); return; }
-    setRing(null);
-    if (a.do === "room") {
+  /** A ring event: its next state, and what it does (false: not the ring's, a key left to the browser). */
+  const ringDo = (e: RingEvent): boolean => {
+    const next = ringStep(ringRef.current, e, villa);
+    if (!next) return false;
+    ringRef.current = next.state;
+    setRing(next.state);
+    const a = next.act;
+    if (a?.do === "roomsWindow") onOpenTeleport();
+    else if (a?.do === "showFloor") onShowFloor(a.floor);
+    else if (a?.do === "goRoom") {
       // Exact match is correct HERE and deliberately not `roomKey` (/dry-audit,
       // 2026-08-18): the chip's label IS the stored name — `label: p.name`
       // where these items are built — so this is an identity lookup on one
@@ -276,41 +271,15 @@ export default function HUD({
       const point = config.teleportPoints.find((p) => p.name === a.name && (p.floor ?? 1) === a.floor);
       if (point) onNavigateRoom(point);
     }
-  };
-
-  const onRoomsPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0) return;
-    roomsHold.consumeClick();                // a hold whose click never came is not this press's
-    roomsHold.onPointerDown(e);
-  };
-  const onRoomsKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    e.preventDefault();                      // the press is timed here: no click of the browser's own on Enter
-    if (e.repeat) return;
-    roomsHold.consumeClick();
-    roomsHold.onKeyDown(e);
-  };
-  const onRoomsKeyUp = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    e.preventDefault();                      // ...nor on Space's release
-    roomsHold.onKeyUp();
-    if (!roomsHold.consumeClick()) openRing(true);   // let go before the hold: a tap
-  };
-  const onRoomsClick = () => {
-    if (roomsHold.consumeClick()) return;    // the hold's own click
-    openRing(false);
-  };
-  const onRingKey = (key: string, atKey: string | null) => {
-    if (!ring) return false;
-    const chip = ringChips.find((c) => c.key === atKey);
-    const at: RingAt | null = !chip ? null
-      : chip.kind === "floor" ? { kind: "floor", floor: chip.floor } : { kind: "room", floor: chip.floor, name: chip.label };
-    const next = ringKey(key, at, ring.at.floors, (f) => roomsOnFloor(config.teleportPoints, f).map((p) => p.name));
-    if (next === null) return false;
-    if (next === "close") setRing(null);
-    else setRing({ ...ring, open: next.open, focus: ringChipKey(next.at) });
     return true;
   };
+  useBackToClose(() => ringDo({ type: "close" }), ring.at !== null);
+  // not nativeButton: Enter held opens the Rooms window too, its keydown kept from clicking; let go on its click
+  const roomsPress = useTapOrHold({ letGoOnClick: true })((press) => ringDo({ type: "press", on: "rooms", press }));
+
+  const ringFloorChips = ring.at ? ringFloorItems(ring.at, shownFloor, ring.listed) : [];
+  const ringRooms = ring.at && ring.listed != null
+    ? ringRoomItems(config.teleportPoints, ring.listed, ring.at, viewport(), rowLabelWidth) : { items: [], rows: null };
 
   // Only the categories this profile may see get a filter button (its one answer, auth/deviceAccess: family); the
   // scene enforces the same set (see filterConfigForRole), so the HUD never offers a toggle that could reveal a
@@ -436,14 +405,10 @@ export default function HUD({
       <RadialRoomMenu
         floors={ringFloorChips}
         rooms={ringRooms.items}
-        open={!!ring}
+        open={ring.at !== null}
         rows={ringRooms.rows}
-        focusKey={ring?.focus ?? null}
-        onPick={(it) => ringAct(ringTap(it))}
-        onHold={(it) => ringAct(ringTap(it, true))}
-        onHoldEnd={(it) => { if (it.kind === "floor") onShowFloor(it.floor); }}
-        onBackdrop={() => setRing(null)}
-        onKey={onRingKey}
+        focus={ring.focus}
+        onEvent={ringDo}
       />
 
       <div className="hud-topbar" ref={barRef}>
@@ -769,11 +734,7 @@ export default function HUD({
             label={shownFloor != null ? `Rooms, floor ${shownFloor} shown` : "Rooms"}
             tip="Rooms: tap for the floors, hold for the list of rooms"
             aria-describedby="rooms-btn-hint" style={{ touchAction: "none" }}
-            onPointerDown={onRoomsPointerDown} onPointerMove={roomsHold.onPointerMove}
-            onPointerUp={roomsHold.onPointerUp} onPointerLeave={roomsHold.onPointerLeave}
-            onPointerCancel={roomsHold.onPointerCancel}
-            onContextMenu={(e) => e.preventDefault()}
-            onKeyDown={onRoomsKeyDown} onKeyUp={onRoomsKeyUp} onClick={onRoomsClick} />
+            {...roomsPress} onContextMenu={(e) => e.preventDefault()} />
           <span id="rooms-btn-hint" className="sr-only">Tap for the floors: tap one to show it, hold one to list its rooms. Hold Rooms (or hold Enter) for the list of rooms</span>
           {/* The first-person / bird's-eye switch closes the section, after a hairline, drawn like Rooms (owner,
               2.496.248); roomy screens only, on a phone it stays in the overflow menu (.hud-view-btn) */}
