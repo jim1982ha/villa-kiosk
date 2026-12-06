@@ -808,13 +808,6 @@ export default function HUD({
               {f}F
             </Button>
           ))}
-          {/* The first-person / bird's-eye switch, last in the floor section
-              and drawn like 1F/2F (owner, 2.496.248). Roomy screens only: on
-              a phone it stays in the overflow menu (.hud-view-btn's media
-              query, the same breakpoints as .hud-right-inline). */}
-          <span className="hud-stack-sep hud-view-btn" aria-hidden="true" />
-          <ViewControls className="hud-view-btn" viewMode={viewMode} onToggleViewMode={onToggleViewMode} />
-          <span className="hud-stack-sep" aria-hidden="true" />
         </>}
         {/* ⚠️ ROOMS, LABELLED, ON EVERY SCREEN (owner, 2026-12-06): the rooms picker was a row of the account menu and
             a hold on 1F/2F. A word under its icon, as the presence tile below; the pictures have it too. Its hold is
@@ -827,6 +820,13 @@ export default function HUD({
             onContextMenu={(e) => e.preventDefault()}
             onKeyDown={onRoomsKeyDown} onKeyUp={onRoomsKeyUp} onClick={onRoomsClick} />
           <span id="rooms-btn-hint" className="sr-only">Hold (or hold Enter) for the floors, then their rooms</span>
+          {/* ⚠️ ROOMS RIGHT UNDER 2F (owner, 2026-12-06: "right below the 2F button, and not below the Visualisation
+              mode button"): the first-person / bird's-eye switch closes the section, after a hairline, drawn like 1F/2F
+              (owner, 2.496.248); roomy screens only, on a phone it stays in the overflow menu (.hud-view-btn) */}
+          {has3d && <>
+            <span className="hud-stack-sep hud-view-btn" aria-hidden="true" />
+            <ViewControls className="hud-view-btn" viewMode={viewMode} onToggleViewMode={onToggleViewMode} />
+          </>}
         </div>
         {/* Is the villa seen as empty or occupied — its own section, on every screen (owner, 2026-10-18) */}
         <PresenceTile onOpen={onOpenPresence} />

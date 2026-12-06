@@ -254,6 +254,8 @@ const UNLOCK_SETTLE_MS = 30_000;
 const UNSECURED = new Set(["unlocked", "open"]);
 /** A state after which "unlocked" is the lock found again, not an unlock. */
 const NOT_KNOWN = new Set(["unavailable", "unknown"]);
+/** What a lock reports when it does not know (who opened it, how): words that say nothing. */
+const NOTHING_SAID = new Set(["unspecified", "unknown", "none", "null", "undefined", "n/a", "na", "-", "not specified", "unavailable"]);
 
 /** A lock's unlocks in `rows` (oldest first, from `from`), oldest first. ⚠️ WHO CAME IN AND HOW (owner, 2026-12-06):
  *  each unlock carries the attributes that changed with it, and every attribute that changed with any other unlock
@@ -261,8 +263,11 @@ const NOT_KNOWN = new Set(["unavailable", "unknown"]);
  *  nothing. A state carried in from before `from`, or a lock found again after losing contact, is no unlock. */
 export function lockUnlocks(rows: readonly LockRow[], from: number): LockUnlock[] {
   const t = (r: LockRow) => Date.parse(r.last_updated ?? r.last_changed);
+  // ⚠️ A VALUE THAT SAYS NOTHING IS NOT SAID (owner, 2026-12-06: "08:59 · changed by: Unspecified"): a lock that does
+  // not know who opened it reports a placeholder; the unlock then shows its time alone
   const said = (v: unknown): v is string | number | boolean =>
-    (typeof v === "string" && v.trim() !== "") || typeof v === "number" || typeof v === "boolean";
+    (typeof v === "string" && v.trim() !== "" && !NOTHING_SAID.has(v.trim().toLowerCase()))
+    || typeof v === "number" || typeof v === "boolean";
   const found: { at: number; attrs: Record<string, unknown>; changed: string[] }[] = [];
   rows.forEach((r, i) => {
     const prev = i > 0 ? rows[i - 1] : null;
