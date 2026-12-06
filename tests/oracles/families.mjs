@@ -33,7 +33,7 @@ ck("  ...a problem sensor naming no device of its own stays where its type goes 
 console.log("\n  the top bar draws a family's button only while something is in it:");
 {
   const ctx = (map) => ({ entityMap: map, entities: Object.fromEntries(Object.keys(map).map((id) => [id, { entity_id: id, state: "off", attributes: {} }])),
-    dismissed: new Set(), suppressed: new Set(), mapped: new Set(Object.keys(map)) });
+    dismissed: new Set(), suppressed: new Set(), mapped: new Set(Object.keys(map)), grouped: new Set() });
   const map = { "light.<room>": { entityId: "light.<room>", type: "light", label: "L" }, "lock.<door>": { entityId: "lock.<door>", type: "lock", label: "D" } };
   const got = occupiedCategories("owner", ctx(map), true);
   ck("a light and a lock: the light and access control families, nothing else", [...got].join() === "light,access_control", [...got]);

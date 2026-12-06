@@ -55,14 +55,14 @@ export interface ListSource {
   dismissed: IdSet; suppressed: IdSet; mapped: IdSet;
   /** Hidden in the villa's system (VillaDevices.isHidden): never listed, placed on the map or not. */
   isHidden?: (id: string) => boolean;
-  /** The device `id` belongs to (deviceGroups.deviceOf): a member of another device is that device's row. */
-  deviceOf?: (id: string) => string;
+  /** Folded by the owner into another device's badge (deviceGroups.groupMemberIds): no badge of its own
+   *  (EntityVisuals), so no row of its own. */
+  grouped: IdSet;
 }
 
 /** The villa's devices a profile's list may show, among them the `wanted` ones: the one rule under a category's list
  *  and a room's (below). */
-function listMembers(role: Role | null, ctx: ListSource, wanted: (id: string, mapping: EntityMapping) => boolean,
-  ownRow?: (id: string) => boolean): string[] {
+function listMembers(role: Role | null, ctx: ListSource, wanted: (id: string, mapping: EntityMapping) => boolean): string[] {
   if (role === null) return [];
   // what this profile may see of each device: the one answer (auth/deviceAccess)
   const access = deviceAccess({ role, entityMap: ctx.entityMap, entities: ctx.entities });
@@ -73,7 +73,11 @@ function listMembers(role: Role | null, ctx: ListSource, wanted: (id: string, ma
       // placed on the map, and each member of a device group were listed here and nowhere else.
       if (mapping.disabled) return false;
       if (ctx.isHidden?.(id)) return false;
-      if (ctx.deviceOf && ctx.deviceOf(id) !== id && !ownRow?.(id)) return false;
+      // ⚠️ EACH BADGE IS A ROW, NEVER ITS DEVICE'S (owner, 2026-12-06: "I don't want any exceptions: this rule shall be
+      // the generic one for all devices"): what the owner placed is listed by itself, in a room's list and a family's
+      // alike — two lamps on one wall switch are two rows. Only what has no badge of its own (the owner's group member)
+      // is left to its device. One device, one window still: a row's window lists its device's readings.
+      if (ctx.grouped.has(id)) return false;
       if (ctx.dismissed.has(id)) return false;
       if (!access.sees(id, mapping.type)) return false;
       return wanted(id, mapping);
@@ -112,8 +116,8 @@ export function roomMembers(
 ): string[] {
   const key = roomKey(room);
   // ⚠️ A ROOM HOLDS WHAT IS IN IT, EACH THING ON THE MAP BY ITSELF (owner, 2026-12-06: "consider the room for which an
-  // entity has been defined … everywhere and consistently … no exceptions"): the room's list is its badges, each in
-  // the room it resolved to (devicePlace.resolveRooms, per entity), never the row of the device it is a part of — a
-  // two-gang wall switch with a light in the Gym Room and one outdoors listed nothing in the Gym Room.
-  return listMembers(role, ctx, (id) => ctx.mapped.has(id) && roomKey(ctx.roomOf(id)) === key, () => true);
+  // entity has been defined … everywhere and consistently … no exceptions"): the room's list is its badges (listMembers),
+  // each in the room it resolved to (devicePlace.resolveRooms, per entity) — a two-gang wall switch with a light in the
+  // Gym Room and one outdoors lists the Gym Room's light there.
+  return listMembers(role, ctx, (id) => ctx.mapped.has(id) && roomKey(ctx.roomOf(id)) === key);
 }

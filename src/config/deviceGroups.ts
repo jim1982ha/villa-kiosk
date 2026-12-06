@@ -104,11 +104,15 @@ export function suggestDeviceGroups(
   entityMap: Record<string, EntityMapping>,
   existingGroups: DeviceGroup[],
   entityDeviceIds: Record<string, string> = {},
-  /** Hidden in the villa's system: never the row that stands for its device while another is not. */
+  /** Hidden in the villa's system: no badge, so not a thing on the map (onTheMap). */
   hidden: ReadonlySet<string> = new Set(),
 ): DeviceGroupSuggestion[] {
   const already = groupedEntityIds(existingGroups);
-  const ids = Object.keys(entityMap);
+  // ⚠️ ONLY WHAT IS ON THE MAP IS MERGED (owner, 2026-12-06: "I don't want any exceptions: this rule shall be the
+  // generic one for all devices"): a row switched off or hidden in the villa's system has no badge; it is a part like
+  // any the owner never placed, and deviceFolding gathers it under its device. So the row standing for a device is
+  // always one on the map, with no rule of its own for a switched-off or hidden row (the parking lock's hidden relay).
+  const ids = Object.keys(entityMap).filter((id) => onTheMap(entityMap, hidden, id));
   const idSet = new Set(ids);
   const suggestions: DeviceGroupSuggestion[] = [];
   const coveredByDeviceId = new Set<string>();
@@ -124,11 +128,7 @@ export function suggestDeviceGroups(
   for (const members of byDevice.values()) {
     if (members.length < 2) continue;
     // in the order the owner placed them (the entity map's own order: PLACED_ORDER)
-    // ⚠️ NEVER A SWITCHED-OFF ROW (owner, 2026-12-06): a row the owner turned off in Advanced Settings does not stand
-    // for its device while another of its rows is on
-    // nor one Home Assistant hides (a switch_as_x lock's own relay switch)
-    const on = members.filter((id) => !entityMap[id]?.disabled && !hidden.has(id));
-    const primary = on.find((id) => id.endsWith("_temperature")) ?? on[0] ?? members[0];
+    const primary = members.find((id) => id.endsWith("_temperature")) ?? members[0];
     for (const id of members) {
       if (id === primary) continue;
       suggestions.push({ primaryEntityId: primary, memberEntityId: id });
@@ -191,15 +191,22 @@ export function suggestDeviceGroups(
  *   • group members fold into their primary, so one physical device with
  *     three entities is one row.
  */
+/** A thing ON THE MAP: a row the owner placed (the entity map), switched on, not hidden in the villa's system — what
+ *  draws a badge (deviceActivity.drawsBadge). THE line between what the owner placed, judged by itself everywhere, and
+ *  a part nobody placed, which the fold gathers under its device (deviceFolding). */
+export function onTheMap(entityMap: Record<string, EntityMapping>, hidden: ReadonlySet<string>, id: string): boolean {
+  const m = entityMap[id];
+  return !!m && !m.disabled && !hidden.has(id);
+}
+
 /** Hidden in the villa's system: the entity, or the entity its device stands under (the fold) — ONE predicate for the
  *  device list (selectableDeviceIds) and every look (VillaDevices.isHidden → deviceActivity's LookSource), so the map
- *  can never paint red a device the Cockpit no longer lists (architecture review, 2026-10-21). */
-export function hiddenIn(hidden: ReadonlySet<string>, repOf: ReadonlyMap<string, string>,
-  placed?: (entityId: string) => boolean): (entityId: string) => boolean {
-  // ⚠️ A PLACED THING IS JUDGED BY ITSELF (owner, 2026-12-06: the parking door's lock, a switch_as_x wrapper, had no
-  // badge: its device stood under the relay switch it wraps, which Home Assistant hides): what the owner placed on the
-  // map is hidden only when it is hidden itself; the device's fold hides only the parts nobody placed.
-  return (id) => hidden.has(id) || (!placed?.(id) && hidden.has(repOf.get(id) ?? id));
+ *  can never paint red a device the Cockpit no longer lists (architecture review, 2026-10-21).
+ *  ⚠️ A PLACED THING IS JUDGED BY ITSELF, WITH NO EXCEPTION (owner, 2026-12-06: "I don't want any exceptions"): the
+ *  fold only ever stands a thing on the map under another thing on the map (deviceFolding), never under a hidden row,
+ *  so the device's term hides only the parts nobody placed (and the owner's group members, under a hidden badge). */
+export function hiddenIn(hidden: ReadonlySet<string>, repOf: ReadonlyMap<string, string>): (entityId: string) => boolean {
+  return (id) => hidden.has(id) || hidden.has(repOf.get(id) ?? id);
 }
 
 function selectableDeviceIds(
@@ -282,8 +289,12 @@ export function deviceFolding(
   // ⚠️ NEVER THE ALPHABET (architecture review item 7, 2026-11-13): each step took the placed entity whose id sorted
   // first, so a split station's battery went to whichever group's reading happened to be named "humidity…" or
   // "indoor…", and renaming an entity moved its battery to another card.
+  //
+  // ⚠️ "PLACED" IS ON THE MAP (onTheMap, owner 2026-12-06: no exceptions): a row switched off, or hidden in the villa's
+  // system, has no badge; it folds here like any part nobody placed — the parking lock's hidden relay under the lock.
   const groupOrder = new Map(deviceGroups.map((g, i) => [g.primaryEntityId, i]));
-  const placed = Object.keys(entityMap).filter((id) => !entityMap[id]?.disabled);
+  const placed = Object.keys(entityMap).filter((id) => onTheMap(entityMap, hidden, id));
+  const placedSet = new Set(placed);
   const placedOrder = new Map(placed.map((id, i) => [id, i]));
   const rank = (rep: string): [number, number] =>
     [groupOrder.get(rep) ?? Infinity, placedOrder.get(rep) ?? Infinity];
@@ -312,7 +323,7 @@ export function deviceFolding(
     add(deviceId === unit ? unitOwn : unitParts, unit, rep);
   }
   for (const [id, deviceId] of Object.entries(entityDeviceIds)) {
-    if (entityMap[id] || repOf.has(id)) continue;
+    if (placedSet.has(id) || repOf.has(id)) continue;
     const unit = deviceUnits[deviceId] ?? deviceId;
     const rep = standOf(onDevice.get(deviceId)) ?? standOf(unitOwn.get(unit)) ?? standOf(unitParts.get(unit));
     if (rep && rep !== id) repOf.set(id, rep);
@@ -396,7 +407,7 @@ export function lookFacts(input: Pick<VillaDeviceInput, "critical" | "hidden" | 
   | "deviceUnits" | "entityMap" | "deviceGroups">, folding: ReadonlyMap<string, string>): LookFacts {
   return {
     critical: criticalDevices(input.critical, folding, input.entityDeviceIds, input.deviceUnits),
-    isHidden: hiddenIn(input.hidden, folding, (id) => id in input.entityMap),
+    isHidden: hiddenIn(input.hidden, folding),
     partsOf: devicePartsOf(input, folding),
   };
 }
