@@ -14,7 +14,7 @@ import SummaryGroupPanel from "@/components/panels/SummaryGroupPanel";
 import { Layers } from "lucide-react";
 import HUD from "@/components/hud/HUD";
 import RoomLabel from "@/components/hud/RoomLabel";
-import RoomStrip from "@/components/hud/RoomStrip";
+import { RoomStripFor } from "@/components/hud/RoomStrip";
 import { useChosenRoom } from "./useChosenRoom";
 import { useMapCover, type CoverRect } from "@/components/hud/mapCover";
 import ConnectionBanner from "@/components/hud/ConnectionBanner";
@@ -578,8 +578,6 @@ export default function Dashboard() {
   const chosen = useChosenRoom({
     manager, view, viewMode, cameraRoom: room, currentFloor, onFloorChange,
     covered: !!screen.list || !!activePanel || Object.values(screen.windows).some(Boolean) || searchOpen || !!roomChoices,
-    roomDevices,
-    hasScenes: (r) => scenesForRoom(haScenes, r).length > 0,
   });
   const chooseRoom = chosen.choose;
 
@@ -840,8 +838,9 @@ export default function Dashboard() {
         {/* first, right under the top bar: the chosen room's strip; its slot stays, so the map can keep clear of it */}
         <div className="room-strip">
           {/* hidden (not closed) under anything opened over the map: back to it when that closes (pages/chosenRoom) */}
-          {chosen.strip && (
-            <RoomStrip key={chosen.strip.room} strip={chosen.strip} looks={chosen.looks} canControl={canControl}
+          {chosen.room && (
+            <RoomStripFor key={chosen.room} room={chosen.room} devices={roomDevices(chosen.room)}
+              hasScenes={scenesForRoom(haScenes, chosen.room).length > 0} canControl={canControl}
               onDevices={(s) => go({ type: "openList", list: { kind: "room", room: s.room, entityIds: [...s.entityIds] } })}
               onScenes={(s) => go({ type: "openList",
                 list: { kind: "room", room: s.room, entityIds: [...s.entityIds], at: "scenes" } })}
