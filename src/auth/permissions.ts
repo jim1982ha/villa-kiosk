@@ -199,6 +199,21 @@ export function isMappingAllowed(
   return isEntityAllowed(role, mapping.type, category);
 }
 
+/** Whether this profile may WATCH a camera (a stream, or a picture placed as one: panelRules.cameraChoices). It is
+ *  watched as a camera, so a profile denied cameras (a guest: roles.json deniedTypes) watches none whatever its
+ *  categories allow; and the device passes isMappingAllowed's rule (its domain, its category, its stored type). A
+ *  camera with no stored mapping is a camera. No role: none.
+ *
+ *  ⚠️ THE CAMERAS TILE ASKED THE CATEGORY ALONE (architecture review, 2026-12-06): a guest's categories include
+ *  access_control, so a doorbell camera counted on a guest's tile, and the camera window's own list asked nothing. */
+export function mayWatchCamera(
+  role: Role | null, entityId: string, mapping: EntityMapping | undefined,
+  entity: { attributes?: { device_class?: unknown } } | undefined,
+): boolean {
+  if (!role || !isTypeAllowed(role, "camera") || !domainAllowed(role, entityId)) return false;
+  return isEntityAllowed(role, mapping?.type ?? "camera", effectiveCategory(subjectOf(entityId, mapping, entity, "camera")));
+}
+
 /** Whether this profile may SWITCH this device from a list (Search): it controls devices at all, and the device's
  *  category and type are its own (isMappingAllowed's rule; a device with no stored mapping is typed from its id,
  *  EntityMap.deviceTypeOf). No role: nothing. */

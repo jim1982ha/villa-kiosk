@@ -35,7 +35,8 @@ import { useHistorySource } from "@/hooks/useHistorySource";
 import { cameraBarHistory } from "./cameraStatusBar";
 import StateTimeline from "./StateTimeline";
 import CameraDeviceButtons from "./CameraDeviceButtons";
-import { cameraOrder } from "@/utils/panelRules";
+import { camerasToWatch } from "@/utils/panelRules";
+import { useProfile } from "@/auth/ProfileContext";
 import { useVillaModel } from "@/config/VillaModel";
 import { useConfig } from "@/config/ConfigContext";
 import { readingOf, stateWords } from "@/config/reading";
@@ -243,17 +244,22 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // One per camera device of the villa, the stream placed in it (panelRules.cameraChoices, owner 2026-10-21).
   // ⚠️ CHOSEN AGAIN ONLY WHEN WHAT IT READS CHANGES: `entities`, `devices` and `entityLabel` are new on every push of
   // the villa's system, and the choice sorted every entity id of the villa each time. The key is everything
-  // cameraOrder reads, for the cameras and pictures alone (and the open one).
+  // camerasToWatch reads, for the cameras and pictures alone (and the open one).
+  // ⚠️ ONLY THE CAMERAS THIS PROFILE MAY WATCH (architecture review, 2026-12-06): the steps, the names and the picker
+  // listed every camera of the villa, whatever the profile; they read the tile's one list (panelRules.camerasToWatch).
+  const { role } = useProfile();
   const camKey = Object.keys(entities)
     .filter((id) => isDomain(id, "camera") || isPicture(id) || id === mapping.entityId)
     .map((id) => {
       const dev = devices.deviceOf(id);
-      return [id, entityLabel(id), dev, devices.has(dev), devices.isHidden(id), id in config.entityMap].join("\u0001");
+      const placed = config.entityMap[id];
+      return [id, entityLabel(id), dev, devices.has(dev), devices.isHidden(id), !!placed, placed?.type, placed?.category,
+        entities[id]?.attributes.device_class].join("\u0001");
     })
     .join("\u0000");
   const cameraIds = useMemo(
-    () => cameraOrder(Object.keys(entities), mapping.entityId, devices, (id) => id in config.entityMap, entityLabel),
-    [camKey, mapping.entityId]);
+    () => camerasToWatch(role, entities, config.entityMap, mapping.entityId, devices, entityLabel),
+    [camKey, mapping.entityId, role]);
   // the camera watched last on this device: marked in the bottom bar's Cameras list (panelRules.cameraMenu)
   useEffect(() => { setLastCamera(mapping.entityId); }, [mapping.entityId]);
   const camIndex = cameraIds.indexOf(mapping.entityId);

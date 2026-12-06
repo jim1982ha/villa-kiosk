@@ -130,12 +130,26 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
      R.cameraChoices(all, "camera.hik", hid, placed));
   const { readFileSync } = await import("node:fs");
   ck("  ...and the camera window steps through and lists exactly that",
-     /cameraOrder\(Object\.keys\(entities\), mapping\.entityId, devices, \(id\) => id in config\.entityMap, entityLabel\)/
+     /camerasToWatch\(role, entities, config\.entityMap, mapping\.entityId, devices, entityLabel\)/
        .test(readFileSync(new URL("../../src/components/panels/CameraPanel.tsx", import.meta.url), "utf8")));
   // owner, 2026-12-06: one order for the window's names and the bottom bar's Cameras tile — by the name a person reads
   const names = { "camera.hik": "Zeta gate", "camera.tapo_hd": "Alpha room", "camera.solo_direct": "Mid hall" };
   const order = R.cameraOrder(all, "", devices, placed, (id) => names[id] ?? id);
   ck("the cameras' order is by their names, never their ids", order.join() === "camera.tapo_hd,camera.solo_direct,camera.hik", order);
+  // architecture review, 2026-12-06: the tile asked the category alone (a guest's include access_control, where a
+  // doorbell camera sits) and the camera window asked nothing; one list now, by the profile's rule for a device
+  {
+    const roles = JSON.parse(readFileSync(new URL("../../rootfs/usr/share/vesta/roles.json", import.meta.url), "utf8")).profiles;
+    const entities = Object.fromEntries(all.map((id) => [id, { entity_id: id, state: "idle", attributes: {} }]));
+    const map = { "camera.tapo_hd": { entityId: "camera.tapo_hd", type: "camera", category: "access_control" },
+      "camera.hik": { entityId: "camera.hik", type: "camera", category: "access_control" } };
+    const watch = (role) => R.camerasToWatch(role, entities, map, "", devices, (id) => names[id] ?? id);
+    const seenBy = Object.fromEntries(Object.keys(roles).map((r) => [r, watch(r).join()]));
+    ck("a profile denied cameras watches none, even a doorbell camera in a category it may see; every other profile all, in order",
+       roles.guest.allowedCategories.includes("access_control") && roles.guest.deniedTypes.includes("camera")
+       && Object.entries(roles).every(([r, p]) => seenBy[r] === (p.deniedTypes.includes("camera") ? "" : order.join()))
+       && seenBy.guest === "" && seenBy.owner === order.join() && seenBy.ops === order.join() && watch(null).length === 0, seenBy);
+  }
   // owner, 2026-12-06: a tap on the bar's Cameras tile lists every camera to pick one, the one watched last marked
   const { h, draw, text } = await import("../consistency/screen.mjs");
   const { TileMenuList } = await import("@/components/hud/TileMenu");
@@ -151,7 +165,7 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
   ck("  ...and none marked when the one watched last is no longer listed",
      !/aria-checked="true"/.test(list("camera.gone")));
   ck("  ...and the bar draws the tile for the same list",
-     /cameraOrder\(Object\.keys\(entities\), "", devices, \(id\) => id in config\.entityMap, entityLabel\)/
+     /camerasToWatch\(role, entities, config\.entityMap, "", devices, entityLabel\)/
        .test(readFileSync(new URL("../../src/components/hud/SummaryBar.tsx", import.meta.url), "utf8")));
 }
 
