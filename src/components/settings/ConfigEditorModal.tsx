@@ -224,17 +224,14 @@ function RecordsKept() {
 /** "Log Out All": immediately signs every device out — a lost tablet, a PIN someone saw. Two-tap confirm, same idiom
  *  as Facility's "Delete all" buttons: this signs the person clicking it out too, so it's worth pausing on. At the
  *  header's right since 2026-10-24 (owner: Back took its footer place, where Settings' "Advanced Settings" opener is). */
-function LogoutAll() {
+function LogoutAll({ onResult }: { onResult: (ok: boolean) => void }) {
   const { logoutAll } = useProfile();
-  const [failed, setFailed] = useState(false);
-
+  // ⚠️ ITS FAILURE IS A LINE IN THE WINDOW, NOT BESIDE THE BUTTON (owner, 2026-12-06): inside the header's tool group it
+  // sat in the pill track; the window shows it in its body, with the model upload's problem.
   return (
-    <>
-      {failed && <ProblemLine>Could not reach the server, no session was signed out.</ProblemLine>}
-      <AskFirstButton on="tools" icon={<LogOut size={18} aria-hidden />} label="Log Out All"
-        tip="Log Out All" shortOnPhone
-        confirmLabel="Log out every device?" onConfirm={async () => setFailed(!(await logoutAll()))}>Log Out All</AskFirstButton>
-    </>
+    <AskFirstButton on="tools" icon={<LogOut size={18} aria-hidden />} label="Log Out All"
+      tip="Log Out All" shortOnPhone
+      confirmLabel="Log out every device?" onConfirm={async () => onResult(await logoutAll())}>Log Out All</AskFirstButton>
   );
 }
 
@@ -300,6 +297,7 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
   // Central GLB/room-data upload — Owner only. In this modal's header, beside Log Out All (HeaderActions), not the main
   // app's top bar: it's an administration action scoped to Advanced Settings.
   const glbUpload = useGlbUpload(canUploadModel);
+  const [logoutFailed, setLogoutFailed] = useState(false);
 
   // ⚠️ EVERY CONTROL BELOW WRITES AS THE DIALOG, BY ITS SETTING'S ROW (useDialogSetting): what the open drafts' Cancel
   // takes back, and what no other device sees before Save. The model upload above writes its rooms through the config's
@@ -316,7 +314,7 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
             Settings is in the previous menu"): Settings → Advanced Settings → Back is one spot under the finger. The
             model's upload joined them here (owner, 2026-10-25), with one (i) for both. */}
         {(canUploadModel || administers) && (
-          <HeaderActions glbUpload={canUploadModel ? glbUpload : null} logout={administers && <LogoutAll />} />
+          <HeaderActions glbUpload={canUploadModel ? glbUpload : null} logout={administers && <LogoutAll onResult={(ok) => setLogoutFailed(!ok)} />} />
         )}
       </WindowHeader>
 
@@ -332,6 +330,7 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
 
       <div className="modal-body">
         <UploadProblem upload={glbUpload} />
+        {logoutFailed && <ProblemLine>Could not reach the server, no session was signed out.</ProblemLine>}
 
         {tab === "villa" && (
           <>

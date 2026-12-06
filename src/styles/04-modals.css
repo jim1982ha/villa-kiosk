@@ -267,7 +267,7 @@
 .segmented, .tool-group { display: flex; gap: 4px; padding: 4px; border-radius: var(--radius-pill); background: var(--bg-input); }
 .segmented button, .tool-group > button, .tool-group > div > button {
   flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px;
-  min-height: 40px; border-radius: var(--radius-pill); font-size: var(--text-base); font-weight: 500;
+  min-height: var(--touch-min); border-radius: var(--radius-pill); font-size: var(--text-base); font-weight: 500;
   color: var(--text-secondary); transition: background 0.15s, color 0.15s, box-shadow 0.15s;
 }
 .segmented button svg, .tool-group > button svg, .tool-group > div > button svg { flex: 0 0 auto; }
@@ -313,7 +313,7 @@
    segments at the track's height, side by side. (No overflow on the track: the Diagnose menu opens out of it.) */
 .tool-group > .btn-row { flex: 0 0 auto; flex-wrap: nowrap; gap: 4px; }
 .tool-group .btn-pair { gap: 4px; margin-left: 0; }
-.tool-group .btn-pair > .btn { min-height: 40px; padding: 0 14px; font-size: var(--text-base); white-space: nowrap; }
+.tool-group .btn-pair > .btn { min-height: var(--touch-min); padding: 0 14px; font-size: var(--text-base); white-space: nowrap; }
 @media (max-width: 640px) {
   .tool-group > button, .tool-group > div > button { padding: 0 10px; }
 }
