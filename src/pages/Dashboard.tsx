@@ -61,7 +61,7 @@ import type { SceneManager } from "@/babylon/SceneManager";
 import type { ActivePanel } from "@/types/panel.types";
 import type { TeleportPoint } from "@/types/scene.types";
 import { VillaModelProvider, useVillaModel, useVillaModelValue, useVillaSets, useDeviceIdentity } from "@/config/VillaModel";
-import { deviceOf } from "@/config/deviceGroups";
+import { groupMemberIds } from "@/config/deviceGroups";
 import { categoryMembers, occupiedCategories, roomMembers, type ListSource } from "@/config/villaVisibility";
 import { readSceneMirror } from "./sceneMirror";
 import { shownFamilies, type MapKeysProps } from "@/components/hud/MapKeys";
@@ -525,8 +525,8 @@ function VillaView({ setSceneEntityIds, notices }: {
   const listSource = useMemo<ListSource>(() => ({
     entityMap: config.entityMap, entities, dismissed: dismissedIds,
     suppressed: suppressedEntityIds, mapped: mappedEntityIds,
-    isHidden, deviceOf: (id) => deviceOf(identity.folding, id),
-  }), [config.entityMap, entities, suppressedEntityIds, mappedEntityIds, dismissedIds, isHidden, identity.folding]);
+    isHidden, grouped: groupMemberIds(config.deviceGroups),
+  }), [config.entityMap, config.deviceGroups, entities, suppressedEntityIds, mappedEntityIds, dismissedIds, isHidden]);
   // the families with something in them: only those have a top bar button (owner, 2026-11-14); null while loading
   const statesIn = Object.keys(entities).length > 0;
   const families = useMemo(() => occupiedCategories(role, listSource, statesIn), [role, listSource, statesIn]);
