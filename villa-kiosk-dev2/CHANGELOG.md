@@ -1,3 +1,9 @@
+## 2.496.979
+
+- **Rooms: a tap for floors and rooms.** A tap on Rooms now opens the ring: the floors as big buttons, the floor shown
+  lit, then that floor's rooms; a floor's button switches the villa to it. Holding Rooms opens the list of every room.
+  The separate 1F / 2F buttons are gone: the floor you are on shows under the word Rooms.
+
 ## 2.496.978
 
 - **Camera names on one line, at the very top.** The camera window no longer repeats the camera's name as a title (the
