@@ -98,7 +98,7 @@ export default function DeviceConfigSync() {
   // once, but other tablets, the villa's stored settings and the VESTA Agent get them at its Save, never before
   // (config/pendingEdits withUnsavedPutBack). Maintenance mode was pushed 0.9 s after the tap, before Save, and a Cancel
   // still left every tablet and the Agent seeing it for a moment. Re-read when a dialog saves, cancels or closes.
-  const dialogs = useSyncExternalStore(subscribeOpenDialogs, openDialogsVersion);
+  const dialogs = useSyncExternalStore(subscribeOpenDialogs, openDialogsVersion, openDialogsVersion);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const local = useMemo(() => pickSharedConfig(withUnsavedPutBack(config)), [...SHARED_CONFIG_KEYS.map((k) => config[k]), dialogs]);
   /** Serialised form of `local`, computed once per real change and reused for

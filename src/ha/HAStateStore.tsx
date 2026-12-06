@@ -67,13 +67,25 @@ interface HAStateContextType extends EntityStoreState, HAActions {
 
 const HAStateContext = createContext<HAStateContextType | null>(null);
 const HAActionsContext = createContext<HAActions | null>(null);
-const HAStoreContext = createContext<EntityStore | null>(null);
+/** What useHASelect reads: the live store, or a ready-made world's fixed state. */
+type StateSource = Pick<EntityStore, "onChange" | "getState">;
+const HAStoreContext = createContext<StateSource | null>(null);
 
-export function HAStateProvider({ children }: { children: ReactNode }) {
+/** A villa's system that has already answered, handed whole to the provider instead of its live connection: a check's
+ *  pretend villa (tests/consistency/villa.mjs) opens the real app over it, no socket, nothing sent anywhere. */
+export interface HAWorld { state: EntityStoreState; actions: HAActions }
+
+/** ⚠️ A READY-MADE WORLD OR THE LIVE ONE (architecture review round 2, 2026-12-06): `world` is for a check that opens
+ *  the whole app (tests/oracles/app_opens.mjs); the app itself never passes one. */
+export function HAStateProvider({ children, world }: { children: ReactNode; world?: HAWorld }) {
+  return world ? <ReadyHA world={world}>{children}</ReadyHA> : <LiveHA>{children}</LiveHA>;
+}
+
+function LiveHA({ children }: { children: ReactNode }) {
   const storeRef = useRef<EntityStore>();
   if (!storeRef.current) storeRef.current = new EntityStore();
   const store = storeRef.current;
-  const state = useSyncExternalStore(store.onChange, store.getState);
+  const state = useSyncExternalStore(store.onChange, store.getState, store.getState);
 
   useEffect(() => store.attach(), [store]);
   // Fully tear the socket down if this provider ever unmounts (it lives at the
@@ -94,13 +106,25 @@ export function HAStateProvider({ children }: { children: ReactNode }) {
     }),
     [store],
   );
+  return <HAContexts source={store} state={state} actions={actions}>{children}</HAContexts>;
+}
+
+function ReadyHA({ world, children }: { world: HAWorld; children: ReactNode }) {
+  const { state, actions } = world;
+  const source = useMemo<StateSource>(() => ({ onChange: () => () => {}, getState: () => state }), [state]);
+  return <HAContexts source={source} state={state} actions={actions}>{children}</HAContexts>;
+}
+
+function HAContexts({ source, state, actions, children }: {
+  source: StateSource; state: EntityStoreState; actions: HAActions; children: ReactNode;
+}) {
   const value = useMemo<HAStateContextType>(
     () => ({ ...state, ...actions, connected: state.connection === "connected" }),
     [state, actions],
   );
 
   return (
-    <HAStoreContext.Provider value={store}>
+    <HAStoreContext.Provider value={source}>
       <HAActionsContext.Provider value={actions}>
         <HAStateContext.Provider value={value}>{children}</HAStateContext.Provider>
       </HAActionsContext.Provider>
@@ -126,7 +150,8 @@ export function useHAActions(): HAActions {
 export function useHASelect<T>(select: (state: EntityStoreState) => T): T {
   const store = useContext(HAStoreContext);
   if (!store) throw new Error("useHASelect must be used within HAStateProvider");
-  return useSyncExternalStore(store.onChange, () => select(store.getState()));
+  const read = () => select(store.getState());
+  return useSyncExternalStore(store.onChange, read, read);
 }
 
 /** The villa system's own config (its name, location, units): null until it answers. */

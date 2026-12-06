@@ -1,10 +1,10 @@
-import { ConfigProvider } from "@/config/ConfigContext";
+import { ConfigProvider, type ConfigWorld } from "@/config/ConfigContext";
 import DeviceConfigSync from "@/config/DeviceConfigSync";
 import UnavailableByDesignSync from "@/ha/UnavailableByDesignSync";
-import { FmDataProvider } from "@/fm/FmDataContext";
-import { AgentProvider } from "@/agent/AgentContext";
-import { HAStateProvider } from "@/ha/HAStateStore";
-import { ProfileProvider } from "@/auth/ProfileContext";
+import { FmDataProvider, type FmWorld } from "@/fm/FmDataContext";
+import { AgentProvider, type AgentWorld } from "@/agent/AgentContext";
+import { HAStateProvider, type HAWorld } from "@/ha/HAStateStore";
+import { ProfileProvider, type ProfileWorld } from "@/auth/ProfileContext";
 import ProfileGate from "@/components/auth/ProfileGate";
 import { TipLayer } from "@/components/common/Tip";
 import { SuperadminGate } from "@/auth/SuperadminGate";
@@ -12,14 +12,20 @@ import Dashboard from "@/pages/Dashboard";
 import { ConversationProvider } from "@/messages/ConversationContext";
 import { markBoot } from "@/utils/bootTimeline";
 
-export default function App() {
+/** A whole villa already answered (the villa's system, the config, who is signed in, the Agent, the Facility record),
+ *  each handed to its store's provider instead of that store's live connection. ⚠️ For a check only (architecture
+ *  review round 2, 2026-12-06): tests/oracles/app_opens.mjs opens the whole app over a pretend villa
+ *  (tests/consistency/villa.mjs). The app itself is opened with none (main.tsx). */
+export interface VillaWorld { ha: HAWorld; config: ConfigWorld; profile: ProfileWorld; agent: AgentWorld; fm: FmWorld }
+
+export default function App({ world }: { world?: VillaWorld }) {
   // React reached the app. First-write-wins, so re-renders and StrictMode's
   // double-invoke are both harmless.
   markBoot("react");
   return (
-    <ConfigProvider>
-      <ProfileProvider>
-        <HAStateProvider>
+    <ConfigProvider world={world?.config}>
+      <ProfileProvider world={world?.profile}>
+        <HAStateProvider world={world?.ha}>
           <div className="app-root">
             {/* The one hover tooltip of every screen, the gates included (common/Tip). */}
             <TipLayer />
@@ -38,7 +44,7 @@ export default function App() {
               {/* Facility Manager working set — inside the gate for the same
                   reason as DeviceConfigSync: /fm-data needs the session the
                   gate establishes. */}
-              <FmDataProvider>
+              <FmDataProvider world={world?.fm}>
                 {/* One screen, rendered directly. This was a react-router
                     <Routes> with a single "/" route and a catch-all redirect
                     back to it — a routing library for an app with nowhere to
@@ -56,7 +62,7 @@ export default function App() {
                   {/* The VESTA Agent's presence and messages — inside the
                       gate like the stores above, and asking nothing for a
                       profile without viewAgent (see AgentProvider). */}
-                  <AgentProvider>
+                  <AgentProvider world={world?.agent}>
                     {/* This profile's conversation with VESTA: the robot, Messages' pinned thread and "Ask VESTA"
                         read it. ⚠️ Set up before the villa page, not in its return (architecture review round 2,
                         2026-12-06): it reads nothing of the page, only the profile. */}

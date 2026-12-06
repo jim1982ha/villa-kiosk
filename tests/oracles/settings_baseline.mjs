@@ -33,7 +33,8 @@ const hook = readFileSync(new URL("../../src/hooks/useDraftedSlice.ts", import.m
 const store = readFileSync(new URL("../../src/config/pendingEdits.ts", import.meta.url), "utf8");
 ck("a write still waiting: changed", /return this\.entries\.size > 0 \|\| ledgerDirty\(this\.ledger, config\);/.test(store)
    && /pending\.dirtyOn\(config\), \[config, heard, waitingCount\]/.test(hook)
-   && /useSyncExternalStore\(pending\.subscribe, \(\) => pending\.size\)/.test(hook));
+   // (its size read the same on a server: a check opens the whole app, architecture review round 2, 2026-12-06)
+   && /const size = \(\) => pending\.size;\s+const waitingCount = useSyncExternalStore\(pending\.subscribe, size, size\)/.test(hook));
 
 console.log("\n  the Settings window writes only through its slice:");
 const src = readFileSync(new URL("../../src/components/settings/SettingsModal.tsx", import.meta.url), "utf8");

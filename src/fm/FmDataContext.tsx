@@ -36,6 +36,7 @@ import {
 // The write's result and what a screen does with it live in fm/fmSave.ts (pure,
 // so an oracle can drive them); re-exported here for the screens.
 import type { FmRetention } from "./fmEngine";
+import type { StoreFetch, StoreSaveResult } from "@/utils/keyedSync";
 import { CHANGED_ON_ANOTHER_DEVICE, removedOnAnotherDevice, fmSaveOutcome, type FmSaveOutcome, type FmWriteResult } from "./fmSave";
 
 /** Whether profile `role` may send the work kept for `other`: it may do all that `other` does (owner, then facility
@@ -140,8 +141,15 @@ export interface FmDataContextValue {
 /** Exported for a check that draws a card under it (tests/oracles/every_card_row.mjs); the app reads it through the hooks. */
 export const FmDataContext = createContext<FmDataContextValue | null>(null);
 
-export function FmDataProvider({ children }: { children: ReactNode }) {
-  const [retention, setRetention] = useState<FmRetention | null>(null);
+/** The Facility record handed to the provider instead of the add-on's /fm-data: a check's pretend villa
+ *  (tests/consistency/villa.mjs) opens the real app over it. Changes apply as in the app, against this copy; nothing is
+ *  sent anywhere nor kept on the device. */
+export interface FmWorld { data: FmData; retention?: FmRetention | null }
+
+/** ⚠️ `world` IS FOR A CHECK THAT OPENS THE WHOLE APP (architecture review round 2, 2026-12-06,
+ *  tests/oracles/app_opens.mjs); the app itself never passes one and reads the add-on's record. */
+export function FmDataProvider({ children, world }: { children: ReactNode; world?: FmWorld }) {
+  const [retention, setRetention] = useState<FmRetention | null>(world?.retention ?? null);
   // Who works now: stamped on every step (run), and the author of this page's unsent work (spec.author).
   const { role } = useProfile();
   const roleRef = useRef(role);
@@ -157,26 +165,26 @@ export function FmDataProvider({ children }: { children: ReactNode }) {
    *  Made ONCE (a lazy state): it reads the kept copy as it starts. */
   const [doc] = useState(() => new SyncedDocument({
     // the record's retention windows ride along with it (fmApi.fetchFmData), kept for the Tickets figures
-    fetch: async (signal?: AbortSignal) => { const got = await fetchFmData(signal); if (got) setRetention(got.retention); return got; },
+    fetch: async (signal?: AbortSignal) => { const got = await (world ? readyWorld(world).fetch() : fetchFmData(signal)); if (got) setRetention(got.retention); return got; },
     save: (next: FmData, rev: string, carryOver: Record<string, unknown>, signal?: AbortSignal) =>
-      saveFmData(next, rev, carryOver, undefined, signal),
+      (world ? readyWorld(world).save(next) : saveFmData(next, rev, carryOver, undefined, signal)),
     diff: diffFmData,
     isEmpty: fmDiffIsEmpty,
     apply: applyFmDiff,
     rebase: (_base: FmData, fresh: FmData) => fresh,
     empty: EMPTY_FM_DATA,
-    keep: fmUnsentKeeper,
+    keep: world ? undefined : fmUnsentKeeper,
     // held work belongs to the profile that did it: kept for them, never shown to or sent as the next one...
     author: () => roleRef.current ?? "none",
     // ...unless the one signed in may do everything that profile does (owner ⊇ facility manager ⊇ guest): it sends it,
     // each step still stamped by its own author (architecture review K, 2026-10-24: held work was sent by no one else)
     carries: (other: string) => carriesWorkOf(roleRef.current, other),
-  }, EMPTY_FM_DATA));
+  }, world?.data ?? EMPTY_FM_DATA));
   // the daily reload waits while this store holds work the add-on has not got (utils/autoReload)
   useEffect(() => doc.track(), [doc]);
 
-  const [data, setData] = useState<FmData>(() => doc.restored ?? EMPTY_FM_DATA);
-  const [ready, setReady] = useState(false);
+  const [data, setData] = useState<FmData>(() => doc.restored ?? world?.data ?? EMPTY_FM_DATA);
+  const [ready, setReady] = useState(!!world);
   const [unreachable, setUnreachable] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   // work kept here for profiles not signed in that this one does not send: read at each render (a role change, a save)
@@ -401,6 +409,22 @@ export function FmDataProvider({ children }: { children: ReactNode }) {
       {children}
     </FmDataContext.Provider>
   );
+}
+
+/** A ready-made world's record as the add-on would answer it: read, and written (each write a new revision). */
+const worlds = new WeakMap<FmWorld, { fetch: () => Promise<StoreFetch<FmData> & { retention: FmRetention | null }>;
+  save: (next: FmData) => Promise<StoreSaveResult> }>();
+function readyWorld(world: FmWorld) {
+  let held = worlds.get(world);
+  if (!held) {
+    let doc = world.data, rev = 1;
+    held = {
+      fetch: async () => ({ doc, rev: String(rev), raw: {}, retention: world.retention ?? null }),
+      save: async (next) => { doc = next; rev += 1; return { ok: true, rev: String(rev) }; },
+    };
+    worlds.set(world, held);
+  }
+  return held;
 }
 
 /** Call from the WINDOW that displays facility records (CockpitModal — once, whichever tab shows: its Overview lists

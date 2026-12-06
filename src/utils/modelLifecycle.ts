@@ -416,5 +416,5 @@ export const modelLifecycle: ModelLifecycle = createModelLifecycle({
 
 /** The model's state, for a screen (re-renders on every change). */
 export function useModel(): ModelSnapshot {
-  return useSyncExternalStore(modelLifecycle.subscribe, modelLifecycle.snapshot);
+  return useSyncExternalStore(modelLifecycle.subscribe, modelLifecycle.snapshot, modelLifecycle.snapshot);
 }

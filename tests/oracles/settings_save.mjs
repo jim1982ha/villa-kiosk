@@ -8,14 +8,6 @@
 // (WhoGetsMessages useRecipientLists) over a villa whose writes are recorded. Then every control's write of Settings, by
 // value through the same draft, and the tree: every handler of Settings writes through it (Advanced Settings' edits are
 // driven by tests/oracles/advanced_draft.mjs, its typed fields by dialog_pending.mjs).
-import { register } from "node:module";
-// asked before the alias hook (registered last): the store's context exported, as the screenshot harness does
-register(`data:text/javascript,${encodeURIComponent(`
-export async function load(url, context, next) {
-  const r = await next(url, context);
-  if (!url.endsWith("/src/ha/HAStateStore.tsx")) return r;
-  return { ...r, source: String(r.source) + "\\nexport { HAStateContext as __Ctx };", shortCircuit: true };
-}`)}`);
 import { ck, done } from "../consistency/check.mjs";
 import { mountRoot } from "../consistency/fakedom.mjs";
 import ts from "typescript";
@@ -23,7 +15,7 @@ import { parseTsx } from "../consistency/jsx.mjs";
 const { React, act, render } = mountRoot();
 const h = React.createElement;
 const { ConfigProvider, useConfig } = await import("@/config/ConfigContext");
-const { __Ctx: HACtx } = await import("@/ha/HAStateStore");
+const { HAStateProvider } = await import("@/ha/HAStateStore");
 const { useDraftedSlice } = await import("@/hooks/useDraftedSlice");
 const { PendingFields } = await import("@/hooks/useDialogSetting");
 const { useRecipientLists } = await import("@/components/settings/WhoGetsMessages");
@@ -43,7 +35,8 @@ const ws = { callService: async (domain, service, data, target) => {
   sent.push({ domain, service, value: data.value, target: target?.entity_id });
   return { ok: !refuse };
 } };
-const ha = () => ({ entities, getEntitiesSnapshot: () => entities, ws });
+// the villa's system as a ready-made world (HAStateProvider's `world`): its states, and a socket that records each write
+const ha = () => ({ state: { entities }, actions: { getEntitiesSnapshot: () => entities, ws } });
 
 let config, dialog, lists;
 function Probe() { config = useConfig().config; return null; }
@@ -57,7 +50,7 @@ function Section() {
     onLanguages: (chatLanguages) => dialog.set({ chatLanguages }, { now: true }) });
   return null;
 }
-const app = () => h(ConfigProvider, null, h(Probe), h(HACtx.Provider, { value: ha() }, h(Settings)));
+const app = () => h(ConfigProvider, null, h(Probe), h(HAStateProvider, { world: ha() }, h(Settings)));
 const ids = (role) => lists.lists.find((l) => l.role === role).ids;
 const open = async (owner, fm) => { villa(owner, fm); sent.length = 0; refuse = false; await render(app()); };
 
