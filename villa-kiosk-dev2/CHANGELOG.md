@@ -1,3 +1,9 @@
+## 2.496.974
+
+- **Upload Model closes the settings at once.** As soon as a new 3D model has finished uploading, Advanced Settings and
+  Settings close, so you watch the new villa load in the main window (its loading screen says if anything goes wrong).
+  A change you have not saved yet keeps its window open.
+
 ## 2.496.973
 
 - **The room notice, tidy.** When you land in a room, the ✕ ends the notice's line instead of covering the Devices
