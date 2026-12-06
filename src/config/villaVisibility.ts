@@ -111,10 +111,9 @@ export function roomMembers(
   role: Role | null, room: string, ctx: ListSource & { roomOf: (id: string) => string },
 ): string[] {
   const key = roomKey(room);
-  // ⚠️ A DEVICE'S PART IN ANOTHER ROOM IS THAT ROOM'S ROW (owner, 2026-12-06, the Gym Room: "there are devices in the
-  // Gym Room, so how come VESTA doesn't see them"): a two-gang wall switch is one device with a light in the Gym Room
-  // and one outdoors; its row is the light that stands for it, outdoors, so the Gym Room listed nothing. A part whose
-  // room is not its device's room is listed in its own room, under its own name.
-  const elsewhere = (id: string) => !!ctx.deviceOf && roomKey(ctx.roomOf(ctx.deviceOf(id))) !== roomKey(ctx.roomOf(id));
-  return listMembers(role, ctx, (id) => ctx.mapped.has(id) && roomKey(ctx.roomOf(id)) === key, elsewhere);
+  // ⚠️ A ROOM HOLDS WHAT IS IN IT, EACH THING ON THE MAP BY ITSELF (owner, 2026-12-06: "consider the room for which an
+  // entity has been defined … everywhere and consistently … no exceptions"): the room's list is its badges, each in
+  // the room it resolved to (devicePlace.resolveRooms, per entity), never the row of the device it is a part of — a
+  // two-gang wall switch with a light in the Gym Room and one outdoors listed nothing in the Gym Room.
+  return listMembers(role, ctx, (id) => ctx.mapped.has(id) && roomKey(ctx.roomOf(id)) === key, () => true);
 }
