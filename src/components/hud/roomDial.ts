@@ -12,8 +12,11 @@
 // ⚠️ A TAP ON ROOMS OPENS IT, A HOLD THE ROOMS WINDOW (owner, 2026-12-06: "Invert the long / normal press effect
 // for the Rooms button: by default it shall open the carousel menu, and if the user long-presses, then the Rooms modal
 // appears"). It was held from Rooms, then slid onto a floor and a room; now it stands open for taps. A floor chip does
-// what the left column's 1F/2F buttons did (they are gone: "remove the dedicated vertically stacked 1F / 2F buttons")
-// and shows that floor's rooms; a room does what choosing it in the Rooms window does.
+// what the left column's 1F/2F buttons did (they are gone: "remove the dedicated vertically stacked 1F / 2F buttons");
+// a room does what choosing it in the Rooms window does.
+// ⚠️ A TAP ON A FLOOR SHOWS IT, A HOLD ITS ROOMS (owner, 2026-12-06: "when simply clicking on the contextual 1F / 2F
+// buttons ... don't show the rest of the carousel. The room details shall only appear when the user long-presses
+// 1F / 2F"): a tap switches the villa and closes the ring; a hold switches it and shows that floor's rooms.
 
 import type { TeleportPoint } from "@/types/scene.types";
 
@@ -162,8 +165,8 @@ export function ringFloorItems(ring: RoomRing, lit: number | null, open: number 
 }
 
 /** The floor whose rooms show when the ring opens: a villa of one floor shows its rooms at once; a keyboard starts on
- *  the floor the villa shows (else the first), its rooms showing (the arrows' way in); a finger sees the floors first
- *  (owner, 2026-12-06: "presenting first 1F / 2F sub-menu, then the rooms themselves"). */
+ *  the floor the villa shows (else the first), its rooms showing (the arrows' way in); a finger sees the floors alone
+ *  (owner, 2026-12-06: "presenting first 1F / 2F sub-menu, then the rooms themselves"), a floor's rooms on a hold. */
 export function ringOpensOn(floors: readonly number[], current: number | null, keyed: boolean): number | null {
   if (floors.length === 1) return floors[0];
   if (!keyed || floors.length === 0) return null;
@@ -190,15 +193,17 @@ export function ringRoomItems(
 
 // ── WHAT THE RING DOES ──────────────────────────────────────────────────────
 
-/** What a tap on the open ring does: switch the villa to a floor as its button did and show its rooms, choose a room
- *  as the Rooms window does, or close. */
-export type RingAct = { do: "floor"; floor: number } | { do: "room"; floor: number; name: string } | { do: "close" };
+/** What a press on the open ring does: switch the villa to a floor as its button did (`rooms`: the ring stays and shows
+ *  that floor's rooms; else it closes), choose a room as the Rooms window does, or close. */
+export type RingAct =
+  | { do: "floor"; floor: number; rooms: boolean } | { do: "room"; floor: number; name: string } | { do: "close" };
 
-/** A tap (or a key's Enter/Space) on the open ring: on a floor, that floor (the villa switches to it, the ring stays and
- *  shows its rooms; a second tap on it shows them again); on a room, that room; anywhere else the ring closes. */
-export function ringTap(item: Pick<RadialItem, "kind" | "floor" | "label"> | null): RingAct {
+/** A press on the open ring (a tap, a key's Enter or Space; `held`: a hold, the HUD hold time or Enter held): on a
+ *  floor, that floor (the villa switches to it; a tap closes the ring, a hold shows its rooms); on a room, that room;
+ *  anywhere else the ring closes. */
+export function ringTap(item: Pick<RadialItem, "kind" | "floor" | "label"> | null, held = false): RingAct {
   if (item?.kind === "room") return { do: "room", floor: item.floor, name: item.label };
-  if (item?.kind === "floor") return { do: "floor", floor: item.floor };
+  if (item?.kind === "floor") return { do: "floor", floor: item.floor, rooms: held };
   return { do: "close" };
 }
 
@@ -207,7 +212,7 @@ export type RingAt = { kind: "floor"; floor: number } | { kind: "room"; floor: n
 
 /** A key on the open ring (keyboard, TV remote): Up/Down move along the level, Right enters the floor's rooms, Left
  *  or Escape comes back to the floor, Escape on a floor closes. The floor the keyboard is on shows its rooms. Enter is
- *  the chip's own click (ringTap). null: not the ring's key. */
+ *  the chip's own (ringTap: on a floor, a tap, held a hold). null: not the ring's key. */
 export function ringKey(
   key: string, at: RingAt | null, floors: readonly number[], roomsOf: (floor: number) => readonly string[],
 ): { at: RingAt; open: number } | "close" | null {

@@ -107,7 +107,7 @@ export default function FirstRunTips({ onClose }: { onClose: () => void }) {
           )}
           <li>
             <LayoutGrid size={18} />
-            <span>Tap <strong>Rooms</strong> for the floors, then a floor for its rooms. Hold <strong>Rooms</strong> for the list of every room.</span>
+            <span>Tap <strong>Rooms</strong> for the floors: tap one to show it, hold it for its rooms. Hold <strong>Rooms</strong> for the list of every room.</span>
           </li>
           <li>
             <Search size={18} />
@@ -122,7 +122,7 @@ export default function FirstRunTips({ onClose }: { onClose: () => void }) {
           {!guest && (<>
             <li>
               <Layers size={18} />
-              <span>A button with a small <span className="first-run-dot-demo" aria-hidden="true" /> dot also does something extra when you press and hold it: try holding <strong>Rooms</strong>.</span>
+              <span>A button with a small <span className="first-run-dot-demo" aria-hidden="true" /> dot also does something extra when you press and hold it.</span>
             </li>
             <li>
               <Info size={18} />
