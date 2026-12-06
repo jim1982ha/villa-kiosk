@@ -808,6 +808,17 @@ export default function Dashboard() {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [viewMode, toggleViewMode]);
 
+  // ⚠️ "/" OPENS SEARCH (owner, 2026-12-06), on a laptop or a TV, only when no window is open and no field has the key
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || overlayOpen() || !keyIsForCamera(e)) return;
+      e.preventDefault();
+      setSearchOpen(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <VillaModelProvider value={villa}>
     <AppNoticeContext.Provider value={raiseNotice}>

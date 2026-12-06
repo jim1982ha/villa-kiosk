@@ -1,5 +1,5 @@
 // src/config/quickSearch.ts
-// What the Search window lists for a typed search (owner-approved review P3-03, 2026-11-21): the rooms to fly to, the
+// What the Search window lists, typed or not (owner-approved review P3-03, 2026-11-21): the rooms to fly to, the
 // devices this profile may switch, the scenes it may run. Pure: tests/oracles/quick_search.mjs drives it by value.
 //
 // ⚠️ NEVER A SIREN (CLAUDE.md: the siren needs a person's own press made for that sounding): no siren is listed, nor a
@@ -36,9 +36,10 @@ export interface QuickSearchResult {
 
 const isSiren = (id: string) => isDomain(id, "siren");
 
-/** What a search lists: nothing for an empty one. */
+/** What a search lists. ⚠️ AN EMPTY BOX SUGGESTS (owner, 2026-12-06: it was blank until typing): every scene this
+ *  profile may run and every room, no device; typing narrows them. */
 export function quickSearch(query: string, s: QuickSearchSource): QuickSearchResult {
-  if (!query.trim()) return { rooms: [], devices: [], scenes: [] };
+  if (!query.trim()) return { rooms: [...s.rooms], devices: [], scenes: [...s.scenes] };
   const switchable = (id: string) => !isSiren(id) && s.mayControl(id);
   const rooms = s.rooms.filter((r) => matchesQuery(query, r.name));
   const devices = s.devices

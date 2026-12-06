@@ -39,7 +39,7 @@ export function FaultsButton({ onOpen, severity, on }: {
   );
 }
 
-/** Edit: this device's row in Advanced Settings, for a profile that may edit devices. The card window words it; the
+/** Edit: this device's own settings (settings/DeviceSettingsWindow), for a profile that may edit devices. The card window words it; the
  *  camera's chrome, all icons over its picture, draws the pencil (`on="photo"`). */
 export function EditButton({ on }: { on?: "photo" }) {
   const { may, onEdit } = usePanelActions();
