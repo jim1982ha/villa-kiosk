@@ -137,8 +137,9 @@ export default function ScheduleEditor() {
       </div>
       {/* ⚠️ UNDER THE TASKS IT DELETES (owner, 2026-12-06): it sat on the Today tab, above the daily task cards. Bulk
           delete is destructive across every task at once: it asks first (AskFirstButton). data.schedules.length, the
-          paused tasks too: removeAllSchedules clears every schedule, so the confirm count is what gets deleted. */}
-      {data.schedules.length > 0 && (
+          paused tasks too: removeAllSchedules clears every schedule, so the confirm count is what gets deleted. From two
+          tasks: one task has its own delete on its card (no "Delete all 1 tasks?"). */}
+      {data.schedules.length > 1 && (
         <div className="row" style={{ justifyContent: "flex-end" }}>
           <AskFirstButton icon={<Trash2 size={16} />} confirmLabel={`Delete all ${data.schedules.length} tasks?`}
             onConfirm={removeAllSchedules}> Delete all</AskFirstButton>
