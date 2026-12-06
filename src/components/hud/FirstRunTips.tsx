@@ -107,7 +107,7 @@ export default function FirstRunTips({ onClose }: { onClose: () => void }) {
           )}
           <li>
             <LayoutGrid size={18} />
-            <span>Tap <strong>Rooms</strong> to go to a room, or hold it and slide to a floor, then to a room.</span>
+            <span>Tap <strong>Rooms</strong> for the floors, then a floor for its rooms. Hold <strong>Rooms</strong> for the list of every room.</span>
           </li>
           <li>
             <Search size={18} />

@@ -1,17 +1,14 @@
 // src/components/hud/RadialRoomMenu.tsx
 // The overlay half of the Rooms ring: floating chips laid out on semi-circular
 // arcs beside the Rooms button that opened it (the floors on the inner arc,
-// the rooms of the floor being looked at on the outer arc, or one column
-// when they do not fit). Where each chip goes and what each gesture does is
-// roomDial's; this draws them.
+// the rooms of the floor chosen on the outer arc, or one column when they do
+// not fit). Where each chip goes and what each tap does is roomDial's; this
+// draws them.
 //
-// The press that OPENS the ring is the Rooms button's own (HUD): it holds the
-// pointer, so sliding onto a chip and lifting there never reaches these
-// chips. Once the ring stands open (lifted on Rooms itself), a chip acts on
-// POINTERDOWN, not click: a fresh pointerdown here is always a new, deliberate
-// press, so no synthesized "ghost click" can land on the just-mounted backdrop
-// and instantly dismiss what the opening gesture created (which is what left
-// the menu looking stuck).
+// The ring opens on the Rooms button's CLICK (HUD; owner, 2026-12-06: a tap opens it, a hold the Rooms window), so
+// the press that opened it is over before it shows. A chip on the arc acts on POINTERDOWN, not click: a fresh
+// pointerdown here is always a new, deliberate press, and no synthesized "ghost click" can land on the just-mounted
+// backdrop and dismiss it.
 
 import { useEffect, useRef } from "react";
 
@@ -20,13 +17,11 @@ export type { RadialItem };
 
 interface Props {
   floors: RadialItem[];
-  /** The rooms of the floor being looked at; none until a floor is. */
+  /** The rooms of the floor chosen; none until a floor is. */
   rooms: RadialItem[];
   open: boolean;
-  /** A chip pressed (or a key's Enter/Space on it: `keyed`) on the standing ring. */
-  onPick: (item: RadialItem, keyed: boolean) => void;
-  /** A mouse over a floor: its rooms show, as under a sliding finger. */
-  onOver: (item: RadialItem) => void;
+  /** A chip pressed, or a key's Enter/Space on it. */
+  onPick: (item: RadialItem) => void;
   /** Press outside any chip → dismiss. */
   onBackdrop: () => void;
   /** A key on the chip `at` (its key): true when the ring took it (roomDial.ringKey). */
@@ -42,11 +37,8 @@ interface Props {
  *  so a pointer's own click after it is not a second pick. */
 const keyed = (e: React.MouseEvent) => e.detail === 0;
 
-export default function RadialRoomMenu({ floors, rooms, open, onPick, onOver, onBackdrop, onKey, focusKey, listAt = null }: Props) {
+export default function RadialRoomMenu({ floors, rooms, open, onPick, onBackdrop, onKey, focusKey, listAt = null }: Props) {
   const menu = useRef<HTMLDivElement>(null);
-  /** A key went down on the ring: until then a key coming up is the one held on Rooms to open it, not a press here. */
-  const pressedHere = useRef(false);
-  useEffect(() => { if (open) pressedHere.current = false; }, [open]);
   // ⚠️ THE KEYBOARD STARTS ON THE RING (a11y audit): opened, its first floor holds the focus, so the arrows and Enter
   // reach the chips without walking the whole page; then the chip the arrows moved to
   useEffect(() => {
@@ -62,13 +54,15 @@ export default function RadialRoomMenu({ floors, rooms, open, onPick, onOver, on
     <button
       key={it.key}
       data-ring-key={it.key}
-      className={`radial-item radial-${it.kind}${it.active ? " active" : ""}`}
+      className={`radial-item radial-${it.kind}${it.active ? " active" : ""}${it.open ? " open" : ""}`}
       style={inList ? undefined : { left: `${it.x}px`, top: `${it.y}px` }}
-      onPointerEnter={it.kind === "floor" ? (e) => { if (e.pointerType === "mouse") onOver(it); } : undefined}
+      {...(it.kind === "floor"
+        ? { "aria-label": `Floor ${it.floor}`, "aria-pressed": it.active }
+        : {})}
       {...(inList
-        ? { onClick: (e: React.MouseEvent) => onPick(it, keyed(e)) }
-        : { onPointerDown: (e: React.PointerEvent) => { e.stopPropagation(); onPick(it, false); },
-            onClick: (e: React.MouseEvent) => { if (keyed(e)) onPick(it, true); } })}
+        ? { onClick: () => onPick(it) }
+        : { onPointerDown: (e: React.PointerEvent) => { e.stopPropagation(); onPick(it); },
+            onClick: (e: React.MouseEvent) => { if (keyed(e)) onPick(it); } })}
     >
       <span>{it.label}</span>
     </button>
@@ -80,14 +74,11 @@ export default function RadialRoomMenu({ floors, rooms, open, onPick, onOver, on
       onPointerDown={onBackdrop}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
-        // The key held on Rooms repeats onto the chip that took the focus: a repeat is never a press
-        if (e.repeat) { if (e.key === "Enter" || e.key === " ") e.preventDefault(); return; }
-        pressedHere.current = true;
+        // Enter held on a chip is one press, not one per repeat
+        if (e.repeat && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); return; }
         const at = (e.target as HTMLElement).closest<HTMLElement>("[data-ring-key]")?.dataset.ringKey ?? null;
         if (onKey(e.key, at)) { e.preventDefault(); e.stopPropagation(); }
       }}
-      // ...and a held Space let go here would click that chip
-      onKeyUp={(e) => { if (!pressedHere.current) e.preventDefault(); }}
     >
       {floors.map((it) => chip(it, false))}
       {listAt != null ? (
