@@ -19,6 +19,14 @@ ck("on the villa pictures (no floor buttons): the floors the rooms are on",
 console.log("\n  where its chips go");
 {
   const ring = openRoomRing([1, 2], points, button, tablet);
+  {
+    // owner, 2026-12-06: the 1F/2F chips at the Rooms button's height, even when the rooms' arc must sit lower to fit
+    const high = { ...button, top: 120 };
+    const r = openRoomRing([1, 2], points, high, tablet);
+    const ys = ringFloorItems(r, null).map((i) => i.y);
+    const mid = high.top + high.height / 2;
+    ck("the floors sit level with the Rooms button", Math.abs((ys[0] + ys[ys.length - 1]) / 2 - mid) < 1, { ys, mid });
+  }
   const floors = ringFloorItems(ring, null);
   ck("the floors sit right of the Rooms button, 1F above 2F",
      floors.every((f) => f.x > button.right) && floors[0].label === "1F" && floors[0].y < floors[1].y);

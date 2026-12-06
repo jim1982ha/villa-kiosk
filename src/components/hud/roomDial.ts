@@ -32,7 +32,8 @@ export interface RadialItem {
 }
 
 /** Where an open ring sits: its centre beside the Rooms button, and its floors in the left column's order. */
-export interface RoomRing { cx: number; cy: number; floors: number[] }
+/** `cy`: the rooms' arc centre (clamped so the largest arc fits); `floorCy`: the floors' (level with the Rooms button). */
+export interface RoomRing { cx: number; cy: number; floorCy: number; floors: number[] }
 
 export interface Viewport { width: number; height: number }
 
@@ -130,7 +131,12 @@ export function openRoomRing(
     Math.min(margin, vp.height / 2),
     Math.min(anchor.top + anchor.height / 2, vp.height - margin),
   );
-  return { cx, cy, floors: [...floors] };
+  // ⚠️ THE FLOORS LEVEL WITH ROOMS (owner, 2026-12-06: "make sure the contextual 1F / 2F submenu appears at the same
+  // height as the Room button, rather than below it"): only the rooms' arc moves to fit the screen
+  const mid = anchor.top + anchor.height / 2;
+  const floorHalf = Math.max(0, (floors.length - 1) * FLOOR_STEP_PX) / 2 + ROOM_VIEWPORT_PAD;
+  const floorCy = Math.max(floorHalf, Math.min(mid, vp.height - floorHalf));
+  return { cx, cy, floorCy, floors: [...floors] };
 }
 
 /** The floors' chips, on the inner arc, top to bottom in the left column's order. */
@@ -138,7 +144,7 @@ export function ringFloorItems(ring: RoomRing, open: number | null): RadialItem[
   const n = ring.floors.length;
   const half = n <= 1 ? 0 : (((n - 1) * FLOOR_STEP_PX) / FLOOR_R) * (90 / Math.PI);
   return ring.floors.map((f, i) => ({
-    key: `f${f}`, label: `${f}F`, kind: "floor" as const, floor: f, ...onArc(i, n, half, FLOOR_R, ring.cx, ring.cy),
+    key: `f${f}`, label: `${f}F`, kind: "floor" as const, floor: f, ...onArc(i, n, half, FLOOR_R, ring.cx, ring.floorCy),
     active: f === open,
   }));
 }
