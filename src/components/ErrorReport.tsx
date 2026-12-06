@@ -7,6 +7,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Copy, Check } from "lucide-react";
 import { copyText } from "@/utils/clipboard";
+import { SHORT_NOTICE_MS } from "@/messages/announcements";
 import { STATUS_COLOR } from "@/utils/stateColors";
 import Button from "@/components/common/Button";
 
@@ -37,7 +38,8 @@ export default function ErrorReport({ title, hint, detail, actions }: Props) {
     const ok = await copyText(detail);
     if (ok) {
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      // "Copied": a short confirmation, the notices' short time
+      setTimeout(() => setCopied(false), SHORT_NOTICE_MS);
     } else if (taRef.current) {
       // Last resort: select it so the user can copy manually.
       taRef.current.focus();

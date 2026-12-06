@@ -1,5 +1,7 @@
 // src/components/hud/RoomLabel.tsx
+// The room's name over the map as the villa arrives in it: a short notice, the notices' short time.
 import { useEffect, useState } from "react";
+import { SHORT_NOTICE_MS } from "@/messages/announcements";
 
 export default function RoomLabel({ room }: { room: string | null }) {
   const [visible, setVisible] = useState(false);
@@ -12,7 +14,7 @@ export default function RoomLabel({ room }: { room: string | null }) {
     }
     setShown(room);
     setVisible(true);
-    const t = setTimeout(() => setVisible(false), 2600);
+    const t = setTimeout(() => setVisible(false), SHORT_NOTICE_MS);
     return () => clearTimeout(t);
   }, [room]);
 

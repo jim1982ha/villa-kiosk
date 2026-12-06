@@ -23,6 +23,7 @@
 // chip before letting go: nothing moves.
 
 import type { RadialItem, RoomRing } from "./roomDial";
+import type { PressEvent } from "@/hooks/useTapOrHold";
 
 /** A chip the keyboard is on: a floor, or a room (by name) of a floor. */
 export type RingAt = { kind: "floor"; floor: number } | { kind: "room"; floor: number; name: string };
@@ -30,10 +31,8 @@ export type RingAt = { kind: "floor"; floor: number } | { kind: "room"; floor: n
 /** What can be pressed and held: the Rooms button, or a floor chip of the open ring. */
 export type Pressable = "rooms" | { kind: "floor"; floor: number };
 
-/** One press, as the screen reports it (useTapOrHold): a finger, a mouse button or Enter/Space down on it (`keyed`:
- *  a key); the hold time reached, the press still on it; let go on it; slid off it (or the browser took the press). */
-export type PressEvent =
-  | { type: "down"; keyed: boolean } | { type: "holdTime" } | { type: "up"; keyed: boolean } | { type: "off" };
+/** One press, as the screen reports it (the one press reader, hooks/useTapOrHold). */
+export type { PressEvent };
 
 export type RingEvent =
   /** Rooms or a floor chip: a press's step */

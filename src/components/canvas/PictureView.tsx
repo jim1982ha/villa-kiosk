@@ -53,8 +53,7 @@ import VillaLoading from "./VillaLoading";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { useNow } from "@/hooks/useInterval";
 import { useResolvedTheme } from "@/hooks/useResolvedTheme";
-import { useLongPress } from "@/hooks/useLongPress";
-import { LONG_PRESS_MS } from "@/utils/tapThresholds";
+import { useTapOrHold } from "@/hooks/useTapOrHold";
 import type { CoverRect } from "@/components/hud/mapCover";
 import {
   badgeToward, containRect, floorBands, moonPath, pictureSky, picturedBadges, placePictureBadges, roomAt, showsNight,
@@ -485,7 +484,7 @@ function usePointerMetrics() {
 
 /** One thing a person can press on the pictures — a badge, a card's cell or the card itself, a chip's line or its
  *  pill — a button over its box. A tap, a click, OK (Enter) or Space taps; a hold of the finger, the mouse, OK or
- *  Space holds (the 3D map's LONG_PRESS_MS); an arrow moves to the next one that way. */
+ *  Space holds (the one press reader, hooks/useTapOrHold); an arrow moves to the next one that way. */
 function PictureButton({ box, z, className, label, entity, tabIndex, style, setRef, onTap, onHold, onArrow, children }: {
   box: { left: number; top: number; width: number; height: number }; z: number; className: string; label: string;
   entity?: string; tabIndex?: number; style?: React.CSSProperties;
@@ -498,37 +497,16 @@ function PictureButton({ box, z, className, label, entity, tabIndex, style, setR
     const r = el.current?.getBoundingClientRect();
     return r ? [r.left + r.width / 2, r.top + r.height / 2] : [box.left + box.width / 2, box.top + box.height / 2];
   };
-  const hold = useLongPress(() => onHold(...centre()), { holdMs: LONG_PRESS_MS, nativeButton: true });
-  // OK on a remote is Enter, whose native click comes on the key's DOWN: timed here instead (HUD's Rooms button),
-  // so holding it is a hold and a press a tap
-  const enter = useRef<{ timer: ReturnType<typeof setTimeout> | null; held: boolean }>({ timer: null, held: false });
+  const press = useTapOrHold().acts({ tap: () => onTap(...centre()), hold: () => onHold(...centre()) });
   return (
     <button ref={(x) => { el.current = x; setRef(x); }} type="button" className={`picture-item ${className}`}
       data-entity={entity} aria-label={label} title={label} tabIndex={tabIndex}
       style={{ ...style, left: box.left, top: box.top, width: box.width, height: box.height, zIndex: z }}
-      onClick={() => { if (!hold.consumeClick()) onTap(...centre()); }}
-      onPointerDown={hold.onPointerDown} onPointerUp={hold.onPointerUp} onPointerLeave={hold.onPointerLeave}
-      onPointerCancel={hold.onPointerCancel} onPointerMove={hold.onPointerMove}
+      {...press}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         if (ARROWS.has(e.key)) { e.preventDefault(); onArrow(e.key as Arrow); return; }
-        if (e.key === "Enter") {
-          e.preventDefault();
-          if (e.repeat || enter.current.timer) return;
-          enter.current.held = false;
-          enter.current.timer = setTimeout(() => { enter.current.timer = null; enter.current.held = true; onHold(...centre()); }, LONG_PRESS_MS);
-          return;
-        }
-        hold.onKeyDown(e);
-      }}
-      onKeyUp={(e) => {
-        if (e.key === "Enter") {
-          // a tap only for a press this button timed (not the end of one that began elsewhere)
-          if (enter.current.timer) { clearTimeout(enter.current.timer); enter.current.timer = null; onTap(...centre()); }
-          enter.current.held = false;
-          return;
-        }
-        hold.onKeyUp();
+        press.onKeyDown(e);
       }}>
       {children}
     </button>

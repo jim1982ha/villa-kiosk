@@ -7,7 +7,7 @@
 // (pages/Dashboard) and its announcements' watch.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { HOLD_MS_HUD } from "@/utils/tapThresholds";
+import { LONG_PRESS_MS } from "@/utils/tapThresholds";
 import { backendFetch } from "@/auth/sessionLost";
 import { useProfile } from "@/auth/ProfileContext";
 import { ALL_READY, askProblems, askReadiness, sameReadiness, type AskReadiness } from "./askReadiness";
@@ -99,7 +99,7 @@ export function ConversationProvider({ children, world }: { children: ReactNode;
   const [talker] = useState(() => canRecord() ? new TalkSession({
     record: startRecording, allowed: microphoneAllowed, send: ask, tell,
     after: (ms, fn) => setTimeout(fn, ms), cancel: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
-    holdMs: HOLD_MS_HUD, silentDb: SILENT_PEAK_DB, capMs: VOICE.seconds * 1000,
+    holdMs: LONG_PRESS_MS, silentDb: SILENT_PEAK_DB, capMs: VOICE.seconds * 1000,
   }) : null);
   const [talk, setTalk] = useState<TalkView>(TALK_IDLE);
   useEffect(() => {
