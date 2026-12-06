@@ -51,6 +51,8 @@ interface NoticeProps {
   role?: "status" | "alert";
   /** Hidden while the fullscreen camera is open: the villa's own news never covers the live picture. */
   belowCamera?: boolean;
+  /** Its buttons on its first line (a room's strip): the ✕ takes its own place at that line's end, never over a button. */
+  inline?: boolean;
 }
 
 /** One notice, drawn — pure (a check draws it).
@@ -58,12 +60,12 @@ interface NoticeProps {
  *  add consistently to all notification, so clicking on it will close it before the 10sec"): only a notice offering a
  *  button carried one. Every notice that passes by itself closes at its ✕; not the one that IS a button (a new version:
  *  tap to reload — a ✕ inside it would be a button in a button) nor a banner that `stays` while its state lasts. */
-export function NoticeView({ tone, icon, children, onTap, onDismiss, role = "status", belowCamera, stays }: NoticeProps) {
+export function NoticeView({ tone, icon, children, onTap, onDismiss, role = "status", belowCamera, stays, inline }: NoticeProps) {
   const [closed, setClosed] = useState(false);
   if (closed) return null;
   const closable = !onTap && !stays;
   const own = tone in TONE ? TONE[tone as NoticeTone] : null;
-  const className = `vesta-notice${own ? "" : ` strip-${tone}`}${onTap ? " tappable" : ""}${belowCamera ? " below-camera" : ""}${closable ? " closable" : ""}`;
+  const className = `vesta-notice${own ? "" : ` strip-${tone}`}${onTap ? " tappable" : ""}${belowCamera ? " below-camera" : ""}${closable ? " closable" : ""}${inline ? " inline" : ""}`;
   const style = { "--tone": own ?? "var(--strip)" } as React.CSSProperties;
   const inner = (
     <>
