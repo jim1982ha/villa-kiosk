@@ -18,6 +18,7 @@ import ProblemLine from "@/components/common/ProblemLine";
 import SignInAgain from "./SignInAgain";
 import { signInExpired } from "@/auth/remoteSignIn";
 import Button from "@/components/common/Button";
+import { useModalA11y } from "@/hooks/useModalA11y";
 
 const ROLE_ICONS: Record<Role, typeof UserRound> = {
   guest: UserRound,
@@ -151,7 +152,7 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
     <>
       {showChildren ? children : null}
       {gateVisible && (
-        <div className="auth-screen">
+        <GateLayer onClose={isSwitch ? (pending ? () => setPending(null) : cancelSwitch) : undefined}>
           {pending ? (
             <PinPad
               roleLabel={ROLE_LABELS[pending]}
@@ -201,8 +202,23 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
               )}
             </div>
           )}
-        </div>
+        </GateLayer>
       )}
     </>
+  );
+}
+
+/** The sign-in screen's layer. ⚠️ SWITCHING PROFILE IS A DIALOG OVER THE VILLA (owner, 2026-12-06): Back or Escape steps
+ *  back (the passcode to the profiles, the profiles to the villa) through the dismissal stack, and Tab stays on it, as
+ *  in the superadmin prompt; PinPad's own Escape listener is forestalled by the hook's. The first sign-in has nothing
+ *  under it to return to, and stays a plain screen. */
+function GateLayer({ onClose, children }: { onClose?: () => void; children: ReactNode }) {
+  return onClose ? <SwitchLayer onClose={onClose}>{children}</SwitchLayer> : <div className="auth-screen">{children}</div>;
+}
+
+function SwitchLayer({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const ref = useModalA11y(onClose);
+  return (
+    <div ref={ref} className="auth-screen" role="dialog" aria-modal="true" aria-label="Switch profile">{children}</div>
   );
 }
