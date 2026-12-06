@@ -357,6 +357,8 @@
 .radial-item.radial-floor {
   width: var(--hud-rail-w); height: var(--hud-rail-w); padding: 0; border-radius: var(--panel-radius);
   font-size: var(--text-base); font-weight: 700; letter-spacing: 0.02em;
+  /* a hold shows its rooms (RadialRoomMenu): the finger's hold is the chip's, never a text selection or the phone's menu */
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 .radial-item.radial-floor.open:not(.active) { border: 2px solid var(--accent); }
 @keyframes radial-pop { from { opacity: 0; transform: translate(-50%, -50%) scale(0.8); } }
@@ -959,20 +961,15 @@
 
 /* The left column's Rooms button (HUD; owner, 2026-12-06): the rail's width, its icon and its word under it
    (common/Button `caption`), the presence tile's footprint. */
-/* (.hud-stack in the selector: it outranks the phone's fixed 40px stack button, 05-layout, so the floor's pill under the
-   word never squeezes the icon) */
-.hud-left-col .hud-stack .hud-rooms-btn {
+.hud-left-col .hud-rooms-btn {
   width: 100%; height: auto; min-height: 44px; padding: 4px 0;
   flex-direction: column; gap: 2px;
 }
 .hud-left-col .hud-rooms-btn .btn-caption { font-size: var(--text-2xs); font-weight: 700; line-height: 1; }
-/* The floor the villa shows, a pill under Rooms' word, in the accent the 1F/2F buttons marked it with and the ring's
-   floor chip wears (owner, 2026-12-06: those buttons are gone; a corner tag sat on the icon in a 40px button) */
-.hud-left-col .hud-rooms-floor {
-  display: block; padding: 2px 6px; border-radius: var(--radius-pill); pointer-events: none;
-  font-size: var(--text-2xs); font-weight: 700; line-height: 1; letter-spacing: 0.02em;
-  background: var(--accent); color: var(--text-on-accent);
-}
+/* ⚠️ THE FLOOR THE VILLA SHOWS, A PILL ON ROOMS' ICON (owner, 2026-12-06: "Remove the 1F / 2F bottom icons, and show it as
+   a PILL in the baseline Rooms icon"): the top bar's count badge (common/Button `count`, .icon-btn-count) at its top
+   right, in the accent the ring's floor chip wears, not the count's amber (a floor needs no attention) */
+.hud-left-col .hud-rooms-btn .icon-btn-count { background: var(--accent); color: var(--text-on-accent); }
 
 /* A chosen room's strip (hud/RoomStrip; owner, 2026-12-06): the first of the notices' column, right under the top bar.
    Its slot is always in the page (the map keeps clear of it: mapCover) and takes no room while empty; the strip is a

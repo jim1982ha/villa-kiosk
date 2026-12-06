@@ -1,5 +1,6 @@
 // The Rooms ring (owner, 2026-12-06: "presenting first 1F / 2F sub-menu, then the rooms themselves"; then "by default
-// it shall open the carousel menu, and if the user long-presses, then the Rooms modal appears"; hud/roomDial): which
+// it shall open the carousel menu, and if the user long-presses, then the Rooms modal appears"; a floor tapped shows
+// it, held its rooms; hud/roomDial): which
 // floors it offers, where its chips go on a phone and the wall tablet, and what a tap or a key does there, by value.
 import { ck, done } from "../consistency/check.mjs";
 const {
@@ -58,7 +59,7 @@ console.log("\n  where its chips go");
 }
 
 console.log("\n  what it opens on");
-ck("a tap: the floors alone, then a floor's rooms", ringOpensOn([1, 2], 1, false) === null);
+ck("a tap: the floors alone, a floor's rooms on its hold", ringOpensOn([1, 2], 1, false) === null);
 ck("a key: the floor the villa shows, its rooms showing", ringOpensOn([1, 2], 2, true) === 2);
 ck("a key on the villa pictures (no floor shown): the first floor", ringOpensOn([1, 2], null, true) === 1);
 ck("a villa of one floor: its rooms at once", ringOpensOn([1], 1, false) === 1);
@@ -66,9 +67,14 @@ ck("a villa of one floor: its rooms at once", ringOpensOn([1], 1, false) === 1);
 console.log("\n  a tap on the ring");
 ck("on a room: that room, as the Rooms window chooses it",
    JSON.stringify(ringTap({ kind: "room", floor: 1, label: "<a>" })) === JSON.stringify({ do: "room", floor: 1, name: "<a>" }));
-ck("on a floor: that floor, as its button did (the villa switches, its rooms show)",
-   JSON.stringify(ringTap({ kind: "floor", floor: 2, label: "2F" })) === JSON.stringify({ do: "floor", floor: 2 }));
-ck("on the floor already showing its rooms: that floor again", ringTap({ kind: "floor", floor: 1, label: "1F" }).do === "floor");
+// owner, 2026-12-06: "when simply clicking on the contextual 1F / 2F buttons ... don't show the rest of the carousel.
+// The room details shall only appear when the user long-presses 1F / 2F"
+ck("on a floor: that floor, as its button did (the villa switches, the ring closes, no room shown)",
+   JSON.stringify(ringTap({ kind: "floor", floor: 2, label: "2F" })) === JSON.stringify({ do: "floor", floor: 2, rooms: false }));
+ck("a floor held: that floor, and its rooms show",
+   JSON.stringify(ringTap({ kind: "floor", floor: 1, label: "1F" }, true)) === JSON.stringify({ do: "floor", floor: 1, rooms: true }));
+ck("on the floor already shown: that floor again", ringTap({ kind: "floor", floor: 1, label: "1F" }).do === "floor");
+ck("a room is chosen alike, tapped or held", ringTap({ kind: "room", floor: 1, label: "<a>" }, true).do === "room");
 ck("outside: the ring closes", ringTap(null).do === "close");
 
 console.log("\n  the keys");
