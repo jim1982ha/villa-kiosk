@@ -212,7 +212,7 @@ export function labelField(
   entityId: string, storedLabel: string | undefined, friendlyName?: string,
 ): { value: string; placeholder: string } {
   if (storedLabel && !looksLikeRawFallbackLabel(entityId, storedLabel)) {
-    return { value: storedLabel, placeholder: "Label" };
+    return { value: storedLabel, placeholder: "Name" };
   }
   const shown = displayLabelFor(entityId, undefined, friendlyName);
   return { value: "", placeholder: `${shown}, from ${friendlyName?.trim() ? "its device name" : "its entity id"}` };

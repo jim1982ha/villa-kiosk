@@ -95,9 +95,9 @@ export function useMappingFieldParts({ entryKey, entityId, mapping, entity, obje
       </CardField>
     ),
     label: (
-      <CardField label="Label" tip="The name shown for this device. Leave it empty to use the device's own name.">
+      <CardField label="Name" tip="The name shown for this device. Leave it empty to use the device's own name.">
         {/* Written after the one pause once typing stops (config/dialogSettings), or at once on leaving the field. */}
-        <input placeholder={named.placeholder} aria-label="Label"
+        <input placeholder={named.placeholder} aria-label="Name"
           value={label.value ?? named.value}
           onChange={(e) => label.set(e.target.value, patchMapping(entryKey, { label: e.target.value }))}
           onBlur={label.flush} />
