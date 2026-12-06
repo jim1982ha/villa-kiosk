@@ -431,6 +431,17 @@ export function isSwitchedOn(entity: HassEntity | undefined, entityId: string): 
   return devicePower(entity, entityId).position === "on";
 }
 
+/** Only on's question (owner, 2026-12-06: "I expect the badge visible with Only on, since the linked entity is ON …
+ *  for all linked entity states"): the device is on, or the entity linked to it is (a pump's power sensor whose relay
+ *  is on: its badge's bottom-right pill lit). */
+export function onOrLinkedOn(
+  entityId: string, entityMap: Record<string, EntityMapping>, state: (id: string) => HassEntity | undefined,
+): boolean {
+  if (isSwitchedOn(state(entityId), entityId)) return true;
+  const link = entityMap[entityId]?.linkedEntityId;
+  return !!link && link !== entityId && isSwitchedOn(state(link), link);
+}
+
 /** A device's POWER as a summary counts it: devicePower's position, or "none"
  *  for a device that has no switch (hasOnOff). */
 export type PowerState = SwitchPosition | "none";

@@ -99,7 +99,7 @@ import { categorySurface } from "@/config/EntityCategories";
 import { badgeSubject, deviceBadge } from "@/utils/deviceBadge";
 import { accessSubject, admits, mapShows, type AccessSubject, type MapFilter } from "@/auth/deviceAccess";
 import {
-  deviceLook, isSwitchedOn, isUrgent, lookMarks, mapLookSource, meshLookFor, NO_MARKS, sameMarks,
+  deviceLook, isSwitchedOn, onOrLinkedOn, isUrgent, lookMarks, mapLookSource, meshLookFor, NO_MARKS, sameMarks,
   type DeviceMarks, type LookSource,
 } from "@/utils/deviceActivity";
 import { lampLook } from "@/utils/lampLook";
@@ -3485,7 +3485,10 @@ export class EntityVisuals {
     if (!value) this.setValueVisible(lbl, false);
     // ⚠️ ONLY ON (owner, 2026-12-06): a device switched on or off shows or hides its badge while it is pressed
     const prevOn = lbl.switchedOn;
-    lbl.switchedOn = isSwitchedOn(entity, entityId);
+    // its linked entity counts too (owner, 2026-12-06: a pump's power sensor whose relay is on): a change of the linked
+    // one reaches here through applyLinkedEntityRouting
+    lbl.switchedOn = isSwitchedOn(entity, entityId)
+      || onOrLinkedOn(entityId, this.config.entityMap, (x) => (x === entityId ? entity : this.lastState.get(x)));
     const dirty = lbl.category !== prevCategory
       || (this.config.onlyOn && lbl.switchedOn !== prevOn)
       || value.length !== prevText.length

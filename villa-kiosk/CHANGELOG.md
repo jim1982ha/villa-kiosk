@@ -1,3 +1,8 @@
+## 2.496.987
+
+- **Only on counts linked devices.** A device whose linked entity is on stays on the map with Only on: the Jacuzzi
+  Pump Power while its relay is on, and every other device with a linked switch, lock or light the same way.
+
 ## 2.496.986
 
 - **The room notice, plain.** Choosing a room shows its name and its Devices button (and Scenes when it has some), no
