@@ -64,6 +64,7 @@ import { useConversation } from "@/messages/ConversationContext";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import { countOf } from "@/utils/countOf";
 import Button from "@/components/common/Button";
+import { simpleTopBar } from "@/auth/permissions";
 
 // Label-size stepper (next to the category filter): each click moves
 // entityIconScale by this much, clamped to the shared
@@ -150,10 +151,16 @@ export default function HUD({
   const { connection, haConfig } = useHA();
   const { config, update } = useConfig();
   const { role, beginSwitch } = useProfile();
-  // ⚠️ A WORD UNDER EACH TOP-BAR ICON, FOR A GUEST ONLY (owner, 2026-11-21, review P3-01): a walk-up guest cannot learn
-  // icon-only chrome by hovering. The bar grows for it (--hud-bar-h, 01-base.css), and what sits under the bar (the
-  // floor buttons, the notices) follows that one height. Other profiles keep the icon-only bar.
-  const captions = role === "guest";
+  // ⚠️ THE SIMPLE TOP BAR, A GUEST'S (permissions.simpleTopBar: roles.json `topBar`, never the profile's name):
+  //  - A WORD UNDER EACH ICON (owner, 2026-11-21, review P3-01): a walk-up guest cannot learn icon-only chrome by
+  //    hovering. The bar grows for it (--hud-bar-h, 01-base.css), and what sits under the bar (the floor buttons, the
+  //    notices) follows that one height.
+  //  - A FAMILY'S BUTTON OPENS ITS LIST (owner, 2026-12-06, option C2), as the bottom bar's tile does; showing or hiding
+  //    it on the map and the badges' size are in the Help window, named Map (LegendModal `map`), and the bar has no
+  //    Smaller and Bigger.
+  // Other profiles keep the icon-only bar, a tap hiding a family, Smaller and Bigger, and the Help window.
+  const simple = simpleTopBar(role);
+  const captions = simple;
   const caption = (word: string) => (captions ? word : undefined);
   useEffect(() => {
     if (!captions) return;
@@ -447,7 +454,8 @@ export default function HUD({
   };
   const onCatClick = (cat: Category) => () => {
     if (catConsume()) return;
-    toggleCategory(cat);
+    if (simple) onOpenCategory(cat);
+    else toggleCategory(cat);
   };
 
   // Clamped on READ too, so a value persisted before the floor existed (a
@@ -566,8 +574,8 @@ export default function HUD({
                   // (common/categoryChip): shown = the category's own tint,
                   // hidden = the neutral surface, dimmed. Not `.active`, whose
                   // accent fill would paint every category the same green.
-                  className={`hud-cat-btn${hidden ? " is-hidden" : ""}`}
-                  style={categoryChipStyle(cat, !hidden)}
+                  className={`hud-cat-btn${hidden && !simple ? " is-hidden" : ""}`}
+                  style={categoryChipStyle(cat, simple || !hidden)}
                   {...catHold}
                   onPointerDown={onCatPointerDown(cat)}
                   // Space-only, and that now comes from the hook's nativeButton
@@ -575,10 +583,11 @@ export default function HUD({
                   onKeyDown={onCatKeyDown(cat)}
                   onContextMenu={(e) => e.preventDefault()}
                   onClick={onCatClick(cat)}
-                  tip={`${hidden ? "Show" : "Hide"} ${CATEGORY_LABELS[cat]} devices on the map, hold to list them`}
-                  label={`${CATEGORY_LABELS[cat]} devices on the map`}
+                  tip={simple ? `The ${CATEGORY_LABELS[cat]} devices, as a list`
+                    : `${hidden ? "Show" : "Hide"} ${CATEGORY_LABELS[cat]} devices on the map, hold to list them`}
+                  label={simple ? `${CATEGORY_WORDS[cat]} list` : `${CATEGORY_LABELS[cat]} devices on the map`}
                   caption={caption(CATEGORY_WORDS[cat])}
-                  aria-pressed={!hidden}
+                  aria-pressed={simple ? undefined : !hidden}
                 />
               );
             })}
@@ -590,8 +599,9 @@ export default function HUD({
             <span className="hud-cat-sep hud-cat-help" aria-hidden="true" />
             <Button on="map" icon={<CircleHelp size={24} />} className="hud-cat-help"
               onClick={() => setLegendOpen(true)}
-              tip="What do these colours mean, and the keyboard keys" label="Map colours and keyboard keys"
-              caption={caption("Help")} />
+              tip={simple ? "The map: what it shows, the badges' size, what the colours mean" : "What do these colours mean, and the keyboard keys"}
+              label={simple ? "Map" : "Map colours and keyboard keys"}
+              caption={caption(simple ? "Map" : "Help")} />
           </div>
 
           {/* Label size: steps the in-scene badge scale by 0.25 per click,
@@ -607,14 +617,14 @@ export default function HUD({
               its own chip chrome (padding/border/background), which read as
               a stray blank rounded box sitting between the category row and
               the overflow button. */}
-          <div className="hud-group hud-labelsize-group" role="toolbar" aria-label="Label size">
+          {!simple && <div className="hud-group hud-labelsize-group" role="toolbar" aria-label="Label size">
             <Button on="map" icon={<Minus size={24} />} className="hud-labelsize-btn" label="Decrease label size"
               caption={caption("Smaller")}
               onClick={() => stepLabelScale(-LABEL_SCALE_STEP)} disabled={labelScale <= ENTITY_ICON_SCALE_MIN} />
             <Button on="map" icon={<Plus size={24} />} className="hud-labelsize-btn" label="Increase label size"
               caption={caption("Bigger")}
               onClick={() => stepLabelScale(LABEL_SCALE_STEP)} disabled={labelScale >= ENTITY_ICON_SCALE_MAX} />
-          </div>
+          </div>}
         </div>
 
         {/* Unavailable/Facility alerts, then the profile chip and Settings —
@@ -734,7 +744,13 @@ export default function HUD({
                     stepping size is inherently a repeated action, and
                     re-opening the dropdown after every click would be far
                     more annoying than leaving it open. */}
-                <div className="hud-menu-item hud-menu-stepper" role="none">
+                {/* the simple top bar (a guest's): the Map window, which holds the badges' size (owner, 2026-12-06, C2) */}
+                {simple ? (
+                  <button role="menuitem" className="hud-menu-item" onClick={() => { setMenuOpen(false); setLegendOpen(true); }}>
+                    <CircleHelp size={18} aria-hidden="true" />
+                    <span>Map</span>
+                  </button>
+                ) : <div className="hud-menu-item hud-menu-stepper" role="none">
                   {/* "(?) Label size": the title is the way to the map-colours
                       legend on a phone (owner, 2.496.246) — it replaced the
                       menu's own "Map colours" row. Only the title opens it;
@@ -756,7 +772,7 @@ export default function HUD({
                     <Button on="map" icon={<Plus size={16} />} label="Increase label size"
                       onClick={() => stepLabelScale(LABEL_SCALE_STEP)} disabled={labelScale >= ENTITY_ICON_SCALE_MAX} />
                   </div>
-                </div>
+                </div>}
                 {/* Same view switch as the inline row's, immediately before
                     Settings so the pairing matches the desktop layout. */}
                 {has3d && <button
@@ -778,6 +794,9 @@ export default function HUD({
 
       {legendOpen && (
         <LegendModal onClose={() => setLegendOpen(false)} listable={visibleCategories} has3d={has3d}
+          map={simple ? { hidden: config.hiddenCategories, onToggle: toggleCategory, scale: labelScale,
+            canSmaller: labelScale > ENTITY_ICON_SCALE_MIN, canBigger: labelScale < ENTITY_ICON_SCALE_MAX,
+            onStep: (bigger) => stepLabelScale(bigger ? LABEL_SCALE_STEP : -LABEL_SCALE_STEP) } : undefined}
           onListCategory={(category) => { setLegendOpen(false); onOpenCategory(category); }}
           onShowTips={() => { setLegendOpen(false); onShowTips(); }} />
       )}
