@@ -167,7 +167,7 @@ function SceneMenu({ scenes, apply }: {
       <button
         ref={btnRef}
         type="button"
-        className="summary-tile summary-tile-iconly tone-neutral"
+        className="summary-tile tone-neutral"
         style={{
           // Same reason as Tile above: composited in JS, so re-theming needs
           // a re-render rather than the cascade.
@@ -180,17 +180,15 @@ function SceneMenu({ scenes, apply }: {
         }}
         aria-haspopup="menu"
         aria-expanded={open}
-        // ⚠️ The tile draws NO text (see .summary-tile-iconly), so the
-        // accessible name has to be stated — a glyph-only button with neither
-        // a label nor an aria-label announces as "button" and nothing else.
-        // The count belongs in the tooltip, not on the bar: the menu this
-        // opens IS the list, so printing its length beside it said the same
-        // thing twice, which is what was reported as clutter.
+        // The count belongs in the tooltip and the name, not on the bar: the menu this opens IS the list, so printing
+        // its length beside it said the same thing twice, which is what was reported as clutter.
         aria-label={`Scenes (${scenes.length})`}
         data-tip={`${countOf(scenes.length, "scene")}, tap to run one`}
         onClick={toggle}
       >
         <span className="summary-tile-icon"><Sparkles size={20} /></span>
+        {/* ⚠️ ITS WORD, AS EVERY TILE HAS ITS VALUE (owner, 2026-12-06): a bare sparkle told nobody it ran scenes */}
+        <span className="summary-tile-text"><span className="summary-tile-value">Scenes</span></span>
       </button>
       {open && pos && createPortal(
         <div
