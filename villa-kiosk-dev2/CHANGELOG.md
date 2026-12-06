@@ -1,3 +1,10 @@
+## 2.496.967
+
+- **Behind the scenes: VESTA cannot ship if it does not open.** Every update is now opened on a pretend villa before
+  it is published, as the owner, as a guest, and on the villa pictures; one that would stop on opening (as 2.496.963
+  did) is refused. The main page now sets up what its parts share before them, so that mistake cannot happen in the
+  same way again. Nothing changes on screen.
+
 ## 2.496.965
 
 - **The camera window like every device window.** A camera with a problem now shows the same folded one-line problem
