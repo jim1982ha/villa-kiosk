@@ -503,8 +503,8 @@ console.log("\n  a device's own settings:");
   const words = (id) => text(drawIn(h(DeviceSettingsFields, { entityId: id })));
   const pump = words("switch.example_pool_pump");
   const at = (w) => pump.indexOf(w);
-  ck("its fields in order: Name, Room, Show together with…, More", at("Name") >= 0 && at("Name") < at("Room")
-     && at("Room") < at("Show together with…") && at("Show together with…") < at("More"), pump);
+  ck("its fields in order: Name, Room, Show together with, More", at("Name") >= 0 && at("Name") < at("Room")
+     && at("Room") < at("Show together with") && at("Show together with") < at("More"), pump);
   ck("  ...its room as the villa resolves it, read only, saying where it is changed",
      pump.includes("Pool · set in the villa's system") && pump.includes("The room is changed in the villa's system, not here."), pump);
   ck("  ...\"More\" folded: Type, Category and Linked entity are not drawn until it is opened",
