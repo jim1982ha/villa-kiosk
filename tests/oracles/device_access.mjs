@@ -18,6 +18,7 @@ const { quickSearch } = await import("@/config/quickSearch");
 const { picturedBadges } = await import("@/components/canvas/pictureLayout");
 const { storeLookSource, lookMarks, NO_MARKS } = await import("@/utils/deviceActivity");
 const { resolveMeshToMapping } = await import("@/config/EntityMap");
+const { onTheMap } = await import("@/config/onTheMap");
 
 const roles = JSON.parse(readFileSync(new URL("../../rootfs/usr/share/vesta/roles.json", import.meta.url), "utf8")).profiles;
 const domain = (id) => id.split(".")[0];
@@ -42,8 +43,9 @@ for (const role of Object.keys(roles)) {
   const config = { ...base, entityMap };
   const resolvedRooms = { ...world.config.resolvedRooms, [DETECT]: "Entrance" };
   const devices = Object.keys(entityMap);
-  // every placed device is on the map here (the pictures drawn, the model loaded)
-  const access = deviceAccess({ role, entityMap, entities: all, mapped: new Set(devices), filter: config.hiddenCategories });
+  // every placed device is on the map here (the pictures drawn, the model loaded): the one answer (config/onTheMap)
+  const map = onTheMap({ sceneEntityIds: new Set(devices), entityMap, inHa: (id) => id in all, hidden: new Set(), dismissed: new Set() });
+  const access = deviceAccess({ role, entityMap, entities: all, map, filter: config.hiddenCategories });
   const p = roles[role];
   console.log(`\n  ${role}:`);
 
@@ -55,8 +57,7 @@ for (const role of Object.keys(roles)) {
      same(listed, devices.filter((id) => !denied(id))), { listed });
 
   // ── the bottom bar's tiles ──
-  const cameras = camerasToWatch(access.watches, all, entityMap, "",
-    (id) => all[id]?.attributes.friendly_name ?? id);
+  const cameras = camerasToWatch(access.watches, map.placed, (id) => all[id]?.attributes.friendly_name ?? id);
   const tiles = deriveTiles(all, entityMap, resolvedRooms, access, null, undefined, "°C", cameras);
   const counted = tiles.flatMap((t) => t.entityIds);
   ck("  ...the tiles count only devices it lists, each one it may open",
@@ -87,7 +88,7 @@ for (const role of Object.keys(roles)) {
   });
   ck("  ...and the 3D map the same badges", same(drawn3d, pictured), { drawn3d, pictured });
   // the family filter: switching the lights off hides them from the map, never from the lists
-  const dim = deviceAccess({ role, entityMap, entities: all, mapped: new Set(devices), filter: ["light"] });
+  const dim = deviceAccess({ role, entityMap, entities: all, map, filter: ["light"] });
   ck("  ...a family switched off in the top bar leaves the map, not the lists",
      devices.filter((id) => access.category(id) === "light").every((id) => !dim.onMap(id) && dim.has(id) === access.has(id)));
 
@@ -113,6 +114,28 @@ for (const role of Object.keys(roles)) {
     ck("the owner and the facility manager see every placed device, the camera's switch included",
        listed.length === devices.length && pictured.length === devices.length && cameras.length === 3, listed.length);
   }
+}
+
+// ⚠️ A PLACED CAMERA HIDDEN IN THE VILLA'S SYSTEM (owner, 2026-12-07: "neither"): no badge, on the 3D map or the
+// pictures, and in no camera list — the Cameras tile, its list, the camera window's names — like every hidden device
+{
+  const world = await pretendVilla({ role: "owner" });
+  const { entities } = world.ha.state;
+  const { entityMap } = world.config.config;
+  const devices = Object.keys(entityMap);
+  const HIDDEN = "camera.example_gate";
+  const map = onTheMap({ sceneEntityIds: new Set(devices), entityMap, inHa: (id) => id in entities, hidden: new Set([HIDDEN]),
+    dismissed: new Set() });
+  const access = deviceAccess({ role: "owner", entityMap, entities, map, filter: [] });
+  const name = (id) => entities[id]?.attributes.friendly_name ?? id;
+  const cameras = camerasToWatch(access.watches, map.placed, name);
+  const pictured = picturedBadges(devices.map((id) => ({ id })), access).map((b) => b.id);
+  const tiles = deriveTiles(entities, entityMap, world.config.resolvedRooms, access, null, undefined, "°C", cameras);
+  const camTile = tiles.find((t) => t.kind === "cameras")?.entityIds ?? [];
+  console.log("\n  a placed camera hidden in the villa's system:");
+  ck("no badge on the map", !pictured.includes(HIDDEN) && !access.onMap(HIDDEN) && pictured.includes("lock.example_gate"), pictured);
+  ck("  ...and in no camera list: the Cameras tile and the camera window's names", !cameras.includes(HIDDEN)
+     && !camTile.includes(HIDDEN) && cameras.length === 2, { cameras, camTile });
 }
 
 done("✅ one answer to what a profile may see and use: the tiles, the pictures, the 3D map, Search and the cameras agree");

@@ -33,10 +33,9 @@ import CameraDeviceButtons from "./CameraDeviceButtons";
 import { camerasToWatch } from "@/utils/panelRules";
 import { useProfile } from "@/auth/ProfileContext";
 import { useVillaModel } from "@/config/VillaModel";
-import { useConfig } from "@/config/ConfigContext";
 import { useArrowStep } from "@/hooks/useArrowStep";
 import { feedHasSound } from "./feedSound";
-import { isDomain, isPicture } from "@/utils/entityDomain";
+import { isPicture } from "@/utils/entityDomain";
 import Button from "@/components/common/Button";
 import CameraNames from "./CameraNames";
 
@@ -76,8 +75,7 @@ const CAMERA_BAR_LABEL: Record<string, string> = {
 
 export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEntity }: Props) {
   const { connected, ws, entities } = useHA();
-  const { accessFor } = useVillaModel();
-  const { config } = useConfig();
+  const { accessFor, placedIds } = useVillaModel();
   const entityLabel = useEntityLabel();
   // `motion`: its linked entity when that detects presence (panelHeader, BinarySensorClasses.cameraMotionId), in this
   // window's own bar; the linked switch and sensor, Back and the readings are the frame's (BasePanel `video`).
@@ -211,25 +209,16 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // reading as "M" in the list) — so stepping and the names both match the
   // order a user would actually expect from what's on screen (panelRules.cameraOrder, the bottom bar's Cameras tile's
   // too). Wraps around at both ends.
-  // The cameras defined for the villa, each as itself (panelRules.cameraChoices, owner 2026-12-06).
-  // ⚠️ CHOSEN AGAIN ONLY WHEN WHAT IT READS CHANGES: `entities` and `entityLabel` are new on every push of
-  // the villa's system, and the choice sorted every entity id of the villa each time. The key is everything
-  // camerasToWatch reads, for the cameras and pictures alone (and the open one).
+  // The cameras placed on the map, each as itself (panelRules.cameraChoices, owner 2026-12-06; config/onTheMap).
   // ⚠️ ONLY THE CAMERAS THIS PROFILE MAY WATCH (architecture review, 2026-12-06): the steps and the names
   // listed every camera of the villa, whatever the profile; they read the tile's one list (panelRules.camerasToWatch).
+  // ⚠️ THE SAME LIST, THE SAME OBJECT: it is asked on every draw (a few cameras among what is placed) and kept while it
+  // reads the same. A key re-listing what camerasToWatch reads (architecture review, 2026-12-07, item 1) is gone.
   const { role } = useProfile();
-  const camKey = Object.keys(entities)
-    .filter((id) => isDomain(id, "camera") || isPicture(id) || id === mapping.entityId)
-    .map((id) => {
-      const placed = config.entityMap[id];
-      return [id, entityLabel(id), !!placed, placed?.disabled, placed?.type, placed?.category,
-        entities[id]?.attributes.device_class].join("\u0001");
-    })
-    .join("\u0000");
-  const watches = accessFor(role).watches;
-  const cameraIds = useMemo(
-    () => camerasToWatch(watches, entities, config.entityMap, mapping.entityId, entityLabel),
-    [camKey, mapping.entityId, role]);
+  const listed = camerasToWatch(accessFor(role).watches, placedIds, entityLabel);
+  const listedKey = listed.join("\u0000");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const cameraIds = useMemo(() => listed, [listedKey]);
   // the camera watched last on this device: marked in the bottom bar's Cameras list (panelRules.cameraMenu)
   useEffect(() => { setLastCamera(mapping.entityId); }, [mapping.entityId]);
   const camIndex = cameraIds.indexOf(mapping.entityId);

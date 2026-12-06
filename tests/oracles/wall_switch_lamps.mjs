@@ -7,6 +7,10 @@
 // bar's tiles (deriveTiles) and the readiness report (buildReadiness). Invented ids.
 import { ck, done } from "../consistency/check.mjs";
 const { deviceFolding, villaDevices, lookFacts } = await import("@/config/deviceGroups");
+const { onTheMap } = await import("@/config/onTheMap");
+/** What is on the map, the one answer (config/onTheMap): `scene` drawn by 3D objects, the rows the villa's system has. */
+const mapOf = (scene, entityMap, entities, hidden = new Set(), dismissed = new Set()) => onTheMap({ sceneEntityIds: new Set(scene),
+  entityMap, inHa: (id) => !entities || id in entities, hidden, dismissed });
 const { deriveTiles } = await import("@/config/summaryTiles");
 const { buildReadiness } = await import("@/fm/readiness");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
@@ -21,9 +25,10 @@ const registry = Object.fromEntries(placed.map((id) => [id, "wall-switch"]));   
 
 function villa(states) {
   const entities = Object.fromEntries(states.map((e) => [e.entity_id, e]));
-  const folding = deviceFolding(entityMap, [], registry, {});
+  const at = mapOf(placed, entityMap, entities, new Set(), new Set([GONE]));
+  const folding = deviceFolding(at.placed, [], registry, {});
   const input = { entityMap, deviceGroups: [], dismissed: new Set([GONE]), hidden: new Set(), suppressed: new Set(),
-    batteries: new Set(), mappedEntityIds: new Set(placed), entities, entityDeviceIds: registry, deviceUnits: {}, folding };
+    batteries: new Set(), map: at, entities, entityDeviceIds: registry, deviceUnits: {}, folding };
   const devices = villaDevices({ ...input, facts: lookFacts(input, folding) });
   return { entities, devices };
 }

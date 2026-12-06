@@ -92,27 +92,36 @@ console.log("\n  the strip holds the room and its devices, no word of what is on
 
 console.log("\n  what the owner placed stands for itself; only what nobody placed folds (owner, 2026-12-06: \"no exceptions\")");
 {
-  // Built as the villa model builds it (deviceFolding → lookFacts → villaDevices), its lists as the Dashboard draws them
-  // (roomMembers on the same ListSource), its badges as the map draws them (drawsBadge). Invented ids.
+  // Built as the villa model builds it (onTheMap → deviceFolding → lookFacts → villaDevices), its lists as the Dashboard
+  // draws them (roomMembers on the same ListSource), its badges as the map and the pictures draw them (the profile's
+  // one answer: deviceAccess.onMap, pictureLayout.picturedBadges). Invented ids.
+  // `objects`: 3D objects (or the pictures' badges) named after a device, whether it has a row or not; `off`: rows
+  // switched off in Settings.
   const { deviceFolding, villaDevices, lookFacts, deviceReadings, groupMemberIds } = await import("@/config/deviceGroups");
   const { roomMembers, categoryMembers } = await import("@/config/villaVisibility");
-  const { drawsBadge } = await import("@/utils/deviceActivity");
-  const villa = ({ placed, rooms, registry, hidden = [], groups = [] }) => {
-    const entityMap = Object.fromEntries(Object.entries(placed).map(([id, type]) => [id, { entityId: id, type, label: id }]));
-    const ids = [...new Set([...Object.keys(entityMap), ...Object.keys(registry)])];
+  const { onTheMap } = await import("@/config/onTheMap");
+  const { deviceAccess } = await import("@/auth/deviceAccess");
+  const { picturedBadges } = await import("@/components/canvas/pictureLayout");
+  const villa = ({ placed, rooms, registry, hidden = [], groups = [], objects = [], off = [] }) => {
+    const entityMap = Object.fromEntries(Object.entries(placed).map(([id, type]) => [id, { entityId: id, type, label: id,
+      ...(off.includes(id) ? { disabled: true } : {}) }]));
+    const ids = [...new Set([...Object.keys(entityMap), ...Object.keys(registry), ...objects])];
     const entities = Object.fromEntries(ids.map((id) => [id, { entity_id: id, state: "off", attributes: {} }]));
+    const map = onTheMap({ sceneEntityIds: new Set(objects), entityMap, inHa: (id) => id in entities, hidden: new Set(hidden),
+      dismissed: new Set() });
     const input = { entityMap, deviceGroups: groups, dismissed: new Set(), hidden: new Set(hidden), suppressed: new Set(hidden),
-      batteries: new Set(), mappedEntityIds: new Set(Object.keys(entityMap)), entities, entityDeviceIds: registry, deviceUnits: {} };
-    const folding = deviceFolding(entityMap, groups, registry, {}, input.hidden);
+      batteries: new Set(), map, entities, entityDeviceIds: registry, deviceUnits: {} };
+    const folding = deviceFolding(map.placed, groups, registry, {});
     const facts = lookFacts(input, folding);
     const devices = villaDevices({ ...input, folding, facts });
-    const list = { entityMap, entities, dismissed: new Set(), suppressed: input.suppressed, mapped: input.mappedEntityIds,
-      isHidden: devices.isHidden, grouped: groupMemberIds(groups), roomOf: (id) => rooms[id] ?? "" };
+    const access = deviceAccess({ role: "owner", entityMap, entities, map });
+    const list = { access, entityMap, entities, placed: map.placed, grouped: groupMemberIds(groups), roomOf: (id) => rooms[id] ?? "" };
     return {
       devices,
-      room: (r) => roomMembers("owner", r, list).join(),
-      lights: () => categoryMembers("owner", "light", list).join(),
-      badge: (id) => drawsBadge(id, { config: { isHidden: devices.isHidden } }),
+      room: (r) => roomMembers(r, list).join(),
+      lights: () => categoryMembers("light", list).join(),
+      badge: (id) => access.onMap(id),
+      pictured: () => picturedBadges(ids.map((id) => ({ id })), access).map((b) => b.id).join(),
       window: (id) => deviceReadings(devices.deviceOf(id), folding, facts.partsOf, entities).join(),
     };
   };
@@ -150,6 +159,19 @@ console.log("\n  what the owner placed stands for itself; only what nobody place
         groups: [{ id: "g", primaryEntityId: "sensor.a_temperature", memberEntityIds: ["sensor.a_humidity"] }] });
       return v.room("Gym Room") === "sensor.a_temperature" && v.window("sensor.a_temperature") === "sensor.a_humidity"
         && v.devices.ids.join() === "sensor.a_temperature";
+    }],
+    // architecture review, 2026-12-07, item 1: "on the map" has one answer (config/onTheMap)
+    ["a 3D object named after a device with no row in Settings: its badge, its room's list and its family's, by itself", () => {
+      const v = villa({ placed: { "light.desk": "light" }, objects: ["light.desk", "light.shelf"],
+        rooms: { "light.desk": "Gym Room", "light.shelf": "Gym Room" }, registry: { "light.desk": "strip", "light.shelf": "strip" } });
+      return v.badge("light.shelf") && v.room("Gym Room") === "light.desk,light.shelf" && v.lights() === "light.desk,light.shelf"
+        && v.pictured() === "light.desk,light.shelf";
+    }],
+    ["a row switched off in Settings: nowhere on the map, the pictures taken before it included", () => {
+      const v = villa({ placed: { "light.desk": "light", "light.spare": "light" }, off: ["light.spare"], objects: ["light.desk", "light.spare"],
+        rooms: { "light.desk": "Gym Room", "light.spare": "Gym Room" }, registry: {} });
+      return !v.badge("light.spare") && v.pictured() === "light.desk" && v.room("Gym Room") === "light.desk"
+        && v.lights() === "light.desk" && v.devices.ids.join() === "light.desk";
     }],
   ];
   for (const [name, holds] of cases) ck(name, holds());

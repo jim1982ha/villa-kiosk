@@ -1,28 +1,14 @@
 // src/config/activeDevices.ts
-// "Is this device active" and "how many are on" — ONE rule for the Cockpit's
-// category tiles and the device lists' "Turn all off/on" (2.496.229).
+// "Turn them all on or off" — ONE bulk switch for the device lists' "Turn all off/on" (2.496.229), and its words.
 //
-// ⚠️ THE COCKPIT COUNTED ANYTHING NOT "off" AS ON. Its tiles used the generic
-// `!OFF_STATES.has(state)`, so a LOCKED lock, a CLOSED blind and a
-// temperature sensor reading "24" all counted — the Access tile read "2 on"
-// while the bottom bar said "Locked". And "Turn all off" sent the FIRST row's
-// domain to every row (a light command to a switch).
-//
-// Active is devicePower's own answer (the position a power switch would
-// show: an unlocked lock, an open blind, a playing media player, a heating
-// A/C), and only for devices a person can switch. A sensor (motion, door,
-// temperature), a camera, a weather station is never "on".
+// ⚠️ "IS IT ON" IS NOT ANSWERED HERE (architecture review, 2026-12-07): the badge, its dot, Only on and the counts ask
+// deviceActivity.isOnNow, the app's one answer. This module counted "active" by devicePower once (the Cockpit's tiles
+// counted anything not "off": a LOCKED lock, a CLOSED blind, a sensor reading "24"); only the switch is left. It sends
+// each device its own domain's service, never the first row's to every row (a light command to a switch).
 
 import { domainOf } from "@/utils/entityDomain";
 import { flipService, hasRowSwitch } from "@/utils/domainRules";
 import { countOf } from "@/utils/countOf";
-
-// ⚠️ POWER IS deviceActivity's (2.496.245). `hasOnOff` / `isActive` lived
-// here while the badge's ACTIVITY lived there — two meanings of "on" in two
-// modules, each summary picking one by which file it happened to import. Both
-// meanings are owned by utils/deviceActivity now (DeviceLook.power = POWER,
-// DeviceLook.active = ACTIVITY, isOnNow = on now); this module keeps the counting and the bulk
-// switch, and counts POWER, by name.
 
 
 /** One service call of a bulk switch. */

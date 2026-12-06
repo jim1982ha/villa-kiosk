@@ -1150,8 +1150,9 @@ export class EntityVisuals {
     this.requestRender();
   }
 
-  /** The villa model's marks (critical, hidden, an amber issue) — every badge, card and room chip repaints when one
-   *  really changed (sameMarks). A hidden device's badge leaves the map and its room chips (deviceActivity.drawsBadge),
+  /** The villa model's marks (placed, critical, hidden, an amber issue) — every badge, card and room chip repaints when
+   *  one really changed (sameMarks). A device not placed on the map (config/onTheMap: switched off, hidden in the
+   *  villa's system) has no badge and is in no room chip (auth/deviceAccess.mapShows),
    *  its mesh repaints quiet — never red, never lost (badgeKindFor). */
   /** What the HUD lays over the map — its bars and its rail — CSS px from the
    *  canvas's top-left. Room chips are kept clear of it (chipPlace.mapArea). */
@@ -3531,7 +3532,7 @@ export class EntityVisuals {
     // A hidden category, or ⚠️ HIDDEN IN THE VILLA'S SYSTEM: NO BADGE (owner, 2026-10-22: badge proposal 2). It was drawn
     // quiet; it is no device on any other surface, so the map names nothing for it — and, not shown, it is in no room
     // chip's count. The pictures ask the same (auth/deviceAccess.mapShows): the profile's families and kinds included.
-    if (!mapShows(id, lbl.access, this.allowance(hidden), this.lookSource)) return false;
+    if (!mapShows(id, lbl.access, this.allowance(hidden), this.lookSource, this.marks.placed)) return false;
     // ── DISMISSAL DOES NOT HIDE A BADGE (2.254.0) ────────────────────────
     // It used to: `if (dismissedEntityIds.has(id)) return false`, added so the
     // map would stop disagreeing with the room's own modal about a device
@@ -3549,7 +3550,7 @@ export class EntityVisuals {
     // heading beside "Not on the map" (SummaryGroupPanel).
     //
     // Dismissal keeps the meaning it was actually built for: it still strips
-    // the id from Dashboard's effectiveMappedEntityIds, so a dismissed device
+    // the id from what is on the map (config/onTheMap), so a dismissed device
     // is not counted against Facility readiness and does not sit in the HUD's
     // unavailable-devices alert. "Remove" means "stop nagging me", which it
     // always did; it never needed to mean "pretend the geometry is not there".

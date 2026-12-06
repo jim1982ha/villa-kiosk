@@ -80,7 +80,14 @@ const ha = {
     connect: async () => {}, setUnavailableByDesign: noop },
 };
 const rows = Object.entries(config.entityMap).map(([id, mapping]) => ({ id, mapping }));
-const villa = { settings: { rows, stale: [], orphans: ["fan.example_gone_fan"] }, sceneEntityIds: new Set() };
+// the villa model's answers these screens read, built as the villa model builds them: what is on the map (config/onTheMap)
+// and the fold on it (VillaModel `identity`)
+const { onTheMap } = await import("@/config/onTheMap");
+const { deviceFolding, deviceOf } = await import("@/config/deviceGroups");
+const at = onTheMap({ sceneEntityIds: new Set(), entityMap: config.entityMap, inHa: (id) => id in entities, hidden: new Set(), dismissed: new Set() });
+const folding = deviceFolding(at.placed, config.deviceGroups, ha.state.entityDeviceIds, {});
+const villa = { settings: { rows, stale: [], orphans: ["fan.example_gone_fan"] }, sceneEntityIds: new Set(), placedIds: at.placed,
+  mappedEntityIds: at.mapped, onTheMap: at, identity: { folding, batteries: new Set(), deviceOf: (id) => deviceOf(folding, id) } };
 const quiet = (f) => { const e = console.error; console.error = () => {}; try { return f(); } finally { console.error = e; } };
 const drawIn = (el) => quiet(() => draw(h(ConfigProvider, { world: cfg }, h(HAStateProvider, { world: ha },
   h(VillaModelProvider, { value: villa }, h(PendingFields, { pending: new PendingEdits(noop) }, el))))));

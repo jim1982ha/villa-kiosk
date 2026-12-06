@@ -23,7 +23,8 @@ import { useCriticalDevices } from "@/ha/criticalDevices";
 import { villaDevices, deviceFolding, deviceOf, devicePartsOf, deviceReadings, lookFacts, recordDeviceOf, type VillaDevices } from "./deviceGroups";
 import { roomLabel } from "./devicePlace";
 import { marksOf, type DeviceMarks } from "@/utils/deviceActivity";
-import { effectiveMapped, visibleEntitiesOf } from "./villaVisibility";
+import { visibleEntitiesOf } from "./villaVisibility";
+import { onTheMap, sameOnTheMap, type OnTheMap } from "./onTheMap";
 import { deviceAccess, type DeviceAccess } from "@/auth/deviceAccess";
 import type { Role } from "@/auth/roles";
 import type { HassEntity } from "@/types/ha.types";
@@ -40,9 +41,13 @@ export type { VillaProblems };
 /** The sets the villa model is built on — from useVillaSets, which the villa
  *  page (pages/Dashboard) calls before the view it provides the model to. */
 interface VillaSets {
-  /** Entities the 3D model carries, plus every mapping's linked and motion
-   *  entity — dismissed ones excluded (villaVisibility.effectiveMapped). */
-  mappedEntityIds: Set<string>;
+  /** Is it on the map: the one answer (config/onTheMap); its two sets below, by name. */
+  onTheMap: OnTheMap;
+  /** ON THE MAP (config/onTheMap, the one answer): every thing placed, and the entities they are linked to. */
+  mappedEntityIds: ReadonlySet<string>;
+  /** PLACED (config/onTheMap): each thing the owner put on the map, by itself — its badge, its line in its room's and
+   *  its family's lists, the camera lists, a device of its own in the fold. */
+  placedIds: ReadonlySet<string>;
   /** Entities the owner removed and HA no longer knows (dismissedEntitySet). */
   dismissedIds: Set<string>;
   /** The entities the loaded model's 3D objects resolve to, as they are —
@@ -54,20 +59,26 @@ interface VillaSets {
 }
 
 export function useVillaSets(sceneEntityIds: Set<string>): VillaSets {
-  const { entities, suppressedEntityIds } = useHA();
+  const { entities, suppressedEntityIds, hiddenInHaEntityIds } = useHA();
   const { config } = useConfig();
   const dismissedIds = useMemo(
     () => dismissedEntitySet(config.dismissedEntityIds, entities, sceneEntityIds),
     [config.dismissedEntityIds, entities, sceneEntityIds]);
-  const mappedEntityIds = useMemo(
-    () => effectiveMapped(sceneEntityIds, config.entityMap, dismissedIds), [sceneEntityIds, config.entityMap, dismissedIds]);
+  // the one answer, kept the same object while what it holds is (a state push rarely adds or removes an entity): the
+  // fold and the map's marks are built on it
+  const lastMap = useRef<OnTheMap | null>(null);
+  const map = useMemo(() => lastMap.current = sameOnTheMap(lastMap.current, onTheMap({
+    sceneEntityIds, entityMap: config.entityMap, inHa: (id) => id in entities, hidden: hiddenInHaEntityIds, dismissed: dismissedIds,
+  })), [sceneEntityIds, config.entityMap, entities, hiddenInHaEntityIds, dismissedIds]);
   const visibleEntities = useMemo(
     () => visibleEntitiesOf(entities, suppressedEntityIds), [entities, suppressedEntityIds]);
-  return useMemo(() => ({ mappedEntityIds, dismissedIds, visibleEntities, sceneEntityIds }),
-    [mappedEntityIds, dismissedIds, visibleEntities, sceneEntityIds]);
+  return useMemo(() => ({ onTheMap: map, mappedEntityIds: map.mapped, placedIds: map.placed, dismissedIds, visibleEntities, sceneEntityIds }),
+    [map, dismissedIds, visibleEntities, sceneEntityIds]);
 }
 
 export interface VillaModel extends VillaSets {
+  /** Which device each entity is (useDeviceIdentity): the fold, built on what is placed. */
+  identity: DeviceIdentity;
   /** The villa's own devices, over every entity HA reports. */
   devices: VillaDevices;
   /** The same, over the entities a profile can SEE (hidden and diagnostic
@@ -107,7 +118,7 @@ export function VillaModelProvider({ value, children }: { value: VillaModel; chi
 }
 
 export function useVillaModelValue(sets: VillaSets): VillaModel {
-  const { mappedEntityIds, visibleEntities, sceneEntityIds, dismissedIds } = sets;
+  const { onTheMap: map, placedIds, visibleEntities, sceneEntityIds, dismissedIds } = sets;
   const { entities, entityDeviceIds, deviceUnits, connected, hiddenInHaEntityIds: hidden, suppressedEntityIds: suppressed } = useHA();
   const { config, resolvedRooms } = useConfig();
   const { data: fmData } = useFmData();
@@ -115,25 +126,26 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
   const cadence = useAgent().status?.cadence ?? null;
   const { entityMap, deviceGroups } = config;
 
-  // Which entity stands for which device — a function of CONFIG and the
-  // registry, so it is computed when those change, not on every state push.
-  const { folding, batteries } = useDeviceIdentity();
+  // Which entity stands for which device — a function of CONFIG, the registry and what is placed, so it is computed
+  // when those change, not on every state push.
+  const identity = useIdentityOf(map);
+  const { folding, batteries } = identity;
   // the derivations below, timed as one (utils/perfSpans): they run in the render, so a freeze they cause is a render's
   const endSpan = beginSpan("villaModel");
   // the villa's look facts (critical, hidden), built ONCE: the devices below answer from them and the map's marks hold
   // them (deviceGroups.lookFacts). They change only with the registry, the critical list and the config, never per
   // state push (the map repaints on them)
-  const facts = useMemo(() => lookFacts({ critical, hidden, suppressed, batteries, entityDeviceIds, deviceUnits, entityMap, deviceGroups }, folding),
-    [critical, hidden, suppressed, batteries, entityDeviceIds, deviceUnits, entityMap, deviceGroups, folding]);
+  const facts = useMemo(() => lookFacts({ critical, hidden, suppressed, batteries, entityDeviceIds, deviceUnits, entityMap, deviceGroups, map }, folding),
+    [critical, hidden, suppressed, batteries, entityDeviceIds, deviceUnits, entityMap, deviceGroups, map, folding]);
   const devices = useMemo(
-    () => villaDevices({ entityMap, deviceGroups, dismissed: dismissedIds, hidden, suppressed, batteries, mappedEntityIds, entities,
+    () => villaDevices({ entityMap, deviceGroups, dismissed: dismissedIds, hidden, suppressed, batteries, map, entities,
       entityDeviceIds, folding, critical, deviceUnits, facts }),
-    [entityMap, deviceGroups, dismissedIds, hidden, suppressed, batteries, mappedEntityIds, entities, entityDeviceIds, folding, critical, deviceUnits, facts],
+    [entityMap, deviceGroups, dismissedIds, hidden, suppressed, batteries, map, entities, entityDeviceIds, folding, critical, deviceUnits, facts],
   );
   const visibleDevices = useMemo(
-    () => villaDevices({ entityMap, deviceGroups, dismissed: dismissedIds, hidden, suppressed, batteries, mappedEntityIds, entities: visibleEntities,
+    () => villaDevices({ entityMap, deviceGroups, dismissed: dismissedIds, hidden, suppressed, batteries, map, entities: visibleEntities,
       entityDeviceIds, folding, critical, deviceUnits, facts }),
-    [entityMap, deviceGroups, dismissedIds, hidden, suppressed, batteries, mappedEntityIds, visibleEntities, entityDeviceIds, folding, critical, deviceUnits, facts],
+    [entityMap, deviceGroups, dismissedIds, hidden, suppressed, batteries, map, visibleEntities, entityDeviceIds, folding, critical, deviceUnits, facts],
   );
   // since when a device on a card reads as it does: its history, never its last_changed (useStateSince)
   const sinceIds = useMemo(() => sinceEntities({ fmData, devices, entities, entityMap }), [fmData, devices, entities, entityMap]);
@@ -165,50 +177,64 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
     const access = new Map<Role | null, DeviceAccess>();
     const accessFor = (role: Role | null) => {
       let a = access.get(role);
-      if (!a) access.set(role, a = deviceAccess({ role, entityMap, entities, mapped: mappedEntityIds, filter, onlyOn, isHidden: devices.isHidden }));
+      if (!a) access.set(role, a = deviceAccess({ role, entityMap, entities, map, filter, onlyOn }));
       return a;
     };
     return {
-      ...sets, devices, visibleDevices, attention, settings, issues, accessFor,
-      marks: marksOf(facts, issues.amber),
+      ...sets, identity, devices, visibleDevices, attention, settings, issues, accessFor,
+      marks: marksOf(facts, placedIds, issues.amber),
       marksFor: (role) => {
         const sees = accessFor(role);
-        return marksOf(facts, faultsFor(attention, (id) => sees.has(id)));
+        return marksOf(facts, placedIds, faultsFor(attention, (id) => sees.has(id)));
       },
     };
-  }, [sets, mappedEntityIds, devices, visibleDevices, attention, settings, entityMap, entities, issues, facts, filter, onlyOn]);
+  }, [sets, map, placedIds, identity, devices, visibleDevices, attention, settings, entityMap, entities, issues, facts, filter, onlyOn]);
   endSpan();
   return model;
+}
+
+/** "Which device is this entity, and what else does it read?" (useDeviceIdentity). */
+export interface DeviceIdentity {
+  folding: ReadonlyMap<string, string>;
+  batteries: ReadonlySet<string>;
+  /** What a tap on anything of `id`'s device opens. */
+  deviceOf: (id: string) => string;
+  /** The device a fault's or ticket's entity field names — the card it sits on in every screen. */
+  deviceOfRecord: (id: string) => string;
+  /** What else is on the open entity's device, listed under its panel: its parts (devicePartsOf) that are readings. */
+  readingsOf: (id: string) => string[];
 }
 
 /**
  * "Which device is this entity, and what else does it read?" — for every
  * opener (the map, Cockpit, the Agent, Facility, the lists) and for Settings
- * (2.496.260). The fold is a function of config and the registry only, so it
- * is rebuilt when those change, never on a state push. ⚠️ It was a hook rather
- * than a field of the villa model because the Dashboard, which opens panels,
- * provided that model; the villa page now provides it before the view
- * (architecture review round 2, 2026-12-06), so it could become a field.
+ * (2.496.260): the villa model's (VillaModel `identity`).
+ * ⚠️ A FIELD OF THE VILLA MODEL NOW (architecture review, 2026-12-07, item 1): the fold stands what is placed by
+ * itself (config/onTheMap), and only the villa model knows what the map draws; a hook of its own folded by the
+ * Settings rows alone, so a 3D object named after a device with no row was a part of another device there.
  */
-export function useDeviceIdentity() {
+export function useDeviceIdentity(): DeviceIdentity {
+  return useVillaModel().identity;
+}
+
+/** The identity over what is placed (the villa model's, above). The fold is a function of config, the registry and
+ *  what is placed, so it is rebuilt when those change, never on a state push. */
+function useIdentityOf(map: OnTheMap): DeviceIdentity {
   const { entities, entityDeviceIds, deviceUnits, suppressedEntityIds, hiddenInHaEntityIds } = useHA();
   const { config } = useConfig();
   const { entityMap, deviceGroups } = config;
-  const folding = useMemo(() => deviceFolding(entityMap, deviceGroups, entityDeviceIds, deviceUnits, hiddenInHaEntityIds),
-    [entityMap, deviceGroups, entityDeviceIds, deviceUnits, hiddenInHaEntityIds]);
+  const folding = useMemo(() => deviceFolding(map.placed, deviceGroups, entityDeviceIds, deviceUnits),
+    [map, deviceGroups, entityDeviceIds, deviceUnits]);
   const batteries = useBatteryIds(entities);
   // each device's parts: the ones its health asks (lookFacts builds the same, from the same inputs)
   const partsOf = useMemo(() => devicePartsOf({ hidden: hiddenInHaEntityIds, suppressed: suppressedEntityIds, batteries,
-    entityDeviceIds, entityMap, deviceGroups }, folding),
-  [hiddenInHaEntityIds, suppressedEntityIds, batteries, entityDeviceIds, entityMap, deviceGroups, folding]);
+    entityDeviceIds, entityMap, deviceGroups, map }, folding),
+  [hiddenInHaEntityIds, suppressedEntityIds, batteries, entityDeviceIds, entityMap, deviceGroups, map, folding]);
   return useMemo(() => ({
     folding,
     batteries,
-    /** What a tap on anything of `id`'s device opens. */
     deviceOf: (id: string) => deviceOf(folding, id),
-    /** The device a fault's or ticket's entity field names — the card it sits on in every screen. */
     deviceOfRecord: recordDeviceOf(folding, (id: string) => id in entities),
-    /** What else is on the open entity's device, listed under its panel: its parts (devicePartsOf) that are readings. */
     readingsOf: (id: string) => deviceReadings(id, folding, partsOf, entities),
   }), [folding, batteries, entities, partsOf]);
 }

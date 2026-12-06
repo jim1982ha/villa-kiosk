@@ -7,19 +7,18 @@
 // was removed or this profile may no longer see it: the window closes.
 
 import type { HassEntity } from "@/types/ha.types";
-import type { EntityMapping } from "@/types/scene.types";
-import type { Role } from "@/auth/roles";
 import type { ActivePanel, OpenDevice } from "@/types/panel.types";
-import { deviceAccess } from "@/auth/deviceAccess";
+import type { DeviceAccess } from "@/auth/deviceAccess";
 import { displayLabelFor } from "@/config/EntityMap";
 
+/** `access`: this profile's one answer (VillaModel.accessFor), never a second one built here without what is on the map
+ *  (architecture review, 2026-12-07, item 1). */
 export function openDevice(
-  panel: ActivePanel | null, entityMap: Record<string, EntityMapping>, role: Role | null,
-  entities: Record<string, HassEntity>,
+  panel: ActivePanel | null, access: Pick<DeviceAccess, "panel">, entities: Record<string, HassEntity>,
 ): OpenDevice | null {
   if (!panel) return null;
   const entity = entities[panel.entityId];
-  const mapping = deviceAccess({ role, entityMap, entities }).panel(panel.entityId, { control: false });
+  const mapping = access.panel(panel.entityId, { control: false });
   if (!mapping) return null;
   return { ...panel, mapping, label: displayLabelFor(panel.entityId, mapping.label, entity?.attributes.friendly_name) };
 }
