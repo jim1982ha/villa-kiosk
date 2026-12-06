@@ -1,3 +1,28 @@
+## 2.496.960
+
+- **Floors and Rooms in one section.** In the left column, Rooms now sits in the same box as 1F and 2F, under a thin
+  line, instead of a box of its own.
+- **The Cameras tile says "Online" again** when every camera answers (2.496.958 had changed it to "Cameras"), as the
+  other tiles show their state. One camera without contact shows "1 Unavailable" in amber.
+
+## 2.496.959
+
+- **A tidier room strip.** Tapping a room's name now shows one compact line: the room, its lights ("1 light on"), then
+  Lights off, Devices and Scenes beside it, wrapping together under the name on a narrow phone. A lamp on a wall switch
+  now counts as a light there, as on the map.
+
+## 2.496.958
+
+- **The Cameras tile says "Cameras".** On a phone, where each tile shows one word, it read "Online" when every camera
+  answers; it now reads "Cameras" ("Camera" with one). A camera that lost contact still shows "1 Unavailable" in amber.
+
+## 2.496.957
+
+- **Hold Rooms for the floors, then their rooms.** Holding 1F or 2F no longer opens anything: a tap switches the
+  floor. Holding the Rooms button opens a ring of the floors; slide onto a floor to show its rooms. Let go on a floor
+  to switch to it, on a room to go there and show its strip, anywhere else to close. Let go on Rooms itself and the
+  ring stays open for taps. On a keyboard or TV remote: hold Enter on Rooms, arrows to move, Enter to pick.
+
 ## 2.496.956
 
 - **Cameras tile.** A tap opens a list of every camera; pick one to open its window. The camera you watched last on this

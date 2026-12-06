@@ -46,8 +46,7 @@ export function useFirstRunTips(): [boolean, Dispatch<SetStateAction<boolean>>] 
   return [shown, setShown];
 }
 
-/** `has3d` false: the villa pictures (deviceVerdict), which have no floor buttons to hold. */
-export default function FirstRunTips({ onClose, has3d = true }: { onClose: () => void; has3d?: boolean }) {
+export default function FirstRunTips({ onClose }: { onClose: () => void }) {
   const { role } = useProfile();
   const guest = role === "guest";
   const [off, setOff] = useState(false);
@@ -107,7 +106,7 @@ export default function FirstRunTips({ onClose, has3d = true }: { onClose: () =>
           )}
           <li>
             <LayoutGrid size={18} />
-            <span>Tap <strong>Rooms</strong> to go to a room.</span>
+            <span>Tap <strong>Rooms</strong> to go to a room, or hold it and slide to a floor, then to a room.</span>
           </li>
           <li>
             <Search size={18} />
@@ -122,7 +121,7 @@ export default function FirstRunTips({ onClose, has3d = true }: { onClose: () =>
           {!guest && (<>
             <li>
               <Layers size={18} />
-              <span>A button with a small <span className="first-run-dot-demo" aria-hidden="true" /> dot also does something extra when you press and hold it{has3d ? ": try holding a floor button to see its rooms." : "."}</span>
+              <span>A button with a small <span className="first-run-dot-demo" aria-hidden="true" /> dot also does something extra when you press and hold it: try holding <strong>Rooms</strong>.</span>
             </li>
             <li>
               <Info size={18} />

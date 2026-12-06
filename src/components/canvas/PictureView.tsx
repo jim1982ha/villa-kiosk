@@ -495,7 +495,7 @@ function PictureButton({ box, z, className, label, entity, tabIndex, style, setR
     return r ? [r.left + r.width / 2, r.top + r.height / 2] : [box.left + box.width / 2, box.top + box.height / 2];
   };
   const hold = useLongPress(() => onHold(...centre()), { holdMs: LONG_PRESS_MS, nativeButton: true });
-  // OK on a remote is Enter, whose native click comes on the key's DOWN: timed here instead (HUD's floor buttons),
+  // OK on a remote is Enter, whose native click comes on the key's DOWN: timed here instead (HUD's Rooms button),
   // so holding it is a hold and a press a tap
   const enter = useRef<{ timer: ReturnType<typeof setTimeout> | null; held: boolean }>({ timer: null, held: false });
   return (
