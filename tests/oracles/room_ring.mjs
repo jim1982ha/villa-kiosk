@@ -1,9 +1,9 @@
-// The Rooms ring (owner, 2026-12-06: "long press on the Room button itself, presenting first 1F / 2F sub-menu, then
-// the rooms themselves"; hud/roomDial): which floors it offers, where its chips go on a phone and the wall tablet, and
-// what lifting the finger, a tap or a key does there, driven by value.
+// The Rooms ring (owner, 2026-12-06: "presenting first 1F / 2F sub-menu, then the rooms themselves"; then "by default
+// it shall open the carousel menu, and if the user long-presses, then the Rooms modal appears"; hud/roomDial): which
+// floors it offers, where its chips go on a phone and the wall tablet, and what a tap or a key does there, by value.
 import { ck, done } from "../consistency/check.mjs";
 const {
-  ringFloors, openRoomRing, ringFloorItems, ringRoomItems, ringRelease, ringOver, ringKey,
+  ringFloors, openRoomRing, ringFloorItems, ringRoomItems, ringTap, ringOpensOn, ringKey,
 } = await import("@/components/hud/roomDial");
 
 const room = (name, floor) => ({ name, floor, position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: 0 } });
@@ -12,26 +12,35 @@ const tablet = { width: 1280, height: 800 }, phone = { width: 390, height: 760 }
 const button = { right: 64, top: 300, height: 48 };
 
 console.log("  the floors it offers");
-ck("with a 3D view: the left column's floor buttons", JSON.stringify(ringFloors(true, [1, 2, 3], points)) === "[1,2,3]");
-ck("on the villa pictures (no floor buttons): the floors the rooms are on",
+ck("with a 3D view: the model's storeys", JSON.stringify(ringFloors(true, [1, 2, 3], points)) === "[1,2,3]");
+ck("on the villa pictures (every floor on screen): the floors the rooms are on",
    JSON.stringify(ringFloors(false, [1], points)) === "[1,2]");
 
 console.log("\n  where its chips go");
 {
   const ring = openRoomRing([1, 2], points, button, tablet);
   {
-    // owner, 2026-12-06: the 1F/2F chips at the Rooms button's height, even when the rooms' arc must sit lower to fit
-    const high = { ...button, top: 120 };
+    // owner, 2026-12-06: the 1F/2F chips at the Rooms button's height, even when the rooms' arc must sit lower to fit;
+    // the first level with it, so the bigger chips never reach up into the top bar
+    const high = { ...button, top: 60 };
     const r = openRoomRing([1, 2], points, high, tablet);
-    const ys = ringFloorItems(r, null).map((i) => i.y);
+    const ys = ringFloorItems(r, null, null).map((i) => i.y);
     const mid = high.top + high.height / 2;
-    ck("the floors sit level with the Rooms button", Math.abs((ys[0] + ys[ys.length - 1]) / 2 - mid) < 1, { ys, mid });
+    ck("the floors sit level with the Rooms button, the first beside it, none above it",
+       Math.abs(ys[0] - mid) < 1 && ys.every((y) => y >= mid - 1), { ys, mid });
   }
-  const floors = ringFloorItems(ring, null);
+  const floors = ringFloorItems(ring, null, null);
   ck("the floors sit right of the Rooms button, 1F above 2F",
      floors.every((f) => f.x > button.right) && floors[0].label === "1F" && floors[0].y < floors[1].y);
-  ck("no floor is lit before the finger reaches one", floors.every((f) => !f.active));
-  ck("the floor whose rooms show is lit", ringFloorItems(ring, 2).find((f) => f.floor === 2).active);
+  // owner, 2026-12-06: "Make the contextual 1F / 2F buttons appear bigger": a 50px chip (the Rooms button's), each
+  // centre at least a chip and a gap from the next, and clear of the Rooms button
+  ck("the floor chips are a finger's size apart and clear of the Rooms button",
+     floors[1].y - floors[0].y >= 50 && floors.every((f) => f.x - 25 >= button.right + 8), floors.map((f) => [f.x, f.y]));
+  ck("no floor is lit on the villa pictures (every floor on screen)", floors.every((f) => !f.active));
+  ck("the floor the villa shows is lit, as its button was", ringFloorItems(ring, 2, null).find((f) => f.floor === 2).active
+     && !ringFloorItems(ring, 2, null).find((f) => f.floor === 1).active);
+  ck("the floor whose rooms show is marked", ringFloorItems(ring, 1, 2).find((f) => f.floor === 2).open);
+  ck("a villa of one floor: no floor chip", ringFloorItems(openRoomRing([1], points, button, tablet), 1, 1).length === 0);
   const { items, listAt } = ringRoomItems(points, 1, ring, tablet);
   ck("on the tablet a floor's rooms are an arc, alphabetical, outside the floors",
      listAt === null && items.map((i) => i.label).join() === "<a>,<b>"
@@ -40,30 +49,27 @@ console.log("\n  where its chips go");
   const phoneRing = openRoomRing([1], many, button, phone);
   const onPhone = ringRoomItems(many, 1, phoneRing, phone);
   ck("17 rooms on a phone held upright: one column, right of the floor chips",
-     onPhone.listAt !== null && onPhone.listAt > Math.max(...ringFloorItems(phoneRing, null).map((f) => f.x)));
+     onPhone.listAt !== null && onPhone.listAt > button.right);
+  const twoFloors = [...many, room("<up>", 2)];
+  const phoneRing2 = openRoomRing([1, 2], twoFloors, button, phone);
+  const onPhone2 = ringRoomItems(twoFloors, 1, phoneRing2, phone);
+  ck("...and with two floors, right of the floor chips",
+     onPhone2.listAt !== null && onPhone2.listAt > Math.max(...ringFloorItems(phoneRing2, null, null).map((f) => f.x + 25)));
 }
 
-console.log("\n  lifting the finger after the hold");
-const lift = (item, extra = {}) => ringRelease({ item, opening: true, onButton: false, open: 1, keyed: false, ...extra });
-ck("on a room: that room, as the Rooms picker chooses it",
-   JSON.stringify(lift({ kind: "room", floor: 1, label: "<a>" })) === JSON.stringify({ do: "room", floor: 1, name: "<a>" }));
-ck("on a floor: that floor, as its button does",
-   JSON.stringify(lift({ kind: "floor", floor: 2, label: "2F" })) === JSON.stringify({ do: "floor", floor: 2 }));
-ck("anywhere else: the ring closes", lift(null).do === "close");
-ck("on Rooms itself, never slid: the ring stays for a tap", lift(null, { onButton: true }).do === "stay");
+console.log("\n  what it opens on");
+ck("a tap: the floors alone, then a floor's rooms", ringOpensOn([1, 2], 1, false) === null);
+ck("a key: the floor the villa shows, its rooms showing", ringOpensOn([1, 2], 2, true) === 2);
+ck("a key on the villa pictures (no floor shown): the first floor", ringOpensOn([1, 2], null, true) === 1);
+ck("a villa of one floor: its rooms at once", ringOpensOn([1], 1, false) === 1);
 
-console.log("\n  a tap on the standing ring");
-const tap = (item, extra = {}) => ringRelease({ item, opening: false, onButton: false, open: null, keyed: false, ...extra });
-ck("on a floor: its rooms show",
-   JSON.stringify(tap({ kind: "floor", floor: 2, label: "2F" })) === JSON.stringify({ do: "show", floor: 2 }));
-ck("on the floor already showing its rooms: that floor", tap({ kind: "floor", floor: 2, label: "2F" }, { open: 2 }).do === "floor");
-ck("Enter on a floor: that floor", tap({ kind: "floor", floor: 2, label: "2F" }, { keyed: true }).do === "floor");
-ck("on a room: that room", tap({ kind: "room", floor: 2, label: "<c>" }).do === "room");
-ck("outside: the ring closes", tap(null).do === "close");
-
-console.log("\n  sliding the finger");
-ck("onto a floor: its rooms show", ringOver({ kind: "floor", floor: 2 }, 1) === 2);
-ck("from a floor onto its rooms: they stay", ringOver({ kind: "room", floor: 2 }, 2) === 2 && ringOver(null, 2) === 2);
+console.log("\n  a tap on the ring");
+ck("on a room: that room, as the Rooms window chooses it",
+   JSON.stringify(ringTap({ kind: "room", floor: 1, label: "<a>" })) === JSON.stringify({ do: "room", floor: 1, name: "<a>" }));
+ck("on a floor: that floor, as its button did (the villa switches, its rooms show)",
+   JSON.stringify(ringTap({ kind: "floor", floor: 2, label: "2F" })) === JSON.stringify({ do: "floor", floor: 2 }));
+ck("on the floor already showing its rooms: that floor again", ringTap({ kind: "floor", floor: 1, label: "1F" }).do === "floor");
+ck("outside: the ring closes", ringTap(null).do === "close");
 
 console.log("\n  the keys");
 const roomsOf = (f) => points.filter((p) => p.floor === f).map((p) => p.name).sort();
@@ -79,4 +85,11 @@ ck("Left or Escape on a room: back to its floor", ["ArrowLeft", "Escape"].every(
 ck("Escape on a floor: the ring closes", key("Escape", { kind: "floor", floor: 2 }) === "close");
 ck("Enter is the chip's own (not the ring's key)", key("Enter", { kind: "floor", floor: 1 }) === null);
 
-done("✅ the Rooms ring offers the floors, then their rooms, and does what the floor or the picker does");
+{
+  const one = (k, at) => ringKey(k, at, [1], roomsOf);
+  ck("a villa of one floor: the keys start on its first room", one("ArrowDown", null).at.name === "<b>");
+  ck("...Left stays, Escape closes", one("ArrowLeft", { kind: "room", floor: 1, name: "<a>" }) === null
+     && one("Escape", { kind: "room", floor: 1, name: "<a>" }) === "close");
+}
+
+done("✅ the Rooms ring offers the floors, then their rooms, and does what the floor or the Rooms window does");
