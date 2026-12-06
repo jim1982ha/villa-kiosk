@@ -736,12 +736,10 @@ export default function HUD({
             aria-describedby="rooms-btn-hint" style={{ touchAction: "none" }}
             {...roomsPress} onContextMenu={(e) => e.preventDefault()} />
           <span id="rooms-btn-hint" className="sr-only">Tap for the floors: tap one to show it, hold one to list its rooms. Hold Rooms (or hold Enter) for the list of rooms</span>
-          {/* The first-person / bird's-eye switch closes the section, after a hairline, drawn like Rooms (owner,
-              2.496.248); roomy screens only, on a phone it stays in the overflow menu (.hud-view-btn) */}
-          {has3d && <>
-            <span className="hud-stack-sep hud-view-btn" aria-hidden="true" />
-            <ViewControls className="hud-view-btn" viewMode={viewMode} onToggleViewMode={onToggleViewMode} />
-          </>}
+          {/* The first-person / bird's-eye switch closes the section, drawn like Rooms (owner, 2.496.248), ⚠️ with no line
+              between them (owner, 2026-12-07: "don't show a separator between the room and the mode icon"); roomy
+              screens only, on a phone it stays in the overflow menu (.hud-view-btn) */}
+          {has3d && <ViewControls className="hud-view-btn" viewMode={viewMode} onToggleViewMode={onToggleViewMode} />}
         </div>
         {/* Is the villa seen as empty or occupied — its own section, on every screen (owner, 2026-10-18) */}
         <PresenceTile onOpen={onOpenPresence} />

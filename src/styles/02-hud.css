@@ -313,7 +313,6 @@
 .hud-left-col .hud-stack .icon-btn { width: 100%; }
 /* Between Rooms and the view switch under it: the block's own
    hairline, horizontal (.hud-cat-sep is the category row's, vertical). */
-.hud-stack-sep { flex: 0 0 auto; height: 1px; margin: 0 4px; background: var(--hairline-strong); }
 /* The invisible 44px touch target of the left column's buttons and the app-icon tile: every map button's ::before, one body
    with every other small control's reach (01-base.css "A finger's reach"). */
 
@@ -591,7 +590,7 @@
   color: var(--text-primary); text-align: left; cursor: pointer;
   transition: background 0.15s ease;
 }
-.summary-tile:not(:last-child) { border-right: 1px solid var(--hairline); }
+/* ⚠️ NO LINES BETWEEN THE TILES (owner, 2026-12-07: "similarly, don't show separators in the bottom bar too") */
 @media (hover: hover) {
   .summary-tile:hover:not(:disabled) { background: var(--bg-input); }
 }
