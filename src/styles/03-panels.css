@@ -261,10 +261,12 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
   /* Matches the bottom row's scrim so the two read as one chrome layer that
      comes and goes together (see .chrome-hidden below). */
   background: linear-gradient(to bottom, rgba(0, 0, 0, 0.6) 0%, transparent 100%);
-  /* the title on the left, the device window's pieces (warning, readings, Edit, wrench) at the top right, as in every
-     device window (DeviceWindowPieces) */
-  display: flex; align-items: flex-start; gap: 10px;
+  /* the title on the left, the device window's pieces (readings, Edit, Open Ticket) at the top right, the issue line on
+     a row of its own under them, as in every device window (BasePanel's look over a video) */
+  display: flex; flex-direction: column; gap: 10px;
 }
+/* the title and the buttons on one line, the title cut first */
+.camera-header-row { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
 .camera-header-title { min-width: 0; flex: 0 1 auto; }
 .camera-header .label {
   pointer-events: auto;
@@ -275,8 +277,18 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 .camera-header-actions { display: flex; gap: 8px; margin-left: auto; flex-shrink: 0; }
 /* the Cockpit's Open Ticket (WorkButton, its own look) among the chips: pressable through the header, at their height */
 .camera-header-actions > .btn { pointer-events: auto; }
-/* the warning keeps its issue's colour (.cockpit-attention-*) on the header's button (.media-btn) */
-.media-btn.panel-faults-btn { border-color: currentColor; }
+/* ⚠️ THE ISSUE LINE OVER THE PICTURE (architecture review round 1, 2026-12-06: the camera kept a warning sign after every
+   card window had the line): the card's one folded line (DeviceIssues), on a row of its own under the header, on the
+   window's surface so it reads over any picture; open, its cards scroll inside it rather than cover the whole feed. */
+.camera-issues { min-width: 0; }
+.camera-issues:empty { display: none; }
+.camera-issues .panel-issues {
+  pointer-events: auto; margin-bottom: 0; max-width: 560px; box-sizing: border-box; color: var(--text-primary);
+  max-height: calc(100dvh - 220px - var(--safe-top)); overflow-y: auto; overscroll-behavior: contain;
+}
+/* folded, the line itself on the window's surface; open (the line and its cards), the whole on it, as one panel */
+.camera-issues .fold-toggle.panel-issue-fold { background: var(--bg-modal); }
+.camera-issues .panel-issues:has(> :nth-child(2)) { padding: 6px; border-radius: 14px; background: var(--bg-modal); }
 /* "Reset zoom" pill, on its own line under the title — replaces a button that
    used to appear in .camera-controls the instant you zoomed in, which shifted
    every other icon in that cluster over. block+margin-top puts it on a new
@@ -447,11 +459,13 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
     background: #000;
   }
   .camera-controls > * { direction: ltr; }
-  /* the header's buttons (warning, readings, Edit, Open Ticket) right above the column: its size, its right edge */
+  /* the header's buttons (readings, Edit, Open Ticket) right above the column: its size, its right edge */
   .camera-header { padding-right: var(--cam-edge); }
   .camera-controls, .camera-header { --media-btn: var(--cam-btn); }
   .camera-header-actions > .btn { min-height: var(--cam-btn); }
   .camera-readings-menu { right: var(--cam-edge); }
+  /* the issue line clear of the control column at the right edge, and of the status rail at the left */
+  .camera-issues { padding-right: calc(var(--cam-btn) + 8px); padding-left: calc(var(--cam-rail) + 4px); box-sizing: border-box; }
   /* svg sizing is the base (non-landscape) rule now — same 55% at every
      button size this cluster ever renders at, so it doesn't need repeating
      here too. */

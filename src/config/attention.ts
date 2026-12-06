@@ -312,7 +312,10 @@ export function faultsFor(problems: VillaProblems, may: (entityId: string) => bo
   return deviceIssues(attentionFor(problems, may).attentionGroups).amber;
 }
 
-/** The most serious issue the Overview lists for the devices of `ids` (a device window: the device and its linked
+/** ⚠️ NO WINDOW READS IT NOW (architecture review round 1, 2026-12-06): the camera's warning sign was its last reader;
+ *  every device window draws the issue line (DeviceWindowPieces.DeviceIssues). Kept while the oracles that check the
+ *  badge, this answer and the card agree (device_issues, device_health, split_device) are re-pointed.
+ *  The most serious issue the Overview lists for the devices of `ids` (a device window: the device and its linked
  *  entity) — the cards it would mark (cardFocused), as this profile sees them; null: no card, so no warning.
  *  ⚠️ EVERY ISSUE, NOT ONLY A FAULT RECORD (owner, 2026-10-24: a temperature sensor's "Unavailable" card was in the
  *  Cockpit and its window showed no warning — 2.496.523 read the badge's fault predicate only). */

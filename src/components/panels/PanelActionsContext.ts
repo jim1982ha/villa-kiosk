@@ -111,8 +111,8 @@ export interface PanelActions {
    *  band under the device's own (LinkedSensorRow, owner 2026-10-21: a lock's door sensor drawn as a switch).
    *  Read-only, so shown whatever the profile, as `motion`. `linked` is then undefined. */
   linkedSensor?: { entityId: string; label: string };
-  /** This profile manages faults: the device and its linked entity (`ids`), whose Cockpit issues the header's warning
-   *  shows while Open issues lists any (useDeviceIssue), and opens Messages on that issue (screen "openFaults").
+  /** This profile manages faults: the device and its linked entity (`ids`), whose Cockpit issues the window's issue line
+   *  shows while Open issues lists any (DeviceIssues), and opens Messages on that issue (screen "openFaults").
    *  Undefined: no button. */
   faults?: {
     ids: string[]; open: () => void;
