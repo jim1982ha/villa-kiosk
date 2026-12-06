@@ -1,3 +1,9 @@
+## 2.496.959
+
+- **A tidier room strip.** Tapping a room's name now shows one compact line: the room, its lights ("1 light on"), then
+  Lights off, Devices and Scenes beside it, wrapping together under the name on a narrow phone. A lamp on a wall switch
+  now counts as a light there, as on the map.
+
 ## 2.496.958
 
 - **The Cameras tile says "Cameras".** On a phone, where each tile shows one word, it read "Online" when every camera
