@@ -12,7 +12,8 @@ import { List, MapPin, Sparkles } from "lucide-react";
 import Button from "@/components/common/Button";
 import BulkToggle from "@/components/panels/BulkToggle";
 import type { LookSource } from "@/utils/deviceActivity";
-import type { RoomStripContents } from "@/pages/chosenRoom";
+import { stripContents, type RoomStripContents } from "@/pages/chosenRoom";
+import { useDeviceRows } from "@/components/panels/useDeviceRows";
 import { countOf } from "@/utils/countOf";
 import { NoticeView } from "./Notice";
 
@@ -59,4 +60,13 @@ export default function RoomStrip({ strip, looks, canControl, onDevices, onScene
       </span>
     </NoticeView>
   );
+}
+
+/** The chosen room's strip, its contents read here, under the villa model's provider (useDeviceRows needs it): how
+ *  every device looks, as the room's list reads it (its "Turn all off" too: Lights off). */
+export function RoomStripFor({ room, devices, hasScenes, ...rest }: {
+  room: string; devices: string[]; hasScenes: boolean;
+} & Omit<Parameters<typeof RoomStrip>[0], "strip" | "looks">) {
+  const { looks } = useDeviceRows();
+  return <RoomStrip strip={stripContents(room, devices, looks, hasScenes)} looks={looks} {...rest} />;
 }
