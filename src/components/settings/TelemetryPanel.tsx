@@ -439,13 +439,8 @@ export default function TelemetryPanel() {
     setTimeout(() => setCopied(false), 1800);
   }, [asJson]);
 
-  /** A short notice that clears itself (owner, 2026-10-14: "a quick notification … that auto-clears"). */
+  /** A short notice that clears itself (owner, 2026-10-14: "a quick notification … that auto-clears"): Notice "short". */
   const [notice, setNotice] = useState<string | null>(null);
-  useEffect(() => {
-    if (!notice) return;
-    const t = setTimeout(() => setNotice(null), 3000);
-    return () => clearTimeout(t);
-  }, [notice]);
   /** Copy a diagnostic's result where it was asked for, and say whether it landed. */
   const copyResult = useCallback(async (text: string, what: string) => {
     setNotice(await copyText(text) ? `${what} copied to the clipboard.`
@@ -588,7 +583,7 @@ export default function TelemetryPanel() {
       {!!events?.length && <Pager paged={paged} unit="event" />}
       {/* Over the dialog, not inside its scrolling body, where a fixed toast can be clipped */}
       {notice && createPortal(
-        <div className="notice-stack over-dialog"><NoticeView tone="info" icon={<Info size={16} />}>{notice}</NoticeView></div>,
+        <div className="notice-stack over-dialog"><NoticeView key={notice} tone="info" icon={<Info size={16} />} leaves="short" onGone={() => setNotice(null)}>{notice}</NoticeView></div>,
         document.body)}
     </div>
   );
