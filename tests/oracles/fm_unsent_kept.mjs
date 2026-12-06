@@ -290,7 +290,8 @@ console.log("\n  the wiring:");
   const src = (p) => strip(readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8"));
   ck("both stores count in the daily reload's wait (the device setup's and the Facility's)",
      ["config/DeviceConfigSync.tsx", "fm/FmDataContext.tsx"].every((f) => /useEffect\(\(\) => doc\.track\(\), \[doc\]\)/.test(src(f))));
-  ck("  ...the Facility store keeps its work through the keeper", /keep: fmUnsentKeeper,/.test(src("fm/FmDataContext.tsx")));
+  // (the app's store: a check's ready-made world keeps nothing on the device, architecture review round 2, 2026-12-06)
+  ck("  ...the Facility store keeps its work through the keeper", /keep: world \? undefined : fmUnsentKeeper,/.test(src("fm/FmDataContext.tsx")));
 }
 
 await page.unmount();

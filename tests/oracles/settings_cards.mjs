@@ -6,20 +6,18 @@
 // kind, device, words). Devices' title counts show its two lists, and each device's "3D object" field holds the
 // objects that show it (owner, 2026-11-06: it replaced Villa's "Bound 3D objects" and the pencil on a device's id).
 //
-// The sections fold their content until tapped and keep their contexts private: a loader (below) exports the contexts,
-// as the screenshot harness does, and opens what has no start of its own yet (Devices' list, a field's list of
-// offers). Grouped devices and Unavailable by design take their start as a prop (Fold SectionStart: open, the search
+// The sections fold their content until tapped: the config and the villa's system are handed to their providers as
+// ready-made worlds (architecture review round 2, 2026-12-06: a loader exported their private contexts), and a loader
+// (below) opens what has no start of its own yet (Devices' list, a field's list of offers). Grouped devices and Unavailable by design take their start as a prop (Fold SectionStart: open, the search
 // typed, the field's list open, the list shown), so nothing of theirs is rewritten (architecture review, 2026-11-20).
 import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import { ck, done } from "../consistency/check.mjs";
 const { h, draw, inside, text } = await import("../consistency/screen.mjs");
 
-// Runs before the alias hook (registered last, asked first): its transpiled module, opened and with its context exported
+// Runs before the alias hook (registered last, asked first): its transpiled module, opened
 const HOOK = `
 const PATCH = {
-  "/src/config/ConfigContext.tsx": [["", "export { ConfigContext as __Ctx };"]],
-  "/src/ha/HAStateStore.tsx": [["", "export { HAStateContext as __Ctx };"]],
   "/src/components/settings/ConfigEditor.tsx": [['useState("on")', 'useState(globalThis.__view ?? "on")']],
   "/src/components/common/SearchPicker.tsx": [["useState(!!startOpen)", "useState(!!startOpen || !!globalThis.__open)"]],
 };
@@ -40,8 +38,8 @@ register(`data:text/javascript,${encodeURIComponent(HOOK)}`);
 globalThis.localStorage = globalThis.localStorage ?? (() => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; })();
 // the model's objects: one bound by hand, one named after its device, one showing nothing, a wall
 localStorage.setItem("villa-kiosk:mesh-catalog", JSON.stringify(["Lamp_Kitchen", "switch.example_pool_pump", "Mesh_Unnamed_042", "Wall_01"]));
-const { __Ctx: ConfigCtx } = await import("@/config/ConfigContext");
-const { __Ctx: HACtx } = await import("@/ha/HAStateStore");
+const { ConfigProvider } = await import("@/config/ConfigContext");
+const { HAStateProvider } = await import("@/ha/HAStateStore");
 const { VillaModelProvider } = await import("@/config/VillaModel");
 const { DEFAULT_CONFIG } = await import("@/config/AppConfig");
 const { PendingFields } = await import("@/hooks/useDialogSetting");
@@ -70,18 +68,20 @@ const config = {
   unavailableByDesign: ["binary_sensor.example_back_door"],
 };
 const noop = () => {};
-const cfg = { config, update: noop, editByDialog: noop, onDialogEdit: () => noop, mergeRemote: noop, onRemoteChange: () => noop,
-  saveProblem: null, setSaveProblem: noop, resolvedRooms: { "switch.example_pool_pump": "Pool" }, setResolvedRooms: noop };
-const ha = { entities, suppressedEntityIds: new Set(), hiddenInHaEntityIds: new Set(), unavailableByDesign: new Set(), entityAreaNames: {},
-  entityFloorNumbers: {}, entityDeviceIds: { "sensor.example_kitchen_temperature": "d1", "sensor.example_kitchen_humidity": "d1",
-    "switch.example_pool_pump": "d2", "sensor.example_pool_pump_power": "d2" }, deviceUnits: {},
-  connection: "connected", haConfig: { location_name: "The Example House" }, lastError: null, serviceError: null,
-  getEntitiesSnapshot: () => entities, connected: true, ws: null, subscribe: () => noop, subscribeAll: () => noop, callService: async () => ({ ok: true }),
-  connect: async () => {}, setUnavailableByDesign: noop };
+// the config and the villa's system as ready-made worlds (ConfigProvider's and HAStateProvider's `world`)
+const cfg = { config, resolvedRooms: { "switch.example_pool_pump": "Pool" } };
+const ha = {
+  state: { entities, suppressedEntityIds: new Set(), hiddenInHaEntityIds: new Set(), unavailableByDesign: new Set(), entityAreaNames: {},
+    entityFloorNumbers: {}, entityDeviceIds: { "sensor.example_kitchen_temperature": "d1", "sensor.example_kitchen_humidity": "d1",
+      "switch.example_pool_pump": "d2", "sensor.example_pool_pump_power": "d2" }, deviceUnits: {},
+    connection: "connected", haConfig: { location_name: "The Example House" }, lastError: null, serviceError: null },
+  actions: { getEntitiesSnapshot: () => entities, ws: null, subscribe: () => noop, subscribeAll: () => noop, callService: async () => ({ ok: true }),
+    connect: async () => {}, setUnavailableByDesign: noop },
+};
 const rows = Object.entries(config.entityMap).map(([id, mapping]) => ({ id, mapping }));
 const villa = { settings: { rows, stale: [], orphans: ["fan.example_gone_fan"] }, sceneEntityIds: new Set() };
 const quiet = (f) => { const e = console.error; console.error = () => {}; try { return f(); } finally { console.error = e; } };
-const drawIn = (el) => quiet(() => draw(h(ConfigCtx.Provider, { value: cfg }, h(HACtx.Provider, { value: ha },
+const drawIn = (el) => quiet(() => draw(h(ConfigProvider, { world: cfg }, h(HAStateProvider, { world: ha },
   h(VillaModelProvider, { value: villa }, h(PendingFields, { pending: new PendingEdits(noop) }, el))))));
 
 /** A segmented control's options: its words, and whether it is the one pressed (filled). */

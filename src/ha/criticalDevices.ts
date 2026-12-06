@@ -62,5 +62,7 @@ function subscribe(l: () => void): () => void {
  *  one answer and one poll. */
 export function useCriticalDevices(): ReadonlySet<string> {
   useStoreRefresh(refreshShared, CRITICAL_POLL_MS);
-  return useSyncExternalStore(subscribe, () => shared);
+  const read = () => shared;
+  // the same read on a server (a check opens the whole app: tests/oracles/app_opens.mjs)
+  return useSyncExternalStore(subscribe, read, read);
 }

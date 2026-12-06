@@ -30,24 +30,31 @@ interface AgentContextValue {
 
 const AgentContext = createContext<AgentContextValue | null>(null);
 
-export function AgentProvider({ children }: { children: ReactNode }) {
+/** The Agent's presence handed to the provider instead of asking the add-on: a check's pretend villa
+ *  (tests/consistency/villa.mjs) opens the real app with it. */
+export interface AgentWorld { status: AgentStatus | null }
+
+/** ⚠️ `world` IS FOR A CHECK THAT OPENS THE WHOLE APP (architecture review round 2, 2026-12-06,
+ *  tests/oracles/app_opens.mjs); the app itself never passes one and asks the add-on every minute. */
+export function AgentProvider({ children, world }: { children: ReactNode; world?: AgentWorld }) {
   const { role } = useProfile();
   const allowed = roleCan(role, "viewAgent");
-  const [status, setStatus] = useState<AgentStatus | null>(null);
+  const [status, setStatus] = useState<AgentStatus | null>(() => (allowed ? world?.status ?? null : null));
 
   const refresh = useCallback(() => {
-    if (!allowed) return;
+    if (!allowed || world) return;
     // unreachable keeps the last status: a blip must not blank the presence
     // ⚠️ THE SAME ANSWER KEEPS THE SAME OBJECT: a fresh one each minute redrew every reader of the Agent's presence
     void fetchAgentStatus().then((s) => {
       if (s) setStatus((held) => (held && JSON.stringify(held) === JSON.stringify(s) ? held : s));
     });
-  }, [allowed]);
+  }, [allowed, world]);
 
-  // Switching to a profile without viewAgent must drop what the last one saw.
+  // Switching to a profile without viewAgent must drop what the last one saw (and a ready-made world's comes back).
   useEffect(() => {
     if (!allowed) setStatus(null);
-  }, [allowed]);
+    else if (world) setStatus(world.status);
+  }, [allowed, world]);
 
   useStoreRefresh(refresh, AGENT_POLL_MS);
 

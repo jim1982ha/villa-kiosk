@@ -72,11 +72,13 @@ export function useDraftedSlice<K extends keyof AppConfig>(keys: readonly K[], t
   // a number that was none is said where every problem is (the villa view's notices), whichever way it was let go
   const notice = useAppNotice();
   pending.say = (text) => notice({ text, tone: "alert" });
-  const waitingCount = useSyncExternalStore(pending.subscribe, () => pending.size);
+  const size = () => pending.size;
+  const waitingCount = useSyncExternalStore(pending.subscribe, size, size);
   // ⚠️ A VALUE STILL WAITING WHEN THE DIALOG GOES AWAY IS WRITTEN, AND A CHANGE WAITING FOR SAVE GOES TO THE DIALOG
   // UNDER IT (owner, 2026-11-25): PendingEdits.close, directly, never from inside a state updater. Re-read as dialogs
   // open and close: one opened in the same commit as the one under it registers after it.
-  const under = useSyncExternalStore(subscribeOpenDialogs, () => pending.under);
+  const readUnder = () => pending.under;
+  const under = useSyncExternalStore(subscribeOpenDialogs, readUnder, readUnder);
   useLayoutEffect(() => {
     pending.open();
     return () => { pending.close(); pending.closed(); };
