@@ -24,7 +24,7 @@ import ModalTabs, { type ModalTab } from "@/components/common/ModalTabs";
 import { TipTitle } from "@/components/common/InfoTip";
 import { useConfig } from "@/config/ConfigContext";
 import { useProfile } from "@/auth/ProfileContext";
-import { roleCan, type Capability } from "@/auth/permissions";
+import { roleCan, simpleTopBar, type Capability } from "@/auth/permissions";
 import { useHAConfig } from "@/ha/HAStateStore";
 import { useDraftedSlice } from "@/hooks/useDraftedSlice";
 import { useScenePreview } from "@/hooks/useScenePreview";
@@ -39,17 +39,21 @@ import WhoGetsMessages from "./WhoGetsMessages";
 import { LISTS_TITLE } from "@/messages/recipients";
 import { ROLE_LABELS } from "@/auth/roles";
 import Button from "@/components/common/Button";
+import MapKeys, { MAP_KEYS_TAB, type MapKeysProps } from "@/components/hud/MapKeys";
 
 /** Settings' tabs (ticket 16 of "One inbox", owner 2026-10-28): General, all it held before; Messages, how this
  *  tablet shows the villa's announcements, and (owner, 2026-11-03) the villa's message settings, for a profile that may
- *  edit the villa's setup. */
-export type SettingsTab = "general" | "messages";
+ *  edit the villa's setup; Map keys (hud/MapKeys), for a profile that does not open Advanced Settings, where the
+ *  others have it (owner, 2026-12-06). */
+export type SettingsTab = "general" | "messages" | "map";
 
 interface Props {
   manager: SceneManager | null;
   onClose: () => void;
   /** Open the full Config Editor (a modal over the live villa). */
   onOpenConfigEditor: () => void;
+  /** The Map keys tab's lists and tips (hud/MapKeys): this window's for a profile without Advanced Settings. */
+  mapKeys: MapKeysProps;
   /** The open tab, held by the caller (pages/screen): the Cockpit's gear opens Messages. */
   tab: SettingsTab;
   onTab: (tab: SettingsTab) => void;
@@ -58,15 +62,18 @@ interface Props {
 const TABS: ModalTab<SettingsTab>[] = [
   { id: "general", label: "General", icon: Settings2 },
   { id: "messages", label: "Messages", icon: MessageSquare },
+  { id: "map", label: MAP_KEYS_TAB, icon: MapIcon },
 ];
 
-export default function SettingsModal({ manager, onClose, onOpenConfigEditor, tab, onTab }: Props) {
+export default function SettingsModal({ manager, onClose, onOpenConfigEditor, mapKeys, tab: askedTab, onTab }: Props) {
   const { config } = useConfig();
   const { role } = useProfile();
   const haConfig = useHAConfig();   // not useHA(): the dialog would render again at every push of the villa's states
   // RBAC: which settings areas the active profile may use. Dashboard already
   // refuses to open this modal without "openSettings"; these narrow further.
   const can = (c: Capability) => roleCan(role, c);
+  // Map keys is Advanced Settings' tab for a profile that opens it: here, General in its place
+  const tab: SettingsTab = askedTab === "map" && can("editConfig") ? "general" : askedTab;
 
   // Every setting here shows on this device at once: the scene previews on every tick (load-bearing: a walk-speed
   // slider that only took effect on Save would be untunable), a typed or dragged value is written after the one pause
@@ -122,9 +129,15 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ta
         <InterfaceTheme />
       </WindowHeader>
       {/* every profile that opens Settings: the Cockpit's gear opens it on Messages for the same profiles (doors.settings) */}
-      <ModalTabs tabs={TABS} active={tab} onSelect={onTab} label="Settings sections" />
+      {/* ⚠️ MAP KEYS WHERE THE PROFILE'S OWN SETTINGS OPEN (owner, 2026-12-06: the (?) "as a tab in the Advanced Settings
+          modal"): a profile that opens Advanced Settings has it there, one that does not (a guest, the facility
+          manager) here — one tab, never both */}
+      <ModalTabs tabs={can("editConfig") ? TABS.filter((t) => t.id !== "map") : TABS} active={tab} onSelect={onTab}
+        label="Settings sections" />
 
       <div className="modal-body">
+
+      {tab === "map" && <MapKeys {...mapKeys} />}
 
       {tab === "messages" && (
         // ⚠️ ONE SECTION FOR FULL SCREEN (owner, 2026-11-03): this tablet's switch, then the villa's list, each picked
@@ -246,7 +259,8 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ta
       <div className="setting-line">
         <SettingRow icon={<MapIcon size={16} />} label="Map look" tipLabel="About the map look" tip={<>
           Icon: a badge with its reading on a small pill; Card: a coloured card with its icon and reading. The badge
-          size, {settingValue.times(config.entityIconScale)}, is set with the +/- buttons in the top bar.
+          size, {settingValue.times(config.entityIconScale)}, is set in {MAP_KEYS_TAB}
+          {simpleTopBar(role) ? "" : " or with the +/- buttons in the top bar"}.
         </>}>
           <SegmentedGroup ariaLabel="Floating badge style" active={v.badgeStyle} onChange={(badgeStyle) => slice.set({ badgeStyle })} options={[
             { key: "classic", title: "Icon badge style, the reading sits on a small pill under the icon", label: <><Circle size={16} /> Icon</> },
