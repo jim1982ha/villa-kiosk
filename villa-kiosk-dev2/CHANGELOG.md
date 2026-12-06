@@ -1,3 +1,8 @@
+## 2.496.958
+
+- **The Cameras tile says "Cameras".** On a phone, where each tile shows one word, it read "Online" when every camera
+  answers; it now reads "Cameras" ("Camera" with one). A camera that lost contact still shows "1 Unavailable" in amber.
+
 ## 2.496.957
 
 - **Hold Rooms for the floors, then their rooms.** Holding 1F or 2F no longer opens anything: a tap switches the
