@@ -118,7 +118,7 @@ export default function FacilitySections({
       {/* the record's save line and "Loading…" / "Can't reach…" are the Cockpit window's, over every tab */}
       {ready && tab === "schedule" && (
         <>
-          <TodayTab onOpenEntity={onOpenEntity} />
+          <TodayTab />
           {/* folded at first, as Recent work (owner, 2026-11-05): the tasks and their buttons behind its name */}
           <ListSection title="Maintenance schedule" count={data.schedules.length} open={scheduleOpen}
             onToggle={() => setScheduleOpen((v) => !v)}>

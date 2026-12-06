@@ -28,6 +28,19 @@ import { PhotoRow, RecordButtons, StatusLines } from "@/components/messages/Anno
 import { cardFace, type CardView } from "@/config/cockpitCard";
 import { RecordHead, stripTone } from "@/components/fm/RecordCard";
 import { cardLead } from "@/components/fm/sourceIcons";
+import Button from "@/components/common/Button";
+import type { ScreenAction } from "@/pages/screen";
+
+/** How the screen is moved (pages/Dashboard's `go`). */
+type Go = (a: ScreenAction) => void;
+
+/** ⚠️ AN ALERT'S NOTICE OPENS ITS CARD (owner, 2026-12-06: it offered only its ✕): the Cockpit's Inbox on its open
+ *  issues, its card marked and in view when it stands for a device (openFaults, as a device window's warning). A
+ *  profile that does not manage Facility work gets the Inbox alone (openFaults is not its). Pure: a check reads it. */
+export function openCardMoves(card: Pick<CardView, "entityId">): ScreenAction[] {
+  return [{ type: "openWindow", window: "cockpit", tab: "messages", inbox: "issues" },
+    ...(card.entityId ? [{ type: "openFaults" as const, ids: [card.entityId] }] : [])];
+}
 
 /** One announcement, drawn — pure (a check draws it): its title and the first line of what it says, then its photos
  *  when it has some (a ring's snapshot, a visit's every camera: PhotoRow), then `buttons` (its
@@ -124,12 +137,16 @@ export function AnnouncementFullScreenView({ announcement, onDismiss, buttons, t
   );
 }
 
-/** One notice with its record's buttons (RecordButtons: the one row, wherever a record shows). */
-function OneNotice({ announcement, onDismiss, step, card }: {
-  announcement: Announcement; onDismiss: () => void; step: boolean; card: CardView | null;
+/** One notice with its record's buttons (RecordButtons: the one row, wherever a record shows), and an alert's Open
+ *  (openCardMoves), which closes the notice; its ✕ stays (Notice: every notice has its ✕). */
+function OneNotice({ announcement, onDismiss, step, card, go }: {
+  announcement: Announcement; onDismiss: () => void; step: boolean; card: CardView | null; go?: Go;
 }) {
+  const open = card && go ? (
+    <Button className="vesta-notice-action" onClick={() => { openCardMoves(card).forEach(go); onDismiss(); }}>Open</Button>
+  ) : undefined;
   return <AnnouncementNoticeView announcement={announcement} onDismiss={onDismiss} step={step} card={card}
-    buttons={<RecordButtons record={announcement} />} />;
+    buttons={<RecordButtons record={announcement} more={open} />} />;
 }
 
 /** The full screen in its window, with its record's buttons; Escape / Back and Close dismiss it alike. Its countdown
@@ -145,7 +162,7 @@ function OneFullScreen({ announcement, ms, onDismiss }: { announcement: Announce
   );
 }
 
-export default function AnnouncementNotice() {
+export default function AnnouncementNotice({ go }: { go?: Go }) {
   const { config } = useConfig();
   // read when an announcement arrives: a full-screen time changed meanwhile applies to the next one
   const settings = useRef(config);
@@ -182,7 +199,7 @@ export default function AnnouncementNotice() {
       {state.full && <OneFullScreen key={idOf(state.full.announcement)} announcement={state.full.announcement} ms={state.full.ms}
         onDismiss={() => send({ type: "fullEnded" })} />}
       {state.shown.map(({ announcement: a, ms }) => (
-        <TimedNotice key={idOf(a)} announcement={a} ms={ms} step={state.steps.includes(idOf(a))} card={cardOf(a)}
+        <TimedNotice key={idOf(a)} announcement={a} ms={ms} step={state.steps.includes(idOf(a))} card={cardOf(a)} go={go}
           onEnded={() => send({ type: "noticeEnded", id: idOf(a) })} onDismiss={() => send({ type: "dismissed", id: idOf(a) })} />
       ))}
     </>
@@ -190,8 +207,8 @@ export default function AnnouncementNotice() {
 }
 
 /** One notice for its own time (noticeFor: one time for every notice), then gone; its card stays in the Inbox. */
-function TimedNotice({ announcement, ms, step, card, onEnded, onDismiss }: {
-  announcement: Announcement; ms: number; step: boolean; card: CardView | null; onEnded: () => void; onDismiss: () => void;
+function TimedNotice({ announcement, ms, step, card, go, onEnded, onDismiss }: {
+  announcement: Announcement; ms: number; step: boolean; card: CardView | null; go?: Go; onEnded: () => void; onDismiss: () => void;
 }) {
   const ended = useRef(onEnded);
   ended.current = onEnded;
@@ -199,5 +216,5 @@ function TimedNotice({ announcement, ms, step, card, onEnded, onDismiss }: {
     const t = setTimeout(() => ended.current(), ms);
     return () => clearTimeout(t);
   }, [ms]);
-  return <OneNotice announcement={announcement} onDismiss={onDismiss} step={step} card={card} />;
+  return <OneNotice announcement={announcement} onDismiss={onDismiss} step={step} card={card} go={go} />;
 }

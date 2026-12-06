@@ -113,6 +113,10 @@ export function screenReducer(s: Screen, a: ScreenAction, doors: Doors): Screen 
   // closing a window a device panel opened gives that panel back, with its own Back (Screen.panelReturn)
   const returned = (w: Surface | "guestReport"): Partial<Screen> =>
     s.panelReturn?.to === w ? { nav: s.panelReturn.nav, panelReturn: null } : {};
+  // ⚠️ A DEVICE WINDOW'S ISSUE CARD HAS ITS BUTTONS (owner, 2026-12-06): its Open / Edit Ticket opens the Cockpit over
+  // it, the device back on close, as its warning did (openFaults)
+  const cockpitOverPanel = (): Partial<Screen> => (s.nav.panel
+    ? { nav: NO_PANEL, windows: win(s.windows, "cockpit", true), panelReturn: { to: "cockpit", nav: s.nav } } : {});
   switch (a.type) {
     case "openWindow": {
       if (!mayOpen(a.window, doors)) return s;
@@ -175,14 +179,14 @@ export function screenReducer(s: Screen, a: ScreenAction, doors: Doors): Screen 
         panelReturn: { to: "cockpit", nav: s.nav } };
       return { ...s, nav: NO_PANEL, guestReportFor: id, panelReturn: { to: "guestReport", nav: s.nav } };
     }
-    case "raiseTicket": return doors.facility ? { ...s, faultFor: a.id, cockpitTab: "tickets" } : s;
+    case "raiseTicket": return doors.facility ? { ...s, faultFor: a.id, cockpitTab: "tickets", ...cockpitOverPanel() } : s;
     case "faultFormOpened": return s.faultFor === null ? s : { ...s, faultFor: null };
     case "openFaults":
       // Messages, where a device's faults are its open issue (owner, 2026-10-24); the device comes back on close
       if (!doors.facility || a.ids.length === 0) return s;
       return { ...s, nav: NO_PANEL, faultsFocus: a.ids, cockpitTab: "messages", windows: win(s.windows, "cockpit", true),
         panelReturn: { to: "cockpit", nav: s.nav } };
-    case "editTicket": return doors.facility ? { ...s, ticketFor: a.id, cockpitTab: "tickets" } : s;
+    case "editTicket": return doors.facility ? { ...s, ticketFor: a.id, cockpitTab: "tickets", ...cockpitOverPanel() } : s;
     case "ticketEditOpened": return s.ticketFor === null ? s : { ...s, ticketFor: null };
     case "reportProblem": return { ...s, guestReportFor: "" };
     case "closeGuestReport": return s.guestReportFor === null ? s : { ...s, guestReportFor: null, ...returned("guestReport") };

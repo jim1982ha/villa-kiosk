@@ -863,7 +863,7 @@ export default function Dashboard() {
         <ConnectionBanner />
         <UpdateBanner />
         <ProblemNotices raised={problems} onDrop={dropProblem} />
-        <AnnouncementNotice />
+        <AnnouncementNotice go={go} />
         <AppNotice message={notice} onExpire={expireNotice} />
       </NoticeStack>
 

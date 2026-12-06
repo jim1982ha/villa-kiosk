@@ -324,7 +324,16 @@ ck("a photo's words: its camera and its time, the time alone when no camera is n
      && /\.vesta-notice \.photo-tile, \.vesta-notice \.photo-tile-strongest \{ --tile-w: 88px; \}/.test(css), "08-shared.css");
 }
 ck("  ...in the column, before the passing notice (a motion notice never replaces a ring)",
-   /<AnnouncementNotice \/>\s*<AppNotice /.test(src("pages/Dashboard.tsx")));
+   /<AnnouncementNotice( go=\{go\})? \/>\s*<AppNotice /.test(src("pages/Dashboard.tsx")));
+{
+  // owner, 2026-12-06: an alert's notice offered only its ✕; its Open opens the Inbox on its card
+  const { openCardMoves } = await import("@/components/hud/AnnouncementNotice");
+  const dev = openCardMoves({ entityId: "<domain>.<room>_door" }), lone = openCardMoves({});
+  ck("an alert's notice opens the Inbox's open issues, its device's card marked; a card on no device: the open issues",
+     dev.length === 2 && dev[0].type === "openWindow" && dev[0].window === "cockpit" && dev[0].inbox === "issues"
+     && dev[1].type === "openFaults" && dev[1].ids.join() === "<domain>.<room>_door"
+     && lone.length === 1 && lone[0].type === "openWindow", { dev, lone });
+}
 
 // the shared settings' empty defaults ("Full-screen announcements" empty), a tablet that allows full screen
 const NONE_FULL = { fullScreen: [], ringsFullScreen: true };

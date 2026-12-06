@@ -157,6 +157,9 @@
 .fm-record-actions :is(.fm-work-asked, .problem-line, .vesta-notice-said) { flex: 1 1 100%; min-width: 0; margin: 0;
   padding: 8px 16px; background: var(--bg-card); }
 .fm-record-actions .fm-work-asked { order: -1; }
+/* a late task's Log opened from its card's bar (WorkButtons): the form on a line of its own under the buttons, the card's
+   frame its frame */
+.fm-record-actions > .fm-form { flex: 1 1 100%; min-width: 0; border: 0; border-radius: 0; }
 /* A CARD'S QUESTION TAKES ITS BAR: the question on a line of its own, then [the main action][Cancel] */
 .fm-record-ask { flex: 1 1 100%; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 12px 16px;
   background: color-mix(in srgb, var(--text-primary) 5%, var(--bg-card)); font-size: var(--text-base); font-weight: 500;
@@ -172,6 +175,10 @@
 @container work-row (max-width: 519px) {
   .work-long { display: none; }
   .work-short { display: inline; }
+  /* ⚠️ A WORK BUTTON SAYS ITS LABEL ON EVERY SCREEN (owner, 2026-12-06: "Ignore", "Ticket" for both Open and Edit
+     Ticket): on a narrow card its words go under its icon, over two lines when they need, the four on one line */
+  .fm-record-actions .btn:has(> .work-words) { flex-direction: column; gap: 2px; padding: 4px 2px; white-space: normal;
+    font-size: var(--text-xs); line-height: 1.15; text-align: center; }
 }
 /* A card's Need help that nothing has answered yet ("🆘 Need help asked …", WorkButtons) */
 .fm-work-asked { font-size: var(--text-xs); color: var(--text-secondary); }
