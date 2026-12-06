@@ -10,6 +10,10 @@
 // and each badge (deviceLook). Invented ids.
 import { ck, done } from "../consistency/check.mjs";
 const { deviceFolding, villaDevices, lookFacts, deviceReadings } = await import("@/config/deviceGroups");
+const { onTheMap } = await import("@/config/onTheMap");
+/** What is on the map, the one answer (config/onTheMap): `scene` drawn by 3D objects, the rows the villa's system has. */
+const mapOf = (scene, entityMap, entities, hidden = new Set(), dismissed = new Set()) => onTheMap({ sceneEntityIds: new Set(scene),
+  entityMap, inHa: (id) => !entities || id in entities, hidden, dismissed });
 const { attentionOf, attentionFor, issueSeverity } = await import("@/config/attention");
 const { readingRows } = await import("@/config/readingRows");
 const { deviceLook, storeLookSource, lookMarks, marksOf } = await import("@/utils/deviceActivity");
@@ -30,14 +34,15 @@ const OUTDOOR = { id: "g-out", primaryEntityId: OUT_T, memberEntityIds: [OUT_H] 
 function villa({ groups, registry, deviceUnits = {}, critical, states }) {
   const entities = Object.fromEntries(states.map((e) => [e.entity_id, e]));
   const suppressed = new Set([BATTERY]), hidden = new Set();
-  const folding = deviceFolding(entityMap, groups, registry, deviceUnits);
-  const input = { entityMap, deviceGroups: groups, dismissed: new Set(), hidden, suppressed, batteries: new Set([BATTERY]), mappedEntityIds: new Set(placed),
+  const at = mapOf(placed, entityMap, entities, hidden);
+  const folding = deviceFolding(at.placed, groups, registry, deviceUnits);
+  const input = { entityMap, deviceGroups: groups, dismissed: new Set(), hidden, suppressed, batteries: new Set([BATTERY]), map: at,
     entities, entityDeviceIds: registry, deviceUnits, critical, folding };
   const facts = lookFacts(input, folding);
   const devices = villaDevices({ ...input, facts });
   const view = attentionFor({ devices, attentionItems: attentionOf({ devices, entities, entityMap,
     resolvedRooms: { [IN_T]: "Hall", [OUT_T]: "Garden" }, fmData: EMPTY_FM_DATA }).attentionItems }, () => true);
-  const source = storeLookSource(entities, { entityMap, ...lookMarks(marksOf(facts, new Set())) });
+  const source = storeLookSource(entities, { entityMap, ...lookMarks(marksOf(facts, at.placed, new Set())) });
   // what each group's window shows: its sign, its badge, and its "Also on this device" rows with their pill tones
   const win = (rep) => {
     const look = deviceLook(rep, source);

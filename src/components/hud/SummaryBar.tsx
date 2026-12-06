@@ -208,19 +208,18 @@ function CameraMenu({ t, onOpenEntity }: { t: SummaryTile; onOpenEntity: (entity
 /** The bar's device tiles for the signed-in profile, and the weather station the Weather tile opens. Read by the bar
  *  and by the Quick tips (FirstRunTips: the lock tile's own word), so the tips name a tile only as the bar draws it. */
 export function useSummaryTiles(): { deviceTiles: SummaryTile[]; station: ReturnType<typeof findWeatherStation> } {
-  const { entityDeviceIds, haConfig, entities } = useHA();
+  const { entityDeviceIds, haConfig } = useHA();
   const { role } = useProfile();
   const { config, resolvedRooms } = useConfig();
   // The villa's own devices — the same set the offline badge and the Facility
-  // device count use. See lightsGroup for what counting by domain prefix alone
-  // got wrong.
+  // device count use; each counted as the kind it is placed as (villaSummary).
   // `visibleEntities`, not the raw store: this bar counts what the profile can
   // actually see. The set is the value's own now — no caller builds one.
   // Entities hidden in HA, or filed under entity_category config/diagnostic,
   // are excluded up front (the villa model's visibleEntities) so a tile's
   // "3 On" count never disagrees with the (also-filtered, see
   // SummaryGroupPanel) list its tap opens.
-  const { visibleDevices, visibleEntities, accessFor } = useVillaModel();
+  const { visibleDevices, visibleEntities, accessFor, placedIds } = useVillaModel();
   const entityLabel = useEntityLabel();
   // What this profile may list, switch and watch: the one answer (auth/deviceAccess). The tiles count only what it
   // lists — the SAME set the list a tile opens shows (SummaryGroupPanel), so a guest's tile cannot count an off-map
@@ -244,9 +243,9 @@ export function useSummaryTiles(): { deviceTiles: SummaryTile[]; station: Return
 
   // The Cameras tile's cameras: the camera window's list, those this profile may watch (panelRules.camerasToWatch)
   const cameras = useMemo(
-    () => camerasToWatch(access.watches, entities, config.entityMap, "", entityLabel),
+    () => camerasToWatch(access.watches, placedIds, entityLabel),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [visibleEntities, config.entityMap, access],
+    [visibleEntities, config.entityMap, placedIds, access],
   );
   const deviceTiles = useMemo(
     () => deriveTiles(visibleEntities, config.entityMap, resolvedRooms, access, station, villaDeviceSet, haConfig?.unit_system?.temperature, cameras),

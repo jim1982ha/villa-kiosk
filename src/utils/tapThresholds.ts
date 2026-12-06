@@ -20,7 +20,10 @@
  *  always drifts a little, and a real swipe travels several times this. */
 export const TAP_MOVE_TOL_PX = 14;
 
-/** A near-stationary press held past this is a LONG press, not a tap. */
+/** A near-stationary press held past this is a LONG press, not a tap: the one hold time, on the 3D map and on every
+ *  button with a tap and a hold (hooks/useTapOrHold), and the hold that starts a spoken question.
+ *  ⚠️ ONE, NOT 0.48s ON THE TOP BAR AND 0.5s ON THE MAP AND THE PICTURES (architecture review, 2026-12-07: "a finger,
+ *  a mouse, OK or Space all tap and hold alike, with one hold time"): the map's, the 3D scene's own, kept. */
 export const LONG_PRESS_MS = 500;
 
 /** Second press within this window, this close, is a DOUBLE press.
@@ -59,18 +62,12 @@ export function isDoublePress(elapsedMs: number, dx: number, dy: number): boolea
   return Math.hypot(dx, dy) < DOUBLE_PRESS_TOL_PX;
 }
 
-// ── Holds on DOM controls: one table, one entry per kind of surface ────────
-// ⚠️ THESE DIFFER FROM LONG_PRESS_MS ON PURPOSE, and lived in hooks/useLongPress
-// as private constants until 2.496.252 — so "how long is a hold" had answers in
-// two files and read as drift. They are product decisions, kept as they were:
+// ── The hold that erases ───────────────────────────────────────────────────
+// ⚠️ IT DIFFERS FROM LONG_PRESS_MS ON PURPOSE (a product decision, kept):
 
 /** A hold that DESTROYS something (the superadmin delete gate on Facility
  *  rows): deliberately slower, so it is hard to trip by accident. */
 export const HOLD_MS_DESTRUCTIVE = 600;
-/** The top bar's icons and the Rooms button — what they have always used. A hold
- *  on a top-bar icon competes with nothing; 600 there would be a 25% slower
- *  hold on the app's most-used buttons. */
-export const HOLD_MS_HUD = 480;
 /** Drift a DOM hold tolerates, per axis, before it is a scroll: tighter than
  *  TAP_MOVE_TOL_PX because on a phone the whole Facility screen scrolls, and a
  *  hold that fires mid-flick would be worse than no gesture at all. */

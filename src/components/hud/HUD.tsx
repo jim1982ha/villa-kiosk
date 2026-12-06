@@ -47,13 +47,12 @@ import { useResolvedTheme } from "@/hooks/useResolvedTheme";
 import type { Category, TeleportPoint } from "@/types/scene.types";
 import VirtualJoystick from "./VirtualJoystick";
 import ViewControls from "./ViewControls";
-import { useLongPress, HOLD_MS_HUD } from "@/hooks/useLongPress";
 import { useHomeAnchor } from "./useHomeAnchor";
 import { barMicShown, menuAskShown, useBarRoom } from "./barRoom";
 import RadialRoomMenu, { rowLabelWidth } from "./RadialRoomMenu";
 import { openRoomRing, ringFloorItems, ringFloors, ringRoomItems, roomsOnFloor } from "./roomDial";
 import { RING_CLOSED, ringStep, type RingEvent, type RingState, type RingVilla } from "./roomRing";
-import { useTapOrHold } from "./useTapOrHold";
+import { useTapOrHold } from "@/hooks/useTapOrHold";
 import { shownFamilies, useBadgeSize } from "./MapKeys";
 import type { Doors } from "@/auth/doors";
 import { useVillaAttention } from "@/components/cockpit/useVillaAttention";
@@ -274,7 +273,7 @@ export default function HUD({
     return true;
   };
   useBackToClose(() => ringDo({ type: "close" }), ring.at !== null);
-  // not nativeButton: Enter held opens the Rooms window too, its keydown kept from clicking; let go on its click
+  // let go on its click: the press that opens the ring is over before it shows
   const roomsPress = useTapOrHold({ letGoOnClick: true })((press) => ringDo({ type: "press", on: "rooms", press }));
 
   const ringFloorChips = ring.at ? ringFloorItems(ring.at, shownFloor, ring.listed) : [];
@@ -368,32 +367,12 @@ export default function HUD({
         : [...config.hiddenCategories, cat],
     });
 
-  // Tap a category icon = toggle its visibility (unchanged); HOLD it = list
-  // every device in that category. Same tap-vs-hold convention as the Rooms
-  // button's ring and the camera panel's next-arrow picker — a single
-  // shared timer is enough since only one category can be held at a time.
-  // One shared hook, not a fourth hand-rolled timer: only one category can be
-  // held at a time, so the callback reads whichever button armed it. This also
-  // gains the movement threshold the hand-rolled version never had — the
-  // category row is a horizontal scroller on a phone, and a hold that fired
-  // mid-flick opened a device list nobody asked for.
-  const heldCat = useRef<Category | null>(null);
-  // consumeClick apart (as useHomeAnchor): spread onto the <button>, it was an attribute React warned about
-  const { consumeClick: catConsume, ...catHold } = useLongPress(() => {
-    if (heldCat.current) onOpenCategory(heldCat.current);
-  }, { holdMs: HOLD_MS_HUD, nativeButton: true });
-  const onCatPointerDown = (cat: Category) => (e: React.PointerEvent) => {
-    heldCat.current = cat;
-    catHold.onPointerDown(e);
-  };
-  const onCatKeyDown = (cat: Category) => (e: React.KeyboardEvent) => {
-    heldCat.current = cat;
-    catHold.onKeyDown(e);
-  };
-  const onCatClick = (cat: Category) => () => {
-    if (catConsume()) return;
-    toggleCategory(cat);
-  };
+  // Tap a family button = show or hide its devices on the map; HOLD it (a finger, the mouse, OK or Space) = list every
+  // device of the family. The one press reader, for the whole row (one family is pressed at a time); a finger that
+  // drifts (the row scrolls sideways on a phone) presses nothing.
+  // ⚠️ OK HELD WAS A TAP HERE (architecture review, 2026-12-07: "Hold OK on a family button toggles the family, never
+  // lists it"): the hold was armed on Space only.
+  const catPress = useTapOrHold();
 
   // the badges' size, the same step as Map keys' (MapKeys.useBadgeSize)
   const size = useBadgeSize();
@@ -447,7 +426,7 @@ export default function HUD({
                   so the tile and the floor block under it are one number. */}
               <VestaAppIcon />
             </button>
-            <span id="home-btn-hint" className="sr-only">Hold Space (or right-click) to save the current view as the default</span>
+            <span id="home-btn-hint" className="sr-only">Hold Enter or Space (or right-click) to save the current view as the default</span>
           </>) : (
             <span className="hud-home-btn hud-home-mark"><VestaAppIcon /></span>
           )}
@@ -505,13 +484,8 @@ export default function HUD({
                   // accent fill would paint every category the same green.
                   className={`hud-cat-btn${hidden ? " is-hidden" : ""}`}
                   style={categoryChipStyle(cat, !hidden)}
-                  {...catHold}
-                  onPointerDown={onCatPointerDown(cat)}
-                  // Space-only, and that now comes from the hook's nativeButton
-                  // flag rather than from a rule restated per element.
-                  onKeyDown={onCatKeyDown(cat)}
+                  {...catPress.acts({ tap: () => toggleCategory(cat), hold: () => onOpenCategory(cat) })}
                   onContextMenu={(e) => e.preventDefault()}
-                  onClick={onCatClick(cat)}
                   tip={`${hidden ? "Show" : "Hide"} ${CATEGORY_LABELS[cat]} devices on the map, hold to list them`}
                   label={`${CATEGORY_LABELS[cat]} devices on the map`}
                   caption={caption(CATEGORY_WORDS[cat])}

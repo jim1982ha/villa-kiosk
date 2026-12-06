@@ -69,7 +69,7 @@ export interface DeviceReading {
    *  watches, folded onto the device): its rule (`rule`) makes its "needs a look" and its lost contact red. */
   critical: boolean;
   /** Hidden in the villa's system (LookSource.config.isHidden — VillaDevices.isHidden): no device, so never red, never
-   *  lost (badgeKindFor), and no badge on the map at all (drawsBadge). Required, like alertState: "not hidden" is
+   *  lost (badgeKindFor), and not on the map at all (config/onTheMap: no badge). Required, like alertState: "not hidden" is
    *  said, never forgotten. */
   hidden: boolean;
   /** The device has an open Cockpit fault (LookSource.config.hasFault — attention kind "fault", folded onto the
@@ -169,7 +169,7 @@ export type LinkPill = Exclude<BadgeMark, "active"> | "on" | "off" | null;
 export function badgeKindFor(r: ActivityReading): BadgeKind {
   // ⚠️ HIDDEN IS NO DEVICE, ON EVERY SURFACE (architecture review, 2026-10-21): the Cockpit, its counts and the update
   // pill leave a hidden device out, so nothing may paint it red or lost. The map now draws no badge for it
-  // at all (drawsBadge, owner 2026-10-22: badge proposal 2); this quiet kind is what its 3D object (meshLookFor) and a
+  // at all (config/onTheMap, owner 2026-10-22: badge proposal 2); this quiet kind is what its 3D object (meshLookFor) and a
   // list that still names it read: what it does, never an alarm, never "contact lost".
   if (r.hidden) {
     const k = badgeKindFor({ ...r, hidden: false });
@@ -273,8 +273,8 @@ export function classifyDeviceActivity({ type, entity: s, condition }: Pick<Devi
     // TRANSITIONAL_STATES with the status palette).
     // ⚠️ AN UNLOCKED DOOR IS IN USE, NOT AN ALARM (owner, 2026-10-26: calm everywhere): "on", its plain dot (the
     // condition); only a jammed lock — the bolt failed — is a fault. What it does is where its bolt is (the one reading
-    // of a lock, stateColors.lockBolt): quiet while thrown or moving, else open, a state no lock names too (a switch
-    // drawn as a lock reading "on": open, no dot, as before).
+    // of a lock, stateColors.lockBolt): quiet while thrown or moving, else open (a switch drawn as a lock: "off"
+    // locked, "on" open, stateColors.lockState).
     case "lock": {
       const bolt = lockBolt(s.state);
       return bolt === "thrown" || bolt === "moving" ? "off" : "on";
@@ -519,6 +519,8 @@ export interface LookSource {
  * The two lists are sets, so a drawing repaints only when one really changed (sameMarks).
  */
 export interface DeviceMarks {
+  /** Placed on the map (config/onTheMap `placed`): the badges the map may draw (auth/deviceAccess.mapShows). */
+  placed: ReadonlySet<string>;
   critical: ReadonlySet<string>;
   isHidden: (entityId: string) => boolean;
   faults: ReadonlySet<string>;
@@ -528,8 +530,10 @@ export interface DeviceMarks {
 
 /** The marks of the villa's look facts (deviceGroups.lookFacts, the ones its devices answer from) and the devices with an
  *  amber issue: the facts themselves, never rebuilt, so the map and the lists read the same answer. Pure. */
-export function marksOf(facts: Pick<DeviceMarks, "critical" | "isHidden" | "partsOf">, faults: ReadonlySet<string>): DeviceMarks {
-  return { critical: facts.critical, isHidden: facts.isHidden, faults, partsOf: facts.partsOf };
+export function marksOf(
+  facts: Pick<DeviceMarks, "critical" | "isHidden" | "partsOf">, placed: ReadonlySet<string>, faults: ReadonlySet<string>,
+): DeviceMarks {
+  return { placed, critical: facts.critical, isHidden: facts.isHidden, faults, partsOf: facts.partsOf };
 }
 
 /** The marks as a LookSource reads them (`config` with its entity map: `{ entityMap, ...lookMarks(marks) }`). */
@@ -539,13 +543,14 @@ export function lookMarks(m: DeviceMarks): Pick<LookSource["config"], "isCritica
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a === b || (a.size === b.size && [...a].every((id) => b.has(id)));
 
-/** Two marks that draw the same: the same lists, the same hidden test, the same parts. */
+/** Two marks that draw the same: the same lists (what is placed among them), the same hidden test, the same parts. */
 export function sameMarks(a: DeviceMarks, b: DeviceMarks): boolean {
-  return a.isHidden === b.isHidden && a.partsOf === b.partsOf && sameSet(a.critical, b.critical) && sameSet(a.faults, b.faults);
+  return a.isHidden === b.isHidden && a.partsOf === b.partsOf && sameSet(a.placed, b.placed) && sameSet(a.critical, b.critical)
+    && sameSet(a.faults, b.faults);
 }
 
-/** Before the villa is read: nothing critical, hidden or at fault, every device its own entity. */
-export const NO_MARKS: DeviceMarks = { critical: new Set(), isHidden: () => false, faults: new Set(), partsOf: NO_PARTS };
+/** Before the villa is read: nothing placed, critical, hidden or at fault, every device its own entity. */
+export const NO_MARKS: DeviceMarks = { placed: new Set(), critical: new Set(), isHidden: () => false, faults: new Set(), partsOf: NO_PARTS };
 
 /** Everything a device looks like, from one place. */
 export interface DeviceLook {
@@ -583,7 +588,7 @@ export interface DeviceLook {
    *  its room's number. */
   partLost: boolean;
 
-  /** Hidden in the villa's system: the map draws no badge for it (drawsBadge). */
+  /** Hidden in the villa's system: not on the map, so no badge (config/onTheMap). */
   hidden: boolean;
   /** POWER: its switch's position, "none" when it has no switch: which way a tap throws it, never "is it on now"
    *  (isOnNow: a fully open curtain sits "on" here and its badge rests). */
@@ -679,16 +684,6 @@ export function deviceLook(entityId: string, source: LookSource): DeviceLook {
     power: switchable ? devicePower(source.state(entityId), entityId).position : "none",
     linkedOn: r.linkedOn,
   };
-}
-
-/**
- * Does the MAP draw a badge for this device at all? Not for one hidden in the villa's system (owner, 2026-10-22:
- * badge proposal 2 — it was drawn quiet): it is no device anywhere else, so its badge named something
- * no list had. Its 3D object stays as it is. And with no badge it is in no room chip's count either, as it is in no
- * list's (auth/deviceAccess.mapShows asks this, for the map and the pictures).
- */
-export function drawsBadge(entityId: string, source: { config: Pick<LookSource["config"], "isHidden"> }): boolean {
-  return !source.config.isHidden(entityId);
 }
 
 /**

@@ -344,7 +344,7 @@ export function binaryStatus(state: string, alertState?: string): StatusKey {
 }
 
 /** A text sensor's own values that the table does not name are SERIES, told apart by colour, never statuses: the brand
- *  accents, which carry no status meaning (as DeviceGroupPanel's series). */
+ *  accents, which carry no status meaning (as MergedReadings' series). */
 const SERIES = ["var(--accent)", "var(--accent-warm)", "var(--accent-strong)", "var(--accent-teal)"];
 
 /** The meaning a state word has wherever it is used (the transitional and universal tables), or undefined: a word
@@ -386,6 +386,14 @@ export function paintState(colorFor: (state: string) => string): (state: string)
   };
 }
 
+/** A state in a lock's words, for any device drawn as a lock. ⚠️ A SWITCH PLACED AS A LOCK READ "UNKNOWN" (review
+ *  approved by the owner, 2026-12-07: "a light is what you placed as a light", so a relay placed as a lock is a lock):
+ *  it says "on" or "off", no lock word, so the Locks tile said "1 Unknown" and readiness "not reporting" while its
+ *  badge drew it open. One rule for every lock-drawn device: "on" is unlocked, "off" locked; anything else as said. */
+export function lockState<S extends string | undefined | null>(state: S): S | "unlocked" | "locked" {
+  return state === "on" ? "unlocked" : state === "off" ? "locked" : state;
+}
+
 /** Where a lock's bolt is, as every reader of a lock asks it: "thrown" (locked — the quiet, secure rest state), "open"
  *  (unlocked, or open: not secured, as the lock itself says), "jammed" (it said so: not secured, the retry stays
  *  offered), "moving" (locking / unlocking: on its way, nobody observed either rest state) or "unknown" (contact lost, or
@@ -396,7 +404,8 @@ export function paintState(colorFor: (state: string) => string): (state: string)
  *  own way — the header showed an OPEN padlock for a jammed, locking or unavailable lock while the pill beside it
  *  showed a closed one, and the summary counted an "open" lock as neither locked nor unlocked. */
 export type LockBolt = "thrown" | "open" | "jammed" | "moving" | "unknown";
-export function lockBolt(state: string | undefined | null): LockBolt {
+export function lockBolt(raw: string | undefined | null): LockBolt {
+  const state = lockState(raw);
   if (contactOf(state) !== "ok") return "unknown";
   if (state === "locked") return "thrown";
   if (state === "unlocked" || state === "open") return "open";

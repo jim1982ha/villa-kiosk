@@ -29,7 +29,7 @@ import { binaryLook } from "./binaryLook";
 import { stateLabelFor } from "./BinarySensorClasses";
 import { deviceRowText, formatSensorParts } from "@/utils/entityValue";
 import { domainOf } from "@/utils/entityDomain";
-import { isNoHistory, NO_RECORD, NO_RECORD_WORDS, NOT_KEPT, NOT_KEPT_COLOR, NOT_KEPT_WORDS, paintState, powerStatus, statusKeyFor, STATUS_COLOR, STATUS_PILL_CLASS, type StatusKey, type StatusRule } from "@/utils/stateColors";
+import { isNoHistory, NO_RECORD, NO_RECORD_WORDS, NOT_KEPT, NOT_KEPT_COLOR, NOT_KEPT_WORDS, paintState, powerStatus, statusKeyFor, lockState, STATUS_COLOR, STATUS_PILL_CLASS, type StatusKey, type StatusRule } from "@/utils/stateColors";
 import { contactOf, isUnavailable, NOT_IN_HA } from "@/utils/deviceHealth";
 
 /** The stretch older than the villa's system keeps, as a history bar reads it (historySource.keptFrom). */
@@ -222,7 +222,9 @@ export function lockButtons(bolt: "thrown" | "open" | "jammed" | "moving" | "unk
  *  the grey of a lost lock (statusKeyFor). ⚠️ NOT SHOUTED BY ITS WORDS (owner, 2026-11-13: "LOCKED" beside a blind's
  *  "Open"): an alarm's pill is in capitals by its tone, every window alike (03-panels .status-pill). */
 export function lockPill(id: string, state: string | undefined, rule: StatusRule): StatePill {
-  const words = (state ?? "unknown").replace(/_/g, " ");
+  // in a lock's words, a switch placed as a lock too (stateColors.lockState: "on" Unlocked, "off" Locked); its tone
+  // its own domain's, which colours on as unlocked and off as locked
+  const words = (lockState(state) ?? "unknown").replace(/_/g, " ");
   return { text: words.charAt(0).toUpperCase() + words.slice(1), tone: pillTone(id, state, rule) };
 }
 

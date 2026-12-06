@@ -17,7 +17,7 @@ import { useEffect, useRef } from "react";
 import { ROW_PILL_H } from "./roomDial";
 import type { RadialItem, RoomRows } from "./roomDial";
 import { ringAtOf, ringChipKey, type RingAt, type RingEvent } from "./roomRing";
-import { useTapOrHold } from "./useTapOrHold";
+import { useTapOrHold } from "@/hooks/useTapOrHold";
 export type { RadialItem };
 
 /** A room name's drawn width in a row pill (its font: 02-hud.css .radial-rows .radial-item, the page's UI font at

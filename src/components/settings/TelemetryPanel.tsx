@@ -9,6 +9,7 @@
 // explain an iOS white-screen-after-app-switch.
 
 import { NoticeView } from "@/components/hud/Notice";
+import { SHORT_NOTICE_MS } from "@/messages/announcements";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePaged, Pager } from "@/components/common/Paged";
@@ -436,7 +437,7 @@ export default function TelemetryPanel() {
   const copyAll = useCallback(async () => {
     if (!(await copyText(asJson()))) { setNotice("Could not copy, use Download instead."); return; }
     setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    setTimeout(() => setCopied(false), SHORT_NOTICE_MS);
   }, [asJson]);
 
   /** A short notice that clears itself (owner, 2026-10-14: "a quick notification … that auto-clears"): Notice "short". */

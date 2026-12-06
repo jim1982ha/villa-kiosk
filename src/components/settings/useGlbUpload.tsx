@@ -10,6 +10,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Upload } from "lucide-react";
+import { SHORT_NOTICE_MS } from "@/messages/announcements";
 import Button from "@/components/common/Button";
 import ProblemLine from "@/components/common/ProblemLine";
 import { useConfig } from "@/config/ConfigContext";
@@ -49,7 +50,7 @@ export function useGlbUpload(enabled: boolean) {
   const [uploaded, setUploaded] = useState(false);
   useEffect(() => {
     if (!uploaded) return;
-    const t = setTimeout(() => setUploaded(false), 5000);
+    const t = setTimeout(() => setUploaded(false), SHORT_NOTICE_MS);
     return () => clearTimeout(t);
   }, [uploaded]);
   /** 0-100 while a chunked upload is in flight, null otherwise. */

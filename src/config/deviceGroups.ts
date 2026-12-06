@@ -11,6 +11,7 @@ import { deviceHealth, partsOfFolding, type DeviceHealth, type PartsOf } from "@
 import { domainOf } from "@/utils/entityDomain";
 import { recordRoomNow } from "./devicePlace";
 import { deviceWorkKey } from "@/fm/deviceWork";
+import type { OnTheMap } from "./onTheMap";
 
 /** Every entity_id folded into some group as a (non-primary) member — these
  *  never get their own badge; see EntityVisuals.rebuildLabels. */
@@ -101,18 +102,18 @@ interface DeviceGroupSuggestion {
  * so a device_id-linked pair is never suggested twice.
  */
 export function suggestDeviceGroups(
-  entityMap: Record<string, EntityMapping>,
+  /** What is placed on the map, in PLACED_ORDER (config/onTheMap `placed`). */
+  placed: ReadonlySet<string>,
   existingGroups: DeviceGroup[],
-  entityDeviceIds: Record<string, string> = {},
-  /** Hidden in the villa's system: no badge, so not a thing on the map (onTheMap). */
-  hidden: ReadonlySet<string> = new Set(),
+  entityDeviceIds: Record<string, string>,
 ): DeviceGroupSuggestion[] {
   const already = groupedEntityIds(existingGroups);
   // ⚠️ ONLY WHAT IS ON THE MAP IS MERGED (owner, 2026-12-06: "I don't want any exceptions: this rule shall be the
   // generic one for all devices"): a row switched off or hidden in the villa's system has no badge; it is a part like
   // any the owner never placed, and deviceFolding gathers it under its device. So the row standing for a device is
   // always one on the map, with no rule of its own for a switched-off or hidden row (the parking lock's hidden relay).
-  const ids = Object.keys(entityMap).filter((id) => onTheMap(entityMap, hidden, id));
+  // What is placed is the one answer's (config/onTheMap): a 3D object named after a device with no row is placed too.
+  const ids = [...placed];
   const idSet = new Set(ids);
   const suggestions: DeviceGroupSuggestion[] = [];
   const coveredByDeviceId = new Set<string>();
@@ -191,14 +192,6 @@ export function suggestDeviceGroups(
  *   • group members fold into their primary, so one physical device with
  *     three entities is one row.
  */
-/** A thing ON THE MAP: a row the owner placed (the entity map), switched on, not hidden in the villa's system — what
- *  draws a badge (deviceActivity.drawsBadge). THE line between what the owner placed, judged by itself everywhere, and
- *  a part nobody placed, which the fold gathers under its device (deviceFolding). */
-export function onTheMap(entityMap: Record<string, EntityMapping>, hidden: ReadonlySet<string>, id: string): boolean {
-  const m = entityMap[id];
-  return !!m && !m.disabled && !hidden.has(id);
-}
-
 /** Hidden in the villa's system: the entity, or the entity its device stands under (the fold) — ONE predicate for the
  *  device list (selectableDeviceIds) and every look (VillaDevices.isHidden → deviceActivity's LookSource), so the map
  *  can never paint red a device the Cockpit no longer lists (architecture review, 2026-10-21).
@@ -243,12 +236,12 @@ function selectableDeviceIds(
  *  order, the order the devices were added in the device settings (a rename keeps its place: mappingEdits) — never
  *  the order their ids sort in. */
 export function deviceFolding(
-  entityMap: Record<string, EntityMapping>,
+  /** What is placed on the map, in PLACED_ORDER (config/onTheMap `placed`): each stands for itself. */
+  placed: ReadonlySet<string>,
   deviceGroups: readonly DeviceGroup[],
   entityDeviceIds: Record<string, string>,
-  /** device_id → the whole device it is a part of (registryResolve.deviceUnits). */
-  deviceUnits: Readonly<Record<string, string>> = {},
-  hidden: ReadonlySet<string> = new Set(),
+  /** device_id → the whole device it is a part of (registryResolve.deviceUnits); `{}`: each device is its own whole. */
+  deviceUnits: Readonly<Record<string, string>>,
 ): Map<string, string> {
   const repOf = new Map<string, string>();
   for (const g of deviceGroups) {
@@ -263,7 +256,7 @@ export function deviceFolding(
   // but whose entities do not match that pair was ONE device in Settings and
   // TWO in the offline count: exactly the drift `unavailableDeviceIds`'
   // docstring claims was paid for and ended.
-  for (const s of suggestDeviceGroups(entityMap, [...deviceGroups], entityDeviceIds, hidden)) {
+  for (const s of suggestDeviceGroups(placed, [...deviceGroups], entityDeviceIds)) {
     if (!repOf.has(s.memberEntityId)) repOf.set(s.memberEntityId, s.primaryEntityId);
   }
   // ⚠️ AN ENTITY THAT IS NOT ON THE MAP STILL BELONGS TO ITS DEVICE (2.496.258).
@@ -290,12 +283,11 @@ export function deviceFolding(
   // first, so a split station's battery went to whichever group's reading happened to be named "humidity…" or
   // "indoor…", and renaming an entity moved its battery to another card.
   //
-  // ⚠️ "PLACED" IS ON THE MAP (onTheMap, owner 2026-12-06: no exceptions): a row switched off, or hidden in the villa's
-  // system, has no badge; it folds here like any part nobody placed — the parking lock's hidden relay under the lock.
+  // ⚠️ "PLACED" IS ON THE MAP (config/onTheMap, owner 2026-12-06: no exceptions): a row switched off, or hidden in the
+  // villa's system, has no badge; it folds here like any part nobody placed — the parking lock's hidden relay under the
+  // lock. A 3D object named after a device with no row is placed: it stands for itself, never under another device.
   const groupOrder = new Map(deviceGroups.map((g, i) => [g.primaryEntityId, i]));
-  const placed = Object.keys(entityMap).filter((id) => onTheMap(entityMap, hidden, id));
-  const placedSet = new Set(placed);
-  const placedOrder = new Map(placed.map((id, i) => [id, i]));
+  const placedOrder = new Map([...placed].map((id, i) => [id, i]));
   const rank = (rep: string): [number, number] =>
     [groupOrder.get(rep) ?? Infinity, placedOrder.get(rep) ?? Infinity];
   /** The device standing for a part several of the owner's devices share (step 3 above). */
@@ -323,7 +315,7 @@ export function deviceFolding(
     add(deviceId === unit ? unitOwn : unitParts, unit, rep);
   }
   for (const [id, deviceId] of Object.entries(entityDeviceIds)) {
-    if (placedSet.has(id) || repOf.has(id)) continue;
+    if (placed.has(id) || repOf.has(id)) continue;
     const unit = deviceUnits[deviceId] ?? deviceId;
     const rep = standOf(onDevice.get(deviceId)) ?? standOf(unitOwn.get(unit)) ?? standOf(unitParts.get(unit));
     if (rep && rep !== id) repOf.set(id, rep);
@@ -363,15 +355,15 @@ interface VillaDeviceInput {
   /** The entities that are batteries (device_class "battery", VillaModel useBatteryIds): a part of their device even when
    *  filed as diagnostic (deviceHealth.partsOfFolding). */
   batteries: ReadonlySet<string>;
-  /** Entity ids the 3D model itself carries — a device can be one of these
-   *  without Home Assistant knowing it, and vice versa. */
-  mappedEntityIds: ReadonlySet<string>;
+  /** What is on the map (config/onTheMap, the one answer): a device can be on it without Home Assistant knowing it
+   *  (a 3D object), and vice versa. */
+  map: OnTheMap;
   entities: Record<string, HassEntity>;
   /** Home Assistant's own device registry, entity_id → device_id. The
    *  AUTHORITATIVE folding signal: it needs no naming convention and covers
    *  however many entities one physical device exposes. */
   entityDeviceIds: Record<string, string>;
-  /** deviceFolding(entityMap, deviceGroups, entityDeviceIds), when the caller
+  /** deviceFolding(map.placed, deviceGroups, entityDeviceIds, deviceUnits), when the caller
    *  holds it. It depends on CONFIG only, never on a state push, and the
    *  villa model asked for it twice per push (2.496.197). */
   folding?: ReadonlyMap<string, string>;
@@ -404,7 +396,7 @@ export interface LookFacts {
  *  suppressed entities, the owner's groups and the fold. They change only with the registry, the critical list and the
  *  config, never per state push (the map repaints on them). */
 export function lookFacts(input: Pick<VillaDeviceInput, "critical" | "hidden" | "suppressed" | "batteries" | "entityDeviceIds"
-  | "deviceUnits" | "entityMap" | "deviceGroups">, folding: ReadonlyMap<string, string>): LookFacts {
+  | "deviceUnits" | "entityMap" | "deviceGroups" | "map">, folding: ReadonlyMap<string, string>): LookFacts {
   return {
     critical: criticalDevices(input.critical, folding, input.entityDeviceIds, input.deviceUnits),
     isHidden: hiddenIn(input.hidden, folding),
@@ -415,10 +407,10 @@ export function lookFacts(input: Pick<VillaDeviceInput, "critical" | "hidden" | 
 /** Each device's parts (deviceHealth.partsOfFolding) from the villa's inputs: the ONE answer its health, its badge's "?"
  *  and its window's "Also on this device" (deviceReadings) read. Config and registry only, never a state push. */
 export function devicePartsOf(input: Pick<VillaDeviceInput, "hidden" | "suppressed" | "batteries" | "entityDeviceIds"
-  | "entityMap" | "deviceGroups">, folding: ReadonlyMap<string, string>): PartsOf {
+  | "entityMap" | "deviceGroups" | "map">, folding: ReadonlyMap<string, string>): PartsOf {
   return partsOfFolding(folding, { suppressed: input.suppressed, hidden: input.hidden, batteries: input.batteries,
     chosen: new Set(input.deviceGroups.flatMap((g) => g.memberEntityIds)), disabled: (id) => !!input.entityMap[id]?.disabled,
-    entityDeviceIds: input.entityDeviceIds, placed: (id) => id in input.entityMap });
+    entityDeviceIds: input.entityDeviceIds, placed: (id) => input.map.placed.has(id) });
 }
 
 /** A record the villa files on a card: a fault or a ticket (its `id`), the entity field it names (one id, or several:
@@ -503,9 +495,9 @@ export interface VillaDevices {
 export function villaDevices(input: VillaDeviceInput): VillaDevices {
   // the villa model's own set-up when no fold is handed in (VillaModel: useDeviceIdentity, lookFacts), sub-devices
   // included: a check builds the villa the way the app does
-  const folding = input.folding ?? deviceFolding(input.entityMap, input.deviceGroups, input.entityDeviceIds, input.deviceUnits, input.hidden);
+  const folding = input.folding ?? deviceFolding(input.map.placed, input.deviceGroups, input.entityDeviceIds, input.deviceUnits);
   const facts = input.facts ?? lookFacts(input, folding);
-  const { ids, parts } = selectableDeviceIds(input.entityMap, input.mappedEntityIds, input.entities, input.dismissed,
+  const { ids, parts } = selectableDeviceIds(input.entityMap, input.map.mapped, input.entities, input.dismissed,
     folding, facts.isHidden);
   const set = new Set(ids);
   const health = new Map(ids.map((id) => [id, deviceHealth(id, input.entities, facts.partsOf)]));

@@ -49,6 +49,10 @@ globalThis.WebSocket = FakeSocket;
 const { EntityStore } = await import("@/ha/entityStore");
 const { HAWebSocket } = await import("@/ha/HAWebSocket");
 const { villaDevices } = await import("@/config/deviceGroups");
+const { onTheMap } = await import("@/config/onTheMap");
+/** What is on the map, the one answer (config/onTheMap): `scene` drawn by 3D objects, the rows the villa's system has. */
+const mapOf = (scene, entityMap, entities, hidden = new Set(), dismissed = new Set()) => onTheMap({ sceneEntityIds: new Set(scene),
+  entityMap, inHa: (id) => !entities || id in entities, hidden, dismissed });
 const { contactOf } = await import("@/utils/deviceHealth");
 const until = async (pred, ms = 3000) => { const t0 = Date.now(); while (!pred() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 5)); return pred(); };
 
@@ -94,7 +98,8 @@ const map = Object.fromEntries([DOOR, LIGHT].map((id) => [id, { entityId: id, ty
 const devices = (entities) => {
   const st = store.getState();
   return villaDevices({ entityMap: map, deviceGroups: [], dismissed: new Set(), hidden: st.hiddenInHaEntityIds,
-    suppressed: st.suppressedEntityIds, batteries: new Set(), mappedEntityIds: new Set(), entities, entityDeviceIds: st.entityDeviceIds,
+    suppressed: st.suppressedEntityIds, batteries: new Set(), map: mapOf([], map, entities, st.hiddenInHaEntityIds), entities,
+    entityDeviceIds: st.entityDeviceIds,
     deviceUnits: st.deviceUnits });
 };
 ck("so no screen calls it offline: not in the villa's unavailable devices, contact not lost",
