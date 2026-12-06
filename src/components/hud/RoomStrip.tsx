@@ -49,11 +49,17 @@ export default function RoomStrip({ room, entityIds, hasScenes, canControl, onDe
         {canControl && on > 0 && (
           <span className="vesta-notice-action"><BulkToggle devices={lights} looks={looks} words="Lights off" /></span>
         )}
-        {entityIds.length > 0 && (
-          <Button className="vesta-notice-action" icon={<List size={16} />} onClick={onDevices}>Devices</Button>
-        )}
-        {hasScenes && (
-          <Button className="vesta-notice-action" icon={<Sparkles size={16} />} onClick={onScenes}>Scenes</Button>
+        {/* ⚠️ THE ROOM'S TWO WAYS IN, ONE GROUP (UX review, 2026-12-06): beside Lights off on a phone, Scenes wrapped
+            alone under Devices; the pair now wraps together (rules: controls that stop fitting wrap as a group) */}
+        {(entityIds.length > 0 || hasScenes) && (
+          <span className="vesta-notice-action-group">
+            {entityIds.length > 0 && (
+              <Button className="vesta-notice-action" icon={<List size={16} />} onClick={onDevices}>Devices</Button>
+            )}
+            {hasScenes && (
+              <Button className="vesta-notice-action" icon={<Sparkles size={16} />} onClick={onScenes}>Scenes</Button>
+            )}
+          </span>
         )}
       </span>
     </NoticeView>

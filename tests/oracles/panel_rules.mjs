@@ -136,9 +136,20 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
   const names = { "camera.hik": "Zeta gate", "camera.tapo_hd": "Alpha room", "camera.solo_direct": "Mid hall" };
   const order = R.cameraOrder(all, "", devices, placed, (id) => names[id] ?? id);
   ck("the cameras' order is by their names, never their ids", order.join() === "camera.tapo_hd,camera.solo_direct,camera.hik", order);
-  ck("  ...and the bar's Cameras tile opens the camera last watched here while listed, else the first",
-     R.cameraToOpen(order, "camera.hik") === "camera.hik" && R.cameraToOpen(order, "camera.gone") === "camera.tapo_hd"
-       && R.cameraToOpen(order, null) === "camera.tapo_hd" && R.cameraToOpen([], null) === undefined);
+  // owner, 2026-12-06: a tap on the bar's Cameras tile lists every camera to pick one, the one watched last marked
+  const { h, draw, text } = await import("../consistency/screen.mjs");
+  const { TileMenuList } = await import("@/components/hud/TileMenu");
+  const { Video } = await import("lucide-react");
+  const list = (last) => draw(h(TileMenuList, { label: "Cameras", onPick: () => {},
+    items: R.cameraMenu(order, last, (id) => names[id] ?? id, (id) => id === "camera.solo_direct").map((c) => ({
+      id: c.id, name: c.name, icon: Video, current: c.last, attention: c.lost ? "Unavailable" : undefined })) }));
+  const seen = list("camera.hik");
+  ck("  ...and the bar's Cameras list names every camera in that order, the lost one marked Unavailable",
+     text(seen) === "|[icon]|Alpha room|[icon]|Mid hall|Unavailable|[icon]|Zeta gate|", text(seen));
+  ck("  ...the one watched last here marked in its place, no other",
+     (seen.match(/aria-checked="true"/g) ?? []).length === 1 && /aria-checked="true"[^>]*active[^>]*>(?:(?!<\/button>).)*Zeta gate/.test(seen), seen);
+  ck("  ...and none marked when the one watched last is no longer listed",
+     !/aria-checked="true"/.test(list("camera.gone")));
   ck("  ...and the bar draws the tile for the same list",
      /cameraOrder\(Object\.keys\(entities\), "", devices, \(id\) => id in config\.entityMap, entityLabel\)/
        .test(readFileSync(new URL("../../src/components/hud/SummaryBar.tsx", import.meta.url), "utf8")));

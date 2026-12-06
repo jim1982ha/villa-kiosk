@@ -11,6 +11,7 @@
 import { useMemo } from "react";
 import { Pencil, TriangleAlert } from "lucide-react";
 import { WorkButton, useCardWork } from "@/components/fm/WorkButtons";
+import { offersTicket } from "@/fm/deviceWork";
 import Button from "@/components/common/Button";
 import { usePanelActions } from "./PanelActionsContext";
 import { useDeviceIssue } from "@/components/cockpit/useVillaAttention";
@@ -53,13 +54,20 @@ export function FaultsButton({ onOpen, severity, on }: {
  *  the Cockpit on it. Nothing for a profile that does not manage Facility work (`faults`), nor while none is open. */
 export function DeviceIssues() {
   const { faults } = usePanelActions();
+  const cards = useDeviceIssueCards();
+  return faults && cards.length > 0 ? <DeviceIssueCards cards={cards} faults={faults} /> : null;
+}
+
+/** The Inbox's open issue cards of the open window's device and its linked entity; none for a profile that does not
+ *  manage Facility work. DeviceIssues draws them; the footer's Open Ticket gives way to them (OpenTicketButton). */
+function useDeviceIssueCards(): CardView[] {
+  const { faults } = usePanelActions();
   const { issues, kept } = useAnnouncements();
   const deviceOf = useVillaModelOrNull()?.devices.deviceOf;
   const key = faults?.ids.join("|") ?? "";
-  const cards = useMemo(() => (key && deviceOf
+  return useMemo(() => (key && deviceOf
     ? listedIssues(issues, kept).open.filter((c) => cardFocused(c.entityId, key.split("|"), deviceOf)) : []),
   [issues, kept, deviceOf, key]);
-  return faults && cards.length > 0 ? <DeviceIssueCards cards={cards} faults={faults} /> : null;
 }
 
 function DeviceIssueCards({ cards, faults }: { cards: CardView[]; faults: NonNullable<ReturnType<typeof usePanelActions>["faults"]> }) {
@@ -87,9 +95,14 @@ export function EditButton({ on }: { on?: "photo" }) {
 
 /** ⚠️ THE COCKPIT'S OPEN TICKET (owner, 2026-11-06: an icon-only wrench sat beside Edit, a second look for the act the
  *  Cockpit's cards call Open Ticket): the one WorkButton, the Cockpit's icon, words and look, opening "Open a ticket"
- *  pointed at this device, in every device window (the card window's footer, the camera's header). */
-export function OpenTicketButton() {
+ *  pointed at this device, in every device window (the card window's footer, the camera's header).
+ *  ⚠️ NOT BESIDE THE ISSUE CARD (UX review, 2026-12-06: the Gate's card said Edit Ticket and the footer Open Ticket for
+ *  the one ticket in progress): `besideIssues` (the card window, which draws DeviceIssues) leaves the ticket to the
+ *  card while one offers Open Ticket or Edit Ticket (deviceWork.offersTicket); a late task's card, Log alone, keeps it. */
+export function OpenTicketButton({ besideIssues }: { besideIssues?: boolean }) {
   const { may, onReportFault } = usePanelActions();
+  const cards = useDeviceIssueCards();
   if (!may.reportFault) return null;
+  if (besideIssues && cards.some((c) => c.lines.some((l) => offersTicket(l.actions)))) return null;
   return <WorkButton kind="raiseTicket" onClick={onReportFault} />;
 }
