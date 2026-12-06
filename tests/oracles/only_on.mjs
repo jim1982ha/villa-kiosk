@@ -27,7 +27,7 @@ const React = (await import("react")).default;
 const { renderToString } = await import("react-dom/server");
 const { default: App } = await import("@/App");
 const { deviceAccess, nothingOnShown } = await import("@/auth/deviceAccess");
-const { deviceLook, storeLookSource, lookMarks, NO_MARKS } = await import("@/utils/deviceActivity");
+const { deviceLook, storeLookSource, lookMarks, NO_MARKS, hasOnOff } = await import("@/utils/deviceActivity");
 const { picturedBadges } = await import("@/components/canvas/pictureLayout");
 
 /** The app opened as `role`, Only on pressed or not: its "Only on" button's tag. */
@@ -60,11 +60,12 @@ const ids = Object.keys(entityMap);
 const mapped = new Set(ids);
 const access = (role, more = {}) => deviceAccess({ role, entityMap, entities, mapped, ...more });
 const shown = (a) => ids.filter((id) => a.onMap(id)).sort();
-// the room strip's and the bulbs' reading of "on": deviceLook's power
+// "on" is what the badge shows lit (owner, 2026-12-06: a TV at rest, a curtain fully open, are off): a device with an
+// on/off whose badge is active
 const source = storeLookSource(entities, { entityMap, ...lookMarks(NO_MARKS) });
-const switchedOn = ids.filter((id) => deviceLook(id, source).power === "on").sort();
+const switchedOn = ids.filter((id) => hasOnOff(id) && deviceLook(id, source).active).sort();
 const onlyOn = shown(access("owner", { onlyOn: true }));
-ck("the owner's map, Only on: exactly the devices whose power reads on (the room strip's \"N on\")",
+ck("the owner's map, Only on: exactly the devices whose badge shows them on",
    onlyOn.join() === switchedOn.join() && onlyOn.length > 0, { onlyOn, switchedOn });
 ck("  ...the lit lights, never a dark one",
    ["light.example_living_ceiling", "light.example_kitchen_spot", "light.example_study_desk"].every((id) => onlyOn.includes(id))

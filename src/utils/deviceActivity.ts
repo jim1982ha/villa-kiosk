@@ -418,9 +418,17 @@ export function hasOnOff(entityId: string): boolean {
 
 /** POWER: whether this device is switched on right now (devicePower's
  *  position). Unknown or unavailable is not on; a device without an on/off is
- *  never on. A locked lock is not on; a playing, paused or idle TV is. */
+ *  never on. A locked lock is not on; a TV is on while it plays, a curtain while part-way (as their badges). */
 export function isSwitchedOn(entity: HassEntity | undefined, entityId: string): boolean {
-  return hasOnOff(entityId) && devicePower(entity, entityId).position === "on";
+  if (!hasOnOff(entityId) || !entity) return false;
+  // ⚠️ ON IS WHAT THE BADGE SHOWS LIT (owner, 2026-12-06: the TV's badge rested, yet Only on kept it — "how come I see
+  // the TV while it is off"): a speaker or TV is on while it plays, a curtain while left part-way, as their badges
+  // read them (classifyDeviceActivity). Which way a tap throws them stays the switch's own position (devicePower).
+  const domain = entityId.split(".")[0];
+  if (domain === "cover" || domain === "media_player") {
+    return classifyDeviceActivity({ type: domain, entity } as DeviceReading) === "on";
+  }
+  return devicePower(entity, entityId).position === "on";
 }
 
 /** A device's POWER as a summary counts it: devicePower's position, or "none"
