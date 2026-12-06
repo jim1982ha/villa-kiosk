@@ -159,12 +159,13 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
   }, [entityMap, config.meshBindings, dismissedIds, sceneEntityIds, entities, connected]);
 
   const filter = config.hiddenCategories;
+  const onlyOn = config.onlyOn;
   const model = useMemo((): VillaModel => {
     // one answer per profile, built once per model (deviceAccess indexes the links)
     const access = new Map<Role | null, DeviceAccess>();
     const accessFor = (role: Role | null) => {
       let a = access.get(role);
-      if (!a) access.set(role, a = deviceAccess({ role, entityMap, entities, mapped: mappedEntityIds, filter, isHidden: devices.isHidden }));
+      if (!a) access.set(role, a = deviceAccess({ role, entityMap, entities, mapped: mappedEntityIds, filter, onlyOn, isHidden: devices.isHidden }));
       return a;
     };
     return {
@@ -175,7 +176,7 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
         return marksOf(facts, faultsFor(attention, (id) => sees.has(id)));
       },
     };
-  }, [sets, mappedEntityIds, devices, visibleDevices, attention, settings, entityMap, entities, issues, facts, filter]);
+  }, [sets, mappedEntityIds, devices, visibleDevices, attention, settings, entityMap, entities, issues, facts, filter, onlyOn]);
   endSpan();
   return model;
 }
