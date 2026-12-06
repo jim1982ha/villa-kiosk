@@ -50,7 +50,7 @@ import ViewControls from "./ViewControls";
 import { useLongPress, HOLD_MS_HUD } from "@/hooks/useLongPress";
 import { useHomeAnchor } from "./useHomeAnchor";
 import { barMicShown, menuAskShown, useBarRoom } from "./barRoom";
-import RadialRoomMenu from "./RadialRoomMenu";
+import RadialRoomMenu, { rowLabelWidth } from "./RadialRoomMenu";
 import {
   openRoomRing, ringChipKey, ringFloorItems, ringFloors, ringKey, ringOpensOn, ringRoomItems, ringTap, roomsOnFloor,
   type RingAct, type RingAt, type RoomRing,
@@ -221,7 +221,12 @@ export default function HUD({
   // Sorted because the detection order is the mesh index's, not the reader's.
   const availFloors = useMemo(
     () => [...floorsAvailable].sort((a, b) => a - b), [floorsAvailable]);
-  const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
+  // the summary tiles' top (SummaryBar's --summary-bar-clear, above the screen's foot): the ring's rows end above it
+  const viewport = () => {
+    const clear = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--summary-bar-clear"));
+    return { width: window.innerWidth, height: window.innerHeight,
+      ...(Number.isFinite(clear) ? { barTop: window.innerHeight - clear } : {}) };
+  };
 
   // ── THE ROOMS RING: TAP ROOMS (owner, 2026-12-06) ──────────────────────────
   // ⚠️ "Invert the long / normal press effect for the Rooms button: by default it shall open the carousel menu, and if
@@ -253,7 +258,7 @@ export default function HUD({
 
   const ringFloorChips = ring ? ringFloorItems(ring.at, shownFloor, ring.open) : [];
   const ringRooms = ring && ring.open != null
-    ? ringRoomItems(config.teleportPoints, ring.open, ring.at, viewport()) : { items: [], listAt: null };
+    ? ringRoomItems(config.teleportPoints, ring.open, ring.at, viewport(), rowLabelWidth) : { items: [], rows: null };
   const ringChips = [...ringFloorChips, ...ringRooms.items];
 
   const ringAct = (a: RingAct) => {
@@ -432,7 +437,7 @@ export default function HUD({
         floors={ringFloorChips}
         rooms={ringRooms.items}
         open={!!ring}
-        listAt={ringRooms.listAt}
+        rows={ringRooms.rows}
         focusKey={ring?.focus ?? null}
         onPick={(it) => ringAct(ringTap(it))}
         onHold={(it) => ringAct(ringTap(it, true))}

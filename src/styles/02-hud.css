@@ -355,23 +355,26 @@
 @keyframes radial-pop { from { opacity: 0; transform: translate(-50%, -50%) scale(0.8); } }
 /* ⚠️ A ROOM PILL ON THE ARC GROWS RIGHT FROM ITS POINT (owner, 2026-12-06: "Show the room carousel more to the right, NOT
    overlapping the 1F/2F buttons"): roomDial places its left edge, right of the floor chips and a gap, whatever the
-   name's length; its box there (ROOM_PILL_W/H) is this max-width and height. Before the column's rules, which win. */
+   name's length; its box there (ROOM_PILL_W/H) is this max-width and height. Before the rows' rules, which win. */
 .radial-item.radial-room { transform: translate(0, -50%); height: 32px; animation-name: radial-pop-room; }
 .radial-item.radial-room:active { transform: translate(0, -50%) scale(0.94); }
 @keyframes radial-pop-room { from { opacity: 0; transform: translate(0, -50%) scale(0.8); } }
-/* The rooms as ONE scrollable column, when they do not fit the arc on this
-   screen (a phone held upright, a long room list): never overlapping, right of
-   the floor chips. */
-.radial-list {
-  position: fixed; z-index: var(--z-raised);
-  top: calc(var(--safe-top) + var(--hud-bar-h) + 12px);
-  bottom: max(28px, var(--safe-bottom-float));
-  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
-  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
-  padding: 4px 8px 4px 4px; max-width: calc(100vw - 24px);
+/* ⚠️ ON A PHONE THE ROOMS FLOW IN ROWS (owner, 2026-12-06: "Fix the carousel display on mobile phone, so rooms don't
+   appear as a vertical list"): where the arc does not fit, compact pills several to a line, all above the bottom bar
+   (roomDial.ringRows places each and sizes it to its name at this font: ROW_PILL_H, its padding; RadialRoomMenu
+   measures the name). The box lets presses through to the backdrop (a tap beside the pills closes the ring), unless the
+   rooms are too many for the screen: then it scrolls inside itself. A pill is 28px tall; its reach above and below is a
+   finger's 44px. */
+.radial-rows { position: fixed; z-index: var(--z-raised); pointer-events: none; }
+.radial-rows.scrolls { pointer-events: auto; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.radial-rows .radial-item {
+  position: absolute; transform: none; height: 28px; padding: 0 10px; font-size: var(--text-2xs);
+  pointer-events: auto; overflow: visible; animation: radial-pop-list 0.12s ease-out;
 }
-.radial-list .radial-item { position: static; transform: none; flex: 0 0 auto; animation: radial-pop-list 0.12s ease-out; }
-.radial-list .radial-item:active { transform: scale(0.94); }
+.radial-rows .radial-item::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 50%; height: var(--touch-min); transform: translateY(-50%);
+}
+.radial-rows .radial-item:active { transform: scale(0.94); }
 @keyframes radial-pop-list { from { opacity: 0; transform: scale(0.9); } }
 
 /* Left-side control column: floor switch, then the Room + Switch View stack,

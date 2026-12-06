@@ -30,6 +30,8 @@ export interface RadialItem {
    *  pill grows rightwards, away from the floor chips, whatever its name's length). */
   x: number;
   y: number;
+  /** A room pill in rows (a phone): its width, its name's own; on the arc it is ROOM_PILL_W at most. */
+  w?: number;
   /** A floor, or a room of the floor `floor`. */
   kind: "floor" | "room";
   floor: number;
@@ -48,7 +50,13 @@ export interface ChipBox { left: number; top: number; right: number; bottom: num
  *  `floorCy`: the floors' arc centre (the first level with the Rooms button). */
 export interface RoomRing { cx: number; mid: number; top: number; floorCy: number; floors: number[] }
 
-export interface Viewport { width: number; height: number }
+/** The screen, and where its bottom bar (the summary tiles) starts from the top: no room goes below it. Absent: the
+ *  screen's foot and a margin. */
+export interface Viewport { width: number; height: number; barTop?: number }
+
+/** The rooms in rows (a phone): the box they flow in, a little taller than the rows so a finger's reach round the first
+ *  and last row is inside it (viewport coordinates). `scrolls`: too many rooms for the screen, the box scrolls. */
+export interface RoomRows { left: number; top: number; width: number; height: number; scrolls: boolean }
 
 const ROOM_R = 228;            // the rooms' arc radius for a few rooms — the original, always-fine size
 const ROOM_ARC_MAX_DEG = 72;   // a long list's arc bends at most this far either side, its radius growing instead
@@ -65,8 +73,21 @@ const FLOOR_R = 72;            // the floors' inner arc
 const FLOOR_STEP_PX = 58;      // one floor chip's height (50px) and its gap, along that arc
 const FLOOR_CHIP_HALF_W = 25;  // half a floor chip ("1F")
 // ⚠️ THE ROOMS START RIGHT OF THE FLOOR CHIPS (owner, 2026-12-06: "Show the room carousel more to the right, NOT
-// overlapping the 1F/2F buttons"): the arc's leftmost pill and the column both begin this far right of every chip
+// overlapping the 1F/2F buttons"): the arc's leftmost pill and every line of rows beside the chips begin this far right of them
 const LIST_GAP = 12;
+// ⚠️ ON A PHONE THE ROOMS FLOW IN ROWS (owner, 2026-12-06: "Fix the carousel display on mobile phone, so rooms don't
+// appear as a vertical list"): where the arc does not fit, compact pills, several to a line, read left to right, all on
+// screen above the bottom bar; they used to be one column of big pills running behind it
+export const ROW_PILL_H = 28;  // a row pill's height (02-hud.css .radial-rows .radial-item)
+const ROW_PILL_PAD = 10;       // its side padding, each side
+const ROW_PILL_MIN_W = 44;     // a finger's width at least (--touch-min)
+const ROW_GAP = 8;             // between two pills, across and down
+const ROW_HIT_PAD = 8;         // a pill's reach above and below it: 28 + 2 x 8 = a finger's 44px
+const EDGE = 8;                // the rows end this far from the screen's right edge
+const BAR_GAP = 12;            // the last row ends this far above the bottom bar
+
+/** A room name's drawn width at the rows' size, when the screen cannot measure it (a check): a generous guess. */
+const guessWidth = (label: string): number => label.length * 7;
 
 /** A floor's rooms, alphabetical — reads as a deliberately organised list
  *  rather than whatever order rooms happened to be added. */
@@ -86,7 +107,7 @@ const bulge = (n: number): number => {
   return r - Math.sqrt(r * r - h * h);
 };
 
-/** Where the rooms start (the arc's ends, the column's left edge): right of the floor chips and a gap, or, for a villa
+/** Where the rooms start (the arc's ends, the rows' lines beside the chips): right of the floor chips and a gap, or, for a villa
  *  of one floor (no chip), the ring's own start beside the Rooms button. */
 const roomsLeft = (ring: RoomRing): number =>
   ring.floors.length > 1 ? ring.cx + FLOOR_R + FLOOR_CHIP_HALF_W + LIST_GAP : ring.cx;
@@ -97,8 +118,8 @@ const roomsLeft = (ring: RoomRing): number =>
  * ⚠️ OVERLAP IS NO LONGER THE FALLBACK (owner, 2026-10-01). Past the viewport
  * cap the arc used to let labels overlap: on a phone held upright, 17 rooms
  * stacked onto each other — unreadable, and a tap could land on the wrong
- * room. When the arc does not fit, the same rooms show as one scrollable
- * column instead; the arc stays wherever it fits (the wall tablet, a laptop).
+ * room. When the arc does not fit, the same rooms flow in rows instead (ringRows;
+ * they were one column of big pills before); the arc stays wherever it fits (the wall tablet, a laptop).
  */
 function arcFits(n: number, ring: RoomRing, vp: Viewport): boolean {
   return 2 * halfSpan(n) + ROOM_PILL_H <= vp.height - ROOM_VIEWPORT_PAD - ring.top
@@ -114,10 +135,11 @@ function onArc(i: number, n: number, half: number, radius: number, cx: number, c
 
 /** The box a chip covers on screen: a floor chip's square round its centre; a room pill from its left edge, at its
  *  widest. The arc's pills never meet a floor chip nor each other (tests/oracles/room_ring.mjs). */
-export function chipBox(it: Pick<RadialItem, "kind" | "x" | "y">): ChipBox {
+export function chipBox(it: Pick<RadialItem, "kind" | "x" | "y" | "w">): ChipBox {
   if (it.kind === "floor") {
     return { left: it.x - FLOOR_CHIP_HALF_W, right: it.x + FLOOR_CHIP_HALF_W, top: it.y - FLOOR_CHIP_HALF_W, bottom: it.y + FLOOR_CHIP_HALF_W };
   }
+  if (it.w != null) return { left: it.x, right: it.x + it.w, top: it.y - ROW_PILL_H / 2, bottom: it.y + ROW_PILL_H / 2 };
   return { left: it.x, right: it.x + ROOM_PILL_W, top: it.y - ROOM_PILL_H / 2, bottom: it.y + ROOM_PILL_H / 2 };
 }
 
@@ -170,18 +192,22 @@ export function ringOpensOn(floors: readonly number[], current: number | null, k
 }
 
 /** Floor `floor`'s rooms: on an arc right of the floor chips, one row each, its ends level with the chips' right and a
- *  gap, its middle bent further right; or, when they do not fit it on this screen, one column starting there (`listAt`,
- *  its left edge; the menu lays the column out, so x/y are unused there). A villa of one floor has no chip: they start
- *  beside the Rooms button. */
+ *  gap, its middle bent further right; or, when they do not fit it on this screen, in rows (`rows`, the box they flow
+ *  in; ringRows). A villa of one floor has no chip: they start beside the Rooms button. `labelWidth`: a name's drawn
+ *  width at the rows' size (the screen measures it; a check guesses). */
 export function ringRoomItems(
   points: readonly TeleportPoint[], floor: number, ring: RoomRing, vp: Viewport,
-): { items: RadialItem[]; listAt: number | null } {
+  labelWidth: (label: string) => number = guessWidth,
+): { items: RadialItem[]; rows: RoomRows | null } {
   const rooms = roomsOnFloor(points, floor);
   const n = rooms.length;
-  const item = (p: TeleportPoint, at: { x: number; y: number }): RadialItem =>
+  const item = (p: TeleportPoint, at: { x: number; y: number; w?: number }): RadialItem =>
     ({ key: `r${p.name}`, label: p.name, kind: "room", floor, ...at, active: false });
   const left = roomsLeft(ring);
-  if (!arcFits(n, ring, vp)) return { items: rooms.map((p) => item(p, { x: 0, y: 0 })), listAt: left };
+  if (!arcFits(n, ring, vp)) {
+    const { at, rows } = ringRows(rooms.map((p) => p.name), ring, vp, labelWidth);
+    return { items: rooms.map((p, i) => item(p, at[i])), rows };
+  }
   const r = arcRadius(n), h = halfSpan(n), ends = Math.sqrt(r * r - h * h);
   // centred on the Rooms button, moved down to start no higher than its top, up to end above the screen's foot
   const cy = Math.max(ring.top + h + ROOM_PILL_H / 2, Math.min(ring.mid, vp.height - ROOM_VIEWPORT_PAD - h - ROOM_PILL_H / 2));
@@ -190,7 +216,46 @@ export function ringRoomItems(
       const dy = -h + i * ROOM_ROW_PX;
       return item(p, { x: left + Math.sqrt(r * r - dy * dy) - ends, y: cy + dy });
     }),
-    listAt: null,
+    rows: null,
+  };
+}
+
+/**
+ * The rooms in rows, where the arc does not fit (a phone, either way up): compact pills flowing left to right, a new
+ * line when the next does not fit, from the Rooms button's top down to the bottom bar. A line beside the floor chips
+ * starts right of them and a gap; a line below them starts beside the Rooms button's column (an L round the chips).
+ * Too many to fit even so: every line right of the chips, the box scrolling inside itself.
+ */
+function ringRows(
+  names: readonly string[], ring: RoomRing, vp: Viewport, labelWidth: (label: string) => number,
+): { at: { x: number; y: number; w: number }[]; rows: RoomRows } {
+  const chips = ringFloorItems(ring, null, null).map(chipBox);
+  const chipsFoot = chips.length ? Math.max(...chips.map((c) => c.bottom)) : -Infinity;
+  const right = vp.width - EDGE;
+  const top = ring.top;
+  const foot = vp.barTop != null ? vp.barTop - BAR_GAP : vp.height - ROOM_VIEWPORT_PAD;
+  const widths = names.map((l) => Math.min(ROOM_PILL_W, Math.max(ROW_PILL_MIN_W, Math.ceil(labelWidth(l)) + 2 * ROW_PILL_PAD)));
+  const flow = (lineLeft: (y: number) => number) => {
+    const at: { x: number; y: number; w: number }[] = [];
+    let y = top, from = lineLeft(y), x = from;
+    widths.forEach((w0, i) => {
+      if (i > 0 && x + w0 > right) { y += ROW_PILL_H + ROW_GAP; from = lineLeft(y); x = from; }
+      const w = Math.min(w0, right - from);
+      at.push({ x, y: y + ROW_PILL_H / 2, w });
+      x += w + ROW_GAP;
+    });
+    return { at, end: y + ROW_PILL_H };
+  };
+  const besideChips = roomsLeft(ring);
+  // a line meeting the chips' height (and a gap under them) starts right of them; one below, beside the column
+  let laid = flow((y) => (y < chipsFoot + ROW_GAP ? besideChips : ring.cx));
+  const scrolls = laid.end > foot;
+  // scrolling, a line below the chips would pass under them: every line right of them
+  if (scrolls) laid = flow(() => besideChips);
+  const left = Math.min(...laid.at.map((a) => a.x), besideChips);
+  return {
+    at: laid.at,
+    rows: { left, top: top - ROW_HIT_PAD, width: right - left, height: Math.max(0, foot - top) + 2 * ROW_HIT_PAD, scrolls },
   };
 }
 
