@@ -56,34 +56,41 @@ interface AnnouncementsAndUnread extends Announcements {
   issues: CockpitIssues;
 }
 
-const NONE: Announcements = { kept: [], villa: [], loaded: false, fresh: null };
-
 /** One feed's records on the page and the latest read's arrivals (messagesModel.afterRead). */
 interface FeedState { kept: Announcement[]; loaded: boolean; fresh: Announcements["fresh"] }
 const NO_FEED: FeedState = { kept: [], loaded: false, fresh: null };
 
-/** The page's one watch on one of the add-on's feeds. */
-function useFeed(read: (after: number | null, stop: AbortSignal) => Promise<FeedRead<Announcement> | null>): FeedState {
-  const [state, setState] = useState<FeedState>(NO_FEED);
+/** What one read changes on the page (messagesModel.afterRead): what it holds, and what arrived with it. */
+function feedAfter(s: FeedState, items: Announcement[], full: boolean, first: number, kept: number[] | null): FeedState {
+  const { kept: held, arrived } = afterRead(s.kept, items, full, first, kept);
+  return { kept: held, loaded: true, fresh: arrived.length ? { arrived, n: (s.fresh?.n ?? 0) + 1 } : s.fresh };
+}
+
+/** The page's one watch on one of the add-on's feeds; a ready-made `world`'s answer (a check's) is held instead. */
+function useFeed(read: (after: number | null, stop: AbortSignal) => Promise<FeedRead<Announcement> | null>,
+  world?: FeedRead<Announcement>): FeedState {
+  const [state, setState] = useState<FeedState>(() => (world ? feedAfter(NO_FEED, world.items, true, world.first, world.kept) : NO_FEED));
   useEffect(() => {
+    if (world) return;
     const stop = new AbortController();
-    void watchFeed(read, (items, full, first, kept) => setState((s) => {
-      const { kept: held, arrived } = afterRead(s.kept, items, full, first, kept);
-      return { kept: held, loaded: true, fresh: arrived.length ? { arrived, n: (s.fresh?.n ?? 0) + 1 } : s.fresh };
-    }), stop.signal, wakeablePause);
+    void watchFeed(read, (items, full, first, kept) => setState((s) => feedAfter(s, items, full, first, kept)),
+      stop.signal, wakeablePause);
     return () => stop.abort();
-  }, [read]);
+  }, [read, world]);
   return state;
 }
-const NO_PRESSES = pressesOf(async () => "failed");
-const AnnouncementsContext = createContext<AnnouncementsAndUnread>({ ...NONE, unread: 0, unreadReports: 0, openIssues: 0, opened: () => {}, presses: NO_PRESSES, cardOf: () => null,
-  issues: { open: [], watched: [], closed: [] } });
+const AnnouncementsContext = createContext<AnnouncementsAndUnread | null>(null);
 
-export function AnnouncementsProvider({ children }: { children: ReactNode }) {
+/** The add-on's two feeds already answered (a read of each, as fetchAnnouncements and fetchVestaMessages return it),
+ *  handed to the provider instead of asking the add-on; a press is taken and sent nowhere. ⚠️ For a check only
+ *  (architecture review round 3, 2026-12-06): the pretend villa (tests/consistency/villa.mjs) opens the app with it. */
+export interface MessagesWorld { villa: FeedRead<Announcement>; vesta: FeedRead<Announcement> }
+
+export function AnnouncementsProvider({ children, world }: { children: ReactNode; world?: MessagesWorld }) {
   // ⚠️ TWO FEEDS, ONE LIST (tickets 26-27 of "One inbox"): the villa's announcements and VESTA's cards are read apart
   // (each its own numbers) and shown together, a card in place of the villa's messages it took over
-  const villa = useFeed(fetchAnnouncements);
-  const vestaRead = useFeed(fetchVestaMessages);
+  const villa = useFeed(fetchAnnouncements, world?.villa);
+  const vestaRead = useFeed(fetchVestaMessages, world?.vesta);
   // ⚠️ VESTA'S WORDS IN THIS TABLET'S LANGUAGE, PICKED ONCE (ticket 28 of "One inbox"): every screen reads these records
   // (the notice, the Inbox's cards, Notifications, Reports), so none picks a version of its own
   const { config } = useConfig();
@@ -110,7 +117,7 @@ export function AnnouncementsProvider({ children }: { children: ReactNode }) {
     return next.length === r.length && next.every((id, i) => id === r[i]) ? r : next;
   }), [kept]);
   useEffect(() => { writeJson(READ_KEY, read); }, [read]);
-  const presses = useMemo(() => pressesOf((a, command) => pressOf(a, command, backendFetch)), []);
+  const presses = useMemo(() => pressesOf(world ? async () => "sent" : (a, command) => pressOf(a, command, backendFetch)), [world]);
   // the issues Messages lists, whole: VESTA's card of an alert listed with its issue is read there, never unread here
   // (messagePlaces, the rule messagesView lists by)
   const issues = useCockpitIssues();
@@ -123,7 +130,13 @@ export function AnnouncementsProvider({ children }: { children: ReactNode }) {
   return <AnnouncementsContext.Provider value={value}>{children}</AnnouncementsContext.Provider>;
 }
 
-export const useAnnouncements = (): AnnouncementsAndUnread => useContext(AnnouncementsContext);
+/** ⚠️ THROWS OUTSIDE ITS PROVIDER (architecture review round 3, 2026-12-06): a stand-in (nothing kept, every press
+ *  "failed") hid a screen drawn where the villa page's announcements are not. */
+export function useAnnouncements(): AnnouncementsAndUnread {
+  const ctx = useContext(AnnouncementsContext);
+  if (!ctx) throw new Error("useAnnouncements must be used within an AnnouncementsProvider (the villa page, pages/Dashboard)");
+  return ctx;
+}
 
 const NOTHING_PRESSED: PressState = Object.freeze({}) as PressState;
 

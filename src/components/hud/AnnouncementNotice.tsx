@@ -138,8 +138,9 @@ export function AnnouncementFullScreenView({ announcement, onDismiss, buttons, t
 }
 
 /** One notice with its record's buttons (RecordButtons: the one row, wherever a record shows), and an alert's Open
- *  (openCardMoves), which closes the notice; its ✕ stays (Notice: every notice has its ✕). */
-function OneNotice({ announcement, onDismiss, step, card, go }: {
+ *  (openCardMoves), which closes the notice; its ✕ stays (Notice: every notice has its ✕). Exported for a check that
+ *  draws it over the pretend villa (tests/oracles/announcements.mjs). */
+export function OneNotice({ announcement, onDismiss, step, card, go }: {
   announcement: Announcement; onDismiss: () => void; step: boolean; card: CardView | null; go?: Go;
 }) {
   const open = card && go ? (
