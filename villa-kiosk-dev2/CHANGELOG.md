@@ -1,3 +1,11 @@
+## 2.496.977
+
+- **The camera window, tidied.** At the top only the camera's name and the camera names, all of them visible at once on
+  as many lines as they need (no sliding sideways, which used to change camera); on a phone they are smaller. Every
+  button is back at the bottom under the timeline: the camera's own (moves, siren, sound), then Also on this device,
+  Edit, full screen and close. The camera window has no Open Ticket button any more. The names fade with the buttons
+  so the picture can be seen whole; a tap brings them back.
+
 ## 2.496.976
 
 - **Each thing on the map counts in its own room.** A room's list now holds every device badge in that room, each by
