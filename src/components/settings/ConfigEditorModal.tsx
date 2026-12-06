@@ -38,7 +38,7 @@ import { ADVANCED_SETTINGS_KEYS } from "@/config/configSlice";
 import ProblemLine from "@/components/common/ProblemLine";
 import Button from "@/components/common/Button";
 import OnOffToggle from "@/components/common/OnOffToggle";
-import { deviceView, switchDeviceView, type DeviceView } from "@/utils/deviceVerdict";
+import { deviceView, switchDeviceView, try3dAgain, type DeviceView } from "@/utils/deviceVerdict";
 
 /** ⚠️ EVERY TAB CARRIES TWO PANELS, AND THAT IS A RULE RATHER THAN AN
  *  ACCIDENT. This screen was a stack of six collapsible sections and read as
@@ -182,6 +182,8 @@ function PicturesOnThisDevice() {
   const on = (choice.value ?? kept) === "pictures";
   const set = (pictures: boolean) => {
     const view: DeviceView = pictures ? "pictures" : "3d";
+    // the preview behind Settings loads the 3D villa for real: it tries again, as Save would
+    if (view === "3d") try3dAgain();
     choice.set(view, view === kept ? null : () => switchDeviceView(view));
   };
   return (

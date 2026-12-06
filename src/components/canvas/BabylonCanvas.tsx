@@ -29,10 +29,10 @@ import ModelUploader from "@/components/settings/ModelUploader";
 import ErrorReport from "@/components/ErrorReport";
 import {
   isCrashLooping, crashLoopInfo, startLoadAttempt, noteLoadPhase, noteLoadProgress, lastLoad, noteModel,
-  clearCrashLoop, noteContextLoss, captureError, buildReport,
+  noteContextLoss, captureError, buildReport,
 } from "@/utils/diagnostics";
 import { adoptDetected } from "@/config/mappingEdits";
-import { forget3dRecord, note3dOutcome, switchDeviceView } from "@/utils/deviceVerdict";
+import { note3dOutcome, switchDeviceView, try3dAgain } from "@/utils/deviceVerdict";
 import { missingImagesMessage, pipelineVersion } from "@/utils/glbRoomDataExtractor";
 import Button from "@/components/common/Button";
 import { useVillaPictures } from "@/components/canvas/useVillaPictures";
@@ -990,12 +990,12 @@ function VillaScene({
           detail={report}
           actions={
             <>
-              <Button onClick={() => { clearCrashLoop(); forget3dRecord(); reopen(); }}>
+              <Button onClick={() => { try3dAgain(); reopen(); }}>
                 Try once more
               </Button>
               <PicturesButton />
               {canManageModel && (
-                <Button onClick={() => { clearCrashLoop(); cbRef.current.onNeedModel(); }}>
+                <Button onClick={() => { try3dAgain(); cbRef.current.onNeedModel(); }}>
                   Upload a lighter model
                 </Button>
               )}
