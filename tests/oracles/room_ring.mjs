@@ -1,10 +1,10 @@
 // The Rooms ring (owner, 2026-12-06: "presenting first 1F / 2F sub-menu, then the rooms themselves"; then "by default
 // it shall open the carousel menu, and if the user long-presses, then the Rooms modal appears"; a floor tapped shows
-// it, held its rooms; hud/roomDial): which
+// it, held lists its rooms with the villa staying on its floor; hud/roomDial): which
 // floors it offers, where its chips go on a phone and the wall tablet, and what a tap or a key does there, by value.
 import { ck, done } from "../consistency/check.mjs";
 const {
-  ringFloors, openRoomRing, ringFloorItems, ringRoomItems, ringTap, ringOpensOn, ringKey,
+  ringFloors, openRoomRing, ringFloorItems, ringRoomItems, ringTap, ringOpensOn, ringKey, chipBox,
 } = await import("@/components/hud/roomDial");
 
 const room = (name, floor) => ({ name, floor, position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: 0 } });
@@ -19,12 +19,12 @@ ck("on the villa pictures (every floor on screen): the floors the rooms are on",
 
 console.log("\n  where its chips go");
 {
-  const ring = openRoomRing([1, 2], points, button, tablet);
+  const ring = openRoomRing([1, 2], button, tablet);
   {
     // owner, 2026-12-06: the 1F/2F chips at the Rooms button's height, even when the rooms' arc must sit lower to fit;
     // the first level with it, so the bigger chips never reach up into the top bar
     const high = { ...button, top: 60 };
-    const r = openRoomRing([1, 2], points, high, tablet);
+    const r = openRoomRing([1, 2], high, tablet);
     const ys = ringFloorItems(r, null, null).map((i) => i.y);
     const mid = high.top + high.height / 2;
     ck("the floors sit level with the Rooms button, the first beside it, none above it",
@@ -41,21 +41,58 @@ console.log("\n  where its chips go");
   ck("the floor the villa shows is lit, as its button was", ringFloorItems(ring, 2, null).find((f) => f.floor === 2).active
      && !ringFloorItems(ring, 2, null).find((f) => f.floor === 1).active);
   ck("the floor whose rooms show is marked", ringFloorItems(ring, 1, 2).find((f) => f.floor === 2).open);
-  ck("a villa of one floor: no floor chip", ringFloorItems(openRoomRing([1], points, button, tablet), 1, 1).length === 0);
+  ck("a villa of one floor: no floor chip", ringFloorItems(openRoomRing([1], button, tablet), 1, 1).length === 0);
   const { items, listAt } = ringRoomItems(points, 1, ring, tablet);
   ck("on the tablet a floor's rooms are an arc, alphabetical, outside the floors",
      listAt === null && items.map((i) => i.label).join() === "<a>,<b>"
      && items.every((i) => i.x > Math.max(...floors.map((f) => f.x))));
   const many = Array.from({ length: 17 }, (_, i) => room(`<room ${String(i).padStart(2, "0")}>`, 1));
-  const phoneRing = openRoomRing([1], many, button, phone);
+  const phoneRing = openRoomRing([1], button, phone);
   const onPhone = ringRoomItems(many, 1, phoneRing, phone);
   ck("17 rooms on a phone held upright: one column, right of the floor chips",
      onPhone.listAt !== null && onPhone.listAt > button.right);
   const twoFloors = [...many, room("<up>", 2)];
-  const phoneRing2 = openRoomRing([1, 2], twoFloors, button, phone);
+  const phoneRing2 = openRoomRing([1, 2], button, phone);
   const onPhone2 = ringRoomItems(twoFloors, 1, phoneRing2, phone);
   ck("...and with two floors, right of the floor chips",
      onPhone2.listAt !== null && onPhone2.listAt > Math.max(...ringFloorItems(phoneRing2, null, null).map((f) => f.x + 25)));
+}
+
+// owner, 2026-12-06: "Show the room carousel more to the right, NOT overlapping the 1F/2F buttons" (his 2F has 13
+// rooms): no room pill, at its widest name, meets a floor chip, another pill or the Rooms button's column, and every
+// pill is on screen, on a laptop, the wall tablet and a phone (a column there)
+{
+  const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  // the Rooms button as each screen places it (the left column's first button, under the top bar; measured)
+  const screens = [
+    ["laptop 1440x900", { width: 1440, height: 900 }, { right: 69, top: 65, height: 38 }],
+    ["laptop 1280x800", { width: 1280, height: 800 }, { right: 69, top: 65, height: 38 }],
+    ["phone 390x844", { width: 390, height: 844 }, { right: 55, top: 65, height: 40 }],
+  ];
+  for (const n of [3, 8, 13]) {
+    const lots = [room("<down>", 1), ...Array.from({ length: n }, (_, i) => room(`<a long room name ${String(i).padStart(2, "0")}>`, 2))];
+    for (const [name, vp, btn] of screens) {
+      const ring = openRoomRing([1, 2], btn, vp);
+      const chips = ringFloorItems(ring, 1, 2).map(chipBox);
+      const { items, listAt } = ringRoomItems(lots, 2, ring, vp);
+      const chipsRight = Math.max(...chips.map((c) => c.right));
+      if (listAt !== null) {
+        ck(`${n} rooms, ${name}: one column, ${12}px or more right of the floor chips`, listAt >= chipsRight + 12, { listAt, chipsRight });
+        continue;
+      }
+      const pills = items.map(chipBox);
+      ck(`${n} rooms, ${name}: no room pill meets a floor chip, the rooms start 12px or more right of them`,
+         pills.every((p) => chips.every((c) => !meet(p, c))) && Math.min(...pills.map((p) => p.left)) >= chipsRight + 12,
+         { chipsRight, pills: pills.map((p) => [Math.round(p.left), Math.round(p.top)]) });
+      ck(`${n} rooms, ${name}: no two room pills meet`, pills.every((p, i) => pills.every((q, j) => i === j || !meet(p, q))));
+      ck(`${n} rooms, ${name}: every pill on screen, right of the Rooms button, none above it (under the top bar)`,
+         pills.every((p) => p.left > btn.right && p.right <= vp.width && p.top >= btn.top && p.bottom <= vp.height));
+    }
+  }
+  const lots = Array.from({ length: 13 }, (_, i) => room(`<r${i}>`, 2));
+  ck("13 rooms on a phone held upright: one column",
+     ringRoomItems(lots, 2, openRoomRing([1, 2], screens[2][2], screens[2][1]), screens[2][1]).listAt !== null);
+  ck("13 rooms on a laptop: an arc", ringRoomItems(lots, 2, openRoomRing([1, 2], screens[0][2], screens[0][1]), screens[0][1]).listAt === null);
 }
 
 console.log("\n  what it opens on");
@@ -70,9 +107,13 @@ ck("on a room: that room, as the Rooms window chooses it",
 // owner, 2026-12-06: "when simply clicking on the contextual 1F / 2F buttons ... don't show the rest of the carousel.
 // The room details shall only appear when the user long-presses 1F / 2F"
 ck("on a floor: that floor, as its button did (the villa switches, the ring closes, no room shown)",
-   JSON.stringify(ringTap({ kind: "floor", floor: 2, label: "2F" })) === JSON.stringify({ do: "floor", floor: 2, rooms: false }));
-ck("a floor held: that floor, and its rooms show",
-   JSON.stringify(ringTap({ kind: "floor", floor: 1, label: "1F" }, true)) === JSON.stringify({ do: "floor", floor: 1, rooms: true }));
+   JSON.stringify(ringTap({ kind: "floor", floor: 2, label: "2F" })) === JSON.stringify({ do: "floor", floor: 2 }));
+// owner, 2026-12-06: "don't show the 2F floor without selecting a 2F room or confirming the end of the long press on the
+// 2F button": a hold lists the rooms and leaves the villa where it is; a room of that floor, or a tap, moves it
+ck("a floor held: its rooms listed, the villa staying on the floor it shows",
+   JSON.stringify(ringTap({ kind: "floor", floor: 2, label: "2F" }, true)) === JSON.stringify({ do: "rooms", floor: 2 }));
+ck("...then a room of that floor goes there (its floor with it)",
+   JSON.stringify(ringTap({ kind: "room", floor: 2, label: "<c>" })) === JSON.stringify({ do: "room", floor: 2, name: "<c>" }));
 ck("on the floor already shown: that floor again", ringTap({ kind: "floor", floor: 1, label: "1F" }).do === "floor");
 ck("a room is chosen alike, tapped or held", ringTap({ kind: "room", floor: 1, label: "<a>" }, true).do === "room");
 ck("outside: the ring closes", ringTap(null).do === "close");
@@ -98,4 +139,4 @@ ck("Enter is the chip's own (not the ring's key)", key("Enter", { kind: "floor",
      && one("Escape", { kind: "room", floor: 1, name: "<a>" }) === "close");
 }
 
-done("✅ the Rooms ring offers the floors, then their rooms, and does what the floor or the Rooms window does");
+done("✅ the Rooms ring offers the floors, lists a held floor's rooms clear of the chips, and does what the floor or the Rooms window does");
