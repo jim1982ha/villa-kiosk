@@ -97,10 +97,9 @@ import { resolveMeshToMapping, extractVariantSuffix, hasVariantSuffix, deviceTyp
 import { groupMemberIds, groupForPrimary } from "@/config/deviceGroups";
 import { categorySurface } from "@/config/EntityCategories";
 import { badgeSubject, deviceBadge } from "@/utils/deviceBadge";
-import { accessSubject, admits, mapShows, type AccessSubject } from "@/auth/deviceAccess";
-import type { Allowance } from "@/auth/permissions";
+import { accessSubject, admits, mapShows, type AccessSubject, type MapFilter } from "@/auth/deviceAccess";
 import {
-  deviceLook, isUrgent, lookMarks, mapLookSource, meshLookFor, NO_MARKS, sameMarks,
+  deviceLook, isSwitchedOn, isUrgent, lookMarks, mapLookSource, meshLookFor, NO_MARKS, sameMarks,
   type DeviceMarks, type LookSource,
 } from "@/utils/deviceActivity";
 import { lampLook } from "@/utils/lampLook";
@@ -625,6 +624,9 @@ export interface LabelControls {
   /** The device as the one rule judges it (auth/deviceAccess.accessSubject): kept with the label, as `category` is,
    *  so the cull asks the rule without re-reading the entity map. */
   access: AccessSubject;
+  /** Switched on at its last paint (deviceActivity.isSwitchedOn): while Only on is pressed, a change shows or hides
+   *  its badge, so it is an input of the layout (updateLabel). */
+  switchedOn?: boolean;
 }
 
 /** One room's collapsed stand-in, shown only in the "clusters" band. Its
@@ -2778,9 +2780,11 @@ export class EntityVisuals {
     return admits(this.allowance(), entityId, accessSubject(entityId, this.lookSource, { type }));
   }
 
-  /** What this config lets the map show (its role-filtered hiddenCategories and deniedTypes). */
-  private allowance(hidden: readonly Category[] = this.config.hiddenCategories): Allowance {
-    return { hiddenCategories: hidden, deniedTypes: this.config.deniedTypes ?? [] };
+  /** What this config lets the map show (its role-filtered hiddenCategories and deniedTypes), and Only on: the badges'
+   *  cull reads it (mapShows); a tap and the clickable glow ask `admitted`, which leaves Only on out (a device's 3D
+   *  object still opens its window). */
+  private allowance(hidden: readonly Category[] = this.config.hiddenCategories): MapFilter {
+    return { hiddenCategories: hidden, deniedTypes: this.config.deniedTypes ?? [], onlyOn: this.config.onlyOn };
   }
 
   /** Follow FloorManager's floor toggle — only the active floor's badges are
@@ -3479,7 +3483,11 @@ export class EntityVisuals {
     // next layout. And the layout reran only on a change of LENGTH: "111 W" → "888 W" grew by 0.9 em with nothing
     // re-measured. It reruns now when a reading's drawn width grows (valueAdvance), or its length changes.
     if (!value) this.setValueVisible(lbl, false);
+    // ⚠️ ONLY ON (owner, 2026-12-06): a device switched on or off shows or hides its badge while it is pressed
+    const prevOn = lbl.switchedOn;
+    lbl.switchedOn = isSwitchedOn(entity, entityId);
     const dirty = lbl.category !== prevCategory
+      || (this.config.onlyOn && lbl.switchedOn !== prevOn)
       || value.length !== prevText.length
       || valueAdvanceEm(value) > valueAdvanceEm(prevText)
       || lbl.valueWrap.isVisible !== prevVisible;

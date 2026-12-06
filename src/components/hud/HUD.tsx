@@ -31,7 +31,7 @@ import {
   // MapIcon, not Map: the bare name shadows the global Map constructor,
   // which this file also uses.
   Settings, Map as MapIcon, PersonStanding,
-  Minus, Plus, Scaling, TriangleAlert, Bot, Wrench, LayoutGrid, Power, Search } from "lucide-react";
+  Minus, Plus, Scaling, ToggleRight, TriangleAlert, Bot, Wrench, LayoutGrid, Power, Search } from "lucide-react";
 import { useHA } from "@/ha/HAStateStore";
 import { useConfig } from "@/config/ConfigContext";
 import InfoTip from "@/components/common/InfoTip";
@@ -548,6 +548,18 @@ export default function HUD({
                 />
               );
             })}
+            {/* ⚠️ ONLY ON, WHERE THE (?) WAS, FOR EVERY PROFILE (owner, 2026-12-06: "Instead of this (?) icon, show an
+                'Only On' icon that will allow to only display entities on the MAP view that are ON. The objective is
+                for the user to quickly see only the devices/entities that are currently ON at home"): pressed, the map
+                (3D or pictures) shows the badges of devices switched on now only, with the family filter (both apply);
+                the accent fill while pressed, as anything selected. Kept on this device as the family filter is
+                (AppConfig.onlyOn); which devices count as on is deviceAccess.MapFilter's. After a separator: it is
+                about every family, not one. */}
+            <span className="hud-cat-sep" aria-hidden="true" />
+            <Button on="map" icon={<ToggleRight size={24} />} className="hud-only-on" lit={config.onlyOn}
+              onClick={() => update({ onlyOn: !config.onlyOn })}
+              tip="Show only what is on" label="Only on: show only what is on" caption={caption("Only on")}
+              aria-pressed={config.onlyOn} />
           </div>
 
           {/* Label size: steps the in-scene badge scale by 0.25 per click,

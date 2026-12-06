@@ -15,7 +15,7 @@
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import Window, { WindowHeader } from "@/components/common/Window";
-import { Info, Layers, LayoutGrid, Lightbulb, Lock, Search } from "lucide-react";
+import { Info, Layers, LayoutGrid, Lightbulb, Lock, Search, ToggleRight } from "lucide-react";
 import { guestTipsOff, guestTipsShownThisSignIn, hasSeenFirstRunTips, markFirstRunTipsSeen, turnGuestTipsOff } from "@/utils/viewPrefs";
 import ModalFooter from "@/components/common/ModalFooter";
 import { useProfile } from "@/auth/ProfileContext";
@@ -114,6 +114,10 @@ export default function FirstRunTips({ onClose }: { onClose: () => void }) {
           <li>
             <Search size={18} />
             <span>Tap <strong>Search</strong> to find any device, room or scene. On a phone it is in the menu.</span>
+          </li>
+          <li>
+            <ToggleRight size={18} />
+            <span>Tap <strong>Only on</strong> in the top bar to see only what is on.</span>
           </li>
           {locks && (
             <li>
