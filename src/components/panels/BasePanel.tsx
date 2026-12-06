@@ -85,6 +85,8 @@ interface Props {
   /** Opt OUT of "Also on this device" (PanelActions.readings) — only for a
    *  panel that already shows every reading of the device (DeviceGroupPanel). */
   deviceReadings?: false;
+  /** A panel's own section under the history and its linked rows, above "Also on this device" (a lock's unlocks). */
+  belowHistory?: ReactNode;
   /** The device has lost contact: the notice, above the window's own content. Default: its entity's own
    *  (deviceHealth.isOffline); a window of several readings says so only when every one is lost (DeviceGroupPanel). */
   lost?: boolean;
@@ -119,7 +121,7 @@ export interface VideoLook {
   onHold?: (held: boolean) => void;
 }
 
-export default function BasePanel({ title, entityId, icon, className, headerActions, footerLeading, history, deviceReadings, lost, video, onClose, children }: Props) {
+export default function BasePanel({ title, entityId, icon, className, headerActions, footerLeading, history, deviceReadings, belowHistory, lost, video, onClose, children }: Props) {
   const { may, badge, onSetBadgeColor, linked, linkedSensor, motion, back } = usePanelActions();
   // the device window's pieces (its issue cards, Edit, Open Ticket, readings) are DeviceWindowPieces'
   const { resolvedRooms } = useConfig();
@@ -252,6 +254,7 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
             (2.496.260), always UNDER the history. A grouped lock kept only a
             read-only summary, and a pump plug's energy meter had no panel of
             its own to be found in. */}
+        {!missing && belowHistory}
         {deviceReadings !== false && <DeviceReadings />}
         </HistoryRangeShare>
         </ChartFrameShare>
