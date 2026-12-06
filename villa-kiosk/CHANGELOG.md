@@ -1,3 +1,24 @@
+## 2.496.974
+
+- **Upload Model closes the settings at once.** As soon as a new 3D model has finished uploading, Advanced Settings and
+  Settings close, so you watch the new villa load in the main window (its loading screen says if anything goes wrong).
+  A change you have not saved yet keeps its window open.
+
+## 2.496.973
+
+- **The room notice, tidy.** When you land in a room, the ✕ ends the notice's line instead of covering the Devices
+  button. A room with no lights now says what it has ("2 devices", or "No devices on the map") instead of its name alone.
+- **"Also on this device" folded.** In every device window it starts as one line with its count, like "Unlocked today";
+  the two folded lines sit together without a line between them. Opened, it lists its rows straight away, without a
+  second "Show all" (that only appears past ten).
+
+## 2.496.972
+
+- **Camera names at the top.** In the camera window the row of camera names now sits right under the title, on every
+  screen, phones included (it replaces the phone's List button); the camera you watch is marked and scrolled into view.
+- **One row of buttons.** At the bottom, under the timeline, a camera's own buttons (moves, siren, sound) now share one
+  row with full screen and close.
+
 ## 2.496.971
 
 - **A tighter "Unlocked today".** Folded, it is one line with no extra space above or below; opened, it lists the day's

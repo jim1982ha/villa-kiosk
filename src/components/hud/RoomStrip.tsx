@@ -33,11 +33,14 @@ export default function RoomStrip({ strip, looks, canControl, onDevices, onScene
   onClose: () => void;
 }) {
   const { room, entityIds, lights, lightsOn: on, hasScenes } = strip;
-  const said = lightsWords(lights.length, on);
+  // ⚠️ EVERY ROOM SAYS SOMETHING (owner, 2026-12-06, the Gym Room's strip: "no buttons, nor text … not consistent"): a
+  // room with no light said nothing and, with no device either, offered nothing; it now says what it has
+  const said = lightsWords(lights.length, on)
+    ?? (entityIds.length > 0 ? countOf(entityIds.length, "device") : "No devices on the map");
   return (
     // ⚠️ ONE COMPACT LINE (owner, 2026-12-06: "it's pretty bad"): the room's name and its lights, then its buttons on
     // the same line while they fit, wrapping as a group under the name, left-aligned, never a lone button in the middle
-    <NoticeView tone="info" icon={<MapPin size={16} aria-hidden />} onDismiss={onClose}>
+    <NoticeView tone="info" icon={<MapPin size={16} aria-hidden />} onDismiss={onClose} inline>
       <span className="room-strip-name"><strong>{room}</strong>{said && <span className="vesta-notice-said"> · {said}</span>}</span>
       <span className="vesta-notice-actions">
         {/* the room's lights alone, through the lists' own "Turn all off": it asks first, as it does there */}

@@ -22,16 +22,19 @@ export interface ReadingsRow {
 
 /** `resetOn`: what the list is about (the device): another one starts again at the first few. `empty`: the one row
  *  said when there is none; without it, no section at all. */
-export default function ReadingsSection({ title, rows, noun, resetOn, empty, emptyTone, folded }: {
+export default function ReadingsSection({ title, rows, noun, resetOn, empty, emptyTone, opened }: {
   title: string; rows: readonly ReadingsRow[]; noun: string; resetOn?: string; empty?: string;
-  /** ⚠️ STARTS FOLDED (owner, 2026-12-06: "the Unlocked today section must appear collapsed by default"): its title
-   *  with its count is the app's one "this opens more" (FoldToggle); it folds again for another device. */
-  folded?: boolean;
+  /** ⚠️ EVERY SECTION STARTS FOLDED (owner, 2026-12-06: "Unlocked today … collapsed by default", then "collapse by
+   *  default the Also on this device … consistently everywhere"): its title with its count is the app's one "this opens
+   *  more" (FoldToggle); it folds again for another device. `opened`: it is already the inside of an opener (the
+   *  camera's "Also on this device" menu, its button the fold), so it shows its rows under a plain title. */
+  opened?: boolean;
   /** "warn": `empty` says the app could not read the list (amber, as every error of the app's own). */
   emptyTone?: "warn";
 }) {
   // ⚠️ OPENED, IT SHOWS ITS ROWS (owner, 2026-12-06: "remove the redundant Show all, 1 more unlock"): the fold is the
   // section's one "show more"; a folded section lists up to a page of ten before its own Show all
+  const folded = !opened;
   const list = useTruncated([...rows], folded ? 10 : undefined, resetOn);
   const [open, setOpen] = useState(!folded);
   useEffect(() => { setOpen(!folded); }, [folded, resetOn]);
