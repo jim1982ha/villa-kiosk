@@ -16,9 +16,9 @@ import { isDomain } from "@/utils/entityDomain";
 export const SEARCH_DEVICE_LIMIT = 30;
 
 export interface QuickSearchSource {
-  /** The devices this profile's lists cover (VillaModel.visibleTo). */
+  /** The devices this profile's lists cover (VillaModel.accessFor: `has`). */
   devices: readonly string[];
-  /** Whether this profile may switch it (permissions.mayControlDevice). */
+  /** Whether this profile may switch it (auth/deviceAccess: `controls`). */
   mayControl: (entityId: string) => boolean;
   /** What a device is found by (useDeviceSearch). */
   src: SearchSource;

@@ -96,7 +96,9 @@ import type { Category, EntityMapping, EntityType } from "@/types/scene.types";
 import { resolveMeshToMapping, extractVariantSuffix, hasVariantSuffix, deviceTypeOf } from "@/config/EntityMap";
 import { groupMemberIds, groupForPrimary } from "@/config/deviceGroups";
 import { categorySurface } from "@/config/EntityCategories";
-import { badgeCategory, badgeShown, badgeSubject, deviceBadge } from "@/utils/deviceBadge";
+import { badgeSubject, deviceBadge } from "@/utils/deviceBadge";
+import { accessSubject, admits, mapShows, type AccessSubject } from "@/auth/deviceAccess";
+import type { Allowance } from "@/auth/permissions";
 import {
   deviceLook, isUrgent, lookMarks, mapLookSource, meshLookFor, NO_MARKS, sameMarks,
   type DeviceMarks, type LookSource,
@@ -620,6 +622,9 @@ export interface LabelControls {
   anchor: TransformNode;
   type: EntityType;
   category: Category;
+  /** The device as the one rule judges it (auth/deviceAccess.accessSubject): kept with the label, as `category` is,
+   *  so the cull asks the rule without re-reading the entity map. */
+  access: AccessSubject;
 }
 
 /** One room's collapsed stand-in, shown only in the "clusters" band. Its
@@ -2763,17 +2768,19 @@ export class EntityVisuals {
   // State labels (BJS GUI fullscreen overlay)
   // ---------------------------------------------------------------------------
 
-  /** An entity's map-filter category: whatever the user set in the Config
-   *  Editor (persisted on its EntityMapping), falling back to the type-based
-   *  default (config/EntityCategories.ts) for entities that don't have one
-   *  yet (see config/mappingEdits). Public: SceneManager's applyHighlight (the blue
-   *  "clickable" glow) reuses this exact resolution instead of its own
-   *  effectiveCategory() call, which used to omit device_class — the same
-   *  entity could disagree with itself (badge under Network, glow only
-   *  under Energy) since only THIS call site had the live device_class
-   *  needed to resolve an enum sensor like a UniFi AP's "State" correctly. */
-  categoryOf(entityId: string, type: EntityType): Category {
-    return badgeCategory(entityId, this.lookSource, { type });
+  /** Does the map admit this device now — the one rule (auth/deviceAccess.admits) over this config's allowance (the
+   *  profile's families and kinds folded into it by permissions.filterConfigForRole, the family filter), the device
+   *  judged from the live state (its badge's category reads device_class). Public: SceneManager's blue "clickable" glow
+   *  and the PickHandler's tap ask it, so a device never glows or answers a tap where its badge is not admitted.
+   *  ⚠️ THEY ASKED ITS CATEGORY (categoryOf) and the hidden list each themselves (architecture review round 3,
+   *  2026-12-06); a badge's own type denied (a camera's detection switch for a guest) was never asked. */
+  admitted(entityId: string, type: EntityType): boolean {
+    return admits(this.allowance(), entityId, accessSubject(entityId, this.lookSource, { type }));
+  }
+
+  /** What this config lets the map show (its role-filtered hiddenCategories and deniedTypes). */
+  private allowance(hidden: readonly Category[] = this.config.hiddenCategories): Allowance {
+    return { hiddenCategories: hidden, deniedTypes: this.config.deniedTypes ?? [] };
   }
 
   /** Follow FloorManager's floor toggle — only the active floor's badges are
@@ -3054,7 +3061,8 @@ export class EntityVisuals {
     }
 
     for (const { entityId, anchor, type } of sources) {
-      const category = this.categoryOf(entityId, type);
+      const access = accessSubject(entityId, this.lookSource, { type });
+      const category = access.category;
       const subject = badgeSubject(entityId, this.lookSource, { type });
       // A compact column: a category-coloured squircle icon badge (see
       // badgeIcons.ts) over an optional value pill. The device CATEGORY reads
@@ -3291,7 +3299,7 @@ export class EntityVisuals {
       valueWrap.addControl(valueText);
 
       this.labels.set(entityId, {
-        container, badge, glyph, valueWrap, valueSpacer, valueTail, padL, barePad, valueText, anchor, type, category,
+        container, badge, glyph, valueWrap, valueSpacer, valueTail, padL, barePad, valueText, anchor, type, category, access,
       });
 
       // Repaint from the last known state so a rebuild (toggle on / icon edit)
@@ -3377,8 +3385,9 @@ export class EntityVisuals {
     // proposal 2): the FACE is what the device does, the top-right MARK what is wrong with it, the BOTTOM-RIGHT pill its
     // linked entity (owner, 2026-10-22: "one corner per device"). A COUNT summary reads the worst of both — see
     // deviceActivity.groupLook.
-    const { bake } = deviceBadge(entityId, this.lookSource, { type, entity });
+    const { subject, bake } = deviceBadge(entityId, this.lookSource, { type, entity });
     lbl.category = bake.category;
+    lbl.access = { owner: subject.id, type: subject.type, ownType: type, category: bake.category };
     const { state, mark, linkPill, iconKey, color: override } = bake;
 
     // The face's own surface says "no trustworthy state" (faded, grey glyph — categorySurface's `faded`, baked into
@@ -3510,8 +3519,8 @@ export class EntityVisuals {
   private badgeEligible(id: string, lbl: LabelControls, hidden: readonly Category[]): boolean {
     // A hidden category, or ⚠️ HIDDEN IN THE VILLA'S SYSTEM: NO BADGE (owner, 2026-10-22: badge proposal 2). It was drawn
     // quiet; it is no device on any other surface, so the map names nothing for it — and, not shown, it is in no room
-    // chip's count. The pictures ask the same (deviceBadge.badgeShown).
-    if (!badgeShown(id, lbl.category, this.lookSource, hidden)) return false;
+    // chip's count. The pictures ask the same (auth/deviceAccess.mapShows): the profile's families and kinds included.
+    if (!mapShows(id, lbl.access, this.allowance(hidden), this.lookSource)) return false;
     // ── DISMISSAL DOES NOT HIDE A BADGE (2.254.0) ────────────────────────
     // It used to: `if (dismissedEntityIds.has(id)) return false`, added so the
     // map would stop disagreeing with the room's own modal about a device

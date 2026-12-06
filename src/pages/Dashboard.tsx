@@ -40,7 +40,7 @@ import { loadSyncBaseline, locationToAdopt } from "@/config/deviceConfig";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import RoomChoiceSheet, { type RoomChoice } from "@/components/hud/RoomChoiceSheet";
 import { useProfile } from "@/auth/ProfileContext";
-import { mayControlDevice, panelMapping, profileView, roleCan } from "@/auth/permissions";
+import { profileView, roleCan } from "@/auth/permissions";
 import { doorsFor } from "@/auth/doors";
 import { useAgent } from "@/agent/AgentContext";
 import GuestReportModal from "@/components/fm/GuestReportModal";
@@ -224,14 +224,13 @@ function VillaView({ setSceneEntityIds, notices }: {
   // the villa model, built once by the villa page above (VillaPage) and read here as by every surface below
   const villa = useVillaModel();
   const { dismissedIds, mappedEntityIds } = villa;
+  // what this profile may do with each device: the one answer (auth/deviceAccess) the scenes, a tap and a window ask
+  const access = useMemo(() => villa.accessFor(role), [villa, role]);
   // The scenes this profile may run, ONE list for the bar's Scene menu, Search and a room's scenes (runnableScenes).
-  const haScenes = useMemo(() => {
-    const covers = villa.visibleTo(role);
-    return runnableScenes(allScenes, {
-      listed: { has: (id) => id in villa.visibleEntities && covers.has(id) },
-      mayControl: (id) => mayControlDevice(role, id, config.entityMap[id], entities[id]),
-    });
-  }, [allScenes, villa, role, config.entityMap, entities]);
+  const haScenes = useMemo(() => runnableScenes(allScenes, {
+    listed: { has: (id) => id in villa.visibleEntities && access.has(id) },
+    mayControl: access.controls,
+  }), [allScenes, villa, access]);
   // Mirrored into a ref for the motion-toast subscription below, which reads
   // it from inside a subscribeAll callback set up once ([subscribeAll] only)
   // — a plain closure over the memo would freeze on whatever set existed at
@@ -248,7 +247,7 @@ function VillaView({ setSceneEntityIds, notices }: {
   // category, entity by entity; only ones with real map presence get the
   // exception.
   //
-  // isMappingAllowed(role, ...) matters here specifically because this list
+  // The profile's own check (deviceAccess) matters here specifically because this list
   // is built directly from the RAW config.entityMap, bypassing the Babylon
   // layer entirely — unlike a room-cluster's entityIds (sourced from
   // EntityVisuals, which already never creates a badge for a denied-type
@@ -363,8 +362,8 @@ function VillaView({ setSceneEntityIds, notices }: {
   const onEntityPicked = useCallback(
     (entityId: string, clientX: number, clientY: number) => {
       // RBAC: the scene already hides badges for denied entities, but the raw
-      // 3D mesh is still tappable — the one panel gate (permissions.panelMapping).
-      const mapping = panelMapping(entityId, config.entityMap, role, entities[entityId], { control: true });
+      // 3D mesh is still tappable — the one panel gate (auth/deviceAccess: panel).
+      const mapping = access.panel(entityId, { control: true });
       if (!mapping) return;
 
       // Simple on/off entities act in-world without the panel: a tap toggles
@@ -385,7 +384,7 @@ function VillaView({ setSceneEntityIds, notices }: {
       // Rich entities (sliders, streams, info) open their control panel as before.
       go({ type: "openDevice", panel: { entityId } });
     },
-    [config.entityMap, entities, ws, role, spawnRipple],
+    [access, entities, ws, spawnRipple],
   );
 
   // Long-press always opens the full control panel — even for quick-toggle
@@ -393,7 +392,7 @@ function VillaView({ setSceneEntityIds, notices }: {
   // panel popping up on every casual tap.
   const onEntityLongPressed = useCallback(
     (entityId: string, clientX: number, clientY: number) => {
-      const mapping = panelMapping(entityId, config.entityMap, role, entities[entityId], { control: true });
+      const mapping = access.panel(entityId, { control: true });
       if (!mapping) return;
       // Acknowledge the HOLD itself, the moment it's recognised (the gesture
       // now fires mid-press, not on release — see TapRecognizer). Every
@@ -415,9 +414,9 @@ function VillaView({ setSceneEntityIds, notices }: {
       // reasoning.
       go({ type: "openDevice", panel: { entityId, detail: mapping.type === "camera" } });
     },
-    // `entities` is read (the category — and so the permission — can depend
-    // on a device's device_class); it was missing, so this judged a stale one.
-    [config.entityMap, entities, role, spawnRipple],
+    // `access` is rebuilt with the states (the category — and so the permission — can depend on a device's
+    // device_class); `entities` was missing once, so this judged a stale one.
+    [access, spawnRipple],
   );
 
   // Announce motion the moment it's detected, wherever it happens: a brief
@@ -467,9 +466,9 @@ function VillaView({ setSceneEntityIds, notices }: {
   // no window closes and no Back step is recorded (panelNav).
   const panelFor = useCallback(
     (entityId: string): ActivePanel | null => {
-      return panelMapping(entityId, config.entityMap, role, entities[entityId], { control: false }) ? { entityId } : null;
+      return access.panel(entityId, { control: false }) ? { entityId } : null;
     },
-    [config.entityMap, entities, role],
+    [access],
   );
 
   // ⚠️ A DEVICE, NOT AN ENTITY (2.496.260). Cockpit, the Agent, Facility and

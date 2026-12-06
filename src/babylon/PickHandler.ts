@@ -14,7 +14,7 @@ import type { Scene } from "@babylonjs/core/scene";
 import type { Node } from "@babylonjs/core/node";
 import { resolveMeshToMapping, type DeniedKind } from "@/config/EntityMap";
 import { tapDebug } from "@/utils/tapDebug";
-import type { Category, EntityMapping, EntityType } from "@/types/scene.types";
+import type { EntityMapping, EntityType } from "@/types/scene.types";
 // Babylon prototype patches this module depends on — see babylonSideEffects.
 import "./babylonSideEffects";
 
@@ -27,23 +27,17 @@ export class PickHandler {
   /** RBAC type denials (AppConfig.deniedTypes) — a mesh resolving to one of
    *  these is NOT interactive, even when its name is a valid entity_id. */
   private deniedTypes: readonly DeniedKind[] = [];
-  /** HUD category filter (AppConfig.hiddenCategories) — a mesh whose entity
-   *  falls in a category the user switched off is NOT interactive either.
-   *  Mirrors SceneManager.applyHighlight's own gate (hidden categories don't
-   *  glow as clickable) — without this, the asset stayed tappable and still
-   *  fired the HA action/panel even though nothing on screen suggested it
-   *  could be tapped. */
-  private hiddenCategories: readonly Category[] = [];
 
   /** Optional: is a state badge under these client coords? Wired from
    *  SceneManager to EntityVisuals.pickBadgeAt so the hover cursor also
    *  reacts to badges, not just 3D meshes (badges have no pointer handling
    *  of their own — see EntityVisuals.pickBadgeAt's docstring). */
   private badgeHitTest: ((clientX: number, clientY: number) => boolean) | null = null;
-  /** Resolves a device's filter category from the LIVE state — supplied by
-   *  SceneManager, which owns it. See resolveMesh. */
-  private categoryOf: (entityId: string, type: EntityType) => Category =
-    () => "others";
+  /** Does the map admit this device now (EntityVisuals.admitted: the one rule, auth/deviceAccess, from the LIVE
+   *  state) — supplied by SceneManager. A device whose family the HUD filter switched off, or the profile may not see,
+   *  is NOT interactive: it stayed tappable once and fired the action/panel with nothing on screen to suggest it
+   *  could be tapped. Mirrors SceneManager.applyHighlight's glow. See resolveMesh. */
+  private admitted: (entityId: string, type: EntityType) => boolean = () => true;
 
   constructor(
     scene: Scene,
@@ -52,7 +46,7 @@ export class PickHandler {
     bindings: Record<string, string> = {},
     onLongPicked?: (entityId: string, clientX: number, clientY: number) => void,
     badgeHitTest?: (clientX: number, clientY: number) => boolean,
-    categoryOf?: (entityId: string, type: EntityType) => Category,
+    admitted?: (entityId: string, type: EntityType) => boolean,
   ) {
     this.scene = scene;
     this.onPicked = onPicked;
@@ -61,7 +55,7 @@ export class PickHandler {
     this.entityMap = entityMap;
     this.bindings = bindings;
     this.badgeHitTest = badgeHitTest ?? null;
-    if (categoryOf) this.categoryOf = categoryOf;
+    if (admitted) this.admitted = admitted;
 
     scene.onPointerObservable.add((info) => this.handlePointer(info));
   }
@@ -70,12 +64,10 @@ export class PickHandler {
     map: Record<string, EntityMapping>,
     bindings: Record<string, string>,
     deniedTypes: readonly DeniedKind[] = [],
-    hiddenCategories: readonly Category[] = [],
   ): void {
     this.entityMap = map;
     this.bindings = bindings;
     this.deniedTypes = deniedTypes;
-    this.hiddenCategories = hiddenCategories;
   }
 
   /** Flag interactive meshes pickable; everything else stays non-interactive. */
@@ -100,10 +92,9 @@ export class PickHandler {
         // with no `device_class` — which it has no way to obtain — so an enum
         // sensor resolved here to a different category than the badge two
         // pixels away, and a device could be drawn under a visible filter
-        // while being untappable under a hidden one. `categoryOf` belongs to
+        // while being untappable under a hidden one. `admitted` belongs to
         // `EntityVisuals`, which holds the live state.
-        const category = this.categoryOf(mapping.entityId, mapping.type);
-        if (!this.hiddenCategories.includes(category)) return mapping;
+        if (this.admitted(mapping.entityId, mapping.type)) return mapping;
       }
       node = node.parent;
       depth++;

@@ -90,7 +90,7 @@ const notShown = villa([ent(CAM, "idle", "Shed camera"), ent(PERSON, "unavailabl
   EMPTY_FM_DATA, () => false);
 ck("  ...a profile that may not open the camera: nothing partly unavailable in its monthly recap",
    !notShown.monthly.some((l) => /partly|Shed camera/.test(l)), notShown.monthly);
-// a profile that may open only what is on the map (listedDevices without listUnmappedDevices): the dead part is not on
+// a profile that may open only what is on the map (deviceAccess `has`, without listUnmappedDevices): the dead part is not on
 // the map, its device is, and the map shows everyone the device's "?"
 const placedOnly = villa([ent(CAM, "idle", "Shed camera"), ent(PERSON, "unavailable", "Shed camera Person detection", SINCE)],
   EMPTY_FM_DATA, (id) => id === CAM);

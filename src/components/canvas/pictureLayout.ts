@@ -128,6 +128,13 @@ export interface PicturePlacement {
   summary: SummaryMetrics;
 }
 
+/** The badges the pictures draw for one profile: the ones its one answer puts on the map now (auth/deviceAccess.onMap:
+ *  its families and kinds, the family filter, hidden in the villa's system), as the 3D map draws them. ⚠️ They asked
+ *  the panel gate and then the badge's family, each with its own subject (architecture review round 3, 2026-12-06). */
+export function picturedBadges<B extends { id: string }>(badges: readonly B[], access: { onMap(id: string): boolean }): B[] {
+  return badges.filter((b) => access.onMap(b.id));
+}
+
 /**
  * THE 3D VILLA'S GROUPING, OVER THE PICTURES (owner, 2026-12-06: "in picture display mode, the same grouping as the
  * 3D villa shall apply (with room name, etc.)"). Not a second grouping: the badges are handed to placementPass's

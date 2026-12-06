@@ -24,7 +24,6 @@ import TileMenu, { type TileMenuItem } from "./TileMenu";
 import { useHA } from "@/ha/HAStateStore";
 import { useConfig } from "@/config/ConfigContext";
 import { useProfile } from "@/auth/ProfileContext";
-import { isCategoryAllowed, listedDevices } from "@/auth/permissions";
 import { categorySurface, type DeviceSurfaceState } from "@/config/EntityCategories";
 import { useResolvedTheme } from "@/hooks/useResolvedTheme";
 import { markImage } from "@/babylon/badgeIcons";
@@ -221,15 +220,15 @@ export function useSummaryTiles(): { deviceTiles: SummaryTile[]; station: Return
   // are excluded up front (the villa model's visibleEntities) so a tile's
   // "3 On" count never disagrees with the (also-filtered, see
   // SummaryGroupPanel) list its tap opens.
-  const { visibleDevices, mappedEntityIds, visibleEntities, devices } = useVillaModel();
+  const { visibleDevices, visibleEntities, devices, accessFor } = useVillaModel();
   const entityLabel = useEntityLabel();
-  // What this profile's lists cover — the SAME set the list a tile opens
-  // shows (SummaryGroupPanel), so a guest's tile cannot count an off-map
-  // device their list leaves out.
-  // Each PART of those devices (VillaDevices.hasPart): a tile counts lamps, locks and AC units, and three lamps on one
-  // wall switch are one device (owner, 2026-11-25: Patio2F Bottom on, the Lights tile "All Off").
-  const villaDeviceSet = useMemo(
-    () => listedDevices(role, { has: visibleDevices.hasPart }, mappedEntityIds), [role, visibleDevices, mappedEntityIds]);
+  // What this profile may list, switch and watch: the one answer (auth/deviceAccess). The tiles count only what it
+  // lists — the SAME set the list a tile opens shows (SummaryGroupPanel), so a guest's tile cannot count an off-map
+  // device their list leaves out, nor one whose window refuses them (deriveTiles asks it of every count).
+  const access = useMemo(() => accessFor(role), [accessFor, role]);
+  // Each PART of the villa's devices (VillaDevices.hasPart): a tile counts lamps, locks and AC units, and three lamps on
+  // one wall switch are one device (owner, 2026-11-25: Patio2F Bottom on, the Lights tile "All Off").
+  const villaDeviceSet = useMemo(() => ({ has: visibleDevices.hasPart }), [visibleDevices]);
 
   // The station the Weather tile opens — the same derivation the tile used.
   // ⚠️ STABLE WHILE THE STATION IS THE SAME. `visibleEntities` changes on every
@@ -245,18 +244,18 @@ export function useSummaryTiles(): { deviceTiles: SummaryTile[]; station: Return
 
   // The Cameras tile's cameras: the camera window's list, those this profile may watch (panelRules.camerasToWatch)
   const cameras = useMemo(
-    () => camerasToWatch(role, entities, config.entityMap, "", devices, entityLabel),
+    () => camerasToWatch(access.watches, entities, config.entityMap, "", devices, entityLabel),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [visibleEntities, devices, config.entityMap, role],
+    [visibleEntities, devices, config.entityMap, access],
   );
   const deviceTiles = useMemo(
-    () => deriveTiles(visibleEntities, config.entityMap, resolvedRooms, (c) => (role ? isCategoryAllowed(role, c) : false), station, villaDeviceSet, haConfig?.unit_system?.temperature, cameras),
+    () => deriveTiles(visibleEntities, config.entityMap, resolvedRooms, access, station, villaDeviceSet, haConfig?.unit_system?.temperature, cameras),
     // ⚠️ villaDeviceSet, NOT villaDevices. This read `villaDevices` — the
     // imported FUNCTION, a module constant that never changes — so the two
     // inputs unique to the set above (mappedEntityIds, entityDeviceIds) could
     // not invalidate the tiles. mappedEntityIds arrives late, when the GLB
-    // finishes loading, which is exactly the moment the counts must move.
-    [visibleEntities, config.entityMap, resolvedRooms, role, station, villaDeviceSet, cameras],
+    // finishes loading, which is exactly the moment the counts must move (`access` is rebuilt with it).
+    [visibleEntities, config.entityMap, resolvedRooms, access, station, villaDeviceSet, cameras],
   );
 
   return { deviceTiles, station };

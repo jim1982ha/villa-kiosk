@@ -533,13 +533,13 @@ export class SceneManager {
       // it asked pickBadgeAt alone, so a group card or a room chip (both
       // tappable) showed the plain arrow. The fifth copy of the order.
       (x, y) => resolveHit(this.hitPickers(false), x, y).kind !== "none",
-      // The picker must read the SAME category the badge is drawn under —
-      // only EntityVisuals holds the live device_class that decides it.
-      (id, type) => this.visuals.categoryOf(id, type),
+      // The picker must ask the SAME rule the badge is drawn under (auth/deviceAccess) —
+      // only EntityVisuals holds the live device_class that decides its category.
+      (id, type) => this.visuals.admitted(id, type),
     );
     // The construction args above don't carry the RBAC type denials — push
     // them now so a restricted profile's first pick is already filtered.
-    this.pick.setMaps(opts.config.entityMap, opts.config.meshBindings, opts.config.deniedTypes, opts.config.hiddenCategories);
+    this.pick.setMaps(opts.config.entityMap, opts.config.meshBindings, opts.config.deniedTypes);
 
     // Bird's-eye overview camera (a second control mode). Created up front but
     // dormant: its input is attached and it becomes the active camera only when
@@ -2460,13 +2460,12 @@ export class SceneManager {
       if (mapping.type === "climate") continue;
       // Glow only for categories currently shown (HUD chips): a hidden
       // category's objects shouldn't advertise themselves as clickable.
-      // Reuses EntityVisuals.categoryOf — the SAME resolution the badge
-      // itself uses (including live device_class) — rather than a second,
-      // independent effectiveCategory() call: that used to omit
+      // Asks EntityVisuals.admitted — the SAME rule the badge itself is drawn
+      // under (auth/deviceAccess, live device_class included) — rather than a
+      // second, independent effectiveCategory() call: that used to omit
       // device_class, so an enum sensor (e.g. a UniFi AP's "State") could
       // glow under a different category than its own badge showed.
-      const category = this.visuals.categoryOf(mapping.entityId, mapping.type);
-      if (this.config.hiddenCategories.includes(category)) continue;
+      if (!this.visuals.admitted(mapping.entityId, mapping.type)) continue;
       if (!(m instanceof Mesh)) continue;
       const unit = axisWorldScale(m);
       // Outline offset follows the vertex normal (any direction), so a single
@@ -2553,7 +2552,7 @@ export class SceneManager {
     // dark, leave it untouched while the whole UI re-themes around it.
     this.camera.updateConfig(config);
     this.overview.setNaturalScrolling(config.naturalScrolling);
-    this.pick.setMaps(config.entityMap, config.meshBindings, config.deniedTypes, config.hiddenCategories);
+    this.pick.setMaps(config.entityMap, config.meshBindings, config.deniedTypes);
     // Rebuilds the badges when the plan says the device list changed (or a
     // group / the badge style did) — once; see SceneConfigPlan.entityMap.
     this.visuals.updateConfig(config, plan.entityMap);

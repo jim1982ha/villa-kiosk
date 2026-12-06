@@ -7,7 +7,7 @@
 //
 // Computed ONCE by the villa model (config/VillaModel, 2.496.161); what this
 // adds is the PROFILE: only devices this role may open, over the devices its
-// lists cover (permissions.listedDevices) — the villa model is role-blind, and
+// lists cover (VillaModel.accessFor: `has`) — the villa model is role-blind, and
 // a guest's badge counted devices their list would not show (2.496.191).
 
 import { useMemo } from "react";
@@ -24,14 +24,14 @@ import { useNow } from "@/hooks/useInterval";
 export type { VillaAttention };
 
 /** What needs attention, as THIS profile may see it — the villa model's
- *  attention through its visibleTo(role). */
+ *  attention through its accessFor(role). */
 export function useVillaAttention(): VillaAttention {
-  const { attention, visibleTo } = useVillaModel();
+  const { attention, accessFor } = useVillaModel();
   const { role } = useProfile();
   return useMemo(() => {
-    const sees = visibleTo(role);
+    const sees = accessFor(role);
     return attentionFor(attention, (id) => sees.has(id));
-  }, [attention, visibleTo, role]);
+  }, [attention, accessFor, role]);
 }
 
 /** Every card of the Cockpit's Messages › Open issues for THIS profile (config/cockpitIssues): the open issues and the Watched
