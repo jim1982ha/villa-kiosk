@@ -3,8 +3,6 @@
 
 import type { OpenDevice } from "@/types/panel.types";
 import { useHAEntity } from "@/hooks/useHAEntity";
-import { useConfig } from "@/config/ConfigContext";
-import { groupForPrimary } from "@/config/deviceGroups";
 import LightPanel from "./LightPanel";
 import ACPanel from "./ACPanel";
 import LockPanel from "./LockPanel";
@@ -15,7 +13,6 @@ import FanPanel from "./FanPanel";
 import SwitchPanel from "./SwitchPanel";
 import MediaPanel from "./MediaPanel";
 import GenericPanel from "./GenericPanel";
-import DeviceGroupPanel from "./DeviceGroupPanel";
 
 interface Props {
   /** The open device as it is set NOW (openDevice): a rename or a change made while it was open shows at once. */
@@ -29,23 +26,15 @@ interface Props {
 
 export default function PanelRouter({ active, onClose, pinContinuous, onOpenEntity }: Props) {
   const entity = useHAEntity(active.entityId);
-  const { config } = useConfig();
   // Every panel's title comes from mapping.label: the name every screen gives the device (openDevice, through
   // displayLabelFor), so no panel shows the raw-id label a mesh binding can leave behind.
   const mapping = { ...active.mapping, label: active.label };
   const props = { entity, mapping, onClose };
 
-  // A group led by a READING (a temperature + humidity combo) opens the
-  // combined view — every member's value and one shared chart. A group led by
-  // something you CONTROL (a lock, a switch, a pump plug) opens that device's
-  // own panel, with the members listed under it as "Also on this device"
-  // (BasePanel): the combined view has no controls, and grouping a lock's
-  // battery with it used to leave the lock impossible to lock from its badge
-  // (2.496.260).
-  const group = groupForPrimary(config.deviceGroups, active.entityId);
-  if (group && (mapping.type === "sensor" || mapping.type === "binary_sensor")) {
-    return <DeviceGroupPanel group={group} primaryMapping={mapping} onClose={onClose} />;
-  }
+  // ⚠️ A MERGED DEVICE OPENS ITS OWN KIND'S WINDOW, WHATEVER IT IS (owner, 2026-12-06: "one window with its readings'
+  // graph together"): the frame adds its merged readings under its controls (BasePanel, MergedReadings). A device
+  // merged around a reading opened a window of its own here (DeviceGroupPanel), one with no controls and no "Also on
+  // this device"; one merged around a switch or a lock, its own window with its members as lines (2.496.260).
 
   // Explicit request for the compact panel over the type's own experience —
   // set ONLY by a camera long-press (see ActivePanel.detail's docstring for

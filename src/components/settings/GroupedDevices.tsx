@@ -2,7 +2,7 @@
 // Advanced Settings section: fold several HA entities that are really one
 // physical device (e.g. a combo sensor exposing separate temperature and
 // humidity entities) into a single map badge — see config/deviceGroups.ts
-// and components/panels/DeviceGroupPanel for the combined detail view.
+// and components/panels/MergedReadings for its readings in the device's window.
 
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
