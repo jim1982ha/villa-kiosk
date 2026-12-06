@@ -10,7 +10,10 @@ import { ck, done } from "../consistency/check.mjs";
 const noop = () => {};
 globalThis.window = { addEventListener: noop, removeEventListener: noop, location: { protocol: "http:", host: "localhost", origin: "http://localhost", pathname: "/" },
   innerWidth: 1024, innerHeight: 768, devicePixelRatio: 1, matchMedia: () => ({ matches: false }) };
-globalThis.document = { hidden: false, addEventListener: noop, removeEventListener: noop, querySelector: () => null };
+const shown = new Set();   // the page's visibilitychange listeners
+globalThis.document = { hidden: false, addEventListener: (t, f) => { if (t === "visibilitychange") shown.add(f); },
+  removeEventListener: (t, f) => { shown.delete(f); }, querySelector: () => null };
+const showPage = (visible) => { document.hidden = !visible; shown.forEach((f) => f()); };
 globalThis.screen = { width: 1024, height: 768 };
 Object.defineProperty(globalThis, "navigator", { value: { sendBeacon: () => true, onLine: true }, configurable: true });
 globalThis.fetch = async () => ({ status: 200 });
@@ -112,6 +115,7 @@ console.log("\n  a reconnect:");
   ];
   ha.config = { ...ha.config, currency: "IDR" };
   pushed.length = 0;
+  const lightA = store.getState().entities["light.a"], beforeReconnect = store.getState().entities;
   const t0 = Date.now();
   sockets[0].serverClose(1006);
   await until(() => sockets.length === 2 && store.getState().haConfig?.currency === "IDR");
@@ -122,6 +126,11 @@ console.log("\n  a reconnect:");
      t.filter((x) => x === "get_states").length === 1 && t.includes("get_config") && t.includes("config/entity_registry/list"), t.join());
   ck("only what CHANGED while down reaches the 3D map", pushed.join() === "light.b=off", pushed.join());
   ck("a full read supersedes a change still batched", store.snapshot()["light.b"].state === "off" && store.getState().entities["light.b"].state === "off");
+  const { pushedChange } = await import("@/ha/entityStore");
+  const pc = pushedChange(store.getState().entities);
+  ck("a device that did not move is still the same object (no reader redraws it)", store.getState().entities["light.a"] === lightA);
+  ck("  ...and the read says what moved, like a push (only light.b is looked at again)",
+     pc?.from === beforeReconnect && pc.ids.join() === "light.b", pc && { ids: pc.ids, sameFrom: pc.from === beforeReconnect });
 }
 
 console.log("\n  registry changes:");
@@ -132,12 +141,29 @@ console.log("\n  registry changes:");
   for (let i = 0; i < 5; i++) sockets[1].event("area_registry_updated", {});
   await new Promise((r) => setTimeout(r, 200));
   ck("a burst of five registry events is ONE refetch", lists() === n0 + 1, lists() - n0);
-  ha.areasFail = true;
+  const before = changes;
   sockets[1].event("area_registry_updated", {});
   await until(() => lists() === n0 + 2);
   await new Promise((r) => setTimeout(r, 50));
+  ck("  ...and a refetch that brings nothing new changes nothing React draws", changes === before, changes - before);
+  ha.areasFail = true;
+  sockets[1].event("area_registry_updated", {});
+  await until(() => lists() === n0 + 3);
+  await new Promise((r) => setTimeout(r, 50));
   ck("an area registry that fails to load keeps the room names it had (it used to blank them all)",
      store.getState().entityAreaNames["light.a"] === "Kitchen");
+}
+
+console.log("\n  a hidden page:");
+{
+  showPage(false);
+  pushed.length = 0;
+  const before = changes;
+  sockets[1].event("state_changed", { entity_id: "light.a", new_state: { entity_id: "light.a", state: "off", last_updated: "t4", attributes: {} } });
+  ck("the 3D map still hears a change at once", pushed.join() === "light.a=off", pushed.join());
+  ck("  ...the snapshot has it", store.snapshot()["light.a"].state === "off");
+  showPage(true);
+  ck("  ...and React has it the moment the page shows, in one change", store.getState().entities["light.a"].state === "off" && changes === before + 1, changes - before);
 }
 
 console.log("\n  a refused command:");

@@ -190,6 +190,9 @@ export class SyncedDocument<D, Diff extends KeyedParts, F extends StoreFetch<D> 
   private held: { baseline: D; failed: number; doc: D } | null = null;
   private failedVersion = 0;
   private read = false;
+  /** The revision the baseline was last READ at (pull), so the baseline is exactly the copy a fetch of it gives; a
+   *  push's commit holds its own merged document under a new revision, never this. */
+  private readRev: string | null = null;
   private readonly spec: SyncedDocumentSpec<D, Diff, F>;
 
   /** The local document the unsent work kept before a reload makes (spec.keep): the adapter starts from it. Null:
@@ -355,6 +358,15 @@ export class SyncedDocument<D, Diff extends KeyedParts, F extends StoreFetch<D> 
     if (this.unsaved && writable) return { action: "repush" };
     const writesBefore = this.writes;
     const fetched = await this.spec.fetch();
+    // ⚠️ THE REVISION READ LAST, AND NOTHING OF THIS DEVICE'S UNSENT: the store's copy is the baseline itself, so the
+    // answer is "noop" without comparing whole documents (wouldChange) or saving the same baseline again (onBaseline),
+    // at every focus, wake and heartbeat
+    if (fetched !== null && this.read && fetched.rev === this.rev && this.rev === this.readRev
+      && this.inFlight === 0 && !this.unsaved && this.writes === writesBefore
+      && !(this.spec.serverEmpty?.(fetched) ?? false) && !(writable && this.isAhead(local()))) {
+      if (writable) this.spec.keep?.save(this.author, null);
+      return { action: "noop", fetched };
+    }
     const action: PullAction = decidePull({
       writeInFlight: this.inFlight > 0,
       reached: fetched !== null,
@@ -369,6 +381,7 @@ export class SyncedDocument<D, Diff extends KeyedParts, F extends StoreFetch<D> 
     if (action === "wait" || action === "unreachable" || action === "repush") return { action };
     const f = fetched as F;
     this.commit(action === "seed" ? this.spec.empty : f.doc, f.rev);
+    this.readRev = action === "seed" ? null : f.rev;
     // the store holds everything this device had: a copy kept for this author is stale, never to be sent again
     if (!this.unsaved && this.inFlight === 0 && writable) this.spec.keep?.save(this.author, null);
     return { action, fetched: f };

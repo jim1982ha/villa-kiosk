@@ -2959,7 +2959,18 @@ export class EntityVisuals {
   // indexMeshes call was 63 — so the second run has essentially nothing to do
   // and there is no expensive repetition here to fix. Against a ~2.9s load
   // whose largest term is a 1.7s GLB parse, this is not where the time is.
+  // ⚠️ SPANNED AGAIN (2026-12-06): on a villa that is up, a registry refresh or
+  // a config change rebuilds ~420 badges here; the census says how often.
   private rebuildLabels(): void {
+    const end = beginSpan("rebuildLabels");
+    try {
+      this.rebuildLabelsNow();
+    } finally {
+      end();
+    }
+  }
+
+  private rebuildLabelsNow(): void {
     // The label SET itself is about to change — every pooled slot below is
     // re-derived from scratch on the next pass.
     this.markLayoutDirty();

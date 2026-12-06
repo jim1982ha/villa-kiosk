@@ -19,6 +19,8 @@
 export class PushBatch<T extends { entity_id: string }> {
   private readonly pending = new Map<string, T>();
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** Held: states are kept, newest per entity, and nothing drains until release() (the page is hidden). */
+  private held = false;
   private readonly windowMs: number;
   private readonly drain: (batch: ReadonlyMap<string, T>) => void;
   private readonly schedule: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
@@ -49,7 +51,7 @@ export class PushBatch<T extends { entity_id: string }> {
    *  first event of a window arms the drain. */
   push(state: T): void {
     this.pending.set(state.entity_id, state);
-    if (this.timer === null) this.timer = this.schedule(() => this.flush(), this.windowMs);
+    if (this.timer === null && !this.held) this.timer = this.schedule(() => this.flush(), this.windowMs);
   }
 
   /** The window's drain. */
@@ -59,6 +61,19 @@ export class PushBatch<T extends { entity_id: string }> {
     const batch = new Map(this.pending);
     this.pending.clear();
     this.drain(batch);
+  }
+
+  /** Keep what arrives without draining it until release(). */
+  hold(): void {
+    this.held = true;
+    if (this.timer !== null) { this.cancel(this.timer); this.timer = null; }
+  }
+
+  /** Drain what was kept while held, at once, and batch per window again. */
+  release(): void {
+    if (!this.held) return;
+    this.held = false;
+    this.flush();
   }
 
   /** Forget what is pending without draining (the store is being disposed). */
