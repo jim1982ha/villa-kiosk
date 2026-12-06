@@ -318,6 +318,14 @@
    cells in a rounded box, never a pill stretched over several lines. */
 .segmented-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); border-radius: var(--radius-squircle); }
 .segmented-grid button { border-radius: 10px; min-width: 0; }
+/* A natural group that wraps whole on a phone (SegmentedGroup `wraps`: the Inbox's filters): the same grid of equal
+   cells, two a line, rather than a track sliding sideways with its first choice out of view; the laptop keeps the
+   natural line (owner, 2026-12-06) */
+@media (max-width: 640px) {
+  .segmented-natural.segmented-wraps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%;
+    overflow: visible; border-radius: var(--radius-squircle); }
+  .segmented-natural.segmented-wraps button { border-radius: 10px; min-width: 0; padding: 0 8px; }
+}
 
 /* THE TOOL GROUP (owner, 2026-11-06: "the header's icon buttons the same style as the Settings header's theme
    control"): Advanced Settings' header buttons and the telemetry's toolbar are one .segmented track, each tool a

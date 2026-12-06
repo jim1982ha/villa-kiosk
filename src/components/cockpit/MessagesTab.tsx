@@ -211,7 +211,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
           its right a guest's "Report a problem" (Open Ticket is the Tickets tab's, owner 2026-11-02): two groups, so a
           narrow phone wraps the button whole under the filters, never squeezing them */}
       <div className="messages-toolbar">
-        <SegmentedGroup layout="natural" ariaLabel="Show" active={filter} onChange={pickFilter}
+        <SegmentedGroup layout="natural" wraps ariaLabel="Show" active={filter} onChange={pickFilter}
           options={view.filters.map((f) => ({ key: f.id, label: withCount(f.label, f.count), count: badges[f.id] }))} />
         {/* only while the issues are listed, as when it sat over Open issues */}
         {showsIssues && !canManage && canReport && (
