@@ -283,9 +283,12 @@ export function classifyDeviceActivity({ type, entity: s, condition }: DeviceRea
       return s.state === "on" ? "on" : "off";
     case "climate":       return s.state === "off" ? "off" : "on";
     case "cover": {
+      // ⚠️ A CURTAIN AT REST IS OFF, OPEN OR CLOSED (owner, 2026-12-06: "for the curtains, you can consider them OFF when
+      // they are either 0% or 100%"): only one left part-way (81%) is on — its badge lit, in Only on and the counts.
+      // What a tap sends is the switch's own position (domainRules.cover), unchanged: open opens, closed closes.
       const pos = s.attributes.current_position as number | undefined;
-      if (pos != null) return pos > 0 ? "on" : "off";
-      return s.state === "closed" ? "off" : "on";
+      if (pos != null) return pos > 0 && pos < 100 ? "on" : "off";
+      return "off";
     }
     case "media_player":  return s.state === "playing" || s.state === "buffering" ? "on" : "off";
     // A camera reporting "idle" is CONNECTED and capturing — idle is Home

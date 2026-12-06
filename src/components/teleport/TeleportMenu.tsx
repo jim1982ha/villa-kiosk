@@ -147,7 +147,14 @@ export default function TeleportMenu({ manager, currentFloor, onClose, onTelepor
         onCancel={() => setAsk(null)}
       />
     )}
-    <div className="teleport-grid" ref={dialog} role="dialog" aria-modal="true" aria-label="Rooms">
+    // ⚠️ A CLICK BESIDE THE ROOMS CLOSES THEM (owner, 2026-12-06: "the same way other modals close when clicking
+    // outside the window"): this window fills the screen, so "outside" is anywhere that is not a room or a button
+    <div className="teleport-grid" ref={dialog} role="dialog" aria-modal="true" aria-label="Rooms"
+      onClick={(e) => {
+        if (ask) return;
+        const t = e.target as Element;
+        if (!t.closest("button, [role=button], a, input, select, textarea, label")) onClose();
+      }}>
       <Button on="map" icon={<X size={22} />} label="Close rooms menu" onClick={onClose}
         style={{
           position: "absolute",
