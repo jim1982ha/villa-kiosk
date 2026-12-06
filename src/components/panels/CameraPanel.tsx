@@ -38,6 +38,7 @@ import { useArrowStep } from "@/hooks/useArrowStep";
 import { feedHasSound } from "./feedSound";
 import { isDomain, isPicture } from "@/utils/entityDomain";
 import Button from "@/components/common/Button";
+import CameraNames from "./CameraNames";
 
 interface Props extends PanelProps {
   /** Lets the camera pin continuous rendering while the stream is open. */
@@ -46,7 +47,7 @@ interface Props extends PanelProps {
   onOpenEntity?: (entityId: string) => void;
 }
 
-// How long the title + status/controls chrome stays up after the last bit of
+// How long the names + status/controls chrome stays up after the last bit of
 // pointer/touch/key activity before fading back out. Long enough to read the
 // status bar and reach a control without racing it; short enough that the
 // feed is unobstructed whenever nobody is actually interacting.
@@ -290,8 +291,8 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
 
   // ⚠️ ONE WAY TO SWITCH, ON EVERY SCREEN (owner, 2026-12-06: "show the bar at the bottom with all cameras at the top
   // instead", "make this top bar visible on mobile phone screen too, instead of the button at the bottom"): the
-  // cameras' names are a row under the title on a phone as on a TV (.camera-names); the phone's List button and its
-  // menu are gone. The arrow keys, the swipe and the trackpad still step.
+  // cameras' names are the top row on a phone as on a TV (CameraNames); the phone's List button and its menu are gone.
+  // The arrow keys, the swipe and the trackpad still step.
   // the frame holds the chrome up (its readings or issue cards open, the mouse over the buttons: BasePanel onHold)
   const [frameHeld, setFrameHeld] = useState(false);
 
@@ -326,11 +327,12 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   useEffect(() => {
     const inPanel = (e: Event) =>
       !!rootRef.current && e.target instanceof Node && rootRef.current.contains(e.target);
+    const onNames = (e: Event) => e.target instanceof Element && !!e.target.closest(".camera-names-bar");
     let downX = 0, downY = 0, downT = 0, tracking = false;
     const onDown = (e: PointerEvent) => {
       if (zoomedRef.current || !canCycleRef.current || !inPanel(e)) return;
-      // a finger on a camera's name picks that camera: never a step as well
-      if (e.target instanceof Element && e.target.closest(".camera-names")) return;
+      // a finger on the names' row (a name, its ‹ ›) picks or pages there: never a step as well (owner, 2026-12-06)
+      if (onNames(e)) return;
       tracking = true;
       downX = e.clientX; downY = e.clientY; downT = Date.now();
     };
@@ -355,7 +357,9 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     // cursor happened to be over the video, so the gesture did nothing until
     // the mouse had been moved there first. Anywhere in the panel is enough now.
     const onWheelCapture = (e: WheelEvent) => {
-      if (!canCycleRef.current || !inPanel(e)) return;
+      // ⚠️ over the names' row a sideways scroll moves the row, never the camera (owner, 2026-12-06: "scrolling right
+      // or left makes the video stream switch to the next / previous camera")
+      if (!canCycleRef.current || !inPanel(e) || onNames(e)) return;
       onFeedWheelRef.current(e);
     };
     const opts = true;
@@ -405,7 +409,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
-  // ── Auto-hiding chrome (title + status/controls row) ──────────────────────
+  // ── Auto-hiding chrome (names + status/controls row) ──────────────────────
   // The standard video-viewer contract, which this panel didn't follow: the
   // picture is the content, so it gets the WHOLE screen and the chrome is
   // transient — it appears on any pointer/touch/key activity and fades back
@@ -563,8 +567,8 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
       className: chromeVisible || frameHeld ? "" : "chrome-hidden",
       rootRef, rootProps: chromeActivity, onHold: setFrameHeld,
       // Exiting zoom used to add a button to .camera-controls, shifting every icon there the instant you zoomed in: a
-      // pill under the title instead, out of the way of the cluster the user is about to reach for.
-      underTitle: zoom.zoomed && (
+      // pill under the names instead, out of the way of the cluster the user is about to reach for.
+      underNames: zoom.zoomed && (
         <Button on="photo" icon={<ZoomOut size={16} />} className="camera-zoom-pill" onClick={zoom.reset}
           tip="Reset zoom" label="Reset zoom"> Zoomed in, tap to reset</Button>
       ),
@@ -665,20 +669,11 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
           )}
         </>
       ),
+      // ⚠️ THE CAMERAS' NAMES ARE THE TOP OF THE WINDOW, ON EVERY SCREEN (owner, 2026-12-06: "Make sure the bar with
+      // all the cameras really appears at the top of the window … You can remove the title completely"): one line with
+      // its ‹ › (CameraNames), the one watched marked; they come and go with the other controls.
       names: canCycle && (
-        // ⚠️ THE CAMERAS' NAMES AT THE TOP, ON EVERY SCREEN (owner, 2026-12-06), the one watched marked. ⚠️ EVERY NAME
-        // IN SIGHT, NEVER SCROLLED SIDEWAYS (owner, 2026-12-06: "scrolling right or left makes the video stream switch
-        // to the next / previous camera"): the names wrap onto as many lines as they need, each cut at a width of its
-        // own. They come and go with the other controls, so the picture can be seen whole; a tap brings them back.
-        <div className="camera-names" role="group" aria-label="Cameras">
-          {cameraIds.map((id) => (
-            <Button key={id} on="photo" lit={id === mapping.entityId} aria-current={id === mapping.entityId || undefined}
-              icon={<Video aria-hidden="true" />} tip={null}
-              onClick={() => { if (id !== mapping.entityId) onOpenEntity?.(id); }}>
-              <span className="camera-name">{entityLabel(id)}</span>
-            </Button>
-          ))}
-        </div>
+        <CameraNames ids={cameraIds} current={mapping.entityId} labelOf={entityLabel} onPick={(id) => onOpenEntity?.(id)} />
       ),
     }}>{null}</BasePanel>
   );
