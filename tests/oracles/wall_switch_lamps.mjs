@@ -91,4 +91,40 @@ console.log("\n  a device is the kind the owner placed it as, on the tiles, thei
      && check("climate")?.opens?.group.entityIds.join() === AC, ready.checks.map((c) => [c.id, c.detail]));
 }
 
+// a switch placed as a lock reads as a lock everywhere (coordinator follow-up, 2026-12-07: it read "1 Unknown" on the
+// Locks tile and "not reporting" in readiness while its badge drew it open): "on" unlocked, "off" locked
+console.log("\n  a switch placed as a lock: its badge, its window, the Locks tile, readiness and Only on agree:");
+{
+  const { deviceAccess } = await import("@/auth/deviceAccess");
+  const { deviceLook, storeLookSource, lookMarks, NO_MARKS } = await import("@/utils/deviceActivity");
+  const { lockBolt, lockButtons, lockPill } = await import("@/config/reading");
+  const { statusRule } = await import("@/utils/stateColors");
+  const { HAServices } = await import("@/ha/HAServiceCalls");
+  const GATE = "switch.example_gate_relay";
+  const map = { [GATE]: { entityId: GATE, type: "lock", label: "Gate" } };
+  const own = { ids: [GATE], hasPart: (id) => id === GATE, deviceOf: (id) => id, has: (id) => id === GATE,
+    unavailable: [], partlyLost: [], isCritical: () => false, cardOfRecord: (id) => id };
+  const seen = (state) => {
+    const entities = { [GATE]: ent(GATE, state) };
+    const look = deviceLook(GATE, storeLookSource(entities, { entityMap: map, ...lookMarks(NO_MARKS) }));
+    const tile = deriveTiles(entities, map, {}, { has: () => true, controls: () => true }, null, own).find((t) => t.kind === "locks");
+    const ready = buildReadiness(entities, EMPTY_FM_DATA, { devices: own, attentionItems: [] }, map).checks.find((c) => c.id === "locks");
+    const onlyOn = deviceAccess({ role: "owner", entityMap: map, entities, mapped: new Set([GATE]), onlyOn: true }).onMap(GATE);
+    return { badge: look.face, pill: lockPill(GATE, state, statusRule({})).text, buttons: lockButtons(lockBolt(state)).join(),
+      tile: tile?.value, ready: ready?.state, onlyOn };
+  };
+  const on = seen("on"), off = seen("off");
+  ck("on: drawn open, \"Unlocked\" with a Lock button, the tile \"Unlocked\", readiness warns, shown with Only on",
+     on.badge === "active" && on.pill === "Unlocked" && on.buttons === "lock" && on.tile === "Unlocked" && on.ready === "warn"
+     && on.onlyOn, on);
+  ck("off: quiet, \"Locked\" with an Unlock button, the tile \"Locked\", readiness passes, hidden by Only on",
+     off.badge !== "active" && off.pill === "Locked" && off.buttons === "unlock" && off.tile === "Locked" && off.ready === "pass"
+     && !off.onlyOn, off);
+  const sent = [];
+  const ws = { callService: (d, s, data, target) => { sent.push(`${d}.${s} ${target.entity_id}`); return Promise.resolve({}); } };
+  await HAServices.lockDoor(ws, GATE); await HAServices.unlockDoor(ws, GATE); await HAServices.lockDoor(ws, "lock.example_door");
+  ck("  ...its window's buttons turn the switch off to lock and on to unlock; a lock still locks",
+     sent.join() === `switch.turn_off ${GATE},switch.turn_on ${GATE},lock.lock lock.example_door`, sent);
+}
+
 done("✅ a wall switch's lamps are counted one by one, and each device as the kind it is placed as, on the tiles and in the readiness report");
