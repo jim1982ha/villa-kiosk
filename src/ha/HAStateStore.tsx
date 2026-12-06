@@ -9,7 +9,9 @@
 // live states every 250 ms at most), so every reader renders again. A reader
 // that only SENDS or subscribes (a panel's ws, a scene's callService, the 3D
 // canvas's subscribeAll) takes useHAActions(): the store's handles, one object
-// for the provider's life, so a push never renders it.
+// for the provider's life, so a push never renders it. A reader of ONE piece of
+// the state (the villa's name, one device) takes useHASelect() and renders only
+// when that piece changes.
 
 import {
   createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore,
@@ -65,6 +67,7 @@ interface HAStateContextType extends EntityStoreState, HAActions {
 
 const HAStateContext = createContext<HAStateContextType | null>(null);
 const HAActionsContext = createContext<HAActions | null>(null);
+const HAStoreContext = createContext<EntityStore | null>(null);
 
 export function HAStateProvider({ children }: { children: ReactNode }) {
   const storeRef = useRef<EntityStore>();
@@ -97,9 +100,11 @@ export function HAStateProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <HAActionsContext.Provider value={actions}>
-      <HAStateContext.Provider value={value}>{children}</HAStateContext.Provider>
-    </HAActionsContext.Provider>
+    <HAStoreContext.Provider value={store}>
+      <HAActionsContext.Provider value={actions}>
+        <HAStateContext.Provider value={value}>{children}</HAStateContext.Provider>
+      </HAActionsContext.Provider>
+    </HAStoreContext.Provider>
   );
 }
 
@@ -114,4 +119,17 @@ export function useHAActions(): HAActions {
   const ctx = useContext(HAActionsContext);
   if (!ctx) throw new Error("useHAActions must be used within HAStateProvider");
   return ctx;
+}
+
+/** One piece of the store's state, read where it is needed: the reader renders again only when `select` gives
+ *  something else (by reference), never at every push. `select` must hand back what the state holds, not build it. */
+export function useHASelect<T>(select: (state: EntityStoreState) => T): T {
+  const store = useContext(HAStoreContext);
+  if (!store) throw new Error("useHASelect must be used within HAStateProvider");
+  return useSyncExternalStore(store.onChange, () => select(store.getState()));
+}
+
+/** The villa system's own config (its name, location, units): null until it answers. */
+export function useHAConfig(): HAConfig | null {
+  return useHASelect((s) => s.haConfig);
 }

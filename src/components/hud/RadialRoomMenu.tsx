@@ -11,6 +11,7 @@
 // instantly dismiss what the opening gesture created (which is what left the
 // menu looking stuck).
 
+import { useEffect, useRef } from "react";
 import { LayoutGrid } from "lucide-react";
 
 import type { RadialItem } from "./roomDial";
@@ -27,7 +28,17 @@ interface Props {
   listAt?: number | null;
 }
 
+/** A keyboard's Enter or Space on a button: a click no pointer made (`detail` 0). The arc's chips pick on pointerdown,
+ *  so a pointer's own click after it is not a second pick. */
+const keyed = (e: React.MouseEvent) => e.detail === 0;
+
 export default function RadialRoomMenu({ items, open, onPick, onBackdrop, listAt = null }: Props) {
+  const menu = useRef<HTMLDivElement>(null);
+  // ⚠️ THE KEYBOARD STARTS ON THE DIAL (a11y audit): opened, its first chip holds the focus, so Tab and Enter reach
+  // the chips without walking the whole page
+  useEffect(() => {
+    if (open) menu.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+  }, [open]);
   if (!open) return null;
   // On the arc a room is picked on POINTERDOWN (see the header). In the column
   // a finger that lands on a name may be starting a SCROLL: there a room is
@@ -39,13 +50,15 @@ export default function RadialRoomMenu({ items, open, onPick, onBackdrop, listAt
       style={style}
       {...(listAt != null
         ? { onClick: () => onPick(it) }
-        : { onPointerDown: (e: React.PointerEvent) => { e.stopPropagation(); onPick(it); } })}
+        : { onPointerDown: (e: React.PointerEvent) => { e.stopPropagation(); onPick(it); },
+            onClick: (e: React.MouseEvent) => { if (keyed(e)) onPick(it); } })}
     >
       <span>{it.label}</span>
     </button>
   );
   return (
     <div
+      ref={menu}
       className="radial-room-menu"
       onPointerDown={onBackdrop}
       onContextMenu={(e) => e.preventDefault()}
@@ -69,8 +82,9 @@ export default function RadialRoomMenu({ items, open, onPick, onBackdrop, listAt
         className="radial-manage-btn"
         onPointerDown={(e) => {
           e.stopPropagation();
-          onPick({ key: "manage", label: "All rooms", kind: "manage", x: 0, y: 0, active: false });
+          onPick(ALL_ROOMS);
         }}
+        onClick={(e) => { if (keyed(e)) onPick(ALL_ROOMS); }}
       >
         <LayoutGrid size={16} />
         <span>All rooms</span>
@@ -78,3 +92,5 @@ export default function RadialRoomMenu({ items, open, onPick, onBackdrop, listAt
     </div>
   );
 }
+
+const ALL_ROOMS: RadialItem = { key: "manage", label: "All rooms", kind: "manage", x: 0, y: 0, active: false };

@@ -21,7 +21,7 @@ import { useChartPointer } from "./useChartPointer";
 // offline colour come from config/reading, like every other surface's.
 import { chartColours, NOT_KEPT, NOT_KEPT_WORDS, NO_RECORD, NO_RECORD_WORDS } from "@/config/reading";
 import { TREND_INTERVAL_MS } from "@/utils/trendInterval";
-import { bandEnd, timelineCells, timelineLegend, timelineRuns } from "@/utils/timelineCells";
+import { bandEnd, distinctStates, timelineCells, timelineLegend, timelineRuns } from "@/utils/timelineCells";
 import { DAY_MS } from "@/utils/localDay";
 import type { HistoryStatus } from "@/utils/statisticsSeries";
 import { ChartEmpty } from "./LineChart";
@@ -123,7 +123,11 @@ export default function StateTimeline({
     () => timelineCells(data, end ?? timeKey, hours, bucketMs, baselineKey ? baselineKey.split("\u0000") : []),
     [data, hours, end, bucketMs, timeKey, baselineKey]);
 
-  const runs = useMemo(() => timelineRuns(cells, colorFor), [cells, colorFor]);
+  // ⚠️ KEYED ON THE COLOURS IT PAINTS, NOT ON colorFor'S IDENTITY: callers pass a new function each render, so every
+  // push of the villa's system redrew a week's 2,016 cells of an open device window for the same picture.
+  const states = useMemo(() => distinctStates(cells), [cells]);
+  const paintKey = states.map((s) => `${s}=${colorFor(s)}`).join("|");
+  const runs = useMemo(() => timelineRuns(cells, colorFor), [cells, paintKey]);
   const key = legend === false ? [] : timelineLegend(cells, colorFor, wordsFor);
 
   if (data.length === 0 || cells.length === 0) return <ChartEmpty status={status} height={height} bar />;

@@ -88,12 +88,12 @@ ck("a jammed lock alone is 'danger' (red on the map, red here)",
    villaHealthFrom(groupAttention(items.filter((i) => i.entityId === "lock.shed"))).level === "danger");
 const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
 const hud = src("components/hud/HUD.tsx"), cockpit = (src("components/cockpit/CockpitModal.tsx") + src("components/cockpit/MessagesTab.tsx") + src("components/cockpit/IssueCard.tsx"));
-ck("the top-bar badge and the phone menu's \"Cockpit (N)\" read the open issues Messages lists (listedIssues: one row per device, 2.496.246, and the villa's own alerts)",
+ck("the top-bar badge, on the roomy bar and beside the phone's gear (one button, owner 2026-12-06), reads the open issues Messages lists (listedIssues: one row per device, 2.496.246, and the villa's own alerts)",
    /const \{ unread, openIssues \} = useAnnouncements\(\);/.test(hud) && /count=\{openIssues > 0 \? formatCountBadge\(openIssues\)/.test(hud)
-   && /withCount\("Cockpit", openIssues\)/.test(hud)
+   && (hud.match(/\{cockpitButton\}/g) ?? []).length === 2
    && !/attentionItems/.test(hud)
    // the Cockpit's list: one card per row of that same view (config/cockpitIssues; its count by value: fault_confirm)
    && /const view = useVillaAttention\(\);/.test(src("components/cockpit/useVillaAttention.ts"))
-   && /const \{ open, watched, closed \} = useCockpitIssues\(\);/.test(cockpit) && /title="Open issues" count=\{view\.openCount\}/.test(cockpit));
+   && /const \{ open, watched, closed \} = issues;/.test(cockpit) && /const issues = useCockpitIssues\(\);[\s\S]*cardOf, issues \}/.test(src("messages/AnnouncementsContext.tsx")) && /title="Open issues" count=\{view\.openCount\}/.test(cockpit));
 
 done("✅ a red badge is always in Needs attention");

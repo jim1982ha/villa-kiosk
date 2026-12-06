@@ -25,7 +25,7 @@ import { TipTitle } from "@/components/common/InfoTip";
 import { useConfig } from "@/config/ConfigContext";
 import { useProfile } from "@/auth/ProfileContext";
 import { roleCan, type Capability } from "@/auth/permissions";
-import { useHA } from "@/ha/HAStateStore";
+import { useHAConfig } from "@/ha/HAStateStore";
 import { useDraftedSlice } from "@/hooks/useDraftedSlice";
 import { useScenePreview } from "@/hooks/useScenePreview";
 import { DEFAULT_SITE_TITLE, type RenderConfig } from "@/config/AppConfig";
@@ -63,7 +63,7 @@ const TABS: ModalTab<SettingsTab>[] = [
 export default function SettingsModal({ manager, onClose, onOpenConfigEditor, tab, onTab }: Props) {
   const { config } = useConfig();
   const { role } = useProfile();
-  const { haConfig } = useHA();
+  const haConfig = useHAConfig();   // not useHA(): the dialog would render again at every push of the villa's states
   // RBAC: which settings areas the active profile may use. Dashboard already
   // refuses to open this modal without "openSettings"; these narrow further.
   const can = (c: Capability) => roleCan(role, c);

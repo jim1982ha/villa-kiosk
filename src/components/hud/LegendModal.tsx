@@ -77,8 +77,10 @@ const STATUS_ITEMS: { label: string; swatch: string; note: string }[] = [
   { label: "Not kept", swatch: NOT_KEPT_COLOR, note: "A history older than the villa's system keeps" },
 ];
 
-export default function LegendModal({ onClose, listable, onListCategory, onShowTips }: {
+export default function LegendModal({ onClose, listable, onListCategory, onShowTips, has3d = true }: {
   onClose: () => void;
+  /** False on the villa pictures: the keys and the chip's line say what the pictures do (PictureView). */
+  has3d?: boolean;
   /** Open the Quick tips card again (FirstRunTips), as on a first sign-in; the device's "seen" mark is left as it is. */
   onShowTips: () => void;
   /** The categories this profile may list. */
@@ -160,7 +162,7 @@ export default function LegendModal({ onClose, listable, onListCategory, onShowT
           with a small "+3" on its bottom edge for the other rooms. Tap the +3
           to see every room, each with its own number, and the "−" to fold it
           again. The +3 takes the colour of anything wrong in the rooms it
-          hides. Tap a room's line to go to that room.
+          hides. {has3d ? "Tap a room's line to go to that room." : "Tap a room's line to list its devices."}
         </p>
         <div className="legend-grid">
           {CHIP_COUNTS.map((n) => (
@@ -177,7 +179,10 @@ export default function LegendModal({ onClose, listable, onListCategory, onShowT
         </div>
 
         {/* The keyboard, as the current Natural Scroll setting makes it act
-            (overviewKeys.overviewKeyHelp) — nowhere else says it. */}
+            (overviewKeys.overviewKeyHelp) — nowhere else says it.
+            ⚠️ THE PICTURES HAVE THEIR OWN KEYS (owner, 2026-12-06): this told a pictures device how to fly and walk.
+            Their buttons' keys are PictureView's PictureButton: an arrow moves, Enter taps, holding Enter holds. */}
+        {has3d ? (<>
         <div className="section-title">Moving around with a keyboard</div>
         <p className="muted body-text" style={{ marginTop: 4 }}>
           Bird's-eye view, hold a key to keep moving{config.naturalScrolling ? " (Natural Scroll is on)" : " (Natural Scroll is off)"}:
@@ -190,6 +195,12 @@ export default function LegendModal({ onClose, listable, onListCategory, onShowT
         <p className="muted body-text">
           Walking: ↑ ↓ or W S walk, ← → or A D turn, Q / E step sideways, Shift + ↑ ↓ look up or down.
         </p>
+        </>) : (<>
+        <div className="section-title">Using a keyboard</div>
+        <p className="muted body-text" style={{ marginTop: 4 }}>
+          Arrow keys move between badges and room chips, Enter taps the one you are on, holding Enter holds it.
+        </p>
+        </>)}
 
         <div className="section-title">Status colours</div>
         <p className="muted body-text" style={{ marginTop: 4 }}>

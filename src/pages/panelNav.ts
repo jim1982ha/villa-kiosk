@@ -17,7 +17,8 @@ import type { Surface } from "./surfaces";
 
 /** A list a device was opened from: a room's chip group or a category. */
 export type ListRef =
-  | { kind: "room"; room: string; entityIds: readonly string[] }
+  /** `at`: opened at its scenes (the room strip's Scenes). */
+  | { kind: "room"; room: string; entityIds: readonly string[]; at?: "scenes" }
   | { kind: "category"; category: Category };
 
 /** One step back from the open panel. */

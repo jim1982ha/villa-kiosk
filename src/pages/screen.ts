@@ -48,8 +48,8 @@ export interface Screen {
   /** A guest's problem report: the device it is about, "" for none (the
    *  Messages' "Report a problem"); null when no report is open. */
   guestReportFor: string | null;
-  /** The device Advanced Settings was opened for (its table filtered to it);
-   *  null when opened from Settings. */
+  /** The device whose own settings open in Advanced Settings' place (a device window's Edit); null for Advanced
+   *  Settings itself. */
   editorFocus: string | null;
   /** The device panel a window was opened FROM (its wrench: Advanced Settings, the Cockpit's fault form, the guest's
    *  report), with its own Back: closing that window opens it again. null when the window was opened otherwise. */
@@ -85,7 +85,8 @@ export type ScreenAction =
   | { type: "openFromList"; panel: ActivePanel | null }
   /** One step back: a panel, a window or a list. */
   | { type: "back" }
-  /** The open device's row in Advanced Settings. */
+  /** The open device's own settings (owner, 2026-12-06: settings/DeviceSettingsWindow, through Advanced Settings'
+   *  door; closing them gives the device back). */
   | { type: "editDevice" }
   /** The open device's fault: the Tickets tab's "Open a ticket" with the device
    *  filled in for a profile that manages faults, the guest's one-screen report for
@@ -112,6 +113,10 @@ export function screenReducer(s: Screen, a: ScreenAction, doors: Doors): Screen 
   // closing a window a device panel opened gives that panel back, with its own Back (Screen.panelReturn)
   const returned = (w: Surface | "guestReport"): Partial<Screen> =>
     s.panelReturn?.to === w ? { nav: s.panelReturn.nav, panelReturn: null } : {};
+  // ⚠️ A DEVICE WINDOW'S ISSUE CARD HAS ITS BUTTONS (owner, 2026-12-06): its Open / Edit Ticket opens the Cockpit over
+  // it, the device back on close, as its warning did (openFaults)
+  const cockpitOverPanel = (): Partial<Screen> => (s.nav.panel
+    ? { nav: NO_PANEL, windows: win(s.windows, "cockpit", true), panelReturn: { to: "cockpit", nav: s.nav } } : {});
   switch (a.type) {
     case "openWindow": {
       if (!mayOpen(a.window, doors)) return s;
@@ -174,14 +179,14 @@ export function screenReducer(s: Screen, a: ScreenAction, doors: Doors): Screen 
         panelReturn: { to: "cockpit", nav: s.nav } };
       return { ...s, nav: NO_PANEL, guestReportFor: id, panelReturn: { to: "guestReport", nav: s.nav } };
     }
-    case "raiseTicket": return doors.facility ? { ...s, faultFor: a.id, cockpitTab: "tickets" } : s;
+    case "raiseTicket": return doors.facility ? { ...s, faultFor: a.id, cockpitTab: "tickets", ...cockpitOverPanel() } : s;
     case "faultFormOpened": return s.faultFor === null ? s : { ...s, faultFor: null };
     case "openFaults":
       // Messages, where a device's faults are its open issue (owner, 2026-10-24); the device comes back on close
       if (!doors.facility || a.ids.length === 0) return s;
       return { ...s, nav: NO_PANEL, faultsFocus: a.ids, cockpitTab: "messages", windows: win(s.windows, "cockpit", true),
         panelReturn: { to: "cockpit", nav: s.nav } };
-    case "editTicket": return doors.facility ? { ...s, ticketFor: a.id, cockpitTab: "tickets" } : s;
+    case "editTicket": return doors.facility ? { ...s, ticketFor: a.id, cockpitTab: "tickets", ...cockpitOverPanel() } : s;
     case "ticketEditOpened": return s.ticketFor === null ? s : { ...s, ticketFor: null };
     case "reportProblem": return { ...s, guestReportFor: "" };
     case "closeGuestReport": return s.guestReportFor === null ? s : { ...s, guestReportFor: null, ...returned("guestReport") };

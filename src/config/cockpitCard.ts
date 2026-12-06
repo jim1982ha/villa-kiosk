@@ -17,7 +17,7 @@ import { MOVING_PILL, QUIET_PILL, pillClass } from "@/fm/tone";
 import type { RecordStatus } from "@/components/fm/RecordCard";
 import type { AgentCadence } from "@/agent/agentApi";
 import { cardCheck, LIVE_CHECK, watchedLive, type CheckSaid } from "@/fm/faultTiming";
-import { closedActions, helpAsked, overviewActions, workRecord, type WorkAction, type WorkRecord } from "@/fm/deviceWork";
+import { closedActions, helpAsked, overviewActions, scheduleActions, workRecord, type WorkAction, type WorkRecord } from "@/fm/deviceWork";
 import type { HelpAsked } from "@/fm/fmEngine";
 import { faultSource, type IssueSource } from "@/fm/issueSource";
 import { clockTime, docDate, momentText } from "@/utils/dateText";
@@ -47,6 +47,12 @@ function itemRecords(i: AttentionItem): WorkRecord[] {
  *  on the records of its line, or its device when it holds none (deviceWork.overviewActions). */
 const lineWork = (records: WorkRecord[], device: string | undefined): Pick<CardLine, "records" | "actions" | "asked"> =>
   ({ records, actions: overviewActions(records, device), asked: helpAsked(records) });
+
+/** A problem's own buttons: a late maintenance task's Log (deviceWork.scheduleActions: owner, 2026-12-06, its device's
+ *  Done raised a fault and closed it, the task still late), with or without a device; any other line's lineWork. */
+const itemWork = (item: AttentionItem, device: string | undefined): Pick<CardLine, "records" | "actions" | "asked"> =>
+  (item.kind === "schedule" && item.scheduleId ? { records: [], actions: scheduleActions(item.scheduleId), asked: null }
+    : lineWork(itemRecords(item), device));
 
 /** A problem's line inside ITS row: under a device, what attentionLine says ("Unlocked", "Entrance door unlocked");
  *  in a row that is the problem itself (no device), nothing: its title is the row's (its stage is its state line's,
@@ -343,7 +349,8 @@ export interface CardLine {
   text: string;
   /** The records it stands for, each with its stage; what its buttons act on. */
   records: WorkRecord[];
-  /** Done · Not a problem · Open Ticket (or Edit Ticket) · Need help on them, or the device when it holds none (lineWork). */
+  /** Done · Not a problem · Open Ticket (or Edit Ticket) · Need help on them, or the device when it holds none (lineWork);
+   *  a late task's Log (itemWork). */
   actions: WorkAction[];
   /** The Need help pressed on it that nothing has answered yet (deviceWork.helpAsked): its buttons say so. */
   asked: HelpAsked | null;
@@ -477,7 +484,7 @@ function mergedSources(a: LineSources | undefined, b: LineSources | undefined): 
 export function cockpitCard(group: AttentionGroup, cadence: AgentCadence | null, now: Date = new Date()): CardView {
   const line = (item: AttentionItem): CardLine => ({
     key: item.id,
-    ...lineWork(itemRecords(item), group.entityId),
+    ...itemWork(item, group.entityId),
     text: attentionLineIn(group, item),
     own: lineSources(item),
     story: item.story ?? item.fault?.story ?? [],

@@ -62,8 +62,8 @@ import type { InternalTexture } from "@babylonjs/core/Materials/Textures/interna
 //
 // Draco and KTX2 were each found reaching cdn.babylonjs.com and each fixed by
 // naming the asset. `EXT_meshopt_compression` is the third member of that set
-// and was missed: importing "@babylonjs/loaders/glTF" registers the whole
-// extension barrel, and MeshoptCompression's shipped default is
+// and was missed: babylonSideEffects registers it with the other compression
+// extensions, and MeshoptCompression's shipped default is
 // `${Tools._DefaultCdnUrl}/meshopt_decoder.js`. Nothing in this app configured
 // it, so a GLB carrying that extension would fetch a decoder from the public
 // internet at load time — on a villa iPad with no WAN, a model that never

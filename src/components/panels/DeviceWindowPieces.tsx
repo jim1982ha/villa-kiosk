@@ -1,5 +1,5 @@
 // src/components/panels/DeviceWindowPieces.tsx
-// WHAT EVERY DEVICE WINDOW SHOWS BESIDES ITS OWN CONTENT — its warning sign, Edit, Open Ticket, "Also on this
+// WHAT EVERY DEVICE WINDOW SHOWS BESIDES ITS OWN CONTENT — its open issues' cards (the camera: a warning sign), Edit, Open Ticket, "Also on this
 // device" (DeviceReadings) — defined once, from the open panel's actions (PanelActionsContext), and drawn by both
 // frames: the card window (BasePanel) and the camera's full screen (CameraPanel). Each frame chooses WHERE a piece
 // sits and its look (`className`); whether it shows, what it says and what a tap does are decided here.
@@ -8,12 +8,18 @@
 // none of these, so an offline camera listed in the Cockpit had no warning sign, no Edit and no wrench in its window,
 // and its readings were nowhere — each piece added to BasePanel had to be copied into it, and the last few were not.
 
+import { useMemo } from "react";
 import { Pencil, TriangleAlert } from "lucide-react";
-import { WorkButton } from "@/components/fm/WorkButtons";
+import { WorkButton, useCardWork } from "@/components/fm/WorkButtons";
 import Button from "@/components/common/Button";
 import { usePanelActions } from "./PanelActionsContext";
 import { useDeviceIssue } from "@/components/cockpit/useVillaAttention";
-import type { AttentionSeverity } from "@/config/attention";
+import { cardFocused, type AttentionSeverity } from "@/config/attention";
+import type { CardView } from "@/config/cockpitCard";
+import { useVillaModelOrNull } from "@/config/VillaModel";
+import { useAnnouncements } from "@/messages/AnnouncementsContext";
+import { listedIssues } from "@/messages/messagesModel";
+import { CockpitAttentionRow } from "@/components/cockpit/IssueCard";
 
 /** The device's warning while the Cockpit's Overview lists an issue for it or its linked entity (useDeviceIssue: a
  *  fault, an offline device, an alarm, late maintenance): what a tap opens and the issue's colour; null otherwise. */
@@ -24,7 +30,8 @@ export function useDeviceWarning(): { open: () => void; severity: AttentionSever
   return faults && issue ? { open: faults.open, severity: issue } : null;
 }
 
-/** The device window's warning (header, top right, owner 2026-10-24): the Cockpit's own sign in the colour of the
+/** The camera's warning over its picture (the card window draws its issue's card instead: DeviceIssues, owner
+ *  2026-12-06): the Cockpit's own sign in the colour of the
  *  most serious issue its Overview lists for the device (attention severity: .cockpit-attention-danger red, -warn
  *  amber, -lost grey, as the Overview's cards). Pure: a check draws it. */
 export function FaultsButton({ onOpen, severity, on }: {
@@ -39,7 +46,36 @@ export function FaultsButton({ onOpen, severity, on }: {
   );
 }
 
-/** Edit: this device's row in Advanced Settings, for a profile that may edit devices. The card window words it; the
+/** ⚠️ A DEVICE'S WINDOW SAYS WHAT IS WRONG, WITH ITS BUTTONS (owner, 2026-12-06): it showed only the warning sign, a tap
+ *  away from the Cockpit's card. The Inbox's own card of the device and of its linked entity's (CockpitAttentionRow,
+ *  the same open issues as the Inbox, as told: messagesModel.listedIssues), at the top of the window, with its Done · Not
+ *  a problem · Open Ticket · Need help or a late task's Log, carried out by the window's one useCardWork. Its name opens
+ *  the Cockpit on it. Nothing for a profile that does not manage Facility work (`faults`), nor while none is open. */
+export function DeviceIssues() {
+  const { faults } = usePanelActions();
+  const { issues, kept } = useAnnouncements();
+  const deviceOf = useVillaModelOrNull()?.devices.deviceOf;
+  const key = faults?.ids.join("|") ?? "";
+  const cards = useMemo(() => (key && deviceOf
+    ? listedIssues(issues, kept).open.filter((c) => cardFocused(c.entityId, key.split("|"), deviceOf)) : []),
+  [issues, kept, deviceOf, key]);
+  return faults && cards.length > 0 ? <DeviceIssueCards cards={cards} faults={faults} /> : null;
+}
+
+function DeviceIssueCards({ cards, faults }: { cards: CardView[]; faults: NonNullable<ReturnType<typeof usePanelActions>["faults"]> }) {
+  // ONE carrier per window, as one per Inbox: a second card's question puts the first one's buttons back
+  const work = useCardWork();
+  return (
+    <div className="panel-issues">
+      {cards.map((c) => (
+        <CockpitAttentionRow key={c.key} card={c} canManage work={work} onOpenEntity={faults.open}
+          onEditTicket={faults.editTicket} onRaiseTicket={faults.raiseTicket} />
+      ))}
+    </div>
+  );
+}
+
+/** Edit: this device's own settings (settings/DeviceSettingsWindow), for a profile that may edit devices. The card window words it; the
  *  camera's chrome, all icons over its picture, draws the pencil (`on="photo"`). */
 export function EditButton({ on }: { on?: "photo" }) {
   const { may, onEdit } = usePanelActions();

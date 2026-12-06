@@ -12,7 +12,7 @@
 // every press now goes through fm/workPress.pressOutcome, carried out in one place (useCardWork.press).
 
 import { useState, type ReactNode } from "react";
-import { Ban, BellOff, Check, LifeBuoy, Pencil, RotateCcw, Wrench } from "lucide-react";
+import { Ban, BellOff, Check, ClipboardCheck, LifeBuoy, Pencil, RotateCcw, Wrench } from "lucide-react";
 import { useFmData } from "@/fm/FmDataContext";
 import { WORK_ACTIONS, helpLine, type WorkAction, type WorkActionKind } from "@/fm/deviceWork";
 import type { HelpAsked } from "@/fm/fmEngine";
@@ -20,6 +20,7 @@ import type { FmTicket, FmTicketStatus } from "@/fm/fmTypes";
 import { carryOut, pressOutcome, type RaisedFault, type WorkGo } from "@/fm/workPress";
 import { momentText } from "@/utils/dateText";
 import FaultStageModal from "./FaultStageModal";
+import LogCompletion from "./LogCompletion";
 import { CardAsk } from "./RecordCard";
 import { backendFetch } from "@/auth/sessionLost";
 import ProblemLine from "@/components/common/ProblemLine";
@@ -31,7 +32,7 @@ interface PressOpts { raised?: (entityId: string) => RaisedFault; onOpen?: (go: 
 
 /** The presses of one list's cards, carried out — one per list, keyed by card, so a second card's question puts the
  *  first one's buttons back. */
-interface CardWork {
+export interface CardWork {
   /** The card whose close question is being asked, and which button asked it (No action needed). */
   asking: { key: string; kind: WorkActionKind } | null;
   /** Why the last step on this card did not land; null when it did, or none was tried. */
@@ -42,6 +43,9 @@ interface CardWork {
   /** The stage change whose form is open, and on which card. */
   staging: { key: string; tickets: FmTicket[]; to: FmTicketStatus } | null;
   endStaging: () => void;
+  /** The late task whose Log is open (LogCompletion), and on which card; its Log pressed again closes it. */
+  logging: { key: string; scheduleId: string } | null;
+  endLogging: () => void;
 }
 
 export function useCardWork(): CardWork {
@@ -49,6 +53,7 @@ export function useCardWork(): CardWork {
   const [asking, setAsking] = useState<CardWork["asking"]>(null);
   const [problem, setProblem] = useState<{ key: string; text: string } | null>(null);
   const [staging, setStaging] = useState<CardWork["staging"]>(null);
+  const [logging, setLogging] = useState<CardWork["logging"]>(null);
   return {
     asking,
     problemFor: (key) => (problem?.key === key ? problem.text : null),
@@ -60,6 +65,10 @@ export function useCardWork(): CardWork {
         return;
       }
       if (o.does === "go") { opts.onOpen?.(o.go); return; }
+      if (o.does === "log") {
+        setLogging((l) => (l?.key === key && l.scheduleId === o.scheduleId ? null : { key, scheduleId: o.scheduleId }));
+        return;
+      }
       if (o.does !== "write") return;
       // a write, and why it did not land on its card; on success the records say it: the card leaves its list, or
       // shows its Need help. A close ends its card's question.
@@ -73,6 +82,8 @@ export function useCardWork(): CardWork {
     cancel: () => setAsking(null),
     staging,
     endStaging: () => setStaging(null),
+    logging,
+    endLogging: () => setLogging(null),
   };
 }
 
@@ -91,14 +102,15 @@ const ICON: Record<WorkActionKind, ReactNode> = {
   editTicket: <Pencil size={14} aria-hidden />,
   closeTicket: <Ban size={14} aria-hidden />,
   reopen: <RotateCcw size={14} aria-hidden />,
+  logTask: <ClipboardCheck size={14} aria-hidden />,
 };
 
 /** What a work button says: its icon, then its words (fm/deviceWork's ONE wording per action) — a card's buttons and
- *  the Tickets tab's own and a device window's "Open Ticket" alike (WorkButton). Both words drawn when it has a short one: a card's row too narrow for
- *  every label in full shows the one word under the icon (07-facility.css, the row's width), any other place the label. */
+ *  the Tickets tab's own and a device window's "Open Ticket" alike (WorkButton). ⚠️ THE SAME WORDS ON EVERY SCREEN (owner,
+ *  2026-12-06: a narrow card said "Ignore", "Dismiss", "Help", and "Ticket" for Open Ticket and Edit Ticket alike): a card
+ *  too narrow for its labels in a line draws each under its icon, over two lines if it needs (07-facility.css). */
 function WorkLabel({ kind }: { kind: WorkActionKind }) {
-  const { label, short } = WORK_ACTIONS[kind];
-  return <>{ICON[kind]}{short ? <><span className="work-long">{label}</span><span className="work-short">{short}</span></> : label}</>;
+  return <>{ICON[kind]}<span className="work-words">{WORK_ACTIONS[kind].label}</span></>;
 }
 
 /** ⚠️ ONE WORK BUTTON (owner, 2026-11-06: a device window's wrench, beside Edit, opened the same ticket form as the
@@ -121,7 +133,7 @@ export function WorkButton({ kind, onClick, main = false, ariaLabel }: {
 /** ⚠️ THE MAIN ACTION, FIRST AND GREEN (owner, 2026-11-05, the "Status on top" card): Done on a fault, Close on a
  *  ticket, the first segment of the card's bar and of its question's (fm/deviceWork lists it first). It was Edit Ticket
  *  in the accent (2026-11-04); the strip now says a ticket is in progress, in that green. */
-const MAIN: Partial<Record<WorkActionKind, true>> = { done: true, doneNew: true, ticketDone: true };
+const MAIN: Partial<Record<WorkActionKind, true>> = { done: true, doneNew: true, ticketDone: true, logTask: true };
 
 export default function WorkButtons({ actions, cardKey, work, onOpen, raised, asked, name }: {
   actions: readonly WorkAction[];
@@ -140,9 +152,13 @@ export default function WorkButtons({ actions, cardKey, work, onOpen, raised, as
 }) {
   const problem = work.problemFor(cardKey);
   const staging = work.staging?.key === cardKey ? work.staging : null;
-  const after = (problem || staging) && <>
+  const logging = work.logging?.key === cardKey ? work.logging : null;
+  const after = (problem || staging || logging) && <>
     <ProblemLine className="fm-row-confirm">{problem}</ProblemLine>
     {staging && <FaultStageModal tickets={staging.tickets} to={staging.to} onClose={work.endStaging} />}
+    {/* a late task's Log: its form under the card it was pressed on, as on the Schedule tab (owner, 2026-11-01: a form
+        opens where it was asked) */}
+    {logging && <LogCompletion scheduleId={logging.scheduleId} onClose={work.endLogging} />}
   </>;
   if (actions.length === 0) return after || null;
   const confirming = work.asking?.key === cardKey ? actions.find((a) => a.kind === work.asking?.kind) : undefined;
@@ -153,7 +169,7 @@ export default function WorkButtons({ actions, cardKey, work, onOpen, raised, as
   }
   const buttons = actions.map((a) => (
     <WorkButton key={a.kind} kind={a.kind} main={!!MAIN[a.kind]}
-      ariaLabel={a.step.kind === "close" && name ? `${a.label} “${name}”` : a.short ? a.label : undefined}
+      ariaLabel={a.step.kind === "close" && name ? `${a.label} “${name}”` : undefined}
       onClick={() => work.press(cardKey, a, { raised, onOpen })} />
   ));
   return (

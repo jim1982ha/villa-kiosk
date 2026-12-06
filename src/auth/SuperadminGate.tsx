@@ -161,7 +161,7 @@ function SuperadminPrompt({
         ) : (
           <PinPad
             roleLabel="Authorisation required"
-            subtitle="Enter the 6-digit superadmin code"
+            subtitle={`Enter the ${SUPERADMIN_PIN_LENGTH}-digit superadmin code`}
             length={SUPERADMIN_PIN_LENGTH}
             backLabel="Cancel"
             helpText="This code is held by whoever is accountable for the villa's records. It authorises this one deletion and nothing else."

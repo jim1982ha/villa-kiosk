@@ -69,9 +69,10 @@ export function ticketCards(records: readonly FmTicket[], cardOf: CardOf): Devic
 /** Every button a card of open work can carry. An issue card's (the Inbox's): Done · Not a problem · Open Ticket (or Edit
  *  Ticket) · Need help, `doneNew` / `helpNew` on a card with no record yet (only what the villa's system reports: a fault for its
  *  device is raised with the press). A Tickets card's: Close · No action needed · Need help (`ticketDone`: the resolve form, work
- *  done; `closeTicket`: that ticket's records closed with nothing done and no cost, fmCommands' closeTickets). */
+ *  done; `closeTicket`: that ticket's records closed with nothing done and no cost, fmCommands' closeTickets). A late
+ *  maintenance task's: Log (`logTask`, scheduleActions). */
 export type WorkActionKind = "done" | "needHelp" | "notAProblem" | "doneNew" | "helpNew" | "openTicket" | "raiseTicket"
-  | "editTicket" | "ticketDone" | "closeTicket" | "reopen";
+  | "editTicket" | "ticketDone" | "closeTicket" | "reopen" | "logTask";
 
 /** What a button does once pressed (carried out as fm/workPress.pressOutcome says): record a stage change (FaultStageModal, to `to`), open the record's form, open
  *  the ticket form pointed at a device, ask for help on the records (a "help" step: the VESTA Agent asks the owner to
@@ -90,11 +91,15 @@ type WorkStep =
    *  records it: the Agent's resolve_ticket); without, closed with no action (no completion, no cost). `lasting`: closed
    *  with no action as "Not a problem while it lasts" (FmTicketUpdate.lasting). `ask`: the question asked in place of
    *  the buttons before it closes, and its yes; none: it closes as pressed. */
-  | { kind: "close"; ask?: { question: string; confirmLabel: string }; work?: true; lasting?: true };
+  | { kind: "close"; ask?: { question: string; confirmLabel: string }; work?: true; lasting?: true }
+  /** A late maintenance task's completion form (the Schedule tab's Log), under the card it was pressed on; the
+   *  action's one id is the task's. */
+  | { kind: "log" };
 
-/** `short`: its one word where the card's row is too narrow for every label in full (owner, 2026-11-04, a phone: "use
- *  1 word label and icon in the button"; WorkButtons.WorkLabel, 07-facility.css); none when the label is one word. */
-interface WorkActionSpec { label: string; short?: string; step: WorkStep }
+/** ⚠️ ONE WORDING PER ACTION, ON EVERY SCREEN (owner, 2026-12-06): a narrow card said "Ignore", "Dismiss", "Help" and
+ *  "Ticket" (Open Ticket and Edit Ticket alike) where a wide one said the label in full (owner, 2026-11-04: one word under
+ *  its icon on a phone). The label is said everywhere; a narrow card draws it under its icon (07-facility.css). */
+interface WorkActionSpec { label: string; step: WorkStep }
 
 /** The words of VESTA's alert buttons, READ FROM THE AGREEMENT (agent-contract.json `alertButtons`, owner, 2026-11-26:
  *  the same button says the same word on Telegram and in VESTA UI; this was a copy of the Agent's words). */
@@ -112,8 +117,6 @@ export const NEED_HELP = BUTTONS.need_help;
 export const NOT_A_PROBLEM = BUTTONS.not_a_problem;
 /** A close with nothing done: its button, and how its close is told (faultConfirm.closedTold). */
 export const NO_ACTION_NEEDED = "No action needed";
-/** The one words of Need help, Not a problem and a ticket's button on a narrow row (WorkActionSpec.short). */
-const HELP = "Help", IGNORE = "Ignore", TICKET = "Ticket";
 
 /** ONE wording per action. */
 export const WORK_ACTIONS: Record<WorkActionKind, WorkActionSpec> = {
@@ -124,22 +127,25 @@ export const WORK_ACTIONS: Record<WorkActionKind, WorkActionSpec> = {
   // ⚠️ NO QUESTION (owner, 2026-11-07: "remove this confirmation message when user click on `Done`"): it asked
   // "Done? VESTA checks it again before it closes." first; it closes as pressed, as Not a problem does
   done: { label: DONE, step: { kind: "close", work: true } },
-  needHelp: { label: NEED_HELP, short: HELP, step: { kind: "help" } },
+  needHelp: { label: NEED_HELP, step: { kind: "help" } },
   // ⚠️ NO QUESTION (owner, 2026-11-04: "When I click 'ignore' I don't want to see the confirmation message since it's
   // redundant"): it closes as pressed, as VESTA's own "Not a problem" does on Telegram and the tablet
-  notAProblem: { label: NOT_A_PROBLEM, short: IGNORE, step: { kind: "close", lasting: true } },
+  notAProblem: { label: NOT_A_PROBLEM, step: { kind: "close", lasting: true } },
   doneNew: { label: DONE, step: { kind: "raiseThen", then: "done" } },
-  helpNew: { label: NEED_HELP, short: HELP, step: { kind: "raiseThen", then: "help" } },
-  openTicket: { label: BUTTONS.open_ticket, short: TICKET, step: { kind: "stage", to: "in_progress" } },
+  helpNew: { label: NEED_HELP, step: { kind: "raiseThen", then: "help" } },
+  openTicket: { label: BUTTONS.open_ticket, step: { kind: "stage", to: "in_progress" } },
   // a card with no record yet (only what the villa's system reports): the same words, the ticket form for its device
-  raiseTicket: { label: BUTTONS.open_ticket, short: TICKET, step: { kind: "raise" } },
-  editTicket: { label: "Edit Ticket", short: TICKET, step: { kind: "edit" } },
+  raiseTicket: { label: BUTTONS.open_ticket, step: { kind: "raise" } },
+  editTicket: { label: "Edit Ticket", step: { kind: "edit" } },
   // the Tickets tab's work done, its form (what was done, cost, photos). ⚠️ SAID "CLOSE" (owner, 2026-11-04: "in the
   // Ticket card, the `Done` shall be renamed to `Close`"): it said Done, as the Inbox's (2026-10-30), until then
   ticketDone: { label: "Close", step: { kind: "stage", to: "resolved" } },
   // what it records in its words (owner, 2026-11-01): "Close" read as the normal end of a ticket, beside Done
-  closeTicket: { label: NO_ACTION_NEEDED, short: "Dismiss", step: { kind: "close", ask: { question: "Close this ticket? Nothing was done, no cost is recorded.", confirmLabel: NO_ACTION_NEEDED } } },
+  closeTicket: { label: NO_ACTION_NEEDED, step: { kind: "close", ask: { question: "Close this ticket? Nothing was done, no cost is recorded.", confirmLabel: NO_ACTION_NEEDED } } },
   reopen: { label: "Reopen", step: { kind: "stage", to: "open" } },
+  // ⚠️ A LATE TASK IS LOGGED, NEVER RAISED (owner, 2026-12-06): an overdue task's line had a device's buttons, and its
+  // Done raised a fault and closed it, the task still overdue. Its one button is the Schedule tab's Log, the same form
+  logTask: { label: "Log", step: { kind: "log" } },
 };
 
 /** A button on a card: what it is, and the records it acts on (never empty) — raiseTicket's: the device. */
@@ -200,6 +206,12 @@ export function overviewActions(records: readonly WorkRecord[], device?: string)
     tickets.length ? action("editTicket", [tickets[0]]) : action("openTicket", faults),
     ...needHelp(open),
   ];
+}
+
+/** The buttons of a late maintenance task's line (an Inbox card's, a device window's): Log, its completion form, the
+ *  Schedule tab's. No Done, Open Ticket or Need help: those raise a fault for its device, and the task stays late. */
+export function scheduleActions(scheduleId: string): WorkAction[] {
+  return [action("logTask", [scheduleId])];
 }
 
 /** ⚠️ NOT A PROBLEM ONLY BEFORE ANYONE TAKES IT ON (owner, 2026-11-04: on a ticket "it's irrelevant"; architecture

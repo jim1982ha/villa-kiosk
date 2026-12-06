@@ -88,12 +88,14 @@ export function PageLink({ page, label = "Open the page" }: {
 /** A record's buttons, drawn — pure (a check draws it): the ones `buttons` lists (announcements.offeredButtons: what this
  *  profile is offered) until one is pressed, then the choice made with VESTA's own short answer (`answer`) or the
  *  add-on's word (announcements.pressedRow). */
-export function ButtonRow({ buttons, onPress, presses, answer, why }: {
+export function ButtonRow({ buttons, onPress, presses, answer, why, more }: {
   buttons: readonly AnnouncementButton[]; onPress: (b: AnnouncementButton) => void; presses: PressState; answer?: string;
   /** the add-on's reason for a press that failed (presses.whyFailed) */
   why?: string;
+  /** A button of the screen's own after the record's (the notice's Open), in the same row. */
+  more?: ReactNode;
 }) {
-  if (buttons.length === 0) return null;
+  if (buttons.length === 0 && !more) return null;
   // the buttons still offered, or the choice made (announcements.pressedRow: every row of buttons alike)
   const row = pressedRow(buttons, presses, answer, why);
   return (
@@ -104,6 +106,7 @@ export function ButtonRow({ buttons, onPress, presses, answer, why }: {
           {b.label}
         </Button>
       ))}
+      {more}
       {row.said && <span className="vesta-notice-said">{row.said}</span>}
     </span>
   );
@@ -116,7 +119,7 @@ export function ButtonRow({ buttons, onPress, presses, answer, why }: {
  *  announcements.offeredButtons; a button that asks first asks in the tablet's one confirmation box (useConfirmDialog:
  *  an approval, owner 2026-10-28); a press goes through the page's one record (useAnnouncementPress) to its record's door
  *  (announcements.pressOf); VESTA's short answer comes back in this profile's conversation (ConversationContext). */
-export function RecordButtons({ record }: { record: Pressable }) {
+export function RecordButtons({ record, more }: { record: Pressable; more?: ReactNode }) {
   const profile = useProfileOrNull();
   const { presses, press, numberOf, why } = useAnnouncementPress(record);
   const { answers } = useConversation();
@@ -125,13 +128,13 @@ export function RecordButtons({ record }: { record: Pressable }) {
   // VESTA's answer to the last of this record's presses that has one
   const answer = offered.map((b) => numberOf(b.command)).reverse()
     .map((n) => (n !== undefined ? answers.get(n) : undefined)).find(Boolean);
-  return <><ButtonRow buttons={offered} onPress={(b) => pressOrAsk(b, ask, press)} presses={presses} answer={answer} why={why} />
+  return <><ButtonRow buttons={offered} onPress={(b) => pressOrAsk(b, ask, press)} presses={presses} answer={answer} why={why} more={more} />
     {dialog}</>;
 }
 
 /** A tap on `b`: sent at once, or — a button that asks first (an approval: its kind's `confirm`) — asked in the one
- *  confirmation box, sent only once confirmed. Pure: tests/oracles/conversation_model.mjs. */
-export function pressOrAsk(b: AnnouncementButton, ask: (q: Question) => void, press: (command: string) => void): void {
+ *  confirmation box, sent only once confirmed. */
+function pressOrAsk(b: AnnouncementButton, ask: (q: Question) => void, press: (command: string) => void): void {
   if (b.confirm) ask({ title: b.label, message: b.confirm, confirmLabel: b.label, run: () => press(b.command) });
   else press(b.command);
 }

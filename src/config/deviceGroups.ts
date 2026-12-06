@@ -690,3 +690,29 @@ export function groupEdit(c: Pick<AppConfig, "deviceGroups">, edit: GroupEdit): 
     }
   }
 }
+
+/** The group `entityId` is in, either role (one entity, one group: groupEdit). */
+export function groupOf(groups: readonly DeviceGroup[], entityId: string): DeviceGroup | undefined {
+  return groups.find((g) => g.primaryEntityId === entityId || g.memberEntityIds.includes(entityId));
+}
+
+/**
+ * "Show `entityId` together with `other`" (a device's own settings, owner 2026-12-06), as one of groupEdit's edits:
+ * `other` joins this device's group; else this device joins `other`'s; else a group is made, this device keeping the
+ * badge. groupEdit still refuses what would put an entity in two groups.
+ */
+export function showTogetherEdit(groups: readonly DeviceGroup[], entityId: string, other: string, id: string): GroupEdit {
+  const mine = groupOf(groups, entityId);
+  if (mine) return { kind: "add", groupId: mine.id, memberEntityId: other };
+  const theirs = groupOf(groups, other);
+  if (theirs) return { kind: "add", groupId: theirs.id, memberEntityId: entityId };
+  return { kind: "accept", primaryEntityId: entityId, memberEntityId: other, id };
+}
+
+/** "No longer show `entityId` with `other`", one of its group's devices: the device keeping the badge lets `other` go;
+ *  a member leaves the group itself. null when they are not in one group. */
+export function showApartEdit(groups: readonly DeviceGroup[], entityId: string, other: string): GroupEdit | null {
+  const g = groupOf(groups, entityId);
+  if (!g || groupOf(groups, other) !== g) return null;
+  return { kind: "remove-member", groupId: g.id, memberEntityId: g.primaryEntityId === entityId ? other : entityId };
+}

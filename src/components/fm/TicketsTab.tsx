@@ -35,6 +35,7 @@ import { SourceIcons } from "./sourceIcons";
 import WorkButtons, { WorkButton, useCardWork } from "./WorkButtons";
 import type { WorkGo } from "@/fm/workPress";
 import FoldedList from "@/components/common/FoldedList";
+import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
 import { useFmTerms } from "@/fm/useFmTerms";
 import { formatMoney } from "@/utils/money";
 
@@ -64,6 +65,8 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, editTicket, on
   const work = useCardWork();
 
   const tickets = useMemo(() => ticketCards(data.tickets, cardOfRecord), [data.tickets, cardOfRecord]);
+  // ⚠️ IN PAGES OF TEN, AS CLOSED (owner, 2026-12-06: "long lists are pages of ten"); a card is a device's tickets
+  const paged = usePaged(tickets, PAGE_CARDS);
   // ⚠️ THE CLOSED ONES ARE A SECTION OF THEIR OWN, FOLDED AND PAGED (owner, 2026-10-14): the VESTA Agent clears several
   // a day. Latest closed first; the server drops them after their retention window (supervisor-proxy _fm_expire).
   // ...THE TICKETS', NOT EVERY RECORD'S (owner, 2026-11-01): a fault the VESTA Agent cleared with nobody taking it on was
@@ -75,6 +78,9 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, editTicket, on
   const editor = useListEditor(listed);
   useEffect(() => {
     if (!editTicket) return;
+    // its form opens in its card's place: on that card's page
+    const at = tickets.findIndex((g) => g.records.some((r) => r.id === editTicket));
+    if (at >= 0) paged.go(Math.floor(at / PAGE_CARDS));
     editor.edit(editTicket);
     onEditOpened?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -173,7 +179,8 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, editTicket, on
           <InfoTip label="About tickets">A fault in Inbox › Open issues becomes a ticket only when you press Open Ticket on its card.</InfoTip>
         </span>} />
       )}
-      {tickets.length > 0 && <div className="fm-list">{tickets.map(ticket)}</div>}
+      {tickets.length > 0 && <div className="fm-list">{paged.page.map(ticket)}</div>}
+      {tickets.length > 0 && <Pager paged={paged} />}
 
       <FoldedList title="Closed" rows={closed} empty="No ticket closed yet."
         tip="Finished tickets, the latest closed first. A ticket reopened is a fault again, in Inbox › Open issues.">

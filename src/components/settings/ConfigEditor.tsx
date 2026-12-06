@@ -16,7 +16,7 @@
 // rows receive are actually referentially stable when nothing relevant to
 // THEM changed.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { ShowAll, useTruncated } from "@/components/common/TruncatedList";
 import { useDeviceSearch } from "@/hooks/useDeviceSearch";
 import { Link2 } from "lucide-react";
@@ -57,22 +57,11 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
   const { sceneEntityIds } = villa;
   // each card's name and room, as every screen says them (a row reads no live table of its own: EntityMapRow)
   const nameOf = useEntityLabel();
-  // Seed the filter when opened from a device panel's edit shortcut, so that
-  // entity's row is shown immediately.
+  // The filter, seeded when a start is given (a check or picture of the screen); a device window's Edit opens that
+  // device's own settings instead (DeviceSettingsWindow, owner 2026-12-06).
   const [search, setSearch] = useState(initialSearch ?? "");
   // ⚠️ THE TITLE'S COUNTS SHOW THE LISTS, ONE AT A TIME (owner, 2026-11-06), the devices on the map first
   const [view, setView] = useState<ListView>("on");
-
-  // Opened via a device panel's edit shortcut: scroll the modal straight to
-  // THIS entity's card instead of leaving it at the top (Villa location / 3D
-  // model source), which is what the surrounding modal scrolls to by default.
-  // Ref'd on the matched row below; only fires once, and only for that entry
-  // point — a manual search shouldn't yank the scroll position around.
-  const matchedRowRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (initialSearch) matchedRowRef.current?.scrollIntoView({ block: "start" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // EVERY stored device, one row each (config/deviceRecord), and what is missing — the villa model's ONE answer
   // (dismissedEntities.inventoryGaps): `staleIds` are rows Home Assistant does not have and the model does not name
@@ -82,11 +71,9 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
   const { rows: allRows, stale: staleIds, orphans: orphanIds } = villa.settings;
   const staleSet = useMemo(() => new Set(staleIds), [staleIds]);
 
-  // The model's 3D objects (saved when it loaded) and the device each shows, as the map decides it: each card's
-  // "3D object" field and its search (deviceRecord.objectLinks).
-  const catalog = useMemo(() => loadMeshCatalog(), []);
-  const links = useMemo(() => objectLinks(catalog, config.entityMap, config.meshBindings),
-    [catalog, config.entityMap, config.meshBindings]);
+  // each card's "3D object" field: the model's objects and its edits (useObjectEdits); a device moved to another entity
+  // shows in the list under its new id
+  const { links, addObject, giveBack, moveTo, pointAt, dialog: moveDialog } = useObjectEdits(setSearch);
 
   // "Not on the map": the villa's devices no 3D object shows (deviceGroups.unshownEntities: of a type this app can
   // draw, not hidden in the villa's system, not one a placed device already reads — a pump plug's energy meter is shown
@@ -140,38 +127,6 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
   // model load, and a stale one merely disappeared from THIS table while
   // staying in the fault picker, the offline count and readiness.
   const remove = useCallback((key: string) => edit(forgetMappings([key])), [edit]);
-
-  // Latest entities for the stable callbacks below (its name in the villa's system seeds a device made from nothing).
-  const entitiesRef = useRef(entities);
-  entitiesRef.current = entities;
-  // a card's "3D object" field: an object picked shows this device (a device not on the map is then on it), its ✕
-  // takes the object off it
-  const addObject = useCallback((object: string, id: string) => edit(bindMesh(object, id, entitiesRef.current[id])), [edit]);
-  const giveBack = useCallback((object: string, id: string) => edit(giveObjectBack(object, id, entitiesRef.current[object])), [edit]);
-  // a device on the map given another entity by its field's search (renamed in the villa's system): its 3D objects and
-  // settings go there, asked first; the list then shows it under its new id
-  const confirm = useConfirmDialog();
-  const nameRef = useRef(nameOf);
-  nameRef.current = nameOf;
-  const objectsRef = useRef(links.byDevice);
-  objectsRef.current = links.byDevice;
-  const ask = confirm.ask;
-  // ONE move for both ("Point it there" on an object whose entity is gone): the list then shows it under its new id
-  const pointAt = useCallback((id: string, to: string) => {
-    edit(repointDevice(id, to, entitiesRef.current[to]));
-    setSearch(to);
-  }, [edit]);
-  const moveTo = useCallback((id: string, to: string) => {
-    if (id === to) return;
-    const name = nameRef.current(id), toName = nameRef.current(to);
-    const objects = objectsRef.current.get(id) ?? [];
-    ask({
-      title: "Move to another entity?",
-      message: `${name}'s ${objects.length === 1 ? "3D object" : "3D objects"} (${objects.join(", ")}) and settings move to ${toName} (${to}). ${id} leaves the map.`,
-      confirmLabel: "Move it",
-      run: () => pointAt(id, to),
-    });
-  }, [ask, pointAt]);
 
   // The list's one field also prepares a device (moved from Villa's "Bound 3D objects", 2026-11-06): its settings are
   // ready the moment a model with an object named after it is uploaded; an id the villa's system does not have yet is
@@ -271,7 +226,6 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
               entity={entities[key]}
               name={nameOf(key)}
               stale={staleSet.has(key)}
-              matchedRowRef={key === initialSearch ? matchedRowRef : undefined}
               onRemove={sceneEntityIds.has(key) ? undefined : remove}
             />
           ))}
@@ -290,7 +244,55 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
         </div>
       ))}
       {view === "off" && <ShowAll list={offShown} noun="entity" plural="entities" />}
-      {confirm.dialog}
+      {moveDialog}
     </>
   );
+}
+
+/**
+ * A device's "3D object" field and its edits, for every window drawing one (the Devices list, a device's own
+ * settings): the model's objects (saved when it loaded) and the device each shows, as the map decides it
+ * (deviceRecord.objectLinks); an object picked shows the device (a device not on the map is then on it); its ✕ gives a
+ * re-mapped object back; a device on the map given another entity by its field's search (renamed in the villa's
+ * system) moves its 3D objects and settings there, asked first (`dialog`). `onMoved`: the entity it moved to.
+ * Every callback keeps its identity (the latest values read through refs), so React.memo skips the other cards.
+ */
+export function useObjectEdits(onMoved?: (to: string) => void) {
+  const { config } = useConfig();
+  const edit = useDialogSetting("entityMap").set;
+  const { entities } = useHA();
+  const nameOf = useEntityLabel();
+  const catalog = useMemo(() => loadMeshCatalog(), []);
+  const links = useMemo(() => objectLinks(catalog, config.entityMap, config.meshBindings),
+    [catalog, config.entityMap, config.meshBindings]);
+  // Latest entities for the stable callbacks below (its name in the villa's system seeds a device made from nothing).
+  const entitiesRef = useRef(entities);
+  entitiesRef.current = entities;
+  const addObject = useCallback((object: string, id: string) => edit(bindMesh(object, id, entitiesRef.current[id])), [edit]);
+  const giveBack = useCallback((object: string, id: string) => edit(giveObjectBack(object, id, entitiesRef.current[object])), [edit]);
+  const confirm = useConfirmDialog();
+  const nameRef = useRef(nameOf);
+  nameRef.current = nameOf;
+  const objectsRef = useRef(links.byDevice);
+  objectsRef.current = links.byDevice;
+  const movedRef = useRef(onMoved);
+  movedRef.current = onMoved;
+  const ask = confirm.ask;
+  // ONE move for both ("Point it there" on an object whose entity is gone)
+  const pointAt = useCallback((id: string, to: string) => {
+    edit(repointDevice(id, to, entitiesRef.current[to]));
+    movedRef.current?.(to);
+  }, [edit]);
+  const moveTo = useCallback((id: string, to: string) => {
+    if (id === to) return;
+    const name = nameRef.current(id), toName = nameRef.current(to);
+    const objects = objectsRef.current.get(id) ?? [];
+    ask({
+      title: "Move to another entity?",
+      message: `${name}'s ${objects.length === 1 ? "3D object" : "3D objects"} (${objects.join(", ")}) and settings move to ${toName} (${to}). ${id} leaves the map.`,
+      confirmLabel: "Move it",
+      run: () => pointAt(id, to),
+    });
+  }, [ask, pointAt]);
+  return { links, addObject, giveBack, moveTo, pointAt, dialog: confirm.dialog };
 }

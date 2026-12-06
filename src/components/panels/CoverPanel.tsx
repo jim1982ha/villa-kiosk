@@ -45,7 +45,8 @@ export default function CoverPanel({ entity, mapping, onClose }: PanelProps) {
         <div className="field">
           <label className="eyebrow">Position · {position.value}%</label>
           <input
-            type="range" min={0} max={100} {...position.rangeProps}
+            type="range" min={0} max={100} aria-label="Position" aria-valuetext={`${position.value}%`}
+            {...position.rangeProps}
           />
         </div>
       )}

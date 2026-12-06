@@ -477,6 +477,11 @@
   .hud-home-btn:hover { background: var(--bg-input); }
 }
 .hud-home-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The pictures' plain mark (HUD.tsx): the same box, nothing to press, so no pointer and no hover cue. */
+.hud-home-mark { cursor: default; }
+@media (hover: hover) {
+  .hud-home-mark:hover { background: none; }
+}
 /* Invisible 44px hit area: .hud-home-btn::before, grouped with the floor buttons' above — on ::before, not ::after,
    because ::after is already spoken for by .has-hold-action's "hold does more" dot below. */
 /* The confirmation flash (applied/saved/etc.) renders as a TOPBAR-level
@@ -626,18 +631,6 @@
 }
 .summary-tile:disabled { cursor: default; opacity: 0.9; }
 
-/* A tile that is ONLY its glyph (the Scene button). It carries no label and no
-   value, so the asymmetric right padding — which exists purely to separate the
-   icon chip from the text beside it — would leave dead space on one side and
-   read as a mis-aligned tile. Vertical padding is deliberately the base tile's
-   6px so the two sit at exactly the same height in the bar.
-
-   Not merged with the phone-portrait rule below that strips text from EVERY
-   tile: that one is a "there genuinely isn't room" rule and it also flattens
-   the icon chip, while this is a permanent property of one button that keeps
-   its chip at every width so it still matches the plated tiles beside it. */
-.summary-tile-iconly { min-width: 0; padding: 6px 10px; gap: 0; }
-
 .summary-tile-icon {
   display: flex; align-items: center; justify-content: center;
   width: var(--chip-size); height: var(--chip-size); flex: 0 0 auto;
@@ -726,13 +719,10 @@
   min-height: 38px; margin: 0 2px 6px;
   font-size: var(--text-sm); font-weight: 700; letter-spacing: 0.04em; color: var(--text-primary);
 }
-/* "Scenes for this room" strip — SummaryGroupPanel's roomScenes, room-cluster
-   panel only. Sits BELOW the device list (the room's own devices are why the
-   modal was opened; scenes are a secondary shortcut for the same room),
-   separated by a hairline above so it still reads as a distinct action row
-   rather than another device. */
+/* "Scenes for this room" — SummaryGroupPanel's roomScenes, a room's list only. FIRST, under the title (owner,
+   2026-12-06), separated from the devices by a hairline below, so it reads as an action row, not another device. */
 .summary-room-scenes {
-  border-top: 1px solid var(--hairline); padding-top: 14px; margin-top: 14px;
+  border-bottom: 1px solid var(--hairline); padding-bottom: 14px; margin-bottom: 14px;
 }
 .summary-room-scenes .section-title { margin: 0 2px 6px; }
 .summary-room-scenes-row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -869,7 +859,7 @@
      and read as shifted right once that button moved into hud-left-col. The
      fix for that stretched it edge-to-edge (left AND right set, width:auto)
      and centred the tiles inside — which trades a lopsided bar for an
-     oversized one: on a portrait phone the tiles collapse to six icon chips
+     oversized one: on a portrait phone the tiles narrow to an icon over its value
      (see the 640px rule below), so a full-width bar is mostly empty glass with
      a huddle of icons in the middle. Reported from a 412px Android as exactly
      that.
@@ -916,34 +906,32 @@
   .summary-tile-value { font-size: var(--text-md); }
 }
 
-/* ── Narrow portrait phone: tiles collapse to their icons ────────────────────
-   The row is centred with its own max-width and pans horizontally past it, so
-   on a portrait phone the last tile was always half off the edge ("LIG  4 O")
-   and the live value it exists to show was the part that got cut. Dropping the
-   text is what makes every tile fit at once — six icon chips need about a
-   third of the width the labelled tiles do.
+/* ── Narrow portrait phone: each tile is its icon over its value ────────────
+   The row is centred with its own max-width, so on a portrait phone the last
+   labelled tile was always half off the edge ("LIG  4 O") and the live value
+   it exists to show was the part that got cut. The label goes (the icon says
+   which tile it is) and the value moves under the icon, small: "2 On", "26°C",
+   "Locked", "Scenes".
+   ⚠️ NOT BARE ICONS (owner, 2026-12-06): the tiles were icon chips alone
+   here, so the Lights tile never said "2 On" and the scene tile was a sparkle
+   with no word. And past the bar's width the tiles wrap, the row as a group,
+   rather than pan out of sight.
 
    Width-and-orientation driven, not overflow-driven, because CSS has no "if
-   this box overflows" selector and the alternative is a ResizeObserver whose
-   result feeds back into the width it measured. Portrait is qualified on
-   purpose: the same phone in landscape has room for the labels and keeps them,
-   so this is not a device rule, it is a "there genuinely isn't room" rule.
-
-   The tile keeps its full tap target, its tone ring and its aria-label — only
-   the visible text is dropped, so nothing becomes unreachable or unlabelled
-   for a screen reader. */
+   this box overflows" selector. Portrait is qualified on purpose: the same
+   phone in landscape has room for the labels and keeps them. */
 @media (max-width: 640px) and (orientation: portrait) {
-  .summary-tile-text { display: none; }
-  /* With the text gone the tile is a chip: square-ish, no asymmetric right
-     padding that only existed to separate icon from label. */
-  .summary-tile { min-width: 0; padding: 9px; gap: 0; }
+  .summary-bar { flex-wrap: wrap; column-gap: 2px; row-gap: 4px; }
+  .summary-tile { flex-direction: column; justify-content: center; min-width: 52px; padding: 6px 5px 5px; gap: 2px; }
+  .summary-tile-label { display: none; }
+  .summary-tile-text { align-items: center; }
+  .summary-tile-value { font-family: var(--font-ui); font-size: var(--text-2xs); font-weight: 600; line-height: 1.15; }
 
   /* ONE frame, not two. The BAR is the single floating surface (see
      .summary-bar) and a tile is a section of it — but the icon chip carries
      its own fill and hairline so that it stays a legible object when it sits
-     BESIDE a label. With the label gone the chip is the only thing in the
-     tile, so its border draws a box inside a box: five framed icons inside a
-     framed bar. Reported as a redundant frame around each icon.
+     BESIDE a label. Here the chip sits over a small word, so its border would
+     draw a box inside a box. Reported as a redundant frame around each icon.
 
      ⚠️ State is NOT lost with the fill. The chip's background is
      categorySurface()'s --tile-fill, but that is the second of three signals,
@@ -955,11 +943,8 @@
     background: none; border-color: transparent;
     width: auto; height: auto;
   }
-  /* Bigger, now that the glyph IS the tile rather than its decoration — it
-     was 21px inside a 40px chip at this tier, sized to leave room for a
-     surround that no longer exists. The tile's own 9px padding keeps the tap
-     target comfortably past --touch-min (30 + 18 = 48). */
-  .summary-tile-icon svg { width: 30px; height: 30px; }
+  /* The glyph and its word together keep the tap target past --touch-min (26 + 2 + 13 + 11 = 52). */
+  .summary-tile-icon svg { width: 26px; height: 26px; }
 }
 
 
@@ -1000,3 +985,17 @@
   border: 1.5px solid var(--status-warning); color: var(--status-warning);
   background: var(--bg-overlay); font-size: 13px; font-weight: 600; white-space: nowrap;
 }
+
+/* The left column's Rooms button (HUD; owner, 2026-12-06): the rail's width, its icon and its word under it
+   (common/Button `caption`), the presence tile's footprint. */
+.hud-left-col .hud-rooms-btn {
+  width: 100%; height: auto; min-height: 44px; padding: 4px 0;
+  flex-direction: column; gap: 2px;
+}
+.hud-left-col .hud-rooms-btn .btn-caption { font-size: var(--text-2xs); font-weight: 700; line-height: 1; }
+
+/* A chosen room's strip (hud/RoomStrip; owner, 2026-12-06): the first of the notices' column, right under the top bar.
+   Its slot is always in the page (the map keeps clear of it: mapCover) and takes no room while empty; the strip is a
+   control, so it takes its own taps in the column that otherwise lets them through. */
+.room-strip { display: flex; justify-content: center; max-width: 100%; pointer-events: auto; }
+.room-strip:empty { display: none; }

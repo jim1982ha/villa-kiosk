@@ -20,9 +20,11 @@
 // The controls stay tappable on purpose: a queued tap that lands right as the
 // socket returns is better than a control the user couldn't press at all.
 //
-// Not shown while merely "connecting" on FIRST load — the villa is still
-// behind its own loading overlay then, and a "disconnected" banner over a
-// loading screen reads as a failure when nothing has gone wrong yet.
+// On FIRST load it waits longer (OPENING_GRACE_MS) and says the villa's system cannot be reached: a cold start
+// connects behind the loading screen, and a "disconnected" banner over it would read as a failure when nothing has
+// gone wrong yet.
+// ⚠️ IT SAID NOTHING AT ALL BEFORE THE FIRST CONNECTION (owner, 2026-12-06): a VESTA UI opened while the villa's
+// system was down showed a loading screen or an empty villa, forever, with no word of why.
 
 import { useEffect, useRef, useState } from "react";
 import { WifiOff } from "lucide-react";
@@ -34,13 +36,14 @@ import { NoticeView } from "./Notice";
  *  an alarming banner — this is the difference between an indicator that
  *  informs and one that cries wolf. */
 const GRACE_MS = 2500;
+/** How long an opening may take to reach the villa's system before the notice says it cannot. Counted once from the
+ *  page's start, not restarted by each retry: the socket's retries flip its state every few seconds. */
+const OPENING_GRACE_MS = 10_000;
 
 export default function ConnectionBanner() {
   const { connection } = useHA();
-  const [show, setShow] = useState(false);
-  // Only warn about a connection that was previously ESTABLISHED. The very
-  // first connect happens behind the loading overlay; surfacing it there
-  // would report a normal cold start as a fault.
+  // "opening": never reached since the page opened; "dropped": a connection that was established is gone.
+  const [show, setShow] = useState<false | "opening" | "dropped">(false);
   const everConnected = useRef(false);
 
   useEffect(() => {
@@ -49,10 +52,15 @@ export default function ConnectionBanner() {
       setShow(false);
       return;
     }
-    if (!everConnected.current) return;
-    const t = setTimeout(() => setShow(true), GRACE_MS);
+    if (!everConnected.current) return; // the opening's own wait, below
+    const t = setTimeout(() => setShow("dropped"), GRACE_MS);
     return () => clearTimeout(t);
   }, [connection]);
+
+  useEffect(() => {
+    const t = setTimeout(() => { if (!everConnected.current) setShow("opening"); }, OPENING_GRACE_MS);
+    return () => clearTimeout(t);
+  }, []);
 
   if (!show) return null;
 
@@ -60,6 +68,13 @@ export default function ConnectionBanner() {
   // lines on a phone, turning a status pill into a slab covering a third of the villa. The short one says the only
   // thing that has to fit: it is reconnecting, so nothing will respond yet. Drawn as every notice is (Notice), in the
   // map's "contact lost" amber.
+  if (show === "opening") {
+    return (
+      <NoticeView tone="unavailable" icon={<WifiOff size={16} />} stays>
+        Can&rsquo;t reach the villa&rsquo;s system, retrying…
+      </NoticeView>
+    );
+  }
   return (
     <NoticeView tone="unavailable" icon={<WifiOff size={16} />} stays>
       <span className="conn-banner-full">

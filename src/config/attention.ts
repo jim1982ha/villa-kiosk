@@ -49,6 +49,8 @@ export interface AttentionItem {
    *  panel) — a fault/schedule with no device behind it (a whole-villa task,
    *  a free-text device description) has none, so it renders as read-only. */
   entityId?: string;
+  /** Set on a late maintenance task (kind "schedule"): the task it is, whose completion its Log saves. */
+  scheduleId?: string;
   /** Set on a fault: the record it is, so its card can take it on or close it
    *  (FmDataContext.advanceTickets / closeTickets). */
   ticketId?: string;
@@ -577,6 +579,7 @@ export function attentionOf(opts: AttentionInputs): Pick<VillaProblems, "attenti
     items.push({
       id: `schedule:${s.schedule.id}`,
       kind: "schedule",
+      scheduleId: s.schedule.id,
       title: s.schedule.title,
       detail: DUE_WORDS[s.state].word,   // its state's ONE word (the Schedule's pill's, the recap's)
       source: "schedule",

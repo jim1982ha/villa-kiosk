@@ -7,6 +7,7 @@
 
 import { momentText } from "@/utils/dateText";
 import { useEffect, useRef, useState } from "react";
+import { useNow } from "@/hooks/useInterval";
 import { Ban, Mic, RotateCcw, Send, Square, Volume2 } from "lucide-react";
 import IconButton from "@/components/common/IconButton";
 import Window, { WindowHeader } from "@/components/common/Window";
@@ -22,9 +23,8 @@ import Button from "@/components/common/Button";
 
 /** One line of the thread: who said it, when, its words, the camera pictures VESTA looked at and the page it attached
  *  ("Open the page" only for a profile the add-on serves pages to). A spoken question (hold to talk) carries the
- *  microphone, and says it was spoken until VESTA heard its words; an answer said aloud offers Listen. Pure: a check
- *  draws it. */
-export function TurnLine({ turn, canOpenPage, onListen, playing = false, onStop }: { turn: Turn; canOpenPage: boolean;
+ *  microphone, and says it was spoken until VESTA heard its words; an answer said aloud offers Listen. */
+function TurnLine({ turn, canOpenPage, onListen, playing = false, onStop }: { turn: Turn; canOpenPage: boolean;
   /** Listen pressed (the page's speaker: messages/speaker); none: no Listen drawn. */
   onListen?: (name: string) => void;
   /** Its sound is being said now: Stop in Listen's place (onStop: Stop pressed). */
@@ -57,7 +57,7 @@ export function TurnLine({ turn, canOpenPage, onListen, playing = false, onStop 
 }
 
 /** VESTA answering: its bubble with three dots, as every chat app shows "typing" (conversationModel.vestaWorking). */
-export function WorkingBubble() {
+function WorkingBubble() {
   return (
     <div className="vesta-turn vesta-working" role="status" aria-label="VESTA is answering">
       <span className="vesta-working-dot" /><span className="vesta-working-dot" /><span className="vesta-working-dot" />
@@ -70,7 +70,10 @@ export default function VestaWindow({ onClose, canOpenPage }: { onClose: () => v
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const end = useRef<HTMLDivElement>(null);
-  const working = vestaWorking(thread, Date.now());
+  // ⚠️ READ AGAINST A CLOCK, NOT ONLY ON A REDRAW: the dots and "No answer came" turn on time passing, and a redraw
+  // could be many seconds away, the dots left after VESTA gave up
+  const now = useNow(5_000);
+  const working = vestaWorking(thread, now);
   // each step in view as it comes, as a chat does: a question and the dots at the bottom, an answer from its start
   const follow = followOf(thread, working);
   useEffect(() => {
@@ -97,8 +100,8 @@ export default function VestaWindow({ onClose, canOpenPage }: { onClose: () => v
         {thread.lines.length === 0 && <EmptyLine>Ask VESTA about the villa: what is on, what happened, what to check.</EmptyLine>}
         {thread.lines.map((t) => <TurnLine key={t.key} turn={t} canOpenPage={canOpenPage} onListen={listen}
           playing={!!t.speech && t.speech === playing} onStop={stopListening} />)}
-        {vestaWorking(thread, Date.now()) && <WorkingBubble />}
-        {unanswered(thread.lines, Date.now()) && <p className="muted body-text">No answer came. Ask again.</p>}
+        {working && <WorkingBubble />}
+        {unanswered(thread.lines, now) && <p className="muted body-text">No answer came. Ask again.</p>}
         <div ref={end} />
       </div>
       <form className="vesta-thread-ask" onSubmit={(e) => { e.preventDefault(); submit(); }}>

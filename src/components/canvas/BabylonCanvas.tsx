@@ -27,12 +27,13 @@ import { debugFlagEnabled } from "@/utils/devLog";
 import { watchDisposed, staleDisposed } from "@/utils/leakWatch";
 import ModelUploader from "@/components/settings/ModelUploader";
 import ErrorReport from "@/components/ErrorReport";
+import VillaLoading from "@/components/canvas/VillaLoading";
 import {
   isCrashLooping, crashLoopInfo, startLoadAttempt, noteLoadPhase, noteLoadProgress, lastLoad, noteModel,
-  clearCrashLoop, noteContextLoss, captureError, buildReport,
+  noteContextLoss, captureError, buildReport,
 } from "@/utils/diagnostics";
 import { adoptDetected } from "@/config/mappingEdits";
-import { forget3dRecord, note3dOutcome, switchDeviceView } from "@/utils/deviceVerdict";
+import { note3dOutcome, switchDeviceView, try3dAgain } from "@/utils/deviceVerdict";
 import { missingImagesMessage, pipelineVersion } from "@/utils/glbRoomDataExtractor";
 import Button from "@/components/common/Button";
 import { useVillaPictures } from "@/components/canvas/useVillaPictures";
@@ -926,23 +927,8 @@ function VillaScene({
     <>
       <canvas ref={canvasRef} className="babylon-canvas" />
       {!sceneFail && (model.kind === "loading" || model.kind === "reconnecting") && (
-        <div className="center-overlay center-overlay-loading">
-          {/* aria-hidden: the spinner conveys nothing the status text below
-              doesn't already say, and an unlabelled decorative element is
-              noise to a screen reader. */}
-          <div className="spinner" aria-hidden="true" />
-          {/* role=status + aria-live=polite: the villa can take several
-              seconds to decode, and without this a screen-reader user got
-              silence between sign-in and the map appearing, with no way to
-              tell "still working" from "finished, but empty". aria-busy
-              marks the region as in-flight for assistive tech that reports
-              it. Progress is announced politely, so it never interrupts. */}
-          <div className="muted" role="status" aria-live="polite" aria-busy="true">
-            {model.kind === "reconnecting"
-              ? "Connection to the villa is unstable, reconnecting…"
-              : `Loading the villa…${model.progress > 0 && model.progress < 1 ? ` ${Math.round(model.progress * 100)}%` : ""}`}
-          </div>
-        </div>
+        <VillaLoading reconnecting={model.kind === "reconnecting"}
+          progress={model.kind === "loading" ? model.progress : 0} />
       )}
       {!sceneFail && model.kind === "none" && (
         <div className="center-overlay">
@@ -969,9 +955,16 @@ function VillaScene({
             ? <span style={{ whiteSpace: "pre-line" }}>{model.message}</span>
             : undefined}
           detail={report}
-          actions={!(model.kind === "error" && model.addon) && canManageModel
-            ? <Button onClick={() => cbRef.current.onNeedModel()}>Upload Model</Button>
-            : undefined}
+          // the add-on's model missing says "Re-upload it from Settings › Advanced Settings": the button it names
+          // ⚠️ EVERY PROFILE GETS A WAY OUT, laid out as the crash screen's (owner, 2026-12-06): a profile that may not
+          // manage the model saw no button at all.
+          actions={
+            <>
+              <Button onClick={() => reopen()}>Try again</Button>
+              <PicturesButton />
+              {canManageModel && <Button onClick={() => cbRef.current.onNeedModel()}>Upload Model</Button>}
+            </>
+          }
         />
       )}
       {sceneFail === "crash-loop" && (
@@ -990,12 +983,12 @@ function VillaScene({
           detail={report}
           actions={
             <>
-              <Button onClick={() => { clearCrashLoop(); forget3dRecord(); reopen(); }}>
+              <Button onClick={() => { try3dAgain(); reopen(); }}>
                 Try once more
               </Button>
               <PicturesButton />
               {canManageModel && (
-                <Button onClick={() => { clearCrashLoop(); cbRef.current.onNeedModel(); }}>
+                <Button onClick={() => { try3dAgain(); cbRef.current.onNeedModel(); }}>
                   Upload a lighter model
                 </Button>
               )}

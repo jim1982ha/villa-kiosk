@@ -45,6 +45,7 @@ export default function LightPanel({ entity, mapping, onClose }: PanelProps) {
         type="range"
         min={entity?.attributes.min_color_temp_kelvin ?? 2700}
         max={entity?.attributes.max_color_temp_kelvin ?? 6500}
+        aria-label="Colour temperature" aria-valuetext={`${kelvin.value}K`}
         {...kelvin.rangeProps}
       />
     </div>
@@ -68,7 +69,8 @@ export default function LightPanel({ entity, mapping, onClose }: PanelProps) {
         <div className="field">
           <label className="eyebrow">Brightness · {brightnessToPct(brightness.value)}%</label>
           <input
-            type="range" min={1} max={255} {...brightness.rangeProps}
+            type="range" min={1} max={255} aria-label="Brightness"
+            aria-valuetext={`${brightnessToPct(brightness.value)}%`} {...brightness.rangeProps}
           />
         </div>
       )}

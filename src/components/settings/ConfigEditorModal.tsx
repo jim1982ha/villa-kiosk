@@ -24,6 +24,7 @@ import { useProfile } from "@/auth/ProfileContext";
 import CentralModelInfo from "./CentralModelInfo";
 import { useGlbUpload, UploadModelButton, UploadProblem } from "./useGlbUpload";
 import ConfigEditor from "./ConfigEditor";
+import DeviceSettingsWindow from "./DeviceSettingsWindow";
 import TelemetryPanel from "./TelemetryPanel";
 import GroupedDevices from "./GroupedDevices";
 import UnavailableByDesign from "./UnavailableByDesign";
@@ -38,7 +39,7 @@ import { ADVANCED_SETTINGS_KEYS } from "@/config/configSlice";
 import ProblemLine from "@/components/common/ProblemLine";
 import Button from "@/components/common/Button";
 import OnOffToggle from "@/components/common/OnOffToggle";
-import { deviceView, switchDeviceView, type DeviceView } from "@/utils/deviceVerdict";
+import { deviceView, switchDeviceView, try3dAgain, type DeviceView } from "@/utils/deviceVerdict";
 
 /** ⚠️ EVERY TAB CARRIES TWO PANELS, AND THAT IS A RULE RATHER THAN AN
  *  ACCIDENT. This screen was a stack of six collapsible sections and read as
@@ -51,24 +52,22 @@ import { deviceView, switchDeviceView, type DeviceView } from "@/utils/deviceVer
  *  System holds a third since 2.496.454: how long the maintenance record is kept, a setting of what this box does
  *  with the villa's records (owner, 2026-10-20: moved here from the add-on's configuration page).
  *
- *  ⚠️ AND THE NON-OWNER VIEW WAS SIZED TOO. Every System panel is owner-only,
- *  so that whole tab is filtered out rather than rendered empty — a non-owner
- *  gets two tabs holding two panels apiece, which is the same shape. */
+ *  ⚠️ EVERY TAB IS EVERY VISITOR'S: only a profile that edits the villa's set-up opens this window (pages/surfaces
+ *  mayOpen, the editDevices door), so no tab is filtered by role. */
 type SettingsTab = "villa" | "devices" | "system";
 
-const TABS: (ModalTab<SettingsTab> & { owner?: true })[] = [
+const TABS: ModalTab<SettingsTab>[] = [
   { id: "villa", label: "Villa", icon: Home },
   { id: "devices", label: "Devices", icon: Boxes },
   // ⚠️ NO MESSAGES TAB (owner, 2026-11-03: its settings "shall appear directly in the main Settings page"): they are in
   // Settings › Messages, for the same profiles.
-  { id: "system", label: "System", icon: Wrench, owner: true },
+  { id: "system", label: "System", icon: Wrench },
 ];
 
 interface Props {
   /** Return to the Settings modal this was opened from. */
   onBack: () => void;
-  /** When opened from a device panel's edit shortcut, pre-filter the entity
-   *  table to this entity_id so its row is right there. */
+  /** Opened from a device window's Edit: that device, whose own settings open instead (DeviceSettingsWindow). */
   focusEntityId?: string;
   /** The heading the 3D view looks along, in degrees (SceneManager.viewHeadingDeg) — what "Set North" adopts. */
   viewHeadingDeg?: () => number | null;
@@ -107,7 +106,7 @@ function VillaCoordinates() {
 
 /** A stored coordinate as the field shows it while it is not being typed: six decimals at most, about 10 cm on the
  *  ground (owner, 2026-11-06: the villa's system hands it with thirteen); the stored number is never rounded. */
-export function coordinateText(n: number): string {
+function coordinateText(n: number): string {
   return String(Number(n.toFixed(6)));
 }
 
@@ -182,6 +181,8 @@ function PicturesOnThisDevice() {
   const on = (choice.value ?? kept) === "pictures";
   const set = (pictures: boolean) => {
     const view: DeviceView = pictures ? "pictures" : "3d";
+    // the preview behind Settings loads the 3D villa for real: it tries again, as Save would
+    if (view === "3d") try3dAgain();
     choice.set(view, view === kept ? null : () => switchDeviceView(view));
   };
   return (
@@ -223,17 +224,14 @@ function RecordsKept() {
 /** "Log Out All": immediately signs every device out — a lost tablet, a PIN someone saw. Two-tap confirm, same idiom
  *  as Facility's "Delete all" buttons: this signs the person clicking it out too, so it's worth pausing on. At the
  *  header's right since 2026-10-24 (owner: Back took its footer place, where Settings' "Advanced Settings" opener is). */
-function LogoutAll() {
+function LogoutAll({ onResult }: { onResult: (ok: boolean) => void }) {
   const { logoutAll } = useProfile();
-  const [failed, setFailed] = useState(false);
-
+  // ⚠️ ITS FAILURE IS A LINE IN THE WINDOW, NOT BESIDE THE BUTTON (owner, 2026-12-06): inside the header's tool group it
+  // sat in the pill track; the window shows it in its body, with the model upload's problem.
   return (
-    <>
-      {failed && <ProblemLine>Could not reach the server, no session was signed out.</ProblemLine>}
-      <AskFirstButton on="tools" icon={<LogOut size={18} aria-hidden />} label="Log Out All"
-        tip="Log Out All" shortOnPhone
-        confirmLabel="Log out every device?" onConfirm={async () => setFailed(!(await logoutAll()))}>Log Out All</AskFirstButton>
-    </>
+    <AskFirstButton on="tools" icon={<LogOut size={18} aria-hidden />} label="Log Out All"
+      tip="Log Out All" shortOnPhone
+      confirmLabel="Log out every device?" onConfirm={async () => onResult(await logoutAll())}>Log Out All</AskFirstButton>
   );
 }
 
@@ -267,7 +265,16 @@ export function HeaderActions({ glbUpload, logout }: {
   );
 }
 
-export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDeg }: Props) {
+/** ⚠️ A DEVICE WINDOW'S EDIT OPENS THAT DEVICE'S OWN SETTINGS (owner, 2026-12-06): `focusEntityId` set, the short
+ *  window (DeviceSettingsWindow), through the same door and the same way back (pages/screen editDevice); otherwise
+ *  Advanced Settings, the full list. */
+export default function ConfigEditorModal(props: Props) {
+  return props.focusEntityId
+    ? <DeviceSettingsWindow entityId={props.focusEntityId} onClose={props.onBack} />
+    : <AdvancedSettings {...props} />;
+}
+
+function AdvancedSettings({ onBack, viewHeadingDeg }: Props) {
   // ⚠️ ONE DRAFT FOR WHAT THIS DIALOG EDITS (configSlice.ADVANCED_SETTINGS_KEYS). Every edit below applies live on this
   // device and reaches every tablet at Save; the draft records what this dialog itself changed, item by item. Over
   // Settings, Settings' draft records the same changes and this dialog just closes back to it; on its own, it is this
@@ -276,27 +283,25 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
   // own (a device window's "edit"), it draws its own (owner, 2026-10-22: Advanced Settings joins Save / Cancel).
   const own = useDraftedSlice(ADVANCED_SETTINGS_KEYS);
   const notice = useAppNotice();
-  const commit = own.nested ? undefined : { dirty: own.dirty, save: own.save, discard: () => { own.discard(); } };
+  // ⚠️ saving and its refusal go with it, as Settings' do: Save greys while it sends, and a refused Save says why
+  const commit = own.nested ? undefined : {
+    dirty: own.dirty, saving: own.saving, error: own.problem, save: own.save, discard: () => { own.discard(); },
+  };
   // Back: what is still being typed is written, and over Settings every change waiting for Save is handed to it
   // (DraftedSlice.close), where Settings' Save / Cancel own it like every other change made here.
   const back = () => { own.close(); onBack(); };
   const exit = commit ? footerExits(commit, onBack, notice).cancel : back;
   // Focus trap + Escape + focus restore (see useModalA11y).
   const { role } = useProfile();
-  // ⚠️ FILTERED BEFORE THE INITIAL VALUE IS CHOSEN, so a non-owner can never
-  // start on a tab that is not in their strip — which would render an empty
-  // body under a tab bar highlighting nothing.
-  const tabs = TABS.filter((t) => roleCan(role, "editConfig") || !t.owner);
-  // ⚠️ THE EDIT SHORTCUT OPENS ON "Devices". Arriving from a device panel's
-  // "edit" and landing on Villa would hide the row the operator came for —
-  // the same defect the old collapse's `defaultOpen` guarded against one level
-  // down, which is the guard this tab replaces rather than drops.
-  const [tab, setTab] = useState<SettingsTab>(
-    focusEntityId ? "devices" : (tabs[0]?.id ?? "villa"));
+  const [tab, setTab] = useState<SettingsTab>("villa");
   const canUploadModel = roleCan(role, "manageModel");
+  // ⚠️ TELEMETRY AND LOG OUT ALL ARE THE SERVER'S `administer` (supervisor-proxy _routes), not editConfig: asking the
+  // same right the server checks shows them to exactly the profiles it answers.
+  const administers = roleCan(role, "administer");
   // Central GLB/room-data upload — Owner only. In this modal's header, beside Log Out All (HeaderActions), not the main
   // app's top bar: it's an administration action scoped to Advanced Settings.
   const glbUpload = useGlbUpload(canUploadModel);
+  const [logoutFailed, setLogoutFailed] = useState(false);
 
   // ⚠️ EVERY CONTROL BELOW WRITES AS THE DIALOG, BY ITS SETTING'S ROW (useDialogSetting): what the open drafts' Cancel
   // takes back, and what no other device sees before Save. The model upload above writes its rooms through the config's
@@ -312,8 +317,8 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
             Log out all devices and the Back button, so that Back appears at the same position as where Advanced
             Settings is in the previous menu"): Settings → Advanced Settings → Back is one spot under the finger. The
             model's upload joined them here (owner, 2026-10-25), with one (i) for both. */}
-        {(canUploadModel || roleCan(role, "editConfig")) && (
-          <HeaderActions glbUpload={canUploadModel ? glbUpload : null} logout={roleCan(role, "editConfig") && <LogoutAll />} />
+        {(canUploadModel || administers) && (
+          <HeaderActions glbUpload={canUploadModel ? glbUpload : null} logout={administers && <LogoutAll onResult={(ok) => setLogoutFailed(!ok)} />} />
         )}
       </WindowHeader>
 
@@ -321,7 +326,7 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
           the body scrolls; putting the tabs inside would scroll them out of
           reach on the long tabs — the entity table is hundreds of rows. */}
       <ModalTabs
-        tabs={tabs}
+        tabs={TABS}
         active={tab}
         onSelect={setTab}
         label="Settings sections"
@@ -329,12 +334,13 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
 
       <div className="modal-body">
         <UploadProblem upload={glbUpload} />
+        {logoutFailed && <ProblemLine>Could not reach the server, no session was signed out.</ProblemLine>}
 
         {tab === "villa" && (
           <>
             {/* the villa's maintenance mode (owner, 2026-10-29): VESTA reads it from here, and the top bar shows it;
                 owner, 2026-11-03: the Villa tab's first setting, still for the profiles that edit the villa only */}
-            {roleCan(role, "editConfig") && <MaintenanceMode />}
+            <MaintenanceMode />
             {/* directly under Maintenance mode, no heading of its own (owner, 2026-12-06); its tip says it is
                 this device's choice only */}
             <PicturesOnThisDevice />
@@ -357,10 +363,8 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
                 nothing else. Each shows its first few rows with a filter above
                 and a "Show all" beneath (`common/TruncatedList`), which
                 answers "how many devices does this villa have" by looking
-                rather than by clicking. Arriving from a device panel's "edit"
-                pre-fills the filter, so the row that was come for is one of
-                the few on screen. */}
-            <ConfigEditor initialSearch={focusEntityId} title="Auto-detected entity settings" tip={<>
+                rather than by clicking. */}
+            <ConfigEditor title="Auto-detected entity settings" tip={<>
               {/* ⚠️ TWO SHORT SENTENCES (owner, 2026-11-06: nine lines no one reads at a glance) */}
               Every device the 3D villa can show, with its settings. Pick a list above; type in the search to find a
               device, or to prepare one whose 3D object is not in the model yet.
@@ -379,11 +383,7 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
           </>
         )}
 
-        {/* Owner only: the telemetry endpoint itself 403s other roles (it
-            carries other people's user-agents and error text), and logging
-            every device out is an owner act. The tab is not rendered for
-            other roles rather than rendered-and-403 — see the TABS filter. */}
-        {tab === "system" && roleCan(role, "editConfig") && (
+        {tab === "system" && (
           <>
             <TipTitle title="Maintenance records" tip={<>
               How many days faults, tickets, attachments and messages are kept: photos, repaired faults, work done, money
@@ -396,11 +396,17 @@ export default function ConfigEditorModal({ onBack, focusEntityId, viewHeadingDe
                 for an outer collapse to save — and hiding the section also
                 hid the Refresh/Copy/Download/Probe buttons, which are the
                 reason somebody opens this tab. */}
-            <TipTitle title="Device telemetry" tip={<>
-              What every device that opens the VESTA UI has reported, newest first: load times, errors and pauses.
-              Copy and Download give every detail; Clear empties the list.
-            </>} />
-            <TelemetryPanel />
+            {/* the telemetry endpoint answers `administer` only: it carries other people's user-agents and error
+                text, so it is not drawn for a profile it would refuse */}
+            {administers && (
+              <>
+                <TipTitle title="Device telemetry" tip={<>
+                  What every device that opens the VESTA UI has reported, newest first: load times, errors and pauses.
+                  Copy and Download give every detail; Clear empties the list.
+                </>} />
+                <TelemetryPanel />
+              </>
+            )}
 
           </>
         )}

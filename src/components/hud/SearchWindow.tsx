@@ -3,6 +3,8 @@
 // this profile may switch and the scenes it may run. What is listed is config/quickSearch's; every piece is the one
 // the app already has: a device is the summary lists' own row (useDeviceRows: its switch, its unlock and "ask before
 // switching" questions), a room's Go is the Rooms window's fly-to, a scene asks the scenes' own question.
+// ⚠️ BEFORE ANYTHING IS TYPED IT SUGGESTS (owner, 2026-12-06: it was blank until typing): this profile's scenes, the
+// Scene menu's own list, and the rooms (quickSearch); typing narrows them and adds the devices.
 
 import { useMemo, useState } from "react";
 import { MapPin, Search, Sparkles } from "lucide-react";
@@ -11,6 +13,7 @@ import ModalFooter from "@/components/common/ModalFooter";
 import SearchPicker from "@/components/common/SearchPicker";
 import EmptyLine from "@/components/common/EmptyLine";
 import Button from "@/components/common/Button";
+import { Pager, usePaged } from "@/components/common/Paged";
 import { useConfig } from "@/config/ConfigContext";
 import { useHA } from "@/ha/HAStateStore";
 import { useProfile } from "@/auth/ProfileContext";
@@ -51,20 +54,39 @@ export default function SearchWindow({ scenes, onClose, onGoToRoom, onOpenEntity
     src, rooms: config.teleportPoints, scenes,
   });
   const nothing = query.trim() && !found.rooms.length && !found.devices.length && !found.scenes.length;
+  // ⚠️ LONG LISTS ARE PAGES OF TEN (rules: Design), each section its own pages (common/Paged)
+  const rooms = usePaged(found.rooms);
+  const devices = usePaged(found.devices);
+  const sceneList = usePaged(found.scenes);
+
+  const scenesShown = found.scenes.length > 0 && (
+    <div className="summary-room-scenes">
+      <div className="section-title">Scenes</div>
+      <div className="summary-room-scenes-row">
+        {sceneList.page.map((s) => (
+          <Button icon={<Sparkles size={16} />} key={s.entityId} onClick={() => scene.ask(s)}>{s.name}</Button>
+        ))}
+      </div>
+      <Pager paged={sceneList} />
+    </div>
+  );
 
   return (
     <Window kind="content" label="Search" onClose={onClose} className="settings-modal search-window">
-      <WindowHeader title="Search" icon={<Search size={22} />}
-        under={role ? `What the ${ROLE_LABELS[role]} profile may control` : undefined} />
+      <WindowHeader title="Search" icon={<Search size={22} />} />
       <div className="modal-body">
+        {/* ⚠️ A SENTENCE, NOT AN EYEBROW (owner, 2026-12-06): under the title it was drawn in capitals */}
+        {role && <p className="muted body-text">What the {ROLE_LABELS[role]} profile may control</p>}
         <SearchPicker text={{ value: query, onChange: setQuery }} rows={() => []} onPick={() => {}} startOpen
           placeholder="Search devices, rooms and scenes" clear={!!query && { label: "Clear the search", run: () => setQuery("") }} />
         {nothing && <EmptyLine>Nothing found for “{query.trim()}”.</EmptyLine>}
+        {/* an empty box: the scenes first, then the rooms */}
+        {!query.trim() && scenesShown}
         {found.rooms.length > 0 && (
           <div className="summary-section">
             <div className="summary-section-heading"><span>Rooms</span></div>
             <div className="summary-entity-grid">
-              {found.rooms.map((r) => (
+              {rooms.page.map((r) => (
                 <div key={r.name} className="summary-entity-row search-room-row">
                   <span className="summary-entity-main">
                     <MapPin size={20} aria-hidden />
@@ -74,27 +96,20 @@ export default function SearchWindow({ scenes, onClose, onGoToRoom, onOpenEntity
                 </div>
               ))}
             </div>
+            <Pager paged={rooms} />
           </div>
         )}
         {found.devices.length > 0 && (
           <div className="summary-section">
             <div className="summary-section-heading"><span>Devices</span></div>
             <div className="summary-entity-grid">
-              {found.devices.map((id) => entities[id] && renderRow(entities[id], {
+              {devices.page.map((id) => entities[id] && renderRow(entities[id], {
                 canControl: true, onOpen: (entityId) => { onClose(); onOpenEntity(entityId); } }))}
             </div>
+            <Pager paged={devices} />
           </div>
         )}
-        {found.scenes.length > 0 && (
-          <div className="summary-room-scenes">
-            <div className="section-title">Scenes</div>
-            <div className="summary-room-scenes-row">
-              {found.scenes.map((s) => (
-                <Button icon={<Sparkles size={16} />} key={s.entityId} onClick={() => scene.ask(s)}>{s.name}</Button>
-              ))}
-            </div>
-          </div>
-        )}
+        {query.trim() && scenesShown}
       </div>
       <ModalFooter onClose={onClose} />
       {scene.dialog}
