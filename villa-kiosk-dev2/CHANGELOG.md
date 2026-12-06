@@ -1,3 +1,8 @@
+## 2.496.988
+
+- **Rooms on a phone, in rows.** Holding 1F or 2F on a phone lists the floor's rooms as small buttons several to a
+  line, all on the screen at once above the bottom bar, instead of a long column running off it.
+
 ## 2.496.987
 
 - **Only on counts linked devices.** A device whose linked entity is on stays on the map with Only on: the Jacuzzi
