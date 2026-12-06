@@ -15,11 +15,11 @@
 // role, Escape and Back, its warning sign, Edit, Open Ticket, its notice, "Also on this device"), so every change made
 // to "every device window" needed a second copy for it, and the issue line never reached it. The frame now draws its
 // pieces in two looks: the card, and over a full-screen video (`video`: the camera hands its picture and its own
-// controls, the frame places the issue line, the notice, Edit, Open Ticket, the readings, the linked switch and
-// sensor, Back and Close around them).
+// controls, the frame places the issue line, the notice, Edit, the readings, the linked switch and sensor, Back and
+// Close around them; Open Ticket is the card's alone).
 
 import Window, { WindowHeader } from "@/components/common/Window";
-import { useCallback, useEffect, useState, type CSSProperties, type MutableRefObject, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from "react";
 import { ArrowLeft, ListTree, X } from "lucide-react";
 import { linkedSwitchProps, usePanelActions, useStatusRule } from "./PanelActionsContext";
 import SwitchFace, { switchIcon } from "./SwitchFace";
@@ -108,9 +108,9 @@ export interface VideoLook {
   deviceControls?: ReactNode;
   /** The window's own buttons, after the linked switch and before Back and Close (the camera's fit, full screen). */
   controls?: ReactNode;
-  /** The bar beside the buttons (the camera's day); the linked sensor's strip is drawn under it by the frame. */
+  /** The bar above the buttons (the camera's day); the linked sensor's strip is drawn under it by the frame. */
   status: ReactNode;
-  /** A row right under the header's, always in sight while the rest comes and goes (the cameras' names). */
+  /** A row under the title, coming and going with the rest (the cameras' names). */
   names?: ReactNode;
   /** The window's own classes on the frame ("chrome-hidden") and what it listens to there. */
   className?: string;
@@ -267,7 +267,7 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
           {footerLeading}
           <EditButton />
           {/* the issue card holds the ticket's buttons while it shows */}
-          <OpenTicketButton besideIssues />
+          <OpenTicketButton />
         </div>
       } />
     </Window>
@@ -279,10 +279,11 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
 const VIDEO_LINKED_STRIP_PX = 16;
 
 /** ⚠️ THE FRAME OVER A FULL-SCREEN VIDEO (architecture review round 1, 2026-12-06): what CameraPanel drew by hand.
- *  The picture fills the window; the header (title, readings, Edit, Open Ticket, then the window's `names` row, then
- *  the issue line folded under it) and the bottom row (the bar, the buttons) are laid over it, and come and go with the
- *  window's own `className` ("chrome-hidden"), the `names` row excepted. Escape and Back, the focus kept in and the dialog's name are the frame's,
- *  as Window's are the card's. */
+ *  The picture fills the window; the header (the title, the window's `names` row, the issue line folded under them)
+ *  and the bottom row (the bar, every button under it) are laid over it, and come and go together with the window's
+ *  own `className` ("chrome-hidden"). No Open Ticket over a video (owner, 2026-12-06: "Remove the Open Ticket
+ *  button"): the issue line's cards keep the ticket's own buttons. Escape and Back, the focus kept in and the dialog's
+ *  name are the frame's, as Window's are the card's. */
 function VideoFrame({ title, label, entityId, offline, look, onClose }: {
   title: string; label: string; entityId?: string; offline: boolean; look: VideoLook; onClose: () => void;
 }) {
@@ -291,14 +292,30 @@ function VideoFrame({ title, label, entityId, offline, look, onClose }: {
   // Escape and Back (back one window when it was opened from another), the focus kept in: one call, as Window's
   const a11yRef = useModalA11y(back ? back.go : onClose);
   const { rootRef } = look;
+  const rootEl = useRef<HTMLDivElement | null>(null);
   const setRoot = useCallback((el: HTMLDivElement | null) => {
     (a11yRef as MutableRefObject<HTMLDivElement | null>).current = el;
+    rootEl.current = el;
     if (rootRef) rootRef.current = el;
   }, [a11yRef, rootRef]);
-  // "Also on this device" opens over the picture under its button; Escape and Back close it first
+  // "Also on this device" opens over the picture beside its button (readingsMenuPlace); Escape and Back close it first
   const [readingsOpen, setReadingsOpen] = useState(false);
   const closeReadings = useCallback(() => setReadingsOpen(false), []);
   useBackToClose(closeReadings, readingsOpen);
+  const readingsBtn = useRef<HTMLButtonElement | null>(null);
+  const [menuPlace, setMenuPlace] = useState<CSSProperties>();
+  useLayoutEffect(() => {
+    if (!readingsOpen) return;
+    const place = () => {
+      const root = rootEl.current?.getBoundingClientRect(), btn = readingsBtn.current?.getBoundingClientRect();
+      // beside the buttons, it opens left of the leftmost (a phone held sideways may have two columns of them)
+      const lefts = [...(rootEl.current?.querySelectorAll(".camera-controls button") ?? [])].map((b) => b.getBoundingClientRect().left);
+      if (root && btn) setMenuPlace(readingsMenuPlace(root, btn, Math.min(btn.left, ...lefts)));
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [readingsOpen]);
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [hovering, setHovering] = useState(false);
   // what the frame has open, or the mouse over its buttons, keeps the controls up (the window's own timer)
@@ -312,22 +329,12 @@ function VideoFrame({ title, label, entityId, offline, look, onClose }: {
   return (
     <div className={`camera-fullscreen${look.className ? ` ${look.className}` : ""}`} ref={setRoot}
       role="dialog" aria-modal="true" aria-label={label} {...look.rootProps}>
-      {/* the title at the top of the screen, the device window's pieces at its top right, the issue line under them */}
+      {/* ⚠️ THE TOP IS THE TITLE AND THE NAMES ONLY (owner, 2026-12-06: "I asked you to only move the camera shortcut
+          ones. The control buttons shall stay at the bottom"): the title, the window's `names` row, the issue line */}
       <div className="camera-header">
-        <div className="camera-header-row">
         <div className="camera-header-title">
           <div className="label">{title}</div>
           {look.underTitle}
-        </div>
-        <div className="camera-header-actions">
-          {hasReadings && (
-            <Button on="photo" lit={readingsOpen} icon={<ListTree size={16} aria-hidden="true" />}
-              label="Also on this device" aria-expanded={readingsOpen} onClick={() => setReadingsOpen((o) => !o)} />
-          )}
-          <EditButton on="photo" />
-          {/* the issue line holds the ticket's buttons while it shows, as in the card */}
-          <OpenTicketButton besideIssues />
-        </div>
         </div>
         {look.names}
         {/* what is wrong, one folded line, as in every device window */}
@@ -336,7 +343,7 @@ function VideoFrame({ title, label, entityId, offline, look, onClose }: {
       {readingsOpen && hasReadings && (
         <>
           <div className="camera-picker-backdrop" onClick={closeReadings} />
-          <div className="hud-menu camera-readings-menu" role="dialog" aria-label="Also on this device">
+          <div className="hud-menu camera-readings-menu" role="dialog" aria-label="Also on this device" style={menuPlace}>
             <DeviceReadings opened />
           </div>
         </>
@@ -355,23 +362,48 @@ function VideoFrame({ title, label, entityId, offline, look, onClose }: {
           {/* the linked sensor's day under the bar: the band the card draws (LinkedSensorRow), named on hover */}
           {linkedSensor && <VideoLinkedStrip entityId={linkedSensor.entityId} label={linkedSensor.label} vertical={rail} />}
         </div>
+        {/* every button of the window, under the bar at the right: the device's own, then the window's; each group wraps
+            whole onto the line above when the row cannot hold both */}
         <div className="camera-controls">
-          {/* the device's own buttons: one group among the others, on their line; it wraps whole when they do not fit */}
           <div className="camera-device-controls">{look.deviceControls}</div>
-          {/* the linked switch, the card's linked row over a video: lit while on */}
-          {linked && (
-            <Button on="photo" lit={linked.isOn} icon={switchIcon(linked.entityId, linked.isOn)} className="camera-linked-btn"
-              {...linkedSwitchProps(linked)}
-              tip={`${linked.label}: ${linkedStateWords(linked, linked.entityId)}${linked.known ? `, ${switchTip(linked.entityId, linked.isOn).toLowerCase()}` : ""}`}
-              style={vOrder(5)} />
-          )}
-          {look.controls}
-          {back && <Button on="photo" icon={<ArrowLeft />} label={`Back to ${back.label}`} style={vOrder(1)} onClick={back.go} />}
-          <Button on="photo" icon={<X />} label="Close" style={vOrder(1)} onClick={onClose} />
+          <div className="camera-window-controls">
+            {hasReadings && (
+              <Button ref={readingsBtn} on="photo" lit={readingsOpen} icon={<ListTree aria-hidden="true" />}
+                label="Also on this device" aria-expanded={readingsOpen} style={vOrder(3)}
+                onClick={() => setReadingsOpen((o) => !o)} />
+            )}
+            <EditButton on="photo" style={vOrder(4)} />
+            {/* the linked switch, the card's linked row over a video: lit while on */}
+            {linked && (
+              <Button on="photo" lit={linked.isOn} icon={switchIcon(linked.entityId, linked.isOn)} className="camera-linked-btn"
+                {...linkedSwitchProps(linked)}
+                tip={`${linked.label}: ${linkedStateWords(linked, linked.entityId)}${linked.known ? `, ${switchTip(linked.entityId, linked.isOn).toLowerCase()}` : ""}`}
+                style={vOrder(5)} />
+            )}
+            {look.controls}
+            {back && <Button on="photo" icon={<ArrowLeft />} label={`Back to ${back.label}`} style={vOrder(1)} onClick={back.go} />}
+            <Button on="photo" icon={<X />} label="Close" style={vOrder(1)} onClick={onClose} />
+          </div>
         </div>
       </div>
     </div>
   );
+}
+
+/** Where "Also on this device" opens over a video, from the frame's and its button's boxes: above the button, its right
+ *  edge at the button's, as tall as the room above allows; beside the buttons (left of `buttonsLeft`, the leftmost one's
+ *  edge, from the button's top) when the room above is short (a phone held sideways: the buttons in columns at the
+ *  right). Never closer than 12 px to the window's edges. */
+function readingsMenuPlace(root: DOMRectReadOnly, btn: DOMRectReadOnly, buttonsLeft: number): CSSProperties {
+  const EDGE = 12, GAP = 8, WANT = 200;
+  const width = Math.min(320, root.width - 2 * EDGE);
+  const roomAbove = btn.top - root.top - EDGE - GAP;
+  const clampRight = (r: number) => Math.max(EDGE, Math.min(r, root.width - width - EDGE));
+  if (roomAbove >= WANT) {
+    return { width, right: clampRight(root.right - btn.right), bottom: root.bottom - btn.top + GAP, maxHeight: Math.min(roomAbove, 420) };
+  }
+  const top = Math.max(EDGE, btn.top - root.top);
+  return { width, right: clampRight(root.right - buttonsLeft + GAP), top, maxHeight: Math.min(root.height - top - EDGE, 420) };
 }
 
 function VideoLinkedStrip({ entityId, label, vertical }: { entityId: string; label: string; vertical: boolean }) {
