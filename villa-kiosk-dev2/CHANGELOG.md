@@ -1,3 +1,10 @@
+## 2.496.990
+
+- **One rule for what you placed.** Every device you placed on the map counts by itself everywhere: hidden only when it
+  is hidden itself, in its own room, listed as itself; only the parts nobody placed gather under their device's
+  window. The Gym Room's and the parking door's special cases are gone, both now follow this rule. A family's list
+  (a top bar button held) shows every badge of that family, as the room lists do.
+
 ## 2.496.989
 
 - **"Is it on", one answer everywhere.** The badge, its small linked dot, Only on and the counts now read on/off the
