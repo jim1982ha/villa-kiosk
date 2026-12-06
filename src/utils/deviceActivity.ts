@@ -273,8 +273,8 @@ export function classifyDeviceActivity({ type, entity: s, condition }: Pick<Devi
     // TRANSITIONAL_STATES with the status palette).
     // ⚠️ AN UNLOCKED DOOR IS IN USE, NOT AN ALARM (owner, 2026-10-26: calm everywhere): "on", its plain dot (the
     // condition); only a jammed lock — the bolt failed — is a fault. What it does is where its bolt is (the one reading
-    // of a lock, stateColors.lockBolt): quiet while thrown or moving, else open, a state no lock names too (a switch
-    // drawn as a lock reading "on": open, no dot, as before).
+    // of a lock, stateColors.lockBolt): quiet while thrown or moving, else open (a switch drawn as a lock: "off"
+    // locked, "on" open, stateColors.lockState).
     case "lock": {
       const bolt = lockBolt(s.state);
       return bolt === "thrown" || bolt === "moving" ? "off" : "on";
