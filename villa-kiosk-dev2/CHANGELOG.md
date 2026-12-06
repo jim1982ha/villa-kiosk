@@ -1,3 +1,14 @@
+## 2.496.963
+
+- **One "are you sure?" everywhere.** Unlocking from a list row or a window's linked switch now asks the same question,
+  with the same firm vibration and the same waiting look, as the lock's own window. No device question answers in red
+  any more; every answer button looks the same.
+- **Choosing a room, the same from everywhere.** The Rooms picker, the Rooms ring, Search, a room chip and the
+  pictures' room lines all go through one path. Choosing a room while the 3D villa is still loading now shows its strip
+  at once and frames the room as soon as the villa appears (it did nothing before). The pictures' help now says a room's
+  line shows its controls.
+- **Cameras follow the profile.** The Cameras tile and the camera window list only the cameras this profile may watch.
+
 ## 2.496.962
 
 - **Rooms right under 2F.** In the left column, Rooms now comes straight after 1F and 2F; the walk / bird's-eye
