@@ -53,6 +53,10 @@ import "@babylonjs/core/Culling/Octrees/octreeSceneComponent";
 // (or refused, if a file marks it required). Every material, texture and
 // compression extension stays: the villa's model uses Draco, WebP, BasisU,
 // ior and specular, and a re-bake may add others.
+// ⚠️ THE DEFAULT MATERIAL CAME WITH THE BARREL'S glTF 1.0 LOADER (2.496.952 CI, villa_plan): a mesh with no material
+// draws and is picked with the scene's default material, made by the factory standardMaterial registers. Without it
+// the floor probe found no floor at all.
+import "@babylonjs/core/Materials/standardMaterial";
 import "@babylonjs/loaders/glTF/glTFFileLoader";
 import "@babylonjs/loaders/glTF/2.0/glTFLoader";
 import "@babylonjs/loaders/glTF/2.0/Extensions/EXT_lights_image_based";
