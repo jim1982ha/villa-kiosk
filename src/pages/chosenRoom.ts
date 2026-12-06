@@ -8,9 +8,6 @@
 // picker's said nothing at all while the 3D scene loaded. Every one now says `choose(how it was chosen)` here.
 
 import { roomKey } from "@/config/roomKey";
-import { effectiveCategory, subjectOf } from "@/config/EntityCategories";
-import { deviceLook, type LookSource } from "@/utils/deviceActivity";
-import type { HassEntity } from "@/types/ha.types";
 import type { TeleportPoint } from "@/types/scene.types";
 
 /** How a room was chosen: what was tapped, and what it names. */
@@ -100,28 +97,17 @@ export function shownRoom(s: ChosenRoom, covered: boolean): string | null {
   return covered ? null : s.room;
 }
 
-/** What a chosen room's strip holds. */
+/** What a chosen room's strip holds. ⚠️ NO WORD OF WHAT IS ON (owner, 2026-12-06: "why only showing if there is light
+ *  ON or OFF? there are plenty of other devices … just show the Devices button"): the room, its way to its devices. */
 export interface RoomStripContents {
   room: string;
   /** the room's devices, as its list shows them */
   entityIds: readonly string[];
-  /** the room's lights: its devices the map draws as lights (a lamp on a wall switch too) */
-  lights: HassEntity[];
-  /** how many of them are on */
-  lightsOn: number;
   /** the room has scenes this profile may run */
   hasScenes: boolean;
 }
 
-/** The strip's contents, from the room's devices and how every device looks (the map's own rule). */
-export function stripContents(room: string, entityIds: readonly string[], looks: LookSource, hasScenes: boolean): RoomStripContents {
-  // ⚠️ A LIGHT IS WHAT THE MAP DRAWS AS ONE (owner, 2026-12-06: a lamp on a wall switch was left out): the devices
-  // whose category is light, as their badges are, not only the `light.*` entities
-  const lights = entityIds.flatMap((id) => {
-    const e = looks.state(id);
-    if (!e) return [];
-    return effectiveCategory(subjectOf(id, looks.config.entityMap[id], e, looks.typeOf(id))) === "light" ? [e] : [];
-  });
-  const lightsOn = lights.filter((e) => deviceLook(e.entity_id, looks).power === "on").length;
-  return { room, entityIds, lights, lightsOn, hasScenes };
+/** The strip's contents. */
+export function stripContents(room: string, entityIds: readonly string[], hasScenes: boolean): RoomStripContents {
+  return { room, entityIds, hasScenes };
 }

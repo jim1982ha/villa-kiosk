@@ -885,7 +885,7 @@ function VillaView({ setSceneEntityIds, notices }: {
         <div className="room-strip">
           {/* hidden (not closed) under anything opened over the map: back to it when that closes (pages/chosenRoom) */}
           {chosen.strip && (
-            <RoomStrip key={chosen.strip.room} strip={chosen.strip} looks={chosen.looks} canControl={canControl}
+            <RoomStrip key={chosen.strip.room} strip={chosen.strip}
               onDevices={(s) => go({ type: "openList", list: { kind: "room", room: s.room, entityIds: [...s.entityIds] } })}
               onScenes={(s) => go({ type: "openList",
                 list: { kind: "room", room: s.room, entityIds: [...s.entityIds], at: "scenes" } })}
