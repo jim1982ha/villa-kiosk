@@ -195,6 +195,11 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
   // sensor as it stands now. The pictures draw no cones (no hasBeam): a camera's detector glows the camera's room. Its
   // colour is the status table's: a room in use red, an alarm's room amber (RoomHighlight).
   const linked = useMemo(() => linkedIndex(config.entityMap), [config.entityMap]);
+  // ⚠️ READ AGAIN ONLY WHEN A SENSOR'S "ON" CHANGES (speed audit): `entities` is a new object at every push from the
+  // villa's system. A sensor not "on" lights nothing (motionLit), and of a sensor motionRoutingOf reads only its id,
+  // its state and its device class: those of the sensors on are all the glow depends on, with the settings below.
+  const onNow = Object.values(entities).filter((e) => e.state === "on");
+  const onKey = onNow.map((e) => `${e.entity_id}\u0000${String(e.attributes?.device_class ?? "")}`).join("\u0001");
   const lit = useMemo(() => {
     const drawn = new Set(manifest?.badges.map((b) => b.id) ?? []);
     const source: MotionSource = {
@@ -206,8 +211,8 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
       motionAllowed: profileView(role).motion,
       enabled: config.roomGlowAndCones,
     };
-    return motionLit(Object.values(entities).map((e) => motionRoutingOf(e, source)));
-  }, [entities, config.entityMap, config.roomGlowAndCones, resolvedRooms, role, linked, manifest]);
+    return motionLit(onNow.map((e) => motionRoutingOf(e, source)));
+  }, [onKey, config.entityMap, config.roomGlowAndCones, resolvedRooms, role, linked, manifest]);
 
   // ── What is drawn live over the pictures (pictureOverlays: lamps, fans, curtains), each kind's stored items read
   // back by the kind itself, and what it draws them from ──────────────────────────────────────────────────────────
@@ -230,9 +235,9 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
     const area = freeArea(w, h, cover);
     return floorBands(area, manifest.floors, GAP_PX).map(({ floor, band }) => ({ floor, rect: pictureRect(band, floor.width, floor.height, cover, w) }));
   }, [manifest, w, h, cover]);
-  const place = useMemo((): PicturePlacement | null => {
+  const badgeSpots = useMemo((): PictureSpot[] | null => {
     if (!manifest || floors.length === 0) return null;
-    const spots: PictureSpot[] = floors.flatMap(({ floor, rect }) => manifest.badges.filter((b) => b.floor === floor.floor).flatMap((b) => {
+    return floors.flatMap(({ floor, rect }) => manifest.badges.filter((b) => b.floor === floor.floor).flatMap((b) => {
       if (!panelMapping(b.id, config.entityMap, role, entities[b.id], { control: false })) return [];
       // the badge as the 3D map draws it (utils/deviceBadge): its subject's category, pictogram and colour
       const { bake } = deviceBadge(b.id, looks);
@@ -240,8 +245,16 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
       return [{ id: b.id, x: rect.x + b.u * rect.w, y: rect.y + b.v * rect.h, category: bake.category,
         type: deviceTypeOf(b.id, null, config.entityMap[b.id]), look: deviceLook(b.id, looks) }];
     }));
-    return placePictureBadges(spots, { w, h, cover }, { metrics, iconScale: config.entityIconScale, rooms: resolvedRooms, open: openChip });
-  }, [manifest, floors, w, h, cover, entities, config, role, looks, metrics, resolvedRooms, openChip]);
+  }, [manifest, floors, entities, config, role, looks]);
+  // ⚠️ PLACED AGAIN ONLY WHEN WHAT IT PLACES CHANGES (speed audit): the spots are made again at every push from the
+  // villa's system, the placement pass is the costly part. Their key is every field the pass reads (where, which,
+  // and the whole look: a lamp switched on can change its room chip); JSON drops only the look's statusRule, a
+  // function the pass never reads (a window's pills do). The drawing itself (each badge's picture, a card's cells)
+  // is read from `looks` at every draw, so a badge whose look changes is drawn again either way.
+  const spotsKey = badgeSpots ? JSON.stringify(badgeSpots) : "";
+  const place = useMemo((): PicturePlacement | null => (badgeSpots
+    ? placePictureBadges(badgeSpots, { w, h, cover }, { metrics, iconScale: config.entityIconScale, rooms: resolvedRooms, open: openChip })
+    : null), [spotsKey, w, h, cover, metrics, config.entityIconScale, resolvedRooms, openChip]);
   // the opened chip is gone (its room went quiet, the screen changed): folded, so it does not spring open again
   const drawnOpen = place?.chips.find((c) => c.open)?.key ?? null;
   useEffect(() => { if (openChip && place && !drawnOpen) setOpenChip(null); }, [openChip, place, drawnOpen]);

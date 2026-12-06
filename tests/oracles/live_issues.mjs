@@ -588,7 +588,9 @@ ck("a card draws what cardActions says (no rule of its own)",
 // and stage form, and neither said what a Need help did. Both hand their buttons the one useCardWork; neither writes a
 // step, nor opens a stage form, itself
 ck("both tabs carry out their buttons' steps through the one useCardWork, never a step of their own",
-   [ov, tt].every((f) => /useCardWork\(\)/.test(f) && !/helpTickets|addTicket|advanceTickets|FaultStageModal|setStaging/.test(f))
+   // the Inbox's one is its list's (MessagesTab), handed down to every issue card's buttons
+   [MT, tt].every((f) => /useCardWork\(\)/.test(f)) && !/useCardWork\(\)/.test(ov)
+   && [ov, MT, tt].every((f) => !/helpTickets|addTicket|advanceTickets|FaultStageModal|setStaging/.test(f))
    && [icButtons, ...JSX.elements(JSX.parseTsx("components/fm/TicketsTab.tsx"), "WorkButtons")].every((b) => JSX.propText(b, "work") === "work"));
 
 console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");

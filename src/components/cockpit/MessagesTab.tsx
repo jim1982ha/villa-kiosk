@@ -34,7 +34,7 @@ import RecordCard, { type RecordCardProps } from "@/components/fm/RecordCard";
 import { eraseMessage, titleSentences, type Announcement } from "@/messages/announcements";
 import { QUIET_PILL } from "@/fm/tone";
 import { CockpitAttentionRow } from "./IssueCard";
-import { useCockpitIssues } from "./useVillaAttention";
+import { useCardWork, type CardWork } from "@/components/fm/WorkButtons";
 import { withCount } from "@/utils/countBadge";
 import EmptyLine from "@/components/common/EmptyLine";
 import Button from "@/components/common/Button";
@@ -43,12 +43,14 @@ import Button from "@/components/common/Button";
  *  cards"): whole under Issues (`opened`, no `onToggle`: the card itself is not pressed, its buttons are); a notification
  *  or a report folded until tapped, opened in its place and brought into view. A device window's warning brings its
  *  issue into view too. The look is RecordCard's alone, here only which card it is. */
-export function InboxCard({ item, opened, onToggle, canManage, onOpenEntity, onEditTicket, onRaiseTicket, focused }: {
+export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntity, onEditTicket, onRaiseTicket, focused }: {
   item: MessageItem;
   opened: boolean;
   onToggle?: () => void;
   /** This profile may manage Facility work: an issue's buttons, a report's page. */
   canManage: boolean;
+  /** The list's one carrier of an issue's presses (useCardWork). */
+  work: CardWork;
   onOpenEntity: (id: string) => void;
   onEditTicket: (ticketId: string) => void;
   onRaiseTicket: (entityId: string) => void;
@@ -58,8 +60,8 @@ export function InboxCard({ item, opened, onToggle, canManage, onOpenEntity, onE
   return (
     <div ref={ref} className="messages-card">
       {item.kind === "issue"
-        ? <CockpitAttentionRow card={item.card} onOpenEntity={onOpenEntity} canManage={canManage} onEditTicket={onEditTicket}
-            onRaiseTicket={onRaiseTicket} focused={focused} />
+        ? <CockpitAttentionRow card={item.card} onOpenEntity={onOpenEntity} canManage={canManage} work={work}
+            onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket} focused={focused} />
         : <AnnouncementCard item={item} canManage={canManage} folded={opened ? undefined : announcementWords(item.announcement).line}
             onToggle={onToggle} />}
     </div>
@@ -91,8 +93,13 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   const canManage = doors.facility;
   const canReport = doors.reportFault;
 
-  const { open, watched, closed } = useCockpitIssues();
-  const { kept, unread, unreadReports } = useAnnouncements();
+  // ⚠️ THE PROVIDER'S ISSUES (AnnouncementsContext: useCockpitIssues, read once for the page): a second read here
+  // recomputed every card on each push from the villa's system
+  const { kept, unread, unreadReports, issues } = useAnnouncements();
+  const { open, watched, closed } = issues;
+  // ⚠️ ONE PER LIST (WorkButtons CardWork, as the Tickets tab's): one per card line, a second card's question left the
+  // first one asking
+  const work = useCardWork();
   // something unread: opened on Notifications (ticket 18 of "One inbox"); a warning first
   const opening = { warning: !!focusFaults?.length };
   const [filter, setFilter] = useState<MessagesFilter>(() => start ?? openingFilter(unread, opening, unreadReports));
@@ -125,7 +132,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   const item = view.selected;
   // ⚠️ UNDER ISSUES EVERY CARD IS WHOLE AND NOT PRESSED (owner, 2026-11-01); elsewhere a tap opens one, or folds the one open
   const card = (i: MessageItem) => (
-    <InboxCard key={i.key} item={i} opened={showsIssues || item?.key === i.key} canManage={canManage}
+    <InboxCard key={i.key} item={i} opened={showsIssues || item?.key === i.key} canManage={canManage} work={work}
       onToggle={showsIssues ? undefined : () => setSelected(item?.key === i.key ? null : i.key)}
       onOpenEntity={onOpenEntity} onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket}
       focused={i.kind === "issue" && !!isFocus?.(i.card)} />

@@ -17,6 +17,7 @@ import { afterRead, cardOfMessage, listedIssues, messagePlaces, readAtOpening, s
 import type { CardView } from "@/config/cockpitCard";
 import { pressesOf, type PressState, type Presses } from "./presses";
 import { useCockpitIssues } from "@/components/cockpit/useVillaAttention";
+import type { CockpitIssues } from "@/config/cockpitIssues";
 
 /** What this tablet has seen (messagesModel.readAtOpening): per tablet, so in this browser's storage. Private
  *  mode or a full store keeps it for the page only: storedJson never throws. */
@@ -51,6 +52,8 @@ interface AnnouncementsAndUnread extends Announcements {
   /** The card the Cockpit draws for a message (messagesModel.cardOfMessage), null for a plain notification: its
    *  notice over the villa draws that card's head. */
   cardOf: (a: Announcement) => CardView | null;
+  /** The Cockpit's issues for this profile (useCockpitIssues), read once for the page: Messages draws these. */
+  issues: CockpitIssues;
 }
 
 const NONE: Announcements = { kept: [], villa: [], loaded: false, fresh: null };
@@ -73,7 +76,8 @@ function useFeed(read: (after: number | null, stop: AbortSignal) => Promise<Feed
   return state;
 }
 const NO_PRESSES = pressesOf(async () => "failed");
-const AnnouncementsContext = createContext<AnnouncementsAndUnread>({ ...NONE, unread: 0, unreadReports: 0, openIssues: 0, opened: () => {}, presses: NO_PRESSES, cardOf: () => null });
+const AnnouncementsContext = createContext<AnnouncementsAndUnread>({ ...NONE, unread: 0, unreadReports: 0, openIssues: 0, opened: () => {}, presses: NO_PRESSES, cardOf: () => null,
+  issues: { open: [], watched: [], closed: [] } });
 
 export function AnnouncementsProvider({ children }: { children: ReactNode }) {
   // ⚠️ TWO FEEDS, ONE LIST (tickets 26-27 of "One inbox"): the villa's announcements and VESTA's cards are read apart
@@ -114,7 +118,7 @@ export function AnnouncementsProvider({ children }: { children: ReactNode }) {
     const { unread, unreadReports } = messagePlaces({ ...issues, announcements: kept, read });
     const cardOf = (a: Announcement) => cardOfMessage(a, { ...issues, announcements: kept });
     const openIssues = listedIssues(issues, kept).open.length;
-    return { ...state, unread, unreadReports, openIssues, opened, presses, cardOf };
+    return { ...state, unread, unreadReports, openIssues, opened, presses, cardOf, issues };
   }, [state, kept, read, issues, opened, presses]);
   return <AnnouncementsContext.Provider value={value}>{children}</AnnouncementsContext.Provider>;
 }

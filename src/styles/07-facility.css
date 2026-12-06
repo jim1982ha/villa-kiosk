@@ -99,8 +99,12 @@
 /* 3-5. its quiet line, its words and who moved it, padded inside the frame; nothing to say, no padding */
 .fm-record-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 16px 14px; }
 .fm-record-main:empty { display: none; }
-/* an issue's name: the way to its device, not underlined (owner, 2026-11-02) */
-.fm-title-link { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+/* an issue's name: the way to its device, not underlined (owner, 2026-11-02). ⚠️ A FINGER'S REACH, THE SAME LOOK: the
+   card's only way to its device was its 22px line; 11px above and under it are pressed too, given back by a negative
+   margin so nothing moves, and the name's clip (its two-line overflow) widened by as much so it does not cut them */
+.fm-title-link { background: none; border: 0; padding: 11px 0; margin-block: -11px; font: inherit; color: inherit;
+  text-align: left; cursor: pointer; }
+.fm-record-name:has(> .fm-title-link) { padding-block: 11px; margin-block: -11px; }
 /* A word of a line that opens the place it names ("faults" Inbox › Open issues, "tickets" the Tickets tab: a readiness
    check's line, owner 2026-11-05): the line's own text, in the accent, underlined */
 .fm-text-link { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline;
