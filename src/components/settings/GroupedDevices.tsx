@@ -65,7 +65,7 @@ export default function GroupedDevices({ title, tip, start }: {
 }) {
   const { config } = useConfig();
   const { edit, notice, setNotice, groups } = useGroupEdit();
-  const { entityDeviceIds } = useHA();
+  const { entityDeviceIds, hiddenInHaEntityIds } = useHA();
   const entityLabel = useEntityLabel();
   // ⚠️ ITS TWO LISTS ARE ITS TITLE'S COUNTS (owner, 2026-11-06: "Show fewer" and the suggestions' own "15 suggested
   // groups" toggle sat side by side on one line): "N groups · N suggested", one shown at a time, the groups first
@@ -80,8 +80,8 @@ export default function GroupedDevices({ title, tip, start }: {
   const shown = useTruncated(matches);
 
   const suggestions = useMemo(
-    () => suggestDeviceGroups(config.entityMap, config.deviceGroups, entityDeviceIds),
-    [config.entityMap, config.deviceGroups, entityDeviceIds],
+    () => suggestDeviceGroups(config.entityMap, config.deviceGroups, entityDeviceIds, hiddenInHaEntityIds),
+    [config.entityMap, config.deviceGroups, entityDeviceIds, hiddenInHaEntityIds],
   );
   // the search narrows the list shown: a suggestion by either of its two devices
   const suggested = useMemo(() => suggestions.filter((s) =>
