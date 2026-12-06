@@ -9,9 +9,9 @@
 //              Facility alerts, then Settings and, last, the round signed-in
 //              badge — grouped together since they're all "who's signed in /
 //              what needs attention" info, not map controls
-// A left control column floats below the brand: the labelled Rooms button,
+// A left control column floats below the brand: the Rooms button (its grid icon),
 // the floor shown in a pill on its icon — a tap opens the rooms ring (floors;
-// a floor chip's tap switches floor, its hold shows its rooms), a LONG-PRESS
+// a floor chip's tap switches floor, its hold lists its rooms), a LONG-PRESS
 // the Rooms window —
 // then, as its OWN section right below, not merged into that stack, the
 // first-person/bird's-eye view toggle (previously a lone bottom-left corner
@@ -227,8 +227,9 @@ export default function HUD({
   // ⚠️ "Invert the long / normal press effect for the Rooms button: by default it shall open the carousel menu, and if
   // the user long-presses, then the Rooms modal appears" (owner, 2026-12-06). A TAP (Enter, Space) on Rooms opens the
   // ring beside it: the floors. A floor chip switches the villa to that floor as the left column's 1F/2F buttons did
-  // (onShowFloor; they are gone, "redundant and clutter the UI"): a tap closes the ring, a hold shows that floor's rooms
-  // (owner, 2026-12-06: "The room details shall only appear when the user long-presses 1F / 2F"); a room does what
+  // (onShowFloor; they are gone, "redundant and clutter the UI") and closes the ring; a hold only lists that floor's rooms,
+  // the villa staying on its floor (owner, 2026-12-06, twice: "The room details shall only appear when the user
+  // long-presses 1F / 2F"; "don't show the 2F floor without selecting a 2F room"); a room does what
   // choosing it in the Rooms window does (onNavigateRoom: framed, its strip shown); anywhere else closes.
   // A HOLD opens the Rooms window; the hold is useLongPress's: its timing and the finger's drift tolerance. What each
   // tap and key does is roomDial's (ringTap, ringKey, ringOpensOn).
@@ -244,7 +245,7 @@ export default function HUD({
     const b = roomsBtn.current?.getBoundingClientRect();
     if (!b) return;
     if (ringStoreys.length === 0) { onOpenTeleport(); return; }   // no room yet: the Rooms window says how to add one
-    setRing({ at: openRoomRing(ringStoreys, config.teleportPoints, b, viewport()),
+    setRing({ at: openRoomRing(ringStoreys, b, viewport()),
       open: ringOpensOn(ringStoreys, shownFloor, keyed), focus: null });
   };
   // not nativeButton: Enter held opens the Rooms window too, its keydown kept from clicking (onRoomsKeyDown)
@@ -256,11 +257,10 @@ export default function HUD({
   const ringChips = [...ringFloorChips, ...ringRooms.items];
 
   const ringAct = (a: RingAct) => {
-    if (a.do === "floor") {
-      onShowFloor(a.floor);
-      setRing((r) => (a.rooms ? r && { ...r, open: a.floor } : null));
-      return;
-    }
+    // ⚠️ A HOLD ONLY LISTS (owner, 2026-12-06: "don't show the 2F floor without selecting a 2F room or confirming the
+    // end of the long press on the 2F button"): the villa stays on its floor; a room of that floor, or a tap, moves it
+    if (a.do === "rooms") { setRing((r) => r && { ...r, open: a.floor }); return; }
+    if (a.do === "floor") { onShowFloor(a.floor); setRing(null); return; }
     setRing(null);
     if (a.do === "room") {
       // Exact match is correct HERE and deliberately not `roomKey` (/dry-audit,
@@ -351,7 +351,7 @@ export default function HUD({
    *  logout row wears the role's round badge with the connection dot, and goes
    *  to the profile screen (beginSwitch: the villa stays loaded under the PIN
    *  pad). `close`: the menu it sits in.
-   *  ⚠️ NO "Rooms" ROW (owner, 2026-12-06): the Rooms window's way in is its labelled button in the left column (its
+   *  ⚠️ NO "Rooms" ROW (owner, 2026-12-06): the Rooms window's way in is its button in the left column (its
    *  hold), on every screen; a menu row beside it was a second way to the same window. */
   const settingsRow = (close: () => void) => (
     <>
@@ -436,6 +436,7 @@ export default function HUD({
         focusKey={ring?.focus ?? null}
         onPick={(it) => ringAct(ringTap(it))}
         onHold={(it) => ringAct(ringTap(it, true))}
+        onHoldEnd={(it) => { if (it.kind === "floor") onShowFloor(it.floor); }}
         onBackdrop={() => setRing(null)}
         onKey={onRingKey}
       />
@@ -733,7 +734,7 @@ export default function HUD({
         </div>
       </div>
 
-      {/* Left column: the labelled Rooms button (a tap: the rooms ring, its
+      {/* Left column: the Rooms button (a tap: the rooms ring, its
           floors, a floor held its rooms; a hold: the Rooms window). (The default-view "anchor" that used to live
           here as a 4th button has moved onto the brand icon in the top bar —
           see .hud-brand above — so it's reachable from both view modes, not
@@ -748,25 +749,27 @@ export default function HUD({
           clearly-labelled home. */}
       <div className="hud-left-col">
         <div className="hud-stack">
-        {/* ⚠️ ROOMS, LABELLED, ON EVERY SCREEN (owner, 2026-12-06): the rooms picker was a row of the account menu and
-            a hold on 1F/2F. A word under its icon, as the presence tile below; the pictures have it too.
+        {/* ⚠️ ROOMS ON EVERY SCREEN (owner, 2026-12-06): the rooms picker was a row of the account menu and a hold on
+            1F/2F; the pictures have it too.
             ⚠️ A TAP OPENS THE RING, A HOLD THE ROOMS WINDOW (owner, 2026-12-06: "Invert the long / normal press effect
             for the Rooms button"), and the 1F/2F buttons above it are gone ("remove the dedicated vertically stacked
             1F / 2F buttons, as they become redundant and clutter the UI").
             ⚠️ THE FLOOR SHOWN IS A PILL ON ITS ICON, NO DOT (owner, 2026-12-06: "show it as a PILL in the baseline Rooms
             icon. Also remove the top-right green pill in the Rooms icon, as it's redundant"): the count badge's place,
-            where the "hold does more" dot (.has-hold-action) was. */}
-          <Button ref={roomsBtn} on="map" icon={<LayoutGrid size={18} aria-hidden />} caption="Rooms"
+            where the "hold does more" dot (.has-hold-action) was.
+            ⚠️ ITS ICON ALONE (owner, 2026-12-06: "Remove the 'Rooms' text from the Rooms icon"): the view switch's
+            size under it; "Rooms" stays its name, read aloud and in its tip. */}
+          <Button ref={roomsBtn} on="map" icon={<LayoutGrid size={18} aria-hidden />}
             className="hud-rooms-btn" count={shownFloor != null ? `${shownFloor}F` : undefined}
             label={shownFloor != null ? `Rooms, floor ${shownFloor} shown` : "Rooms"}
-            tip="Tap for the floors, hold for the list of rooms"
+            tip="Rooms: tap for the floors, hold for the list of rooms"
             aria-describedby="rooms-btn-hint" style={{ touchAction: "none" }}
             onPointerDown={onRoomsPointerDown} onPointerMove={roomsHold.onPointerMove}
             onPointerUp={roomsHold.onPointerUp} onPointerLeave={roomsHold.onPointerLeave}
             onPointerCancel={roomsHold.onPointerCancel}
             onContextMenu={(e) => e.preventDefault()}
             onKeyDown={onRoomsKeyDown} onKeyUp={onRoomsKeyUp} onClick={onRoomsClick} />
-          <span id="rooms-btn-hint" className="sr-only">Tap for the floors: tap one to show it, hold one for its rooms. Hold Rooms (or hold Enter) for the list of rooms</span>
+          <span id="rooms-btn-hint" className="sr-only">Tap for the floors: tap one to show it, hold one to list its rooms. Hold Rooms (or hold Enter) for the list of rooms</span>
           {/* The first-person / bird's-eye switch closes the section, after a hairline, drawn like Rooms (owner,
               2.496.248); roomy screens only, on a phone it stays in the overflow menu (.hud-view-btn) */}
           {has3d && <>

@@ -107,9 +107,10 @@ export default function FirstRunTips({ onClose }: { onClose: () => void }) {
               <span>Tap a light to switch it on or off.</span>
             </li>
           )}
+          {/* ⚠️ Rooms is its grid icon alone now (owner, 2026-12-06: "Remove the 'Rooms' text from the Rooms icon") */}
           <li>
             <LayoutGrid size={18} />
-            <span>Tap <strong>Rooms</strong> for the floors: tap one to show it, hold it for its rooms. Hold <strong>Rooms</strong> for the list of every room.</span>
+            <span>Tap <strong>Rooms</strong> (this grid) for the floors: tap one to show it, hold it to list its rooms and pick one. Hold <strong>Rooms</strong> for the list of every room.</span>
           </li>
           <li>
             <Search size={18} />
