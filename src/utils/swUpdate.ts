@@ -33,8 +33,10 @@ export type Registration = {
 /** The one call that asks the server for a newer worker (ServiceWorkerRegistration.update). */
 type Checkable = { update(): Promise<unknown> };
 
-/** How often an OPEN app asks whether a new build was published. */
-export const CHECK_EVERY_MS = 10 * 60_000;
+/** How often an OPEN app asks whether a new build was published. ⚠️ 2 MIN, WAS 10 (owner, 2026-12-06: "the popup
+ *  claiming a new version is available is taking quite some time to appear"): a check is one small request (the
+ *  worker script), and the new build then still downloads in the background before the notice shows. */
+export const CHECK_EVERY_MS = 2 * 60_000;
 
 /**
  * Keep asking, while the app stays open, whether a new build was published.
@@ -137,9 +139,12 @@ export function startServiceWorker(url: string): void {
       keepCheckingForUpdates(
         reg,
         (check, ms) => { window.setInterval(check, ms); },
-        (check) => document.addEventListener("visibilitychange", () => {
-          if (document.visibilityState === "visible") check();
-        }),
+        (check) => {
+          document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+          // also when the window gets focus back and when the network returns (a laptop waking, a tablet's Wi-Fi)
+          window.addEventListener("focus", check);
+          window.addEventListener("online", check);
+        },
       );
     }).catch((err) => {
       console.warn("[SW] registration failed", err);
