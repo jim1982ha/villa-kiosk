@@ -47,10 +47,13 @@ config.deviceGroups = groups;
 
 // the villa model's answers (VillaModel): which device an entity opens, and that device's other readings
 const entities = state.entities, entityMap = config.entityMap;
-const folding = deviceFolding(entityMap, groups, state.entityDeviceIds, {});
+const { onTheMap } = await import("@/config/onTheMap");
+const { deviceAccess } = await import("@/auth/deviceAccess");
+const map = onTheMap({ sceneEntityIds: new Set(Object.keys(entityMap)), entityMap, inHa: (id) => id in entities,
+  hidden: new Set(), dismissed: new Set() });
+const folding = deviceFolding(map.placed, groups, state.entityDeviceIds, {});
 const input = { entityMap, deviceGroups: groups, dismissed: new Set(), hidden: new Set(), suppressed: new Set(),
-  batteries: new Set([BATTERY]), mappedEntityIds: new Set(Object.keys(entityMap)), entities,
-  entityDeviceIds: state.entityDeviceIds, deviceUnits: {}, folding };
+  batteries: new Set([BATTERY]), map, entities, entityDeviceIds: state.entityDeviceIds, deviceUnits: {}, folding };
 const facts = lookFacts(input, folding);
 const devices = villaDevices({ ...input, facts });
 
@@ -61,7 +64,7 @@ function windowOf(id) {
   try { return drawWindow(id); } finally { console.error = err; }
 }
 function drawWindow(id) {
-  const open = openDevice({ entityId: devices.deviceOf(id) }, entityMap, "owner", entities);
+  const open = openDevice({ entityId: devices.deviceOf(id) }, deviceAccess({ role: "owner", entityMap, entities, map }), entities);
   const readings = readingRows(deviceReadings(open.entityId, folding, facts.partsOf, entities), entities, entityMap, PLAIN_STATUS);
   const html = renderToStaticMarkup(withinVillaSync(h(PanelActionsProvider, { value: { ...NO_PANEL_ACTIONS, readings } },
     h(PanelRouter, { active: open, onClose: () => {} }))));

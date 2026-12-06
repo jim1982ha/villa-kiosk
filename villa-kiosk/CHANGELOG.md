@@ -1,3 +1,18 @@
+## 2.496.993
+
+- **One rule for what is on the map.** A device you placed (in the 3D model, or a row in VESTA's settings) that is
+  switched on and not hidden is on the map everywhere: its badge, its room's and family's lists, the camera lists. A
+  camera hidden in Home Assistant is in none of them; a 3D object named after a device now also appears in its
+  room's and family's lists.
+- **A light is what you placed as a light.** The Lights, Locks and AC tiles, their lists and the readiness report count
+  what you placed as a light, a lock or an AC. A switch placed as a lock reads Locked when off and Unlocked when on, its
+  window's buttons and the list's "Lock all / Unlock all" included.
+- **One window per merged device, whatever it is.** A merged plug keeps its switch and shows its power graph; a merged
+  sensor pair shows its battery and signal under "Also on this device".
+- **Every tap-or-hold button the same.** Holding OK (or Enter, Space) on a family button opens its list, on the home
+  icon saves the view; one hold time (0.5s) everywhere. Short confirmations ("Copied", "Uploaded", a room's name over
+  the map) stay 3.5s, like "Saved".
+
 ## 2.496.992
 
 - **No more separator lines** between the Rooms button and the view button on the left, nor between the tiles of the

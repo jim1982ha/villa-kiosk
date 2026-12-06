@@ -7,7 +7,6 @@ import { Power, PowerOff, Lock, Unlock } from "lucide-react";
 import { useHAActions } from "@/ha/HAStateStore";
 import { deviceLook, groupLook, type LookSource } from "@/utils/deviceActivity";
 import { bulkSwitchPlan, bulkWords } from "@/config/activeDevices";
-import { isLockSwitch } from "@/utils/switchWords";
 import { leadsTo } from "@/utils/stateColors";
 import type { HassEntity } from "@/types/ha.types";
 import { allSent } from "@/ha/serviceOutcome";
@@ -35,7 +34,9 @@ export default function BulkToggle({ devices, looks, words: shown }: { devices: 
   const words = bulkWords(changing, !anyOn);
   // ⚠️ LOCKS ONLY, A PADLOCK (owner, 2026-11-22: a lock is a padlock, never an on/off switch — SwitchFace): a heading
   // over locks alone shows the bolt it will throw, Lock with any unlocked, Unlock… with all locked, and says it so.
-  const locks = devices.every((e) => isLockSwitch(e.entity_id));
+  // what each device is placed as (the badge's type), never its id's kind (owner, 2026-12-07: "no exceptions"): a
+  // relay placed as a lock is a lock here too
+  const locks = devices.every((e) => looks.typeOf(e.entity_id) === "lock");
   const icon = locks ? (anyOn ? <Lock size={18} /> : <Unlock size={18} />) : (anyOn ? <PowerOff size={18} /> : <Power size={18} />);
   const confirmLabel = locks ? (anyOn ? "Lock" : "Unlock") : (anyOn ? "Turn off" : "Turn on");
   // the colour of where it leads, as a window's button (stateColors.leadsTo; owner, 2026-11-22): "Lock" or "Turn off"

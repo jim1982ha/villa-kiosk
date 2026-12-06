@@ -76,8 +76,10 @@ console.log("\n  a device is the kind the owner placed it as, on the tiles, thei
      sorted(tile(on, "lights")?.entityIds) === sorted([RELAY, CEILING]) && tile(on, "lights").value === "1 On"
      && tile(off, "lights").value === "All Off",
      [tile(on, "lights"), tile(off, "lights")?.value]);
-  const fam = categoryMembers("owner", "light", { entityMap: map, entities: on, dismissed: new Set(), suppressed: new Set(),
-    mapped: new Set(ids), grouped: new Set() });
+  const { deviceAccess: accessOf } = await import("@/auth/deviceAccess");
+  const placedMap = onTheMap({ sceneEntityIds: new Set(ids), entityMap: map, inHa: (id) => id in on, hidden: new Set(), dismissed: new Set() });
+  const fam = categoryMembers("light", { access: accessOf({ role: "owner", entityMap: map, entities: on, map: placedMap }),
+    entityMap: map, entities: on, placed: placedMap.placed, grouped: new Set() });
   ck("  ...the same set as the Lights family button", sorted(fam) === sorted(tile(on, "lights")?.entityIds), fam);
   ck("  ...a light placed as something else is in neither, though it is on", !tile(on, "lights").entityIds.includes(OTHER) && !fam.includes(OTHER));
   ck("a switch placed as a lock is the Locks tile's, a switch placed as an A/C the AC tile's",
@@ -109,7 +111,8 @@ console.log("\n  a switch placed as a lock: its badge, its window, the Locks til
     const look = deviceLook(GATE, storeLookSource(entities, { entityMap: map, ...lookMarks(NO_MARKS) }));
     const tile = deriveTiles(entities, map, {}, { has: () => true, controls: () => true }, null, own).find((t) => t.kind === "locks");
     const ready = buildReadiness(entities, EMPTY_FM_DATA, { devices: own, attentionItems: [] }, map).checks.find((c) => c.id === "locks");
-    const onlyOn = deviceAccess({ role: "owner", entityMap: map, entities, mapped: new Set([GATE]), onlyOn: true }).onMap(GATE);
+    const gateMap = onTheMap({ sceneEntityIds: new Set([GATE]), entityMap: map, inHa: (id) => id in entities, hidden: new Set(), dismissed: new Set() });
+    const onlyOn = deviceAccess({ role: "owner", entityMap: map, entities, map: gateMap, onlyOn: true }).onMap(GATE);
     return { badge: look.face, pill: lockPill(GATE, state, statusRule({})).text, buttons: lockButtons(lockBolt(state)).join(),
       tile: tile?.value, ready: ready?.state, onlyOn };
   };
