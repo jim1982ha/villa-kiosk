@@ -1,3 +1,10 @@
+## 2.496.972
+
+- **Camera names at the top.** In the camera window the row of camera names now sits right under the title, on every
+  screen, phones included (it replaces the phone's List button); the camera you watch is marked and scrolled into view.
+- **One row of buttons.** At the bottom, under the timeline, a camera's own buttons (moves, siren, sound) now share one
+  row with full screen and close.
+
 ## 2.496.971
 
 - **A tighter "Unlocked today".** Folded, it is one line with no extra space above or below; opened, it lists the day's
