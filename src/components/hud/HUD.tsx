@@ -48,7 +48,7 @@ import type { Category, TeleportPoint } from "@/types/scene.types";
 import VirtualJoystick from "./VirtualJoystick";
 import ViewControls from "./ViewControls";
 import { useHomeAnchor } from "./useHomeAnchor";
-import { barMicShown, menuAskShown, useBarRoom } from "./barRoom";
+import { barMicShown, menuAskShown, rowWraps, useBarRoom } from "./barRoom";
 import RadialRoomMenu, { rowLabelWidth } from "./RadialRoomMenu";
 import { openRoomRing, ringFloorItems, ringFloors, ringRoomItems, roomsOnFloor } from "./roomDial";
 import { RING_CLOSED, ringStep, type RingEvent, type RingState, type RingVilla } from "./roomRing";
@@ -307,7 +307,16 @@ export default function HUD({
   // The phone's "Ask VESTA" beside its gear, when the bar has room for it (owner, 2026-10-31): the room is the bar's
   // own measurement (barRoom), never a device rule.
   const barRef = useRef<HTMLDivElement | null>(null);
-  const barMic = barMicShown(thread.shown, useBarRoom(barRef));
+  const barRoom = useBarRoom(barRef);
+  const barMic = barMicShown(thread.shown, barRoom);
+  // ...and the families' row on a line of its own when the bar's middle cannot hold it (owner, 2026-12-08: a friend's
+  // phone cut the row mid-word; RULES.md "controls that stop fitting wrap as a group"): the same measurement (barRoom).
+  // What sits under the bar follows its height (--hud-bar-h, 01-base.css), as for a guest's captions.
+  const twoLines = rowWraps(barRoom);
+  useEffect(() => {
+    document.documentElement.classList.toggle("hud-two-lines", twoLines);
+    return () => document.documentElement.classList.remove("hud-two-lines");
+  }, [twoLines]);
   // ...and the menu's row only where that button is not (owner, 2026-10-31): one decision for both
   const menuAsk = menuAskShown(thread.shown, barMic);
 
