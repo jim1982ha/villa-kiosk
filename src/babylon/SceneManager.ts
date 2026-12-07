@@ -40,6 +40,7 @@ import { ScenePhases, type ScenePhase } from "./scenePhases";
 import { RenderEnhancements } from "./RenderEnhancements";
 import { lightingModeFor, type LightingMode } from "./lightingMode";
 import { loadModelInto } from "./ModelLoader";
+import { installTypedRayPositions } from "./rayPositions";
 import { resetLightPoolTextureCache } from "./LightPools";
 import { resolveMeshToMapping } from "@/config/EntityMap";
 import { isIOS as detectIOS } from "@/utils/diagnostics";
@@ -367,6 +368,8 @@ export class SceneManager {
       moving: (on) => document.documentElement.toggleAttribute("data-camera-moving", on),
     });
 
+    // Every ray and collision reads the shapes' typed corners, never a kept Vector3 per corner (owner, 2026-12-07).
+    installTypedRayPositions();
     this.scene = new Scene(this.engine);
     // Two clock reads and a counter reset per frame, against frames measured at
     // 35ms — the cost is not observable, and without it engine._drawCalls is
