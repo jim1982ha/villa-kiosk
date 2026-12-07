@@ -1,3 +1,9 @@
+## 0.12.557
+
+- **A message's first line and its bottom line agree on whom.** The first line now names exactly whom the step on its
+  bottom line went to: a still-there sent to Owner & FM reads "#288-P1, Owner & FM (existing)" in every chat (it said
+  "Owner" in the owner's chat, from the escalation before it). A step that went to one role still names only that role.
+
 ## 0.12.556
 
 - **Telegram messages are shorter: one status line, the latest.** No more "Status:" heading and no pile of status
