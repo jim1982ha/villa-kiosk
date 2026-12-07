@@ -18,7 +18,8 @@
 //      (i) after it (`statusTip`: a Watch card's "Closes 15:06"), and at its right, under the strip's time, when VESTA
 //      looks again (`check`: the next-check pill, owner 2026-11-06); a card with neither has no such line;
 //   3. one quiet line: its device (`device`), its tags (`pills`), " · " between them;
-//   4. its words (`body` or `notes`), photos and cost;
+//   4. its words (`body` or `notes`: what it says now), photos, its history folded (`story`: StatusFold, its room its
+//      first line, owner 2026-12-08) and cost;
 //   5. its room (`room`) and who moved it (`who`) are no lines of their own (owner, 2026-12-07: "remove the line with
 //      the room name (for all cards)", the "By …" line "remove from the card itself, and move it in the (?) icon
 //      tooltip"): both are said in its (?) pill (CardTip), with what made it; an issue's room is its Status's first line
@@ -44,7 +45,7 @@ import { useAskFirst } from "@/hooks/useAskFirst";
 import ErasableRow from "./ErasableRow";
 import EvidenceRow from "./EvidenceRow";
 import { RecordNotes } from "./RecordMeta";
-import { PageLink } from "@/components/messages/AnnouncementContent";
+import { PageLink, StatusFold } from "@/components/messages/AnnouncementContent";
 import Button from "@/components/common/Button";
 
 /** A Settings card's remove, a small round bin at the right of its strip (owner, 2026-11-06: ONE remove icon on every
@@ -91,7 +92,8 @@ export interface RecordCardProps {
   number?: string;
   /** The device a record names, first on its quiet line: a link that opens it (DeviceChip). */
   device?: ReactNode;
-  /** Its room: said in its (?) pill (CardTip), never a line of its own (owner, 2026-12-07). */
+  /** Its room: the first line of its Status when it has one (`story`), else said in its (?) pill (CardTip); never a
+   *  line of its own (owner, 2026-12-07). */
   room?: string;
   /** Its next check: a pill at the right of its first line, under the strip's time, its words `pill` ("next check
    *  within 5min", "checked live"), `tip` on hover (CheckPill). */
@@ -102,11 +104,16 @@ export interface RecordCardProps {
   pills?: ReactNode;
   /** When, at the right of its strip, on every card (owner, 2026-11-01). */
   when?: string;
+  /** Its words: what it says now (a ticket's details), each its own line. */
   notes?: (string | undefined | null)[];
+  /** Its history, line by line, newest last (faultNotes.faultHistory, storyLines): its Status, folded under its words
+   *  (StatusFold), its room its first line, as an alert's card (owner, 2026-12-08: "adjust the content based on the
+   *  modifications we did on Fault card content too"). */
+  story?: readonly string[];
   /** Lines of its own, in place of the notes (an open issue's words, a notification's). */
   body?: ReactNode;
-  /** Folded: this line, cut with "…", stands for its text; undefined: the card whole. */
-  folded?: string;
+  /** Folded: these lines (messagesModel.foldedLines), each cut with "…", stand for its text; undefined: the card whole. */
+  folded?: string | readonly string[];
   photoIds?: string[];
   /** VESTA's pages kept with it (a report's, a ticket's investigation), opened on the iPad, offline: in its bar after
    *  its buttons, folded or whole (architecture review 19 #3); `short`, its word on a narrow card ("Report"). */
@@ -368,7 +375,7 @@ function BinnedBar({ bin, children }: { bin: CardBin; children: ReactNode }) {
 }
 
 export default function RecordCard({ title, status, statusTip, lead, number, device, room, when, check, origin, pills,
-  notes, body, folded, photoIds, pages, amount, who, parts, actions, remove, bin, erase, onOpen, framed = true, tone }: RecordCardProps) {
+  notes, story, body, folded, photoIds, pages, amount, who, parts, actions, remove, bin, erase, onOpen, framed = true, tone }: RecordCardProps) {
   const whole = folded === undefined;
   const statuses = [status ?? []].flat();
   // one problem is the card itself: its words, who line and buttons are the card's
@@ -376,6 +383,8 @@ export default function RecordCard({ title, status, statusTip, lead, number, dev
   const several = parts && parts.length > 1 ? parts : [];
   const text = single ? single.text : body;
   const whoSaid = single ? single.who : who;
+  // its room: its Status's first line when it has a Status, else in its (?) (owner, 2026-12-07)
+  const told = (story?.length ?? 0) > 0;
   const bar = (pages?.length ?? 0) > 0 || actions || single?.actions || bin;
   // the main action first (rule 6), the pages after the buttons (a bin, last: BinnedBar)
   const buttons = (
@@ -393,7 +402,7 @@ export default function RecordCard({ title, status, statusTip, lead, number, dev
     <>
       <CardStrip lead={lead} number={number} name={title} when={when} tone={strip} remove={remove} />
       <div className="fm-record-main">
-        <StateLine status={statuses} tip={statusTip} check={check} about={{ origin, room, who: whoSaid }} tone={strip} />
+        <StateLine status={statuses} tip={statusTip} check={check} about={{ origin, room: told ? undefined : room, who: whoSaid }} tone={strip} />
         {/* its quiet line: " · " between its pieces (07-facility.css), nothing drawn when it has none */}
         {(device || pills) && (
           <div className="fm-record-meta">
@@ -401,9 +410,10 @@ export default function RecordCard({ title, status, statusTip, lead, number, dev
             {pills}
           </div>
         )}
-        {!whole && <span className="fm-card-folded">{folded}</span>}
+        {!whole && [folded].flat().map((l, i) => <span key={i} className="fm-card-folded">{l}</span>)}
         {whole && (text ?? <RecordNotes notes={notes ?? []} />)}
         {whole && (photoIds?.length ?? 0) > 0 && <EvidenceRow photoIds={photoIds!} disabled />}
+        {whole && told && <StatusFold head={room} lines={story!} />}
         {amount && <div className="fm-record-foot"><span className="fm-amount">{amount}</span></div>}
       </div>
       {whole && several.map((p) => (
