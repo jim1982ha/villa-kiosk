@@ -25,7 +25,7 @@ import { sinceText } from "./presence";
 import { closedTold, confirmParts, type ConfirmingFault } from "@/fm/faultConfirm";
 import { closedFaults } from "@/fm/faultStanding";
 import { STAGE_WORDS, alertNumberOf, faultAlertLabel, faultBegan, faultName, stageOf } from "@/fm/fmEngine";
-import { faultMove, moveState, moveWho, stagePillClass, type FaultMove } from "@/fm/faultNotes";
+import { faultHistory, faultMove, moveState, moveWho, stagePillClass, type FaultMove } from "@/fm/faultNotes";
 import type { FmData, FmTicket } from "@/fm/fmTypes";
 import type { HassEntity } from "@/types/ha.types";
 import { alertStage, statusWords, type Announcement } from "@/messages/announcements";
@@ -621,7 +621,9 @@ function clearedCard(t: FmTicket, did: string, opts: CardsOpts, own: Pick<CardVi
     // the check is the Watch card's alone; a closed one wears where it came from, as an open issue does, in the status
     // vocabulary's grey of what is over (its strip's tone)
     lead: own.look === "closed" ? { sources: [faultSource(t)], severities: ["lost"] } : null,
-    lines: [{ key: `fault:${t.id}`, origin: [faultOrigin(t, friendlyIn(entities))], records: [], actions: own.look === "closed" ? closedActions(workRecord(t), closedTold(t).reopen) : [], asked: null, text: device && title !== device.label ? title : "", story: [], openedAt: faultBegan(t),
+    lines: [{ key: `fault:${t.id}`, origin: [faultOrigin(t, friendlyIn(entities))], records: [], actions: own.look === "closed" ? closedActions(workRecord(t), closedTold(t).reopen) : [], asked: null, text: device && title !== device.label ? title : "",
+      // its history, its Status as an open one's (faultNotes.faultHistory)
+      story: faultHistory(t), openedAt: faultBegan(t),
       closing: own.look === "closed" ? null : did, state: [],
       ...(own.look === "closed" ? { move: faultMove(t) } : {}),
       ...alertNumberIn(alertNumberOf(t)),

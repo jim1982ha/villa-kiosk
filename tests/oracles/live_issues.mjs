@@ -455,9 +455,23 @@ ck("a fault still OPEN at month end is open in that month's report, whatever lin
    E.recordLife(late, Date.parse("2026-09-30T15:55:00Z")).status === "open" && E.recordLife(late, Date.parse("2026-09-30T16:30:00Z")).status === "in_progress",
    [E.recordLife(late, Date.parse("2026-09-30T15:55:00Z")).status, E.recordLife(late, Date.parse("2026-09-30T16:30:00Z")).status]);
 const N2 = await import("@/fm/faultNotes");
-ck("  ...and the card's notes read in time order (the reminder before the take-on)",
-   N2.faultNoteLines(late, (a) => a.slice(11, 16)).join("|") === "Reminder sent to Facility Manager (15:50)|On my way (16:10)",
-   N2.faultNoteLines(late, (a) => a.slice(11, 16)));
+ck("  ...and the card's history read in time order (the reminder before the take-on)",
+   N2.faultHistory(late).map((x) => `${x.note} (${x.at.slice(11, 16)})`).join("|") === "Reminder sent to Facility Manager (15:50)|On my way (16:10)",
+   N2.faultHistory(late));
+{
+  // owner, 2026-12-08: a ticket card's history ("Improve Matter coverage … (31/10)", "Was: … (renamed by VESTA Agent, …)")
+  // sat under its details, lines its form never shows: its words are its note, its history its folded Status
+  const renamed = { ...late, note: "What to do: Check power and radio range.", updates: [...late.updates,
+    { at: "2026-09-30T18:00:00Z", status: "in_progress", kind: "retitled", title: "s offline for 9d 3h", was: "s offline for 8d 3h", by: "VESTA Agent", photoIds: [] },
+    { at: "2026-09-30T19:00:00Z", status: "in_progress", kind: "retitled", title: "s offline for 9d 4h", was: "s offline for 9d 3h", by: "VESTA Agent", photoIds: [] }] };
+  const hist = N2.faultHistory(renamed);
+  ck("a record's history is its steps' notes and its LAST rename, newest last, each with its moment; never its own note",
+     hist.map((x) => x.note).join("|") === "Reminder sent to Facility Manager|On my way|Was: s offline for 9d 3h (renamed by VESTA Agent)"
+     && hist.at(-1).at === "2026-09-30T19:00:00Z" && !hist.some((x) => /What to do/.test(x.note)), hist);
+  ck("  ...drawn as an alert's Status lines: \"<what> · <time>\", its day said only when it is another day than the first",
+     N2.storyLines([{ note: "On my way", at: "2026-09-30T02:10:00Z" }], "2026-09-30T01:00:00Z")[0].startsWith("On my way · ")
+     && !/\//.test(N2.storyLines([{ note: "On my way", at: "2026-09-30T02:10:00Z" }], "2026-09-30T01:00:00Z")[0]));
+}
 const resolvedLate = { ...late, status: "resolved", resolvedAt: "2026-09-30T17:40:00Z", updates: [...late.updates,
   { at: "2026-09-30T17:40:00Z", status: "resolved", photoIds: [] },
   { at: "2026-09-30T17:45:00Z", status: "resolved", kind: "retitled", title: "t", was: "s", photoIds: [] }] };
@@ -490,9 +504,9 @@ ck("  ...a fault the Agent told nothing about has none (no line drawn)",
 ck("  ...a noted line is never a status change: \"Reopened by Owner\" still read under it",
    N.statusSteps(reopenedThenTold).every((u) => u.kind !== "noted") && /^Reopened \| By Owner, on /.test(drawnMove(N.faultMove(reopenedThenTold), (a) => a.slice(11, 16))),
    N.faultMove(reopenedThenTold));
-ck("  ...and each one is a note in the Tickets tab, with its time",
-   N.faultNoteLines(told, (a) => a.slice(11, 16)).join("|") === "Escalation sent to Owner (08:49)|🆘 Need help pressed by Fabien (09:10)",
-   N.faultNoteLines(told, (a) => a.slice(11, 16)));
+ck("  ...and each one is a line of the ticket's Status in the Tickets tab, with its time",
+   N.faultHistory(told).map((x) => `${x.note} (${x.at.slice(11, 16)})`).join("|") === "Escalation sent to Owner (08:49)|🆘 Need help pressed by Fabien (09:10)",
+   N.faultHistory(told));
 {
   const { AttentionCard } = await import("@/components/cockpit/IssueCard");
   const card = draw(h(AttentionCard, { card: cockpitCard(groupAttention(withLatest)[0], { checkMinutes: 5, nightlyAt: "02:00" }), onOpenEntity: () => {} }));

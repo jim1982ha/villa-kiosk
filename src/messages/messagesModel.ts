@@ -399,7 +399,37 @@ export function announcementWords(a: Announcement, { step = false }: { step?: bo
   { title: string; line: string; at: string } {
   // ⚠️ A REWRITE SAYS WHAT CHANGED (owner, 2026-10-29: refused, its notice still read "Approval request · Turn on Indoor
   // Top?" as if it waited): the notice of a rewrite (`step`: a reminder, a decision, a ring answered) says its bottom line
-  return { title: a.title, line: (step && a.status) || a.text.split("\n")[0] || a.status, at: a.at };
+  return { title: a.title, line: (step && a.status) || summaryLines(a.text)[0] || a.status, at: a.at };
+}
+
+/** How many lines a folded card says of its words (foldedLines): a report's first sections, a notification's lines. */
+export const FOLDED_LINES = 3;
+
+/** ⚠️ A SECTION'S LABEL NEVER STANDS ALONE (owner, 2026-12-08: a weekly report's folded card read only "Energy this
+ *  week:", the daily's "New since yesterday:"): VESTA's messages are written in one shape (the Agent's message_format:
+ *  a section's label is a line ending ":", its items "- …" lines under it), so a card that says only its first line
+ *  said a heading. `text`'s lines as a summary says them: each label joined to its first item ("Energy this week: 287
+ *  kWh (+4%)."), every other item its own line without its "- ", empty lines dropped. Whatever the message, one rule.
+ *  Pure. */
+export function summaryLines(text: string): string[] {
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const item = (l: string) => l.replace(/^[-•]\s+/, "");
+    const next = lines[i + 1];
+    if (lines[i].endsWith(":") && next !== undefined && !next.endsWith(":")) {
+      out.push(`${lines[i]} ${item(next)}`);
+      i++;
+    } else out.push(item(lines[i]));
+  }
+  return out;
+}
+
+/** What a folded Inbox card says of a message (InboxCard): the first FOLDED_LINES of its summary (summaryLines), else
+ *  its bottom line. Pure. */
+export function foldedLines(a: Announcement): string[] {
+  const lines = summaryLines(a.text).slice(0, FOLDED_LINES);
+  return lines.length ? lines : [a.status].filter(Boolean);
 }
 
 /** What this tablet remembers it has shown: one announcement as the add-on stored it, its number and when it came. A
