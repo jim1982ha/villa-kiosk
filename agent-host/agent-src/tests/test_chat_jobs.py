@@ -92,9 +92,9 @@ def test_a_chat_job_runs_once_its_waiting_message_first_and_always_ends():
     # its task died: its waiting message (the pressed one) says so, in the one sentence (api_errors.NOT_COME) — titled
     # in the one layout, as the same sentence is when the AI could not run (owner, 2026-10-23)
     from vesta_shared.message_format import telegram_entities
-    assert d.tg.edits == [(7, 42, "Report not prepared\nTo: this chat\nThe fm-weekly report you asked for could not be "
+    assert d.tg.edits == [(7, 42, "Report not prepared, this chat\nThe fm-weekly report you asked for could not be "
                                   "prepared: its work stopped with an error. Ask again in a moment.")]
-    assert telegram_entities(d.tg.edits[0][2])[0] == {"type": "bold", "offset": 0, "length": len("Report not prepared")}
+    assert telegram_entities(d.tg.edits[0][2])[0] == {"type": "bold", "offset": 0, "length": len("Report not prepared, this chat")}
 
 
 def test_each_turn_has_its_own_waiting_message():

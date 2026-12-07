@@ -24,7 +24,8 @@ def test_its_parts_are_read_back_from_the_text_as_sent():
     text = F.fill_to(DAILY, "FM")
     got = [(k, text[a:b]) for k, a, b in F.parts(text)]
     # owner, 2026-10-13: ONE quote block per section — its items together
-    assert got == [("title", "Villa Example, daily report on 11/10/2026."), ("to", "To: FM"),
+    # owner, 2026-12-08: whom it is to is said in its title line, no "To:" line under it
+    assert got == [("title", "Villa Example, daily report on 11/10/2026, FM"),
                    ("label", "New since yesterday:"), ("item", "- P3 Onsen pump used 0.12 kWh/day (-76%)."),
                    ("label", "Still open:"),
                    ("item", "- Incident #5 · ⚠️ House Pump Power has not run.\n- P2 Motion1 battery at 7%: replace now.")]
@@ -35,8 +36,19 @@ def test_its_parts_are_read_back_from_the_text_as_sent():
     alert = "#1-P2 (existing)\nTo: Owner\n🚪 Gate relay released\nWhat to do: check it.\nStatus:\n- Alert sent …\n\n⚙️ Still open"
     assert [(k, alert[a:b]) for k, a, b in F.parts(alert)][3:] == [("label", "Status:"),
                                                                    ("note", "- Alert sent …\n\n⚙️ Still open")]
+    # an alert as sent since 2026-12-08: its title says whom; its text ONE quote, its one bottom line a note
+    alert = "#1-P2, Owner (existing)\n🚪 Gate relay released\nWhat to do: check it.\n⚙️ Still open"
+    assert [(k, alert[a:b]) for k, a, b in F.parts(alert)] == [
+        ("title", "#1-P2, Owner (existing)"), ("item", "🚪 Gate relay released\nWhat to do: check it."),
+        ("note", "⚙️ Still open")]
+    # a villa message that is over, with no "#N-Pn": its title says whom, its text struck, its bottom line plain
+    visit = "🔔 Visitor at Parking Doorbell, Owner & FM (closed)\nSomeone is at the door.\n✅ Opened at 15:35:55 at the gate"
+    assert [(k, visit[a:b]) for k, a, b in F.parts(visit, struck=True)] == [
+        ("title", "🔔 Visitor at Parking Doorbell, Owner & FM (closed)"), ("struck", "Someone is at the door."),
+        ("note", "✅ Opened at 15:35:55 at the gate")]
     # any other text: no parts, no style
     assert F.parts("For: JM\n-------\nWeekly report") == [] and F.parts("Done.") == [] and F.telegram_entities("x\ny") == []
+    assert F.parts("Thanks, this is done.\nMore to come.") == []          # a sentence with a comma is no heading
 
 
 def test_a_report_reaches_telegram_with_its_to_line_filled_and_no_other_heading(tmp_path):
@@ -58,9 +70,9 @@ def test_a_long_report_goes_as_whole_messages_none_lost(tmp_path):
     asyncio.run(v.outcome.carry_out({"send": [{"to": "fm", "title": t, "text": body}]}, "reports"))
     texts = [m for c, m, _ in v.tg.sent]
     assert len(texts) >= 2 and all(len(m) <= 4096 for m in texts)
-    assert [m.split("\n")[0] for m in texts] == [f"Villa Example, daily report on 11/10/2026 ({i}/{len(texts)})."
+    assert [m.split("\n")[0] for m in texts] == [f"Villa Example, daily report on 11/10/2026 ({i}/{len(texts)}), FM"
                                                   for i in range(1, len(texts) + 1)]
-    assert all(m.split("\n")[1] == "To: FM" and F.telegram_entities(m) for m in texts)
+    assert all("To:" not in m and F.telegram_entities(m) for m in texts)
     assert "Still open:\n- Incident #5" in texts[-1]
     assert "\n\nNew since yesterday:\n" in texts[1]                       # the section goes on: its label again
 
@@ -74,8 +86,8 @@ def test_a_long_report_in_paragraphs_loses_nothing(tmp_path):
     asyncio.run(v.outcome.carry_out({"send": [{"to": "fm", "title": "Weekly report", "text": body}]}, "reports"))
     texts = [m for c, m, _ in v.tg.sent]
     assert len(texts) >= 3 and all(F.tg_len(m) <= 4096 for m in texts) and not any(m.endswith("…") for m in texts)
-    assert all(m.split("\n")[3] == "Findings:" for m in texts)            # the section goes on: its label again
-    sent = "".join("".join(m.split("\n")[4:]) for m in texts).replace(" ", "")
+    assert all(m.split("\n")[2] == "Findings:" for m in texts)            # the section goes on: its label again
+    sent = "".join("".join(m.split("\n")[3:]) for m in texts).replace(" ", "")
     assert sent == "".join(body.split("\n")[1:]).replace(" ", "")        # every character, in order
 
 

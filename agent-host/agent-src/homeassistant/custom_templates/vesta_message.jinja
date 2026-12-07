@@ -7,13 +7,13 @@
         {%- set vm_title, vm_to, vm_text, vm_status = '🔥 Mains phase overload', 'Owner', 'Phase C 4450 W', '⚠️ New alert' -%}
         {% include 'vesta_message.jinja' ignore missing %}
     gives:
-        <b>🔥 Mains phase overload</b>
-        To: Owner
+        <b>🔥 Mains phase overload, Owner</b>
         <blockquote>Phase C 4450 W</blockquote>
         <blockquote><i>⚠️ New alert</i></blockquote>
 
-    Its bottom line is ONE line, where it stands, with no "Status:" above it (owner, 2026-12-07: "remove the message
-    `Status`"), as the agent's own (message_format.with_bottom).
+    Its first line says whom it is to after its title (owner, 2026-12-08: "To:" joins the title, as message_format.
+    head_line writes it), and its bottom line is ONE line, where it stands, with no "Status:" above it (owner,
+    2026-12-07: "remove the message `Status`"), as the agent's own (message_format.with_bottom).
 
     "To:" follows the rule's priority when it passes one (vm_priority 'P1'…'P4': whom the VESTA Agent's alert desk
     reaches with it, its own table written below — "To: FM", "To: digest"; owner, 2026-10-19: the rules wrote that
@@ -88,8 +88,7 @@
 {%- set vm_w = vm_w | replace('{time}', vm_at) if vm_at else vm_w | replace(' on {time}', '') -%}
 {%- set vm_s = vm_icons[vm_g] ~ ' ' ~ (vm_s or vm_w) -%}
 {%- endif -%}
-<b>{{ vm_escape(vm_title) }}{% if vm_struck | default(false) %}{{ vm_over_title }}{% endif %}</b>
-To: {{ vm_escape(vm_r) }}
+<b>{{ vm_escape(vm_title) }}{% if vm_r %}, {{ vm_escape(vm_r) }}{% endif %}{% if vm_struck | default(false) %}{{ vm_over_title }}{% endif %}</b>
 {%- if vm_t %}
 <blockquote>{% if vm_struck | default(false) %}<s>{{ vm_escape(vm_t) }}</s>{% else %}{{ vm_escape(vm_t) }}{% endif %}</blockquote>
 {%- endif %}

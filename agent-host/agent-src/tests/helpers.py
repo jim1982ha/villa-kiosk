@@ -158,15 +158,16 @@ def run_terms(who="x", profile="auto", limit_usd=1.0, tools=()):
 
 
 def body(text: str) -> str:
-    """A notice's body: what follows its heading — its title and "To: …", an alert's one title line ("#1-P2, FM (new)":
+    """A notice's body: what follows its heading — its title and "To: …" (before), its one title line saying whom ("#1-P2,
+    FM (new)", "Approval request, Owner":
     vesta_agent/notice.py, layout.py: the one layout of every message sent on its own); an answer without a heading is
     all body."""
-    from vesta_shared.message_format import INCIDENT_TITLE, TO
+    from vesta_shared.message_format import INCIDENT_TITLE, TO, split_head
     first, _, rest = text.partition("\n")
     second, _, after = rest.partition("\n")
     if first.strip() and second.startswith(TO.strip()):
         return after
-    return rest if INCIDENT_TITLE.fullmatch(first) else text
+    return rest if INCIDENT_TITLE.fullmatch(first) or split_head(first) else text
 
 
 def bottom(text: str) -> str:
@@ -204,7 +205,7 @@ def story(v, chat, iid=1) -> list[str]:
 
 
 def title(text: str) -> str:
-    """A message's first line: an alert's number, whom it is to and its stage ("#1-P2, FM (existing)")."""
+    """A message's first line: its title, whom it is to and its stage ("#1-P2, FM (existing)", "Siren, Owner")."""
     return (text or "").split("\n", 1)[0]
 
 

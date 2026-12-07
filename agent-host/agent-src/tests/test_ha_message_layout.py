@@ -16,7 +16,7 @@ import jinja2
 import yaml
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
-from vesta_shared.message_format import TELEGRAM, document, with_bottom
+from vesta_shared.message_format import TELEGRAM, document, head_line, split_head, with_bottom
 
 HA = os.path.join(os.path.dirname(__file__), "..", "homeassistant")
 #: Telegram's HTML tag for each MessageEntity type the style table names.
@@ -42,10 +42,15 @@ def _styled(text: str, kind: str) -> str:
     return out
 
 
-def _expected(title, to, text, status) -> str:
+def _whom(out: str) -> str:
+    """Whom a message drawn by the file says it is to, in its first line ("<b>T, Owner &amp; FM</b>" → "Owner & FM")."""
+    return split_head(html.unescape(re.sub(r"</?b>", "", out.split("\n")[0])))[1]
+
+
+def _expected(title, to, text, status, word=None) -> str:
     """The agent's layout of the same message in Telegram's HTML: its text is message_format.document's, each part
-    styled by TELEGRAM (an alert's text is ONE quote, whatever it says: review 28)."""
-    lines = [_styled(title.strip(), "title"), html.escape(f"To: {to}".rstrip(), quote=False)]
+    styled by TELEGRAM (an alert's text is ONE quote, whatever it says: review 28); its title says whom (head_line)."""
+    lines = [_styled(head_line(title, to, word), "title")]
     if text.strip():
         lines.append(_styled(text.strip(), "item"))
     # its one bottom line under the text, no "Status:" above it (owner, 2026-12-07)
@@ -69,7 +74,7 @@ def test_home_assistants_layout_is_the_agents_layout_and_style():
         # the words without the tags are exactly the agent's layout
         plain = html.unescape(re.sub(r"</?(b|blockquote|i)>", "", got))
         assert plain == with_bottom(document(title, to, [(None, [text])]), status), plain
-        assert "Status:" not in plain
+        assert "Status:" not in plain and "To:" not in plain
 
 
 def test_to_is_a_role_the_rule_names_else_every_role_as_an_alert_card_says_it():
@@ -81,7 +86,7 @@ def test_to_is_a_role_the_rule_names_else_every_role_as_an_alert_card_says_it():
     src = ("{%- set vm_title, vm_to, vm_text, vm_status = 'T', r, 'x', '' -%}"
            "{% include 'vesta_message.jinja' ignore missing %}")
     t = _env().from_string(src)
-    to = lambda roles: f"\nTo: {html.escape(audience(roles))}\n"
+    to = lambda roles: f"<b>T, {html.escape(audience(roles))}</b>\n"
     old_helper = lambda e: audience({"fm"}) if e == "input_text.vesta_alert_audience" else "unknown"
     for roles in ({"owner"}, {"fm"}, {"owner", "fm"}):
         for words in (ROLE_WORDS, ROLE_SHORT):
@@ -155,10 +160,10 @@ def test_a_message_that_is_over_has_its_text_struck_as_a_closed_alerts():
     title, to, text, status = "🔔 Visitor at Parking Doorbell", "Owner & FM", "Someone is at the door.", "✅ Opened"
     got = _env().from_string(src).render(t=title, r=to, x=text, s=status, k=True)
     # …and its title says "(closed)" as a closed alert's (owner, 2026-11-13), in the one word (OVER_WORD)
-    from vesta_shared.message_format import OVER_WORD, title_with
-    want = _expected(title, to, text, status).replace(_styled(text, "item"), _styled(text, "struck"))
-    assert got == want.replace(_styled(title, "title"), _styled(title_with(title, OVER_WORD), "title"), 1), got
-    assert title_with(title, OVER_WORD).endswith(" (closed)")
+    from vesta_shared.message_format import OVER_WORD
+    want = _expected(title, to, text, status, OVER_WORD).replace(_styled(text, "item"), _styled(text, "struck"))
+    assert got == want, got
+    assert got.startswith("<b>🔔 Visitor at Parking Doorbell, Owner &amp; FM (closed)</b>\n"), got
     assert _env().from_string(src).render(t=title, r=to, x=text, s=status, k=False) == _expected(title, to, text, status)
 
 
@@ -194,15 +199,14 @@ def test_to_follows_the_priority_by_the_alert_desks_own_table():
         roles = [r for r in reached if r in ("owner", "fm")]
         said = audience(roles) if roles else reached[0]
         for given in (p, p.lower(), f" {p} "):
-            assert t.render(r="", p=given, states=helper).split("\n")[1] == f"To: {html.escape(said)}", (p, given)
-    assert [t.render(r="", p=p).split("\n")[1] for p in PRIORITIES] == \
-        ["To: Owner &amp; FM", "To: FM", "To: digest", "To: log"]
+            assert _whom(t.render(r="", p=given, states=helper)) == said, (p, given)
+    assert [_whom(t.render(r="", p=p)) for p in PRIORITIES] == ["Owner & FM", "FM", "digest", "log"]
     # no priority (a notice names its own "To:", or names nobody: every role)
-    assert t.render(r="", p="agent", states=helper).split("\n")[1] == "To: Owner &amp; FM"
-    assert t.render(r="FM", p="").split("\n")[1] == "To: FM"
-    assert t.render(r="Owner", p="").split("\n")[1] == "To: Owner"
-    assert _env().from_string("{%- set vm_title, vm_to, vm_text, vm_status = 'T', 'Owner', 'x', '' -%}"
-                              "{% include 'vesta_message.jinja' ignore missing %}").render().split("\n")[1] == "To: Owner"
+    assert _whom(t.render(r="", p="agent", states=helper)) == "Owner & FM"
+    assert _whom(t.render(r="FM", p="")) == "FM"
+    assert _whom(t.render(r="Owner", p="")) == "Owner"
+    assert _whom(_env().from_string("{%- set vm_title, vm_to, vm_text, vm_status = 'T', 'Owner', 'x', '' -%}"
+                                    "{% include 'vesta_message.jinja' ignore missing %}").render()) == "Owner"
 
 
 def test_the_villas_own_message_says_what_the_agent_last_told_the_villa():
@@ -214,10 +218,10 @@ def test_the_villas_own_message_says_what_the_agent_last_told_the_villa():
            "{%- set vm_struck = k -%}{% include 'vesta_message.jinja' ignore missing %}")
     t = _env().from_string(src)
     held = lambda told: (lambda e, a: told if e == VALUES_SENSOR and a == "layout" else None)
-    assert t.render(p="P2", k=False, state_attr=held(layout)).split("\n")[1] == "To: Owner &amp; FM"
-    assert t.render(p="P2", k=True, state_attr=held(layout)).split("\n")[0] == "<b>T (fini)</b>"
-    assert t.render(p="P2", k=False, state_attr=held(None)).split("\n")[1] == "To: FM", "never told: as shipped"
-    assert t.render(p="P2", k=False, state_attr=held({"priority_to": "P2"})).split("\n")[1] == "To: FM"
+    assert _whom(t.render(p="P2", k=False, state_attr=held(layout))) == "Owner & FM"
+    assert t.render(p="P2", k=True, state_attr=held(layout)).split("\n")[0] == "<b>T, Owner &amp; FM (fini)</b>"
+    assert _whom(t.render(p="P2", k=False, state_attr=held(None))) == "FM", "never told: as shipped"
+    assert _whom(t.render(p="P2", k=False, state_attr=held({"priority_to": "P2"}))) == "FM"
 
 
 def test_the_priority_table_is_read_from_the_alert_desks_settings_never_typed(tmp_path, monkeypatch):

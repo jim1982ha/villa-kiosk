@@ -884,3 +884,21 @@ def test_each_unlock_of_a_lock_is_its_own_line_with_its_own_relock(tmp_path, kio
     assert len(st) == 2, st
     assert "12:08" in st[0] and "locked again 12:08" in st[0] and "12:18" not in st[0], st
     assert "12:18" in st[1] and "locked again 12:18" in st[1], st
+
+
+def test_a_visits_photo_caption_is_in_the_one_layout(tmp_path, kiosk, media):
+    # owner, 2026-12-07 and 08: every Telegram message, a visit's photo with its caption too — its title says whom it is
+    # to, no "To:" or "Status:" line, its one latest line last; within a caption's room
+    from vesta_shared.message_format import telegram_entities
+    from vesta_shared.messaging import telegram_caption_chars, tg_len
+    v = villa(tmp_path, kiosk)
+    evening(v, media)
+    for chat in (OWNER, FM):
+        # the card's picture (the visit's sheet) replaced in place, its caption with it: the latest one
+        (caption, *_) = [t for c, m, _j, t, _k in reversed(v.tg.media_edits) if (c, m) == (chat, copy(v, chat, 1)["mid"])]
+        first, *_middle, last = caption.split("\n")
+        assert first == "#1-P1, Owner & FM (new)", caption
+        assert "To:" not in caption and "Status:" not in caption and tg_len(caption) <= telegram_caption_chars()
+        assert last == bottom(caption) == story(v, chat, 1)[-1]
+        kinds = [(e["type"], e["offset"]) for e in telegram_entities(caption)]
+        assert kinds[0] == ("bold", 0) and ("italic", tg_len(caption) - tg_len(last)) in kinds, kinds

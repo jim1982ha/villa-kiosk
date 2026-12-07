@@ -4,8 +4,8 @@ in the future — without risking to miss any rule").
 
 Every alert and every report is written as plain text in this shape:
 
-    Villa Example, daily report on 11/10/2026.     ← title, in bold             (one line)
-    To: FM                                         ← the roles it is for        ("To: " line, `audience`)
+    Villa Example, daily report on 11/10/2026, FM  ← title, in bold, then the roles it is for (one line: head_line,
+                                                     `audience`; a skill leaves a "To:" line for the agent: fill_to)
                                                    ← (an empty line, between sections)
     New since yesterday:                           ← a section's label          (a line ending ":")
     - P3 Onsen pump used 0.12 kWh/day …            ← its items, one per line: ONE quote block per section
@@ -14,8 +14,8 @@ Every alert and every report is written as plain text in this shape:
     - #5 · ⚠️ House Pump Power …
     - P2 Motion1 Occupancy battery at 7%: replace now.
 
-An alert ("#1-P2 (existing)" / "To: Jim" / the alert / where it stands, ONE bottom line) is the same shape, and so is
-every other message the agent sends on its own ("Approval request" / "To: JM" / … / where it stands):
+An alert ("#1-P2, Owner (existing)" / the alert / where it stands, ONE bottom line) is the same shape, and so is
+every other message the agent sends on its own ("Approval request, Owner" / … / where it stands):
 vesta_agent/notice.py writes its heading, vesta_agent/layout.py lays it out with `document` — the ONE layout
 (owner, 2026-10-12: "uniquely and centrally defined"; a "For: … / -------" layout lived beside it until 0.12.175).
 
@@ -91,7 +91,7 @@ TO_LONGEST = TO + audience(ROLES)
 #: The title of a message about no incident whose sender gave it none (an AI's message sent without one; a heading
 #: "For: …" recorded before 0.12.175). Every message the agent sends on its own has a title: this is the last resort.
 UNTITLED = "Message from VESTA"
-#: An alert's first line: "#9-P2, Owner & FM (existing)" (`alert_title`; one sent before 2026-12-07, its "To:" on the
+#: An alert's first line: "#9-P2, Owner & FM (existing)" (`head_line`; one sent before 2026-12-07, its "To:" on the
 #: line under it: "#9-P2 (existing)").
 INCIDENT_TITLE = re.compile(r"#\d+(?:-P\d)?(?:, [^\n]+?)? \((new|existing|watch|closed)\)")
 #: The label of an alert's where-it-stands section, as messages sent before 2026-12-07 wrote it above their Status lines
@@ -309,13 +309,43 @@ def title_with(title: str, word: str | None) -> str:
     return f"{title} ({word})" if word else title
 
 
-def alert_title(title: str, to: str, word: str | None) -> str:
-    """An alert's ONE first line: its number, whom it is to, then where it stands — "#287-P1, Owner & FM (closed)".
+def head_line(title: str, to: str | None, word: str | None = None) -> str:
+    """A message's ONE first line: its title, whom it is to, then where it stands — "#287-P1, Owner & FM (closed)",
+    "🔔 Visitor at Parking Doorbell, Owner & FM (closed)", "Approval request, Owner"; its title alone (and its word)
+    when it names no one.
 
-    ⚠️ "To:" IN THE TITLE (owner, 2026-12-07: "move the To: … line into the first line … #287-P1, Owner & FM (closed)"):
-    an alert's message read its title, then "To: Owner & FM" on a line of its own. Any other message keeps its "To:"
-    line: an alert is told from any text by its title (INCIDENT_TITLE), another message only by that line (`parts`)."""
-    return title_with(f"{title}, {to}" if to else title, word)
+    ⚠️ "To:" IN THE TITLE (owner, 2026-12-07: "move the To: … line into the first line … #287-P1, Owner & FM (closed)";
+    2026-12-08: every message, a title with no "#N-Pn" too): a message read its title, then "To: Owner & FM" on a line
+    of its own. A title's closing full stop goes before whom ("… on 11/10/2026, FM")."""
+    title = (title or "").strip()
+    return title_with(f"{title.rstrip('.')}, {to.strip()}" if to and to.strip() else title, word)
+
+
+def _heading() -> re.Pattern:
+    """A first line that is a title saying whom it is to (head_line): "<title>, <whom>" and its word, whom being roles
+    as audience_why says them ("Owner (escalation) & FM"), "this chat", or what a priority reaching no role does
+    (the alert desk's shipped "digest", "log"). ⚠️ ONLY THESE: a message is told from an AI's answer by this line
+    alone, since a "To:" line no longer says it."""
+    one = "|".join(re.escape(w) for w in sorted({*ROLE_SHORT.values(), *ROLE_WORDS.values()}, key=len, reverse=True))
+    one = rf"(?:{one})(?:{re.escape(WHY_ESCALATION)})?"
+    whom = rf"{one}(?:{re.escape(AND)}{one})*|this chat|digest|log"
+    words = "|".join(re.escape(w) for w in sorted({"new", "existing", "watch", "closed", OVER_WORD}))
+    return re.compile(rf"(.*\S), ({whom})(?: \(({words})\))?")
+
+
+def split_head(line: str) -> tuple[str, str, str | None] | None:
+    """(title, whom, word) of a first line written by head_line ("🔔 Visitor at Parking Doorbell, Owner & FM (closed)"
+    → ("🔔 Visitor at Parking Doorbell", "Owner & FM", "closed")); None for a line that does not say whom."""
+    m = _heading().fullmatch((line or "").strip())
+    return (m.group(1), m.group(2), m.group(3)) if m else None
+
+
+def _head_lines(lines: list[str]) -> int:
+    """How many lines a message's heading takes: 1, a title saying whom (head_line, INCIDENT_TITLE); 2, a title then
+    "To: …" (a message sent before 2026-12-08, a skill's text with "To:" left for the agent); 0, no heading."""
+    if len(lines) > 1 and lines[0].strip() and lines[1].startswith(TO.strip()):
+        return 2
+    return 1 if INCIDENT_TITLE.fullmatch(lines[0]) or _heading().fullmatch(lines[0]) else 0
 
 
 #: The word a title ends with once its message is over: the closing step's (STEPS["closed"]) — an alert's "(closed)",
@@ -420,12 +450,13 @@ TELEGRAM: dict[str, tuple[str, ...]] = {
 }
 
 
-def document(title: str, to: str | None, sections: list[tuple[str | None, list[str]]]) -> str:
-    """A message in the shape: `title`, "To: `to`" ("" leaves "To:" for the agent to fill: `fill_to`; None: no such
-    line, an alert's title says it: `alert_title`), then each section — its label (None: none) and its items
-    (_section)."""
+def document(title: str, to: str | None, sections: list[tuple[str | None, list[str]]], word: str | None = None) -> str:
+    """A message in the shape: its first line, `title` saying whom it is for, `to`, and where it stands, `word`
+    (head_line: "Approval request, Owner"; "" leaves a "To:" line under it for the agent to fill: `fill_to`; None:
+    whom is not said), then each section — its label (None: none) and its items (_section)."""
     body = _body(sections)
-    return "\n".join([title.strip()] + ([(TO + to).rstrip()] if to is not None else []) + ([body] if body else []))
+    head = [head_line(title, to, word)] if to != "" else [title_with(title.strip(), word), TO.rstrip()]
+    return "\n".join(head + ([body] if body else []))
 
 
 def _section(label: str | None, items: list[str]) -> str:
@@ -484,22 +515,22 @@ def _sections(body: str) -> list[tuple[str | None, list[str]]]:
 
 
 def fill_to(text: str, to: str) -> str | None:
-    """A message in the shape whose "To:" line a skill left for the agent: that line saying `to` (audience). None for
-    any other text (it is not in the shape, or already says who)."""
+    """A message in the shape whose "To:" line a skill left for the agent: its title saying `to` (audience, head_line)
+    in its place. None for any other text (it is not in the shape, or already says who)."""
     title, nl, rest = (text or "").partition("\n")
     line, nl2, body = rest.partition("\n")
     if not nl or line.strip() != TO.strip() or not title.strip():
         return None
-    return f"{title}\n{TO}{to or 'this chat'}" + (nl2 + body if nl2 else "")
+    return head_line(title, to or "this chat") + (nl2 + body if nl2 else "")
 
 
 def titled(title: str, to: str, body: str) -> str:
     """A report in the shape from its parts as data (owner, 2026-10-11, review 28: a report is never recognised by its
-    text — the agent writes its title and "To:" itself, whatever the AI wrote under them): `title`, "To: `to`", then
-    `body` (its sections) — under an empty line when it starts with a section's label."""
+    text — the agent writes its title and whom it is to itself, whatever the AI wrote under them): `title` saying `to`
+    (head_line), then `body` (its sections) — under an empty line when it starts with a section's label."""
     body = (body or "").strip("\n")
     gap = "\n\n" if body.split("\n", 1)[0].rstrip().endswith(":") else "\n"
-    return f"{title.strip()}\n{TO}{to or 'this chat'}" + (gap + body if body else "")
+    return head_line(title, to or "this chat") + (gap + body if body else "")
 
 
 def split_title(text: str) -> tuple[str, str] | None:
@@ -578,12 +609,12 @@ def parts(text: str, struck: bool = False) -> list[tuple[str, int, int]]:
     a note."""
     text = text or ""
     lines = text.split("\n")
-    if INCIDENT_TITLE.fullmatch(lines[0]) and not (len(lines) > 1 and lines[1].startswith(TO.strip())):
-        return _alert_parts(text, len(lines[0]), None)          # whom it is to in its title (alert_title)
-    if len(lines) < 2 or not lines[0].strip() or not lines[1].startswith(TO.strip()):
+    n = _head_lines(lines)                           # its heading: one line saying whom (head_line), or two (before)
+    if not n:
         return _status_parts(text)
+    to_end = len(lines[0]) + 1 + len(lines[1]) if n == 2 else None
     if INCIDENT_TITLE.fullmatch(lines[0]):
-        return _alert_parts(text, len(lines[0]), len(lines[0]) + 1 + len(lines[1]))
+        return _alert_parts(text, len(lines[0]), to_end)
     found: list[tuple[str, int, int]] = []
     at = 0
     starts = []
@@ -591,11 +622,16 @@ def parts(text: str, struck: bool = False) -> list[tuple[str, int, int]]:
         starts.append(at)
         at += len(ln) + 1
     found.append(("title", 0, len(lines[0])))
-    found.append(("to", starts[1], starts[1] + len(lines[1])))
+    if to_end is not None:
+        found.append(("to", starts[1], to_end))
+    # its one bottom line (with_bottom) when it carries a stage's icon: a quote of its own in italics (a visit's
+    # "✅ Opened at …" under its struck text), as an alert's
+    bottom = bottom_at(text, starts[n - 1] + len(lines[n - 1]))
+    last = len(lines) if bottom is None else text.count("\n", 0, bottom)
     # ⚠️ ONE BLOCK PER SECTION (owner, 2026-10-13): a section's items are ONE part, from its first line to its last —
     # an AI that wrote its items apart (the daily digest) is quoted the same way
     section, span, after = None, None, True          # the current label; its items' (start, end); a label may start
-    for i in range(2, len(lines)):
+    for i in range(n, last):
         ln = lines[i]
         if not ln.strip():
             after = True
@@ -611,6 +647,8 @@ def parts(text: str, struck: bool = False) -> list[tuple[str, int, int]]:
         span = (span[0] if span else starts[i], starts[i] + len(ln))
     if span:
         found.append(("note" if _is_note(section) else "item", *span))
+    if bottom is not None:
+        found.append(("note", bottom, len(text.rstrip())))
     # a Status section's lines a later one replaced, struck (status_superseded): the message's story, where each thing
     # stands now plain. The Status section is the message's last: its lines are those after its label
     label = next((p for p in reversed(found) if p[0] == "label" and text[p[1]:p[2]].rstrip()[:-1] in _status_labels()),

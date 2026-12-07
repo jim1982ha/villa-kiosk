@@ -1,8 +1,8 @@
 """A message's layout: the one place that says how a message of the agent's is laid out, and how it changes.
 
-    Approval request                           ← head: its title — what it is; an alert's is ONE line, its number,
-    To: JM                                     ←       whom it is to, its stage: "#18-P2, Owner & FM (existing)"
-                                                       (an incident's history is kept with it: notice.Notices)
+    #18-P2, Owner & FM (existing)              ← head: ONE line — its title (the incident, or what it is: "Approval
+                                                  request"), whom it is to, its stage (message_format.head_line); an
+                                                  incident's history is kept with it (notice.Notices)
     Intrusion suspected: 2 sensors in 5 min    ← lead: why it is asked (kept when the body changes)
     Turn on Siren?                             ← body: the alert, the action — or what became of it
     ⚠️ Waiting for approval by the owner       ← its ONE bottom line, where it stands: replaced by a press, an expiry,
@@ -30,7 +30,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from vesta_shared.message_format import (CLOSED_STAGES, INCIDENT_TITLE, MARK_ICONS, STAGE_ICONS, TO, UNTITLED, document,
-                                         alert_title, parts as shape_parts, status_head, STATUS_BREAK, title_with,
+                                         parts as shape_parts, status_head, STATUS_BREAK, title_with,
                                          with_bottom)
 from vesta_shared import status_words
 from vesta_shared.messaging import split_message, telegram_message_chars, tg_len
@@ -212,12 +212,9 @@ def render(p: dict, limit: int | None = None) -> str:
         tail = f"\n\n{status}" if status else ""
         return fit(middle, max(limit - tg_len(tail), 20)) + tail if middle else status
 
-    # an alert says whom it is to in its title, "#287-P1, Owner & FM (closed)" (message_format.alert_title); any
-    # other message on its "To:" line
-    first, to = (alert_title(h["title"], h["to"], h["word"]), None) if h.get("word") else (title_line(h), h["to"])
-
+    # its first line says whom it is to: "#287-P1, Owner & FM (closed)", "Approval request, Owner" (message_format.head_line)
     def framed(mid: str) -> str:
-        return with_bottom(document(first, to, [(None, [mid])]), status)
+        return with_bottom(document(h["title"], h["to"] or None, [(None, [mid])], h.get("word")), status)
     room = max(limit - tg_len(framed("")) - 1, 20)
     return framed(fit(middle, room) if middle else "")
 

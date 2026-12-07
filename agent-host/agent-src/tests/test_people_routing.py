@@ -14,7 +14,7 @@ import pytest
 import yaml
 
 from helpers import body, make_agent, settings, status as status_of
-from vesta_shared.message_format import UNTITLED
+from vesta_shared.message_format import UNTITLED, split_head
 from vesta_shared.messaging import SIREN_TITLE
 from telegram_fake import BOT
 from vesta_agent import button_data, status, tool_access
@@ -39,8 +39,8 @@ def test_a_message_for_a_role_reaches_every_chat_of_it_once_under_its_heading(tm
     assert done["sent"] == 3 and [c for c, _, _ in v.tg.sent] == [JM, FABIEN, GROUP]
     # who it is for: its ROLE, never a person's name (owner, 2026-10-13), the same in every chat — under its title
     # (UNTITLED: none was given), as an alert's and a report's (owner, 2026-10-11: one picture; 2026-10-12: one layout)
-    heads = {c: t.split("\n")[1] for c, t, _ in v.tg.sent}
-    assert heads == {JM: "To: FM", FABIEN: "To: FM", GROUP: "To: FM"}
+    heads = {c: t.split("\n")[0] for c, t, _ in v.tg.sent}           # whom, in its title line (owner, 2026-12-08)
+    assert heads == {JM: f"{UNTITLED}, FM", FABIEN: f"{UNTITLED}, FM", GROUP: f"{UNTITLED}, FM"}
     assert all(body(t) == "Pool pump offline." for _, t, _ in v.tg.sent)
     v.tg.sent.clear()
     run(v.outcome.carry_out({"send": [{"to": "owner", "text": "Siren off."}, {"to": "fm", "text": "Siren off."}]}))
@@ -139,13 +139,14 @@ def test_every_message_the_agent_sends_on_its_own_is_in_the_one_layout_and_style
     run(v._tell_owner("credit", []))
     run(v.outcome.carry_out({"send": [{"to": "fm", "text": "Something with no title."}]}))
     texts = [t for _, t, _ in v.tg.sent] + [t for _, _, t in v.tg.edits]
-    titles = {t.split("\n", 1)[0] for t in texts}
+    # each title says whom it is to (owner, 2026-12-08): "Approval request, Owner"
+    titles = {split_head(t.split("\n", 1)[0])[0] for t in texts}
     # one siren title (vesta_shared.messaging.SIREN_TITLE): "the siren cannot be requested" and "Siren switched off"
     assert {"Approval request", SIREN_TITLE, "Not reachable on Telegram",
             "The AI cannot answer", UNTITLED} <= titles, titles
     assert not {t for t in titles if "iren" in t} - {SIREN_TITLE}, titles
     for t in texts:
-        assert t.split("\n")[1].startswith("To: ") and "-------" not in t and not t.startswith("For:"), t
+        assert split_head(t.split("\n")[0]) and "To:" not in t and "-------" not in t and not t.startswith("For:"), t
         kinds = [e["type"] for e in telegram_entities(t)]
         assert kinds[0] == "bold" and "blockquote" in kinds, (t, kinds)
     # a decision as its one bottom line, no "Status:" above it (owner, 2026-12-07)
@@ -202,7 +203,7 @@ def test_the_siren_that_cannot_be_requested_says_so_in_the_agents_layout(tmp_pat
     v = make_agent(tmp_path, {"siren_entity": "switch.siren"}, roster=ROSTER)          # acting is off: refused
     run(v.outcome.carry_out({"siren_gate": R.siren(True, "Intrusion suspected.", ("owner", "fm"))}, "alert-desk"))
     texts = [t for _, t, _ in v.tg.sent]
-    assert texts and all(t.startswith(f"{SIREN_TITLE}\nTo: ") and "\nIntrusion suspected.\nThe siren cannot be "
+    assert texts and all(t.startswith(f"{SIREN_TITLE}, ") and "\nIntrusion suspected.\nThe siren cannot be "
                          "requested: " in t for t in texts)
 
 
