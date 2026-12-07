@@ -14,6 +14,26 @@
   z-index: var(--z-hud-top); pointer-events: none;
 }
 .hud-topbar > * { pointer-events: auto; }
+/* ⚠️ THE FAMILIES' ROW ON A LINE OF ITS OWN (owner, 2026-12-08: on a friend's phone the row panned between the app icon
+   and Report, its last buttons cut mid-word, nothing saying more was there; RULES.md "controls that stop fitting wrap
+   as a group"). When the bar's middle cannot hold the row whole (barRoom.rowWraps, read from the bar's own boxes, never
+   a width), the app icon and the right-hand side keep the first line and the row takes the second, whole and centred;
+   the bar grows by that line (--hud-bar-row2) and the left column, the notices and the map's clear area follow it.
+   Only a row wider than the whole screen still pans, on its own line. Placed by line and column: auto-placement would
+   put the right-hand side in the empty middle column.
+   ⚠️ THE SECOND LINE IS POSITIONED IN ITS GRID AREA, NOT SIZED BY IT: an item spanning the bar's 1fr columns widened
+   the right-hand one in Safari (WebKit counts it where the spec does not), and a long row pushed Report and Menu off
+   the screen. Out of the track sizing, the line is exactly the bar's width and the row pans inside it. Stretched, not
+   centred: a centred positioned box shrinks to its content (Safari does it), the row centres inside instead. */
+:root.hud-two-lines { --hud-bar-row2: calc(var(--hud-pill-h) + 6px); }
+:root.hud-two-lines .hud-topbar { grid-template-rows: var(--hud-bar-line) var(--hud-pill-h); align-content: start; row-gap: 0; }
+:root.hud-two-lines .hud-brand { grid-row: 1; grid-column: 1; }
+:root.hud-two-lines .hud-right { grid-row: 1; grid-column: 3; }
+:root.hud-two-lines .hud-center {
+  grid-row: 2; grid-column: 1 / -1;
+  position: absolute; inset: 0; justify-self: stretch; align-self: stretch; max-width: none;
+  justify-content: center; justify-content: safe center;
+}
 /* The brand is its own self-contained, legible chip (same treatment as every
    other HUD control) so the villa name reads clearly on ANY backdrop — the
    canvas behind it can be a bright sky, a dark night, or an empty void, and
