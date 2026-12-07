@@ -23,6 +23,7 @@ import { chartColours, NOT_KEPT, NOT_KEPT_WORDS, NO_RECORD, NO_RECORD_WORDS } fr
 import { TREND_INTERVAL_MS } from "@/utils/trendInterval";
 import { bandEnd, cellBackground, distinctStates, timelineCells, timelineLegend, timelineRuns } from "@/utils/timelineCells";
 import { DAY_MS } from "@/utils/localDay";
+import { villaTime, wallClock } from "@/utils/villaClock";
 import type { HistoryStatus } from "@/utils/statisticsSeries";
 import { ChartEmpty } from "./LineChart";
 
@@ -100,14 +101,15 @@ interface Props {
   player?: { raised: (state: string) => boolean };
 }
 
-/** The hours marked under a player-look line: 00h, 06h, 12h, 18h in the window, as fractions (0–1) of it. */
+/** The hours marked under a player-look line: 00h, 06h, 12h, 18h on the villa's clock in the window, as fractions
+ *  (0–1) of it. */
 export function playerHours(start: number, end: number): { label: string; frac: number }[] {
   const out: { label: string; frac: number }[] = [];
-  const d = new Date(start);
-  d.setMinutes(0, 0, 0);
-  for (let t = d.getTime(); t <= end; t += 3_600_000) {
-    const h = new Date(t).getHours();
-    if (t >= start && h % 6 === 0) out.push({ label: `${String(h).padStart(2, "0")}h`, frac: (t - start) / (end - start) });
+  const w = wallClock(start);
+  // the villa's next full hour after the start, then hour by hour
+  for (let t = villaTime(w.year, w.month, w.day, w.hour + 1); t <= end; t += 3_600_000) {
+    const { hour, minute } = wallClock(t);
+    if (minute === 0 && hour % 6 === 0) out.push({ label: `${String(hour).padStart(2, "0")}h`, frac: (t - start) / (end - start) });
   }
   return out;
 }

@@ -1,4 +1,4 @@
-## 2.496.995
+## 2.496.996
 
 - **The camera window looks like a video player.** The thick green bar is gone. At the bottom, a soft dark fade holds
   one row: a thin line in the status colours (green while the camera is fine, grey while it cannot be reached), each
