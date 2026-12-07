@@ -1,3 +1,15 @@
+## 2.496.994
+
+- **Less memory, flat overnight.** Taps, the floor under the walker and the walls it bumps into now read the model's
+  shape directly instead of building a copy of every corner, which grew by up to 100 MB over a night. Page memory on
+  the villa is about 50 MB lower (130 to 80 MB) and no longer climbs as you tap around.
+- **Lighter screen on sharp laptop and desktop screens.** On a high-density desktop screen (like the Mac) the villa is
+  drawn without 4-sample edge smoothing: about 115 MB less graphics memory. Phones, tablets and ordinary screens keep it.
+- **The model file is let go once drawn.** Pictures no longer keep their own copy of the 21 MB model file; if the
+  graphics card resets, VESTA still reopens and draws the villa again.
+- **No hidden second daylight bake.** The lit walls kept the day lighting picture twice; the copy nobody saw is gone
+  (about 21 MB), and the villa looks the same day and night.
+
 ## 2.496.993
 
 - **One rule for what is on the map.** A device you placed (in the 3D model, or a row in VESTA's settings) that is

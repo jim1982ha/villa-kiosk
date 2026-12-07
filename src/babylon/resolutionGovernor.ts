@@ -79,6 +79,22 @@ export function startingScale(dpr: number): number {
   return 1 / Math.min(dpr, HW_START_CAP);
 }
 
+/** From this many screen dots per CSS pixel, a desktop draws the villa without 4-sample smoothing (MSAA). */
+export const SMOOTHING_OFF_FROM_DPR = 1.5;
+
+/** Whether the screen is drawn with 4-sample smoothing (MSAA): a context attribute, decided once, when SceneManager
+ *  creates the engine.
+ *
+ *  ⚠️ OFF ON A SHARP DESKTOP SCREEN ONLY (owner, 2026-12-07, memory review fix 2: "proceed to all recommended
+ *  optimisations"). Smoothing keeps four colour and four depth values for every dot: at a MacBook's 2879x1483
+ *  (dpr 1.8) the screen image alone was 147 MB on the graphics card, as much as all the villa's pictures; without
+ *  it, 33 MB. At that density the dots are too small to show jagged edges; the owner judges the edges on his Mac.
+ *  Phones and tablets (a touch screen as the main pointer, and every iPhone and iPad) keep it: an iPhone without it
+ *  showed rainbow speckle around lit floors (SceneManager), and their memory was never the complaint. */
+export function screenSmoothing(d: { dpr: number; finePointer: boolean; ios: boolean }): boolean {
+  return d.ios || !d.finePointer || d.dpr < SMOOTHING_OFF_FROM_DPR;
+}
+
 export class ResolutionGovernor implements ResolutionPort {
   private readonly port: ScalingPort;
   private gaps: number[] = [];

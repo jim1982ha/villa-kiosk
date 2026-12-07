@@ -141,7 +141,8 @@ const DRAW_ONLY_KINDS = [
   VertexBuffer.UV3Kind, VertexBuffer.UV4Kind,
 ];
 
-/** Lets go of the page's copy of every shape's draw-only data (normals, picture coordinates); returns the bytes.
+/** Lets go of the page's copy of every shape's draw-only data (normals, picture coordinates) and of the bytes the
+ *  pictures were made from; returns the shapes' bytes.
  *
  * ⚠️ POSITIONS AND TRIANGLE LISTS STAY (step 3 of the memory plan, owner 2026-12-05). Every ray VESTA casts (a tap,
  * the floor under the walker, the camera's view lines, the room map) and every collision reads them, and the
@@ -167,6 +168,15 @@ export function releaseDrawOnlyData(scene: Scene): number {
       freed += "byteLength" in buf._data ? buf._data.byteLength : buf._data.length * 4;
       buf._data = null;
     }
+  }
+  // ⚠️ THE PICTURES' SOURCE BYTES (owner, 2026-12-07, memory review fix 3): a picture from the GLB keeps the bytes
+  // it was made from (Texture._buffer), a view into the whole model file, so 159 of them held the 21 MB file for the
+  // life of the page. Nothing reads them once the picture is on the graphics card: Babylon's own copy for a lost
+  // context is never kept (SceneManager: doNotHandleContextLost), and a material copied later (EntityVisuals) finds
+  // the picture already uploaded, by its address. A picture still loading keeps its bytes.
+  for (const t of scene.textures) {
+    const tex = t as unknown as { _buffer?: unknown };
+    if (tex._buffer && t.getInternalTexture()?.isReady) tex._buffer = null;
   }
   (scene.metadata ??= {}).drawOnlyReleased = true;
   return freed;
