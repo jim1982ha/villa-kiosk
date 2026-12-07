@@ -2,6 +2,7 @@
 // Load a GLB into the scene from an ArrayBuffer (IndexedDB) or an uploaded File,
 // and persist uploads to IndexedDB so a refresh doesn't re-upload.
 
+import { installTypedRayPositions } from "./rayPositions";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { Material } from "@babylonjs/core/Materials/material";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -400,6 +401,7 @@ export async function loadModelInto(
   data: ArrayBuffer,
   extraGlassHints: string[] = [],
 ): Promise<LoadResult> {
+  installTypedRayPositions(); // every ray on the villa reads its typed corners (rayPositions.ts)
   const glassHints = [
     ...GLASS_NAME_HINTS,
     ...extraGlassHints.map((h) => h.toLowerCase()).filter(Boolean),
