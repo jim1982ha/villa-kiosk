@@ -13,6 +13,7 @@ import { MOVING_PILL, QUIET_PILL, pillClass } from "./tone";
 import { STAGE_WORDS, type FmStage, isTicketResolved, helpIsLatest, recordLife, stageOf, standingHelp, statusChanges, stepsInTimeOrder } from "./fmEngine";
 import type { FmTicket, FmTicketUpdate } from "./fmTypes";
 import { authorWords } from "@/auth/roles";
+import { statusMoment } from "@/utils/dateText";
 
 /** A note written before steps had a kind (VESTA Agent before 0.12.151): its title change read "Now: <new title>".
  *  The one place the old words are still read — stored history is never rewritten. */
@@ -31,14 +32,6 @@ function titleOf(u: FmTicketUpdate): string | undefined {
 export function statusSteps(t: Pick<FmTicket, "updates">): FmTicketUpdate[] {
   // fmEngine.statusChanges, less a title change only an old "Now: …" note says
   return statusChanges(t).filter((u) => titleOf(u) === undefined);
-}
-
-/** What happened about the fault on Telegram, from the VESTA Agent ("Alert sent (to: Facility Manager)", "🆘 Need help
- *  on Telegram (Wayan)"), each with when, in time order: the short story Telegram's Status tells, under the open issue
- *  in Messages (owner, 2026-10-14: Telegram told the whole story, the card only its start; ticket 19 of "One inbox",
- *  2026-10-28: the card told only the last line). A line is written minutes after its moment: in its moment's place. */
-export function notedStory(t: Pick<FmTicket, "updates">): { note: string; at: string }[] {
-  return stepsInTimeOrder(t).filter((x) => x.kind === "noted" && x.note).map((x) => ({ note: x.note as string, at: x.at }));
 }
 
 /** A stage's pill colour: its tone (fmEngine.STAGE_WORDS), a ticket in progress in between (tone.MOVING_PILL). The Tickets tab's stage pill and every card's who-moved-it pill alike. */
@@ -105,36 +98,51 @@ export function moveWho(m: FaultMove | null | undefined, strip: readonly string[
   return moment ? `${head}${m.who ? "," : ""} on ${moment}` : head;
 }
 
-/** The card's notes, in order, each with its date: the fault's own note ("Check: …"), every step's note, and of its
- *  title changes only the LAST (owner, 2026-10-11: "only show the latest one"), said as what it replaced — "Was: …"
- *  (owner, review 26) — since the title above already says what it is now; the agent's reading under a title a person
- *  wrote is "VESTA reads: …". */
-/** "renamed by Owner, " when the step says who (its profile's name today, roles.authorWords). */
-const renamedBy = (u: FmTicketUpdate) => (authorWords(u) ? `renamed by ${authorWords(u)}, ` : "");
+/** "renamed by Owner" when the step says who (its profile's name today, roles.authorWords). */
+const renamedBy = (u: FmTicketUpdate) => (authorWords(u) ? ` (renamed by ${authorWords(u)})` : "");
 
-export function faultNoteLines(t: Pick<FmTicket, "note" | "updates">, stamp: (at: string) => string): string[] {
+/** One line of a record's Status: what happened, and when. */
+export interface StoryStep { note: string; at: string }
+
+/** ⚠️ A RECORD'S HISTORY IS ITS STATUS, NEVER ITS WORDS (owner, 2026-12-08: a ticket card listed "Improve Matter coverage
+ *  … (31/10/2026 10:04)" and "Was: … (renamed by VESTA Agent, …)" under its details, lines its edit form never shows):
+ *  every step's note, in time order — a person's ("On my way"), the VESTA Agent's line of what happened on Telegram
+ *  ("Reminder sent to FM") —, and of its title changes only the LAST (owner, 2026-10-11: "only show the latest one"),
+ *  said as what it replaced, "Was: …" (owner, review 26), since the title above already says what it is now; the
+ *  agent's reading under a title a person wrote is "VESTA reads: …". Each with its moment: the card's folded Status
+ *  (StatusFold) draws them line by line, newest last, as an alert's Status. The record's own words (its `note`, what
+ *  its form's Details hold) are the card's words. One answer for every card of a record: the Tickets tab's, an open
+ *  issue's, a watched or closed one's. Pure. */
+export function faultHistory(t: Pick<FmTicket, "updates">): StoryStep[] {
   const ups = stepsInTimeOrder(t);
   const titled = ups.map(titleOf);
   // ⚠️ A REOPENING THAT GIVES A NEW TITLE IS A RENAME TOO (review 31): it is a status step, and its `was` the title it
   // replaced — read as a status step only, "Was:" named the title two renames back
   const renamed = ups.map((u, i) => titled[i] ?? (u.kind === "reopened" && u.was && u.title ? u.title : undefined));
   const lastTitle = renamed.map((x) => x !== undefined).lastIndexOf(true);
-  const lines = [t.note ?? ""];
+  const out: StoryStep[] = [];
+  const say = (note: string, at: string) => { if (note.trim()) out.push({ note: note.trim(), at }); };
   ups.forEach((u, i) => {
     if (titled[i] === undefined) {
-      if (u.note) lines.push(`${u.note} (${stamp(u.at)})`);
-      if (i === lastTitle) lines.push(`Was: ${u.was} (${renamedBy(u)}${stamp(u.at)})`);
+      if (u.note) say(u.note, u.at);
+      if (i === lastTitle) say(`Was: ${u.was}${renamedBy(u)}`, u.at);
       return;
     }
     if (i !== lastTitle) return;
     if (u.kind === "reading") {
-      lines.push(`VESTA reads: ${u.title} (${stamp(u.at)})`);
+      say(`VESTA reads: ${u.title}`, u.at);
       return;
     }
     // an old "Now: …" step names only the new title: what it replaced is the title step before it, when there is one
     const before = u.kind === "retitled" ? u.was : renamed.slice(0, i).filter((x) => x !== undefined).pop();
     // who renamed it, when the step says (a person's rename in the editor, the VESTA Agent's own) — review 29
-    if (before) lines.push(`Was: ${before} (${renamedBy(u)}${stamp(u.at)})`);
+    if (before) say(`Was: ${before}${renamedBy(u)}`, u.at);
   });
-  return lines.map((n) => n.trim()).filter(Boolean);
+  return out;
+}
+
+/** A Status's lines as every card draws them (StatusFold): "<what happened> · <when>", its time alone when it is the
+ *  day `day` (the problem's first day), else its day and time (dateText.statusMoment). Pure. */
+export function storyLines(story: readonly StoryStep[], day?: string | number | Date | null): string[] {
+  return story.map((s) => `${s.note} · ${statusMoment(s.at, day)}`);
 }

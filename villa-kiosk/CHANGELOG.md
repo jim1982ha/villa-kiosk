@@ -1,3 +1,14 @@
+## 2.496.1000
+
+- **A card's history is in its Status.** A ticket's or fault's earlier notes and its last rename ("Was: …") are no
+  longer mixed into its words: they are lines of its folded "▸ Status", with when, after the room. The card's words are
+  what the ticket says now, as in its Edit form.
+- **The Edit form says what the card says.** It names the device as the card does and shows the title as the card
+  shows it now ("offline for over 10d 1h", not the copy from the last rename).
+- **Reports show their summary.** A folded report shows its first three lines, a heading joined to its first item
+  ("Energy this week: 287 kWh (+4%) …"), never a bare "Energy this week:". The daily report has no page, so it has no
+  "Open the page".
+
 ## 2.496.999
 
 - **Status line without the empty band.** A card's folded "▸ Status" is now one text line high: the empty space above

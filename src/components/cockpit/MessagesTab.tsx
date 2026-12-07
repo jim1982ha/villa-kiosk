@@ -31,7 +31,7 @@ import { useFmData } from "@/fm/FmDataContext";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import { backendFetch } from "@/auth/sessionLost";
 import { useInView } from "@/hooks/useInView";
-import { announcementWords, isReport, messagesView, followingFilter, openingFilter, unreadBadges, visitOf, type MessageItem,
+import { foldedLines, isReport, messagesView, followingFilter, openingFilter, unreadBadges, visitOf, type MessageItem,
   type MessagesFilter } from "@/messages/messagesModel";
 import FaultTiming from "@/components/fm/FaultTiming";
 import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
@@ -75,7 +75,7 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
         ? <CockpitAttentionRow card={item.card} onOpenEntity={onOpenEntity} canManage={canManage} work={work}
             onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket} focused={focused}
             more={live ? (line) => (line.told === watch!.record ? live : null) : undefined} />
-        : <AnnouncementCard item={item} canManage={canManage} folded={opened ? undefined : announcementWords(item.announcement).line}
+        : <AnnouncementCard item={item} canManage={canManage} folded={opened ? undefined : foldedLines(item.announcement)}
             onToggle={onToggle} more={live} />}
     </div>
   );

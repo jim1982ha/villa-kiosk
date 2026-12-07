@@ -3,7 +3,7 @@
 // Overview tab's list, one card per device; the Overview became Messages › Open issues (ticket 17 of "One inbox", owner
 // 2026-10-28). The villa by room / floor / category and Recent activity were removed before (owner, 2026-10-20).
 
-import { statusMoment } from "@/utils/dateText";
+import { storyLines } from "@/fm/faultNotes";
 import type { ReactNode } from "react";
 import WorkButtons, { type CardWork } from "@/components/fm/WorkButtons";
 import type { RaisedFault } from "@/fm/workPress";
@@ -138,12 +138,13 @@ function LineWords({ line, card, room }: { line: CardLine; card: CardView; room?
       {line.text && <span className="cockpit-attention-sub-title">{line.text}</span>}
       {/* ⚠️ AN ALERT'S ISSUE IS ONE CARD (owner, 2026-10-29: "no need to split the card into 2 distinct components"):
           VESTA's message of its alert, joined once (messagesModel issueAsTold), says it all here, as Telegram shows
-          it (its "To:", "What to do", its Status: the same story); else what happened about it on Telegram — the
-          alert sent, a reminder, an escalation, a button pressed (owner, 2026-10-14; ticket 19 of "One inbox") */}
+          it (its "To:", "What to do", its Status: the same story); else its history — the alert sent, a reminder,
+          an escalation, a button pressed (owner, 2026-10-14; ticket 19 of "One inbox"), a person's note, its last
+          rename (faultNotes.faultHistory, owner 2026-12-08) */}
       {/* its Status once: the state line says where it stands (cockpitCard.toldShown) */}
       {/* folded, its room its first line (StatusFold) */}
       {told ? <div className="messages-card-body"><AnnouncementContent announcement={told} room={room} /></div> : (line.story.length > 0 && (
-        <StatusFold head={room} lines={line.story.map((s) => `${s.note} · ${statusMoment(s.at, line.openedAt)}`)} />
+        <StatusFold head={room} lines={storyLines(line.story, line.openedAt)} />
       ))}
       {/* when the VESTA Agent closes it if it stays right (owner, 2026-10-21); on the Watch list, how it was cleared is
           its who line */}

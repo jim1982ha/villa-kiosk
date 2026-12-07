@@ -20,7 +20,7 @@ import { alertNumberOf, closedAsLasting, DUE_WORDS, faultAlertLabel, faultBegan,
 import type { AgentCadence } from "@/agent/agentApi";
 import { faultStanding, watchedRecords, type FaultClosing } from "@/fm/faultStanding";
 import type { ConfirmingFault } from "@/fm/faultConfirm";
-import { faultMove, notedStory, type FaultMove } from "@/fm/faultNotes";
+import { faultHistory, faultMove, type FaultMove } from "@/fm/faultNotes";
 import { deviceWorkKey, groupByDevice } from "@/fm/deviceWork";
 import { faultSource, type IssueSource } from "@/fm/issueSource";
 import { faultOrigin, LIVE_ORIGIN, scheduleOrigin } from "@/fm/faultOrigin";
@@ -90,7 +90,8 @@ export interface AttentionItem {
   openedAt?: string;
   /** `openedAt` is only as far back as the villa keeps: it began before that. */
   openedBefore?: true;
-  /** Set on a fault: its short story on Telegram, in time order (faultNotes.notedStory — "Escalation sent to Owner"). */
+  /** Set on a fault: its history, its Status, in time order (faultNotes.faultHistory: "Escalation sent to Owner", a
+   *  person's note, the last rename's "Was: …"). */
   story?: { note: string; at: string }[];
   /** Set on a fault: who last moved it, when, and its stage (faultNotes.faultMove): the card's strip and who line. */
   move?: FaultMove | null;
@@ -583,7 +584,7 @@ export function attentionOf(opts: AttentionInputs): Pick<VillaProblems, "attenti
       entityId,
       ticketId: t.id,
       stage: stageOf(t),
-      story: notedStory(t),
+      story: faultHistory(t),
       move: faultMove(t),
       help: standingHelp(t),
       ...(helpIsLatest(t) ? { helpInPill: true as const } : {}),
