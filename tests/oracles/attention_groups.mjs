@@ -305,9 +305,16 @@ console.log("\n  one way a problem's entity becomes its card's device, for the o
   ck("  ...titled by the device; a problem with no device stands for itself, and every card has a room line",
      cardHead(d, "Pump weak", undefined).title === d.label && cardHead(undefined, "Pump weak", undefined).title === "Pump weak"
        && cardHead(undefined, "Pump weak", undefined).room === "Other", cardHead(undefined, "Pump weak", undefined));
+  // owner, 2026-12-07: "Motion6 Battery" under "🪫 Low battery" on the card named "Motion6 Occupancy": the device's
+  // every name, by the fold, so its card can leave a line that only names it
+  const names = cardDevice(card({ entityId: "sensor.pump_power" }), undefined, { ...ctx, deviceOf: (x) => (x.startsWith("sensor.pump_") ? "switch.pump" : x),
+    entities: { "switch.pump": { attributes: { friendly_name: "Pump" } }, "sensor.pump_power": { attributes: { friendly_name: "Pump Power" } },
+      "sensor.pump_battery": { attributes: { friendly_name: "Pump Battery" } }, "sensor.other": { attributes: { friendly_name: "Other thing" } } } }).names;
+  ck("  ...its names: the device's, the record's entity's and every entity folded onto the device, never another device's",
+     ["Pump", "Pump Power", "Pump Battery"].every((n) => names.includes(n)) && !names.includes("Other thing"), names);
   const cc = readFileSync(new URL("../../src/config/cockpitCard.ts", import.meta.url), "utf8");
   ck("  ...and the Watched cards name and place their device only through it",
-     /cardDevice\(card, t\.room, \{ entityMap, entities, resolvedRooms \}\)/.test(cc) && /\.\.\.cardHead\(device, title, hidden \? undefined : t\.room\)/.test(cc)
+     /cardDevice\(card, t\.room, \{ entityMap, entities, resolvedRooms, deviceOf: devices\.deviceOf \}\)/.test(cc) && /\.\.\.cardHead\(device, title, hidden \? undefined : t\.room\)/.test(cc)
        && !/\blabelOf\(|deviceRoomOrRecord\(|roomLabel\(/.test(cc.slice(cc.indexOf("export function confirmingCards"))));
 }
 

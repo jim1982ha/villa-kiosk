@@ -1240,6 +1240,7 @@ DOORS = {
     ("POST", "/agent/v1/vesta-message"): "agent:agentWrite", ("GET", "/agent/v1/inbox"): "agent:agentRead",
     ("GET", "/agent/v1/voice/{name}"): "agent:agentRead", ("POST", "/agent/v1/conversation-turn"): "agent:agentWrite",
     ("POST", "/agent/v1/speech"): "agent:agentWrite", ("POST", "/agent/v1/heartbeat"): "agent:agentPresence",
+    ("GET", "/agent/public-origin"): "agent:agentRead",
 }
 
 

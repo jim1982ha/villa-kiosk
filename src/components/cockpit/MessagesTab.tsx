@@ -22,7 +22,11 @@ import { camerasToWatch, cameraOfPhoto } from "@/utils/panelRules";
 import type { Doors } from "@/auth/doors";
 import { useVillaModel } from "@/config/VillaModel";
 import { cardFocused } from "@/config/attention";
-import type { CardView } from "@/config/cockpitCard";
+import { cardOfIssue, type CardView } from "@/config/cockpitCard";
+import type { IssueAsk } from "@/hooks/useIssueLink";
+import { issueNotOpen } from "@/utils/issueLink";
+import { useAppNotice } from "@/components/hud/AppNotice";
+import { useFmData } from "@/fm/FmDataContext";
 
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import { backendFetch } from "@/auth/sessionLost";
@@ -111,7 +115,7 @@ function useVisitCamera(): (a: Announcement) => VisitCamera | null {
   };
 }
 
-export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEditTicket, onReportProblem, focusFaults, start }: {
+export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEditTicket, onReportProblem, focusFaults, focusIssue, start }: {
   onOpenEntity: (entityId: string) => void;
   /** What this profile may do (auth/doors): `facility` takes faults on and opens tickets, `reportFault` reports a
    *  problem. */
@@ -124,6 +128,8 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   onReportProblem: () => void;
   /** The devices whose issue opens (a device window's warning, screen "openFaults"). */
   focusFaults?: readonly string[];
+  /** The alert a link asked for (screen.issueFocus): its card marked and in view, as a warning's. */
+  focusIssue?: IssueAsk;
   /** Where it opens, when the opening says so (the top bar's Cockpit: Issues, owner 2026-11-14). It stays there until
    *  another is chosen: what is unread no longer moves it. Absent: its own choice (openingFilter). */
   start?: MessagesFilter;
@@ -134,13 +140,15 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
 
   // ⚠️ THE PROVIDER'S ISSUES (AnnouncementsContext: useCockpitIssues, read once for the page): a second read here
   // recomputed every card on each push from the villa's system
-  const { kept, villa, unread, unreadReports, issues } = useAnnouncements();
+  const { kept, villa, unread, unreadReports, issues, loaded } = useAnnouncements();
+  const { ready } = useFmData();
+  const say = useAppNotice();
   const { open, watched, closed } = issues;
   // ⚠️ ONE PER LIST (WorkButtons CardWork, as the Tickets tab's): one per card line, a second card's question left the
   // first one asking
   const work = useCardWork();
   // something unread: opened on Notifications (ticket 18 of "One inbox"); a warning first
-  const opening = { warning: !!focusFaults?.length };
+  const opening = { warning: !!focusFaults?.length || !!focusIssue };
   const [filter, setFilter] = useState<MessagesFilter>(() => start ?? openingFilter(unread, opening, unreadReports));
   // ⚠️ UNTIL ONE IS CHOSEN, IT FOLLOWS WHAT IS UNREAD (architecture review, 2026-10-30): VESTA's feed may be read a moment
   // after the Cockpit opened (a reload), and the Inbox stayed on Issues over unread notifications
@@ -157,14 +165,16 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   const badges = unreadBadges(atOpening, new Set([...looked, filter]));
   const [selected, setSelected] = useState<string | null>(null);
   // a device window's warning: the list on Open issues, its issue in view
-  const focusKey = (focusFaults ?? []).join("|");
+  // ...or a link to one alert's card (owner, 2026-12-07): the same mark, the same scroll
+  const focusKey = [...(focusFaults ?? []), ...(focusIssue ? [`#${focusIssue.number}@${focusIssue.asked}`] : [])].join("|");
   useEffect(() => {
     if (!focusKey) return;
     setSelected(null);
     pickFilter("issues");
   }, [focusKey]);
   const isFocus = focusKey
-    ? (card: CardView) => cardFocused(card.entityId, focusFaults, devices.deviceOf) : undefined;
+    ? (card: CardView) => (focusIssue ? cardOfIssue(card, focusIssue.number) : cardFocused(card.entityId, focusFaults, devices.deviceOf))
+    : undefined;
 
   const view = messagesView({ open, watched, closed, announcements: kept, villa, filter, selected });
   // ⚠️ OPEN ISSUES IN PAGES OF TEN, AS THE OTHERS (owner, 2026-12-06: "long lists are pages of ten")
@@ -176,6 +186,12 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
     if (focusAt >= 0) issuesPaged.go(Math.floor(focusAt / PAGE_CARDS));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey, focusAt, view.issues.length]);
+  // a link to an alert with no open card (closed since): said once the records are read, once per link
+  const missing = !!focusIssue && ready && loaded && filter === "issues" && focusAt < 0;
+  useEffect(() => {
+    if (missing && focusIssue) say({ text: issueNotOpen(focusIssue.number), tone: "info" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link
+  }, [missing, focusIssue?.asked]);
   const paged = usePaged(view.notifications);
   const reportsPaged = usePaged(view.reports);
   // ⚠️ THE VILLA'S RINGS AND VISITS, PAGES OF TEN (owner, 2026-12-06, option B1)

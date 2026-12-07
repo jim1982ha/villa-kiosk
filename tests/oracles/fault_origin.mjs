@@ -5,7 +5,7 @@
 import { h, draw, inside } from "../consistency/screen.mjs";
 import { ck, done } from "../consistency/check.mjs";
 const { AttentionCard } = await import("@/components/cockpit/IssueCard");
-const { OriginPill } = await import("@/components/fm/RecordCard");
+const { CardTip, cardTipLines } = await import("@/components/fm/RecordCard");
 const { cockpitCard } = await import("@/config/cockpitCard");
 const { attentionOf, groupAttention } = await import("@/config/attention");
 const { villaAlertCards } = await import("@/messages/messagesModel");
@@ -64,18 +64,23 @@ const [group] = groupAttention([{ id: "fault:a", kind: "fault", title: "Room unl
 const drawn = draw(h(AttentionCard, { card: cockpitCard(group, CADENCE), onOpenEntity: () => {} }));
 const pills = inside(drawn, "fm-record-pills");
 ck("a (?) pill at the left of the card's next check, on its first line",
-   /What made this card[\s\S]*fm-record-check/.test(pills), pills);
+   /About this card[\s\S]*fm-record-check/.test(pills), pills);
 const live = draw(h(AttentionCard, { card: cockpitCard(groupAttention([{ id: "unavailable:lock.room", kind: "unavailable",
   title: "Room lock", detail: "Unavailable", source: "live", entityId: "lock.room", device: { key: "lock.room", label: "Room lock" } }])[0], CADENCE),
   onOpenEntity: () => {} }));
 ck("a card with nothing said of its maker still has its pill (its words: \"Source not recorded.\")",
-   /What made this card/.test(live) && cockpitCard(groupAttention([{ id: "x", kind: "fault", title: "x", source: "person" }])[0], CADENCE)
+   /About this card/.test(live) && cockpitCard(groupAttention([{ id: "x", kind: "fault", title: "x", source: "person" }])[0], CADENCE)
      .lines[0].origin.length === 0);
 const visit = villaAlertCards([{ seq: 1, at: "2026-11-21T08:00:00Z", title: "Visit", to: "", text: "Door opened", status: "⚠️ New alert",
   photos: [], key: "visit:1", buttons: [] }]).open[0];
 ck("the villa's own alert card says the villa's system sent it", /villa's system itself/.test(visit?.lines[0].origin?.[0] ?? ""), visit?.lines[0]);
-const tip = draw(h(OriginPill, { origin: [ORIGIN_UNKNOWN] }));
+const tip = draw(h(CardTip, { origin: [ORIGIN_UNKNOWN] }));
 ck("the pill is a button a tap opens (its words in the one (i) card, on hover or a tap)",
-   /<button type="button" class="info-trigger" aria-label="What made this card" aria-expanded="false"/.test(tip), tip);
+   /<button type="button" class="info-trigger" aria-label="About this card" aria-expanded="false"/.test(tip), tip);
+// owner, 2026-12-07: the room line and the "By …" line left the card: its (?) says them after what made it, kept whole
+ck("  ...its words: what made it first, unchanged, then its room, then who last moved it",
+   JSON.stringify(cardTipLines({ origin: ["Raised by x."], room: "Outdoor", who: "By VESTA Agent, on 05/12/2026 02:01" }))
+     === '[{"text":"Raised by x."},{"text":"Room: Outdoor"},{"text":"By VESTA Agent, on 05/12/2026 02:01","who":true}]'
+   && cardTipLines({}).length === 0 && draw(h(CardTip, {})) === "");
 
 done("✅ every card says what made it");

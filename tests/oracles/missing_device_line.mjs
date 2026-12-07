@@ -8,7 +8,7 @@
 // (attentionOf), the cards (groupAttention → cockpitCard), the Inbox's alert card drawn (issueAsTold → CockpitAttentionRow), and
 // the counts (attentionFor's health). Placeholder ids.
 import { ck, done } from "../consistency/check.mjs";
-import { h, draw } from "../consistency/screen.mjs";
+import { h, draw, inside, text } from "../consistency/screen.mjs";
 const { villaDevices } = await import("@/config/deviceGroups");
 const { onTheMap } = await import("@/config/onTheMap");
 /** What is on the map, the one answer (config/onTheMap): `scene` drawn by 3D objects, the rows the villa's system has. */
@@ -68,7 +68,8 @@ console.log("  a device the villa's system no longer has:");
   // architecture review 29 (2026-11-06): where its alert stands, VESTA's Status, is its state line's, said once: never
   // again under its words, the stage's mark read as the line's colour
   ck("  ...where its alert stands (VESTA's Status, \"New alert\") is its state line, once: not again under its words",
-     !/announcement-full-status|⚠️ New alert/.test(drawn), drawn);
+     // (its Status fold holds its room and its "To:" alone, owner 2026-12-07)
+     !/⚠️ New alert/.test(drawn) && text(inside(drawn, "announcement-full-status")) === "|Other · To: Owner|", drawn);
   {
     const watched = draw(h(CockpitAttentionRow, { card: { ...issueAsTold(card, [alert]), look: "watched", nextCheck: { when: "Closes 15:06", tip: "t" } },
       onOpenEntity() {}, canManage: false, onEditTicket() {}, onRaiseTicket() {} }));

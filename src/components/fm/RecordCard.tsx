@@ -17,12 +17,15 @@
 //   2. the card's first line says where it stands (`status`, several joined " · "), bold, in its tone's colour, its
 //      (i) after it (`statusTip`: a Watch card's "Closes 15:06"), and at its right, under the strip's time, when VESTA
 //      looks again (`check`: the next-check pill, owner 2026-11-06); a card with neither has no such line;
-//   3. one quiet line: its device (`device`), its room, its tags (`pills`), " · " between them;
+//   3. one quiet line: its device (`device`), its tags (`pills`), " · " between them;
 //   4. its words (`body` or `notes`), photos and cost;
-//   5. who moved it, one quiet line (`who`): never its time or its stage again when the card says them;
+//   5. its room (`room`) and who moved it (`who`) are no lines of their own (owner, 2026-12-07: "remove the line with
+//      the room name (for all cards)", the "By …" line "remove from the card itself, and move it in the (?) icon
+//      tooltip"): both are said in its (?) pill (CardTip), with what made it; an issue's room is its Status's first line
+//      instead (cockpit/IssueCard), and never in its pill then;
 //   6. the bar along its bottom edge (ActionsRow): every button a segment, the main action first and green.
 // A card of several problems (an Inbox device with two) draws each as a part (`parts`): its header line (its icons, its
-// state, its time), its words, who moved it, its own bar; the card's first line says how many. One part is the card itself.
+// state, its time, its (?) pill with who moved it), its words, its own bar; the card's first line says how many. One part is the card itself.
 //
 // `framed`: a card of its own (the default) — or a record inside a card holding several (a ticket taken on for several
 // faults of one device: RecordGroup). `tone`: the strip's colour when its status says none (fm/tone's
@@ -68,7 +71,7 @@ export interface CardPart {
   tone?: string;
   /** Its own check, a pill on its header before its time (a problem watched live on a card whose pill says a fault's). */
   check?: { pill: string; tip: string };
-  /** What made it, its (?) pill before its check (OriginPill). */
+  /** What made it, its (?) pill before its check (CardTip). */
   origin?: readonly string[];
   text?: ReactNode;
   who?: string | null;
@@ -88,12 +91,12 @@ export interface RecordCardProps {
   number?: string;
   /** The device a record names, first on its quiet line: a link that opens it (DeviceChip). */
   device?: ReactNode;
-  /** Its room, quiet text on its quiet line: every card that shows a room. */
+  /** Its room: said in its (?) pill (CardTip), never a line of its own (owner, 2026-12-07). */
   room?: string;
   /** Its next check: a pill at the right of its first line, under the strip's time, its words `pill` ("next check
    *  within 5min", "checked live"), `tip` on hover (CheckPill). */
   check?: { pill: string; tip: string };
-  /** What made it, in sentences: a (?) pill at the left of its next check, its words on hover or a tap (OriginPill). */
+  /** What made it, in sentences: a (?) pill at the left of its next check, its words on hover or a tap (CardTip). */
   origin?: readonly string[];
   /** Its tags on that line ("guest report", "by VESTA Agent", a task's interval…). */
   pills?: ReactNode;
@@ -110,7 +113,8 @@ export interface RecordCardProps {
   pages?: { id: string; label: string; short?: string }[];
   /** A cost, formatted, at the right under its words. */
   amount?: string;
-  /** Who last moved it ("Opened by Wayan", "By VESTA Agent"): one quiet line under its words (faultNotes.moveWho). */
+  /** Who last moved it ("Opened by Wayan", "By VESTA Agent", faultNotes.moveWho): said in its (?) pill (CardTip), never
+   *  a line on the card (owner, 2026-12-07). */
   who?: string | null;
   /** Its problems, when it holds several (an Inbox device's): one part each, under its state and quiet line. */
   parts?: CardPart[];
@@ -198,25 +202,43 @@ export function CheckPill({ pill, tip }: { pill: string; tip: string }) {
   );
 }
 
+/** What a card's (?) pill says (CardTip): what made it, its room, who last moved it. */
+export interface CardAbout { origin?: readonly string[]; room?: string; who?: string | null }
+
 /** ⚠️ WHAT MADE THIS CARD (owner, 2026-11-21: "a dedicated (?) pill icon on the left of the next checked pill, so the
  *  tooltip indicates what has generated this fault card"): the app's pill with a (?) alone, at the left of the next
  *  check; its words (fm/faultOrigin, a sentence per record) in the one (i) card (common/InfoTip): on hover with a mouse,
- *  on a tap on a tablet or a phone, closed by a tap outside it. */
-export function OriginPill({ origin }: { origin: readonly string[] }) {
+ *  on a tap on a tablet or a phone, closed by a tap outside it. ⚠️ AND WHERE IT IS AND WHO MOVED IT (owner, 2026-12-07:
+ *  the room line and the "By …" line left the card): its room, then who last moved it, after what made it. None when
+ *  it has nothing to say. */
+export function CardTip(about: CardAbout) {
+  const said = cardTipLines(about);
+  if (said.length === 0) return null;
   return (
-    <InfoTip label="What made this card" className="fm-record-origin"
+    <InfoTip label="About this card" className="fm-record-origin"
       trigger={<span className="fm-entity-chip fm-chip-static fm-record-origin-pill"><CircleHelp size={13} aria-hidden="true" /></span>}>
-      <div className="fm-origin-tip">{origin.map((o) => <p key={o}>{o}</p>)}</div>
+      <div className="fm-origin-tip">
+        {said.map((l) => (l.who
+          ? <p key={l.text} className="fm-tip-who"><UserRound size={14} aria-hidden="true" /><span>{l.text}</span></p>
+          : <p key={l.text}>{l.text}</p>))}
+      </div>
     </InfoTip>
   );
 }
 
-/** A card's pills at the right of its first line (or a part's header): what made it, then its next check. */
-function HeadPills({ origin, check }: { origin?: readonly string[]; check?: { pill: string; tip: string } }) {
-  if (!origin?.length && !check) return null;
+/** What a card's (?) says, in order: what made it (a sentence per record), "Room: …", then who last moved it (`who`:
+ *  drawn with a person before it). Pure: a check reads it. */
+export function cardTipLines({ origin, room, who }: CardAbout): { text: string; who?: true }[] {
+  return [...(origin ?? []).map((text) => ({ text })), ...(room ? [{ text: `Room: ${room}` }] : []),
+    ...(who ? [{ text: who, who: true as const }] : [])];
+}
+
+/** A card's pills at the right of its first line (or a part's header): its (?) (CardTip), then its next check. */
+function HeadPills({ about, check }: { about: CardAbout; check?: { pill: string; tip: string } }) {
+  if (cardTipLines(about).length === 0 && !check) return null;
   return (
     <span className="fm-record-pills">
-      {origin?.length ? <OriginPill origin={origin} /> : null}
+      <CardTip {...about} />
       {check && <CheckPill {...check} />}
     </span>
   );
@@ -238,12 +260,6 @@ export function DeviceChip({ entityId, label, onOpenEntity }: {
       <button className="fm-entity-chip" onClick={(e) => { e.stopPropagation(); onOpenEntity(entityId); }}>{label}</button>
     </Tip>
   );
-}
-
-/** Who moved it, one quiet line with a person (rule 5). */
-export function WhoLine({ who }: { who?: string | null }) {
-  if (!who) return null;
-  return <div className="fm-record-who"><UserRound size={14} aria-hidden="true" /><span>{who}</span></div>;
 }
 
 /** The words of where it stands, several joined " · ", its (i) after them: a card's first line, a part's header. */
@@ -287,17 +303,17 @@ function CardStrip({ lead, number, name, when, tone, remove }: {
 /** A card's first line: where it stands, in its tone's colour (rule 2), its (i) after it, its next check a pill at
  *  its right; `children`: the first of its words after its state, " · " between (the head a notice draws: RecordHead).
  *  None when it says nothing. */
-function StateLine({ status, tip, check, origin, tone, children }: {
-  status: readonly RecordStatus[]; tip?: string; check?: { pill: string; tip: string }; origin?: readonly string[]; tone: StripTone;
+function StateLine({ status, tip, check, about = {}, tone, children }: {
+  status: readonly RecordStatus[]; tip?: string; check?: { pill: string; tip: string }; about?: CardAbout; tone: StripTone;
   children?: ReactNode;
 }) {
   const said = status.some((s) => s.text);
-  if (!said && !check && !origin?.length && !children) return null;
+  if (!said && !check && cardTipLines(about).length === 0 && !children) return null;
   return (
     <div className={`fm-record-state strip-${tone}`}>
       <StateWords status={status} tip={tip} />
       {children && <span className="fm-record-words">{said && " · "}{children}</span>}
-      <HeadPills origin={origin} check={check} />
+      <HeadPills about={about} check={check} />
     </div>
   );
 }
@@ -319,17 +335,18 @@ export function RecordHead({ title, lead, number, when, status, statusTip, tone,
   );
 }
 
-/** A part's header line, in a card of several problems: its icons, its alert's name, its state, its check, its time. */
-function PartHead({ lead, number, status, check, origin, when, tone }: {
+/** A part's header line, in a card of several problems: its icons, its alert's name, its state, its (?) and its check,
+ *  its time. */
+function PartHead({ lead, number, status, check, about, when, tone }: {
   lead?: ReactNode; number?: string; status: readonly RecordStatus[]; check?: { pill: string; tip: string };
-  origin?: readonly string[]; when?: string; tone: StripTone;
+  about: CardAbout; when?: string; tone: StripTone;
 }) {
   return (
     <div className={`fm-record-part-head strip-${tone}`}>
       {lead && <span className="fm-record-lead">{lead}</span>}
       {number && <span className="fm-record-number">{number}</span>}
       <StateWords status={status} />
-      <HeadPills origin={origin} check={check} />
+      <HeadPills about={about} check={check} />
       {when && <span className="fm-record-when">{when}</span>}
     </div>
   );
@@ -376,12 +393,11 @@ export default function RecordCard({ title, status, statusTip, lead, number, dev
     <>
       <CardStrip lead={lead} number={number} name={title} when={when} tone={strip} remove={remove} />
       <div className="fm-record-main">
-        <StateLine status={statuses} tip={statusTip} check={check} origin={origin} tone={strip} />
+        <StateLine status={statuses} tip={statusTip} check={check} about={{ origin, room, who: whoSaid }} tone={strip} />
         {/* its quiet line: " · " between its pieces (07-facility.css), nothing drawn when it has none */}
-        {(device || room || pills) && (
+        {(device || pills) && (
           <div className="fm-record-meta">
             {device}
-            {room && <span>{room}</span>}
             {pills}
           </div>
         )}
@@ -389,12 +405,11 @@ export default function RecordCard({ title, status, statusTip, lead, number, dev
         {whole && (text ?? <RecordNotes notes={notes ?? []} />)}
         {whole && (photoIds?.length ?? 0) > 0 && <EvidenceRow photoIds={photoIds!} disabled />}
         {amount && <div className="fm-record-foot"><span className="fm-amount">{amount}</span></div>}
-        {whole && <WhoLine who={whoSaid} />}
       </div>
       {whole && several.map((p) => (
         <section key={p.key} className="fm-record-part">
-          <PartHead lead={p.lead} number={p.number} status={p.status ?? []} check={p.check} origin={p.origin} when={p.when} tone={stripTone(p.status ?? [], p.tone)} />
-          {(p.text || p.who) && <div className="fm-record-part-text">{p.text}<WhoLine who={p.who} /></div>}
+          <PartHead lead={p.lead} number={p.number} status={p.status ?? []} check={p.check} about={{ origin: p.origin, who: p.who }} when={p.when} tone={stripTone(p.status ?? [], p.tone)} />
+          {p.text && <div className="fm-record-part-text">{p.text}</div>}
           {p.actions && <ActionsRow>{p.actions}</ActionsRow>}
         </section>
       ))}
