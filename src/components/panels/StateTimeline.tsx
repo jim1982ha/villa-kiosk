@@ -21,8 +21,9 @@ import { useChartPointer } from "./useChartPointer";
 // offline colour come from config/reading, like every other surface's.
 import { chartColours, NOT_KEPT, NOT_KEPT_WORDS, NO_RECORD, NO_RECORD_WORDS } from "@/config/reading";
 import { TREND_INTERVAL_MS } from "@/utils/trendInterval";
-import { bandEnd, distinctStates, timelineCells, timelineLegend, timelineRuns } from "@/utils/timelineCells";
+import { bandEnd, cellBackground, distinctStates, timelineCells, timelineLegend, timelineRuns } from "@/utils/timelineCells";
 import { DAY_MS } from "@/utils/localDay";
+import { villaTime, wallClock } from "@/utils/villaClock";
 import type { HistoryStatus } from "@/utils/statisticsSeries";
 import { ChartEmpty } from "./LineChart";
 
@@ -93,12 +94,31 @@ interface Props {
   /** The step its slices are cut in: the range's (historyRange `grainMs` — five minutes up to a day, an hour for a week, a day for a
    *  month, a week for a year: owner, 2026-10-20); five minutes when not said (the camera's rail). */
   grainMs?: number;
+  /** The video player's look (the camera window, owner 2026-12-07: "keeping the timeline coloured with the status
+   *  colours … use rectangles … as in #1"): no slab, a thin line in the colour of each moment, the states `raised`
+   *  says stand on it as rectangles as wide as they lasted, the hours under it and LIVE at its right end. Horizontal
+   *  only: a vertical rail keeps the band. */
+  player?: { raised: (state: string) => boolean };
+}
+
+/** The hours marked under a player-look line: 00h, 06h, 12h, 18h on the villa's clock in the window, as fractions
+ *  (0–1) of it. */
+export function playerHours(start: number, end: number): { label: string; frac: number }[] {
+  const out: { label: string; frac: number }[] = [];
+  const w = wallClock(start);
+  // the villa's next full hour after the start, then hour by hour
+  for (let t = villaTime(w.year, w.month, w.day, w.hour + 1); t <= end; t += 3_600_000) {
+    const { hour, minute } = wallClock(t);
+    if (minute === 0 && hour % 6 === 0) out.push({ label: `${String(hour).padStart(2, "0")}h`, frac: (t - start) / (end - start) });
+  }
+  return out;
 }
 
 export default function StateTimeline({
   data, hours, end, colorFor: ownColour, labelFor, height, legend, status, vertical,
-  baselineStates, grainMs,
+  baselineStates, grainMs, player: playerLook,
 }: Props) {
+  const player = vertical ? undefined : playerLook;
   // Unavailable/unknown are the legend's colour on EVERY timeline, whatever
   // the panel's mapping (config/reading.chartColours).
   const colorFor = useMemo(() => chartColours(ownColour), [ownColour]);
@@ -130,7 +150,24 @@ export default function StateTimeline({
   const runs = useMemo(() => timelineRuns(cells, colorFor), [cells, paintKey]);
   const key = legend === false ? [] : timelineLegend(cells, colorFor, wordsFor);
 
-  if (data.length === 0 || cells.length === 0) return <ChartEmpty status={status} height={height} bar />;
+  // the player look: a run stands on the line when any state in it is raised; the line under it keeps its resting colour
+  const raised = player?.raised;
+  const playerRuns = useMemo(() => {
+    if (!raised) return [];
+    const out: { left: number; width: number; bg: string; line: string; up: boolean }[] = [];
+    for (const c of cells) {
+      const up = c.states.some((st) => raised(st));
+      const rest = colorFor(c.baseline ?? "");
+      const bg = c.states.length ? cellBackground(c.states, colorFor) : rest;
+      const line = up ? rest : bg;
+      const last = out[out.length - 1];
+      if (last && last.bg === bg && last.up === up && last.line === line && Math.abs(last.left + last.width - c.left) < 1e-6) last.width += c.width;
+      else out.push({ left: c.left, width: c.width, bg, line, up });
+    }
+    return out;
+  }, [cells, raised, paintKey]);
+
+  if (data.length === 0 || cells.length === 0) return <ChartEmpty status={status} height={player ? undefined : height} bar />;
 
   // No "?? last cell" fallback: falling back reported the most RECENT
   // detection while the pointer was over an earlier, empty slice — the
@@ -142,7 +179,23 @@ export default function StateTimeline({
 
   return (
     <>
-      <div className="spark-wrap">
+      <div className={`spark-wrap${player ? " player-wrap" : ""}`}>
+        {player ? (
+          <div className="state-timeline state-timeline-player" style={{ touchAction }} {...handlers}>
+            {playerRuns.map((r, i) => (
+              <div key={i} className="player-run" style={{ left: `${r.left}%`, width: `calc(${r.width}% + 1px)` }}>
+                <div className="player-line" style={{ background: r.line }} />
+                {r.up && <div className="player-mark" style={{ background: r.bg }} />}
+              </div>
+            ))}
+            {playerHours((end ?? timeKey) - hours * 3_600_000, end ?? timeKey).map((h) => (
+              <span key={h.label} className={`player-hour h${h.label.slice(0, 2)}`} style={{ left: `${h.frac * 100}%` }}>{h.label}</span>
+            ))}
+            {/* now, at the right end: only a window that ends now is live */}
+            {end === undefined && <span className="player-live"><span className="player-live-dot" /><span>LIVE</span></span>}
+            {hover && <div className="state-timeline-cursor" style={{ left: `${hover.frac * 100}%` }} />}
+          </div>
+        ) : (
         <div
           className={`state-timeline${vertical ? " state-timeline-vertical" : ""}`}
           style={{ ...(height && !vertical ? { height } : undefined), touchAction }}
@@ -173,6 +226,7 @@ export default function StateTimeline({
             />
           )}
         </div>
+        )}
         {hover && (
           // The app's tooltip (ChartTip): beside a vertical rail, under a
           // horizontal bar — never over the cells being pointed at.
