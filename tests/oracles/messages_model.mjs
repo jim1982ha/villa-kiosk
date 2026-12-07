@@ -138,11 +138,23 @@ ck("an open issue: its device in its strip; no room line; then its first problem
     onOpenEntity() {} }));
   ck("  ...the opened card draws no room line either", !opened.includes("Kitchen"), opened);
 }
+{
+  // owner, 2026-12-08: a weekly report's folded card read only "Energy this week:", the daily's "New since yesterday:"
+  const { summaryLines, foldedLines, announcementWords } = await import("@/messages/messagesModel");
+  const weekly = "Energy this week:\n- 287 kWh (+4%), 1,150,000 IDR.\n\nAlerts and problems:\n- 3 alert(s), 1 still open.\n- Details in the attached page.";
+  ck("a report's summary: each section's label joined to its first item, every other item its own line, never a bare label",
+     JSON.stringify(summaryLines(weekly)) === JSON.stringify(["Energy this week: 287 kWh (+4%), 1,150,000 IDR.",
+       "Alerts and problems: 3 alert(s), 1 still open.", "Details in the attached page."]), summaryLines(weekly));
+  const daily = ann(7, { title: "V, daily report on 07/12/2026.", report: "daily",
+    text: "New since yesterday:\n- P3 a\n- P3 b\n\nStill open:\n- #5-P2 · c" });
+  ck("  ...a folded card says its first three summary lines, none ending in \":\"",
+     JSON.stringify(foldedLines(daily)) === JSON.stringify(["New since yesterday: P3 a", "P3 b", "Still open: #5-P2 · c"]), foldedLines(daily));
+  ck("  ...and a notice's line is the first of them (announcementWords)", announcementWords(daily).line === "New since yesterday: P3 a");
+}
 const noteLine = listed({ kind: "notification", key: "n1", announcement: ann(1, { title: "🔔 Visitor",
   text: "Someone is at the door.\nGate A", at: "2026-10-28T10:00:00+08:00" }) });
-ck("  ...a notification, folded: the same card: its title and when it came in its strip, its first words",
-   /class="fm-record-card/.test(noteLine) && nameOf(noteLine) === '<span class="fm-record-name">🔔 Visitor</span>' && !noteLine.includes("fm-record-state") && !noteLine.includes("fm-record-meta") && noteLine.includes('<span class="fm-card-folded">Someone is at the door.</span>')
-   && !noteLine.includes("Gate A") && /fm-record-when">28\/10\/2026 \d\d:00</.test(inside(noteLine, "fm-record-strip")), noteLine);
+ck("  ...a notification, folded: the same card: its title and when it came in its strip, its first lines (foldedLines)",
+   /class="fm-record-card/.test(noteLine) && nameOf(noteLine) === '<span class="fm-record-name">🔔 Visitor</span>' && !noteLine.includes("fm-record-state") && !noteLine.includes("fm-record-meta") && noteLine.includes('<span class="fm-card-folded">Someone is at the door.</span><span class="fm-card-folded">Gate A</span>') && /fm-record-when">28\/10\/2026 \d\d:00</.test(inside(noteLine, "fm-record-strip")), noteLine);
 
 {
   // owner, 2026-11-01: "show their number between () in the tab Ticket label"

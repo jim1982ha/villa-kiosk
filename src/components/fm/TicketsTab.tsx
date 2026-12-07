@@ -10,7 +10,6 @@
 //
 // Time-to-resolution is what evidences supervision, so the app stamps the resolution time itself.
 
-import { momentText } from "@/utils/dateText";
 import InfoTip from "@/components/common/InfoTip";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Wrench } from "lucide-react";
@@ -22,14 +21,14 @@ import { recordCardRoom } from "@/config/deviceGroups";
 import { roomLabel } from "@/config/devicePlace";
 import { useFmData } from "@/fm/FmDataContext";
 import { useHA } from "@/ha/HAStateStore";
-import { closedTickets } from "@/fm/fmEngine";
+import { closedTickets, faultBegan } from "@/fm/fmEngine";
 import { closedActions, helpAsked, ticketActions, ticketCards, workRecord, type DeviceWork } from "@/fm/deviceWork";
 import type { FmTicket } from "@/fm/fmTypes";
 import RecordCard, { DeviceChip, RecordGroup } from "./RecordCard";
 import FaultForm from "./FaultForm";
 import { useListEditor } from "./ListEditor";
 import type { DeviceOption } from "./DeviceSearchPicker";
-import { faultNoteLines } from "@/fm/faultNotes";
+import { faultHistory, storyLines } from "@/fm/faultNotes";
 import { closedTold } from "@/fm/faultConfirm";
 import { SourceIcons } from "./sourceIcons";
 import WorkButtons, { WorkButton, useCardWork } from "./WorkButtons";
@@ -122,7 +121,10 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, editTicket, on
         lead={face.icons ? <SourceIcons {...face.icons} /> : undefined}
         // ⚠️ NO "NEXT CHECK" ON A TICKET (owner, 2026-11-05: a person is on it; the Inbox card of its fault says when
         // VESTA looks again)
-        when={face.when} notes={faultNoteLines(t, momentText)} photoIds={t.photoIds}
+        // ⚠️ WHAT IT SAYS NOW, ITS HISTORY FOLDED (owner, 2026-12-08: "where are the last 2 lines coming from, knowing
+        // that I can only see this when I edit the ticket?"): its words are its details, as its form holds them; its
+        // steps' notes and its last rename are its Status, folded, as every Cockpit card's (faultNotes.faultHistory)
+        when={face.when} notes={[t.note]} story={storyLines(faultHistory(t), faultBegan(t))} photoIds={t.photoIds}
         pages={t.documentIds?.map((id, i, all) => (all.length > 1 ? { id, label: `Investigation report ${i + 1}`, short: `Report ${i + 1}` }
           : { id, label: "Investigation report", short: "Report" }))}
         amount={cost ? formatMoney(cost.amountIdr, terms.currency) : undefined}

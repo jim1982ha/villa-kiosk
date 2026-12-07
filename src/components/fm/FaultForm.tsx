@@ -12,7 +12,11 @@ import { useEffect, useState } from "react";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { useFmData } from "@/fm/FmDataContext";
 import type { FmTicket } from "@/fm/fmTypes";
-import { alertLabel, alertNumberOf, recordLife } from "@/fm/fmEngine";
+import { alertLabel, alertNumberOf, faultName, recordLife } from "@/fm/fmEngine";
+import { recordDevicePill } from "@/config/attention";
+import { useVillaModel } from "@/config/VillaModel";
+import { useConfig } from "@/config/ConfigContext";
+import { useHA } from "@/ha/HAStateStore";
 import EvidenceRow from "./EvidenceRow";
 import NotesField from "./NotesField";
 import DeviceSearchPicker, { type DeviceOption } from "./DeviceSearchPicker";
@@ -39,7 +43,15 @@ export default function FaultForm({ editing, presetEntity, deviceOptions, onDone
   const label = useEntityLabel();
   const device = useDeviceChoice();
   const { deviceText, entityId } = device;
-  const [title, setTitle] = useState(editing?.title ?? "");
+  // ⚠️ THE FORM SAYS WHAT ITS CARD SAYS (owner, 2026-12-08: the card read "Timmerflotte_2623 Temperature … offline for
+  // over 10d 1h", its form "Timmerflotte_2623 Humidity … 9d 3h"): its title as the card names it now (fmEngine.faultName:
+  // a title VESTA keeps up to date says its time as of now, the stored words say it as of VESTA's last rename), its
+  // device as the card names it (attention.recordDevicePill: the device its entity folds onto)
+  const [shownTitle] = useState(() => (editing ? faultName(editing) : ""));
+  const [title, setTitle] = useState(shownTitle);
+  const { devices } = useVillaModel();
+  const { config } = useConfig();
+  const { entities } = useHA();
   const [note, setNote] = useState(editing?.note ?? "");
   const [photoIds, setPhotoIds] = useState<string[]>(editing?.photoIds ?? []);
   /** Why the last save was refused — the form keeps what was typed. */
@@ -48,7 +60,9 @@ export default function FaultForm({ editing, presetEntity, deviceOptions, onDone
   // The device, once, when the form opens: the record's, or the one it was raised from.
   useEffect(() => {
     const id = editing?.entityId ?? presetEntity;
-    if (id || editing?.deviceLabel) device.selectDevice(id ?? "", editing?.deviceLabel ?? (id ? label(id) : ""));
+    const named = editing?.entityId
+      ? recordDevicePill(editing, { devices, entityMap: config.entityMap, entities }).label : undefined;
+    if (id || editing?.deviceLabel) device.selectDevice(id ?? "", named ?? editing?.deviceLabel ?? (id ? label(id) : ""));
     // label() reads live config/entities; re-running on those would reset the form mid-edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing?.id, presetEntity]);
@@ -93,10 +107,12 @@ export default function FaultForm({ editing, presetEntity, deviceOptions, onDone
         error={formError} onCancel={onDone} disabled={!title.trim()}
         saveLabel={editing ? "Save changes" : "Open Ticket"}
         onSave={async () => {
+          // the title left as shown is the record's own, kept as stored (VESTA keeps it up to date)
+          const kept = editing !== undefined && title.trim() === shownTitle;
           const fields = {
-            title: title.trim(),
+            title: kept ? editing.title : title.trim(),
             // words typed replace those VESTA keeps up to date ("offline for 3d"), or the card would keep showing those
-            ...(editing?.titlePattern && title.trim() !== editing.title ? { titlePattern: undefined } : {}),
+            ...(editing?.titlePattern && !kept ? { titlePattern: undefined } : {}),
             ...place(entityId, deviceText),   // the device, its name and room: ONE builder (fm/recordPlace)
             note: note.trim() || undefined,
             photoIds,
