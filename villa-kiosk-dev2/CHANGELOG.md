@@ -1,3 +1,8 @@
+## 2.496.999
+
+- **Status line without the empty band.** A card's folded "▸ Status" is now one text line high: the empty space above
+  and under it is gone (it is still as easy to tap).
+
 ## 2.496.998
 
 - **Tidier Cockpit cards.** On every card the Status keeps its lines but is folded ("▸ Status"); its first line is the
