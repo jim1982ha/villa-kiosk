@@ -55,7 +55,7 @@ def test_a_request_approved_seconds_before_a_restart_is_ended_at_the_start(tmp_p
     v = restarted(v)                                                       # …and is back 40 s later
     assert v.state.approval(msg.approval_id)["status"] == "done"            # the curtain reads open: done
     (_, _, text), = v.tg.edits
-    assert re.search(r"\nOpened .*\nStatus:\nApproved on \d\d/\d\d/\d{4} \d\d:\d\d \(JM\)\.$", text)
+    assert re.search(r"\nOpened .*\nApproved on \d\d/\d\d/\d{4} \d\d:\d\d \(JM\)\.$", text)
 
 
 def test_a_request_copy_sent_but_never_recorded_before_a_stop_loses_its_buttons_like_the_others(tmp_path):
@@ -101,7 +101,7 @@ def test_a_request_copy_sent_but_never_recorded_before_a_stop_loses_its_buttons_
     run(v.housekeeping())
     shows = {(c, m): t for c, m, t in v.tg.edits}
     for chat, mid in sent.items():                           # every copy says it, its buttons gone
-        assert re.search(r"\nStatus:\nRefused on .* \(JM\)\. Nothing was done\.$", shows.get((chat, mid), "")), \
+        assert re.search(r"\nRefused on .* \(JM\)\. Nothing was done\.$", shows.get((chat, mid), "")), \
             (chat, mid, v.tg.edits)
     assert v.tg.edit_keyboards == [None] * len(v.tg.edits)
 
@@ -114,7 +114,7 @@ def test_a_decision_whose_copies_never_said_so_says_it_at_the_start(tmp_path):
     assert v.tg.edits == []
     v = restarted(v)
     (_, _, text), = v.tg.edits
-    assert re.search(r"\nStatus:\nRefused on .* \(JM\)\. Nothing was done\.$", text)
+    assert re.search(r"\nRefused on .* \(JM\)\. Nothing was done\.$", text) and "Status:" not in text
     v = restarted(v)
     assert len(v.tg.edits) == 1                                            # settled once: a later start changes nothing
 
@@ -133,7 +133,7 @@ def test_a_copy_telegram_did_not_take_is_tried_again_until_it_shows(tmp_path):
     v.tg.refuse.discard("edit")
     run(v.housekeeping())
     (_, _, text), = v.tg.edits
-    assert re.search(r"\nStatus:\nApproved on .* \(JM\)\.", text)
+    assert re.search(r"\nApproved on .* \(JM\)\.$", text) and "Status:" not in text
     run(v.housekeeping())
     assert len(v.tg.edits) == 1                                            # shown: never sent again
 
@@ -202,7 +202,7 @@ def test_the_intrusion_is_said_when_no_owner_chat_takes_the_siren_request(tmp_pa
     (chat, text, kb), = v.tg.sent
     assert chat == FABIEN and kb is None
     assert text.startswith(f"{SIREN_TITLE}\nTo: ") and \
-        "\nIntrusion suspected.\nStatus:\nThe siren cannot be requested: no chat of the owner's" in text
+        "\nIntrusion suspected.\nThe siren cannot be requested: no chat of the owner's" in text
 
 
 # ---------------------------------------------------------------------- one name per person per chat
@@ -216,7 +216,7 @@ def test_a_person_listed_twice_is_named_one_way_in_a_chat(tmp_path):
     run(v.approvals.ask(msg))
     _press(v, msg, chat=GROUP)
     (_, _, text), = v.tg.edits
-    assert bool(re.search(r"\nStatus:\nApproved on .* \(JM_FM\)\.", text))                        # the name the group knows, as an alert press
+    assert bool(re.search(r"\nApproved on .* \(JM_FM\)\.$", text))                        # the name the group knows, as an alert press
     assert "(by JM_FM on " in v.approvals.now()
     assert v.policy().roster.member(JM, GROUP).name == v.policy().roster.name_in(JM, GROUP) == "JM_FM"
 

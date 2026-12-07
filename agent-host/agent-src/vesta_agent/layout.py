@@ -1,18 +1,24 @@
 """A message's layout: the one place that says how a message of the agent's is laid out, and how it changes.
 
-    #18-P2 (existing)                          ← head: its title — the incident, or what it is ("Approval request")
-    To: JM                                     ←       who it is for; then an incident's history (notice.Notices)
+    Approval request                           ← head: its title — what it is; an alert's is ONE line, its number,
+    To: JM                                     ←       whom it is to, its stage: "#18-P2, Owner & FM (existing)"
+                                                       (an incident's history is kept with it: notice.Notices)
     Intrusion suspected: 2 sensors in 5 min    ← lead: why it is asked (kept when the body changes)
     Turn on Siren?                             ← body: the alert, the action — or what became of it
-    (empty line)
-    Status:                                    ← the history, then where it stands: replaced by a press, an expiry,
-    ⚠️ Waiting for approval by the owner          a clearing
+    ⚠️ Waiting for approval by the owner       ← its ONE bottom line, where it stands: replaced by a press, an expiry,
+                                                  a clearing, the next step
+
+⚠️ ONE LINE, THE LATEST, NO "Status:" (owner, 2026-12-07: "instead of pilling up the status messages one by one, remove
+this and always replace the Status section with the latest status, so only 1 line always appear … And remove the
+message `Status`"). Every message listed an incident's every step under "Status:"; Telegram now shows where it stands
+alone. The steps are still kept (the heading's `history`, `story`): the tablet's card tells them all.
 
 ⚠️ ONE LAYOUT (owner, 2026-10-12: "make sure the formatting is uniquely and centrally defined"). An alert was laid out in
 the shape above, but every other message the agent sent on its own (an approval request, "the siren cannot be
 requested", a person Telegram refuses) went as "For: JM / ------- / … / ------- / status" — a shape Telegram's style
 table (vesta_shared.message_format) does not know, so it arrived with no underline, no quote, no italics. Every message
-is now `message_format.document`; one without a heading (an answer to the person who asked) is its text and "Status:".
+is now `message_format.document`; one without a heading (an answer to the person who asked) is its text and its bottom
+line.
 
 ⚠️ PARTS, NEVER A RE-CUT TEXT (architecture review 19, 2026-10-10). A message was sent as one text and cut apart again to
 be updated: an approved siren request lost its intrusion warning. The thread's record keeps the parts; a change replaces
@@ -24,9 +30,9 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from vesta_shared.message_format import (CLOSED_STAGES, INCIDENT_TITLE, MARK_ICONS, STAGE_ICONS, TO, UNTITLED, document,
-                                         parts as shape_parts, status_head, STATUS_BREAK, title_with)
+                                         alert_title, parts as shape_parts, status_head, STATUS_BREAK, title_with,
+                                         with_bottom)
 from vesta_shared import status_words
-from vesta_shared.limits import limit
 from vesta_shared.messaging import split_message, telegram_message_chars, tg_len
 from vesta_shared.timeutil import first_moment, moment_label
 
@@ -167,15 +173,6 @@ def parts(body: str = "", status: str = "", head=None, lead: str = "", mark: str
     return {"head": head_of(head) or "", "lead": lead or "", "body": body or "", "status": status or "", "mark": mark}
 
 
-def middle_floor() -> int:
-    """What the middle (the alert, the action) always keeps, however long the head's history and the status are."""
-    return limit("telegram.alert_middle_chars", 300, unit="characters", group="text", lo=50, hi=2000,
-                 says="How much of the alert itself an alert's Telegram message always keeps, however long its story "
-                      "grows.",
-                 reached="The oldest history lines go first (\"… N earlier notices\"), then the alert is shortened "
-                         "with \"…\".", told="person")
-
-
 def body_shown(p: dict, h: dict | None) -> str:
     """The body as this copy shows it: the alert's own words in the language its heading is drawn in, when the copy
     holds them (`tr`: translation.Translations, owner 2026-10-23), else as written. ⚠️ ONLY IN ITS OWN LANGUAGE: a
@@ -187,38 +184,40 @@ def body_shown(p: dict, h: dict | None) -> str:
     return p.get("body") or ""
 
 
+def bottom(p: dict, h: dict | None = None) -> str:
+    """A message's ONE bottom line, as every copy's Telegram message shows it (owner, 2026-12-07): where it stands
+    (stage_line) — or, on a problem closed "Not a problem" posted again after its close, its latest repeat, the step
+    the ping is about (status_story.after_close), with the card's icon."""
+    h = head_of(p.get("head")) if h is None else h
+    _, under = status_story.after_close(h["history"], h.get("word")) if h else ([], [])
+    if under:
+        return stage_line(h, status_shown(h, under[-1:])[0].removeprefix("- "))
+    return status_shown(h, [stage_line(h, (p.get("status") or "").strip(), p.get("mark"))])[0]
+
+
 def render(p: dict, limit: int | None = None) -> str:
     """The text Telegram shows, in ONE message of `limit` characters (4,096; a photo's or a file's caption 1,024 — the
-    message's own `limit` when it recorded one): the title and "To: …", the lead and body, then "Status:" with the
-    history and where it stands (message_format.document). Without a heading (an answer to the person who asked): the
-    text, then "Status:". The status and the title are kept whole; the oldest history lines go first when room is short
-    ("- … N earlier notices"), then the middle is shortened (architecture review 15, 20).
+    message's own `limit` when it recorded one): the title and "To: …", the lead and body, then its one bottom line
+    (`bottom`, message_format.with_bottom). Without a heading (an answer to the person who asked): the text, an empty
+    line — no quote sets the line apart there — then its bottom line. The bottom line and the title are kept whole; the
+    middle is shortened when room is short (architecture review 15, 20).
 
     ⚠️ NEVER A NEGATIVE ROOM (architecture review 20): a heading and a status longer than the limit asked fit() for a
     negative size, which never returns — the agent would have stopped answering."""
     limit = int(limit or p.get("limit") or telegram_message_chars())
     h = head_of(p.get("head"))
-    status = fit(status_shown(h, [stage_line(h, (p.get("status") or "").strip(), p.get("mark"))])[0], max(limit // 4, 40))
+    status = " ".join(x.strip() for x in fit(bottom(p, h), max(limit // 4, 40)).split("\n") if x.strip())
     middle = "\n".join(x.strip() for x in (p.get("lead"), body_shown(p, h)) if x and x.strip())
     if not h:
-        tail = f"{status_head()}{status}" if status else ""
-        return fit(middle, max(limit - tg_len(tail), 20)) + tail if middle else tail.lstrip("\n")
-    # a problem closed "Not a problem" posted again after its close: its line under the bottom line, the card's last
-    above, under = status_story.after_close(h["history"], h.get("word"))
-    title, to, history, under = title_line(h), h["to"], status_shown(h, above), status_shown(h, under)
-    floor, dropped, cap = min(middle_floor(), tg_len(middle)), 0, None
-    lang = h.get("lang") or "en"                       # the chat's language: its Status label and counted line
+        tail = f"\n\n{status}" if status else ""
+        return fit(middle, max(limit - tg_len(tail), 20)) + tail if middle else status
+
+    # an alert says whom it is to in its title, "#287-P1, Owner & FM (closed)" (message_format.alert_title); any
+    # other message on its "To:" line
+    first, to = (alert_title(h["title"], h["to"], h["word"]), None) if h.get("word") else (title_line(h), h["to"])
 
     def framed(mid: str) -> str:
-        more = [f"- {status_words.earlier(dropped, lang)}"] if dropped else []
-        hist = "\n".join(history[:1] + more + history[1:])
-        return document(title, to, [(None, [mid]), (status_words.label(lang),
-                                                    [fit(hist, cap) if cap and hist else hist, status, *under])])
-    while len(history) > 1 and tg_len(framed("")) + floor > limit:
-        history.pop(1)                                 # the oldest after the first notice, which always stays
-        dropped += 1
-    if tg_len(framed("")) + floor > limit:
-        cap = max(limit // 2, 40)                      # one history line longer than half the message: cut itself
+        return with_bottom(document(first, to, [(None, [mid])]), status)
     room = max(limit - tg_len(framed("")) - 1, 20)
     return framed(fit(middle, room) if middle else "")
 

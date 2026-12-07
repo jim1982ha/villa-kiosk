@@ -3,8 +3,7 @@
     🔔 Visitor at Parking Doorbell            ← the villa's automation sends it at once, in English, in the VESTA layout
     To: Owner & FM                              (its own Telegram send: nothing waits on the agent)
     Someone is at the door.
-    Status:
-    ⚠️ New alert
+    ⚠️ New alert                              ← its one bottom line (a message sent before 2026-12-07: under "Status:")
                                              ← then fires vesta_message with the same words, in the same run
     🔔 Pengunjung di Bel Pintu Parkir         ← the agent draws that message again in the chat's language (People),
     …                                           from the translations kept (translation.Translations.lines), or once the
@@ -37,8 +36,7 @@ import itertools
 import logging
 import re
 
-from vesta_shared import status_words
-from vesta_shared.message_format import OVER_WORD, TO, document, status_head, title_with
+from vesta_shared.message_format import OVER_WORD, TO, bottom_at, document, status_head, title_with, with_bottom
 
 log = logging.getLogger("vesta.villa_messages")
 
@@ -138,8 +136,9 @@ class VillaMessages:
             if shown == lines:
                 return 0                      # nothing in this language yet: the villa's English stays
             mid_lines, said = shown[1:1 + len(body)], shown[1 + len(body):]
-            page = document(title_with(shown[0], OVER_WORD) if ended else shown[0], to,
-                            [(None, ["\n".join(mid_lines)]), (status_words.label(lang), said)])
+            # its one bottom line, the latest, as the agent's own (message_format.with_bottom; owner, 2026-12-07)
+            page = with_bottom(document(title_with(shown[0], OVER_WORD) if ended else shown[0], to,
+                                        [(None, ["\n".join(mid_lines)])]), said[-1] if said else "")
             try:
                 ok = await self.edit(chat, mid, page, keyboard(data.get("buttons")), struck=over(data.get("message")))
             except Exception:  # noqa: BLE001 — the villa's English stays
@@ -154,14 +153,16 @@ def over(message) -> bool:
 
 
 def shape(message) -> tuple[str, str, list[str], list[str]]:
-    """A villa message in the VESTA layout as (title, its "To:" value, its text's lines, its Status lines); ("", …) for
-    a message not in that shape (left as it is)."""
+    """A villa message in the VESTA layout as (title, its "To:" value, its text's lines, its bottom line — every line under
+    "Status:" in a message written before 2026-12-07); ("", …) for a message not in that shape (left as it is)."""
     text = html.unescape(re.sub(r"<[^>]*>", "", str(message or ""))).strip()
     title, _, rest = text.partition("\n")
     to, _, rest = rest.partition("\n")
     if not to.startswith(TO.strip()):
         return "", "", [], []
     title, to = title.strip(), to[len(TO.strip()):].strip()
-    body, _, status = rest.partition(status_head()) if status_head() in rest else (rest, "", "")
+    at = bottom_at(rest)
+    body, _, status = rest.partition(status_head()) if status_head() in rest else \
+        (rest[:at], "", rest[at:]) if at is not None else (rest, "", "")
     return (title, to, [x for x in body.strip("\n").split("\n") if x.strip()],
             [x for x in status.strip("\n").split("\n") if x.strip()])

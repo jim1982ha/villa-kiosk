@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 
-from test_visit_story import (GARDEN_DOOR, LOCK, OWNER, PARKING, ROOM_PERSON, Visit, at, copy, lines, play, send, villa)
+from test_visit_story import (GARDEN_DOOR, LOCK, OWNER, PARKING, ROOM_PERSON, Visit, at, lines, play, send, villa)
 from test_visit_story import kiosk, media  # noqa: F401 — its fixtures
 from vesta_agent import layout
 from vesta_agent.notice import Notices
@@ -40,7 +40,7 @@ def test_drill_135_reads_one_line_per_step_each_at_its_time(tmp_path, kiosk, med
               "- Garden Door opened, 05:14: alert sent again (to: Owner & FM)",
               "- Outdoor entrance Lock opened from the app, 05:15, locked again 05:16: alert sent again (to: Owner & FM)",
               "- Person seen in the Server Room Person at 05:17"]
-    st = lines(copy(v, OWNER)["text"])
+    st = lines(v, OWNER)
     assert st[:-1] == wanted and re.fullmatch(r"⚠️ New alert, monitoring until \d\d:\d\d", st[-1]), st
     tablet = kiosk.messages["incident:1"]["status"]
     # the tablet's card: the same lines, its state the stage alone (its pill says until when: owner, 2026-11-07)
@@ -68,10 +68,13 @@ def test_every_alerts_status_says_its_moments_by_the_alerts_day():
     n = Notices(kept, lambda: None, "UTC", began=lambda _i: "2026-11-07T05:14:00+00:00")
     n.record(7, "new", [(1, "fm")], datetime(2026, 11, 7, 5, 14, tzinfo=timezone.utc))
     n.record(7, "reminder", [(1, "fm")], datetime(2026, 11, 8, 9, 20, tzinfo=timezone.utc))
-    p = layout.parts("x", "✅ Cleared on 07/11/2026 23:10: back to normal.", n.heading(1, 7, to="fm"))
-    shown = layout.render(p).split("Status:\n", 1)[1].split("\n")
+    h = n.heading(1, 7, to="fm")
+    p = layout.parts("x", "✅ Cleared on 07/11/2026 23:10: back to normal.", h)
+    shown = layout.status_shown(h, h["history"])                      # the story the copy keeps (the tablet tells it)
     assert shown[:2] == ["- Alert sent 05:14 (to: FM)", "- Reminder sent 08/11 09:20 (to: FM)"], shown
-    assert shown[-1].endswith("Cleared at 23:10: back to normal."), shown
+    # Telegram shows where it stands alone, its ONE bottom line (owner, 2026-12-07)
+    text = layout.render(p)
+    assert "Status:" not in text and text.endswith("Cleared at 23:10: back to normal."), text
     fr = layout.status_shown({**n.heading(1, 7, to="fm"), "lang": "fr"}, ["Résolu le 07/11/2026 23:10.", "Rappel envoyé le 08/11/2026 09:20"])
     assert fr == ["Résolu à 23:10.", "Rappel envoyé le 08/11 09:20"], fr
 

@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-from helpers import make_agent, status
+from helpers import bottom, make_agent, status, story
 from ha_fake import FakeHA, tool
 from kiosk_fake import FakeKiosk
 from telegram_fake import BOT
@@ -61,9 +61,12 @@ def latest(v, chat):
     return text
 
 
-def lines(text):
-    """A copy's "Status:" lines, its history and its bottom line."""
-    return [ln for ln in text.split("\nStatus:\n", 1)[1].split("\n") if ln.strip()]
+def lines(v, chat):
+    """A copy's story as it keeps it, its history and where it stands; its Telegram message shows where it stands alone,
+    its ONE bottom line, no "Status:" (owner, 2026-12-07)."""
+    text, st = v.state.incident_message(1, chat)["text"], [ln for ln in story(v, chat) if ln.strip()]
+    assert "Status:" not in text and bottom(text) in st, (text, st)
+    return st
 
 
 def fault_lines(kiosk):
@@ -79,7 +82,7 @@ def test_the_villas_rule_alerting_again_in_a_row_is_one_line_with_its_count(agen
     # while it is the latest step, its bottom line says it, counted once: four alerts, four times — in every chat
     for chat in (GROUP, FM_CHAT):
         copy = latest(agent, chat)
-        assert not [ln for ln in lines(copy) if ln.startswith("- ") and STILL in ln], copy
+        assert not [ln for ln in lines(agent, chat) if ln.startswith("- ") and STILL in ln], copy
         assert STILL in status(copy) and "Still there: 4 times since " in status(copy), status(copy)
     card = kiosk.messages["incident:1"]["status"]
     assert len([ln for ln in card if STILL in ln]) == 1, card
@@ -92,7 +95,7 @@ def test_the_villas_rule_alerting_again_in_a_row_is_one_line_with_its_count(agen
     assert re.fullmatch(r"- Still-there alert sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, 3 times \(to: FM\)", said), card
     assert "Reminder sent" in card[-1], card
     # …and on Telegram, the reminder's copy: the same line
-    assert [ln for ln in lines(latest(agent, FM_CHAT)) if STILL in ln] == [said]
+    assert [ln for ln in lines(agent, FM_CHAT) if STILL in ln] == [said]
     # the fault's story in the Cockpit: one line, counted
     noted = fault_lines(kiosk)
     assert [n for n in noted if STILL in n] == ["Still-there alert sent, 3 times (to: FM)"], noted
@@ -109,7 +112,7 @@ def test_an_alert_an_older_engine_recorded_once_per_repeat_reads_one_line_after_
         ["reminder"] if reminded else [])
     assert len([u for u in fault_lines(kiosk) if STILL in u]) == 3
     copies = {chat: latest(agent, chat) for chat in (GROUP, FM_CHAT)}
-    assert max(len([ln for ln in lines(c) if ln.startswith("- ") and STILL in ln]) for c in copies.values()) >= 2, copies
+    assert max(len([ln for ln in lines(agent, c) if ln.startswith("- ") and STILL in ln]) for c in copies) >= 2, copies
     # the engine starts (its real start): the history folded, every copy and the tablet's card drawn again, their
     # bottom lines kept
     from vesta_agent.app import Vesta
@@ -127,9 +130,9 @@ def test_an_alert_an_older_engine_recorded_once_per_repeat_reads_one_line_after_
         now = latest(agent, chat)
         assert status(now) == status(before), "its bottom line stays"
         # each step said once: the repeat one line, counted — or its bottom line alone while it is the latest
-        said = [ln for ln in lines(now) if STILL in ln]
-        assert len(said) == 1 and (said[0].endswith(", 3 times (to: FM)") if reminded else said[0] == lines(now)[-1]), now
-        assert sum("Reminder sent" in ln for ln in lines(now)) == (1 if reminded else 0), now
+        said = [ln for ln in lines(agent, chat) if STILL in ln]
+        assert len(said) == 1 and (said[0].endswith(", 3 times (to: FM)") if reminded else said[0] == lines(agent, chat)[-1]), now
+        assert sum("Reminder sent" in ln for ln in lines(agent, chat)) == (1 if reminded else 0), now
     card = kiosk.messages["incident:1"]["status"]
     assert len([ln for ln in card if STILL in ln]) == 1, card
     # the fault's story: its three lines one, counted
@@ -149,7 +152,7 @@ def test_a_copy_left_behind_by_the_repeats_keeps_the_steps_it_showed(agent, kios
     head = agent.notices.heading(FM_CHAT, 1, before=4)          # as it stood at the first repeat: the alert only above
     agent.state.set_incident_message(1, FM_CHAT, {**rec, "parts": {**rec["parts"], "head": head},
                                                   "text": layout.render({**rec["parts"], "head": head})})
-    shown_then = [ln for ln in lines(agent.state.incident_message(1, FM_CHAT)["text"]) if ln.startswith("- ")]
+    shown_then = [ln for ln in lines(agent, FM_CHAT) if ln.startswith("- ")]
     assert len(shown_then) == 1 and shown_then[0].startswith("- Alert sent "), shown_then
     from vesta_agent.app import Vesta
     agent.state.db.close()
@@ -160,4 +163,4 @@ def test_a_copy_left_behind_by_the_repeats_keeps_the_steps_it_showed(agent, kios
         await v.messages.settle()
     asyncio.run(start(again))
     now = again.state.incident_message(1, FM_CHAT)["text"]
-    assert [ln for ln in lines(now) if ln.startswith("- ")] == shown_then, now
+    assert [ln for ln in lines(again, FM_CHAT) if ln.startswith("- ")] == shown_then, now

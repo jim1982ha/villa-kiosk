@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from helpers import make_agent, body, status
+from helpers import bottom, make_agent, body, status, story
 from ha_fake import FakeHA, tool
 from telegram_fake import BOT
 from vesta_agent.layout import head_text
@@ -75,7 +75,7 @@ def shown(v, chat):
 def test_home_assistants_alert_takes_the_incidents_number(agent):
     ha_alert(agent)
     (grp,) = shown(agent, GROUP)
-    assert grp.startswith("#1-P2 (new)\nTo: ") and status(grp) == "" and body(grp).startswith("🔓") and SUMMARY in grp and "What to do:" in grp
+    assert re.match(r"#1-P2, [^\n]+ \(new\)\n", grp) and status(grp) == "" and body(grp).startswith("🔓") and SUMMARY in grp and "What to do:" in grp
     (fm,) = shown(agent, FM_CHAT)
     assert status(fm) == "" and body(fm).startswith("🔓") and SUMMARY in fm and "Press Done" not in fm and "Reply Done" not in fm
 
@@ -210,14 +210,17 @@ def test_every_notice_has_one_heading_with_the_incidents_history(agent):
     from vesta_shared import result as R
     run(agent.outcome.carry_out({"send": [R.message("fm", "Pump stopped", incident=7, buttons=True, stage="new")]}, "alert-desk"))
     first = agent.tg.sent[-1][1]
-    assert re.fullmatch(r"#7 \(new\)\nTo: .+\nPump stopped\nStatus:\n⚠️ New alert", first)
+    # owner, 2026-12-07: whom it is to in its title, its one bottom line under the alert, no "Status:"
+    assert re.fullmatch(r"#7, .+ \(new\)\nPump stopped\n⚠️ New alert", first), first
     run(agent.outcome.carry_out({"send": [R.message("owner", "Still stopped", incident=7, buttons=True,
                                                     stage="escalated")]}, "alert-desk"))
-    later = agent.tg.sent[-1][1]
+    owner_chat, later = agent.tg.sent[-1][:2]
     # in the owner's chat: "To:" names whom this copy went to (owner, 2026-11-12); its "Status:" the first alert, the
     # FM's, and its own steps (owner, 2026-11-20, live #201: each chat its own lines)
-    assert re.fullmatch(r"#7 \(existing\)\nTo: Owner\nStill stopped\nStatus:\n"
-                        r"- Alert sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: FM\)\n⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: Owner\)", later), later
+    assert re.fullmatch(r"#7, Owner \(existing\)\nStill stopped\n"
+                        r"⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: Owner\)", later), later
+    assert re.fullmatch(r"- Alert sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: FM\)\n⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: Owner\)",
+                        "\n".join(story(agent, owner_chat, 7))), story(agent, owner_chat, 7)
     fm_lines = head_text(agent.notices.heading(FM_CHAT, 7)).split("\n")[2:]
     assert [ln.split(" ")[1] for ln in fm_lines] == ["Alert"] and fm_lines[0].endswith("(to: FM)"), fm_lines
 
@@ -271,18 +274,18 @@ def test_a_press_puts_where_it_stands_last_in_place_of_the_old_status():
     reminder = layout.parts(head="Approval request\nTo: JM_FM", body="Door left open\nWhat to do: close it",
                             status="Reminder: no answer after 15min")
     assert layout.render(layout.changed(reminder, status="Done pressed by JM_O on 10/10/2026 15:04")) == \
-        "Approval request\nTo: JM_FM\nDoor left open\nWhat to do: close it\nStatus:\nDone pressed by JM_O on 10/10/2026 15:04"
+        "Approval request\nTo: JM_FM\nDoor left open\nWhat to do: close it\nDone pressed by JM_O on 10/10/2026 15:04"
     new = layout.parts(head="#14-P2 (closed)\nTo: JM_FM", body="Door left open")
     assert layout.render(layout.changed(new, status="Done pressed by JM_O on 10/10/2026 15:04")) == \
-        "#14-P2 (closed)\nTo: JM_FM\nDoor left open\nStatus:\n✅ Done pressed by JM_O on 10/10/2026 15:04"
+        "#14-P2, JM_FM (closed)\nDoor left open\n✅ Done pressed by JM_O on 10/10/2026 15:04"
     # architecture review 19: the parts are kept, never cut out of the text — an alert holding its own "-------" line
     # keeps its end at a press, and a request's lead (why it is asked) stays when its body says what became of it
     odd = layout.parts(head="Siren request\nTo: JM_FM", body="Pump log:\n\nStatus:\nstopped at 03:00")
-    assert layout.render(layout.changed(odd, status="Done")).endswith("Pump log:\n\nStatus:\nstopped at 03:00\nStatus:\nDone")
+    assert layout.render(layout.changed(odd, status="Done")).endswith("Pump log:\n\nStatus:\nstopped at 03:00\nDone")
     siren = layout.parts(head="Approval request\nTo: the Owner", lead="Intrusion suspected: 2 sensors.", body="Turn on Siren?",
                          status="Waiting for approval")
     assert layout.render(layout.changed(siren, status="Approved by JM", body="Turned on Siren.")) == \
-        "Approval request\nTo: the Owner\nIntrusion suspected: 2 sensors.\nTurned on Siren.\nStatus:\nApproved by JM"
+        "Approval request\nTo: the Owner\nIntrusion suspected: 2 sensors.\nTurned on Siren.\nApproved by JM"
 
 
 def test_home_assistants_cleared_in_time_message_says_cleared_with_its_time(agent):
@@ -374,15 +377,15 @@ def test_the_villas_message_taken_over_is_the_desks_copy_in_that_chat(agent):
     villa_alert(agent, "automation.critical_water_leak", "critical_binary_trip")           # P1: owner and FM
     assert agent.tg.deleted == [], agent.tg.deleted
     (grp,) = shown(agent, GROUP)
-    assert grp.startswith("#1-P1 (new)\nTo: Owner & FM\n") and SUMMARY in grp
+    assert grp.startswith("#1-P1, Owner & FM (new)\n") and SUMMARY in grp
     group_edit = next(kb for (c, mid, _), kb in zip(agent.tg.edits, agent.tg.edit_keyboards) if (c, mid) == (GROUP, 500))
     assert group_edit and all(b["callback_data"].startswith("i:1:") for b in group_edit["inline_keyboard"][0])
     assert [c for c, _t, _k in agent.tg.sent] == [OWNER, FM_CHAT]          # one each; none to the group
     assert agent.thread.shown(1)[GROUP]["mid"] == 500 and agent.thread.shown(1)[GROUP]["buttons"]
     # the copies are one picture: the same heading in every chat
-    heads = {c: r["text"].split("\n")[:2] for c, r in agent.thread.shown(1).items()}
-    assert heads == {GROUP: ["#1-P1 (new)", "To: Owner & FM"], OWNER: ["#1-P1 (new)", "To: Owner & FM"],
-                     FM_CHAT: ["#1-P1 (new)", "To: Owner & FM"]}, heads
+    heads = {c: r["text"].split("\n")[0] for c, r in agent.thread.shown(1).items()}
+    assert heads == {GROUP: "#1-P1, Owner & FM (new)", OWNER: "#1-P1, Owner & FM (new)",
+                     FM_CHAT: "#1-P1, Owner & FM (new)"}, heads
     # a later step of the desk's (its reminder: a P1's goes to the owner and the FM) replaces the older copy where it
     # lands — the taken-over one as any other: one copy per chat, still
     tick(agent, 20)
@@ -396,22 +399,23 @@ def test_to_follows_the_priority_a_p3_in_the_owners_group_is_never_to_owner(agen
     # reaches nobody (the desk's people_roles). It reads what the priority does instead, in the desk's own words
     villa_alert(agent, "automation.maintenance_pump", None)                                 # the default route: P3
     (grp,) = shown(agent, GROUP)
-    assert grp.startswith("#1-P3 (new)\nTo: digest\n") and status(grp) == "" and agent.tg.sent == [], grp
+    assert grp.startswith("#1-P3, digest (new)\n") and status(grp) == "" and agent.tg.sent == [], grp
     assert agent.notices.reaches(1) == ["digest"]
     # the rule alerts again: its new message is taken over as a still-there — its step line too never names the chat
     villa_alert(agent, "automation.maintenance_pump", None, context="RUN-2", mid=501)
     (grp,) = shown(agent, GROUP)
-    assert grp.startswith("#1-P3 (existing)\nTo: digest\n") and "Owner" not in grp, grp
-    assert re.search(r"\n- Alert sent .+ \(to: digest\)\n", grp) and status(grp).endswith("(to: digest)"), grp
+    assert grp.startswith("#1-P3, digest (existing)\n") and "Owner" not in grp, grp
+    assert re.fullmatch(r"- Alert sent .+ \(to: digest\)", story(agent, GROUP, 1)[0]) and status(grp).endswith("(to: digest)"), grp
     # the Kiosk's story of it, the same words (never "Owner")
     assert all("Owner" not in x["note"] for x in agent.tickets.story(1))
     # a P2 (the FM's) in the same group: "To: FM" — escalated, the owner's copy says why (owner, 2026-11-12)
     ha_alert(agent, context="RUN-3", mid=502)
-    assert shown(agent, GROUP)[-1].startswith("#2-P2 (new)\nTo: FM\n")
+    assert shown(agent, GROUP)[-1].startswith("#2-P2, FM (new)\n")
     tick(agent, 20)
     tick(agent, 50)
-    assert {c: r["text"].split("\n")[1] for c, r in agent.thread.shown(2).items()} == \
-        {GROUP: "To: Owner (escalation)", OWNER: "To: Owner (escalation)", FM_CHAT: "To: FM"}
+    assert {c: r["text"].split("\n")[0] for c, r in agent.thread.shown(2).items()} == \
+        {GROUP: "#2-P2, Owner (escalation) (existing)", OWNER: "#2-P2, Owner (escalation) (existing)",
+         FM_CHAT: "#2-P2, FM (existing)"}
 
 
 def test_every_copy_carries_the_incidents_word_and_its_own_status_lines(agent):
@@ -425,7 +429,7 @@ def test_every_copy_carries_the_incidents_word_and_its_own_status_lines(agent):
     run(agent.on_ha_event("telegram_callback", {"id": "cb", "data": f"i:{iid}:done", "chat_id": FM_CHAT, "user_id": FM,
                                                 "message": {"message_id": fm_mid, "chat": {"id": FM_CHAT}}, "bot": BOT}))
     words = lambda: {c: r["text"].split("\n")[0] for c, r in agent.thread.shown(iid).items()}
-    assert words() == {GROUP: "#1-P2 (watch)", FM_CHAT: "#1-P2 (watch)"}, words()   # closed, watched alike (2026-10-25)
+    assert words() == {GROUP: "#1-P2, FM (watch)", FM_CHAT: "#1-P2, FM (watch)"}, words()   # closed, watched alike (2026-10-25)
     from vesta_shared.store import Notes, Store
     st = Store(agent.s.store_path)
     st.note(iid, {Notes.KIOSK_REOPENED: "Reopened in the Cockpit on 19/10/2026 10:00 (JM)"})
@@ -434,13 +438,14 @@ def test_every_copy_carries_the_incidents_word_and_its_own_status_lines(agent):
     tick(agent, 5)
     # the reopening is asked of the FM alone: the owner's group is left as it was (owner, 2026-11-20, live #201: each
     # chat only the steps meant for it), its close still reaching it (test_every_copy_alike)
-    assert words() == {GROUP: "#1-P2 (watch)", FM_CHAT: "#1-P2 (existing)"}, words()
+    assert words() == {GROUP: "#1-P2, FM (watch)", FM_CHAT: "#1-P2, FM (existing)"}, words()
     assert agent.thread.shown(iid)[GROUP]["text"] == group
     fm = agent.thread.shown(iid)[FM_CHAT]["text"]
     # ⚠️ A REOPENING UNDOES AN ENDING (owner, 2026-11-05): the chat that is asked again reads the reopening
     assert status(fm).startswith("Reopen request sent ") and "Reopened in the Cockpit" in status(fm), fm
-    assert "Done at" in fm and "Done at" not in fm.rsplit("\n", 1)[1], fm   # the close kept above it
-    assert fm.split("\n")[1] == "To: FM"
+    kept = story(agent, FM_CHAT, iid)                       # the close kept above it, Telegram showing the latest alone
+    assert any("Done at" in ln for ln in kept[:-1]) and "Done at" not in fm, (fm, kept)
+    assert fm.split("\n")[0] == "#1-P2, FM (existing)"
 
 
 def test_a_cleared_alert_is_watched_then_closed_struck_with_the_time_it_ended(agent):
@@ -457,16 +462,17 @@ def test_a_cleared_alert_is_watched_then_closed_struck_with_the_time_it_ended(ag
         "label": "Laundry door unlocked", "entities": ["lock.laundry"], "timestamp": datetime.now(timezone.utc).isoformat(),
         CONTEXT_KEY: "RUN-2"}))
     cards = lambda: {c: r["text"] for c, r in agent.thread.shown(1).items()}
-    assert cards() and all(t.startswith("#1-P2 (watch)\n") for t in cards().values()), cards()
+    assert cards() and all(re.match(r"#1-P2, [^\n]+ \(watch\)\n", t) for t in cards().values()), cards()
     assert all("strikethrough" not in [e["type"] for e in F.telegram_entities(t)] for t in cards().values())
     until = watch_until(Store(agent.s.store_path).incident(1))
     edits = len(agent.tg.edits)
     tick(agent, int((until - datetime.now(timezone.utc)).total_seconds() // 60) - 1)      # still watched: nothing
-    assert len(agent.tg.edits) == edits and all(t.startswith("#1-P2 (watch)\n") for t in cards().values())
+    assert len(agent.tg.edits) == edits and all(re.match(r"#1-P2, [^\n]+ \(watch\)\n", t) for t in cards().values())
     tick(agent, int((until - datetime.now(timezone.utc)).total_seconds() // 60) + 2)      # its watch over
-    for text in cards().values():
-        status = text.split("\nStatus:\n")[1].split("\n")
-        assert text.startswith("#1-P2 (closed)\n"), text
+    for chat, text in cards().items():
+        status = story(agent, chat, 1)
+        assert bottom(text) == status[-1] and "Status:" not in text, (text, status)   # the latest line alone
+        assert re.match(r"#1-P2, [^\n]+ \(closed\)\n", text), text
         assert status[-2].startswith("- Cleared at ") and "Watch" in status[-2], status
         assert re.match(r"✅ Closed (?:on|at) ", status[-1]) and "did not come back within" in status[-1], status
         # the moment its watch ended (its Cockpit card's "VESTA confirms by"), never the look that noticed it — as

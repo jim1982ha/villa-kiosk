@@ -11,7 +11,7 @@ import asyncio
 
 import pytest
 
-from helpers import make_agent, status
+from helpers import bottom, make_agent, status, story
 from ha_fake import FakeHA, tool
 from kiosk_fake import FakeKiosk
 from telegram_fake import BOT
@@ -86,7 +86,8 @@ def test_open_ticket_takes_the_alert_on_as_the_kiosks_own_does(agent):
         assert texts and "Ticket opened on Telegram" in status(texts[-1]) and "(Wayan)" in status(texts[-1]), texts[-1:]
         assert "Cockpit" not in status(texts[-1]), texts[-1]
         # said once, by the take-on: no line of the press beside it, now or under a later step
-        assert "Open Ticket" not in texts[-1].split("Status:")[1], texts[-1]
+        assert "Open Ticket" not in bottom(texts[-1]) and "Status:" not in texts[-1], texts[-1]
+        assert not any("Open Ticket" in ln for ln in story(agent, chat)), story(agent, chat)
     assert not [h for h in agent.state.incident_history(1) if h.get("label") == "Open Ticket"]
     assert last_keyboard(agent, FM_CHAT) == ["Done", "Need help"]
     # no longer chased: no reminder, no escalation

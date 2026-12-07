@@ -15,7 +15,7 @@ import pytest
 
 from ai_fake import FakeAI
 from ha_fake import FakeHA, tool
-from helpers import make_agent
+from helpers import bottom, make_agent
 from telegram_fake import BOT
 from vesta_agent import translation
 from vesta_shared import agent_records
@@ -105,7 +105,9 @@ def test_the_first_alert_goes_english_at_once_then_each_chat_reads_its_language(
     assert any("(fr) Since 23/10/2026 18:30" in t for t in edits_to(v, FM_FR))
     # the English chat untouched; the Status lines still the chat's own (status_words), the heading as before
     assert english in card(v, 1, GROUP) and "(fr)" not in card(v, 1, GROUP) and "(de)" not in card(v, 1, GROUP)
-    assert card(v, 1, FM_FR).startswith("#1-P2 (") and "Statut:" in card(v, 1, FM_FR)
+    # …its ONE bottom line in the chat's language, no "Statut:" above it (owner, 2026-12-07)
+    assert card(v, 1, FM_FR).startswith("#1-P2, ") and "Statut" not in card(v, 1, FM_FR)
+    assert bottom(card(v, 1, FM_FR)).startswith("⚠️ Nouvelle alerte"), card(v, 1, FM_FR)
     # the buttons stayed on the edited copies
     assert v.thread.shown(1)[FM_FR]["buttons"] and v.thread.shown(1)[FM_FR].get("kb")
     # one tiny run per language: the skeleton only — no name, number or time reached the AI — no tool, the Chat

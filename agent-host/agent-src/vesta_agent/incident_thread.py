@@ -90,6 +90,12 @@ class PlainWords:
         return {}
 
 
+def _same(p: dict, rec: dict) -> bool:
+    """Whether a copy recorded as `rec` already IS `p` — its parts, not only its text: Telegram shows a copy's latest
+    line alone (layout.render), so a new step of its story can leave the text as it was (owner, 2026-12-07)."""
+    return layout.render(p) == rec.get("text") and p == layout.of(rec)
+
+
 class IncidentThread:
     def __init__(self, state, timezone: str, edit: Edit | None = None, delete: Delete | None = None, *,
                  words=None, name: Callable[[int | str], str] = incident_tag, translations: Callable[[], object] | None = None,
@@ -616,7 +622,7 @@ class IncidentThread:
                 # ⚠️ ITS OWN WORDS, NEVER THE ENGLISH BACK (owner, 2026-10-23): `parts` are another chat's copy — its
                 # translation, if any, is that chat's; this one draws its own
                 p = self._translate(iid, chat, p)
-                if layout.render(p) == rec.get("text"):
+                if _same(p, rec):
                     continue
                 # ⚠️ OPEN AGAIN, EVERY COPY ASKS AGAIN (owner, 2026-11-07, live #146-P2): the owner's group copy, settled at
                 # the all-clear, stayed settled through the return, so the Done in the Cockpit never reached it
@@ -656,7 +662,7 @@ class IncidentThread:
             if keyboard is not None and kb is not None:
                 kb = keyboard(chat)
                 rec = {**rec, "kb": kb} if kb else {**rec, "buttons": False, "kb": None}
-            if layout.render(p) != rec.get("text") or kb != (self.state.incident_message(iid, chat) or {}).get("kb"):
+            if not _same(p, rec) or kb != (self.state.incident_message(iid, chat) or {}).get("kb"):
                 n += await self._show(iid, chat, rec, p)
         return n
 
@@ -792,7 +798,7 @@ class IncidentThread:
             if not rec or not rec.get("mid"):
                 return False
             p = draw(iid, chat, layout.of(rec))
-            if layout.render(p) == rec.get("text"):
+            if _same(p, rec):
                 return False
             return await self._show(iid, chat, rec, p, tell=False)           # the same step, in another language
 
@@ -815,8 +821,16 @@ class IncidentThread:
         text = layout.render(p)
         # a copy that keeps its buttons keeps them through the edit, and through a retry (`catch_up`: its "kb")
         keyboard = keyboard or (rec.get("kb") if rec.get("buttons") and not rec.get("settled") else None)
-        said = await (self.edit(chat, rec["mid"], text, keyboard) if keyboard
-                      else self.edit(chat, rec["mid"], text)) if self.edit else False
+        # ⚠️ A STEP TELEGRAM DOES NOT SHOW IS STILL A STEP (owner, 2026-12-07: Telegram shows the latest line alone): a
+        # step that only adds a line of the story leaves the text as it was — nothing to edit, but the record keeps the
+        # step and the tablet's card, which tells every one, gets it. Compared with what the chat was last SHOWN (the
+        # record as stored: `rec` may carry its new buttons already)
+        shown = self.state.incident_message(iid, chat) or {}
+        same = (text == shown.get("text") and not shown.get("owed") and shown.get("mid") == rec.get("mid")
+                and (keyboard or None) == ((shown.get("kb") if shown.get("buttons") and not shown.get("settled") else None)
+                                           or None))
+        said = True if same else await (self.edit(chat, rec["mid"], text, keyboard) if keyboard
+                                        else self.edit(chat, rec["mid"], text)) if self.edit else False
         ok = bool(said)
         now = datetime.now(timezone.utc)
         since = rec.get("owed_since") or now.isoformat()

@@ -148,8 +148,8 @@ def test_vesta_back_while_the_villa_held_the_visit_never_rings_a_step_the_villa_
         assert copy(v, chat)["mid"] == card, "the villa's card kept, never deleted for a new one"
         assert (chat, card) not in v.tg.deleted
     assert {(c, m) for c, m, _t in v.tg.edits[edits:]} >= {(FM, 501)}, "the door folded in by an edit"
-    assert "- Garden Door opened, 03:30" in lines(copy(v, OWNER)["text"])
-    assert not [ln for ln in lines(copy(v, OWNER)["text"]) if "Stronger signal sent" in ln or "alert sent again" in ln]
+    assert "- Garden Door opened, 03:30" in lines(v, OWNER)
+    assert not [ln for ln in lines(v, OWNER) if "Stronger signal sent" in ln or "alert sent again" in ln]
 
 
 def test_a_step_after_vesta_holds_the_visit_the_villa_never_told_still_rings(tmp_path, kiosk, media):
@@ -171,7 +171,7 @@ def test_a_step_after_vesta_holds_the_visit_the_villa_never_told_still_rings(tmp
     rang = [c for c, t, k in v.tg.sent if not siren_question(t, k)]
     assert sorted(rang) == [OWNER, FM], "the lock, stronger and the villa's never: sent again, it rings"
     assert "- Outdoor entrance Lock unlocked, not by the villa's system, 03:33: alert sent again (to: Owner & FM)" in \
-        lines(copy(v, OWNER)["text"])
+        lines(v, OWNER)
 
 
 def test_a_card_deleted_in_its_chat_is_sent_again_never_kept_as_a_pointer(tmp_path, kiosk, media):
@@ -204,7 +204,7 @@ def test_the_close_edits_the_one_card_in_place_keeping_its_sheet(tmp_path, kiosk
     assert [(c, t[:40]) for c, t, _k in v.tg.sent[sent:]] == [], "no new message at the close"
     for chat in (OWNER, FM):
         assert copy(v, chat)["mid"] == cards[chat] and copy(v, chat).get("sheet"), "the same card, its sheet kept"
-        assert re.search(r"Cleared (at|on) .*no further signal for 30min", lines(copy(v, chat)["text"])[-1])
+        assert re.search(r"Cleared (at|on) .*no further signal for 30min", lines(v, chat)[-1])
     # on the tablet: the fault closed watching nothing after it — under Closed at once
     (fault,) = [t for t in kiosk._all() if t.get("status") == "resolved"]
     assert fault.get("notWatched") is True and "confirmsBy" not in fault, fault
@@ -223,7 +223,7 @@ def test_the_status_is_in_time_order_and_the_alert_sent_when_the_villa_sent_it(t
     vi.owner = "vesta"
     vi.add("lock", LOCK, "22:58:07", how="lock")             # stronger: sent again, the alert's line now in the Status
     play(v, send(vi.event()))
-    st = lines(copy(v, OWNER)["text"])
+    st = lines(v, OWNER)
     seen = next(i for i, ln in enumerate(st) if ln.startswith("- Seen at Parking"))
     sent = next(i for i, ln in enumerate(st) if ln.startswith("- Alert sent"))
     door = next(i for i, ln in enumerate(st) if ln.startswith("- Garden Door opened"))
@@ -238,13 +238,13 @@ def test_a_lock_opened_from_the_app_by_no_one_known_says_from_the_app(tmp_path, 
     play(v, send(vi.event("opened")))
     vi.add("lock", LOCK, "22:41:46", how="app:")
     play(v, send(vi.event()))
-    st = lines(copy(v, OWNER)["text"])
+    st = lines(v, OWNER)
     assert "- Outdoor entrance Lock opened from the app, 22:41: alert sent again (to: Owner & FM)" in st and not [ln for ln in st if "(?)" in ln], st
     w = villa(tmp_path / "jim", kiosk)
     wi = Visit(media=media)
     wi.add("lock", LOCK, "22:41:46", how="app:Jim")
     play(w, send(wi.event("opened")))
-    assert "- Outdoor entrance Lock opened from the app (Jim), 22:41" in lines(copy(w, OWNER)["text"])
+    assert "- Outdoor entrance Lock opened from the app (Jim), 22:41" in lines(w, OWNER)
 
 
 # ---------------------------------------------------------------------------------------------- the tablet
@@ -368,11 +368,11 @@ def test_the_villas_edited_desk_words_draw_the_visits_bottom_line(tmp_path, kios
     vi.add("motion", PARKING, "22:48:03", photo=True)
     play(v, send(vi.event("opened")))
     for chat in (OWNER, FM):
-        assert re.fullmatch(r"⚠️ New alert, watched until \d\d:\d\d", lines(copy(v, chat)["text"])[-1])
+        assert re.fullmatch(r"⚠️ New alert, watched until \d\d:\d\d", lines(v, chat)[-1])
     said("kept under watch until {time}")
     vi.add("door", GARDEN_DOOR, "22:52:20", photo=True)
     play(v, send(vi.event()))
-    assert re.fullmatch(r"⚠️ New alert, kept under watch until \d\d:\d\d", lines(copy(v, OWNER)["text"])[-1])
+    assert re.fullmatch(r"⚠️ New alert, kept under watch until \d\d:\d\d", lines(v, OWNER)[-1])
 
 
 def test_an_open_visit_says_until_when_it_is_monitored_on_every_copy_and_its_fault(tmp_path, kiosk, media):
@@ -392,7 +392,7 @@ def test_an_open_visit_says_until_when_it_is_monitored_on_every_copy_and_its_fau
     assert closes > datetime.fromisoformat(first["visit"]["closes_at"]), "the record's moment moved later"
     hhmm = closes.astimezone(v.notices.tz and __import__("zoneinfo").ZoneInfo(v.notices.tz)).strftime("%H:%M")
     for chat in (OWNER, FM):
-        assert lines(copy(v, chat)["text"])[-1] == f"⚠️ New alert, monitoring until {hhmm}", lines(copy(v, chat)["text"])
+        assert lines(v, chat)[-1] == f"⚠️ New alert, monitoring until {hhmm}", lines(v, chat)
     (fault,) = [t for t in kiosk._all() if t.get("status") == "open"]
     assert datetime.fromisoformat(fault["monitoredUntil"]) == closes, fault
     # every language the Agent's words have
@@ -402,7 +402,7 @@ def test_an_open_visit_says_until_when_it_is_monitored_on_every_copy_and_its_fau
             status_words.stage_words("new", lang=lang)) + 6, (lang, said)
     # closed: no longer monitored, on the copies and the fault
     play(v, send(vi.event("resolved")))
-    assert "monitoring" not in lines(copy(v, OWNER)["text"])[-1]
+    assert "monitoring" not in lines(v, OWNER)[-1]
     assert "monitoredUntil" not in kiosk.ticket(fault["id"]) or kiosk.ticket(fault["id"])["status"] == "resolved"
 
 
@@ -420,7 +420,7 @@ def test_the_faults_short_story_says_every_line_telegram_says(tmp_path, kiosk, m
     play(v, lambda v: v.tickets.repair())
     (fault,) = [t for t in kiosk._all() if t.get("status") == "open"]
     notes = [u["note"] for u in fault.get("updates") or [] if u.get("kind") == "noted"]
-    tg = [ln[2:] for ln in lines(copy(v, OWNER)["text"]) if ln.startswith("- ")]
+    tg = [ln[2:] for ln in lines(v, OWNER) if ln.startswith("- ")]
     assert "Garden Door opened, 22:52: alert sent again (to: Owner & FM)" in tg, tg
     assert any(n.startswith("Alert sent") for n in notes), notes
     assert any(n.startswith("Garden Door opened, 22:52: alert sent again (to: ") for n in notes), (notes, tg)

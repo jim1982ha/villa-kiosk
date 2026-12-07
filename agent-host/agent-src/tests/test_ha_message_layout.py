@@ -16,7 +16,7 @@ import jinja2
 import yaml
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
-from vesta_shared.message_format import STATUS, TELEGRAM, document, status_head
+from vesta_shared.message_format import TELEGRAM, document, with_bottom
 
 HA = os.path.join(os.path.dirname(__file__), "..", "homeassistant")
 #: Telegram's HTML tag for each MessageEntity type the style table names.
@@ -48,8 +48,8 @@ def _expected(title, to, text, status) -> str:
     lines = [_styled(title.strip(), "title"), html.escape(f"To: {to}".rstrip(), quote=False)]
     if text.strip():
         lines.append(_styled(text.strip(), "item"))
-    tail = f"{status_head()}{_styled(status.strip(), 'note')}" if status.strip() else ""
-    return "\n".join(lines) + tail
+    # its one bottom line under the text, no "Status:" above it (owner, 2026-12-07)
+    return with_bottom("\n".join(lines), _styled(status.strip(), "note") if status.strip() else "")
 
 
 CASES = [
@@ -68,7 +68,8 @@ def test_home_assistants_layout_is_the_agents_layout_and_style():
         assert got == _expected(title, to, text, status), (title, got)
         # the words without the tags are exactly the agent's layout
         plain = html.unescape(re.sub(r"</?(b|blockquote|i)>", "", got))
-        assert plain == document(title, to, [(None, [text]), (STATUS, [status])]), plain
+        assert plain == with_bottom(document(title, to, [(None, [text])]), status), plain
+        assert "Status:" not in plain
 
 
 def test_to_is_a_role_the_rule_names_else_every_role_as_an_alert_card_says_it():
@@ -128,7 +129,7 @@ def _status(stage, status="", at=None) -> str:
     src = ("{%- set vm_title, vm_to, vm_text, vm_status = 'T', 'R', 'x', s -%}{%- set vm_stage = g -%}"
            "{% include 'vesta_message.jinja' ignore missing %}")
     out = _env().from_string(src).render(s=status, g=stage, **({"now": lambda: at} if at else {}))
-    return html.unescape(re.sub(r"</?(b|blockquote|i)>", "", out)).split(f"\n{STATUS}:\n", 1)[1]
+    return html.unescape(re.sub(r"</?(b|blockquote|i)>", "", out)).rsplit("\n", 1)[1]
 
 
 def test_the_bottom_line_is_said_in_the_agents_own_words_for_every_stage():

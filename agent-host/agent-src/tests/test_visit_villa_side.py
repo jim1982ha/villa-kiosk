@@ -80,8 +80,8 @@ def test_a_stronger_step_before_vesta_said_it_holds_the_visit_rings_from_vesta(t
     play(v, send(vi.event()))
     rang = [c for c, t, _k in v.tg.sent[n:] if "Outdoor entrance Lock opened while the villa is empty" in t]
     assert sorted(rang) == [OWNER, FM], v.tg.sent[n:]
-    assert all(": alert sent again (to: Owner & FM)" in copy(v, c)["text"] and "Stronger signal" not in copy(v, c)["text"]
-               for c in (OWNER, FM))
+    assert all(": alert sent again (to: Owner & FM)" in "\n".join(lines(v, c)) and
+               "Stronger signal" not in "\n".join(lines(v, c)) for c in (OWNER, FM))
 
 
 # ---------------------------------------------------------------------------------------------- the villa's reminder
@@ -109,7 +109,7 @@ def test_a_sound_alone_opens_nothing_and_a_sound_in_an_open_visit_adds_its_own_l
     n = len(w.tg.sent)
     vi.add("noise", NOISE, "18:21:30", area="Server Room")
     play(w, send(vi.event()))
-    st = lines(copy(w, OWNER)["text"])
+    st = lines(w, OWNER)
     assert "- Sound heard in the Server Room at 18:21" in st, st
     assert not [ln for ln in st if "inside" in ln.lower()], st
     assert len(w.tg.sent) == n, "a sound is no stronger step: an edit, no sound on the phones"

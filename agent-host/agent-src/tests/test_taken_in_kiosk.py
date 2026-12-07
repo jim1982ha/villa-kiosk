@@ -111,7 +111,7 @@ def test_every_copy_says_it_and_loses_its_buttons_without_being_settled(tmp_path
 def test_the_closed_message_tells_every_step_the_villa_saw_on_15_october(tmp_path):
     # the run on the villa, 2026-10-15: alert 00:08, reminder 00:24, escalation 00:54, "Open Ticket" 01:09, cleared
     # 01:28 — the closed message listed only the alert and the reminder: each replaced status was dropped
-    from helpers import make_agent
+    from helpers import bottom, make_agent, story
     from vesta_shared import result as R
     owner, fm = 101, 202
     v = make_agent(tmp_path, {}, roster=Roster.of(owner=[(owner, "Jim")], fm=[(fm, "Wayan")]))
@@ -124,7 +124,9 @@ def test_the_closed_message_tells_every_step_the_villa_saw_on_15_october(tmp_pat
     send("owner", "No answer from the facility manager after 45 min", "escalated")
     asyncio.run(v.thread.restate(iid, "Ticket opened in the Cockpit by Wayan on 15/10/2026 01:09."))
     taken = v.thread.shown(iid)[owner]["text"]
-    assert "- Escalation sent " in taken and taken.endswith("Ticket opened in the Cockpit by Wayan on 15/10 01:09.")
+    # Telegram shows where it stands alone (owner, 2026-12-07); the copy keeps every step it was told
+    assert any(ln.startswith("- Escalation sent ") for ln in story(v, owner, iid)) and "Escalation" not in taken, taken
+    assert taken.endswith("Ticket opened in the Cockpit by Wayan on 15/10 01:09.")
     st.update_incident(iid, closed_at=st.now(), state=Incident.RESOLVED)
     asyncio.run(v.thread.close(iid, "Cleared on {time}: back to normal."))
     # every step meant for the chat, none dropped (owner, 2026-11-20, live #201: each chat its own lines; the owner's,
@@ -132,7 +134,8 @@ def test_the_closed_message_tells_every_step_the_villa_saw_on_15_october(tmp_pat
     for chat, steps in ((owner, ["Alert", "Escalation", "Ticket"]),
                         (fm, ["Alert", "Reminder", "Ticket"])):
         text = v.thread.shown(iid)[chat]["text"]
-        lines = text.split("Status:\n", 1)[1].split("\n")
+        lines = story(v, chat, iid)
+        assert bottom(text) == lines[-1] and "Status:" not in text, text
         assert [l.split(" ")[1] for l in lines[:-1]] == steps, (chat, lines)
         assert "- Ticket opened in the Cockpit by Wayan on 15/10 01:09" in lines and "Cleared at " in lines[-1]
         assert text.split("\n")[0].endswith("(closed)")

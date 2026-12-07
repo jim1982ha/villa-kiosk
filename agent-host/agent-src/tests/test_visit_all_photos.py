@@ -64,7 +64,7 @@ def test_the_more_photos_line_is_the_last_status_line_whatever_comes_after(tmp_p
     play(v, send(vi.event("opened")))
     vi.add("lock", LOCK, "18:40:00", how="lock")                     # a later step: its line comes after, by time
     play(v, send(vi.event()))
-    shown = lines(copy(v, OWNER)["text"])
+    shown = lines(v, OWNER)
     # the siren the lock asked for snapped a camera: its snapshot counted too (architecture review of 2026-11-10)
     assert shown[-2] == f"- +{len(v.visits.every_photo(1)) - 9} more photos in the VESTA UI", shown
     # the tablet shows every photo: the line is Telegram's alone (owner's screenshot, 2026-11-08, #154)
@@ -78,7 +78,7 @@ def test_the_tablets_state_is_the_stage_alone_its_words_a_status_line_above(tmp_
     vi.add("motion", PARKING, "18:20:16", photo=True)
     play(v, send(vi.event("opened")))
     play(v, lambda v: tick(v, 20))                                  # no answer: the reminder
-    bottom = lines(copy(v, FM)["text"])[-1]
+    bottom = lines(v, FM)[-1]
     assert "Reminder sent" in bottom and "No answer after" in bottom, ("Telegram keeps the whole line", bottom)
     tablet = kiosk.messages["incident:1"]["status"]
     assert re.fullmatch(r"\S+( \S+)? Reminder sent (\d\d/\d\d )?\d\d:\d\d", tablet[-1]), tablet
@@ -104,5 +104,5 @@ def test_the_more_photos_line_counts_the_cameras_the_siren_snapped(tmp_path, kio
     every = v.visits.every_photo(1)
     assert len(every) == 10 + len(v.state.visit_snaps(1))
     for chat in (OWNER, FM):
-        (line,) = [ln for ln in lines(copy(v, chat)["text"]) if "more photos" in ln]
+        (line,) = [ln for ln in lines(v, chat) if "more photos" in ln]
         assert line == f"- +{len(every) - 9} more photos in the VESTA UI", (chat, line)

@@ -12,8 +12,9 @@ from test_alert_translation import FM_FR, GROUP, run, translator, villa
 from vesta_agent.ha_events import CONTEXT_KEY
 from vesta_agent.villa_messages import keyboard, shape
 
-RING = ("<b>🔔 Visitor at Parking Doorbell</b>\nTo: Owner &amp; FM\n<blockquote>Someone is at the door.</blockquote>\n\n"
-        "Status:\n<blockquote><i>⚠️ New alert</i></blockquote>")
+# as the villa's template writes it now: its one bottom line under its text (owner, 2026-12-07); OPENED, as before
+RING = ("<b>🔔 Visitor at Parking Doorbell</b>\nTo: Owner &amp; FM\n<blockquote>Someone is at the door.</blockquote>\n"
+        "<blockquote><i>⚠️ New alert</i></blockquote>")
 OPENED = ("<b>🔔 Visitor at Parking Doorbell</b>\nTo: Owner &amp; FM\n<blockquote>Someone is at the door.</blockquote>"
           "\n\nStatus:\n<blockquote><i>✅ Opened at 09:03:27 at the gate</i></blockquote>")
 GATE = [[["🔓 Unlock Gate", "/unlock_gate"]]]
@@ -41,7 +42,8 @@ def test_the_villas_doorbell_is_drawn_again_in_the_chats_language_and_keeps_its_
     (chat, mid, text), = v.tg.edits
     assert (chat, mid) == (FM_FR, 700)
     assert text.startswith("(fr) 🔔 Visitor at Parking Doorbell\nTo: Owner & FM\n"), text
-    assert "(fr) Someone is at the door." in text and "Statut:" in text and "(fr) ⚠️ New alert" in text
+    # its one bottom line last, no "Statut:" above it (owner, 2026-12-07)
+    assert text.endswith("\n(fr) Someone is at the door.\n(fr) ⚠️ New alert") and "Statut" not in text, text
     # its Unlock button kept: an edit without it would have removed it
     assert v.tg.edit_keyboards == [{"inline_keyboard": [[{"text": "🔓 Unlock Gate", "callback_data": "/unlock_gate"}]]}]
     assert len(ai.runs) == 1 and "Someone is at the door." in ai.runs[0]["prompt"]
