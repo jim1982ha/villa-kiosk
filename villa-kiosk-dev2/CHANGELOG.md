@@ -1,3 +1,8 @@
+## 2.496.997
+
+- **Camera window: names higher, LIVE clear of the marks.** The row of camera names sits 8 px from the top edge
+  (it was 20). "LIVE" now stands above the motion rectangles, so a motion in the last minutes never hides it.
+
 ## 2.496.996
 
 - **The camera window looks like a video player.** The thick green bar is gone. At the bottom, a soft dark fade holds
