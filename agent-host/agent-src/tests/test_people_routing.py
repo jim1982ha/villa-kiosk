@@ -61,7 +61,7 @@ def test_an_approval_for_the_owner_reaches_every_chat_where_the_owner_can_press_
     run(v.on_ha_event("telegram_callback", press))            # in his own private chat Fabien is the Owner he is listed as
     # every copy, in every chat, says who refused and when — its buttons gone (one mechanism: incident_thread.py)
     assert sorted(c for c, _, _ in v.tg.edits) == sorted([FABIEN, JM])
-    assert all(re.search(r"\nStatus:\nRefused (?:on|at) (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(Fabien_O\)\. Nothing was done\.$", t)
+    assert all("Status:" not in t and re.search(r"\nRefused (?:on|at) (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(Fabien_O\)\. Nothing was done\.$", t)
                for _, _, t in v.tg.edits)
 
 
@@ -124,7 +124,7 @@ def test_every_message_the_agent_sends_on_its_own_is_in_the_one_layout_and_style
     # owner, 2026-10-12: "check that the formatting of the telegram notifications is uniquely and centrally defined" —
     # an approval request, "the siren cannot be requested", a person Telegram refuses, a fault reopened in the Kiosk, the
     # siren switched off, the AI out of credit and an untitled message went as "For: … / -------", which Telegram's style
-    # table does not know: no underline, no quote, no italics. Each now has its title, "To:", its text and "Status:".
+    # table does not know: no underline, no quote, no italics. Each now has its title, "To:", its text and its bottom line.
     from vesta_shared import result as R
     from vesta_shared.message_format import telegram_entities
     v = make_agent(tmp_path, {"act_enabled": True, "siren_entity": "switch.siren", "allowed_services": {"light.turn_on": "owner"}}, roster=ROSTER)
@@ -148,7 +148,8 @@ def test_every_message_the_agent_sends_on_its_own_is_in_the_one_layout_and_style
         assert t.split("\n")[1].startswith("To: ") and "-------" not in t and not t.startswith("For:"), t
         kinds = [e["type"] for e in telegram_entities(t)]
         assert kinds[0] == "bold" and "blockquote" in kinds, (t, kinds)
-    assert all("Status:" in t for _, _, t in v.tg.edits)                         # a decision under "Status:"
+    # a decision as its one bottom line, no "Status:" above it (owner, 2026-12-07)
+    assert all("Status:" not in t and status_of(t) for _, _, t in v.tg.edits)
 
 
 def test_an_unreadable_rules_file_keeps_the_last_good_rules_and_the_siren_that_sounds_stops(tmp_path):
@@ -201,7 +202,7 @@ def test_the_siren_that_cannot_be_requested_says_so_in_the_agents_layout(tmp_pat
     v = make_agent(tmp_path, {"siren_entity": "switch.siren"}, roster=ROSTER)          # acting is off: refused
     run(v.outcome.carry_out({"siren_gate": R.siren(True, "Intrusion suspected.", ("owner", "fm"))}, "alert-desk"))
     texts = [t for _, t, _ in v.tg.sent]
-    assert texts and all(t.startswith(f"{SIREN_TITLE}\nTo: ") and "\nIntrusion suspected.\nStatus:\nThe siren cannot be "
+    assert texts and all(t.startswith(f"{SIREN_TITLE}\nTo: ") and "\nIntrusion suspected.\nThe siren cannot be "
                          "requested: " in t for t in texts)
 
 
@@ -262,7 +263,7 @@ def test_an_expired_request_says_so_and_a_long_wait_is_still_seen_by_the_ai(tmp_
     assert run(v.approvals.expire(now=in3h)) == 0
     assert run(v.approvals.expire(now=in3h + timedelta(hours=3))) == 1
     (_, _, text), = v.tg.edits
-    assert re.search(r"\nStatus:\nExpired (?:on|at) (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d: nothing was done\.$", text)
+    assert re.search(r"\nExpired (?:on|at) (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d: nothing was done\.$", text)
     assert v.state.approval(msg.approval_id)["status"] == "expired"
 
 

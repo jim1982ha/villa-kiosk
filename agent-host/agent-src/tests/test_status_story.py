@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 
-from test_visit_story import (GARDEN_DOOR, LOCK, OWNER, FM, PARKING, Visit, copy, lines, play, send, villa)
+from test_visit_story import (GARDEN_DOOR, LOCK, OWNER, FM, PARKING, Visit, lines, play, send, villa)
 from test_visit_story import kiosk, media  # noqa: F401 — its fixtures
 from vesta_agent import status_story
 from vesta_agent.kiosk import noted
@@ -29,8 +29,8 @@ def test_one_history_is_the_same_lines_on_telegram_the_tablet_and_the_fault(tmp_
     vi.add("lock", LOCK, "22:53:10", how="app:", photo=True)
     play(v, send(vi.event()))
     play(v, lambda v: v.tickets.repair())
-    tg = lines(copy(v, OWNER)["text"])[:-1]                       # its Status, its bottom line left out
-    assert tg == lines(copy(v, FM)["text"])[:-1], "every chat the same lines"
+    tg = lines(v, OWNER)[:-1]                       # its Status, its bottom line left out
+    assert tg == lines(v, FM)[:-1], "every chat the same lines"
     tablet = kiosk.messages["incident:1"]["status"][:-1]
     assert tablet == tg, (tablet, tg)
     (fault,) = [t for t in kiosk._all() if t.get("status") == "open"]

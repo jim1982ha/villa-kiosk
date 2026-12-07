@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 import yaml
 
-from helpers import STARTER_SKILLS, make_agent
+from helpers import STARTER_SKILLS, bottom, make_agent, story
 from ha_fake import FakeHA, tool
 from telegram_fake import BOT
 from vesta_agent.ha_events import CONTEXT_KEY
@@ -63,10 +63,12 @@ def card(v, chat) -> str:
     return v.thread.shown(1)[chat]["text"]
 
 
-def status(text: str, label: str) -> list[str]:
-    head, sep, lines = text.partition(f"\n{label}:\n")
-    assert sep, text
-    return lines.split("\n")
+def status(v, chat, label: str) -> list[str]:
+    """The story chat `chat`'s copy keeps (helpers.story); its Telegram message shows the latest line alone, with no
+    `label` above it (owner, 2026-12-07)."""
+    text, lines = card(v, chat), story(v, chat)
+    assert f"\n{label}:\n" not in text and bottom(text) == lines[-1], (text, lines)
+    return lines
 
 
 def press(v, chat, option="done"):
@@ -79,30 +81,30 @@ def test_each_fm_chat_reads_its_status_in_its_own_language_the_alert_text_unchan
     rule(agent, "opened", 500)
     tick(agent, 20)                                    # the reminder, to both facility manager chats
     de, fr = card(agent, FM_DE), card(agent, FM_FR)
-    assert re.fullmatch(rf"- Alarm gesendet (?:am|um) {T} \(an: FM\)", status(de, "Status")[0]), de
+    assert re.fullmatch(rf"- Alarm gesendet (?:am|um) {T} \(an: FM\)", status(agent, FM_DE, "Status")[0]), de
     assert re.fullmatch(rf"⚙️ Erinnerung gesendet (?:am|um) {T}, Keine Antwort nach 15Min\. \(an: FM\)",
-                        status(de, "Status")[-1]), de
-    assert re.fullmatch(rf"- Alerte envoyée (?:le|à) {T} \(à: FM\)", status(fr, "Statut")[0]), fr
+                        status(agent, FM_DE, "Status")[-1]), de
+    assert re.fullmatch(rf"- Alerte envoyée (?:le|à) {T} \(à: FM\)", status(agent, FM_FR, "Statut")[0]), fr
     # the desk's own words ("No answer after 15min") in the chat's language, from the skill's words.yaml
     assert re.fullmatch(rf"⚙️ Rappel envoyé (?:le|à) {T}, Pas de réponse après 15min \(à: FM\)",
-                        status(fr, "Statut")[-1]), fr
+                        status(agent, FM_FR, "Statut")[-1]), fr
     for text in (de, fr):
         # the card's first line, "To:" and the villa's own words stay as they are
-        assert text.startswith(f"#1-P2 (existing)\nTo: FM\n{SUMMARY}\nWhat to do: "), text
+        assert text.startswith(f"#1-P2, FM (existing)\n{SUMMARY}\nWhat to do: "), text
         assert "Reminder sent" not in text and "(to: " not in text
-    # Telegram still draws the Status lines in italics in every language (message_format.parts finds the label)
+    # Telegram still draws its one bottom line in italics in every language, under the alert's quote
     from vesta_shared.message_format import parts
-    assert [k for k, *_ in parts(fr)][-2:] == ["label", "note"], parts(fr)
+    assert [k for k, *_ in parts(fr)] == ["title", "item", "note"], parts(fr)
 
 
 def test_a_press_is_told_in_each_chats_language(agent):
     rule(agent, "opened", 500)
     tick(agent, 20)
     press(agent, FM_FR)
-    assert re.fullmatch(rf"✅ Terminé (?:le|à) {T} \(Luc\)\. Surveillance 4h\.", status(card(agent, FM_FR), "Statut")[-1]), card(agent, FM_FR)
-    assert re.fullmatch(rf"✅ Erledigt (?:am|um) {T} \(Luc\)\. 4Std\. Beobachtung\.", status(card(agent, FM_DE), "Status")[-1]), card(agent, FM_DE)
+    assert re.fullmatch(rf"✅ Terminé (?:le|à) {T} \(Luc\)\. Surveillance 4h\.", status(agent, FM_FR, "Statut")[-1]), card(agent, FM_FR)
+    assert re.fullmatch(rf"✅ Erledigt (?:am|um) {T} \(Luc\)\. 4Std\. Beobachtung\.", status(agent, FM_DE, "Status")[-1]), card(agent, FM_DE)
     # the group's last line says the watch too, as every chat's (architecture review 21 card 1)
-    assert re.fullmatch(rf"✅ Done (?:on|at) {T} \(Luc\)\. Watch 4h\.", status(card(agent, GROUP), "Status")[-1]), card(agent, GROUP)
+    assert re.fullmatch(rf"✅ Done (?:on|at) {T} \(Luc\)\. Watch 4h\.", status(agent, GROUP, "Status")[-1]), card(agent, GROUP)
 
 
 def test_a_copy_recorded_before_is_drawn_again_whole_at_the_next_step(agent):
@@ -118,9 +120,9 @@ def test_a_copy_recorded_before_is_drawn_again_whole_at_the_next_step(agent):
                                                                   "status": said, "mark": None}})
     tick(agent, 50)                                    # a step to the owner: the facility manager's copy too
     fr = card(agent, FM_FR)
-    assert fr.split("\n")[1] == "To: FM", fr                # whom this copy went to (owner, 2026-11-12)
-    lines = status(fr, "Statut")
-    assert [ln.split(" ")[0] for ln in lines] == ["-", "⚙️"] and "Rappel envoyé" in lines[-1], lines
+    assert fr.split("\n")[0] == "#1-P2, FM (existing)", fr   # whom this copy went to (owner, 2026-11-12)
+    # its one bottom line in its chat's language, no "Statut:" (owner, 2026-12-07)
+    assert bottom(fr).startswith("⚙️ Rappel envoyé") and "\nStatut:\n" not in fr, fr
     assert "Escalade" not in fr, fr
 
 

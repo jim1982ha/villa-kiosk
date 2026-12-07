@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-from helpers import make_agent
+from helpers import bottom, make_agent, story
 from ha_fake import FakeHA, tool
 from kiosk_fake import FakeKiosk
 from telegram_fake import BOT
@@ -38,7 +38,11 @@ def tick(v, at: datetime):
 
 
 def status(v, chat) -> list[str]:
-    return v.thread.shown(1)[chat]["text"].split("\nStatus:\n", 1)[1].split("\n")
+    """Chat `chat`'s copy's story as it keeps it (every step it was told, then where it stands); its Telegram message
+    shows where it stands alone, its ONE bottom line, no "Status:" (owner, 2026-12-07)."""
+    text, st = v.thread.shown(1)[chat]["text"], story(v, chat)
+    assert "Status:" not in text and bottom(text) == st[-1], (text, st)
+    return st
 
 
 def kinds(lines: list[str]) -> list[str]:

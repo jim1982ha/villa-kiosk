@@ -12,7 +12,7 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 
-from helpers import STARTER_SKILLS, keep_roster, make_agent
+from helpers import STARTER_SKILLS, bottom as last_line, keep_roster, make_agent, story
 from vesta_agent.layout import head_text
 from vesta_shared.store import Store
 from vesta_agent.roster import Roster
@@ -69,13 +69,15 @@ def test_the_heading_names_the_incident_first_and_what_was_sent_to_whom(tmp_path
     # owner, 2026-10-11: "#1-P2 (existing)", "To:", the alert, "Status:" — the history with a dash per line, then where
     # it stands (owner, 2026-10-13: in the same block, and "To:" says roles, never names)
     text = v.tg.sent[-1][1]
-    title, to, *rest = text.split("\n")
-    assert (title, to) == ("#21 (existing)", "To: Owner")           # whom this copy went to (owner, 2026-11-12)
+    # its title says whom this copy went to (owner, 2026-11-12), on the one first line (owner, 2026-12-07)
+    assert text.split("\n")[0] == "#21, Owner (existing)", text
     # the first alert, the facility manager's reminder left out (owner, 2026-11-20, live #201: each chat its own lines),
     # then its own step: what, when, to whom (owner, 2026-10-16)
-    status_block = text.split("\nStatus:\n")[1]
+    status_block = "\n".join(story(v, OWNER, 21))
     assert re.fullmatch(r"- Alert sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: FM\)\n"
-                        r"⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, x \(to: Owner\)", status_block), text
+                        r"⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, x \(to: Owner\)", status_block), status_block
+    # Telegram shows where it stands alone (owner, 2026-12-07)
+    assert last_line(text) == story(v, OWNER, 21)[-1] and "Alert sent" not in text and "Status:" not in text, text
     # the FM's chat holds its own, a dash per line, the owner's escalation not among them
     history = [ln for ln in head_text(v.notices.heading(FM, 21)).split("\n")[2:] if ln.startswith("- ")]
     assert re.fullmatch(r"- Alert sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: FM\)", history[0])
@@ -95,11 +97,11 @@ def test_a_copy_settled_by_a_press_is_headed_closed_once_the_desk_closes_it(tmp_
     run(v.thread.close(iid, "Done pressed by Fabien on {time}."))                      # the press
     # its status replaced, the copy lists every earlier step — the alert sent — and is no longer "new" (owner,
     # 2026-10-15: a replaced status dropped the step it showed)
-    assert v.tg.edits[-1][2].split("\n")[0] == f"#{iid}-P2 (existing)"
-    assert "- Alert sent " in v.tg.edits[-1][2] and "(to: FM)" in v.tg.edits[-1][2]
+    assert v.tg.edits[-1][2].split("\n")[0] == f"#{iid}-P2, FM (existing)"
+    assert any(ln.startswith("- Alert sent ") and "(to: FM)" in ln for ln in story(v, FM, iid)), story(v, FM, iid)
     st.update_incident(iid, closed_at=datetime.now(timezone.utc).isoformat(), state="done")   # the desk closes it
     run(v.thread.close(iid, "Done pressed by Fabien on {time}."))                      # the desk's settle
-    assert v.tg.edits[-1][2].startswith(f"#{iid}-P2 (closed)\nTo: FM\n")
+    assert v.tg.edits[-1][2].startswith(f"#{iid}-P2, FM (closed)\n")
     assert v.tg.edits[-1][2].endswith("Done pressed by Fabien at " + v.tg.edits[-1][2].rsplit(" at ", 1)[1])
     n = len(v.tg.edits)
     run(v.thread.close(iid, "x"))
@@ -140,7 +142,7 @@ def test_the_bottom_line_shows_the_stage_by_its_icon():
     # the new heading whole when it changes (Notices.retitle — test_an_old_copy_gets_the_new_heading_whole)
     # a "For: JM" heading recorded before 0.12.175 is laid out in the one layout, under UNTITLED (owner, 2026-10-12)
     assert layout.render(layout.parts(head="For: JM", body="Weekly report", status="Sent")) == \
-        "Message from VESTA\nTo: JM\nWeekly report\nStatus:\nSent"
+        "Message from VESTA\nTo: JM\nWeekly report\nSent"
     # a new status brings its own mark: "Need help" replaced by "Done pressed" is no longer 🆘
     helped = layout.parts(head="#3-P2 (closed)\nTo: JM", body="b", status="Need help pressed", mark="help")
     assert layout.render(layout.changed(helped, status="Done pressed by Jim.")).endswith("\n✅ Done pressed by Jim.")
@@ -183,7 +185,8 @@ def test_telegram_shows_the_title_in_bold_the_alert_quoted_and_the_status_quoted
     history = "- Alert sent 11/10/2026 05:23 to Owner & Facility Manager\n- Escalation sent 11/10/2026 05:23 to Owner"
     bottom = "⚙️ Still not right when the alert stopped watching it on 11/10/2026 05:23."
     status = f"{history}\n{bottom}"
-    text = f"#1-P2 (existing)\nTo: Owner\n{alert}\nStatus:\n{status}"
+    # owner, 2026-12-07: whom it is to in its title, its ONE bottom line under the alert, no "Status:"
+    text = f"#1-P2, Owner (existing)\n{alert}\n{bottom}"
     asyncio.run(tg.send(1, text))
     asyncio.run(tg.edit(1, 7, text))
     asyncio.run(tg.send(1, "The pool is fine: 27 °C."))                          # an answer to a person: no heading
@@ -192,21 +195,26 @@ def test_telegram_shows_the_title_in_bold_the_alert_quoted_and_the_status_quoted
     def at(part):
         return tg_len(text[:text.index(part)])
     assert m1 == "sendMessage" and d1["text"] == text and d1["entities"] == [
-        {"type": "bold", "offset": 0, "length": tg_len("#1-P2 (existing)")},
+        {"type": "bold", "offset": 0, "length": tg_len("#1-P2, Owner (existing)")},
         {"type": "blockquote", "offset": at(alert), "length": tg_len(alert)},
-        {"type": "blockquote", "offset": at(status), "length": tg_len(status)},
-        {"type": "italic", "offset": at(status), "length": tg_len(status)}]
+        {"type": "blockquote", "offset": at(bottom), "length": tg_len(bottom)},
+        {"type": "italic", "offset": at(bottom), "length": tg_len(bottom)}]
     assert m2 == "editMessageText" and d2["entities"] == d1["entities"]
     assert "entities" not in d3                                                   # not in the layout: as it is
     # every other message sent on its own is in the same layout, so styled the same (owner, 2026-10-12: one layout)
     request = layout.render(layout.parts(head="Approval request\nTo: JM", lead="Intrusion suspected.", body="Turn on Siren?",
                                          status="Waiting for approval by the owner"))
-    assert request == ("Approval request\nTo: JM\nIntrusion suspected.\nTurn on Siren?\nStatus:\n"
+    # its "To:" line kept (only an alert says it in its title), where it stands its last line, no "Status:"
+    assert request == ("Approval request\nTo: JM\nIntrusion suspected.\nTurn on Siren?\n"
                        "Waiting for approval by the owner")
-    assert [e["type"] for e in telegram_entities(request)] == ["bold", "blockquote", "blockquote", "italic"]
-    # the first alert: no history yet, its status alone under "Status:"
-    first = "#1-P2 (new)\nTo: Jim\nDoor unlocked\nStatus:\n⚠️ New alert"
+    assert [e["type"] for e in telegram_entities(request)] == ["bold", "blockquote"], telegram_entities(request)
+    # the first alert, drawn by the layout: its title, its quote, its bottom line in italics
+    first = layout.render(layout.parts(head=layout.head("#1-P2", "Jim", word="new"), body="Door unlocked"))
+    assert first == "#1-P2, Jim (new)\nDoor unlocked\n⚠️ New alert", first
     assert [e["type"] for e in telegram_entities(first)] == ["bold", "blockquote", "blockquote", "italic"]
+    # a message sent before 2026-12-07, its lines under "Status:", is still styled as it was when edited
+    old = f"#1-P2 (existing)\nTo: Owner\n{alert}\nStatus:\n{status}"
+    assert [e["type"] for e in telegram_entities(old)] == ["bold", "blockquote", "blockquote", "italic"]
 
 
 def test_one_incident_one_picture_in_every_chat_of_the_same_people(tmp_path):
@@ -225,11 +233,11 @@ def test_one_incident_one_picture_in_every_chat_of_the_same_people(tmp_path):
     assert set(shown) == {GROUP, FM, JM2} and shown[FM] == shown[JM2], shown     # the two FMs: one picture
     text = shown[FM]
     # whom this copy went to (owner, 2026-11-12: the reminder, to the FM), never a name (owner, 2026-10-13)
-    assert text.startswith("#5 (existing)\nTo: FM\n") and \
+    assert text.startswith("#5, FM (existing)\n") and \
         re.search(r"\n⚙️ Reminder sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, No answer after 15min \(to: FM\)$", text), text
     # the group: neither sent the reminder nor edited, its buttons kept (owner, 2026-11-20, live #201)
     first_group = next(t for c, t, _ in v.tg.sent if c == GROUP)
-    assert not [c for c, _, _ in v.tg.sent[3:] if c == GROUP] and first_group.startswith("#5 (new)\nTo: Owner & FM\n")
+    assert not [c for c, _, _ in v.tg.sent[3:] if c == GROUP] and first_group.startswith("#5, Owner & FM (new)\n")
     assert not [e for e in v.tg.edits if e[0] == GROUP] and shown[GROUP] == first_group, shown[GROUP]
     group = v.thread.shown(5)[GROUP]
     assert group["buttons"] and not group["settled"]
@@ -243,9 +251,9 @@ def test_a_close_reaches_a_copy_without_buttons_too(tmp_path):
                                               R.message("fm", ALERT, incident=6, buttons=True, stage="new")]}, "x"))
     assert not v.thread.shown(6)[OWNER]["buttons"]
     asyncio.run(v.thread.close(6, "Done on {time} (Fabien)."))
-    # its status replaced: the copy is "existing" (its icon ⚙️) and lists the alert sent (owner, 2026-10-15)
-    assert all(r["text"].rsplit("\n", 1)[1].startswith("⚙️ Done at ")
-               and "\n- Alert sent " in r["text"] for r in v.thread.shown(6).values())
+    # its status replaced: the copy is "existing" (its icon ⚙️) and keeps the alert sent (owner, 2026-10-15)
+    assert all(r["text"].rsplit("\n", 1)[1].startswith("⚙️ Done at ") for r in v.thread.shown(6).values())
+    assert all(story(v, c, 6)[0].startswith("- Alert sent ") for c in v.thread.shown(6)), v.thread.shown(6)
 
 
 def test_an_old_copy_gets_the_new_heading_whole(tmp_path):
@@ -279,7 +287,7 @@ def test_a_heading_is_facts_and_a_heading_stored_as_text_reads_the_same():
     assert layout.head_of(old) == h and layout.head_text(h) == old
     for head in (old, h):
         text = layout.render(layout.parts(head=head, body="Door unlocked", status="Cleared."))
-        assert text.split("\n")[0] == "#3-P2 (closed)" and text.endswith("\n✅ Cleared."), text
+        assert text.split("\n")[0] == "#3-P2, Owner & FM (closed)" and text.endswith("\n✅ Cleared."), text
     assert layout.head_of("For: JM") == layout.head(UNTITLED, "JM")
     assert layout.head_of("Approval request\nTo: Owner")["word"] is None
     # a title that only LOOKS like a stage is never read as one once it is facts

@@ -240,7 +240,7 @@ def test_the_tablet_answer_says_what_became_of_a_request_approved_on_telegram(tm
     (told,) = kiosk.conversation("owner")                                  # ONE message, rewritten in place
     assert told["key"] == answer["key"] and "once you press Approve" in told["text"]
     import re
-    assert re.fullmatch(r"I've asked to turn on the gym light\. It will switch on once you press Approve\.\nStatus:\n"
+    assert re.fullmatch(r"I've asked to turn on the gym light\. It will switch on once you press Approve\.\n\n"
                         r"Approved on \d\d/\d\d/\d{4} \d\d:\d\d \(Owner\)\. Turned on Example gym\.", told["text"]), told["text"]
     assert v.state.approval_answer(next(iter(v.state.approvals_decided_since("2000")))["id"]) is None   # settled: forgotten
 
@@ -257,7 +257,7 @@ def test_the_tablet_answer_says_when_nobody_answered_the_request(tmp_path, monke
     collect(v)
     assert asyncio.run(v.approvals.expire(datetime.now(timezone.utc) + timedelta(days=1))) == 1
     (told,) = kiosk.conversation("ops")
-    assert told["text"].startswith("I've asked for approval.\nStatus:\nExpired on ") and "nothing was done" in told["text"]
+    assert told["text"].startswith("I've asked for approval.\n\nExpired on ") and "nothing was done" in told["text"]
 
 
 def test_a_request_either_may_approve_asked_at_the_tablet_reaches_both_roles(tmp_path):
@@ -446,7 +446,8 @@ def test_a_button_pressed_on_a_tablet_answer_never_comes_back(agent, kiosk, monk
     now = next(t for t in kiosk.conversation("owner") if t["key"] == offered["key"])
     assert "buttons" not in now, now                                        # what every later read of it shows
     # …and says what was chosen, by whom, under its words, as Telegram's copy does
-    assert now["text"].startswith("Read. For a full analysis") and "\nStatus:\n" in now["text"], now["text"]
+    # (its one bottom line, under an empty line: owner, 2026-12-07)
+    assert now["text"].startswith("Read. For a full analysis") and "\n\n" in now["text"] and "Status:" not in now["text"], now["text"]
     assert now["text"].endswith("(Owner at the tablet)"), now["text"]
 
 

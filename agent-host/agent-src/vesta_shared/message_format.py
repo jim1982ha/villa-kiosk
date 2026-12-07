@@ -14,9 +14,9 @@ Every alert and every report is written as plain text in this shape:
     - #5 · ⚠️ House Pump Power …
     - P2 Motion1 Occupancy battery at 7%: replace now.
 
-An alert ("#1-P2 (existing)" / "To: Jim" / the alert / "Status:" / its history / where it stands) is the same shape,
-and so is every other message the agent sends on its own ("Approval request" / "To: JM" / … / "Status:" / where it
-stands): vesta_agent/notice.py writes its heading, vesta_agent/layout.py lays it out with `document` — the ONE layout
+An alert ("#1-P2 (existing)" / "To: Jim" / the alert / where it stands, ONE bottom line) is the same shape, and so is
+every other message the agent sends on its own ("Approval request" / "To: JM" / … / where it stands):
+vesta_agent/notice.py writes its heading, vesta_agent/layout.py lays it out with `document` — the ONE layout
 (owner, 2026-10-12: "uniquely and centrally defined"; a "For: … / -------" layout lived beside it until 0.12.175).
 
 `parts` reads the shape back from the text as it is finally sent — the daily digest is written by the AI, in the
@@ -91,14 +91,16 @@ TO_LONGEST = TO + audience(ROLES)
 #: The title of a message about no incident whose sender gave it none (an AI's message sent without one; a heading
 #: "For: …" recorded before 0.12.175). Every message the agent sends on its own has a title: this is the last resort.
 UNTITLED = "Message from VESTA"
-#: An alert's first line: "#9-P2 (existing)" (vesta_agent/notice.py).
-INCIDENT_TITLE = re.compile(r"#\d+(?:-P\d)? \((new|existing|watch|closed)\)")
-#: The label of an alert's where-it-stands section (vesta_agent/layout.py).
+#: An alert's first line: "#9-P2, Owner & FM (existing)" (`alert_title`; one sent before 2026-12-07, its "To:" on the
+#: line under it: "#9-P2 (existing)").
+INCIDENT_TITLE = re.compile(r"#\d+(?:-P\d)?(?:, [^\n]+?)? \((new|existing|watch|closed)\)")
+#: The label of an alert's where-it-stands section, as messages sent before 2026-12-07 wrote it above their Status lines
+#: (no message is written with it since: `with_bottom`); still read, in every language, from a message sent before.
 STATUS = "Status"
-#: ⚠️ WHAT STANDS BEFORE "Status:" — ONE LINE BREAK, NO EMPTY LINE (owner, 2026-10-25: "remove the skipped line between
-#: the 1st quote section and the Status line … in all the Telegram notifications … as centralised as possible"). Every
-#: writer (layout.render, `_body`, the villa's own template through `jinja_words`) and every reader (`parts`,
-#: layout.legacy, villa_messages.shape) takes it from here; a message sent before still reads (its empty line is
+#: ⚠️ WHAT STANDS BEFORE THE BOTTOM LINE — ONE LINE BREAK, NO EMPTY LINE (owner, 2026-10-25: "remove the skipped line
+#: between the 1st quote section and the Status line … in all the Telegram notifications … as centralised as
+#: possible"). Every writer (layout.render, `with_bottom`, the villa's own template through `jinja_words`) and every
+#: reader (`parts`, villa_messages.shape) takes it from here; a message sent before still reads (its empty line is
 #: stripped from the text above it).
 STATUS_BREAK = "\n"
 
@@ -124,6 +126,29 @@ STAGE_ICONS: dict[str, str] = {k: v for k, v in agreement.section("stageMarks").
 #: "(closed)" and its alert's text is struck (`_alert_parts`). Both are ends: what an open alert is never says them.
 CLOSED_STAGES = ("watch", "closed")
 MARK_ICONS = {"help": "🆘", "unchecked": "☑️"}
+
+
+# ⚠️ ONE BOTTOM LINE, NO "Status:" (owner, 2026-12-07: "instead of piling up the status messages one by one … always
+# replace the Status section with the latest status, so only 1 line always appear … And remove the message `Status`"):
+# an alert's Telegram message listed every step under "Status:"; it now ends in the one line saying where it stands,
+# replaced at each step. The story itself is kept (the thread's record, the tablet's card): only what is shown changed.
+def with_bottom(text: str, line: str) -> str:
+    """`text` (a message in the shape: `document`) and its bottom line under it, after STATUS_BREAK — ONE line, its
+    line breaks said as spaces; `text` alone when there is no line."""
+    line = " ".join(x.strip() for x in (line or "").split("\n") if x.strip())
+    return f"{text.rstrip()}{STATUS_BREAK}{line}" if line and text.strip() else (line or text)
+
+
+def bottom_at(text: str, after: int = 0) -> int | None:
+    """Where an alert's bottom line starts in `text` (written by `with_bottom`): its last line, beyond `after`, when it
+    starts with a stage's or a mark's icon (STAGE_ICONS, MARK_ICONS: layout.stage_line writes one before every alert's
+    bottom line); None when the text ends in none."""
+    at = text.rstrip().rfind("\n") + 1
+    if at <= after:
+        return None
+    last = text[at:]
+    marks = sorted({*STAGE_ICONS.values(), *MARK_ICONS.values()}, key=len, reverse=True)
+    return at if any(last.startswith(f"{m} ") for m in marks) else None
 #: ⚠️ WHAT, WHEN, THEN WHO (owner, 2026-10-19: "✅ Done on 19/10/2026 02:10 (JM)"): every line saying a person's act —
 #: a press, an approval, a close or reopen in the Cockpit — reads "<what> on <when> (<who>)" (acted).
 def acted(what: str, when: str, who: str = "") -> str:
@@ -284,6 +309,15 @@ def title_with(title: str, word: str | None) -> str:
     return f"{title} ({word})" if word else title
 
 
+def alert_title(title: str, to: str, word: str | None) -> str:
+    """An alert's ONE first line: its number, whom it is to, then where it stands — "#287-P1, Owner & FM (closed)".
+
+    ⚠️ "To:" IN THE TITLE (owner, 2026-12-07: "move the To: … line into the first line … #287-P1, Owner & FM (closed)"):
+    an alert's message read its title, then "To: Owner & FM" on a line of its own. Any other message keeps its "To:"
+    line: an alert is told from any text by its title (INCIDENT_TITLE), another message only by that line (`parts`)."""
+    return title_with(f"{title}, {to}" if to else title, word)
+
+
 #: The word a title ends with once its message is over: the closing step's (STEPS["closed"]) — an alert's "(closed)",
 #: and the villa's own message the villa struck (vesta_message.jinja vm_over_title; owner, 2026-11-13: "the same
 #: `(closed)` text in the telegram notification title … changing the `Closed` word at 1 source would change it
@@ -386,11 +420,12 @@ TELEGRAM: dict[str, tuple[str, ...]] = {
 }
 
 
-def document(title: str, to: str, sections: list[tuple[str | None, list[str]]]) -> str:
-    """A message in the shape: `title`, "To: `to`" ("" leaves "To:" for the agent to fill: `fill_to`), then each section
-    — its label (None: none) and its items (_section)."""
+def document(title: str, to: str | None, sections: list[tuple[str | None, list[str]]]) -> str:
+    """A message in the shape: `title`, "To: `to`" ("" leaves "To:" for the agent to fill: `fill_to`; None: no such
+    line, an alert's title says it: `alert_title`), then each section — its label (None: none) and its items
+    (_section)."""
     body = _body(sections)
-    return "\n".join([title.strip(), (TO + to).rstrip()] + ([body] if body else []))
+    return "\n".join([title.strip()] + ([(TO + to).rstrip()] if to is not None else []) + ([body] if body else []))
 
 
 def _section(label: str | None, items: list[str]) -> str:
@@ -539,9 +574,12 @@ def parts(text: str, struck: bool = False) -> list[tuple[str, int, int]]:
     ⚠️ AN ALERT'S TEXT IS ONE ITEM, WHATEVER IT SAYS (review 28): Home Assistant's own words are free text — a line
     "Status:" or "Water leak detected in:" in them was read as a section of the agent's, drawn as a heading and its next
     line in italics as if the agent had written it. An alert ("#9-P2 (…)") is its title, "To:", its text — ONE quote, up
-    to its last "Status:" line — and that section's notes."""
+    to its bottom line (`bottom_at`; a message sent before 2026-12-07: up to its last "Status:" line) — and that line,
+    a note."""
     text = text or ""
     lines = text.split("\n")
+    if INCIDENT_TITLE.fullmatch(lines[0]) and not (len(lines) > 1 and lines[1].startswith(TO.strip())):
+        return _alert_parts(text, len(lines[0]), None)          # whom it is to in its title (alert_title)
     if len(lines) < 2 or not lines[0].strip() or not lines[1].startswith(TO.strip()):
         return _status_parts(text)
     if INCIDENT_TITLE.fullmatch(lines[0]):
@@ -626,12 +664,20 @@ def _alert_text_kind(title: str) -> str:
     return "struck" if m and m.group(1) == "closed" else "item"
 
 
-def _alert_parts(text: str, title_end: int, to_end: int) -> list[tuple[str, int, int]]:
-    found = [("title", 0, title_end), ("to", title_end + 1, to_end)]
+def _alert_parts(text: str, title_end: int, to_end: int | None) -> list[tuple[str, int, int]]:
+    """An alert's parts; `to_end`: where its "To:" line ends — None, it has none (alert_title)."""
+    found = [("title", 0, title_end)] + ([("to", title_end + 1, to_end)] if to_end is not None else [])
+    to_end = title_end if to_end is None else to_end
     # ⚠️ THE STATUS LABEL IN THE CHAT'S LANGUAGE (owner, 2026-10-23): "Statut:", "状态:" — the last of any of them is the
     # card's own (its section is the card's last), so its lines stay in italics in every language
     at, label = max((text.rfind(status_head(w)), status_head(w)) for w in _status_labels())
     if at < to_end:
+        # its one bottom line (with_bottom): a quote of its own in italics, under the alert's text
+        bottom = bottom_at(text, to_end)
+        if bottom is not None:
+            if bottom - 1 > to_end + 1:
+                found.append((_alert_text_kind(text[:title_end]), to_end + 1, bottom - len(STATUS_BREAK)))
+            return found + [("note", bottom, len(text.rstrip()))]
         if to_end + 1 < len(text):
             found.append((_alert_text_kind(text[:title_end]), to_end + 1, len(text)))
         return found

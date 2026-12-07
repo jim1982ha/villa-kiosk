@@ -11,7 +11,7 @@ import re
 import pytest
 from datetime import datetime, timedelta, timezone
 
-from helpers import make_agent
+from helpers import bottom, make_agent, story
 from ha_fake import FakeHA, tool
 from kiosk_fake import FakeKiosk
 from telegram_fake import BOT
@@ -69,11 +69,13 @@ def told(v, now: datetime) -> None:
 
 
 def status(v, chat) -> list[str]:
+    """The story chat `chat`'s copy keeps (helpers.story); its Telegram message shows the latest line alone, with no
+    Status label above it (owner, 2026-12-07)."""
     text = v.thread.shown(1)[chat]["text"]
-    label = status_words.label(v.notices.lang(chat))
-    head, sep, lines = text.partition(f"\n{label}:\n")
-    assert sep, text
-    return lines.split("\n")
+    lines = story(v, chat)
+    assert f"\n{status_words.label(v.notices.lang(chat))}:\n" not in text, text
+    assert bottom(text).endswith(lines[-1].removeprefix("- ")), (text, lines)
+    return lines
 
 
 def test_not_a_problem_in_the_cockpit_is_said_as_such_never_as_a_done(tmp_path):

@@ -158,25 +158,28 @@ def run_terms(who="x", profile="auto", limit_usd=1.0, tools=()):
 
 
 def body(text: str) -> str:
-    """A notice's body: what follows its heading — its title and "To: …" (vesta_agent/notice.py, layout.py: the one
-    layout of every message sent on its own); an answer without a heading is all body."""
-    from vesta_shared.message_format import TO
+    """A notice's body: what follows its heading — its title and "To: …", an alert's one title line ("#1-P2, FM (new)":
+    vesta_agent/notice.py, layout.py: the one layout of every message sent on its own); an answer without a heading is
+    all body."""
+    from vesta_shared.message_format import INCIDENT_TITLE, TO
     first, _, rest = text.partition("\n")
     second, _, after = rest.partition("\n")
-    return after if first.strip() and second.startswith(TO.strip()) else text
+    if first.strip() and second.startswith(TO.strip()):
+        return after
+    return rest if INCIDENT_TITLE.fullmatch(first) else text
+
+
+def bottom(text: str) -> str:
+    """A message's ONE bottom line as Telegram shows it, its icon included (owner, 2026-12-07: no "Status:", the latest
+    line only): its last line — for a message sent before, the last line under its "Status:"."""
+    return (text or "").rstrip().rsplit("\n", 1)[-1]
 
 
 def status(text: str) -> str:
-    """Where a notice says it stands: what follows the history ("- …" lines) under its last "Status:" (the alert or the
-    request first, the history, where it stands last — one block since 2026-10-13; a press's note replaces it:
-    vesta_agent/layout.py)."""
-    from vesta_shared.message_format import MARK_ICONS, STAGE_ICONS, STATUS, stage_words
-    label = f"\n{STATUS}:\n"
-    probe = "\n\n" + text if text.startswith(f"{STATUS}:\n") else text
-    lines = probe.rsplit(label, 1)[1].split("\n") if label in probe else []
-    while lines and (lines[0].startswith("- ") or not lines[0].strip()):
-        lines.pop(0)
-    last = "\n".join(lines)
+    """Where a notice says it stands: its bottom line (`bottom`), the stage's icon set aside — "" when it says only its
+    stage ("⚠️ New alert"); a press's note replaces it: vesta_agent/layout.py."""
+    from vesta_shared.message_format import MARK_ICONS, STAGE_ICONS, stage_words
+    last = bottom(text)
     # the icon in front (layout.stage_line) is the stage again — pinned by test_one_saying, set aside here; a bottom
     # line that is only the stage ("⚠️ New alert") says nothing of its own
     for word, icon in STAGE_ICONS.items():
@@ -186,6 +189,23 @@ def status(text: str) -> str:
         if last.startswith(f"{icon} "):
             return last[len(icon) + 1:]
     return last
+
+
+def story(v, chat, iid=1) -> list[str]:
+    """Incident `iid`'s story as chat `chat`'s copy keeps it — every step it was told, then where it stands (its bottom
+    line): the lines its Telegram message listed under "Status:" until 2026-12-07; Telegram shows the last alone now,
+    the tablet's card every step."""
+    from vesta_agent import layout
+    p = layout.of(v.state.incident_message(iid, chat) or {})
+    h = layout.head_of(p.get("head"))
+    above, under = layout.status_story.after_close(h["history"], h.get("word")) if h else ([], [])
+    stands = layout.bottom({**p, "head": {**h, "history": above}} if h else p)   # where it stands, the repeats aside
+    return [*layout.status_shown(h, above), stands, *layout.status_shown(h, under)]
+
+
+def title(text: str) -> str:
+    """A message's first line: an alert's number, whom it is to and its stage ("#1-P2, FM (existing)")."""
+    return (text or "").split("\n", 1)[0]
 
 
 def known_devices(v, *entity_ids: str, device: str | None = None) -> None:

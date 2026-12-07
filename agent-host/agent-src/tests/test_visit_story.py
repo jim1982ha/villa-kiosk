@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from ha_fake import FakeHA, tool
-from helpers import make_agent, restarted, siren_question
+from helpers import bottom, make_agent, restarted, siren_question, story
 from kiosk_fake import FakeKiosk
 from vesta_agent import sheet
 from vesta_agent.roster import Roster
@@ -183,8 +183,13 @@ def copy(v, chat, iid=1):
     return v.state.incident_message(iid, chat)
 
 
-def lines(text):
-    return [ln for ln in text.split("\nStatus:\n", 1)[1].split("\n") if ln.strip()]
+def lines(v, chat, iid=1):
+    """Chat `chat`'s copy of the visit: its story as it keeps it (every step, then where it stands: helpers.story); its Telegram message
+    shows where it stands alone, its ONE bottom line, no "Status:" (owner, 2026-12-07)."""
+    text = copy(v, chat, iid)["text"]
+    st = [ln for ln in story(v, chat, iid) if ln.strip()]
+    assert "Status:" not in text and st and bottom(text) in st, (text, st)
+    return st
 
 
 def told(v):
@@ -217,8 +222,7 @@ def test_the_evening_of_06_11_is_one_alert_one_message_per_chat_one_story(tmp_pa
     visits = [i for i in store.incidents(open_only=False) if i["key"] == f"rule:{UID}|visit"]
     assert [i["id"] for i in visits] == [4], "one visit, one number"
     for chat in (OWNER, FM):
-        text = copy(v, chat, 4)["text"]
-        st = lines(text)
+        st = lines(v, chat, 4)
         assert st[0] == "- Seen at Parking, 18:19–18:20", st
         assert "- Same time as the last 4 evenings (18:18–18:33)" in st, st
         assert "- Seen at Parking → Entrance Left → Waterwall Buddha → Main House Door, 18:34–18:35" in st, st
@@ -228,7 +232,8 @@ def test_the_evening_of_06_11_is_one_alert_one_message_per_chat_one_story(tmp_pa
         assert "- Someone is inside (Living Room) at 18:36" in st, st
         assert not [ln for ln in st if "Still-there" in ln or "Cleared" in ln], st
         assert sum(ln.startswith("- Seen at") for ln in st) == 2, st
-        assert text.startswith("#4-P1 (new)\n") and "Outdoor entrance Lock opened while the villa is empty" in text
+        text = copy(v, chat, 4)["text"]
+        assert text.startswith("#4-P1, Owner & FM (new)\n") and "Outdoor entrance Lock opened while the villa is empty" in text
         # the card sent again with the sheet as its picture, the villa's card gone; the card's state the short one
         assert not [ln for ln in st if "Stronger signal sent" in ln], st
         assert re.fullmatch(r"⚠️ New alert, monitoring until \d\d:\d\d", st[-1]), st     # owner, 2026-11-07
@@ -298,7 +303,7 @@ def test_the_siren_question_is_on_the_owners_card_never_a_message_of_its_own(tmp
     (snap,) = [p for p in shown if p["label"] == v.state.visit_snaps(1)[0]["label"]]
     assert snap["path"].startswith(str(media) + "/") and open(snap["path"], "rb").read(2) == b"\xff\xd8", snap
     for chat in (OWNER, FM):
-        (line,) = [ln for ln in lines(copy(v, chat, 1)["text"]) if "Siren offered" in ln]
+        (line,) = [ln for ln in lines(v, chat, 1) if "Siren offered" in ln]
         assert re.fullmatch(r"- Siren offered to the Owner \d\d:\d\d: waiting for your answer", line), line
     # asked once per visit, whatever came after (four more steps, two sources each time)
     assert len(v.state.approvals_in("pending")) == 1
@@ -382,7 +387,7 @@ def test_the_siren_on_the_card_needs_the_owners_own_press(tmp_path, kiosk, media
     # ...on Telegram too: the owner's card's last edit carries no siren button
     last = max(i for i, (c, m, _t) in enumerate(v.tg.edits) if (c, m) == (OWNER, copy(v, OWNER, 1)["mid"]))
     assert siren_row(v.tg.edit_keyboards[last]) == [] and v.tg.edit_keyboards[last], v.tg.edit_keyboards[last]
-    (line,) = [ln for ln in lines(copy(v, OWNER, 1)["text"]) if "Siren offered" in ln]
+    (line,) = [ln for ln in lines(v, OWNER, 1) if "Siren offered" in ln]
     assert re.fullmatch(r"- Siren offered to the Owner \d\d:\d\d, expired at \d\d:\d\d: nothing was done", line), line
     assert v.state.siren_stop() is None and not [c for c in Writer.calls if c[0] == "switch"]
     # a press after that sounds nothing either
@@ -397,7 +402,8 @@ def test_the_owners_press_on_the_card_sounds_it_and_its_buttons_go(tmp_path, kio
     play(v, press_siren(v, OWNER, OWNER, ap["id"]))
     assert [c[:2] for c in Writer.calls if c[0] == "switch"] == [("switch", "turn_on")]
     assert siren_row(v.state.incident_message(1, OWNER).get("kb")) == []
-    assert "Siren offered to the Owner" in copy(v, OWNER, 1)["text"] and "waiting for your answer" not in copy(v, OWNER, 1)["text"]
+    told = "\n".join(lines(v, OWNER, 1))
+    assert "Siren offered to the Owner" in told and "waiting for your answer" not in told, told
     assert copy(v, OWNER, 1)["mid"] in [m for c, m in [(c, i) for i, (c, _t, _k) in enumerate(v.tg.sent, start=1001)]
                                          if c == OWNER], "the card stays: no message of the request to settle"
 
@@ -429,7 +435,7 @@ def test_an_owner_chat_without_the_card_gets_the_card_with_the_question_never_a_
     assert not [t for _c, t, _k in v.tg.sent if t.startswith("Approval")], "no message of its own"
     mine = copy(v, OWNER2)
     assert mine and siren_row(mine.get("kb")) == [("🚨 Sound siren", f"a:{ap['id']}:y"), ("No siren", f"a:{ap['id']}:n")]
-    assert mine["text"].startswith("#1-P1 (new)\n") and "Garden Door opened while the villa is empty" in mine["text"]
+    assert mine["text"].startswith("#1-P1, Owner & FM (new)\n") and "Garden Door opened while the villa is empty" in mine["text"]
     assert any(siren_row(k) for c, _t, k in v.tg.sent if c == OWNER2) and (OWNER2, mine["mid"]) not in v.tg.silent
     assert siren_row(copy(v, FM).get("kb")) == [] and siren_row(copy(v, OWNER).get("kb"))
     assert not [b for b in kiosk.messages["incident:1"].get("buttons") or [] if b["kind"] == "a"]
@@ -454,7 +460,7 @@ def test_a_reminder_says_what_changed_and_the_villa_is_told_it_was_sent(tmp_path
     v = villa(tmp_path, kiosk)
     evening(v, media)
     play(v, lambda v: tick(v, 20))
-    bottom = lines(copy(v, FM, 1)["text"])[-1]
+    bottom = lines(v, FM, 1)[-1]
     assert "No answer after 15min. Someone went inside at 18:36. Was this visit expected?" in bottom, bottom
     assert told(v)[-1].get("reminded_at")
 
@@ -495,7 +501,7 @@ def test_steps_that_change_nothing_seen_never_ring(tmp_path, kiosk, media):
     assert not kiosk.messages["incident:1"].get("quiet"), "the reminder rings on the tablet too"
     play(v, lambda v: tick(v, 70))
     assert len(v.tg.sent) == n, "nothing sent again"
-    assert "Escalation sent" in copy(v, OWNER, 1)["text"] and (OWNER, copy(v, OWNER, 1)["mid"]) in v.tg.with_photo
+    assert "Escalation sent" in "\n".join(lines(v, OWNER, 1)) and (OWNER, copy(v, OWNER, 1)["mid"]) in v.tg.with_photo
     assert kiosk.messages["incident:1"].get("quiet") is True
     # and the siren's question never a card of its own on the tablet
     assert list(kiosk.messages) == ["incident:1"], list(kiosk.messages)
@@ -532,7 +538,7 @@ def test_the_visit_ends_once_with_no_watch_and_a_done_ends_it_on_the_villa(tmp_p
     vi_end = vi.event("resolved")
     play(v, send(vi_end))
     for chat in (OWNER, FM):
-        bottom = lines(copy(v, chat, 1)["text"])[-1]
+        bottom = lines(v, chat, 1)[-1]
         assert re.fullmatch(rf"✅ Cleared (?:on|at) {TICKET_RE}: no further signal for 30min\.", bottom), bottom
         assert "Watch" not in copy(v, chat, 1)["text"]
 
@@ -586,14 +592,14 @@ def test_a_door_forced_after_motion_rings_and_arms_the_siren_never_folded_quietl
     play(v, send(vi.event()))
     rang = [(c, t) for c, t, k in v.tg.sent[sent_before:] if not siren_question(t, k)]
     assert sorted(c for c, _t in rang) == [OWNER, FM], "the door is stronger than motion: sent again, it rings"
-    assert all(t.startswith("#1-P1 (new)\n") and "Garden Door opened while the villa is empty" in t for _c, t in rang)
-    assert all("- Garden Door opened, 02:10: alert sent again (to: Owner & FM)" in lines(copy(v, c, 1)["text"]) for c in (OWNER, FM))
+    assert all(t.startswith("#1-P1, Owner & FM (new)\n") and "Garden Door opened while the villa is empty" in t for _c, t in rang)
+    assert all("- Garden Door opened, 02:10: alert sent again (to: Owner & FM)" in lines(v, c, 1) for c in (OWNER, FM))
     assert v.state.approvals_in("pending"), "two sources in the siren's window, the villa empty: the owner is asked"
     # another motion after it is no stronger: an edit, no sound
     n = len(v.tg.sent)
     vi.add("motion", ENTRANCE, "02:11:02")
     play(v, send(vi.event()))
-    assert len(v.tg.sent) == n and "Parking → Entrance Left" in copy(v, OWNER, 1)["text"]
+    assert len(v.tg.sent) == n and "Parking → Entrance Left" in "\n".join(lines(v, OWNER, 1))
 
 
 def test_one_source_repeated_or_someone_home_never_asks_the_siren(tmp_path, kiosk, media):
@@ -625,7 +631,7 @@ def test_vesta_restarted_mid_visit_carries_on_the_same_card(tmp_path, kiosk, med
     play(v, send(vi.event()))
     assert len(v.tg.sent) == sent, "nothing new sent"
     assert copy(v, OWNER, 1)["mid"] == 500, "the same card"
-    assert "- Seen at Entrance Left, 18:34" in lines(copy(v, OWNER, 1)["text"])
+    assert "- Seen at Entrance Left, 18:34" in lines(v, OWNER, 1)
     assert told(v)[-1]["ack_seq"] == 2
     # the villa held the visit for its next step (VESTA's answer late): it rang it itself, VESTA only edits
     vi.owner = "villa"
@@ -635,9 +641,9 @@ def test_vesta_restarted_mid_visit_carries_on_the_same_card(tmp_path, kiosk, med
     # the owner's card sent again only for the siren's question (it rings: owner, 2026-11-08), never for the step
     assert copy(v, OWNER, 1)["mid"] == 500 or siren_question("", copy(v, OWNER, 1).get("kb"))
     assert copy(v, FM, 1)["mid"] == 501
-    assert "- Outdoor entrance Lock unlocked, not by the villa's system, 18:35" in lines(copy(v, OWNER, 1)["text"])
+    assert "- Outdoor entrance Lock unlocked, not by the villa's system, 18:35" in lines(v, OWNER, 1)
     # the card is taken over once: a step is an edit, never a notice of its own ("Update sent")
-    assert not [ln for ln in lines(copy(v, OWNER, 1)["text"]) if "Update sent" in ln]
+    assert not [ln for ln in lines(v, OWNER, 1) if "Update sent" in ln]
     assert [h["stage"] for h in v.state.incident_history(1) if not h.get("fold")] == ["new"]
 
 
@@ -654,7 +660,7 @@ def test_vesta_back_after_the_villa_held_the_visit_takes_over_the_same_card_send
     assert [t for _c, t, k in v.tg.sent if not siren_question(t, k)] == []
     assert {(c, m) for c, m, _t in v.tg.edits} >= {(OWNER, 500), (FM, 501)}
     assert v.tg.media_edits and {(c, m) for c, m, *_ in v.tg.media_edits} == {(OWNER, 500), (FM, 501)}
-    st = lines(copy(v, OWNER, 1)["text"])
+    st = lines(v, OWNER, 1)
     assert "- Outdoor entrance Lock unlocked, not by the villa's system, 18:35" in st, st
     assert copy(v, OWNER, 1)["text"].startswith("#1-P1"), "numbered now"
     assert told(v)[-1]["owner"] == "vesta"
@@ -716,7 +722,7 @@ def test_a_person_a_rooms_camera_sees_joins_the_open_visit_as_one_line(tmp_path,
     play(v, send(vi.event("opened")))
     vi.add("person", ROOM_PERSON, "18:40:05", photo=True, area="Server Room")
     play(v, send(vi.event()))
-    assert "- Person seen in the Server Room at 18:40: alert sent again (to: Owner & FM)" in lines(copy(v, OWNER, 1)["text"])
+    assert "- Person seen in the Server Room at 18:40: alert sent again (to: Owner & FM)" in lines(v, OWNER, 1)
     assert len(Store(v.s.store_path).incidents()) == 1, "no notice, no second alert"
 
 
@@ -728,10 +734,10 @@ def test_a_resident_home_ends_the_visit_withdraws_the_siren_and_stops_the_chase(
     end["visit"]["closed"] = {"why": "home", "who": "Jim", "at": at("18:40:00")}
     play(v, send(end))
     for chat in (OWNER, FM):
-        st = lines(copy(v, chat, 1)["text"])
+        st = lines(v, chat, 1)
         assert st[-1] == "✅ Expected: Jim came home at 18:40.", st
     assert v.state.approval(ap["id"])["status"] == "withdrawn"
-    (line,) = [ln for ln in lines(copy(v, OWNER, 1)["text"]) if "Siren offered" in ln]
+    (line,) = [ln for ln in lines(v, OWNER, 1) if "Siren offered" in ln]
     assert re.fullmatch(r"- Siren offered to the Owner \d\d:\d\d, withdrawn at \d\d:\d\d: someone came home\. "
                         r"Nothing was done", line), line
     assert Store(v.s.store_path).incident(1)["closed_at"]
@@ -793,7 +799,7 @@ def test_a_visit_whose_first_step_was_its_strongest_says_its_alert_sent_from_its
     ev["visit"]["opened_at"] = at("11:24:40")
     play(v, send(ev))
     for chat in (OWNER, FM):
-        st = lines(copy(v, chat)["text"])
+        st = lines(v, chat)
         assert "- Alert sent 11:24 (to: Owner & FM)" in st, st
         assert st.index("- Someone is inside (Living Room) at 11:24") < st.index("- Alert sent 11:24 (to: Owner & FM)"), st
     assert "- Alert sent 11:24 (to: Owner & FM)" in kiosk.messages["incident:1"]["status"], kiosk.messages["incident:1"]
@@ -803,7 +809,7 @@ def test_the_same_room_again_widens_its_line_like_the_cameras(tmp_path, kiosk, m
     # real visit #148: the living room at 11:24 and again at 11:28 read "Someone is inside (Living Room) at 11:24"
     v = villa(tmp_path, kiosk)
     _visit_148(v, media)
-    st = lines(copy(v, OWNER)["text"])
+    st = lines(v, OWNER)
     assert st[:3] == ["- Someone is inside (Living Room) at 11:24–11:28", "- Seen at Main House Door, 11:24–11:28",
                       "- Alert sent 11:24 (to: Owner & FM)"], st
     assert "- Sound heard in the Storage Room at 11:32" in st and "- Seen at Waterwall Buddha, 11:37" in st, st
@@ -856,7 +862,7 @@ def test_a_long_visit_keeps_one_line_per_place_in_time_order_and_a_second_lock_n
     vi.add("lock", LOCK, "17:52:00", how="lock")
     play(v, send(capped(vi)))
     assert len([s for s in v.tg.sent if s[0] == FM]) == rang, "the lock at 17:52 is no new, stronger step"
-    st = [ln for ln in lines(copy(v, FM)["text"]) if not ln.startswith(("- Alert sent", "- Siren", "⚠️"))]
+    st = [ln for ln in lines(v, FM) if not ln.startswith(("- Alert sent", "- Siren", "⚠️"))]
     assert [ln.split(" (")[0] if "inside" in ln else ln.split(",")[0] for ln in st] == [
         "- Seen at Parking → Entrance Left", "- Outdoor entrance Lock unlocked", "- Someone is inside",
         "- Seen at Waterwall Buddha", "- Outdoor entrance Lock unlocked"], st
@@ -874,7 +880,7 @@ def test_each_unlock_of_a_lock_is_its_own_line_with_its_own_relock(tmp_path, kio
     for kind, hms in (("relock", "12:08:40"), ("lock", "12:18:36"), ("relock", "12:18:52")):
         vi.add(kind, LOCK, hms, **({"how": "lock"} if kind == "lock" else {}))
         play(v, send(vi.event()))
-    st = [ln for ln in lines(copy(v, FM)["text"]) if ln.startswith("- Outdoor entrance Lock")]
+    st = [ln for ln in lines(v, FM) if ln.startswith("- Outdoor entrance Lock")]
     assert len(st) == 2, st
     assert "12:08" in st[0] and "locked again 12:08" in st[0] and "12:18" not in st[0], st
     assert "12:18" in st[1] and "locked again 12:18" in st[1], st

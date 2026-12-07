@@ -148,7 +148,7 @@ def test_a_press_in_a_private_chat_is_answered_there_and_its_buttons_go(agent):
     # the receipt at once, then the desk's own close with its watch (architecture review 21 card 1): this message only
     assert {(c, m) for c, m, _ in agent.tg.edits} == {(FM, mid)}
     chat, m, text = agent.tg.edits[0]
-    assert re.fullmatch(r"🚨 Incident #1: pump stopped\nStatus:\nDone on .+ \(FM\)\.", text)    # what, when, then who, under "Status:"
+    assert re.fullmatch(r"🚨 Incident #1: pump stopped\n\nDone on .+ \(FM\)\.", text)    # what, when, then who, its bottom line
     assert re.search(r" (?:on|at) (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(FM\)\.$", text)
 
 
@@ -253,7 +253,7 @@ def test_an_incident_home_assistant_clears_settles_its_alerts(agent):
                                 "alert-desk"))
     run(agent.outcome.carry_out({"settle": [{"incident_id": iid, "note": "Cleared in the villa's system, {time}. No reply needed."}]}, "alert-desk"))
     assert sorted(c for c, _, _ in agent.tg.edits) == sorted([FM, GROUP])     # every chat of the role: each settled
-    assert all(re.search(r"(?:\n-------\n|\n\n|Status:\n|\(to: [A-Za-z &]+\)\n)(?:(?:✅|⚠️|⚙️) )?Cleared in the villa's system, (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d\. No reply needed\.$", text)
+    assert all("Status:" not in text and re.search(r"\n(?:(?:✅|⚠️|⚙️) )?Cleared in the villa's system, (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d\. No reply needed\.$", text)
                for _, _, text in agent.tg.edits)
 
 
