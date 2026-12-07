@@ -329,8 +329,13 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
 .cockpit-attention-lost { color: var(--status-lost-ink); }
 /* The card a device window's warning opened the Cockpit for (owner, 2026-10-24): framed in a fault's amber, and lit
    a moment as it comes into view. */
-.fm-record-card.cockpit-focus { outline: 2px solid var(--status-warning); outline-offset: 2px; animation: cockpit-focus-flash 1.2s ease-out 2; }
-@keyframes cockpit-focus-flash { 0%, 100% { box-shadow: none; } 40% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--status-warning) 35%, transparent); } }
+/* ⚠️ THE RING ON THE CARD'S OWN EDGE, THE CARD CLEAR OF THE LIST'S TOP (owner, 2026-12-08, a "#289-P1" link: "the focus
+   is set wrongly on the card"): the ring stood 2 px outside the card and its flash 6 px further, and the card was
+   scrolled flush to the list's top, so the list cut the ring's top and its sides ran wider than every other card.
+   Now drawn inside the card's border (inset), on its rounding, and the card stops 12 px under the list's top. */
+.messages-card { scroll-margin-top: 12px; }
+.fm-record-card.cockpit-focus { outline: 2px solid var(--status-warning); outline-offset: -2px; animation: cockpit-focus-flash 1.2s ease-out 2; }
+@keyframes cockpit-focus-flash { 0%, 100% { box-shadow: none; } 40% { box-shadow: inset 0 0 0 6px color-mix(in srgb, var(--status-warning) 35%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .fm-record-card.cockpit-focus { animation: none; } }
 /* An issue's problem's words (IssueCard LineWords): what is wrong, then VESTA's message of its alert or its short
    story on Telegram, in one inset box (the "Status on top" card, owner 2026-11-05), then when it closes. */
