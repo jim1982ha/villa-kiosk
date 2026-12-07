@@ -352,6 +352,15 @@ export class SceneManager {
       antialias: ANTIALIAS,
       powerPreference: isIOS ? "default" : "high-performance",
     });
+    // ⚠️ THE PICTURES DO NOT KEEP THE MODEL FILE (owner, 2026-12-07, memory review fix 3: "proceed to all recommended
+    // optimisations"). Babylon keeps each picture's source bytes to rebuild it after a lost graphics context, and every
+    // picture of the villa is a view into the one GLB file: 159 of them held the whole 21 MB file for the life of the
+    // page. VESTA never rebuilds after a loss (it reopens, below), so nothing needs them. (Each picture's own copy, on
+    // the Texture, is let go once the villa is up: sceneMemory.releaseDrawOnlyData.)
+    // ⚠️ SET AFTER THE ENGINE IS MADE, NOT AS THE OPTION: given at creation it also drops Babylon's handling of the
+    // loss itself (no restore is asked of the browser, onContextRestoredObservable never fires), and the reopen
+    // below would never happen. Read only when a picture is loaded, which is later.
+    this.engine.doNotHandleContextLost = true;
     // Up-to-2× supersampling everywhere (1× on a DPR-1 desktop; a DPR≥2
     // phone/tablet renders at 2× CSS — ~native on DPR 2, ⅔ native on DPR 3).
     // Where that is too much for the device, calibrateResolution measures it
@@ -711,9 +720,11 @@ export class SceneManager {
     });
     this.engine.onContextRestoredObservable.add(() => {
       console.warn("[SceneManager] WebGL context restored — forcing repaint");
-      // The page let go of the shapes' draw-only data (sceneMemory.releaseDrawOnlyData): Babylon cannot rebuild
-      // them, the villa would come back unshaded. Open VESTA UI again instead, when no window is open.
-      if ((this.scene.metadata as { drawOnlyReleased?: boolean } | null)?.drawOnlyReleased) {
+      // The page let go of the shapes' draw-only data (sceneMemory.releaseDrawOnlyData) and of the pictures' source
+      // bytes (doNotHandleContextLost, above): Babylon cannot rebuild them, the villa would come back unshaded and
+      // without pictures. Open VESTA UI again instead, when no window is open.
+      if (this.engine.doNotHandleContextLost
+        || (this.scene.metadata as { drawOnlyReleased?: boolean } | null)?.drawOnlyReleased) {
         reportTelemetry("context-restored", { phase: "reopen" });
         reopen();
         return;
