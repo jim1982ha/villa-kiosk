@@ -174,6 +174,9 @@ class Vesta:
             cf = {"CF-Access-Client-Id": settings.cf_access_id, "CF-Access-Client-Secret": settings.cf_access_secret}
         self.cf_headers = cf
         self.kiosk = kiosk if kiosk is not None else Kiosk(settings.kiosk_url, settings.kiosk_token, cf)
+        if isinstance(self.tg, Telegram):
+            # an alert's "#288-P1" links to its card in the VESTA UI, at the address the Kiosk last said (Kiosk.origins)
+            self.tg.origin = lambda: self.kiosk.origin
         # everything that reaches a chat, and whether it did (delivery.py)
         # what runs, for whom, what it promised, whether its result arrived — and what a stop cut (in_progress.py)
         self.work = InProgress(self.state, settings.timezone)
@@ -1326,6 +1329,8 @@ class Vesta:
                                                                    answered=self.kiosk_answered,
                                                                    ask=lambda: self.ask_health.said)))
             tasks.append(asyncio.create_task(self.ask_health.watch(stop, self._ask_changed, ai_changed=self._ai_changed)))
+            if hasattr(self.kiosk, "origins"):
+                tasks.append(asyncio.create_task(self.kiosk.origins(stop)))     # the VESTA UI's public address
             # the tablets' questions (tablet.py): collected from the Kiosk, which never calls the agent
             tasks.append(asyncio.create_task(self.tablet.listen(stop, self.on_tablet)))
         tasks.append(asyncio.create_task(requests_box.serve(self.s.data_dir, self.on_request, stop)))

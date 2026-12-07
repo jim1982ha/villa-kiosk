@@ -16,14 +16,16 @@ import asyncio
 import json
 import logging
 import os
+import re
 from dataclasses import dataclass
 from typing import Any, Callable
 
 import aiohttp
 
-from vesta_shared.message_format import telegram_entities
+from vesta_shared.message_format import INCIDENT_TITLE, telegram_entities
 from vesta_shared.limits import limit
-from vesta_shared.messaging import TELEGRAM_CAPTION, split_message, telegram_caption_chars, tight_punctuation, telegram_message_chars
+from vesta_shared.messaging import (TELEGRAM_CAPTION, split_message, telegram_caption_chars, telegram_message_chars, tg_len,
+                                    tight_punctuation)
 
 
 log = logging.getLogger("vesta.telegram")
@@ -124,6 +126,18 @@ class Telegram:
         self.username: str | None = None
         self.bot_id: int | None = None
         self._typing_warned: dict[str, float] = {}
+        # the VESTA UI's public address, "https://…" (kiosk.Kiosk.origin), None while unknown: an alert's "#288-P1"
+        # links to its card there (issue_link). Read, never waited for: a send never asks the Kiosk.
+        self.origin: Callable[[], str | None] = lambda: None
+
+    def _style(self, key: str, text: str, struck: bool = False) -> dict:
+        """{key: how Telegram shows this message} (_italic), an alert's "#288-P1" a link to its card when the VESTA
+        UI's public address is known (issue_link)."""
+        try:
+            origin = self.origin()
+        except Exception:  # noqa: BLE001 — an address that cannot be read is an address not known: no link
+            origin = None
+        return _italic(key, text, struck, origin)
 
     async def open(self):
         self.http = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=75))
@@ -217,7 +231,7 @@ class Telegram:
                 f = aiohttp.FormData()
                 f.add_field("chat_id", str(chat_id))
                 f.add_field("caption", part.text)
-                for k, v in _italic("caption_entities", part.text).items():
+                for k, v in self._style("caption_entities", part.text).items():
                     f.add_field(k, json.dumps(v))
                 if part.keyboard:
                     f.add_field("reply_markup", json.dumps(part.keyboard))
@@ -241,7 +255,7 @@ class Telegram:
             # refused: an error, never the caption alone
             return await self._post_form("sendPhoto", lambda: form(
                 "photo", photo, filename="snapshot.jpg", content_type=mime or "image/jpeg"))
-        data: dict[str, Any] = {"chat_id": chat_id, "text": part.text, **_italic("entities", part.text)}
+        data: dict[str, Any] = {"chat_id": chat_id, "text": part.text, **self._style("entities", part.text)}
         if part.keyboard:
             data["reply_markup"] = part.keyboard
         if part.reply_to:
@@ -349,7 +363,7 @@ class Telegram:
         extra = {"reply_markup": keyboard} if keyboard else {}
         try:
             await self.api("editMessageText", chat_id=chat_id, message_id=message_id, text=text[:telegram_message_chars()], **extra,
-                           **_italic("entities", text[:telegram_message_chars()], struck))
+                           **self._style("entities", text[:telegram_message_chars()], struck))
             return True
         except TelegramError as e:
             if NOT_MODIFIED in str(e):
@@ -361,7 +375,7 @@ class Telegram:
         # there, every time — an alert sent with its file kept its buttons for good
         try:
             await self.api("editMessageCaption", chat_id=chat_id, message_id=message_id, caption=text[:telegram_caption_chars()],
-                           **extra, **_italic("caption_entities", text[:telegram_caption_chars()], struck))
+                           **extra, **self._style("caption_entities", text[:telegram_caption_chars()], struck))
             return True
         except TelegramError as e:
             if NOT_MODIFIED in str(e):
@@ -377,7 +391,7 @@ class Telegram:
         longer in its chat (GONE); "refused" otherwise."""
         caption = tight_punctuation(caption)[:telegram_caption_chars()]
         media = {"type": "photo", "media": "attach://sheet", "caption": caption,
-                 **_italic("caption_entities", caption)}
+                 **self._style("caption_entities", caption)}
 
         def form() -> aiohttp.FormData:
             f = aiohttp.FormData()
@@ -404,13 +418,34 @@ class Telegram:
 NOT_MEDIA = ("there is no media in the message", "message has no media", "can't be edited", "message_not_media")
 
 
-def _italic(key: str, text: str, struck: bool = False) -> dict:
-    """{key: how Telegram shows this message} — the one style table, vesta_shared.message_format.TELEGRAM — else {}.
+#: An alert's number at the head of its title: "#288-P1" (its number alone, 288, names its card).
+ISSUE = re.compile(r"#(\d+)(?:-P\d)?")
+
+
+def issue_link(text: str, origin: str | None) -> dict | None:
+    """The link of an alert's "#288-P1" — the WHOLE of it — to its card in the VESTA UI: `origin`/?issue=288, the
+    Cockpit opened on it (owner, 2026-12-07: Telegram made "#288" alone a hashtag, which opened nothing). None for a
+    message that is not an alert (INCIDENT_TITLE), or with no public address (`origin`: "https://…", the Kiosk's)."""
+    origin = (origin or "").strip().rstrip("/")
+    if not re.fullmatch(r"https?://[^\s/?#]+", origin):
+        return None
+    first = (text or "").split("\n", 1)[0]
+    m = ISSUE.match(first)
+    if not m or not INCIDENT_TITLE.fullmatch(first):
+        return None
+    return {"type": "text_link", "offset": 0, "length": tg_len(m.group(0)), "url": f"{origin}/?issue={m.group(1)}"}
+
+
+def _italic(key: str, text: str, struck: bool = False, origin: str | None = None) -> dict:
+    """{key: how Telegram shows this message} — the one style table, vesta_shared.message_format.TELEGRAM, and an
+    alert's link to its card (`origin`: issue_link) — else {}.
 
     ⚠️ A STYLE THAT FAILS LEAVES THE WORDS (owner, 2026-10-23: the layout must never block a message): reading the
     message's parts raised, and the send raised with it — the chat got nothing. It goes unstyled."""
     try:
         found = telegram_entities(text, struck)
+        link = issue_link(text, origin)
+        found = [link, *found] if link else found
     except Exception:  # noqa: BLE001 — whatever the style table raised, the message still goes
         log.exception("A message's style could not be worked out: it goes unstyled")
         return {}
