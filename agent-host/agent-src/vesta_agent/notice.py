@@ -407,14 +407,32 @@ class Notices:
         p = layout.parts(body=body, status=line, head=head, lead=lead, mark=mark)
         if said:
             p["said"] = said
-        return p
+        return self.to_its_step(incident, p)
 
     def redrawn(self, chat: int, incident, parts: dict, head=None) -> dict:
         """A copy's `parts` as chat `chat` reads them now: its heading (`head`: the one drawn for it, else its own
         brought up to date: `retitle`) and its bottom line drawn again from its step in the chat's language
         (`restatus`)."""
-        return self.restatus(chat, {**parts, "head": head if head is not None else
-                                    self.retitle(incident, parts.get("head") or "", chat)})
+        return self.to_its_step(incident, self.restatus(chat, {**parts, "head": head if head is not None else
+                                                               self.retitle(incident, parts.get("head") or "", chat)}))
+
+    def to_its_step(self, incident, p: dict) -> dict:
+        """A chat's copy `p` whose bottom line is a step sent to roles (its `said`), headed "To:" those roles — the same
+        as its "(to: …)", a role the priority does not reach followed by "(escalation)" (`to_line`'s words). Any other
+        copy (a note, a close, a step to no role) as it is.
+
+        ⚠️ THE TITLE NAMES WHOM ITS BOTTOM LINE'S STEP WENT TO (owner, live #288-P1, 2026-12-08): the owner's group read
+        "#288-P1, Owner (existing)" over "Still-there alert sent 01:20 … (to: Owner & FM)". The villa's still-there,
+        taken over there, came with no other message of the result (`also` empty), so the heading — drawn before the
+        step was recorded — named the latest step the chat had: the escalation, to the owner alone. The heading and the
+        bottom line had two sources; the bottom line's step is now the one."""
+        s = p.get("said")
+        h = layout.head_of(p.get("head"))
+        roles = set(s.get("roles") or ()) & set(ROLE_WORDS) if isinstance(s, dict) and s.get("stage") else set()
+        if not roles or not h or not str(incident).isdigit():
+            return p
+        reach = self._reach(int(incident))
+        return {**p, "head": {**h, "to": audience_why(roles, self._wanted(reach) if reach is not None else None)}}
 
     def everyone(self, incident, parts: dict) -> dict:
         """A chat's copy as the tablet's card, everyone's: in English, the languages it was said in carried beside it

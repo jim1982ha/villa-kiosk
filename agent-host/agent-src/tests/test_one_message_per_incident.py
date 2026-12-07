@@ -571,3 +571,45 @@ def test_a_stop_lets_an_alert_being_carried_out_finish(agent):
     assert run(go()) == 1
     (fm,) = shown(agent, FM_CHAT)
     assert agent.state.incident_message(1, FM_CHAT)["mid"] and SUMMARY in fm
+
+
+def test_an_alerts_first_line_names_whom_its_bottom_lines_step_went_to(agent):
+    # owner, live #288-P1 (2026-12-08 01:20): the owner's group read "#288-P1, Owner (existing)" over "Still-there
+    # alert sent 01:20 … (to: Owner & FM)" — the title named the escalation before it, to the owner alone. The first
+    # line names whom the step its bottom line shows went to, in every chat, at every step
+    def agree():
+        for c in (GROUP, OWNER, FM_CHAT):
+            text = shown(agent, c)[-1]
+            title = text.split("\n")[0]
+            to = re.search(r"\(to: ([^)]+)\)$", status(text))
+            assert to and re.fullmatch(rf"#1-P1, {re.escape(to.group(1))}(?: \(escalation\))? \(\w+\)", title), (c, text)
+    villa_alert(agent, "automation.critical_water_leak", "critical_binary_trip")          # P1: owner and FM
+    for m in (20, 40, 60):
+        tick(agent, m)
+    # the escalation went to the owner alone: his copies say so, the FM's keeps its reminder to both
+    assert status(shown(agent, OWNER)[-1]).startswith("Escalation sent ")
+    assert shown(agent, OWNER)[-1].startswith("#1-P1, Owner (existing)\n")
+    agree()
+    # the villa's rule alerts again: its still-there, taken over in the owner's group, went to the owner and the FM
+    villa_alert(agent, "automation.critical_water_leak", "critical_binary_trip", context="RUN-2", mid=501)
+    assert status(shown(agent, GROUP)[-1]).startswith("Still-there alert sent ")
+    assert shown(agent, GROUP)[-1].startswith("#1-P1, Owner & FM (existing)\n"), shown(agent, GROUP)[-1]
+    agree()
+    villa_alert(agent, "automation.critical_water_leak", "critical_binary_trip", context="RUN-3", mid=502)
+    agree()
+
+
+def test_done_pressed_on_an_open_alert_reads_watched_with_its_close_in_every_chat(agent):
+    # live #289-P1 (2026-12-08 01:30): Done pressed in the owner's chat on an alert still open. What every chat shows
+    # once the desk answered: "(watch)" in the first line, the close's ✅ and its watch on the bottom line, no buttons
+    villa_alert(agent, "automation.critical_watchdog_test_devices", "critical_watchdog")   # P1: owner and FM
+    mid = agent.thread.shown(1)[OWNER]["mid"]
+    run(agent.on_ha_event("telegram_callback", {"id": "cb", "data": "i:1:done", "chat_id": OWNER, "user_id": OWNER,
+                                                "message": {"message_id": mid, "chat": {"id": OWNER}}, "bot": BOT}))
+    for c in (GROUP, OWNER, FM_CHAT):
+        text = shown(agent, c)[-1]
+        assert text.split("\n")[0] == "#1-P1, Owner & FM (watch)", (c, text)
+        assert re.fullmatch(r"✅ Done at \d\d:\d\d \(.+\)\. Watch \d+h\.", text.split("\n")[-1]), (c, text)
+    mids = {c: r["mid"] for c, r in agent.thread.shown(1).items()}
+    last_kb = {c: kb for (c, m, _), kb in zip(agent.tg.edits, agent.tg.edit_keyboards) if mids.get(c) == m}
+    assert last_kb == {GROUP: None, OWNER: None, FM_CHAT: None}, last_kb      # its buttons gone in every chat
