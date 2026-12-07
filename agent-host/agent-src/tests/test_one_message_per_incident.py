@@ -274,7 +274,7 @@ def test_a_press_puts_where_it_stands_last_in_place_of_the_old_status():
     reminder = layout.parts(head="Approval request\nTo: JM_FM", body="Door left open\nWhat to do: close it",
                             status="Reminder: no answer after 15min")
     assert layout.render(layout.changed(reminder, status="Done pressed by JM_O on 10/10/2026 15:04")) == \
-        "Approval request\nTo: JM_FM\nDoor left open\nWhat to do: close it\nDone pressed by JM_O on 10/10/2026 15:04"
+        "Approval request, JM_FM\nDoor left open\nWhat to do: close it\nDone pressed by JM_O on 10/10/2026 15:04"
     new = layout.parts(head="#14-P2 (closed)\nTo: JM_FM", body="Door left open")
     assert layout.render(layout.changed(new, status="Done pressed by JM_O on 10/10/2026 15:04")) == \
         "#14-P2, JM_FM (closed)\nDoor left open\n✅ Done pressed by JM_O on 10/10/2026 15:04"
@@ -285,7 +285,7 @@ def test_a_press_puts_where_it_stands_last_in_place_of_the_old_status():
     siren = layout.parts(head="Approval request\nTo: the Owner", lead="Intrusion suspected: 2 sensors.", body="Turn on Siren?",
                          status="Waiting for approval")
     assert layout.render(layout.changed(siren, status="Approved by JM", body="Turned on Siren.")) == \
-        "Approval request\nTo: the Owner\nIntrusion suspected: 2 sensors.\nTurned on Siren.\nApproved by JM"
+        "Approval request, the Owner\nIntrusion suspected: 2 sensors.\nTurned on Siren.\nApproved by JM"
 
 
 def test_home_assistants_cleared_in_time_message_says_cleared_with_its_time(agent):

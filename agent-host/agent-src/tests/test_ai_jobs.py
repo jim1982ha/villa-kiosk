@@ -103,7 +103,7 @@ def test_when_its_steps_fail_too_the_chat_reads_why(jobs, monkeypatch):
     jobs.steps_sent[0] = False
     sk, job = jobs.j.find("rep-weekly")
     asyncio.run(jobs.j.run(sk, job, Origin(ASKER, JOB)))
-    assert jobs.d.sent == [(ASKER, f"Report not prepared\nTo: this chat\n{for_job('rep-weekly', 'busy', Origin(ASKER, JOB))}")]
+    assert jobs.d.sent == [(ASKER, f"Report not prepared, this chat\n{for_job('rep-weekly', 'busy', Origin(ASKER, JOB))}")]
     assert "Ask again" in jobs.d.sent[0][1] and "next time" not in jobs.d.sent[0][1]     # asked for here: no next time
 
 
@@ -117,7 +117,7 @@ def test_a_run_that_sent_nothing_is_recorded_counted_and_told_once(jobs, monkeyp
     sk, job = jobs.j.find("rep-weekly")
     asyncio.run(jobs.j.run(sk, job, Origin(ASKER, JOB)))
     why = "the AI wrote its answer but did not send it"
-    assert jobs.d.sent == [(ASKER, f"Report not prepared\nTo: this chat\n{NOT_COME('rep-weekly', why, NO_RESULT)}")]
+    assert jobs.d.sent == [(ASKER, f"Report not prepared, this chat\n{NOT_COME('rep-weekly', why, NO_RESULT)}")]
     records = jobs.j.state.calls_since("2000-01-01")
     assert [agent_records.detail(c) for c in records if c["kind"] == agent_records.JOB_NO_RESULT] == [{"job": "rep-weekly", "why": why}]
     fig = dict(status.figures(records, 0.0))

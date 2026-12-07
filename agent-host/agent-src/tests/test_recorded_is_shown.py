@@ -201,7 +201,7 @@ def test_the_intrusion_is_said_when_no_owner_chat_takes_the_siren_request(tmp_pa
     run(v.outcome.carry_out({"siren_gate": R.siren(True, "Intrusion suspected.", ("owner", "fm"))}, "alert-desk"))
     (chat, text, kb), = v.tg.sent
     assert chat == FABIEN and kb is None
-    assert text.startswith(f"{SIREN_TITLE}\nTo: ") and \
+    assert text.startswith(f"{SIREN_TITLE}, ") and \
         "\nIntrusion suspected.\nThe siren cannot be requested: no chat of the owner's" in text
 
 
@@ -237,11 +237,11 @@ def test_a_report_asked_for_in_a_chat_and_cut_by_a_stop_says_so_at_the_start(tmp
     assert (chat, mid) == (JM, 4242)
     # the one sentence for a report that did not come, its cut variant (api_errors.NOT_COME, scan 4), written over its
     # waiting message in the one layout: titled as when its AI could not run, "To:" its readers (owner, 2026-10-23)
-    assert text.startswith("Report not prepared\nTo: Owner\n"), text
+    assert text.startswith("Report not prepared, Owner\n"), text
     assert re.fullmatch(r"The weekly report you asked for at \d\d/\d\d/\d{4} \d\d:\d\d could not be prepared: the agent "
                         r"was restarted meanwhile\. Ask again to have it\.", body(text))
     from vesta_shared.message_format import telegram_entities
-    assert telegram_entities(text)[0] == {"type": "bold", "offset": 0, "length": len("Report not prepared")}
+    assert telegram_entities(text)[0] == {"type": "bold", "offset": 0, "length": len("Report not prepared, Owner")}
     v = restarted(v)
     assert len(v.tg.edits) == 1                                            # said once
 
@@ -429,8 +429,8 @@ def test_a_question_being_answered_when_the_agent_stops_is_said_at_the_start(tmp
                                            r"agent: send it again to have its answer\.", body(said[0])), said
     # in the one layout, under its own title (owner, 2026-10-23), sent new or written over its waiting message alike
     from vesta_shared.message_format import telegram_entities
-    assert said[0].startswith("Question not answered\nTo: Owner\n"), said
-    assert telegram_entities(said[0])[0] == {"type": "bold", "offset": 0, "length": len("Question not answered")}
+    assert said[0].startswith("Question not answered, Owner\n"), said
+    assert telegram_entities(said[0])[0] == {"type": "bold", "offset": 0, "length": len("Question not answered, Owner")}
     v = restarted(v)
     assert len([t for _, t, _ in v.tg.sent if "interrupted by a restart" in t] +
                [t for _, _, t in v.tg.edits if "interrupted by a restart" in t]) == 1    # said once

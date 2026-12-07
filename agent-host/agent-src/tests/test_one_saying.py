@@ -142,7 +142,7 @@ def test_the_bottom_line_shows_the_stage_by_its_icon():
     # the new heading whole when it changes (Notices.retitle — test_an_old_copy_gets_the_new_heading_whole)
     # a "For: JM" heading recorded before 0.12.175 is laid out in the one layout, under UNTITLED (owner, 2026-10-12)
     assert layout.render(layout.parts(head="For: JM", body="Weekly report", status="Sent")) == \
-        "Message from VESTA\nTo: JM\nWeekly report\nSent"
+        "Message from VESTA, JM\nWeekly report\nSent"
     # a new status brings its own mark: "Need help" replaced by "Done pressed" is no longer 🆘
     helped = layout.parts(head="#3-P2 (closed)\nTo: JM", body="b", status="Need help pressed", mark="help")
     assert layout.render(layout.changed(helped, status="Done pressed by Jim.")).endswith("\n✅ Done pressed by Jim.")
@@ -202,10 +202,10 @@ def test_telegram_shows_the_title_in_bold_the_alert_quoted_and_the_status_quoted
     assert m2 == "editMessageText" and d2["entities"] == d1["entities"]
     assert "entities" not in d3                                                   # not in the layout: as it is
     # every other message sent on its own is in the same layout, so styled the same (owner, 2026-10-12: one layout)
-    request = layout.render(layout.parts(head="Approval request\nTo: JM", lead="Intrusion suspected.", body="Turn on Siren?",
+    request = layout.render(layout.parts(head="Approval request\nTo: Owner", lead="Intrusion suspected.", body="Turn on Siren?",
                                          status="Waiting for approval by the owner"))
-    # its "To:" line kept (only an alert says it in its title), where it stands its last line, no "Status:"
-    assert request == ("Approval request\nTo: JM\nIntrusion suspected.\nTurn on Siren?\n"
+    # whom it is to in its title, as an alert's (owner, 2026-12-08), where it stands its last line, no "Status:"
+    assert request == ("Approval request, Owner\nIntrusion suspected.\nTurn on Siren?\n"
                        "Waiting for approval by the owner")
     assert [e["type"] for e in telegram_entities(request)] == ["bold", "blockquote"], telegram_entities(request)
     # the first alert, drawn by the layout: its title, its quote, its bottom line in italics

@@ -1,7 +1,7 @@
 """The villa's own Telegram messages — a doorbell's photo, a camera's, the curfew's — in the language each chat reads.
 
-    🔔 Visitor at Parking Doorbell            ← the villa's automation sends it at once, in English, in the VESTA layout
-    To: Owner & FM                              (its own Telegram send: nothing waits on the agent)
+    🔔 Visitor at Parking Doorbell, Owner & FM ← the villa's automation sends it at once, in English, in the VESTA layout
+                                                (its own Telegram send: nothing waits on the agent)
     Someone is at the door.
     ⚠️ New alert                              ← its one bottom line (a message sent before 2026-12-07: under "Status:")
                                              ← then fires vesta_message with the same words, in the same run
@@ -36,7 +36,8 @@ import itertools
 import logging
 import re
 
-from vesta_shared.message_format import OVER_WORD, TO, bottom_at, document, status_head, title_with, with_bottom
+from vesta_shared.message_format import (OVER_WORD, TO, bottom_at, document, split_head, status_head, title_with,
+                                         with_bottom)
 
 log = logging.getLogger("vesta.villa_messages")
 
@@ -137,8 +138,8 @@ class VillaMessages:
                 return 0                      # nothing in this language yet: the villa's English stays
             mid_lines, said = shown[1:1 + len(body)], shown[1 + len(body):]
             # its one bottom line, the latest, as the agent's own (message_format.with_bottom; owner, 2026-12-07)
-            page = with_bottom(document(title_with(shown[0], OVER_WORD) if ended else shown[0], to,
-                                        [(None, ["\n".join(mid_lines)])]), said[-1] if said else "")
+            page = with_bottom(document(shown[0], to or None, [(None, ["\n".join(mid_lines)])],
+                                        OVER_WORD if ended else None), said[-1] if said else "")
             try:
                 ok = await self.edit(chat, mid, page, keyboard(data.get("buttons")), struck=over(data.get("message")))
             except Exception:  # noqa: BLE001 — the villa's English stays
@@ -157,10 +158,14 @@ def shape(message) -> tuple[str, str, list[str], list[str]]:
     "Status:" in a message written before 2026-12-07); ("", …) for a message not in that shape (left as it is)."""
     text = html.unescape(re.sub(r"<[^>]*>", "", str(message or ""))).strip()
     title, _, rest = text.partition("\n")
-    to, _, rest = rest.partition("\n")
-    if not to.startswith(TO.strip()):
-        return "", "", [], []
-    title, to = title.strip(), to[len(TO.strip()):].strip()
+    head = split_head(title)
+    if head is not None:                     # its title says whom (message_format.head_line, 2026-12-08)
+        title, to = title_with(head[0], head[2]), head[1]
+    else:                                    # a message written before: its "To:" on the line under its title
+        to, _, rest = rest.partition("\n")
+        if not to.startswith(TO.strip()):
+            return "", "", [], []
+        title, to = title.strip(), to[len(TO.strip()):].strip()
     at = bottom_at(rest)
     body, _, status = rest.partition(status_head()) if status_head() in rest else \
         (rest[:at], "", rest[at:]) if at is not None else (rest, "", "")

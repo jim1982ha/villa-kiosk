@@ -167,7 +167,7 @@ def test_a_night_fault_a_person_reopens_is_told_by_its_skill_once_under_the_cock
     assert _told(st) == []                                                            # a later repair: still once
     run(v.outcome.carry_out({"send": [m]}, "preventive-maintenance"))
     (sent,) = [t for c, t, _ in v.tg.sent if c == FM]
-    assert sent.startswith("Fault reopened in the Cockpit\n") and "Please look again." in sent
+    assert sent.startswith("Fault reopened in the Cockpit, FM\n") and "Please look again." in sent
 
 
 def test_a_reopening_of_a_fault_told_on_a_message_updates_that_message_and_sends_nothing_new(tmp_path):
