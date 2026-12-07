@@ -322,10 +322,36 @@ function toldState(l: CardLine, tone: string, look?: CardView["look"]): RecordSt
 }
 
 /** VESTA's message of a problem as its words draw it: its Status said once, by the state line when that line says it
- *  (toldState), as Telegram says it once under "Status:". Pure. */
-export function toldShown(l: CardLine, look?: CardView["look"]): Announcement | undefined {
+ *  (toldState), as Telegram says it once under "Status:"; its words without a line naming the card's device again
+ *  (unrepeated). Pure. */
+export function toldShown(l: CardLine, card?: Pick<CardView, "look"> & Partial<Pick<CardView, "title" | "names">>): Announcement | undefined {
   if (!l.told) return undefined;
-  return !moveState(l.move) && toldState(l, "", look).length ? { ...l.told, status: "" } : l.told;
+  const text = unrepeated(l.told.text, [card?.title ?? "", ...(card?.names ?? [])]);
+  const status = !moveState(l.move) && toldState(l, "", card?.look).length ? "" : l.told.status;
+  return text === l.told.text && status === l.told.status ? l.told : { ...l.told, text, status };
+}
+
+/** ⚠️ A CARD'S ROOM IS NO LINE OF ITS OWN (owner, 2026-12-07: "remove the line with the room name (for all cards)"): it
+ *  is the first line of its Status (AnnouncementContent StatusFold, with its "To:") on a card whose problems have one
+ *  (VESTA's message of its alert, or its story on Telegram); on a card with none, it is said in its (?) pill
+ *  (RecordCard `room`). True: its Status says it. Pure. */
+export function roomInStatus(card: Pick<CardView, "lines">): boolean {
+  return card.lines.some((l) => l.told !== undefined || l.story.length > 0);
+}
+
+/** A name as compared: its case, its spaces and a closing stop aside. */
+const nameKey = (s: string) => s.replace(/\s+/g, " ").trim().replace(/[.:]$/, "").toLowerCase();
+
+/** ⚠️ A CARD NEVER NAMES ITS DEVICE TWICE (owner, 2026-12-07: "remove the redundant line that is already stated in the
+ *  card title", "Motion6 Battery" under "🪫 Low battery" on the card the strip names "Motion6 Occupancy"): a line of its
+ *  words that is only one of its device's names (`names`: CardView.names, the device's every entity, by the fold) is
+ *  dropped; a line saying more than a name stays whole. Pure. */
+export function unrepeated(text: string, names: readonly string[]): string {
+  const known = new Set(names.map(nameKey).filter(Boolean));
+  if (known.size === 0 || !text) return text;
+  const lines = text.split("\n");
+  const kept = lines.filter((line) => !known.has(nameKey(line)));
+  return kept.length === lines.length ? text : kept.join("\n").trim();
 }
 const dedupe = (all: RecordStatus[]) => all.filter((s, i) => all.findIndex((x) => x.text === s.text) === i);
 
@@ -407,6 +433,9 @@ export interface CardView {
   watched?: { did: string; when: string; tip: string };
   title: string;
   room?: string;
+  /** Every name its device goes by (attention.deviceNames): a line of its words that is one of them is not said again
+   *  under the strip that names it (unrepeated); absent or empty: its title alone. */
+  names?: readonly string[];
   /** What a tap on the card opens; undefined: the card is the problem itself (no device). */
   entityId?: string;
   /** The icons before its name: where each of its problems comes from (cardSources). */
@@ -504,7 +533,7 @@ export function cockpitCard(group: AttentionGroup, cadence: AgentCadence | null,
   const lines = group.items.map((item) => ({ ...line(item),
     ...(watchedLive(item) && nextCheck !== LIVE_CHECK ? { check: LIVE_CHECK } : {}) }));
   return {
-    key: group.key, title: group.title, room: group.room, entityId: group.entityId,
+    key: group.key, title: group.title, room: group.room, names: group.names, entityId: group.entityId,
     lead,
     nextCheck,
     lines,
@@ -560,7 +589,7 @@ export function closedCards(fmData: FmData, cadence: AgentCadence | null, now: D
 }
 
 interface CardsOpts {
-  devices: Pick<VillaDevices, "recordCard">;
+  devices: Pick<VillaDevices, "recordCard"> & Partial<Pick<VillaDevices, "deviceOf">>;
   entities: Record<string, HassEntity>;
   entityMap: Parameters<typeof labelOf>[1];
   resolvedRooms: Record<string, string>;
@@ -577,7 +606,7 @@ function clearedCard(t: FmTicket, did: string, opts: CardsOpts, own: Pick<CardVi
   const card = devices.recordCard(t);
   if (card.entityId !== undefined && !may(card.entityId)) return [];
   const hidden = card.entityId !== undefined && card.opens === undefined;
-  const device = cardDevice(card, t.room, { entityMap, entities, resolvedRooms });
+  const device = cardDevice(card, t.room, { entityMap, entities, resolvedRooms, deviceOf: devices.deviceOf });
   const title = faultName(t);
   return [{
     ...own,

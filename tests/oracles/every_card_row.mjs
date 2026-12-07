@@ -97,10 +97,13 @@ for (const [name, item] of Object.entries(table)) {
      && inside(row, "fm-record-meta") === inside(opened, "fm-record-meta"), opened);
   const state = inside(main, "fm-record-state"), said = text(state).replace(/\|/g, "");
   const meta = inside(row, "fm-record-meta");
-  ck("  ...its state the card's first line (none in its strip), its room the quiet line's first words, nothing of its state in the words or that line",
+  // owner, 2026-12-07: "remove the line with the room name (for all cards)": no quiet line of its room; its room the first
+  // line of its Status where it has one, else in its (?)
+  const fold = inside(row, "card-status-head");
+  ck("  ...its state the card's first line (none in its strip), no room line (its room its Status's first words, or in its (?)), nothing of its state in the words",
      (said.length > 0) === ((item.card.status ?? []).length > 0 || STATED.includes(name))
      && (!said || main.startsWith(`<div class="fm-record-main"><div class="fm-record-state`)) && !strip.includes("fm-record-status")
-     && (item.card.status ?? []).every((s) => said.includes(s.text)) && text(meta).startsWith(`|${item.card.room}|`)
+     && (item.card.status ?? []).every((s) => said.includes(s.text)) && meta === "" && (!fold || text(fold).startsWith(`|${item.card.room}`))
      && !/Missing|Unavailable|In progress|Never recorded/.test(text(meta) + text(inside(row, "cockpit-attention-sub-title") || "")), [said, meta, row]);
 }
 ck("each kind that has a state says it; a ticket's, its stage, who took it its who line (owner, 2026-11-02/05)", ["offline", "missing", "alarm", "task never done"]
@@ -108,9 +111,9 @@ ck("each kind that has a state says it; a ticket's, its stage, who took it its w
    && !(table.ticket.card.status ?? []).length, Object.entries(table).map(([k, v]) => [k, v.card.status]));
 {
   const row = draw(h(InboxCard, { item: table.ticket, opened: true, canManage: false, onOpenEntity() {}, onEditTicket() {}, onRaiseTicket() {} }));
-  ck("  ...a ticket's strip blue, in between (owner, 2026-11-22), its first line \"Ticket in progress\" in blue; its who line who opened it, not its stage again",
-     /fm-record-strip strip-moving"/.test(row) && /fm-record-state strip-moving"><span class="fm-record-status">Ticket in progress</.test(row) && /fm-record-who"[\s\S]*<span>Opened/.test(row)
-     && !/In progress/.test(text(inside(row, "fm-record-who"))), row);
+  ck("  ...a ticket's strip blue, in between (owner, 2026-11-22), its first line \"Ticket in progress\" in blue; who opened it in its (?), no line of the card (owner, 2026-12-07)",
+     /fm-record-strip strip-moving"/.test(row) && /fm-record-state strip-moving"><span class="fm-record-status">Ticket in progress</.test(row)
+     && !/fm-record-who|>Opened by/.test(row) && /aria-label="About this card"/.test(row), row);
 }
 {
   // owner, 2026-11-06: "House Pump Power", a maintenance check's fault nobody had moved, began with its quiet line
@@ -135,12 +138,13 @@ ck("each kind that has a state says it; a ticket's, its stage, who took it its w
      && statusMoment(began, null) === momentText(began), [statusMoment(began, began), statusMoment(began + 26 * HOUR, began)]);
   ck("a closed alert VESTA told is listed once, by its fault's card: never also VESTA's message as a card of its own",
      closedView.closed.length === 2 && closedView.closed.every((i) => i.kind === "issue"), closedView.closed);
-  ck("  ...its strip: its alert's chip, its device's name; its state its first line; its room its quiet line",
+  ck("  ...its strip: its alert's chip, its device's name; its state its first line; its room its Status's first words, no line",
      /<span class="fm-record-number">#133-P1<\/span><span class="fm-record-name">/.test(strip) && text(inside(strip, "fm-record-name")) === "|Asked|"
-     && !/\(closed\)/.test(row) && inside(row, "fm-record-state") !== "" && text(inside(row, "fm-record-meta")).startsWith("|Hall|"), row);
+     && !/\(closed\)/.test(row) && inside(row, "fm-record-state") !== "" && inside(row, "fm-record-meta") === ""
+     && text(inside(row, "card-status-head")).startsWith("|Hall"), row);
   ck("  ...its message's every photo in one row, each its camera and its own time, never one photo at the close",
      caps.length === 2 && caps[0] === `Parking · ${clockTime(began)}` && caps[1] === `Door · ${clockTime(began + 60_000)}`
-     && /Status:/.test(row) && /✅ Cleared on 07\/11\/2026 03:45\./.test(row), caps);
+     && /Status<\/button>/.test(row) && /✅ Cleared on 07\/11\/2026 03:45\./.test(row), caps);
 }
 {
   // owner, 2026-11-07: closed cards under Closed wore the Watch list's green check, as a watched "House Pump Power" did —
@@ -228,19 +232,20 @@ console.log("\n  every card of the app, wherever it is drawn:");
   const cards = files.map((f) => { const all = elements(parseTsx(`components/${f}`), "RecordCard");
     return { f, all, roomless: all.filter((e) => propText(e, "room") === undefined || propText(e, "room") === null).length,
       perCaller: all.filter((e) => /\|\| undefined/.test(propText(e, "room") ?? "")).length }; });
-  ck("every card has its room line, derived from the tree: only the listed ones go without",
+  ck("every card is given its room (said in its (?) or its Status), derived from the tree: only the listed ones go without",
      cards.every((c) => c.roomless === (NO_ROOM[c.f] ?? 0) && c.perCaller === 0), cards.map((c) => [c.f, c.all.length, c.roomless, c.perCaller]));
   const { default: RecordCard } = await import("@/components/fm/RecordCard");
   const drawn = draw(h(RecordCard, { title: "T", room: "Hall", when: "01/01/2026 10:00",
     pills: h("span", { className: "fm-clause" }, "tag") }));
-  ck("  ...its time in its strip, its room then its tags on its quiet line",
+  // owner, 2026-12-07: "remove the line with the room name (for all cards)": its room in its (?)
+  ck("  ...its time in its strip, its tags on its quiet line, its room in its (?) (no line)",
      /fm-record-when">01\/01/.test(inside(drawn, "fm-record-strip")) && !inside(drawn, "fm-record-main").includes("01/01/2026")
-     && text(inside(drawn, "fm-record-meta")) === "|Hall|tag|", drawn);
+     && text(inside(drawn, "fm-record-meta")) === "|tag|" && !/Hall/.test(drawn) && /aria-label="About this card"/.test(drawn), drawn);
   const bare = draw(h(RecordCard, { title: "T", when: "01/01/2026 10:00" }));
   ck("  ...a card with no status and no icon still has its strip, its name and its time in it, no first line (one card, every case)",
      /^<div class="fm-record-card"><div class="fm-row fm-record"><div class="fm-record-strip strip-neutral"><span class="fm-record-name">T<\/span><span class="fm-record-when">01\/01\/2026 10:00<\/span><\/div><div class="fm-record-main"><\/div>/.test(bare), bare);
   const stated = draw(h(RecordCard, { title: "T", when: "1", status: [{ text: "Overdue", tone: "tone-danger" }, { text: "Paused", tone: "tone-quiet" }],
-    statusTip: "Why", room: "Hall" }));
+    statusTip: "Why", pills: h("span", { className: "fm-clause" }, "tag") }));
   ck("  ...a card's states its first line, joined, in its worst tone's colour, its (i) after them, before its quiet line",
      /<div class="fm-record-main"><div class="fm-record-state strip-danger"><span class="fm-record-status">Overdue · Paused<\/span><span class="info-tip">[\s\S]*?<\/div><div class="fm-record-meta">/.test(stated)
      && /fm-record-strip strip-danger"><span class="fm-record-name">T</.test(stated), stated);
