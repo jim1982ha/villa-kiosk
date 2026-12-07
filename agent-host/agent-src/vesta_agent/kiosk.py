@@ -96,6 +96,18 @@ def inbox_timeout_s() -> float:
         reached="The read is tried again; a question is never lost (the VESTA UI keeps it).", told="")
 
 
+def origin_every_s() -> float:
+    return limit("kiosk.origin_every_s", 300, unit="seconds", group="run", lo=30, hi=86400,
+                 says="How often the agent asks the VESTA UI for its public address (the link on an alert's number "
+                      "in Telegram).",
+                 reached="A changed address reaches the links at the next read; meanwhile the last one known stays.",
+                 told="")
+
+
+#: Where the Kiosk says its public address, as people reach the VESTA UI ({"origin": "https://…"} or null).
+ORIGIN_PATH = "/agent/public-origin"
+
+
 def message_timeout_s() -> float:
     return limit("kiosk.message_timeout_s", 10, unit="seconds", group="run", lo=2, hi=120,
                  says="How long the agent waits for the VESTA UI to keep a message it is sent.",
@@ -409,6 +421,8 @@ class Kiosk:
         self.info: dict | None = None
         self.every: float = BEAT_BEFORE_ANSWER_S        # the heartbeat's interval: beat_every, from the Kiosk's answer
         self._cadence_refused: str | None = None        # the Kiosk's last "refused: …" of our cadence, said once
+        # the VESTA UI's public address, "https://…", as the Kiosk last said it (public_origin); None until known
+        self.origin: str | None = None
         self._lock = asyncio.Lock()
 
     async def _req(self, method: str, path: str, body: dict | None = None,
@@ -443,6 +457,36 @@ class Kiosk:
             raise KioskError(f"the Kiosk speaks agreement {data.get('contract')}, this agent {CONTRACT}")
         self.info = data
         return True
+
+    async def public_origin(self) -> str | None:
+        """The VESTA UI's public address as the Kiosk learnt it ("https://vesta.example.com": an alert's "#288-P1" on
+        Telegram links to its card there, telegram.issue_link), kept as `origin`. ⚠️ A FAILED READ KEEPS THE LAST ONE
+        KNOWN (owner, 2026-12-07): the Kiosk away, its address has not changed; only its own answer "null" clears it."""
+        if not self.enabled:
+            return self.origin
+        try:
+            status, data = await self._req("GET", ORIGIN_PATH)
+        except KioskError as e:
+            log.debug("The VESTA UI's public address could not be read: %s", e)
+            return self.origin
+        if status != 200 or "origin" not in data:
+            return self.origin
+        said = data.get("origin")
+        self.origin = said.strip().rstrip("/") if isinstance(said, str) and said.strip().startswith(("https://", "http://")) \
+            else None
+        return self.origin
+
+    async def origins(self, stop: asyncio.Event) -> None:
+        """`public_origin`, read now and every origin_every_s until `stop`: a send reads `origin`, never waits on it."""
+        while not stop.is_set():
+            try:
+                await self.public_origin()
+            except Exception:  # noqa: BLE001 — the last address known stays; the next read comes all the same
+                log.exception("The VESTA UI's public address could not be read")
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=origin_every_s())
+            except asyncio.TimeoutError:
+                pass
 
     async def villa_devices(self) -> dict | None:
         """Each device as the VESTA Kiosk models it, entity → {type, category} (GET /agent/v1/villa-model): what a
