@@ -3,6 +3,7 @@
 // and persist uploads to IndexedDB so a refresh doesn't re-upload.
 
 import { installTypedRayPositions } from "./rayPositions";
+import type { BaseTexture } from "@babylonjs/core/Materials/Textures/baseTexture";
 import { SceneLoader } from "@babylonjs/core/Loading/sceneLoader";
 import { Material } from "@babylonjs/core/Materials/material";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
@@ -1067,7 +1068,17 @@ export async function loadModelInto(
         // albedo, so there is no per-face lighting to get wrong.
         mat.backFaceCulling = false;
       }
+      /** The occlusion pictures taken off the lightmapped materials below, disposed once nothing wears them. */
+      const dropped = new Set<BaseTexture>();
       for (const sm of lmMats) {
+        // ⚠️ NO SECOND COPY OF THE DAYLIGHT PICTURE (owner, 2026-12-07, memory review fix 4: "proceed to all
+        // recommended optimisations"). The export pins the bake UVs with an occlusion texture that is the day
+        // lightmap itself, and Babylon uploads it a second time (linear, 2048², about 21 MB). On these materials it
+        // changes nothing: it only darkens the environment light (environmentIntensity 0, below), the analytical
+        // lights (ambientTextureImpactOnAnalyticalLights 0) and the ambient colour (black on a glTF material). The
+        // vertex-lit path above drops it too.
+        const amb = (sm as { ambientTexture?: BaseTexture | null }).ambientTexture;
+        if (amb) { dropped.add(amb); (sm as { ambientTexture?: BaseTexture | null }).ambientTexture = null; }
         // useLightmapAsShadowmap makes the PBR shader MULTIPLY the lit result
         // by the lightmap (without it the lightmap is ADDED, unscaled by the
         // texture). The uniform white hemi below makes "the lit result" the
@@ -1086,6 +1097,7 @@ export async function loadModelInto(
         // otherwise darken it to nothing against the night bake — lampGlow.ts.
         attachLampGlow(sm as unknown as Material);
       }
+      for (const t of dropped) if (!scene.materials.some((m) => m.hasTexture(t))) t.dispose();
       // The structure's ONLY runtime light: a uniform white hemispheric
       // (diffuse = ground = white ⇒ every normal receives exactly 1.0), so
       // the material evaluates to its plain albedo before the lightmap
