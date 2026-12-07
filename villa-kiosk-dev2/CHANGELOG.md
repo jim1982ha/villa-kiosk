@@ -1,3 +1,13 @@
+## 2.496.998
+
+- **Tidier Cockpit cards.** On every card the Status keeps its lines but is folded ("▸ Status"); its first line is the
+  room and who it was sent to ("Side Back · To: Owner (escalation) & FM"). The separate room and To: lines are gone,
+  and a line that only repeats the card's own device ("Motion6 Battery") is no longer shown. "By …" (who last moved
+  it) and, on a card with no Status, the room, are now in the (?) tooltip, renamed "About this card".
+- **A link opens the card.** An address ending in `?issue=288` opens the Cockpit on alert #288's card and flashes it;
+  in the installed app an already-open window takes the link, no second copy. VESTA UI also learns its public address
+  when opened through Cloudflare, so the VESTA Agent can put that link on "#288-P1" in Telegram.
+
 ## 2.496.997
 
 - **Camera window: names higher, LIVE clear of the marks.** The row of camera names sits 8 px from the top edge
