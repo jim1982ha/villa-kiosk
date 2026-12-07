@@ -1,3 +1,14 @@
+## 2.496.995
+
+- **The camera window looks like a video player.** The thick green bar is gone. At the bottom, a soft dark fade holds
+  one row: a thin line in the status colours (green while the camera is fine, grey while it cannot be reached), each
+  motion a red rectangle standing on it as wide as it lasted, the hours under it and a white LIVE dot at its right
+  end, then the buttons. The line only takes the room the buttons leave, so they never overlap; on a narrow phone the
+  line goes above the buttons. The camera names at the top sit on the same fade, black at the top edge to clear.
+- **"A new version is ready" works with a window open.** Tapping it waited for every window to close before
+  reloading, so over a menu it seemed dead. It now closes the windows and reloads; a window with a change not yet
+  saved stays open, and the notice says it will load once you save or cancel.
+
 ## 2.496.994
 
 - **Less memory, flat overnight.** Taps, the floor under the walker and the walls it bumps into now read the model's

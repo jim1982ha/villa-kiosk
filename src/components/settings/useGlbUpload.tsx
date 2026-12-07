@@ -14,8 +14,7 @@ import { SHORT_NOTICE_MS } from "@/messages/announcements";
 import Button from "@/components/common/Button";
 import ProblemLine from "@/components/common/ProblemLine";
 import { useConfig } from "@/config/ConfigContext";
-import { anyDialogUnsaved } from "@/config/pendingEdits";
-import { closeAllWindows } from "@/hooks/useBackToClose";
+import { closeWindowsForFreshView } from "@/hooks/useBackToClose";
 import { roomDataPatch } from "@/config/roomData";
 import { uploadCentralModel } from "@/utils/centralModel";
 import { modelLifecycle, useModel } from "@/utils/modelLifecycle";
@@ -110,7 +109,7 @@ export function useGlbUpload(enabled: boolean) {
     // the model was shown, 2026-12-05): once the upload has landed every window closes and the villa loads in front of
     // the person, its own loading screen showing progress or what went wrong (with Upload Model there to try again).
     // A change still waiting for Save stays open: closing (each window's Cancel) would throw it away.
-    if (report.ok && !anyDialogUnsaved(configRef.current)) closeAllWindows();
+    if (report.ok) closeWindowsForFreshView(configRef.current);
     await modelLifecycle.replaced();
   };
 

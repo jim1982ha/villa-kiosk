@@ -5,18 +5,33 @@
 // used from the next start. When it finishes downloading while the app is open, this says so and switches on a tap
 // (utils/swUpdate.applyUpdate: the new worker takes over, the page reloads). Never shown inside the villa's system,
 // where no service worker runs, and never for the very first install. Drawn as every notice is (Notice).
+//
+// ⚠️ THE TAP CLOSES THE WINDOWS (owner, 2026-12-07: "the button is not clickable" with a menu open). The reload waits
+// until no window is open (utils/reopen), so a tap over an open window did nothing you could see. It now closes them
+// first (closeWindowsForFreshView, as Upload Model does); a window holding a change not yet saved stays open, and the
+// notice then says what it waits for.
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { RefreshCw } from "lucide-react";
 import { applyUpdate, subscribeUpdate, updateReady } from "@/utils/swUpdate";
+import { closeWindowsForFreshView } from "@/hooks/useBackToClose";
+import { useConfig } from "@/config/ConfigContext";
 import { NoticeView } from "./Notice";
 
 export default function UpdateBanner() {
   const ready = useSyncExternalStore(subscribeUpdate, updateReady, () => false);
+  const { config } = useConfig();
+  const [waitsForSave, setWaitsForSave] = useState(false);
   if (!ready) return null;
+  const tap = () => {
+    setWaitsForSave(!closeWindowsForFreshView(config));
+    applyUpdate();
+  };
   return (
-    <NoticeView tone="info" icon={<RefreshCw size={16} />} leaves="tapped" onTap={applyUpdate}>
-      A new version of VESTA is ready, tap to reload
+    <NoticeView tone="info" icon={<RefreshCw size={16} />} leaves="tapped" onTap={tap}>
+      {waitsForSave
+        ? "A new version of VESTA is ready: it loads once you save or cancel your changes"
+        : "A new version of VESTA is ready, tap to reload"}
     </NoticeView>
   );
 }
