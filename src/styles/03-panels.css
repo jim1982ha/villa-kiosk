@@ -253,7 +253,8 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
    it over the letterboxed feed on a screen where the video does reach the top edge. */
 .camera-header {
   position: absolute; top: 0; left: 0; right: 0; z-index: var(--z-above);
-  padding: calc(20px + var(--safe-top)) calc(24px + env(safe-area-inset-right, 0px))
+  /* ⚠️ 8 PX FROM THE TOP EDGE (owner, 2026-12-07: "the top band with the camera list could be higher on the screen") */
+  padding: calc(8px + var(--safe-top)) calc(24px + env(safe-area-inset-right, 0px))
            24px calc(24px + env(safe-area-inset-left, 0px));
   pointer-events: none; /* the names and the issue line re-enable it; the scrim under them lets taps reach the feed */
   /* ⚠️ THE CAMERAS' NAMES FIRST, NO TITLE (owner, 2026-12-06: "Make sure the bar with all the cameras really appears at
@@ -783,9 +784,11 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 .player-hour { position: absolute; top: 30px; transform: translateX(-50%); font-size: 11px; line-height: 14px; color: rgba(233, 236, 230, 0.75); pointer-events: none; }
 .player-hour::before { content: ""; position: absolute; left: 50%; top: -3px; height: 4px; border-left: 1px solid currentColor; }
 @container (max-width: 300px) { .player-hour.h06, .player-hour.h18 { display: none; } }
-.player-live { position: absolute; right: -6px; top: 0; height: 32px; display: flex; flex-direction: column-reverse; align-items: flex-end; pointer-events: none; }
-.player-live > span:last-child { font-size: 11px; font-weight: 700; color: #fff; line-height: 14px; margin-right: 6px; }
-.player-live-dot { width: 13px; height: 13px; border-radius: 50%; background: #fff; margin-bottom: 1px; box-shadow: 0 0 3px rgba(0,0,0,.5); }
+/* LIVE above the marks' 9 px top (owner, 2026-12-07: "make the LIVE text appear above the red rectangle … so it doesn't
+   overlap with it"): the word from -8 to 6 px, the dot centred on the line */
+.player-live { position: absolute; right: -6px; top: -8px; height: 40px; width: 40px; pointer-events: none; }
+.player-live > span:last-child { position: absolute; right: 0; top: 0; font-size: 11px; font-weight: 700; color: #fff; line-height: 14px; text-shadow: 0 0 3px rgba(0,0,0,.6); }
+.player-live-dot { position: absolute; right: 0; top: 26px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 0 3px rgba(0,0,0,.5); }
 .state-timeline-cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(255,255,255,0.85); box-shadow: 0 0 3px rgba(0,0,0,0.5); pointer-events: none; }
 /* Vertical variant: segments span the full WIDTH and are positioned/sized on
    the Y axis instead (the inline styles switch axis to match — see
