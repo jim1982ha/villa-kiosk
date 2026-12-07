@@ -260,9 +260,9 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
      the top of the window … You can remove the title completely"): the names, the issue line under them, then Reset
      zoom (BasePanel's look over a video) */
   display: flex; flex-direction: column; gap: 10px;
-  /* Matches the bottom row's scrim so the two read as one chrome layer that comes and goes together (see .chrome-hidden
-     below). */
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.6) 0%, transparent 100%);
+  /* ⚠️ THE BOTTOM ROW'S SCRIM, TURNED OVER (owner, 2026-12-07: "make the same black to transparent shading for the top
+     bar where the camera list is appearing"): one --cam-scrim for both, black at the edge to clear. */
+  background: linear-gradient(to bottom, var(--cam-scrim));
 }
 /* ⚠️ THE ISSUE LINE OVER THE PICTURE (architecture review round 1, 2026-12-06: the camera kept a warning sign after every
    card window had the line): the card's one folded line (DeviceIssues), on a row of its own under the header, on the
@@ -289,11 +289,15 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
    A gradient scrim, not a solid fill: it has to keep white icons legible over
    an arbitrary (possibly bright) frame WITHOUT reading as a hard-edged bar
    glued across the picture. */
+.camera-fullscreen { --cam-scrim: rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.55) 55%, transparent 100%; }
+/* ⚠️ ONE ROW: THE TIMELINE, THEN THE BUTTONS (owner, 2026-12-07, the approved mock-up: "make sure the buttons on the side
+   are never overlapping with the timeline bar"): the timeline takes what the buttons leave, 14 px from them; when
+   that is under 160 px (a phone with a camera's own moves) it takes the line above, the buttons keeping the corner. */
 .camera-bottom-row {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: var(--z-above);
   width: 100%; box-sizing: border-box;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.55) 55%, transparent 100%);
-  display: flex; flex-direction: column; align-items: stretch; gap: 10px;
+  background: linear-gradient(to top, var(--cam-scrim));
+  display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px;
   padding: 28px calc(20px + env(safe-area-inset-right, 0px))
             max(16px, var(--safe-bottom)) calc(20px + env(safe-area-inset-left, 0px));
 }
@@ -317,6 +321,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 /* its buttons are THE button over a video (.media-btn, 01-base.css), larger here: the view's main controls */
 .camera-controls {
   display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-end; gap: 10px;
+  flex: 0 1 auto; max-width: 100%; margin-left: auto;
   --media-btn: 56px;
 }
 /* Linked-entity toggle in the camera's control cluster: filled red while on (in use, a lock unlocked), plain like the
@@ -360,7 +365,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
    square rather than stretching — a real bug on mobile, not just a cosmetic
    one, since the tiny square is roughly the SAME footprint as the control
    buttons next to it and reads as a stray extra button. */
-.camera-status-bar { flex: 0 0 auto; min-width: 0; }
+.camera-status-bar { flex: 1 1 160px; min-width: 160px; }
 .camera-status-bar .state-timeline,
 .camera-status-bar .state-timeline-skeleton {
   width: 100%; border-radius: 14px; background: rgba(255,255,255,0.12);
@@ -464,7 +469,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
      the two rails read as a matched pair framing the feed. */
   .camera-status-bar {
     order: -1;
-    flex: 0 0 auto;
+    flex: 0 0 auto; min-width: 0;
     width: var(--cam-rail);
     box-sizing: content-box;
     /* Same base inset as .camera-controls' right-side padding (10px + the
@@ -767,6 +772,20 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 }
 .state-timeline { position: relative; width: 100%; height: 78px; border-radius: 8px; overflow: hidden; background: var(--bg-input); }
 .state-timeline-seg { position: absolute; top: 0; bottom: 0; }
+/* The video player's look (StateTimeline `player`, the camera window): no slab, a 5 px line in each moment's colour,
+   what stands on it 18 px tall, the hours under it, LIVE at the right end. 44 px: the line, its marks and its hours. */
+.state-timeline.state-timeline-player { height: 44px; background: none; border-radius: 0; overflow: visible; container-type: inline-size; }
+.camera-status-bar .state-timeline.state-timeline-player { background: none; border-radius: 0; }
+.player-run { position: absolute; top: 0; bottom: 0; min-width: 3px; }
+.player-line { position: absolute; left: 0; right: 0; top: 22px; height: 5px; }
+.player-run:first-child .player-line { border-radius: 2.5px 0 0 2.5px; }
+.player-mark { position: absolute; left: 0; right: 0; top: 9px; height: 18px; border-radius: 1.5px; }
+.player-hour { position: absolute; top: 30px; transform: translateX(-50%); font-size: 11px; line-height: 14px; color: rgba(233, 236, 230, 0.75); pointer-events: none; }
+.player-hour::before { content: ""; position: absolute; left: 50%; top: -3px; height: 4px; border-left: 1px solid currentColor; }
+@container (max-width: 300px) { .player-hour.h06, .player-hour.h18 { display: none; } }
+.player-live { position: absolute; right: -6px; top: 0; height: 32px; display: flex; flex-direction: column-reverse; align-items: flex-end; pointer-events: none; }
+.player-live > span:last-child { font-size: 11px; font-weight: 700; color: #fff; line-height: 14px; margin-right: 6px; }
+.player-live-dot { width: 13px; height: 13px; border-radius: 50%; background: #fff; margin-bottom: 1px; box-shadow: 0 0 3px rgba(0,0,0,.5); }
 .state-timeline-cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(255,255,255,0.85); box-shadow: 0 0 3px rgba(0,0,0,0.5); pointer-events: none; }
 /* Vertical variant: segments span the full WIDTH and are positioned/sized on
    the Y axis instead (the inline styles switch axis to match — see

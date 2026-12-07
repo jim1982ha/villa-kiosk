@@ -69,6 +69,9 @@ const FEED_STARTING: CameraPlayerState = { mode: "webrtc", frameReady: false };
 const CAMERA_BAR_WITH_LINKED_PX = 36;
 
 /** The camera bar's synthesized states, as the tooltip says them. */
+/** What stands on the camera bar's line: what the camera saw. Its own reachability colours the line. */
+const PLAYER_RAISED = { raised: (s: string) => s === "motion" };
+
 const CAMERA_BAR_LABEL: Record<string, string> = {
   online: "Online", offline: "Camera unavailable", motion: "Motion", "motion-unavailable": "Motion sensor unavailable",
 };
@@ -601,8 +604,11 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
         <StateTimeline
           data={statusHistory}
           status={statusFetch}
-          // with a linked sensor's strip under it (the frame's), the two together keep the buttons' 56 px
+          // with a linked sensor's strip under it (the frame's), the two together keep the buttons' 56 px (the side rail)
           height={linkedSensor ? CAMERA_BAR_WITH_LINKED_PX : 56}
+          // ⚠️ THE VIDEO PLAYER'S LOOK (owner, 2026-12-07, the approved mock-up): a thin line in the status colours, what the
+          // camera SAW (motion) standing on it as rectangles; its reachability (offline, motion part lost) is the line's colour
+          player={PLAYER_RAISED}
           vertical={railVertical}
           // Five-minute intervals, as every timeline (utils/trendInterval): "was there presence / was the camera down
           // in this slice", not "for exactly how long".
