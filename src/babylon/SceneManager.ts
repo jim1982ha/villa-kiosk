@@ -31,7 +31,8 @@ import { PickHandler } from "./PickHandler";
 import { EntityVisuals } from "./EntityVisuals";
 import { resolveHit, type HitPickers } from "./hitResolution";
 import { FrameScheduler, movesTheView } from "./frameScheduler";
-import { ResolutionGovernor, startingScale } from "./resolutionGovernor";
+import { ResolutionGovernor, screenSmoothing, startingScale } from "./resolutionGovernor";
+import { detectPointerClass } from "./badgeMetrics";
 import { SceneLook } from "./sceneLook";
 import { StructureSet } from "./structureSet";
 import { Storeys, isStairwell } from "./storeys";
@@ -40,6 +41,7 @@ import { ScenePhases, type ScenePhase } from "./scenePhases";
 import { RenderEnhancements } from "./RenderEnhancements";
 import { lightingModeFor, type LightingMode } from "./lightingMode";
 import { loadModelInto } from "./ModelLoader";
+import { installTypedRayPositions } from "./rayPositions";
 import { resetLightPoolTextureCache } from "./LightPools";
 import { resolveMeshToMapping } from "@/config/EntityMap";
 import { isIOS as detectIOS } from "@/utils/diagnostics";
@@ -321,8 +323,12 @@ export class SceneManager {
     // the cost". Only reporting the DRIVER's own SAMPLES caught it. Both are
     // passed the same value now so the two can never disagree again.
     //
-    // It stays ON, and that is now a MEASURED decision rather than a cautious
-    // one. Same iPad, same CSS resolution, MSAA the only variable, from the
+    // ⚠️ EXCEPT ON A SHARP DESKTOP SCREEN (owner, 2026-12-07: "proceed to all recommended optimisations"): there
+    // its cost was memory, not speed, 147 MB of screen image at 2879x1483. One rule decides: screenSmoothing
+    // (resolutionGovernor.ts).
+    //
+    // Everywhere else it stays ON, and that is a MEASURED decision rather than a
+    // cautious one. Same iPad, same CSS resolution, MSAA the only variable, from the
     // frame-cost probe:
     //
     //                        4x MSAA    no MSAA
@@ -339,13 +345,22 @@ export class SceneManager {
     // the first attempt at this measurement tested nothing at all, because the
     // positional argument above was overriding the request, and the unchanged
     // numbers looked exactly like a real null result.
-    const ANTIALIAS = true;
+    const ANTIALIAS = screenSmoothing({ dpr: window.devicePixelRatio, finePointer: detectPointerClass() === "fine", ios: isIOS });
     this.engine = new Engine(canvas, ANTIALIAS, {
       preserveDrawingBuffer: false,
       stencil: true,
       antialias: ANTIALIAS,
       powerPreference: isIOS ? "default" : "high-performance",
     });
+    // ⚠️ THE PICTURES DO NOT KEEP THE MODEL FILE (owner, 2026-12-07, memory review fix 3: "proceed to all recommended
+    // optimisations"). Babylon keeps each picture's source bytes to rebuild it after a lost graphics context, and every
+    // picture of the villa is a view into the one GLB file: 159 of them held the whole 21 MB file for the life of the
+    // page. VESTA never rebuilds after a loss (it reopens, below), so nothing needs them. (Each picture's own copy, on
+    // the Texture, is let go once the villa is up: sceneMemory.releaseDrawOnlyData.)
+    // ⚠️ SET AFTER THE ENGINE IS MADE, NOT AS THE OPTION: given at creation it also drops Babylon's handling of the
+    // loss itself (no restore is asked of the browser, onContextRestoredObservable never fires), and the reopen
+    // below would never happen. Read only when a picture is loaded, which is later.
+    this.engine.doNotHandleContextLost = true;
     // Up-to-2× supersampling everywhere (1× on a DPR-1 desktop; a DPR≥2
     // phone/tablet renders at 2× CSS — ~native on DPR 2, ⅔ native on DPR 3).
     // Where that is too much for the device, calibrateResolution measures it
@@ -367,6 +382,8 @@ export class SceneManager {
       moving: (on) => document.documentElement.toggleAttribute("data-camera-moving", on),
     });
 
+    // Every ray and collision reads the shapes' typed corners, never a kept Vector3 per corner (owner, 2026-12-07).
+    installTypedRayPositions();
     this.scene = new Scene(this.engine);
     // Two clock reads and a counter reset per frame, against frames measured at
     // 35ms — the cost is not observable, and without it engine._drawCalls is
@@ -703,9 +720,11 @@ export class SceneManager {
     });
     this.engine.onContextRestoredObservable.add(() => {
       console.warn("[SceneManager] WebGL context restored — forcing repaint");
-      // The page let go of the shapes' draw-only data (sceneMemory.releaseDrawOnlyData): Babylon cannot rebuild
-      // them, the villa would come back unshaded. Open VESTA UI again instead, when no window is open.
-      if ((this.scene.metadata as { drawOnlyReleased?: boolean } | null)?.drawOnlyReleased) {
+      // The page let go of the shapes' draw-only data (sceneMemory.releaseDrawOnlyData) and of the pictures' source
+      // bytes (doNotHandleContextLost, above): Babylon cannot rebuild them, the villa would come back unshaded and
+      // without pictures. Open VESTA UI again instead, when no window is open.
+      if (this.engine.doNotHandleContextLost
+        || (this.scene.metadata as { drawOnlyReleased?: boolean } | null)?.drawOnlyReleased) {
         reportTelemetry("context-restored", { phase: "reopen" });
         reopen();
         return;

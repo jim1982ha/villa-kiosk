@@ -35,6 +35,30 @@ ck("  ...a picture the view draws into adds to them, not to the pictures shown",
   withGlow.drawMb - withRt.drawMb >= 1.9 && Math.abs(withGlow.texMb - withRt.texMb) < 0.01, { withRt, withGlow });
 ck("a smoothed 2880x1724 screen (4 samples, with its depth): about 170 MB",
   Math.round(drawBufferBytes({ width: 2880, height: 1724, bytesPerPixel: 4, samples: 4, cube: false, depth: true }) / 1048576) === 170);
+
+// Which screens are drawn smoothed (resolutionGovernor.screenSmoothing). Owner, 2026-12-07: at his MacBook's 2879x1483
+// the smoothed screen image alone was 147 MB on the graphics card.
+const { screenSmoothing } = await import("@/babylon/resolutionGovernor");
+const mac = { dpr: 1.8, finePointer: true, ios: false };
+ck("the owner's MacBook (dpr 1.8, a trackpad) draws without smoothing", screenSmoothing(mac) === false);
+ck("  ...its screen image: about 33 MB instead of 147 MB",
+  Math.round(drawBufferBytes({ width: 2879, height: 1483, bytesPerPixel: 4, samples: 1, cube: false, depth: true }) / 1048576) === 33
+  && Math.round(drawBufferBytes({ width: 2879, height: 1483, bytesPerPixel: 4, samples: 4, cube: false, depth: true }) / 1048576) === 147);
+ck("a desktop screen at dpr 1 or 1.25 keeps smoothing", screenSmoothing({ ...mac, dpr: 1 }) && screenSmoothing({ ...mac, dpr: 1.25 }));
+ck("an Android phone (touch, dpr 2.6) keeps smoothing", screenSmoothing({ dpr: 2.6, finePointer: false, ios: false }));
+ck("an iPhone and an iPad keep it, even with a trackpad on the iPad",
+  screenSmoothing({ dpr: 3, finePointer: false, ios: true }) && screenSmoothing({ dpr: 2, finePointer: true, ios: true }));
+
+// The bytes a picture was made from (a view into the whole model file) are let go once the villa is up
+// (releaseDrawOnlyData). Owner, 2026-12-07: 159 pictures held the 21 MB model file for the life of the page.
+const { Texture } = await import("@babylonjs/core/Materials/Textures/texture.js");
+const { releaseDrawOnlyData } = await import("@/babylon/sceneMemory");
+const file = new Uint8Array(1024);
+const pic = new Texture("data:villa#image0", scene, { buffer: file.subarray(16, 512) });
+ck("a picture from the model keeps its source bytes while the villa loads", !!pic._buffer && pic.getInternalTexture()?.isReady);
+releaseDrawOnlyData(scene);
+ck("  ...and lets them go once the villa is up", pic._buffer === null && !!scene.metadata?.drawOnlyReleased);
+pic.dispose();
 rt.dispose();
 raw.dispose();
 done();
