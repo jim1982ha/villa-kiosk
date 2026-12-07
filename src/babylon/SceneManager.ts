@@ -31,7 +31,8 @@ import { PickHandler } from "./PickHandler";
 import { EntityVisuals } from "./EntityVisuals";
 import { resolveHit, type HitPickers } from "./hitResolution";
 import { FrameScheduler, movesTheView } from "./frameScheduler";
-import { ResolutionGovernor, startingScale } from "./resolutionGovernor";
+import { ResolutionGovernor, screenSmoothing, startingScale } from "./resolutionGovernor";
+import { detectPointerClass } from "./badgeMetrics";
 import { SceneLook } from "./sceneLook";
 import { StructureSet } from "./structureSet";
 import { Storeys, isStairwell } from "./storeys";
@@ -322,8 +323,12 @@ export class SceneManager {
     // the cost". Only reporting the DRIVER's own SAMPLES caught it. Both are
     // passed the same value now so the two can never disagree again.
     //
-    // It stays ON, and that is now a MEASURED decision rather than a cautious
-    // one. Same iPad, same CSS resolution, MSAA the only variable, from the
+    // ⚠️ EXCEPT ON A SHARP DESKTOP SCREEN (owner, 2026-12-07: "proceed to all recommended optimisations"): there
+    // its cost was memory, not speed, 147 MB of screen image at 2879x1483. One rule decides: screenSmoothing
+    // (resolutionGovernor.ts).
+    //
+    // Everywhere else it stays ON, and that is a MEASURED decision rather than a
+    // cautious one. Same iPad, same CSS resolution, MSAA the only variable, from the
     // frame-cost probe:
     //
     //                        4x MSAA    no MSAA
@@ -340,7 +345,7 @@ export class SceneManager {
     // the first attempt at this measurement tested nothing at all, because the
     // positional argument above was overriding the request, and the unchanged
     // numbers looked exactly like a real null result.
-    const ANTIALIAS = true;
+    const ANTIALIAS = screenSmoothing({ dpr: window.devicePixelRatio, finePointer: detectPointerClass() === "fine", ios: isIOS });
     this.engine = new Engine(canvas, ANTIALIAS, {
       preserveDrawingBuffer: false,
       stencil: true,
