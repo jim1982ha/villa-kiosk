@@ -339,6 +339,11 @@ export function roomInStatus(card: Pick<CardView, "lines">): boolean {
   return card.lines.some((l) => l.told !== undefined || l.story.length > 0);
 }
 
+/** Is this the card of alert `n` (a link's `?issue=`, utils/issueLink): one of its problems carries that number. Pure. */
+export function cardOfIssue(card: Pick<CardView, "lines">, n: number): boolean {
+  return card.lines.some((l) => l.alertNumber === n);
+}
+
 /** A name as compared: its case, its spaces and a closing stop aside. */
 const nameKey = (s: string) => s.replace(/\s+/g, " ").trim().replace(/[.:]$/, "").toLowerCase();
 
