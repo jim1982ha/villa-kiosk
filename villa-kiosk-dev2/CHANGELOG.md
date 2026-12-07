@@ -1,3 +1,9 @@
+## 2.496.1002
+
+- **The top bar fits small phones.** When the logo, the family buttons (Comfort, Lights, Network, Access, Only on…) and
+  Report / Menu do not fit on one line, the family buttons move together to a second line under them, centred, and
+  everything below moves down with it. Nothing is cut or hidden any more; wide screens keep one line.
+
 ## 2.496.1001
 
 - **The highlighted card sits right.** Opening a card from a link (or a device window's warning) now stops it a little
