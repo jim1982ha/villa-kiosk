@@ -201,7 +201,7 @@ function villaCard(a: Announcement, f: VillaCardFields): CardView {
   const room = f.room || undefined;
   const item: AttentionItem = { id: `villa:${a.key}`, kind: "fault", title: named ? a.device! : f.title, source: "alert", stage: "fault",
     origin: VILLA_ALERT_ORIGIN,
-    ...(room ? { room } : {}), ...(named ? { entityId: a.entityId, device: { key: a.entityId!, label: a.device!, ...(room ? { room } : {}) } } : {}),
+    ...(room ? { room } : {}), ...(named ? { entityId: a.entityId, device: { key: a.entityId!, label: a.device!, names: [a.device!], ...(room ? { room } : {}) } } : {}),
     ...(f.since ? { openedAt: f.since } : {}), ...(!over && f.until ? { monitoredUntil: f.until } : {}) };
   const base = cockpitCard(groupAttention([item])[0], null);
   const key = `villa:${a.key}`;
@@ -328,7 +328,7 @@ export function cardOfMessage(a: Announcement, { open, watched, closed = [], ann
 /** What a card's notice says after its state: the first of its words, as an announcement's notice says them
  *  (announcementWords: a step says what changed, its bottom line, unless the state says it already: toldShown). Pure. */
 export function cardWords(card: Pick<CardView, "lines" | "look">, opts: { step?: boolean } = {}): string {
-  const line = leadLine(card), told = line && toldShown(line, card.look);
+  const line = leadLine(card), told = line && toldShown(line, card);
   if (!line || !told) return line?.text ?? "";
   return announcementWords({ ...told, text: line.text || told.text || told.story?.[0] || "" }, opts).line;
 }

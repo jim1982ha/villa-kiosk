@@ -10,6 +10,8 @@
   "scope": "./",
   "display": "standalone",
   "display_override": ["fullscreen", "standalone", "minimal-ui"],
+  "launch_handler": { "client_mode": ["focus-existing", "auto"] },
+  "handle_links": "preferred",
   "orientation": "any",
   "background_color": "#F7F4EE",
   "theme_color": "#F7F4EE",

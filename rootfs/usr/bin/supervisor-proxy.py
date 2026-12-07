@@ -5816,6 +5816,66 @@ async def _learn_own_version(session: ClientSession) -> None:
         print(f"[supervisor-proxy] own version unknown: {err}", flush=True)
 
 
+# ── The address people reach VESTA UI at (owner, 2026-12-07) ─────────────────
+# A Telegram message's "#288-P1" opens VESTA UI on that card (`<origin>/?issue=288`),
+# and the Agent knows only the add-on's inside address. The address a person's
+# browser used through Cloudflare is learnt here, from that browser's own signed-in
+# requests, and kept across restarts: no setting for the owner to fill in.
+PUBLIC_ORIGIN = JsonStore("public-origin.json", {}, 2_000)
+_public_origin_known: str | None = None          # what is stored, read once: a write only when it changes
+_HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+(?::\d{1,5})?$")
+
+
+def _public_origin_of(headers) -> str | None:
+    """The origin a request came to us at, when it came through Cloudflare (its
+    `Cf-Ray` or `Cf-Connecting-Ip`): the scheme X-Forwarded-Proto says (http or
+    https), the host X-Forwarded-Host, else Host. None for anything else: Home
+    Assistant's Ingress (its own address, behind HA's login), a request without
+    Cloudflare's marks, a bare IP address or a name with no dot (the LAN). Pure."""
+    if headers.get("X-VK-Ingress") == "1":
+        return None
+    if not (headers.get("Cf-Ray") or headers.get("Cf-Connecting-Ip")):
+        return None
+    scheme = (headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+    if scheme not in ("http", "https"):
+        return None
+    host = (headers.get("X-Forwarded-Host") or headers.get("Host") or "").split(",")[0].strip().lower()
+    if not _HOST_RE.match(host):
+        return None
+    name, _, port = host.partition(":")
+    if re.fullmatch(r"[0-9.]+", name):
+        return None
+    if (scheme, port) in (("https", "443"), ("http", "80")):
+        host = name
+    return f"{scheme}://{host}"
+
+
+@web.middleware
+async def _note_public_origin(request: web.Request, handler):
+    """Every request a signed-in browser makes through Cloudflare says the address
+    it reached us at: the latest is kept (PUBLIC_ORIGIN). ⚠️ SIGNED IN ONLY: the
+    headers are the caller's own words, so a request anyone could send names no
+    address the Agent will hand to people."""
+    response = await handler(request)
+    global _public_origin_known
+    origin = _public_origin_of(request.headers)
+    if origin and response.status < 400 and _session_role(request.cookies.get(SESSION_COOKIE)) is not None:
+        if _public_origin_known is None:
+            _public_origin_known = str((PUBLIC_ORIGIN.read() or {}).get("origin") or "")
+        if origin != _public_origin_known:
+            await PUBLIC_ORIGIN.replace({"origin": origin, "at": time.time()})
+            _public_origin_known = origin
+    return response
+
+
+async def agent_public_origin_handler(request: web.Request) -> web.Response:
+    """The address people reach VESTA UI at, as their browsers last said it
+    through Cloudflare (`_note_public_origin`); null until one has."""
+    stored = PUBLIC_ORIGIN.read() or {}
+    origin = stored.get("origin") if isinstance(stored, dict) else None
+    return web.json_response({"origin": origin if isinstance(origin, str) and origin else None})
+
+
 async def agent_info_handler(request: web.Request) -> web.Response:
     """The compatibility check: contract version, Kiosk version, capabilities."""
     return web.json_response({
@@ -6016,6 +6076,8 @@ def _routes() -> tuple:
         ("POST", "/agent/v1/conversation-turn", _agent_door("agentWrite"), agent_conversation_turn_handler),
         ("POST", "/agent/v1/speech", _agent_door("agentWrite"), agent_speech_handler),
         ("POST", "/agent/v1/heartbeat", _agent_door("agentPresence"), agent_heartbeat_handler),
+        # where a person's link to a card points (the Agent's Telegram "#288-P1" link)
+        ("GET", "/agent/public-origin", _agent_door("agentRead"), agent_public_origin_handler),
     )
 
 
@@ -6029,13 +6091,14 @@ def build_app(data_dir: str | None = None) -> web.Application:
     `data_dir` moves everything this process persists — options, sessions,
     every store, evidence, the model — to another directory (see DATA_DIR).
     main() passes nothing: the Supervisor's /data."""
-    global DATA_DIR, _session_secret_cache, _EPOCH_CACHE
+    global DATA_DIR, _session_secret_cache, _EPOCH_CACHE, _public_origin_known
     if data_dir is not None:
         DATA_DIR = data_dir
         # Both caches describe files in the OLD directory.
         _session_secret_cache = None
         _EPOCH_CACHE = None
-    app = web.Application()
+        _public_origin_known = None
+    app = web.Application(middlewares=[_note_public_origin])
 
     async def on_start(a: web.Application) -> None:
         a["session"] = ClientSession(timeout=ClientTimeout(total=None))

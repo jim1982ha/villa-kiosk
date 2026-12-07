@@ -1129,6 +1129,37 @@ async def main() -> None:
        and proxy._fm_wakes_agent({"tickets": []}, {"tickets": [{**fault, "updates": [*fault["updates"],
                                                                                     {"status": "open", "kind": "help"}]}]}))
 
+    # ── the address people reach VESTA UI at (owner, 2026-12-07: the Agent's "#288-P1" link) ──
+    print("\n  the public address, learnt from a signed-in browser through Cloudflare:")
+    of = proxy._public_origin_of
+    cf = {"Cf-Ray": "8a1b2c3d4e5f-SIN", "Cf-Connecting-Ip": "203.0.113.9", "X-Forwarded-Proto": "https", "Host": "villa.localhost"}
+    ck("its origin: the scheme X-Forwarded-Proto says, the host X-Forwarded-Host, else Host; the default port dropped",
+       [of(cf), of({**cf, "X-Forwarded-Host": "vesta.localhost"}), of({**cf, "Host": "villa.localhost:443"}),
+        of({**cf, "X-Forwarded-Proto": "http", "Host": "villa.localhost:8080"}), of({**cf, "Cf-Ray": "", "Host": "Villa.Localhost"})]
+       == ["https://villa.localhost", "https://vesta.localhost", "https://villa.localhost", "http://villa.localhost:8080",
+           "https://villa.localhost"])
+    ck("  ...none without Cloudflare's marks, through Ingress, for a bare IP or a LAN name, nor a host with a path or no scheme",
+       [of({k: v for k, v in cf.items() if not k.startswith("Cf-")}), of({**cf, "X-VK-Ingress": "1"}), of({**cf, "Host": "192.168.1.20:8099"}),
+        of({**cf, "Host": "homeassistant"}), of({**cf, "Host": "evil.localhost/x"}), of({**cf, "X-Forwarded-Proto": ""})] == [None] * 6)
+    status, body = await jget("/agent/public-origin", bearer())
+    ck("the Agent asks it with its token: null before any browser said it", (status, body) == (200, {"origin": None}), (status, body))
+    await get("/vesta-conversation", headers=cf)
+    status, body = await jget("/agent/public-origin", bearer())
+    ck("  ...a request with no session names nothing (its headers are anyone's words)", body == {"origin": None}, body)
+    await get("/vesta-conversation", headers={**cf, **cookie("guest")})
+    status, body = await jget("/agent/public-origin", bearer())
+    ck("  ...a signed-in browser's request through Cloudflare names it", body == {"origin": "https://villa.localhost"}, body)
+    await get("/vesta-conversation", headers={**INGRESS, **cookie("owner"), "Host": "homeassistant.local:8123"})
+    await get("/vesta-conversation", headers={**cookie("owner"), "Host": "192.168.1.20:8099"})
+    status, body = await jget("/agent/public-origin", bearer())
+    ck("  ...Ingress and the LAN change nothing; it is kept on disk across a restart",
+       body == {"origin": "https://villa.localhost"}
+       and json.loads((TMP / "data" / "public-origin.json").read_text())["origin"] == "https://villa.localhost", body)
+    status, _ = await jget("/agent/public-origin", {**cookie("owner"), **INGRESS})
+    status2, _ = await jget("/agent/public-origin", bearer("wrong-token-000000000000000000"))
+    reset_lockout()
+    ck("  ...the Agent's door alone: a session or Ingress gets 401, a wrong token 401", (status, status2) == (401, 401), (status, status2))
+
     agent(enabled="false", token=TOKEN)
     r = await post("/agent/v1/conversation-turn", headers=bearer(), json={"key": "t", "profile": "guest", "text": "x"})
     r2 = await get("/agent/v1/inbox", headers=bearer())

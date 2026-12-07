@@ -1,6 +1,7 @@
 // src/pages/Dashboard.tsx
 // Main page: 3D canvas + HUD + panels + teleport + settings + onboarding.
 
+import { useIssueLink } from "@/hooks/useIssueLink";
 import { PresenceWindow } from "@/components/hud/PresenceTile";
 import { overlayOpen } from "@/hooks/useBackToClose";
 import { keyIsForCamera } from "@/babylon/overviewKeys";
@@ -185,6 +186,8 @@ function VillaView({ setSceneEntityIds, notices }: {
   /** Every move goes through here, with this profile's doors. */
   const go = useCallback((a: ScreenAction) => dispatchScreen({ a, doors }), [doors]);
   const closePanel = useCallback(() => go({ type: "closePanel" }), [go]);
+  // a link to one alert's card (`?issue=288`, the Agent's "#288-P1" on Telegram): the Cockpit on it, once signed in
+  useIssueLink(role !== null, (ask) => go({ type: "openIssue", ask }));
   const openSurface = useCallback((surface: Surface) => go({ type: "openWindow", window: surface }), [go]);
   const closeSurface = useCallback((surface: Surface) => go({ type: "closeWindow", window: surface }), [go]);
   const shown = (surface: Surface) => surfaceShown(screen.windows, surface, doors);
@@ -1018,6 +1021,7 @@ function VillaView({ setSceneEntityIds, notices }: {
           onTicketEditOpened={() => go({ type: "ticketEditOpened" })}
           onReportProblem={() => go({ type: "reportProblem" })}
           focusFaults={screen.faultsFocus ?? undefined}
+          focusIssue={screen.issueFocus ?? undefined}
           inboxStart={screen.inboxStart ?? undefined}
           onOpenFaults={(ids) => go({ type: "openFaults", ids })}
         />

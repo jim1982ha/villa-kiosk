@@ -6,7 +6,7 @@ import { React, h, draw, inside, btn, text } from "../consistency/screen.mjs";
 import { readFileSync } from "node:fs";
 import { ck, done } from "../consistency/check.mjs";
 import { elements, parseTsx, propText } from "../consistency/jsx.mjs";
-const { default: RecordCard } = await import("@/components/fm/RecordCard");
+const { default: RecordCard, cardTipLines } = await import("@/components/fm/RecordCard");
 const { AttentionCard } = await import("@/components/cockpit/IssueCard");
 const { cockpitCard } = await import("@/config/cockpitCard");
 const { groupAttention } = await import("@/config/attention");
@@ -57,9 +57,10 @@ const issue = draw(h(AttentionCard, { card: cockpitCard(group, CADENCE), onOpenE
 // owner, 2026-10-22: "show the area right after the device name, as the Spend tab's pills … to save one line"; "remove
 // the chevron, it's redundant"
 const meta = (html) => inside(html, "fm-record-meta");
-ck("it IS the Cockpit card: its source icons in its strip, then its name, a link; its room quiet on a line under — no chevron",
+// owner, 2026-12-07: "remove the line with the room name (for all cards)": no story told, its room is said in its (?)
+ck("it IS the Cockpit card: its source icons in its strip, then its name, a link; no room line — no chevron",
    /class="fm-record-card"/.test(issue) && /fm-record-lead[\s\S]*<svg[\s\S]*<\/span><span class="fm-record-name">/.test(strip(issue))
-   && /^<span class="fm-record-name"><button[^>]*fm-title-link[^>]*>Test lock<\/button><\/span>$/.test(name(issue)) && /^<div class="fm-record-meta"><span>Hall<\/span>/.test(meta(issue))
+   && /^<span class="fm-record-name"><button[^>]*fm-title-link[^>]*>Test lock<\/button><\/span>$/.test(name(issue)) && meta(issue) === "" && !/Hall/.test(issue)
    && !/lucide-chevron-right/.test(issue) && !/fm-record-subtitle/.test(issue), issue.slice(0, 400));
 ck("  ...its problem, then that problem's own buttons, the card's bar, its last part",
    /fm-record-main[\s\S]*#33 · Test lock unavailable[\s\S]*<\/div><div class="fm-record-actions"><button[^>]*>Open Ticket<\/button><button[^>]*>Close<\/button><\/div><\/div><\/div>$/.test(issue), issue);
@@ -106,7 +107,7 @@ ck("  ...its next check a pill, the last thing of its first line (after its stat
   const root = new URL("../../src/", import.meta.url);
   const using = readdirSync(root, { recursive: true }).filter((f) => /\.tsx?$/.test(f) && f !== "components/fm/RecordCard.tsx")
     .filter((f) => /<CheckPill\b|fm-record-check/.test(readFileSync(new URL(f, root), "utf8")));
-  const bare = draw(h(RecordCard, { title: "T", room: "Hall", check: { pill: "next check 02:00", tip: "Next check: 02:00" } }));
+  const bare = draw(h(RecordCard, { title: "T", check: { pill: "next check 02:00", tip: "Next check: 02:00" } }));
   ck("  ...every next check drawn by the card itself (no other file draws the pill); a card with no state still has its first line for it",
      using.length === 0 && /^<div class="fm-record-state strip-neutral"><span class="fm-record-pills"><span class="fm-entity-chip fm-chip-static fm-record-check"/.test(stateLine(bare))
      && !/fm-record-check/.test(meta(bare)), [using, bare]);
@@ -227,11 +228,15 @@ ck("  ...and hovering it says when: the nightly check's next run, the Agent's ne
     { note: "🆘 Need help on Telegram (Wayan)", at: "2026-10-21T06:52:00Z" }];
   const told = draw(h(AttentionCard, { card: cockpitCard({ ...fault(waiting), items: [{ ...fault(waiting).items[0], story }] },
     CADENCE, t1445), onOpenEntity: () => {} }));
-  const list = inside(told, "cockpit-attention-story");
+  const list = inside(told, "announcement-full-status");
   ck("  ...and its short story, every line in order with its time, under its problem's line",
      list.indexOf(`Alert sent (to: Facility Manager) · ${momentText(story[0].at)}`) >= 0
      && list.indexOf(`🆘 Need help on Telegram (Wayan) · ${momentText(story[1].at)}`) > list.indexOf("Alert sent"), list || told.slice(0, 800));
-  ck("  ...none told, no story drawn", !drawn.includes("cockpit-attention-story"));
+  // owner, 2026-12-07: "keep it line by line, but collapse by default the status", the room its first line
+  ck("  ...folded under the app's \"this opens more\" (Status), its room its first line, no room line on the card",
+     /<button type="button" class="fold-toggle card-status-toggle"[^>]*aria-expanded="false"[\s\S]*?Status<\/button><div class="announcement-full-status" hidden="">/.test(told)
+     && /^<div class="announcement-full-status" hidden=""><span class="card-status-head">[^<]+<\/span>/.test(list) && inside(told, "fm-record-meta") === "", told);
+  ck("  ...none told, no story drawn", !drawn.includes("card-status-fold"));
   const { attentionOf } = await import("@/config/attention");
   const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
   const { devicesOf } = await import("../consistency/devices.mjs");
@@ -275,8 +280,8 @@ ck("  ...said whole, with its moment, by the pill's tooltip (the Kiosk's own: co
 // owner, 2026-10-15: "there should always be the room line, to respect a consistent layout"
 const [roomless] = groupAttention([{ id: "fault:f9", kind: "fault", title: "Relay dropped", detail: "Fault", entityId: "sensor.relay_t",
   ticketId: "f9", stage: "fault", source: "night", device: { key: "sensor.relay_t", label: "Relay" } }]);
-ck("  ...a device no room holds still has its room: Other, as By Room files it",
-   /<div class="fm-record-meta"><span>Other<\/span>/.test(draw(h(AttentionCard, { card: cockpitCard(roomless, CADENCE), onOpenEntity: () => {} }))));
+ck("  ...a device no room holds still has its room: Other, as By Room files it (said in its (?), no line)",
+   cockpitCard(roomless, CADENCE).room === "Other" && !/fm-record-meta|>Other</.test(draw(h(AttentionCard, { card: cockpitCard(roomless, CADENCE), onOpenEntity: () => {} }))));
 const lone = draw(h(AttentionCard, { card: cockpitCard({ ...group, entityId: undefined }, CADENCE), onOpenEntity: () => {} }));
 ck("  ...a problem with no device: no chevron, nothing to tap, no buttons", !/chevron-right/.test(lone) && !/role="button"/.test(lone) && !/fm-record-actions/.test(lone));
 
@@ -429,16 +434,16 @@ ck("  ...nothing to erase by holding it (its bin removes it): no hold-to-erase o
 {
   const card = draw(h(RecordCard, { title: "Pump", room: "Kitchen", device: h("span", { className: "fm-entity-chip" }, "DEVICE"),
     pills: h("span", { className: "fm-clause" }, "Cl. 3") }));
-  const room = '<div class="fm-record-meta"><span>Kitchen</span>';
-  ck("a card's name in its strip; its quiet line: its device, its room, then its tags (architecture review, 2026-11-05)",
-     text(name(card)) === "|Pump|" && text(meta(card)) === "|DEVICE|Kitchen|Cl. 3|"
-     && (card.match(/Kitchen/g) ?? []).length === 1, card);
+  // owner, 2026-12-07: "remove the line with the room name (for all cards)": its room is said in its (?), after what made it
+  ck("a card's name in its strip; its quiet line: its device, then its tags, never its room (owner, 2026-12-07)",
+     text(name(card)) === "|Pump|" && text(meta(card)) === "|DEVICE|Cl. 3|" && !/Kitchen/.test(card)
+     && JSON.stringify(cardTipLines({ origin: ["Made by x."], room: "Kitchen" }).map((l) => l.text)) === '["Made by x.","Room: Kitchen"]', card);
   const issue = draw(h(AttentionCard, { card: { key: "k", title: "Pump", room: "Kitchen", lead: null, nextCheck: null, actions: [],
     lines: [{ key: "l", text: "Stopped", story: [], closing: null, openedAt: null }] }, onOpenEntity() {} }));
-  ck("  ...the Inbox's opened card draws the same line", issue.includes(room), issue);
+  ck("  ...the Inbox's opened card draws no room line either", !/Kitchen|fm-record-meta/.test(issue), issue);
   // a task's card is TaskCard, the Schedule and Today tabs' alike (architecture review, 2026-11-05): they give it its room
   const roomed = { "fm/TicketsTab.tsx": "roomOf(t)", "fm/ScheduleEditor.tsx": "roomOf(s)", "fm/TaskCard.tsx": "room",
-    "fm/TodayTab.tsx": "roomOf(s.schedule)", "fm/SpendTab.tsx": "roomOf(c)", "cockpit/IssueCard.tsx": "card.room" };
+    "fm/TodayTab.tsx": "roomOf(s.schedule)", "fm/SpendTab.tsx": "roomOf(c)", "cockpit/IssueCard.tsx": "inStatus ? undefined : card.room" };
   const cardOf = { "fm/ScheduleEditor.tsx": "TaskCard", "fm/TodayTab.tsx": "TaskCard" };
   const given = Object.fromEntries(Object.keys(roomed).map((f) => [f, elements(parseTsx(`components/${f}`), cardOf[f] ?? "RecordCard")
     .map((e) => propText(e, "room")).filter((x) => x !== undefined && x !== null)]));
@@ -491,7 +496,8 @@ console.log("\n  a card's state is one pill, everywhere (owner, 2026-11-01, opti
      && text(bar(withButtons)) === "|Done|" && !/Unavailable|Reopened/.test(strip(withButtons) + inside(withButtons, "fm-record-meta")
        + inside(withButtons, "cockpit-attention-sub-text")), withButtons);
   ck("  ...who moved it its who line, its time and its word dropped when the strip says them",
-     /fm-record-who"><svg[\s\S]*?<\/svg><span>By VESTA Agent<\/span>/.test(withButtons)
+     // owner, 2026-12-07: the "By …" line leaves the card, said in its (?) after what made it
+     !/fm-record-who|By VESTA Agent/.test(withButtons) && JSON.stringify(cardTipLines({ room: "Hall", who: "By VESTA Agent" })) === '[{"text":"Room: Hall"},{"text":"By VESTA Agent","who":true}]'
      && moveWho(reopened, ["Reopened"], momentText(reopened.at), momentText) === "By VESTA Agent"
      && moveWho(reopened, [], undefined, momentText) === `Reopened by VESTA Agent, on ${momentText(reopened.at)}`
      && moveWho({ ...reopened, kind: "opened", word: "Ticket opened", who: "Fab & Jm", stage: "ticket" }, ["Ticket in progress"], momentText(reopened.at), momentText) === "Opened by Fab & Jm"
@@ -509,7 +515,7 @@ console.log("\n  a card's state is one pill, everywhere (owner, 2026-11-01, opti
   ck("  ...every kind of card says its state exactly once, its first line, in its colour as its strip (blue in progress, grey closed)",
      Object.values(kinds).every((n) => n === 1) && [withButtons, without, task, tk, closed].every((c) => text(first(c)).length > 1 && !/fm-record-status/.test(strip(c)))
      && /strip-moving/.test(strip(tk)) && /strip-neutral/.test(strip(closed)) && /strip-warn/.test(strip(task))
-     && /fm-record-state strip-moving/.test(tk) && /fm-record-state strip-neutral/.test(closed) && /fm-record-state strip-warn/.test(task) && text(inside(tk, "fm-record-who")) === "|[icon]|Opened by Owner|", kinds);
+     && /fm-record-state strip-moving/.test(tk) && /fm-record-state strip-neutral/.test(closed) && /fm-record-state strip-warn/.test(task) && !/Opened by Owner/.test(tk) && /aria-label="About this card"/.test(tk), kinds);
   const css = readFileSync(new URL("../../src/styles/07-facility.css", import.meta.url), "utf8");
   // a ticket's title can be a sentence: "Device_2623 has been offline for over 8d 3h." (owner, 2026-11-05)
   const long = draw(h(RecordCard, { title: "A device with a long name has been offline for over 8d 3h.", number: "#91-P1", when: "05/11/2026 08:56",
@@ -522,6 +528,32 @@ console.log("\n  a card's state is one pill, everywhere (owner, 2026-11-01, opti
      && /:is\(\.fm-record-lead, \.fm-record-number, \.fm-record-when,[^)]*\) \{\s*flex: none; white-space: nowrap;/.test(css));
   ck("  ...short words on a narrow card, the full ones on a wide one: the card is measured, never the bar",
      /\.fm-record \{ container: work-row \/ inline-size; \}/.test(css) && /@container work-row \(max-width: 519px\) \{\s*\.work-long \{ display: none; \}\s*\.work-short \{ display: inline; \}/.test(css));
+}
+
+// owner, 2026-12-07 (#221): "remove the redundant line that is already stated in the card title": "Motion6 Battery" under
+// "🪫 Low battery" on the card its strip names "Motion6 Occupancy", the same device; the room and the "To:" one line,
+// the first of its folded Status
+console.log("\n  a card never names its device twice; its room is its Status's first line:");
+{
+  const { unrepeated, toldShown, roomInStatus } = await import("@/config/cockpitCard");
+  const names = ["Motion6 Occupancy", "Motion6 Battery"];
+  ck("a line that is only a name of the card's device is dropped, any case, its stop aside; a line saying more stays",
+     unrepeated("🪫 Low battery\nMotion6 Battery", names) === "🪫 Low battery" && unrepeated("🪫 Low battery\nmotion6 battery.", names) === "🪫 Low battery"
+     && unrepeated("Motion6 Battery at 19 %", names) === "Motion6 Battery at 19 %" && unrepeated("Kitchen Battery", names) === "Kitchen Battery"
+     && unrepeated("a\nb", []) === "a\nb");
+  const told = { seq: 1, at: "2026-12-07T02:00:00Z", title: "#221-P2", to: "Owner (escalation) & FM", text: "🪫 Low battery\nMotion6 Battery",
+    status: "", story: ["Alert sent 10:00 (to: FM)", "Reminder sent 10:18 (to: FM)"], photos: [], key: "incident:221", buttons: [], feed: "vesta" };
+  const card = { key: "device:m6", title: "Motion6 Occupancy", room: "Side Back", names, lead: null, nextCheck: null,
+    lines: [{ key: "l", text: "", story: [], closing: null, openedAt: null, actions: [], told, alertNumber: 221 }] };
+  ck("  ...VESTA's message as the card shows it: its words without the device's name, the message itself unchanged",
+     toldShown(card.lines[0], card).text === "🪫 Low battery" && told.text === "🪫 Low battery\nMotion6 Battery"
+     && toldShown(card.lines[0], { ...card, names: [] }).text === "🪫 Low battery\nMotion6 Battery");
+  const drawn = draw(h(AttentionCard, { card, onOpenEntity: () => {} }));
+  ck("  ...drawn: the device once (its strip), \"Side Back · To: Owner (escalation) & FM\" the first line of its folded Status, its story after",
+     (drawn.match(/Motion6/g) ?? []).length === 1 && drawn.includes("🪫 Low battery") && roomInStatus(card)
+     && /aria-expanded="false"[\s\S]*?Status<\/button><div class="announcement-full-status" hidden=""><span class="card-status-head">Side Back · To: Owner \(escalation\) &amp; FM<\/span><span class="announcement-story-line">Alert sent 10:00 \(to: FM\)<\/span><span class="announcement-story-line">Reminder sent 10:18/.test(drawn)
+     && inside(drawn, "fm-record-meta") === "" && !/<p class="announcement-full-to">/.test(drawn), drawn);
+  ck("  ...a card with nothing told keeps its room for its (?)", !roomInStatus({ lines: [{ story: [] }] }) && roomInStatus({ lines: [{ story: [{ note: "x", at: "" }] }] }));
 }
 
 done("✅ every Cockpit list is one card, checked as it is drawn");

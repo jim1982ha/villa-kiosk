@@ -12,7 +12,7 @@ const { confirmParts } = await import("@/fm/faultConfirm");
 const { confirmingFaults, faultStanding, shownUntil } = await import("@/fm/faultStanding");
 const confirmLine = (c) => { const { did, tip } = confirmParts(c); return `${did} · ${tip}`; };
 const { attentionOf, attentionFor, deviceIssues } = await import("@/config/attention");
-const { confirmingCards, cockpitCard } = await import("@/config/cockpitCard");
+const { confirmingCards, cockpitCard, cardFace } = await import("@/config/cockpitCard");
 const { AttentionCard } = await import("@/components/cockpit/IssueCard");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
 const { fmAttention } = await import("@/fm/fmEngine");
@@ -125,12 +125,12 @@ ck("  ...only the faults whose device the profile may open (as the open issues)"
 const drawn = draw(h(AttentionCard, { card: cards[1], onOpenEntity: () => {} }));
 // ⚠️ THE SAME CARD AS AN OPEN ISSUE'S (owner, 2026-10-23: "the same piece of code … same style and same card layout"):
 // RecordCard's frame (marked), its title and room pill, the open issues' next-check pill, the check as its lead
-ck("  ...drawn by the open issues' own card: marked frame, a check, its device in its strip and its room, its alert's name in its strip, its fault, who closed it its who line",
+ck("  ...drawn by the open issues' own card: marked frame, a check, its device in its strip (its room and who closed it in its (?), owner 2026-12-07), its alert's name in its strip, its fault",
    /^<div class="fm-record-card fault-watched">/.test(drawn) && /class="[^"]*fault-watched-icon/.test(drawn)
-   && /<span class="fm-record-name"><button[^>]*>door<\/button><\/span><span class="fm-record-when">/.test(inside(drawn, "fm-record-strip")) && /<div class="fm-record-meta"><span>Hall<\/span><\/div>/.test(drawn)
+   && /<span class="fm-record-name"><button[^>]*>door<\/button><\/span><span class="fm-record-when">/.test(inside(drawn, "fm-record-strip")) && !/fm-record-meta|>Hall</.test(drawn)
    // its alert's name the strip's chip, never its words again (architecture review, 2026-11-05)
-   && /<span class="fm-record-number">#65<\/span>/.test(drawn) && /Door unlocked/.test(drawn) && !/#65 ·/.test(drawn) && /class="fm-record-who"><svg[\s\S]*?<\/svg><span>Done[^<]* \(JM\)<\/span>/.test(drawn)
-   && drawn.includes(`<span>Done${on(-2)} (JM)</span>`), drawn.slice(0, 900));
+   && /<span class="fm-record-number">#65<\/span>/.test(drawn) && /Door unlocked/.test(drawn) && !/#65 ·/.test(drawn) && !/fm-record-who|\(JM\)/.test(drawn) && /aria-label="About this card"/.test(drawn)
+   && cardFace(cards[1]).parts[0].who === `Done${on(-2)} (JM)`, drawn.slice(0, 900));
 // owner, 2026-11-05 ("Status on top", then "state first"): a Watch card's first line says when it closes, with its (i);
 // in between, blue, under a blue strip (owner, 2026-11-22, colour code: it was the brand's green)
 const stripOf = (html) => /class="fm-record-strip strip-moving">[\s\S]*?<div class="fm-record-main"><div class="fm-record-state strip-(\w+)"><span class="fm-record-status">([^<]*)<\/span><span class="info-tip"><button type="button" class="icon-quiet small" aria-label="([^"]*)"/.exec(html);

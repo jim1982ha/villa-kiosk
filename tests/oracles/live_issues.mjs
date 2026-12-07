@@ -496,7 +496,8 @@ ck("  ...and each one is a note in the Tickets tab, with its time",
 {
   const { AttentionCard } = await import("@/components/cockpit/IssueCard");
   const card = draw(h(AttentionCard, { card: cockpitCard(groupAttention(withLatest)[0], { checkMinutes: 5, nightlyAt: "02:00" }), onOpenEntity: () => {} }));
-  ck("  ...shown on the Overview card, under the fault's line", /fault s[\s\S]*class="cockpit-attention-latest">🆘 Need help pressed by Fabien · /.test(card), text(card));
+  ck("  ...shown on the Overview card, under the fault's line, in its Status (folded, owner 2026-12-07)",
+   /fault s[\s\S]*Status<\/button><div class="announcement-full-status" hidden="">[\s\S]*class="announcement-story-line">🆘 Need help pressed by Fabien · /.test(card), text(card));
 }
 
 console.log("\n  the screens:");

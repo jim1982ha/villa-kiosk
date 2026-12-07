@@ -291,6 +291,13 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
 .messages-card-body .announcement-full-text { font-size: var(--text-sm); color: var(--text-secondary); }
 .messages-card-body .announcement-full-to, .messages-card-body .announcement-full-status {
   font-size: var(--text-2xs); color: var(--text-dim); }
+/* a card's Status, folded (AnnouncementContent StatusFold, owner 2026-12-07): the app's "this opens more", its lines
+   under it once opened, the first (its room and its "To:") in the words' colour */
+.card-status-fold { display: flex; flex-direction: column; min-width: 0; }
+.fold-toggle.card-status-toggle { align-self: flex-start; font-size: var(--text-xs); }
+.card-status-fold .announcement-full-status { font-size: var(--text-2xs); color: var(--text-dim); padding-left: 20px; }
+.card-status-fold .card-status-head { color: var(--text-secondary); }
+.card-status-fold .announcement-full-status[hidden] { display: none; }
 .messages-card-body .photo-row { justify-content: center; }
 
 /* a fault the VESTA Agent is confirming: its check in the status green; its card is an open issue's (owner, 2026-10-23) */
@@ -329,8 +336,6 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
   color: var(--text-secondary); overflow-wrap: anywhere; }
 .cockpit-attention-sub-title { display: block; }
 .cockpit-attention-latest { display: block; font-size: var(--text-xs); color: var(--text-secondary); }
-.cockpit-attention-story { list-style: none; margin: 4px 0 0; padding: 10px 12px; border-radius: 12px; display: flex;
-  flex-direction: column; gap: 6px; background: var(--bg-input); }
 
 
 /* ── Telemetry log rows ────────────────────────────────────────────────────
