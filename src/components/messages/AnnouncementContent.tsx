@@ -17,6 +17,7 @@ import { useConversation } from "@/messages/ConversationContext";
 import { announcementPhotoUrl, offeredButtons, photoCaption, photoOrder, pressedRow, type Announcement, type AnnouncementButton,
   type AnnouncementPhoto, type Pressable } from "@/messages/announcements";
 import PhotoLightbox from "@/components/fm/PhotoLightbox";
+import { FoldToggle } from "@/components/common/FoldedList";
 import type { PressState } from "@/messages/presses";
 
 /**
@@ -154,17 +155,51 @@ export function StatusLines({ announcement }: { announcement: Pick<Announcement,
   );
 }
 
-/** Everything an announcement says, below its title: its photos (PhotoRow), all its words, its bottom line — then `buttons`
- *  (RecordButtons, where the screen shows them under the words). Pure: a check draws it. */
-export function AnnouncementContent({ announcement, buttons }: { announcement: Announcement; buttons?: ReactNode }) {
+/** ⚠️ A CARD'S STATUS, FOLDED (owner, 2026-12-07: "keep it line by line, but collapse by default the status … move the
+ *  line with the To: inside the Status (collapsed) section, on the same line as the room name"): every Cockpit card's
+ *  Status is the app's one "this opens more" (FoldToggle), folded when the card is drawn; opened, its first line where
+ *  the card is and whom it was for (`head`: "Side Back · To: Owner & FM"), then its story line by line. An alert's
+ *  card (AnnouncementContent) and a fault's Telegram story (cockpit/IssueCard) alike. Nothing when it has nothing.
+ *  A press on it is its own, never the card's tap or hold. */
+export function StatusFold({ head, lines, status }: {
+  head?: string; lines: readonly ReactNode[];
+  /** Where it stands now, after its story (an announcement's bottom line). */
+  status?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!head && lines.length === 0 && !status) return null;
+  return (
+    <div className="card-status-fold" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+      <FoldToggle open={open} onToggle={() => setOpen((o) => !o)} className="card-status-toggle">Status</FoldToggle>
+      {/* folded, its lines are hidden, never gone: the page holds the card's words whole */}
+      <div className="announcement-full-status" hidden={!open}>
+        {head && <span className="card-status-head">{head}</span>}
+        {lines.map((line, i) => <span key={i} className="announcement-story-line">{line}</span>)}
+        {status && <span>{status}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** A Status fold's first line: the card's room, then whom it was for ("To: …"), " · " between. Pure. */
+export function statusHead(room: string | undefined, to: string | undefined): string {
+  return [room, to ? `To: ${to}` : ""].filter(Boolean).join(" · ");
+}
+
+/** Everything an announcement says, below its title: its photos (PhotoRow), all its words, then its Status folded
+ *  (StatusFold: `room` and its "To:" its first line, its story, its bottom line) — then `buttons` (RecordButtons, where
+ *  the screen shows them under the words). Pure: a check draws it. */
+export function AnnouncementContent({ announcement, buttons, room }: {
+  announcement: Announcement; buttons?: ReactNode;
+  /** The room of the card it is drawn on: the first line of its Status, with its "To:". */
+  room?: string;
+}) {
   return (
     <>
-      {/* who it is for, as Telegram's "To:" line says it */}
-      {announcement.to && <p className="announcement-full-to">To: {announcement.to}</p>}
       <PhotoRow photos={announcement.photos} />
       {announcement.text && <p className="announcement-full-text">{announcement.text}</p>}
-      {/* VESTA's card: its Status story, then where it stands, as on Telegram */}
-      <StatusLines announcement={announcement} />
+      {/* VESTA's card: where it is and whom it was for, its Status story, then where it stands, as on Telegram */}
+      <StatusFold head={statusHead(room, announcement.to)} lines={announcement.story ?? []} status={announcement.status} />
       {buttons}
     </>
   );

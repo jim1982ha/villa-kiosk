@@ -39,8 +39,10 @@ Keep this file short: add a rule only when the owner states one, and remove rule
 - Telegram and the tablet alike: one alert is one card updated in place, with the same name ("#91-P2") and the same
   Status everywhere, every copy updated at every change.
 - A repeated problem is one line with a count.
-- Every card has the same anatomy: the strip (icons, alert name, name, time), the state as its first line with the next
-  check in its pill, one quiet line (room), the words, the who line, the buttons.
+- Every card has the same anatomy: the strip (icons, alert name, name, time), the state as its first line with its (?)
+  and the next check in its pills, the words (never the device's name again), the Status folded (its first line the
+  room and "To:"), the buttons. No room line and no who line: the room, when there is no Status, and who moved it are
+  said in the (?) (owner, 2026-12-07).
 - Status colours come from one table; amber means "needs attention", and pulsing means "act now" (owner, 2026-11-15:
   the alarm purple merged into amber). The app's own errors are amber, like anything that needs attention; red means
   only "in use" (owner, 2026-11-22).

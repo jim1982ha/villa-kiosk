@@ -191,6 +191,8 @@ export interface AttentionGroup {
   kind: AttentionKind;
   title: string;
   room?: string;
+  /** Every name its device goes by, each of its problems' devices (CardDevice.names). */
+  names: string[];
   /** What tapping the row opens: the most serious problem's device entity. */
   entityId?: string;
   /** Every problem in the row, most serious first; never empty. */
@@ -239,6 +241,7 @@ export function groupAttention(items: readonly AttentionItem[]): AttentionGroup[
       kind: worst.kind,
       // ⚠️ ALWAYS A ROOM LINE (owner, 2026-10-15: a card without one broke the layout): cardHead
       ...cardHead(worst.device, worst.title, worst.room),
+      names: [...new Set(sorted.flatMap((i) => i.device?.names ?? []))],
       // The DEVICE, as the map opens it — not the entity the problem names. A
       // ticket on a pump's energy meter opened the meter's chart while the
       // map's pump badge opens its power (2.496.258).
@@ -425,7 +428,26 @@ function mergeFaults(items: AttentionItem[]): AttentionItem[] {
  */
 /** The device a card stands for, as every card names and places it: the device the entity folds onto (the one fold
  *  every count uses), its name, and its room (its own, else its entity's, else the record's). */
-export interface CardDevice { key: string; label: string; room?: string }
+export interface CardDevice {
+  key: string; label: string; room?: string;
+  /** Every name its device goes by (deviceNames): a line of a card's words that is only one of them says again what
+   *  its strip names (cockpitCard.unrepeated). */
+  names: string[];
+}
+
+/** ⚠️ THE NAMES OF THE CARD'S DEVICE (owner, 2026-12-07: "Motion6 Battery" under "🪫 Low battery", on a card the strip
+ *  names "Motion6 Occupancy"): by identity, never by matching one case: every entity that folds onto the device
+ *  (`deviceOf`, the one fold every count uses) and the record's own entity, each by its name on every screen (labelOf)
+ *  and by the villa's system's own (friendly_name), the device's first. Pure. */
+export function deviceNames(opens: string, entityId: string | undefined, ctx: {
+  entityMap: Parameters<typeof labelOf>[1]; entities: Record<string, HassEntity>; deviceOf?: (id: string) => string;
+}): string[] {
+  const { deviceOf } = ctx;
+  const parts = deviceOf ? Object.keys(ctx.entities).filter((id) => id !== opens && deviceOf(id) === opens) : [];
+  const ids = [opens, ...(entityId && entityId !== opens ? [entityId] : []), ...parts];
+  const names = ids.flatMap((id) => [labelOf(id, ctx.entityMap, ctx.entities), ctx.entities[id]?.attributes?.friendly_name]);
+  return [...new Set(names.filter((n): n is string => typeof n === "string" && n.trim() !== ""))];
+}
 
 /** THE way a problem's card becomes its device (architecture review N, card 6): the open issues' cards and the Watched
  *  and Closed cards (config/cockpitCard clearedCard), which made the same four steps each — a change to how a card
@@ -434,9 +456,12 @@ export interface CardDevice { key: string; label: string; room?: string }
  *  else its entity's, else the record's; EMPTY MEANS ABSENT, 2026-10-16). */
 export function cardDevice(card: RecordCard, recordRoom: string | undefined, ctx: {
   entityMap: Parameters<typeof labelOf>[1]; entities: Record<string, HassEntity>; resolvedRooms: Record<string, string>;
+  /** The fold (VillaDevices.deviceOf): the device's every entity is one of its names; absent, its own and the record's. */
+  deviceOf?: (id: string) => string;
 }): CardDevice | undefined {
   if (card.opens === undefined) return undefined;
-  return { key: card.opens, label: labelOf(card.opens, ctx.entityMap, ctx.entities), room: recordCardRoom(card, recordRoom, ctx.resolvedRooms) };
+  return { key: card.opens, label: labelOf(card.opens, ctx.entityMap, ctx.entities), room: recordCardRoom(card, recordRoom, ctx.resolvedRooms),
+    names: deviceNames(card.opens, card.entityId, ctx) };
 }
 
 /** The room a stored record shows now, ONE answer with its Inbox card's (cardDevice): its device's room, the stored one
@@ -468,8 +493,8 @@ export function recordDevicePill(r: { id?: string; entityId?: string; deviceLabe
 
 /** A card's title and room line: the DEVICE, whatever its problems (a problem with no device stands for itself), and
  *  ALWAYS a room line (a device no room holds reads as the By Room list files it, "Other"). */
-export function cardHead(device: CardDevice | undefined, title: string, recordRoom: string | undefined): { title: string; room: string } {
-  return { title: device ? device.label : title, room: roomLabel(firstRoom(device?.room, recordRoom)) };
+export function cardHead(device: CardDevice | undefined, title: string, recordRoom: string | undefined): { title: string; room: string; names: string[] } {
+  return { title: device ? device.label : title, room: roomLabel(firstRoom(device?.room, recordRoom)), names: device?.names ?? [] };
 }
 
 interface AttentionInputs {
@@ -637,7 +662,7 @@ export function attentionOf(opts: AttentionInputs): Pick<VillaProblems, "attenti
   // Which card each goes on is the record card's one answer (VillaDevices.recordCard), the Tickets tab's and Closed's too.
   for (const i of items) {
     if (!i.entityId) continue;
-    const device = cardDevice(devices.recordCard({ entityId: i.entityId }), i.room, { entityMap, entities, resolvedRooms });
+    const device = cardDevice(devices.recordCard({ entityId: i.entityId }), i.room, { entityMap, entities, resolvedRooms, deviceOf: devices.deviceOf });
     if (!device) {
       i.hidden = true;
       i.room = undefined;
