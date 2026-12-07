@@ -48,6 +48,17 @@ ck("a desktop screen at dpr 1 or 1.25 keeps smoothing", screenSmoothing({ ...mac
 ck("an Android phone (touch, dpr 2.6) keeps smoothing", screenSmoothing({ dpr: 2.6, finePointer: false, ios: false }));
 ck("an iPhone and an iPad keep it, even with a trackpad on the iPad",
   screenSmoothing({ dpr: 3, finePointer: false, ios: true }) && screenSmoothing({ dpr: 2, finePointer: true, ios: true }));
+
+// The bytes a picture was made from (a view into the whole model file) are let go once the villa is up
+// (releaseDrawOnlyData). Owner, 2026-12-07: 159 pictures held the 21 MB model file for the life of the page.
+const { Texture } = await import("@babylonjs/core/Materials/Textures/texture.js");
+const { releaseDrawOnlyData } = await import("@/babylon/sceneMemory");
+const file = new Uint8Array(1024);
+const pic = new Texture("data:villa#image0", scene, { buffer: file.subarray(16, 512) });
+ck("a picture from the model keeps its source bytes while the villa loads", !!pic._buffer && pic.getInternalTexture()?.isReady);
+releaseDrawOnlyData(scene);
+ck("  ...and lets them go once the villa is up", pic._buffer === null && !!scene.metadata?.drawOnlyReleased);
+pic.dispose();
 rt.dispose();
 raw.dispose();
 done();
