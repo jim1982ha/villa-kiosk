@@ -138,4 +138,17 @@ console.log("\n  the top bar's Cockpit opens on Inbox › Issues (owner, 2026-11
      && back.nav.panel?.entityId === "lock.a" && raise.windows.cockpit && raise.faultFor === "lock.a" && !raise.nav.panel);
 }
 
+// owner, 2026-12-07: a Telegram "#288-P1" links to `?issue=288`: the Cockpit's Inbox on Issues, that card marked
+console.log("\n  a link to one alert's card");
+{
+  const ask = { number: 288, asked: 1 };
+  const g = run(GUEST, { type: "openDevice", panel: P("lock.a") }, { type: "openIssue", ask });
+  ck("any profile that may open the Cockpit: the Inbox on Issues, the alert asked marked; the device open under it back on close",
+     g.windows.cockpit && g.cockpitTab === "messages" && g.inboxStart === "issues" && g.issueFocus === ask && g.faultsFocus === null
+     && !g.nav.panel && screenReducer(g, { type: "closeWindow", window: "cockpit" }, GUEST).nav.panel?.entityId === "lock.a");
+  const closed = screenReducer(g, { type: "closeWindow", window: "cockpit" }, GUEST);
+  const reopened = screenReducer(closed, { type: "openWindow", window: "cockpit" }, GUEST);
+  ck("  ...closed, or opened anew, it marks nothing", closed.issueFocus === null && reopened.issueFocus === null);
+}
+
 done("✅ every move between windows, panels and lists, by value");

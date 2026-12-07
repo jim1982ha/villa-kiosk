@@ -165,7 +165,7 @@ ck("a guest (one tab, Messages) gets no tab strip: the strip is drawn only with 
    !!strip && guardsOf(strip).some((g) => /tabs\.length > 1/.test(g)), strip && guardsOf(strip));
 const tab = readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8");
 ck("  ...the tab lists, counts and opens what messagesView says, from the open issues and the page's announcements",
-   /const \{ kept, villa, unread, unreadReports, issues \} = useAnnouncements\(\);/.test(tab) && /const \{ open, watched, closed \} = issues;/.test(tab)
+   /const \{ kept, villa, unread, unreadReports, issues, loaded \} = useAnnouncements\(\);/.test(tab) && /const \{ open, watched, closed \} = issues;/.test(tab)
    && /messagesView\(\{\s*open, watched, closed, announcements: kept, villa, filter, selected \}/.test(tab)
    && /view\.filters\.map\(/.test(tab) && /const item = view\.selected;/.test(tab)
    && /const \{ issues: showsIssues, notifications: showsNotes, reports: showsReports, visits: showsVisits \} = view\.shows;/.test(tab));
