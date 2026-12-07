@@ -1,3 +1,16 @@
+## 0.12.556
+
+- **Telegram messages are shorter: one status line, the latest.** No more "Status:" heading and no pile of status
+  lines: each message ends with one line saying where it stands now, replaced at each step. Every step is still kept,
+  and the Cockpit card in VESTA UI still lists them all.
+- **Whom a message is to is in its first line.** "#287-P1, Owner & FM (closed)", "🔔 Visitor at Parking Doorbell,
+  Owner & FM (closed)": the separate "To:" line is gone, for every kind of message.
+- **"#288-P1" opens its card.** Once VESTA UI 2.496.998 or later has been opened through its public (Cloudflare)
+  address, the whole "#288-P1" is a link to VESTA UI's Cockpit with that card highlighted; until then it looks as
+  before.
+- **The villa's own messages:** the new `vesta_message.yaml` and `vesta_message.jinja` give the villa's doorbell
+  messages the same look; paste the `.yaml` first, then the `.jinja`.
+
 ## 0.12.555
 
 - **VESTA UI now knows which part of "Ask VESTA" is down.** Each reason the Agent sends names its part: hearing
