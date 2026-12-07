@@ -1,3 +1,9 @@
+## 2.496.1001
+
+- **The highlighted card sits right.** Opening a card from a link (or a device window's warning) now stops it a little
+  under the top of the list, and its amber ring and flash are drawn on the card's own edge: nothing cut off at the top,
+  no ring wider than the other cards.
+
 ## 2.496.1000
 
 - **A card's history is in its Status.** A ticket's or fault's earlier notes and its last rename ("Was: …") are no
