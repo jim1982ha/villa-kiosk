@@ -1,3 +1,9 @@
+## 2.496.1003
+
+- **Switches are grey when off.** A device's switch in a list is now grey when the device is off and stays red when it
+  is on. The round "Turn all on" button over a room or floor is grey too while everything under it is off, and red
+  while something is on. Padlocks keep their colours (green locked, red unlocked).
+
 ## 2.496.1002
 
 - **The top bar fits small phones.** When the logo, the family buttons (Comfort, Lights, Network, Access, Only on…) and
