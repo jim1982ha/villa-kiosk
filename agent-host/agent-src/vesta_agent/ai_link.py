@@ -15,7 +15,7 @@ Now:
                 a one-token question is asked instead, every CREDIT_PROBE_S: refused without credit, it costs nothing;
                 the first that works costs a few millionths of a dollar and takes the problem away.
   problem       the lasting problem now, or None.
-Who says it: the Kiosk's button (ask_health) and the owner on Telegram (app._ai_changed), both from `problem`.
+Who says it: the Kiosk's button (ask_health) and the owner on Telegram (ai_outage.AiOutage), both from `problem`.
 """
 from __future__ import annotations
 

@@ -17,7 +17,7 @@ import sys
 from datetime import datetime, timezone
 
 from .ha_client import client_from_args, error_short_chars
-from .critical import BLUEPRINT, critical_entities
+from .critical import BLUEPRINT, critical_entities, critical_watch, unread_waits
 from .knowledge_pack import build_pack, pack_diff_summary
 from .retention import measure
 from .store import Store
@@ -53,7 +53,8 @@ def main(argv=None):
     channels = json.loads(args.channels) if args.channels else None
     pack = build_pack(registry, helpers, states, bom, channels,
                       generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"), villa=args.villa,
-                      critical=_critical(cli, args.out), detailed_days=_detailed_days(cli))
+                      critical=(crit := _critical(cli, args.out))[0], critical_watch=crit[1],
+                      detailed_days=_detailed_days(cli))
     # ⚠️ WRITTEN BESIDE, THEN SWAPPED IN (architecture review, 2026-10-21): since 0.12.309 a pack is rebuilt in the day,
     # a minute after the villa's devices change, while the 5-minute checks read it — a pack half written read as none,
     # and for that tick a sleeping door's alert could read "over" and its device "offline"
@@ -93,17 +94,23 @@ def _detailed_days(cli) -> float | None:
         return None
 
 
-def _critical(cli, previous: str) -> list[str]:
-    """The villa's critical devices (vesta_shared.critical), read from its own rule. ⚠️ A FAILED READ IS NOT "NONE":
-    the last pack's list is kept — an empty one would turn every critical device amber until the next night."""
+def _critical(cli, previous: str) -> tuple[list[str], list[dict]]:
+    """The villa's critical devices and each rule that watches them, with its wait (vesta_shared.critical), read from
+    its own rule. ⚠️ A FAILED READ IS NOT "NONE": the last pack's are kept — an
+    empty list would turn every critical device amber until the next night."""
     try:
-        return sorted(critical_entities(cli.automation_configs(BLUEPRINT)))
+        configs = cli.automation_configs(BLUEPRINT)
+        for name in unread_waits(configs):
+            print(f"The Grace period of {name} could not be read (left to its blueprint's default, or a template): its "
+                  f"devices are left to its alert for the night check's margin only.", file=sys.stderr)
+        return sorted(critical_entities(configs)), critical_watch(configs)
     except Exception as e:  # noqa: BLE001 — the villa's system not readable now
         print(f"The critical devices could not be read ({str(e)[:error_short_chars()]}): the last list is kept.", file=sys.stderr)
         try:
-            return list(json.load(open(previous, encoding="utf-8")).get("critical") or [])
-        except (OSError, ValueError):
-            return []
+            last = json.load(open(previous, encoding="utf-8"))
+            return list(last.get("critical") or []), list(last.get("critical_watch") or [])
+        except (OSError, ValueError, TypeError):
+            return [], []
 
 
 if __name__ == "__main__":

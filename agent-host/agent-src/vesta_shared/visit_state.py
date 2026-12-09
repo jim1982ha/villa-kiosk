@@ -2,7 +2,7 @@
 2026-11-07, card 1).
 
 "Is this visit open or over, since when, why, by whom, who holds it, which step, which photos" was answered in seven
-places — the engine reading the villa's record (app.Vesta._visit_now), the alert desk's intake (a visit closed while
+places — the engine reading the villa's record (alert_intake.AlertIntake._visit_now), the alert desk's intake (a visit closed while
 VESTA was away, a step of a visit already closed, its first event), its all-clear (`resolved`), its tick
 (`visits_over`), its close (`visit_close`) and the Kiosk's repair (Problems.closed_unmade) — and each answer had its own
 gap (#138, #140, #141, #143: a visit the villa had closed shown open, "monitoring until", a "new" pop-up). Every one of
@@ -62,7 +62,7 @@ def now_of(row, vid: str) -> dict | None:
 
 def seen(v, now: dict | None = None) -> dict:
     """The visit as it stands: `v` (an event's, or the incident's note of it as VESTA last saw it; {} for none) with
-    the record as read now (`now`, else the event's own `now`: app.Vesta._visit_now) — an ended visit wholly as the
+    the record as read now (`now`, else the event's own `now`: alert_intake.AlertIntake._visit_now) — an ended visit wholly as the
     record holds it, an open one taking only who holds it, its cards, an answer and a reminder (TAKEN_WHILE_OPEN)."""
     if not isinstance(v, dict):
         return {}

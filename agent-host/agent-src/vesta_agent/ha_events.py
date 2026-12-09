@@ -39,7 +39,9 @@ log = logging.getLogger("vesta.ha_events")
 #: the villa's registries changed (a device hidden, unhidden, renamed, added or deleted): the agent reads its devices
 #: again (app.devices_changed) — owner, 2026-10-21: an entity unhidden at 02:00 stayed missing from the Rules pickers,
 #: and a deleted one kept its fault, until the 01:30 rebuild of the next night
-REGISTRY_EVENTS = ("entity_registry_updated", "device_registry_updated")
+#: …and an automation saved (automation_reloaded): the critical-devices Automation's wait, which the night check waits
+#: for, is read again the same day (architecture review 2026-12-09, item 1), never only at the next 01:30
+REGISTRY_EVENTS = ("entity_registry_updated", "device_registry_updated", "automation_reloaded")
 EVENT_TYPES = ("vesta_critical_event", "vesta_message", "telegram_text", "telegram_command", "telegram_callback",
                "telegram_attachment", "telegram_sent") + REGISTRY_EVENTS
 #: Where an event's data carries the context id of whatever fired it (an automation run: its message and its

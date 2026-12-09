@@ -91,7 +91,8 @@ class HABase:
         raise NotImplementedError
 
     def automation_configs(self, text: str) -> list[dict]:
-        """The configs of the villa's automations whose configuration mentions `text` (a blueprint's name)."""
+        """The configs of the villa's automations whose configuration mentions `text` (a blueprint's name), each with
+        the automation's own `entity_id` beside its config (whether it is on is its state)."""
         raise NotImplementedError
 
     def rules_mentioning(self, texts: Iterable[str]) -> list[dict]:
@@ -656,7 +657,7 @@ class McpClient(HABase):
             got = self.tool("ha_config_get_automation", {"identifier": eid})
             cfg = got.get("config") if isinstance(got, dict) else None
             if isinstance(cfg, dict):
-                out.append(cfg)
+                out.append({**cfg, "entity_id": eid})
         return out
 
     def rules_mentioning(self, texts):

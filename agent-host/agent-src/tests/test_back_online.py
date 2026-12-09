@@ -108,7 +108,8 @@ def _villa_pack(tmp_path) -> str:
         "assets": {"th": {"slug": "th", "name": "TH", "entities": {"level": "sensor.example_th_humidity"}, "critical": False},
                    "door": {"slug": "door", "name": "Example door", "entities": {"security": "lock.example_door"},
                             "critical": True}},
-        "critical": ["lock.example_door"]}))           # the villa's one list (its "critical devices offline" rule)
+        "critical": ["lock.example_door"],             # the villa's one list (its "critical devices offline" rule)
+        "critical_watch": [{"rule": "", "wait": 10, "entities": ["lock.example_door"]}]}))   # its Grace period
     return str(path)
 
 
@@ -229,7 +230,7 @@ def test_a_device_an_offline_alert_already_follows_gets_no_second_fault(tmp_path
     assert [t["entity_id"] for t in _open_tasks(tmp_path)] == ["sensor.example_th_humidity"] and out["send"] == []
 
 
-def _relay_pack(tmp_path) -> str:
+def _relay_pack(tmp_path, grace: float = 10, rules=(), other_on: bool = False) -> str:
     """A relay and its uptime sensor, one device; the relay on the villa's critical-devices Automation's list."""
     rows = [{"entity_id": e, "name": n, "area": "Pool", "family": "power", "asset": "relay", "device_id": "dev_relay"}
             for e, n in (("switch.example_relay", "Example relay"), ("sensor.example_relay_uptime", "Example relay uptime"))]
@@ -242,21 +243,28 @@ def _relay_pack(tmp_path) -> str:
                              "critical": True}},
         "devices": {"dev_relay": {"name": "Example relay", "manufacturer": "", "model": "", "via": ""}},
         "entity_devices": {r["entity_id"]: "dev_relay" for r in rows},
-        "critical": ["switch.example_relay"]}))
+        "critical": ["switch.example_relay"],
+        "critical_watch": [{"rule": r, "wait": grace, "entities": ["switch.example_relay"]} for r in rules or [""]]
+        + ([{"rule": "automation.example_other", "wait": 30, "entities": ["lock.example_other"]}] if other_on else [])}))
     return str(path)
 
 
-def _run_relay(tmp_path, now: datetime):
+def _run_relay(tmp_path, now: datetime, grace: float = 10, rule_state: str | None = None, other_on: bool = False):
     """Its uptime sensor gone at NIGHT, the relay itself back a minute and gone again at NIGHT + 4min."""
     fx = tmp_path / "fx"
     fx.mkdir(exist_ok=True)
     (fx / "states.json").write_text(json.dumps({"states": {
         "sensor.example_relay_uptime": {"state": "unavailable", "attributes": {}, "last_changed": NIGHT.isoformat()},
         "switch.example_relay": {"state": "unavailable", "attributes": {},
-                                 "last_changed": (NIGHT + timedelta(minutes=4)).isoformat()}}}))
+                                 "last_changed": (NIGHT + timedelta(minutes=4)).isoformat()},
+        **({"automation.example_watchdog": {"state": rule_state, "attributes": {}, "last_changed": NIGHT.isoformat()}}
+           if rule_state else {}),
+        **({"automation.example_other": {"state": "on", "attributes": {}, "last_changed": NIGHT.isoformat()}}
+           if other_on else {})}}))
     r = subprocess.run([sys.executable, os.path.join(SKILL, "scripts", "recheck.py"), "--store", str(tmp_path / "s.sqlite"),
                         "--fixture-dir", str(fx), "--now", now.isoformat()], capture_output=True, text=True, timeout=60,
-                       env={**os.environ, "PYTHONPATH": PYTHONPATH, "VESTA_PACK": _relay_pack(tmp_path)})
+                       env={**os.environ, "PYTHONPATH": PYTHONPATH, "VESTA_PACK": _relay_pack(
+                           tmp_path, grace, ["automation.example_watchdog"] if rule_state else (), other_on)})
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)
 
@@ -279,6 +287,25 @@ def test_a_watched_device_no_alert_followed_is_told_once_its_automation_had_its_
     (msg,) = _run_relay(tmp_path, NIGHT + timedelta(minutes=20))["send"]
     assert msg["to"] == "fm" and "Example relay has been offline for 20min" in msg["text"], msg
     assert _run_relay(tmp_path, NIGHT + timedelta(minutes=25))["send"] == []                 # once
+
+
+def test_a_longer_wait_in_the_villas_critical_automation_is_waited_for_too(tmp_path):
+    # architecture review 2026-12-09, item 1: the Automation's Grace period raised to 20min — the check still leaves the
+    # relay to its alert (20min plus its margin, counted from the relay), never a second message at 15min
+    assert _run_relay(tmp_path, NIGHT + timedelta(minutes=26), grace=20)["send"] == []
+    (msg,) = _run_relay(tmp_path, NIGHT + timedelta(minutes=30), grace=20)["send"]
+    assert "Example relay has been offline for 30min" in msg["text"], msg
+
+
+def test_a_watched_device_is_told_without_waiting_while_its_automation_is_off(tmp_path):
+    # architecture review 2026-12-09, item 1: switched off, the Automation sends nothing — its wait is not waited for
+    assert _run_relay(tmp_path, NIGHT + timedelta(minutes=14), rule_state="on")["send"] == []
+    (msg,) = _run_relay(tmp_path, NIGHT + timedelta(minutes=14), rule_state="off")["send"]
+    assert "Example relay has been offline for" in msg["text"], msg
+    # another automation of the blueprint, on, watching another device, changes nothing: the relay's own is off
+    (tmp_path / "x").mkdir()
+    (msg,) = _run_relay(tmp_path / "x", NIGHT + timedelta(minutes=14), rule_state="off", other_on=True)["send"]
+    assert "Example relay has been offline for" in msg["text"], msg
 
 
 # ------------------------------------------------------------------ one physical device, whatever is listed under it

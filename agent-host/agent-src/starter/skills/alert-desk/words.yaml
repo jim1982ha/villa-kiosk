@@ -340,6 +340,20 @@ not_answering:
   ja: "{name} が応答しません"
   ko: "{name} 응답 없음"
 
+# A device of an alert that answers but gives no value now ("unknown"): it is there, only its reading is missing —
+# never "does not answer", which the Cockpit and the night check would not say of it (architecture review 2026-12-09)
+no_reading:
+  en: "{name} gives no reading right now"
+  fr: "{name} ne donne aucune mesure pour l'instant"
+  id: "{name} tidak memberi pembacaan saat ini"
+  de: "{name} liefert gerade keinen Messwert"
+  es: "{name} no da ninguna lectura ahora"
+  it: "{name} non fornisce letture al momento"
+  nl: "{name} geeft nu geen meting"
+  zh: "{name} 目前没有读数"
+  ja: "{name} は現在値を返していません"
+  ko: "{name} 현재 측정값 없음"
+
 still_reported:
   en: "it is still reported"
   fr: "elle est toujours signalée"

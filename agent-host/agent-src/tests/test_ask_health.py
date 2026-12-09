@@ -157,8 +157,8 @@ def test_the_owner_is_told_when_the_ai_stops_and_when_it_answers_again(tmp_path)
     async def carry(result, *a, **k):
         sent.extend(m["title"] for m in result.get("send", []))
     v.outcome.carry_out = carry
-    run(v._ai_changed(None, CREDIT))
-    run(v._ai_changed(CREDIT, None))
-    run(v._ai_changed(None, BUSY))                                 # not the owner's to fix: nothing
-    run(v._ai_changed(BUSY, None))                                 # and so no "again" either
+    run(v.ai_outage.changed(None, CREDIT))
+    run(v.ai_outage.changed(CREDIT, None))
+    run(v.ai_outage.changed(None, BUSY))                                 # not the owner's to fix: nothing
+    run(v.ai_outage.changed(BUSY, None))                                 # and so no "again" either
     assert sent == ["The AI cannot answer", "The AI answers again"]

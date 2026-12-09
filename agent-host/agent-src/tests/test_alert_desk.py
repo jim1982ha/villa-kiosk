@@ -279,6 +279,18 @@ def test_a_device_that_answers_again_with_its_problem_still_there_says_so_once(s
     assert not [s for s in _tick(store, Villa(**timeline), 111)["send"] if "answers again" in s.get("status", "")]  # once
 
 
+def test_a_device_there_without_a_reading_is_said_so_never_does_not_answer(store):
+    # architecture review 2026-12-09, item 2: a lock reading "unknown" read "does not answer" on its card while the
+    # Cockpit and the night check said it answers — the alert still cannot be judged, its words say why
+    timeline = {"lock.front_door": [(T0 - timedelta(minutes=10), "unlocked"), (T0 + timedelta(minutes=90), "locked")],
+                "lock.back_door": [(T0 - timedelta(days=2), "unknown")]}
+    iid = _left_unlocked(store, entities=LOCKS)
+    out = _tick(store, Villa(**timeline), 101)
+    assert not out["cleared"] and store.incident(iid)["closed_at"] is None
+    (said,) = [s for s in out["send"] if s["to"] == "fm"]
+    assert said["status"] == "back_door gives no reading right now: VESTA cannot tell if it is right. Still open."
+
+
 def test_a_device_that_does_not_answer_keeps_the_alert_open_and_says_so_once(store):
     # owner's choice, architecture review 29 (reversing review 23's "no stricter than the rule"): the same offline lock
     # was "Cleared: … is unavailable" here and "VESTA cannot check this one" after a Done — never "over" without proof

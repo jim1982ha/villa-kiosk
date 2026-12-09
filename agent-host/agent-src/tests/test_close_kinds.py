@@ -53,7 +53,7 @@ def test_a_button_close_keeps_its_kinds_promise(store, place, option, kind):
     res = desk.reply(store, iid, option, "owner", T0 + timedelta(minutes=5), name="JM", place=place)
     inc = store.incident(iid)
     assert inc["reply"] == mf.done_in(place, "JM", kind)
-    assert W.stage(inc, T0 + timedelta(minutes=6)) == (W.HELD if kind.holds else W.AWAITING_READ)
+    assert W.stage(inc, T0 + timedelta(minutes=6)) == (W.LASTING if kind.holds else W.AWAITING_READ)
     assert (store.last_task(f"incident:{iid}")["status"] == TASK_NOT_A_PROBLEM) == kind.holds
     assert quieted(res) == kind.holds
     # its Automation repeats it: held, a line of its card; a Done's alert back within its watch opens again
@@ -71,7 +71,7 @@ def test_a_cockpit_close_keeps_its_kinds_promise(store, kind):
     inc = store.incident(iid)
     # "No action needed in the Cockpit (JM)", never "Done in the Cockpit (JM)" for it
     assert inc["reply"] == mf.done_in(mf.IN_COCKPIT, "JM", kind)
-    assert W.stage(inc, T0 + timedelta(minutes=6)) == (W.HELD if kind.holds else W.AWAITING_READ)
+    assert W.stage(inc, T0 + timedelta(minutes=6)) == (W.LASTING if kind.holds else W.AWAITING_READ)
     assert (store.last_task(f"incident:{iid}")["status"] == TASK_NOT_A_PROBLEM) == kind.holds
     # told by the desk at its next look: a close that holds quiets its Automation, as on Telegram
     out = {"send": [], "actions": []}
@@ -101,7 +101,7 @@ def test_not_a_problem_holds_until_its_all_clear_and_is_never_watched(store):
     iid = store.new_incident("k", RULE, "lock.example_door", "P2", {"claim": "x"}, T0.isoformat())
     W.carry(store, iid, W.terms(10, 4))
     W.close(store, iid, Incident.DONE, T0.isoformat(), by=NOT_A_PROBLEM)
-    assert W.stage(store.incident(iid), T0 + timedelta(hours=1)) == W.HELD
+    assert W.stage(store.incident(iid), T0 + timedelta(hours=1)) == W.LASTING
     assert W.until(store.incident(iid)) is None                       # no watch, ever
     W.lasted(store, store.incident(iid))                               # the villa's all-clear for it
     assert W.stage(store.incident(iid), T0 + timedelta(hours=1)) == W.OVER

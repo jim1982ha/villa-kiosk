@@ -1082,8 +1082,11 @@ still off; an investigation calling a sensor with no value "stopped reporting").
   alerts following an offline device, the open offline faults) is asked by `nightly.offline_findings(held=)` before
   opening an offline fault, and `endings.read(store=)` reads every hand-over itself (alert, offline, missing); only the
   run's battery steps and the night's fresh missing reading are handed in. `alerted_offline`, `handed_to_alerts`,
-  `offline_open` and `missing_hands` moved from nightly.py to endings.py. `alert_wait_minutes` is still a setting:
-  the critical-devices Automation's wait is not read from it yet.
+  `offline_open` and `missing_hands` moved from nightly.py to endings.py. The critical-devices Automation's wait is read
+  from it (architecture review 2026-12-09, item 1: `critical.critical_watch`, each automation with its Grace period and
+  what it watches, kept in the pack and re-read on `automation_reloaded`); the night check leaves a device to ITS
+  automation for that wait plus `alert_wait_margin_minutes` (`nightly._left_to_alert`, `pack.watchers_of`), and not
+  at all while every automation watching it is off.
 - **The card one reader sees: `notice.Notices.card`, `redrawn`, `everyone` (architecture review 2026-11-26, item 3).**
   `card(chat, incident, stage, roles, status, …)` is the one first drawing of a copy: its heading (`heading`), its
   bottom line in the chat's language (`bottom`) and the step it was drawn from (`said`), as parts. The agent's own

@@ -41,7 +41,7 @@ def villa(tmp_path, group_language="en", settings=CHAT_ANSWERS):
                        languages={GROUP: group_language, FM_DE: "de", FM_FR: "fr"})
     if settings is not None:
         pol["settings"] = dict(settings)
-    # the villa's system names its devices as the alert arrives (app.Vesta._alert_names)
+    # the villa's system names its devices as the alert arrives (alert_intake.AlertIntake)
     v = make_agent(tmp_path, pol, roster=roster, skills=["alert-desk"], reader=FakeHA(tools=[tool("ha_get_state")], states=STATES))
     v.bot_username = BOT["username"]
     # the villa's devices as the night's build names them: a name in an alert is a value, never words to translate

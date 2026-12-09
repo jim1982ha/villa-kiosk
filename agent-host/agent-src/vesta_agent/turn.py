@@ -184,6 +184,6 @@ class Turns:
                          offered=len(getattr(tb, "offered", [])), pages=dict(getattr(tb, "pages", {})),
                          read=list(getattr(tb, "read", [])), about=list(getattr(tb, "about", [])))
         if out.problem:
-            # no credit, a refused key: every reply and report stops until the owner acts (app._tell_owner decides)
+            # no credit, a refused key: every reply and report stops until the owner acts (ai_outage.AiOutage.tell decides)
             await self._safe(self.tell_owner(out.problem, told))
         return out

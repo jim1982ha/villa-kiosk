@@ -56,7 +56,7 @@ from vesta_shared import status_words as SW  # noqa: E402  (the same frames in e
 from vesta_shared import kiosk_words  # noqa: E402
 from vesta_shared import automation_words as AW  # noqa: E402  (an automation in words: one writer)
 from vesta_shared.timeutil import lasting  # noqa: E402
-from vesta_shared.device_state import has_value, out_since  # noqa: E402  ("is it back": one answer)
+from vesta_shared.device_state import NO_VALUE_NOW, has_value, out_since, reading  # noqa: E402  ("is it back": one answer)
 from vesta_shared.asleep import read_states, unheard  # noqa: E402  (unavailable by design: its last real state)
 from vesta_shared.knowledge_pack import KnowledgePack  # noqa: E402
 from vesta_shared.limits import limit  # noqa: E402  (every limit, set on the Limits tab)
@@ -972,7 +972,13 @@ def still_there(inc: dict, client, now: datetime | None = None) -> tuple[bool | 
 
     def mute(e):          # asleep with no report in days says so (vesta_shared.asleep.unheard), never "does not answer"
         words = unheard(states.get(e) or {}, now or datetime.now(timezone.utc))
-        return f"{name(e)}: {words}" if words else say("not_answering", name=name(e))
+        if words:
+            return f"{name(e)}: {words}"
+        # ⚠️ THERE, WITHOUT A VALUE, IS NOT "DOES NOT ANSWER" (architecture review 2026-12-09, item 2): a lock reading
+        # "unknown" read "does not answer" on its card while the Cockpit and the night check said it answers
+        st = (states.get(e) or {}).get("state")
+        there = (pack.standing(e, st) if (pack := _pack()) is not None else reading(st)) == NO_VALUE_NOW
+        return say("no_reading" if there else "not_answering", name=name(e))
 
     def readings():
         # each in every language the desk has (words.yaml); the device's name and state as the villa's system says them

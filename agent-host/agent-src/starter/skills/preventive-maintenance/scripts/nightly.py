@@ -873,6 +873,23 @@ def silent_findings(cli, pack, states: dict, now_ref: datetime, params, Z, rows:
     return out
 
 
+def _left_to_alert(pack, entity_ids, went, now: datetime, params, rule_on) -> bool:
+    """Is a device the villa's critical-devices Automation watches still left to that Automation's alert: offline for
+    less than ITS automation's wait (pack.watchers_of: its Grace period, read from it) plus `alert_wait_margin_minutes`,
+    while that automation is on (`rule_on(entity id)`: its state now; True when it cannot be told)?
+
+    ⚠️ ITS OWN AUTOMATION, NEVER A COPY (architecture review 2026-12-09, item 1): the wait was a number of the skill's
+    kept equal to the Automation's by hand, so raising the Grace period gave two messages again; and switched off, the
+    Automation sends nothing, so its device is told without waiting. A pack built before (no automation known): its
+    margin only, held as if on."""
+    watchers = pack.watchers_of(entity_ids) if hasattr(pack, "watchers_of") else []
+    on = [w for w in watchers if not w.get("rule") or rule_on(w["rule"])]
+    if watchers and not on:
+        return False                                           # every automation watching it is off: told now
+    wait = max((float(w.get("wait") or 0) for w in on), default=0.0) + params.behaviour("alert_wait_margin_minutes")
+    return (now - went).total_seconds() < wait * 60
+
+
 def offline_findings(pack, states: dict, now: datetime, params, held: E.Holders = E.Holders({}, set()), history=None,
                      states_of=None) -> list:
     """The devices offline now, as PM-UNAVAILABLE findings — for the night check and for recheck.py every 5 minutes,
@@ -894,20 +911,32 @@ def offline_findings(pack, states: dict, now: datetime, params, held: E.Holders 
     offline; this check counted from its first entity gone (its uptime sensor, 01:45) and told it at 01:58, the
     Automation counted from the relay itself (back for 83 s, gone again at 01:49) and alerted at 01:59: two messages for
     one problem. A device that Automation watches (pack.critical, read from the Automation itself) is left to its alert
-    for `alert_wait_minutes`, counted as the Automation counts (Group.watched_since); its alert, once open, takes it
+    for its own wait (read from it: _left_to_alert) plus `alert_wait_margin_minutes`, counted as the Automation counts (Group.watched_since); its alert, once open, takes it
     (`held.alerted`). Past that wait with no alert (the Automation off, or not running then), this check tells it. A device
     whose fault is open already (`held.told`) is never held: the fault stays while it is offline."""
     out = []
+    rules_now: dict = {}
+
+    def rule_on(rule: str) -> bool:     # a critical-devices automation on now: every one read once, when first asked
+        if "read" not in rules_now:
+            rules_now["read"] = True
+            ids = sorted({w["rule"] for w in getattr(pack, "critical_watch", None) or () if w.get("rule")})
+            try:
+                rules_now.update((states_of(ids) or {}) if states_of is not None and ids else {})
+            except Exception:  # noqa: BLE001 — not known: held, as before
+                pass
+        st = rules_now.get(rule)
+        return True if not isinstance(st, dict) else st.get("state") == "on"
     # since when each is REALLY offline (`history`: the client's, read back past a restart), and an integration down
     # only for its devices gone together (`integration_down_window_minutes`): villa, 2026-10-25
     for g in devices_offline(pack, states, now, watched_kinds(), min_minutes=params.behaviour("unavailable_minutes"),
                              alerted=frozenset(held.alerted), integration_min=params.behaviour("integration_down_devices"),
                              together_minutes=params.behaviour("integration_down_window_minutes"), history=history):
-        if states_of is not None and not g.integration and device_answers(pack, g.entity_ids, states_of):
+        if states_of is not None and not g.integration and device_answers(pack, g.entity_ids, states_of, now):
             continue
         went = g.watched_since or g.since
         if g.critical and not g.integration and g.entity_id not in held.told and went is not None \
-                and (now - went).total_seconds() < params.behaviour("alert_wait_minutes") * 60:
+                and _left_to_alert(pack, g.entity_ids, went, now, params, rule_on):
             continue                         # the villa's own alert's, for now
         if g.integration:
             a = {"slug": f"integration_{g.integration}", "name": integration_name(g.integration, len(g.entity_ids)),

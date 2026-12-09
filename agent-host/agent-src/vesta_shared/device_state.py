@@ -39,6 +39,29 @@ def has_value(state) -> bool:
     return reading(state) == ANSWERS
 
 
+def answers(pack, entity_id: str, row: dict | None, now=None) -> bool:
+    """Does `entity_id` answer now (`row`: its state row read now — state, last_changed — None when the villa's system
+    has none), by the knowledge pack's standing (KnowledgePack.standing; no pack: `reading`)? A value, or asleep between
+    its reports by design: yes. No value ("unknown"): only once that has held the settle time after a restart
+    (vesta_shared.restart.minutes) — a device still loading answers with no value first; `now` None: not yet. Offline,
+    or no state: no.
+
+    ⚠️ ONE ANSWER TO "DOES IT ANSWER" (architecture review 2026-12-09, item 2): the night check's hidden-device fault
+    (endings.answers, review 2026-11-13: "opened by one test, closed by another"), the offline check's "its device
+    answers" close and its device grouping (vesta_shared.offline) each had their own rule — the offline check counted
+    a sibling "unknown" while its integration loaded after a restart as the device answering, and closed its fault."""
+    if not row:
+        return False
+    st = row.get("state")
+    standing = pack.standing(entity_id, st) if pack is not None else reading(st)
+    if standing in (ANSWERS, ASLEEP_NOW):
+        return True
+    if standing != NO_VALUE_NOW or now is None:
+        return False
+    from . import restart          # restart reads this module: imported when asked, never at load
+    return out_of(row, OFFLINE, now, restart.minutes(), unknown_tells=True)
+
+
 def _out(st: str, bad, unknown_tells: bool, offline_ok: bool) -> bool:
     """Is this state out of the `bad` states (offline only when `offline_ok`, "unknown" only when `unknown_tells`)?"""
     return bool(st) and st not in bad and not (is_offline(st) and not offline_ok) \

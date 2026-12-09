@@ -24,6 +24,23 @@ def test_the_list_is_every_rule_built_from_the_blueprint_whatever_its_folder():
     assert C.critical_entities(configs) == {"lock.example_door", "switch.example_relay", "sensor.example_meter"}
 
 
+def test_the_wait_is_the_longest_grace_period_of_the_rules_built_from_the_blueprint():
+    def waiting(grace, path="critical_watchdog.yaml"):
+        return {"use_blueprint": {"path": path, "input": {"critical_entities": ["lock.example_door"], "grace_period": grace}}}
+    configs = [waiting({"hours": 0, "minutes": 10, "seconds": 0}), waiting("00:12:30"),
+               waiting({"minutes": 45}, "critical_condition.yaml")]
+    assert [w["wait"] for w in C.critical_watch(configs)] == [10, 12.5]         # each its own; not another blueprint
+    assert [w["wait"] for w in C.critical_watch([waiting(600), waiting("00:20")])] == [10, 20]   # seconds, "HH:MM"
+    assert C.critical_watch([rule(["lock.example_door"])])[0]["wait"] is None    # left to the blueprint's default…
+    assert C.unread_waits([rule(["lock.example_door"])]) == ["x"]               # …named, never guessed
+    (w,) = C.critical_watch([{**waiting(600), "entity_id": "automation.example_watchdog"}])
+    assert w == {"rule": "automation.example_watchdog", "wait": 10, "entities": ["lock.example_door"]}
+    p = build_pack({"entities": [{"entity_id": "lock.example_door", "device_id": "door"},
+                                 {"entity_id": "sensor.example_door_battery", "device_id": "door"}]}, [], {},
+                   critical_watch=[w])
+    assert p.watchers_of(["sensor.example_door_battery"]) == [w] and p.watchers_of(["switch.other"]) == []
+
+
 def test_the_agent_and_the_kiosk_read_the_same_rule():
     # the agreement's criticalDevices (the Kiosk's file, copied): the Kiosk's Cockpit and the Agent agree on the list
     agreed = json.load(open(CONTRACT))["criticalDevices"]
