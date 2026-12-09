@@ -306,7 +306,9 @@ export function stateFill(key: StatusKey): Record<string, string> {
  *  the locked green, "Unlock door…" and "Turn on" the in-use red, "Turn off" and "Close" the resting green, "Open" red;
  *  its icon shows that same end (a closed padlock on "Lock door"). Drawn tinted and outlined in it (`.action`,
  *  03-panels.css), never filled: a filled button is the state now (a list's switch and padlock, the chosen mode). A
- *  command that leads to no state (a blind's Stop) is plain. `target` is the state as the villa's system names it. */
+ *  command that leads to no state (a blind's Stop) is plain. `target` is the state as the villa's system names it.
+ *  A list heading's Turn all on/off over switches is the exception the owner chose (2026-12-09, BulkToggle): it wears
+ *  the switches' own state, grey all off, red one on. */
 export function leadsTo(entityId: string, target: string, rule: StatusRule): Record<string, string> {
   return { "--leads": STATUS_COLOR[rule(statusKeyFor(target, entityId))] };
 }

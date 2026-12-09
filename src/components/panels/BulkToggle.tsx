@@ -1,6 +1,6 @@
 // src/components/panels/BulkToggle.tsx
-// "Turn all on/off" for a set of devices: a device list's header (the whole list), each of its room's or floor's
-// headings, and a chosen room's "Lights off" (hud/RoomStrip, its lights alone) are this one control.
+// "Turn all on/off" for a set of devices: a device list's header (the whole list) and each of its room's or floor's
+// headings (SummaryGroupPanel, the facility page's sections) are this one control.
 
 import type { CSSProperties } from "react";
 import { Power, PowerOff, Lock, Unlock } from "lucide-react";
@@ -22,8 +22,8 @@ import CommandButton from "./CommandButton";
  * call PER DOMAIN (a lock: lock / unlock). Shown over any heading with a device a row switches (owner, 2026-10-20:
  * one switch, four locks — every heading that has one). Once sent it waits as every command button does
  * (usePendingAck), until one of the devices it switches says so.
- * `words`: its short words beside the icon, where its neighbours have theirs (the room strip's "Lights off"); its
- * tooltip and its question still say every device kind it switches.
+ * `words`: its short words beside the icon, where its neighbours have theirs; its tooltip and its question still say
+ * every device kind it switches.
  */
 export default function BulkToggle({ devices, looks, words: shown }: { devices: HassEntity[]; looks: LookSource; words?: string }) {
   const { callService } = useHAActions();
@@ -39,10 +39,14 @@ export default function BulkToggle({ devices, looks, words: shown }: { devices: 
   const locks = devices.every((e) => looks.typeOf(e.entity_id) === "lock");
   const icon = locks ? (anyOn ? <Lock size={18} /> : <Unlock size={18} />) : (anyOn ? <PowerOff size={18} /> : <Power size={18} />);
   const confirmLabel = locks ? (anyOn ? "Lock" : "Unlock") : (anyOn ? "Turn off" : "Turn on");
-  // the colour of where it leads, as a window's button (stateColors.leadsTo; owner, 2026-11-22): "Lock" or "Turn off"
-  // the resting green, "Unlock…" or "Turn on" the in-use red
-  const leads = leadsTo(devices[0].entity_id, locks ? (anyOn ? "locked" : "unlocked") : (anyOn ? "off" : "on"),
-    deviceLook(devices[0].entity_id, looks).statusRule) as CSSProperties;
+  // over locks, the colour of where it leads, as a window's button (stateColors.leadsTo; owner, 2026-11-22): "Lock" the
+  // resting green, "Unlock…" the in-use red. ⚠️ OVER SWITCHES, AS THE SWITCHES UNDER IT (owner, 2026-12-09: "to keep it
+  // consistent, adjust also the background colour of the TURN ALL ON circle buttons"): grey while every one is off
+  // (--switch-off-ink, the off switch's grey for strokes), red while one is on — the row switches' own two colours
+  const leads = (locks
+    ? leadsTo(devices[0].entity_id, anyOn ? "locked" : "unlocked", deviceLook(devices[0].entity_id, looks).statusRule)
+    : anyOn ? leadsTo(devices[0].entity_id, "on", deviceLook(devices[0].entity_id, looks).statusRule)
+      : { "--leads": "var(--switch-off-ink)" }) as CSSProperties;
   // Always asked (many devices from one tap), sent and waited on as every device button (useDeviceCommand): it waits
   // until one of the devices it switches says so; an unlock is felt as the lock window's.
   return (

@@ -804,12 +804,12 @@
 .summary-entity-toggle {
   flex: 0 0 auto; width: 48px; height: 28px; margin-right: 10px;
   border-radius: 999px; border: none; cursor: pointer; position: relative;
-  background: var(--status-usual); transition: background 0.15s ease;
+  background: var(--switch-off); transition: background 0.15s ease;
 }
-/* ⚠️ ITS STATE'S COLOUR, ALWAYS, FILLED (owner, 2026-11-22, colour code rule 3, option B, "more consistent with the
-   other elements": a grey switch beside a green "Off" pill read as a contradiction; option A's green knob on a quiet
-   track was tried the same day): the track the usual green at rest, red in use, as its pill, its history and its 3D
-   glow; the knob white, its position saying off or on. */
+/* ⚠️ GREY WHEN OFF, RED WHEN ON (owner, 2026-12-09, reversing 2026-11-22's green track, colour code rule 3 option B:
+   "to make it less confusing for the users … make it grey when OFF (and keep the red active colour)"): a green track
+   read as "on" in a list where every row said "Off". The knob white, its position saying off or on. A padlock below
+   keeps its state's colours (locked green, unlocked red). */
 .summary-entity-toggle.on { background: var(--status-active); }
 /* The row switch's "Unlock …?" — on its own line under the row, full width
    (EntityRowToggle; the row wraps only while it is open). */
