@@ -370,8 +370,8 @@ class Outcome:
             # chat and the tablet lost the close's line ("✅ Closed on …: it did not come back within 1h")
             steps_now = recorded.get(iid, 0)
             # each chat's heading as the copy just sent was headed, the chat's own steps listed (notice.heading: one)
-            head_for = (lambda c, i=iid, st=last_stage, al=last_also, n=steps_now:
-                        self.notices.heading(c, i, stage=st, also=al, before=n)) if self.notices else None
+            head_for = (lambda c, said, i=iid, st=last_stage, al=last_also, n=steps_now:
+                        self.notices.heading(c, i, stage=st, also=al, before=n, said=said)) if self.notices else None
             # a step whose line stays in the Status (Step.listed: a stronger signal) is a line the copies just sent did
             # not hold yet (drawn before it was recorded): they are drawn again too, quietly
             # and a visit's alert (notice.stays)

@@ -343,7 +343,7 @@ class Notices:
         return {r for h in self.state.incident_history(incident) for r in self._roles(h)}
 
     def heading(self, chat: int, incident: int | None = None, to=None, stage: str | None = None,
-                also=None, title: str | None = None, before: int = 0) -> str:
+                also=None, title: str | None = None, before: int = 0, said: dict | None = None) -> str:
         """The heading of a notice to `chat` (about `incident`), as it stands before this notice is recorded — as facts
         (layout.head), which the layout places (layout.py: the title and "To …:" on top, the history under "Status:"):
 
@@ -352,9 +352,9 @@ class Notices:
             - Alert sent 11/10/2026 09:57 to FM               one line per earlier notice
             - Escalation sent 11/10/2026 10:27 to Owner
 
-        "To:" names whom this chat's copy went to (to_line): `also` (roles), this notice's, when they are the chat's,
-        else the latest earlier step the chat's roles got — a role the priority does not reach said "(escalation)"
-        (owner, 2026-11-12). Chat 0 (the tablet's card) names everyone. A message about no incident: its `title`
+        "To:" names whom this chat's copy went to (`whom`): the step its bottom line says (`said`), else `also`
+        (roles), this notice's, when they are the chat's, else the latest earlier step the chat's roles got — a role
+        the priority does not reach said "(escalation)" (owner, 2026-11-12). Chat 0 (the tablet's card) names everyone. A message about no incident: its `title`
         (UNTITLED when it has none), and "To:" the roles of `also`, else the chat's of `to`.
 
         `before`: the heading as it stood before the incident's last `before` steps were recorded — a copy refreshed in
@@ -372,7 +372,7 @@ class Notices:
             before = 1
         history = _cut(history, before)[0] if before else history
         mine = self.roles_for(chat, to) if chat else set()
-        who = self.to_line(int(incident), also, history, mine) or audience(mine) or "this chat"
+        who = self.whom(int(incident), mine, said, also, history) or audience(mine) or "this chat"
         try:
             label = self.name(int(incident))
         except Exception:  # noqa: BLE001 — the heading is written without its priority, never not at all
@@ -396,7 +396,6 @@ class Notices:
         ⚠️ ONE DRAWER OF A CARD'S FIRST DRAWING (architecture review 2026-11-26, item 3): the agent's own message
         (posting.Poster.post) and the villa's taken over (Outcome.adopt_ha) each spelled these four steps, and the
         per-chat Status change (#201) had to be made in both."""
-        head = self.heading(chat, incident, to, stage, also)
         if stands is not None:
             line, said = stands
         else:
@@ -404,35 +403,19 @@ class Notices:
             said = layout.step_said(stage, roles, at or datetime.now(timezone.utc), status, status_in, incident)
             line = self.bottom(stage, said["roles"], status_words.pick(status, status_in, lang),
                                at or datetime.now(timezone.utc), incident=incident, lang=lang)
+        head = self.heading(chat, incident, to, stage, also, said=said)
         p = layout.parts(body=body, status=line, head=head, lead=lead, mark=mark)
         if said:
             p["said"] = said
-        return self.to_its_step(incident, p)
+        return p
 
     def redrawn(self, chat: int, incident, parts: dict, head=None) -> dict:
         """A copy's `parts` as chat `chat` reads them now: its heading (`head`: the one drawn for it, else its own
-        brought up to date: `retitle`) and its bottom line drawn again from its step in the chat's language
-        (`restatus`)."""
-        return self.to_its_step(incident, self.restatus(chat, {**parts, "head": head if head is not None else
-                                                               self.retitle(incident, parts.get("head") or "", chat)}))
-
-    def to_its_step(self, incident, p: dict) -> dict:
-        """A chat's copy `p` whose bottom line is a step sent to roles (its `said`), headed "To:" those roles — the same
-        as its "(to: …)", a role the priority does not reach followed by "(escalation)" (`to_line`'s words). Any other
-        copy (a note, a close, a step to no role) as it is.
-
-        ⚠️ THE TITLE NAMES WHOM ITS BOTTOM LINE'S STEP WENT TO (owner, live #288-P1, 2026-12-08): the owner's group read
-        "#288-P1, Owner (existing)" over "Still-there alert sent 01:20 … (to: Owner & FM)". The villa's still-there,
-        taken over there, came with no other message of the result (`also` empty), so the heading — drawn before the
-        step was recorded — named the latest step the chat had: the escalation, to the owner alone. The heading and the
-        bottom line had two sources; the bottom line's step is now the one."""
-        s = p.get("said")
-        h = layout.head_of(p.get("head"))
-        roles = set(s.get("roles") or ()) & set(ROLE_WORDS) if isinstance(s, dict) and s.get("stage") else set()
-        if not roles or not h or not str(incident).isdigit():
-            return p
-        reach = self._reach(int(incident))
-        return {**p, "head": {**h, "to": audience_why(roles, self._wanted(reach) if reach is not None else None)}}
+        brought up to date: `retitle`, its "To:" the step its bottom line says) and its bottom line drawn again from
+        its step in the chat's language (`restatus`)."""
+        if head is None:
+            head = self.retitle(incident, parts.get("head") or "", chat, parts.get("said"))
+        return self.restatus(chat, {**parts, "head": head})
 
     def everyone(self, incident, parts: dict) -> dict:
         """A chat's copy as the tablet's card, everyone's: in English, the languages it was said in carried beside it
@@ -447,8 +430,8 @@ class Notices:
             h = {k: v for k, v in h.items() if k != "lang"}
             parts = {**parts, "head": h}
         # ⚠️ EVERYONE'S "TO:" (owner, 2026-11-12): a chat's copy names whom it went to; the tablet's card, everyone's,
-        # names every role the incident went to (to_line for no chat)
-        every = self.to_line(int(incident)) if h and str(incident).isdigit() else None
+        # names every role the incident went to (`whom` for no chat)
+        every = self.whom(int(incident)) if h and str(incident).isdigit() else None
         if every:
             parts = {**parts, "head": {**h, "to": every}}
         return self.restatus(0, parts)
@@ -475,19 +458,31 @@ class Notices:
         t = moment(at) if at else None
         return t.astimezone(ZoneInfo(self.tz)).date().isoformat() if t else None
 
-    def to_line(self, incident: int, also=(), history: list[dict] | None = None, chat_roles=None) -> str | None:
-        """The "To:" of a copy of `incident`. A chat's (`chat_roles`: the roles it gets): whom THAT copy went to —
-        `also` (the roles of the notice being sent) when it is for the chat, else the latest step of its `history` the
-        chat's roles got (owner, 2026-11-12: "To: FM" on the facility manager's still-there, "To: Owner (escalation)"
-        on the owner's escalation). Everyone's (the tablet's card, or a chat no step went to yet): every role the
-        incident went to and the roles its priority reaches (`reaches`). A role the priority does not reach is followed
-        by "(escalation)" (message_format.audience_why). ⚠️ "TO:" FOLLOWS THE PRIORITY (owner, 2026-10-17): a priority
-        nobody is sent says what it does instead, in the desk's words ("digest", "log") — never the roles of the chat
-        the villa's rule posted in. None when nothing says (an older desk that did not carry it, and no step yet): the
-        caller's own fallback."""
-        history = self.state.incident_history(incident) if history is None else history
+    def whom(self, incident: int, chat_roles=None, said: dict | None = None, also=(),
+             history: list[dict] | None = None) -> str | None:
+        """THE "To:" of a copy of `incident`, the one answer every heading reads (heading, retitle, everyone).
+
+        A copy whose bottom line is a step sent to roles (`said`: layout.step_said) names those roles — the same as its
+        "(to: …)". Else a chat's copy (`chat_roles`: the roles it gets) names whom THAT copy went to — `also` (the roles
+        of the notice being sent) when it is for the chat, else the latest step of its `history` the chat's roles got
+        (owner, 2026-11-12: "To: FM" on the facility manager's still-there, "To: Owner (escalation)" on the owner's
+        escalation). Everyone's (the tablet's card, or a chat no step went to yet): every role the incident went to and
+        the roles its priority reaches (`reaches`). A role the priority does not reach is followed by "(escalation)"
+        (message_format.audience_why). ⚠️ "TO:" FOLLOWS THE PRIORITY (owner, 2026-10-17): a priority nobody is sent says
+        what it does instead, in the desk's words ("digest", "log") — never the roles of the chat the villa's rule
+        posted in. None when nothing says (an older desk that did not carry it, and no step yet): the caller's own
+        fallback.
+
+        ⚠️ ONE ANSWER, DRAWN ONCE (architecture review 2026-12-09, item 1; owner, live #288-P1, 2026-12-08: "#288-P1,
+        Owner (existing)" over "Still-there alert sent 01:20 … (to: Owner & FM)"). The heading was drawn from the
+        history, then its "To:" overwritten from the bottom line's step afterwards (to_its_step) — two sources, fixed
+        twelve times since 2026-10-12. The bottom line's step is now this answer's first source."""
         reach = self._reach(incident)
         wanted = self._wanted(reach) if reach is not None else None
+        step = set(said.get("roles") or ()) & set(ROLE_WORDS) if isinstance(said, dict) and said.get("stage") else set()
+        if step:
+            return audience_why(step, wanted)
+        history = self.state.incident_history(incident) if history is None else history
         mine = set(chat_roles or ())
         if mine:
             sent = set(also or ()) & set(ROLE_WORDS)
@@ -715,11 +710,12 @@ class Notices:
                     return "new"
         return EXISTING if history else "new"
 
-    def retitle(self, incident, head, chat: int = 0):
+    def retitle(self, incident, head, chat: int = 0, said: dict | None = None):
         """A copy's heading — its own history lines kept (each chat its own steps) — with the title word and the "To:"
         as the incident stands NOW: the word from `word` (closed since: "closed" in every copy — architecture review
         25, the owner's earlier copy kept "New #9" under "Cleared in Home Assistant on …"; open again since, a fault
-        reopened in the Cockpit: "existing" — both ways), the "To:" from `to_line`. The ONE place that says it
+        reopened in the Cockpit: "existing" — both ways), the "To:" from `whom` (`said`: the step the copy's bottom
+        line says, whom it names). The ONE place that says it
         (architecture review, 2026-10-19: the owner's group kept "(closed)" above "Done on … (Wayan)." while the
         facility manager's copy of the same alert read "(existing)")."""
         h = layout.head_of(head)
@@ -728,12 +724,12 @@ class Notices:
         if not h["word"]:
             # ⚠️ A COPY SENT BEFORE 0.12.152 ("For: Jim, P2 Incident: Follow Up #9") gets the new heading whole the
             # first time it changes (review 28: settled, it kept the old look with the new icons, the other chats the new)
-            return self.heading(chat, int(incident))
+            return self.heading(chat, int(incident), said=said)
         history = self.state.incident_history(incident)
         # until when it is monitored as it stands NOW: moved at each step, gone once it closed
         kept = {k: v for k, v in h.items() if k != "until"}
         return {**kept, "word": self.word(int(incident), None, bool(history)),
-                "to": self.to_line(int(incident), history=history, chat_roles=self.roles_for(chat) if chat else None)
+                "to": self.whom(int(incident), self.roles_for(chat) if chat else None, said, history=history)
                 or h["to"], **({"day": d} if (d := self.day(int(incident))) else {}),
                 **({"until": u} if (u := self.until(int(incident))) else {})}
 

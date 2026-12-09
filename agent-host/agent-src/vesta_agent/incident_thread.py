@@ -64,7 +64,7 @@ class PlainWords:
     """A thread's words as given: its copies' headings, Status and language with no notices to draw them (a test, or a
     thread built before them). notice.Notices is the one the engine uses: the same methods."""
 
-    def retitle(self, iid, head: str, chat: int = 0) -> str:
+    def retitle(self, iid, head: str, chat: int = 0, said: dict | None = None) -> str:
         return head
 
     def heading(self, chat: int, incident: int | None = None) -> str | None:
@@ -106,7 +106,7 @@ class IncidentThread:
         `words`: notice.Notices (or PlainWords): `retitle` (a copy's heading as its incident stands now); `heading` (chat,
         incident): the whole heading again, title, "To:" and EVERY earlier step, used when a copy's status is REPLACED
         (owner, 2026-10-15: "Escalation sent … to Owner" vanished when "Ticket opened…" replaced it); `lang` (chat) and
-        `restatus` (chat, parts): each chat's Status in its own language (owner, 2026-10-23); `to_line` (incident) and
+        `restatus` (chat, parts): each chat's Status in its own language (owner, 2026-10-23); `whom` (incident) and
         `split` (a step's `said`): the tablet's card's "To:" and its state line, everyone's (`tell`); `refold`
         (incident): a history recorded a line per repeat, folded, and each copy's heading then.
         `name`: incidents.Incidents.name, how the incident is named ("#9-P2") in a pointer to its newer message.
@@ -460,7 +460,7 @@ class IncidentThread:
                     # ⚠️ SETTLED BEFORE ITS INCIDENT CLOSED (owner, 2026-10-11): a press settles every copy at once, the desk
                     # closes the incident just after — the group's copy kept "New" above "Done pressed by Fabien"
                     p = layout.of(rec)
-                    head = self.words.retitle(iid, p.get("head") or "", chat)
+                    head = self.words.retitle(iid, p.get("head") or "", chat, p.get("said"))
                     if head != (p.get("head") or ""):
                         n += await self._show(iid, chat, rec, {**p, "head": head})
                     continue
@@ -618,7 +618,7 @@ class IncidentThread:
                 own = layout.of(rec)
                 p = {**parts, "limit": own.get("limit")}
                 # this chat's heading and this step's bottom line, in its own language (notice.Notices.redrawn)
-                p = self.words.redrawn(chat, iid, p, head_for(chat) if head_for else None)
+                p = self.words.redrawn(chat, iid, p, head_for(chat, parts.get("said")) if head_for else None)
                 # ⚠️ ITS OWN WORDS, NEVER THE ENGLISH BACK (owner, 2026-10-23): `parts` are another chat's copy — its
                 # translation, if any, is that chat's; this one draws its own
                 p = self._translate(iid, chat, p)

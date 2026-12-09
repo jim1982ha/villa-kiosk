@@ -517,7 +517,7 @@ then fixed with the probe's scenarios as the tests. Decided:
 - **"To:" follows the priority, never the chat the rule posts in** (owner, 2026-10-17). Skills before code: the alert
   desk carries whom a priority reaches on the incident (`store.Notes.TO`; `desk.reaches` = people_roles' roles, else
   the priority_does word — "digest", "log"; `desk.carry_to` at an opening, a reopening, a priority change and every
-  tick, as `carry_check`). The engine reads it: `Incidents.reaches` → `Notices.to_line`, the ONE "To:" of every copy
+  tick, as `carry_check`). The engine reads it: `Incidents.reaches` → `Notices.whom`, the ONE "To:" of every copy
   of an incident — the roles the priority reaches, widened by every step's roles (an escalation names the owner); a
   priority nobody is sent reads "To: digest" / "To: log", and its step lines "(to: digest)" (`Notices._who`, the
   line's own `reach` record). `Notices.record` writes the roles given and `reach`, never the chat's roles, so no
@@ -529,7 +529,7 @@ then fixed with the probe's scenarios as the tests. Decided:
   (#55 unchanged; the direction stated to the owner on the review page). `IncidentThread.sync` re-heads EVERY copy: a
   chat the step does not concern (`quiet`, from `Notices.concerns`) keeps its own words and lines and takes only the
   heading through `Notices.retitle`, which is now "the title word (`Notices.word`, closed ↔ existing both ways) and
-  the 'To:' (`to_line`) as the incident stands now", computed in that one place; `close()` and `_head_now` use the
+  the 'To:' (`whom`) as the incident stands now", computed in that one place; `close()` and `_head_now` use the
   same. Measured: Done by the FM, the fault reopened in the Cockpit, the tick's reopen request to the FM — the owner's
   group kept "(closed)" over "Done on … (Wayan)." while the FM's copy read "(existing)". Two older tests pinned the
   opposite ("a step to the FM leaves the group's copy untouched"); they now pin the direction: the group's own Status
