@@ -24,8 +24,10 @@ the proxy (`ship` runs it when the proxy is staged). Never move it under `tests/
 - **`dev2`**: all Kiosk work, every contributor. **`main`**: the released add-on; it changes only by
   `npm run backport -- --owner-asked`, when the owner says so in that prompt. **`agent-dev`**: the VESTA Agent.
 - The hooks refuse commits and pushes to `main` (`git config core.hooksPath tools/hooks` once per clone).
-- **Release**: write the new entry at the top of `villa-kiosk/CHANGELOG.md` (what the owner will see, plain words; its
-  `## x.y.z` heading is the version), stage what ships by name, then `npm run ship -- -F msg.txt`. Exit 0 means the
+- **Release**: a reviewer sub-agent first checks the staged diff against the owner's words (`rules/REVIEW.md`). Then
+  write the changelog note (what the owner will see, plain words), stage what ships by name, and run
+  `npm run ship -- -F msg.txt --entry note.md`: it adds the note under the next `## x.y.z` at the top of
+  `villa-kiosk/CHANGELOG.md`, and that heading is the version. Exit 0 means the
   store offers it; anything else is not shipped. CI runs every check before the image is built. Before `ship`, run only
   the test files that name a file you changed (`grep -l <name> tests/oracles/*.mjs`, then the one-file command above on them;
   owner, 2026-11-11: a second file pinning the old screen failed a release), never the whole suite.
