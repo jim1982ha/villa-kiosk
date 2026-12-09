@@ -275,6 +275,12 @@
   --text-secondary: #5A5F5B;
   --text-dim: #9AA09B;
   --text-on-accent: #FFFDF9;
+  /* A switch that is OFF, and a "Turn all on" over devices all off: a plain grey, drawn from each theme's own ink, so
+     it reads in every theme from this one line (owner, 2026-12-09: "replace the green colour of the toggle when it's
+     OFF, to make it grey … keep the red active colour", and the Turn all on circles with it). */
+  --switch-off: color-mix(in srgb, var(--text-primary) 45%, transparent);  /* 45%: the white knob 3:1 or more, every theme */
+  /* …its strokes (the Turn all on circle's icon and outline, tinted under it as every .action): the secondary ink */
+  --switch-off-ink: var(--text-secondary);
 
   /* ⚠️ THE SIX MEANINGS (owner, 2026-11-13: one colour code for every status, utils/stateColors STATUS_COLOR): usual
      green, active red, moving blue (--status-pending), needs attention amber

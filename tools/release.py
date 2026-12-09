@@ -3,10 +3,12 @@
 
     python3 tools/release.py gates                    # every check (what CI runs), then a summary
     python3 tools/release.py ship -F msg.txt          # version, build, commit, push dev2, wait until published
+    python3 tools/release.py ship -F msg.txt --entry note.md   # same, the changelog entry written for you
     python3 tools/release.py backport --owner-asked   # merge dev2 into main, wait for main's build
 
 The top `## x.y.z` heading of villa-kiosk/CHANGELOG.md is the version; `ship` copies it into package.json,
-villa-kiosk/config.yaml and the lockfile. CI is the gate: build.yaml runs `gates` before it builds and publishes the
+villa-kiosk/config.yaml and the lockfile. `--entry note.md` writes that heading for you: the next patch version above
+the released one, then the note, at the top of the changelog, staged. CI is the gate: build.yaml runs `gates` before it builds and publishes the
 image. Home Assistant reads manifests from main only, so `ship` exits 0 once CI has written the channel's manifest
 there naming the version (3: pushed, not published yet; 2: refused, nothing pushed).
 """
@@ -98,6 +100,16 @@ def changelog_version(text: str) -> str:
     return m.group(1)
 
 
+def next_version(current: str) -> str:
+    major, minor, patch = parse_version(current)
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def with_entry(changelog: str, version: str, note: str) -> str:
+    """The changelog with a new top entry `## version` holding the note."""
+    return f"## {version}\n\n{note.strip()}\n\n{changelog}"
+
+
 def config_version(text: str) -> str:
     m = re.search(r'^version:\s*"?([^"\s]+)"?\s*$', text, re.M)
     if not m:
@@ -168,7 +180,7 @@ def wait_for(state, what: str, minutes: float, poll: float) -> int:
 
 # ── ship ─────────────────────────────────────────────────────────────────────
 def ship(message: str | None, dry_run: bool, wait_minutes: float, poll: float = 15,
-         checks=ship_checks, ci=ci_state) -> int:
+         checks=ship_checks, ci=ci_state, entry: str | None = None) -> int:
     git("fetch", "-q", "origin", BRANCH)
     if git("rev-parse", "--abbrev-ref", "HEAD").strip() == "main":
         raise ReleaseError("on main: releases go from dev2 (main changes only by the owner's backport)")
@@ -176,11 +188,24 @@ def ship(message: str | None, dry_run: bool, wait_minutes: float, poll: float = 
         raise ReleaseError(f"HEAD does not contain origin/{BRANCH}: pull first")
     if git("diff", "--name-only").strip():
         raise ReleaseError("unstaged changes in tracked files: stage what ships (by name) or stash the rest")
-    staged = git("diff", "--cached", "--name-only").split()
-    if CHANGELOG not in staged:
-        raise ReleaseError(f"{CHANGELOG} is not staged: its new top entry names the version")
     current = config_version(git("show", f"HEAD:{CONFIG}"))
-    version = changelog_version((ROOT / CHANGELOG).read_text())
+    staged = git("diff", "--cached", "--name-only").split()
+    if entry is not None:
+        if CHANGELOG in staged:
+            raise ReleaseError(f"--entry writes {CHANGELOG}'s top entry: unstage your own entry, or drop --entry")
+        if not entry.strip():
+            raise ReleaseError("the --entry note is empty")
+        if not message and not dry_run:
+            raise ReleaseError("a commit message is needed (-m or -F)")
+        if dry_run:
+            print(f"  dry run: --entry would add `## {next_version(current)}` at the top of {CHANGELOG}")
+        else:
+            (ROOT / CHANGELOG).write_text(with_entry((ROOT / CHANGELOG).read_text(), next_version(current), entry))
+            git("add", CHANGELOG)
+            staged.append(CHANGELOG)
+    if CHANGELOG not in staged and not (entry is not None and dry_run):
+        raise ReleaseError(f"{CHANGELOG} is not staged: its new top entry names the version (or pass --entry note.md)")
+    version = next_version(current) if entry is not None else changelog_version((ROOT / CHANGELOG).read_text())
     if parse_version(version) <= parse_version(current):
         raise ReleaseError(f"the changelog's top entry is {version}, not above {current}: add the entry at the TOP")
     plan = checks(staged)
@@ -270,7 +295,8 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("ship", help="version, build, commit, push dev2, wait until published")
     s.add_argument("-m", "--message")
     s.add_argument("-F", "--file", help="read the commit message from a file")
-    b = sub.add_parser("backport", help="merge dev2 into main (only when the owner asks)")
+    s.add_argument("--entry", help="a file holding the changelog note: ship writes it under the next version")
+    b =sub.add_parser("backport", help="merge dev2 into main (only when the owner asks)")
     b.add_argument("--owner-asked", action="store_true")
     for p in (s, b):
         p.add_argument("--dry-run", action="store_true")
@@ -281,7 +307,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if run_all(GATES + ([] if IN_CI else local(PLAINTEXT_RULES, SECURITY))) else 1
         if a.cmd == "backport":
             return backport(a.owner_asked, a.dry_run, a.wait)
-        return ship(Path(a.file).read_text() if a.file else a.message, a.dry_run, a.wait)
+        return ship(Path(a.file).read_text() if a.file else a.message, a.dry_run, a.wait,
+                    entry=Path(a.entry).read_text() if a.entry else None)
     except ReleaseError as e:
         print(f"❌ {e}", file=sys.stderr)
         return 2
