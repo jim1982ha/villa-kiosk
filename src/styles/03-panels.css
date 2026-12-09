@@ -112,7 +112,8 @@ input[type="range"]::-moz-range-thumb {
   background: var(--bg-input); color: var(--text-secondary);
 }
 /* An ACTION that moves a device ("Lock door", "Unlock door…", a blind's Open and Close, the power button, Play / Pause,
-   a list heading's): tinted and outlined in the colour of the state it leads to (utils/stateColors.leadsTo, `--leads`),
+   a list heading's over locks; over switches a list heading's wears the switches' own state, BulkToggle): tinted and
+   outlined in the colour of the state it leads to (utils/stateColors.leadsTo, `--leads`),
    its icon showing that end. ⚠️ OWNER, 2026-11-22: "I expect to see the Lock Door button in green because that's the
    colour of Locked state", drawn as before, never filled (a fill is the state now: a list's switch, the chosen mode). */
 .big-toggle { color: var(--text-primary); }
