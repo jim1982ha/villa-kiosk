@@ -16,9 +16,16 @@ Keep this file short: add a rule only when the owner states one, and remove rule
 - A fact about a villa device (which door, which sensor, how it was opened) is read from the villa's system before it
   is said, and names the entity it came from.
 - Talk in the screen's words, in plain English: no file names, function names or version ids unless the owner needs
-  them to decide. At most three short questions at a time.
+  them to decide. At most three questions at a time, each standing on its own: what he sees today, what would change,
+  and the pick recommended, so "yes" takes it (owner, 2026-12-06: 13 "what do you mean?" in four days). A helper's
+  words reach him only rewritten this way.
 - Review pages: for each item, what the owner sees today, what he would see after, why in one sentence, the cost; code
-  details in a folded box.
+  details in a folded box. The "after" is a screenshot of the change running in the picture test copy
+  (`.scratch/ui-harness`), or a mock-up in the app's own styles at real size, never a diagram (owner, 2026-12-06: "I
+  want the after picture with what you propose rather than high level sketches"). A page with pictures is published
+  with the pictures as separate files, never packed inside one file (that one did not open on his device).
+- Before a change ships, a reviewer sub-agent checks it against the owner's request, quoted word for word, following
+  `rules/REVIEW.md`; a helper's brief quotes the same words.
 
 ## Words a person reads
 
