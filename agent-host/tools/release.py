@@ -4,6 +4,8 @@
     python3 agent-host/tools/release.py gates              # every gate, even after a red one, then a summary (CI runs this)
     python3 agent-host/tools/release.py ship -F msg.txt    # version → quick checks → commit → push → follow CI until published
     python3 agent-host/tools/release.py ship --dry-run     # what ship would do, changing nothing
+    python3 agent-host/tools/release.py ship -F msg.txt --entry note.md   # the changelog entry written for you:
+                                                            # `## <next patch>` + the note, at the top, staged
 
 ONE VERSION: the top `## x.y.z` of vesta-agent/CHANGELOG.md, written into vesta-agent/config.yaml (what the store
 offers) and agent-src/vesta-agent.yaml (the agent reads it as its __version__, the UI's cache path).
@@ -104,6 +106,16 @@ def changelog_version(text: str) -> str:
     return m.group(1)
 
 
+def next_version(current: str) -> str:
+    major, minor, patch = parse_version(current)
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def with_entry(changelog: str, version: str, note: str) -> str:
+    """The changelog with a new top entry `## version` holding the note."""
+    return f"## {version}\n\n{note.strip()}\n\n{changelog}"
+
+
 def yaml_version(text: str) -> str | None:
     m = re.search(r'^version:\s*"?([^"\s]+)"?\s*$', text, re.M)
     return m.group(1) if m else None
@@ -184,7 +196,8 @@ def starter_strays() -> list[str]:
 
 # ── ship ─────────────────────────────────────────────────────────────────────
 
-def ship(message: str | None, dry_run: bool, wait_minutes: float, poll_seconds: float = 15) -> int:
+def ship(message: str | None, dry_run: bool, wait_minutes: float, poll_seconds: float = 15,
+         entry: str | None = None) -> int:
     git("fetch", "-q", "origin", BRANCH)
     if git("rev-parse", "--abbrev-ref", "HEAD").strip() == "main":
         raise ReleaseError("on main: the agent releases from agent-dev")
@@ -194,10 +207,23 @@ def ship(message: str | None, dry_run: bool, wait_minutes: float, poll_seconds: 
     if git("diff", "--name-only").strip():
         raise ReleaseError("unstaged changes in tracked files: stage what ships (by name) or stash the rest")
     staged = git("diff", "--cached", "--name-only").split()
-    if CHANGELOG not in staged:
-        raise ReleaseError(f"{CHANGELOG} is not staged: its new top entry names the version")
     before = yaml_version(git("show", f"HEAD:{VERSION_SITES[0]}")) or "0.0.0"
-    version = changelog_version((ROOT / CHANGELOG).read_text())
+    if entry is not None:
+        if CHANGELOG in staged:
+            raise ReleaseError(f"--entry writes {CHANGELOG}'s top entry: unstage your own entry, or drop --entry")
+        if not entry.strip():
+            raise ReleaseError("the --entry note is empty")
+        if not message and not dry_run:
+            raise ReleaseError("a commit message is needed (-m or -F)")
+        if dry_run:
+            print(f"  dry run: --entry would add `## {next_version(before)}` at the top of {CHANGELOG}")
+        else:
+            (ROOT / CHANGELOG).write_text(with_entry((ROOT / CHANGELOG).read_text(), next_version(before), entry))
+            git("add", CHANGELOG)
+            staged.append(CHANGELOG)
+    if CHANGELOG not in staged and not (entry is not None and dry_run):
+        raise ReleaseError(f"{CHANGELOG} is not staged: its new top entry names the version (or pass --entry note.md)")
+    version = next_version(before) if entry is not None else changelog_version((ROOT / CHANGELOG).read_text())
     if parse_version(version) <= parse_version(before):
         raise ReleaseError(f"{CHANGELOG}'s top entry is {version}, not above {before}: add the new entry at the TOP")
     skills = any(f.startswith(STARTER_SKILLS) for f in staged)
@@ -253,13 +279,15 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("ship", help="version → quick checks → commit → push → follow CI until published")
     s.add_argument("-m", "--message")
     s.add_argument("-F", "--file", help="read the commit message from a file")
+    s.add_argument("--entry", help="a file holding the changelog note: ship writes it under the next version")
     s.add_argument("--dry-run", action="store_true")
     s.add_argument("--wait", type=float, default=40, help="minutes to wait for main (default 40)")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "gates":
             return 0 if run_gates() else 1
-        return ship(Path(a.file).read_text() if a.file else a.message, a.dry_run, a.wait)
+        return ship(Path(a.file).read_text() if a.file else a.message, a.dry_run, a.wait,
+                    entry=Path(a.entry).read_text() if a.entry else None)
     except ReleaseError as e:
         print(f"❌ {e}", file=sys.stderr)
         return 2

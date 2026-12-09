@@ -21,8 +21,10 @@ $PY agent-host/tools/release.py gates               # the four gates CI runs bef
 $PY agent-host/tools/release.py ship -F msg.txt     # release
 ```
 
-**Release:** add an entry at the TOP of `vesta-agent/CHANGELOG.md` (what the owner will see, plain words; its
-`## x.y.z` heading IS the version, the only version and the only change list), stage what ships by name, then `ship`.
+**Release:** a reviewer sub-agent first checks the staged diff against the owner's words (dev2's `rules/REVIEW.md`).
+Then write the changelog note (what the owner will see, plain words), stage what ships by name, and run
+`ship -F msg.txt --entry note.md`: it adds the note under the next `## x.y.z` at the TOP of `vesta-agent/CHANGELOG.md`,
+and that heading IS the version, the only version and the only change list.
 It writes the version, runs the quick checks (seconds), commits, pushes `agent-dev`, follows the commit's CI run and waits
 for the store: exit 0 = published, 1 = CI failed (the failed step is named), 3 = pushed but not published yet, 2 =
 refused. The tests run once, in CI: never run `gates` or the whole suite locally before a ship; run only the test
