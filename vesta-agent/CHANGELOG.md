@@ -1,3 +1,9 @@
+## 0.12.558
+
+- **One place decides whom an alert's first line names.** The first line and the "(to: …)" on the bottom line now come
+  from the same answer, worked out once, so they cannot drift apart again in a new case. Nothing looks different on
+  Telegram or in VESTA UI.
+
 ## 0.12.557
 
 - **A message's first line and its bottom line agree on whom.** The first line now names exactly whom the step on its
