@@ -136,7 +136,7 @@ def test_every_message_the_agent_sends_on_its_own_is_in_the_one_layout_and_style
     run(v.outcome.carry_out({"siren_gate": R.siren(True, "Intrusion suspected.", ("owner",))}, "alert-desk"))
     run(v._tell_unreachable(FABIEN, "403"))                                     # a person Telegram refuses
     run(v._tell_owner_siren("Siren switched off."))
-    run(v._tell_owner("credit", []))
+    run(v.ai_outage.tell("credit", []))
     run(v.outcome.carry_out({"send": [{"to": "fm", "text": "Something with no title."}]}))
     texts = [t for _, t, _ in v.tg.sent] + [t for _, _, t in v.tg.edits]
     # each title says whom it is to (owner, 2026-12-08): "Approval request, Owner"

@@ -439,8 +439,11 @@ def not_over(store: Store, iid: int) -> dict:
 OPEN_NOW, CLEARING = "open", "clearing"
 #: Closed by a person and not read again yet (a Done, No action needed): the desk reads it after its wait
 AWAITING_READ = "awaiting_read"
-#: Closed "Not a problem" and its problem still lasts: its repeats are recorded only
-HELD = "held"
+#: Closed "Not a problem" and its problem still lasts (`lasting`): its repeats are recorded only. ⚠️ NOT "HELD"
+#: (architecture review 2026-12-09, item 5): store.Incident.HELD is another thing — an OPEN alert held while nobody is
+#: in — and both were the word "held". The same word as the Standing verdict LASTING above, which it is; HELD stays as
+#: this one's old name, for a villa's edited skill of before.
+HELD = LASTING
 #: Closed and watched: back within its watch, it reopens under its own number
 WATCHED = "watched"
 #: Closed for good: not watched, its watch's last word said, or a watch nobody ended long past
@@ -450,12 +453,12 @@ OVER = "over"
 def stage(inc, now: datetime) -> str:
     """Where alert `inc`'s life stands at `now` — ONE answer (architecture review, 2026-11-26: the faults list, the
     fault card and the desk each worked it out from the notes this module writes): OPEN_NOW, CLEARING, AWAITING_READ,
-    HELD, WATCHED or OVER. A person's close waiting for its read-again is AWAITING_READ, whatever its watch."""
+    LASTING, WATCHED or OVER. A person's close waiting for its read-again is AWAITING_READ, whatever its watch."""
     inc = dict(inc) if inc is not None else {}
     if not inc.get("closed_at"):
         return CLEARING if closes_at(inc) else OPEN_NOW
     if lasting(inc, now):
-        return HELD
+        return LASTING
     if awaiting_read(inc):
         return AWAITING_READ
     return WATCHED if watching(inc, now) else OVER

@@ -23,7 +23,7 @@ from .store import alerted_states, entity_names, notes_of
 #: Where an alert's life stands while it still has its problem (alert_watch.stage): open, its all-clear being waited
 #: out, a person's close waiting to be read again, or closed "Not a problem" while it lasts — the person's answer to
 #: the alert is their answer to the device.
-HAS_IT = (alert_watch.OPEN_NOW, alert_watch.CLEARING, alert_watch.AWAITING_READ, alert_watch.HELD)
+HAS_IT = (alert_watch.OPEN_NOW, alert_watch.CLEARING, alert_watch.AWAITING_READ, alert_watch.LASTING)
 
 OFFLINE, BATTERY = "offline", "battery"
 

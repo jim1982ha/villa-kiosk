@@ -1,3 +1,14 @@
+## 0.12.559
+
+- **One message for a critical device offline, whatever the villa's wait.** VESTA now reads how long the villa's
+  critical-devices automation waits before it alerts (10min today) and holds its own offline message 5min longer. Change
+  that wait in the automation and VESTA follows within minutes. If the automation is switched off, VESTA tells the
+  device offline without waiting.
+- **"Gives no reading right now" instead of "does not answer".** On an alert's card, a device that is there but has no
+  value at the moment is now said so. "Does not answer" is kept for a device that is really offline.
+- **An offline fault no longer closes too early after a restart.** A device's other sensors showing no value while the
+  villa's system starts up no longer count as the device being back.
+
 ## 0.12.558
 
 - **One place decides whom an alert's first line names.** The first line and the "(to: …)" on the bottom line now come

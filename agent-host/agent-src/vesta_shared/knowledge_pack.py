@@ -236,7 +236,9 @@ class Asset:
 #: guessed links kept beside its links (asset_links, owner 2026-10-30), so a choice of the page can be taken back.
 #: 6: the chats of the VESTA Kiosk's lists are a table of their own (`chats`), never merged into the villa's people by
 #: name (architecture review round 17, lead 6); the table itself retired, read by nothing (architecture review 20).
-PACK_RULES = 7
+#: 7: the "battery low" flags. 8: each critical-devices automation with its wait before it alerts (critical_watch;
+#: architecture review 2026-12-09) — rebuilt at start, so the night check reads the villa's wait at once.
+PACK_RULES = 8
 
 
 
@@ -286,6 +288,10 @@ class KnowledgePack:
     # villa's "critical devices offline" rule watches (vesta_shared.critical). The chat status, the night check and
     # the reports each had their own idea — a pump critical in one, not in the reports. is_critical reads this only.
     critical: list[str] = field(default_factory=list)
+    # Each automation of that rule (vesta_shared.critical.critical_watch): {rule: its entity id, wait: its Grace period
+    # in minutes, entities: what it watches} — the night check leaves a critical device to ITS automation's alert, for
+    # that wait plus its margin, while that automation is on (watchers_of). Empty in a pack built before.
+    critical_watch: list[dict] = field(default_factory=list)
     # The entities hidden in the villa's system (left out of the families above): what the AI's own search must not
     # offer either (tools.without_hidden) — the Rules page says hidden devices are ignored by the agent.
     hidden: list[str] = field(default_factory=list)
@@ -305,6 +311,14 @@ class KnowledgePack:
         None when not measured. ONE reading of it (architecture review, 2026-10-20: three readers each parsed it)."""
         d = (self.retention or {}).get("raw_history_days")
         return float(d) if isinstance(d, (int, float)) and not isinstance(d, bool) else None
+
+    def watchers_of(self, entity_ids) -> list[dict]:
+        """The critical-devices automations (critical_watch) that watch any of `entity_ids`: by entity, or an entity of
+        the same physical device (a relay listed, its uptime sensor dropping with it — as is_critical reads it)."""
+        mine = set(entity_ids or ())
+        devs = {d for d in (self.physical_device_of(e) for e in mine) if d}
+        return [w for w in self.critical_watch if isinstance(w, dict) and any(
+            e in mine or (self.physical_device_of(e) or "") in devs for e in w.get("entities") or ())]
 
     def is_critical(self, entity_id: str | None) -> bool:
         """`entity_id` is one of the villa's critical devices: named in its list, or an entity of a device it names
@@ -640,8 +654,9 @@ def _norm_entities(registry: dict, states: dict | None) -> list[dict]:
 
 def build_pack(registry: dict, helpers: list[dict], states: dict | None = None,
                bom_rows: list[dict] | None = None, channels: dict | None = None, generated_at: str = "", villa: str | None = None,
-               critical=(), detailed_days: float | None = None) -> KnowledgePack:
-    """`critical`: the entities the villa's own "critical devices offline" rule watches (vesta_shared.critical).
+               critical=(), detailed_days: float | None = None, critical_watch=()) -> KnowledgePack:
+    """`critical`: the entities the villa's own "critical devices offline" rule watches (vesta_shared.critical), and
+    `critical_watch` each automation of it with its wait.
     `detailed_days`: how many days of every change the villa's system holds, measured (vesta_shared.retention)."""
     cfg = registry.get("config", {})
     # ⚠️ HIDDEN IS LEFT OUT TOO (owner, 2026-10-15): an entity the owner hides in the villa's system (never disabled:
@@ -769,6 +784,7 @@ def build_pack(registry: dict, helpers: list[dict], states: dict | None = None,
         battery_flags=sorted(e["entity_id"] for e in live
                              if e.get("device_class") == "battery" and family_of(e) != "battery"),
         critical=sorted(set(critical or ())),
+        critical_watch=[dict(w) for w in critical_watch or ()],
         hidden=sorted(e["entity_id"] for e in live if e["hidden"]),
     )
     # an asset is critical when one of its entities is (is_critical: by entity or by device) — never by what it is

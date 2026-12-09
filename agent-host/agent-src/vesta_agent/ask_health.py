@@ -88,7 +88,7 @@ class AskHealth:
     async def watch(self, stop: asyncio.Event, changed: Callable[[], Awaitable[None]], every: float = LOOK_S,
                     ai_changed: Callable[[str | None, str | None], Awaitable[None]] | None = None) -> None:
         """Look every `every` seconds until `stop`; `changed()` when what is said differs from the look before, and
-        `ai_changed(was, now)` when the AI's lasting problem did (the owner's Telegram, app._ai_changed)."""
+        `ai_changed(was, now)` when the AI's lasting problem did (the owner's Telegram, ai_outage.AiOutage.changed)."""
         was = self.link.problem
         while not stop.is_set():
             try:

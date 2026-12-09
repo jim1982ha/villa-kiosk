@@ -48,14 +48,13 @@ from .in_progress import FAILED, InProgress
 from .incidents import Incidents
 from .siren import Siren
 from .actions import Actions, related_entities
-from .api_errors import NEEDS_THE_OWNER, cause
 from .delivery import Delivery
 from .config import STARTER_DIR
 from .ha_events import CONTEXT_KEY, REGISTRY_EVENTS, HaEvents
 from . import layout
 from .approvals import Approvals
 from .posting import Poster
-from .translation import Translations, alert_names, incident_names, names_seconds, villa_names
+from .translation import Translations, incident_names, villa_names
 from .villa_messages import VillaMessages
 from .incident_thread import IncidentThread
 
@@ -66,7 +65,7 @@ from .kiosk_messages import KioskMessages
 from .kiosk_owed import KioskOwed
 from .alert_buttons import AlertButtons
 from .outcome import Outcome
-from vesta_shared import occupancy, visit_state
+from vesta_shared import occupancy
 from vesta_shared import villa_recipients
 from .voice import TelegramAudio, Voice
 from .transcriber import villa_entity_ids
@@ -74,7 +73,9 @@ from . import answering, missed_at_start, speech
 from .tickets import Tickets
 from .policy import Policy, problems as policy_problems
 from .roster import NOT_LISTED, Person
-from .routing import Origin, Routing
+from .ai_outage import AiOutage
+from .alert_intake import AlertIntake
+from .routing import Origin
 from .scheduler import Scheduler, every as scheduler_every
 from .command_offers import CommandOffers
 from .command_request import Request, Requests
@@ -140,8 +141,6 @@ def _seconds_since(iso) -> float | None:
     return (datetime.now(timezone.utc) - at).total_seconds() if at.tzinfo else None
 
 
-#: The problem the owner was last told stops the AI, until told it answers again (app._ai_changed).
-OWNER_TOLD_OPEN = "owner_told:open"
 
 class Vesta:
     def __init__(self, settings, telegram: Telegram | None = None, reader=None, writer_factory=None,
@@ -162,6 +161,8 @@ class Vesta:
         self._devices_due: float | None = None
         self._devices_task: asyncio.Task | None = None
         self.reader = reader or McpClient(settings.ha_mcp_url, settings.timezone, write=False)
+        # an alert handed over, taken in before the alert desk reads it (the reader asked each time: tests replace it)
+        self.intake = AlertIntake(self.state, lambda: self.reader)
         self.writer_factory = writer_factory or (lambda: McpClient(settings.ha_mcp_url, settings.timezone, write=True))
         if telegram is not None:
             self.tg = telegram
@@ -291,9 +292,11 @@ class Vesta:
         self.ai_link = AiLink(settings.anthropic_api_key)
         runner.LINK = self.ai_link
         self.ask_health = AskHealth(self.reader, self.ai_link)
+        # the owner told on Telegram that the AI cannot answer, and that it answers again (ai_outage.py)
+        self.ai_outage = AiOutage(self.state, self.policy, lambda res, **kw: self.outcome.carry_out(res, **kw))
         self.voice.transcriber.spoken = self.ask_health.spoken     # a spoken question heard, or not, is news too
         self.turns = Turns(settings, self.state, self.policy, server_tools=self._server_tools, toolbox=self.toolbox,
-                           system_prompt=self.system_prompt, tell_owner=self._tell_owner, safe=self._safe)
+                           system_prompt=self.system_prompt, tell_owner=self.ai_outage.tell, safe=self._safe)
         self.jobs = AiJobs(settings, self.state, self.policy, self.skills, self.delivery, self.chat_jobs, self.outcome,
                            turns=self.turns, safe=self._safe)
         # a command skill a reply names, offered as a button and run as if typed (command_offers.py)
@@ -561,6 +564,12 @@ class Vesta:
                      reached="Only its end is kept.", told="")
         self.state.log("pack", {"ok": ok, "stderr": scrub((p.stderr or "")[-kept:], self.s.secrets()) if not ok else ""})
         log.info("Knowledge pack %s", "built" if ok else "FAILED (see the state log)")
+        if ok:
+            # ⚠️ WHAT IT COULD NOT READ, SAID (architecture review 2026-12-09): a built pack's own warnings (a critical
+            # automation's Grace period unreadable, the history's depth not measured) were thrown away with its stderr
+            for line in scrub((p.stderr or "")[-kept:], self.s.secrets()).splitlines():
+                if line.strip():
+                    log.warning("Knowledge pack: %s", line.strip())
         try:
             return json.loads(p.stdout or "{}")
         except ValueError:
@@ -675,20 +684,15 @@ class Vesta:
         return await self.handle_message(event_type, data)
 
     async def on_critical(self, event: dict) -> None:
-        # once each, whichever way it came: the socket, or the catch-up at start (missed_at_start.py)
-        # ⚠️ BY ITS MOMENT TOO: a rule's repeat ("still there") is a new handover under the same incident id and phase
-        if event.get("incident_id") and event.get("timestamp") and self.state.alert_seen(
-                f"{event['incident_id']}:{event.get('phase') or ''}:{event['timestamp']}"):
-            log.info("Alert already taken in: %s (%s)", event.get("label") or event.get("rule_id"), event.get("phase"))
+        # taken in once, its visit and its devices' names read as the villa has them now (alert_intake.py)
+        if not await self.intake.take(event):
             return
-        await self._visit_now(event)
         os.makedirs(os.path.join(self.s.out_dir, "events"), exist_ok=True)
         path = os.path.join(self.s.out_dir, "events", f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S%f}.json")
         with open(path, "w", encoding="utf-8") as f:
             json.dump(event, f)
         log.info("Alert received: %s — %s (%s)", event.get("phase") or "?", event.get("label") or event.get("rule_id"),
                  event.get("blueprint") or "no blueprint")
-        await self._alert_names(event)
         handled = False
         for sk, cmd in self.skills.handlers("critical_event"):
             if cmd:
@@ -703,45 +707,6 @@ class Vesta:
         if not handled:
             log.warning("Alert received but no skill handles critical events (alert-desk deleted?)")
         self.state.log("critical_event", {"rule": event.get("rule_id"), "phase": event.get("phase"), "handled": handled})
-
-    async def _visit_now(self, event: dict) -> None:
-        """A visit's step with its record as the villa holds it NOW (`visit.now`: who holds it, each chat's card, the
-        villa's replies, an answer, a reminder sent, its latest step), read through the app's reader — the alert desk tells the step from
-        it. ⚠️ AN EVENT IS THE RECORD AS IT WAS (owner's drill #129): VESTA restarted mid-visit took in the events it
-        missed, each saying "VESTA holds it" from before the villa took it back — it rang the door again in both chats
-        over the villa's own reply. BOUNDED, NEVER FATAL (names_seconds): unread, the event says it as it was."""
-        v = event.get("visit")
-        rec = v.get("record") if isinstance(v, dict) else None
-        if not (isinstance(rec, str) and rec.startswith("sensor.") and event.get("incident_id")):
-            return
-        try:
-            got = await asyncio.wait_for(asyncio.to_thread(self.reader.states, [rec]), timeout=names_seconds())
-        except Exception as e:  # noqa: BLE001 — a timeout too: the event as it was
-            log.info("The visit's record could not be read (%s): its event is taken as it was", type(e).__name__)
-            return
-        row = ((got or {}).get(rec) or {}) if isinstance(got, dict) else {}
-        # ⚠️ ENDED WHILE VESTA WAS AWAY (owner's drill, 2026-11-07, #138): the catch-up replayed a visit the villa had
-        # closed, VESTA opened it again, told the villa and rewrote its record — what the record says now, as the tick
-        # reads it too (visit_state.now_of: one decision), the alert desk telling the step from it
-        now = visit_state.now_of(row, event["incident_id"])
-        if now is not None:
-            v["now"] = now
-
-    async def _alert_names(self, event: dict) -> None:
-        """The alert's devices as the villa's system names them now, kept for its card's translation (translation.py:
-        a name is a value, never words to translate). ⚠️ BOUNDED (names_seconds), NEVER FATAL: the card goes on with
-        the names kept before and the knowledge pack's."""
-        ents = event.get("entities")
-        ents = str(ents).split(",") if isinstance(ents, str) else ents if isinstance(ents, list) else []
-        ents = [e.strip() for e in ents if isinstance(e, str) and "." in e]
-        if not ents:
-            return
-        try:
-            names = await asyncio.wait_for(asyncio.to_thread(alert_names, self.reader, ents), timeout=names_seconds())
-            self.state.note_entity_names(names)
-        except Exception as e:  # noqa: BLE001 — a timeout too: the names already known are used
-            log.info("The alert's device names could not be read from the villa's system (%s): the names already "
-                     "known are used", type(e).__name__)
 
     async def catch_up(self, connected: asyncio.Event, last_heard: str | None) -> int:
         """Once the villa is heard again: every alert handed over and every Telegram update people sent while the agent
@@ -1145,38 +1110,6 @@ class Vesta:
         log.info("Told the owner that chat %s cannot be reached", chat)
 
     # ------------------------------------------------------------------ scheduled model jobs
-    async def _tell_owner(self, problem: str | None, already_told: list[int]) -> None:
-        """No credit, a refused key: every reply and report stops until the owner acts. Told in the owner
-        chat at most every 12 hours per kind, and not again in a chat that was just told."""
-        text = NEEDS_THE_OWNER.get(problem or "")
-        if not text or not Routing(self.policy()).target("owner"):
-            return
-        now = datetime.now(timezone.utc)
-        last = self.state.owner_told(problem)
-        again = limit("notices.owner_repeat_hours", 12, unit="hours", group="text", lo=1, hi=168,
-                      says="How often the owner is told again that the AI cannot answer (no credit, a refused key).",
-                      reached="Not told again before this many hours.", told="")
-        if last and now - datetime.fromisoformat(last) < timedelta(hours=again):
-            return
-        self.state.mark_owner_told(problem, now.isoformat())
-        self.state.put(OWNER_TOLD_OPEN, problem)
-        await self.outcome.carry_out({"send": [{"to": "owner", "title": "The AI cannot answer", "text": text}]},
-                                     skip=already_told)
-
-    async def _ai_changed(self, was: str | None, now: str | None) -> None:
-        """The AI link's lasting problem changed (ai_link.py, seen by Ask VESTA's look each minute). ⚠️ THE OWNER HEARS
-        WHAT THE BUTTON SHOWS (architecture review, 2026-12-05): a problem only a translation or a photo pick met at
-        night reached nobody, and "the AI answers again" was never said. Told: a problem that needs the owner, as a
-        turn tells it (the same 12-hour pause), and its end, once, when the owner was told of it."""
-        if now in NEEDS_THE_OWNER:
-            await self._tell_owner(now, [])
-        elif now is None and was and self.state.get(OWNER_TOLD_OPEN):
-            self.state.put(OWNER_TOLD_OPEN, "")
-            if Routing(self.policy()).target("owner"):
-                await self.outcome.carry_out({"send": [{"to": "owner", "title": "The AI answers again",
-                                                        "text": f"The VESTA Agent answers again. It had stopped "
-                                                                f"because {cause(was)}."}]})
-
     async def housekeeping(self) -> None:
         if not self.server_tools and _now_local(self.s.timezone).minute % 10 == 0:
             await self.refresh_server_tools()
@@ -1328,7 +1261,7 @@ class Vesta:
             tasks.append(asyncio.create_task(self.kiosk.heartbeats(stop, cadence=self.kiosk_cadence,
                                                                    answered=self.kiosk_answered,
                                                                    ask=lambda: self.ask_health.said)))
-            tasks.append(asyncio.create_task(self.ask_health.watch(stop, self._ask_changed, ai_changed=self._ai_changed)))
+            tasks.append(asyncio.create_task(self.ask_health.watch(stop, self._ask_changed, ai_changed=self.ai_outage.changed)))
             if hasattr(self.kiosk, "origins"):
                 tasks.append(asyncio.create_task(self.kiosk.origins(stop)))     # the VESTA UI's public address
             # the tablets' questions (tablet.py): collected from the Kiosk, which never calls the agent

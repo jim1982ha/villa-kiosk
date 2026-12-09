@@ -1,5 +1,5 @@
 """Where a visit stands, decided once (vesta_shared.visit_state): the villa's record as read now x the incident as VESTA
-last saw it x the event's phase -> what VESTA does. The engine's read (app.Vesta._visit_now) and the desk's tick
+last saw it x the event's phase -> what VESTA does. The engine's read (alert_intake.AlertIntake) and the desk's tick
 (visits_over) read the record through the same function. Synthetic: every id invented."""
 from __future__ import annotations
 

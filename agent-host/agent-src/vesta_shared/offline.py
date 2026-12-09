@@ -23,7 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from .device_state import OFFLINE_NOW
+from .device_state import OFFLINE_NOW, answers
 from .limits import limit
 from .timeutil import villa_time
 
@@ -41,18 +41,12 @@ def watched_kinds() -> list[str]:
 NO_READING = frozenset({"unavailable", "unknown"})
 
 
-def answers(pack, entity_id: str, state) -> bool:
-    """Whether `entity_id`, in `state` (its state string, None: not read), says its device is there: read, and not
-    offline by the pack's standing ("unknown" answers: a device with no value to give; a device asleep between its
-    reports answers too). THE one reading of "a device that answers is not offline" (devices_offline, and
-    device_answers for a fault already open)."""
-    return state is not None and pack.standing(entity_id, state) != OFFLINE_NOW
-
-
-def device_answers(pack, entity_ids, states_of) -> bool:
+def device_answers(pack, entity_ids, states_of, now=None) -> bool:
     """Whether the physical devices of `entity_ids` answer through ANY of their entities the pack knows (`states_of`:
-    the client's states(ids)) — a fault opened for a device's dead event sensors closes once the device is seen
-    answering (villa, 2026-10-25). A read that fails answers nothing."""
+    the client's states(ids)) at `now` (device_state.answers: a sibling with no value answers only past the settle time
+    after a restart; `now` None, as a villa's edited skill of before calls it: only a value or asleep) — a fault opened
+    for a device's dead event sensors closes once the device is seen answering (villa, 2026-10-25). A read that fails
+    answers nothing."""
     keys = {pack.device_key(e) for e in entity_ids}
     siblings = sorted({r["entity_id"] for r in pack.rows() if r.get("entity_id")
                        and pack.device_key(r["entity_id"], r) in keys} - set(entity_ids))
@@ -62,7 +56,7 @@ def device_answers(pack, entity_ids, states_of) -> bool:
         st = states_of(siblings) or {}
     except Exception:  # noqa: BLE001 — not read is not answering
         return False
-    return any(answers(pack, e, (st.get(e) or {}).get("state")) for e in siblings)
+    return any(answers(pack, e, st.get(e), now) for e in siblings)
 
 
 def history_days() -> int:
@@ -216,7 +210,10 @@ def devices_offline(pack, states: dict, now: datetime, families, *, min_minutes:
             # ⚠️ "unknown" IS NOT OFFLINE (villa, 2026-10-04): a sensor with no value to give while its device reports;
             # nor is "unavailable" from a device asleep between its reports (vesta_shared.asleep) — the pack's standing
             if not eid or pack.standing(eid, st.get("state")) != OFFLINE_NOW:
-                if eid and answers(pack, eid, st.get("state")):
+                # ⚠️ IN DOUBT, NO FAULT OPENS (architecture review 2026-12-09, item 2): a sibling there without a value
+                # keeps its device from being called offline — the close asks more (device_state.answers: past the
+                # settle time), so in doubt a fault neither opens nor closes
+                if eid and st.get("state") is not None:
                     answering.add(pack.device_key(eid, row))
                 continue
             label = pack.device_label(pack.physical_device_of(eid))
