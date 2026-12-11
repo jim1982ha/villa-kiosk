@@ -233,7 +233,7 @@ def persist_night(ctx, findings: list, today: date, now_ref: datetime, notes: li
     findings = findings + found
     notes += said
     for f in back:
-        Problems(store).close_finding(f, today.isoformat(), BACK_NOTE)
+        Problems(store).close_finding(f, today.isoformat(), f.get("ended") or BACK_NOTE)
     # a battery that moved a step ("within the week" → "replace now", or back) is handed to its new fault, never cleared
     moved = battery_moved(store.findings(status="open"), findings)
 
@@ -513,6 +513,7 @@ def hidden_in_rule_findings(cli, pack, states: dict, store, at: datetime | None 
 FORGOTTEN = "pm-missing-forgotten"
 FORGOTTEN_NOTE = "Closed: removed on purpose, no longer watched."
 BACK_NOTE = E.BACK_NOTE
+OFF_NOTE = E.OFF_NOTE
 
 
 def forget_dismissed(store, day: str) -> list[int]:
@@ -566,6 +567,14 @@ def missing_findings(store, pack, cli, now: datetime, zone: str, near=None, name
     nostate = sorted(e for e in ids if e not in states and e not in forgotten and e in base)
     # (never read while the villa's system settles: both checks rest then, vesta_shared.restart)
     gone = cli.not_found(nostate) if nostate else set()
+    # ⚠️ TURNED OFF IS NOT MISSING (owner, 2026-12-11: "Why do I see this fault in Vesta? I think the camera is there"):
+    # a camera's Substream entity disabled in the villa's system has no state and reads "not found", so the camera was
+    # "missing from the villa's system" while it streamed. An entity the villa's registry still has, disabled on purpose,
+    # is not watched; its open fault, no longer found, clears at the next check.
+    off = {r["entity_id"] for r in cli.entity_entries(sorted(gone)) if r.get("disabled_by")} if gone else set()
+    gone -= off
+    back += [{**f, "ended": OFF_NOTE} for f in open_ if f not in back and E.entities_of(f)
+             and all(e in states or e in off or e in forgotten for e in E.entities_of(f)) and set(E.entities_of(f)) & off]
     groups: dict[str, list[str]] = {}
     for e in sorted(gone):
         groups.setdefault((seen.get(e) or {}).get("device") or e, []).append(e)

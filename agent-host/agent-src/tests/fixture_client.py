@@ -114,6 +114,11 @@ class FixtureClient(HABase):
     def registry(self):
         return self._load("registry.json", {"entities": [], "areas": [], "devices": []})
 
+    def entity_entries(self, entity_ids):
+        # registry.json's entities: the rows the villa's registry has (a disabled one has no state, and is listed)
+        want = set(entity_ids)
+        return [e for e in self.registry().get("entities") or [] if e.get("entity_id") in want]
+
     def logbook(self, start, end, entity_id=None):
         rows = self._load("logbook.json", {"entries": []})["entries"]
         out = []

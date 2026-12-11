@@ -170,7 +170,7 @@ def gone_missing(store, pack, client, now: datetime, params, zone: str, settle_m
         return none
     moved, closed, new = [], [], []
     for f in back:
-        moved += Problems(store).close_finding(f, day, N.BACK_NOTE)
+        moved += Problems(store).close_finding(f, day, f.get("ended") or N.BACK_NOTE)
         closed.append(f["id"])
     for f in found:
         row = store.open_finding(f.rule_id, f.entity_id)
