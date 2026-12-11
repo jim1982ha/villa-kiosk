@@ -1,3 +1,11 @@
+## 2.496.1013
+
+- TV window: when the TV is on, a "Now on" row shows the app's logo, its name and whether it is playing or paused, and the window's icon becomes the app's logo. Both change when another app is opened. Apps without a logo here show a plain app icon, inputs (HDMI) a plug.
+
+## 2.496.1012
+
+- TV window: when the TV is on, its pill shows what it is showing (for example "YouTube" or "HDMI 1") instead of "On". It still says "On" when the TV reports no source.
+
 ## 2.496.1011
 
 - On the Rooms button, the floor pill now shows where the floor stands: "1F" at the bottom right corner, "2F" at the top right corner.
