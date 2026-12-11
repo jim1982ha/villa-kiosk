@@ -45,7 +45,7 @@ export const HAServices = {
 
   // --- Locks ---
   // by the device's own domain (domainRules.flipService): a lock locks and unlocks, a switch placed as a lock is
-  // turned off and on (stateColors.lockState: "off" locked, "on" unlocked)
+  // turned off and on (entityState.lockState: "off" locked, "on" unlocked)
   lockDoor: (ws: WS, id: string) => { const f = flipService(id, false, true); return ws.callService(f.domain, f.service, {}, t(id)); },
   unlockDoor: (ws: WS, id: string) => { const f = flipService(id, true, true); return ws.callService(f.domain, f.service, {}, t(id)); },
 

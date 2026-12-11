@@ -7,9 +7,36 @@
 // deliberately doesn't attempt; this file is only the generic fallback.
 
 import type { HassEntity } from "@/types/ha.types";
-import { lockBolt } from "@/utils/stateColors";
-import { isUnavailable } from "@/utils/deviceHealth";
+import { TRANSITIONAL_STATES } from "@/utils/stateColors";
+import { contactOf, isUnavailable } from "@/utils/deviceHealth";
 import { domainOf } from "./entityDomain";
+
+/** A state in a lock's words, for any device drawn as a lock (here since 2026-12-11: words, not a colour). ⚠️ A SWITCH PLACED AS A LOCK READ "UNKNOWN" (review
+ *  approved by the owner, 2026-12-07: "a light is what you placed as a light", so a relay placed as a lock is a lock):
+ *  it says "on" or "off", no lock word, so the Locks tile said "1 Unknown" and readiness "not reporting" while its
+ *  badge drew it open. One rule for every lock-drawn device: "on" is unlocked, "off" locked; anything else as said. */
+export function lockState<S extends string | undefined | null>(state: S): S | "unlocked" | "locked" {
+  return state === "on" ? "unlocked" : state === "off" ? "locked" : state;
+}
+
+/** Where a lock's bolt is, as every reader of a lock asks it: "thrown" (locked — the quiet, secure rest state), "open"
+ *  (unlocked, or open: not secured, as the lock itself says), "jammed" (it said so: not secured, the retry stays
+ *  offered), "moving" (locking / unlocking: on its way, nobody observed either rest state) or "unknown" (contact lost, or
+ *  no value). Never "open" on anything short of the lock saying so.
+ *
+ *  ⚠️ FIVE ANSWERS (architecture review scan 2, 2026-10-19): the switch (entityState.switchPosition), the summary's
+ *  counts (villaSummary), the lock window's header icon, its pill icon and its button each read the raw state their
+ *  own way — the header showed an OPEN padlock for a jammed, locking or unavailable lock while the pill beside it
+ *  showed a closed one, and the summary counted an "open" lock as neither locked nor unlocked. */
+export type LockBolt = "thrown" | "open" | "jammed" | "moving" | "unknown";
+export function lockBolt(raw: string | undefined | null): LockBolt {
+  const state = lockState(raw);
+  if (contactOf(state) !== "ok") return "unknown";
+  if (state === "locked") return "thrown";
+  if (state === "unlocked" || state === "open") return "open";
+  if (state === "jammed") return "jammed";
+  return TRANSITIONAL_STATES.has(state as string) ? "moving" : "unknown";
+}
 
 export const OFF_STATES = new Set(["off", "unavailable", "unknown", ""]);
 
@@ -43,7 +70,7 @@ export function switchPosition(e: HassEntity | undefined, domain?: string): Swit
   if (isUnavailable(e) || e == null) return "unknown";
   const d = domainOf(domain ?? e.entity_id);
   if (d === "lock") {
-    const bolt = lockBolt(e.state);                    // the one reading of a lock (stateColors.lockBolt)
+    const bolt = lockBolt(e.state);                    // the one reading of a lock (lockBolt, above)
     if (bolt === "moving" || bolt === "unknown") return "unknown";
     // ⚠️ `jammed` IS NOT `unknown`, AND THE DIFFERENCE IS WHETHER ANYTHING WAS
     // OBSERVED. A jammed lock reported its state: the bolt did not throw, so
