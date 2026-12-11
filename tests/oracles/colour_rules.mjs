@@ -48,7 +48,9 @@ ck("each domain's states read the meaning the rule gives them", bad.length === 0
 {
   // owner, 2026-11-15: a cover part of the way open is its own state, in the moving colour; fully open active, closed usual
   const { coverState } = await import("@/utils/panelRules");
-  const { coverPill } = await import("@/config/reading");
+  const { deviceWindowState } = await import("@/config/windowState");
+  const coverPill = (id, state, position, rule) =>
+    deviceWindowState("cover", { entity_id: id, state, attributes: { current_position: position } }, { entityId: id }, rule).pill;
   ck("a cover open at 47% is partially open, in the moving colour; at 100% open; closed closed; one with no position as it says",
      coverState("open", 47) === "partially_open" && coverState("open", 100) === "open" && coverState("closed", 0) === "closed"
      && coverState("open", undefined) === "open"
@@ -180,8 +182,13 @@ ck("the On button's meaning comes from the table: on active, off usual, no value
    && powerStatus("unknown", "opening", "cover.x") === "transitional");
 // owner, 2026-11-13: the window's pill says the state; the power button names its action. Since 2026-11-22 (colour
 // code) its colour is where it leads, as "Lock door" the locked green (owner, 2026-11-22), tinted, never filled
-const { controlPill } = await import("@/config/reading");
-const { stateFill, pillKey, leadsTo } = await import("@/utils/stateColors");
+const { deviceWindowState } = await import("@/config/windowState");
+// a window's pill as ControlFrame reads it: a switch's ("power") when it has a position, else its state's ("state")
+const controlPill = (id, entity, power, rule) => {
+  const { pill, nowOn } = deviceWindowState(power ? "power" : "state", entity, { entityId: id }, rule);
+  return { text: pill.text, tone: pill.tone, ...(nowOn && { showing: { source: nowOn.source, activity: nowOn.activity.text, activityTone: nowOn.activity.tone } }) };
+};
+const { stateFill, leadsTo } = await import("@/utils/stateColors");
 const button = (on) => draw(h(PowerToggle, { on, leads: leadsTo("light.x", on ? "off" : "on", PLAIN_STATUS), onClick: () => {} }));
 ck("  ...the power button says what a tap does in words, in the colour of where it leads, never a category's",
    button(true).includes("Turn off") && button(false).includes("Turn on")
@@ -191,7 +198,8 @@ ck("  ...every action wears where it leads: Lock door and Close green, Unlock do
    leadsTo("lock.x", "locked", PLAIN_STATUS)["--leads"] === STATUS_COLOR.usual && leadsTo("lock.x", "unlocked", PLAIN_STATUS)["--leads"] === STATUS_COLOR.active
    && leadsTo("cover.x", "closed", PLAIN_STATUS)["--leads"] === STATUS_COLOR.usual && leadsTo("cover.x", "open", PLAIN_STATUS)["--leads"] === STATUS_COLOR.active);
 ck("  ...a window's controls read the state from its pill: stateFill of the pill's meaning, white ink on the strong fills, dark on amber",
-   pillKey(STATUS_PILL_CLASS.active) === "active" && pillKey(STATUS_PILL_CLASS.warn) === "warn"
+   JSON.stringify(deviceWindowState("power", { entity_id: "light.x", state: "on", attributes: {} }, { entityId: "light.x" }, PLAIN_STATUS).fill) === JSON.stringify(stateFill("active"))
+   && JSON.stringify(deviceWindowState("lock", { entity_id: "lock.x", state: "jammed", attributes: {} }, { entityId: "lock.x" }, PLAIN_STATUS).fill) === JSON.stringify(stateFill("warn"))
    && stateFill("usual")["--state"] === STATUS_COLOR.usual && stateFill("active")["--state-ink"] === "#ffffff"
    && stateFill("warn")["--state-ink"] === "#17191A");
 const light = (state) => ({ entity_id: "light.x", state, attributes: {} });
@@ -278,7 +286,6 @@ ck("no .ts/.tsx outside the table names a status or category token as a colour: 
   const css = ["01-base.css", "02-hud.css", "03-panels.css", "07-facility.css", "08-shared.css"].map((f) => read(`styles/${f}`)).join("\n");
   ck("rule 1: a button that acts wears where it leads, tinted and outlined (.action, --leads); what is chosen now is filled in the state",
      /\.btn\.action \{\s*background: color-mix\(in srgb, var\(--leads\) 18%/.test(css)
-     && /stateFill\(pillKey\(shown\.tone\)\)/.test(read("components/panels/ControlFrame.tsx"))
      && (read("components/panels/CoverPanel.tsx").match(/look="action"/g) ?? []).length === 2
      && /look="action"/.test(read("components/panels/MediaPanel.tsx")) && /big-toggle action/.test(read("components/panels/DeviceAction.tsx")) && /<DeviceAction /.test(read("components/panels/LockPanel.tsx")));
   ck("rule 2: red is only \"in use\": no app red (--status-danger), no second green (--status-on), no red button",

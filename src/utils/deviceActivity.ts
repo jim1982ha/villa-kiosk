@@ -20,9 +20,9 @@ import type { EntityMapping, EntityType } from "@/types/scene.types";
 import type { DeviceSurfaceState } from "@/config/EntityCategories";
 import { conditionOf, windowStatusOf, type DeviceCondition } from "@/config/deviceCondition";
 import { deviceTypeOf } from "@/config/EntityMap";
-import { statusRule, TRANSITIONAL_STATES, lockBolt, type StatusKey, type StatusRule } from "@/utils/stateColors";
+import { statusRule, TRANSITIONAL_STATES, type StatusKey, type StatusRule } from "@/utils/stateColors";
 import { devicePower } from "@/utils/devicePower";
-import type { SwitchPosition } from "@/utils/entityState";
+import { lockBolt, type SwitchPosition } from "@/utils/entityState";
 import { phantomEntity } from "@/utils/phantomEntity";
 import { isPicture } from "./entityDomain";
 import { countsAsOn } from "./domainRules";
@@ -273,8 +273,8 @@ export function classifyDeviceActivity({ type, entity: s, condition }: Pick<Devi
     // TRANSITIONAL_STATES with the status palette).
     // ⚠️ AN UNLOCKED DOOR IS IN USE, NOT AN ALARM (owner, 2026-10-26: calm everywhere): "on", its plain dot (the
     // condition); only a jammed lock — the bolt failed — is a fault. What it does is where its bolt is (the one reading
-    // of a lock, stateColors.lockBolt): quiet while thrown or moving, else open (a switch drawn as a lock: "off"
-    // locked, "on" open, stateColors.lockState).
+    // of a lock, entityState.lockBolt): quiet while thrown or moving, else open (a switch drawn as a lock: "off"
+    // locked, "on" open, entityState.lockState).
     case "lock": {
       const bolt = lockBolt(s.state);
       return bolt === "thrown" || bolt === "moving" ? "off" : "on";

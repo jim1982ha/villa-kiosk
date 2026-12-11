@@ -8,12 +8,13 @@
 //
 // ⚠️ SIX PLACES ANSWERED IT (to 2.496.542): the class table's flags were read by alertStateFor, problemStateOf,
 // alertIsFault, inUse and glowsRoom (BinarySensorClasses); a lock was read three ways (deviceActivity's own branch,
-// its private inUseNow, stateColors.lockBolt); the Cockpit filtered the alarms a second time with a rule that could no
+// its private inUseNow, entityState.lockBolt); the Cockpit filtered the alarms a second time with a rule that could no
 // longer match. Each reading of a device now asks conditionOf, a lock through lockBolt.
 
 import type { EntityType } from "@/types/scene.types";
 import type { HassEntity } from "@/types/ha.types";
-import { binaryStatus, lockBolt, statusKeyFor, type StatusKey } from "@/utils/stateColors";
+import { binaryStatus, statusKeyFor, type StatusKey } from "@/utils/stateColors";
+import { lockBolt } from "@/utils/entityState";
 import { contactOf } from "@/utils/deviceHealth";
 import { alertStateFor, binarySensorClassInfo, isMotionSensor } from "./BinarySensorClasses";
 
@@ -47,7 +48,7 @@ function binaryCondition(entityId: string, deviceClass: string | undefined, stat
 }
 
 /** THE condition of `entity`, drawn as `type` (the map's mapping, else its entity map's or its domain's type). Contact
- *  first, whatever the type; then a lock by where its bolt is (stateColors.lockBolt, the one reading of a lock: jammed
+ *  first, whatever the type; then a lock by where its bolt is (entityState.lockBolt, the one reading of a lock: jammed
  *  is wrong, open or unlocked in use), a binary sensor by its class, a sensor by the status vocabulary's fault words. */
 export function conditionOf(type: EntityType, entity: Pick<HassEntity, "entity_id" | "state" | "attributes">): DeviceCondition {
   const contact = contactOf(entity.state);

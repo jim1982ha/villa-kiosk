@@ -28,14 +28,14 @@ import type { Category, EntityMapping, EntityType } from "@/types/scene.types";
 import { effectiveCategory, subjectOf } from "./EntityCategories";
 // ON NOW, by name: "N On" counts a device whose badge is lit (deviceActivity owns the three meanings of "on").
 import { isOnNow, onSource, type OnSource } from "@/utils/deviceActivity";
-import { lockBolt, type LockBolt } from "@/utils/stateColors";
+import { lockBolt, type LockBolt } from "@/utils/entityState";
 import { contactOf, isOffline } from "@/utils/deviceHealth";
 import { effectiveSensorClass, toBaseUnit } from "./SensorClasses";
 
 /** Only `.has` is called — villaDevices(...) satisfies it, and so does a Set. */
 type Allowed = { has(entityId: string): boolean };
 
-/** Every lock, in exactly ONE of the five lists after `ids` — the bolt as stateColors.lockBolt reads it, and lost
+/** Every lock, in exactly ONE of the five lists after `ids` — the bolt as entityState.lockBolt reads it, and lost
  *  contact as contactOf says it. ⚠️ `unknown` HELD FOUR FACTS (architecture review, 2026-10-19): jammed, moving,
  *  unavailable and "no value" were one list, so the readiness check said "not reporting" of a lock that had just
  *  said "jammed", and an unavailable lock was counted under Doors AND under "All devices reporting". */
@@ -112,7 +112,7 @@ const onNow = (placed: PlacedKinds) => (e: HassEntity) => isOnNow(e.entity_id, p
 export function lockFacts(placed: PlacedKinds, allowed?: Allowed): LockFacts | null {
   const locks = scoped(placed.of("lock"), allowed);
   if (!locks.length) return null;
-  // the one reading of a lock (stateColors.lockBolt): an "open" lock is unlocked too; jammed, moving, unknown are
+  // the one reading of a lock (entityState.lockBolt): an "open" lock is unlocked too; jammed, moving, unknown are
   // neither — and "unknown" is split by contact (contactOf): lost, or answering with no value
   const bolt = (b: LockBolt) => idsOf(locks.filter((l) => lockBolt(l.state) === b));
   return {

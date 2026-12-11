@@ -5,13 +5,15 @@
 // so BasePanel needn't be threaded through all ten panel components.
 
 import { createContext, useContext } from "react";
-import type { Category } from "@/types/scene.types";
+import type { Category, EntityMapping } from "@/types/scene.types";
 import type { DeviceSurfaceState } from "@/config/EntityCategories";
 import type { BadgeMark, LinkPill } from "@/utils/deviceActivity";
 import type { ReadingRow } from "@/config/readingRows";
 import { linkedStateWords } from "./panelHeader";
 import { switchA11y } from "@/utils/switchWords";
 import { PLAIN_STATUS, type StatusRule } from "@/utils/stateColors";
+import { deviceWindowState, type WindowFace, type WindowState } from "@/config/windowState";
+import type { HassEntity } from "@/types/ha.types";
 
 /** A row of the window's shared chrome that switches an entity: the device's linked entity, or its automation. */
 export interface SwitchRow {
@@ -163,3 +165,8 @@ export const usePanelActions = (): PanelActions => useContext(PanelActionsContex
  *  meaning as it is outside a window. */
 export const useStatusRule = (): StatusRule => usePanelActions().badge?.statusRule ?? PLAIN_STATUS;
 
+
+/** The open window's state (config/windowState.deviceWindowState), read with its device's rule: its switch, its pill,
+ *  what it shows, its controls' fill. `position`: a cover's slider while it is dragged. */
+export const useWindowState = (face: WindowFace, entity: HassEntity | undefined, mapping: EntityMapping, position?: number): WindowState =>
+  deviceWindowState(face, entity, mapping, useStatusRule(), position);

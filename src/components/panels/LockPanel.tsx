@@ -5,8 +5,8 @@ import BasePanel from "./BasePanel";
 import type { PanelProps } from "@/types/panel.types";
 import { useHAActions } from "@/ha/HAStateStore";
 import { HAServices } from "@/ha/HAServiceCalls";
-import { lockBolt, lockButtons, lockPill } from "@/config/reading";
-import { useStatusRule } from "./PanelActionsContext";
+import { lockButtons } from "@/config/reading";
+import { useStatusRule, useWindowState } from "./PanelActionsContext";
 import ControlFrame from "./ControlFrame";
 import DeviceAction from "./DeviceAction";
 import { useDeviceCommand } from "@/hooks/useDeviceCommand";
@@ -20,8 +20,10 @@ import ReadingsSection from "./ReadingsSection";
 
 export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
   const { ws } = useHAActions();
-  // where its bolt is — the one reading (stateColors.lockBolt): the header's icon, the pill's and the button agree
-  const bolt = lockBolt(entity?.state);
+  // where its bolt is, and its pill — the window's one reading (windowState "lock", entityState.lockBolt): the header's
+  // icon, the pill's and the button agree
+  const state = useWindowState("lock", entity, mapping);
+  const bolt = state.bolt;
   const buttons = lockButtons(bolt);
   const PadIcon = bolt === "open" ? Unlock : Lock;
   // The pill reads the lock's ACTUAL state rather than `locked ? … : …`.
@@ -32,7 +34,6 @@ export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
   // itself. Reporting the state HA actually sent is both truer and shorter.
   // its state in its colour (its device's rule): unlocked red, a critical lock's lost contact amber, as everywhere
   const rule = useStatusRule();
-  const pill = lockPill(mapping.entityId, entity?.state, rule);
   // A deadbolt is the SLOWEST device class in the villa — a Z-Wave/Zigbee
   // lock routinely takes seconds to report back, and unlike a light there is
   // usually no way to see the result from where you're standing. This panel
@@ -64,7 +65,7 @@ export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
     >
       {/* The shared frame: nothing to command when the villa's system has lost the lock (the window's notice says
           so: BasePanel), the state pill and the buttons otherwise (ControlFrame). */}
-      <ControlFrame entity={entity} mapping={mapping} pill={{ ...pill, icon: PadIcon }}>
+      <ControlFrame entity={entity} mapping={mapping} state={state} pillIcon={PadIcon}>
       {/* The open padlock is reserved for a lock that is genuinely NOT
           secured. Mid-motion, jammed and unavailable all keep the closed
           icon, for the same reason meshVariants falls an unauthored state

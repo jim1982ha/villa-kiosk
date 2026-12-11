@@ -80,7 +80,7 @@ export function switchAsk(action: { domain: string; service: string } | null, po
   return { question: verb ? `${verb} ${name}?` : `Switch ${name}?`, confirmLabel: "Confirm" };
 }
 
-interface DeviceSwitch extends DevicePower {
+export interface DeviceSwitch extends DevicePower {
   /** Ask before throwing it the other way; null = a tap acts at once. */
   ask: SwitchAsk | null;
 }

@@ -5,10 +5,9 @@ import BasePanel from "./BasePanel";
 import type { PanelProps } from "@/types/panel.types";
 import { useHAActions } from "@/ha/HAStateStore";
 import { HAServices } from "@/ha/HAServiceCalls";
-import { coverPill } from "@/config/reading";
 import { useLiveDraft } from "@/hooks/useLiveDraft";
 import ControlFrame from "./ControlFrame";
-import { useStatusRule } from "./PanelActionsContext";
+import { useStatusRule, useWindowState } from "./PanelActionsContext";
 import CommandButton from "./CommandButton";
 
 export default function CoverPanel({ entity, mapping, onClose }: PanelProps) {
@@ -20,7 +19,8 @@ export default function CoverPanel({ entity, mapping, onClose }: PanelProps) {
   // would otherwise snap it back and the release would send a stale number.
   const position = useLiveDraft<number>(hasPosition ? pos as number : undefined, 0,
     (v) => HAServices.setCoverPosition(ws, mapping.entityId, v));
-  const pill = coverPill(mapping.entityId, entity?.state, hasPosition ? position.value : undefined, rule);
+  // its pill follows the slider as it is dragged (windowState "cover")
+  const state = useWindowState("cover", entity, mapping, hasPosition ? position.value : undefined);
   // what a command moves: the blind's state ("opening") or, on one that reports only it, its position
   const moves = `${entity?.state} ${pos}`;
 
@@ -28,7 +28,7 @@ export default function CoverPanel({ entity, mapping, onClose }: PanelProps) {
     <BasePanel title={mapping.label} entityId={mapping.entityId} icon={<Blinds size={22} />} onClose={onClose}>
       {/* ab0ffb46 routed Cover through the shared notice in a comment only —
           the bespoke pill carried no detail. The notice, as every panel. */}
-      <ControlFrame entity={entity} mapping={mapping} pill={pill}>
+      <ControlFrame entity={entity} mapping={mapping} state={state}>
 
       <div className="row-buttons">
         {/* each in the colour of where it leads (stateColors.leadsTo; owner, 2026-11-22); Stop leads nowhere: plain */}

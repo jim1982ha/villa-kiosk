@@ -3,9 +3,6 @@
 
 import { useIssueLink } from "@/hooks/useIssueLink";
 import { PresenceWindow } from "@/components/hud/PresenceTile";
-import { overlayOpen } from "@/hooks/useBackToClose";
-import { keyIsForCamera } from "@/babylon/overviewKeys";
-import { useInterval } from "@/hooks/useInterval";
 import { Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { PicturePlaces } from "@/components/canvas/PictureView";
 import { lazyReloading } from "@/utils/lazyReloading";
@@ -16,8 +13,9 @@ import { Layers, ToggleRight } from "lucide-react";
 import HUD from "@/components/hud/HUD";
 import RoomLabel from "@/components/hud/RoomLabel";
 import RoomStrip from "@/components/hud/RoomStrip";
-import { useChosenRoom } from "./useChosenRoom";
-import { useMapCover, type CoverRect } from "@/components/hud/mapCover";
+import { useSceneBridge } from "./useSceneBridge";
+import { useVillaKeys } from "./useVillaKeys";
+import { useBadgeHover } from "./useBadgeHover";
 import ConnectionBanner from "@/components/hud/ConnectionBanner";
 import UpdateBanner from "@/components/hud/UpdateBanner";
 import AnnouncementNotice from "@/components/hud/AnnouncementNotice";
@@ -29,7 +27,7 @@ import { NoticeStack, NoticeView } from "@/components/hud/Notice";
 import FirstRunTips, { useFirstRunTips } from "@/components/hud/FirstRunTips";
 import SearchWindow from "@/components/hud/SearchWindow";
 import SummaryBar from "@/components/hud/SummaryBar";
-import TapRipple, { RIPPLE_LIFETIME_MS, type Ripple } from "@/components/hud/TapRipple";
+import TapRipple, { useTapRipples } from "@/components/hud/TapRipple";
 import TeleportMenu from "@/components/teleport/TeleportMenu";
 import { openDevice } from "@/components/panels/openDevice";
 import PanelRouter from "@/components/panels/PanelRouter";
@@ -47,24 +45,22 @@ import { useAgent } from "@/agent/AgentContext";
 import GuestReportModal from "@/components/fm/GuestReportModal";
 import { useHA } from "@/ha/HAStateStore";
 import { displayLabelFor } from "@/config/EntityMap";
-import { deviceRoom, entityIdsKey, resolveRooms, roomIdSet } from "@/config/devicePlace";
+import { deviceRoom } from "@/config/devicePlace";
 import { deriveHaScenes, runnableScenes, scenesForRoom } from "@/config/haScenes";
 import { CATEGORY_ICONS, CATEGORY_LABELS } from "@/config/EntityCategories";
 import { deviceLook, lookMarks, storeLookSource } from "@/utils/deviceActivity";
-import { chipRooms, shown as surfaceShown, mergeTeleportPoints, roomChoicesFor, type Surface } from "./surfaces";
+import { chipRooms, shown as surfaceShown, roomChoicesFor, type Surface } from "./surfaces";
 import { START, screenReducer, type Screen, type ScreenAction } from "./screen";
 import type { Doors } from "@/auth/doors";
 import { isMotionSensor } from "@/config/BinarySensorClasses";
 import { isQuickToggle } from "@/utils/quickAction";
 import { HAServices } from "@/ha/HAServiceCalls";
-import { installDailyAutoReload } from "@/utils/autoReload";
-import type { SceneManager } from "@/babylon/SceneManager";
+import { useDailyReload } from "@/hooks/useDailyReload";
 import type { ActivePanel } from "@/types/panel.types";
 import type { TeleportPoint } from "@/types/scene.types";
 import { VillaModelProvider, useVillaModel, useVillaModelValue, useVillaSets, useDeviceIdentity } from "@/config/VillaModel";
 import { groupMemberIds } from "@/config/deviceGroups";
 import { categoryMembers, occupiedCategories, roomMembers, type ListSource } from "@/config/villaVisibility";
-import { readSceneMirror } from "./sceneMirror";
 import { shownFamilies, type MapKeysProps } from "@/components/hud/MapKeys";
 import { nothingOnShown } from "@/auth/deviceAccess";
 
@@ -133,14 +129,9 @@ function VillaView({ setSceneEntityIds, notices }: {
   /** The raised notices, drawn here (raised anywhere through AppNoticeContext). */
   notices: ReturnType<typeof useRaisedNotices>;
 }) {
-  const { config, update, resolvedRooms, setResolvedRooms } = useConfig();
+  const { config, update, resolvedRooms } = useConfig();
   const { role } = useProfile();
-  const { connect, entities, suppressedEntityIds, ws, haConfig, subscribeAll, entityAreaNames, villaRead } = useHA();
-  // ⚠️ A ROOM FOR EVERY DEVICE, NOT FOR A LIST (architecture review, 2026-10-15): rooms were worked out for the ids on
-  // the map and the stored mappings, and each new place that showed a device had to join that list — a fault on a sensor
-  // the model does not draw had no room line (owner, 2026-10-15). Every entity Home Assistant has now gets its room by
-  // the same rule. One string of ids, so a state push that changes no id recomputes nothing.
-  const haIdsKey = useMemo(() => entityIdsKey(entities), [entities]);
+  const { connect, entities, suppressedEntityIds, ws, haConfig, subscribeAll, villaRead } = useHA();
   // ProfileGate does NOT guarantee a signed-in role before this page mounts
   // (v2.30.2's early scene preload — an explicit, informed trade-off, see
   // ProfileGate's modelPreloadable — mounts it pre-login on non-iOS
@@ -148,9 +139,8 @@ function VillaView({ setSceneEntityIds, notices }: {
   // check below must (and does) treat that as "nothing allowed," same as an
   // unrecognised role would.
   const canControl = roleCan(role, "controlEntities");
-  // Read inside the onScene effect below (which intentionally
-  // only depends on [manager], so its closure would otherwise see a stale
-  // config.teleportPoints from whenever that effect last ran).
+  // Read inside the motion-toast subscription below (deps: [subscribeAll]), whose closure would otherwise see a stale
+  // config from whenever that effect last ran.
   const configRef = useRef(config);
   configRef.current = config;
   const roleRef = useRef(role);
@@ -159,9 +149,6 @@ function VillaView({ setSceneEntityIds, notices }: {
   const resolvedRoomsRef = useRef(resolvedRooms);
   resolvedRoomsRef.current = resolvedRooms;
 
-  // The canvas's view of its scene (babylon/sceneHandle): once that scene is torn down, a call on it does nothing.
-  // Null for good on a device shown the villa pictures: every use below reads it as "no scene".
-  const [manager, setManager] = useState<SceneManager | null>(null);
   // The 3D villa or its pictures: decided for this device before any 3D work, switched at once, and previewed while
   // Settings holds Pictures view unsaved (utils/deviceVerdict shownDeviceView). A switch swaps the pictures and the
   // 3D canvas here: the canvas unmounted frees its scene, mounted again it loads the model as on opening.
@@ -191,7 +178,6 @@ function VillaView({ setSceneEntityIds, notices }: {
   const openSurface = useCallback((surface: Surface) => go({ type: "openWindow", window: surface }), [go]);
   const closeSurface = useCallback((surface: Surface) => go({ type: "closeWindow", window: surface }), [go]);
   const shown = (surface: Surface) => surfaceShown(screen.windows, surface, doors);
-  const [room, setRoom] = useState<string | null>(null);
   // A room's devices — from a tapped zoomed-out room-cluster chip — or a
   // category's (a long-pressed top-bar filter): the SAME group modal a
   // bottom-bar tile uses. The open list is pages/screen's.
@@ -205,8 +191,6 @@ function VillaView({ setSceneEntityIds, notices }: {
     () => deriveHaScenes(entities, suppressedEntityIds, resolvedRooms),
     [entities, suppressedEntityIds, resolvedRooms],
   );
-  const [currentFloor, setCurrentFloor] = useState(1);
-  const [floorsAvailable, setFloorsAvailable] = useState<number[]>([1]);
   // The entities the loaded model's objects are named after (manager.mappedEntityIds), the RAW scene set: reported to
   // the villa page above (`setSceneEntityIds`), which builds the villa model on it. What the rest of the page calls "on
   // the map" is the villa model's one answer (config/onTheMap): `placedIds`, each thing placed by itself (these
@@ -245,18 +229,9 @@ function VillaView({ setSceneEntityIds, notices }: {
   // (deviceAccess): a diagnostic entity someone placed (a UniFi AP's "State" sensor bound to a 3D object) is listed, an
   // orphan signal sensor nobody placed is not; a category a role CAN see never lists an individually denied TYPE in it.
   // (the category's members: computed below, villaVisibility.categoryMembers)
-  // A model reload (modelLifecycle's generation, the canvas builds a new scene) may still call the old scene before
-  // onManager(null) arrives: that call does nothing (babylon/sceneHandle), so nothing here drops the manager by hand.
-  // Starts "overview" to match the actual landing view (see the one-shot
-  // effect below): the HUD reads this to decide joystick vs. overview-help
-  // in the bottom bar, and it used to default to "first-person" here, so the
-  // joystick flashed on screen during the initial load before the one-shot
-  // effect below caught up and flipped it — nothing is interactive yet
-  // during loading anyway, so there's no reason this initial value should
-  // ever have differed from the view the user actually lands in.
-  const [viewMode, setViewMode] = useState<"first-person" | "overview">("overview");
   // A switch of view (utils/deviceVerdict) starts the new one as an opening does: the pictures' devices and rooms gone
-  // with them, the 3D scene's set empty until its scene says, the overview camera, no room under the camera.
+  // with them, the 3D scene's set empty until its scene says (the overview camera and no room under the camera:
+  // pages/useSceneBridge).
   const shownBefore = useRef(view);
   useEffect(() => {
     if (shownBefore.current === view) return;
@@ -264,15 +239,8 @@ function VillaView({ setSceneEntityIds, notices }: {
     setPlaces(null);
     // (the pictures' own set is laid by the effect above, which reads `view`)
     if (view === "3d") setSceneEntityIds(new Set());
-    setViewMode("overview");
-    setRoom(null);
     // (the chosen room's strip closes too: useChosenRoom hears the switch)
   }, [view]);
-  // Mirrors SceneManager.hasOverviewDefault() (a localStorage read) into React
-  // state so the HUD button's pressed state updates immediately after
-  // save/clear, without polling. Re-derived per manager since a model reload
-  // swaps the manager but the saved device pose is still valid to show.
-  const [hasOverviewDefault, setHasOverviewDefault] = useState(false);
   // The villa page's notices (raised anywhere through its AppNoticeContext), drawn here.
   const { passing: notice, problems, raise: raiseNotice, expire: expireNotice, drop: dropProblem } = notices;
   // The Quick tips, up at a sign-in: a guest's each one, any other profile's first on this device (FirstRunTips).
@@ -282,33 +250,10 @@ function VillaView({ setSceneEntityIds, notices }: {
   // Tap-acknowledgment ripples for the in-scene quick-toggle gesture (tap a
   // light/switch -> instant HA call, no panel) — see TapRipple's docstring
   // for why this exists instead of predicting the on/off outcome.
-  const [ripples, setRipples] = useState<Ripple[]>([]);
-  const rippleIdRef = useRef(0);
-  const spawnRipple = useCallback((x: number, y: number) => {
-    const id = ++rippleIdRef.current;
-    setRipples((prev) => [...prev, { id, x, y }]);
-    setTimeout(() => setRipples((prev) => prev.filter((r) => r.id !== id)), RIPPLE_LIFETIME_MS);
-  }, []);
+  const { ripples, spawn: spawnRipple } = useTapRipples();
 
-  // Once-a-day auto-reload safety net (see utils/autoReload.ts) against a slow
-  // background memory drift — only fires during its quiet overnight hour AND
-  // when nothing's open AND no one's touched the kiosk recently, so it never
-  // interrupts real use. "Nothing's open" is utils/reopen's (canReopenNow),
-  // asked by autoReload itself; this says only whether anyone is near it.
-  const lastInteractionRef = useRef(Date.now());
-  useEffect(() => {
-    const mark = () => { lastInteractionRef.current = Date.now(); };
-    document.addEventListener("pointerdown", mark);
-    document.addEventListener("keydown", mark);
-    document.addEventListener("wheel", mark, { passive: true });
-    return () => {
-      document.removeEventListener("pointerdown", mark);
-      document.removeEventListener("keydown", mark);
-      document.removeEventListener("wheel", mark);
-    };
-  }, []);
-  // nobody near it for 5 min (an open window and unsent work are utils/reopen's to wait for)
-  useEffect(() => installDailyAutoReload(() => Date.now() - lastInteractionRef.current > 5 * 60_000), []);
+  // Once-a-day auto-reload safety net, only while nobody is near it (hooks/useDailyReload).
+  useDailyReload();
 
   // Auto-connect on load / refresh. We always reach HA through the same-origin
   // Supervisor proxy (token injected server-side), so no credentials are needed.
@@ -327,24 +272,6 @@ function VillaView({ setSceneEntityIds, notices }: {
     if (loc) update(loc);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [haConfig]);
-
-  // Real-sun fallback: if HA has no sun.sun entity, refresh lighting hourly.
-  // Depend on sun.sun SPECIFICALLY, not the whole `entities` map — `entities`
-  // gets a new reference on every single state_changed event for ANY entity
-  // in the house (see HAStateStore's setEntities), so depending on it here
-  // re-ran this effect (and tore down/recreated the interval) on every
-  // unrelated sensor update instead of only when sun.sun itself changes.
-  const haSun = entities["sun.sun"];
-  useEffect(() => {
-    if (!manager) return;
-    if (haSun) {
-      manager.sun.applyHaSunState(haSun.state);
-      return;
-    }
-    manager.sun.applyRealSun();
-  }, [manager, haSun]);
-  // Re-aimed every 15 minutes while no sun.sun entity drives it.
-  useInterval(() => manager?.sun.applyRealSun(), manager && !haSun ? 1000 * 60 * 15 : null);
 
   const onEntityPicked = useCallback(
     (entityId: string, clientX: number, clientY: number) => {
@@ -485,16 +412,9 @@ function VillaView({ setSceneEntityIds, notices }: {
   // The open panel's header actions — Back, readings, edit, report, badge,
   // the linked switch and its "ask first" — are components/panels/
   // useOpenPanelActions'; this page only provides them and draws the dialog.
-  // Each device's marks, the villa model's ONE value (VillaModel `marks`: critical, hidden, an amber Cockpit issue),
-  // handed as it is to the map, the open window and the room chooser, as the room lists read it: a critical device that
-  // lost contact is red, a hidden one quiet (in no Cockpit list), one with a fault or late maintenance its amber "!"
-  // (architecture review N: this page gathered them itself, folding two a second time).
+  // Each device's marks, the villa model's ONE value (VillaModel `marks`), handed as it is to the map (pages/useSceneBridge
+  // tells the scene), the pictures and the room chooser.
   const marks = villa.marks;
-  useEffect(() => { manager?.setDeviceMarks(marks); }, [manager, marks]);
-  // What the HUD covers of the map (its bars, rail and tiles, measured off the page): room chips are drawn clear of it.
-  const [mapCover, setMapCover] = useState<CoverRect[]>([]);
-  useMapCover(setMapCover);
-  useEffect(() => { manager?.setMapCover(mapCover); }, [manager, mapCover]);
   // ...and every window (the open one's header, the room chooser) as THIS profile sees the villa: its badge's amber
   // "!" is a card its own Cockpit lists, as the window's warning sign reads (VillaModel marksFor). The map is the same
   // for everyone.
@@ -540,155 +460,19 @@ function VillaView({ setSceneEntityIds, notices }: {
   });
   const linkedAsk = openPanel.linkedAsk;
 
-  // Everything React shows of the scene's own state, read from EACH new scene
-  // (a cold start, or a model reload remounting the canvas) — the view it
-  // starts in, this device's saved default view, and its floor
-  // (pages/sceneMirror: the floor was the one left behind).
-  useEffect(() => {
-    if (!manager) return;
-    const m = readSceneMirror(manager);
-    setViewMode(m.viewMode);
-    setHasOverviewDefault(m.hasOverviewDefault);
-    setCurrentFloor(m.floor);
-  }, [manager]);
-
-  // Tap the brand icon (see HUD.tsx's .hud-brand + useHomeAnchor) → jump to
-  // the saved default. Unlike the old floor-stack anchor button (overview
-  // mode only), this icon is always visible, so a press from first-person
-  // switches into overview FIRST — setViewMode("overview") already applies
-  // the saved default itself (or auto-fits, if none), see
-  // SceneManager.setViewMode — before reporting whether one existed.
-  const applyOverviewDefault = useCallback((): boolean => {
-    if (!manager) return false;
-    if (manager.getViewMode() !== "overview") {
-      manager.setViewMode("overview");
-      setViewMode("overview");
-      return manager.hasOverviewDefault();
-    }
-    return manager.applyOverviewDefault();
-  }, [manager]);
-
-  // Long-press / right-click the brand icon → (re)define the default as the
-  // CURRENT overview framing. Meaningless outside overview (there's no
-  // framing to capture) — same guard SceneManager.saveOverviewDefault
-  // already enforces; the boolean return just lets the confirmation flash
-  // say so instead of silently doing nothing.
-  const saveOverviewDefault = useCallback((): boolean => {
-    if (!manager || manager.getViewMode() !== "overview") return false;
-    manager.saveOverviewDefault();
-    setHasOverviewDefault(true);
-    return true;
-  }, [manager]);
-
-  const onFloorChange = useCallback(
-    (floor: number) => {
-      if (!manager) return;
-      if (manager.floors.hasFloor(floor)) {
-        manager.floors.switchToFloor(floor);
-        setCurrentFloor(floor);
-      } else {
-        // Floor not modelled yet.
-        raiseNotice({ text: `Floor ${floor} isn't modelled yet, coming soon.`, tone: "info" });
-      }
-    },
-    [manager, raiseNotice],
-  );
-
   /** Rooms offered by a merged chip's hold, until one is chosen. */
   const [roomChoices, setRoomChoices] = useState<RoomChoice[] | null>(null);
-  // ⚠️ THE CHOSEN ROOM, ONE MODULE (architecture review, 2026-12-06; owner, 2026-12-06: "tap a room: its controls in
-  // one strip"): every way of choosing a room says `chosen.choose(how)`; pages/chosenRoom frames it (once the scene is
-  // shown, a choice made while it loads included), opens its strip and closes it (its ✕, another room, zoomed or
-  // walked out of it, the view switched), hidden under anything opened over the map. This page only reports.
-  const chosen = useChosenRoom({
-    manager, view, viewMode, cameraRoom: room, currentFloor, onFloorChange,
+  // ⚠️ THE 3D VIEW, ONE BRIDGE (architecture review, 2026-12-11): everything the scene is told and when (its sun,
+  // floors, saved default view, marks, map cover, rooms, the chosen room's framing) and what React shows of it, is
+  // pages/useSceneBridge's; the chosen room is pages/useChosenRoom's, wired there. This page only reports.
+  const scene = useSceneBridge({
+    view, places, setSceneEntityIds,
     covered: !!screen.list || !!activePanel || Object.values(screen.windows).some(Boolean) || searchOpen || !!roomChoices,
     roomDevices,
     hasScenes: (r) => scenesForRoom(haScenes, r).length > 0,
   });
+  const { manager, room, viewMode, currentFloor, chosen } = scene;
   const chooseRoom = chosen.choose;
-
-  // A floor chip of the Rooms ring (the 1F/2F buttons' job). This only decides what the SCENE does,
-  // and it must PRESERVE the current view mode:
-  //   • Overview  → switch to that storey and frame the whole floor (this
-  //                 device's saved bird's-eye default, or the auto-fit).
-  //   • First-person → do nothing to the camera/mode. You're browsing to a room;
-  //                 picking one then teleports (and switches floors) in first-
-  //                 person. Forcing overview here was the bad UX being reported.
-  const handleShowFloor = useCallback(
-    (floor: number) => {
-      if (!manager) return;
-      if (manager.getViewMode() === "overview") {
-        onFloorChange(floor);
-        manager.applyOverviewDefault();
-      }
-    },
-    [manager, onFloorChange],
-  );
-
-  // When the model finishes loading, read which floors exist and adopt the
-  // room/teleport anchors the scene fitted to THIS model (so the teleport menu
-  // and room labels are correct regardless of the GLB's scale/orientation).
-  useEffect(() => {
-    if (!manager) return;
-    const adopt = () => {
-      setFloorsAvailable(manager.floors.getFloorsDetected());
-      // Which devices are actually ON the 3D map — the SummaryBar's group
-      // modals mark everything else as "not on the map" (it exists in HA but
-      // has no geometry in this villa model).
-      setSceneEntityIds(new Set(manager.mappedEntityIds()));
-      const pts = manager.getCalibratedTeleportPoints();
-      if (pts) {
-        // Fitted rooms refresh; a room the owner added is kept; nothing is
-        // written when nothing moved (surfaces.mergeTeleportPoints).
-        const next = mergeTeleportPoints(pts, configRef.current.teleportPoints);
-        if (next) update({ teleportPoints: next });
-      }
-    };
-    // Once shown (at once if it already is), and again whenever the scene
-    // re-fits rooms (e.g. a mirror toggle in Settings), so the teleport grid +
-    // room labels reflect the change live.
-    return manager.onScene(adopt);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [manager]);
-
-  // Room resolution: HA's own Area assignment wins whenever a device has
-  // one; geometric detection (which room polygon the device's own mesh sits
-  // inside) is the fallback for whatever HA hasn't organised into an Area
-  // yet. Replaces the old "type a room into Advanced Settings" model — see
-  // config/devicePlace.ts's resolveEntityRoom for the full reasoning. Recomputed
-  // whenever HA's registry data changes (entityAreaNames — live, no reload,
-  // see HAStateStore's *_registry_updated subscriptions), whenever the
-  // entity list itself changes (a device newly mapped), or whenever the
-  // scene's plan-to-world fit changes (the same onScene phases the
-  // teleport-point adopt effect above uses — the geometric fallback needs a
-  // fresh fit exactly like that effect does). Pushed to BOTH React (every
-  // panel reads useConfig().resolvedRooms) and Babylon (SceneManager.
-  // setResolvedRooms — badge grouping and motion-routing's room-highlight
-  // read it there) so the two layers can never disagree.
-  // ⚠️ NO SCENE IS NOT NO ROOMS (owner, 2026-11-24): with no 3D view (the villa pictures, or the scene still
-  // loading) the villa's system's areas answer alone, the pictures' own outlines standing in for the scene's "which
-  // drawn room" (PictureView's places), else nothing: every list, toast and glow still has its rooms.
-  useEffect(() => {
-    if (!manager) {
-      const ids = roomIdSet(haIdsKey, mappedEntityIds, config.entityMap);
-      setResolvedRooms(resolveRooms(ids, entityAreaNames, (id) => places?.roomOf(id) ?? null));
-      return;
-    }
-    const recompute = () => {
-      // EVERY entity Home Assistant has, on the map or stored (devicePlace.roomIdSet
-      // says why the set is the union), by the one rule; the scene is the rule's
-      // "which drawn room is this entity in" (EntityVisuals.roomForEntity).
-      const ids = roomIdSet(haIdsKey, mappedEntityIds, config.entityMap);
-      const resolved = resolveRooms(ids, entityAreaNames, (id) => manager.roomForEntity(id));
-      manager.setResolvedRooms(resolved);
-      setResolvedRooms(resolved);
-    };
-    // Now (HA's Areas alone may already answer), and on every phase after —
-    // no replay, since it has just run.
-    recompute();
-    return manager.onScene(recompute, false);
-  }, [manager, places, entityAreaNames, config.entityMap, mappedEntityIds, haIdsKey, setResolvedRooms]);
 
   // The Rooms picker, the Rooms ring, Search's Go: the room's saved viewpoint (its floor shown, in both camera modes).
   const handleTeleport = useCallback(
@@ -751,75 +535,13 @@ function VillaView({ setSceneEntityIds, notices }: {
     [chooseRoom],
   );
 
-  // ── Hover tooltip: what is this badge? ────────────────────────────────
-  // Mouse only. A touch device has no hover state, and the same gesture there
-  // is already a tap that opens the panel, so a tooltip would either never
-  // show or fight the tap. Throttled to one hit-test per animation frame:
-  // pointermove fires far more often than the answer can change.
-  // The one place the app decides what a device is called (useEntityLabel).
+  // The badge under the mouse (pages/useBadgeHover), named by the one place the app decides what a device is called
+  // (useEntityLabel).
   const entityLabel = useEntityLabel();
-  const [hoverBadge, setHoverBadge] = useState<{ id: string; x: number; y: number } | null>(null);
-  const hoverRaf = useRef(0);
-  useEffect(() => {
-    if (!manager) return;
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") return;
-      // Only while the pointer is genuinely over the 3D view. The listener is
-      // on the window (a badge is a GUI control on the canvas, not a DOM node,
-      // so there is no element to hover), which means it also hears about the
-      // camera feed, every panel and every modal — and it was naming badges
-      // that happen to sit behind whatever the user is actually looking at.
-      // Anything drawn OVER the villa is a different surface with its own
-      // labelling, so the tooltip stops at the canvas.
-      if (!(e.target instanceof Element) || !e.target.classList.contains("babylon-canvas")) {
-        setHoverBadge(null);
-        return;
-      }
-      const { clientX, clientY } = e;
-      if (hoverRaf.current) return;
-      hoverRaf.current = requestAnimationFrame(() => {
-        hoverRaf.current = 0;
-        const id = manager.hoverBadgeAt(clientX, clientY);
-        setHoverBadge(id ? { id, x: clientX, y: clientY } : null);
-      });
-    };
-    window.addEventListener("pointermove", onMove);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      cancelAnimationFrame(hoverRaf.current);
-      hoverRaf.current = 0;
-    };
-  }, [manager]);
+  const hoverBadge = useBadgeHover(manager);
 
-  const pinContinuous = useCallback(() => manager?.pinContinuous() ?? (() => {}), [manager]);
-
-  // Swap between first-person walking and the bird's-eye overview camera.
-  const toggleViewMode = useCallback(() => {
-    if (!manager) return;
-    setViewMode(manager.toggleViewMode());
-  }, [manager]);
-
-  // ⚠️ ESCAPE LEAVES FPS MODE (owner, 2026-11-12), back to the overview, only when nothing is open: read FIRST (window,
-  // capture) so a window, menu or field the press is for still takes it, and is not counted closed before this looks.
-  useEffect(() => {
-    if (viewMode !== "first-person") return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.repeat && !overlayOpen() && keyIsForCamera(e)) toggleViewMode();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [viewMode, toggleViewMode]);
-
-  // ⚠️ "/" OPENS SEARCH (owner, 2026-12-06), on a laptop or a TV, only when no window is open and no field has the key
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || overlayOpen() || !keyIsForCamera(e)) return;
-      e.preventDefault();
-      setSearchOpen(true);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // Escape leaves walking, "/" opens Search (pages/useVillaKeys).
+  useVillaKeys({ walking: viewMode === "first-person", leaveWalk: scene.toggleView, openSearch: () => setSearchOpen(true) });
 
   return (
     <>
@@ -828,16 +550,16 @@ function VillaView({ setSceneEntityIds, notices }: {
         {view === "pictures" ? (
           <PictureView onEntityPicked={onEntityPicked} onEntityLongPressed={onEntityLongPressed}
             onClusterPicked={handleClusterHeld} onRoomPicked={(r) => chosen.choose({ how: "pictures", room: r })} marks={marks}
-            cover={mapCover} onPlaces={setPlaces} />
+            cover={scene.mapCover} onPlaces={setPlaces} />
         ) : (
           <BabylonCanvas
-            onManager={setManager}
+            onManager={scene.canvas.onManager}
             onEntityPicked={onEntityPicked}
             onEntityLongPressed={onEntityLongPressed}
             onClusterPicked={handleClusterHeld}
             onClusterTapped={handleClusterTapped}
-            onFloorChange={(f) => setCurrentFloor(f)}
-            onRoomChange={setRoom}
+            onFloorChange={scene.canvas.onFloorChange}
+            onRoomChange={scene.canvas.onRoomChange}
             // straight to where the upload button is (it opened Settings on General, which has none: UI scan, 2026-11-10)
             onNeedModel={() => openSurface("configEditor")}
           />
@@ -878,18 +600,18 @@ function VillaView({ setSceneEntityIds, notices }: {
 
       <HUD
         currentFloor={currentFloor}
-        floorsAvailable={floorsAvailable}
-        onShowFloor={handleShowFloor}
+        floorsAvailable={scene.floorsAvailable}
+        onShowFloor={scene.showFloor}
         onOpenTeleport={() => openSurface("rooms")}
         onNavigateRoom={(p) => handleTeleport("ring", p)}
         doors={doors}
         onOpenSettings={() => openSurface("settings")}
-        onMove={(x, y) => manager?.camera.setMovement(x, y)}
+        onMove={scene.move}
         viewMode={viewMode}
-        onToggleViewMode={toggleViewMode}
-        hasOverviewDefault={hasOverviewDefault}
-        onApplyOverviewDefault={applyOverviewDefault}
-        onSaveOverviewDefault={saveOverviewDefault}
+        onToggleViewMode={scene.toggleView}
+        hasOverviewDefault={scene.hasOverviewDefault}
+        onApplyOverviewDefault={scene.home}
+        onSaveOverviewDefault={scene.saveHome}
         // the top bar's Cockpit: always Inbox › Issues (owner, 2026-11-14), never the sub-tab its unread would pick
         onOpenCockpit={() => go({ type: "openWindow", window: "cockpit", tab: "messages", inbox: "issues" })}
         onAskVesta={() => openSurface("vesta")}
@@ -932,7 +654,7 @@ function VillaView({ setSceneEntityIds, notices }: {
           <PanelRouter
             active={activePanel}
             onClose={closePanel}
-            pinContinuous={pinContinuous}
+            pinContinuous={scene.pinContinuous}
             onOpenEntity={(id) => go({ type: "switchPanel", panel: panelFor(id) })}
           />
         </PanelActionsProvider>

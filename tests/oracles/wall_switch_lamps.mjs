@@ -99,7 +99,8 @@ console.log("\n  a switch placed as a lock: its badge, its window, the Locks til
 {
   const { deviceAccess } = await import("@/auth/deviceAccess");
   const { deviceLook, storeLookSource, lookMarks, NO_MARKS } = await import("@/utils/deviceActivity");
-  const { lockBolt, lockButtons, lockPill } = await import("@/config/reading");
+  const { lockButtons } = await import("@/config/reading");
+  const { deviceWindowState } = await import("@/config/windowState");
   const { statusRule } = await import("@/utils/stateColors");
   const { HAServices } = await import("@/ha/HAServiceCalls");
   const GATE = "switch.example_gate_relay";
@@ -108,12 +109,13 @@ console.log("\n  a switch placed as a lock: its badge, its window, the Locks til
     unavailable: [], partlyLost: [], isCritical: () => false, cardOfRecord: (id) => id };
   const seen = (state) => {
     const entities = { [GATE]: ent(GATE, state) };
+    const win = deviceWindowState("lock", entities[GATE], map[GATE], statusRule({}));
     const look = deviceLook(GATE, storeLookSource(entities, { entityMap: map, ...lookMarks(NO_MARKS) }));
     const tile = deriveTiles(entities, map, {}, { has: () => true, controls: () => true }, null, own).find((t) => t.kind === "locks");
     const ready = buildReadiness(entities, EMPTY_FM_DATA, { devices: own, attentionItems: [] }, map).checks.find((c) => c.id === "locks");
     const gateMap = onTheMap({ sceneEntityIds: new Set([GATE]), entityMap: map, inHa: (id) => id in entities, hidden: new Set(), dismissed: new Set() });
     const onlyOn = deviceAccess({ role: "owner", entityMap: map, entities, map: gateMap, onlyOn: true }).onMap(GATE);
-    return { badge: look.face, pill: lockPill(GATE, state, statusRule({})).text, buttons: lockButtons(lockBolt(state)).join(),
+    return { badge: look.face, pill: win.pill.text, buttons: lockButtons(win.bolt).join(),
       tile: tile?.value, ready: ready?.state, onlyOn };
   };
   const on = seen("on"), off = seen("off");

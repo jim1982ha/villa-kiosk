@@ -1,0 +1,87 @@
+// tests/oracles/window_state.mjs
+// WHAT A DEVICE'S WINDOW SAYS ABOUT ITS STATE, one reading (config/windowState; architecture review, owner
+// 2026-12-11): its switch, its pill, what it shows (the header's logo and the Now on row) and its controls' fill, by
+// value, device kind by device kind. The same words and colours the windows showed before it.
+import { ck, done } from "../consistency/check.mjs";
+const { deviceWindowState, nowShowing } = await import("@/config/windowState");
+const { readingOf } = await import("@/config/reading");
+const { NOT_IN_HA } = await import("@/utils/deviceHealth");
+const { PLAIN_STATUS, statusRule, stateFill, STATUS_COLOR } = await import("@/utils/stateColors");
+
+const e = (id, state, attributes = {}) => ({ entity_id: id, state, attributes });
+const win = (face, ent, id = ent?.entity_id, rule = PLAIN_STATUS, position) => deviceWindowState(face, ent, { entityId: id }, rule, position);
+const pill = (w) => `${w.pill.text}|${w.pill.status}|${w.pill.tone}`;
+const RED = statusRule({ critical: true, hidden: false });
+
+console.log("  a light, a switch, a fan:");
+{
+  const on = win("power", e("light.a", "on")), off = win("power", e("switch.a", "off"));
+  ck("a light on: \"On\" in use, its switch on, thrown by its own toggle, its controls filled in use",
+     pill(on) === "On|active|active" && on.power.on && on.power.flip?.service === "toggle"
+     && JSON.stringify(on.fill) === JSON.stringify(stateFill("active")) && on.nowOn === undefined, on);
+  ck("a switch off: \"Off\" at rest, its power button leading to in use", pill(off) === "Off|usual|usual" && !off.power.on
+     && off.power.leads["--leads"] === STATUS_COLOR.active, off);
+  const fan = win("power", e("fan.a", "on", { percentage: 40 }));
+  ck("a fan on: \"On\", its speed shown (its switch on)", pill(fan) === "On|active|active" && fan.power.on);
+  const unknown = win("power", e("light.a", "unknown"));
+  ck("a light with no value: no position, its state in its words in the empty track's pill, nothing thrown on",
+     pill(unknown) === "Unknown|noValue|novalue" && !unknown.power.on, pill(unknown));
+}
+
+console.log("  a TV:");
+{
+  const tv = (state, source) => e("media_player.tv", state, source === undefined ? {} : { source });
+  const yt = win("power", tv("playing", "YouTube AdFree")), paused = win("power", tv("paused", "Netflix"));
+  ck("on with a source: its pill says it (YouTube AdFree as YouTube), its Now on row what it does, with its logo",
+     yt.pill.text === "YouTube" && yt.pill.status === "active" && yt.nowOn?.source === "YouTube" && yt.nowOn.logo?.title === "YouTube"
+     && yt.nowOn.activity.text === "Playing" && yt.nowOn.activity.status === "active", yt);
+  ck("paused: still ON (its power), Now on says Paused in the resting colour, not Playing's",
+     paused.power.on && paused.nowOn?.activity.text === "Paused" && paused.nowOn.activity.status === "usual"
+     && paused.nowOn.activity.tone !== yt.nowOn.activity.tone && paused.pill.status === "active", paused);
+  const bare = win("power", tv("on")), standby = win("power", tv("standby", "HDMI 1")), input = win("power", tv("on", "HDMI 1"));
+  ck("on with no source: \"On\", no Now on row; in standby \"Off\" whatever its source; an input has no logo",
+     pill(bare) === "On|active|active" && bare.nowOn === undefined && pill(standby) === "Off|usual|usual" && standby.nowOn === undefined
+     && input.nowOn?.source === "HDMI 1" && input.nowOn.logo === undefined);
+  ck("the header reads the same: the logo of what it shows while on, nothing in standby or with no source",
+     nowShowing(tv("paused", "YouTube AdFree"), "media_player.tv")?.logo?.title === "YouTube"
+     && nowShowing(tv("standby", "YouTube AdFree"), "media_player.tv") === undefined && nowShowing(tv("on"), "media_player.tv") === undefined);
+}
+
+console.log("  a lock, a cover:");
+{
+  const lock = (state) => win("lock", e("lock.door", state));
+  ck("a lock: Locked at rest, Unlocked in use, Jammed the urgent amber, Unlocking moving; its bolt with it",
+     pill(lock("locked")) === "Locked|usual|usual" && lock("locked").bolt === "thrown"
+     && pill(lock("unlocked")) === "Unlocked|active|active" && lock("unlocked").bolt === "open"
+     && pill(lock("jammed")) === "Jammed|warn|danger" && lock("jammed").bolt === "jammed"
+     && pill(lock("unlocking")) === "Unlocking|transitional|transitional" && lock("unlocking").bolt === "moving",
+     ["locked", "unlocked", "jammed", "unlocking"].map((s) => pill(lock(s))));
+  ck("  ...a switch placed as a lock: on Unlocked, off Locked", win("lock", e("switch.gate", "on")).pill.text === "Unlocked"
+     && win("lock", e("switch.gate", "off")).pill.text === "Locked");
+  ck("  ...its controls filled in the pill's colour: jammed amber", JSON.stringify(lock("jammed").fill) === JSON.stringify(stateFill("warn")));
+  const cover = (state, pos, drag) => win("cover", e("cover.blind", state, pos === undefined ? {} : { current_position: pos }), undefined, PLAIN_STATUS, drag);
+  ck("a cover: Open, Partially open (40%) moving, Closed; the slider's position while dragged; none reported: as it says",
+     pill(cover("open", 100)) === "Open|active|active" && pill(cover("open", 40)) === "Partially open (40%)|transitional|transitional"
+     && pill(cover("closed", 0)) === "Closed|usual|usual" && cover("open", 100, 30).pill.text === "Partially open (30%)"
+     && pill(cover("open")) === "Open|active|active",
+     [pill(cover("open", 100)), pill(cover("open", 40)), pill(cover("closed", 0))]);
+}
+
+console.log("  any other device, a lost one, a missing one:");
+{
+  const ac = win("state", e("climate.ac", "cool"));
+  ck("an A/C: its mode in its words, in use", pill(ac) === "Cool|active|active", pill(ac));
+  const lost = win("power", e("switch.pump", "unavailable"));
+  ck("lost contact: \"Unavailable\" grey, no switch to throw; a critical device's the urgent amber",
+     pill(lost) === "Unavailable|unavailable|unavailable" && lost.power.flip === null && !lost.power.on
+     && win("power", e("switch.pump", "unavailable"), undefined, RED).pill.tone === "danger", pill(lost));
+  ck("  ...the same pill a sensor's lost reading draws", readingOf("sensor.t", e("sensor.t", "unavailable"), "sensor", PLAIN_STATUS).pill === lost.pill.tone
+     && readingOf("sensor.t", e("sensor.t", "unavailable"), "sensor", RED).pill === "danger");
+  const missing = win("state", undefined, "switch.gone");
+  ck("a device the villa's system does not have: its words, as lost contact", missing.pill.text === NOT_IN_HA && missing.pill.status === "unavailable", missing.pill);
+  const gonePower = win("power", undefined, "light.gone");
+  ck("a power window whose device is gone: no On / Off, nothing shown, its switch not on", gonePower.pill.text !== "On" && gonePower.pill.text !== "Off" && !gonePower.nowOn && !gonePower.power.on, gonePower.pill);
+  ck("a critical device's other colours are its own: a switch on is in use", win("power", e("switch.pump", "on"), undefined, RED).pill.tone === "active");
+}
+
+done("✅ a device's window says its state once: its switch, its pill, what it shows, its controls' fill");

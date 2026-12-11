@@ -17,11 +17,10 @@
 // alarmText and stateWords now — the same words they printed before
 // (tests/oracles/reading_surfaces.mjs compares them with the old helpers).
 //
-// ⚠️ AND THE PANEL PILLS AND THE HISTORY BAR (step 2). The lock and cover
-// windows took their pill's words and tone from stateColors and panelRules,
-// the history bar its default words and its offline colour from entityValue
-// and stateColors. They ask lockPill, coverPill and
-// chartColours now — same words, same tones (same oracle).
+// ⚠️ AND THE HISTORY BAR (step 2). It took its default words and its offline
+// colour from entityValue and stateColors; it asks chartColours now. The lock
+// and cover windows' pills, asked here then, are config/windowState's since
+// 2026-12-11, with every window's state.
 
 import type { HassEntity } from "@/types/ha.types";
 import { readingKind, readingLevel, type AlertLevel, type ReadingKind } from "./sensorReading";
@@ -29,12 +28,12 @@ import { binaryLook } from "./binaryLook";
 import { stateLabelFor } from "./BinarySensorClasses";
 import { deviceRowText, formatSensorParts } from "@/utils/entityValue";
 import { domainOf } from "@/utils/entityDomain";
-import { isNoHistory, NO_RECORD, NO_RECORD_WORDS, NOT_KEPT, NOT_KEPT_COLOR, NOT_KEPT_WORDS, paintState, powerStatus, statusKeyFor, lockState, STATUS_COLOR, STATUS_PILL_CLASS, type StatusKey, type StatusRule } from "@/utils/stateColors";
+import { isNoHistory, NO_RECORD, NO_RECORD_WORDS, NOT_KEPT, NOT_KEPT_COLOR, NOT_KEPT_WORDS, paintState, statusKeyFor, STATUS_COLOR, STATUS_PILL_CLASS, type StatusKey, type StatusRule } from "@/utils/stateColors";
 import { contactOf, isUnavailable, NOT_IN_HA } from "@/utils/deviceHealth";
+import type { LockBolt } from "@/utils/entityState";
 
 /** The stretch older than the villa's system keeps, as a history bar reads it (historySource.keptFrom). */
 export { NOT_KEPT, NOT_KEPT_WORDS, NO_RECORD, NO_RECORD_WORDS };
-import { coverState, coverStateLabel } from "@/utils/panelRules";
 
 /** The colour a measurement's number (and its chart) takes at each level. */
 const LEVEL_COLOR: Record<AlertLevel, string> = {
@@ -183,89 +182,23 @@ export function alarmText(id: string, entity: HassEntity): string {
     : rowText(id, entity);
 }
 
-/** A control window's state pill: its words and its `.status-pill` tone. */
-export interface StatePill {
-  text: string;
-  /** The `.status-pill` modifier class ("on", "danger", "transitional"…). */
-  tone: string;
-  /** A device that is on and reports what it shows: that source, and what it is doing with it ("Playing", "Paused")
-   *  in that state's own tone. The window draws it as its "Now on" row (panels/NowOn), with the app's logo. */
-  showing?: { source: string; activity: string; activityTone: string };
-}
-
-/* ⚠️ `statusOf`, `lostPillTone` AND `lostColor` ARE GONE (architecture review item 5, 2026-11-14): three pass-throughs
-   to stateColors.criticalStatus, each handed the window's "on the critical list" flag, while the badge, the room's
-   number and the Cockpit's alarms read "critical" a second way (only once contact was lost), so a critical door
-   unlocked was red in its window and a plain "in use" dot on its badge. A window now takes its device's ONE rule from
-   its look (DeviceLook.statusRule, stateColors.statusRule) and applies it, as every other surface does. */
-
-/** The tone of a state's pill — the same reading of the state that colours
- *  its history bar (stateColors.statusKeyFor, by the entity's domain), its device's rule applied. */
-const pillTone = (id: string, state: string | undefined, rule: StatusRule): string =>
-  // no entity at all is lost contact (contactOf), never the empty track of a blank state
-  STATUS_PILL_CLASS[rule(state === undefined ? "unavailable" : statusKeyFor(state, id))];
-
-/** Where a lock's bolt is (stateColors.lockBolt): the one reading a panel asks here, with its pill. */
-export { lockBolt } from "@/utils/stateColors";
+/* ⚠️ A WINDOW'S PILL IS NO LONGER MADE HERE (architecture review, owner 2026-12-11): controlPill, lockPill, coverPill and
+   playerSource moved into config/windowState, the one reading of what a device's window says about its state (its
+   switch, its pill, what it shows, its controls' fill), which every window asks. `statusOf`, `lostPillTone` and
+   `lostColor` went before them (architecture review item 5, 2026-11-14): a window takes its device's ONE rule from its
+   look (DeviceLook.statusRule, stateColors.statusRule) and applies it, as every other surface does. */
 
 /** The lock window's buttons, the first drawn large (owner, 2026-10-21: "why do we see the button to unlock the door
  *  as the door is already …" and "the unlock button shall look the same as this Lock button"): the ONE action its
  *  bolt calls for — locked: Unlock; unlocked or open: Lock — and, while the lock cannot say where its bolt is (jammed,
  *  on its way, no word), both, Lock first. It showed "Lock door" AND "Unlock door…" on an unlocked door, and an
  *  "Already locked — re-lock" button on a locked one. */
-export function lockButtons(bolt: "thrown" | "open" | "jammed" | "moving" | "unknown"): ("lock" | "unlock")[] {
+export function lockButtons(bolt: LockBolt): ("lock" | "unlock")[] {
   if (bolt === "thrown") return ["unlock"];
   if (bolt === "open") return ["lock"];
   return ["lock", "unlock"];
 }
 
-
-/** The lock window's pill: the state the lock actually reported ("Unlocking", "Jammed"), "Unknown" when there is no
- *  lock entity at all. A lock reporting "unknown" (no value, its device answering) takes the empty track's tone, never
- *  the grey of a lost lock (statusKeyFor). ⚠️ NOT SHOUTED BY ITS WORDS (owner, 2026-11-13: "LOCKED" beside a blind's
- *  "Open"): an alarm's pill is in capitals by its tone, every window alike (03-panels .status-pill). */
-export function lockPill(id: string, state: string | undefined, rule: StatusRule): StatePill {
-  // in a lock's words, a switch placed as a lock too (stateColors.lockState: "on" Unlocked, "off" Locked); its tone
-  // its own domain's, which colours on as unlocked and off as locked
-  const words = (lockState(state) ?? "unknown").replace(/_/g, " ");
-  return { text: words.charAt(0).toUpperCase() + words.slice(1), tone: pillTone(id, state, rule) };
-}
-
-/** What a device that is on shows, as the owner says it: its `source` (a TV's app or input), "YouTube AdFree" as
- *  "YouTube"; undefined when it reports none. */
-export function playerSource(entity: HassEntity | undefined): string | undefined {
-  const raw = entity?.attributes.source;
-  const name = typeof raw === "string" ? raw.trim() : "";
-  if (!name) return undefined;
-  return /^youtube adfree$/i.test(name) ? "YouTube" : name;
-}
-
-/** A device window's state pill when its panel gives none of its own (ControlFrame): a device with a switch says On
- *  or Off (its power, as its history bar colours it: stateColors.powerStatus), any other its state in its words
- *  ("Cool", "Playing"). ⚠️ EVERY WINDOW SAYS ITS STATE THE SAME WAY (owner, 2026-11-13: "there is no pill showing the
- *  current state for the Fan as it appear for other device"): a light, a fan, a switch, a player and an A/C said it
- *  only on their power button, a lock and a blind in a pill above their buttons. */
-export function controlPill(id: string, entity: HassEntity | undefined, power: "on" | "off" | "unknown" | null, rule: StatusRule): StatePill {
-  if (power && power !== "unknown") {
-    // ⚠️ A PLAYER THAT IS ON SAYS WHAT IT SHOWS (owner, 2026-12-11): its source ("YouTube", "HDMI 1"), "On" when it
-    // reports none
-    const source = power === "on" ? playerSource(entity) : undefined;
-    const tone = STATUS_PILL_CLASS[rule(powerStatus(power, entity?.state, id))];
-    if (!source || !entity) return { text: power === "on" ? "On" : "Off", tone };
-    const activity = stateWords(id, entity.attributes.device_class as string | undefined)(entity.state);
-    return { text: source, tone, showing: { source, activity, activityTone: pillTone(id, entity.state, rule) } };
-  }
-  const dc = entity?.attributes.device_class as string | undefined;
-  return { text: entity ? stateWords(id, dc)(entity.state) : NOT_IN_HA, tone: pillTone(id, entity?.state, rule) };
-}
-
-/** The cover window's pill: "Open", "Partially open (40%)", "Closed" —
- *  `position` is the slider's (it follows a drag), undefined when the cover
- *  reports none; any other state as the villa's system sent it. */
-export function coverPill(id: string, state: string | undefined, position: number | undefined, rule: StatusRule): StatePill {
-  // part of the way open: the moving colour, as its history bar (panelRules.PARTIALLY_OPEN)
-  return { text: coverStateLabel(state, position), tone: pillTone(id, coverState(state, position), rule) };
-}
 
 /** A history bar's colours: the window's own, except that an unavailable
  *  stretch is ALWAYS the legend's offline colour and an unknown one the empty

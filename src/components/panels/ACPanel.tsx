@@ -5,6 +5,7 @@ import type { PanelProps } from "@/types/panel.types";
 import { useHA } from "@/ha/HAStateStore";
 import { HAServices } from "@/ha/HAServiceCalls";
 import ControlFrame from "./ControlFrame";
+import { useWindowState } from "./PanelActionsContext";
 import DeviceChoice from "./DeviceChoice";
 import { climateRange, climateStep, fmtTemp } from "@/utils/panelRules";
 import { useLiveDraft } from "@/hooks/useLiveDraft";
@@ -36,12 +37,14 @@ export default function ACPanel({ entity, mapping, onClose }: PanelProps) {
   const next = (dir: 1 | -1) => climateStep(target.value, dir, step, range);
   const nudge = (dir: 1 | -1) => target.nudge(next(dir));
 
+  // its mode in its words, in its pill (windowState "state")
+  const state = useWindowState("state", entity, mapping);
   const hvacModes = (a?.hvac_modes ?? ["cool", "fan_only", "auto", "off"]) as string[];
   const fanModes = (a?.fan_modes ?? []) as string[];
 
   return (
     <BasePanel title={mapping.label} entityId={mapping.entityId} icon={<Snowflake size={22} />} onClose={onClose}>
-      <ControlFrame entity={entity} mapping={mapping}>
+      <ControlFrame entity={entity} mapping={mapping} state={state}>
       <div className="reading-large">
         <span className="value-unit">Current</span>
         <div className="value-large">{fmtTemp(a?.current_temperature, unit)}</div>

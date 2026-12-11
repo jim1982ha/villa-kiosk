@@ -86,7 +86,10 @@ console.log("  a critical device that lost contact is red everywhere, not only o
   const { deviceLook, storeLookSource, mapLookSource } = await import("@/utils/deviceActivity");
   const { roomLook } = await import("@/babylon/summaryLook");
   const { panelHeader } = await import("@/components/panels/panelHeader");
-  const { lockPill, readingOf, controlPill } = await import("@/config/reading");
+  const { readingOf } = await import("@/config/reading");
+  const { deviceWindowState } = await import("@/config/windowState");
+  // a lock window's pill and a switch window's, as their windows read them (windowState)
+  const lockPill = (id, state, rule) => deviceWindowState("lock", e(id, state), { entityId: id }, rule).pill;
   const { STATUS_PILL_CLASS, statusRule } = await import("@/utils/stateColors");
   const RED = statusRule({ critical: true, hidden: false }), PLAIN = statusRule({ critical: false, hidden: false });
   const { markSurface, categorySurface } = await import("@/config/EntityCategories");
@@ -120,7 +123,7 @@ console.log("  a critical device that lost contact is red everywhere, not only o
   ck("  ...and a reading of it that lost contact, a number or an on/off one, urgent amber on the list and grey off it",
      lostReading(RED) === "danger" && lostBinary(RED) === "danger" && lostReading(PLAIN) === "unavailable" && lostBinary(PLAIN) === "unavailable");
   ck("  ...only lost contact and \"needs a look\": a critical device's other tones are its own",
-     controlPill("switch.pump", e("switch.pump", "on"), "on", RED).tone === "active"
+     deviceWindowState("power", e("switch.pump", "on"), { entityId: "switch.pump" }, RED).pill.tone === "active"
      && readingOf("sensor.door_battery", e("sensor.door_battery", "80"), "sensor", RED).pill === null);
   const back = deviceLook("lock.door", storeLookSource({ ...entities, "lock.door": e("lock.door", "locked") }, config));
   ck("a critical device that answers is not urgent (critical needs lost contact)", !back.critical && back.mark !== "critical", back);
@@ -145,7 +148,8 @@ console.log("  a critical door UNLOCKED is red on every surface, an ordinary one
   const { roomLook } = await import("@/babylon/summaryLook");
   const { attentionFor } = await import("@/config/attention");
   const { lookFacts } = await import("@/config/deviceGroups");
-  const { lockPill } = await import("@/config/reading");
+  const { deviceWindowState } = await import("@/config/windowState");
+  const lockPill = (id, state, rule) => deviceWindowState("lock", e(id, state), { entityId: id }, rule).pill;
   const { buildReadiness } = await import("@/fm/readiness");
   const FRONT = "lock.example_front", BACK = "lock.example_back";
   const ents = { [FRONT]: e(FRONT, "unlocked"), [BACK]: e(BACK, "unlocked") };
