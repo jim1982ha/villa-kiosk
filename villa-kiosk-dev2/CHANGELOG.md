@@ -1,3 +1,7 @@
+## 2.496.1014
+
+- Behind the scenes: every device window now works out its state (on or off, its words and colours, what a TV shows) in one place, and the main screen's link to the 3D view has its own module. Nothing changes on screen.
+
 ## 2.496.1013
 
 - TV window: when the TV is on, a "Now on" row shows the app's logo, its name and whether it is playing or paused, and the window's icon becomes the app's logo. Both change when another app is opened. Apps without a logo here show a plain app icon, inputs (HDMI) a plug.
