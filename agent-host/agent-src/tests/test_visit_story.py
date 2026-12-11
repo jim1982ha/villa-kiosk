@@ -889,7 +889,7 @@ def test_each_unlock_of_a_lock_is_its_own_line_with_its_own_relock(tmp_path, kio
 def test_a_visits_photo_caption_is_in_the_one_layout(tmp_path, kiosk, media):
     # owner, 2026-12-07 and 08: every Telegram message, a visit's photo with its caption too — its title says whom it is
     # to, no "To:" or "Status:" line, its one latest line last; within a caption's room
-    from vesta_shared.message_format import telegram_entities
+    from vesta_shared.message_layout import telegram_entities
     from vesta_shared.messaging import telegram_caption_chars, tg_len
     v = villa(tmp_path, kiosk)
     evening(v, media)

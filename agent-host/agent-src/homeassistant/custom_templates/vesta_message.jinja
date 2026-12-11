@@ -1,4 +1,4 @@
-{#- VESTA message layout — the VESTA Agent's one layout (vesta_shared/message_format.py), for the alerts Home Assistant
+{#- VESTA message layout — the VESTA Agent's one layout (vesta_shared/message_layout.py), for the alerts Home Assistant
     sends itself, with telegram_bot.send_message parse_mode: html. Copy to /config/custom_templates/, then call the
     action homeassistant.reload_custom_templates.
 
@@ -11,9 +11,9 @@
         <blockquote>Phase C 4450 W</blockquote>
         <blockquote><i>⚠️ New alert</i></blockquote>
 
-    Its first line says whom it is to after its title (owner, 2026-12-08: "To:" joins the title, as message_format.
+    Its first line says whom it is to after its title (owner, 2026-12-08: "To:" joins the title, as message_layout.
     head_line writes it), and its bottom line is ONE line, where it stands, with no "Status:" above it (owner,
-    2026-12-07: "remove the message `Status`"), as the agent's own (message_format.with_bottom).
+    2026-12-07: "remove the message `Status`"), as the agent's own (message_layout.framed).
 
     "To:" follows the rule's priority when it passes one (vm_priority 'P1'…'P4': whom the VESTA Agent's alert desk
     reaches with it, its own table written below — "To: FM", "To: digest"; owner, 2026-10-19: the rules wrote that
@@ -27,7 +27,7 @@
     The words themselves (roles, whom each priority reaches, stage icons and words, how a moment is written) are the
     agent's: each is the one the VESTA Agent last told the villa (sensor.vesta_agent_values `layout`, kept across a
     restart), else the shipped one written in the block between WORDS and END WORDS, for a villa the Agent never told.
-    That block is written by vesta_shared.message_format.jinja_words; never edit it here (architecture review,
+    That block is written by vesta_shared.villa_files.jinja_words; never edit it here (architecture review,
     2026-10-17: this file kept "Facility Manager" after alert cards said "FM"; owner, 2026-11-26: a changed value
     needs no new copy of this file).
 
@@ -40,14 +40,14 @@
     chases; the task rule that drew one sent nothing since 2026-08-25).
 
     A message that is over sets vm_struck true (owner, 2026-11-09: a doorbell opened or not answered): its text is
-    struck, as a closed alert's (message_format.TELEGRAM "struck"), and its title ends "(closed)" as a closed alert's
+    struck, as a closed alert's (message_layout.TELEGRAM "struck"), and its title ends "(closed)" as a closed alert's
     does (vm_over_title: message_format.OVER_WORD, the one word; owner, 2026-11-13); the VESTA Agent's redraw keeps both.
 
-    The tags are the agent's style table (message_format.TELEGRAM: title bold, item blockquote, note blockquote +
+    The tags are the agent's style table (message_layout.TELEGRAM: title bold, item blockquote, note blockquote +
     italic); its test (tests/test_ha_message_layout.py) fails when this file and the agent's layout or words differ.
     Text is escaped here, once: Telegram's HTML refuses a bare "<", ">" or "&". -#}
 {%- macro vm_escape(s) -%}{{ (s | default('', true) | string | trim) | replace('&', '&amp;') | replace('<', '&lt;') | replace('>', '&gt;') }}{%- endmacro -%}
-{#- WORDS: written by vesta_shared.message_format.jinja_words — python -m vesta_shared.message_format -#}
+{#- WORDS: written by vesta_shared.villa_files.jinja_words — python -m vesta_shared.villa_files -#}
 {%- set vm_role_of = {"owner": "owner", "facility manager": "fm", "fm": "fm"} -%}
 {%- set vm_role_words = [["owner", "Owner"], ["fm", "FM"]] -%}
 {%- set vm_and = " & " -%}

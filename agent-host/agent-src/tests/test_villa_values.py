@@ -11,7 +11,7 @@ import yaml
 
 from ha_fake import FakeHA
 from helpers import make_agent
-from vesta_shared.message_format import CHATS_SENSOR, VALUES_EVENT, VALUES_SENSOR
+from vesta_shared.villa_files import CHATS_SENSOR, VALUES_EVENT, VALUES_SENSOR
 
 
 class Villa:
@@ -78,7 +78,8 @@ def test_the_buttons_and_the_layout_say_the_words_vesta_ui_reads_them_by():
     # from the agreement (alertButtons, layout); the desk's buttons and the layout's words are held to them here
     from pathlib import Path
     import json
-    from vesta_shared.message_format import STATUS, TO, shipped_values
+    from vesta_shared.message_format import STATUS, TO
+    from vesta_shared.villa_files import shipped_values
     path = Path(__file__).resolve().parents[2] / "rootfs" / "opt" / "vesta" / "host" / "agent-contract.json"
     contract = json.loads(path.read_text(encoding="utf-8"))
     assert dict(shipped_values()["visit"]["buttons"]) == contract["alertButtons"]

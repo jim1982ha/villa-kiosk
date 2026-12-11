@@ -22,7 +22,7 @@ from typing import Any, Callable
 
 import aiohttp
 
-from vesta_shared.message_format import INCIDENT_TITLE, telegram_entities
+from vesta_shared.message_layout import INCIDENT_TITLE, telegram_entities
 from vesta_shared.limits import limit
 from vesta_shared.messaging import (TELEGRAM_CAPTION, split_message, telegram_caption_chars, telegram_message_chars, tg_len,
                                     tight_punctuation)
@@ -358,7 +358,7 @@ class Telegram:
     async def edit(self, chat_id: int, message_id: int, text: str, keyboard: dict | None = None,
                    struck: bool = False) -> bool:
         """Rewrite one of the bot's messages: its buttons go, or become `keyboard`; `struck`: its text struck, over
-        (message_format.parts). False when Telegram refuses."""
+        (message_layout.parts). False when Telegram refuses."""
         text = tight_punctuation(text)
         extra = {"reply_markup": keyboard} if keyboard else {}
         try:
@@ -437,7 +437,7 @@ def issue_link(text: str, origin: str | None) -> dict | None:
 
 
 def _italic(key: str, text: str, struck: bool = False, origin: str | None = None) -> dict:
-    """{key: how Telegram shows this message} — the one style table, vesta_shared.message_format.TELEGRAM, and an
+    """{key: how Telegram shows this message} — the one style table, vesta_shared.message_layout.TELEGRAM, and an
     alert's link to its card (`origin`: issue_link) — else {}.
 
     ⚠️ A STYLE THAT FAILS LEAVES THE WORDS (owner, 2026-10-23: the layout must never block a message): reading the

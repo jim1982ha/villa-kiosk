@@ -12,7 +12,8 @@ import logging
 from datetime import datetime, timezone
 from typing import Awaitable, Callable
 
-from vesta_shared.message_format import UNTITLED, audience, fill_to, pages
+from vesta_shared.message_format import UNTITLED, audience
+from vesta_shared.message_layout import fill_to, pages
 
 from . import kiosk_messages, layout, ringing
 from .routing import Origin

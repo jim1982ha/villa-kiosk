@@ -1,5 +1,5 @@
 """A skill's words as the villa has them now: the file in the villa's copy of the skill, as the villa edited it — never
-the starter copy a release ships. That copy is read by the build-time writers alone (message_format.jinja_words,
+the starter copy a release ships. That copy is read by the build-time writers alone (villa_files.jinja_words,
 package_chats, package_visit_words: Home Assistant files written before a release).
 
 ⚠️ ONE COPY OF A SKILL'S WORDS AT RUN TIME (architecture review part three, owner 2026-11-20): the engine's visit bottom

@@ -14,7 +14,8 @@ import pytest
 import yaml
 
 from helpers import body, make_agent, settings, status as status_of
-from vesta_shared.message_format import UNTITLED, split_head
+from vesta_shared.message_format import UNTITLED
+from vesta_shared.message_layout import split_head
 from vesta_shared.messaging import SIREN_TITLE
 from telegram_fake import BOT
 from vesta_agent import button_data, status, tool_access
@@ -126,7 +127,7 @@ def test_every_message_the_agent_sends_on_its_own_is_in_the_one_layout_and_style
     # siren switched off, the AI out of credit and an untitled message went as "For: … / -------", which Telegram's style
     # table does not know: no underline, no quote, no italics. Each now has its title, "To:", its text and its bottom line.
     from vesta_shared import result as R
-    from vesta_shared.message_format import telegram_entities
+    from vesta_shared.message_layout import telegram_entities
     v = make_agent(tmp_path, {"act_enabled": True, "siren_entity": "switch.siren", "allowed_services": {"light.turn_on": "owner"}}, roster=ROSTER)
     _, msg = v.actions.request("light", "turn_on", "light.pool", {}, None, None)
     run(v.outcome.ask(msg))                                                     # an approval request

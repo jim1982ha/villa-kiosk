@@ -1,11 +1,13 @@
-"""The one shape of the agent's messages and the one place of their style (owner, 2026-10-11: "the formatting shall be
-centrally defined and easily and fully re-configurable if we decide to change the delivery channel"). Invented villa."""
+"""The one layout of the agent's messages, both ways, and the one place of their style (owner, 2026-10-11: "the
+formatting shall be centrally defined and easily and fully re-configurable if we decide to change the delivery channel").
+Invented villa."""
 from __future__ import annotations
 
 import asyncio
 
 from helpers import make_agent
-from vesta_shared import message_format as F
+from vesta_shared import message_layout as F
+from vesta_shared.messaging import tg_len
 from vesta_agent.roster import Roster
 
 OWNER, FM = 111, 222
@@ -85,12 +87,27 @@ def test_a_long_report_in_paragraphs_loses_nothing(tmp_path):
     body = "Findings:\n" + "\n\n".join(paragraphs)
     asyncio.run(v.outcome.carry_out({"send": [{"to": "fm", "title": "Weekly report", "text": body}]}, "reports"))
     texts = [m for c, m, _ in v.tg.sent]
-    assert len(texts) >= 3 and all(F.tg_len(m) <= 4096 for m in texts) and not any(m.endswith("…") for m in texts)
+    assert len(texts) >= 3 and all(tg_len(m) <= 4096 for m in texts) and not any(m.endswith("…") for m in texts)
     assert all(m.split("\n")[2] == "Findings:" for m in texts)            # the section goes on: its label again
     sent = "".join("".join(m.split("\n")[3:]) for m in texts).replace(" ", "")
     assert sent == "".join(body.split("\n")[1:]).replace(" ", "")        # every character, in order
 
 
+def test_a_message_written_from_its_parts_reads_back_to_the_same_parts():
+    # the one layout both ways: what an alert card or a villa message is written from comes back from its sent text,
+    # whatever its stage, whom, or how many lines its text has
+    for title, to, text, bottom, word in [
+            ("🔔 Visitor at Parking Doorbell", "Owner & FM", "Someone is at the door.", "⚠️ New alert", None),
+            ("🔔 Visitor at Parking Doorbell", "FM", "Someone is at the door.\nNobody answered.",
+             "✅ Opened at 15:35:55 at the gate", "closed"),
+            ("#9-P2", "Owner (escalation) & FM", "🚪 Gate relay released\nWhat to do: check it.", "⚙️ Still open",
+             "existing")]:
+        sent = F.framed(title, to, text, bottom, word)
+        assert F.read_back(sent) == (F.title_with(title, word), to, text.split("\n"), [bottom]), sent
+    # a message sent before 2026-12-08 ("To:" under its title, "Status:" above its lines) reads as the same parts
+    assert F.read_back("🔔 Visitor\nTo: FM\nSomeone is at the door.\nStatus:\n- Alert sent\n⚠️ New alert") == (
+        "🔔 Visitor", "FM", ["Someone is at the door."], ["- Alert sent", "⚠️ New alert"])
+    assert F.read_back("Just a line") == ("", "", [], [])
 
 
 def test_a_status_in_the_chats_language_reads_as_the_english_one():

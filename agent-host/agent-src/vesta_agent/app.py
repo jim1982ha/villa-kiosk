@@ -605,7 +605,7 @@ class Vesta:
             log.info("%s", villa_recipients.says(got))
 
     async def tell_villa_values(self) -> None:
-        """The values the villa sends its own messages with (message_format.villa_values, from the villa's alert desk
+        """The values the villa sends its own messages with (villa_files.villa_values, from the villa's alert desk
         as it is now), told to the villa when the ones it holds differ (its sensor's state: their fingerprint).
 
         ⚠️ NEVER A VALUE PASTED INTO A VILLA FILE (owner, 2026-11-26: "why do we need to edit the
@@ -613,23 +613,23 @@ class Vesta:
         hand edit of the villa's file, and nothing noticed a villa left behind. Read back every 5 minutes, as the
         villa's lists are: an edited alert desk reaches the villa's own alerts within 5 minutes, and a villa without
         the sensor is said once in the log."""
-        from vesta_shared import message_format
-        values = message_format.values_now()
+        from vesta_shared import villa_files
+        values = villa_files.values_now()
         if values is None:
             return
-        fp = message_format.fingerprint(values)
+        fp = villa_files.fingerprint(values)
         try:
             # asked as a list: a sensor the villa lacks is left out, never an error (ha_client.not_found)
             held = await asyncio.to_thread(self.reader.states,
-                                           [message_format.VALUES_SENSOR, message_format.CHATS_SENSOR])
+                                           [villa_files.VALUES_SENSOR, villa_files.CHATS_SENSOR])
         except Exception:  # noqa: BLE001 — unread: told again, the villa keeps the last one it holds
             held = {}
-        if (held.get(message_format.VALUES_SENSOR) or {}).get("state") == fp:
+        if (held.get(villa_files.VALUES_SENSOR) or {}).get("state") == fp:
             return
-        if held and message_format.VALUES_SENSOR not in held and self._values_said != "absent":
+        if held and villa_files.VALUES_SENSOR not in held and self._values_said != "absent":
             self._values_said = "absent"
             log.warning("The villa has no %s yet: its own alerts use the values shipped in its files until "
-                        "packages/vesta_message.yaml of this version is installed", message_format.VALUES_SENSOR)
+                        "packages/vesta_message.yaml of this version is installed", villa_files.VALUES_SENSOR)
         if await self.actions.tell_villa_values(values, fp) and self._values_said != fp:
             self._values_said = fp
             log.info("The villa told the alert desk's values for its own messages (%s)", fp)

@@ -80,7 +80,8 @@ def test_the_gate_opened_before_the_translation_came_is_never_drawn_over(tmp_pat
 
 def test_a_doorbell_that_is_over_stays_struck_when_drawn_again(tmp_path, monkeypatch):
     # owner, 2026-11-09: a doorbell opened or not answered is struck, as a closed alert — in every chat's language
-    from vesta_shared.message_format import telegram_entities, tg_len
+    from vesta_shared.message_layout import telegram_entities
+    from vesta_shared.messaging import tg_len
     v = villa(tmp_path)
     FakeAI(translator).install(monkeypatch)
     struck = OPENED.replace("<blockquote>Someone is at the door.</blockquote>",
