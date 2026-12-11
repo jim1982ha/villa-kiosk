@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from helpers import settings
 from vesta_agent.outcome import Outcome
 from vesta_agent.state import State
-from vesta_shared.message_format import telegram_entities, titled
+from vesta_shared.message_layout import telegram_entities, titled
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "starter", "skills", "preventive-maintenance", "scripts"))
@@ -269,7 +269,7 @@ def test_the_night_ends_each_watch_closed_or_back_on_the_same_message(tmp_path):
                          "Relay b offline · Cleared on 20/10/2026 12:30: watched until 02:00.\n"
                          "Relay a offline · Closed on 21/10/2026 02:00: it did not come back.\n"
                          "Relay b offline · Back at 21/10/2026 02:00 (to: FM)") and e["title"] == m["title"]
-    # the story: each item's earlier line struck, where it stands now plain (message_format.status_superseded)
+    # the story: each item's earlier line struck, where it stands now plain (message_layout.status_superseded)
     assert _struck(titled(m["title"], "FM", e["text"])) == ["Relay a offline · Cleared on 20/10/2026 12:30: watched until 02:00.",
                                                             "Relay b offline · Cleared on 20/10/2026 12:30: watched until 02:00."]
     assert "fallback" not in e                                   # nothing new to act on: no reply

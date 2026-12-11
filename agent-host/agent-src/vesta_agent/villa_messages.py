@@ -36,8 +36,8 @@ import itertools
 import logging
 import re
 
-from vesta_shared.message_format import (OVER_WORD, TO, bottom_at, document, split_head, status_head, title_with,
-                                         with_bottom)
+from vesta_shared.message_format import OVER_WORD
+from vesta_shared.message_layout import framed, read_back, title_with
 
 log = logging.getLogger("vesta.villa_messages")
 
@@ -137,9 +137,8 @@ class VillaMessages:
             if shown == lines:
                 return 0                      # nothing in this language yet: the villa's English stays
             mid_lines, said = shown[1:1 + len(body)], shown[1 + len(body):]
-            # its one bottom line, the latest, as the agent's own (message_format.with_bottom; owner, 2026-12-07)
-            page = with_bottom(document(shown[0], to or None, [(None, ["\n".join(mid_lines)])],
-                                        OVER_WORD if ended else None), said[-1] if said else "")
+            # its one bottom line, the latest, as the agent's own (message_layout.framed; owner, 2026-12-07)
+            page = framed(shown[0], to, "\n".join(mid_lines), said[-1] if said else "", OVER_WORD if ended else None)
             try:
                 ok = await self.edit(chat, mid, page, keyboard(data.get("buttons")), struck=over(data.get("message")))
             except Exception:  # noqa: BLE001 — the villa's English stays
@@ -155,19 +154,6 @@ def over(message) -> bool:
 
 def shape(message) -> tuple[str, str, list[str], list[str]]:
     """A villa message in the VESTA layout as (title, its "To:" value, its text's lines, its bottom line — every line under
-    "Status:" in a message written before 2026-12-07); ("", …) for a message not in that shape (left as it is)."""
-    text = html.unescape(re.sub(r"<[^>]*>", "", str(message or ""))).strip()
-    title, _, rest = text.partition("\n")
-    head = split_head(title)
-    if head is not None:                     # its title says whom (message_format.head_line, 2026-12-08)
-        title, to = title_with(head[0], head[2]), head[1]
-    else:                                    # a message written before: its "To:" on the line under its title
-        to, _, rest = rest.partition("\n")
-        if not to.startswith(TO.strip()):
-            return "", "", [], []
-        title, to = title.strip(), to[len(TO.strip()):].strip()
-    at = bottom_at(rest)
-    body, _, status = rest.partition(status_head()) if status_head() in rest else \
-        (rest[:at], "", rest[at:]) if at is not None else (rest, "", "")
-    return (title, to, [x for x in body.strip("\n").split("\n") if x.strip()],
-            [x for x in status.strip("\n").split("\n") if x.strip()])
+    "Status:" in a message written before 2026-12-07); ("", …) for a message not in that shape (left as it is). Its
+    Telegram HTML is read through (tags, escapes); the shape is message_layout.read_back's, as every message's."""
+    return read_back(html.unescape(re.sub(r"<[^>]*>", "", str(message or ""))))

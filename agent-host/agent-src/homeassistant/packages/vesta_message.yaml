@@ -89,7 +89,7 @@ template:
         icon: mdi:account-arrow-right
         state: "ok"
         attributes:
-        # CHATS BY PRIORITY: written by vesta_shared.message_format.package_chats — python -m vesta_shared.message_format
+        # CHATS BY PRIORITY: written by vesta_shared.villa_files.package_chats — python -m vesta_shared.villa_files
           P1: >-
             {%- set a = state_attr('sensor.vesta_agent_values', 'chats') -%}{%- set roles = a.get('P1') if a is mapping and a.get('P1') is list else ["owner", "fm"] -%}{%- set hs = {"owner": "input_text.vesta_owner_targets", "fm": "input_text.vesta_fm_targets"} -%}{%- set ns = namespace(t=[]) -%}{%- for r in roles if r in hs -%}{%- set ns.t = ns.t + ((states(hs[r]) | default('', true) | string).split(',') | map('trim') | map('lower') | select('match', '^notify[.]') | list) -%}{%- endfor -%}{%- set t = ns.t | select('in', states.notify | map(attribute='entity_id') | list) | unique | list -%}{{ [] if not (roles | select('in', hs) | list) else (t if t else (integration_entities('telegram_bot') | select('match', '^notify[.]') | list)) }}
           P2: >-
