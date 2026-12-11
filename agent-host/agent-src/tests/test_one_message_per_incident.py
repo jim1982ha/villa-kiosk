@@ -451,7 +451,7 @@ def test_every_copy_carries_the_incidents_word_and_its_own_status_lines(agent):
 def test_a_cleared_alert_is_watched_then_closed_struck_with_the_time_it_ended(agent):
     # owner, 2026-10-25 (#86): "(watch)" while it can come back as the same alert; when the watch ends, every copy says
     # so — "Closed on …: it did not come back within 1h." under its "Cleared on … Watch 1h." — "(closed)", its alert struck
-    from vesta_shared import message_format as F
+    from vesta_shared import message_layout as F
     from vesta_shared.alert_watch import until as watch_until
     from vesta_shared.store import Store
     from vesta_shared.timeutil import moment_label

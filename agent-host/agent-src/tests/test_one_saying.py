@@ -173,7 +173,7 @@ def test_telegram_shows_the_title_in_bold_the_alert_quoted_and_the_status_quoted
     # Owner, 2026-10-13: the title in bold (underlined, it read as a link); the history and where it stands ONE block
     from vesta_agent import layout
     from vesta_agent.telegram import Telegram
-    from vesta_shared.message_format import telegram_entities
+    from vesta_shared.message_layout import telegram_entities
     from vesta_shared.messaging import tg_len
     tg, calls = Telegram("t0k3n"), []
 

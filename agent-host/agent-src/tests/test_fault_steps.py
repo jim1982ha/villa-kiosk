@@ -176,7 +176,7 @@ def test_a_reopening_of_a_fault_told_on_a_message_updates_that_message_and_sends
     import nightly
     import recheck
     from vesta_shared import skill_settings
-    from vesta_shared.message_format import telegram_entities, titled
+    from vesta_shared.message_layout import telegram_entities, titled
     k = FakeKiosk()
     v, st, tid = _closed_night_fault(tmp_path, k)
     fid = int(st.task(tid)["source"].split(":", 1)[1])

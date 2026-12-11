@@ -93,7 +93,7 @@ def test_each_fm_chat_reads_its_status_in_its_own_language_the_alert_text_unchan
         assert text.startswith(f"#1-P2, FM (existing)\n{SUMMARY}\nWhat to do: "), text
         assert "Reminder sent" not in text and "(to: " not in text
     # Telegram still draws its one bottom line in italics in every language, under the alert's quote
-    from vesta_shared.message_format import parts
+    from vesta_shared.message_layout import parts
     assert [k for k, *_ in parts(fr)] == ["title", "item", "note"], parts(fr)
 
 

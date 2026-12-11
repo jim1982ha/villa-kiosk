@@ -1,5 +1,5 @@
 """The layout Home Assistant draws its own alerts with (homeassistant/custom_templates/vesta_message.jinja) is the
-agent's: the same text as message_format.document and the same styles as its one style table, TELEGRAM.
+agent's: the same text as message_layout.framed and the same styles as its one style table, TELEGRAM.
 
 Owner, 2026-10-12: the alerts a blueprint sends must look like the agent's — and must never depend on the agent being
 there (so Home Assistant formats them itself, with Telegram's HTML). Two renderers, one layout: this test fails when
@@ -16,7 +16,7 @@ import jinja2
 import yaml
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
-from vesta_shared.message_format import TELEGRAM, document, head_line, split_head, with_bottom
+from vesta_shared.message_layout import TELEGRAM, framed, head_line, split_head, with_bottom
 
 HA = os.path.join(os.path.dirname(__file__), "..", "homeassistant")
 #: Telegram's HTML tag for each MessageEntity type the style table names.
@@ -48,7 +48,7 @@ def _whom(out: str) -> str:
 
 
 def _expected(title, to, text, status, word=None) -> str:
-    """The agent's layout of the same message in Telegram's HTML: its text is message_format.document's, each part
+    """The agent's layout of the same message in Telegram's HTML: its text is message_layout.framed's, each part
     styled by TELEGRAM (an alert's text is ONE quote, whatever it says: review 28); its title says whom (head_line)."""
     lines = [_styled(head_line(title, to, word), "title")]
     if text.strip():
@@ -73,7 +73,7 @@ def test_home_assistants_layout_is_the_agents_layout_and_style():
         assert got == _expected(title, to, text, status), (title, got)
         # the words without the tags are exactly the agent's layout
         plain = html.unescape(re.sub(r"</?(b|blockquote|i)>", "", got))
-        assert plain == with_bottom(document(title, to, [(None, [text])]), status), plain
+        assert plain == framed(title, to, text, status), plain
         assert "Status:" not in plain and "To:" not in plain
 
 
@@ -102,12 +102,12 @@ def test_to_is_a_role_the_rule_names_else_every_role_as_an_alert_card_says_it():
 
 def test_the_templates_words_are_written_from_the_agents_never_by_hand():
     # architecture review, 2026-10-17: the file kept its own copy of the roles, icons and words — it said "Facility
-    # Manager" a day after alert cards said "FM". Its words block is message_format.jinja_words, whole
-    from vesta_shared.message_format import JINJA_BEGIN, JINJA_END, jinja_words
+    # Manager" a day after alert cards said "FM". Its words block is villa_files.jinja_words, whole
+    from vesta_shared.villa_files import JINJA_BEGIN, JINJA_END, jinja_words
     with open(os.path.join(HA, "custom_templates", "vesta_message.jinja"), encoding="utf-8") as f:
         src = f.read()
     block = src[src.index(JINJA_BEGIN):src.index(JINJA_END) + len(JINJA_END)]
-    assert block == jinja_words(), "run: python -m vesta_shared.message_format"
+    assert block == jinja_words(), "run: python -m vesta_shared.villa_files"
     rest = src.replace(block, "")
     # owner, 2026-10-19: whom a priority reaches ("P1" → the roles), the closing words and the clock's format are the
     # agent's too — and the press's labels and its hand-written date went with the press
@@ -212,7 +212,7 @@ def test_to_follows_the_priority_by_the_alert_desks_own_table():
 def test_the_villas_own_message_says_what_the_agent_last_told_the_villa():
     # owner, 2026-11-26 ("why do we need to edit the packages/vesta_message.yaml every time we do a change here?"): a
     # desk whose P2 reaches the owner too, its words told, is read in the villa's "To:" with no new copy of the file
-    from vesta_shared.message_format import VALUES_SENSOR, shipped_values
+    from vesta_shared.villa_files import VALUES_SENSOR, shipped_values
     layout = dict(shipped_values()["layout"], priority_to={"P1": "Owner", "P2": "Owner & FM"}, over_title=" (fini)")
     src = ("{%- set vm_title, vm_to, vm_text, vm_status = 'T', '', 'x', '' -%}{%- set vm_priority = p -%}"
            "{%- set vm_struck = k -%}{% include 'vesta_message.jinja' ignore missing %}")
@@ -226,7 +226,7 @@ def test_the_villas_own_message_says_what_the_agent_last_told_the_villa():
 
 def test_the_priority_table_is_read_from_the_alert_desks_settings_never_typed(tmp_path, monkeypatch):
     # skills before code: a villa whose desk sends P2 to the owner too reads it so in the template's words
-    import vesta_shared.message_format as mf
+    import vesta_shared.villa_files as mf
     with open(mf.ALERT_DESK_RULES, encoding="utf-8") as f:
         rules = yaml.safe_load(f)
     rules["people_roles"]["owner"] = ["P1", "P2"]
@@ -254,12 +254,12 @@ def test_every_rule_sends_to_the_chats_of_its_priority_written_once_from_the_ale
     # skill" kept): 8 blueprints kept their own "P1 the owner and the facility manager" table. The villa's sensor holds
     # each priority's chats and what Follow means, written from the desk's people_roles and routes
     from vesta_shared import villa_recipients
-    from vesta_shared.message_format import FOLLOW_PRIORITY, PACKAGE_BEGIN, PACKAGE_END, VALUES_SENSOR, package_chats
+    from vesta_shared.villa_files import FOLLOW_PRIORITY, PACKAGE_BEGIN, PACKAGE_END, VALUES_SENSOR, package_chats
     path = os.path.join(HA, "packages", "vesta_message.yaml")
     with open(path, encoding="utf-8") as f:
         src = f.read()
     assert src[src.index(PACKAGE_BEGIN):src.index(PACKAGE_END) + len(PACKAGE_END)] == package_chats(), \
-        "run: python -m vesta_shared.message_format"
+        "run: python -m vesta_shared.villa_files"
     (sensor,) = [s for t in yaml.safe_load(src)["template"] for s in t.get("sensor", [])
                  if s["unique_id"] == "vesta_chats_by_priority"]
     owner, fm = villa_recipients.HELPERS["owner"], villa_recipients.HELPERS["fm"]
@@ -327,7 +327,7 @@ def test_a_villas_own_routes_reach_the_same_people_in_its_own_message_and_in_ves
     # while VESTA is away, the priority and the "To:" of VESTA's copy a second later
     import copy
     from vesta_shared import alert_routes
-    from vesta_shared.message_format import FOLLOW_PRIORITY, villa_values
+    from vesta_shared.villa_files import FOLLOW_PRIORITY, villa_values
     desk = _desk()
     rules = copy.deepcopy(desk.RULES)
     rules["routes"] = [{"blueprint": "critical_condition", "severity": "P3"}, {"prefix": "automation.", "severity": "P4"}
@@ -355,16 +355,16 @@ def test_a_villas_own_routes_reach_the_same_people_in_its_own_message_and_in_ves
 def test_the_villas_visit_words_are_the_desks_written_once_into_the_visit_package():
     # owner, 2026-11-06 (one visit, one story): while VESTA is away the villa's presence automation writes a visit
     # itself, in the desk's English. A blueprint cannot read a variable set inside the template it includes, so the
-    # words are the attributes of the package's "VESTA visit words" sensor, written by message_format — never by hand
+    # words are the attributes of the package's "VESTA visit words" sensor, written by villa_files — never by hand
     import ast
-    from vesta_shared.message_format import (JINJA_BEGIN, JINJA_END, VISIT_BEGIN, VISIT_END, VISIT_WORDS,
+    from vesta_shared.villa_files import (JINJA_BEGIN, JINJA_END, VISIT_BEGIN, VISIT_END, VISIT_WORDS,
                                              package_visit_words)
     from vesta_shared.timeutil import TIME_FORMAT
     path = os.path.join(HA, "packages", "vesta_visit.yaml")
     with open(path, encoding="utf-8") as f:
         src = f.read()
     assert src[src.index(VISIT_BEGIN):src.index(VISIT_END) + len(VISIT_END)] == package_visit_words(), \
-        "run: python -m vesta_shared.message_format"
+        "run: python -m vesta_shared.villa_files"
     (sensor,) = [s for t in yaml.safe_load(src)["template"] for s in t.get("sensor", [])
                  if s["unique_id"] == "vesta_visit_words"]
     def native(text):                     # what Home Assistant keeps of a rendered attribute: its value's type
@@ -372,7 +372,7 @@ def test_the_villas_visit_words_are_the_desks_written_once_into_the_visit_packag
             return ast.literal_eval(text)
         except (ValueError, SyntaxError):
             return text
-    from vesta_shared.message_format import VALUES_SENSOR
+    from vesta_shared.villa_files import VALUES_SENSOR
     told: dict = {}
     held = lambda e, a: told.get(a) if e == VALUES_SENSOR else None
     read = lambda: {k: native(_env().from_string(v).render(state_attr=held)) for k, v in sensor["attributes"].items()}

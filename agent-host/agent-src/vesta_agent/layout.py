@@ -1,7 +1,8 @@
-"""A message's layout: the one place that says how a message of the agent's is laid out, and how it changes.
+"""A message kept as its parts (head, lead, body, its bottom line), drawn as the text Telegram shows, and how it
+changes; the text itself is laid out by vesta_shared.message_layout, the one layout.
 
     #18-P2, Owner & FM (existing)              ← head: ONE line — its title (the incident, or what it is: "Approval
-                                                  request"), whom it is to, its stage (message_format.head_line); an
+                                                  request"), whom it is to, its stage (message_layout.head_line); an
                                                   incident's history is kept with it (notice.Notices)
     Intrusion suspected: 2 sensors in 5 min    ← lead: why it is asked (kept when the body changes)
     Turn on Siren?                             ← body: the alert, the action — or what became of it
@@ -16,8 +17,8 @@ alone. The steps are still kept (the heading's `history`, `story`): the tablet's
 ⚠️ ONE LAYOUT (owner, 2026-10-12: "make sure the formatting is uniquely and centrally defined"). An alert was laid out in
 the shape above, but every other message the agent sent on its own (an approval request, "the siren cannot be
 requested", a person Telegram refuses) went as "For: JM / ------- / … / ------- / status" — a shape Telegram's style
-table (vesta_shared.message_format) does not know, so it arrived with no underline, no quote, no italics. Every message
-is now `message_format.document`; one without a heading (an answer to the person who asked) is its text and its bottom
+table (vesta_shared.message_layout) does not know, so it arrived with no underline, no quote, no italics. Every message
+is now `message_layout.framed`; one without a heading (an answer to the person who asked) is its text and its bottom
 line.
 
 ⚠️ PARTS, NEVER A RE-CUT TEXT (architecture review 19, 2026-10-10). A message was sent as one text and cut apart again to
@@ -29,9 +30,8 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from vesta_shared.message_format import (CLOSED_STAGES, INCIDENT_TITLE, MARK_ICONS, STAGE_ICONS, TO, UNTITLED, document,
-                                         parts as shape_parts, status_head, STATUS_BREAK, title_with,
-                                         with_bottom)
+from vesta_shared.message_format import CLOSED_STAGES, MARK_ICONS, STAGE_ICONS, TO, UNTITLED
+from vesta_shared.message_layout import INCIDENT_TITLE, STATUS_BREAK, framed, parts as shape_parts, status_head, title_with
 from vesta_shared import status_words
 from vesta_shared.messaging import split_message, telegram_message_chars, tg_len
 from vesta_shared.timeutil import first_moment, moment_label
@@ -150,7 +150,7 @@ def _first_day(lines) -> date | None:
 #: "clearly see if this message is a new alert, a follow-up, or a closure — no more follow-up expected"). Taken from the
 #: title's word (notice.Notices), never decided twice: a copy retitled "(closed)" shows ✅ at once. STAGE_ICONS,
 #: STAGE_WORDS and MARK_ICONS (a person pressed Need help; closed, but VESTA could not check it) live in
-#: vesta_shared.message_format, the one place of the messages' shape and style.
+#: vesta_shared.message_format, the one place of the messages' words.
 def stage_line(h, status: str, mark: str | None = None) -> str:
     """The bottom line with its icon, when the message is about an incident: "⚠️ New alert", "⚙️ Reminder sent … to FM — …",
     "🆘 Need help pressed by …", "✅ Cleared in Home Assistant on …", "☑️ Done pressed by …. Note: VESTA cannot check
@@ -198,7 +198,7 @@ def bottom(p: dict, h: dict | None = None) -> str:
 def render(p: dict, limit: int | None = None) -> str:
     """The text Telegram shows, in ONE message of `limit` characters (4,096; a photo's or a file's caption 1,024 — the
     message's own `limit` when it recorded one): the title and "To: …", the lead and body, then its one bottom line
-    (`bottom`, message_format.with_bottom). Without a heading (an answer to the person who asked): the text, an empty
+    (`bottom`, message_layout.framed). Without a heading (an answer to the person who asked): the text, an empty
     line — no quote sets the line apart there — then its bottom line. The bottom line and the title are kept whole; the
     middle is shortened when room is short (architecture review 15, 20).
 
@@ -212,11 +212,11 @@ def render(p: dict, limit: int | None = None) -> str:
         tail = f"\n\n{status}" if status else ""
         return fit(middle, max(limit - tg_len(tail), 20)) + tail if middle else status
 
-    # its first line says whom it is to: "#287-P1, Owner & FM (closed)", "Approval request, Owner" (message_format.head_line)
-    def framed(mid: str) -> str:
-        return with_bottom(document(h["title"], h["to"] or None, [(None, [mid])], h.get("word")), status)
-    room = max(limit - tg_len(framed("")) - 1, 20)
-    return framed(fit(middle, room) if middle else "")
+    # its first line says whom it is to: "#287-P1, Owner & FM (closed)", "Approval request, Owner" (message_layout.framed)
+    def card(mid: str) -> str:
+        return framed(h["title"], h["to"], mid, status, h.get("word"))
+    room = max(limit - tg_len(card("")) - 1, 20)
+    return card(fit(middle, room) if middle else "")
 
 
 def step_said(stage: str | None, roles, at: datetime, status: str, status_in: dict | None = None,

@@ -162,7 +162,8 @@ def body(text: str) -> str:
     FM (new)", "Approval request, Owner":
     vesta_agent/notice.py, layout.py: the one layout of every message sent on its own); an answer without a heading is
     all body."""
-    from vesta_shared.message_format import INCIDENT_TITLE, TO, split_head
+    from vesta_shared.message_format import TO
+    from vesta_shared.message_layout import INCIDENT_TITLE, split_head
     first, _, rest = text.partition("\n")
     second, _, after = rest.partition("\n")
     if first.strip() and second.startswith(TO.strip()):
