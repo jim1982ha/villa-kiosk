@@ -41,7 +41,9 @@ const GRACE_MS = 2500;
 const OPENING_GRACE_MS = 10_000;
 
 export default function ConnectionBanner() {
-  const { connection } = useHA();
+  const { connection, villaRead } = useHA();
+  // the page's opening wait over (OPENING_GRACE_MS), for the notice below
+  const [late, setLate] = useState(false);
   // "opening": never reached since the page opened; "dropped": a connection that was established is gone.
   const [show, setShow] = useState<false | "opening" | "dropped">(false);
   const everConnected = useRef(false);
@@ -58,10 +60,19 @@ export default function ConnectionBanner() {
   }, [connection]);
 
   useEffect(() => {
-    const t = setTimeout(() => { if (!everConnected.current) setShow("opening"); }, OPENING_GRACE_MS);
+    const t = setTimeout(() => { setLate(true); if (!everConnected.current) setShow("opening"); }, OPENING_GRACE_MS);
     return () => clearTimeout(t);
   }, []);
 
+  // ⚠️ REACHED, NOT YET READ (owner, 2026-12-11: a friend's iPhone on 4G): the villa's devices are read again until
+  // they come (entityStore.onConnected), and meanwhile the bars wait for them; this says why, past the opening's wait.
+  if (!show && late && connection === "connected" && !villaRead) {
+    return (
+      <NoticeView tone="unavailable" icon={<WifiOff size={16} />} leaves="lasts">
+        Reading the villa&rsquo;s devices, slow connection…
+      </NoticeView>
+    );
+  }
   if (!show) return null;
 
   // Two phrasings, picked by width (same -full/-short idiom the settings labels use): the long one wrapped to FIVE

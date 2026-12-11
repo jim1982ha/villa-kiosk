@@ -32,8 +32,9 @@ const h = React.createElement;
 
 /** The first screen of the app opened over the pretend villa, as `role`; what threw, if anything did. React's notes
  *  about the server render (a layout effect it cannot run) are kept apart from the markup. */
-async function open(role) {
+async function open(role, change) {
   const world = await pretendVilla({ role });
+  change?.(world);
   const said = [];
   const err = console.error;
   console.error = (...a) => said.push(a.map(String).join(" "));
@@ -54,6 +55,10 @@ const has = (html, cls) => new RegExp(`class="(?:[^"]*\\s)?${cls}(?:\\s[^"]*)?"`
 const mapSlot = (html) => /<!--\$!?-->(?:<template[^>]*><\/template>)?<div class="[^"]*center-overlay-loading[^"]*">/.test(html)
   && text(html).includes("Loading the villa…");
 
+/** The bottom bar's summaries, as words; the top bar's family buttons. */
+const summaries = (html) => { const i = html.indexOf('class="summary-bar"'); return i < 0 ? "" : text(html.slice(i, html.indexOf("</div>", i))); };
+const families = (html) => [...html.matchAll(/aria-label="([^"]+) devices on the map"/g)].map((m) => m[1]);
+
 function villaView(who, { html, threw, said }) {
   console.log(`\n  ${who}:`);
   ck("the app opens (nothing thrown while drawing the first screen)", !threw, threw?.split("\n").slice(0, 3).join(" | "));
@@ -72,6 +77,21 @@ const owner = villaView("the owner, on a 3D device", await open("owner"));
 // (a guest's summaries list only devices on the map, which a 3D device knows once its model is shown: none yet)
 ck("  ...the summaries over the bottom bar, the lights among them", has(owner, "summary-bar") && text(owner).includes("|Lights|"));
 ck("  ...the 3D view's own controls (first person)", owner.includes('aria-label="Switch to first-person view"'));
+// the Facility Manager sees every family, so every summary (owner, 2026-12-11: "the display shall be handled fully and
+// consistently for all profiles")
+const fm = villaView("the Facility Manager, on a 3D device", await open("ops"));
+ck("  ...the same summaries as the owner, the lights among them", has(fm, "summary-bar") && text(fm).includes("|Lights|")
+  && summaries(fm) === summaries(owner), [summaries(fm), summaries(owner)]);
+ck("  ...the same family buttons as the owner", families(fm).length > 0 && families(fm).join() === families(owner).join(), [families(fm), families(owner)]);
+// a villa not yet read whole (a phone on mobile data: states coming in one by one, the whole read still on its way)
+// shows no half of it: no summaries, no family buttons, no presence, rather than one tile, every family and "?"
+const half = villaView("the owner, the villa not yet read whole", await open("owner", (w) => {
+  const cams = Object.fromEntries(Object.entries(w.ha.state.entities).filter(([id]) => id.startsWith("camera.")));
+  w.ha.state = { ...w.ha.state, entities: cams, villaRead: false };
+}));
+ck("  ...no summaries yet, never the Cameras tile alone", !has(half, "summary-bar"));
+ck("  ...no family buttons yet, never every family", families(half).length === 0, families(half));
+ck("  ...no presence yet, never \"?\"", !/data-presence=/.test(half));
 villaView("a guest, on a 3D device", await open("guest"));
 // this device given the villa pictures (Advanced Settings' Pictures view, saved)
 switchDeviceView("pictures");
@@ -79,4 +99,4 @@ const pictures = villaView("the owner, on a device shown the villa pictures", aw
 ck("  ...the pictures, not the 3D view (no first person)", !pictures.includes('aria-label="Switch to first-person view"'));
 ck("  ...the summaries over the bottom bar, the lights among them", has(pictures, "summary-bar") && text(pictures).includes("|Lights|"));
 
-done("✅ the whole app opens on its villa view: owner, guest, and the villa pictures");
+done("✅ the whole app opens on its villa view: owner, Facility Manager, guest, a villa not yet read whole, and the villa pictures");

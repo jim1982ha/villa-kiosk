@@ -100,10 +100,10 @@ export function useBadgeSize() {
 }
 
 /** The families this profile has a top-bar button for, in order: those it may see (deviceAccess.family) with at least
- *  one device (`families`, villaVisibility.occupiedCategories; null while the villa loads: every one). The bar's
- *  buttons and this tab's list buttons. */
-export function shownFamilies(role: Role | null, access: Pick<DeviceAccess, "family">, families?: ReadonlySet<Category> | null): Category[] {
-  return (role ? CATEGORY_ORDER.filter(access.family) : CATEGORY_ORDER).filter((c) => !families || families.has(c));
+ *  one device (`families`, villaVisibility.occupiedCategories; null until the villa has been read whole: none, never
+ *  every one, owner 2026-12-11). The bar's buttons and this tab's list buttons. */
+export function shownFamilies(role: Role | null, access: Pick<DeviceAccess, "family">, families: ReadonlySet<Category> | null): Category[] {
+  return (role ? CATEGORY_ORDER.filter(access.family) : CATEGORY_ORDER).filter((c) => families?.has(c) === true);
 }
 
 /** The tab's name, in Advanced Settings and in Settings alike. */

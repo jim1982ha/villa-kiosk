@@ -19,7 +19,7 @@ import { hasBootMark } from "@/utils/bootTimeline";
 import { placesAfterRefresh, entityRegistryFacts, deviceUnits, sameFact } from "./registryResolve";
 import { beginSpan } from "@/utils/perfSpans";
 import type { HassEntity, HassServiceTarget } from "@/types/ha.types";
-import type { ServiceOutcome } from "./serviceOutcome";
+import { CommandRefused, type ServiceOutcome } from "./serviceOutcome";
 import { UnavailableByDesign, lastReport, shownAsleep, type RecordedState } from "./unavailableByDesign";
 import { recordedStates, villaKeptFrom } from "./HAHistoryAPI";
 import { readBackFrom } from "./historySource";
@@ -96,6 +96,11 @@ export interface EntityStoreState {
    *  Empty until the device registry answers. */
   deviceUnits: Record<string, string>;
   connection: ConnectionState;
+  /** The villa has been read whole once: every state, then the registries (or their refusal). Until then what the
+   *  screen would count is half of it, so the bars, the families and the presence wait for it (villaReady).
+   *  ⚠️ (owner, 2026-12-11: "the display shall be handled fully and consistently for all profiles"): a friend's
+   *  iPhone on 4G showed one tile of seven, "?" for the presence and a family with nothing in it. */
+  villaRead: boolean;
   /** The devices asleep by design the store applies (setUnavailableByDesign) — what a chart of their history reads
    *  (useHistorySource: asleep is no change), so nothing keeps its own copy of the list. */
   unavailableByDesign: ReadonlySet<string>;
@@ -143,6 +148,8 @@ interface EntityStoreOptions {
 }
 
 
+/** How long after a failed registry read it is read again. */
+const REGISTRY_RETRY_MS = 30_000;
 const REGISTRY_EVENTS = ["entity_registry_updated", "device_registry_updated", "area_registry_updated", "floor_registry_updated"];
 
 export class EntityStore {
@@ -150,7 +157,7 @@ export class EntityStore {
   private state: EntityStoreState = {
     entities: {}, suppressedEntityIds: new Set(), hiddenInHaEntityIds: new Set(), unavailableByDesign: new Set(),
     entityAreaNames: {}, entityFloorNumbers: {}, entityDeviceIds: {}, deviceUnits: {},
-    connection: "disconnected", haConfig: null, lastError: null, serviceError: null,
+    connection: "disconnected", villaRead: false, haConfig: null, lastError: null, serviceError: null,
   };
   private readonly listeners = new Set<() => void>();
   private readonly perEntity = new Map<string, Set<EntityCallback>>();
@@ -164,6 +171,10 @@ export class EntityStore {
   /** The devices whose history this session already read (once each, per joining the list). */
   private readonly recalled = new Set<string>();
   private registryTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The connection's pass: a new connection or the store's end starts another, and a read-again loop of an earlier
+   *  pass stops at its next turn (never a second whole read beside the new connection's own, never one on a closed
+   *  store). */
+  private pass = 0;
   /** Settles once connect()'s subscriptions are registered — what the
    *  on-connected pass waits for, so the states are read AFTER the
    *  subscription and no change can fall between them. */
@@ -295,6 +306,7 @@ export class EntityStore {
 
   /** Close the socket and every timer — the provider's final teardown. */
   dispose(): void {
+    this.pass++;
     this.batch.dispose();
     this.offVisibility();
     clearTimeout(this.registryTimer);
@@ -337,13 +349,28 @@ export class EntityStore {
   };
 
   private async onConnected(): Promise<void> {
+    const pass = ++this.pass;
+    const current = () => pass === this.pass && this.state.connection === "connected";
     await this.subscribed;
-    await this.hydrate().catch(() => {});
+    // ⚠️ A FAILED READ IS READ AGAIN (owner, 2026-12-11): it was dropped (`.catch(() => {})`), and the villa stayed
+    // half known, a state at a time as each changed, until the socket happened to drop. Asked again while this socket
+    // lasts, a little later each time; a new socket starts its own pass.
+    for (let attempt = 0; ; attempt++) {
+      try { await this.hydrate(); break; } catch (err) {
+        devLog("[HA] get_states failed, reading again", err);
+        if (!current()) return;
+        await new Promise((r) => setTimeout(r, Math.min(2000 * 2 ** attempt, 30_000)));
+        if (!current()) return;
+      }
+    }
+    if (!current()) return;
     this.ws.sendMessage<HAConfig>("get_config")
       // the zone first, so the render the config causes already writes every time on the villa's clock
       .then((haConfig) => { setVillaTimeZone(haConfig?.time_zone); this.set({ haConfig }); })
       .catch((err) => devLog("[HA] get_config failed (onboarding auto-fill skipped)", err));
-    void this.refreshRegistry();
+    await this.refreshRegistry();
+    if (pass !== this.pass) return;
+    if (!this.state.villaRead) this.set({ villaRead: true });
   }
 
   /**
@@ -444,6 +471,13 @@ export class EntityStore {
       }
     } catch (err) {
       devLog("[HA] entity_registry/list failed (hidden filter + area names skipped)", err);
+      // read again later while connected (a slow link, a restart under way); a refusal stays a refusal
+      const pass = this.pass;
+      if (!(err instanceof CommandRefused) && this.state.connection === "connected") {
+        clearTimeout(this.registryTimer);
+        // not on a store that has ended, nor across a new connection (which reads its own)
+        this.registryTimer = setTimeout(() => { if (pass === this.pass) void this.refreshRegistry(); }, REGISTRY_RETRY_MS);
+      }
     }
   }
 }

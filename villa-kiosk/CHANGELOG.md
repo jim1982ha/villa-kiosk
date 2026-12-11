@@ -1,3 +1,13 @@
+## 2.496.1007
+
+- **A slow connection no longer shows a half-empty screen.** On a slow mobile connection the app could draw before
+  the villa's devices had all arrived, and never asked again: a bottom bar with only the cameras, "?" for presence, an
+  extra family. It now waits for the whole villa (up to 90s), asks again if the read fails, and shows the bottom bar,
+  the presence button and the family buttons together once the villa is read, the same for every profile. After 10s a
+  line says "Reading the villa's devices, slow connection…".
+- **The top bar is one row on every phone.** The family buttons no longer drop to a second line: they slide left and
+  right between the logo and the right-hand buttons.
+
 ## 2.496.1006
 
 - **The bottom bar stays on one row on a phone.** Held upright, a phone no longer puts a tile (Scenes) alone on a second

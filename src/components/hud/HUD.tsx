@@ -48,7 +48,7 @@ import type { Category, TeleportPoint } from "@/types/scene.types";
 import VirtualJoystick from "./VirtualJoystick";
 import ViewControls from "./ViewControls";
 import { useHomeAnchor } from "./useHomeAnchor";
-import { barMicShown, menuAskShown, rowWraps, useBarRoom } from "./barRoom";
+import { barMicShown, menuAskShown, useBarRoom } from "./barRoom";
 import RadialRoomMenu, { rowLabelWidth } from "./RadialRoomMenu";
 import { openRoomRing, ringFloorItems, ringFloors, ringRoomItems, roomsOnFloor } from "./roomDial";
 import { RING_CLOSED, ringStep, type RingEvent, type RingState, type RingVilla } from "./roomRing";
@@ -106,8 +106,9 @@ interface Props {
    *  already opens. A plain tap toggles that category's visibility, for every profile. */
   onOpenCategory: (category: Category) => void;
   /** The families with at least one device (villaVisibility.occupiedCategories): only these have a button, in order,
-   *  no gaps (owner, 2026-11-14). Null or absent while the villa loads: every family, so the bar never flashes empty. */
-  families?: ReadonlySet<Category> | null;
+   *  no gaps (owner, 2026-11-14). Null until the villa has been read whole: none (owner, 2026-12-11: every family
+   *  while loading showed an empty one). */
+  families: ReadonlySet<Category> | null;
   /** Asks the Dashboard to open the villa's presence window (why it counts as empty or occupied). */
   onOpenPresence: () => void;
   /** False on a device shown the villa pictures (deviceVerdict): no floor to switch (both are on screen), no
@@ -309,14 +310,9 @@ export default function HUD({
   const barRef = useRef<HTMLDivElement | null>(null);
   const barRoom = useBarRoom(barRef);
   const barMic = barMicShown(thread.shown, barRoom);
-  // ...and the families' row on a line of its own when the bar's middle cannot hold it (owner, 2026-12-08: a friend's
-  // phone cut the row mid-word; RULES.md "controls that stop fitting wrap as a group"): the same measurement (barRoom).
-  // What sits under the bar follows its height (--hud-bar-h, 01-base.css), as for a guest's captions.
-  const twoLines = rowWraps(barRoom);
-  useEffect(() => {
-    document.documentElement.classList.toggle("hud-two-lines", twoLines);
-    return () => document.documentElement.classList.remove("hud-two-lines");
-  }, [twoLines]);
+  // ⚠️ ONE LINE ON EVERY SCREEN (owner, 2026-12-11: "the top bar appears on 2 levels: it shall be 1 only"): the
+  // families' row slides left and right between the app icon and the right-hand side (.hud-group-scroll); 2.496.1002
+  // moved it to a second line when it did not fit, and that is gone.
   // ...and the menu's row only where that button is not (owner, 2026-10-31): one decision for both
   const menuAsk = menuAskShown(thread.shown, barMic);
 
