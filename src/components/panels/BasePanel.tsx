@@ -111,7 +111,8 @@ export interface VideoLook {
   names?: ReactNode;
   /** The window's own classes on the frame ("chrome-hidden") and what it listens to there. */
   className?: string;
-  rootProps?: { onPointerMove?: (e: React.PointerEvent) => void; onKeyDown?: () => void };
+  rootProps?: { onPointerMove?: (e: React.PointerEvent) => void; onPointerDown?: (e: React.PointerEvent) => void;
+    onKeyDown?: () => void };
   /** The frame's element, for the window's own use (full screen, a swipe anywhere in it). */
   rootRef?: MutableRefObject<HTMLDivElement | null>;
   /** The frame holds the controls up (its readings or issue cards open, the mouse over its buttons), or lets go. */
