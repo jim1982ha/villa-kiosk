@@ -19,7 +19,7 @@ from dataclasses import dataclass
 class Close:
     """A kind of close by a person. `name`: the button's option, as Telegram and the VESTA UI send it. `words`: its key
     in the wording tables (message_format.COCKPIT, status_words "cockpit"). `read_again`: the desk reads the alert again
-    after its wait (quiet_after_done; still there, it reopens) and it is watched as every close. `holds`: it holds while
+    after its wait (seen_again; still there, it reopens) and it is watched as every close. `holds`: it holds while
     the problem lasts — never watched, never read again, its rule's repeats recorded only (alert_watch.LASTING), the
     rule told to stop repeating it (the desk's quiet_rule), its task closed "Not a problem" — until the villa's
     all-clear, or a day with no repeat and the device no longer read bad."""
