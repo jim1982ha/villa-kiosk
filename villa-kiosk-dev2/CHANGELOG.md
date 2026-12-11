@@ -1,3 +1,9 @@
+## 2.496.1009
+
+- **A phone's bars fit tighter screens.** On a phone, the line before "Show only what is on" is gone, the bottom bar's
+  tiles sit closer so all of them fit an iPhone's width, and the VESTA logo and the left-hand buttons (floor,
+  presence) are squares as tall as the top bar.
+
 ## 2.496.1008
 
 - **Every legend lists Off before On.** Under every state band: the usual state first (Off, Closed, Locked, Clear),
