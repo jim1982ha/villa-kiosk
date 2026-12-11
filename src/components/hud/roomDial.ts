@@ -60,7 +60,8 @@ const ROOM_ROW_PX = 40;        // a pill's height and its gap, top to bottom
 const ANCHOR_GAP = 16;         // the ring's centre sits this far right of the Rooms button
 const FLOOR_R = 72;            // the floors' inner arc
 // ⚠️ THE FLOOR CHIPS ARE THE OLD FLOOR BUTTONS' SIZE (owner, 2026-12-06: "Make the contextual 1F / 2F buttons appear
-// bigger"): the Rooms button's footprint (--hud-rail-w, 50px; .radial-floor), a finger's 44px and more
+// bigger"): the Rooms button's desktop footprint (--hud-floor-chip, 50px on every screen; .radial-floor), a finger's
+// 44px and more
 const FLOOR_STEP_PX = 58;      // one floor chip's height (50px) and its gap, along that arc
 const FLOOR_CHIP_HALF_W = 25;  // half a floor chip ("1F")
 // ⚠️ THE ROOMS START RIGHT OF THE FLOOR CHIPS (owner, 2026-12-06: "Show the room carousel more to the right, NOT
