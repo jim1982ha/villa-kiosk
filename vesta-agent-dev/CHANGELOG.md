@@ -1,3 +1,10 @@
+## 0.12.561
+
+- **A part turned off on purpose is not "missing".** A device with a part turned off in the villa's system (a camera's
+  second picture, say) was reported "missing from the villa's system". Turned-off parts are no longer watched, and
+  such a fault closes at the next check: "Closed: this part is turned off in the villa's system, and turned-off parts
+  are not watched." A part really deleted is still reported.
+
 ## 0.12.560
 
 - **Tidier inside, same on screen.** VESTA now decides in one place what to do after checking an alert's devices again
