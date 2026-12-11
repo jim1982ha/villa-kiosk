@@ -1,3 +1,7 @@
+## 2.496.1012
+
+- TV window: when the TV is on, its pill shows what it is showing (for example "YouTube" or "HDMI 1") instead of "On". It still says "On" when the TV reports no source.
+
 ## 2.496.1011
 
 - On the Rooms button, the floor pill now shows where the floor stands: "1F" at the bottom right corner, "2F" at the top right corner.
