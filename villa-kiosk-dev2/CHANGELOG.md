@@ -1,3 +1,9 @@
+## 2.496.1004
+
+- **The camera names stay while you use them.** In a camera window, each touch or click on the names row at the top
+  (a name or its ‹ ›), on Reset zoom or on a bottom button now keeps the controls up for another 10s. Before, only a
+  tap on the picture counted, so the row disappeared under your finger.
+
 ## 2.496.1003
 
 - **Switches are grey when off.** A device's switch in a list is now grey when the device is off and stays red when it
