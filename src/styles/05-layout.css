@@ -444,7 +444,7 @@
   .hud-presence-word { white-space: nowrap; }
   /* Rooms' floor pill ("1F") moves out by the 4px its button lost each side, onto the tile's edge, so it covers the
      grid icon's corner as it did on the 40px button. */
-  .hud-left-col .hud-rooms-btn .icon-btn-count { top: -3px; right: -3px; }
+  .hud-left-col .hud-rooms-btn { --rooms-pill-in: -3px; }
   /* The column starts the column's own 8px gap under the app icon, which is centred in the bar: (52 + 42) / 2 + 8 =
      55px from the bar's top (it was 52 + 8 = 60 under a 50px icon reaching 51). */
   .hud-left-col { top: calc(var(--safe-top) + (var(--hud-bar-h) + var(--hud-rail-w)) / 2 + 8px); }

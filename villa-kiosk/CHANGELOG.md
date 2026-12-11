@@ -1,3 +1,7 @@
+## 2.496.1011
+
+- On the Rooms button, the floor pill now shows where the floor stands: "1F" at the bottom right corner, "2F" at the top right corner.
+
 ## 2.496.1010
 
 - On a phone, the 1F / 2F buttons that open beside Rooms are now the same size as the squares in the left column (42px). They are still easy to tap.
