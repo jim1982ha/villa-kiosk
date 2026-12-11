@@ -200,6 +200,16 @@ ck("  ...and every window's pill says the state the same way: On active, Off usu
    && JSON.stringify(controlPill("fan.x", light("off"), "off", PLAIN_STATUS)) === JSON.stringify({ text: "Off", tone: STATUS_PILL_CLASS.usual })
    && controlPill("climate.x", { entity_id: "climate.x", state: "cool", attributes: {} }, null, PLAIN_STATUS).tone === STATUS_PILL_CLASS.active);
 {
+  const tv = (state, source) => ({ entity_id: "media_player.tv", state, attributes: source === undefined ? {} : { source } });
+  ck("a TV that is on says its source in its pill (YouTube AdFree as YouTube), On when it reports none, Off when off",
+     controlPill("media_player.tv", tv("playing", "YouTube AdFree"), "on", PLAIN_STATUS).text === "YouTube"
+     && controlPill("media_player.tv", tv("on", "HDMI 1"), "on", PLAIN_STATUS).text === "HDMI 1"
+     && controlPill("media_player.tv", tv("on"), "on", PLAIN_STATUS).text === "On"
+     && controlPill("media_player.tv", tv("on", "  "), "on", PLAIN_STATUS).text === "On"
+     && controlPill("media_player.tv", tv("off", "HDMI 1"), "off", PLAIN_STATUS).text === "Off"
+     && controlPill("switch.tv", { entity_id: "switch.tv", state: "on", attributes: {} }, "on", PLAIN_STATUS).text === "On");
+}
+{
   // ONE rule per device (architecture review item 5, 2026-11-14): the look carries it, every surface applies it
   const { statusRule } = await import("@/utils/stateColors");
   const crit = statusRule({ critical: true, hidden: false }), hid = statusRule({ critical: true, hidden: true }),
