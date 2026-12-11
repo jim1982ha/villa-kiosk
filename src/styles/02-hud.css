@@ -346,12 +346,13 @@
 }
 .radial-item:active { transform: translate(-50%, -50%) scale(0.94); }
 .radial-item.active { background: var(--accent); color: var(--text-on-accent); border-color: var(--accent); }
-/* ⚠️ THE FLOOR CHIPS, THE OLD FLOOR BUTTONS' SIZE (owner, 2026-12-06: "Make the contextual 1F / 2F buttons appear
-   bigger"): the Rooms button's desktop footprint (--hud-floor-chip, square: roomDial FLOOR_STEP_PX/FLOOR_CHIP_HALF_W), the
+/* ⚠️ THE FLOOR CHIPS, THE LEFT COLUMN'S SQUARES (owner, 2026-12-06: "Make the contextual 1F / 2F buttons appear
+   bigger"; 2026-12-11, on a phone: "Shrink them for consistency"): --hud-floor-chip (50px, 42px on a phone, with its
+   44px reach: overflow visible so the reach is not clipped; the ring's `chip` in roomDial), the
    floor the villa shows in the accent as the 1F/2F buttons were, the one whose rooms show (a walker's other floor)
    outlined in it. */
 .radial-item.radial-floor {
-  width: var(--hud-floor-chip); height: var(--hud-floor-chip); padding: 0; border-radius: var(--panel-radius);
+  width: var(--hud-floor-chip); height: var(--hud-floor-chip); padding: 0; border-radius: var(--panel-radius); overflow: visible;
   font-size: var(--text-base); font-weight: 700; letter-spacing: 0.02em;
   /* a hold shows its rooms (RadialRoomMenu): the finger's hold is the chip's, never a text selection or the phone's menu */
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;

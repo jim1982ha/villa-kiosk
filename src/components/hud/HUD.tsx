@@ -250,7 +250,9 @@ export default function HUD({
     roomsOf: (f) => roomsOnFloor(config.teleportPoints, f).map((p) => p.name),
     place: () => {
       const b = roomsBtn.current?.getBoundingClientRect();
-      return b ? openRoomRing(ringStoreys, b, viewport()) : null;
+      // the floor chips' size (--hud-floor-chip: the left column's squares, smaller on a phone)
+      const chip = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hud-floor-chip"));
+      return b ? openRoomRing(ringStoreys, b, viewport(), chip > 0 ? chip : undefined) : null;
     },
   };
   /** A ring event: its next state, and what it does (false: not the ring's, a key left to the browser). */

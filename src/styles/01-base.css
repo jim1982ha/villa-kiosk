@@ -234,10 +234,11 @@
      squares the top bar's pills' height (42px), their buttons the bar's 32px. Each button's TOUCH target stays 44px
      (.icon-btn::before, .hud-home-btn::before). */
   --hud-rail-w: 50px;
-  /* The Rooms ring's floor chips (.radial-floor): the rail's desktop size on every screen, a finger's 44px and more
-     (owner, 2026-12-06: "Make the contextual 1F / 2F buttons appear bigger"). roomDial.ts places them with this size
-     (FLOOR_STEP_PX, FLOOR_CHIP_HALF_W), so it does not follow the phone's smaller rail. */
-  --hud-floor-chip: 50px;
+  /* The Rooms ring's floor chips (.radial-floor): the left column's squares (owner, 2026-12-06: "Make the contextual
+     1F / 2F buttons appear bigger"; 2026-12-11, on a phone: "Shrink them for consistency"), 42px on a phone with the
+     rail, each keeping a finger's 44px reach (the A FINGER'S REACH rule). roomDial.ts places them with this size (HUD
+     reads it into the ring's `chip`). */
+  --hud-floor-chip: var(--hud-rail-w);
   /* One labelled form field, one rhythm. Three surfaces had grown their own
      numbers for the same idea — the Settings body (6px under a 13px label),
      the slider fields (8px) and the Facility forms (5px under a 12px one) —
@@ -669,7 +670,7 @@ button {
    ::before on the map's buttons (.icon-btn), whose ::after is .has-hold-action's dot. */
 :is(.segmented button, .tool-group > button, .tool-group > div > button, .chart-fit-mark) { position: relative; }
 :is(.segmented button, .tool-group > button, .tool-group > div > button, .summary-entity-toggle, .summary-entity-lock,
-  .chart-fit-mark, .chart-range-thumb)::after,
+  .chart-fit-mark, .chart-range-thumb, .radial-item.radial-floor)::after,
 .icon-btn::before, .hud-home-btn::before {
   content: ""; position: absolute; top: 50%; left: 50%;
   width: max(100%, var(--touch-min)); height: max(100%, var(--touch-min));

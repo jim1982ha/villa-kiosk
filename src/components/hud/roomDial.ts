@@ -21,7 +21,8 @@ export interface RadialItem {
    *  pill grows rightwards, away from the floor chips, whatever its name's length). */
   x: number;
   y: number;
-  /** A room pill in rows (a phone): its width, its name's own; on the arc it is ROOM_PILL_W at most. */
+  /** A room pill in rows (a phone): its width, its name's own; on the arc it is ROOM_PILL_W at most. A floor chip: its
+   *  side (the ring's `chip`; CSS draws it at --hud-floor-chip, the same number). */
   w?: number;
   /** A floor, or a room of the floor `floor`. */
   kind: "floor" | "room";
@@ -39,7 +40,7 @@ export interface ChipBox { left: number; top: number; right: number; bottom: num
 /** Where an open ring sits: its centre beside the Rooms button, and its floors, lowest first. `mid`, `top`: the Rooms
  *  button's middle and top (a floor's rooms are centred on its middle, never above its top: under the top bar);
  *  `floorCy`: the floors' arc centre (the first level with the Rooms button). */
-export interface RoomRing { cx: number; mid: number; top: number; floorCy: number; floors: number[] }
+export interface RoomRing { cx: number; mid: number; top: number; floorCy: number; floors: number[]; chip: number }
 
 /** The screen, and where its bottom bar (the summary tiles) starts from the top: no room goes below it. Absent: the
  *  screen's foot and a margin. */
@@ -59,11 +60,11 @@ export const ROOM_PILL_H = 32;
 const ROOM_ROW_PX = 40;        // a pill's height and its gap, top to bottom
 const ANCHOR_GAP = 16;         // the ring's centre sits this far right of the Rooms button
 const FLOOR_R = 72;            // the floors' inner arc
-// ⚠️ THE FLOOR CHIPS ARE THE OLD FLOOR BUTTONS' SIZE (owner, 2026-12-06: "Make the contextual 1F / 2F buttons appear
-// bigger"): the Rooms button's desktop footprint (--hud-floor-chip, 50px on every screen; .radial-floor), a finger's
-// 44px and more
-const FLOOR_STEP_PX = 58;      // one floor chip's height (50px) and its gap, along that arc
-const FLOOR_CHIP_HALF_W = 25;  // half a floor chip ("1F")
+// ⚠️ THE FLOOR CHIPS ARE THE LEFT COLUMN'S SQUARES (owner, 2026-12-06: "Make the contextual 1F / 2F buttons appear
+// bigger"; 2026-12-11, on a phone: "Shrink them for consistency"): --hud-floor-chip is --hud-rail-w (50px, 42px on a
+// phone), the ring's `chip`, read from the page by its caller; a chip and this gap per step along the arc
+const FLOOR_CHIP_PX = 50;  // the desktop size, when the page is not read (a check)
+const FLOOR_GAP = 8;
 // ⚠️ THE ROOMS START RIGHT OF THE FLOOR CHIPS (owner, 2026-12-06: "Show the room carousel more to the right, NOT
 // overlapping the 1F/2F buttons"): the arc's leftmost pill and every line of rows beside the chips begin this far right of them
 const LIST_GAP = 12;
@@ -102,7 +103,7 @@ const bulge = (n: number): number => {
 /** Where the rooms start (the arc's ends, the rows' lines beside the chips): right of the floor chips and a gap, or, for a villa
  *  of one floor (no chip), the ring's own start beside the Rooms button. */
 const roomsLeft = (ring: RoomRing): number =>
-  ring.floors.length > 1 ? ring.cx + FLOOR_R + FLOOR_CHIP_HALF_W + LIST_GAP : ring.cx;
+  ring.floors.length > 1 ? ring.cx + FLOOR_R + ring.chip / 2 + LIST_GAP : ring.cx;
 
 /**
  * Whether `n` rooms fit the arc on this screen, top to bottom and across.
@@ -129,7 +130,8 @@ function onArc(i: number, n: number, half: number, radius: number, cx: number, c
  *  widest. The arc's pills never meet a floor chip nor each other (tests/oracles/room_ring.mjs). */
 export function chipBox(it: Pick<RadialItem, "kind" | "x" | "y" | "w">): ChipBox {
   if (it.kind === "floor") {
-    return { left: it.x - FLOOR_CHIP_HALF_W, right: it.x + FLOOR_CHIP_HALF_W, top: it.y - FLOOR_CHIP_HALF_W, bottom: it.y + FLOOR_CHIP_HALF_W };
+    const h = (it.w ?? FLOOR_CHIP_PX) / 2;
+    return { left: it.x - h, right: it.x + h, top: it.y - h, bottom: it.y + h };
   }
   if (it.w != null) return { left: it.x, right: it.x + it.w, top: it.y - ROW_PILL_H / 2, bottom: it.y + ROW_PILL_H / 2 };
   return { left: it.x, right: it.x + ROOM_PILL_W, top: it.y - ROOM_PILL_H / 2, bottom: it.y + ROOM_PILL_H / 2 };
@@ -144,7 +146,7 @@ export function ringFloors(has3d: boolean, storeys: readonly number[], points: r
 
 /** Open the ring beside the Rooms button (`anchor`, its client rect). */
 export function openRoomRing(
-  floors: readonly number[], anchor: { right: number; top: number; height: number }, vp: Viewport,
+  floors: readonly number[], anchor: { right: number; top: number; height: number }, vp: Viewport, chip = FLOOR_CHIP_PX,
 ): RoomRing {
   const cx = anchor.right + ANCHOR_GAP;
   // ⚠️ THE FLOORS LEVEL WITH ROOMS (owner, 2026-12-06: "make sure the contextual 1F / 2F submenu appears at the same
@@ -152,14 +154,14 @@ export function openRoomRing(
   // level with it and the others go down: centred on it, the bigger chips (owner, 2026-12-06) reached up into the top
   // bar, now that Rooms is the column's first button
   const mid = anchor.top + anchor.height / 2;
-  const drop = FLOOR_R * Math.sin(floorHalfAngle(floors.length));   // the arc's centre below its first chip
+  const drop = FLOOR_R * Math.sin(floorHalfAngle(floors.length, chip));   // the arc's centre below its first chip
   const floorCy = Math.min(mid + drop, vp.height - drop - ROOM_VIEWPORT_PAD);
-  return { cx, mid, top: anchor.top, floorCy, floors: [...floors] };
+  return { cx, mid, top: anchor.top, floorCy, floors: [...floors], chip };
 }
 
 /** Half the floors' arc (radians): one chip and its gap per floor along it. */
-function floorHalfAngle(n: number): number {
-  return n <= 1 ? 0 : ((n - 1) * FLOOR_STEP_PX) / FLOOR_R / 2;
+function floorHalfAngle(n: number, chip: number): number {
+  return n <= 1 ? 0 : ((n - 1) * (chip + FLOOR_GAP)) / FLOOR_R / 2;
 }
 
 /** The floors' chips, on the inner arc, top to bottom: `lit` the floor the villa shows (null: none, the villa
@@ -167,9 +169,9 @@ function floorHalfAngle(n: number): number {
 export function ringFloorItems(ring: RoomRing, lit: number | null, open: number | null): RadialItem[] {
   const n = ring.floors.length;
   if (n <= 1) return [];
-  const half = floorHalfAngle(n) * (180 / Math.PI);
+  const half = floorHalfAngle(n, ring.chip) * (180 / Math.PI);
   return ring.floors.map((f, i) => ({
-    key: `f${f}`, label: `${f}F`, kind: "floor" as const, floor: f, ...onArc(i, n, half, FLOOR_R, ring.cx, ring.floorCy),
+    key: `f${f}`, label: `${f}F`, kind: "floor" as const, floor: f, w: ring.chip, ...onArc(i, n, half, FLOOR_R, ring.cx, ring.floorCy),
     active: f === lit, open: f === open,
   }));
 }
