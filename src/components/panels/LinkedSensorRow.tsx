@@ -46,9 +46,11 @@ export default function LinkedSensorRow({ entityId, label, role, control }: {
   const span = frame?.window;
   const name = <div className="panel-linked-label" data-tip={`${label} (${role})`}>{label} <span className="muted">({role})</span></div>;
   return (
-    <div className="field panel-linked-history">
-      {control ? <div className="panel-linked-head">{control}{name}</div> : name}
-      <AlignedToChart frame={frame}>
+    <div className="field panel-linked-history" style={{ ["--linked-band-h" as string]: `${LINKED_BAND_PX}px` }}>
+      {/* its name at the window's edge, as every sub-title; its switch on its band's line, in the chart's left column
+          (owner, 2026-12-11); with no chart above, at the end of its name's line, so every band keeps the full width */}
+      {control && !frame ? <div className="panel-linked-head">{name}{control}</div> : name}
+      <AlignedToChart frame={frame} lead={control}>
       <StateTimeline
         data={data}
         status={status}

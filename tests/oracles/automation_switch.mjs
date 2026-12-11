@@ -71,7 +71,9 @@ const owner = await deviceWindow("owner", "on");
 /** The markup of the row named `role` ("linked entity", "automation"). */
 const rowOf = (html, role) => {
   const at = html.indexOf(`(${role})</span>`);
-  return at < 0 ? "" : html.slice(html.lastIndexOf('class="field panel-linked-history"', at), at);
+  if (at < 0) return "";
+  const next = html.indexOf('class="field panel-linked-history"', at);
+  return html.slice(html.lastIndexOf('class="field panel-linked-history"', at), next < 0 ? undefined : next);
 };
 ck("the owner: the automation's row, named, right under the linked entity's row",
    owner.words.includes("|Ceiling relay |(linked entity)|Ceiling schedule |(automation)|"), owner.words);
