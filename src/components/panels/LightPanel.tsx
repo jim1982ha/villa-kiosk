@@ -2,6 +2,7 @@
 import { Lightbulb } from "lucide-react";
 import BasePanel from "./BasePanel";
 import ControlFrame from "./ControlFrame";
+import { useWindowState } from "./PanelActionsContext";
 import LightChoices from "./LightChoices";
 import type { PanelProps } from "@/types/panel.types";
 import { useHA } from "@/ha/HAStateStore";
@@ -17,6 +18,7 @@ export default function LightPanel({ entity, mapping, onClose }: PanelProps) {
   // Its colours, a white-only light's temperature, its effects: beside a compact On button (2.496.428). A light
   // with none of them keeps the big button alone.
   const choices = lightChoices(entity?.attributes);
+  const state = useWindowState("power", entity, mapping);
   const send = (data: Record<string, unknown> | null) => { if (data) void HAServices.setLight(ws, mapping.entityId, data); };
   // Its scene choice, when its device has one (panelRules.sceneSelectOf): the scenes themselves in the picker
   const sceneId = sceneSelectOf(mapping.entityId, entities, entityDeviceIds);
@@ -53,7 +55,7 @@ export default function LightPanel({ entity, mapping, onClose }: PanelProps) {
 
   return (
     <BasePanel title={mapping.label} entityId={mapping.entityId} icon={<Lightbulb size={22} />} onClose={onClose}>
-      <ControlFrame entity={entity} mapping={mapping} power
+      <ControlFrame entity={entity} mapping={mapping} state={state}
         beside={(choices.any || !!scene) && (
           <LightChoices
             choices={choices}
