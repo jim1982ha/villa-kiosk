@@ -461,8 +461,15 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // only dismiss by waiting, which is what this originally did (pointerdown
   // was wired straight to the show path for every input type, so a second tap
   // just re-showed what was already up). Keyboard is treated as mouse-like.
+  // ⚠️ A PRESS ON THE CONTROLS RESTARTS THE COUNTDOWN, whatever presses it (owner, 2026-12-11, of the names row: "each
+  // touch or click is not taking I to account into the tjmer to display the button, so it disappears until the moment
+  // I re-click on the video stream itself"): a finger has no hover, so a touch on a name, its ‹ ›, or a bottom button counted for nothing and
+  // the row went away mid-use. A press on the picture is left to the tap toggle below.
   const chromeActivity = {
     onPointerMove: (e: React.PointerEvent) => { if (e.pointerType === "mouse") bumpChrome(); },
+    onPointerDown: (e: React.PointerEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest(".camera-viewport")) bumpChrome();
+    },
     onKeyDown: bumpChrome,
   };
 
