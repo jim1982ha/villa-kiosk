@@ -245,6 +245,12 @@ export default function HUD({
   /** The floor the villa shows, the pill on the Rooms button and lit in the ring (a walker's floor in first person): none for a villa of one floor, nor on the
    *  villa pictures (every floor on screen). */
   const shownFloor = has3d && availFloors.length > 1 ? currentFloor : null;
+  /** ⚠️ WHERE ITS PILL SITS ON ROOMS (owner, 2026-12-11: "show the `1F` pill at the bottom right corner and the `2F`
+   *  pill at the top right corner … still inside the icon"): as the floors stack, the lowest at the bottom right, the
+   *  highest at the top right, any between them at the right's middle (02-hud.css .floor-low / .floor-mid). */
+  const floorPlace = shownFloor == null ? ""
+    : shownFloor === availFloors[0] ? " floor-low"
+    : shownFloor === availFloors[availFloors.length - 1] ? "" : " floor-mid";
   const villa: RingVilla = {
     shown: shownFloor,
     roomsOf: (f) => roomsOnFloor(config.teleportPoints, f).map((p) => p.name),
@@ -711,7 +717,7 @@ export default function HUD({
             ⚠️ ITS ICON ALONE (owner, 2026-12-06: "Remove the 'Rooms' text from the Rooms icon"): the view switch's
             size under it; "Rooms" stays its name, read aloud and in its tip. */}
           <Button ref={roomsBtn} on="map" icon={<LayoutGrid size={18} aria-hidden />}
-            className="hud-rooms-btn" count={shownFloor != null ? `${shownFloor}F` : undefined}
+            className={`hud-rooms-btn${floorPlace}`} count={shownFloor != null ? `${shownFloor}F` : undefined}
             label={shownFloor != null ? `Rooms, floor ${shownFloor} shown` : "Rooms"}
             tip="Rooms: tap for the floors, hold for the list of rooms"
             aria-describedby="rooms-btn-hint" style={{ touchAction: "none" }}
