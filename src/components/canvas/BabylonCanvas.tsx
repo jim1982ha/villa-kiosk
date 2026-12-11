@@ -97,8 +97,8 @@ function VillaScene({
   // toggles would no-op.
   //
   // ── 2. A CLOSURE OVER A PROP RETAINS THE PARENT'S WHOLE RENDER SCOPE ───
-  // `onFloorChange` is `(f) => setCurrentFloor(f)`, written inline in
-  // Dashboard, so its closure IS Dashboard's render scope — and that scope
+  // `onFloorChange` was `(f) => setCurrentFloor(f)`, written inline in
+  // Dashboard (now useSceneBridge's stable setter; any inline prop still does this), so its closure IS Dashboard's render scope — and that scope
   // holds Dashboard's `manager` state. The mount effect below runs with `[]`
   // deps, so React keeps its closure (and its cleanup) for the life of the
   // canvas, which pins the render scope it was created in. At MOUNT time
