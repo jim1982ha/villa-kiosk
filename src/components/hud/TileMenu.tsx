@@ -87,8 +87,11 @@ export default function TileMenu({ label, items, onPick, children }: {
 
   const toggle = () => {
     if (open) { setOpen(false); return; }
+    // a tile half out of its sliding row comes whole into view first, so its list never hangs off the screen's edge
+    // (owner, 2026-12-11: the bottom bar is one row, slid left and right)
+    btnRef.current?.scrollIntoView({ inline: "nearest", block: "nearest" });
     const r = btnRef.current?.getBoundingClientRect();
-    if (r) setPos({ right: window.innerWidth - r.right, bottom: window.innerHeight - r.top + 8 });
+    if (r) setPos({ right: Math.max(8, window.innerWidth - r.right), bottom: window.innerHeight - r.top + 8 });
     setOpen(true);
   };
 

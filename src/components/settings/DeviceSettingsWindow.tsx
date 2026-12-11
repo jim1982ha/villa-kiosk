@@ -111,7 +111,7 @@ function MappedFields({ entityId, mapping, objects, room }: {
       {room}
       <ShowTogether entityId={entityId} />
       <Fold title="More">
-        {f.object}{f.type}{f.category}{f.intensity}{f.linked}
+        {f.object}{f.type}{f.category}{f.intensity}{f.linked}{f.automation}
         <ConfirmToggle m={m} draftField={draftField} />
       </Fold>
     </>

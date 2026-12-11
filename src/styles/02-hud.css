@@ -906,14 +906,18 @@
    "Locked", "Scenes".
    ⚠️ NOT BARE ICONS (owner, 2026-12-06): the tiles were icon chips alone
    here, so the Lights tile never said "2 On" and the scene tile was a sparkle
-   with no word. And past the bar's width the tiles wrap, the row as a group,
-   rather than pan out of sight.
+   with no word.
+   ⚠️ ONE ROW, SLID LEFT AND RIGHT (owner, 2026-12-11, a friend's iPhone: "make sure the bottom bar is all on 1 row,
+   with possibility to right left slide"): past the bar's width the tiles no longer wrap to a second row (Scenes
+   sat alone under the others); the row scrolls sideways, as on every other screen (.summary-bar: overflow-x, safe
+   center).
 
    Width-and-orientation driven, not overflow-driven, because CSS has no "if
    this box overflows" selector. Portrait is qualified on purpose: the same
    phone in landscape has room for the labels and keeps them. */
 @media (max-width: 640px) and (orientation: portrait) {
-  .summary-bar { flex-wrap: wrap; column-gap: 2px; row-gap: 4px; }
+  .summary-bar { flex-wrap: nowrap; column-gap: 2px; touch-action: pan-x; overscroll-behavior-x: contain; }
+  .summary-bar > * { flex-shrink: 0; }
   .summary-tile { flex-direction: column; justify-content: center; min-width: 52px; padding: 6px 5px 5px; gap: 2px; }
   .summary-tile-label { display: none; }
   .summary-tile-text { align-items: center; }

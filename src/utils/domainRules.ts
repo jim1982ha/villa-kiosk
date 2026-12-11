@@ -96,6 +96,10 @@ const RULES: Readonly<Record<string, DomainRule>> = {
     needs: "controlCameras",
   },
   climate: { counted: true },
+  // A device's automation (EntityMapping.automationId, owner 2026-12-11): enabled is "on", switched by its own services
+  // from its device's window. The owner's only (ha-commands.json `automations`): the add-on neither relays an
+  // automation's state to another profile nor lets one switch it.
+  automation: { flip: { on: "turn_on", off: "turn_off" }, needs: "editConfig" },
 };
 
 const NONE: DomainRule = {};

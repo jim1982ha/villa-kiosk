@@ -14,7 +14,7 @@ import { useCallback } from "react";
 import { useHA } from "@/ha/HAStateStore";
 import { useConfig } from "@/config/ConfigContext";
 import { useProfile } from "@/auth/ProfileContext";
-import { roleCan } from "@/auth/permissions";
+import { maySwitch, roleCan } from "@/auth/permissions";
 import { labelOf } from "@/config/EntityMap";
 import { CATEGORY_LABELS } from "@/config/EntityCategories";
 import { patchMapping } from "@/config/mappingEdits";
@@ -47,14 +47,30 @@ interface OpenPanelInput {
   marks: DeviceMarks;
 }
 
+/** One switch row of the open window (its linked entity, its automation): its power (devicePower: on, off or unknown,
+ *  and whether to ask first), its optimistic switch (the device may take seconds to confirm, useOptimisticToggle) and
+ *  its device command (the question, feel and waiting, useDeviceCommand). No entity: nothing to switch. */
+function useSwitchRow(entityId: string | undefined, requireConfirm: boolean | undefined) {
+  const { config } = useConfig();
+  const { entities, ws } = useHA();
+  const label = entityId ? labelOf(entityId, config.entityMap, entities) : "";
+  const power = entityId ? deviceSwitch(entities[entityId], entityId, { label, requireConfirm }) : null;
+  const send = useCallback(
+    () => (entityId ? HAServices.power(ws, entities[entityId], entityId) : undefined), [ws, entityId, entities]);
+  const toggle = useOptimisticToggle(entityId, power?.position === "on", send);
+  const ask = useDeviceCommand({ ask: power?.ask ?? null, watch: power?.position, send: toggle.toggle, where: "dialog" });
+  return { label, power, toggle, ask };
+}
+
 /** The open panel's actions (null when no panel is open), and the linked
- *  switch's command, whose question (a dialog) the page draws. */
+ *  switch's and the automation's commands, whose questions (a dialog) the page draws. */
 export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, readingsOf, doors, marks }: OpenPanelInput): {
   actions: PanelActions | null;
   linkedAsk: DeviceCommand;
+  automationAsk: DeviceCommand;
 } {
   const { config, update } = useConfig();
-  const { entities, ws } = useHA();
+  const { entities } = useHA();
   const { role } = useProfile();
   const canControl = roleCan(role, "controlEntities");
 
@@ -71,25 +87,25 @@ export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, r
   // when unlocked and is flipped with lock/unlock (it has no toggle); unknown
   // when HA lost it. deviceSwitch adds whether to ask first: a linked lock's
   // unlock, or a linked device the owner set to "ask before switching".
-  const linkedEntityId = activePanel?.mapping.linkedEntityId;
-  const linkedLabel = linkedEntityId ? labelOf(linkedEntityId, config.entityMap, entities) : "";
-  const linkedPower = linkedEntityId
-    ? deviceSwitch(entities[linkedEntityId], linkedEntityId,
-        { label: linkedLabel, requireConfirm: config.entityMap[linkedEntityId]?.requireConfirm })
-    : null;
-  const linkedSend = useCallback(
-    () => (linkedEntityId ? HAServices.power(ws, entities[linkedEntityId], linkedEntityId) : undefined),
-    [ws, linkedEntityId, entities]);
-  const linkedToggle = useOptimisticToggle(linkedEntityId, linkedPower?.position === "on", linkedSend);
   // The panel row and the camera's rail both draw this switch; the question
   // is asked by the page, as a dialog, so neither can skip it and the
   // camera's narrow rail needs no room for an inline prompt.
   // ⚠️ A DEVICE COMMAND LIKE ANY OTHER (architecture review, 2026-12-06): it asked through useAskFirst with no feel,
   // no waiting and a `danger` answer of the page's own drawing; the question, feel and waiting are useDeviceCommand's.
-  const linkedAsk = useDeviceCommand({ ask: linkedPower?.ask ?? null, watch: linkedPower?.position,
-    send: linkedToggle.toggle, where: "dialog" });
+  const linkedEntityId = activePanel?.mapping.linkedEntityId;
+  const linkedRow = useSwitchRow(linkedEntityId, linkedEntityId ? config.entityMap[linkedEntityId]?.requireConfirm : undefined);
+  const { power: linkedPower, toggle: linkedToggle, ask: linkedAsk } = linkedRow;
 
-  if (!activePanel) return { actions: null, linkedAsk };
+  // The open panel's AUTOMATION (EntityMapping.automationId, owner 2026-12-11): the same switch as the linked entity's
+  // (useSwitchRow), for a profile that may switch it (permissions.maySwitch: an automation is the owner's,
+  // domainRules). On = the automation is enabled. An automation is never a placed device, so no "ask before
+  // switching" of its own: one tap, as the linked switch of a device not set to ask.
+  const automationId = activePanel?.mapping.automationId;
+  const mayAutomate = !!automationId && maySwitch(role, automationId);
+  const automationRow = useSwitchRow(mayAutomate ? automationId : undefined, undefined);
+  const { power: automationPower, toggle: automationToggle, ask: automationAsk } = automationRow;
+
+  if (!activePanel) return { actions: null, linkedAsk, automationAsk };
   // The device's exact map badge, its linked switch and its motion line —
   // components/panels/panelHeader, from the open panel and live data; the
   // switch's state is the optimistic hook's.
@@ -102,6 +118,7 @@ export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, r
     header.badge.statusRule);
   return {
     linkedAsk,
+    automationAsk,
     actions: {
       entityId: activePanel.entityId,
       readings,
@@ -117,6 +134,11 @@ export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, r
       badge: header.badge,
       onSetBadgeColor: (hex) => update(patchMapping(activePanel.entityId, { badgeColor: hex ?? undefined }, activePanel.mapping)),
       linked: header.linked ? { ...header.linked, toggle: linkedAsk.request, pending: linkedAsk.pending } : undefined,
+      automation: automationPower && automationId
+        ? { entityId: automationId, label: automationRow.label, isOn: automationToggle.isOn,
+            known: automationPower.position !== "unknown", contact: contactOf(entities[automationId]?.state),
+            toggle: automationAsk.request, pending: automationAsk.pending }
+        : undefined,
       motion: header.motion ?? undefined,
       linkedSensor: header.linkedSensor ?? undefined,
       faults: doors.facility ? { ids: header.issueIds, open: () => go({ type: "openFaults", ids: header.issueIds }),
