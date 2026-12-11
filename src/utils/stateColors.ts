@@ -323,10 +323,6 @@ export const STATUS_PILL_CLASS: Record<StatusKey, string> = {
   unavailable: "unavailable",
   noValue: "novalue",
 };
-/** The meaning a pill's class says (STATUS_PILL_CLASS read back): what a window's controls take from its pill. */
-export function pillKey(tone: string): StatusKey {
-  return (Object.keys(STATUS_PILL_CLASS) as StatusKey[]).find((k) => STATUS_PILL_CLASS[k] === tone) ?? "noValue";
-}
 
 /**
  * A binary_sensor's meaning. When it has a PROBLEM state — its device class's (leak, smoke, gas, tamper, a low
@@ -388,29 +384,5 @@ export function paintState(colorFor: (state: string) => string): (state: string)
   };
 }
 
-/** A state in a lock's words, for any device drawn as a lock. ⚠️ A SWITCH PLACED AS A LOCK READ "UNKNOWN" (review
- *  approved by the owner, 2026-12-07: "a light is what you placed as a light", so a relay placed as a lock is a lock):
- *  it says "on" or "off", no lock word, so the Locks tile said "1 Unknown" and readiness "not reporting" while its
- *  badge drew it open. One rule for every lock-drawn device: "on" is unlocked, "off" locked; anything else as said. */
-export function lockState<S extends string | undefined | null>(state: S): S | "unlocked" | "locked" {
-  return state === "on" ? "unlocked" : state === "off" ? "locked" : state;
-}
-
-/** Where a lock's bolt is, as every reader of a lock asks it: "thrown" (locked — the quiet, secure rest state), "open"
- *  (unlocked, or open: not secured, as the lock itself says), "jammed" (it said so: not secured, the retry stays
- *  offered), "moving" (locking / unlocking: on its way, nobody observed either rest state) or "unknown" (contact lost, or
- *  no value). Never "open" on anything short of the lock saying so.
- *
- *  ⚠️ FIVE ANSWERS (architecture review scan 2, 2026-10-19): the switch (entityState.switchPosition), the summary's
- *  counts (villaSummary), the lock window's header icon, its pill icon and its button each read the raw state their
- *  own way — the header showed an OPEN padlock for a jammed, locking or unavailable lock while the pill beside it
- *  showed a closed one, and the summary counted an "open" lock as neither locked nor unlocked. */
-export type LockBolt = "thrown" | "open" | "jammed" | "moving" | "unknown";
-export function lockBolt(raw: string | undefined | null): LockBolt {
-  const state = lockState(raw);
-  if (contactOf(state) !== "ok") return "unknown";
-  if (state === "locked") return "thrown";
-  if (state === "unlocked" || state === "open") return "open";
-  if (state === "jammed") return "jammed";
-  return TRANSITIONAL_STATES.has(state as string) ? "moving" : "unknown";
-}
+/* A lock's words and its bolt (lockState, lockBolt) are not colours: they moved to utils/entityState, beside the
+   switch position they decide (architecture review, 2026-12-11). */

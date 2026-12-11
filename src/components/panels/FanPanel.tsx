@@ -6,7 +6,7 @@ import DeviceChoice from "./DeviceChoice";
 import type { PanelProps } from "@/types/panel.types";
 import { useHAActions } from "@/ha/HAStateStore";
 import { HAServices } from "@/ha/HAServiceCalls";
-import { devicePower } from "@/utils/devicePower";
+import { useWindowState } from "./PanelActionsContext";
 import { fanLevels, nearestLevel } from "@/utils/panelRules";
 
 // Named labels for the common discrete-speed-count cases (matches how HA's
@@ -15,7 +15,9 @@ import { fanLevels, nearestLevel } from "@/utils/panelRules";
 
 export default function FanPanel({ entity, mapping, onClose }: PanelProps) {
   const { ws } = useHAActions();
-  const on = devicePower(entity, mapping.entityId).position === "on";
+  // its controls show a speed while it is on (its switch, the window's one reading: windowState)
+  const state = useWindowState("power", entity, mapping);
+  const on = state.power.on;
   const presets = (entity?.attributes.preset_modes ?? []) as string[];
   const currentPreset = entity?.attributes.preset_mode;
 
@@ -32,7 +34,7 @@ export default function FanPanel({ entity, mapping, onClose }: PanelProps) {
 
   return (
     <BasePanel title={mapping.label} entityId={mapping.entityId} icon={<Fan size={22} />} onClose={onClose}>
-      <ControlFrame entity={entity} mapping={mapping} power>
+      <ControlFrame entity={entity} mapping={mapping} state={state}>
       {levels.length > 0 && (
         <div className="field">
           <label className="eyebrow">Speed</label>

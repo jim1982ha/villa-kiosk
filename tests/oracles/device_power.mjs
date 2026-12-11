@@ -44,9 +44,18 @@ ck("a device's automation: on while enabled, switched by automation.turn_off / t
 ck("every domain a flip can reach is in the one table of what the kiosk may send", outside.length === 0, outside);
 
 const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
-const sites = ["components/panels/FanPanel.tsx", "components/panels/LightPanel.tsx", "components/panels/SwitchPanel.tsx", "components/panels/MediaPanel.tsx"];
-const own = sites.filter((f) => /const on = entity\?\.state ===/.test(src(f)) || /HAServices\.toggle/.test(src(f)));
-ck("the power panels read and throw through devicePower, none by `state === \"on\"`", own.length === 0, own);
+{
+  // the power windows (light, fan, switch, TV) read their switch from the window's one reading (windowState), which is
+  // devicePower's: a paused TV on, one in standby off, a lost one with no switch
+  const { deviceWindowState } = await import("@/config/windowState");
+  const { PLAIN_STATUS } = await import("@/utils/stateColors");
+  const cases = [["light.a", "on"], ["fan.a", "off"], ["switch.a", "on"], ["media_player.tv", "paused"], ["media_player.tv", "standby"], ["switch.a", "unavailable"]];
+  const odd = cases.filter(([id, state]) => {
+    const w = deviceWindowState("power", e(id, state), { entityId: id }, PLAIN_STATUS).power, d = p(id, state);
+    return w.position !== d.position || flip(w) !== flip(d) || w.on !== (d.position === "on");
+  });
+  ck("the power windows read and throw through devicePower: a paused TV on, standby off, a lost switch unthrowable", odd.length === 0, odd);
+}
 const d = src("pages/Dashboard.tsx");
 // The linked switch moved with the open panel's actions to components/panels/useOpenPanelActions (review 11).
 const op = src("components/panels/useOpenPanelActions.ts");
@@ -92,8 +101,18 @@ const row = src("components/panels/EntityRowToggle.tsx"), pt = src("components/p
       lp = src("components/panels/LockPanel.tsx"), cf = src("components/panels/ControlFrame.tsx"), sg = src("components/panels/useDeviceRows.tsx");
 ck("the list row passes deviceSwitch's ask, and its switch only requests (never toggles straight away)",
    /ask=\{sw\.ask\}/.test(sg) && /useDeviceCommand\(\{ ask,/.test(row) && /onClick=\{command\.request\}/.test(row) && !/onClick=\{\(\) => \{ tapFeedback\(\); toggle\(\); \}\}/.test(row));
-ck("the power button: its ask comes from deviceSwitch, through the one hook",
-   /deviceSwitch\(entity, mapping\.entityId, mapping\)/.test(cf) && /ask=\{sw\.ask\}/.test(cf) && /useDeviceCommand\(\{ ask,/.test(pt) && /useAskFirst\(ask,/.test(src("hooks/useDeviceCommand.tsx"))
+{
+  // the window's switch (windowState) asks what deviceSwitch asks, by the device's own name and flag
+  const { deviceWindowState } = await import("@/config/windowState");
+  const { PLAIN_STATUS } = await import("@/utils/stateColors");
+  const winAsk = (id, state, policy) => deviceWindowState("power", e(id, state), { entityId: id, ...policy }, PLAIN_STATUS).power.ask;
+  ck("the power window's switch asks as deviceSwitch: a flagged pump by name, an unflagged light not at all",
+     winAsk("switch.pump", "on", { label: "Pump", requireConfirm: true })?.question === "Turn off Pump?"
+     && winAsk("light.a", "off", { label: "Lamp" }) === null
+     && JSON.stringify(winAsk("switch.pump", "off", { label: "Pump", requireConfirm: true })) === JSON.stringify(sw("switch.pump", "off", { label: "Pump", requireConfirm: true }).ask));
+}
+ck("the power button: its ask comes from the window's switch, through the one hook",
+   /ask=\{power\.ask\}/.test(cf) && /useDeviceCommand\(\{ ask,/.test(pt) && /useAskFirst\(ask,/.test(src("hooks/useDeviceCommand.tsx"))
    && /onClick=\{command\.request\}/.test(src("components/panels/DeviceAction.tsx")));
 ck("the lock panel: lock and unlock both through switchAsk and the hook; nothing unlocks outside it",
    /useDeviceCommand\(\{ ask: switchAsk\(\{ domain: "lock", service: "unlock" \}, mapping\)/.test(lp)

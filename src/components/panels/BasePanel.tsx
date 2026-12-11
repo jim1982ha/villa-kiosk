@@ -18,9 +18,7 @@
 // controls, the frame places the issue line, the notice, Edit, the readings, the linked switch and sensor, Back and
 // Close around them; Open Ticket is the card's alone).
 
-import { devicePower } from "@/utils/devicePower";
-import { playerSource } from "@/config/reading";
-import { appLogo } from "@/config/appLogos";
+import { nowShowing } from "@/config/windowState";
 import AppMark from "./AppMark";
 import Window, { WindowHeader } from "@/components/common/Window";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from "react";
@@ -178,11 +176,11 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
   const trendHue = badge && (badge.category !== "others" || badge.color) ? deviceTint!.ink : null;
 
   // ⚠️ THE LOGO OF WHAT IT SHOWS, IN PLACE OF ITS BADGE (owner, 2026-12-11): a device that is on and shows an app the
-  // Kiosk has a logo for (a TV on YouTube) wears that logo here, on a white tile; its badge comes back when it stops
-  const shownSource = entityId && devicePower(entities[entityId], entityId).position === "on"
-    ? playerSource(entities[entityId]) : undefined;
-  const headerIcon = shownSource && appLogo(shownSource)
-    ? <div className="panel-icon app-tile"><AppMark source={shownSource} size={30} /></div>
+  // Kiosk has a logo for (a TV on YouTube) wears that logo here, on a white tile; its badge comes back when it stops.
+  // What it shows is the window's one reading (windowState.nowShowing), as its Now on row's
+  const shows = entityId ? nowShowing(entities[entityId], entityId) : undefined;
+  const headerIcon = shows?.logo
+    ? <div className="panel-icon app-tile"><AppMark source={shows.source} size={30} /></div>
     : badge
     ? canRecolor
       ? (
