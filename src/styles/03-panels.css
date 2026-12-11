@@ -850,8 +850,21 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
    (--chart-accent, the window's trendHue; absent: the accent). */
 .chart-tinted { display: contents; }
 /* A band under the window's chart, lined up with its plot (chartFrame.AlignedToChart): the chart's own columns, empty */
-.chart-aligned > .chart-gutter { cursor: default; pointer-events: none; align-self: stretch; }
+.chart-aligned .chart-gutter { cursor: default; pointer-events: none; align-self: stretch; }
 .chart-aligned-band { flex: 1 1 auto; min-width: 0; }
+/* A row's switch on its band's line (owner, 2026-12-11), in the chart's left columns, against the band: one grid cell
+   holding both, as wide as the wider of the two, so a switch wider than the columns widens them rather than spill */
+.chart-aligned-lead.with-gutters { display: grid; justify-items: start; align-items: start; align-self: stretch; }
+.chart-aligned-lead.with-gutters > * { grid-area: 1 / 1; }
+.chart-aligned-gutters { display: flex; gap: 6px; align-self: stretch; justify-self: stretch; }
+.chart-aligned-switch { display: flex; align-items: center; height: var(--linked-band-h, 28px); pointer-events: auto; }
+.chart-aligned-switch > * { margin-right: 0; }
+/* A chart without its range filter (two lines) has a narrower left column than a switch: in a window with a switch on
+   a band's line, that column (the chart's and every band's under it alike) is at least the switch's width, so the
+   bands stay exactly under the plot */
+.modal-body:has(.chart-aligned-switch) :is(.chart-with-axis, .chart-aligned-gutters) > .chart-yaxis.left:first-child {
+  flex-basis: max(2.6em, var(--row-switch-w));
+}
 
 /* The range filter of a device's trend chart (ChartRangeSlider, LineChart; owner, 2026-10-26): VESTA's range look
    standing up, slim, beside the left axis and exactly the plot's height: a 4px pill track, the kept part in the

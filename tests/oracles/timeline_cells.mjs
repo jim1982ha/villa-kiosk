@@ -88,8 +88,20 @@ ck("StateTimeline draws exactly these", /timelineCells\(data, end \?\? timeKey, 
     { state: "unlocking", t: now - 5 * H }, { state: "unlocked", t: now - 4 * H }], now, 24, 5 * 60_000, []);
   const boltKey = timelineLegend(bolt, (st) => ({ locked: "green", unlocked: "red" })[st] ?? "teal", (st) => st[0].toUpperCase() + st.slice(1));
   ck("  ...a lock's Locking and Unlocking, one colour, are one entry",
-     boltKey.map((l) => `${l.label}:${l.color}`).join() === "Unlocked:red,Locking / Unlocking:teal,Locked:green", boltKey);
+     boltKey.map((l) => `${l.label}:${l.color}`).join() === "Unlocked:red,Locked:green,Locking / Unlocking:teal", boltKey);
   ck("  ...a resting state it paints is listed too", timelineLegend(quiet, () => "g", (x) => x).map((l) => l.state).join() === "online");
+  // owner, 2026-12-11: "for all the legends … always show the `off` state before the `on` state"
+  {
+    const { historyStateColor, PLAIN_STATUS } = await import("@/utils/stateColors");
+    const onFirst = timelineCells([{ state: "unavailable", t: now - 20 * H }, { state: "on", t: now - 15 * H },
+      { state: "off", t: now - 5 * H }], now, 24, 5 * 60_000, []);
+    const said = timelineLegend(onFirst, historyStateColor("switch.pump", PLAIN_STATUS), (st) => st);
+    ck("  ...Off before On, then lost contact, whatever the band painted first",
+       said.map((l) => l.state).join() === "off,on,unavailable", said.map((l) => l.state));
+    const lock = timelineLegend(bolt, historyStateColor("lock.door", PLAIN_STATUS), (st) => st);
+    ck("  ...a lock: Locked before Unlocked, then its movement",
+       lock.map((l) => l.state).join() === "locked,unlocked,locking", lock.map((l) => l.state));
+  }
 
   const { React, h, draw } = await import("../consistency/screen.mjs");
   const { default: StateTimeline } = await import("@/components/panels/StateTimeline");

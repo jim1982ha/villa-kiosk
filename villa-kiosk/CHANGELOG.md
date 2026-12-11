@@ -1,3 +1,11 @@
+## 2.496.1008
+
+- **Every legend lists Off before On.** Under every state band: the usual state first (Off, Closed, Locked, Clear),
+  then in use (On, Open, Unlocked), then moving, needs attention, Unavailable, whatever the band drew first.
+- **A row's switch sits on its band's line.** In a device window, a linked entity's or an automation's name now starts
+  at the window's edge, like "LAST 24 HOURS", and its switch sits left of its band, under the chart's scale, the band
+  still exactly under the chart. In a window with no chart, the switch ends the name's line.
+
 ## 2.496.1007
 
 - **A slow connection no longer shows a half-empty screen.** On a slow mobile connection the app could draw before

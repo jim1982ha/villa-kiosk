@@ -788,7 +788,7 @@
 
 /* Inline on/off switch (a compact version of the panels' PowerToggle). */
 .summary-entity-toggle {
-  flex: 0 0 auto; width: 48px; height: 28px; margin-right: 10px;
+  flex: 0 0 auto; width: var(--row-switch-w); height: 28px; margin-right: 10px;
   border-radius: 999px; border: none; cursor: pointer; position: relative;
   background: var(--switch-off); transition: background 0.15s ease;
 }
@@ -822,11 +822,13 @@
   font-size: var(--text-base); font-weight: 600;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-/* A linked entity's band (LinkedSensorRow), under the device's own: its name above it, a switchable one's switch
-   before its name (owner, 2026-11-14: the switch row sat above the reading) */
+/* A linked entity's band (LinkedSensorRow), under the device's own: its name above it at the window's edge, a
+   switchable one's switch on the band's line (owner, 2026-12-11; chartFrame.AlignedToChart `lead`) */
 .panel-linked-history .panel-linked-label { margin-bottom: 6px; }
-.panel-linked-head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; min-width: 0; }
+/* a window with no chart above: the switch at the end of its name's line, every band the window's full width */
+.panel-linked-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; min-width: 0; }
 .panel-linked-head .panel-linked-label { margin-bottom: 0; min-width: 0; }
+.panel-linked-head .summary-entity-toggle { margin-right: 0; }
 
 @media (max-width: 720px) {
   /* THE BAR HUGS ITS TILES. It is a floating surface like every other one in
