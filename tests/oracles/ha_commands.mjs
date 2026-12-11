@@ -16,7 +16,9 @@ const table = JSON.parse(readFileSync(new URL("../../rootfs/usr/share/vesta/ha-c
 const types = new Set([...table.websocket, ...table.camera]);
 const domains = new Set(table.serviceDomains);
 // a light's scene choice: its domain is called by every profile, on such a select only (the proxy judges the entity)
-const ownerDomains = new Set([table.sceneSelect.domain, ...table.cameraControls.domains, ...table.villaLists.domains]);
+// ...and the owner's own domains: a camera's moves and siren, who gets the messages, a device's automation
+const ownerDomains = new Set([table.sceneSelect.domain, ...table.cameraControls.domains, ...table.villaLists.domains,
+  ...table.automations.domains]);
 // a camera's moves and siren are the owner's (ha-commands.json cameraControls): every profile that may press them is
 // one the proxy exempts (administer), and the buttons ask that capability
 {
@@ -35,6 +37,17 @@ const ownerDomains = new Set([table.sceneSelect.domain, ...table.cameraControls.
   const holders = Object.entries(roles).filter(([, r]) => r.capabilities.includes(table.villaLists.capability));
   ck("the villa's lists of who gets the messages: only a profile the proxy exempts may save them",
      holders.length > 0 && holders.every(([, r]) => r.capabilities.includes("administer")), holders.map(([n]) => n));
+}
+
+// a device's automation (ha-commands.json automations): switched from its window by a profile the proxy exempts only,
+// and the app's own rule for its domain asks the same capability (domainRules: the window shows it to those alone)
+{
+  const roles = JSON.parse(readFileSync(new URL("../../rootfs/usr/share/vesta/roles.json", import.meta.url), "utf8")).profiles;
+  const holders = Object.entries(roles).filter(([, r]) => r.capabilities.includes(table.automations.capability));
+  const { capabilityNeeded } = await import("@/utils/domainRules");
+  ck("a device's automation: only a profile the proxy exempts may switch it, and the app asks that capability",
+     holders.length > 0 && holders.every(([, r]) => r.capabilities.includes("administer"))
+     && table.automations.domains.every((d) => capabilityNeeded(`${d}.x`) === table.automations.capability), holders.map(([n]) => n));
 }
 
 const SRC = new URL("../../src/", import.meta.url).pathname;
