@@ -27,6 +27,8 @@ const ha = {
   entityRows: [{ entity_id: "light.a", area_id: "kitchen" }, { entity_id: "light.b", area_id: "patio" }],
   areas: [{ area_id: "kitchen", name: "Kitchen" }, { area_id: "patio", name: "Patio" }],
   areasFail: false,
+  /** How many get_states to refuse before answering (a whole read lost on a slow link). */
+  statesFail: 0,
   config: { location_name: "Test", latitude: 0, longitude: 0, currency: "EUR" },
 };
 const sockets = [];
@@ -46,7 +48,7 @@ class FakeSocket {
     const reply = (result, success = true) => setTimeout(() => this.emit({ id: m.id, type: "result", success, result, ...(success ? {} : { error: { message: "no" } }) }), 0);
     if (m.type === "auth") return setTimeout(() => this.emit({ type: "auth_ok" }), 0);
     if (m.type === "subscribe_events") { this.subs.set(m.id, m.event_type); return reply(null); }
-    if (m.type === "get_states") return reply(ha.states);
+    if (m.type === "get_states") return ha.statesFail-- > 0 ? reply(null, false) : reply(ha.states);
     if (m.type === "get_config") return reply(ha.config);
     if (m.type === "config/entity_registry/list") return reply(ha.entityRows);
     if (m.type === "config/area_registry/list") return ha.areasFail ? reply(null, false) : reply(ha.areas);
@@ -83,6 +85,7 @@ await until(() => Object.keys(store.getState().entityAreaNames).length === 2);
   ck("it holds every state, the places, and Home Assistant's config",
      s.entities["light.a"]?.state === "off" && s.entityAreaNames["light.b"] === "Patio" && s.haConfig?.currency === "EUR" && s.connection === "connected");
   ck("the 3D map was handed every entity once", pushed.sort().join() === "light.a=off,light.b=on", pushed.join());
+  ck("the villa counts as read whole once its states and its registry are in", s.villaRead === true);
 }
 
 console.log("\n  a live change:");
@@ -178,4 +181,21 @@ console.log("\n  a refused command:");
 }
 
 store.dispose();
+
+console.log("\n  a whole read that fails (a phone on mobile data, owner 2026-12-11):");
+{
+  ha.statesFail = 1;
+  const n = sockets.length;
+  const late = new EntityStore(new HAWebSocket(), { pushWindowMs: 50, registryDebounceMs: 60 });
+  late.attach();
+  await late.connect();
+  await until(() => sockets.length > n && sockets[n].sent.some((m) => m.type === "get_states"));
+  ck("not read whole while its states have not come", late.getState().villaRead === false);
+  await until(() => late.getState().villaRead, 8000);
+  const reads = sockets[n].sent.filter((m) => m.type === "get_states").length;
+  ck("the states are read again on the same connection, not left half known until it drops",
+     reads === 2 && sockets.length === n + 1 && late.getState().entities["light.a"] !== undefined, { reads, sockets: sockets.length - n });
+  ck("  ...and then the villa counts as read whole", late.getState().villaRead === true);
+  late.dispose();
+}
 done("✅ the entity store: subscribe first, one pass per connect, only changes pushed");

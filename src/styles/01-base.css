@@ -217,11 +217,10 @@
      The compact query's 42 is the same arithmetic at a 32px chip. */
   --hud-pill-h: 50px;
   /* The top bar's height: what sits under it (the left column, the notices, the loading screen's top) is placed
-     from it, so a taller bar (a guest's captions, below; the families' row on its own line, 02-hud) moves them all.
-     One line's height, plus the second line's while the families' row has one (barRoom.rowWraps). */
+     from it, so a taller bar (a guest's captions, below) moves them all.
+     One line on every screen (owner, 2026-12-11: "it shall be 1 only"). */
   --hud-bar-line: 52px;
-  --hud-bar-row2: 0px;
-  --hud-bar-h: calc(var(--hud-bar-line) + var(--hud-bar-row2));
+  --hud-bar-h: var(--hud-bar-line);
   /* The LEFT RAIL's one width (2.496.242): the app-icon tile at the top left
      and the Rooms block under it are both this wide, with the same
      radius and shadow, so they read as one column. The block's own

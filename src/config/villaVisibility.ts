@@ -75,7 +75,9 @@ export function categoryMembers(category: Category, ctx: ListSource): string[] {
 /**
  * The families with at least one device a profile's list shows (categoryMembers, picked families included), in the
  * top bar's order — the family buttons it draws (owner, 2026-11-14: a family with nothing in it has no button). Null
- * until the villa's states have arrived: nothing is hidden while loading, so the bar never flashes empty.
+ * until the villa has been read whole (EntityStoreState.villaRead): no button meanwhile.
+ * ⚠️ EVERY FAMILY WHILE LOADING WAS A HALF STATE (owner, 2026-12-11: a friend's iPhone on 4G showed the empty Others
+ * family, "the display shall be handled fully and consistently for all profiles").
  */
 export function occupiedCategories(ctx: ListSource, loaded: boolean): ReadonlySet<Category> | null {
   if (!loaded) return null;

@@ -10,6 +10,7 @@ import { sinceWords as since, usePresence, usePresenceWhy } from "@/config/usePr
 import { STATUS_COLOR } from "@/utils/stateColors";
 import ModalFooter from "@/components/common/ModalFooter";
 import { useProfile } from "@/auth/ProfileContext";
+import { useHA } from "@/ha/HAStateStore";
 import { profileView } from "@/auth/permissions";
 import LastDayTimeline from "@/components/panels/LastDayTimeline";
 import InfoTip from "@/components/common/InfoTip";
@@ -22,7 +23,10 @@ const SHORT = { occupied: "In", empty: "Empty", unknown: "?" };
 
 export default function PresenceTile({ onOpen }: { onOpen: () => void }) {
   const p = usePresence();
-  if (!p) return null;
+  // ⚠️ NOT BEFORE THE VILLA HAS BEEN READ WHOLE (EntityStoreState.villaRead; owner, 2026-12-11: a friend's iPhone on
+  // 4G said "?" for a sensor whose state had not come yet): "?" is for a sensor that says it cannot tell.
+  const { villaRead } = useHA();
+  if (!p || !villaRead) return null;
   return <div className="hud-stack"><PresenceButton presence={p.presence} when={p.since} onClick={onOpen} /></div>;
 }
 

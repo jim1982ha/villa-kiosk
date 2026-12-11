@@ -54,11 +54,11 @@ const SRC = new URL("../../src/", import.meta.url).pathname;
 const walk = tsFiles;
 const files = walk(SRC).map((f) => ({ f: f.slice(SRC.length), src: readFileSync(f, "utf8") }));
 
-// Websocket commands: every sendMessage/subscribeCommand literal, and every
+// Websocket commands: every sendMessage/readWhole/subscribeCommand literal, and every
 // `type:` literal inside the socket module (auth, ping, subscribe…).
 const sent = new Map();
 for (const { f, src } of files) {
-  for (const m of src.matchAll(/\b(?:sendMessage|subscribeCommand)(?:<[^>()]*>)?\(\s*"([a-z_/]+)"/g)) sent.set(m[1], f);
+  for (const m of src.matchAll(/\b(?:sendMessage|readWhole|subscribeCommand)(?:<[^>()]*>)?\(\s*"([a-z_/]+)"/g)) sent.set(m[1], f);
   if (f === "ha/HAWebSocket.ts") for (const m of src.matchAll(/\btype: "([a-z_/]+)"/g)) sent.set(m[1], f);
 }
 console.log(`  websocket commands the app sends: ${[...sent.keys()].sort().join(", ")}`);

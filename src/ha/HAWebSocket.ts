@@ -37,6 +37,13 @@ const WAKE_PONG_MS = 2000;
 const STALE_ATTEMPT_MS = 2000;
 /** An attempt to connect that has not signed in after this long is given up (its socket too). */
 const CONNECT_TIMEOUT_MS = 10000;
+/** How long a command waits for its answer. */
+const ANSWER_MS = 10000;
+/** How long a WHOLE READ (every state, the entity and device registries) waits for its answer: megabytes over a phone's
+ *  mobile data. ⚠️ IT WAITED 10s (owner, 2026-12-11: a friend's iPhone on 4G showed one tile of seven, "?" for the
+ *  presence and a sixth family): the states came slower, the read was given up, its answer thrown away on arrival, and
+ *  nothing asked again until the socket dropped. */
+const WHOLE_READ_MS = 90_000;
 
 export class HAWebSocket {
   private ws: WebSocket | null = null;
@@ -70,6 +77,10 @@ export class HAWebSocket {
    *  every ~30s retry forever — see the auth_invalid handler. Reset on the
    *  next successful auth so a LATER, separate occurrence still reports. */
   private authInvalidReported = false;
+  /** Whole reads under way (WHOLE_READ_MS) and until when the last one may take: a pong queued behind megabytes of
+   *  answer is late, not lost, so the pong watchdog waits that long too. */
+  private wholeReads = 0;
+  private wholeReadUntil = 0;
 
   onStateChange: (state: ConnectionState) => void = () => {};
   /** Every failed service call is reported here (panels fire-and-forget), with the devices it was for. */
@@ -442,11 +453,13 @@ export class HAWebSocket {
     // ⚠️ A SOCKET THAT ANSWERS PINGS BUT CARRIES NO EVENT IS DEAD TOO (owner, 2026-11-13: see resubscribe): a villa's
     // states change every minute, so a subscribed socket with no event for QUIET_LIMIT_MS is closed; the reconnect
     // reads every state again (entityStore.hydrate: only what changed is pushed) and subscribes afresh
-    if (this.subscriptions.size > 0 && Date.now() - this.lastEventAt > QUIET_LIMIT_MS) {
+    if (this.subscriptions.size > 0 && Date.now() - this.lastEventAt > QUIET_LIMIT_MS && this.wholeReads === 0) {
       this.closedBy = "quiet";
       this.dropSocket();
       return;
     }
+    // the events and the pong arrive after the answer of a whole read still coming in (WHOLE_READ_MS)
+    if (this.wholeReads > 0) answerMs = Math.max(answerMs, this.wholeReadUntil - Date.now());
     this.pongTimer = setTimeout(() => {
       this.pongTimer = null;
       this.pongTimedOut = true; // read by the disconnect record
@@ -461,6 +474,19 @@ export class HAWebSocket {
 
   /** Send a command and resolve with its result. */
   sendMessage<T = unknown>(type: string, payload: Record<string, unknown> = {}): Promise<T> {
+    return this.ask<T>(type, payload, ANSWER_MS);
+  }
+
+  /** A whole read (every state, a registry): sendMessage, given the time megabytes take on mobile data (WHOLE_READ_MS). */
+  private readWhole<T>(type: string): Promise<T> {
+    this.wholeReads++;
+    this.wholeReadUntil = Math.max(this.wholeReadUntil, Date.now() + WHOLE_READ_MS);
+    return this.ask<T>(type, {}, WHOLE_READ_MS).finally(() => {
+      if (--this.wholeReads === 0) this.wholeReadUntil = 0;
+    });
+  }
+
+  private ask<T>(type: string, payload: Record<string, unknown>, waitMs: number): Promise<T> {
     return new Promise((resolve, reject) => {
       if (this.state !== "connected" || !this.ws) {
         reject(new Error("Not connected"));
@@ -468,13 +494,13 @@ export class HAWebSocket {
       }
       const id = this.nextId();
       // A reply that never comes (socket died mid-flight) must not hang the
-      // caller forever — settle with a clear error after 10s.
+      // caller forever — settle with a clear error after `waitMs`.
       const timer = setTimeout(() => {
         if (this.pending.delete(id)) {
           reject(new Error("No answer from the server"));
           this.sendPing(); // probe the socket — a dead one reconnects in ≤5s
         }
-      }, 10000);
+      }, waitMs);
       this.pending.set(id, { resolve: resolve as Resolver, reject, timer });
       this.ws.send(JSON.stringify({ id, type, ...payload }));
     });
@@ -584,20 +610,20 @@ export class HAWebSocket {
   }
 
   async getStates(): Promise<HassEntity[]> {
-    return this.sendMessage<HassEntity[]>("get_states");
+    return this.readWhole<HassEntity[]>("get_states");
   }
 
   /** Entity registry rows (hidden_by, area_id, etc.) — NOT included in
    *  get_states, which only reports live state/attributes. */
   async getEntityRegistry(): Promise<HassEntityRegistryEntry[]> {
-    return this.sendMessage<HassEntityRegistryEntry[]>("config/entity_registry/list");
+    return this.readWhole<HassEntityRegistryEntry[]>("config/entity_registry/list");
   }
 
   /** Device registry rows — only their id + area_id, to resolve the area an
    *  entity INHERITS when its own registry row has no area_id of its own
    *  (see HAStateStore's entityAreaNames). */
   async getDeviceRegistry(): Promise<HassDeviceRegistryEntry[]> {
-    return this.sendMessage<HassDeviceRegistryEntry[]>("config/device_registry/list");
+    return this.readWhole<HassDeviceRegistryEntry[]>("config/device_registry/list");
   }
 
   /** Area registry rows — id → human-readable name, this installation's own

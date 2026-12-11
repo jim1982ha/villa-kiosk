@@ -135,7 +135,7 @@ function VillaView({ setSceneEntityIds, notices }: {
 }) {
   const { config, update, resolvedRooms, setResolvedRooms } = useConfig();
   const { role } = useProfile();
-  const { connect, entities, suppressedEntityIds, ws, haConfig, subscribeAll, entityAreaNames } = useHA();
+  const { connect, entities, suppressedEntityIds, ws, haConfig, subscribeAll, entityAreaNames, villaRead } = useHA();
   // ⚠️ A ROOM FOR EVERY DEVICE, NOT FOR A LIST (architecture review, 2026-10-15): rooms were worked out for the ids on
   // the map and the stored mappings, and each new place that showed a device had to join that list — a fault on a sensor
   // the model does not draw had no room line (owner, 2026-10-15). Every entity Home Assistant has now gets its room by
@@ -503,9 +503,9 @@ function VillaView({ setSceneEntityIds, notices }: {
   const listSource = useMemo<ListSource>(() => ({
     access, entityMap: config.entityMap, entities, placed: placedIds, grouped: groupMemberIds(config.deviceGroups),
   }), [access, config.entityMap, config.deviceGroups, entities, placedIds]);
-  // the families with something in them: only those have a top bar button (owner, 2026-11-14); null while loading
-  const statesIn = Object.keys(entities).length > 0;
-  const families = useMemo(() => occupiedCategories(listSource, statesIn), [listSource, statesIn]);
+  // the families with something in them: only those have a top bar button (owner, 2026-11-14); null until the villa
+  // has been read whole (EntityStoreState.villaRead: "any state in" counted a half-read villa, owner 2026-12-11)
+  const families = useMemo(() => occupiedCategories(listSource, villaRead), [listSource, villaRead]);
   // a family's list open when its last device leaves it closes (its button is gone)
   useEffect(() => {
     if (categoryGroup && families && !families.has(categoryGroup)) go({ type: "closeList" });

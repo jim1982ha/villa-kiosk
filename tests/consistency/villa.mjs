@@ -145,7 +145,7 @@ export async function pretendVilla({ role = "owner" } = {}) {
     entityAreaNames: areas, entityFloorNumbers: Object.fromEntries(Object.entries(areas).map(([id, r]) => [id, FLOOR[r]])),
     // each entity its own device (the harness's lesson: a shared device id put one camera under another device's window)
     entityDeviceIds: Object.fromEntries(STATES.map((e) => [e.entity_id, "dev-" + e.entity_id.replace(".", "-")])), deviceUnits: {},
-    connection: "connected", haConfig: { location_name: "The Example House", time_zone: "UTC", unit_system: { temperature: "°C" } },
+    connection: "connected", villaRead: true, haConfig: { location_name: "The Example House", time_zone: "UTC", unit_system: { temperature: "°C" } },
     lastError: null, serviceError: null,
   };
   const config = {
