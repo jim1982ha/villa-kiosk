@@ -263,7 +263,7 @@ Decisions of 2026-09-30 (owner):
   within `AGAIN_DAYS` is reopened, never new. `state.RUNNING_JOB` marks a scheduled run delivered from Delivery.send.
   Review 23, 0.12.147: a reopened finding is its own occurrence (findings.reopened_day/_at/occurrences); every reader
   goes through `Problems.open_problems` and `again_title`. An incident back within `reopen_hours` reopens
-  (`alert_watch.standing`: BACK); after Done the desk reads the device once (`quiet_after_done`, `rule_states`).
+  (`alert_watch.standing`: BACK); after Done the desk reads the device once (`seen_again`, `alert_watch.look`).
   Review 24, 0.12.148: an incident's runs are rows of their own to every reader (`store.incident_occurrences`); a
   returning problem reopens its OWN task and Kiosk fault (`Problems.reopen_task`, `ticket.reopen`); the heading's word
   comes from the notice's stage (`notice.HEAD_WORDS`). Mutation runs: `PYTHONDONTWRITEBYTECODE=1 python -B`.
@@ -728,7 +728,7 @@ then fixed with the probe's scenarios as the tests. Decided:
 
 Owner: "proceed with the recommended implementation", four cards.
 - **A person's close holds until the source is read again, still bad** — for an alert and a night fault alike. The
-  alert keeps its path (`desk.quiet_after_done` reads the device after `clear_minutes` and reopens the incident;
+  alert keeps its path (`desk.seen_again` reads the device after `clear_minutes` and reopens the incident;
   settle follows). A finding: every reading RECORDS the fact — `store.finding_seen` (findings `seen_at`,
   `settle_minutes`) through `Problems.record` (the night; the recheck's new findings, `at`=its now) and
   `Problems.seen` (recheck.py's reading of a device whose finding is open — it skipped those) — and
@@ -1074,6 +1074,14 @@ still off; an investigation calling a sensor with no value "stopped reporting").
   OVER; `closes_at` and `watch_decided` are the faults' and the desk's readings of those notes (no reader outside
   opens Notes.CLOSES_AT, WATCH_TERMS or WATCH_MINUTES). The watch's end has no "still there" words: a held close is
   never watched. Tests: `test_close_kinds.py` presses each kind from each place.
+- **One look at an alert's devices: `alert_watch.look` (architecture review, 2026-12-11).** The tick's three readings
+  (an open alert's claim, the read-again after a person's close, a "Not a problem" still there) were three loops of
+  the desk, each deciding what `still_there` True/False/None meant for its stage and which note to write. Now
+  `to_read` lists what is read (open, then lasting, then a person's close whose wait is over) and `look` takes the
+  reading and the alert's stage and answers the step (HOLDS, ANSWERS, SILENT, SAY_SILENT, WAITS, CLOSES; STILL_THERE,
+  CONFIRMED, UNCHECKED; LASTS; NOTHING), writing its notes (clearing, silence, the read-again taken, the hold
+  refreshed). `desk.seen_again` is one loop: it reads the devices, says the words, closes (`_close`) or reopens
+  (`reopen`). Events of an alert were already one answer (`standing`, `close`, `stage`). Tests: `test_alert_look.py`.
 - **Whom an alert reaches: `vesta_shared/alert_routes.py`; who has an offline device: preventive-maintenance
   `endings.holders` (architecture review, 2026-11-27).** `route`, `reaches` and `follow` read the alert desk's routes
   and people_roles once: the desk (`route_for`, `recipients`) and the villa's values (`message_format.villa_values`:
