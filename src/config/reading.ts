@@ -184,10 +184,13 @@ export function alarmText(id: string, entity: HassEntity): string {
 }
 
 /** A control window's state pill: its words and its `.status-pill` tone. */
-interface StatePill {
+export interface StatePill {
   text: string;
   /** The `.status-pill` modifier class ("on", "danger", "transitional"…). */
   tone: string;
+  /** A device that is on and reports what it shows: that source, and what it is doing with it ("Playing", "Paused")
+   *  in that state's own tone. The window draws it as its "Now on" row (panels/NowOn), with the app's logo. */
+  showing?: { source: string; activity: string; activityTone: string };
 }
 
 /* ⚠️ `statusOf`, `lostPillTone` AND `lostColor` ARE GONE (architecture review item 5, 2026-11-14): three pass-throughs
@@ -246,8 +249,11 @@ export function controlPill(id: string, entity: HassEntity | undefined, power: "
   if (power && power !== "unknown") {
     // ⚠️ A PLAYER THAT IS ON SAYS WHAT IT SHOWS (owner, 2026-12-11): its source ("YouTube", "HDMI 1"), "On" when it
     // reports none
-    const text = power === "on" ? playerSource(entity) ?? "On" : "Off";
-    return { text, tone: STATUS_PILL_CLASS[rule(powerStatus(power, entity?.state, id))] };
+    const source = power === "on" ? playerSource(entity) : undefined;
+    const tone = STATUS_PILL_CLASS[rule(powerStatus(power, entity?.state, id))];
+    if (!source || !entity) return { text: power === "on" ? "On" : "Off", tone };
+    const activity = stateWords(id, entity.attributes.device_class as string | undefined)(entity.state);
+    return { text: source, tone, showing: { source, activity, activityTone: pillTone(id, entity.state, rule) } };
   }
   const dc = entity?.attributes.device_class as string | undefined;
   return { text: entity ? stateWords(id, dc)(entity.state) : NOT_IN_HA, tone: pillTone(id, entity?.state, rule) };
