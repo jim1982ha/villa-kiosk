@@ -81,7 +81,7 @@ export function useSceneBridge({ view, places, setSceneEntityIds, covered, roomD
     setRoom(null);
   }, [view]);
 
-  // Real-sun fallback: if HA has no sun.sun entity, refresh lighting hourly.
+  // Real-sun fallback: if HA has no sun.sun entity, re-aim the sun every 15 minutes.
   // Depend on sun.sun SPECIFICALLY, not the whole `entities` map — `entities`
   // gets a new reference on every single state_changed event for ANY entity
   // in the house (see HAStateStore's setEntities), so depending on it here

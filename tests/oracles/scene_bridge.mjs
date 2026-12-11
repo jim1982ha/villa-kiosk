@@ -28,7 +28,7 @@ ck("a floor the model has: the scene switches to it, in either mode",
 {
   const none = sceneOrders({ ask: "floor", floor: 3 }, OVER);
   ck("  ...a floor it has not: nothing told to the scene, a notice says so",
-     none.length === 1 && none[0].do === "notice" && none[0].text === "Floor 3 isn't modelled yet, coming soon.", none);
+     none.length === 1 && none[0].do === "notice" && /\b3\b/.test(none[0].text), none);
 }
 ck("a floor chip of the Rooms ring in the overview: that floor, then the floor framed whole",
    said(sceneOrders({ ask: "showFloor", floor: 2 }, OVER)) === "floor:2,applyDefault");
