@@ -1,3 +1,9 @@
+## 2.496.1006
+
+- **The bottom bar stays on one row on a phone.** Held upright, a phone no longer puts a tile (Scenes) alone on a second
+  row: the bar is one row that slides left and right with a finger. A tile half out of view comes fully into view
+  when tapped, and its list opens on the screen.
+
 ## 2.496.1005
 
 - **Turn a device's automation on or off from its window.** A device's settings have a new "Automation" field, under
