@@ -13,6 +13,25 @@ import { linkedStateWords } from "./panelHeader";
 import { switchA11y } from "@/utils/switchWords";
 import { PLAIN_STATUS, type StatusRule } from "@/utils/stateColors";
 
+/** A row of the window's shared chrome that switches an entity: the device's linked entity, or its automation. */
+export interface SwitchRow {
+  /** The entity it switches: its band under the window's history (LinkedSensorRow). */
+  entityId: string;
+  /** Resolved display name of that entity, for the switch's label. */
+  label: string;
+  /** Live state (optimistic): the switch's position, and for the linked entity the header ring. */
+  isOn: boolean;
+  /** False when HA cannot say (unavailable, a lock in motion): the switch
+   *  cannot be thrown (utils/devicePower). */
+  known: boolean;
+  /** Where it stands with its device (deviceHealth.contactOf): the row's word
+   *  is panelHeader.linkedStateWords — "Unavailable" only when LOST. */
+  contact: "lost" | "no-value" | "ok";
+  toggle: () => void;
+  /** Its command sent, the device not yet moved (useDeviceCommand): the waiting look. */
+  pending: boolean;
+}
+
 export interface PanelActions {
   /** The HA entity_id the open panel controls (shown under the title). */
   entityId?: string;
@@ -63,23 +82,11 @@ export interface PanelActions {
    *  it is what drives the badge's ring (see deviceActivity.deviceLook),
    *  which is why the two live and die together. Undefined = no linked entity
    *  configured, or read-only profile: the switch is then not rendered. */
-  linked?: {
-    /** The linked entity: its band under the window's history (LinkedSensorRow). */
-    entityId: string;
-    /** Resolved display name of the linked entity, for the switch's label. */
-    label: string;
-    /** Live state — drives both the switch position and the header ring. */
-    isOn: boolean;
-    /** False when HA cannot say (unavailable, a lock in motion): the switch
-     *  cannot be thrown (utils/devicePower). */
-    known: boolean;
-    /** Where it stands with its device (deviceHealth.contactOf): the row's word
-     *  is panelHeader.linkedStateWords — "Unavailable" only when LOST. */
-    contact: "lost" | "no-value" | "ok";
-    toggle: () => void;
-    /** Its command sent, the device not yet moved (useDeviceCommand): the waiting look. */
-    pending: boolean;
-  };
+  linked?: SwitchRow;
+  /** The open device's AUTOMATION (EntityMapping.automationId, owner 2026-12-11: a pump's schedule), when one is set
+   *  and this profile may switch it (permissions.maySwitch: the owner's). The same row as `linked`, right under it,
+   *  with the same switch: on = the automation is enabled. Undefined: none set, or a profile that may not. */
+  automation?: SwitchRow;
   /** The open device's OTHER readings (deviceGroups.deviceReadings: its
    *  group's members and the registry siblings nobody placed — a pump plug's
    *  energy and current), listed under its controls; tapping one opens that
@@ -139,7 +146,7 @@ const PanelActionsContext = createContext<PanelActions>(NO_PANEL_ACTIONS);
  * contact is lost, Unknown when the device answers without a value (architecture review P: it said Unavailable for
  * both, unlike the card window's line).
  */
-export function linkedSwitchProps(linked: NonNullable<PanelActions["linked"]>) {
+export function linkedSwitchProps(linked: SwitchRow) {
   return {
     onClick: linked.known ? linked.toggle : undefined,
     disabled: !linked.known,

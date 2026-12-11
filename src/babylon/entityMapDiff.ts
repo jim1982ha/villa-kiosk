@@ -38,6 +38,8 @@ export const COSMETIC_MAPPING_FIELDS = [
   // and PowerToggle's own React props — it never reaches indexMeshes/
   // EntityVisuals, so it qualifies exactly like the fields above it.
   "requireConfirm",
+  // automationId is read only by the device window's chrome (useOpenPanelActions), never by the 3D scene.
+  "automationId",
 ] as const;
 
 /** How much work an entityMap replacement actually requires.

@@ -34,9 +34,13 @@ ck("sounding a siren always asks, with no setting and with the setting off; stop
 ck("a siren that has never reported (\"unknown\") can be sounded, asked first; one out of contact cannot",
    flip(p("siren.gate", "unknown")) === "siren.turn_on" && siren("unknown").ask !== null && p("siren.gate", "unavailable").flip === null);
 const table = JSON.parse(readFileSync(new URL("../../rootfs/usr/share/vesta/ha-commands.json", import.meta.url), "utf8"));
-// a siren is the owner's (cameraControls): sent by no other profile's page, refused to them by the add-on
+// a siren (cameraControls) and a device's automation (automations) are the owner's: sent by no other profile's page,
+// refused to them by the add-on
 const outside = POWER_DOMAINS.filter((d) => d === "homeassistant" ? !table.homeassistantServices.includes("toggle")
-  : !table.serviceDomains.includes(d) && !table.cameraControls.domains.includes(d));
+  : !table.serviceDomains.includes(d) && !table.cameraControls.domains.includes(d) && !table.automations.domains.includes(d));
+ck("a device's automation: on while enabled, switched by automation.turn_off / turn_on",
+   p("automation.example_schedule", "on").position === "on" && flip(p("automation.example_schedule", "on")) === "automation.turn_off"
+   && flip(p("automation.example_schedule", "off")) === "automation.turn_on" && p("automation.example_schedule", "unavailable").flip === null);
 ck("every domain a flip can reach is in the one table of what the kiosk may send", outside.length === 0, outside);
 
 const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
@@ -47,7 +51,7 @@ const d = src("pages/Dashboard.tsx");
 // The linked switch moved with the open panel's actions to components/panels/useOpenPanelActions (review 11).
 const op = src("components/panels/useOpenPanelActions.ts");
 ck("the quick tap and the linked switch throw through it; the linked switch knows 'unknown'",
-   /HAServices\.power\(ws, entity, entityId\)/.test(d) && /HAServices\.power\(ws, entities\[linkedEntityId\], linkedEntityId\)/.test(op) && /known: linkedPower\.position !== "unknown"/.test(op));
+   /HAServices\.power\(ws, entity, entityId\)/.test(d) && /HAServices\.power\(ws, entities\[entityId\], entityId\)/.test(op) && /useSwitchRow\(linkedEntityId,/.test(op) && /known: linkedPower\.position !== "unknown"/.test(op));
 // The linked dot is deviceActivity.deviceLook's, which asks the one "on now" (isOnNow, as Only on) — driven by value: a
 // device LINKED to an unlocked lock / a cover left part-way fills it, linked to a locked one / a closed one does not (a
 // raw `state === "on"` said neither). A fully open cover rests (owner, 2026-12-06): only_on.mjs.
@@ -104,8 +108,9 @@ ck("the lock panel: lock and unlock both through switchAsk and the hook; nothing
      && /const buttons = lockButtons\(bolt\);/.test(lp) && /\{buttons\.map\(\(b, n\) =>/.test(lp));
 }
 ck("the linked switch: deviceSwitch with the linked device's own flag, asked by a dialog the panels cannot skip",
-   /deviceSwitch\(entities\[linkedEntityId\], linkedEntityId,/.test(op)
-   && /useDeviceCommand\(\{ ask: linkedPower\?\.ask \?\? null,[^}]*send: linkedToggle\.toggle, where: "dialog" \}\)/.test(op)
+   /deviceSwitch\(entities\[entityId\], entityId, \{ label, requireConfirm \}\)/.test(op)
+   && /useSwitchRow\(linkedEntityId, linkedEntityId \? config\.entityMap\[linkedEntityId\]\?\.requireConfirm/.test(op)
+   && /useDeviceCommand\(\{ ask: power\?\.ask \?\? null,[^}]*send: toggle\.toggle, where: "dialog" \}\)/.test(op)
    && /toggle: linkedAsk\.request,/.test(op) && /\{linkedAsk\.question\}/.test(d));
 ck("no switch site reads requireConfirm for itself any more",
    [row, pt, lp, cf, sg].every((t) => !/requireConfirm \?/.test(t)) && !/mapping\.requireConfirm\) return false/.test(src("utils/quickAction.ts")));

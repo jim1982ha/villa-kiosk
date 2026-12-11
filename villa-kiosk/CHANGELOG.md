@@ -1,3 +1,16 @@
+## 2.496.1006
+
+- **The bottom bar stays on one row on a phone.** Held upright, a phone no longer puts a tile (Scenes) alone on a second
+  row: the bar is one row that slides left and right with a finger. A tile half out of view comes fully into view
+  when tapped, and its list opens on the screen.
+
+## 2.496.1005
+
+- **Turn a device's automation on or off from its window.** A device's settings have a new "Automation" field, under
+  "Linked entity" (Edit, then "More"). Once set, the device's window shows that automation right under the linked
+  entity line, with the same switch: on means the automation runs, off means it is disabled. One tap, no question.
+  Only the owner sees it.
+
 ## 2.496.1004
 
 - **The camera names stay while you use them.** In a camera window, each touch or click on the names row at the top

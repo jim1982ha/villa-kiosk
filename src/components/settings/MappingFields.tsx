@@ -1,7 +1,7 @@
 // src/components/settings/MappingFields.tsx
 // The editable fields of ONE device's mapping — the 3D objects that show it,
-// type, category, label, "confirm before toggling", a light's intensity and the
-// linked entity — for its card in Advanced Settings › Devices.
+// type, category, label, "confirm before toggling", a light's intensity, the
+// linked entity and the automation — for its card in Advanced Settings › Devices.
 //
 // ⚠️ TWO EDITORS FOR THE SAME RECORD, IN ONE MODAL (round 10, 2.496.156).
 // The bound-objects table and the entity table each rendered these fields
@@ -25,6 +25,8 @@ import { useDialogSetting } from "@/hooks/useDialogSetting";
 import { patchMapping } from "@/config/mappingEdits";
 import { CATEGORY_ORDER, CATEGORY_LABELS, effectiveCategory, subjectOf } from "@/config/EntityCategories";
 import { offersAskSetting } from "@/utils/domainRules";
+import { maySwitchDomain } from "@/auth/permissions";
+import { ROLE_LABELS, ROLE_ORDER } from "@/auth/roles";
 import { labelField } from "@/config/EntityMap";
 import { ENTITY_DOMAINS, type HassEntity } from "@/types/ha.types";
 import type { Category, EntityMapping, EntityType } from "@/types/scene.types";
@@ -55,7 +57,7 @@ export interface MappingFieldsProps {
 /** The card in Advanced Settings › Devices: every field, "3D object" first. */
 export default function MappingFields(props: MappingFieldsProps) {
   const f = useMappingFieldParts(props);
-  return <>{f.object}{f.type}{f.category}{f.label}{f.intensity}{f.linked}</>;
+  return <>{f.object}{f.type}{f.category}{f.label}{f.intensity}{f.linked}{f.automation}</>;
 }
 
 /**
@@ -131,8 +133,21 @@ export function useMappingFieldParts({ entryKey, entityId, mapping, entity, obje
           placeholder={m.type === "camera" ? "Linked entity, its motion sensor or a switch…" : "Linked entity, a switch or a sensor…"} />
       </CardField>
     ),
+    // The villa's automation that runs this device (EntityMapping.automationId, owner 2026-12-11): an on/off for it in
+    // the device's window, under the linked entity's row.
+    automation: (
+      <CardField label="Automation" tip={`An automation of the villa that runs this device: the device's window shows a switch to turn it on or off, under the linked entity. Shown to: ${AUTOMATION_SWITCHERS}.`}>
+        <EntityPicker value={m.automationId} domains={["automation"]}
+          onChange={(id) => draftField({ automationId: id })}
+          onClear={() => draftField({ automationId: undefined })}
+          placeholder="An automation…" />
+      </CardField>
+    ),
   };
 }
+
+/** The profiles a device's automation is shown to (permissions.maySwitch over the automation domain), by their names. */
+const AUTOMATION_SWITCHERS = ROLE_ORDER.filter((r) => maySwitchDomain(r, "automation")).map((r) => ROLE_LABELS[r]).join(", ");
 
 /** The "3D object" field's name: a device's card in Devices, on the map or not. */
 export const OBJECT_FIELD = "3D object";
