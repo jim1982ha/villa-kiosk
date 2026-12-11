@@ -210,6 +210,19 @@ ck("  ...and every window's pill says the state the same way: On active, Off usu
      && controlPill("switch.tv", { entity_id: "switch.tv", state: "on", attributes: {} }, "on", PLAIN_STATUS).text === "On");
 }
 {
+  const { appLogo, isInputSource } = await import("@/config/appLogos");
+  const tvOn = (state) => controlPill("media_player.tv", { entity_id: "media_player.tv", state, attributes: { source: "YouTube AdFree" } }, "on", PLAIN_STATUS);
+  ck("a TV that is on says what it is doing with its source (its Now on row), in that state's own colour: Paused is not Playing's",
+     tvOn("playing").showing?.source === "YouTube" && tvOn("playing").showing?.activity === "Playing"
+     && tvOn("paused").showing?.activity === "Paused" && tvOn("paused").showing?.activityTone !== tvOn("playing").showing?.activityTone
+     && controlPill("media_player.tv", { entity_id: "media_player.tv", state: "on", attributes: {} }, "on", PLAIN_STATUS).showing === undefined);
+
+  ck("what a TV shows gets its app's logo by the brand's name (YouTube AdFree: YouTube's), none for an app the Kiosk has no logo for; an input is told from an app",
+     appLogo("YouTube AdFree")?.title === "YouTube" && appLogo("Netflix")?.title === "Netflix"
+     && appLogo("Spotify - Music and Podcasts")?.title === "Spotify" && appLogo("Memory Care") === undefined && appLogo(undefined) === undefined
+     && isInputSource("HDMI 1") && isInputSource("JBL Sound Bar (HDMI2)") && isInputSource("Live TV") && !isInputSource("Netflix"));
+}
+{
   // ONE rule per device (architecture review item 5, 2026-11-14): the look carries it, every surface applies it
   const { statusRule } = await import("@/utils/stateColors");
   const crit = statusRule({ critical: true, hidden: false }), hid = statusRule({ critical: true, hidden: true }),

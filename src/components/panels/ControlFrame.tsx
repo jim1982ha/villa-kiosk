@@ -21,6 +21,7 @@ import { useHAActions } from "@/ha/HAStateStore";
 import { HAServices } from "@/ha/HAServiceCalls";
 import { isOffline } from "@/utils/deviceHealth";
 import { controlPill } from "@/config/reading";
+import NowOn from "./NowOn";
 import { deviceSwitch } from "@/utils/devicePower";
 import type { HassEntity } from "@/types/ha.types";
 import type { EntityMapping } from "@/types/scene.types";
@@ -58,7 +59,9 @@ export default function ControlFrame({ entity, mapping, power, beside, pill, chi
   return (
     <div className="device-controls" style={state}>
       {/* the state, said once and the same way in every window; a critical device's "needs a look" in red */}
-      <StatusPill tone={shown.tone} icon={pill?.icon}>{shown.text}</StatusPill>
+      {/* a device that is on and says what it shows: its "Now on" row (owner, 2026-12-11), every such device alike */}
+      {"showing" in shown && shown.showing ? <NowOn {...shown.showing} />
+        : <StatusPill tone={shown.tone} icon={pill?.icon}>{shown.text}</StatusPill>}
       {sw && (() => {
         return (
           <PowerSection
