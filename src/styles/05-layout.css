@@ -220,6 +220,12 @@
        padding + 2×1px border) — keeps .hud-brand the same height as the
        category pill at this tier too, not just the wider ones above. */
     --hud-pill-h: 42px;
+    /* ⚠️ THE APP ICON AND THE LEFT COLUMN ARE THE PILLS' HEIGHT (owner, 2026-12-11: "reduce the size of the top left
+       icon (VESTA) so that it's a square with the same height as the icon of the top bar. Adjust the same way the
+       icons in the left menu"): one value, so the three cannot drift (01-base.css --hud-rail-w). 42px squares, under a
+       finger's 44: each keeps its 44px touch area (.icon-btn::before, .hud-home-btn::before). A guest's captioned bar
+       (below) makes the pills 50px, and the rail follows. */
+    --hud-rail-w: var(--hud-pill-h);
   }
   .hud-topbar {
     gap: 6px;
@@ -394,6 +400,11 @@
    short but wide window keeps its villa name. */
 @media (max-width: 640px) {
   .hud-brand-text { display: none; }
+  /* ⚠️ NO SEPARATOR BEFORE "ONLY ON" ON A PHONE (owner, 2026-12-11: "remove the separator between the family icons and
+     the `Show only what is on` on mobile phone, so it fits better on tighter screen"): its 1px, 2 x 4px margins and one
+     more 4px gap, 13px, go to the row. At 402px with five families the row is 6 x 32 + 5 x 4 + 2 x 5 = 222px, inside
+     the 226px left between the app icon (42), the right-hand side (102) and the bar's gaps and padding (2 x 6, 2 x 10). */
+  .hud-cat-sep { display: none; }
 }
 
 /* ── Short but NOT narrow: a phone in landscape ───────────────────────────
@@ -423,15 +434,20 @@
      person keeps both halves in step for no reason. */
   .hud-topbar { background: linear-gradient(180deg, var(--topbar-fade), transparent); }
 }
-  /* Left control stack (Rooms, the view switch): sized to match the bottom bar's own
-     icon chips (.summary-tile-icon's mobile size, see its media query) so
-     the two floating icon groups read as the same family of control instead
-     of the stack looking undersized next to the summary tiles below it. */
-  .hud-stack .icon-btn { width: 40px; height: 40px; }
-  /* No size override at this tier: the base rule already tracks --hud-pill-h,
-     which does not change on phones, so the app icon stays the same height as
-     the category section beside it here too. The 44px touch target is
-     independent either way — it comes from .hud-home-btn::before. */
+  /* ⚠️ EACH TILE OF THE LEFT COLUMN IS A SQUARE THE PILLS' HEIGHT (owner, 2026-12-11, --hud-rail-w above): a tile is
+     --hud-rail-w wide (02-hud.css .hud-stack), its buttons fill it and are as tall as they are wide, so Rooms, the view
+     switch and the presence tile are each 42 - 2 x 4 - 2 x 1 = 32px, the top bar's own buttons, in a 42px square. They
+     were 40px buttons in a 50px tile, taller than the pills beside the app icon. The presence tile's icon and word fit
+     the 32px: 18 + 2 + 11 = 31 (its word "Empty", ~33px wide at 11px, uses the tile's 4px sides, so no side padding
+     here). The 44px touch area is .icon-btn::before. */
+  .hud-left-col .hud-stack .icon-btn { height: auto; min-height: 0; aspect-ratio: 1; padding: 0; }
+  .hud-presence-word { white-space: nowrap; }
+  /* Rooms' floor pill ("1F") moves out by the 4px its button lost each side, onto the tile's edge, so it covers the
+     grid icon's corner as it did on the 40px button. */
+  .hud-left-col .hud-rooms-btn .icon-btn-count { top: -3px; right: -3px; }
+  /* The column starts the column's own 8px gap under the app icon, which is centred in the bar: (52 + 42) / 2 + 8 =
+     55px from the bar's top (it was 52 + 8 = 60 under a 50px icon reaching 51). */
+  .hud-left-col { top: calc(var(--safe-top) + (var(--hud-bar-h) + var(--hud-rail-w)) / 2 + 8px); }
 
   /* Dialogs fill the small screen and never crop their header/footer. The body
      scrolls between a pinned header and footer; dvh tracks the real visible

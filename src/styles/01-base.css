@@ -227,11 +227,17 @@
      and the Rooms block under it are both this wide, with the same
      radius and shadow, so they read as one column. The block's own
      width (40px button + 2×4px padding + 2×1px border) — the narrower of the
-     two, and the one whose buttons fit it exactly. NOT redeclared on phones:
-     the block keeps its 40px buttons there, so the tile keeps this too
-     (the bar is 52px tall, so a 50px tile fits it at every tier). Each
-     button's TOUCH target is 44px regardless (.icon-btn::before). */
+     two, and the one whose buttons fit it exactly.
+     ⚠️ ON A PHONE IT IS THE PILLS' HEIGHT (owner, 2026-12-11: "reduce the size of the top left icon (VESTA) so that
+     it's a square with the same height as the icon of the top bar. Adjust the same way the icons in the left menu"):
+     the compact tier (05-layout.css) sets it to --hud-pill-h, so the app icon and every tile of the left column are
+     squares the top bar's pills' height (42px), their buttons the bar's 32px. Each button's TOUCH target stays 44px
+     (.icon-btn::before, .hud-home-btn::before). */
   --hud-rail-w: 50px;
+  /* The Rooms ring's floor chips (.radial-floor): the rail's desktop size on every screen, a finger's 44px and more
+     (owner, 2026-12-06: "Make the contextual 1F / 2F buttons appear bigger"). roomDial.ts places them with this size
+     (FLOOR_STEP_PX, FLOOR_CHIP_HALF_W), so it does not follow the phone's smaller rail. */
+  --hud-floor-chip: 50px;
   /* One labelled form field, one rhythm. Three surfaces had grown their own
      numbers for the same idea — the Settings body (6px under a 13px label),
      the slider fields (8px) and the Facility forms (5px under a 12px one) —
@@ -759,7 +765,7 @@ button {
 }
 
 /* The separator at the END of the category row, before "Only on" (a different kind of control: what the map shows of
-   them all, not one family). */
+   them all, not one family). None on a phone (owner, 2026-12-11, 05-layout.css). */
 .hud-cat-sep {
   flex: 0 0 auto; width: 1px; align-self: stretch; margin: 3px 4px;
   background: var(--hairline-strong);
