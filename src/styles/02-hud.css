@@ -982,7 +982,14 @@
 /* ⚠️ THE FLOOR THE VILLA SHOWS, A PILL ON ROOMS' ICON (owner, 2026-12-06: "Remove the 1F / 2F bottom icons, and show it as
    a PILL in the baseline Rooms icon"): the top bar's count badge (common/Button `count`, .icon-btn-count) at its top
    right, in the accent the ring's floor chip wears, not the count's amber (a floor needs no attention) */
-.hud-left-col .hud-rooms-btn .icon-btn-count { background: var(--accent); color: var(--text-on-accent); }
+.hud-left-col .hud-rooms-btn .icon-btn-count { background: var(--accent); color: var(--text-on-accent);
+  top: var(--rooms-pill-in); right: var(--rooms-pill-in); }
+/* ⚠️ THE PILL WHERE ITS FLOOR STANDS (owner, 2026-12-11: "show the `1F` pill at the bottom right corner and the `2F` pill
+   at the top right corner"): the lowest floor's at the bottom right, a floor between at the right's middle, the top
+   floor's where it was (HUD floorPlace); the same inset on every screen (05-layout.css moves only its distance). */
+.hud-left-col .hud-rooms-btn { --rooms-pill-in: 1px; }
+.hud-left-col .hud-rooms-btn.floor-low .icon-btn-count { top: auto; bottom: var(--rooms-pill-in); }
+.hud-left-col .hud-rooms-btn.floor-mid .icon-btn-count { top: 50%; transform: translateY(-50%); }
 
 /* A chosen room's strip (hud/RoomStrip; owner, 2026-12-06): the first of the notices' column, right under the top bar.
    Its slot is always in the page (the map keeps clear of it: mapCover) and takes no room while empty; the strip is a
