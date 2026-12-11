@@ -79,6 +79,8 @@ console.log("  any other device, a lost one, a missing one:");
      && readingOf("sensor.t", e("sensor.t", "unavailable"), "sensor", RED).pill === "danger");
   const missing = win("state", undefined, "switch.gone");
   ck("a device the villa's system does not have: its words, as lost contact", missing.pill.text === NOT_IN_HA && missing.pill.status === "unavailable", missing.pill);
+  const gonePower = win("power", undefined, "light.gone");
+  ck("a power window whose device is gone: no On / Off, nothing shown, its switch not on", gonePower.pill.text !== "On" && gonePower.pill.text !== "Off" && !gonePower.nowOn && !gonePower.power.on, gonePower.pill);
   ck("a critical device's other colours are its own: a switch on is in use", win("power", e("switch.pump", "on"), undefined, RED).pill.tone === "active");
 }
 
