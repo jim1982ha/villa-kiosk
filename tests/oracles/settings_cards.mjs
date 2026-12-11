@@ -75,7 +75,7 @@ const ha = {
   state: { entities, suppressedEntityIds: new Set(), hiddenInHaEntityIds: new Set(), unavailableByDesign: new Set(), entityAreaNames: {},
     entityFloorNumbers: {}, entityDeviceIds: { "sensor.example_kitchen_temperature": "d1", "sensor.example_kitchen_humidity": "d1",
       "switch.example_pool_pump": "d2", "sensor.example_pool_pump_power": "d2" }, deviceUnits: {},
-    connection: "connected", haConfig: { location_name: "The Example House" }, lastError: null, serviceError: null },
+    connection: "connected", villaRead: true, haConfig: { location_name: "The Example House" }, lastError: null, serviceError: null },
   actions: { getEntitiesSnapshot: () => entities, ws: null, subscribe: () => noop, subscribeAll: () => noop, callService: async () => ({ ok: true }),
     connect: async () => {}, setUnavailableByDesign: noop },
 };
