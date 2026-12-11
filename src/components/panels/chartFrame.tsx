@@ -37,13 +37,24 @@ export function useChartFrameSetter(): ((f: ChartFrame | null) => void) | null {
   return useContext(Frame)?.[1] ?? null;
 }
 
-/** `band` with the chart's columns beside it, empty: its bar under the plot exactly. Without a frame, as is. */
-export function AlignedToChart({ frame, children }: { frame: ChartFrame | null; children: ReactNode }) {
+/** `band` with the chart's columns beside it, empty: its bar under the plot exactly. Without a frame, as is.
+ *  ⚠️ A SWITCH ON THE BAND'S LINE (owner, 2026-12-11: "show the toggle on the same line as the mini-chart trend, so the
+ *  sub-title appears align with other sub-title"): `lead` (a row's switch) sits in the chart's left columns, at the
+ *  band's height, so the row's name above starts at the window's edge like every other sub-title. A chart's left
+ *  columns are never narrower than a switch in such a window (03-panels.css), so the band stays under the plot. */
+export function AlignedToChart({ frame, lead, children }: { frame: ChartFrame | null; lead?: ReactNode; children: ReactNode }) {
   if (!frame) return <>{children}</>;
-  return (
-    <div className="chart-with-axis chart-aligned">
+  const gutters = (
+    <>
       {frame.slider && <span className="chart-range chart-gutter" aria-hidden />}
       <span className="chart-yaxis left chart-gutter" aria-hidden />
+    </>
+  );
+  return (
+    <div className="chart-with-axis chart-aligned">
+      {lead
+        ? <span className="chart-aligned-lead with-gutters"><span className="chart-aligned-gutters">{gutters}</span><span className="chart-aligned-switch">{lead}</span></span>
+        : gutters}
       <div className="chart-aligned-band">{children}</div>
       {frame.right && <span className="chart-yaxis right chart-gutter" aria-hidden />}
     </div>

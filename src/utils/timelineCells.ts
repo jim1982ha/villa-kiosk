@@ -8,7 +8,7 @@
 
 import { wallClock } from "./villaClock";
 import type { StateHistoryPoint } from "@/types/ha.types";
-import { TRANSITIONAL_STATES } from "@/utils/stateColors";
+import { STATUS_COLOR, TRANSITIONAL_STATES, statusKeyFor } from "@/utils/stateColors";
 import { DAY_MS, HOUR_MS, localMidnight, localMonthStart } from "@/utils/localDay";
 
 /** One drawn cell — a time bucket. */
@@ -199,5 +199,20 @@ export function timelineLegend(
     if (!same) out.push({ state: st, color, label });
     else if (!same.label.split(" / ").includes(label)) same.label += ` / ${label}`;
   }
-  return out;
+  // ⚠️ OFF BEFORE ON, IN EVERY LEGEND (owner, 2026-12-11: "for all the legends … always show the `off` state before the
+  // `on` state"): the entries follow the status table's order (LEGEND_ORDER: the usual state, then in use, then on the
+  // way, needs attention, lost contact, no value), whatever the band painted first. An entry is ranked by the colour it
+  // is painted (a lock's Locked before its Unlocked), and where that colour is the window's own hue (a sensor in words)
+  // or two entries share one (a hidden device's alarm painted as its usual state), by what its state means
+  // (statusKeyFor: "off" usual, "on" in use); otherwise in the order it first appears.
+  const byColour = (color: string) => LEGEND_ORDER.indexOf(color);
+  const byMeaning = (state: string) => LEGEND_ORDER.indexOf(STATUS_COLOR[statusKeyFor(state)]);
+  const rank = (l: { state: string; color: string }) => { const c = byColour(l.color); return c < 0 ? byMeaning(l.state) : c; };
+  return out.map((l, i) => ({ l, i }))
+    .sort((a, b) => rank(a.l) - rank(b.l) || byMeaning(a.l.state) - byMeaning(b.l.state) || a.i - b.i)
+    .map(({ l }) => l);
 }
+
+/** The order of a legend's entries, by status (STATUS_COLOR): off, on, moving, attention, lost, no value. */
+const LEGEND_ORDER: readonly string[] = [STATUS_COLOR.usual, STATUS_COLOR.active, STATUS_COLOR.transitional,
+  STATUS_COLOR.warn, STATUS_COLOR.unavailable, STATUS_COLOR.noValue];

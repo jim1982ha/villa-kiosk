@@ -47,8 +47,8 @@
      smaller than the category/alert pills beside it. Fixed height + flex
      centering (align-items: center above) matches .hud-group exactly
      instead, and tracks it automatically if --hud-pill-h ever changes. */
-  /* max(): on a phone the pills shrink to 42px but the app-icon tile keeps
-     the left rail's width (--hud-rail-w) — the chip is as tall as its tile. */
+  /* max(): the chip is as tall as its tile (--hud-rail-w) or the pills, whichever is taller; on a phone the two are
+     one value, the pills' 42px (owner, 2026-12-11, 01-base.css --hud-rail-w). */
   height: max(var(--hud-pill-h), var(--hud-rail-w));
   /* Left padding matches .hud-stack's own 4px (not the right side's 16px,
      kept for the villa-name text) so the home icon's left edge lines up
@@ -347,11 +347,11 @@
 .radial-item:active { transform: translate(-50%, -50%) scale(0.94); }
 .radial-item.active { background: var(--accent); color: var(--text-on-accent); border-color: var(--accent); }
 /* ⚠️ THE FLOOR CHIPS, THE OLD FLOOR BUTTONS' SIZE (owner, 2026-12-06: "Make the contextual 1F / 2F buttons appear
-   bigger"): the Rooms button's footprint (the rail's width, square: roomDial FLOOR_STEP_PX/FLOOR_CHIP_HALF_W), the
+   bigger"): the Rooms button's desktop footprint (--hud-floor-chip, square: roomDial FLOOR_STEP_PX/FLOOR_CHIP_HALF_W), the
    floor the villa shows in the accent as the 1F/2F buttons were, the one whose rooms show (a walker's other floor)
    outlined in it. */
 .radial-item.radial-floor {
-  width: var(--hud-rail-w); height: var(--hud-rail-w); padding: 0; border-radius: var(--panel-radius);
+  width: var(--hud-floor-chip); height: var(--hud-floor-chip); padding: 0; border-radius: var(--panel-radius);
   font-size: var(--text-base); font-weight: 700; letter-spacing: 0.02em;
   /* a hold shows its rooms (RadialRoomMenu): the finger's hold is the chip's, never a text selection or the phone's menu */
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
@@ -418,8 +418,8 @@
   position: relative; flex: 0 0 auto;
   /* Same footprint as the left column's buttons (.hud-stack .icon-btn)
      right below it, so the two left-edge controls read as one consistent size
-     instead of this one looking small next to them. Matched again in the
-     ≤640px compact-bar query, where those buttons grow to 40x40. */
+     instead of this one looking small next to them. Both read --hud-rail-w,
+     the pills' height on a phone (owner, 2026-12-11). */
   /* Matches the header SECTION (--hud-pill-h), not the buttons inside it.
      2.309.0 sized this to .hud-group .icon-btn (40px, and 32px on phones) on
      the reasoning that the app icon had become "the first button of the top
@@ -788,7 +788,7 @@
 
 /* Inline on/off switch (a compact version of the panels' PowerToggle). */
 .summary-entity-toggle {
-  flex: 0 0 auto; width: 48px; height: 28px; margin-right: 10px;
+  flex: 0 0 auto; width: var(--row-switch-w); height: 28px; margin-right: 10px;
   border-radius: 999px; border: none; cursor: pointer; position: relative;
   background: var(--switch-off); transition: background 0.15s ease;
 }
@@ -822,11 +822,13 @@
   font-size: var(--text-base); font-weight: 600;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-/* A linked entity's band (LinkedSensorRow), under the device's own: its name above it, a switchable one's switch
-   before its name (owner, 2026-11-14: the switch row sat above the reading) */
+/* A linked entity's band (LinkedSensorRow), under the device's own: its name above it at the window's edge, a
+   switchable one's switch on the band's line (owner, 2026-12-11; chartFrame.AlignedToChart `lead`) */
 .panel-linked-history .panel-linked-label { margin-bottom: 6px; }
-.panel-linked-head { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; min-width: 0; }
+/* a window with no chart above: the switch at the end of its name's line, every band the window's full width */
+.panel-linked-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; min-width: 0; }
 .panel-linked-head .panel-linked-label { margin-bottom: 0; min-width: 0; }
+.panel-linked-head .summary-entity-toggle { margin-right: 0; }
 
 @media (max-width: 720px) {
   /* THE BAR HUGS ITS TILES. It is a floating surface like every other one in
@@ -897,14 +899,20 @@
    with possibility to right left slide"): past the bar's width the tiles no longer wrap to a second row (Scenes
    sat alone under the others); the row scrolls sideways, as on every other screen (.summary-bar: overflow-x, safe
    center).
+   ⚠️ SEVEN TILES FIT A PHONE'S WIDTH (owner, 2026-12-11: "reduce the margin between icon in the bottom bar on mabile
+   phone screen, so it all fit within this width", a 402px iPhone): no gap between the tiles, 3px each side of a
+   tile's word and 4px round the bar; a tile is a finger's width (--touch-min) unless its word is wider. Seven tiles
+   ("30.4°C", "Off", "All Off", "15.3 kW", "Locked", "Online", "Scenes") come to about 6 x 44 + 48 + 2 x 4 + 2 = 322px:
+   inside 402 - 28 = 374 on that iPhone and 360 - 28 = 332 on a small Android. They were 7 x 52 + 6 x 2 + 2 x 7 + 2 =
+   392, and Scenes was cut. More tiles still slide.
 
    Width-and-orientation driven, not overflow-driven, because CSS has no "if
    this box overflows" selector. Portrait is qualified on purpose: the same
    phone in landscape has room for the labels and keeps them. */
 @media (max-width: 640px) and (orientation: portrait) {
-  .summary-bar { flex-wrap: nowrap; column-gap: 2px; touch-action: pan-x; overscroll-behavior-x: contain; }
+  .summary-bar { flex-wrap: nowrap; column-gap: 0; padding: 4px; touch-action: pan-x; overscroll-behavior-x: contain; }
   .summary-bar > * { flex-shrink: 0; }
-  .summary-tile { flex-direction: column; justify-content: center; min-width: 52px; padding: 6px 5px 5px; gap: 2px; }
+  .summary-tile { flex-direction: column; justify-content: center; min-width: var(--touch-min); padding: 6px 3px 5px; gap: 2px; }
   .summary-tile-label { display: none; }
   .summary-tile-text { align-items: center; }
   .summary-tile-value { font-family: var(--font-ui); font-size: var(--text-2xs); font-weight: 600; line-height: 1.15; }
