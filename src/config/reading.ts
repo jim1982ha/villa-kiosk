@@ -184,10 +184,13 @@ export function alarmText(id: string, entity: HassEntity): string {
 }
 
 /** A control window's state pill: its words and its `.status-pill` tone. */
-interface StatePill {
+export interface StatePill {
   text: string;
   /** The `.status-pill` modifier class ("on", "danger", "transitional"…). */
   tone: string;
+  /** A device that is on and reports what it shows: that source, and what it is doing with it ("Playing", "Paused")
+   *  in that state's own tone. The window draws it as its "Now on" row (panels/NowOn), with the app's logo. */
+  showing?: { source: string; activity: string; activityTone: string };
 }
 
 /* ⚠️ `statusOf`, `lostPillTone` AND `lostColor` ARE GONE (architecture review item 5, 2026-11-14): three pass-throughs
@@ -228,13 +231,30 @@ export function lockPill(id: string, state: string | undefined, rule: StatusRule
   return { text: words.charAt(0).toUpperCase() + words.slice(1), tone: pillTone(id, state, rule) };
 }
 
+/** What a device that is on shows, as the owner says it: its `source` (a TV's app or input), "YouTube AdFree" as
+ *  "YouTube"; undefined when it reports none. */
+export function playerSource(entity: HassEntity | undefined): string | undefined {
+  const raw = entity?.attributes.source;
+  const name = typeof raw === "string" ? raw.trim() : "";
+  if (!name) return undefined;
+  return /^youtube adfree$/i.test(name) ? "YouTube" : name;
+}
+
 /** A device window's state pill when its panel gives none of its own (ControlFrame): a device with a switch says On
  *  or Off (its power, as its history bar colours it: stateColors.powerStatus), any other its state in its words
  *  ("Cool", "Playing"). ⚠️ EVERY WINDOW SAYS ITS STATE THE SAME WAY (owner, 2026-11-13: "there is no pill showing the
  *  current state for the Fan as it appear for other device"): a light, a fan, a switch, a player and an A/C said it
  *  only on their power button, a lock and a blind in a pill above their buttons. */
 export function controlPill(id: string, entity: HassEntity | undefined, power: "on" | "off" | "unknown" | null, rule: StatusRule): StatePill {
-  if (power && power !== "unknown") return { text: power === "on" ? "On" : "Off", tone: STATUS_PILL_CLASS[rule(powerStatus(power, entity?.state, id))] };
+  if (power && power !== "unknown") {
+    // ⚠️ A PLAYER THAT IS ON SAYS WHAT IT SHOWS (owner, 2026-12-11): its source ("YouTube", "HDMI 1"), "On" when it
+    // reports none
+    const source = power === "on" ? playerSource(entity) : undefined;
+    const tone = STATUS_PILL_CLASS[rule(powerStatus(power, entity?.state, id))];
+    if (!source || !entity) return { text: power === "on" ? "On" : "Off", tone };
+    const activity = stateWords(id, entity.attributes.device_class as string | undefined)(entity.state);
+    return { text: source, tone, showing: { source, activity, activityTone: pillTone(id, entity.state, rule) } };
+  }
   const dc = entity?.attributes.device_class as string | undefined;
   return { text: entity ? stateWords(id, dc)(entity.state) : NOT_IN_HA, tone: pillTone(id, entity?.state, rule) };
 }
