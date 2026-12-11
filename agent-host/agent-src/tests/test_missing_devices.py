@@ -240,3 +240,25 @@ def test_the_five_minute_check_closes_nothing_while_the_villas_system_restarts(t
     assert _missing(tmp_path) == [f] and out["actions"] == []                  # still settling: left as it was
     _recheck(tmp_path, back, T0 + timedelta(minutes=5), logbook=restarting)
     assert _missing(tmp_path) == []                                            # settled, back: closed as before
+
+
+def test_a_part_turned_off_in_the_villas_system_is_not_missing_and_its_fault_clears(tmp_path):
+    """Owner, 2026-12-11: "Why do I see this fault in Vesta? I think the camera is there, right?" A camera's second
+    picture (its substream), disabled in the villa's system on purpose, has no state and reads "not found": the camera
+    was "missing from the villa's system" while it streamed. A part the villa's registry still lists, disabled, is
+    not missing; the fault already raised for it clears at the next check."""
+    _seen(tmp_path)
+    _recheck(tmp_path, {TH: _st(), LOCK: _st("locked")}, T0, not_found=[BATT])
+    assert [f["entity_id"] for f in _missing(tmp_path)], "the part with no state and not found: a fault first"
+    (tmp_path / "fx" / "registry.json").write_text(json.dumps(
+        {"entities": [{"entity_id": BATT, "disabled_by": "user"}], "areas": [], "devices": []}))
+    fx = tmp_path / "fx"
+    r = subprocess.run([sys.executable, os.path.join(SKILL, "scripts", "recheck.py"), "--store", str(tmp_path / "s.sqlite"),
+                        "--pack", _pack(tmp_path), "--fixture-dir", str(fx),
+                        "--now", (T0 + timedelta(minutes=5)).isoformat()],
+                       capture_output=True, text=True, env={**os.environ, "PYTHONPATH": PYTHONPATH}, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert _missing(tmp_path) == []
+    sys.path.insert(0, os.path.join(SKILL, "scripts"))
+    from endings import OFF_NOTE
+    assert OFF_NOTE in r.stdout, "its fault closes with the turned-off ending"

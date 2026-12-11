@@ -53,6 +53,8 @@ ASLEEP_NOTE = ("Closed: this device sleeps between its reports "
 BACK_ONLINE_NOTE = "Cleared: back online."
 #: A missing fault's own end: its device answers again (nightly.missing_findings' `back`, read by both checks).
 BACK_NOTE = "Cleared: back in the villa's system."
+#: A missing fault whose part is turned off in the villa's system on purpose (nightly.missing_findings, owner 2026-12-11)
+OFF_NOTE = "Closed: this part is turned off in the villa's system, and turned-off parts are not watched."
 #: What a fault closed because a check no longer sees its problem says, when no ending explains it — the night's and the
 #: 5-minute recheck's, one wording (owner, 2026-10-19: "refresh the open ones"): {check} is "nightly check", or "check
 #: at 12:05" for the recheck (cleared_note).
