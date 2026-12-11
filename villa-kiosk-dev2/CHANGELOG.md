@@ -1,3 +1,7 @@
+## 2.496.1010
+
+- On a phone, the 1F / 2F buttons that open beside Rooms are now the same size as the squares in the left column (42px). They are still easy to tap.
+
 ## 2.496.1009
 
 - **A phone's bars fit tighter screens.** On a phone, the line before "Show only what is on" is gone, the bottom bar's
