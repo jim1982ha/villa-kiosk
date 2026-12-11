@@ -39,6 +39,15 @@ console.log("\n  where its chips go");
   // centre at least a chip and a gap from the next, and clear of the Rooms button
   ck("the floor chips are a finger's size apart and clear of the Rooms button",
      floors[1].y - floors[0].y >= 50 && floors.every((f) => f.x - 25 >= button.right + 8), floors.map((f) => [f.x, f.y]));
+  // owner, 2026-12-11, on a phone: "Shrink them for consistency": the chips are the left column's 42px squares there,
+  // still a chip and a gap apart, the rooms still right of them
+  {
+    const small = openRoomRing([1, 2], button, tablet, 42);
+    const [a, b] = ringFloorItems(small, null, null).map(chipBox);
+    ck("a phone's floor chips are its squares' size, apart, the rooms beside them",
+       a.right - a.left === 42 && b.top - a.bottom > 6
+       && ringRoomItems(points, 1, small, tablet).items.every((i) => i.x >= b.right), [a, b]);
+  }
   ck("no floor is lit on the villa pictures (every floor on screen)", floors.every((f) => !f.active));
   ck("the floor the villa shows is lit, as its button was", ringFloorItems(ring, 2, null).find((f) => f.floor === 2).active
      && !ringFloorItems(ring, 2, null).find((f) => f.floor === 1).active);
