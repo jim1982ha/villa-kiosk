@@ -26,7 +26,8 @@ from markupsafe import Markup, escape
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from vesta_shared import periods  # noqa: E402  (the period kinds and their words: investigate.py's)
-from vesta_shared.message_format import TO_LONGEST, document, for_the_ai  # noqa: E402  (the one shape: title, To:, sections)
+from vesta_shared.message_format import TO_LONGEST  # noqa: E402  (the room a "To:" takes)
+from vesta_shared.message_layout import document, for_the_ai  # noqa: E402  (the one shape: title, To:, sections)
 from vesta_shared.messaging import CITE, TELEGRAM_CAPTION, no_platform_name_in, uncited  # noqa: E402
 from vesta_shared import page as charts  # noqa: E402  (the charts every page draws: timechart, hourchart, strip)
 from vesta_shared.page import number, templates  # noqa: E402  (the one number rule)

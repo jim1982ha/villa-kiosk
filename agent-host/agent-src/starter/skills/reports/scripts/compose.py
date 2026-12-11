@@ -52,7 +52,7 @@ from vesta_shared import script  # noqa: E402  (pack, store, zone, day: one set-
 from vesta_shared.params import MissingParameter  # noqa: E402
 from vesta_shared.messaging import fmt_money, no_platform_name_in  # noqa: E402
 from vesta_shared.result import WHOLE_DEVICE  # noqa: E402  (what a whole device's faults are)
-from vesta_shared.message_format import document, for_the_ai, split_title  # noqa: E402  (the one shape: title, To:, sections)
+from vesta_shared.message_layout import document, for_the_ai, split_title  # noqa: E402  (the one shape: title, To:, sections)
 from vesta_shared.store import Incident, Store  # noqa: E402
 from vesta_shared.timeutil import day_label, said  # noqa: E402  (the one day format; a stored time in words)
 from vesta_shared.problems import Problems, alert_line  # noqa: E402  (what is still open: one owner; an alert's line)
@@ -128,7 +128,7 @@ def fm_daily(pack: KnowledgePack, store: Store, as_of: date) -> str:
     held = [p for p in view["open"] if p["incident"] and (store.incident(p["incident"]) or {}).get("state") == Incident.HELD]
     open_now = [p for p in view["open"] if p not in new and p["incident"] not in noted and p not in held]
     # ⚠️ THE ONE SHAPE (owner, 2026-10-11): a title, "To:" (the agent names who), then each section's label and its
-    # items, each item its own quote on Telegram — vesta_shared.message_format; never a style written here
+    # items, each item its own quote on Telegram — vesta_shared.message_layout; never a style written here
     sections = []
     if new:
         sections.append(("New since yesterday", _grouped([{"kind": p["rule_id"], "severity": p["severity"],

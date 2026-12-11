@@ -222,7 +222,7 @@ def label(lang: str = "en") -> str:
     return w["status"] if w else mf.STATUS
 
 
-#: Every language's label: message_format.parts finds the Status section of an alert in any of them.
+#: Every language's label: message_layout.parts finds the Status section of an alert in any of them.
 LABELS = tuple(dict.fromkeys([mf.STATUS] + [w["status"] for w in WORDS.values()]))
 
 

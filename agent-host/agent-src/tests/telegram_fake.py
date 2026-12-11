@@ -126,7 +126,7 @@ class FakeTelegram:
         text = tight_punctuation(text)        # as the real one (telegram.Telegram.edit)
         self.edits.append((chat_id, message_id, text))
         self.edit_keyboards.append(keyboard)             # the buttons an edit gave the message (None: they went)
-        self.edit_struck.append(struck)                  # drawn struck: over (message_format.parts)
+        self.edit_struck.append(struck)                  # drawn struck: over (message_layout.parts)
         return True
 
     async def edit_media(self, chat_id, message_id, photo, caption, keyboard=None):

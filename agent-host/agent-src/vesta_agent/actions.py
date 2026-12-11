@@ -455,11 +455,11 @@ class Actions:
             return False
 
     async def tell_villa_values(self, values: dict, fingerprint: str) -> bool:
-        """The villa told the values its own messages are sent with (message_format.villa_values: whom each priority
+        """The villa told the values its own messages are sent with (villa_files.villa_values: whom each priority
         reaches, what "Follow the VESTA Agent" means, the layout's and a visit's words): ONE event,
-        message_format.VALUES_EVENT, which only the villa's sensor of them hears. It acts on no device; recorded like
+        villa_files.VALUES_EVENT, which only the villa's sensor of them hears. It acts on no device; recorded like
         every other call."""
-        from vesta_shared.message_format import VALUES_EVENT
+        from vesta_shared.villa_files import VALUES_EVENT
         try:
             await asyncio.to_thread(self.writer_factory().fire_event, VALUES_EVENT,
                                     {**values, "fingerprint": fingerprint})

@@ -275,8 +275,8 @@ Decisions of 2026-09-30 (owner):
   first words (`kiosk.OLD_TITLE_NOTE` reads the old "Now: …" only). A title a person wrote stays (`person_titled`); a
   reopening is the Kiosk's "Reopen fault" step (`held_tickets` reopened_at/by); `still_there` says a silent device
   cannot be checked. Every Kiosk step records the profile (`by`) and the typed name (`who`).
-- Messages, 0.12.152 (owner, 2026-10-11; reviews 27–28): `vesta_shared/message_format.py` is the ONE shape of every
-  alert and report and the ONE style table (TELEGRAM) — another channel is another table; no other module names a style
+- Messages, 0.12.152 (owner, 2026-10-11; reviews 27–28): `vesta_shared/message_format.py` was the ONE shape of every
+  alert and report (now message_layout, below) and the ONE style table (TELEGRAM) — another channel is another table; no other module names a style
   (test). An alert: `notice.heading` + `layout.render`; one incident = one picture in every chat
   (`IncidentThread.sync` after every result, buttons kept per copy). A report is titled as data (`title=`), the agent
   writes "To:" and its pages. 0.12.175 (owner, 2026-10-12, reversing the earlier "For:" choice for approvals): ONE
@@ -287,7 +287,16 @@ Decisions of 2026-09-30 (owner):
   alerts with `agent-src/homeassistant/custom_templates/vesta_message.jinja` (the same layout in Telegram's HTML,
   included `ignore missing`) and falls back to its plain text whenever `sensor.vesta_message_layout`
   (`homeassistant/packages/vesta_message.yaml`) is not "ok" or Telegram refuses; test_ha_message_layout holds both to
-  message_format. Never make a blueprint's alert wait on the agent (option C was rejected for that reason).
+  message_layout. Never make a blueprint's alert wait on the agent (option C was rejected for that reason).
+  Architecture review, 2026-12-11: three modules, one job each. `vesta_shared/message_layout.py` is the ONE layout,
+  both ways — written from parts (`document`, `framed` for an alert card and a villa message drawn again, `titled`,
+  `pages`, `fill_to`) and read back into parts, older shapes included (`read_back`, `parts`, `split_head`,
+  `bottom_at`) — and the style table (TELEGRAM, `telegram_entities`). `message_format` keeps the words (roles, STEPS,
+  stage marks and words, acts and closes); `villa_files` the villa's values and the generated blocks of
+  vesta_message.jinja and the two packages (`python -m vesta_shared.villa_files`). `vesta_agent/layout.py` keeps a
+  thread's record parts and draws them through message_layout; `villa_messages.shape` reads through `read_back`. A
+  name a released starter skill imports from message_format (document, for_the_ai, split_title, status_line) still
+  imports from there (module `__getattr__`, test_shared_names).
   0.12.179: a blueprint gives a STAGE (vm_stage new / existing / closed), never the status words or icons: the jinja
   writes them from message_format's STAGE_ICONS and STAGE_WORDS (0.12.267: the press — vm_who, 'help', PRESSED — is
   no longer drawn there; an all-clear is 'closed' with no status; "To:" follows vm_priority).
@@ -302,7 +311,7 @@ Decisions of 2026-09-30 (owner):
   they reported holds) and `priority`; the desk renders the claim every tick and knows no blueprint by name. "To:" is
   ROLES only (`message_format.audience`), never a person's name. Telegram: bold titles, ONE quote block per section,
   an alert's history and status one block.
-  Review 3 of 2026-10-13 (0.12.182): `message_format.pages` cuts a too-long item into pieces, never "…" (no text is
+  Review 3 of 2026-10-13 (0.12.182): `message_layout.pages` cuts a too-long item into pieces, never "…" (no text is
   lost); a skill keeps room for `message_format.TO_LONGEST`, never a typed "To:" length.
   Review 4 of 2026-10-13 (0.12.183): a run's scripts know whether it may search the web (VESTA_WEB_SEARCH_ON); an
   investigation page needs a search when it is on. "[n]" is dropped by `messaging.uncited` (chat message, Kiosk fault).
@@ -417,10 +426,10 @@ step numbers the scripts' messages cite (page.py: "SKILL.md step 6").
   draws it. Nothing reads a heading back by pattern any more: `retitle` sets `word`. A heading stored as text (a record
   from 0.12.229 or earlier, or a "For: …" one) is read once by `layout.head_of`.
 - **One set of words for the villa's own alerts** — the words block of
-  `homeassistant/custom_templates/vesta_message.jinja` is written by `message_format.jinja_words`
-  (`python -m vesta_shared.message_format`), and a test fails when it differs or a word is written by hand outside it.
+  `homeassistant/custom_templates/vesta_message.jinja` is written by `villa_files.jinja_words`
+  (`python -m vesta_shared.villa_files`), and a test fails when it differs or a word is written by hand outside it.
   Those blocks (and the chats and visit words in the two packages) are only the first-install values: the agent tells
-  the villa its live ones (`message_format.villa_values`, from the villa's alert desk) with the event
+  the villa its live ones (`villa_files.villa_values`, from the villa's alert desk) with the event
   `vesta_agent_values` into `sensor.vesta_agent_values`, read back every 5 minutes (`Vesta.tell_villa_values`), and
   every villa template reads that sensor first (owner, 2026-11-26: no villa file pasted for a changed value).
   "To:" there says roles as an alert card does ("Owner & FM"), read from any of their words separated by ",". The
@@ -708,7 +717,7 @@ then fixed with the probe's scenarios as the tests. Decided:
 
 ## The villa's own alerts: "To:" by the desk's table, one closing wording, no press (owner, 2026-10-19, 0.12.267)
 
-- **"To:" by priority is the alert desk's table, also on the villa side**: `message_format.priority_to(rules)` reads
+- **"To:" by priority is the alert desk's table, also on the villa side**: `villa_files.priority_to(rules)` reads
   the desk's released rules.yaml (`people_roles`, `priority_does`: `ALERT_DESK_RULES`) as data and `jinja_words` writes
   it into the template (`vm_priority_to`). A blueprint passes `vm_priority` (only when its "Who the message is for"
   follows the agent) and `vm_to` ('' then); the template says the priority's words, else `vm_to`, else the villa-wide
@@ -1084,7 +1093,7 @@ still off; an investigation calling a sensor with no value "stopped reporting").
   (`reopen`). Events of an alert were already one answer (`standing`, `close`, `stage`). Tests: `test_alert_look.py`.
 - **Whom an alert reaches: `vesta_shared/alert_routes.py`; who has an offline device: preventive-maintenance
   `endings.holders` (architecture review, 2026-11-27).** `route`, `reaches` and `follow` read the alert desk's routes
-  and people_roles once: the desk (`route_for`, `recipients`) and the villa's values (`message_format.villa_values`:
+  and people_roles once: the desk (`route_for`, `recipients`) and the villa's values (`villa_files.villa_values`:
   `chats`, `priority_to`, `follow`, which replaced `follow_table`) ask them alike, so a villa's own rules give the
   villa's message and VESTA's copy the same priority and "To:" (`test_ha_message_layout`). `endings.Holders` (the open
   alerts following an offline device, the open offline faults) is asked by `nightly.offline_findings(held=)` before
@@ -1524,7 +1533,7 @@ copy.
 - **The villa's copy of a skill's words at run time**: `vesta_shared.skill_words.words(skill, key)` reads the skill's
   words.yaml in the villa's own folder, where the live skills put it (`Skills.folder`, set by `Vesta.__init__` through
   `skill_words.use`: none for a skill switched off, refused or deleted), read again when the file changes (mtime and
-  size). The visit's bottom line ("monitoring until …", `status_words.monitoring`) reads it. `message_format.ALERT_DESK_*`
+  size). The visit's bottom line ("monitoring until …", `status_words.monitoring`) reads it. `villa_files.ALERT_DESK_*`
   (the starter folder) are read by the build-time writers alone (`jinja_words`, `package_chats`, `package_visit_words`);
   `message_format.desk_words`, which read the starter copy once for good, is gone.
 - **Which devices a person means**: `KnowledgePack.places(where)` and `KnowledgePack.meant(what, where, domains,

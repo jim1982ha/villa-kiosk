@@ -1,5 +1,5 @@
 """Whom an alert reaches, by the alert desk's rules (its rules.yaml, the villa's own on top): ONE reader of its routes
-and people_roles, asked by the desk for every alert it carries and by message_format for the values the villa's own
+and people_roles, asked by the desk for every alert it carries and by villa_files for the values the villa's own
 messages are sent with while VESTA is away.
 
   route(rules, rule_id, blueprint)  → the alert's route: the defaults, then the first route that matches
@@ -49,7 +49,7 @@ def reaches(rules: dict, priority: str) -> list[str]:
 def follow(rules: dict) -> dict:
     """What "Follow the VESTA Agent" means for a VESTA rule, as the villa's blueprints read it: the priority of each
     kind of rule (`blueprints`), else by the rule's name (`critical_`, `other`), each `route`'s answer for an
-    automation of that kind. The villa reads it from data (message_format.FOLLOW_PRIORITY), so this is that answer."""
+    automation of that kind. The villa reads it from data (villa_files.FOLLOW_PRIORITY), so this is that answer."""
     kinds = [str(c["blueprint"]) for c in rules.get("routes") or [] if isinstance(c, dict) and c.get("blueprint")]
     sev = lambda rule_id, bp=None: str(route(rules, rule_id, bp).get("severity"))   # noqa: E731
     # a blueprint no route names: its rule's name decides, as `route` does for an automation of that kind

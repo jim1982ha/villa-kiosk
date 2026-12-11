@@ -99,7 +99,7 @@ def villa_day(zone: "str | ZoneInfo", as_of: str | None = None, last_finished: b
 #: How every notice writes a moment ("11/10/2026 07:05") and a day ("11/10/2026"): ⚠️ THE AGREEMENT'S, the tablet writes
 #: the same (agent-contract.json `moment`; owner, 2026-10-29: alert #83 said "24/10/2026 19:05" on Telegram and
 #: "2026-10-24 19:05" on the tablet). `moment_label`, and the villa's own alert template, which fills "Cleared on
-#: {time}." with its clock (message_format.jinja_words writes this format into it). Locale-free directives only: the
+#: {time}." with its clock (villa_files.jinja_words writes this format into it). Locale-free directives only: the
 #: same text on any machine.
 MOMENT: dict = agreement.section("moment")
 if not (isinstance(MOMENT.get("format"), str) and isinstance(MOMENT.get("date"), str)):

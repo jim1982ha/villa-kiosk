@@ -38,7 +38,7 @@ from vesta_shared import script  # noqa: E402  (client, pack, store, settings, z
 from vesta_shared import occupancy  # noqa: E402  (the villa's state per day: like with like)
 from vesta_shared.timeutil import day_label, day_time_label, moment_label, villa_day  # noqa: E402
 from vesta_shared.past import unread  # noqa: E402  (the one "could not be read whole: nothing is known after")
-from vesta_shared.message_format import document, split_title, status_line  # noqa: E402  (the one shape of a message)
+from vesta_shared.message_layout import document, split_title, status_line  # noqa: E402  (the one shape of a message)
 from vesta_shared import status_words as SW  # noqa: E402  (each step as the alert card says it, in each chat's language)
 from vesta_shared.device_state import ABSENT, ANSWERS  # noqa: E402
 from vesta_shared import restart  # noqa: E402  (is the villa's system restarting, was a drop the restart's: one answer)
@@ -990,7 +990,7 @@ def told_now(res: dict, title: str | None = None, store=None, at: datetime | Non
 
 
 #: How an item of a told P2 moved on, each a line of the message's Status section, the earlier ones of an item struck
-#: (message_format.status_superseded; owner, 2026-10-27: "I don't want a separate message … the previous messages shall
+#: (message_layout.status_superseded; owner, 2026-10-27: "I don't want a separate message … the previous messages shall
 #: be updated consistently (completed in status section, and the previous line to be struck)"). "watch": cleared, watched
 #: until the next night check ({time} {until}); "closed": that night passed without it; "back": that night found it
 #: again; "handed": an alert follows its device now (the close note itself); "still": read still there after a person's
@@ -1033,7 +1033,7 @@ def _subject(text: str) -> str:
 
 def _told_body(title: str, sections, story: list[dict], lang: str = "en", to: str = "fm") -> str:
     """The P2 message's text: its items as told, then its Status section in `lang`, a line per step of the story
-    (_told_line), each naming its item when the message tells more than one (message_format.status_line)."""
+    (_told_line), each naming its item when the message tells more than one (message_layout.status_line)."""
     said = {str(i): t for _, items in sections for i, t in items}
     many = len(said) > 1
     status = [status_line(_subject(said[str(st["id"])]) if many else None, _told_line(st, lang, to))
