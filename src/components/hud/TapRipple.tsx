@@ -11,8 +11,10 @@
 // DOM (zero Babylon/material involvement, so it can't race or desync from the
 // real 3D state).
 //
-// Dashboard owns the ripple list (spawn on each quick-toggle tap, auto-expire
-// after the animation).
+// The page owns the ripple list (useTapRipples: spawn on each quick-toggle tap,
+// auto-expire after the animation).
+
+import { useCallback, useRef, useState } from "react";
 
 export interface Ripple {
   id: number;
@@ -23,6 +25,18 @@ export interface Ripple {
 const RIPPLE_LIFETIME_MS = 500;
 
 export { RIPPLE_LIFETIME_MS };
+
+/** The ripples on screen, and `spawn` for a new one at a tap point (gone after RIPPLE_LIFETIME_MS). */
+export function useTapRipples(): { ripples: Ripple[]; spawn: (x: number, y: number) => void } {
+  const [ripples, setRipples] = useState<Ripple[]>([]);
+  const rippleIdRef = useRef(0);
+  const spawn = useCallback((x: number, y: number) => {
+    const id = ++rippleIdRef.current;
+    setRipples((prev) => [...prev, { id, x, y }]);
+    setTimeout(() => setRipples((prev) => prev.filter((r) => r.id !== id)), RIPPLE_LIFETIME_MS);
+  }, []);
+  return { ripples, spawn };
+}
 
 export default function TapRipple({ ripples }: { ripples: Ripple[] }) {
   if (ripples.length === 0) return null;
