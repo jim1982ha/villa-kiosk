@@ -26,6 +26,8 @@
 @font-face { font-family: "Public Sans"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("/fonts/public-sans-var.woff2") format("woff2"); }
 
 :root {
+  /* a row's on/off switch (.summary-entity-toggle): its width, which a device window's chart column makes room for */
+  --row-switch-w: 48px;
   /* Brand constants — identical in every theme. */
   --tracking-eyebrow: 0.18em;
   --tracking-label: 0.08em;
