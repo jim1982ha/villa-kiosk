@@ -416,16 +416,16 @@ console.log("\n  every card's field: its name in the one column, its control bes
   const FIELDS = [
     ["a device group", grouped(), "Kitchen Temperature", ["Members"]],
     // owner, 2026-11-06: "3D object" first, right under the card's first line, above Type (it was the last)
-    ["a device of Devices (a switch)", devices(), "Pool Pump", ["3D object", "Type", "Category", "Name", "Linked entity"]],
-    ["  ...a light, its intensity too", devices("on", "terrace"), "Terrace Lamp", ["3D object", "Type", "Category", "Name", "Intensity", "Linked entity"]],
+    ["a device of Devices (a switch)", devices(), "Pool Pump", ["3D object", "Type", "Category", "Name", "Linked entity", "Automation"]],
+    ["  ...a light, its intensity too", devices("on", "terrace"), "Terrace Lamp", ["3D object", "Type", "Category", "Name", "Intensity", "Linked entity", "Automation"]],
     ["a device not on the map", devices("off"), "Ceiling Fan", ["3D object"]],
     ["a full-screen announcement", drawIn(h(FullScreenAnnouncements, { value: config.fullScreen, onChange: noop })), "Front gate doorbell", ["On screen"]],
     ["a chat that gets the messages", drawIn(h(WhoGetsMessages, { languages: {}, onLanguages: noop })), "Example House FM group (notify.example_fm_group)", ["Language"]],
   ];
   for (const [kind, html, name, want] of FIELDS)
     ck(`${kind}: ${want.map((w) => `"${w}"`).join(", ")}`, JSON.stringify(named(html, name)) === JSON.stringify(want), named(html, name));
-  ck("  ...what a light's fields are for is each name's (i), a tap away: Type, Category, Name, Intensity",
-     JSON.stringify(tipped(devices("on", "terrace"), "Terrace Lamp")) === JSON.stringify(["Type", "Category", "Name", "Intensity"]), tipped(devices("on", "terrace"), "Terrace Lamp"));
+  ck("  ...what a light's fields are for is each name's (i), a tap away: Type, Category, Name, Intensity, Automation",
+     JSON.stringify(tipped(devices("on", "terrace"), "Terrace Lamp")) === JSON.stringify(["Type", "Category", "Name", "Intensity", "Automation"]), tipped(devices("on", "terrace"), "Terrace Lamp"));
   const group = cards(grouped()).find((c) => c.name === "Kitchen Temperature")?.card ?? "";
   ck("  ...a group's members and its \"Add another entity…\" inside its Members field", /card-field-label">Members<\/span><div class="group-members">/.test(group), group);
 }
@@ -515,8 +515,8 @@ console.log("\n  a device's own settings:");
      && at("Room") < at("Show together with") && at("Show together with") < at("More"), pump);
   ck("  ...its room as the villa resolves it, read only, saying where it is changed",
      pump.includes("Pool · set in the villa's system") && pump.includes("The room is changed in the villa's system, not here."), pump);
-  ck("  ...\"More\" folded: Type, Category and Linked entity are not drawn until it is opened",
-     !pump.includes("Type") && !pump.includes("Category") && !pump.includes("Linked entity"), pump);
+  ck("  ...\"More\" folded: Type, Category, Linked entity and Automation are not drawn until it is opened",
+     !pump.includes("Type") && !pump.includes("Category") && !pump.includes("Linked entity") && !pump.includes("Automation"), pump);
   ck("  ...a device in a group shows the devices it is shown with", words("sensor.example_kitchen_humidity").includes("Kitchen Temperature"));
   const g = config.deviceGroups;
   const applied = (e) => { const r = groupEdit(config, e); return typeof r === "string" ? r : r.deviceGroups; };

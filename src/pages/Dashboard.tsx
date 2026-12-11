@@ -938,6 +938,7 @@ function VillaView({ setSceneEntityIds, notices }: {
         </PanelActionsProvider>
       )}
       {linkedAsk.question}
+      {openPanel.automationAsk.question}
 
       {/* Hover tooltip: the badge's name, follows the pointer. pointer-events
           are off so it can never become the hover target itself and flicker. */}

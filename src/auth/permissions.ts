@@ -21,7 +21,7 @@ import type { Category, EntityType } from "@/types/scene.types";
 import type { AppConfig } from "@/config/AppConfig";
 import { CATEGORY_ORDER } from "@/config/EntityCategories";
 import type { DeniedKind } from "@/config/EntityMap";
-import { GUARDED_DOMAINS } from "@/utils/domainRules";
+import { GUARDED_DOMAINS, capabilityNeeded } from "@/utils/domainRules";
 import type { Role } from "./roles";
 import ROLE_TABLE from "../../rootfs/usr/share/vesta/roles.json" with { type: "json" };
 
@@ -115,6 +115,19 @@ export function hasCapability(role: Role, cap: Capability): boolean {
  *  new profile or a changed row of the matrix could not reach. */
 export function roleCan(role: Role | null | undefined, cap: Capability): boolean {
   return role != null && hasCapability(role, cap);
+}
+
+/** May this profile throw the switch of `entityId`: it controls devices, and holds what the entity's domain needs
+ *  (domainRules.capabilityNeeded: a siren, a device's automation, the owner's). */
+export function maySwitch(role: Role | null | undefined, entityId: string): boolean {
+  const needs = capabilityNeeded(entityId);
+  return roleCan(role, "controlEntities") && (!needs || roleCan(role, needs));
+}
+
+/** The same answer for every entity of a domain (a settings tip naming who sees a device's automation). */
+export function maySwitchDomain(role: Role | null | undefined, domain: string): boolean {
+  const needs = GUARDED_DOMAINS.find(([d]) => d === domain)?.[1] ?? null;
+  return roleCan(role, "controlEntities") && (!needs || roleCan(role, needs));
 }
 
 /** ⚠️ THE SIMPLE TOP BAR (roles.json `topBar`; owner, 2026-11-21, review P3-01): a word under each icon, no Smaller and

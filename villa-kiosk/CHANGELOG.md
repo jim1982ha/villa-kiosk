@@ -1,3 +1,10 @@
+## 2.496.1005
+
+- **Turn a device's automation on or off from its window.** A device's settings have a new "Automation" field, under
+  "Linked entity" (Edit, then "More"). Once set, the device's window shows that automation right under the linked
+  entity line, with the same switch: on means the automation runs, off means it is disabled. One tap, no question.
+  Only the owner sees it.
+
 ## 2.496.1004
 
 - **The camera names stay while you use them.** In a camera window, each touch or click on the names row at the top

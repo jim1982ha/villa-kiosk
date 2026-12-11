@@ -29,8 +29,8 @@ export default function LinkedSensorRow({ entityId, label, role, control }: {
    *  where a camera's motion sensor sits). */
   control?: ReactNode;
   /** What it is to the device, after its name (owner, 2026-10-21): "Door sensor (linked entity)",
-   *  "Staircase motion (motion sensor)". */
-  role: "linked entity" | "motion sensor";
+   *  "Staircase motion (motion sensor)", "Pump schedule (automation)". */
+  role: "linked entity" | "motion sensor" | "automation";
 }) {
   const { entities } = useHA();
   const entity = entities[entityId];

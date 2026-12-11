@@ -62,6 +62,12 @@ export interface EntityMapping {
    *  long press toggled this one. Merged — AppConfig.mergeMotionIntoLinked moves a stored motion sensor here — and a
    *  camera's long press opens its details like every other device's. */
   linkedEntityId?: string;
+  /** The villa's automation that runs this device (an `automation.*` id), set by hand in Advanced Settings like the
+   *  linked entity (owner, 2026-12-11: a pump's schedule switched on or off from the pump's window). Drawn in the
+   *  window's shared chrome, under the linked entity's row, as the same row with the same switch (on = the automation
+   *  is enabled), for a profile that may switch automations (domainRules `automation`: the owner's). No effect on the
+   *  map. */
+  automationId?: string;
   /** For type "light": a per-fixture override, -1..1 (Advanced Settings shows
    *  it as a -100%..+100% slider), applied ON TOP of the entity's live HA
    *  brightness and the global "Light effect strength" setting — 0 = no

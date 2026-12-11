@@ -21,7 +21,7 @@
 import Window, { WindowHeader } from "@/components/common/Window";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from "react";
 import { ArrowLeft, ListTree, X } from "lucide-react";
-import { linkedSwitchProps, usePanelActions, useStatusRule } from "./PanelActionsContext";
+import { linkedSwitchProps, usePanelActions, useStatusRule, type SwitchRow } from "./PanelActionsContext";
 import SwitchFace, { switchIcon } from "./SwitchFace";
 import Button from "@/components/common/Button";
 import { useModalA11y } from "@/hooks/useModalA11y";
@@ -120,7 +120,7 @@ export interface VideoLook {
 }
 
 export default function BasePanel({ title, entityId, icon, className, headerActions, footerLeading, history, belowHistory, video, onClose, children }: Props) {
-  const { may, badge, onSetBadgeColor, linked, linkedSensor, motion, back } = usePanelActions();
+  const { may, badge, onSetBadgeColor, linked, automation, linkedSensor, motion, back } = usePanelActions();
   // the device window's pieces (its issue cards, Edit, Open Ticket, readings) are DeviceWindowPieces'
   const { resolvedRooms, config } = useConfig();
   const { entities } = useHA();
@@ -217,7 +217,7 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
         <ChartFrameShare>
         {/* one range for the window's bands: the device's and its linked sensor's (HistoryRangeShare) */}
         <HistoryRangeShare device={entityId}
-          follow={[linked?.entityId, linkedSensor?.entityId, motion?.entityId].filter((id): id is string => !!id)}>
+          follow={[linked?.entityId, automation?.entityId, linkedSensor?.entityId, motion?.entityId].filter((id): id is string => !!id)}>
         {/* ⚠️ WHAT IS WRONG, FIRST, WITH ITS BUTTONS (owner, 2026-12-06): the Inbox's card of this device's open issues
             (DeviceIssues), where the header's warning sign only led to it (owner, 2026-10-24) */}
         <DeviceIssues />
@@ -247,12 +247,10 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
         {/* The device's linked entity that can be SWITCHED (Advanced Settings), in every panel type: the same row, the
             same place, as a linked sensor and a camera's motion sensor (owner, 2026-11-14: it sat above the reading),
             its switch before its name, its band over the window's range. The same switch as the group window's rows. */}
-        {linked && (
-          <LinkedSensorRow entityId={linked.entityId} label={linked.label} role="linked entity" control={(
-            // the row's own switch: a toggle, or a lock's padlock (SwitchFace), in its device's colours
-            <SwitchFace entityId={linked.entityId} isOn={linked.isOn} {...linkedSwitchProps(linked)} />
-          )} />
-        )}
+        {linked && <SwitchedRow row={linked} role="linked entity" />}
+        {/* The device's automation (Advanced Settings, owner 2026-12-11: "right below the linked entity line"): the same
+            row and the same switch, on while the automation is enabled; the owner's only (useOpenPanelActions). */}
+        {automation && <SwitchedRow row={automation} role="automation" />}
         {/* a camera's motion sensor: the same band, the same place (owner, 2026-10-21: "apply consistently the same
             layout for motion sensor linked to camera") — it was a dot and "Clear · motion sensor" at the top */}
         {motion && <LinkedSensorRow entityId={motion.entityId} label={motion.label} role="motion sensor" />}
@@ -280,6 +278,26 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
   );
 }
 
+/** A row of the card that switches an entity (the device's linked entity, its automation): its band under the window's
+ *  history (LinkedSensorRow), its own switch before its name: a toggle, or a lock's padlock (SwitchFace), in its
+ *  device's colours. The same switch as the group window's rows. */
+function SwitchedRow({ row, role }: { row: SwitchRow; role: "linked entity" | "automation" }) {
+  return (
+    <LinkedSensorRow entityId={row.entityId} label={row.label} role={role}
+      control={<SwitchFace entityId={row.entityId} isOn={row.isOn} {...linkedSwitchProps(row)} />} />
+  );
+}
+
+/** The same switch over a full-screen video: a button lit while on, its words in its tip. */
+function VideoSwitch({ row, style }: { row: SwitchRow; style?: CSSProperties }) {
+  return (
+    <Button on="photo" lit={row.isOn} icon={switchIcon(row.entityId, row.isOn)} className="camera-linked-btn"
+      {...linkedSwitchProps(row)}
+      tip={`${row.label}: ${linkedStateWords(row, row.entityId)}${row.known ? `, ${switchTip(row.entityId, row.isOn).toLowerCase()}` : ""}`}
+      style={style} />
+  );
+}
+
 /** The linked sensor's strip under the bar over a video (px): with the bar above it (the camera's 36 px), the
  *  controls' 56 px. */
 const VIDEO_LINKED_STRIP_PX = 16;
@@ -294,7 +312,7 @@ const VIDEO_LINKED_STRIP_PX = 16;
 function VideoFrame({ label, entityId, offline, look, onClose }: {
   label: string; entityId?: string; offline: boolean; look: VideoLook; onClose: () => void;
 }) {
-  const { linked, linkedSensor, back, readings } = usePanelActions();
+  const { linked, automation, linkedSensor, back, readings } = usePanelActions();
   const { connected } = useHA();
   // Escape and Back (back one window when it was opened from another), the focus kept in: one call, as Window's
   const a11yRef = useModalA11y(back ? back.go : onClose);
@@ -380,12 +398,9 @@ function VideoFrame({ label, entityId, offline, look, onClose }: {
             )}
             <EditButton on="photo" style={vOrder(4)} />
             {/* the linked switch, the card's linked row over a video: lit while on */}
-            {linked && (
-              <Button on="photo" lit={linked.isOn} icon={switchIcon(linked.entityId, linked.isOn)} className="camera-linked-btn"
-                {...linkedSwitchProps(linked)}
-                tip={`${linked.label}: ${linkedStateWords(linked, linked.entityId)}${linked.known ? `, ${switchTip(linked.entityId, linked.isOn).toLowerCase()}` : ""}`}
-                style={vOrder(5)} />
-            )}
+            {linked && <VideoSwitch row={linked} style={vOrder(5)} />}
+            {/* the device's automation: the same button, after the linked switch */}
+            {automation && <VideoSwitch row={automation} style={vOrder(5)} />}
             {look.controls}
             {back && <Button on="photo" icon={<ArrowLeft />} label={`Back to ${back.label}`} style={vOrder(1)} onClick={back.go} />}
             <Button on="photo" icon={<X />} label="Close" style={vOrder(1)} onClick={onClose} />
