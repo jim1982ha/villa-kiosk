@@ -1,3 +1,9 @@
+## 0.12.560
+
+- **Tidier inside, same on screen.** VESTA now decides in one place what to do after checking an alert's devices again
+  (close it, reopen it, say a device stopped or started answering, keep a "Not a problem" quiet), and lays out and
+  reads back its Telegram messages in one place. Every message and card looks exactly as before.
+
 ## 0.12.559
 
 - **One message for a critical device offline, whatever the villa's wait.** VESTA now reads how long the villa's

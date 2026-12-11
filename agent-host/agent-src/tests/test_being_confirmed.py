@@ -1,6 +1,6 @@
 """A fault being confirmed (owner, 2026-10-23): "keep the Fault card visible in the Cockpit when a fault is still being
 monitored … until VESTA finally closes it". A person closes an alert's fault — Done on Telegram, Close in the Cockpit —
-and the alert desk reads it again after its clear_minutes (quiet_after_done). Meanwhile the Kiosk fault is resolved, as
+and the alert desk reads it again after its clear_minutes (seen_again). Meanwhile the Kiosk fault is resolved, as
 ever, and carries `confirmsBy` (agent-contract.json ticket.fields): the moment the desk reads it again, counted from the
 close. The desk's verdict: right — the fault stays resolved; still bad — it opens again; cannot tell — it stays resolved.
 ⚠️ EVERY CLOSE ALIKE (owner, 2026-10-25): any closed fault is watched until it can no longer come back as the same problem
