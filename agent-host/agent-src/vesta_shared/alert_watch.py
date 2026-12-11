@@ -3,7 +3,8 @@ to (`standing`: open, accepted while it lasts, back within its watch, closed bef
 every note its life writes — its open run's clearing (clear_since, silent_told), THE close and the watch that follows
 (how a close carries or drops it, until when it lasts, whether an alert now reopens a closed one, whether its watch is
 over), its "Not a problem" while it lasts, the read-again after a person's close, and THE reopening that ends a run's
-notes — and where its life stands now (`stage`), the one reading of those notes for every reader outside. A person's
+notes — where its life stands now (`stage`), the one reading of those notes for every reader outside, and what one
+look at its devices leads to at that stage (`look`: still there, over, cannot tell). A person's
 close comes with its kind (close_kind), which says what it promises. The desk dispatches on the verdict and keeps
 every word.
 
@@ -35,7 +36,7 @@ from .limits import limit
 from .store import Notes, Store, alerted_states, notes_of
 from .timeutil import moment
 
-#: The read-again a person's close waits for (the desk's quiet_after_done): who closed it and how, as it says it
+#: The read-again a person's close waits for (the desk's seen_again): who closed it and how, as it says it
 CHECK = "check_quiet"
 #: An open run's clearing, the desk's working notes between ticks: since when what it claims reads over (a claim is a
 #: verdict, not a state with its time), and that its device not answering was said once
@@ -475,6 +476,87 @@ def watch_decided(inc) -> bool:
     waiting for its read-again before the desk carried its terms on it (rewatch writes them at its next tick)."""
     p = notes_of(dict(inc) if inc is not None else {})
     return not awaiting_read(inc) or bool(p.get(Notes.WATCH_TERMS) or p.get(Notes.WATCH_MINUTES))
+
+
+# --------------------------------------------------------------------------------- one look at an alert's devices
+#: What `look` answers: the step one reading of an alert's devices takes, for the stage its life stood at.
+#: Open (OPEN_NOW, CLEARING) — still there: HOLDS, or ANSWERS when its device had been said not to answer (said once);
+#: cannot be told: SILENT, or SAY_SILENT the first time; what it claims reads over: WAITS until `wait_minutes` on end,
+#: then CLOSES (the desk closes it)
+HOLDS, ANSWERS, SILENT, SAY_SILENT, WAITS, CLOSES = "holds", "answers", "silent", "say_silent", "waits", "closes"
+#: A person's close read again after its wait (AWAITING_READ), once: still there — STILL_THERE (the desk reopens it);
+#: cannot be told — UNCHECKED (closed, not checked); over — CONFIRMED
+STILL_THERE, UNCHECKED, CONFIRMED = "still_there", "unchecked", "confirmed"
+#: Closed "Not a problem" (LASTING) and still there: LASTS (its hold counts from now, as a repeat of its rule would)
+LASTS = "lasts"
+#: Nothing to do: a lasting problem read over or unreadable (its all-clear, or its silence, ends it), a read-again
+#: taken meanwhile (a fault reopened in the Cockpit took it away), any other stage
+NOTHING = "nothing"
+
+
+@dataclass(frozen=True)
+class Look:
+    """What one look at alert `inc`'s devices did. `step`: what follows (above); `stage`: where its life stood when
+    read (`stage`); `closes`: when an open alert closes if it stays so (Notes.CLOSES_AT as now written, None: nobody
+    can say); `closes_moved`: that moment changed (its Cockpit card says it); `who`: a person's close read again, as it
+    said it ("Done (JM)", or the Cockpit's words)."""
+    step: str
+    stage: str
+    closes: str | None = None
+    closes_moved: bool = False
+    who: object = None
+
+
+def to_read(store: Store, now: datetime, wait_minutes: float) -> list[tuple[dict, str]]:
+    """Every alert a look at its devices reads now, with where its life stands — first the open ones the desk can read
+    (OPEN_NOW, CLEARING), then those closed "Not a problem" whose problem lasts and that it can read (LASTING), then a
+    person's close whose wait of `wait_minutes` is over (AWAITING_READ, its read-again due), each oldest first."""
+    reads = [(i, stage(i, now)) for i in store.incidents(open_only=True) if can_read_again(i)]
+    reads += [(i, LASTING) for i in store.incidents(open_only=False) if lasting(i, now) and can_read_again(i)]
+    return reads + [(i, AWAITING_READ) for i in awaiting(store) if read_due(i, now, wait_minutes)]
+
+
+def look(store: Store, inc, now: datetime, there: bool | None, wait_minutes: float, out_of=None) -> Look:
+    """THE reading of alert `inc`'s devices at `now`, for every stage of its life — ONE place says what "still there"
+    (`there` True), "over" (False) and "cannot tell" (None) mean for it, and writes the notes it leaves. `wait_minutes`:
+    the desk's clear_minutes, how long what it claims must read over before it closes. `out_of`: for an alert judged by
+    its states (no claim), a call answering since when they are out of their bad ones (None: nobody can say) — read
+    only when needed. The desk keeps every word, the close and the reopening.
+
+    ⚠️ ONE READING, THREE LOOKS (architecture review 2026-12-11): the open alert's look, the read-again after a person's
+    close and the "Not a problem" look each took the same reading apart on their own, each choosing its notes."""
+    inc = dict(inc)
+    at = stage(inc, now)
+    if at in (OPEN_NOW, CLEARING):
+        if there is None:
+            # ⚠️ A DEVICE THAT DOES NOT ANSWER IS NOT "OVER" (architecture review 29): open, said once
+            return Look(SAY_SILENT if cannot_tell(store, inc) else SILENT, at, None, closes_at(inc) is not None)
+        if there:
+            # ⚠️ "DOES NOT ANSWER" ENDS OUT LOUD (owner, 2026-12-04, #221): answering again, still there, said once
+            return Look(ANSWERS if holds(store, inc) else HOLDS, at, None, closes_at(inc) is not None)
+        if notes_of(inc).get("claim"):
+            # a claim is a verdict, not a state with its time: over since the first look that saw it so
+            closes, due = clearing(store, inc, now, wait_minutes)
+        else:
+            # out of its bad states since a moment the villa's history tells: the time shown and the close one reading
+            since = out_of() if out_of is not None else None
+            closes = (since + timedelta(minutes=wait_minutes)).isoformat() if since else None
+            clears_at(store, inc["id"], closes)
+            due = since is not None and moment(now) - moment(since) >= timedelta(minutes=wait_minutes)
+        return Look(CLOSES if due else WAITS, at, closes, closes_at(inc) != closes)
+    if at == LASTING:
+        # ⚠️ ITS RULE IS QUIET NOW (owner, 2026-11-23, #225): still there, it lasts from now; over or unreadable, its
+        # hold runs out as it would (a rule removed or silent with the problem over still lets the next alert open)
+        if there:
+            lasted_again(store, inc, now)
+            return Look(LASTS, at)
+        return Look(NOTHING, at)
+    if at == AWAITING_READ:
+        who = read_again(store, inc)      # once, whatever it reads; taken away meanwhile: its own note stays
+        if who is None:
+            return Look(NOTHING, at)
+        return Look(STILL_THERE if there else CONFIRMED if there is False else UNCHECKED, at, who=who)
+    return Look(NOTHING, at)
 
 
 # ---------------------------------------------------------------------------------------------------- the watch's end

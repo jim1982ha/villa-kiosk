@@ -183,7 +183,7 @@ def watched(said: Said, minutes: float) -> Said:
 def closed_said(inc, pressed: Said) -> Said:
     """How a person's close of `inc` is told on the alert in every chat: `pressed`, with the watch its close wrote —
     unless the desk reads it again first (a Done on an alert it can read), whose last word then says the watch
-    (quiet_after_done). ⚠️ ONE TELLING, WHEREVER IT WAS PRESSED (architecture review 23, card 1): a Done in the Cockpit
+    (seen_again). ⚠️ ONE TELLING, WHEREVER IT WAS PRESSED (architecture review 23, card 1): a Done in the Cockpit
     was told by the engine, "(closed)" with no watch, while a Telegram Done said "Watch 4h"."""
     if W.awaiting_read(inc) and judged(inc):
         return pressed
@@ -1002,135 +1002,87 @@ def still_there(inc: dict, client, now: datetime | None = None) -> tuple[bool | 
     return None, readings()
 
 
-def quiet_after_done(store: Store, now: datetime, client, clear_minutes: float, out: dict,
-                     t: dict | None = None) -> list[int]:
-    """Every incident answered Done — or closed in the Kiosk — `clear_minutes` ago or more and not yet checked, read
-    again once (still_there): still bad, it reopens — "…, but … still reads …: still open" — and the desk watches it
-    until it is right; unknown (its rule names no states), the people asked are told what each device reads, that VESTA
-    cannot check it. `t`: the desk's terms (terms()). Returns the ids reopened."""
-    reopened = []
+def seen_again(store: Store, now: datetime, client, clear_minutes: float, out: dict,
+               t: dict | None = None) -> tuple[list[int], list[int]]:
+    """Every alert whose devices the tick reads (alert_watch.to_read), read once from Home Assistant (still_there), and
+    what follows as alert_watch.look says it for where its life stands; the words, the close and the reopening are the
+    desk's. Returns (the ids closed, the ids reopened).
+
+    - An open alert whose claim no longer holds, `clear_minutes` on end: closed (`_close`, watched by the desk's terms
+      `t`). ⚠️ OVER WHEN HOME ASSISTANT NO LONGER SAYS SO (villa, 2026-10-10: the Cockpit kept "Entrance door unlocked"
+      hours after the door was locked) — a rule that also says "resolved" itself closes it first, or finds it closed
+      (resolved_late). A device that does not answer is said once ("cannot_tell"), and once when it answers again with
+      its problem still there ("answers_again", owner 2026-12-04, #221).
+    - A person's close (a Done, or a close in the Kiosk) whose wait is over, read again once: still bad, it reopens —
+      "…, but … still reads …: still open" — and the desk watches it until it is right; unknown, the people asked are
+      told what each device reads, that VESTA cannot check it; right, its watch ends out loud ("confirmed_after_done";
+      owner, 2026-10-23: "I expected an update saying the test lock is confirmed OK").
+    - An alert closed "Not a problem" still there lasts from now (owner, 2026-11-23, #225: its rule is quiet)."""
     for inc in W.awaiting(store):
-        p = notes_of(inc)
         if t is not None and W.rewatch(store, inc, watch_terms(inc, t)):
             # watched without its length (closed before a tick carried it, or the wait edited since): its Kiosk fault
             # learns when it is confirmed (Problems.card confirms_by)
             _faults_follow(out)
-        if not W.read_due(inc, now, clear_minutes):
-            continue
-        try:
-            there, words = still_there(inc, client, now)
-        except Exception:  # noqa: BLE001 — Home Assistant not readable now: the next tick
-            return reopened
-        # checked once, whatever it reads — taken from the record as it stands now: a fault reopened in the Kiosk
-        # while the villa was read took the check away (problems.reopen_task) and its own note stays
-        who = W.read_again(store, inc)
-        if who is None:
-            continue
-        # ⚠️ THE WATCH IS OVER, WHATEVER IT READ (owner, 2026-10-23): the Kiosk fault said "VESTA confirms by …" since the
-        # close (Problems.card confirms_by, while check_quiet waits) — the repair now takes that away, or reopens it
-        _faults_follow(out)
-        if there:
-            reopen(store, store.incident(inc["id"]), {}, now, inc["severity"], route_for(inc["rule_id"], p.get("blueprint")),
-                   out, status=say("still_after_done", who=relabel(who), words=joined(words)))
-            store.audit("alert-desk", "not_quiet", {"incident": inc["id"], "still": words})
-            reopened.append(inc["id"])
-        elif there is None and words:
-            inc = store.incident(inc["id"])
-            out["send"] += tell(inc["severity"], "closed", incident=inc["id"], mark="unchecked",   # ☑️ closed, not checked
-                                **about(inc, watched(say("cannot_check", who=relabel(who), words=joined(words)),
-                                                     W.minutes(inc, read_again=False))))
-        elif there is False:
-            # ⚠️ THE WATCH ENDS OUT LOUD (owner, 2026-10-23: "10 min later, i still see 'VESTA will monitor it for 10 min'
-            # — I expected an update saying the test lock is confirmed OK"): a Done that held closed the check without a
-            # word, and the card promised a watch nobody saw end
-            inc = store.incident(inc["id"])
-            out["send"] += tell(inc["severity"], "closed", incident=inc["id"],
-                                **about(inc, watched(say("confirmed_after_done", who=relabel(who),
-                                                         after=lasting_in(clear_minutes * 60)),
-                                                     W.minutes(inc, read_again=False))))
-    return reopened
-
-
-def accepted_still_there(store: Store, now: datetime, client) -> None:
-    """Every alert closed "Not a problem" whose problem still holds, read from Home Assistant now (still_there): it
-    lasts from now (alert_watch.lasted_again), as a repeat of its rule would say.
-
-    ⚠️ ITS RULE IS QUIET NOW (owner, 2026-11-23, #225): told to stop repeating until the problem is over, the rule
-    sends nothing for days, and a day with no repeat ended the hold, so its next repeat (Home Assistant restarted)
-    came as a new alert. The device read again says it still lasts; a rule removed or gone silent with the problem
-    over still lets the next alert open."""
-    for inc in store.incidents(open_only=False):
-        if not W.lasting(inc, now) or not judged(inc):
-            continue
-        try:
-            there, _words = still_there(inc, client, now)
-        except Exception:  # noqa: BLE001 — Home Assistant not readable now, or the claim not renderable: the next tick
-            continue
-        if there:
-            W.lasted_again(store, inc, now)
-
-
-def seen_again(store: Store, now: datetime, client, clear_minutes: float, out: dict,
-               t: dict | None = None) -> list[int]:
-    """Every open incident whose alert says what it claims (judged), read again: one whose claim no longer holds —
-    `clear_minutes` on end — is closed (`_close`, watched by the desk's terms `t`). Returns their ids.
-
-    ⚠️ OVER WHEN HOME ASSISTANT NO LONGER SAYS SO (villa, 2026-10-10: the Cockpit kept "Entrance door unlocked" hours
-    after the door was locked). Read for every open incident that carries a claim, whichever rule sent it — a rule
-    that also says "resolved" itself closes it first, or finds it closed (resolved_late)."""
-    closed = []
-    for inc in store.incidents(open_only=True):
-        if not judged(inc):
+    closed, reopened, reads_wait = [], [], False
+    for inc, stage in W.to_read(store, now, clear_minutes):
+        if reads_wait and stage == W.AWAITING_READ:
             continue
         try:
             there, words = still_there(inc, client, now)
         except Exception:  # noqa: BLE001 — Home Assistant not readable now, or the claim not renderable: the next tick
+            # a person's close not readable now: it and every one after it wait for the next tick (as they always did)
+            reads_wait = reads_wait or stage == W.AWAITING_READ
             continue
-        p = notes_of(inc)
-        if there is None:
-            # ⚠️ A DEVICE THAT DOES NOT ANSWER IS NOT "OVER" (owner's choice, architecture review 29): it stays open,
-            # said once, until the device answers and is right. Cannot be told: whatever was seen clearing is not over
-            if W.cannot_tell(store, inc):
-                out["send"] += tell(inc["severity"], "update", incident=inc["id"],
-                                    **about(inc, say("cannot_tell", words=joined(words))))
-            _closes_at_changed(inc, None, out)
-            continue
-        if there:
-            # still holds: whatever was seen clearing is not over
-            # ⚠️ "DOES NOT ANSWER" ENDS OUT LOUD (owner, 2026-12-04, #221: "Motion6 Battery does not answer: VESTA cannot
-            # tell if it is right" stayed on the card for days while the villa's system read the battery, low): the
-            # device answering again with its problem still there was noted without a word, so the last thing said
-            # stayed the silence. Said once, as the silence was.
-            if W.holds(store, inc):
-                out["send"] += tell(inc["severity"], "update", incident=inc["id"],
-                                    **about(inc, say("answers_again", words=joined(words))))
-            _closes_at_changed(inc, None, out)
-            continue
-        if p.get("claim"):
-            # out of it `clear_minutes` on end, as the desk saw it (a claim is a verdict, not a state with its time)
-            closes, due = W.clearing(store, inc, now, clear_minutes)
-            _closes_at_changed(inc, closes, out)
-            if not due:
-                continue
-            said = say("back_to_normal")
-        else:
+        seen: dict = {}
+
+        def out_of(inc=inc, seen=seen):
+            # a device asleep between its reports reads its last real state, as still_there read it; out of its bad
+            # states since one moment (out_since): the time shown and the close are the same reading
             ents, bad = rule_states(inc)
-            # a device asleep between its reports reads its last real state, as still_there read it
-            now_states = read_states(client, _pack(), now, ents)
-            # out of its bad states since one moment (out_since): the time shown and the close are the same reading
-            since = out_since(client, ents, now_states, bad, now, clear_minutes, pack=_pack())
-            closes = (since + timedelta(minutes=clear_minutes)).isoformat() if since else None
-            W.clears_at(store, inc["id"], closes)
-            _closes_at_changed(inc, closes, out)
-            if since is None or now - since < timedelta(minutes=clear_minutes):
-                continue
-            said = joined([say("is_now", name=(now_states[e].get("attributes") or {}).get("friendly_name") or e,
-                                   state=now_states[e]["state"]) for e in ents])
-        _close(store, store.incident(inc["id"]), now, out, ended(said),
-               note="Cleared: back to normal, read again by the VESTA Agent.", terms=t)
-        store.audit("alert-desk", "seen_again", {"incident": inc["id"], "now": str(said)})
-        closed.append(inc["id"])
-    return closed
+            seen.update(read_states(client, _pack(), now, ents))
+            return out_since(client, ents, seen, bad, now, clear_minutes, pack=_pack())
+        look = W.look(store, inc, now, there, clear_minutes, out_of)
+        if look.closes_moved:
+            # its Kiosk fault says when it closes — "closes at about 14:49 if it stays locked" (owner, 2026-10-21) — or
+            # that line goes when it holds again
+            _faults_follow(out)
+        if look.step == W.SAY_SILENT:
+            out["send"] += tell(inc["severity"], "update", incident=inc["id"],
+                                **about(inc, say("cannot_tell", words=joined(words))))
+        elif look.step == W.ANSWERS:
+            out["send"] += tell(inc["severity"], "update", incident=inc["id"],
+                                **about(inc, say("answers_again", words=joined(words))))
+        elif look.step == W.CLOSES:
+            ents = rule_states(inc)[0] if seen else []
+            said = joined([say("is_now", name=(seen[e].get("attributes") or {}).get("friendly_name") or e,
+                               state=seen[e]["state"]) for e in ents]) if seen else say("back_to_normal")
+            _close(store, store.incident(inc["id"]), now, out, ended(said),
+                   note="Cleared: back to normal, read again by the VESTA Agent.", terms=t)
+            store.audit("alert-desk", "seen_again", {"incident": inc["id"], "now": str(said)})
+            closed.append(inc["id"])
+        elif look.who is not None:
+            # ⚠️ THE WATCH IS OVER, WHATEVER IT READ (owner, 2026-10-23): the Kiosk fault said "VESTA confirms by …"
+            # since the close (Problems.card confirms_by, while check_quiet waits) — the repair now takes that away, or
+            # reopens it
+            _faults_follow(out)
+            who = relabel(look.who)
+            now_inc = store.incident(inc["id"])
+            if look.step == W.STILL_THERE:
+                reopen(store, now_inc, {}, now, inc["severity"],
+                       route_for(inc["rule_id"], notes_of(inc).get("blueprint")), out,
+                       status=say("still_after_done", who=who, words=joined(words)))
+                store.audit("alert-desk", "not_quiet", {"incident": inc["id"], "still": words})
+                reopened.append(inc["id"])
+            elif look.step == W.UNCHECKED and words:
+                out["send"] += tell(now_inc["severity"], "closed", incident=now_inc["id"], mark="unchecked",  # ☑️ not checked
+                                    **about(now_inc, watched(say("cannot_check", who=who, words=joined(words)),
+                                                             W.minutes(now_inc, read_again=False))))
+            elif look.step == W.CONFIRMED:
+                out["send"] += tell(now_inc["severity"], "closed", incident=now_inc["id"],
+                                    **about(now_inc, watched(say("confirmed_after_done", who=who,
+                                                                 after=lasting_in(clear_minutes * 60)),
+                                                             W.minutes(now_inc, read_again=False))))
+    return closed, reopened
 
 
 def watch_over(store: Store, now: datetime, out: dict, zone: str | None = None) -> list[int]:
@@ -1165,13 +1117,6 @@ def watch_over(store: Store, now: datetime, out: dict, zone: str | None = None) 
 def _faults_follow(out: dict) -> None:
     """The Kiosk faults are brought up to date after this tick (the engine's repair): once, however many asked."""
     if R.faults_changed() not in out["actions"]:
-        out["actions"].append(R.faults_changed())
-
-
-def _closes_at_changed(inc: dict, closes: str | None, out: dict) -> None:
-    """When incident `inc` (as read before this look) would close changed (alert_watch.closes_at): its Kiosk fault is brought up to date — "closes at about
-    14:49 if it stays locked" (owner, 2026-10-21), or that line taken away when it holds again."""
-    if W.closes_at(inc) != closes and R.faults_changed() not in out["actions"]:
         out["actions"].append(R.faults_changed())
 
 
@@ -1910,7 +1855,7 @@ def reply(store: Store, iid: int, option: str, sender_role: str, now: datetime, 
         quiet_rule(store.incident(iid), notes_of(inc).get("ha_incident"), out)     # a close that holds: its rule quiet
     if kind is not None and kind.read_again:
         # ⚠️ A PROMISE THE CODE KEEPS (architecture review 23): "will check it stays quiet" was written since 0.9.0 and
-        # nothing ever checked — a Done on a door still unlocked closed it for good. The tick reads it again (quiet_after_done)
+        # nothing ever checked — a Done on a door still unlocked closed it for good. The tick reads it again (seen_again)
         # read again whatever the rule: still bad, it reopens; not knowable, the people asked are told (still_there)
         checks = judged(inc)
         # how long VESTA watches it is the desk's own setting (clear_minutes), said as every duration (owner, 2026-10-19:
@@ -2084,9 +2029,8 @@ def tick(store: Store, now: datetime, params: VillaParams | None = None, client=
     silent_min = params.behaviour("villa_silent_minutes")
     out = {"send": [], "actions": [], "escalated": [], "reasked": []}
     if client is not None:
-        out["cleared"] = seen_again(store, now, client, params.behaviour("clear_minutes"), out, terms(params))
-        accepted_still_there(store, now, client)
-        out["not_quiet"] = quiet_after_done(store, now, client, params.behaviour("clear_minutes"), out, terms(params))
+        out["cleared"], out["not_quiet"] = seen_again(store, now, client, params.behaviour("clear_minutes"), out,
+                                                      terms(params))
         out["rule_gone"] = rule_gone(store, now, client, params.behaviour("clear_minutes"), out)
         out["visits_over"] = visits_over(store, now, client, out, params, zone)
     out["cockpit_closed"] = cockpit_closes(store, out, terms(params), now, params)

@@ -68,7 +68,7 @@ def again_days() -> int:
 AGAIN_DAYS = again_days()
 
 #: What a task's fault says when it opens again because its problem was read still there after a person closed it —
-#: as the alert desk's reopening says it (its quiet_after_done), one sentence for both.
+#: as the alert desk's reopening says it (its seen_again), one sentence for both.
 STILL_THERE = "Still there after the close."
 #: A finding's detail key: its rule judges a finished day (the night check's day rules: nightly.day_seen). Only a day
 #: begun after a person's close answers it, so its watch runs to the night that judges that day (confirms_by).
@@ -617,7 +617,7 @@ class Problems:
             if inc and not inc.get("closed_at"):
                 # ⚠️ A DONE IS A DONE, WHEREVER IT IS GIVEN (architecture review 24): closed in the Kiosk, a door fault
                 # skipped the check a Done button gets — the door still unlocked, it stayed closed for good. The alert
-                # desk reads it again once (quiet_after_done), when its rule names its states
+                # desk reads it again once (seen_again), when its rule names its states
                 # `said` kept in every language it knows (kiosk_words.stored, in person_done): the desk's check after
                 # it says it in each chat's (architecture review O); its watch from the person's close
                 self.person_done(sid, mf.IN_COCKPIT, kind=kind, who=who, at=at, said=said)
@@ -718,7 +718,7 @@ class Problems:
     # reopened ("…, but … still reads …: still open"), a night check's fault closed while the pump was still unavailable
     # stayed closed, nothing said, until the finding closed and came back. Now one rule: a finding read still bad
     # (record, seen: its `seen_at`) its skill's settle time or more after the close opens its task again, saying
-    # STILL_THERE. An alert's reading stays the alert desk's (quiet_after_done reopens the incident, then this follows).
+    # STILL_THERE. An alert's reading stays the alert desk's (seen_again reopens the incident, then this follows).
     def wants_open(self, source: str) -> bool:
         """Should the task about `source` ("finding:3", "incident:5") be open now? Open while its finding or incident
         lasts — a finding at a severity that earns a task — unless a person closed it since the problem's latest return
@@ -922,7 +922,7 @@ class Problems:
 
     # ⚠️ A PERSON'S CLOSE IS WATCHED, AND THE COCKPIT SAYS SO (owner, 2026-10-23: "keep the Fault card visible in the
     # Cockpit when a fault is still being monitored … until VESTA finally closes it"): a Done, or a Close in the Cockpit,
-    # resolved the Kiosk fault at once while the alert desk still read it again after its wait (quiet_after_done).
+    # resolved the Kiosk fault at once while the alert desk still read it again after its wait (seen_again).
     # ⚠️ EVERY CLOSE ALIKE (owner, 2026-10-25: "it shall consistently exist for all cleared faults … all potential
     # cases"): an alert the villa or the desk cleared, with "Watch 1h" on Telegram, left the Cockpit at once, and so did
     # a night-check fault. The same field and the same card say each close's watch.
