@@ -1077,7 +1077,9 @@ still off; an investigation calling a sensor with no value "stopped reporting").
   its promise once: `read_again` (read again after the desk's wait, watched as every close) and `holds` (held while
   the problem lasts: never watched, repeats recorded only, its Automation told to go quiet, its task NOT_A_PROBLEM).
   Telegram's and the VESTA UI's buttons hand over `of_button`, the Cockpit's steps `of_step` (`kiosk.gestures`'
-  `close`); `alert_watch.close(by=)`, `Problems.close_incident(by=)`, `person_done(kind=)`, `closed_in_kiosk(kind=)`,
+  `close`); an alert the desk CHASES tells its Automation the same from its first message (`desk.quiet_rule`: chased,
+  or closed Not a problem; owner, 2026-12-12 — VESTA's reminder and escalation replace the rule's repeats; the villa still sends the
+  alert itself, and unheard the rule repeats as before); `alert_watch.close(by=)`, `Problems.close_incident(by=)`, `person_done(kind=)`, `closed_in_kiosk(kind=)`,
   `message_format.done_in` and `kiosk_words.closed` take the kind (before: `lasting=` here, `read_again=` there, a
   `nothing` flag the reply's words never read). `stage` answers OPEN_NOW, CLEARING, AWAITING_READ, HELD, WATCHED or
   OVER; `closes_at` and `watch_decided` are the faults' and the desk's readings of those notes (no reader outside

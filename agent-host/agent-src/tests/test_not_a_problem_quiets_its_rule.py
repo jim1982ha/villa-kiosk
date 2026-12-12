@@ -2,7 +2,9 @@
 Telegram every 30 minutes by its rule. A person's "Not a problem" — on Telegram or in the Cockpit — tells the villa's
 rule (the event its repeat wait hears) that this run sends the alert no more until the problem is over (owner,
 2026-11-23, #225: it came back after a day, the door still unlocked on purpose); a repeat that still comes (Home
-Assistant restarted the run) tells it again, however late. Synthetic villa; ids invented."""
+Assistant restarted the run) tells it again, however late. Since 2026-12-12 an alert VESTA chases tells its rule
+the same from its first message (owner, "one ringing rule": repeats nobody answered ring as VESTA's reminders; the
+villa sends the alert itself, always). Synthetic villa; ids invented."""
 from __future__ import annotations
 
 import asyncio
@@ -71,17 +73,18 @@ def quiets() -> list[dict]:
 
 def test_not_a_problem_on_telegram_tells_the_rules_run_to_stop_until_the_problem_is_over(agent):
     alert(agent, 1)
-    assert quiets() == []                                       # an alert alone tells the rule nothing
+    # chased by VESTA from its first message: its rule's run repeats it no more, VESTA reminds (owner, 2026-12-12)
+    assert quiets() == [{"rule_id": RULE, "incident_id": f"{RULE}-1"}], quiets()
     press(agent)
-    (q,) = quiets()
-    assert q == {"rule_id": RULE, "incident_id": f"{RULE}-1"}, q    # no end time: the problem's all-clear ends it
+    # the close that holds says the same again: no end time — the problem's all-clear ends it
+    assert quiets()[1:] == [{"rule_id": RULE, "incident_id": f"{RULE}-1"}], quiets()
 
 
-def test_a_done_leaves_the_rule_to_repeat(agent):
+def test_a_done_tells_the_rule_nothing_more(agent):
+    # a Done is read again by VESTA (alert_watch AWAITING_READ), the run told once while VESTA chased it
     alert(agent, 1)
     press(agent, "done")
-    alert(agent, 1)
-    assert quiets() == []
+    assert [q["incident_id"] for q in quiets()] == [f"{RULE}-1"], quiets()
 
 
 def test_a_repeat_tells_it_again_however_late(agent):
@@ -89,12 +92,13 @@ def test_a_repeat_tells_it_again_however_late(agent):
     press(agent)
     # Home Assistant restarted: the same problem under another run, which never heard the first
     alert(agent, 2)
-    assert [q["incident_id"] for q in quiets()] == [f"{RULE}-1", f"{RULE}-2"]
+    # (the first run told twice: chased, then its "Not a problem")
+    assert [q["incident_id"] for q in quiets()] == [f"{RULE}-1", f"{RULE}-1", f"{RULE}-2"]
     # a repeat that still gets through hours later, and the next a day after it (the event unheard): told again
     now = datetime.now(timezone.utc)
     assert repeat_at(agent, 2, now + timedelta(hours=20)) == "lasting"
     assert repeat_at(agent, 2, now + timedelta(hours=40)) == "lasting"
-    assert [q["incident_id"] for q in quiets()] == [f"{RULE}-1", f"{RULE}-2", f"{RULE}-2", f"{RULE}-2"], quiets()
+    assert [q["incident_id"] for q in quiets()] == [f"{RULE}-1", f"{RULE}-1"] + [f"{RULE}-2"] * 3, quiets()
 
 
 def repeat_at(v, run_no: int, at: datetime) -> str:

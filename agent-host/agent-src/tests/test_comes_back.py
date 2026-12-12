@@ -52,7 +52,7 @@ def test_an_alert_back_again_reopens_its_own_fault_titled_with_how_often(tmp_pat
     store = Store(str(tmp_path / "s.sqlite"))
     iid, last = _flapping(store, 4)
     assert len(store.tasks(None)) == 1                                             # never a new task for it
-    assert last["actions"] == [{"action": "faults_changed"}]                       # what it says: the task's (card)
+    assert sorted(a["action"] for a in last["actions"]) == ["faults_changed", "rule.quiet"]                       # what it says: the task's (card)
     (task,) = store.tasks(None)                                                    # the first one, open again each time
     assert task["reopened_at"] and task["summary"].endswith("(4th time in 7 days)"), task   # Done since
     # its Telegram messages are "back", their history line says so
@@ -173,6 +173,7 @@ def test_lowered_then_raised_reopens_the_one_fault_in_the_kiosk(tmp_path):
     res = desk.intake(store, ev("automation.ap", "sensor.ap", 70, priority="P2", **e), T0 + timedelta(minutes=70))
     run(v.tickets.repair())
     assert len(store.tasks(None)) == 1 and store.tasks(None)[0]["reopen_note"] == "Raised to P2."
-    assert res["actions"] == [{"action": "faults_changed"}]
+    # its fault brought up to date, and its rule's run told VESTA chases it again (owner, 2026-12-12)
+    assert sorted(a["action"] for a in res["actions"]) == ["faults_changed", "rule.quiet"]
     assert len(k.tickets) == 1 and k.reopened == [("t1", "Motion at sensor.ap")]       # the same fault, open again
     assert k.ticket("t1")["updates"][-1]["note"] == "Raised to P2."

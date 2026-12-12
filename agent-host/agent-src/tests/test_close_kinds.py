@@ -105,3 +105,20 @@ def test_not_a_problem_holds_until_its_all_clear_and_is_never_watched(store):
     assert W.until(store.incident(iid)) is None                       # no watch, ever
     W.lasted(store, store.incident(iid))                               # the villa's all-clear for it
     assert W.stage(store.incident(iid), T0 + timedelta(hours=1)) == W.OVER
+
+
+def test_vesta_reminds_in_place_of_the_rules_repeats_once_it_chases_the_alert(store):
+    # owner, 2026-12-12 ("repeats nobody answered ring as reminders on VESTA's schedule"; the villa sends the alert
+    # itself, always): the alert VESTA chases quiets its rule's run — told again at a repeat that got through — while
+    # an alert VESTA only lists (a P3's morning list) leaves its rule repeating as before
+    def told(res):
+        return [a for a in res["actions"] if isinstance(a, dict) and a.get("action") == "rule.quiet"]
+    first = desk.intake(store, event(), T0, occupancy_reader=lambda: "occupied")
+    (q,) = told(first)
+    assert q["run"] == event()["incident_id"] and q["incident_id"] == first["incident_id"]
+    again = desk.intake(store, event(), T0 + timedelta(minutes=30), occupancy_reader=lambda: "occupied")
+    assert again["incident_id"] == first["incident_id"] and told(again)
+    shed = "automation.critical_condition_shed"
+    listed = desk.intake(store, {**event(), "rule_id": shed, "incident_id": f"{shed}-1790000000",
+                                 "entities": ["lock.shed"], "priority": "P3"}, T0, occupancy_reader=lambda: "occupied")
+    assert listed["incident_id"] and not told(listed)

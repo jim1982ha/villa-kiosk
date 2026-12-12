@@ -96,8 +96,11 @@ def test_the_first_alert_goes_english_at_once_then_each_chat_reads_its_language(
         return at_once
     at_once = run(go())
     english = 'Test lock has been "unavailable" for over 10 s.\nSince 23/10/2026 18:30'
-    # every chat got the alert at once, in English (nothing waited on the AI)
-    assert all(english in t for t in at_once.values()), at_once
+    # every chat got the alert at once, in English (nothing waited on the AI): the first copy each chat was given —
+    # the group's the villa's own message taken over, each FM's sent — read from what Telegram received, never from
+    # the card after the step's other work (a translation may land while the step finishes)
+    first = {GROUP: edits_to(v, GROUP)[0], **{c: sent_to(v, c)[0] for c in (FM_DE, FM_FR)}}
+    assert all(english in t for t in first.values()) and english in at_once[GROUP], (first, at_once)
     assert all(any(english in t for t in sent_to(v, c)) for c in (FM_DE, FM_FR)), v.tg.sent
     # then the French and German copies were edited: their words translated, the values as written
     assert '(fr) Test lock has been "unavailable" for over 10 s.\n(fr) Since 23/10/2026 18:30' in card(v, 1, FM_FR)

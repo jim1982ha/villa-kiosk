@@ -360,8 +360,9 @@ QUIET_RULE, QUIET_EVENT = "rule.quiet", "vesta_alert_quiet"
 
 
 def quiet_rule(incident: int, rule_id: str, run: str) -> dict:
-    """The villa's rule `rule_id` told that a person closed its alert `incident` "Not a problem": its run `run` (the
-    event's incident_id) sends that alert again no more, until the problem is over. ⚠️ NEVER IN THE
+    """The villa's rule `rule_id` told that VESTA has its alert `incident` in hand (chased, or closed "Not a problem"):
+    its run `run` (the event's incident_id) sends that alert again no more, until the problem is over — its end still
+    told to VESTA, which says it on the alert's card. ⚠️ NEVER IN THE
     CRITICAL PATH: an event the rule hears while it waits anyway — unheard (VESTA away, an older rule), the rule
     repeats as before. Only an automation, only a run it named."""
     if not str(rule_id).startswith("automation.") or not str(run).startswith(f"{rule_id}-"):

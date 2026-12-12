@@ -1,3 +1,7 @@
+## 0.12.564
+
+- Once VESTA is chasing an alert, the villa no longer sends a new, ringing "New alert" message every repeat interval: VESTA's reminder and escalation do the chasing, on the same message. The end of the problem is said quietly on that message ("Cleared at 20:13") with no new message. The villa still sends every alert's first message itself, at once, whether VESTA is running or not; without VESTA it repeats and sends its all-clear as before.
+
 ## 0.12.563
 
 - An alert handed over to someone who did not have it yet now rings on their phone: it is theirs to act on. Where the chat already shows the alert, its message is still edited quietly in place.
