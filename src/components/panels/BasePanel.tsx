@@ -34,7 +34,7 @@ import { historyStateColor } from "@/utils/stateColors";
 import { linkedStateWords } from "./panelHeader";
 import { switchTip } from "@/utils/switchWords";
 import { TrendHue } from "./trendHue";
-import { ChartFrameShare } from "./chartFrame";
+import { WindowBands } from "./chartFrame";
 import { badgeImage } from "@/babylon/badgeIcons";
 import { DeviceIssues, EditButton, OpenTicketButton } from "./DeviceWindowPieces";
 import DeviceReadings from "./DeviceReadings";
@@ -214,9 +214,9 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
           </>
         )}
       </WindowHeader>
-      <div className="modal-body">
+      {/* the body knows whether a row leads its band with a switch: every band of the window starts after that column */}
+      <WindowBands className="modal-body" switches={!!(linked || automation)}>
         <TrendHue.Provider value={trendHue}>
-        <ChartFrameShare>
         {/* one range for the window's bands: the device's and its linked sensor's (HistoryRangeShare) */}
         <HistoryRangeShare device={entityId}
           follow={[linked?.entityId, automation?.entityId, linkedSensor?.entityId, motion?.entityId].filter((id): id is string => !!id)}>
@@ -263,9 +263,8 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
         {!missing && belowHistory}
         <DeviceReadings except={merged} />
         </HistoryRangeShare>
-        </ChartFrameShare>
         </TrendHue.Provider>
-      </div>
+      </WindowBands>
       {/* The shared footer (ModalFooter): the left group is always there,
           empty or not, so Close sits right as in every dialog. */}
       <ModalFooter onClose={onClose} leading={

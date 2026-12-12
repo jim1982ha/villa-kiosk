@@ -837,14 +837,14 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 /* The y-axis every Weather and Energy history chart draws (ChartAxis). */
 .chart-with-axis { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
 .chart-with-axis > .spark-wrap { flex: 1 1 auto; min-width: 0; }
-.chart-yaxis { position: relative; flex: 0 0 2.6em; font-size: var(--text-2xs, 11px); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.chart-yaxis { position: relative; flex: 0 0 var(--chart-axis-w); font-size: var(--text-2xs, 11px); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .chart-yaxis.left { text-align: right; }
 .chart-yaxis.zoomable { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .chart-yaxis.right { text-align: left; }
 .chart-yaxis-tick { position: absolute; left: 0; right: 0; transform: translateY(50%); line-height: 1; white-space: nowrap; }
 .chart-yaxis-unit { position: absolute; left: 0; right: 0; top: -2em; line-height: 1; opacity: 0.8; white-space: nowrap; }
-.weather-axis.under-yaxis { position: relative; margin-left: calc(2.6em + 6px); }
-.weather-axis.under-yaxis.right { margin-right: calc(2.6em + 6px); }
+.weather-axis.under-yaxis { position: relative; margin-left: calc(var(--chart-axis-w) + 6px); }
+.weather-axis.under-yaxis.right { margin-right: calc(var(--chart-axis-w) + 6px); }
 .chart-with-axis.has-unit { margin-top: 1.6em; }
 /* A line chart's own box (LineChart): no box of its own, only the family hue its filter controls wear
    (--chart-accent, the window's trendHue; absent: the accent). */
@@ -859,17 +859,18 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 .chart-aligned-gutters { display: flex; gap: 6px; align-self: stretch; justify-self: stretch; }
 .chart-aligned-switch { display: flex; align-items: center; height: var(--linked-band-h, 28px); pointer-events: auto; }
 .chart-aligned-switch > * { margin-right: 0; }
-/* A chart without its range filter (two lines) has a narrower left column than a switch: in a window with a switch on
-   a band's line, that column (the chart's and every band's under it alike) is at least the switch's width, so the
-   bands stay exactly under the plot */
-.modal-body:has(.chart-aligned-switch) :is(.chart-with-axis, .chart-aligned-gutters) > .chart-yaxis.left:first-child {
-  flex-basis: max(2.6em, var(--row-switch-w));
+/* ⚠️ THE WINDOW'S LEFT COLUMN, DECIDED ONCE (chartFrame.WindowBands, architecture review 2026-12-12): the window's body
+   says whether a row leads its band with a switch (.band-lead) and whether it has a chart (.no-chart without one).
+   With a chart: a chart without its range filter (two lines) has a narrower left column than a switch, so that column
+   (the chart's and every band's under it alike) is at least the switch's width and the bands stay under the plot.
+   No chart above (owner, 2026-12-12: the switch "on the left of the mini-chart it refers to"): the switch in a column
+   of its width, and every other state band of the window, with its legend, starting after that column too, so all of
+   them keep one time scale (owner, 2026-10-21). Only a state band: a bar chart has its own axis column. */
+.band-lead :is(.chart-with-axis, .chart-aligned-gutters) > .chart-yaxis.left:first-child {
+  flex-basis: max(var(--chart-axis-w), var(--row-switch-w));
 }
-/* No chart above (a state's band; owner, 2026-12-12: the switch "on the left of the mini-chart it refers to"): the
-   switch in a column of its width, and every other band of the window, with its legend, starting after that column
-   too, so all of them keep one time scale (owner, 2026-10-21) */
 .chart-aligned.frameless > .chart-aligned-switch { flex: 0 0 var(--row-switch-w); }
-.modal-body:has(.chart-aligned.frameless) :is(.spark-wrap, .state-timeline-legend):not(.chart-aligned-band *) {
+.band-lead.no-chart :is(.state-band, .state-timeline-legend):not(.chart-aligned-band *) {
   margin-left: calc(var(--row-switch-w) + 6px);
 }
 
@@ -883,20 +884,20 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 .chart-range-kept { background: var(--chart-accent, var(--accent)); }
 .chart-range-thumb { position: absolute; left: calc(50% - 10px); width: 20px; height: 20px; margin-top: -10px; box-sizing: border-box; border-radius: 50%; background: var(--chart-accent, var(--accent)); border: 2px solid var(--bg-modal); box-shadow: var(--elev-1); touch-action: none; }
 .chart-range-thumb:focus-visible { outline: 2px solid var(--chart-accent, var(--accent)); outline-offset: 2px; }
-.weather-axis.under-yaxis.beside-range { margin-left: calc(2.6em + 12px + var(--chart-range-w)); }
+.weather-axis.under-yaxis.beside-range { margin-left: calc(var(--chart-axis-w) + 12px + var(--chart-range-w)); }
 /* The line above every line chart (ChartAxis.ChartUnitLine; owner, 2026-10-26): one height filtered or not, in the
    chart's columns: the unit over the axis numbers (past the slider's column), the range's chip at the right, a right
    axis' unit over it. */
 .chart-unit-line { display: flex; align-items: center; gap: 6px; height: 22px; margin: 0 0 2px; white-space: nowrap; font-size: var(--text-2xs, 11px); }
 .chart-unit-slider { flex: 0 0 var(--chart-range-w); }
 .chart-unit { color: var(--text-secondary); line-height: 1; }
-.chart-unit.left { flex: 0 0 2.6em; text-align: right; }
-.chart-unit.right { flex: 0 0 auto; min-width: 2.6em; text-align: left; }
+.chart-unit.left { flex: 0 0 var(--chart-axis-w); text-align: right; }
+.chart-unit.right { flex: 0 0 auto; min-width: var(--chart-axis-w); text-align: left; }
 .chart-unit-grow { flex: 1 1 auto; min-width: 0; }
 /* The axis fit (ChartAxis.FitMark), in the empty left corner of the dates' row, by the axis' foot: under the axis
    numbers, or under the slider. Out of the row's flow: the row keeps its height and its labels start under the plot. */
-.chart-fit-corner { position: absolute; top: 50%; transform: translateY(-50%); right: calc(100% + 6px); width: 2.6em; display: flex; justify-content: center; }
-.weather-axis.under-yaxis.beside-range .chart-fit-corner { right: calc(100% + 12px + 2.6em); width: var(--chart-range-w); }
+.chart-fit-corner { position: absolute; top: 50%; transform: translateY(-50%); right: calc(100% + 6px); width: var(--chart-axis-w); display: flex; justify-content: center; }
+.weather-axis.under-yaxis.beside-range .chart-fit-corner { right: calc(100% + 12px + var(--chart-axis-w)); width: var(--chart-range-w); }
 .chart-fit-mark { display: inline-flex; align-items: center; justify-content: center; height: 20px; min-width: 22px; padding: 0 2px; border: none; border-radius: 6px; background: var(--bg-input); color: var(--chart-accent, var(--accent)); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .chart-fit-zero { font-size: 9.5px; font-weight: 700; margin-left: -2px; line-height: 1; }
 .chart-range-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 2px 0 7px; border: none; border-radius: 999px; background: var(--chart-accent-soft, var(--accent-soft)); color: var(--chart-accent-ink, var(--accent)); font-size: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent; }
