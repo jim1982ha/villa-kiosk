@@ -118,7 +118,7 @@ class Poster:
                                              reply_to=reply_to)
         mid = await self.send(chat, shown, keyboard=keyboard, document=document, photo=photo,
                               origin=origin, **({"reply_to": reply_to} if reply_to else {}),
-                              **({"silent": True} if how != ringing.RING_NEW else {}))
+                              **({"silent": True} if ringing.silent(how) else {}))
         if keep:
             self._keep(keep, kiosk_messages.note(keep, str((p.get("head") or {}).get("title") or ""), to, text, parts=p,
                                                  keyboard=keyboard, photo=photo, document=document, language=language))

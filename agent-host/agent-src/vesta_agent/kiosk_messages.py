@@ -128,7 +128,8 @@ def of_parts(key: str, p: dict, *, keyboard: dict | None = None, photo: str | No
     if is_incident(key):
         # ⚠️ AN ALERT'S CARD: ITS POP-UP ONLY WHEN IT RINGS (owner, 2026-11-08, visit #154): the tablet pops a card up
         # at each new step, as Telegram rang each; a step that does not ring on Telegram (ringing.decide) is
-        # `quiet` on the tablet too. ⚠️ THE SIREN'S QUESTION IS THE OWNER'S CHATS' ONLY: its buttons on the visit's
+        # `quiet` on the tablet too — a handover as well: the tablet holds the alert's card already (EDIT_ELSE_RING
+        # rings only a chat without a copy). ⚠️ THE SIREN'S QUESTION IS THE OWNER'S CHATS' ONLY: its buttons on the visit's
         # card (visit.Visits.offered) never on the tablet, everyone's card, as never on the facility manager's copy
         rec["buttons"] = [b for b in rec["buttons"] if b["kind"] != button_data.APPROVAL]
         if ringing.decide(key, said.get("stage"), p.get("mark")) != ringing.RING_NEW:

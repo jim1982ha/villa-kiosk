@@ -613,3 +613,17 @@ def test_done_pressed_on_an_open_alert_reads_watched_with_its_close_in_every_cha
     mids = {c: r["mid"] for c, r in agent.thread.shown(1).items()}
     last_kb = {c: kb for (c, m, _), kb in zip(agent.tg.edits, agent.tg.edit_keyboards) if mids.get(c) == m}
     assert last_kb == {GROUP: None, OWNER: None, FM_CHAT: None}, last_kb      # its buttons gone in every chat
+
+
+def test_a_handover_rings_where_the_alert_was_not_yet(agent):
+    # owner, 2026-12-12 ("one ringing rule": whoever must act now is rung): the escalation reaches the owner's own chat,
+    # which held no copy of the alert — it is theirs to act on now, so it arrives with its sound; the group, which held
+    # the villa's copy, gets it edited in place, quietly
+    ha_alert(agent)
+    tick(agent, 20)
+    tick(agent, 50)
+    ids = {i: c for i, (c, _t, _kb) in enumerate(agent.tg.sent, start=1001)}
+    owners = [i for i, c in ids.items() if c == OWNER]
+    assert owners and len(shown(agent, OWNER)) == 1, "the owner's chat gets the alert, one message"
+    assert all((OWNER, i) not in agent.tg.silent for i in owners), "a handover to a chat without a copy rings"
+    assert not [i for i, c in ids.items() if c == GROUP], "the group's copy is edited, never sent again"

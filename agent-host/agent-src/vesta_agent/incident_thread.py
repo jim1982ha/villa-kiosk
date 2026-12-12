@@ -142,15 +142,15 @@ class IncidentThread:
                       photo=None, sheet: str | None = None, origin=None, reply_to: int | None = None) -> int | None:
         """Thread `iid`'s copy (an incident, an approval request) in `chat`: `text`, laid out from `parts` (layout.py) to
         `limit`, with `keyboard`, `document` or `photo` ((base64, mime)). `how` (ringing.decide, the caller's): a quiet
-        step is an edit of the chat's copy (`restep`) when it holds one, else it is sent without a sound; a step that
-        rings is sent. Sent, its id is recorded at once, then it becomes the chat's copy and the older one goes
+        step is an edit of the chat's copy (`restep`) when it holds one, else it is sent without a sound; a handover is
+        the same edit, else sent with its sound; a step that rings is sent. Sent, its id is recorded at once, then it becomes the chat's copy and the older one goes
         (`_post`). Not taken (Telegram off, or refusing), the tablet is told it all the same (`tell`). `sheet`: `photo`
         is a visit's sheet (its fingerprint), never the tablet's. The message id, or None when nothing arrived.
 
         ⚠️ ONE WAY IN (architecture review, 2026-11-20): the send happened outside the thread, and each caller (the
         poster, a re-send, a picture) had to send, call `sent`, then `post` — a caller that forgot `sent` left a copy a
         stop could strand with live buttons (#199)."""
-        if how == ringing.EDIT_QUIET:
+        if how in (ringing.EDIT_QUIET, ringing.EDIT_ELSE_RING):
             # ⚠️ A QUIET STEP IS AN EDIT (owner, 2026-11-08, live #154): a chat that shows the alert already gets its
             # copy edited in place, its picture kept — never sent again (restep)
             mid = await self.restep(iid, chat, {**parts, "limit": limit}, keyboard)
@@ -158,7 +158,7 @@ class IncidentThread:
                 return mid
         mid = await self._send(iid, chat, text, {**parts, "limit": limit}, keyboard=keyboard, document=document,
                                photo=photo, origin=origin, sheet=sheet, **({"reply_to": reply_to} if reply_to else {}),
-                               **({"silent": True} if how != ringing.RING_NEW else {}))
+                               **({"silent": True} if ringing.silent(how) else {}))
         if not mid:
             # ⚠️ THE TABLET TOO WHEN TELEGRAM DID NOT TAKE IT (off, or refused): the thread records only what arrived, and
             # the tablet is the second place precisely for when Telegram is not there (spec, "Without the internet").
@@ -802,7 +802,7 @@ class IncidentThread:
                 elif said == "not_media":
                     mid = await self._send(iid, chat, text, p, keyboard=kb, sheet=made,
                                            photo=(base64.b64encode(jpeg).decode(), "image/jpeg"),
-                                           **({"silent": True} if ringing.PICTURE != ringing.RING_NEW else {}))
+                                           **({"silent": True} if ringing.silent(ringing.PICTURE) else {}))
                     if mid:
                         await self._post(iid, chat, mid, p, buttons=bool(kb), keyboard=kb, sheet=made)
                         n += 1
