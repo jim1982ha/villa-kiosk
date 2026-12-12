@@ -256,7 +256,7 @@ def settle(incident: int, note: str, mark: str | None = None, note_in: dict | No
 
 def ha_message(incident: int, text: str, context: str | None, stage: str | None = None, status: str | None = None,
                status_in: dict | None = None, as_it_stands: bool = False, messages=None, takes=None,
-               at: str | None = None, alone: bool = False, since: str | None = None) -> dict:
+               at: str | None = None, alone: bool = False, since: str | None = None, after_close: bool = False) -> dict:
     """Home Assistant's own messages of the automation run `context` (the event's context) become `incident`'s
     messages, rewritten as `text` under the incident's heading, like every other notice about it (`stage`: STAGES;
     `status_in`: as `message`'s). `as_it_stands`: the incident closed before this message (the rule's late all-clear)
@@ -271,10 +271,16 @@ def ha_message(incident: int, text: str, context: str | None, stage: str | None 
     drill #129: "Alert sent 22:57", VESTA's take-over, for an alert sent at 22:55). `alone`: the tablet's card only,
     no chat's message taken over or sent — ⚠️ A VISIT THAT ENDED WHILE VESTA WAS AWAY (owner's drill, 2026-11-07, #138):
     the villa's cards are final, VESTA records the visit and the tablet shows its one card. `since`: since when its
-    problem lasts (ISO), a lasting repeat's (stage "lasting"): its Status line counts the repeats from it."""
+    problem lasts (ISO), a lasting repeat's (stage "lasting"): its Status line counts the repeats from it.
+
+    `after_close`: the end of an incident closed before it (the rule's late all-clear): every chat's card stays and
+    says `status` after the close it shows, edited quietly, the tablet's card with it (no `status`: it stays as it
+    is); the run's message goes in a chat holding a card, and is taken over only in a chat holding none. ⚠️ (owner,
+    2026-12-12, #308: the villa's all-clear replaced the card by a new message, a fresh notification with the old
+    close and nothing saying the door was locked.)"""
     m = {"incident_id": int(incident), "text": text, "context": context,
          **({"status": status, **_in("status_in", status_in)} if status else {}),
-         **({"as_it_stands": True} if as_it_stands else {})}
+         **({"as_it_stands": True} if as_it_stands else {}), **({"after_close": True} if after_close else {})}
     if messages is not None:
         m["messages"] = [[int(c), int(mid)] for c, mid in messages]
     if takes:
