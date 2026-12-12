@@ -1078,11 +1078,10 @@ button.energy-rank-row.energy-rank-group:focus-visible { outline: 2px solid var(
 .chart-modal .modal-body { display: flex; flex-direction: column; }
 .weather-ranges-row { display: flex; justify-content: flex-end; margin: 6px 0 10px; }
 
-/* What a device that is on shows (panels/NowOn, drawn by ControlFrame under the power button; owner 2026-12-11/12): its app's logo (or a plain
-   icon), "Now on", its name and a player's Play / Pause (another device's activity pill), in place of the pill above. The logo's tile is white in every theme
+/* What a device that is on shows (panels/NowOn, drawn by ControlFrame under the power button; owner 2026-12-11/12): its source's logo (every
+   source has one, config/appLogos), "Now on", its name and a player's Play / Pause (another device's activity pill), in place of the pill above. The logo's tile is white in every theme
    (.app-tile), so a black logo (Apple TV) reads in the dark one; the device's badge (map, header, lists) bakes the same white face (badgeIcons APP_FACE). */
 .app-tile { background: #FFFFFF; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.app-tile .app-mark.plain { color: #565B55; }
 .now-on {
   display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 16px;
   background: color-mix(in srgb, var(--state, var(--accent)) 10%, var(--bg-modal));
