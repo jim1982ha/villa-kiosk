@@ -1,3 +1,7 @@
+## 2.496.1026
+
+- A player that is playing or paused is drawn blue, like a curtain partly open or a lock moving: in its history, its Now on row and its Play / Pause button. Its power "On" stays red and "Off" green; the "Map colours & keys" legend says so.
+
 ## 2.496.1025
 
 - Every app logo fills its place: on the map, in the window's header and on the Now on row, a tile logo (Disney+, Prime Video, Plex, HDMI…) is the whole tile and a plain one (YouTube, LG…) spans nearly all of its white tile, with no wide white frame. The TV's home screen ("Home") shows the LG logo.
