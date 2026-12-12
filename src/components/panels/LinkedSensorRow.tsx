@@ -24,7 +24,7 @@ export const LINKED_BAND_PX = 28;
 export default function LinkedSensorRow({ entityId, label, role, control }: {
   entityId: string;
   label: string;
-  /** A linked entity that CAN be switched (a light, a switch): its switch, before its name. Its band is then its own
+  /** A linked entity that CAN be switched (a light, a switch): its switch, on its band's line left of it. Its band is then its own
    *  domain's states (owner, 2026-11-14: the switch row moved here from the top of the window, under the history,
    *  where a camera's motion sensor sits). */
   control?: ReactNode;
@@ -44,12 +44,17 @@ export default function LinkedSensorRow({ entityId, label, role, control }: {
   // ⚠️ UNDER THE WINDOW'S CHART, EXACTLY (owner, 2026-11-14): its bar over the plot's own columns and time (chartFrame)
   const frame = useChartFrame();
   const span = frame?.window;
+  const colorFor = reading?.stateColor ?? historyStateColor(entityId, rule);
+  // ⚠️ ITS SWITCH IN ITS BAND'S COLOUR NOW (owner, 2026-12-12: "change the toggle colour accordingly ... so it's
+  // consistent"): a linked light off reads its band's "Off" colour, on its "On" colour (03-panels.css --band-now); a
+  // device list's switch keeps grey off, red on (owner, 2026-12-09)
+  const now = control && entity ? colorFor(entity.state) : undefined;
   const name = <div className="panel-linked-label" data-tip={`${label} (${role})`}>{label} <span className="muted">({role})</span></div>;
   return (
-    <div className="field panel-linked-history" style={{ ["--linked-band-h" as string]: `${LINKED_BAND_PX}px` }}>
-      {/* its name at the window's edge, as every sub-title; its switch on its band's line, in the chart's left column
-          (owner, 2026-12-11); with no chart above, at the end of its name's line, so every band keeps the full width */}
-      {control && !frame ? <div className="panel-linked-head">{name}{control}</div> : name}
+    <div className={`field panel-linked-history${now ? " band-coloured" : ""}`} style={{ ["--linked-band-h" as string]: `${LINKED_BAND_PX}px`, ...(now ? { ["--band-now" as string]: now } : {}) }}>
+      {/* its name at the window's edge, as every sub-title; its switch on its band's line, left of it: in the chart's
+          left column (owner, 2026-12-11), or before the band when no chart is above (owner, 2026-12-12) */}
+      {name}
       <AlignedToChart frame={frame} lead={control}>
       <StateTimeline
         data={data}
@@ -58,7 +63,7 @@ export default function LinkedSensorRow({ entityId, label, role, control }: {
         grainMs={range.grainMs}
         end={span ? span.to : end}
         height={LINKED_BAND_PX}
-        colorFor={reading?.stateColor ?? historyStateColor(entityId, rule)}
+        colorFor={colorFor}
         labelFor={stateWords(entityId, entity?.attributes.device_class as string | undefined)}
       />
       </AlignedToChart>

@@ -248,7 +248,7 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
         {linkedSensor && <LinkedSensorRow entityId={linkedSensor.entityId} label={linkedSensor.label} role="linked entity" />}
         {/* The device's linked entity that can be SWITCHED (Advanced Settings), in every panel type: the same row, the
             same place, as a linked sensor and a camera's motion sensor (owner, 2026-11-14: it sat above the reading),
-            its switch before its name, its band over the window's range. The same switch as the group window's rows. */}
+            its switch left of its band, its band over the window's range. The same switch as the group window's rows. */}
         {linked && <SwitchedRow row={linked} role="linked entity" />}
         {/* The device's automation (Advanced Settings, owner 2026-12-11: "right below the linked entity line"): the same
             row and the same switch, on while the automation is enabled; the owner's only (useOpenPanelActions). */}
@@ -281,7 +281,7 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
 }
 
 /** A row of the card that switches an entity (the device's linked entity, its automation): its band under the window's
- *  history (LinkedSensorRow), its own switch before its name: a toggle, or a lock's padlock (SwitchFace), in its
+ *  history (LinkedSensorRow), its own switch left of its band: a toggle, or a lock's padlock (SwitchFace), in its
  *  device's colours. The same switch as the group window's rows. */
 function SwitchedRow({ row, role }: { row: SwitchRow; role: "linked entity" | "automation" }) {
   return (
