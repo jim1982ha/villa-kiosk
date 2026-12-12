@@ -45,13 +45,9 @@ export default function LinkedSensorRow({ entityId, label, role, control }: {
   const frame = useChartFrame();
   const span = frame?.window;
   const colorFor = reading?.stateColor ?? historyStateColor(entityId, rule);
-  // ⚠️ ITS SWITCH IN ITS BAND'S COLOUR NOW (owner, 2026-12-12: "change the toggle colour accordingly ... so it's
-  // consistent"): a linked light off reads its band's "Off" colour, on its "On" colour (03-panels.css --band-now); a
-  // device list's switch keeps grey off, red on (owner, 2026-12-09)
-  const now = control && entity ? colorFor(entity.state) : undefined;
   const name = <div className="panel-linked-label" data-tip={`${label} (${role})`}>{label} <span className="muted">({role})</span></div>;
   return (
-    <div className={`field panel-linked-history${now ? " band-coloured" : ""}`} style={{ ["--linked-band-h" as string]: `${LINKED_BAND_PX}px`, ...(now ? { ["--band-now" as string]: now } : {}) }}>
+    <div className="field panel-linked-history" style={{ ["--linked-band-h" as string]: `${LINKED_BAND_PX}px` }}>
       {/* its name at the window's edge, as every sub-title; its switch on its band's line, left of it: in the chart's
           left column (owner, 2026-12-11), or before the band when no chart is above (owner, 2026-12-12) */}
       {name}
