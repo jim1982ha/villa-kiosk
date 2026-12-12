@@ -90,10 +90,21 @@ const LOGOS: { word: RegExp; logo: AppLogo }[] = [
     ] } },
   // the TV's own apps and its tuner: one LG logo for all of them (owner, 2026-12-12: "for all the LG related
   // apps/source: a unique logo is enough"); last, so a brand named in the source wins ("beIN Sports Connect")
-  { word: /^(lg\b.*|apps|settings|live tv|camera|home hub|media player|sports)$/i, logo: { title: "LG", parts: [
+  { word: /^(lg\b.*|apps|settings|live tv|camera|home|home hub|media player|sports)$/i, logo: { title: "LG", parts: [
       { hex: "#A50034", d: "M14.522 14.078h3.27v1.33h-4.847v-6.83h1.577v5.5zm6.74-1.274h1.284v1.195c-.236.09-.698.18-1.137.18-1.42 0-1.893-.721-1.893-2.186 0-1.398.45-2.221 1.869-2.221.791 0 1.24.248 1.612.722l.982-.903c-.6-.855-1.646-1.114-2.629-1.114-2.208 0-3.368 1.205-3.368 3.504 0 2.288 1.047 3.528 3.358 3.528 1.06 0 2.096-.27 2.66-.665V11.53h-2.739v1.274zM5.291 6.709a5.29 5.29 0 1 1 0 10.582 5.291 5.291 0 1 1 0-10.582m3.16 8.457a4.445 4.445 0 0 0 1.31-3.161v-.242l-.22.001H6.596v.494h2.662l-.001.015a3.985 3.985 0 0 1-3.965 3.708 3.95 3.95 0 0 1-2.811-1.165 3.952 3.952 0 0 1-1.164-2.811c0-1.061.414-2.059 1.164-2.81a3.951 3.951 0 0 1 2.81-1.164l.252.003v-.495l-.251-.003a4.475 4.475 0 0 0-4.47 4.469c0 1.194.465 2.316 1.309 3.161a4.444 4.444 0 0 0 3.16 1.31 4.444 4.444 0 0 0 3.162-1.31m-2.91-1.297V9.644H5.04v4.72h1.556v-.495H5.543zm-1.265-3.552a.676.676 0 1 0-.675.674.676.676 0 0 0 .675-.674" },
     ] } },
 ];
+
+/** ⚠️ EVERY LOGO FILLS ITS PLACE (owner, 2026-12-12: "can't it take the whole available space in their placeholder ?",
+ *  then "make sure all the logo are consistently taking the whole space"): the face it is drawn on and its marks, with
+ *  the share of the face the marks span. A logo that is an app tile (Disney+, an HDMI input) is its own face, its marks
+ *  across all of it; a plain logo (YouTube, LG) takes the white face, so a black logo reads in the dark theme too, its
+ *  marks across nearly all of it, a thin white edge kept so they do not touch the corners. One rule for the window's
+ *  tile (AppMark) and the map's badge (badgeIcons). */
+export function logoFace(logo: AppLogo): { face: string; marks: LogoPart[]; share: number } {
+  const [first, ...marks] = logo.parts;
+  return first?.d === TILE ? { face: first.hex, marks, share: 1 } : { face: "#FFFFFF", marks: logo.parts, share: 0.86 };
+}
 
 /** ⚠️ EVERY SOURCE HAS A LOGO (owner, 2026-12-12: "make sure there is a logo for each of them"): its brand's when the
  *  Kiosk carries it (LOGOS, the TV's own apps as LG's), an HDMI input as a tile with its number ("JBL Sound Bar (HDMI2)"

@@ -1,3 +1,7 @@
+## 2.496.1025
+
+- Every app logo fills its place: on the map, in the window's header and on the Now on row, a tile logo (Disney+, Prime Video, Plex, HDMI…) is the whole tile and a plain one (YouTube, LG…) spans nearly all of its white tile, with no wide white frame. The TV's home screen ("Home") shows the LG logo.
+
 ## 2.496.1024
 
 - Plex shows its app tile (white "plex" on black, its chevron yellow) and Homebrew Channel its own mug icon, instead of the plain Plex wordmark and an "H" tile.
