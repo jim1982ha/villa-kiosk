@@ -796,7 +796,8 @@
 /* ⚠️ GREY WHEN OFF, RED WHEN ON (owner, 2026-12-09, reversing 2026-11-22's green track, colour code rule 3 option B:
    "to make it less confusing for the users … make it grey when OFF (and keep the red active colour)"): a green track
    read as "on" in a list where every row said "Off". The knob white, its position saying off or on. A padlock below
-   keeps its state's colours (locked green, unlocked red). */
+   keeps its state's colours (locked green, unlocked red). A window's linked switch, beside its band, is filled in the
+   band's colour for its state instead (owner, 2026-12-12; 03-panels.css .band-coloured). */
 .summary-entity-toggle.on { background: var(--status-active); }
 /* The row switch's "Unlock …?" — on its own line under the row, full width
    (EntityRowToggle; the row wraps only while it is open). */
@@ -826,10 +827,6 @@
 /* A linked entity's band (LinkedSensorRow), under the device's own: its name above it at the window's edge, a
    switchable one's switch on the band's line (owner, 2026-12-11; chartFrame.AlignedToChart `lead`) */
 .panel-linked-history .panel-linked-label { margin-bottom: 6px; }
-/* a window with no chart above: the switch at the end of its name's line, every band the window's full width */
-.panel-linked-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; min-width: 0; }
-.panel-linked-head .panel-linked-label { margin-bottom: 0; min-width: 0; }
-.panel-linked-head .summary-entity-toggle { margin-right: 0; }
 
 @media (max-width: 720px) {
   /* THE BAR HUGS ITS TILES. It is a floating surface like every other one in
