@@ -67,5 +67,9 @@ export const HAServices = {
   // --- Generic toggle (works for switch, input_boolean, light, fan, …) ---
 
   // --- Media ---
-  mediaPlayPause: (ws: WS, id: string) => ws.callService("media_player", "media_play_pause", {}, t(id)),
+  // ⚠️ PAUSE OR PLAY, NEVER THE TOGGLE (owner, 2026-12-12: "I see the play button blink but never updates to pause"): a
+  // TV ignored media_play_pause while media_pause and media_play each acted and reported at once (tested live). The button
+  // already says which one it does, so it sends that one.
+  mediaPlayOrPause: (ws: WS, id: string, pause: boolean) =>
+    ws.callService("media_player", pause ? "media_pause" : "media_play", {}, t(id)),
 };
