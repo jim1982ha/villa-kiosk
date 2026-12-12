@@ -1,3 +1,7 @@
+## 2.496.1020
+
+- A window's linked switch is grey when off and red when on again, as everywhere else (the band colour of 2.496.1018 is undone); it stays on the left of its band.
+
 ## 2.496.1019
 
 - Publishes 2.496.1018 (its check now finds the switch rows by their new look); nothing else changes.
