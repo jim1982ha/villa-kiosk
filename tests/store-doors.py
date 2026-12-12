@@ -472,8 +472,10 @@ async def main() -> None:
     status, _ = await call("POST", "/announcement-press", {}, press)
     ck("no session: 401, nothing fired", status == 401 and fired == [], (status, fired))
     status, body = await call("POST", "/announcement-press", guest, press)
-    ck("a guest presses a button the ring offers: the press signal goes with its command and the ring's key",
-       status == 200 and fired == [press], (status, body, fired))
+    ck("a guest presses a button the ring offers: the press signal goes with its command, the ring's key and who "
+       "pressed (the profile's own name)",
+       status == 200 and fired == [{**press, "by": proxy._profile_label("guest")}] and fired[0]["by"],
+       (status, body, fired))
     fired.clear()
     for who, wrong in (("another command", {"key": "run-2", "command": "/open_everything"}),
                        ("another ring's key", {"key": "run-1", "command": "/unlock_gate"}),
