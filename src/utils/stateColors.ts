@@ -24,9 +24,9 @@ export const isNoHistory = (state: string): boolean => state === NOT_KEPT || sta
  * object, the map, the Cockpit, the presence tile, the camera's bar and the "Map colours & keys" legend.
  *
  *   usual         green        alive, in its usual state: off, closed, locked, clear, disarmed, docked, idle
- *   active        red          on, doing something, nothing wrong: on, open, unlocked, motion seen, occupied, playing,
- *                              armed
- *   transitional  blue         in between: moving (opening, closing, locking, arming, returning), or a cover partly open
+ *   active        red          on, doing something, nothing wrong: on, open, unlocked, motion seen, occupied, armed
+ *   transitional  blue         in between: moving (opening, closing, locking, arming, returning), a cover partly open,
+ *                              a player playing or paused (owner, 2026-12-12)
  *   warn          amber        needs attention: an alarm (a leak, smoke, jammed, a fault word), a critical device
  *                              offline, a critical door unlocked
  * ⚠️ SWAPPED (owner, 2026-11-15): active was green and the alarm red before; a lock was its own exception (locked green,
@@ -165,10 +165,13 @@ const UNIVERSAL_STATES: Record<string, StatusKey> = {
   clear: "usual",
   connected: "usual",
   // media / capture
-  playing: "active",
+  // ⚠️ PLAYING AND PAUSED ARE "IN BETWEEN", BLUE (owner, 2026-12-12: "the Playing colour shall be the same colour as the
+  // Partial Open or Locking / Unlocking colour for consistency", then Paused "Blue, like Playing", no new colour): a
+  // player in the middle of something, playing or held, as a cover partly open; "on" (its power) stays red, "off" green
+  playing: "transitional",
   recording: "active",
   streaming: "active",
-  paused: "usual",
+  paused: "transitional",
   standby: "usual",
   idle: "usual",
   // motion

@@ -33,12 +33,12 @@ console.log("  a TV:");
   // the villa's LG TV's features (it can pause and play, among others)
   const tv = (state, source) => e("media_player.tv", state, { supported_features: 4415421, ...(source === undefined ? {} : { source }) });
   const yt = win("power", tv("playing", "YouTube AdFree")), paused = win("power", tv("paused", "Netflix"));
-  ck("on with a source: its pill says it (YouTube AdFree as YouTube), its Now on row what it does, with its logo",
+  ck("on with a source: its pill says it (YouTube AdFree as YouTube), its Now on row what it does (Playing blue, owner 2026-12-12), with its logo",
      yt.pill.text === "YouTube" && yt.pill.status === "active" && yt.nowOn?.source === "YouTube" && yt.nowOn.logo?.title === "YouTube"
-     && yt.nowOn.activity.text === "Playing" && yt.nowOn.activity.status === "active", yt);
-  ck("paused: still ON (its power), Now on says Paused in the resting colour, not Playing's",
-     paused.power.on && paused.nowOn?.activity.text === "Paused" && paused.nowOn.activity.status === "usual"
-     && paused.nowOn.activity.tone !== yt.nowOn.activity.tone && paused.pill.status === "active", paused);
+     && yt.nowOn.activity.text === "Playing" && yt.nowOn.activity.status === "transitional", yt);
+  ck("paused: still ON (its power), Now on says Paused in Playing's blue (owner, 2026-12-12: \"Blue, like Playing\")",
+     paused.power.on && paused.nowOn?.activity.text === "Paused" && paused.nowOn.activity.status === "transitional"
+     && paused.nowOn.activity.tone === yt.nowOn.activity.tone && paused.pill.status === "active", paused);
   const bare = win("power", tv("on")), standby = win("power", tv("standby", "HDMI 1")), input = win("power", tv("on", "HDMI 1"));
   ck("on with no source: \"On\", no Now on row; in standby \"Off\" whatever its source; an input wears its HDMI tile",
      pill(bare) === "On|active|active" && bare.nowOn === undefined && pill(standby) === "Off|usual|usual" && standby.nowOn === undefined
