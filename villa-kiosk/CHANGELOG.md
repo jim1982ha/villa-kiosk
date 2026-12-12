@@ -1,3 +1,19 @@
+## 2.496.1025
+
+- Every app logo fills its place: on the map, in the window's header and on the Now on row, a tile logo (Disney+, Prime Video, Plex, HDMI…) is the whole tile and a plain one (YouTube, LG…) spans nearly all of its white tile, with no wide white frame. The TV's home screen ("Home") shows the LG logo.
+
+## 2.496.1024
+
+- Plex shows its app tile (white "plex" on black, its chevron yellow) and Homebrew Channel its own mug icon, instead of the plain Plex wordmark and an "H" tile.
+
+## 2.496.1023
+
+- Every source of the TV has its logo: Disney+ and Prime Video as their app tiles, AirPlay, Glasshouse, the web browser as a CCTV sign, each HDMI input as a tile with its number (the sound bar's is HDMI 2), one LG logo for the TV's own apps (Live TV, Apps, Settings, Camera, Home Hub, LG Gallery+, LG Link, Media Player, Sports), and any other app its first letter on a tile.
+
+## 2.496.1022
+
+- A TV on Disney+, Prime Video, beIN Sports Connect, the web browser or Plex (LG's "PlxNative") shows that app's logo, on the map, in its window's header and on its Now on row; Disney+, Prime Video and beIN Sports in their own colours.
+
 ## 2.496.1021
 
 - A device window decides once where its charts start, and the switch's grey or red is set in one place; the checks now read a window's switches by their names on screen. The one change on screen: in a window with a switch and no chart, a bar chart (energy, rain) starts at the window's edge again instead of being pushed right.

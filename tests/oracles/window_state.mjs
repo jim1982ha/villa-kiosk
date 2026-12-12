@@ -40,9 +40,9 @@ console.log("  a TV:");
      paused.power.on && paused.nowOn?.activity.text === "Paused" && paused.nowOn.activity.status === "usual"
      && paused.nowOn.activity.tone !== yt.nowOn.activity.tone && paused.pill.status === "active", paused);
   const bare = win("power", tv("on")), standby = win("power", tv("standby", "HDMI 1")), input = win("power", tv("on", "HDMI 1"));
-  ck("on with no source: \"On\", no Now on row; in standby \"Off\" whatever its source; an input has no logo",
+  ck("on with no source: \"On\", no Now on row; in standby \"Off\" whatever its source; an input wears its HDMI tile",
      pill(bare) === "On|active|active" && bare.nowOn === undefined && pill(standby) === "Off|usual|usual" && standby.nowOn === undefined
-     && input.nowOn?.source === "HDMI 1" && input.nowOn.logo === undefined);
+     && input.nowOn?.source === "HDMI 1" && input.nowOn.logo?.title === "HDMI 1");
   const box = win("power", e("switch.tv_box", "on", { source: "Netflix", supported_features: 1 }));
   const mute = win("power", e("media_player.radio", "playing", { source: "Spotify", supported_features: 4 }));
   const half = win("power", e("media_player.box", "playing", { source: "Spotify", supported_features: 1 }));
