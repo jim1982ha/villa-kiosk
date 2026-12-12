@@ -1,3 +1,7 @@
+## 2.496.1019
+
+- Publishes 2.496.1018 (its check now finds the switch rows by their new look); nothing else changes.
+
 ## 2.496.1018
 
 - A linked entity's or automation's switch sits on the left of its band in every window, also under a state's band (AP Pool State's LED sat at the right of its name); the window's bands then all start after it, so their times stay under each other.
