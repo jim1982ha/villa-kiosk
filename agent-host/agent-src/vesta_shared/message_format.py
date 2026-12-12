@@ -202,6 +202,10 @@ class Step(NamedTuple):
     #: its message rings (a new message, with a sound, and the tablet's pop-up): the first alert, its return, a
     #: stronger step, the one reminder. Every other step is told quietly (rings).
     rings: bool = False
+    #: it hands the alert to someone (an escalation): it rings in a chat that holds no copy of the alert — it is theirs to
+    #: act on now — and is a quiet edit where the chat holds one (hands_over). ⚠️ WHOEVER MUST ACT NOW IS RUNG (owner,
+    #: 2026-12-12, "one ringing rule"): a handover reached a chat with no copy without a sound, while Need help rang
+    hands_over: bool = False
 
 
 #: EVERY STEP OF AN ALERT, ONE LINE EACH (architecture review, 2026-10-17: a step was named in five tables — the
@@ -221,7 +225,7 @@ STEPS: dict[str, Step] = {
     # number (owner, 2026-10-18), and its card and the digest said "(again: 3 times in 7 days)" while Telegram said New
     "new": Step("Alert sent", "new", timed=False, starts_run=True, line="Alert sent {at}{times} (to: {who})", rings=True),
     "reminder": Step("Reminder sent", "existing", timed=True, rings=True),
-    "escalated": Step("Escalation sent", "existing", timed=True),
+    "escalated": Step("Escalation sent", "existing", timed=True, hands_over=True),
     "update": Step("Update sent", "existing", timed=False),
     "back": Step("Back: alert sent", "existing", timed=True, starts_run=True,
                  line="Back at {at}{times} (to: {who})", rings=True),
@@ -276,11 +280,19 @@ def rings(stage: str | None, mark: str | None = None) -> bool:
     ⚠️ RING ONLY FOR WHAT CHANGES THE PICTURE (owner, 2026-11-08, visit #154: the card, a separate siren question and a
     reminder all rang for one visit): the first alert, its return, a stronger step and the one reminder ring (STEPS
     `rings`); the siren's question rings too. How a message of a step goes in a chat is vesta_agent/ringing.py's, which
-    reads this. Every other step (an escalation, a still-there
-    repeat, a reopening, an answer, a close) is told quietly: sent without a sound or edited in place."""
+    reads this. Every other step (a still-there repeat, a reopening, an answer, a close) is told
+    quietly: sent without a sound or edited in place — an escalation too where the chat holds the alert; where it does
+    not, it rings (hands_over)."""
     s = STEPS.get(stage or "")
     # a person's Need help forwarded to the escalation role rings: someone is asking for help (owner, 2026-11-09)
     return mark == "help" or (bool(s) and s.rings)
+
+
+def hands_over(stage: str | None) -> bool:
+    """Does a message of an alert's step `stage` hand the alert to someone (STEPS `hands_over`): it rings where the
+    chat holds no copy of the alert, and is a quiet edit where it holds one (vesta_agent/ringing.py)."""
+    s = STEPS.get(stage or "")
+    return bool(s) and s.hands_over
 
 
 def folds(stage: str | None) -> bool:
