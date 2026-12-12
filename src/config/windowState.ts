@@ -41,10 +41,13 @@ export interface NowShowing {
   logo: AppLogo | undefined;
 }
 
-/** What the device is doing with what it shows ("Playing", "Paused"), in that state's own pill: the window's Now on
- *  row (panels/NowOn). */
+/** The window's Now on row (panels/NowOn): what it shows, and what the device is doing with it ("Playing", "Paused"),
+ *  in that state's own pill unless the device can be paused. */
 export interface NowOnRow extends NowShowing {
   activity: WindowPill;
+  /** A player that can play or pause (canPlayPause): its pill IS its Play / Pause button (owner, 2026-12-12: "allow
+   *  user to directly play/pause in this pill"), named by what a tap does; any other device's says its activity. */
+  player: boolean;
 }
 
 export interface WindowState {
@@ -54,7 +57,7 @@ export interface WindowState {
   power: DeviceSwitch & { on: boolean; leads: Record<string, string> };
   /** The pill above its controls (ControlFrame), or what GenericPanel shows. */
   pill: WindowPill;
-  /** A switch that is on and says what it shows: its Now on row, drawn in place of the pill. */
+  /** A switch that is on and says what it shows: its Now on row, drawn under its power button instead of the pill. */
   nowOn: NowOnRow | undefined;
   /** What is chosen now (a mode, a speed, a light's colour) is filled in the pill's colour (`--state`,
    *  stateColors.stateFill), so it cannot say another state than the pill. */
@@ -82,8 +85,16 @@ function sourceOf(entity: HassEntity | undefined): string | undefined {
   return /^youtube adfree$/i.test(name) ? "YouTube" : name;
 }
 
+/** A player that says it can pause or play (HA's media_player features PAUSE 1, PLAY 16384): its window offers
+ *  Play / Pause (panels/PlayPause). The bits are a player's: another domain's same bits mean something else. */
+export function canPlayPause(entity: HassEntity | undefined, entityId: string): boolean {
+  const f = Number(entity?.attributes.supported_features ?? 0);
+  return entityId.startsWith("media_player.") && ((f & 1) !== 0 || (f & 16384) !== 0);
+}
+
 /** What a device shows while its switch is on (devicePower: a paused TV is on), undefined when it is not on or
- *  reports no source. The window's header wears its logo (BasePanel), its Now on row says it (`nowOn`). */
+ *  reports no source. Its badge wears its logo (badgeIconKeys.iconKeyFor: map, header, lists), its Now on row says
+ *  it (`nowOn`). */
 export function nowShowing(entity: HassEntity | undefined, entityId: string): NowShowing | undefined {
   if (deviceSwitch(entity, entityId).position !== "on") return undefined;
   const source = sourceOf(entity);
@@ -138,7 +149,7 @@ export function deviceWindowState(
     if (shows && entity) {
       pill = { ...pill, text: shows.source };
       const activity = stateWords(id, entity.attributes.device_class as string | undefined)(entity.state);
-      nowOn = { ...shows, activity: pillOf(activity, stateStatus(id, entity.state, rule)) };
+      nowOn = { ...shows, activity: pillOf(activity, stateStatus(id, entity.state, rule)), player: canPlayPause(entity, id) };
     }
   } else {
     const dc = entity?.attributes.device_class as string | undefined;
