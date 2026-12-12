@@ -11,23 +11,11 @@
 
 import { authorWords } from "@/auth/roles";
 import { faultSource } from "./issueSource";
+import { automationName } from "@/config/EntityMap";
 import type { FaultRaiser, FmTicket } from "./fmTypes";
 
 /** Said when nothing tells what made it. */
 export const ORIGIN_UNKNOWN = "Source not recorded.";
-
-/** What separates a blueprint's prefix from an automation's own name ("critical_condition---master_bedroom_unlocked"). */
-const PREFIX = "---";
-
-/** An automation's own name, as a person reads it: its friendly name after a blueprint's prefix, "_" read as spaces,
- *  its first letter a capital ("critical_condition---master_bedroom_unlocked" → "Master bedroom unlocked"); none: its
- *  entity id's object id so read. */
-export function automationName(friendly: string | undefined, entityId: string): string {
-  let text = (friendly ?? "").trim() || entityId.split(".").slice(1).join(".");
-  if (text.includes(PREFIX)) text = text.slice(text.indexOf(PREFIX) + PREFIX.length);
-  text = text.replace(/_/g, " ").replace(/\s+/g, " ").trim();
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
 
 /** The villa automation `id` named: "the villa's automation "Master bedroom unlocked" (critical_condition---…)", its
  *  name from the villa's live states (`friendlyOf`), its friendly name (else its id) after it when that says more. A

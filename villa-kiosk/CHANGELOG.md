@@ -1,3 +1,7 @@
+## 2.496.1017
+
+- A device's automation is called by the part of its name after "---", with spaces for "_": "critical_schedule---massage_jet_pump" now reads "Massage jet pump", as the alerts already name it.
+
 ## 2.496.1016
 
 - The TV's Play / Pause button works: a tap pauses or plays the TV and the button follows within a second (it used to blink and stay as it was).
