@@ -115,6 +115,14 @@ console.log("\n  a removed device's 3D object, pointed at another entity:");
   ck("pointed: the new entity stores no name of its own — it is called by Home Assistant's, live",
      c.entityMap["light.new_name"] && !("label" in c.entityMap["light.new_name"])
      && em.labelOf("light.new_name", c.entityMap, { "light.new_name": { attributes: { friendly_name: "New" } } }) === "New");
+  const { automationName } = em;
+  const shown = (id, friendly_name) => em.labelOf(id, {}, { [id]: { attributes: { friendly_name } } });
+  ck("an automation's name: what follows its \"---\", spaces for its \"_\" (owner, 2026-12-12), as an alert names it; another device's as it is",
+     shown("automation.x", "critical_schedule---massage_jet_pump") === "Massage jet pump"
+     && shown("automation.x", "critical_schedule---massage_jet_pump") === automationName("critical_schedule---massage_jet_pump", "automation.x")
+     && shown("automation.x", "Pool---Night_Pump") === "Night Pump" && shown("automation.x", "Pump schedule") === "Pump schedule"
+     && shown("automation.x", "Pump_Schedule") === "Pump Schedule" && shown("automation.x", "ends---") === "ends---" && shown("switch.x", "A---B_C") === "A---B_C",
+     [shown("automation.x", "critical_schedule---massage_jet_pump"), shown("automation.x", "Pool --- Night pump")]);
 }
 
 {
