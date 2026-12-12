@@ -232,18 +232,23 @@ ck("  ...and every window's pill says the state the same way: On active, Off usu
   // brand's, LG's for the TV's own apps ("a unique logo is enough"), an HDMI tile with its port, else its first letter
   {
     const list = ["HDMI 1", "JBL Sound Bar (HDMI2)", "HDMI 3", "HDMI 4", "Live TV", "Apple TV", "Apps", "beIN Sports Connect",
-      "Camera", "Disney+", "Glasshouse", "Home Hub", "Homebrew Channel", "LG Gallery+", "LG Link", "Media Player", "Memory Care",
+      "Camera", "Disney+", "Glasshouse", "Home Hub", "Homebrew Channel", "LG Gallery+", "LG Link", "Media Player", "Memory Care", "Home",
       "Netflix", "PlxNative", "PlxNative · Standard", "Prime Video", "Sports", "Spotify - Music and Podcasts", "Web Browser",
       "YouTube AdFree", "Settings", "AirPlay", "Airplay 2"];
     const got = list.map((n) => appLogo(n)?.title);
     const want = ["HDMI 1", "HDMI 2", "HDMI 3", "HDMI 4", "LG", "Apple TV", "LG", "beIN Sports", "LG", "Disney+", "Glasshouse", "LG",
-      "Homebrew Channel", "LG", "LG", "LG", "Memory Care", "Netflix", "Plex", "Plex", "Prime Video", "LG", "Spotify", "Web Browser",
+      "Homebrew Channel", "LG", "LG", "LG", "Memory Care", "LG", "Netflix", "Plex", "Plex", "Prime Video", "LG", "Spotify", "Web Browser",
       "YouTube", "LG", "AirPlay", "AirPlay"];
     ck("each source of the TV gets its logo: brands by name, LG for the TV's own apps, HDMI by its port (the sound bar's is HDMI 2), any other its first letter",
        got.join("|") === want.join("|"), list.map((n, i) => got[i] === want[i] ? null : `${n}: ${got[i]}`).filter(Boolean));
     // a logo is drawn as its parts, each in its own colour: Prime Video white on its blue tile, HDMI 2 its number on a dark tile
     const { default: AppMark } = await import("@/components/panels/AppMark");
-    const fills = (source) => [...draw(h(AppMark, { source, size: 24 })).matchAll(/<path [^>]*fill="([^"]+)"/g)].map((m) => m[1]).join();
+    // the face it fills (the tile's background), then each part's colour, as drawn
+    const fills = (source) => {
+      const html = draw(h(AppMark, { source, size: 56, className: "now-on-mark" }));
+      const face = /background:\s*(#[0-9A-Fa-f]+)/.exec(html)?.[1];
+      return [face, ...[...html.matchAll(/<path [^>]*fill="([^"]+)"/g)].map((m) => m[1])].join();
+    };
     const letter = (source) => appLogo(source)?.parts;
     ck("  ...drawn in their colours, part by part: Prime Video white on Prime blue, an HDMI input white on a dark tile, a first letter white on a colour of its own, the same each time; Glasshouse its white house on black, Plex white on black with its yellow chevron, Homebrew Channel its mug on crimson",
        fills("Prime Video") === "#0A7AFF,#FFFFFF,#FFFFFF,#FFFFFF" && fills("HDMI 2") === "#1F2328,#FFFFFF,#FFFFFF"
@@ -252,6 +257,12 @@ ck("  ...and every window's pill says the state the same way: On active, Off usu
        && fills("Glasshouse") === "#000000,#FFFFFF" && fills("PlxNative") === "#121212,#FFFFFF,#EBAF00"
        && fills("Homebrew Channel") === "#D6155C,#F2588C,#F7A9C6,#FFFFFF,#FFFFFF",
        [fills("Prime Video"), fills("HDMI 2"), fills("Memory Care"), fills("Glasshouse")]);
+    // EVERY LOGO FILLS ITS PLACE (owner, 2026-12-12: "consistently taking the whole space in their placeholder"): a tile
+    // logo all of its 56 px face, a plain one (YouTube, LG) nearly all of its white face, never a small mark in the middle
+    const span = (source) => Number(/<svg[^>]*\swidth="(\d+)"/.exec(draw(h(AppMark, { source, size: 56, className: "now-on-mark" })))?.[1]);
+    const spans = ["Disney+", "Prime Video", "HDMI 1", "Memory Care", "YouTube AdFree", "Settings", "beIN Sports Connect"].map(span);
+    ck("  ...each across its whole place: a tile logo all of it, a plain one on white nearly all of it (no wide white frame)",
+       spans.slice(0, 4).every((w) => w === 56) && spans.slice(4).every((w) => w >= 48 && w < 56), spans);
   }
 
   // one icon for every surface (owner, 2026-12-12): the map's badge, the window's header, the device lists
