@@ -25,8 +25,8 @@ import type { EntityMapping } from "@/types/scene.types";
 interface Props {
   entity: HassEntity | undefined;
   mapping: EntityMapping;
-  /** The window's state (config/windowState, its panel's useWindowState): its pill, or its Now on row, every window
-   *  drawing it here, above its controls, in one style (owner, 2026-11-13); its power button, for a switch ("power"
+  /** The window's state (config/windowState, its panel's useWindowState): its pill above its controls, in one style
+   *  in every window (owner, 2026-11-13), or its Now on row under its power button (owner, 2026-12-12); its power button, for a switch ("power"
    *  face: its flip, and its ask); its controls' fill. */
   state: WindowState;
   /** The pill's icon, when the panel has one (a lock's padlock, open or closed by its bolt). */
@@ -52,9 +52,9 @@ export default function ControlFrame({ entity, mapping, state, pillIcon, beside,
   return (
     <div className="device-controls" style={fill}>
       {/* the state, said once and the same way in every window; a critical device's "needs a look" in red */}
-      {/* a device that is on and says what it shows: its "Now on" row (owner, 2026-12-11), every such device alike */}
-      {nowOn ? <NowOn source={nowOn.source} activity={nowOn.activity.text} activityTone={nowOn.activity.tone} />
-        : <StatusPill tone={pill.tone} icon={pillIcon}>{pill.text}</StatusPill>}
+      {/* a device that is on and says what it shows: its "Now on" row instead (owner, 2026-12-11), under its power
+          button, where a player's Play / Pause was (owner, 2026-12-12), every such device alike */}
+      {!nowOn && <StatusPill tone={pill.tone} icon={pillIcon}>{pill.text}</StatusPill>}
       {state.face === "power" && (
         <PowerSection
           on={power.on}
@@ -64,6 +64,7 @@ export default function ControlFrame({ entity, mapping, state, pillIcon, beside,
           beside={beside}
         />
       )}
+      {nowOn && <NowOn row={nowOn} entity={entity} entityId={mapping.entityId} />}
       {children}
     </div>
   );

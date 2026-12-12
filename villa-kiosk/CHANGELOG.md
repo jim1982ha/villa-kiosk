@@ -1,3 +1,8 @@
+## 2.496.1015
+
+- The TV's badge on the map shows the logo of the app it is on (YouTube, Netflix…), the same picture as at the top of its window and in the device lists; the usual icon comes back when it is off or on an input.
+- The TV window: the "Now on" row now sits under "Turn off", where the Pause button was, and its pill is the Play / Pause button itself.
+
 ## 2.496.1014
 
 - Behind the scenes: every device window now works out its state (on or off, its words and colours, what a TV shows) in one place, and the main screen's link to the 3D view has its own module. Nothing changes on screen.
