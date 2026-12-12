@@ -11,8 +11,9 @@ import type { NowOnRow } from "@/config/windowState";
 import type { HassEntity } from "@/types/ha.types";
 
 export default function NowOn({ row, entity, entityId }: { row: NowOnRow; entity: HassEntity | undefined; entityId: string }) {
+  // `mt`: apart from the power button above it, as the Play / Pause row it replaced (owner's screenshot, 2026-12-12)
   return (
-    <div className="now-on">
+    <div className="now-on mt">
       <div className="app-tile now-on-mark"><AppMark source={row.source} size={36} decorative /></div>
       <div className="now-on-text">
         <span className="now-on-label">Now on</span>

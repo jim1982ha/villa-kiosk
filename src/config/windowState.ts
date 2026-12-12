@@ -45,7 +45,7 @@ export interface NowShowing {
  *  in that state's own pill unless the device can be paused. */
 export interface NowOnRow extends NowShowing {
   activity: WindowPill;
-  /** A player that can play or pause (canPlayPause): its pill IS its Play / Pause button (owner, 2026-12-12: "allow
+  /** A player that can play and pause (canPlayPause): its pill IS its Play / Pause button (owner, 2026-12-12: "allow
    *  user to directly play/pause in this pill"), named by what a tap does; any other device's says its activity. */
   player: boolean;
 }
@@ -85,11 +85,11 @@ function sourceOf(entity: HassEntity | undefined): string | undefined {
   return /^youtube adfree$/i.test(name) ? "YouTube" : name;
 }
 
-/** A player that says it can pause or play (HA's media_player features PAUSE 1, PLAY 16384): its window offers
- *  Play / Pause (panels/PlayPause). The bits are a player's: another domain's same bits mean something else. */
+/** A player that says it can pause AND play (HA's media_player features PAUSE 1, PLAY 16384): its window offers
+ *  Play / Pause (panels/PlayPause), which sends media_pause or media_play, each refused without its own bit. The bits are a player's: another domain's same bits mean something else. */
 export function canPlayPause(entity: HassEntity | undefined, entityId: string): boolean {
   const f = Number(entity?.attributes.supported_features ?? 0);
-  return entityId.startsWith("media_player.") && ((f & 1) !== 0 || (f & 16384) !== 0);
+  return entityId.startsWith("media_player.") && (f & 16385) === 16385;
 }
 
 /** What a device shows while its switch is on (devicePower: a paused TV is on), undefined when it is not on or
