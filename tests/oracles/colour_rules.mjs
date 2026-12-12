@@ -245,11 +245,12 @@ ck("  ...and every window's pill says the state the same way: On active, Off usu
     const { default: AppMark } = await import("@/components/panels/AppMark");
     const fills = (source) => [...draw(h(AppMark, { source, size: 24 })).matchAll(/<path [^>]*fill="([^"]+)"/g)].map((m) => m[1]).join();
     const letter = (source) => appLogo(source)?.parts;
-    ck("  ...drawn in their colours, part by part: Prime Video white on Prime blue, an HDMI input white on a dark tile, a first letter white on a colour of its own, the same each time; Glasshouse its white house on black",
+    ck("  ...drawn in their colours, part by part: Prime Video white on Prime blue, an HDMI input white on a dark tile, a first letter white on a colour of its own, the same each time; Glasshouse its white house on black, Plex white on black with its yellow chevron, Homebrew Channel its mug on crimson",
        fills("Prime Video") === "#0A7AFF,#FFFFFF,#FFFFFF,#FFFFFF" && fills("HDMI 2") === "#1F2328,#FFFFFF,#FFFFFF"
        && fills("Memory Care").endsWith(",#FFFFFF") && fills("Memory Care") === fills("Memory Care")
-       && letter("Memory Care")[1].d !== letter("Homebrew Channel")[1].d && appLogo("HDMI 2").parts[2].d !== appLogo("HDMI 3").parts[2].d
-       && fills("Glasshouse") === "#000000,#FFFFFF",
+       && letter("Memory Care")[1].d !== letter("Kodi")[1].d && appLogo("HDMI 2").parts[2].d !== appLogo("HDMI 3").parts[2].d
+       && fills("Glasshouse") === "#000000,#FFFFFF" && fills("PlxNative") === "#121212,#FFFFFF,#EBAF00"
+       && fills("Homebrew Channel") === "#D6155C,#F2588C,#F7A9C6,#FFFFFF,#FFFFFF",
        [fills("Prime Video"), fills("HDMI 2"), fills("Memory Care"), fills("Glasshouse")]);
   }
 

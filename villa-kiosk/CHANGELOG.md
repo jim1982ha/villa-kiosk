@@ -1,3 +1,7 @@
+## 2.496.1024
+
+- Plex shows its app tile (white "plex" on black, its chevron yellow) and Homebrew Channel its own mug icon, instead of the plain Plex wordmark and an "H" tile.
+
 ## 2.496.1023
 
 - Every source of the TV has its logo: Disney+ and Prime Video as their app tiles, AirPlay, Glasshouse, the web browser as a CCTV sign, each HDMI input as a tile with its number (the sound bar's is HDMI 2), one LG logo for the TV's own apps (Live TV, Apps, Settings, Camera, Home Hub, LG Gallery+, LG Link, Media Player, Sports), and any other app its first letter on a tile.
