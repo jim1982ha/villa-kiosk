@@ -1,3 +1,7 @@
+## 2.496.1023
+
+- Every source of the TV has its logo: Disney+ and Prime Video as their app tiles, AirPlay, Glasshouse, the web browser as a CCTV sign, each HDMI input as a tile with its number (the sound bar's is HDMI 2), one LG logo for the TV's own apps (Live TV, Apps, Settings, Camera, Home Hub, LG Gallery+, LG Link, Media Player, Sports), and any other app its first letter on a tile.
+
 ## 2.496.1022
 
 - A TV on Disney+, Prime Video, beIN Sports Connect, the web browser or Plex (LG's "PlxNative") shows that app's logo, on the map, in its window's header and on its Now on row; Disney+, Prime Video and beIN Sports in their own colours.
