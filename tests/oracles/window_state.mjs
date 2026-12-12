@@ -1,6 +1,6 @@
 // tests/oracles/window_state.mjs
 // WHAT A DEVICE'S WINDOW SAYS ABOUT ITS STATE, one reading (config/windowState; architecture review, owner
-// 2026-12-11): its switch, its pill, what it shows (the header's logo and the Now on row) and its controls' fill, by
+// 2026-12-11): its switch, its pill, what it shows (the badge's logo and the Now on row) and its controls' fill, by
 // value, device kind by device kind. The same words and colours the windows showed before it.
 import { ck, done } from "../consistency/check.mjs";
 const { deviceWindowState, nowShowing } = await import("@/config/windowState");
@@ -30,7 +30,8 @@ console.log("  a light, a switch, a fan:");
 
 console.log("  a TV:");
 {
-  const tv = (state, source) => e("media_player.tv", state, source === undefined ? {} : { source });
+  // the villa's LG TV's features (it can pause and play, among others)
+  const tv = (state, source) => e("media_player.tv", state, { supported_features: 4415421, ...(source === undefined ? {} : { source }) });
   const yt = win("power", tv("playing", "YouTube AdFree")), paused = win("power", tv("paused", "Netflix"));
   ck("on with a source: its pill says it (YouTube AdFree as YouTube), its Now on row what it does, with its logo",
      yt.pill.text === "YouTube" && yt.pill.status === "active" && yt.nowOn?.source === "YouTube" && yt.nowOn.logo?.title === "YouTube"
@@ -42,6 +43,11 @@ console.log("  a TV:");
   ck("on with no source: \"On\", no Now on row; in standby \"Off\" whatever its source; an input has no logo",
      pill(bare) === "On|active|active" && bare.nowOn === undefined && pill(standby) === "Off|usual|usual" && standby.nowOn === undefined
      && input.nowOn?.source === "HDMI 1" && input.nowOn.logo === undefined);
+  const box = win("power", e("switch.tv_box", "on", { source: "Netflix", supported_features: 1 }));
+  const mute = win("power", e("media_player.radio", "playing", { source: "Spotify", supported_features: 4 }));
+  ck("a player that can pause has its Play / Pause as its Now on pill (owner, 2026-12-12); one that cannot, or another device that says a source, keeps its activity pill",
+     yt.nowOn.player === true && paused.nowOn.player === true && box.nowOn?.player === false && mute.nowOn?.player === false,
+     [box.nowOn, mute.nowOn]);
   ck("the header reads the same: the logo of what it shows while on, nothing in standby or with no source",
      nowShowing(tv("paused", "YouTube AdFree"), "media_player.tv")?.logo?.title === "YouTube"
      && nowShowing(tv("standby", "YouTube AdFree"), "media_player.tv") === undefined && nowShowing(tv("on"), "media_player.tv") === undefined);
