@@ -432,16 +432,24 @@ alert_keys = W.keys
 
 
 def quiet_rule(inc: dict, run, out: dict) -> None:
-    """Alert `inc`, closed "Not a problem" while it lasts: its rule's run `run` (an event's incident_id) told to send
-    it again no more (result.quiet_rule) — the problem's all-clear ends it on the villa's side. Not closed so, nothing:
-    the rule repeats as before.
+    """Alert `inc` VESTA has in hand — chased (asked, reminded, escalated), or closed "Not a problem" while it lasts: its
+    rule's run `run` (an event's incident_id) told to send it again no more (result.quiet_rule) — the problem's end
+    still reaches VESTA, which says it on the alert's card. Neither, nothing: the rule repeats as before.
+
+    ⚠️ VESTA'S REMINDERS, NOT THE RULE'S REPEATS (owner, 2026-12-12, "one ringing rule": "repeats nobody answered ring
+    as reminders on VESTA's schedule"): the rule's repeat was a new message that rang every 30 minutes saying "New
+    alert". ⚠️ THE VILLA SENDS THE ALERT ITSELF, ALWAYS (owner, 2026-12-12: "critical alerts received on telegram
+    without any agent working: this is a must have. But the agent can re-write an existing notification as soon as the
+    critical alert could have been sent"): told only once VESTA has the alert the villa already sent; never heard (VESTA
+    away), the rule repeats and says its all-clear as before — nothing on the villa waits for this.
 
     ⚠️ NOT A PROBLEM STOPS THE REPEATS UNTIL THE PROBLEM IS OVER (owner, 2026-11-21: the door left unlocked on purpose
     was still sent to Telegram every 30 minutes by its rule; owner, 2026-11-23, #225: a day later it started again,
     the door still unlocked on purpose). Told again at each repeat (its run restarted with Home Assistant, or the
     event not heard): one repeat at most gets through."""
     rule, run = str(inc.get("rule_id") or ""), str(run or "")
-    if moment(W.lasting_since(inc)) is None or not rule.startswith("automation.") or not run.startswith(f"{rule}-"):
+    in_hand = inc.get("state") in Incident.CHASED or moment(W.lasting_since(inc)) is not None
+    if not in_hand or not rule.startswith("automation.") or not run.startswith(f"{rule}-"):
         return
     out.setdefault("actions", []).append(R.quiet_rule(inc["id"], rule, run))
 
@@ -532,6 +540,9 @@ def intake(store: Store, ev: dict, now: datetime, params: VillaParams | None = N
         # ⚠️ COUNTED ONCE (owner, 2026-11-06, #125-P1: "6 times since 18:20" after 5 alerts): `cur` is read again after
         # touch_incident counted this one (_restated), so its count is this alert's already — the "+ 1" counted it twice
         status = say("still_count", count=cur["count"], since=since)
+        # told again at each repeat that got through (the rule's run restarted, or the word not heard): chased, its rule
+        # repeats it no more — VESTA's reminder is the chase (quiet_rule)
+        quiet_rule(cur, ev.get("ha_incident"), out)
         # Home Assistant's own new message for it takes the incident's number, and replaces its older ones
         # ⚠️ THE RULE ALERTED AGAIN, NOT A REMINDER (owner, 2026-10-17, #45: "Reminder sent 11:38 to Owner & FM" — the
         # load had moved from phase C to phase B and the villa's rule alerted again; a reminder is the desk's own chase)
@@ -566,6 +577,7 @@ def intake(store: Store, ev: dict, now: datetime, params: VillaParams | None = N
     out["ha_messages"] = [R.ha_message(iid, text, ev.get("_context_id"), stage="new")]
     out["send"] += tell(sev, "new", incident=iid, ladder=route.get("ladder", True), text=text)
     _ladder(store, iid, ev, now, sev, route, out)
+    quiet_rule(store.incident(iid), ev.get("ha_incident"), out)     # chased: VESTA reminds, the rule repeats no more
     return out
 
 
@@ -760,6 +772,7 @@ def reopen(store: Store, inc: dict, ev: dict, now: datetime, sev: str, route: di
     out["send"] += tell(sev, "back" if came_back_now else "still", incident=inc["id"], ladder=route.get("ladder", True),
                         **about(inc, status))
     out["incident_id"], out["decision"] = inc["id"], "reopened"
+    quiet_rule(store.incident(inc["id"]), ev.get("ha_incident"), out)   # chased again: VESTA reminds (quiet_rule)
     store.audit("alert-desk", "reopened", {"incident": inc["id"], "status": status})
     return out
 

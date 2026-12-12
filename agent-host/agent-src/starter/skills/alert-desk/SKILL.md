@@ -57,7 +57,10 @@ The decision is one of:
   priority reaches (as the first alert), with the villa system's latest words and claim.
 - `new`: the roles its priority reaches (rules.yaml `people_roles`) get the message, the asked role's
   (`chase.asks`) with the ladder buttons;
-  a P1 or P2 also becomes a fault in the Kiosk's Open issues.
+  a P1 or P2 also becomes a fault in the Kiosk's Open issues. An alert the desk chases (asked, reminded,
+  escalated) tells its automation's run to send it no more (`vesta_alert_quiet`): the desk's one reminder and
+  escalation take the place of the rule's repeats, told again at a repeat that still comes. The villa's rule always
+  sends the first alert itself, and its end still reaches the desk, which says it on the alert's card.
 - P3 goes to the store with state `digest`; the reports skill picks it up for its daily digest (at that job's time in its skill.yaml). P4 is logged only.
 
 ## One message per incident per chat

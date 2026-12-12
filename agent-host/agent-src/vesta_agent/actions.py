@@ -436,8 +436,8 @@ class Actions:
 
     # ------------------------------------------------------------------ a rule told to stop repeating
     async def quiet_rule(self, rule_id: str, run: str) -> bool:
-        """The villa's rule `rule_id` told its run `run` need not send its alert again while the problem lasts: a person
-        closed it "Not a problem" (result.quiet_rule, the alert desk's). ONE event, result.QUIET_EVENT, naming only an
+        """The villa's rule `rule_id` told its run `run` need not send its alert again while the problem lasts: VESTA
+        chases it, or a person closed it "Not a problem" (result.quiet_rule, the alert desk's). ONE event, result.QUIET_EVENT, naming only an
         automation's own run: it acts on no device, and a rule that does not hear it repeats as before. ⚠️ GATED HERE,
         NEVER BY THE AI; recorded like every other call."""
         from vesta_shared.result import QUIET_EVENT

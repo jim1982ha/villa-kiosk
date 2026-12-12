@@ -720,7 +720,7 @@ def test_an_incident_logged_under_home_assistants_word_is_chased_once_its_priori
     store.update_incident(iid, severity="warning", state="logged")
     res = _overdue(store, at=T0 + timedelta(days=1), priority="P2")
     inc = store.incident(iid)
-    assert (inc["severity"], inc["state"]) == ("P2", "asked") and res["actions"] == [{"action": "faults_changed"}]
+    assert (inc["severity"], inc["state"]) == ("P2", "asked") and sorted(a["action"] for a in res["actions"]) == ["faults_changed", "rule.quiet"]
 
 
 # ── who hears each notice: ONE answer (desk.tell, architecture review 2026-10-15) ───────────────────────────────────
@@ -1106,7 +1106,7 @@ def test_lowered_then_raised_is_one_task_reopened_saying_why(store):
     res = desk.intake(store, event(priority="P2"), T0 + timedelta(minutes=70), occupancy_reader=lambda: "occupied")
     tasks = store.tasks(None)
     assert len(tasks) == 1 and tasks[0]["status"] == "open" and tasks[0]["reopen_note"] == "Raised to P2."
-    assert res["actions"] == [{"action": "faults_changed"}]                             # what the fault says: the task's
+    assert sorted(a["action"] for a in res["actions"]) == ["faults_changed", "rule.quiet"]                             # what the fault says: the task's
     assert desk.RULES["raised_words"] == "Raised to {priority}."                        # the skill's words
 
 
