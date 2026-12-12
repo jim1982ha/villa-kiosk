@@ -45,10 +45,12 @@ def agent(tmp_path):
     return v
 
 
-def rule(v, phase: str, run_no: int, mid: int, priority: str | None = None, chat: int = GROUP):
-    """The villa's rule: its own message in the group (or `chat`), then its event — one run, one context."""
+def rule(v, phase: str, run_no: int, mid: int | None, priority: str | None = None, chat: int = GROUP):
+    """The villa's rule: its own message in the group (or `chat`; `mid` None: none), then its event — one run, one
+    context."""
     ctx = f"RUN-{run_no}-{phase}-{mid}"
-    run(v.on_ha_event("telegram_sent", {"chat_id": chat, "message_id": mid, "bot": BOT, CONTEXT_KEY: ctx}))
+    if mid is not None:
+        run(v.on_ha_event("telegram_sent", {"chat_id": chat, "message_id": mid, "bot": BOT, CONTEXT_KEY: ctx}))
     run(v.on_ha_event("vesta_critical_event", {
         "blueprint": "critical_condition", "rule_id": RULE, "incident_id": f"{RULE}-{run_no}", "phase": phase,
         "severity": "critical", "label": "Phase C high", "entities": ["sensor.phase_c"], "summary": SUMMARY,
@@ -135,8 +137,70 @@ def test_not_a_problem_then_the_rules_late_all_clear_tell_the_press_once(agent):
     tick(agent, 24 * 60)
     lines = status_lines(agent, GROUP)
     assert len(lines) == 2 and lines[0].startswith("- Alert sent "), lines
-    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} \(Owner\)\.", lines[1]), lines   # as pressed, word for word
-    assert not any("Cleared" in ln or "Closing note" in ln or "did not come back" in ln for ln in lines), lines
+    # as pressed, word for word, then its end (owner, 2026-12-12, #308)
+    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} \(Owner\)\. Cleared (?:on|at) {T}\.", lines[1]), lines
+    assert not any("Closing note" in ln or "did not come back" in ln for ln in lines), lines
+
+
+@pytest.mark.parametrize("villa_says_it", [True, False])
+def test_the_end_of_an_alert_closed_not_a_problem_is_a_quiet_line_of_its_card(agent, villa_says_it):
+    # owner, 2026-12-12 (#308): "Not a problem" at 18:25, the door locked at 20:12; the villa's all-clear at 20:13
+    # replaced the 18:23 card by a new message still saying only "Not a problem at 18:25" — a fresh notification with
+    # old words, nothing saying the door was locked. The card stays, edited (no sound), its close and then its end; an
+    # older automation's own all-clear message goes, a newer one sends none
+    rule(agent, "opened", 1, 500, priority="P1")
+    run(agent.on_ha_event("telegram_callback", {"id": "cb", "data": "i:1:not_a_problem", "chat_id": GROUP,
+                                                "user_id": OWNER, "message": {"message_id": 500, "chat": {"id": GROUP}},
+                                                "bot": BOT}))
+    sent, others = len(agent.tg.sent), {c: r["mid"] for c, r in agent.thread.shown(1).items()}
+    rule(agent, "resolved", 1, 501 if villa_says_it else None)
+    shown = agent.thread.shown(1)
+    assert {c: r["mid"] for c, r in shown.items()} == others, shown          # every chat keeps its card
+    assert len(agent.tg.sent) == sent, agent.tg.sent[sent:]                    # nothing new rings
+    assert ((GROUP, 501) in [tuple(d) for d in agent.tg.deleted]) == villa_says_it, agent.tg.deleted
+    ended = rf"✅ Not a problem (?:on|at) {T} \(Owner\)\. Cleared (?:on|at) {T}\."
+    for chat in shown:
+        assert re.fullmatch(ended, bottom(card(agent, chat))), card(agent, chat)
+    # the tablet's card says the same
+    assert re.fullmatch(ended.removeprefix("✅ "), agent.state.incident_card(1)["parts"]["status"].removeprefix("✅ ")), \
+        agent.state.incident_card(1)["parts"]
+
+
+def test_a_second_end_replaces_the_first_and_a_chat_without_a_card_reads_the_same_line(agent):
+    # reviewer, 2026-12-12 (#308's fix): a second late all-clear (a restart's replay, another run's) said the end twice,
+    # and a chat holding no card took the villa's message over saying the end alone, the person's close lost
+    rule(agent, "opened", 1, 500, chat=FM_CHAT)                          # a P2: the facility manager's chat alone
+    assert GROUP not in agent.thread.shown(1)
+    run(agent.on_ha_event("telegram_callback", {"id": "cb", "data": "i:1:not_a_problem", "chat_id": FM_CHAT,
+                                                "user_id": FM, "message": {"message_id": 500, "chat": {"id": FM_CHAT}},
+                                                "bot": BOT}))
+    sent = len(agent.tg.sent)
+    ended = rf"✅ Not a problem (?:on|at) {T} \(Wayan\)\. Cleared (?:on|at) {T}\."
+    rule(agent, "resolved", 1, None)                                      # a newer automation: no message of its own
+    rule(agent, "resolved", 1, 601, chat=FM_CHAT)                         # an older one's, replayed: it goes
+    rule(agent, "resolved", 1, 602)                                       # in the group, which holds no card
+    shown = agent.thread.shown(1)
+    assert shown[FM_CHAT]["mid"] == 500 and shown[GROUP]["mid"] == 602, shown
+    assert (FM_CHAT, 601) in agent.tg.deleted and len(agent.tg.sent) == sent, (agent.tg.deleted, agent.tg.sent[sent:])
+    for chat in (FM_CHAT, GROUP):
+        assert re.fullmatch(ended, bottom(card(agent, chat))), card(agent, chat)
+    tablet = agent.state.incident_card(1)["parts"]["status"]
+    assert re.fullmatch(ended.removeprefix("✅ "), tablet) and tablet.count("Cleared") == 1, tablet
+
+
+def test_the_late_all_clear_of_an_alert_the_desk_closed_leaves_its_cards_as_they_are(agent):
+    # its close already said its end ("Cleared at …"): nothing added; a chat holding no card reads the same line
+    rule(agent, "opened", 1, 500, chat=FM_CHAT)
+    rule(agent, "resolved", 1, 501, chat=FM_CHAT)                         # over while open: the desk's close
+    line = bottom(card(agent, FM_CHAT))
+    assert re.fullmatch(rf"✅ Cleared (?:on|at) {T}\..*", line), line
+    sent = len(agent.tg.sent)
+    rule(agent, "resolved", 1, 502, chat=FM_CHAT)                         # a late all-clear: it goes
+    rule(agent, "resolved", 1, 503)                                       # in the group, which holds no card
+    shown = agent.thread.shown(1)
+    assert shown[FM_CHAT]["mid"] == 501 and (FM_CHAT, 502) in agent.tg.deleted and len(agent.tg.sent) == sent
+    assert bottom(card(agent, FM_CHAT)) == line and bottom(card(agent, GROUP)) == line, (card(agent, FM_CHAT),
+                                                                                       card(agent, GROUP))
 
 
 def test_not_a_problem_is_closed_at_once_and_its_rules_repeats_are_lines_of_its_card(agent):
@@ -177,10 +241,11 @@ def test_the_all_clear_of_a_run_restarted_after_not_a_problem_is_its_cards(agent
                                                 "user_id": OWNER, "message": {"message_id": 500, "chat": {"id": GROUP}},
                                                 "bot": BOT}))
     rule(agent, "opened", 2, 501)                                         # the restarted run's repeat: the same card
-    rule(agent, "resolved", 2, 502)                                       # its all-clear
+    rule(agent, "resolved", 2, 502)                                       # its all-clear: a line of the card
     shown = agent.thread.shown(1)[GROUP]
-    assert shown["mid"] == 502 and "(closed)" in shown["text"].split("\n")[0], shown
-    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} \(Owner\)\.", status_lines(agent, GROUP)[-1]), shown
+    assert shown["mid"] == 501 and "(closed)" in shown["text"].split("\n")[0], shown
+    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} \(Owner\)\. Cleared (?:on|at) {T}\.",
+                        status_lines(agent, GROUP)[-1]), shown
 
 
 def test_a_lasting_repeat_is_a_line_of_the_chats_first_told_never_of_the_owner_escalated_to(agent):

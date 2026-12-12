@@ -784,7 +784,9 @@ def resolved(store: Store, ev: dict, now: datetime, params: VillaParams | None =
         if late:
             # ⚠️ ITS CLOSE SAID AGAIN, NEVER "CLEARED" (owner, 2026-11-05, #118): "Not a problem" pressed at 00:19, the
             # rule's all-clear at 00:27 made the card "Cleared on 00:27. Watch 1h" — the person's close replaced
-            _said_again(late, ev, out, "resolved_late")
+            # ⚠️ ITS CARD STAYS, ITS END ADDED (owner, 2026-12-12, #308): the all-clear made a new message of the card,
+            # a fresh notification with the old close and nothing saying the door was locked
+            _over_after_close(late, ev, out)
         return out
     v = visit_of(ev) or notes_of(inc).get(VISIT)
     away = VS.transition(v or {}, notes_of(inc), None, "resolved").away
@@ -883,6 +885,16 @@ def _said_again(late: dict, ev: dict, out: dict, decision: str, stage: str = "cl
     out["ha_messages"] = [R.ha_message(late["id"], context=ev.get("_context_id"), stage=stage,
                                        **about(late, watched(_close_again(late), W.minutes(late))), as_it_stands=True,
                                        since=since)]
+
+
+def _over_after_close(late: dict, ev: dict, out: dict) -> None:
+    """Closed `late`'s problem is over on the villa's side now (its rule's late all-clear): every card of it stays and,
+    after the close it shows, says the end as every end says it ("Not a problem at 18:25 (Owner). Cleared on {time}.")
+    — a person's close only: the desk's own close already said its end ("Cleared on …"), its card stays as it is.
+    The villa's own message of it, if it sent one, goes where a card is (result.ha_message `after_close`)."""
+    out["incident_id"], out["decision"] = late["id"], "resolved_late"
+    out["ha_messages"] = [R.ha_message(late["id"], context=ev.get("_context_id"), stage="closed",
+                                       **about(late, ended() if late.get("reply") else ""), after_close=True)]
 
 
 def _close_again(inc: dict):

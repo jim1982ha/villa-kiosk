@@ -524,6 +524,71 @@ class IncidentThread:
                 n += await self._show(iid, chat, {**rec, "settled": True, "finished": True}, p)
             return n
 
+    async def over_after_close(self, iid: int | str, end: str, end_in: dict | None = None) -> int:
+        """Incident `iid`, closed already, is over on the villa's side now: every copy keeps the close it shows, word for
+        word in its chat's language, and says `end` after it ("{time}": the villa's time now; `end_in`: its other
+        languages) — "Not a problem at 18:25 (Owner at the tablet). Cleared at 20:12." — edited in place, quietly (an
+        edit rings nobody), the tablet's card with it. Returns how many chats show it now.
+
+        ⚠️ THE CARD STAYS, ITS END ADDED (owner, 2026-12-12, #308): "Not a problem" at 18:25, the door locked at 20:12;
+        the villa's all-clear at 20:13 replaced the 18:23 card by a new message still saying only "Not a problem at
+        18:25" — a fresh notification with old words, nothing saying the door was locked."""
+        async with self._lock(iid):
+            now = datetime.now(timezone.utc)
+
+            def ended(p: dict, lang: str | None) -> dict:
+                # the close as it was said (its step, in every language it was said in), else the line shown — an
+                # end said already keeps the close it followed (`close`): a second end replaces it, never adds to it
+                said = p.get("said") if isinstance(p.get("said"), dict) and not p["said"].get("stage") else {}
+                close = said.get("close") if isinstance(said.get("close"), dict) else said
+                base = str(close.get("status") or ("" if said.get("close") else p.get("status")) or "").strip()
+                base_in = close.get("status_in") if isinstance(close.get("status_in"), dict) else {}
+                then = lambda b, e: f"{b} {e}".strip()         # noqa: E731
+                note = then(base, layout.fill_time(end, now, self.tz))
+                note_in = {k: then(str(base_in.get(k) or base).strip(), layout.fill_time(pick(end, end_in, k), now, self.tz))
+                           for k in {*base_in, *(end_in or {})}}
+                shown = pick(note, note_in, lang) if lang else note
+                q = layout.changed(p, status=shown, mark=p.get("mark"))
+                q["said"] = {**layout.note_said(note, note_in, now, self.tz),
+                             "close": {"status": base, "status_in": base_in}}
+                return q
+            n = 0
+            copies = [(chat, rec) for chat, rec in self.state.incident_chats(iid) if rec.get("mid") and not rec.get("gone")]
+            for chat, rec in copies:
+                p = ended(layout.of(rec), self._lang(chat))
+                p = self._own_words(iid, chat, {**p, "head": self._head_now(iid, chat, p.get("head") or "")})
+                n += await self._show(iid, chat, rec, p)
+            card = self.state.incident_card(iid)
+            if not copies and card is not None:
+                # a thread no chat holds (Telegram off): the tablet's card is its one copy
+                self.tell(iid, ended(card["parts"], None), None)
+            return n
+
+    def stands(self, iid: int | str, chat: int) -> tuple[str, dict | None] | None:
+        """Where incident `iid` stands, as its tablet's card says it, in chat `chat`'s language: (bottom line, the step
+        it was drawn from) — for a chat holding no card that takes the villa's message over (Outcome.adopt_ha
+        `after_close`), the same line every other chat shows; None without a card."""
+        p = (self.state.incident_card(iid) or {}).get("parts") or {}
+        said = p.get("said") if isinstance(p.get("said"), dict) else None
+        if said and not said.get("stage") and said.get("status"):
+            return pick(str(said["status"]), said.get("status_in"), self._lang(chat)), said
+        return (str(p["status"]), said) if p.get("status") else None
+
+    async def leaves_card(self, iid: int | str, chat: int, mid: int) -> bool:
+        """The villa's own message `mid` in `chat` about incident `iid`, closed already, never replaces the chat's card:
+        it goes (`_retire`), remembered as replaced so it is never taken over. False when the chat holds no live card of
+        it (the caller takes `mid` over as its card there)."""
+        async with self._lock(iid):
+            rec = self.state.incident_message(iid, chat)
+            if not rec or not rec.get("mid") or rec.get("gone") or int(rec["mid"]) == int(mid):
+                return False
+            gone = await self._retire(iid, chat, mid)
+            log.info("%s in chat %s: the villa's message %s %s, its card %s kept", iid, chat, mid,
+                     "deleted" if gone else "now a pointer" if self.edit else "kept", rec["mid"])
+            replaced = [*(rec.get("replaced") or []), int(mid)][-REPLACED_KEPT:]
+            self.state.set_incident_message(iid, chat, {**rec, "replaced": replaced})
+            return True
+
     async def restate(self, iid: int | str, note: str, note_in: dict | None = None,
                       keyboard: Callable[[int], dict | None] | None = None) -> int:
         """Every copy of incident `iid` shows `note` as where it stands, WITHOUT settling: the incident is open and ends

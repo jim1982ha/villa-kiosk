@@ -5,6 +5,7 @@ background and never in the way of the message itself. Synthetic villa; ids inve
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -399,7 +400,10 @@ def test_the_rules_late_all_clear_keeps_every_line_of_the_tablets_card(agent, ki
     watched_out = list(kiosk.messages["incident:1"]["status"])
     assert watched_out[-1].startswith("✅ Not a problem "), watched_out     # closed at once, no watch (#210)
     scenario(agent, lambda v: run_of(v, "resolved", 501))
-    assert kiosk.messages["incident:1"]["status"] == watched_out
+    # every line kept, the close then its end (owner, 2026-12-12, #308: the card stays, the end a quiet line of it)
+    after = kiosk.messages["incident:1"]["status"]
+    assert after[:-1] == watched_out[:-1] and re.fullmatch(
+        re.escape(watched_out[-1]) + r" Cleared (?:on|at) (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d\.", after[-1]), after
 
 
 def test_the_tablets_card_is_in_english_whichever_chats_copy_was_drawn_last(tmp_path, kiosk):

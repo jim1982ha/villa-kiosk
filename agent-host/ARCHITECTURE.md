@@ -1301,8 +1301,11 @@ where a list named no chat (and, round 15, for approvals): two lists of the same
   its watch included. A copy settled for good only takes the new heading, as before.
 - **A close is told once** (#118): Notices.record keeps no second closing step right after one; a closing step
   standing is the card's bottom line, never also a line above it (history_lines); at the watch's end the close's own
-  words take its closing step's place (note_step). A rule's late all-clear or giving up on an alert closed already
-  carries `as_it_stands` (result.ha_message): each copy keeps the close it shows, word for word (Outcome._close_shown).
+  words take its closing step's place (note_step). A rule's giving up on an alert closed already carries
+  `as_it_stands` (result.ha_message): each copy keeps the close it shows, word for word (Outcome._close_shown). Its
+  late all-clear carries `after_close` (owner, 2026-12-12, #308): every card stays, edited quietly with the end after
+  its close ("Not a problem at 18:25 (Owner). Cleared at 20:12.": IncidentThread.over_after_close, a person's close
+  only), the villa's own message of it deleted where a card is (IncidentThread.leaves_card).
 - **Where a button was pressed is kept** (card 2): note_press records `place`; the Kiosk card's story says "on the
   tablet" (message_format.ON_PLACE, the one place word).
 - Not done: the Cockpit's close still says no watch (its watch words are the desk's, words.yaml; the Cockpit close is

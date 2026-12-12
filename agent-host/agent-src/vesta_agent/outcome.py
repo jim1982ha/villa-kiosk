@@ -502,6 +502,12 @@ class Outcome:
                 p = self.notices.card(0, int(iid), h.get("stage"), (), "", stands=(h.get("status") or "", None), body=text)
                 self.thread.tell(int(iid), p)
             return []
+        # ⚠️ THE END OF AN ALERT CLOSED ALREADY (owner, 2026-12-12, #308): every card stays where it is and says the end
+        # after its close, quietly, before (and whether or not) the villa's own message of it comes
+        late = bool(h.get("after_close")) and self.thread is not None
+        if late and h.get("status"):
+            await self.thread.over_after_close(int(iid), str(h["status"]),
+                                               h.get("status_in") if isinstance(h.get("status_in"), dict) else None)
         if named is not None:
             # the cards the villa's record names, never the run's messages; a chat already holding a copy of the
             # incident keeps it (`held`: its card, or one that replaced the card named)
@@ -520,6 +526,8 @@ class Outcome:
                      if self.thread is None or not self.thread.replaced(int(iid), c, m)]
         out = []
         for chat, mid in found:
+            if late and await self.thread.leaves_card(int(iid), chat, mid):
+                continue        # the villa's message of it goes; the chat's card, told above, stays its one message
             # Home Assistant's own alert, taken over: the incident's text, the earlier messages' times, its buttons
             kb = self.buttons.keyboard(int(iid), chat, skill_name) if skill_name and self.buttons.open(iid) else None
             # "{time}" in its status: the villa's time now, as every message of the agent's writes it (layout.fill_time)
@@ -533,7 +541,8 @@ class Outcome:
             roles = self.notices.went_to(int(iid), chat, told, also) if self.notices else set(told or ())
             # ⚠️ THE CLOSE IT SHOWS, WORD FOR WORD (owner, 2026-11-05, #118): "Not a problem" pressed at 00:19, the
             # rule's own all-clear at 00:27 rewrote the card "Cleared on 00:27. Watch 1h" — the person's close gone
-            held = self._close_shown(int(iid), chat) if h.get("as_it_stands") else None
+            held = self._close_shown(int(iid), chat) if h.get("as_it_stands") else \
+                self.thread.stands(int(iid), chat) if late else None
             if self.notices:
                 # ⚠️ IN THE CHAT'S LANGUAGE (owner, 2026-10-23): the villa's own message is English (its template); taken
                 # over, its Status reads as the chat's other copies do, and the step is kept for the next redraw

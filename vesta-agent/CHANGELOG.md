@@ -1,3 +1,7 @@
+## 0.12.562
+
+- When an alert you closed with "Not a problem" ends later (a door locked at last), its card stays where it was and quietly gains the end ("Not a problem at 18:25 (Owner). Cleared at 20:13."): no new Telegram message, no new notification.
+
 ## 0.12.561
 
 - **A part turned off on purpose is not "missing".** A device with a part turned off in the villa's system (a camera's
