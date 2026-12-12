@@ -11,9 +11,8 @@ import { pillOf, type BadgeMark, type LinkPill } from "@/utils/deviceActivity";
 import { chipProportions } from "@/config/chipProportions";
 import { ICON_NODES, type IconPrimitive } from "./badgeIconNodes";
 import { appOfKey } from "./badgeIconKeys";
+import { logoFace } from "@/config/appLogos";
 
-/** The face an app's logo sits on: white, as its window's Now on tile (03-panels .app-tile). */
-const APP_FACE = "#FFFFFF";
 
 // The bake's default size, used only when a caller has no idea what size the
 // badge will be drawn at. Every real caller passes one — see BAKE_LADDER.
@@ -392,9 +391,11 @@ function badgeImageDataUrl(
   let url = "";
   if (ctx) {
     const surface = categorySurface(category, state, colorOverride);
-    // an app's logo (badgeIconKeys.appOfKey): in its own colours on a white face, in every theme, as the brand draws
-    // it (a black logo reads on it at night); the ring and the pills are the badge's as for any glyph
+    // an app's logo (badgeIconKeys.appOfKey): in its own colours on its own face, in every theme, as the brand draws
+    // it; the ring and the pills are the badge's as for any glyph
     const app = appOfKey(iconKey);
+    // a logo fills the face it brings (appLogos.logoFace): its own tile's colour, or white for a plain logo
+    const logo = app ? logoFace(app) : undefined;
     // the pills' margin (PILL_MARGIN) outside, then the caller's own inset inside it (badgeLook.badgeBakeBox)
     const { m, size, glyphBox: inner } = badgeBakeBox(px, inset, glyphScale);
     const corner = size * BADGE_CORNER_FRACTION;
@@ -404,7 +405,7 @@ function badgeImageDataUrl(
     ctx.save();
     if (surface.faded) ctx.globalAlpha = FADED_ALPHA;
     roundRectPath(ctx, m, m, size, size, corner);
-    ctx.fillStyle = app ? APP_FACE : surface.fill;
+    ctx.fillStyle = logo ? logo.face : surface.fill;
     ctx.fill();
 
     // The ring, straight from the guidelines' badge table: 1px --hairline when
@@ -443,13 +444,19 @@ function badgeImageDataUrl(
     const offset = (px - iconPx) / 2;       // centred in the canvas = in the squircle
     // one stroke weight for every caller, inset or not, a group's cell included: in proportion to the glyph's box
     // (`px · glyphScale / inner`), never to the square — see drawIcon's strokeScale
-    if (app) {
-      // filled, never stroked: a brand's mark is a shape (Simple Icons, 24 x 24 like lucide's box)
+    if (logo) {
+      // its marks across its share of the whole squircle, kept inside its corners (owner, 2026-12-12: "consistently
+      // taking the whole space in their placeholder"); filled, never stroked, each part in its colour, in order
+      const side = size * logo.share;
       ctx.save();
-      ctx.translate(offset, offset);
-      ctx.scale(iconScale, iconScale);
-      ctx.fillStyle = app.hex;
-      ctx.fill(new Path2D(app.path));
+      roundRectPath(ctx, m, m, size, size, corner);
+      ctx.clip();
+      ctx.translate(m + (size - side) / 2, m + (size - side) / 2);
+      ctx.scale(side / ICON_VIEWBOX, side / ICON_VIEWBOX);
+      for (const part of logo.marks) {
+        ctx.fillStyle = part.hex;
+        ctx.fill(new Path2D(part.d));
+      }
       ctx.restore();
     } else {
       drawIcon(ctx, ICON_NODES[iconKey] ?? ICON_NODES.gauge, iconScale, offset, surface.glyph,
