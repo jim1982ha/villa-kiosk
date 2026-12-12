@@ -18,6 +18,6 @@ export default function PlayPause({ entity, entityId }: { entity: HassEntity | u
   return (
     <CommandButton look="action" className="play-pause" icon={playing ? <Pause size={18} /> : <Play size={18} />} watch={entity?.state}
       style={leadsTo(entityId, playing ? "paused" : "playing", rule)}
-      send={() => HAServices.mediaPlayPause(ws, entityId)}> {playing ? "Pause" : "Play"}</CommandButton>
+      send={() => HAServices.mediaPlayOrPause(ws, entityId, playing)}> {playing ? "Pause" : "Play"}</CommandButton>
   );
 }

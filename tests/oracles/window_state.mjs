@@ -45,9 +45,16 @@ console.log("  a TV:");
      && input.nowOn?.source === "HDMI 1" && input.nowOn.logo === undefined);
   const box = win("power", e("switch.tv_box", "on", { source: "Netflix", supported_features: 1 }));
   const mute = win("power", e("media_player.radio", "playing", { source: "Spotify", supported_features: 4 }));
+  const half = win("power", e("media_player.box", "playing", { source: "Spotify", supported_features: 1 }));
   ck("a player that can pause has its Play / Pause as its Now on pill (owner, 2026-12-12); one that cannot, or another device that says a source, keeps its activity pill",
-     yt.nowOn.player === true && paused.nowOn.player === true && box.nowOn?.player === false && mute.nowOn?.player === false,
+     yt.nowOn.player === true && paused.nowOn.player === true && box.nowOn?.player === false && mute.nowOn?.player === false && half.nowOn?.player === false,
      [box.nowOn, mute.nowOn]);
+  const { HAServices } = await import("@/ha/HAServiceCalls");
+  const sent = [];
+  const ws = { callService: (d, s) => { sent.push(`${d}.${s}`); return Promise.resolve(); } };
+  HAServices.mediaPlayOrPause(ws, "media_player.tv", true); HAServices.mediaPlayOrPause(ws, "media_player.tv", false);
+  ck("Pause sends pause and Play sends play, never the toggle the villa's TV ignores (owner, 2026-12-12)",
+     sent.join() === "media_player.media_pause,media_player.media_play", sent);
   ck("the header reads the same: the logo of what it shows while on, nothing in standby or with no source",
      nowShowing(tv("paused", "YouTube AdFree"), "media_player.tv")?.logo?.title === "YouTube"
      && nowShowing(tv("standby", "YouTube AdFree"), "media_player.tv") === undefined && nowShowing(tv("on"), "media_player.tv") === undefined);
