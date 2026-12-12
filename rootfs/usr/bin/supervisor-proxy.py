@@ -5575,7 +5575,7 @@ async def message_erase_handler(request: web.Request) -> web.Response:
 # ── A button an announcement offers, pressed on a tablet (ha-commands.json `press`) ─────────────────────────────────
 # The doorbell's Unlock (ticket 15 of "One inbox", owner 2026-10-28: every profile, no PIN). ⚠️ THE PAGE NEVER FIRES AN
 # EVENT: it names a button by its announcement's key and its command, and this process fires the one press event with
-# exactly those two, only while an announcement it keeps still offers that button — a rewrite without buttons (the
+# exactly those two plus who pressed (`by`, the session's profile, never the page's), only while an announcement it keeps still offers that button — a rewrite without buttons (the
 # ring answered, opened at the gate, or timed out) withdraws it. The opening stays in the villa's automation, which
 # waits for the press as it waits for Telegram's: a press after its wait opens nothing. No websocket fire_event is
 # admitted, so no profile chooses an event's type or its data.
@@ -5610,7 +5610,9 @@ async def _fire_press(app: web.Application, data: dict) -> bool:
 
 async def announcement_press_handler(request: web.Request) -> web.Response:
     """`{"key", "command"}` — every profile: 200 once the press is on the villa's bus, 409 when no kept announcement
-    offers that button (any more), 502 when the villa's system was not reached."""
+    offers that button (any more), 502 when the villa's system was not reached. The event says who pressed (`by`: the
+    signed-in profile's own name, never the page's), as the visit press does: the doorbell's message then says "Opened
+    … on the tablet (Owner)" as its Telegram press names the person (owner, 2026-12-12, one status wording)."""
     body = await _json_object(request)
     if isinstance(body, web.Response):
         return body
@@ -5619,7 +5621,8 @@ async def announcement_press_handler(request: web.Request) -> web.Response:
     items = await asyncio.to_thread(ANNOUNCED.items)
     if not _offers_button(items, body["key"], body["command"]):
         return web.json_response({"error": "This button is no longer offered."}, status=409)
-    if not await _fire_press(request.app, {"command": body["command"], "key": body["key"]}):
+    if not await _fire_press(request.app, {"command": body["command"], "key": body["key"],
+                                           "by": _profile_label(_role_for(request))}):
         return web.json_response({"error": "The villa's system was not reached."}, status=502)
     return web.json_response({"ok": True})
 

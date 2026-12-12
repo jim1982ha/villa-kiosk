@@ -1,3 +1,7 @@
+## 2.496.1027
+
+- The doorbell's Unlock pressed on a VESTA tablet now tells the villa who pressed it, so the doorbell's message says "Opened at 19:24:22 on the tablet (Owner)", as it says "on Telegram (Jm)" for a press on Telegram.
+
 ## 2.496.1026
 
 - A player that is playing or paused is drawn blue, like a curtain partly open or a lock moving: in its history, its Now on row and its Play / Pause button. Its power "On" stays red and "Off" green; the "Map colours & keys" legend says so.
