@@ -796,8 +796,8 @@
 /* ⚠️ GREY WHEN OFF, RED WHEN ON (owner, 2026-12-09, reversing 2026-11-22's green track, colour code rule 3 option B:
    "to make it less confusing for the users … make it grey when OFF (and keep the red active colour)"): a green track
    read as "on" in a list where every row said "Off". The knob white, its position saying off or on. A padlock below
-   keeps its state's colours (locked green, unlocked red). A window's linked switch, beside its band, is filled in the
-   band's colour for its state instead (owner, 2026-12-12; 03-panels.css .band-coloured). */
+   keeps its state's colours (locked green, unlocked red). The same in a device's window, beside its band (owner,
+   2026-12-12: "keep the 'grey when off' rule"). */
 .summary-entity-toggle.on { background: var(--status-active); }
 /* The row switch's "Unlock …?" — on its own line under the row, full width
    (EntityRowToggle; the row wraps only while it is open). */

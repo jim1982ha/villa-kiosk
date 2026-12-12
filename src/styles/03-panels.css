@@ -869,9 +869,6 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
    switch in a column of its width, and every other band of the window, with its legend, starting after that column
    too, so all of them keep one time scale (owner, 2026-10-21) */
 .chart-aligned.frameless > .chart-aligned-switch { flex: 0 0 var(--row-switch-w); }
-/* A window's linked switch filled in its band's colour for its state now (LinkedSensorRow --band-now; owner,
-   2026-12-12: "change the toggle colour accordingly"), off or on alike; its knob still says which */
-.panel-linked-history.band-coloured .summary-entity-toggle { background: var(--band-now); }
 .modal-body:has(.chart-aligned.frameless) :is(.spark-wrap, .state-timeline-legend):not(.chart-aligned-band *) {
   margin-left: calc(var(--row-switch-w) + 6px);
 }
