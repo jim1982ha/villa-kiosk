@@ -1070,9 +1070,9 @@ button.energy-rank-row.energy-rank-group:focus-visible { outline: 2px solid var(
 .chart-modal .modal-body { display: flex; flex-direction: column; }
 .weather-ranges-row { display: flex; justify-content: flex-end; margin: 6px 0 10px; }
 
-/* What a device that is on shows (panels/NowOn, drawn by ControlFrame; owner 2026-12-11): its app's logo (or a plain icon), "Now on", its name and
-   Playing / Paused in the state pill, in place of the pill alone. The logo's tile is white in every theme
-   (.app-tile), so a black logo (Apple TV) reads in the dark one; the header's icon takes the same tile. */
+/* What a device that is on shows (panels/NowOn, drawn by ControlFrame under the power button; owner 2026-12-11/12): its app's logo (or a plain
+   icon), "Now on", its name and a player's Play / Pause (another device's activity pill), in place of the pill above. The logo's tile is white in every theme
+   (.app-tile), so a black logo (Apple TV) reads in the dark one; the device's badge (map, header, lists) bakes the same white face (badgeIcons APP_FACE). */
 .app-tile { background: #FFFFFF; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .app-tile .app-mark.plain { color: #565B55; }
 .now-on {
@@ -1085,3 +1085,6 @@ button.energy-rank-row.energy-rank-group:focus-visible { outline: 2px solid var(
 .now-on-label { font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-secondary); }
 .now-on-name { font-size: var(--text-lg); font-weight: 700; overflow-wrap: anywhere; }
 .now-on > .status-pill { flex: none; }
+/* a player's Play / Pause (panels/PlayPause): the whole row in its own row, a pill in the Now on row */
+.row-buttons > .play-pause { flex: 1; }
+.now-on > .play-pause { flex: none; border-radius: 999px; }

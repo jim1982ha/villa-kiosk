@@ -229,6 +229,16 @@ ck("  ...and every window's pill says the state the same way: On active, Off usu
      appLogo("YouTube AdFree")?.title === "YouTube" && appLogo("Netflix")?.title === "Netflix"
      && appLogo("Spotify - Music and Podcasts")?.title === "Spotify" && appLogo("Memory Care") === undefined && appLogo(undefined) === undefined
      && isInputSource("HDMI 1") && isInputSource("JBL Sound Bar (HDMI2)") && isInputSource("Live TV") && !isInputSource("Netflix"));
+
+  // one icon for every surface (owner, 2026-12-12): the map's badge, the window's header, the device lists
+  const { iconKeyFor, appOfKey } = await import("@/babylon/badgeIconKeys");
+  const tv = (state, source) => ({ entity_id: "media_player.tv", state, attributes: source ? { source } : {} });
+  const logoOf = (state, source) => appOfKey(iconKeyFor("media_player", tv(state, source)))?.title;
+  ck("a TV's badge wears the logo of the app it shows while it is on (paused too), its own glyph when it is off, on an input or on an app without a logo",
+     logoOf("playing", "YouTube AdFree") === "YouTube" && logoOf("paused", "Netflix") === "Netflix"
+     && iconKeyFor("media_player", tv("off", "YouTube AdFree")) === "music"
+     && iconKeyFor("media_player", tv("on", "HDMI 1")) === "music" && iconKeyFor("media_player", tv("on", "Memory Care")) === "music"
+     && iconKeyFor("media_player", tv("on")) === "music" && appOfKey("music") === undefined);
 }
 {
   // ONE rule per device (architecture review item 5, 2026-11-14): the look carries it, every surface applies it
@@ -287,7 +297,7 @@ ck("no .ts/.tsx outside the table names a status or category token as a colour: 
   ck("rule 1: a button that acts wears where it leads, tinted and outlined (.action, --leads); what is chosen now is filled in the state",
      /\.btn\.action \{\s*background: color-mix\(in srgb, var\(--leads\) 18%/.test(css)
      && (read("components/panels/CoverPanel.tsx").match(/look="action"/g) ?? []).length === 2
-     && /look="action"/.test(read("components/panels/MediaPanel.tsx")) && /big-toggle action/.test(read("components/panels/DeviceAction.tsx")) && /<DeviceAction /.test(read("components/panels/LockPanel.tsx")));
+     && /look="action"/.test(read("components/panels/PlayPause.tsx")) && /big-toggle action/.test(read("components/panels/DeviceAction.tsx")) && /<DeviceAction /.test(read("components/panels/LockPanel.tsx")));
   ck("rule 2: red is only \"in use\": no app red (--status-danger), no second green (--status-on), no red button",
      !/--status-danger|--status-on\b/.test(css.replace(/\/\*[\s\S]*?\*\//g, "")) && !/\.btn\.danger|\.danger:hover/.test(css));
   ck("rule 3: a switch grey when off, red when on (owner, 2026-12-09); a padlock in its state's colour, green locked, red open",
