@@ -20,7 +20,7 @@ const { deviceAccess } = await import("@/auth/deviceAccess");
 const { onTheMap } = await import("@/config/onTheMap");
 const { doorsFor } = await import("@/auth/doors");
 const { START } = await import("@/pages/screen");
-const { text } = await import("../consistency/screen.mjs");
+const { text, switchNamed } = await import("../consistency/screen.mjs");
 const h = React.createElement;
 
 // a device every profile may open (a guest sees lights), its linked switch and its automation
@@ -30,13 +30,13 @@ const ent = (id, state, name) => ({ entity_id: id, state, attributes: { friendly
 
 /** The device's window as `role` sees it, its automation `autoState` (undefined: not in the villa's system), and what a
  *  throw of its automation switch sends. */
-async function deviceWindow(role, autoState, { automationId = AUTO } = {}) {
+async function deviceWindow(role, autoState, { automationId = AUTO, linked = true } = {}) {
   const world = await pretendVilla({ role });
   const { state } = world.ha;
   state.entities[LINK] = ent(LINK, "on", "Ceiling relay");
   if (autoState !== undefined) state.entities[AUTO] = ent(AUTO, autoState, "Ceiling schedule");
   const entityMap = world.config.config.entityMap;
-  entityMap[DEVICE] = { ...entityMap[DEVICE], linkedEntityId: LINK, ...(automationId ? { automationId } : {}) };
+  entityMap[DEVICE] = { ...entityMap[DEVICE], ...(linked ? { linkedEntityId: LINK } : {}), ...(automationId ? { automationId } : {}) };
   const sent = [];
   world.ha.actions.ws.callService = async (domain, service, data, target) => { sent.push({ domain, service, target }); return { ok: true }; };
   const entities = state.entities;
@@ -68,29 +68,36 @@ async function deviceWindow(role, autoState, { automationId = AUTO } = {}) {
 }
 
 const owner = await deviceWindow("owner", "on");
-/** The markup of the row named `role` ("linked entity", "automation"). */
-const rowOf = (html, role) => {
-  const at = html.indexOf(`(${role})</span>`);
-  if (at < 0) return "";
-  const next = html.indexOf('class="field panel-linked-history', at);
-  return html.slice(html.lastIndexOf('class="field panel-linked-history', at), next < 0 ? undefined : next);
-};
+const OFF = "var(--switch-off)", ON = "var(--status-active)";
 ck("the owner: the automation's row, named, right under the linked entity's row",
    owner.words.includes("|Ceiling relay |(linked entity)|Ceiling schedule |(automation)|"), owner.words);
-ck("  ...with the linked entity's switch, on while the automation is enabled",
-   /<button class="summary-entity-toggle on" role="switch" aria-checked="true" aria-label="Ceiling schedule: on"/.test(rowOf(owner.html, "automation"))
-   && rowOf(owner.html, "linked entity").includes('class="summary-entity-toggle on"'), rowOf(owner.html, "automation"));
+{
+  const auto = switchNamed(owner.html, "Ceiling schedule"), link = switchNamed(owner.html, "Ceiling relay");
+  ck("  ...with the linked entity's switch, on (red) while the automation is enabled",
+     auto?.checked === "true" && auto.label === "Ceiling schedule: on" && auto.fill === ON && !auto.disabled
+     && link?.checked === "true" && link.fill === ON, { auto, link });
+}
 ck("  ...a tap on it turns the automation off", owner.tap().join() === `automation.turn_off ${AUTO}`);
 {
   const off = await deviceWindow("owner", "off");
-  ck("  ...and a disabled one on", /aria-checked="false" aria-label="Ceiling schedule: off"/.test(rowOf(off.html, "automation"))
-     && off.tap().join() === `automation.turn_on ${AUTO}`);
+  const auto = switchNamed(off.html, "Ceiling schedule");
+  ck("  ...and a disabled one (grey) on", auto?.checked === "false" && auto.label === "Ceiling schedule: off" && auto.fill === OFF
+     && off.tap().join() === `automation.turn_on ${AUTO}`, auto);
 }
 {
   const gone = await deviceWindow("owner", undefined);
-  const r = rowOf(gone.html, "automation");
+  // no name from the villa's system: the row says the one its id makes, and its switch is known by it
+  const auto = switchNamed(gone.html, "Example Living Ceiling Schedule");
   ck("an automation the villa's system does not have: its switch says unavailable and cannot be thrown",
-     / disabled="" [^>]*aria-label="[^"]*: unavailable"/.test(r) && gone.tap().length === 0, r);
+     auto?.disabled === true && /: unavailable$/.test(auto.label) && gone.tap().length === 0, auto);
+}
+// ⚠️ THE WINDOW'S LEFT COLUMN (chartFrame.WindowBands, architecture review 2026-12-12): a window whose rows lead their
+// band with a switch, with no chart above, says so on its body, so every band of it starts after the switch's column
+{
+  const body = (html) => /class="modal-body([^"]*)"/.exec(html)?.[1].trim().split(/\s+/).filter(Boolean) ?? null;
+  const none = await deviceWindow("owner", "on", { automationId: null, linked: false });
+  ck("a window with a switch beside a band and no chart: its bands start after the switch's column; with none, at the edge",
+     body(owner.html)?.join() === "band-lead,no-chart" && body(none.html)?.length === 0, { with: body(owner.html), without: body(none.html) });
 }
 for (const role of ["ops", "guest"]) {
   const w = await deviceWindow(role, "on");

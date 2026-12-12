@@ -179,7 +179,7 @@ export default function StateTimeline({
 
   return (
     <>
-      <div className={`spark-wrap${player ? " player-wrap" : ""}`}>
+      <div className={`spark-wrap state-band${player ? " player-wrap" : ""}`}>
         {player ? (
           <div className="state-timeline state-timeline-player" style={{ touchAction }} {...handlers}>
             {playerRuns.map((r, i) => (

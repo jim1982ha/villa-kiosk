@@ -9,6 +9,7 @@
 //   drawAs("guest", h(SomeScreen, props))             // ...as another profile (owner | ops | guest)
 //   inside(html, "fm-record-head")                    // the markup of the first element with that class
 //   text(html)                                        // what a reader sees: words, an [icon] for each svg, "|" between
+//   switchNamed(html, "Ceiling schedule")             // that switch as drawn: { label, checked, disabled, fill }
 //
 // The alias hook (the `@/` imports, .tsx screens, stylesheets emptied) is registered once for the run (register.mjs).
 import { pretendVilla, withinVilla } from "./villa.mjs";
@@ -49,6 +50,19 @@ export function inside(html, cls) {
     if (depth === 0) return html.slice(i, i + m.index + m[0].length);
   }
   return html.slice(i);
+}
+
+/** The switch a person knows by `name` (a row's name: "Ceiling schedule"), as it is drawn: whether it says on
+ *  (`checked`, a toggle's aria-checked; a padlock has none), what it says (`label`), whether it can be thrown and the
+ *  fill it wears (SwitchFace.switchFill); null when the markup has none. Found by its spoken name, never by the code's
+ *  classes, so it fails only when the switch a person sees changes. */
+export function switchNamed(html, name) {
+  const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const tag = new RegExp(`<button\\b[^>]*\\baria-label="${esc}: [^"]*"[^>]*>`).exec(html)?.[0];
+  if (!tag) return null;
+  const attr = (a) => new RegExp(`\\s${a}="([^"]*)"`).exec(tag)?.[1];
+  return { label: attr("aria-label"), checked: attr("aria-checked"), disabled: attr("disabled") !== undefined,
+    fill: /--switch-fill:\s*([^;"]+)/.exec(attr("style") ?? "")?.[1]?.trim() };
 }
 
 /** What a reader sees: the words, each icon as [icon], "|" where one element's words end and the next begin. */
