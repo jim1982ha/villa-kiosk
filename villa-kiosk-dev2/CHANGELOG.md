@@ -1,3 +1,12 @@
+## 2.496.1019
+
+- Publishes 2.496.1018 (its check now finds the switch rows by their new look); nothing else changes.
+
+## 2.496.1018
+
+- A linked entity's or automation's switch sits on the left of its band in every window, also under a state's band (AP Pool State's LED sat at the right of its name); the window's bands then all start after it, so their times stay under each other.
+- That switch is filled in its band's colour for its state now: AP Pool LED off is green like its "Off", a pump relay on red like its "On".
+
 ## 2.496.1017
 
 - A device's automation is called by the part of its name after "---", with spaces for "_": "critical_schedule---massage_jet_pump" now reads "Massage jet pump", as the alerts already name it.
