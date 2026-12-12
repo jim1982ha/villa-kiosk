@@ -11,6 +11,7 @@
 import type { ReactNode } from "react";
 import { Lock, Power, Unlock } from "lucide-react";
 import { isLockSwitch, switchTip, type switchA11y } from "@/utils/switchWords";
+import { STATUS_COLOR } from "@/utils/stateColors";
 
 /** Its switch's icon where a button draws one (the camera's rail): the padlock of its bolt, else Power. */
 export function switchIcon(entityId: string, isOn: boolean, size?: number): ReactNode {
@@ -29,9 +30,19 @@ type Props = {
   "aria-busy"?: boolean;
 } & ReturnType<typeof switchA11y>;
 
+/** ⚠️ ITS FILL, THE ONE RULE (colour code rule 3; owner, 2026-12-09 and again 2026-12-12: "keep the 'grey when off'
+ *  rule"): a toggle grey when off, red when on (a green track read as "on" in a list where every row said "Off"); a
+ *  padlock green while locked, red while open, as its pill and history. Written on the drawn switch (--switch-fill),
+ *  never per place in the styles, so a switch anywhere — a row, a window beside its band — takes it and a test reads it. */
+export function switchFill(entityId: string, isOn: boolean): string {
+  if (isLockSwitch(entityId)) return isOn ? STATUS_COLOR.active : STATUS_COLOR.usual;
+  return isOn ? STATUS_COLOR.active : "var(--switch-off)";
+}
+
 /** A device's inline switch: the sliding toggle, or a lock's padlock. */
 export default function SwitchFace({ entityId, isOn, ...button }: Props) {
-  const common = { ...button, "data-tip": switchTip(entityId, isOn) };
+  const common = { ...button, "data-tip": switchTip(entityId, isOn),
+    style: { ["--switch-fill" as string]: switchFill(entityId, isOn) } };
   if (isLockSwitch(entityId)) {
     return (
       <button className={`summary-entity-lock${isOn ? " open" : ""}`} {...common}>
