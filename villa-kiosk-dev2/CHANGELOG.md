@@ -1,3 +1,8 @@
+## 2.496.1016
+
+- The TV's Play / Pause button works: a tap pauses or plays the TV and the button follows within a second (it used to blink and stay as it was).
+- A small gap between "Turn off" and the "Now on" row.
+
 ## 2.496.1015
 
 - The TV's badge on the map shows the logo of the app it is on (YouTube, Netflix…), the same picture as at the top of its window and in the device lists; the usual icon comes back when it is off or on an input.
