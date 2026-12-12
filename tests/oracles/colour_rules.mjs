@@ -36,8 +36,8 @@ const TABLE = [
   ["lock", "unlocking", "transitional"], ["lock", "jammed", "warn"],
   ["alarm_control_panel", "disarmed", "usual"], ["alarm_control_panel", "armed_away", "active"],
   ["alarm_control_panel", "arming", "transitional"], ["alarm_control_panel", "triggered", "warn"],
-  ["media_player", "off", "usual"], ["media_player", "idle", "usual"], ["media_player", "paused", "usual"],
-  ["media_player", "playing", "active"], ["media_player", "buffering", "transitional"],
+  ["media_player", "off", "usual"], ["media_player", "idle", "usual"], ["media_player", "paused", "transitional"],
+  ["media_player", "playing", "transitional"], ["media_player", "buffering", "transitional"],
   ["vacuum", "docked", "usual"], ["vacuum", "cleaning", "active"], ["vacuum", "returning", "transitional"],
   ["climate", "off", "usual"], ["climate", "cool", "active"],
   ["person", "not_home", "usual"], ["person", "home", "active"],
@@ -220,9 +220,9 @@ ck("  ...and every window's pill says the state the same way: On active, Off usu
 {
   const { appLogo } = await import("@/config/appLogos");
   const tvOn = (state) => controlPill("media_player.tv", { entity_id: "media_player.tv", state, attributes: { source: "YouTube AdFree" } }, "on", PLAIN_STATUS);
-  ck("a TV that is on says what it is doing with its source (its Now on row), in that state's own colour: Paused is not Playing's",
+  ck("a TV that is on says what it is doing with its source (its Now on row), in that state's own colour: Paused the blue of Playing (owner, 2026-12-12)",
      tvOn("playing").showing?.source === "YouTube" && tvOn("playing").showing?.activity === "Playing"
-     && tvOn("paused").showing?.activity === "Paused" && tvOn("paused").showing?.activityTone !== tvOn("playing").showing?.activityTone
+     && tvOn("paused").showing?.activity === "Paused" && tvOn("paused").showing?.activityTone === tvOn("playing").showing?.activityTone
      && controlPill("media_player.tv", { entity_id: "media_player.tv", state: "on", attributes: {} }, "on", PLAIN_STATUS).showing === undefined);
 
   ck("what a TV shows gets its app's logo by the brand's name (YouTube AdFree: YouTube's); no source, no logo",
