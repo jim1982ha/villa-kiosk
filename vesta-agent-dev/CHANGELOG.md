@@ -1,3 +1,7 @@
+## 0.12.563
+
+- An alert handed over to someone who did not have it yet now rings on their phone: it is theirs to act on. Where the chat already shows the alert, its message is still edited quietly in place.
+
 ## 0.12.562
 
 - When an alert you closed with "Not a problem" ends later (a door locked at last), its card stays where it was and quietly gains the end ("Not a problem at 18:25 (Owner). Cleared at 20:13."): no new Telegram message, no new notification.
