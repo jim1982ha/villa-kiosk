@@ -193,8 +193,25 @@ export function displayLabelFor(
 ): string {
   if (storedLabel && !looksLikeRawFallbackLabel(entityId, storedLabel)) return storedLabel;
   const fn = friendlyName?.trim();
+  const automation = fn && entityId.startsWith("automation.") ? automationName(fn, entityId) : "";
+  if (automation) return automation;
   if (fn) return looksLikeRawSlug(fn) ? prettifyRaw(fn) : fn;
   return prettifyEntitySlug(entityId);
+}
+
+/** What separates a blueprint's prefix from an automation's own name ("critical_condition---master_bedroom_unlocked"). */
+const PREFIX = "---";
+
+/** An automation's own name, as a person reads it: its friendly name after a blueprint's prefix, "_" read as spaces,
+ *  its first letter a capital ("critical_condition---master_bedroom_unlocked" → "Master bedroom unlocked"); none: its
+ *  entity id's object id so read. The one reading of it: an alert's origin (fm/faultOrigin) and every screen naming
+ *  the automation (displayLabelFor; owner, 2026-12-12: "hide the part of the automation name before the `---`",
+ *  "and replace the `_` by space"). */
+export function automationName(friendly: string | undefined, entityId: string): string {
+  let text = (friendly ?? "").trim() || entityId.split(".").slice(1).join(".");
+  if (text.includes(PREFIX)) text = text.slice(text.indexOf(PREFIX) + PREFIX.length);
+  text = text.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /**
