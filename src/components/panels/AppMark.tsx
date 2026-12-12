@@ -12,7 +12,7 @@ export default function AppMark({ source, size, decorative = false }: { source: 
   if (logo) {
     return (
       <svg className="app-mark" width={size} height={size} viewBox="0 0 24 24" {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-label": `${logo.title} logo` })}>
-        <path d={logo.path} fill={logo.hex} />
+        {logo.parts.map((part, i) => <path key={i} d={part.d} fill={part.hex} />)}
       </svg>
     );
   }

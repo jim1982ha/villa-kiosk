@@ -229,6 +229,19 @@ ck("  ...and every window's pill says the state the same way: On active, Off usu
      appLogo("YouTube AdFree")?.title === "YouTube" && appLogo("Netflix")?.title === "Netflix"
      && appLogo("Spotify - Music and Podcasts")?.title === "Spotify" && appLogo("Memory Care") === undefined && appLogo(undefined) === undefined
      && isInputSource("HDMI 1") && isInputSource("JBL Sound Bar (HDMI2)") && isInputSource("Live TV") && !isInputSource("Netflix"));
+  // the TV's own names for them (owner, 2026-12-12: Disney+, Prime Video and the web browser kept the plain icon; beIN
+  // Sports and Plex as "PlxNative · Standard" too)
+  {
+    const names = ["Disney+", "Prime Video", "beIN Sports Connect", "Web Browser", "PlxNative", "PlxNative · Standard", "Plex"];
+    const got = names.map((n) => appLogo(n)?.title);
+    ck("Disney+, Prime Video, beIN Sports, the web browser and Plex (as LG names it, PlxNative) each get their logo",
+       got.join("|") === "Disney+|Prime Video|beIN Sports|Web Browser|Plex|Plex|Plex", got);
+    // a logo in colour is drawn as its parts, each in its own colour (Prime Video: its wordmark dark, its smile blue)
+    const { default: AppMark } = await import("@/components/panels/AppMark");
+    const fills = [...draw(h(AppMark, { source: "Prime Video", size: 24 })).matchAll(/<path [^>]*fill="([^"]+)"/g)].map((m) => m[1]);
+    ck("  ...drawn in their colours, part by part: Prime Video's wordmark dark and its smile Prime blue",
+       fills.join() === "#232F3E,#00A8E1", fills);
+  }
 
   // one icon for every surface (owner, 2026-12-12): the map's badge, the window's header, the device lists
   const { iconKeyFor, appOfKey } = await import("@/babylon/badgeIconKeys");

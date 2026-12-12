@@ -1,3 +1,7 @@
+## 2.496.1022
+
+- A TV on Disney+, Prime Video, beIN Sports Connect, the web browser or Plex (LG's "PlxNative") shows that app's logo, on the map, in its window's header and on its Now on row; Disney+, Prime Video and beIN Sports in their own colours.
+
 ## 2.496.1021
 
 - A device window decides once where its charts start, and the switch's grey or red is set in one place; the checks now read a window's switches by their names on screen. The one change on screen: in a window with a switch and no chart, a bar chart (energy, rain) starts at the window's edge again instead of being pushed right.

@@ -444,12 +444,14 @@ function badgeImageDataUrl(
     // one stroke weight for every caller, inset or not, a group's cell included: in proportion to the glyph's box
     // (`px · glyphScale / inner`), never to the square — see drawIcon's strokeScale
     if (app) {
-      // filled, never stroked: a brand's mark is a shape (Simple Icons, 24 x 24 like lucide's box)
+      // filled, never stroked: a brand's mark is shapes (24 x 24 like lucide's box), each part in its colour, in order
       ctx.save();
       ctx.translate(offset, offset);
       ctx.scale(iconScale, iconScale);
-      ctx.fillStyle = app.hex;
-      ctx.fill(new Path2D(app.path));
+      for (const part of app.parts) {
+        ctx.fillStyle = part.hex;
+        ctx.fill(new Path2D(part.d));
+      }
       ctx.restore();
     } else {
       drawIcon(ctx, ICON_NODES[iconKey] ?? ICON_NODES.gauge, iconScale, offset, surface.glyph,
