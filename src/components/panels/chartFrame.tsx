@@ -21,10 +21,15 @@ export interface ChartFrame {
 type Slot = [ChartFrame | null, (f: ChartFrame | null) => void];
 const Frame = createContext<Slot | null>(null);
 
-/** The window's one chart frame, set by its chart, read by its bands. */
-export function ChartFrameShare({ children }: { children: ReactNode }) {
+/** ⚠️ THE WINDOW'S BODY AND ITS LEFT COLUMN, DECIDED ONCE (architecture review 2026-12-12: "where do the bands start"
+ *  was answered in four places, two of them style rules that searched the window for a switch). It holds the window's
+ *  one chart frame, set by its chart and read by its bands, and says on the body element the two things every band's
+ *  start follows (03-panels.css): a row leads its band with a switch (`switches`: .band-lead), and no chart is above
+ *  (.no-chart). `className` is the body's own ("modal-body"). */
+export function WindowBands({ switches, className, children }: { switches: boolean; className: string; children: ReactNode }) {
   const slot = useState<ChartFrame | null>(null);
-  return <Frame.Provider value={slot}>{children}</Frame.Provider>;
+  const columns = switches ? ` band-lead${slot[0] ? "" : " no-chart"}` : "";
+  return <Frame.Provider value={slot}><div className={`${className}${columns}`}>{children}</div></Frame.Provider>;
 }
 
 /** The window's chart frame, or null (no chart, or outside a device window). */
@@ -41,10 +46,10 @@ export function useChartFrameSetter(): ((f: ChartFrame | null) => void) | null {
  *  ⚠️ A SWITCH ON THE BAND'S LINE (owner, 2026-12-11: "show the toggle on the same line as the mini-chart trend, so the
  *  sub-title appears align with other sub-title"): `lead` (a row's switch) sits in the chart's left columns, at the
  *  band's height, so the row's name above starts at the window's edge like every other sub-title. A chart's left
- *  columns are never narrower than a switch in such a window (03-panels.css), so the band stays under the plot.
+ *  columns are never narrower than a switch in such a window (WindowBands, 03-panels.css), so the band stays under the plot.
  *  ⚠️ WITH NO CHART ABOVE TOO (owner, 2026-12-12: "it shall be position on the left of the mini-chart it refers to"):
  *  under a band (a state's history) the switch sat at the end of its name's line; it leads its band there as well, in a
- *  column of the switch's width that every other band of the window keeps empty too (03-panels.css `frameless`), so
+ *  column of the switch's width that every other band of the window keeps empty too (WindowBands, 03-panels.css), so
  *  their times stay under each other (owner, 2026-10-21: "over the same scale"). */
 export function AlignedToChart({ frame, lead, children }: { frame: ChartFrame | null; lead?: ReactNode; children: ReactNode }) {
   if (!frame) {

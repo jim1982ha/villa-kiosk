@@ -791,14 +791,10 @@
 .summary-entity-toggle {
   flex: 0 0 auto; width: var(--row-switch-w); height: 28px; margin-right: 10px;
   border-radius: 999px; border: none; cursor: pointer; position: relative;
-  background: var(--switch-off); transition: background 0.15s ease;
+  /* ⚠️ GREY WHEN OFF, RED WHEN ON (owner, 2026-12-09; colour code rule 3): the fill the drawn switch carries
+     (SwitchFace.switchFill), the only one: never recoloured per place. The knob white, its position saying off or on. */
+  background: var(--switch-fill); transition: background 0.15s ease;
 }
-/* ⚠️ GREY WHEN OFF, RED WHEN ON (owner, 2026-12-09, reversing 2026-11-22's green track, colour code rule 3 option B:
-   "to make it less confusing for the users … make it grey when OFF (and keep the red active colour)"): a green track
-   read as "on" in a list where every row said "Off". The knob white, its position saying off or on. A padlock below
-   keeps its state's colours (locked green, unlocked red). The same in a device's window, beside its band (owner,
-   2026-12-12: "keep the 'grey when off' rule"). */
-.summary-entity-toggle.on { background: var(--status-active); }
 /* The row switch's "Unlock …?" — on its own line under the row, full width
    (EntityRowToggle; the row wraps only while it is open). */
 .summary-entity-confirm { flex: 1 1 100%; padding: 0 12px 12px; }
@@ -809,15 +805,14 @@
 }
 .summary-entity-toggle.on .knob { transform: translateX(20px); }
 /* A lock's padlock in place of the switch (SwitchFace; owner, 2026-11-22): the toggle's size and place, and its rule
-   (colour code rule 3, option B): filled in its state's colour, the padlock white: locked green, as its "Locked" pill
-   and history; unlocked red, open, as a switch that is on. */
+   (colour code rule 3, option B): filled in its state's colour (SwitchFace.switchFill: locked green, as its "Locked"
+   pill and history; unlocked red, open, as a switch that is on), the padlock white. */
 .summary-entity-lock {
   flex: 0 0 auto; width: 48px; height: 28px; margin-right: 10px;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 999px; border: none; cursor: pointer; position: relative;
-  background: var(--status-usual); color: #fff; transition: background 0.15s ease;
+  background: var(--switch-fill); color: #fff; transition: background 0.15s ease;
 }
-.summary-entity-lock.open { background: var(--status-active); color: #fff; }
 .summary-entity-lock:disabled { cursor: default; opacity: 0.5; }
 
 .panel-linked-label {

@@ -1,3 +1,7 @@
+## 2.496.1021
+
+- A device window decides once where its charts start, and the switch's grey or red is set in one place; the checks now read a window's switches by their names on screen. The one change on screen: in a window with a switch and no chart, a bar chart (energy, rain) starts at the window's edge again instead of being pushed right.
+
 ## 2.496.1020
 
 - A window's linked switch is grey when off and red when on again, as everywhere else (the band colour of 2.496.1018 is undone); it stays on the left of its band.

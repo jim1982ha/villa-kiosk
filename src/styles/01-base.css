@@ -28,6 +28,8 @@
 :root {
   /* a row's on/off switch (.summary-entity-toggle): its width, which a device window's chart column makes room for */
   --row-switch-w: 48px;
+  /* a chart's axis numbers' column (.chart-yaxis), in its own text size: every band under a chart keeps it empty */
+  --chart-axis-w: 2.6em;
   /* Brand constants — identical in every theme. */
   --tracking-eyebrow: 0.18em;
   --tracking-label: 0.08em;
