@@ -291,7 +291,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     let downX = 0, downY = 0, downT = 0, tracking = false;
     const onDown = (e: PointerEvent) => {
       if (zoomedRef.current || !canCycleRef.current || !inPanel(e)) return;
-      // a finger on the names' row (a name, its ‹ ›) picks or pages there: never a step as well (owner, 2026-12-06)
+      // a finger on the names' row (a name, its ‹ ›) picks, pages or slides the row there: never a step as well (owner, 2026-12-06, 2026-12-14)
       if (onNames(e)) return;
       tracking = true;
       downX = e.clientX; downY = e.clientY; downT = Date.now();

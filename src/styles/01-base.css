@@ -870,3 +870,16 @@ button {
 @media (hover: hover) {
   .hud-group .icon-btn.active:hover { background: var(--accent); }
 }
+
+/* ⚠️ A ROW A FINGER SLIDES LEFT AND RIGHT, ONE RECIPE (the top bar's families, owner 2026-12-11; the camera window's
+   names, owner 2026-12-14: "slide right / left on the camera top bar row"): it scrolls sideways itself, keeps the pan
+   (never handed to the 3D view or the page), and draws no scrollbar. */
+.slide-row {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.slide-row::-webkit-scrollbar { display: none; }

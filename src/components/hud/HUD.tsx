@@ -476,7 +476,7 @@ export default function HUD({
             the map. Lit = category shown. Icon + tooltip only, no text. */}
         <div className="hud-center">
           <div
-            className="hud-group hud-group-scroll"
+            className="hud-group hud-group-scroll slide-row"
             role="toolbar"
             aria-label="Device category filters"
           >

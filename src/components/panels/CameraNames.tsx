@@ -1,10 +1,11 @@
 // src/components/panels/CameraNames.tsx
 // The cameras' names at the very top of the camera window (CameraPanel hands them to the frame's `names`).
 // ⚠️ ONE LINE, A ‹ AND A › AT ITS ENDS (owner, 2026-12-06: "put back all the camera names in a single row with left /
-// right buttons on each side of the row to scroll right / left"). ⚠️ NEVER SCROLLED BY A FINGER (owner, 2026-12-06:
-// "scrolling right or left makes the video stream switch to the next / previous camera"): the row moves only by its two
-// buttons (and a trackpad's or a mouse wheel's sideways scroll over it); a finger dragged along it does nothing, and
-// never reaches the picture's swipe (CameraPanel's guard on `.camera-names-bar`).
+// right buttons on each side of the row to scroll right / left"). ⚠️ A FINGER SLIDES IT TOO (owner, 2026-12-14: "slide
+// right / left on the camera top bar row, to also browse in the menu, so I can display more camera name"): its two
+// buttons, a finger, a trackpad or a mouse wheel move the row, and none of them ever changes the camera (owner,
+// 2026-12-06: "scrolling right or left makes the video stream switch to the next / previous camera"; CameraPanel's
+// guard on `.camera-names-bar`).
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Video } from "lucide-react";
@@ -66,11 +67,12 @@ export default function CameraNames({ ids, current, labelOf, onPick }: {
     row.scrollTo({ left: left ?? from + dir * row.clientWidth * 0.8, behavior: "smooth" });
   };
 
-  // a trackpad's or a mouse wheel's scroll over the row moves the row alone (never a camera: CameraPanel's guard)
+  // a trackpad's sideways scroll moves the row by itself (it scrolls); a mouse wheel's up / down is turned sideways
+  // here. Either moves the row alone, never a camera (CameraPanel's guard)
   const onWheel = (e: React.WheelEvent) => {
     const row = rowRef.current;
-    if (!row || !place.overflows) return;
-    row.scrollLeft += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (!row || !place.overflows || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+    row.scrollLeft += e.deltaY;
   };
 
   return (
@@ -80,7 +82,7 @@ export default function CameraNames({ ids, current, labelOf, onPick }: {
         <Button on="photo" className={`camera-names-arrow${place.before ? "" : " is-away"}`} icon={<ChevronLeft aria-hidden="true" />}
           label="Earlier cameras" onClick={() => page(-1)} />
       )}
-      <div className="camera-names" role="group" aria-label="Cameras" ref={rowRef} onScroll={measure} onWheel={onWheel}>
+      <div className="camera-names slide-row" role="group" aria-label="Cameras" ref={rowRef} onScroll={measure} onWheel={onWheel}>
         {ids.map((id) => (
           <Button key={id} on="photo" lit={id === current} aria-current={id === current || undefined}
             icon={<Video aria-hidden="true" />} tip={null}
