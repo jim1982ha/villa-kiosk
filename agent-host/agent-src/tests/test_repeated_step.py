@@ -12,6 +12,7 @@ import re
 
 import pytest
 
+from vesta_agent import background
 from helpers import bottom, make_agent, status, story
 from ha_fake import FakeHA, tool
 from kiosk_fake import FakeKiosk
@@ -43,7 +44,7 @@ def scenario(v, *steps):
     async def go():
         for step in steps:
             await step(v)
-        await v.messages.settle()
+        await background.idle("kiosk push")
     asyncio.run(go())
 
 
@@ -121,7 +122,7 @@ def test_an_alert_an_older_engine_recorded_once_per_repeat_reads_one_line_after_
 
     async def start(v):
         await v.start()
-        await v.messages.settle()
+        await background.idle("kiosk push")
     asyncio.run(start(again))
     agent = again
     assert [(h["stage"], h.get("times")) for h in agent.state.incident_history(1)] == \
@@ -160,7 +161,7 @@ def test_a_copy_recorded_with_its_own_list_of_steps_reads_the_same_after_the_sta
 
     async def start(v):
         await v.start()
-        await v.messages.settle()
+        await background.idle("kiosk push")
     asyncio.run(start(again))
     assert again.state.incident_message(1, FM_CHAT)["text"] == rec["text"]
     card = kiosk.messages["incident:1"]["status"]

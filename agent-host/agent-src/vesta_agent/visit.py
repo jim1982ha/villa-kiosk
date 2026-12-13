@@ -41,7 +41,7 @@ from vesta_shared.limits import limit
 from vesta_shared.result import SHEET, TELL_VILLA, WITHDRAW_SIREN
 from vesta_shared.timeutil import clock, moment
 
-from . import sheet
+from . import background, sheet
 
 log = logging.getLogger("vesta.visit")
 
@@ -229,10 +229,10 @@ class Visits:
         self._pick = pick
         # (visit, burst) → the frame kept (its path), or the choice still running
         self._picked: dict[tuple[int, str], str | asyncio.Task] = {}
-        # the photos already put in place of their camera's red-mark picture (camera_mark), newest last: each once;
-        # and the background work doing it (kept until done)
+        # the photos already put in place of their camera's red-mark picture (camera_mark), newest last: each once
         self._marked: dict[str, None] = {}
-        self._marking: set[asyncio.Task] = set()
+        # (visit, burst) whose record a late choice already pointed at its kept frame (_choose): its picture redrawn
+        self._moved: set[tuple[int, str]] = set()
 
     # ------------------------------------------------------------------ one result
     async def begin(self, res: dict, name: Callable[[int], str] = lambda iid: "") -> Run:
@@ -301,7 +301,9 @@ class Visits:
             elif isinstance(got, asyncio.Task) or len(live) < 2:
                 chosen[key] = live[-1]
             else:
-                task = asyncio.create_task(self._choose(int(iid), key, live, [f.get("path") for f in frames], told))
+                # its files' steps finish before a stop (background.py)
+                task = background.run(self._choose(int(iid), key, live, [f.get("path") for f in frames], told),
+                                      "photo choice", finish=True)
                 self._picked[(int(iid), key)] = task
                 running[key] = (task, live)
         if running:
@@ -328,7 +330,12 @@ class Visits:
         """The frame of burst `key` kept (its path), the others deleted from the villa's media folder — only there, a
         file already gone no error — and the villa told to drop them all (`every`: the burst's frames as its record
         names them). The last frame, nothing deleted, when no choice could be made; "" and every frame deleted when
-        nothing moved in them (photo_pick.NOTHING)."""
+        nothing moved in them (photo_pick.NOTHING).
+
+        ⚠️ THE RECORD MOVES BEFORE A FRAME GOES (architecture review, 2026-12-14, item 3): a choice later than
+        `pick_wait_s` deleted the frame the visit's record still showed before `_late` put the kept one in place — a stop
+        between the two left the sheet and "All photos" pointing at a deleted file. The record points at the kept frame
+        first (`_repoint`), then the others are deleted."""
         from .photo_pick import NOTHING
         paths = [str(f.get("path")) for f in live]
         try:
@@ -340,6 +347,8 @@ class Visits:
             log.exception("Incident #%s: the best photo of a step could not be chosen", iid)
             self._picked[(iid, key)] = paths[-1]
             return paths[-1]
+        if self._repoint(iid, key, keep):
+            self._moved.add((iid, key))
         gone = []
         for p in paths:
             real = sheet._inside(p, (sheet.MEDIA,))
@@ -370,9 +379,7 @@ class Visits:
         was not there yet (a slow camera) is looked at again with the visit's next step."""
         todo = [p for p in photos if str(p.get("path") or "") and str(p.get("path")) not in self._marked]
         if todo:
-            task = asyncio.create_task(self._mark_now(todo))
-            self._marking.add(task)
-            task.add_done_callback(self._marking.discard)
+            background.run(self._mark_now(todo), "red mark", finish=True)
 
     async def _mark_now(self, photos: list[dict]) -> None:
         for p in photos:
@@ -435,31 +442,33 @@ class Visits:
         """A choice that came after the message went (`kept`): the chosen frame in place."""
         if task.cancelled() or task.exception() is not None:
             return
-        late = asyncio.ensure_future(self._late(iid, key, task.result()))
-        self._picked.setdefault((iid, key + "#late"), late)       # kept until done: never collected mid-way
-        late.add_done_callback(lambda _t: self._picked.pop((iid, key + "#late"), None))
+        background.run(self._late(iid, key, task.result()), "photo late", finish=True)
+
+    def _repoint(self, iid: int, key: str, keep: str) -> bool:
+        """The visit's record shows burst `key`'s chosen frame (`keep`; "": no photo for that step) where it showed
+        another — True when it changed."""
+        rec = self.state.visit_photos(iid)
+        mine = [isinstance(p, dict) and str(p.get("burst") or "") == key for p in rec.get("photos") or []]
+        photos = [p for p, m in zip(rec.get("photos") or [], mine) if not m] if keep == "" else \
+            [{**p, "path": keep} if m else p for p, m in zip(rec.get("photos") or [], mine)]
+        if photos == list(rec.get("photos") or []):
+            return False
+        self.state.set_visit_photos(iid, {**rec, "photos": visit_state.ordered(photos, int(rec.get("shown") or 1))})
+        return True
 
     async def _late(self, iid: int, key: str, keep: str) -> None:
-        """Burst `key`'s chosen frame (`keep`) in the place of the one shown: the visit's photos, every copy's picture
-        and the tablet's card."""
+        """Burst `key`'s chosen frame (`keep`) in the place of the one shown: the visit's photos (moved already by
+        `_choose`, before any frame went), every copy's picture and the tablet's card."""
         try:
-            rec = self.state.visit_photos(iid)
-            mine = [isinstance(p, dict) and str(p.get("burst") or "") == key for p in rec.get("photos") or []]
-            photos = [p for p, m in zip(rec.get("photos") or [], mine) if not m] if keep == "" else \
-                [{**p, "path": keep} if m else p for p, m in zip(rec.get("photos") or [], mine)]
-            if photos == list(rec.get("photos") or []):
+            moved = self._repoint(iid, key, keep) or (iid, key) in self._moved
+            self._moved.discard((iid, key))
+            if not moved:
                 return
-            self.state.set_visit_photos(iid, {**rec, "photos": visit_state.ordered(photos, int(rec.get("shown") or 1))})
             await self.picture(iid)
             if hasattr(self.thread, "retell"):
                 self.thread.retell(iid)
         except Exception:  # noqa: BLE001 — the step keeps the photo it shows
             log.exception("Incident #%s: the chosen photo of a step could not be put in place", iid)
-
-    async def idle(self) -> None:
-        """Every choice of a burst's photo running now, finished (tests wait on it, never on a fixed time)."""
-        while running := [t for t in self._picked.values() if isinstance(t, asyncio.Future) and not t.done()]:
-            await asyncio.gather(*running, return_exceptions=True)
 
     # ------------------------------------------------------------------ the sheet
     async def sheet(self, iid: int) -> tuple[bytes, str] | None:

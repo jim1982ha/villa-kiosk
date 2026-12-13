@@ -429,8 +429,9 @@ class IncidentThread:
         return {"inline_keyboard": [out]} if out else None
 
     def tell_open(self, open_incidents) -> int:
-        """At start: each open incident's card told to the tablet again, as it was kept (`tell`) — a copy the Kiosk had not
-        kept when the Agent stopped is owed no longer (kiosk_messages.py keeps what is owed in memory) — how many.
+        """At start: each open incident's card told to the tablet again, as it was kept (`tell`) — how many. A copy the
+        Kiosk had not kept when the Agent stopped, an alert closed meanwhile too, is the owed's (kiosk_owed.py, kept in
+        the state), sent again at the first housekeeping pass.
         ⚠️ ALERT #83 (owner, 2026-10-29): an incident with no card kept had none on the tablet, which showed its short list
         while Telegram showed the card. Every step since engine 0.6.420 keeps its card; an open alert with none (older
         still) is told at its next step."""

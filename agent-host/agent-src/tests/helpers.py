@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import shutil
 
+from vesta_agent import background
 from vesta_agent import config
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -126,7 +127,7 @@ def restarted(v):
 
 async def _started(v):
     await v.start()
-    await v.approvals.idle()
+    await background.idle("approval")
     await v.chat_jobs.idle()
 
 

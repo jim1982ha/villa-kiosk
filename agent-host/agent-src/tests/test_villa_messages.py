@@ -4,8 +4,7 @@ message in the group's language. If the Agent is down, the English one stays"). 
 invented."""
 from __future__ import annotations
 
-import asyncio
-
+from vesta_agent import background
 from ai_fake import FakeAI
 from telegram_fake import BOT
 from test_alert_translation import FM_FR, GROUP, run, translator, villa
@@ -22,8 +21,7 @@ GATE = [[["🔓 Unlock Gate", "/unlock_gate"]]]
 
 
 async def settle(v):
-    while v._villa_tasks:
-        await asyncio.gather(*list(v._villa_tasks), return_exceptions=True)
+    await background.idle("villa message")
     await v.translations.idle()
 
 

@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from vesta_shared import agreement
 from vesta_shared.message_format import role_words
 
-from . import button_data, layout, status_story
+from . import background, button_data, layout, status_story
 from .kiosk_owed import MESSAGE, KioskOwed
 from .in_progress import scheduled_run
 from .scheduler import job_of
@@ -311,9 +311,11 @@ class KioskMessages:
         self.fault = fault
         # key → its newest copy the Kiosk did not keep, as drawn (see the module's note), sent again by the owed's pass
         self.owed = owed
-        owed.sends(MESSAGE, lambda _key, rec: self.keep(rec))
+        # the owed's pass never sends an older copy over one on its way (it stays owed until that one is kept)
+        owed.sends(MESSAGE, lambda key, rec: None if key in self._running else self.keep(rec))
         self._pending: dict[str, dict] = {}
-        self._running: dict[str, asyncio.Task] = {}
+        self._running: dict[str, asyncio.Task] = {}   # key → its push, one at a time (background.py holds it to a stop)
+        self._carrying: dict[str, dict] = {}   # key → the copy its push carries now (owed if a stop cuts it)
         self._last: dict[str, str] = {}        # key → what was last pushed, to skip an identical one
         self._versions: dict[str, dict] = {}   # key → {language: record}: a report's versions, pushed as one record
         self._unreached = False                # said once per outage
@@ -331,14 +333,13 @@ class KioskMessages:
             return
         self._last.pop(key, None)
         self._last[key] = same
-        self.owed.paid(MESSAGE, key)           # this copy is newer than the one owed: it is the one to send
         while len(self._last) > REMEMBERED:
             self._last.pop(next(iter(self._last)))
         self._pending[key] = rec
         task = self._running.get(key)
         try:
             if task is None or task.done():
-                self._running[key] = asyncio.get_running_loop().create_task(self._drain(key))
+                self._running[key] = background.run(self._drain(key), "kiosk push", finish=True)
         except RuntimeError:                   # no loop running: nothing to push on (a script, a test)
             self._pending.pop(key, None)
 
@@ -380,12 +381,33 @@ class KioskMessages:
         return out
 
     async def _drain(self, key: str) -> None:
+        """⚠️ OWED UNTIL KEPT (architecture review, 2026-12-14, item 3): a copy owed before was marked paid as soon as a
+        newer one was drawn, and the newer lived only in memory until the Kiosk kept it — a stop mid-push (an update) left
+        the card as before the change (a close then showed the alert open). Now what is owed stays owed until a copy is
+        kept, and a push cut by a stop owes the copy it carried (and any waiting): sent again at the next start."""
+        try:
+            await self._pushes(key)
+        except asyncio.CancelledError:
+            self._last.pop(key, None)
+            if key in self._pending:
+                self.owed.owe(MESSAGE, key, self._pending.pop(key))
+            elif self._carrying.get(key) is not None:
+                self.owed.owe(MESSAGE, key, self._carrying[key])
+            raise
+        finally:
+            self._carrying.pop(key, None)
+            if self._running.get(key) is asyncio.current_task():
+                self._running.pop(key, None)
+
+    async def _pushes(self, key: str) -> None:
         while key in self._pending:
-            drawn = self._pending.pop(key)
+            drawn = self._carrying[key] = self._pending.pop(key)
             await self._fault_first(key)
             try:
                 rec = await self._with_pages(drawn)
                 kept = await asyncio.wait_for(self.kiosk.keep_message(rec), self._timeout_s())
+                if kept and key not in self._pending:
+                    self.owed.paid(MESSAGE, key)     # kept, and no newer copy waits (it pays or owes in its turn)
                 if not kept:
                     # ⚠️ REFUSED IS NOT KEPT (architecture review 2026-10-29, round 3): remembered, the same copy told
                     # again (a retry, a run taken over) was skipped and the tablet kept an earlier step
@@ -399,7 +421,6 @@ class KioskMessages:
                     self._unreached = True
                     log.warning("A message could not be kept for the tablet (%s); it is sent again later",
                                 type(e).__name__)
-        self._running.pop(key, None)
 
     async def _fault_first(self, key: str) -> None:
         """An alert's record (its key the agreement's incident form): its fault brought up to date first — its name (the
@@ -425,9 +446,3 @@ class KioskMessages:
         if key in self._pending:
             return
         self.owed.owe(MESSAGE, key, drawn)
-
-    async def settle(self) -> None:
-        """Wait for every push started (the tests; a stop)."""
-        while self._running:
-            await asyncio.gather(*list(self._running.values()), return_exceptions=True)
-            await asyncio.sleep(0)

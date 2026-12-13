@@ -39,6 +39,7 @@ from vesta_shared.limits import limit
 from vesta_shared.result import RUN_AGAIN_AT
 from vesta_shared.when import Spec
 
+from . import background
 from .in_progress import AGAIN, SCHEDULED, InProgress, Item
 
 log = logging.getLogger("vesta.scheduler")
@@ -151,8 +152,7 @@ class Scheduler:
         if t is not None and not t.done():
             log.info("%s is still running: not started again", key)
             return False
-        task = asyncio.create_task(self._guard(key, make))
-        self._running[key] = task
+        self._running[key] = background.run(self._guard(key, make), f"job {key}", finish=True)
         return True
 
     async def _guard(self, key: str, make) -> None:
@@ -169,8 +169,7 @@ class Scheduler:
 
     async def idle(self) -> None:
         """Every job started so far, finished (the tests and a clean stop)."""
-        while any(not t.done() for t in self._running.values()):
-            await asyncio.gather(*[t for t in self._running.values() if not t.done()], return_exceptions=True)
+        await background.idle("job ")
 
     @property
     def last_look(self) -> datetime | None:

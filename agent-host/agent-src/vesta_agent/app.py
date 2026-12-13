@@ -39,7 +39,7 @@ from . import button_data, intake, press, requests_box, script_run, tablet, tool
 from .press import Press
 from .ask_health import AskHealth
 from .ai_link import AiLink
-from . import runner
+from . import background, runner
 from .ai_jobs import AiJobs
 from .briefing import Briefing, run_check, skill_checks
 from .chat_facts import ChatFacts
@@ -248,7 +248,6 @@ class Vesta:
                                          names=lambda iid: incident_names(
                                              self.pack(), ents := incidents.entities(iid), self.state.entity_names(ents)),
                                          thread=self.thread)
-        self._villa_tasks: set[asyncio.Task] = set()
         self.villa_messages = VillaMessages(self.state, self.translations, lambda chat: self.notices.lang(chat),
                                             self.delivery.edit, names=lambda: villa_names(self.pack(), self.state.all_entity_names()))
         self.poster = Poster(send=self.delivery.send, thread=self.thread, notices=self.notices,
@@ -644,7 +643,7 @@ class Vesta:
                            reached="Each further change waits this long again; one reading follows the last.", told="")
         self._devices_due = time.monotonic() + settle
         if self._devices_task is None or self._devices_task.done():
-            self._devices_task = asyncio.create_task(self._devices_when_still())
+            self._devices_task = background.run(self._devices_when_still(), "devices read")
 
     async def _devices_when_still(self) -> None:
         while self._devices_due is not None and time.monotonic() < self._devices_due:
@@ -661,9 +660,8 @@ class Vesta:
         if event_type == "vesta_message":
             # the villa's own message, in each chat's language afterwards (owner, 2026-10-24); never awaited by the villa
             # beside the socket, never inside it: its telegram_sent may still be on the way
-            task = asyncio.create_task(self._safe(self.villa_messages.on_message(data, data.get(CONTEXT_KEY))))
-            self._villa_tasks.add(task)
-            task.add_done_callback(self._villa_tasks.discard)
+            background.run(self._safe(self.villa_messages.on_message(data, data.get(CONTEXT_KEY))), "villa message",
+                           finish=True)
             return None
         if event_type == "telegram_sent":
             # Home Assistant's own message: kept by its run's context, for the incident that run raises
@@ -1223,23 +1221,16 @@ class Vesta:
             log.exception("task failed")
 
     async def finish_running(self, also=()) -> int:
-        """At a stop: the work already running (what answers a Home Assistant event, `also`; the villa's messages, a
-        tablet question, a scheduled job) given STOP_FINISH_S to finish, then cut. How many finished.
+        """At a stop: every background job that must finish (background.py: the villa's messages, Home Assistant's
+        events, a tablet question, a scheduled job, the VESTA UI card's push, a visit's choice of photo; `also`) given
+        STOP_FINISH_S to finish, then cut, the rest cut after them. How many finished.
 
         ⚠️ WORK RUNNING IS GIVEN A FEW SECONDS (owner, 2026-11-20, #199): an update stopped the agent between Telegram
         taking a copy and its record, cancelled at once. Well inside the host's grace (vesta-agent.yaml
         stop_grace_seconds); what is still running then is cut as before."""
-        sched = getattr(self, "scheduler", None)
-        running = [t for t in (*also, *self._villa_tasks, *getattr(self.tablet, "_tasks", ()),
-                               *(sched._running.values() if sched is not None else ())) if not t.done()]
-        if not running:
-            return 0
-        _done, left = await asyncio.wait(running, timeout=STOP_FINISH_S)
-        log.info("Stopping: %d of %d running task(s) finished", len(running) - len(left), len(running))
-        for t in left:
-            t.cancel()
-        await asyncio.gather(*left, return_exceptions=True)
-        return len(running) - len(left)
+        for t in also:
+            background.keep(t, "stop", finish=True)
+        return await background.stop(STOP_FINISH_S)
 
     # ------------------------------------------------------------------ main
     async def main(self, stop: asyncio.Event):
@@ -1270,7 +1261,7 @@ class Vesta:
         tasks.append(asyncio.create_task(self.siren.watch(stop)))     # stops the siren on time, after a restart too
         await stop.wait()
         log.info("Stopping")
-        await self.finish_running(getattr(events, "_tasks", ()) if self.s.ha_url and self.s.ha_token else ())
+        await self.finish_running()
         for t in tasks:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

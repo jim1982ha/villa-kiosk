@@ -19,7 +19,6 @@ reads with the next message there.
 """
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import logging
 import time
@@ -29,7 +28,7 @@ from typing import Awaitable, Callable
 
 from vesta_shared.limits import limit
 
-from . import chat_facts
+from . import background, chat_facts
 from .api_errors import CHAT, NOT_COME, NOT_PREPARED_TITLE
 from .in_progress import ANSWER, ANSWER_NAME, CHAT_JOB, FAILED, HELD, TELL, InProgress, Item
 from .job_notices import JobNotices
@@ -80,8 +79,6 @@ class ChatJobs:
         self.notices = JobNotices()                        # the waiting messages, by turn
         self._turn: dict[int, int] = {}                    # chat → its current conversation turn
         self._typing: dict[tuple[int, str], Callable[[], None]] = {}   # (chat, job) → its hold of the chat's "typing…"
-        # the tasks, kept: asyncio holds only a weak reference to a task nobody keeps, and `idle` waits for them
-        self._tasks: set[asyncio.Task] = set()
 
     # ------------------------------------------------------------------ what runs
     def running(self, chat: int, name: str) -> bool:
@@ -135,9 +132,8 @@ class ChatJobs:
                     await self._carry(chat, self.notices.replied(key, int(waiting_mid)))
                     self._typing_on(chat, name)
                 await work(Origin(chat, JOB, job=name, role=role))
-        task = asyncio.create_task(self._safe(run()))
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        # cut at a stop: the next start says so in the chat (recover)
+        background.run(self._safe(run()), f"chat job {name}")
         return Started(NEW, datetime.fromtimestamp(float(job.started or time.time()), timezone.utc), ASKED)
 
     @contextlib.asynccontextmanager
@@ -199,12 +195,7 @@ class ChatJobs:
 
     async def idle(self) -> None:
         """Until every job started here has ended (its result sent, its waiting message dealt with)."""
-        # ⚠️ ONLY WHAT STILL RUNS (2026-10-23): a task is dropped by its done-callback, which runs on the loop's NEXT turn;
-        # one that ended as its loop closed stayed in the set for good, and awaiting finished tasks never yields — this
-        # wait spun for ever (0.12.331's CI hung 40 min in the tests)
-        while pending := [t for t in self._tasks if not t.done()]:
-            await asyncio.gather(*pending, return_exceptions=True)
-        self._tasks.difference_update([t for t in self._tasks if t.done()])
+        await background.idle("chat job ")
 
     # ------------------------------------------------------------------ the waiting message, "typing…"
     async def _carry(self, chat: int, step) -> None:

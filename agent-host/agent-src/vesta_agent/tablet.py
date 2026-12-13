@@ -30,7 +30,7 @@ from typing import Awaitable, Callable
 
 from vesta_shared import agreement
 
-from . import intake
+from . import background, intake
 from .kiosk import KioskError, kiosk_timeout_s
 from .kiosk_messages import buttons_of
 from .kiosk_owed import TURN, KioskOwed
@@ -128,7 +128,6 @@ class Tablet:
         self.owed = owed if owed is not None else KioskOwed(state)
         self.owed.sends(TURN, self._again)
         self._keys: dict[str, asyncio.Lock] = {}  # a turn's key → its lock: one write at a time, the newest last
-        self._tasks: set[asyncio.Task] = set()
         self._working: dict[int, dict] = {}     # chat → its "VESTA is answering" loop and what holds it (hold)
         self._after: int | None = None          # the last question collected (kept in the state too: tablet_after)
         self._said: str | None = None           # the inbox's last trouble, said once: "unreached", "none"
@@ -402,9 +401,7 @@ class Tablet:
         for ask in got.get("asks") or ():
             if isinstance(ask, dict) and isinstance(ask.get("seq"), int):
                 log.info("A question from the tablet (%s)", ask.get("profile"))
-                task = asyncio.create_task(handle(ask))
-                self._tasks.add(task)
-                task.add_done_callback(self._tasks.discard)
+                background.run(handle(ask), "tablet question", finish=True)
         self._after = last
         self.state.set_tablet_after(last)
         return 0.0
@@ -412,12 +409,9 @@ class Tablet:
     def later(self, work) -> None:
         """`work` run beside the conversation (an answer's sound, speech.Aloud.answer), held like a collected question: `idle`
         waits for it too."""
-        task = asyncio.create_task(work)
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        background.run(work, "tablet answer's sound", finish=True)
 
     async def idle(self) -> None:
         """Until every question collected has been handled (the tests)."""
-        while pending := [t for t in self._tasks if not t.done()]:
-            await asyncio.gather(*pending, return_exceptions=True)
+        await background.idle("tablet")
 

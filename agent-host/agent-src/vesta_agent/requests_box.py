@@ -25,6 +25,8 @@ import re
 import secrets
 import time
 
+from . import background
+
 log = logging.getLogger("vesta.requests")
 
 KINDS = ("try", "refresh_tools", "villa_setting")
@@ -185,8 +187,7 @@ async def serve(data_dir: str, handle, stop: asyncio.Event) -> None:
                 os.replace(os.path.join(d, f"{rid}.json"), os.path.join(d, f"{rid}.taken.json"))
             except OSError:
                 continue                             # the page gave up on it meanwhile
-            t = asyncio.create_task(one(rid, data))
-            running.add(t)
+            running.add(t := background.run(one(rid, data), "page request"))
             t.add_done_callback(running.discard)
         try:
             await asyncio.wait_for(stop.wait(), timeout=POLL)

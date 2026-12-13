@@ -1,3 +1,7 @@
+## 0.12.571
+
+- Nothing changes in Telegram or the VESTA UI, except two things an update or restart could cut half way and no longer can: the VESTA UI card's latest change (it is sent again at the next start, so a closed alert never stays shown as open), and a visit's choice of photo (a step never loses its photo). All the Agent's background work is now finished, or kept to do later, in one place before it stops.
+
 ## 0.12.570
 
 - Nothing changes in Telegram or the VESTA UI. Each alert now keeps one Status story, and the VESTA UI card, the device's fault and each chat's bottom line are all drawn from it, so the card no longer depends on which chat's message was updated last. The separate lists each chat used to keep, unseen since 7 Dec, are gone; older alerts still open keep showing as before.
