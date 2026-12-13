@@ -45,16 +45,17 @@ def agent(tmp_path):
     return v
 
 
-def rule(v, phase: str, run_no: int, mid: int | None, priority: str | None = None, chat: int = GROUP):
+def rule(v, phase: str, run_no: int, mid: int | None, priority: str | None = None, chat: int = GROUP, **extra):
     """The villa's rule: its own message in the group (or `chat`; `mid` None: none), then its event — one run, one
-    context."""
+    context (`extra`: more of the event's fields)."""
     ctx = f"RUN-{run_no}-{phase}-{mid}"
     if mid is not None:
         run(v.on_ha_event("telegram_sent", {"chat_id": chat, "message_id": mid, "bot": BOT, CONTEXT_KEY: ctx}))
     run(v.on_ha_event("vesta_critical_event", {
         "blueprint": "critical_condition", "rule_id": RULE, "incident_id": f"{RULE}-{run_no}", "phase": phase,
         "severity": "critical", "label": "Phase C high", "entities": ["sensor.phase_c"], "summary": SUMMARY,
-        "timestamp": datetime.now(timezone.utc).isoformat(), CONTEXT_KEY: ctx, **({"priority": priority} if priority else {})}))
+        "timestamp": datetime.now(timezone.utc).isoformat(), CONTEXT_KEY: ctx, **({"priority": priority} if priority else {}),
+        **extra}))
 
 
 def tick(v, minutes):
@@ -72,6 +73,13 @@ def status_lines(v, chat) -> list[str]:
     text, st = card(v, chat), story(v, chat)
     assert "Status:" not in text and bottom(text) in st, (text, st)
     return st
+
+
+def same_line(a: str, b: str) -> bool:
+    """Two bottom lines saying the same, their icon and how their moments are written aside (the tablet keeps them
+    whole, Telegram writes a moment of the alert's day as its time alone)."""
+    plain = lambda s: re.sub(rf"\b(?:on|at) {T}", "at —", s.removeprefix("✅ "))      # noqa: E731
+    return plain(a) == plain(b)
 
 
 def to_of(text: str) -> str:
@@ -166,6 +174,54 @@ def test_the_end_of_an_alert_closed_not_a_problem_is_a_quiet_line_of_its_card(ag
         agent.state.incident_card(1)["parts"]
 
 
+@pytest.mark.parametrize("villa_says_it", [True, False])
+@pytest.mark.parametrize("still_true", [True, False])
+def test_the_automation_giving_up_after_not_a_problem_is_a_quiet_line_of_its_card(agent, villa_says_it, still_true):
+    # owner, 2026-11-04 (#117) then 2026-12-12 (#308's rule for every villa message about an alert closed already):
+    # "Not a problem" pressed, then the automation's own "no longer tracking this incident" became the card again, a
+    # fresh message repeating the close. The card stays, edited (no sound): its close, then that the automation stopped
+    # watching it; the villa's own message goes; the tablet's card says the same
+    rule(agent, "opened", 1, 500, priority="P1")
+    run(agent.on_ha_event("telegram_callback", {"id": "cb", "data": "i:1:not_a_problem", "chat_id": GROUP,
+                                                "user_id": OWNER, "message": {"message_id": 500, "chat": {"id": GROUP}},
+                                                "bot": BOT}))
+    closed = {c: bottom(card(agent, c)) for c in agent.thread.shown(1)}
+    sent, others = len(agent.tg.sent), {c: r["mid"] for c, r in agent.thread.shown(1).items()}
+    rule(agent, "abandoned", 1, 501 if villa_says_it else None, still_true=still_true)
+    shown = agent.thread.shown(1)
+    assert {c: r["mid"] for c, r in shown.items()} == others, shown          # every chat keeps its card
+    assert len(agent.tg.sent) == sent, agent.tg.sent[sent:]                    # nothing new rings
+    assert ((GROUP, 501) in [tuple(d) for d in agent.tg.deleted]) == villa_says_it, agent.tg.deleted
+    lines = {c: bottom(card(agent, c)) for c in shown}
+    for chat, line in lines.items():
+        # its close word for word, then one more sentence saying what the automation did
+        assert line.startswith(f"{closed[chat]} ") and len(line) > len(closed[chat]) + 5, (closed[chat], line)
+    assert len(set(lines.values())) == 1, lines
+    tablet = agent.state.incident_card(1)["parts"]["status"]
+    assert same_line(tablet, lines[GROUP]), (tablet, lines)
+
+
+def test_a_lasting_repeat_after_not_a_problem_never_reaches_the_card_as_a_new_message(agent):
+    # owner, 2026-11-20 (#201) then 2026-12-12 (#308's rule): the automation's repeat of a door left unlocked on
+    # purpose replaced the card by a new message repeating "Not a problem"; the card stays, its line added after the
+    # close, and the automation's own message goes. Its all-clear later replaces that line by the end
+    rule(agent, "opened", 1, 500, chat=FM_CHAT)                          # a P2: the facility manager's chat alone
+    run(agent.on_ha_event("telegram_callback", {"id": "cb", "data": "i:1:not_a_problem", "chat_id": FM_CHAT,
+                                                "user_id": FM, "message": {"message_id": 500, "chat": {"id": FM_CHAT}},
+                                                "bot": BOT}))
+    closed, sent = bottom(card(agent, FM_CHAT)), len(agent.tg.sent)
+    rule(agent, "opened", 1, 501, chat=FM_CHAT)
+    shown = agent.thread.shown(1)
+    assert shown[FM_CHAT]["mid"] == 500 and (FM_CHAT, 501) in agent.tg.deleted and len(agent.tg.sent) == sent
+    lasting = bottom(card(agent, FM_CHAT))
+    assert lasting.startswith(f"{closed} ") and lasting != closed, lasting
+    assert same_line(agent.state.incident_card(1)["parts"]["status"], lasting)
+    rule(agent, "resolved", 1, None)
+    ended = bottom(card(agent, FM_CHAT))
+    assert re.fullmatch(rf"{re.escape(closed)} Cleared (?:on|at) {T}\.", ended), ended     # replaced, never added
+    assert agent.thread.shown(1)[FM_CHAT]["mid"] == 500 and len(agent.tg.sent) == sent
+
+
 def test_a_second_end_replaces_the_first_and_a_chat_without_a_card_reads_the_same_line(agent):
     # reviewer, 2026-12-12 (#308's fix): a second late all-clear (a restart's replay, another run's) said the end twice,
     # and a chat holding no card took the villa's message over saying the end alone, the person's close lost
@@ -216,16 +272,20 @@ def test_not_a_problem_is_closed_at_once_and_its_rules_repeats_are_lines_of_its_
     sent = len(agent.tg.sent)
     for mid in (501, 502, 503):
         rule(agent, "opened", 1, mid)                                      # its rule's repeats: nobody rung
-    # ...and its message is the alert's ONE card, never a "New alert" card of its own beside it (owner, 2026-11-20:
-    # "Wasn't it merged into a single telegram notification before?")
+    # ...and the alert's ONE card says it, never a "New alert" card of its own beside it (owner, 2026-11-20: "Wasn't it
+    # merged into a single telegram notification before?"): the card stays where it is, the villa's messages go
+    # (owner, 2026-12-12, #308's rule for every villa message about an alert closed already)
     shown = agent.thread.shown(1)[GROUP]
-    assert shown["mid"] == 503 and "New alert" not in shown["text"] and "(closed)" in shown["text"].split("\n")[0], shown
+    assert shown["mid"] == 500 and "New alert" not in shown["text"] and "(closed)" in shown["text"].split("\n")[0], shown
+    assert {(GROUP, m) for m in (501, 502, 503)} <= {tuple(d) for d in agent.tg.deleted}, agent.tg.deleted
     assert len(agent.tg.sent) == sent, agent.tg.sent[sent:]
     # each repeat its own time, on ONE line counted from the close (owner, 2026-11-20, #208: "I still receive telegram
-    # notification without seeing any new texts in the status section"), the close still the last line
+    # notification without seeing any new texts in the status section"), the close still the last line, saying after
+    # it that its problem is still there
     lines = status_lines(agent, GROUP)
     assert re.fullmatch(rf"- Still there at {T}, {T}, {T} since {T}", lines[-2]), lines
-    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} \(Owner\)\.", lines[-1]), lines
+    assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} \(Owner\)\. Still there (?:on|at) {T}\.", lines[-1]), lines
+    assert bottom(shown["text"]) == lines[-1], shown
     assert sum(ln.startswith("- Still there") for ln in lines) == 1, lines
     # the tablet's card and the Kiosk fault's story tell it too
     assert any(x["note"].startswith("Still there, 3 times since ") for x in agent.notices.story(1))
@@ -243,7 +303,7 @@ def test_the_all_clear_of_a_run_restarted_after_not_a_problem_is_its_cards(agent
     rule(agent, "opened", 2, 501)                                         # the restarted run's repeat: the same card
     rule(agent, "resolved", 2, 502)                                       # its all-clear: a line of the card
     shown = agent.thread.shown(1)[GROUP]
-    assert shown["mid"] == 501 and "(closed)" in shown["text"].split("\n")[0], shown
+    assert shown["mid"] == 500 and "(closed)" in shown["text"].split("\n")[0], shown
     assert re.fullmatch(rf"✅ Not a problem (?:on|at) {T} \(Owner\)\. Cleared (?:on|at) {T}\.",
                         status_lines(agent, GROUP)[-1]), shown
 

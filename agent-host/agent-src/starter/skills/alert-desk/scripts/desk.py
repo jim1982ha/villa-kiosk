@@ -459,8 +459,8 @@ def still_lasting(store: Store, inc: dict, ev: dict, now: datetime, out: dict,
     """The rule repeated alert `inc`, closed "Not a problem" while it lasts (alert_watch.LASTING): the problem lasts, as
     the person said.
     Recorded: never reopened, never a new number, nobody reminded or told by the desk. The villa's own message of the
-    repeat takes the incident's number and says its close again, as a late all-clear's does (_said_again), so the chat
-    keeps ONE card for the problem.
+    repeat is said on its card, after its close, as a late all-clear's end is (_after_close), so the chat keeps ONE
+    card for the problem.
 
     ⚠️ NOT A PROBLEM IS NOT BACK (owner, 2026-11-20, #201): the door left unlocked on purpose, its rule repeating every
     30 minutes, reopened "Back" at each repeat after the press, its reminders and escalation started again.
@@ -473,7 +473,7 @@ def still_lasting(store: Store, inc: dict, ev: dict, now: datetime, out: dict,
     # ⚠️ ...AND EACH REPEAT IN ITS STATUS (owner, 2026-11-20, #201: "the message needs to reflect the timings of
     # reminders in the status section"): posted again every 30 minutes, the card's Status said nothing new. Its
     # message is a "lasting" step: ONE line, "Still there at 18:46, 11 times since 13:30", counted from the close
-    _said_again(store.incident(inc["id"]), ev, out, "lasting", stage="lasting", since=W.lasting_since(inc))
+    _after_close(store.incident(inc["id"]), ev, out, "lasting", R.LASTING, _still_there(), since=W.lasting_since(inc))
     quiet_rule(inc, ev.get("ha_incident"), out)
     return out
 
@@ -799,7 +799,7 @@ def resolved(store: Store, ev: dict, now: datetime, params: VillaParams | None =
             # rule's all-clear at 00:27 made the card "Cleared on 00:27. Watch 1h" — the person's close replaced
             # ⚠️ ITS CARD STAYS, ITS END ADDED (owner, 2026-12-12, #308): the all-clear made a new message of the card,
             # a fresh notification with the old close and nothing saying the door was locked
-            _over_after_close(late, ev, out)
+            _after_close(late, ev, out, "resolved_late", R.ENDED, ended())
         return out
     v = visit_of(ev) or notes_of(inc).get(VISIT)
     away = VS.transition(v or {}, notes_of(inc), None, "resolved").away
@@ -890,30 +890,39 @@ def _closed_already(store: Store, st) -> dict | None:
     return store.incident(st.ends["id"]) if st.ends is not None else None
 
 
-def _said_again(late: dict, ev: dict, out: dict, decision: str, stage: str = "closed", since: str | None = None) -> None:
-    """Closed `late`'s run ended on the villa's side after its close here: its message takes the incident's number and
-    says its close again, as it stands (`decision`: what the desk did). `stage` "lasting": its problem repeated while it
-    lasts, since `since` (its close), a line of the card's Status."""
+def _after_close(late: dict, ev: dict, out: dict, decision: str, happened: str, words: Said,
+                 since: str | None = None) -> None:
+    """Closed `late`'s automation run said more after its close here (`happened`: result.LATE_STEPS — its problem over,
+    its automation no longer watching it, its problem repeated while it lasts): every card of it stays and, after the
+    close it shows, says `words` (`decision`: what the desk did). A person's close only: the desk's own close already
+    said its end ("Cleared on …"), its card stays as it is. `since`: since when its problem lasts (a lasting repeat's
+    close), its Status line's count. The villa's own message of it, if it sent one, goes where a card is
+    (result.closed_already).
+
+    ⚠️ ONE RULE FOR EVERY LATE WORD (owner, 2026-12-12, #308): "Not a problem" at 18:25, the door locked at 20:12; the
+    villa's all-clear made a new message of the card, a fresh notification with the old close. Its giving up (#117)
+    and its repeats (#201) did the same, saying the close again."""
     out["incident_id"], out["decision"] = late["id"], decision
-    out["ha_messages"] = [R.ha_message(late["id"], context=ev.get("_context_id"), stage=stage,
-                                       **about(late, watched(_close_again(late), W.minutes(late))), as_it_stands=True,
-                                       since=since)]
+    out["ha_messages"] = [R.closed_already(late["id"], happened, context=ev.get("_context_id"), since=since,
+                                           **about(late, words if late.get("reply") else ""))]
 
 
-def _over_after_close(late: dict, ev: dict, out: dict) -> None:
-    """Closed `late`'s problem is over on the villa's side now (its rule's late all-clear): every card of it stays and,
-    after the close it shows, says the end as every end says it ("Not a problem at 18:25 (Owner). Cleared on {time}.")
-    — a person's close only: the desk's own close already said its end ("Cleared on …"), its card stays as it is.
-    The villa's own message of it, if it sent one, goes where a card is (result.ha_message `after_close`)."""
-    out["incident_id"], out["decision"] = late["id"], "resolved_late"
-    out["ha_messages"] = [R.ha_message(late["id"], context=ev.get("_context_id"), stage="closed",
-                                       **about(late, ended() if late.get("reply") else ""), after_close=True)]
+def _gave_up(ev: dict) -> Said:
+    """The automation of an alert closed already stopped watching it, said after the close: back to normal as it
+    gave up, as an open alert's end says it ("Cleared on {time}: back to normal when the alert stopped watching
+    it."), else that it no longer watches ("The automation stopped watching it on {time}.")."""
+    if W.all_clear(ev):
+        return ended(say("stopped_watching"))
+    said = say("stopped_watching_late")
+    return Said(SW.acted(str(said), "{time}") + SW.stop(),
+                {lang: SW.acted(t, "{time}", "", lang) + SW.stop(lang) for lang, t in said.langs.items()})
 
 
-def _close_again(inc: dict):
-    """How incident `inc`, closed already, was closed, said again on a later message of its run (the rule's late
-    all-clear, or its giving up): a person's close in its words ("Not a problem on Telegram (Jm)."), else its end."""
-    return Said(f"{inc['reply']}.") if inc.get("reply") else ended()
+def _still_there() -> Said:
+    """A problem closed "Not a problem" repeated while it lasts, said after the close: "Still there on {time}." — its
+    step's own words (message_format.STEPS "lasting"), in every language."""
+    return Said(SW.step(R.LATE_STEPS[R.LASTING], "{time}", "", "") + SW.stop(),
+                {lang: SW.step(R.LATE_STEPS[R.LASTING], "{time}", "", "", lang) + SW.stop(lang) for lang in SW.LANGS[1:]})
 
 
 def _close(store: Store, inc: dict, now: datetime, out: dict, settled: str,
@@ -1245,10 +1254,10 @@ def abandoned(store: Store, ev: dict, now: datetime, params: VillaParams | None 
         # ⚠️ ALREADY CLOSED BY A PERSON, STILL ITS MESSAGE (owner, 2026-11-04, #117: "Not a problem" pressed at 15:11,
         # then the rule's own "Still not clear after 30min: no longer tracking this incident" at 15:34, a message with no
         # number and no priority): the rule gave up on a run a person had already closed. Its message becomes the
-        # incident's card again, as it stands (its close said once more), never a second, nameless alert
+        # incident's: said after its close on its card, never a second, nameless alert (owner, 2026-12-12, #308's rule)
         late = _closed_already(store, st)
         if late:
-            _said_again(late, ev, out, "abandoned_late")
+            _after_close(late, ev, out, "abandoned_late", R.GAVE_UP, _gave_up(ev))
         return out
     out["incident_id"] = inc["id"]
     if W.all_clear(ev):

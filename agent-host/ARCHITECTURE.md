@@ -1303,11 +1303,8 @@ where a list named no chat (and, round 15, for approvals): two lists of the same
   its watch included. A copy settled for good only takes the new heading, as before.
 - **A close is told once** (#118): Notices.record keeps no second closing step right after one; a closing step
   standing is the card's bottom line, never also a line above it (history_lines); at the watch's end the close's own
-  words take its closing step's place (note_step). A rule's giving up on an alert closed already carries
-  `as_it_stands` (result.ha_message): each copy keeps the close it shows, word for word (Outcome._close_shown). Its
-  late all-clear carries `after_close` (owner, 2026-12-12, #308): every card stays, edited quietly with the end after
-  its close ("Not a problem at 18:25 (Owner). Cleared at 20:12.": IncidentThread.over_after_close, a person's close
-  only), the villa's own message of it deleted where a card is (IncidentThread.leaves_card).
+  words take its closing step's place (note_step). A villa message about an alert closed already (its late
+  all-clear, its giving up, a lasting repeat) is `closed_already.py`'s since 2026-12-13 (below).
 - **Where a button was pressed is kept** (card 2): note_press records `place`; the Kiosk card's story says "on the
   tablet" (message_format.ON_PLACE, the one place word).
 - Not done: the Cockpit's close still says no watch (its watch words are the desk's, words.yaml; the Cockpit close is
@@ -1613,3 +1610,18 @@ voice's "heard" is whichever was seen last: a change in the voice settings' spee
 outcome (`Transcriber(spoken=…)` → `AskHealth.spoken`). Which entities an alert names: `store.entity_names`, read by
 `alert_cover.named` / `named_in`, `store.alerted_states`, `Incidents.entities` and the desk's `expected`, `held_said`,
 `still_there`. Tested in test_ask_health, test_alert_names.
+
+## A villa message about an alert closed already: one rule (architecture review, 2026-12-13, item 1)
+
+The owner's #308 rule (2026-12-12) held only for the late all-clear: the automation giving up on an alert a person
+closed (#117) and a lasting repeat after "Not a problem" (#201) still made the villa's message the card, a fresh
+message repeating the old close.
+
+| Job | One owner |
+|---|---|
+| What happened, in the desk's words: its problem over (`ended()`, "Cleared on {time}."), its automation no longer watching it (`stopped_watching` back to normal, else words.yaml `stopped_watching_late` with its moment), its problem still there (the "lasting" step's words, "Still there on {time}."); a person's close only, the desk's own close said its end | `desk._after_close`, `_gave_up`, `_still_there` → `result.closed_already(happened=ENDED / GAVE_UP / LASTING, words, since)` (`result.LATE_STEPS`: the step each is); `ha_message` lost `as_it_stands`, `after_close` and `since` |
+| What such a message does to the cards: every card stays and says the words after the close it shows, quietly, a later word replacing the earlier (an end or a giving up: every copy, before the villa's message comes; a lasting repeat: the copies where the villa's message came, its step then recorded there and redrawn where it is meant, #201); the villa's message goes where a chat holds a card and is taken over saying the same line where it holds none; the tablet's card always. A desk from before (`after_close`, `as_it_stands`) is read onto the same kinds | `closed_already.ClosedAlready` (`said`, `villa_messages`, `stands`, `happened`), called by `Outcome.adopt_ha`; applied by `IncidentThread.after_close` and `leaves_card` |
+| The close a card shows (a note drawn with no step of its own; a word said after it kept apart) | `closed_already.close_said` (read by `after`, `stands_in`, `IncidentThread._finish`); `Outcome._close_shown` and `IncidentThread.stands` are gone |
+
+Nothing here reaches a siren: the module edits copies and deletes the villa's message. Tested in
+test_alert_card_runs (each kind: the card kept, nothing sent, the villa's message deleted, the tablet's card the same).
