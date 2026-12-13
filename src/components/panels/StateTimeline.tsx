@@ -99,6 +99,9 @@ interface Props {
    *  says stand on it as rectangles as wide as they lasted, the hours under it and LIVE at its right end. Horizontal
    *  only: a vertical rail keeps the band. */
   player?: { raised: (state: string) => boolean };
+  /** A tap on the bar: [from, to) in epoch ms, the slice under it — from the start of the raised run it is part of,
+   *  in the player look (the camera's bar opens the picture of what it saw then). */
+  onPick?: (from: number, to: number) => void;
 }
 
 /** The hours marked under a player-look line: 00h, 06h, 12h, 18h on the villa's clock in the window, as fractions
@@ -116,7 +119,7 @@ export function playerHours(start: number, end: number): { label: string; frac: 
 
 export default function StateTimeline({
   data, hours, end, colorFor: ownColour, labelFor, height, legend, status, vertical,
-  baselineStates, grainMs, player: playerLook,
+  baselineStates, grainMs, player: playerLook, onPick,
 }: Props) {
   const player = vertical ? undefined : playerLook;
   // Unavailable/unknown are the legend's colour on EVERY timeline, whatever
@@ -126,7 +129,7 @@ export default function StateTimeline({
   const wordsFor = (s: string) => (s === NOT_KEPT ? NOT_KEPT_WORDS : s === NO_RECORD ? NO_RECORD_WORDS : labelFor(s));
   // Where the pointer is along the bar, as a fraction (the app's one rule:
   // useChartPointer) — along whichever axis the bar runs.
-  const { frac, touchAction, handlers } = useChartPointer<HTMLDivElement>(vertical ? "y" : "x");
+  const { frac, fracOf, touchAction, handlers } = useChartPointer<HTMLDivElement>(vertical ? "y" : "x");
 
   const bucketMs = grainMs ?? TREND_INTERVAL_MS;
   // Joined so the memo below has a stable primitive dep rather than a new
@@ -172,16 +175,27 @@ export default function StateTimeline({
   // No "?? last cell" fallback: falling back reported the most RECENT
   // detection while the pointer was over an earlier, empty slice — the
   // tooltip claiming motion at a time nothing had happened.
-  const pct = frac === null ? null : frac * 100;
-  const cell = pct === null ? null : cells.find((c) => pct >= c.left && pct <= c.left + c.width) ?? null;
+  // the slice at a fraction of the bar (the hover's, a tap's)
+  const cellAt = (f: number) => cells.findIndex((c) => f * 100 >= c.left && f * 100 <= c.left + c.width);
+  const cell = frac === null ? null : cells[cellAt(frac)] ?? null;
   const hover = cell && frac !== null ? { frac, cell } : null;
   const dot = (st: string) => <span style={{ color: colorFor(st), marginRight: 4 }}>●</span>;
+  // the slice under a tap, read from the tap itself (the hover above is the pointer's, which a tap may not have moved);
+  // a raised slice reaches back to where its run of raised slices began (one red rectangle, one moment seen)
+  const up = (i: number) => !!raised && (cells[i]?.states.some((st) => raised(st)) ?? false);
+  const pick = onPick && ((e: Parameters<typeof fracOf>[0]) => {
+    const i = cellAt(fracOf(e));
+    if (i < 0) return;
+    let first = i;
+    while (up(i) && first > 0 && up(first - 1) && Math.abs(cells[first - 1].to - cells[first].from) < 1) first -= 1;
+    onPick(cells[first].from, cells[i].to);
+  });
 
   return (
     <>
       <div className={`spark-wrap state-band${player ? " player-wrap" : ""}`}>
         {player ? (
-          <div className="state-timeline state-timeline-player" style={{ touchAction }} {...handlers}>
+          <div className="state-timeline state-timeline-player" style={{ touchAction }} {...handlers} onClick={pick}>
             {playerRuns.map((r, i) => (
               <div key={i} className="player-run" style={{ left: `${r.left}%`, width: `calc(${r.width}% + 1px)` }}>
                 <div className="player-line" style={{ background: r.line }} />
@@ -200,6 +214,7 @@ export default function StateTimeline({
           className={`state-timeline${vertical ? " state-timeline-vertical" : ""}`}
           style={{ ...(height && !vertical ? { height } : undefined), touchAction }}
           {...handlers}
+          onClick={pick}
         >
           {/* One strip per RUN of intervals that paint the same — a 7-day bar
               is 2,016 five-minute intervals, and a div each was the cost of a

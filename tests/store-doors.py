@@ -718,6 +718,97 @@ for c in H["cases"]:
            "cleared": proxy._fm_cleared_step(last) if last else None,
            "expired": proxy._fm_ticket_expired(ticket, now)}
     ck(c["_"], got == {k: c[k] for k in ("last", "cleared", "expired")}, got)
+# ── a camera's red marks with a picture (agent-contract.json cameraMarks, owner 2026-12-13) ─────────────────────────
+# The pairing an owner's page shares (RoomShare `cameraMotion`) is what the add-on watches; a picture is asked of the
+# villa's system once per moment; the tablet lists a camera's pictures of the last day and shows one, to a profile
+# shown cameras, from the cameras' folder only.
+print("  a camera's red marks with a picture:")
+MARKS = json.loads((ROOT / "rootfs" / "usr" / "share" / "vesta" / "agent-contract.json").read_text())["cameraMarks"]
+
+
+async def camera_marks() -> None:
+    data = TMP / "marks"
+    data.mkdir()
+    (data / "options.json").write_text(json.dumps({"owner_pin": "1234"}))
+    cams = TMP / "media" / "vesta" / "cameras"
+    proxy.CAMERA_MARKS_DIR = str(cams)
+    (cams / "living_room").mkdir(parents=True)
+    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+    zone = _tz(_td(hours=8))
+    now = _dt.now(zone).replace(microsecond=0)
+    names = {k: (now - _td(hours=h)).strftime(MARKS["stamp"]) + ".jpg" for k, h in (("new", 1), ("older", 3), ("old", 30))}
+    for n in names.values():
+        (cams / "living_room" / n).write_bytes(b"\xff\xd8" + n.encode())
+    (cams / "living_room" / "notes.txt").write_text("not a picture")
+    (TMP / "media" / "secret.jpg").write_bytes(b"\xff\xd8secret")
+    client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
+    await client.start_server()
+    try:
+        r = await client.request("PUT", "/kiosk-rooms", headers=cookie("owner"), json={"data": {
+            "rooms": {}, "cameraMotion": {"camera.living_room": "binary_sensor.living_room_motion",
+                                          "camera.living_room_wide": "binary_sensor.living_room_motion",
+                                          "camera.parking": "binary_sensor.parking_motion"}}})
+        ck("an owner's page shares each camera's motion sensor: 200", r.status == 200, r.status)
+        ck("  ...the add-on watches each sensor for its cameras", proxy._camera_motion() == {
+            "binary_sensor.living_room_motion": ["camera.living_room", "camera.living_room_wide"],
+            "binary_sensor.parking_motion": ["camera.parking"]}, proxy._camera_motion())
+        r = await client.request("PUT", "/kiosk-rooms", headers=cookie("owner"), json={"data": {"rooms": {}}})
+        ck("  ...a page of an older Kiosk (no cameraMotion) keeps the pairing",
+           r.status == 200 and "binary_sensor.parking_motion" in proxy._camera_motion(), proxy._camera_motion())
+        r = await client.request("PUT", "/kiosk-rooms", headers=cookie("owner"), json={"data": {
+            "rooms": {}, "cameraMotion": {"camera.parking": ""}}})
+        ck("  ...a pairing that is not one: 400", r.status == 400, r.status)
+
+        asked = []
+
+        class _Resp:
+            status = 200
+            async def __aenter__(self): return self
+            async def __aexit__(self, *a): return False
+
+        class _Session:
+            def post(self, url, **kw):
+                asked.append(kw["json"])
+                return _Resp()
+
+        app = {"session": _Session()}
+        proxy._camera_mark_at.clear()
+        for _ in range(3):
+            proxy._camera_mark_seen(app, {"variables": {"trigger": {"entity_id": "binary_sensor.living_room_motion"}}},
+                                    proxy._camera_motion())
+            await asyncio.sleep(0)
+        await asyncio.gather(*list(proxy._camera_mark_tasks))
+        ck("a sensor turning on asks ONE picture of each of its cameras, however often it flickers within the gap",
+           sorted(a["entity_id"] for a in asked) == ["camera.living_room", "camera.living_room_wide"], asked)
+        ck("  ...into the camera's own folder, named by the villa's time",
+           asked and asked[0]["filename"].startswith(str(cams / "living_room") + "/")
+           and MARKS["stamp"] in asked[0]["filename"], asked[:1])
+
+        r = await client.request("GET", "/camera-marks?camera=camera.living_room", headers=cookie("owner"))
+        body = await r.json()
+        ck("the tablet lists a camera's pictures of the last day, oldest first, each with the moment its name says",
+           r.status == 200 and [m["name"] for m in body["marks"]] == [names["older"], names["new"]]
+           and body["marks"][1]["at"] == (now - _td(hours=1)).isoformat(), body)
+        r = await client.request("GET", "/camera-marks?camera=camera.living_room&hours=48", headers=cookie("owner"))
+        ck("  ...a longer window lists the older one too", len((await r.json())["marks"]) == 3)
+        r = await client.request("GET", "/camera-marks?camera=camera.nowhere", headers=cookie("owner"))
+        ck("  ...a camera with no folder: none", r.status == 200 and (await r.json())["marks"] == [])
+        r = await client.request("GET", "/camera-marks?camera=light.hall", headers=cookie("owner"))
+        ck("  ...not a camera: 400", r.status == 400)
+        r = await client.request("GET", "/camera-marks?camera=camera.living_room", headers=cookie("guest"))
+        ck("  ...a profile not shown cameras: 403", r.status == 403, r.status)
+        r = await client.request("GET", f"/camera-mark/living_room/{names['new']}", headers=cookie("owner"))
+        ck("the tablet shows one picture", r.status == 200 and await r.read() == b"\xff\xd8" + names["new"].encode())
+        r = await client.request("GET", f"/camera-mark/living_room/{names['new']}", headers=cookie("guest"))
+        ck("  ...never to a profile not shown cameras", r.status == 403, r.status)
+        for bad in ("living_room/notes.txt", "..%2F..%2Fsecret.jpg", f"..%2Fliving_room/{names['new']}"):
+            r = await client.request("GET", f"/camera-mark/{bad}", headers=cookie("owner"))
+            ck(f"  ...nothing outside the cameras' pictures ({bad}): 404", r.status == 404, r.status)
+    finally:
+        await client.close()
+
+
+asyncio.run(camera_marks())
 shutil.rmtree(TMP, ignore_errors=True)
 if FAIL:
     print(f"\n❌ {FAIL} store-door check(s) failed")
