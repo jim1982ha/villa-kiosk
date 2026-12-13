@@ -1,3 +1,7 @@
+## 2.496.1028
+
+- A camera's red marks now have their picture: tap a red mark on the camera's bar to see what the camera saw at that moment, over the live view, with arrows to the earlier and later pictures and "tap for live" under the cameras' names to go back. VESTA asks the villa's system for one picture of the camera each time its motion sensor sees something, kept in My media → vesta → cameras → one folder per camera, and deleted by the same nightly photo clean-up as the alert photos (Media snapshot retention days). VESTA itself still only reads the media folder. Marks from before this version have no picture.
+
 ## 2.496.1027
 
 - The doorbell's Unlock pressed on a VESTA tablet now tells the villa who pressed it, so the doorbell's message says "Opened at 19:24:22 on the tablet (Owner)", as it says "on Telegram (Jm)" for a press on Telegram.
