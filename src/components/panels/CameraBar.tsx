@@ -23,7 +23,7 @@ import {
 
 export default function CameraBar({ cameraId, motionId, withLinkedStrip, vertical, shownAt, onPick }: {
   cameraId: string;
-  /** Its motion sensor (its linked entity when that detects presence: panelHeader); a camera linked to anything else
+  /** Its motion sensor (its linked entity when that detects presence: windowRows); a camera linked to anything else
    *  shows its reachability only. */
   motionId?: string;
   /** A linked sensor's strip under it (the frame's, BasePanel): the two together keep the buttons' height. */

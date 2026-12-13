@@ -7,13 +7,13 @@
 
 import type { ReactNode } from "react";
 import { useHA } from "@/ha/HAStateStore";
-import { readingOf, stateWords } from "@/config/reading";
-import { historyStateColor } from "@/utils/stateColors";
+import { entityBand } from "@/config/reading";
 import { useStatusRule } from "./PanelActionsContext";
 import StateTimeline from "./StateTimeline";
 import { useFollowerBand, useSharedRange } from "./historyRange";
 import { AlignedToChart, useChartFrame } from "./chartFrame";
 import { HOUR_MS } from "@/utils/localDay";
+import type { RowRole } from "./windowRows";
 
 /** The band's height (px): thinner than the device's own band above it, thick enough to read. */
 export const LINKED_BAND_PX = 28;
@@ -30,7 +30,7 @@ export default function LinkedSensorRow({ entityId, label, role, control }: {
   control?: ReactNode;
   /** What it is to the device, after its name (owner, 2026-10-21): "Door sensor (linked entity)",
    *  "Staircase motion (motion sensor)", "Pump schedule (automation)". */
-  role: "linked entity" | "motion sensor" | "automation";
+  role: RowRole;
 }) {
   const { entities } = useHA();
   const entity = entities[entityId];
@@ -38,13 +38,12 @@ export default function LinkedSensorRow({ entityId, label, role, control }: {
   // ⚠️ THE DEVICE BAND'S WINDOW, NEVER ITS OWN (useFollowerBand): it moved back on its own when this sensor was
   // silent, and stayed on today when the device's band had moved
   const { data, status, end } = useFollowerBand(entityId);
-  // a part of the window's device, read with its rule (a critical device's part's lost contact amber, as its pill)
-  const rule = useStatusRule();
-  const reading = control ? null : readingOf(entityId, entity, "binary_sensor", rule);
+  // a part of the window's device, read with its rule (a critical device's part's lost contact amber, as its pill):
+  // config/reading.entityBand, every band's one reading of its colours and words
+  const band = entityBand(entityId, entity, useStatusRule());
   // ⚠️ UNDER THE WINDOW'S CHART, EXACTLY (owner, 2026-11-14): its bar over the plot's own columns and time (chartFrame)
   const frame = useChartFrame();
   const span = frame?.window;
-  const colorFor = reading?.stateColor ?? historyStateColor(entityId, rule);
   const name = <div className="panel-linked-label" data-tip={`${label} (${role})`}>{label} <span className="muted">({role})</span></div>;
   return (
     <div className="field panel-linked-history" style={{ ["--linked-band-h" as string]: `${LINKED_BAND_PX}px` }}>
@@ -59,8 +58,8 @@ export default function LinkedSensorRow({ entityId, label, role, control }: {
         grainMs={range.grainMs}
         end={span ? span.to : end}
         height={LINKED_BAND_PX}
-        colorFor={colorFor}
-        labelFor={stateWords(entityId, entity?.attributes.device_class as string | undefined)}
+        colorFor={band.colorFor}
+        labelFor={band.labelFor}
       />
       </AlignedToChart>
     </div>

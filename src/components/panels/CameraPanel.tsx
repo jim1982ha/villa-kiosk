@@ -15,6 +15,7 @@ import { cameraFitsView, setCameraFitsView, setLastCamera } from "@/utils/viewPr
 import type { PanelProps } from "@/types/panel.types";
 import { useRailLayout } from "@/utils/railLayout";
 import { usePanelActions } from "./PanelActionsContext";
+import { cameraBarRows } from "./windowRows";
 import { useHA } from "@/ha/HAStateStore";
 import { createCameraPlayer, type CameraPlayer, type CameraPlayerState } from "./cameraPlayer";
 import { cameraTiers } from "./cameraTiers";
@@ -54,9 +55,9 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   const { connected, ws, entities } = useHA();
   const { accessFor, placedIds } = useVillaModel();
   const entityLabel = useEntityLabel();
-  // `motion`: its linked entity when that detects presence (panelHeader, BinarySensorClasses.cameraMotionId), in this
-  // window's own bar; the linked switch and sensor, Back and the readings are the frame's (BasePanel `video`).
-  const { linkedSensor, motion } = usePanelActions();
+  // its rows over a video (windowRows): `motion`, its linked entity when that detects presence, in this window's own bar;
+  // the strips under the bar (a linked sensor's), the switches, Back and the readings are the frame's (BasePanel `video`)
+  const { motion, strips } = cameraBarRows(usePanelActions().rows ?? []);
   // ── The feed ─────────────────────────────────────────────────────────────
   // One player per camera, made in an EFFECT rather than a memo: StrictMode
   // runs effect cleanups once on mount, and a memoised player would be
@@ -506,7 +507,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
       // the camera's day bar (CameraBar), a tap opening the picture taken in that slice (cameraMarks), the picture
       // shown standing where LIVE stood; a linked sensor's strip under it is the frame's (BasePanel)
       status: (
-        <CameraBar cameraId={mapping.entityId} motionId={motion?.entityId} withLinkedStrip={!!linkedSensor}
+        <CameraBar cameraId={mapping.entityId} motionId={motion?.entityId} withLinkedStrip={strips.length > 0}
           vertical={railVertical} shownAt={mark?.at} onPick={openMark} />
       ),
       // ⚠️ THE CAMERA'S OWN BUTTONS ON THE SAME ROW AS FULL SCREEN AND CLOSE (owner, 2026-12-06: "can you move the
