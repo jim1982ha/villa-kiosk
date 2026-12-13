@@ -19,7 +19,7 @@
 // Close around them; Open Ticket is the card's alone).
 
 import Window, { WindowHeader } from "@/components/common/Window";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from "react";
 import { ArrowLeft, ListTree, X } from "lucide-react";
 import { linkedSwitchProps, usePanelActions, useStatusRule, type SwitchRow } from "./PanelActionsContext";
 import SwitchFace, { switchIcon } from "./SwitchFace";
@@ -53,6 +53,7 @@ import { useHA } from "@/ha/HAStateStore";
 import { isOffline, missingFromHa } from "@/utils/deviceHealth";
 import UnavailableNotice from "./UnavailableNotice";
 import { deviceRoom } from "@/config/devicePlace";
+import { useCameraChrome } from "./cameraChrome";
 
 interface Props {
   title: string;
@@ -109,14 +110,8 @@ export interface VideoLook {
   status: ReactNode;
   /** The top row, coming and going with the rest (the cameras' names). */
   names?: ReactNode;
-  /** The window's own classes on the frame ("chrome-hidden") and what it listens to there. */
-  className?: string;
-  rootProps?: { onPointerMove?: (e: React.PointerEvent) => void; onPointerDown?: (e: React.PointerEvent) => void;
-    onKeyDown?: () => void };
   /** The frame's element, for the window's own use (full screen, a swipe anywhere in it). */
   rootRef?: MutableRefObject<HTMLDivElement | null>;
-  /** The frame holds the controls up (its readings or issue cards open, the mouse over its buttons), or lets go. */
-  onHold?: (held: boolean) => void;
 }
 
 export default function BasePanel({ title, entityId, icon, className, headerActions, footerLeading, history, belowHistory, video, onClose, children }: Props) {
@@ -306,8 +301,8 @@ const VIDEO_LINKED_STRIP_PX = 16;
 /** ⚠️ THE FRAME OVER A FULL-SCREEN VIDEO (architecture review round 1, 2026-12-06): what CameraPanel drew by hand.
  *  The picture fills the window; the header (the window's `names` row, the issue line folded under it; no title: its
  *  name is the dialog's, for a screen reader, and the camera's picture shows it already)
- *  and the bottom row (the bar, every button under it) are laid over it, and come and go together with the window's
- *  own `className` ("chrome-hidden"). No Open Ticket over a video (owner, 2026-12-06: "Remove the Open Ticket
+ *  and the bottom row (the bar, every button under it) are laid over it, and come and go together ("chrome-hidden", by
+ *  cameraChrome's rule). No Open Ticket over a video (owner, 2026-12-06: "Remove the Open Ticket
  *  button"): the issue line's cards keep the ticket's own buttons. Escape and Back, the focus kept in and the dialog's
  *  name are the frame's, as Window's are the card's. */
 function VideoFrame({ label, entityId, offline, look, onClose }: {
@@ -344,17 +339,16 @@ function VideoFrame({ label, entityId, offline, look, onClose }: {
   }, [readingsOpen]);
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [hovering, setHovering] = useState(false);
-  // what the frame has open, or the mouse over its buttons, keeps the controls up (the window's own timer)
-  const { onHold } = look;
-  const held = readingsOpen || issuesOpen || hovering;
-  useEffect(() => { onHold?.(held); }, [held, onHold]);
+  // ⚠️ THE CONTROLS SHOW AND HIDE BY ONE RULE (cameraChrome, architecture review 2026-12-13): what the frame has open,
+  // or the mouse over its buttons, holds them up; every press, move and key in the window reaches the rule from here
+  const chrome = useCameraChrome(readingsOpen || issuesOpen || hovering);
   // the side rail's order of a button (a phone held sideways): Close first, then Back, the linked switch last
   const rail = useRailLayout();
   const vOrder = (n: number): CSSProperties | undefined => (rail ? { order: n } : undefined);
   const hasReadings = !!readings && readings.length > 0;
   return (
-    <div className={`camera-fullscreen${look.className ? ` ${look.className}` : ""}`} ref={setRoot}
-      role="dialog" aria-modal="true" aria-label={label} {...look.rootProps}>
+    <div className={`camera-fullscreen${chrome.shown ? "" : " chrome-hidden"}`} ref={setRoot}
+      role="dialog" aria-modal="true" aria-label={label} {...chrome.rootProps}>
       {/* ⚠️ THE TOP IS THE NAMES ONLY (owner, 2026-12-06: "I asked you to only move the camera shortcut ones. The
           control buttons shall stay at the bottom"). ⚠️ NO TITLE (owner, 2026-12-06: "You can remove the title
           completely, as it appears in the camera overlay already"): the dialog's `label` still names it to a screen
