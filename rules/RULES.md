@@ -55,7 +55,8 @@ Keep this file short: add a rule only when the owner states one, and remove rule
   the alarm purple merged into amber). The app's own errors are amber, like anything that needs attention; red means
   only "in use" (owner, 2026-11-22).
 - Works on iPhone and Android alike; controls that stop fitting wrap as a group, except the top and bottom bars: one
-  row, slid left and right (owner, 2026-12-11).
+  row, slid left and right (owner, 2026-12-11), and a window's tabs and the Inbox's filters: one line, sharing it
+  (owner, 2026-12-13).
 - Charts have a Y axis with grid lines; values from a known set are picked, not typed; long lists are pages of ten.
 
 ## Decided: do not re-propose
