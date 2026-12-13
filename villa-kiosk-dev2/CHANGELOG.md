@@ -1,3 +1,7 @@
+## 2.496.1040
+
+- The VESTA UI devices sensor in Home Assistant now also says how much memory each screen uses for drawing (drawMb, drawPx). What each screen reports is listed once, for the app, Device telemetry and the sensor alike. Device telemetry's load line also shows when the screen was ready and its boot time, and its memory line how many images are compressed.
+
 ## 2.496.1039
 
 - Quick tips now say "Press and hold Home, Rooms, a family button or Ask VESTA to do more.", naming only the buttons your screen shows, instead of the line about a small dot. Home no longer shows its dot. The tips and screen-reader words of Home, Rooms, the floors, the family buttons and Ask VESTA all come from one place, in one pattern ("Rooms: tap for the floors, hold for the list of every room").
