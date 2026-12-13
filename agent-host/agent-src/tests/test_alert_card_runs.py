@@ -222,6 +222,37 @@ def test_a_lasting_repeat_after_not_a_problem_never_reaches_the_card_as_a_new_me
     assert agent.thread.shown(1)[FM_CHAT]["mid"] == 500 and len(agent.tg.sent) == sent
 
 
+@pytest.mark.parametrize("old", ["after_close", "as_it_stands", "lasting"])
+def test_an_older_desks_word_about_an_alert_closed_already_follows_the_same_rule(agent, old):
+    # review of 2026-12-13's item 1: a desk a villa edited keeps its own script, which still says a late all-clear with
+    # `after_close` and a giving up or a lasting repeat with `as_it_stands` (its words: the close again). It must run, and
+    # what each chat and the VESTA UI card show follow the #308 rule: the card stays, the villa's message goes
+    from vesta_shared import result as R
+    rule(agent, "opened", 1, 500, priority="P1")
+    run(agent.on_ha_event("telegram_callback", {"id": "cb", "data": "i:1:not_a_problem", "chat_id": GROUP,
+                                                "user_id": OWNER, "message": {"message_id": 500, "chat": {"id": GROUP}},
+                                                "bot": BOT}))
+    closed = {c: bottom(card(agent, c)) for c in agent.thread.shown(1)}
+    sent, others = len(agent.tg.sent), {c: r["mid"] for c, r in agent.thread.shown(1).items()}
+    run(agent.on_ha_event("telegram_sent", {"chat_id": GROUP, "message_id": 501, "bot": BOT, CONTEXT_KEY: "OLD-RUN"}))
+    close_again = agent.state.incident_card(1)["parts"]["status"]
+    shape = {"after_close": dict(stage="closed", status="Cleared on {time}.", after_close=True),
+             "as_it_stands": dict(stage="closed", status=close_again, as_it_stands=True),
+             "lasting": dict(stage="lasting", status=close_again, as_it_stands=True,
+                             since=datetime.now(timezone.utc).isoformat())}[old]
+    run(agent.outcome.carry_out({"ha_messages": [R.ha_message(1, SUMMARY, "OLD-RUN", **shape)]}, "alert-desk"))
+    shown = agent.thread.shown(1)
+    assert {c: r["mid"] for c, r in shown.items()} == others, shown          # every chat keeps its card
+    assert len(agent.tg.sent) == sent and (GROUP, 501) in [tuple(d) for d in agent.tg.deleted], agent.tg.deleted
+    for chat in shown:
+        line = bottom(card(agent, chat))
+        if old == "after_close":
+            assert re.fullmatch(rf"{re.escape(closed[chat])} Cleared (?:on|at) {T}\.", line), line
+        else:
+            assert line == closed[chat], line                                 # the close never said twice
+    assert same_line(agent.state.incident_card(1)["parts"]["status"], bottom(card(agent, GROUP)))
+
+
 def test_a_second_end_replaces_the_first_and_a_chat_without_a_card_reads_the_same_line(agent):
     # reviewer, 2026-12-12 (#308's fix): a second late all-clear (a restart's replay, another run's) said the end twice,
     # and a chat holding no card took the villa's message over saying the end alone, the person's close lost

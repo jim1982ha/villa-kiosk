@@ -140,6 +140,8 @@ CARD = 0
 #: When the tablet's card is a change's only copy (`IncidentThread._every_copy`): no chat holds the alert (Telegram
 #: off), or no copy was drawn
 NO_CHAT, NONE_DRAWN = "no chat", "none drawn"
+#: The card as a copy's record when it is the only one: a live copy (a message id no chat has) with the marks it keeps
+CARD_MID, CARD_MARKS = -1, ("settled", "interim", "finished", "reopened")
 
 
 class Shown(NamedTuple):
@@ -355,10 +357,13 @@ class IncidentThread:
         """Incident `iid`'s card told to the tablet again as it was kept, drawn as the incident stands now (its "To:":
         steps recorded since, a run taken over since)."""
         if card := self.state.incident_card(iid):
-            self.tell(iid, card["parts"], card.get("keyboard"))
+            self.tell(iid, card["parts"], card.get("keyboard"), marks=card.get("marks"))
 
-    def tell(self, iid: int | str, parts: dict, keyboard: dict | None = None, photo=None) -> None:
+    def tell(self, iid: int | str, parts: dict, keyboard: dict | None = None, photo=None,
+             marks: dict | None = None) -> None:
         """Keep the copy as it stands for the tablet (`mirror`): one record per incident, replaced at each step.
+        `marks`: what the card recorded as its only copy (settled, interim, finished: `_every_copy`), none for a new
+        step (open, as a chat's copy a new post makes).
 
         ⚠️ THE CARD IS KEPT HERE, NOT REBUILT FROM THE CHATS (architecture review round 14, card 2): it was held in memory
         only, so after a restart a request only the tablet holds kept its Approve button once decided or expired
@@ -369,7 +374,7 @@ class IncidentThread:
             return
         parts = self.words.everyone(iid, self._latest_step(iid, parts))
         keyboard = self._card_keyboard(iid, keyboard)
-        self.state.set_incident_card(iid, {"parts": parts, "keyboard": keyboard})
+        self.state.set_incident_card(iid, {"parts": parts, "keyboard": keyboard, **({"marks": marks} if marks else {})})
         # ⚠️ THE VILLA'S OWN MESSAGES IT STANDS FOR (tickets 26-27 of "One inbox", owner 2026-10-28: "update the existing
         # card, the same way it is done on Telegram"): every run of the villa's alert this incident took over, so the
         # tablet shows this one card in place of the villa's alert, its repeat and its all-clear
@@ -601,8 +606,9 @@ class IncidentThread:
 
         async with self._lock(iid):
             chats = self.state.incident_chats(iid)
+            held = self.state.incident_card(iid) or {}
             shown = [layout.of(rec) for _c, rec in chats if not rec.get("finished")] if chats else \
-                [self.card_parts(iid) or {}]
+                [held.get("parts") or {}] if not (held.get("marks") or {}).get("finished") else []
             if not any(shown):
                 return 0
             # where it stood, kept in its story in every language its close was said in (closed_already.close_said)
@@ -622,7 +628,8 @@ class IncidentThread:
         async with self._lock(iid):
             return await self._every_copy(
                 iid, lambda chat, _rec, p, now: Shown(after(p, words, words_in, self._lang(chat), now, self.tz)),
-                which=lambda chat, rec: bool(rec.get("mid")) and not rec.get("gone") and (only is None or chat in only),
+                which=lambda chat, rec: bool(rec.get("mid")) and not rec.get("gone") and (
+                    only is None or chat in only or chat == CARD),                  # the tablet's card always
                 card=NONE_DRAWN)
 
     def card_parts(self, iid: int | str) -> dict | None:
@@ -962,16 +969,22 @@ class IncidentThread:
         if held is not None:
             # the tablet's card is the only copy: its record changes itself (a request only the tablet keeps — no
             # Telegram chat may approve it: approvals.ask — or every alert while Telegram is off)
-            rec = {"kb": held["keyboard"], "buttons": True} if held.get("keyboard") else {}
-            got = draw(CARD, rec, held["parts"], now)
+            # ⚠️ ITS OWN MARKS, AS A CHAT'S COPY (review of item 2, 2026-12-13): drawn from a record with none, every
+            # change's filter let it through — with Telegram off a take-on wrote "Ticket opened" over its close, and a
+            # second watch's end drew it again. The card stands for a live copy (CARD_MID) carrying what it recorded
+            rec = {**(held.get("marks") or {}), "mid": CARD_MID,
+                   **({"kb": held["keyboard"], "buttons": True} if held.get("keyboard") else {})}
+            got = draw(CARD, rec, held["parts"], now) if which is None or which(CARD, rec) else None
             if got is not None:
-                p = got.parts if got.parts is not None else held["parts"]
-                if got.redraw and str(iid).isdigit():
+                kept = {k: v for k, v in rec.items() if k not in got.drop} | dict(got.marks)
+                p = got.parts if got.parts is not None and got.show else held["parts"]
+                if got.show and got.redraw and str(iid).isdigit():
                     # its heading as the incident stands now ("(closed)"): a visit that ended while VESTA was away is
                     # the tablet's card alone (owner's drill, 2026-11-07, #138), its close read as one there too
                     p = {**p, "head": self._head_now(iid, CARD, p.get("head") or "")}
-                last = (p, _live_keyboard({k: v for k, v in rec.items() if k not in got.drop} | dict(got.marks),
-                                          got.keyboard))
+                self.tell(iid, p, _live_keyboard(kept, got.keyboard) if got.show else held.get("keyboard"),
+                          marks={k: v for k, v in kept.items() if k in CARD_MARKS and v})
+                return n
         if last is not None:
             self.tell(iid, *last)
         return n
