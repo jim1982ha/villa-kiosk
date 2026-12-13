@@ -70,7 +70,7 @@ def test_every_alerts_status_says_its_moments_by_the_alerts_day():
     n.record(7, "reminder", [(1, "fm")], datetime(2026, 11, 8, 9, 20, tzinfo=timezone.utc))
     h = n.heading(1, 7, to="fm")
     p = layout.parts("x", "✅ Cleared on 07/11/2026 23:10: back to normal.", h)
-    shown = layout.status_shown(h, h["history"])                      # the story the copy keeps (the tablet tells it)
+    shown = layout.status_shown(h, n.story_lines(7))                  # the incident's story (the tablet tells it)
     assert shown[:2] == ["- Alert sent 05:14 (to: FM)", "- Reminder sent 08/11 09:20 (to: FM)"], shown
     # Telegram shows where it stands alone, its ONE bottom line (owner, 2026-12-07)
     text = layout.render(p)

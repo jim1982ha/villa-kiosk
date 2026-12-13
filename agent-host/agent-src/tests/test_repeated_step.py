@@ -141,19 +141,19 @@ def test_an_alert_an_older_engine_recorded_once_per_repeat_reads_one_line_after_
     assert [n for n in noted if STILL in n] == ["Still-there alert sent, 3 times (to: FM)"], noted
 
 
-def test_a_copy_left_behind_by_the_repeats_keeps_the_steps_it_showed(agent, kiosk, monkeypatch):
-    # an older engine's copy drawn at the first repeat that the next ones never redrew (a chat they did not concern):
-    # it showed the alert above its bottom line; folded, it still does — never a step more or less
+def test_a_copy_recorded_with_its_own_list_of_steps_reads_the_same_after_the_start(agent, kiosk, monkeypatch):
+    # architecture review 2026-12-14, item 2: a copy recorded before kept its chat's own list of steps (`history`) and
+    # everyone's (`story`) in its heading, an older engine's repeats a line each. It still loads: its Telegram message
+    # stays exactly as it was, and the VESTA UI card tells the repeats as ONE line, from the incident's story
     from vesta_agent import layout
     with monkeypatch.context() as m:
         m.setattr(notice, "_same_step", lambda last, line: False)
         scenario(agent, four_cameras, lambda v: tick(v, 20))
     rec = agent.state.incident_message(1, FM_CHAT)
-    head = agent.notices.heading(FM_CHAT, 1, before=4)          # as it stood at the first repeat: the alert only above
-    agent.state.set_incident_message(1, FM_CHAT, {**rec, "parts": {**rec["parts"], "head": head},
-                                                  "text": layout.render({**rec["parts"], "head": head})})
-    shown_then = [ln for ln in lines(agent, FM_CHAT) if ln.startswith("- ")]
-    assert len(shown_then) == 1 and shown_then[0].startswith("- Alert sent "), shown_then
+    lines = agent.notices.story_lines(1)
+    head = {k: v for k, v in rec["parts"]["head"].items() if k != "day"} | {"history": lines[:2], "story": lines}
+    agent.state.set_incident_message(1, FM_CHAT, {**rec, "parts": {**rec["parts"], "head": head}})
+    assert layout.render(agent.state.incident_message(1, FM_CHAT)["parts"]) == rec["text"]
     from vesta_agent.app import Vesta
     agent.state.db.close()
     again = Vesta(agent.s, telegram=agent.tg, reader=agent.reader, kiosk=agent.kiosk)
@@ -162,5 +162,6 @@ def test_a_copy_left_behind_by_the_repeats_keeps_the_steps_it_showed(agent, kios
         await v.start()
         await v.messages.settle()
     asyncio.run(start(again))
-    now = again.state.incident_message(1, FM_CHAT)["text"]
-    assert [ln for ln in lines(again, FM_CHAT) if ln.startswith("- ")] == shown_then, now
+    assert again.state.incident_message(1, FM_CHAT)["text"] == rec["text"]
+    card = kiosk.messages["incident:1"]["status"]
+    assert len([ln for ln in card if STILL in ln]) == 1 and "Reminder sent" in card[-1], card

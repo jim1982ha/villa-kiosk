@@ -78,7 +78,8 @@ def test_a_close_and_a_reopening_read_together_keep_the_close_in_every_story(tmp
     run(v.tickets.repair())
     told(v, now + timedelta(minutes=1))
     fr = status_of(v, FM_FR)
-    assert re.fullmatch(rf"- Terminé dans le Cockpit (?:le|à) {T} \(Luc\)\. Surveillance 4h", fr[-2]), fr
+    # the FM's chat says the reopening in its language, the VESTA UI card the close above it (in English)
+    assert re.fullmatch(rf"- Done in the Cockpit (?:on|at) {T} \(Luc\)\. Watch 4h", fr[-2]), fr
     assert "Rouvert dans le Cockpit" in fr[-1], fr
     card = k.messages["incident:1"]["status"]
     # the tablet's state is the step alone, what was said with it the line above (owner, 2026-11-07)

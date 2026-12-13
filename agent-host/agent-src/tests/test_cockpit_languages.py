@@ -138,8 +138,7 @@ def test_a_close_in_the_cockpit_keeps_its_own_line_once_something_follows_it(tmp
     run(v.tickets.repair())
     run(v.run_code_job(v.skills.get("alert-desk"), f"desk.py tick --now {(now + timedelta(minutes=4)).isoformat()}", 60))
     fr = status(v, FM_FR)                         # the reopening went to the facility managers' chats
-    w_fr, w = ("", "") if lasting else (r"\. Surveillance 4h", r"\. Watch 4h")   # "Not a problem": no watch (#210)
-    assert any(re.fullmatch(rf"- {said_fr} {T} \(Luc\){w_fr}", ln) for ln in fr), fr   # its watch, as told
+    w = "" if lasting else r"\. Watch 4h"           # "Not a problem": no watch (#210)
     assert "Rouvert dans le Cockpit" in fr[-1] and not any("Clôture" in ln for ln in fr), fr
     card = k.messages["incident:1"]["status"]     # the tablet's card, in English (its story: every step)
     assert any(re.fullmatch(rf"- {said} {T} \(Luc\){w}", ln) for ln in card), card

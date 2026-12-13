@@ -10,18 +10,20 @@ goes, and the roles it went to. This module owns which lines there are and their
 line (notice.fold, at record), "Alert sent" kept on a visit, the steps the bottom line says cut, a visit's card sent
 again said on its step's line, a press its answer says, "+N more photos" last. The readers only render it:
 
-- Telegram and the tablet's message: `shown` — the moment written by the alert's day (timeutil.status_moment), from
-  the line's data, in the chat's language;
+- the tablet's card: `shown` — the moment written by the alert's day (timeutil.status_moment), from the line's data;
 - the Kiosk fault: `fault` — the same English words without the moment (the Kiosk writes the line's own time beside
   it), kept by the line's id (kiosk.noted).
 
-⚠️ EACH CHAT ITS OWN LINES (owner, 2026-11-20, live #201, reversing 2026-11-07 #146-P2 "every copy the same lines"):
-the owner's group, joined at the escalation, listed every reminder and still-there alert sent to the facility manager.
-A Telegram chat lists a line sent to roles only when they include one of its own (`seen_by`); a line of no roles (a
-close, a press, a note, a visit's story line) only in the chats of the alert's first recipients, its closes and presses
-also in a chat its escalation brought in, from then on; and the alert's first "Alert sent" in every chat, the one line
-that says when the fault began. The tablet's message and the Kiosk fault are
-everyone's: every line (`roles` None).
+ONE STORY PER INCIDENT, everyone's (architecture review 2026-12-14, item 2): each Telegram chat shows one bottom line
+since 2026-12-07, and the per-chat lists every copy kept and recomputed at every step were seen by nobody — the owner
+chose (2026-12-14) that they go. What a chat is told stays its own: `seen_by` answers whether a step is meant for a
+chat (notice.Notices.meant: a copy a step is not meant for is left as it is).
+
+⚠️ WHAT EACH CHAT IS MEANT (owner, 2026-11-20, live #201, reversing 2026-11-07 #146-P2 "every copy the same"): the
+owner's group, joined at the escalation, was edited at every reminder and still-there alert sent to the facility
+manager. A step sent to roles is meant for a chat only when they include one of its own (`seen_by`); a step of no roles
+(a close, a press, a note, a visit's story line) for the chats of the alert's first recipients, its closes and presses
+also for a chat its escalation brought in, from then on; and the alert's first "Alert sent" for every chat.
 """
 from __future__ import annotations
 
@@ -65,12 +67,11 @@ def line_id(h: dict) -> str:
     return f"{h.get('stage') or 'note'}@{first}"
 
 
-def lines(notices, incident: int, lang: str = "en", latest_excluded: int = 0, bottom: bool = True,
-          roles=None, chat: int | None = None) -> list[Line]:
-    """Incident `incident`'s Status lines in `lang`, for Telegram chat `chat` of `roles` (`seen_by`; None: everyone's,
-    the tablet's and the fault's). `bottom`: the reader shows a bottom line under them (Telegram, the tablet's message) — the last
-    `latest_excluded` notices it says are left out, a close standing is it, and a press its answer says is that answer
-    while only its escalation came after; the fault has no bottom line."""
+def lines(notices, incident: int, lang: str = "en", latest_excluded: int = 0, bottom: bool = True) -> list[Line]:
+    """Incident `incident`'s Status lines in `lang`, everyone's (the tablet's card and the Kiosk fault: every line,
+    whoever it went to). `bottom`: the reader shows a bottom line under them (the tablet's card) — the last
+    `latest_excluded` notices it says are left out (notice.Notices.left), a close standing is it, and a press its
+    answer says is that answer while only its escalation came after; the fault has no bottom line."""
     from .notice import CLOSED_STEP, ESCALATED_STAGE
     history = notices.state.incident_history(incident)
     gone = _cut(history, latest_excluded)[1] if bottom and latest_excluded else set()
@@ -90,8 +91,6 @@ def lines(notices, incident: int, lang: str = "en", latest_excluded: int = 0, bo
     out: list[Line] = []
     for i, h in enumerate(history):
         if i in gone or i in into:
-            continue
-        if roles is not None and not seen_by(notices, h, roles, history, resent.get(i, set()), chat):
             continue
         # ⚠️ ONE LINE PER PRESS (architecture review 23, card 4): a press whose answer says it (skill.yaml `tells`:
         # "🆘 Need help on … (Luc): Owner is asked to act.") is that answer while nothing but the escalation it made
@@ -113,21 +112,21 @@ def lines(notices, incident: int, lang: str = "en", latest_excluded: int = 0, bo
 
 
 def first_alert(notices, history: list[dict]) -> dict | None:
-    """The alert's first "Alert sent" (its first notice when none says so: a history begun by a later step): every chat
-    lists it, and whom it went to are the alert's first recipients (`seen_by`)."""
+    """The alert's first "Alert sent" (its first notice when none says so: a history begun by a later step): meant for
+    every chat, and whom it went to are the alert's first recipients (`seen_by`)."""
     return next((h for h in history if h.get("stage") == "new" and not observed(h)), None) or \
         next((h for h in history if notices._roles(h)), None)
 
 
 def seen_by(notices, h: dict, roles, history: list[dict], resent=frozenset(), chat: int | None = None) -> bool:
-    """Does Telegram chat `chat` of `roles` list line `h` of `history` (`resent`: the roles of a visit's card sent
-    again said on it)? The alert's first alert (`first_alert`), always; a line sent to roles when they include one of
-    the chat's, or sent to the chat itself (the villa's own message posted there, taken over); a line of none (a
+    """Is step `h` of `history` meant for Telegram chat `chat` of `roles` (`resent`: the roles of a visit's card sent
+    again said on it)? The alert's first alert (`first_alert`), always; a step sent to roles when they include one of
+    the chat's, or sent to the chat itself (the villa's own message posted there, taken over); a step of none (a
     close, a press, a note, a visit's story line) when the alert's first recipients do, the chat among them. A chat of
     no role is told everything (owner, 2026-11-20, #201).
 
     ⚠️ HOW IT ENDS, ONCE ESCALATED THERE (owner, 2026-11-20, #201): an alert sent to the facility manager and escalated
-    to the owner lists in the owner's group, from that escalation on, its closes ("Cleared", "Done", "Not a problem")
+    to the owner tells the owner's group, from that escalation on, its closes ("Cleared", "Done", "Not a problem")
     and its presses (`ending`) — never the facility manager's reminders, still-there alerts and returns. In the
     history's order (the moments of two steps of one result can be the same)."""
     roles = set(roles or ())
@@ -227,7 +226,7 @@ def _listed(x: Line) -> list[datetime]:
 
 
 def after_close(lines, word: str | None = None) -> tuple[list, list]:
-    """A heading's Status lines (as `as_head` keeps them) split before its bottom line and after it: the repeats of a
+    """The tablet's Status lines (as `as_head` keeps them) split before its bottom line and after it: the repeats of a
     problem closed "Not a problem" that came after the close go UNDER it, the card's last line.
 
     ⚠️ CLOSED, STRUCK, STILL RINGING (owner, 2026-11-20, #208: "But it says 'closed at...' and it's stroke"): its watch
@@ -244,8 +243,8 @@ def after_close(lines, word: str | None = None) -> tuple[list, list]:
 
 
 def text(x, day: date | None = None, lang: str = "en") -> str:
-    """A heading's Status line as shown: one kept as facts (`as_head`), drawn from them; one kept as text (a copy
-    drawn before 0.12.481, a line the desk wrote) with its moments written by the alert's day (status_words.moments)."""
+    """A Status line as shown: one kept as facts (`as_head`), drawn from them; one kept as text (a line the desk
+    wrote) with its moments written by the alert's day (status_words.moments)."""
     if isinstance(x, dict):
         return f"- {shown(Line(str(x.get('id') or ''), moment(x['at']) if x.get('at') else None, str(x.get('words') or ''), ats=tuple(x.get('ats') or ())), day, None, lang)}"
     return status_words.moments(str(x), day, lang)
@@ -281,8 +280,8 @@ def fault(notices, incident: int) -> list[dict]:
 
 
 def as_head(x: Line, zone: str) -> dict:
-    """Line `x` as a heading keeps it (layout.head's history): its id, its moment in the villa's time and its words —
-    drawn when shown (layout.status_shown), never stored as text."""
+    """Line `x` as the tablet's card keeps it (notice.Notices.story_lines): its id, its moment in the villa's time and
+    its words — drawn when shown (layout.status_shown), never stored as text."""
     ats = [_local(m, zone).isoformat() for m in _listed(x)]
     return {"id": x.id, "at": _local(x.at, zone).isoformat() if x.at else None, "words": x.words,
             **({"ats": ats} if len(ats) > 1 else {})}
