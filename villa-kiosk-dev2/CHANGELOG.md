@@ -1,3 +1,8 @@
+## 2.496.1032
+
+- A camera's red-mark picture: the ‹ › arrows no longer jump when pressed, and every press now changes the picture. An arrow with no further picture is dimmed.
+- While a picture is shown, the dot on the camera's bar moves to the moment it was taken, in blue, with its time above it in place of LIVE.
+
 ## 2.496.1031
 
 - A red mark's picture is named by the villa's clock alone, as 2026-12-13_10-03-36.jpg, without the confusing "+0800". Pictures saved earlier today under the old names are no longer listed on the camera's bar; the nightly clean-up deletes them as usual.
