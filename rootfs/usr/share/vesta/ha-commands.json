@@ -39,5 +39,7 @@
     "light", "climate", "lock", "camera", "cover", "fan",
     "binary_sensor", "sensor", "media_player", "switch", "input_boolean",
     "assist_satellite", "sun", "scene", "weather", "image"
-  ]
+  ],
+  "_detection": "Which of the villa's binary sensors DETECT someone or something there (motion, presence): by its device_class, or, only when the villa's system reports none, by a word of its id (anchored on '.', '_' or the ends, so 'motion' never matches inside 'promotion'). ONE rule, read by the page (BinarySensorClasses.isMotionSensor: a detection's look, its room's glow, a camera's motion sensor and its beam) and by the add-on (a camera's motion sensor, whose turning on asks a red mark's picture: agent-contract.json cameraMarks), never written twice.",
+  "detection": {"deviceClasses": ["motion", "moving", "occupancy", "presence"], "idWords": ["motion", "presence", "occupancy", "pir"]}
 }

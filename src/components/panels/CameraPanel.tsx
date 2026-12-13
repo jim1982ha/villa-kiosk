@@ -3,8 +3,8 @@
 //
 // The feed itself — which of four ways reaches the camera, the watchdogs and
 // the fallback between them — is cameraPlayer.ts driving cameraTiers.ts.
-// This file is everything around the picture: gestures, chrome, zoom, the
-// cameras' names and the status bar. ⚠️ ITS FRAME IS THE DEVICE WINDOW'S (architecture review round 1, 2026-12-06):
+// This file is everything around the picture: gestures, zoom, the
+// cameras' names and the status bar (when the controls show and hide is cameraChrome.ts, in the frame). ⚠️ ITS FRAME IS THE DEVICE WINDOW'S (architecture review round 1, 2026-12-06):
 // BasePanel's look over a full-screen video draws the dialog, Escape and Back, the issue line, the notice, Edit,
 // "Also on this device", the linked switch and sensor, Back and Close; this hands it the picture, its own controls and
 // the cameras' names.
@@ -25,7 +25,6 @@ import { WHEEL_IDLE_MS, swipeStep, wheelOwner, wheelStep } from "./cameraGesture
 import { STATUS_COLOR } from "@/utils/stateColors";
 import { isOffline } from "@/utils/deviceHealth";
 import BasePanel from "./BasePanel";
-import { TAP_MOVE_TOL_PX, LONG_PRESS_MS } from "@/utils/tapThresholds";
 import { useHistorySource } from "@/hooks/useHistorySource";
 import { cameraBarHistory } from "./cameraStatusBar";
 import StateTimeline from "./StateTimeline";
@@ -38,6 +37,7 @@ import { feedHasSound } from "./feedSound";
 import { isPicture } from "@/utils/entityDomain";
 import Button from "@/components/common/Button";
 import CameraNames from "./CameraNames";
+import { CHROME_PICTURE_ATTR } from "./cameraChrome";
 import { cameraMarkUrl, fetchCameraMarks, markIn, type CameraMark } from "./cameraMarks";
 import { fmtChartStamp } from "./chartUtils";
 import { useBackToClose } from "@/hooks/useBackToClose";
@@ -49,22 +49,6 @@ interface Props extends PanelProps {
   onOpenEntity?: (entityId: string) => void;
 }
 
-// How long the names + status/controls chrome stays up after the last bit of
-// pointer/touch/key activity before fading back out. Long enough to read the
-// status bar and reach a control without racing it; short enough that the
-// feed is unobstructed whenever nobody is actually interacting.
-// ⚠️ 10 s (owner, 2026-10-21: "keep the buttons visible for 10 sec instead of 3 sec"): 2 s left no time to find a
-// camera's moves, siren and sound before they faded.
-const CHROME_IDLE_MS = 10_000;
-// A touch counts as a TAP (and so toggles the chrome) only if the finger
-// neither travelled nor lingered — otherwise a pan/pinch of a zoomed feed
-// would flip the chrome on every gesture. Slop is generous because a finger
-// on glass always drifts a little.
-// ⚠️ THE SHARED ANSWER, NOT A SECOND ONE. These were 12px/400ms against
-// TapRecognizer's 14px/500ms, so the same finger on the same glass was a tap
-// in the 3D villa and a drag here. `utils/tapThresholds.ts` is the one place.
-const TAP_SLOP_PX = TAP_MOVE_TOL_PX;
-const TAP_MAX_MS = LONG_PRESS_MS;
 /** The feed before its player exists: the first tier, nothing painted. */
 const FEED_STARTING: CameraPlayerState = { mode: "webrtc", frameReady: false };
 
@@ -182,8 +166,8 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   const [media, setMedia] = useState<HTMLVideoElement | HTMLImageElement | null>(null);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const fitMatters = useFitGrows(media, viewport);
-  // The status/controls row now OVERLAYS the feed and auto-hides (see
-  // chromeVisible below), so the feed gets the entire screen and is centred
+  // The status/controls row now OVERLAYS the feed and auto-hides (cameraChrome,
+  // in the frame), so the feed gets the entire screen and is centred
   // on it by construction. This removed a measured `margin-top: <row height>`
   // (and the ResizeObserver + ref that fed it) which mirrored the row's
   // reserved height back above the video to re-centre it — the correct fix
@@ -289,8 +273,6 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // instead", "make this top bar visible on mobile phone screen too, instead of the button at the bottom"): the
   // cameras' names are the top row on a phone as on a TV (CameraNames); the phone's List button and its menu are gone.
   // The arrow keys, the swipe and the trackpad still step.
-  // the frame holds the chrome up (its readings or issue cards open, the mouse over the buttons: BasePanel onHold)
-  const [frameHeld, setFrameHeld] = useState(false);
 
   // ── Left/Right arrows step cameras — the keyboard's swipe ────────────────
   // The same direction as the touch gesture, so Right always means "the next camera" whichever way
@@ -424,114 +406,6 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
 
-  // ── Auto-hiding chrome (names + status/controls row) ──────────────────────
-  // The standard video-viewer contract, which this panel didn't follow: the
-  // picture is the content, so it gets the WHOLE screen and the chrome is
-  // transient — it appears on any pointer/touch/key activity and fades back
-  // out after a few idle seconds. Previously the status+controls row sat in
-  // normal flow permanently, so a phone in portrait spent a fixed slice of an
-  // already-small screen on a bar the user only needs for a moment at a time.
-  //
-  // `chromeHeld` is a separate, non-expiring reason to stay visible (hovering
-  // the controls with a mouse, or having the readings menu open) — a cluster
-  // that vanished from under the cursor mid-reach would be worse than one
-  // that never hid at all. The timer restarts on every activity event; the
-  // effect re-runs only when a HELD state changes, not on every mouse move,
-  // so this costs one timeout per burst of activity rather than per event.
-  // Starts HIDDEN. The feed is the content, so opening the panel shows the
-  // feed and nothing else; the chrome is summoned by hovering (mouse) or
-  // tapping (touch). A first tap anywhere on the video reveals it, which is
-  // also how the close button is reached.
-  const [chromeVisible, setChromeVisible] = useState(false);
-  // Read through a ref, not a dependency: bumpChrome must keep a STABLE
-  // identity or every hover/menu change would re-run the effect below and
-  // re-show chrome the user had just dismissed.
-  const heldRef = useRef(false);
-  heldRef.current = frameHeld;
-  const idleTimer = useRef<number | undefined>(undefined);
-
-  /** Show, and (re)start the idle countdown unless something is holding it. */
-  const bumpChrome = useCallback(() => {
-    setChromeVisible(true);
-    window.clearTimeout(idleTimer.current);
-    if (heldRef.current) return;
-    idleTimer.current = window.setTimeout(() => setChromeVisible(false), CHROME_IDLE_MS);
-  }, []);
-  const hideChrome = useCallback(() => {
-    window.clearTimeout(idleTimer.current);
-    setChromeVisible(false);
-  }, []);
-
-  // Holding (mouse over the controls, or the readings menu open) freezes
-  // the countdown; releasing restarts it. Also supplies the initial "visible"
-  // state on mount, since it runs once with nothing held.
-  // Freeze the countdown while something holds the chrome open, and re-arm it
-  // when that hold RELEASES. Deliberately not on mount: the previous version
-  // called bumpChrome() unconditionally here, which is what made the chrome
-  // appear for its first few seconds on every open.
-  const wasHeld = useRef(false);
-  useEffect(() => {
-    const held = frameHeld;
-    if (held) window.clearTimeout(idleTimer.current);
-    else if (wasHeld.current) bumpChrome();
-    wasHeld.current = held;
-  }, [frameHeld, bumpChrome]);
-  useEffect(() => () => window.clearTimeout(idleTimer.current), []);
-
-  // ── Input-type-specific chrome behaviour (the standard video contract) ──
-  // MOUSE: movement reveals, idling hides, hovering the controls holds.
-  // TOUCH: a tap TOGGLES. That distinction is the whole point — a touch user
-  // has no hover, so "any activity re-shows" leaves them with chrome they can
-  // only dismiss by waiting, which is what this originally did (pointerdown
-  // was wired straight to the show path for every input type, so a second tap
-  // just re-showed what was already up). Keyboard is treated as mouse-like.
-  // ⚠️ A PRESS ON THE CONTROLS RESTARTS THE COUNTDOWN, whatever presses it (owner, 2026-12-11, of the names row: "each
-  // touch or click is not taking I to account into the tjmer to display the button, so it disappears until the moment
-  // I re-click on the video stream itself"): a finger has no hover, so a touch on a name, its ‹ ›, or a bottom button counted for nothing and
-  // the row went away mid-use. A press on the picture is left to the tap toggle below.
-  const chromeActivity = {
-    onPointerMove: (e: React.PointerEvent) => { if (e.pointerType === "mouse") bumpChrome(); },
-    onPointerDown: (e: React.PointerEvent) => {
-      if (!(e.target instanceof Element) || !e.target.closest(".camera-viewport")) bumpChrome();
-    },
-    onKeyDown: bumpChrome,
-  };
-
-  // Tap detection for the touch toggle above. Deliberately not a plain
-  // onClick: the feed is pinch-zoomable and pannable (useMediaZoom), and a
-  // drag that happens to start and end on the video still fires a click — so
-  // panning a zoomed camera would flip the chrome on every gesture. A tap is
-  // a press that neither travelled nor lingered.
-  const tapStart = useRef<{ x: number; y: number; t: number } | null>(null);
-  const onFeedPointerDown = (e: React.PointerEvent) => {
-    if (e.pointerType === "mouse") return;
-    tapStart.current = { x: e.clientX, y: e.clientY, t: performance.now() };
-  };
-  const onFeedPointerUp = (e: React.PointerEvent) => {
-    if (e.pointerType === "mouse") return;
-    const start = tapStart.current;
-    tapStart.current = null;
-    if (!start) return;
-    const dx = e.clientX - start.x;
-    const dy = e.clientY - start.y;
-
-    // Swipe is NOT handled here — the pointer listener above owns it. It was
-    // handled in both places, so one drag stepped TWICE: two forward on a
-    // left swipe, two back on a right one, which with three cameras lands on
-    // the same entry either way and read as "every swipe goes to the next
-    // camera". A gesture gets exactly one reader.
-    //
-    // No guard is needed against a swipe also toggling the chrome: the tap
-    // test below requires the finger to have travelled less than TAP_SLOP_PX,
-    // and a swipe travels several times that.
-    if (Math.hypot(dx, dy) > TAP_SLOP_PX) return;
-    if (performance.now() - start.t > TAP_MAX_MS) return;
-    if (chromeVisible) hideChrome(); else bumpChrome();
-  };
-
-  /** A press that is its control's alone: never the feed's tap below, nor the swipe between cameras. */
-  const ownPress = (e: React.PointerEvent) => e.stopPropagation();
-
   // The feed is an <img> (MJPEG/snapshot), so there's no native video control
   // bar; a live camera has no timeline to scrub or pause. Fullscreen is the one
   // meaningful control, so we expose it via the Fullscreen API — but iPhone
@@ -589,8 +463,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // line never came. It hands the frame its picture and its own controls.
   return (
     <BasePanel title={mapping.label} entityId={mapping.entityId} icon={<Video size={22} />} onClose={onClose} video={{
-      className: chromeVisible || frameHeld ? "" : "chrome-hidden",
-      rootRef, rootProps: chromeActivity, onHold: setFrameHeld,
+      rootRef,
       // Exiting zoom used to add a button to .camera-controls, shifting every icon there the instant you zoomed in: a
       // pill under the names instead, out of the way of the cluster the user is about to reach for.
       underNames: (zoom.zoomed || mark) && (
@@ -616,11 +489,9 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
           className={`camera-viewport${motionActive ? " camera-detecting" : ""}${fit ? " camera-fit" : ""}`}
           // motion seen is "on, doing something", never an alarm (owner, 2026-11-13: the camera's motion marks were red)
           style={{ ["--detect-color" as string]: STATUS_COLOR.active }}
-          // On the FEED region, not the panel root: a tap on a control is that control's business, and must not also
-          // toggle the chrome away from under the finger that is pressing it.
-          onPointerDown={onFeedPointerDown}
-          onPointerUp={onFeedPointerUp}
-          onPointerCancel={() => { tapStart.current = null; }}
+          // the picture: a tap on it shows or hides the controls, a press on a button over it restarts their countdown
+          // (cameraChrome, the one place that says which)
+          {...{ [CHROME_PICTURE_ATTR]: "" }}
         >
           {/* Zoom/pan layer — FIRST child so what follows paints on top of it and stays clickable. */}
           <div className="camera-zoom" ref={zoom.ref} style={zoom.style}>
@@ -641,17 +512,15 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
             </div>
           )}
           {/* A red mark's picture over the live view (cameraMarks). A tap on the picture is the feed's (it shows and hides
-              the controls, "tap for live" among them); a press on an arrow is the arrow's, and restarts the countdown. */}
+              the controls, "tap for live" among them); a press on an arrow is a control's, and restarts the countdown. */}
           {mark && shown !== null && (
             <div className="camera-mark-view">
               <img src={cameraMarkUrl(mapping.entityId, mark.name)} alt={`${mapping.label}, ${fmtChartStamp(mark.at, 24)}`} />
               {/* on the picture's sides, clear of the names above and the bar below */}
               <Button on="photo" icon={<ChevronLeft />} label="Earlier picture" className="camera-mark-step prev"
-                disabled={shown === 0} onPointerDown={ownPress} onPointerUp={ownPress}
-                onClick={() => { bumpChrome(); setShown(shown - 1); }} />
+                disabled={shown === 0} onClick={() => setShown(shown - 1)} />
               <Button on="photo" icon={<ChevronRight />} label="Later picture" className="camera-mark-step next"
-                disabled={shown >= marks.list.length - 1} onPointerDown={ownPress} onPointerUp={ownPress}
-                onClick={() => { bumpChrome(); setShown(shown + 1); }} />
+                disabled={shown >= marks.list.length - 1} onClick={() => setShown(shown + 1)} />
             </div>
           )}
         </div>
@@ -761,9 +630,9 @@ function Unavailable({ label, onRetry }: { label: string; onRetry?: () => void }
       <VideoOff size={48} />
       <p>{label}</p>
       {onRetry && (
-        // the press is the button's own: it does not also reach the picture, where a tap shows or hides the controls
+        // a button over the picture: a press restarts the controls' countdown, never toggles them (cameraChrome)
         <Button on="photo" icon={<RotateCw size={16} aria-hidden />} style={{ margin: "8px auto 0" }}
-          onPointerDown={(e) => e.stopPropagation()} onClick={onRetry}> Try again</Button>
+          onClick={onRetry}> Try again</Button>
       )}
     </div>
   );
