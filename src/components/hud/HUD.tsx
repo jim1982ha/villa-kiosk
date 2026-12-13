@@ -26,7 +26,7 @@ import { useBackToClose } from "@/hooks/useBackToClose";
 import { useOutsideClose } from "@/hooks/useOutsideClose";
 import { useNow } from "@/hooks/useInterval";
 import { clockTime } from "@/utils/dateText";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   // MapIcon, not Map: the bare name shadows the global Map constructor,
   // which this file also uses.
@@ -53,6 +53,7 @@ import RadialRoomMenu, { rowLabelWidth } from "./RadialRoomMenu";
 import { openRoomRing, ringFloorItems, ringFloors, ringRoomItems, roomsOnFloor } from "./roomDial";
 import { RING_CLOSED, ringStep, type RingEvent, type RingState, type RingVilla } from "./roomRing";
 import { useTapOrHold } from "@/hooks/useTapOrHold";
+import { ASK_VESTA, HOME, ROOMS, family, holdHint, holdTip } from "@/config/holdActions";
 import { shownFamilies, useBadgeSize } from "./MapKeys";
 import type { Doors } from "@/auth/doors";
 import { useVillaAttention } from "@/components/cockpit/useVillaAttention";
@@ -84,11 +85,6 @@ interface Props {
   onMove: (x: number, y: number) => void;
   viewMode: "first-person" | "overview";
   onToggleViewMode: () => void;
-  /** Whether THIS device has a saved default overview framing — drives the
-   *  brand icon's "not set yet" dot (see .hud-brand / useHomeAnchor), never
-   *  a lit/active highlight (that would look like a stray toggle on the
-   *  villa name rather than the app icon it still is). */
-  hasOverviewDefault: boolean;
   /** Tap the brand icon: jump to this device's saved default view, switching
    *  into overview first if needed. Returns false when nothing is saved. */
   onApplyOverviewDefault: () => boolean;
@@ -135,7 +131,7 @@ export default function HUD({
   currentFloor, floorsAvailable, onShowFloor, onOpenTeleport, onNavigateRoom,
   doors, onOpenSettings, onMove,
   viewMode, onToggleViewMode,
-  hasOverviewDefault, onApplyOverviewDefault, onSaveOverviewDefault,
+  onApplyOverviewDefault, onSaveOverviewDefault,
   onOpenCockpit, onAskVesta, onOpenCategory, onOpenPresence, onOpenSearch, families, has3d = true,
 }: Props) {
   const { connection, haConfig } = useHA();
@@ -323,6 +319,8 @@ export default function HUD({
   // moved it to a second line when it did not fit, and that is gone.
   // ...and the menu's row only where that button is not (owner, 2026-10-31): one decision for both
   const menuAsk = menuAskShown(thread.shown, barMic);
+  // what each Ask VESTA says: a hold talks only where the page can record (config/holdActions)
+  const askIdle = talker ? holdTip(ASK_VESTA) : "Ask VESTA";
 
   // The view toggle + default-view anchor (and their tap-vs-hold gesture) live
   // in <ViewControls>, rendered either here or inside the SummaryBar.
@@ -413,19 +411,19 @@ export default function HUD({
           {/* Tap: jump to this device's saved default overview view (see
               useHomeAnchor) — replaces the old floor-stack "anchor" button,
               which only ever showed up in overview mode; this one is always
-              reachable. A small dot appears ONLY while no default is saved
-              yet (an invitation to long-press and set one) — deliberately
-              never an .active/lit background once one IS set, which would
-              read as a stray toggle sitting on the app icon rather than the
-              brand mark it still is the rest of the time. */}
+              reachable. Never an .active/lit background once a default IS
+              set, which would read as a stray toggle sitting on the app icon
+              rather than the brand mark it still is the rest of the time.
+              ⚠️ NO "HOLD DOES MORE" DOT (owner, 2026-12-14): it was here alone, until a default was saved; the Quick
+              tips name the buttons a hold works on instead. Its words: config/holdActions (HOME). */}
           {/* ⚠️ ON THE PICTURES THE ICON IS THE PLAIN MARK (owner, 2026-12-06): a default view is a 3D camera, and a tap
               there said "No default view saved yet, long-press…", a hold "Switch to overview…". Same box, no action. */}
           {has3d ? (<>
             <button
               type="button"
-              className={`hud-home-btn${hasOverviewDefault ? "" : " has-hold-action"}`}
+              className="hud-home-btn"
               {...homeButtonProps}
-              data-tip="Tap for this device's default view · long-press / right-click to set it to the current view"
+              data-tip={holdTip(HOME)}
               aria-label="Go to this device's default overview view"
               aria-describedby="home-btn-hint"
             >
@@ -433,13 +431,13 @@ export default function HUD({
                   mark is its own squircle, so its height IS the app icon's
                   perceived height — a smaller glyph in a correctly-sized box
                   looks exactly like the undersized icon this was reported as.
-                  A couple of px shy of the box so the focus ring and the
-                  has-hold-action dot still have somewhere to land. */}
+                  A couple of px shy of the box so the focus ring still has
+                  somewhere to land. */}
               {/* size={null}: the rail width (--hud-rail-w) sizes it in CSS,
                   so the tile and the floor block under it are one number. */}
               <VestaAppIcon />
             </button>
-            <span id="home-btn-hint" className="sr-only">Hold Enter or Space (or right-click) to save the current view as the default</span>
+            <span id="home-btn-hint" className="sr-only">{holdHint(HOME)}</span>
           </>) : (
             <span className="hud-home-btn hud-home-mark"><VestaAppIcon /></span>
           )}
@@ -483,14 +481,12 @@ export default function HUD({
             {visibleCategories.map((cat) => {
               const hidden = config.hiddenCategories.includes(cat);
               const Icon = CATEGORY_ICONS[cat];
+              // its words, a tap's and a hold's (config/holdActions)
+              const words = family(CATEGORY_LABELS[cat], hidden);
               return (
+                <Fragment key={cat}>
                 <Button
-                  key={cat} on="map" icon={<Icon size={24} />}
-                  // No .has-hold-action here (unlike the brand icon while no
-                  // default view is saved, which keeps its dot) — these already have a
-                  // full row of same-shaped neighbours, and the constant
-                  // "you can hold this" hint read as visual clutter rather
-                  // than a useful affordance, at the user's request.
+                  on="map" icon={<Icon size={24} />}
                   // Coloured as the Cockpit colours its category tiles
                   // (common/categoryChip): shown = the category's own tint,
                   // hidden = the neutral surface, dimmed. Not `.active`, whose
@@ -499,11 +495,14 @@ export default function HUD({
                   style={categoryChipStyle(cat, !hidden)}
                   {...catPress.acts({ tap: () => toggleCategory(cat), hold: () => onOpenCategory(cat) })}
                   onContextMenu={(e) => e.preventDefault()}
-                  tip={`${hidden ? "Show" : "Hide"} ${CATEGORY_LABELS[cat]} devices on the map, hold to list them`}
+                  tip={holdTip(words)}
                   label={`${CATEGORY_LABELS[cat]} devices on the map`}
+                  aria-describedby={`family-btn-hint-${cat}`}
                   caption={caption(CATEGORY_WORDS[cat])}
                   aria-pressed={!hidden}
                 />
+                <span id={`family-btn-hint-${cat}`} className="sr-only">{holdHint(words)}</span>
+                </Fragment>
               );
             })}
             {/* ⚠️ ONLY ON, WHERE THE (?) WAS, FOR EVERY PROFILE (owner, 2026-12-06: "Instead of this (?) icon, show an
@@ -580,7 +579,7 @@ export default function HUD({
                 tap to open it, hold to talk where the page can record (ticket 23 of "One inbox") */}
             {thread.shown && (
               <TalkButton place="bar" onOpen={onAskVesta} onTap={onAskVesta}
-                idle={talker ? "Ask VESTA: tap to open, hold to talk" : "Ask VESTA"} caption={caption("Voice")} />
+                idle={askIdle} caption={caption("Voice")} />
             )}
             {cockpitButton}
             {/* (The colour legend is Map keys, a tab of the settings: hud/MapKeys.) */}
@@ -619,7 +618,7 @@ export default function HUD({
                 held: VESTA listens), only while VESTA runs and the bar has room; the menu's row shows only without it */}
             {barMic && (
               <TalkButton place="bar" onOpen={onAskVesta} onTap={onAskVesta} className="hud-bar-mic"
-                idle={talker ? "Ask VESTA: tap to open, hold to talk" : "Ask VESTA"} caption={caption("Voice")} />
+                idle={askIdle} caption={caption("Voice")} />
             )}
             {/* the Cockpit with its amber count, the roomy screen's own button (cockpitButton); Search went into the
                 menu to make it room at 360px (owner, 2026-12-06) */}
@@ -646,7 +645,7 @@ export default function HUD({
                 {menuAsk && (
                   <TalkButton place="menu"
                     onOpen={() => { setMenuOpen(false); onAskVesta(); }} onTap={() => { setMenuOpen(false); onAskVesta(); }}
-                    idle={talker ? "Ask VESTA: tap to open, hold to talk" : "Ask VESTA"}>
+                    idle={askIdle}>
                     <span>Ask VESTA</span>
                   </TalkButton>
                 )}
@@ -713,16 +712,16 @@ export default function HUD({
             1F / 2F buttons, as they become redundant and clutter the UI").
             ⚠️ THE FLOOR SHOWN IS A PILL ON ITS ICON, NO DOT (owner, 2026-12-06: "show it as a PILL in the baseline Rooms
             icon. Also remove the top-right green pill in the Rooms icon, as it's redundant"): the count badge's place,
-            where the "hold does more" dot (.has-hold-action) was.
+            where the "hold does more" dot was.
             ⚠️ ITS ICON ALONE (owner, 2026-12-06: "Remove the 'Rooms' text from the Rooms icon"): the view switch's
             size under it; "Rooms" stays its name, read aloud and in its tip. */}
           <Button ref={roomsBtn} on="map" icon={<LayoutGrid size={18} aria-hidden />}
             className={`hud-rooms-btn${floorPlace}`} count={shownFloor != null ? `${shownFloor}F` : undefined}
             label={shownFloor != null ? `Rooms, floor ${shownFloor} shown` : "Rooms"}
-            tip="Rooms: tap for the floors, hold for the list of rooms"
+            tip={holdTip(ROOMS)}
             aria-describedby="rooms-btn-hint" style={{ touchAction: "none" }}
             {...roomsPress} onContextMenu={(e) => e.preventDefault()} />
-          <span id="rooms-btn-hint" className="sr-only">Tap for the floors: tap one to show it, hold one to list its rooms. Hold Rooms (or hold Enter) for the list of rooms</span>
+          <span id="rooms-btn-hint" className="sr-only">{holdHint(ROOMS)}</span>
           {/* The first-person / bird's-eye switch closes the section, drawn like Rooms (owner, 2.496.248), ⚠️ with no line
               between them (owner, 2026-12-07: "don't show a separator between the room and the mode icon"); roomy
               screens only, on a phone it stays in the overflow menu (.hud-view-btn) */}

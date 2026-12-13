@@ -1,3 +1,7 @@
+## 2.496.1039
+
+- Quick tips now say "Press and hold Home, Rooms, a family button or Ask VESTA to do more.", naming only the buttons your screen shows, instead of the line about a small dot. Home no longer shows its dot. The tips and screen-reader words of Home, Rooms, the floors, the family buttons and Ask VESTA all come from one place, in one pattern ("Rooms: tap for the floors, hold for the list of every room").
+
 ## 2.496.1038
 
 - Camera window: slide the row of camera names at the top left and right with a finger to reach the names that do not fit. A slide on the row moves the row only, never the camera; a tap on a name still picks it, and the ‹ › buttons still work.

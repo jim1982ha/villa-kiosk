@@ -570,7 +570,8 @@ function VillaView({ setSceneEntityIds, notices }: {
       <TapRipple ripples={ripples} />
 
       {role && showFirstRunTips && (
-        <FirstRunTips onClose={() => setShowFirstRunTips(false)} />
+        <FirstRunTips onClose={() => setShowFirstRunTips(false)}
+          places={{ has3d: mapKeys.has3d, families: mapKeys.listable.length }} />
       )}
 
       {/* EVERY notice of the villa view, in one column under the top bar, drawn by one piece (Notice) — the most
@@ -608,7 +609,6 @@ function VillaView({ setSceneEntityIds, notices }: {
         onMove={scene.move}
         viewMode={viewMode}
         onToggleViewMode={scene.toggleView}
-        hasOverviewDefault={scene.hasOverviewDefault}
         onApplyOverviewDefault={scene.home}
         onSaveOverviewDefault={scene.saveHome}
         // the top bar's Cockpit: always Inbox › Issues (owner, 2026-11-14), never the sub-tab its unread would pick
