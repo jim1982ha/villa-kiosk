@@ -15,7 +15,12 @@ VESTA did with it, and its siren request told as a line of its story.
   a separate request came beside the alert at 18:35);
 - the BURST of a step (owner, 2026-11-15: the Presence Guard's "Burst, best picked"): its frames' one kept
   (photo_pick.Picker; none when nothing moved in them, owner 2026-11-19), the others deleted from the villa's media folder and the villa told, so the step has one photo
-  everywhere — the sheet, "All photos", the tablet's card and the villa's record (Visits.kept).
+  everywhere — the sheet, "All photos", the tablet's card and the villa's record (Visits.kept);
+- a step's photo kept ONCE with its camera's red mark (owner, 2026-12-13: "it would indeed be somehow redundant if same
+  detection pictures can be saved 2 times"): the Kiosk keeps one picture per red mark of a camera's bar
+  (agent-contract.json `cameraMarks`); the photo a visit keeps of that camera at that moment is put in its place under
+  its name (camera_mark: a hard link, one file with two names), so the moment is stored once and shown the same on the
+  bar and in the alert.
 """
 from __future__ import annotations
 
@@ -30,7 +35,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Awaitable, Callable
 
-from vesta_shared import visit_state
+from vesta_shared import agreement, visit_state
 from vesta_shared.limits import limit
 from vesta_shared.result import SHEET, TELL_VILLA, WITHDRAW_SIREN
 from vesta_shared.timeutil import clock, moment
@@ -62,6 +67,53 @@ def _save_snap(iid, cam: str, jpeg: bytes, at: datetime) -> str:
     with open(path, "wb") as f:
         f.write(jpeg)
     return path
+
+
+def camera_mark(path, photo: dict) -> bool:
+    """A visit's photo at `path` (`photo`: its camera and moment, as the villa's record names them) put in place of its
+    camera's red-mark picture of that moment (agent-contract.json `cameraMarks`: <media>/<folder>/<camera object
+    id>/<moment as `stamp`>.jpg): the ONE picture nearest the photo's moment, within `matchSeconds` — the same file
+    under that name too (a hard link), so the moment is kept once and the villa's one retention deletes it once. True
+    when a picture was replaced; False, nothing touched, when there is none, the agreement says no folder, or a file is
+    not where it must be. A step whose burst showed nothing has its camera's later look kept (Visits._look_again): that
+    photo, which shows who moved, is the mark's picture.
+
+    ⚠️ ONLY THERE: the photo a file of the villa's media folder, the picture replaced a plain file of the cameras' folder
+    (never a link, whatever it leads to: sheet._inside follows links)."""
+    marks = agreement.section("cameraMarks")
+    folder, stamp, within = str(marks.get("folder") or ""), str(marks.get("stamp") or ""), marks.get("matchSeconds")
+    cam, at, real = str(photo.get("camera") or ""), moment(photo.get("at")), sheet._inside(path, (sheet.MEDIA,))
+    if not (folder and stamp and isinstance(within, (int, float)) and cam.startswith("camera.") and at and real):
+        return False
+    root = os.path.join(sheet.MEDIA, folder)
+    where = os.path.join(root, cam.split(".", 1)[1])
+    try:
+        names = os.listdir(where)
+    except OSError:
+        return False
+    near: list[tuple[float, str]] = []
+    for name in names:
+        try:
+            taken = datetime.strptime(name.removesuffix(".jpg"), stamp) if name.endswith(".jpg") else None
+        except ValueError:
+            taken = None
+        if taken is not None and taken.tzinfo is not None and abs((taken - at).total_seconds()) <= within:
+            near.append((abs((taken - at).total_seconds()), os.path.join(where, name)))
+    if not near:
+        return False
+    mark = min(near)[1]
+    spare = f"{mark}.vesta"
+    try:
+        if os.path.islink(mark) or not sheet._inside(mark, (root,)) or os.path.samefile(mark, real):
+            return False
+        os.link(real, spare)
+        os.replace(spare, mark)
+        return True
+    except OSError as e:
+        log.info("A red mark's picture could not be replaced by the visit's photo (%s)", type(e).__name__)
+        if os.path.lexists(spare):
+            os.remove(spare)
+        return False
 
 
 def _drop_file(path) -> None:
@@ -174,6 +226,10 @@ class Visits:
         self._pick = pick
         # (visit, burst) → the frame kept (its path), or the choice still running
         self._picked: dict[tuple[int, str], str | asyncio.Task] = {}
+        # the photos already put in place of their camera's red-mark picture (camera_mark), newest last: each once;
+        # and the background work doing it (kept until done)
+        self._marked: dict[str, None] = {}
+        self._marking: set[asyncio.Task] = set()
 
     # ------------------------------------------------------------------ one result
     async def begin(self, res: dict, name: Callable[[int], str] = lambda iid: "") -> Run:
@@ -196,6 +252,9 @@ class Visits:
             if (iid := _visit_of(a)) is not None and a["action"] == SHEET:
                 shown = int(a.get("shown") or 1)
                 kept = await self.kept(iid, list(a.get("photos") or []), told.get(iid))
+                # each final photo kept once with its camera's red mark (a burst still being chosen: once chosen, _choose)
+                self._mark([p for p in kept if isinstance(p, dict) and not isinstance(
+                    self._picked.get((int(iid), str(p.get("burst") or ""))), asyncio.Task)])
                 self.state.set_visit_photos(iid, {"photos": visit_state.ordered(kept, shown), "button": a.get("button") or {},
                                                   "more": a.get("more") or {}, "shown": shown})
                 if line := self.more_line(iid):
@@ -292,12 +351,39 @@ class Visits:
                 log.warning("Incident #%s: a photo of a step could not be deleted (%s)", iid, type(e).__name__)
         log.info("Incident #%s: of %d photos of one step, %s kept, %d deleted", iid, len(paths),
                  os.path.basename(keep) if keep else "none (nothing moved)", len(gone))
+        if keep:
+            self._mark([{**next((f for f in live if f.get("path") == keep), live[-1]), "path": keep}])
         self._picked[(iid, key)] = keep
         for old in [k for k, v in self._picked.items() if isinstance(v, str)][:-PICKS_KEPT]:
             self._picked.pop(old, None)
         if told and told[1]:
             await self._told(iid, told[0], {**told[1], DROPPED_PHOTOS: [p for p in every if p != keep]}, cards=False)
         return keep
+
+    def _mark(self, photos: list[dict]) -> None:
+        """Each photo not yet done put in place of its camera's red-mark picture of its moment (camera_mark), in the
+        background: never in the alert's way — a card, a step's choice and the villa's tell never wait on it, and what
+        goes wrong there is said in the log only. A photo is remembered once its picture is replaced: one whose picture
+        was not there yet (a slow camera) is looked at again with the visit's next step."""
+        todo = [p for p in photos if str(p.get("path") or "") and str(p.get("path")) not in self._marked]
+        if todo:
+            task = asyncio.create_task(self._mark_now(todo))
+            self._marking.add(task)
+            task.add_done_callback(self._marking.discard)
+
+    async def _mark_now(self, photos: list[dict]) -> None:
+        for p in photos:
+            path = str(p.get("path"))
+            try:
+                if not await asyncio.to_thread(camera_mark, path, p):
+                    continue
+            except Exception:  # noqa: BLE001 — a red mark keeps its own picture; the visit is untouched
+                log.exception("A red mark's picture could not be replaced by the visit's photo")
+                continue
+            self._marked[path] = None
+            for old in list(self._marked)[:-PICKS_KEPT]:
+                self._marked.pop(old, None)
+            log.info("%s: its red mark's picture is the visit's photo %s", p.get("camera"), os.path.basename(path))
 
     async def _look_again(self, iid: int, live: list[dict]) -> bool:
         """A burst in which nothing moved (`live`, its frames): what its camera shows `look_again_s` after the step,

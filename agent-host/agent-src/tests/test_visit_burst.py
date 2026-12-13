@@ -305,3 +305,32 @@ def test_a_scene_still_empty_when_looked_at_again_keeps_no_photo(tmp_path, kiosk
     paths = [p["path"] for p in v.visits.every_photo(1)]
     assert len(paths) == 1 and not set(paths) & set(still), ("the step stays, without a photo", paths)
     assert not any(os.path.exists(p) for p in still)
+
+
+def test_the_photo_a_visit_keeps_is_its_cameras_red_mark_picture_of_that_moment_stored_once(tmp_path, kiosk, media):
+    """Owner, 2026-12-13: a camera's red mark has its picture (the Kiosk's, agent-contract.json cameraMarks), and "it
+    would indeed be somehow redundant if same detection pictures can be saved 2 times": the frame the visit keeps of
+    that camera at that moment takes the picture's place under its name, one file; a mark of another moment stays."""
+    from datetime import datetime, timedelta, timezone
+    from vesta_shared import agreement
+    stamp = agreement.section("cameraMarks")["stamp"]
+    marks = media / "cameras" / "example_parking"
+    marks.mkdir(parents=True)
+
+    def mark(hms):
+        p = marks / (datetime.fromisoformat(at(hms)).astimezone(timezone(timedelta(hours=8))).strftime(stamp) + ".jpg")
+        frame(p, (90, 90, 90))
+        return p
+    same, before, later = mark("18:34:11"), mark("18:34:08"), mark("18:40:02")
+    later_bytes, before_bytes = later.read_bytes(), before.read_bytes()
+    v = villa(tmp_path, kiosk)
+    vi = Visit(media=media)
+    vi.add("motion", PARKING, "18:20:16", photo=True)
+    play(v, send(vi.event("opened")))
+    _f1, _f2, f3 = burst(vi, media, "18:34:10", "diff")
+    play(v, send(vi.event()))
+    assert os.path.samefile(same, f3), "the red mark nearest that moment shows the visit's photo, the same file"
+    assert len(list(marks.iterdir())) == 3, "no second copy beside it"
+    assert before.read_bytes() == before_bytes and not os.path.samefile(before, f3), \
+        "a mark a little further away is another detection: it keeps its own picture"
+    assert later.read_bytes() == later_bytes and not os.path.samefile(later, f3), "a mark of another moment stays its own"

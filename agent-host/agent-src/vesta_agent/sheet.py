@@ -7,9 +7,10 @@ is a sheet of them all, replaced in place (editMessageMedia) at each step: its b
 announcement, which VESTA's card takes).
 
 The photos are files of the villa's media folder, read where the app's `media` folder shows them (MEDIA): a path
-outside it is never opened. The Agent writes there for two things only: the siren's snapshots of a visit, saved under
-MEDIA/vesta like the villa's photos (visit.Visits.snap, SNAPS), and the deletion of a burst's frames not kept
-(visit.Visits.kept). Pillow draws the sheet (the image has no other picture library; measured 2026-11-06: about 6 MB of
+outside it is never opened. The Agent writes there for three things only: the siren's snapshots of a visit, saved
+under MEDIA/vesta like the villa's photos (visit.Visits.snap, SNAPS), the deletion of a burst's frames not kept
+(visit.Visits.kept), and a kept photo put in place of its camera's red-mark picture of the same moment, the same file
+under that name (visit.camera_mark). Pillow draws the sheet (the image has no other picture library; measured 2026-11-06: about 6 MB of
 wheels for aarch64 and amd64, Python 3.13).
 """
 from __future__ import annotations
