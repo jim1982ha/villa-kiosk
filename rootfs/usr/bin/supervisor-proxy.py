@@ -112,6 +112,7 @@ import tempfile
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 
@@ -4878,7 +4879,10 @@ class AnnouncementJob:
 # camera's folder only spare the villa's system a second request when the first picture is already written.
 CAMERA_MARKS: dict = dict(AGENT_CONTRACT_TABLE.get("cameraMarks") or {})
 CAMERA_MARKS_DIR = os.path.join(MEDIA_DIR, str(CAMERA_MARKS.get("folder") or "vesta/cameras"))
-CAMERA_MARK_STAMP = str(CAMERA_MARKS.get("stamp") or "%Y%m%d_%H%M%S%z")
+CAMERA_MARK_STAMP = str(CAMERA_MARKS.get("stamp") or "%Y-%m-%d_%H-%M-%S")
+#: The villa's time zone, as its system names it (/core/api/config time_zone): a picture's name is the villa's clock
+#: with no offset written (owner, 2026-12-13: "The +8 is confusing"), read back in this zone. Learnt by the camera job.
+_villa_zone: dict = {"zone": None}
 CAMERA_MARK_GAP_S = float(CAMERA_MARKS.get("gapSeconds") or 10)
 #: A picture's name and a camera's folder (its object id): plain characters only, checked before either reaches a path;
 #: whether a name is a picture's is CAMERA_MARK_STAMP's to say (_camera_mark_moment), never a second pattern here.
@@ -4942,6 +4946,7 @@ class CameraMarksJob:
         return value if isinstance(value, dict) else {}
 
     async def wanted(self) -> list:
+        await _learn_villa_zone(self.app["session"])
         cfg = await asyncio.to_thread(DEVICE_CONFIG.read)
         entity_map = cfg.get("entityMap") if isinstance(cfg, dict) and isinstance(cfg.get("entityMap"), dict) else {}
         linked = sorted({m["linkedEntityId"] for m in entity_map.values() if isinstance(m, dict) and m.get("type") == "camera"
@@ -4993,14 +4998,33 @@ class CameraMarksJob:
 
 
 def _camera_mark_moment(name: str) -> datetime | None:
-    """The moment a picture's name says (CAMERA_MARK_STAMP, with the villa's offset); None for a name of another shape."""
-    if not CAMERA_MARK_NAME_RE.fullmatch(name):
+    """The moment a picture's name says (CAMERA_MARK_STAMP: the villa's clock, read in its zone); None for a name of
+    another shape, or while the villa's zone is not known yet."""
+    zone = _villa_zone["zone"]
+    if zone is None or not CAMERA_MARK_NAME_RE.fullmatch(name):
         return None
     try:
         at = datetime.strptime(name[:-4], CAMERA_MARK_STAMP)
     except ValueError:
         return None
-    return at if at.tzinfo else None
+    return at if at.tzinfo else at.replace(tzinfo=zone)
+
+
+async def _learn_villa_zone(session) -> None:
+    """The villa's time zone from its system, once it answers (kept for the add-on's life: a zone changed in the
+    villa's settings is read after the add-on restarts; a name it does not know: UTC, said once)."""
+    if _villa_zone["zone"] is not None:
+        return
+    async with session.get(f"http://{SUPERVISOR}/core/api/config", headers=AUTH, timeout=ClientTimeout(total=20)) as resp:
+        if resp.status != 200:
+            raise ConnectionError(f"answered {resp.status}")
+        name = str((await resp.json()).get("time_zone") or "UTC")
+    try:
+        _villa_zone["zone"] = ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        print(f"[supervisor-proxy] camera marks: the villa's time zone {name!r} is unknown here; pictures read as UTC",
+              flush=True)
+        _villa_zone["zone"] = timezone.utc
 
 
 def _camera_marks_listed(folder: str, now: float, hours: float) -> list:
@@ -5029,6 +5053,10 @@ async def camera_marks_handler(request: web.Request) -> web.Response:
         hours = min(max(float(request.query.get("hours", 24)), 1), 168)
     except ValueError:
         return web.json_response({"error": "hours must be a number"}, status=400)
+    try:
+        await _learn_villa_zone(request.app["session"])
+    except Exception:  # noqa: BLE001 — the villa's system unreachable: no picture can be dated, none listed
+        pass
     marks = await asyncio.to_thread(_camera_marks_listed, os.path.join(CAMERA_MARKS_DIR, obj), time.time(), hours)
     return web.json_response({"marks": marks}, headers={"Cache-Control": "no-store"})
 
