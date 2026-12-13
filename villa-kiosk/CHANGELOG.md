@@ -1,3 +1,7 @@
+## 2.496.1041
+
+- 3D map, with Clickable Glow on: a curtain, shutter or door keeps its blue glow after it moves, an AC unit that is off now glows blue like everything else you can tap (its red outline still shows while it runs), and a device's whole object glows, not only part of it. Everything that glows opens on a tap; devices on a floor below stay tappable as before, without glowing.
+
 ## 2.496.1040
 
 - The VESTA UI devices sensor in Home Assistant now also says how much memory each screen uses for drawing (drawMb, drawPx). What each screen reports is listed once, for the app, Device telemetry and the sensor alike. Device telemetry's load line also shows when the screen was ready and its boot time, and its memory line how many images are compressed.

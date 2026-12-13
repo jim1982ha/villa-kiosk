@@ -12,94 +12,62 @@ import type { PointerInfo } from "@babylonjs/core/Events/pointerEvents";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Scene } from "@babylonjs/core/scene";
 import type { Node } from "@babylonjs/core/node";
-import { resolveMeshToMapping, type DeniedKind } from "@/config/EntityMap";
 import { tapDebug } from "@/utils/tapDebug";
-import type { EntityMapping, EntityType } from "@/types/scene.types";
+import type { EntityMapping } from "@/types/scene.types";
 // Babylon prototype patches this module depends on — see babylonSideEffects.
 import "./babylonSideEffects";
+
+/** Which object a tap opens: EntityVisuals, which holds the live config, floor and device_class the rule reads. */
+export interface TapTargets {
+  /** The device a tap on this object opens, or null (ClickableGlow.tapTarget): the rule the blue glow is judged by
+   *  (the glow adds the floor looked at), so every object that glows answers a tap. */
+  tapTarget(node: Node | null): EntityMapping | null;
+  /** The device this object belongs to, whatever the floor and the filters: may a tap ever answer on it. */
+  deviceOf(node: Node | null): EntityMapping | null;
+}
 
 export class PickHandler {
   private scene: Scene;
   private onPicked: (entityId: string, clientX: number, clientY: number) => void;
   private onLongPicked: (entityId: string, clientX: number, clientY: number) => void;
-  private entityMap: Record<string, EntityMapping>;
-  private bindings: Record<string, string> = {};
-  /** RBAC type denials (AppConfig.deniedTypes) — a mesh resolving to one of
-   *  these is NOT interactive, even when its name is a valid entity_id. */
-  private deniedTypes: readonly DeniedKind[] = [];
+  /** ⚠️ ASKED, NOT MIRRORED. This kept its own copy of the maps, the profile's denied kinds and the family filter
+   *  ("mirrors SceneManager.applyHighlight's glow"). The rule is ClickableGlow.tapTarget's, one definition for the
+   *  glow and the tap. A device on a floor below the one looked at is drawn and answers a tap; it does not glow. */
+  private targets: TapTargets;
 
   /** Optional: is a state badge under these client coords? Wired from
    *  SceneManager to EntityVisuals.pickBadgeAt so the hover cursor also
    *  reacts to badges, not just 3D meshes (badges have no pointer handling
    *  of their own — see EntityVisuals.pickBadgeAt's docstring). */
   private badgeHitTest: ((clientX: number, clientY: number) => boolean) | null = null;
-  /** Does the map admit this device now (EntityVisuals.admitted: the one rule, auth/deviceAccess, from the LIVE
-   *  state) — supplied by SceneManager. A device whose family the HUD filter switched off, or the profile may not see,
-   *  is NOT interactive: it stayed tappable once and fired the action/panel with nothing on screen to suggest it
-   *  could be tapped. Mirrors SceneManager.applyHighlight's glow. See resolveMesh. */
-  private admitted: (entityId: string, type: EntityType) => boolean = () => true;
 
   constructor(
     scene: Scene,
     onPicked: (entityId: string, clientX: number, clientY: number) => void,
-    entityMap: Record<string, EntityMapping> = {},
-    bindings: Record<string, string> = {},
+    targets: TapTargets,
     onLongPicked?: (entityId: string, clientX: number, clientY: number) => void,
     badgeHitTest?: (clientX: number, clientY: number) => boolean,
-    admitted?: (entityId: string, type: EntityType) => boolean,
   ) {
     this.scene = scene;
     this.onPicked = onPicked;
     // A long-press always opens the full panel; default to the same handler.
     this.onLongPicked = onLongPicked ?? onPicked;
-    this.entityMap = entityMap;
-    this.bindings = bindings;
+    this.targets = targets;
     this.badgeHitTest = badgeHitTest ?? null;
-    if (admitted) this.admitted = admitted;
 
     scene.onPointerObservable.add((info) => this.handlePointer(info));
   }
 
-  setMaps(
-    map: Record<string, EntityMapping>,
-    bindings: Record<string, string>,
-    deniedTypes: readonly DeniedKind[] = [],
-  ): void {
-    this.entityMap = map;
-    this.bindings = bindings;
-    this.deniedTypes = deniedTypes;
-  }
-
-  /** Flag interactive meshes pickable; everything else stays non-interactive. */
+  /** Flag device meshes pickable; everything else stays non-interactive. Whatever the floor and the filters: they
+   *  move after load, and a tap asks tapTarget then. */
   indexInteractiveMeshes(meshes: AbstractMesh[]): void {
     for (const m of meshes) {
-      const mapping = this.resolveMesh(m);
-      m.isPickable = !!mapping || m.isPickable; // keep walls pickable for ray stop
+      m.isPickable = !!this.targets.deviceOf(m) || m.isPickable; // keep walls pickable for ray stop
     }
   }
 
   private resolveMesh(mesh: Node | null): EntityMapping | null {
-    let node: Node | null = mesh;
-    let depth = 0;
-    while (node && depth < 4) {
-      const mapping = resolveMeshToMapping(node.name, this.entityMap, this.bindings, this.deniedTypes);
-      if (mapping) {
-        // Same backstop as the deniedTypes check inside resolveMeshToMapping:
-        // a category the HUD filter switched off is not interactive either,
-        // matching SceneManager.applyHighlight's own gate (hidden categories
-        // don't glow as clickable, so they shouldn't fire on tap either).
-        // ⚠️ ASKED, NOT RE-DERIVED. This called `effectiveCategory` itself
-        // with no `device_class` — which it has no way to obtain — so an enum
-        // sensor resolved here to a different category than the badge two
-        // pixels away, and a device could be drawn under a visible filter
-        // while being untappable under a hidden one. `admitted` belongs to
-        // `EntityVisuals`, which holds the live state.
-        if (this.admitted(mapping.entityId, mapping.type)) return mapping;
-      }
-      node = node.parent;
-      depth++;
-    }
-    return null;
+    return this.targets.tapTarget(mesh);
   }
 
   /** Mouse-only hover cursor: show a pointer over interactive objects (3D

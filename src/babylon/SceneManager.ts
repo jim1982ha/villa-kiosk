@@ -16,7 +16,6 @@ import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight";
 import { Ray } from "@babylonjs/core/Culling/ray";
-import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { PointerEventTypes } from "@babylonjs/core/Events/pointerEvents";
 import { roomKey } from "@/config/roomKey";
@@ -48,7 +47,6 @@ import { isIOS as detectIOS } from "@/utils/diagnostics";
 import { report as reportTelemetry } from "@/utils/telemetry";
 import { beginSpan } from "@/utils/perfSpans";
 import { runPerfProbe, type ProbeRow } from "./perfProbe";
-import { axisWorldScale } from "./meshUnits";
 import { ENTITY_CALIBRATION_CM, ROOM_POLYGONS_CM } from "@/config/Sh3dCalibration";
 import { cameraBeamDir } from "./roomCalibration";
 import { buildVillaPlan, flatFloorAt, type WorldRoom } from "./villaPlan";
@@ -62,7 +60,6 @@ import type { AppConfig, RenderConfig } from "@/config/AppConfig";
 import type { HassEntity } from "@/types/ha.types";
 import type { TeleportPoint } from "@/types/scene.types";
 import { sceneConfigPlan } from "./sceneConfigPlan";
-import { onActiveFloor, stampedFloor } from "./floorOf";
 import { ModelKeyedStore } from "./modelStore";
 import { cameraFrame } from "./cameraFrame";
 import { roomShot } from "./roomShot";
@@ -270,7 +267,6 @@ export class SceneManager {
   // them INTO that room (not back at the staircase) — otherwise a fresh/default
   // overview → first-person lands at the staircase.
   private lastNavigatedRoom: TeleportPoint | null = null;
-  private highlightedMeshes: Mesh[] = [];
   private viewMode: "first-person" | "overview" = "first-person";
   /** Names of the real (polygon-backed) rooms from the last calibration —
    *  used to exclude them when deriving RoomHighlight's point-only "rooms"
@@ -536,27 +532,21 @@ export class SceneManager {
       // millimetre, and the floor follower now declines to re-probe a spot it
       // has already answered — so tell it the answer is stale.
       this.camera.invalidateFloorProbe();
-      // Re-scope the blue "clickable" outlines to the newly-active floor (they're
-      // set once at load; without this the 1F glows persist while you're on 2F).
-      if (this.loadedMeshes.length) this.applyHighlight(this.loadedMeshes);
       this.requestRender();
     });
     this.floors.setCamera(this.camera);
 
     this.pick = new PickHandler(
-      this.scene, opts.onEntityPicked, opts.config.entityMap, opts.config.meshBindings,
+      this.scene, opts.onEntityPicked,
+      // Which object a tap opens is the glow's own rule (ClickableGlow.tapTarget), asked of EntityVisuals, which
+      // holds the live config and device_class it reads: every object that glows answers a tap.
+      this.visuals,
       opts.onEntityLongPressed,
       // The hand cursor: over ANY tier a tap would answer, not just a badge —
       // it asked pickBadgeAt alone, so a group card or a room chip (both
       // tappable) showed the plain arrow. The fifth copy of the order.
       (x, y) => resolveHit(this.hitPickers(false), x, y).kind !== "none",
-      // The picker must ask the SAME rule the badge is drawn under (auth/deviceAccess) —
-      // only EntityVisuals holds the live device_class that decides its category.
-      (id, type) => this.visuals.admitted(id, type),
     );
-    // The construction args above don't carry the RBAC type denials — push
-    // them now so a restricted profile's first pick is already filtered.
-    this.pick.setMaps(opts.config.entityMap, opts.config.meshBindings, opts.config.deniedTypes);
 
     // Bird's-eye overview camera (a second control mode). Created up front but
     // dormant: its input is attached and it becomes the active camera only when
@@ -1952,7 +1942,6 @@ export class SceneManager {
     // removed, see firstPersonSpawn's docstring.)
     this.scene.onAfterRenderObservable.addOnce(() => {
       this.camera.indexTeleportAnchors(result.meshes);
-      this.applyHighlight(result.meshes); // blue glow on bound meshes (if enabled)
       this.calibrateRooms(result.meshes); // plan→world fit + room glow (fires onCalibrated)
       this.requestRender();
     });
@@ -2337,9 +2326,8 @@ export class SceneManager {
     this.structure.setView("overview");
     const layers = this.scene.layers.filter((l) => l.isEnabled);
     for (const l of layers) l.isEnabled = false;
-    const marked = this.scene.meshes.filter((m) => m.renderOutline || m.renderOverlay)
-      .map((m) => ({ m, outline: m.renderOutline, overlay: m.renderOverlay }));
-    for (const { m } of marked) { m.renderOutline = false; m.renderOverlay = false; }
+    // the blue glow and a running AC's outline, taken off by their one painter (ClickableGlow.suspend)
+    this.visuals.suspendOutlines(true);
     return {
       meshes: this.loadedMeshes.filter((m) => !m.isDisposed()),
       min: ext.min,
@@ -2347,7 +2335,7 @@ export class SceneManager {
       house: { min: house.min, max: house.max },
       rooms: this.pictureRooms(),
       release: () => {
-        for (const { m, outline, overlay } of marked) { m.renderOutline = outline; m.renderOverlay = overlay; }
+        this.visuals.suspendOutlines(false);
         for (const l of layers) l.isEnabled = true;
         this.structure.setView(this.viewMode);
         this.framesHeld = false;
@@ -2405,102 +2393,6 @@ export class SceneManager {
     return [...seen].sort();
   }
 
-
-  /**
-   * Mark every mesh bound to an entity with a blue outline so it reads as
-   * clickable. Toggled by config.highlightInteractive.
-   *
-   * This used to be a Babylon HighlightLayer (a screen-space glow effect) —
-   * a post-process "EffectLayer" that renders the whole scene into its own
-   * off-screen buffer and composites back via a stencil test. Babylon has a
-   * long-standing, only partially fixed limitation where two simultaneously-
-   * active EffectLayers corrupt each other's output exactly where their
-   * affected meshes overlap on screen (BabylonJS/Babylon.js#4463), which
-   * this app hit back when it also ran a GlowLayer for lit fixtures: an LED
-   * strip printed broken/cut segments specifically where it passed near/
-   * behind a highlighted curtain or TV. `renderOutline` is a per-mesh
-   * property drawn in the NORMAL forward pass (an extruded backface
-   * silhouette, depth-tested against the whole scene like any other mesh)
-   * rather than a competing screen-space effect layer, so it can't corrupt —
-   * or be corrupted by — any other EffectLayer this app ever adds.
-   *
-   * `outlineWidth` is a LOCAL-space offset — Babylon's outline shader adds
-   * `normal * outlineWidth` to the vertex position BEFORE the world-matrix
-   * multiply (see @babylonjs/core Shaders/outline.vertex.js), so it's in the
-   * same units as the mesh's own vertex data. This model's GLB keeps
-   * SweetHome's CENTIMETRE vertex data and the loader converts to metres by
-   * scaling only the root node (~0.01) — the same unit trap that made the LED
-   * strip repairs silent no-ops (see EntityVisuals/meshUnits.ts). A flat
-   * `outlineWidth = 0.02` meant "0.02 local cm units", i.e. 0.2mm before the
-   * root scale even applies — invisible on screen. Converting the intended
-   * WORLD width through axisWorldScale (same helper the strip fixes use) is
-   * what makes the outline actually render.
-   *
-   * An outline ALONE is still not enough, though: the kiosk's default view is
-   * the whole-villa overview, where 1 screen pixel covers roughly 1–2cm of
-   * floor — any sane outline width is a 2–3px rim, invisible in practice.
-   * That's why "the blue glow" seemed gone even with the width bug fixed. So
-   * each clickable mesh ALSO gets `renderOverlay`: a translucent blue tint
-   * over the whole object, rendered by the same forward-pass component as the
-   * outline (Rendering/outlineRenderer — NOT an EffectLayer). The full-surface
-   * tint stays obvious at any
-   * zoom level; the outline adds the crisp rim when close.
-   */
-  private applyHighlight(meshes: AbstractMesh[]): void {
-    for (const m of this.highlightedMeshes) {
-      m.renderOutline = false;
-      m.renderOverlay = false;
-    }
-    this.highlightedMeshes = [];
-    // an off strip or marker is drawn only while it can glow (BulbSet.setOffStandInsDrawn)
-    this.visuals.setClickableGlow(this.config.highlightInteractive);
-    if (!this.config.highlightInteractive) { this.requestRender(); return; }
-
-    const blue = new Color3(0.25, 0.55, 1.0);
-    const targetWorldWidth = 0.04; // metres — outline rim, sized for close-up views
-    const activeFloor = this.floors.getCurrentFloor();
-    for (const m of meshes) {
-      if (!m.isEnabled() || !m.isVisible) continue;
-      // Blue "clickable" outlines must be contextual to the ACTIVE floor only.
-      // The 2F view keeps the 1F shell + fixtures rendered underneath (cumulative
-      // floors), so isEnabled/isVisible alone would keep 1F devices glowing while
-      // you're on 2F (and vice-versa). Match the badge culler: show only the
-      // active storey's fixtures. floorIndex is stamped by FloorManager on the
-      // entity mesh (or its parent when the mesh is a split primitive).
-      if (!onActiveFloor(stampedFloor(m), activeFloor)) continue;
-      const mapping = resolveMeshToMapping(
-        m.name, this.config.entityMap, this.config.meshBindings, this.config.deniedTypes,
-      );
-      if (!mapping) continue;
-      // Climate meshes get their own always-on RED outline while running
-      // (EntityVisuals.applyToMesh) — a live status signal, not a "this is
-      // clickable" hint, so it must never fight this blue treatment for the
-      // same mesh's outline/overlay properties.
-      if (mapping.type === "climate") continue;
-      // Glow only for categories currently shown (HUD chips): a hidden
-      // category's objects shouldn't advertise themselves as clickable.
-      // Asks EntityVisuals.admitted — the SAME rule the badge itself is drawn
-      // under (auth/deviceAccess, live device_class included) — rather than a
-      // second, independent effectiveCategory() call: that used to omit
-      // device_class, so an enum sensor (e.g. a UniFi AP's "State") could
-      // glow under a different category than its own badge showed.
-      if (!this.visuals.admitted(mapping.entityId, mapping.type)) continue;
-      if (!(m instanceof Mesh)) continue;
-      const unit = axisWorldScale(m);
-      // Outline offset follows the vertex normal (any direction), so a single
-      // scalar is needed; scaling in this model is uniform (SceneManager
-      // scales x/y/z together), so any one axis represents it.
-      const localScale = unit.x || unit.y || unit.z || 1;
-      m.outlineColor = blue;
-      m.outlineWidth = targetWorldWidth / localScale;
-      m.renderOutline = true;
-      m.overlayColor = blue;
-      m.overlayAlpha = 0.3;
-      m.renderOverlay = true;
-      this.highlightedMeshes.push(m);
-    }
-    this.requestRender();
-  }
 
   /** Whether the active profile may see motion (permissions.profileView): the room glows and camera cones. */
   setMotionAllowed(allowed: boolean): void {
@@ -2571,7 +2463,6 @@ export class SceneManager {
     // dark, leave it untouched while the whole UI re-themes around it.
     this.camera.updateConfig(config);
     this.overview.setNaturalScrolling(config.naturalScrolling);
-    this.pick.setMaps(config.entityMap, config.meshBindings, config.deniedTypes);
     // Rebuilds the badges when the plan says the device list changed (or a
     // group / the badge style did) — once; see SceneConfigPlan.entityMap.
     this.visuals.updateConfig(config, plan.entityMap);
@@ -2611,9 +2502,6 @@ export class SceneManager {
       }
     }
 
-    if (this.loadedMeshes.length && plan.highlight) {
-      this.applyHighlight(this.loadedMeshes);
-    }
     this.requestRender();
     return plan.structural;
   }
@@ -2751,7 +2639,6 @@ export class SceneManager {
     // they are only "empty" if every collection here is cleared.
     this.structure.clear();
     this.plan = new Storeys<WorldRoom>([]);
-    this.highlightedMeshes = [];
     this.calibratedPoints = null;
     this.lastNavigatedRoom = null;
     this.lastRoomPolyNames.clear();
