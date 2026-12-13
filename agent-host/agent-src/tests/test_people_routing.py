@@ -13,6 +13,7 @@ import pytest
 
 import yaml
 
+from vesta_agent import background
 from helpers import body, make_agent, settings, status as status_of
 from vesta_shared.message_format import UNTITLED
 from vesta_shared.message_layout import split_head
@@ -249,7 +250,7 @@ def test_a_follow_cut_by_a_restart_is_taken_up_again(tmp_path, monkeypatch):
 
     async def restart():
         await v.approvals.resume()
-        await v.approvals.idle()
+        await background.idle("approval")
     run(restart())
     assert v.state.approval(msg.approval_id)["status"] == "done"
     assert v.tg.edits and body(v.tg.edits[-1][2]).startswith("Opened ")
@@ -306,7 +307,7 @@ def _press(v, msg, yn="y", chat=JM, who=JM):
     async def go():
         await v.on_ha_event("telegram_callback", {"id": "cb", "data": data, "chat_id": chat, "user_id": who,
                                                   "message": {"message_id": mid, "chat": {"id": chat}}, "bot": BOT})
-        await v.approvals.idle()
+        await background.idle("approval")
     run(go())
 
 

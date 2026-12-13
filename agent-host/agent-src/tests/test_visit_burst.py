@@ -13,7 +13,7 @@ from claude_agent_sdk import AssistantMessage, ResultMessage, TextBlock
 
 from test_visit_story import OWNER, PARKING, Visit, at, copy, play, send, told, villa
 from test_visit_story import kiosk, media  # noqa: F401 — its fixtures
-from vesta_agent import button_data, runner, status
+from vesta_agent import background, button_data, runner, status
 from vesta_agent.state import State
 from telegram_fake import BOT
 
@@ -198,12 +198,42 @@ def test_a_slow_model_lets_the_message_go_with_the_last_frame_then_puts_the_chos
         assert [p["path"] for p in v.visits.every_photo(1)] == [f3], "sent at once, with the last frame"
         sheet_before = copy(v, OWNER).get("sheet")
         gate.set()
-        await v.visits.idle()
+        await background.idle("photo")
         assert [p["path"] for p in v.visits.every_photo(1)] == [f1], "the chosen frame in its place"
         assert copy(v, OWNER).get("sheet") != sheet_before, "every copy's picture replaced"
     play(v, opened)
     assert kiosk.messages["incident:1"]["photos"][0]["path"] == f1, "and the tablet's card"
     assert os.path.exists(f1) and not os.path.exists(f3)
+
+
+def test_a_stop_during_a_bursts_choice_never_leaves_the_visit_on_a_deleted_photo(tmp_path, kiosk, media, monkeypatch):
+    # architecture review 2026-12-14, item 3: a choice that came after the card went deleted the frame the visit still
+    # showed before putting the kept one in place; an update in between left the sheet and "All photos" on a lost file
+    from vesta_agent import app, visit
+    monkeypatch.setattr(visit, "pick_wait_s", lambda: 0)
+    monkeypatch.setattr(app, "STOP_FINISH_S", 0.05)
+    gate = asyncio.Event()
+    v = villa(tmp_path, kiosk)
+
+    async def slow(paths, how):
+        await gate.wait()
+        return 0
+
+    async def never(*a, **k):
+        await asyncio.Event().wait()
+    v.visits._pick = slow
+    vi = Visit(media=media)
+    f1, f2, f3 = burst(vi, media, "18:20:16", "opus")
+
+    async def opened_then_stopped(v):
+        await v.on_ha_event("vesta_critical_event", vi.event("opened"))
+        assert [p["path"] for p in v.visits.every_photo(1)] == [f3], "sent at once, with the last frame"
+        v.visits._told, v.visits.picture = never, never      # the villa and the cards slow to answer: the stop comes
+        gate.set()
+        await v.finish_running()
+    play(v, opened_then_stopped)
+    paths = [p["path"] for p in v.visits.every_photo(1)]
+    assert paths and all(os.path.exists(p) for p in paths), paths
 
 
 def test_a_burst_where_nothing_moved_keeps_no_photo_and_asks_no_ai(tmp_path, kiosk, media, monkeypatch):
@@ -284,7 +314,7 @@ def test_a_burst_that_came_before_the_camera_caught_up_keeps_the_cameras_later_p
     f1, f2, f3 = _still_burst_now(vi, media)
     _camera_shows(v, (230, 230, 230))                   # someone in view now
     play(v, send(vi.event()))
-    play(v, lambda v: v.visits.idle())
+    play(v, lambda _v: background.idle("photo"))
     paths = [p["path"] for p in v.visits.every_photo(1)]
     assert f3 in paths and f1 not in paths and f2 not in paths, ("the step has its one photo", paths)
     with Image.open(f3) as im:
@@ -301,7 +331,7 @@ def test_a_scene_still_empty_when_looked_at_again_keeps_no_photo(tmp_path, kiosk
     still = _still_burst_now(vi, media)
     _camera_shows(v, (91, 90, 90))                      # the same empty scene
     play(v, send(vi.event()))
-    play(v, lambda v: v.visits.idle())
+    play(v, lambda _v: background.idle("photo"))
     paths = [p["path"] for p in v.visits.every_photo(1)]
     assert len(paths) == 1 and not set(paths) & set(still), ("the step stays, without a photo", paths)
     assert not any(os.path.exists(p) for p in still)

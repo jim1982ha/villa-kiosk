@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from vesta_agent import background
 from helpers import make_agent
 from ha_fake import FakeHA, tool
 from kiosk_fake import FakeKiosk
@@ -66,7 +67,7 @@ def scenario(v, *steps):
     async def go():
         for step in steps:
             await step(v)
-        await v.messages.settle()
+        await background.idle("kiosk push")
     asyncio.run(go())
 
 
@@ -192,12 +193,12 @@ def test_a_slow_kiosk_never_delays_the_message_and_loses_only_its_copy(agent, ki
         await asyncio.wait_for(alert(agent), 30)
         assert not gate.is_set(), "the alert ended while the Kiosk's push was still stuck"
         gate.set()
-        await asyncio.wait_for(agent.messages.settle(), 30)
+        await asyncio.wait_for(background.idle("kiosk push"), 30)
         # ...and a push the Kiosk never answers ends at its limit, never at the gate
         gate.clear()
         agent.messages._timeout_s = lambda: 0.05
         agent.messages.keep(kiosk_messages.of_note("note:slow", "T", "Owner", "words"))
-        await asyncio.wait_for(agent.messages.settle(), 30)
+        await asyncio.wait_for(background.idle("kiosk push"), 30)
     asyncio.run(go())
     assert any(SUMMARY in t for _c, t, _k in agent.tg.sent) or agent.tg.edits, "Telegram had the alert"
     assert "note:slow" not in agent.messages._last, "a push that timed out is tried again at the message's next change"
@@ -339,7 +340,7 @@ def scheduled_report(tmp_path, kiosk, roster, send):
         sch = Scheduler(v.s, v.skills, v.state, v.run_code_job, v.jobs.run, lambda: asyncio.sleep(0), None, v.work)
         await sch.tick(at)
         await sch.idle()
-        await v.messages.settle()
+        await background.idle("kiosk push")
     asyncio.run(go())
     return v
 
@@ -482,7 +483,7 @@ def test_at_start_an_open_alerts_card_is_told_again_as_it_was_kept_never_guessed
 
     async def start(v):
         await v.start()
-        await v.messages.settle()
+        await background.idle("kiosk push")
     asyncio.run(start(again))
     assert {k: v for k, v in kiosk.messages["incident:1"].items() if k != "at"} == before
 
@@ -571,6 +572,40 @@ def test_an_owed_alert_card_survives_a_restart(agent, kiosk):
     assert kiosk.messages == {} and agent.owed.keys("message") == ["incident:1"]
     again = restarted(agent)
     kiosk.unreachable = False
+
+    async def housekeeping(v):
+        await v.housekeeping()                             # the first pass after a start: at once
+    scenario(again, housekeeping)
+    rec = kiosk.messages["incident:1"]
+    assert "Closed at" in rec["status"][-1] and "buttons" not in rec, rec
+    assert again.owed.keys("message") == []
+
+
+def test_a_stop_while_the_tablets_card_is_pushed_leaves_that_copy_owed(agent, kiosk, monkeypatch):
+    # architecture review 2026-12-14, item 3: an update stopped the agent while a close was on its way to the tablet;
+    # the copy lived only in memory, and the card showed the alert as before its close, with Done and Need help
+    from helpers import restarted
+    from vesta_agent import app
+    from vesta_shared.store import Incident, Store
+    scenario(agent, alert)
+    assert kiosk.messages["incident:1"].get("buttons"), "the open card on the tablet"
+    kept = kiosk.keep_message
+
+    async def stuck(record):
+        await asyncio.Event().wait()                       # the Kiosk slow to answer when the stop comes
+    monkeypatch.setattr(app, "STOP_FINISH_S", 0.05)
+
+    async def closed_then_stopped():
+        kiosk.keep_message = stuck
+        agent.messages._timeout_s = lambda: 60
+        st = Store(agent.s.store_path)
+        st.update_incident(1, closed_at=st.now(), state=Incident.RESOLVED)
+        await agent.thread.close(1, "Closed on {time}: cleared.")
+        await agent.finish_running()
+    asyncio.run(closed_then_stopped())
+    kiosk.keep_message = kept
+    assert kiosk.messages["incident:1"].get("buttons"), "the close never reached the tablet before the stop"
+    again = restarted(agent)
 
     async def housekeeping(v):
         await v.housekeeping()                             # the first pass after a start: at once

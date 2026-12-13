@@ -49,7 +49,7 @@ from vesta_shared import result as R
 from vesta_shared.result import FAULTS_CHANGED, QUIET_RULE, REDRAW, SHEET, TAKE_ON, TELL_VILLA
 from vesta_shared.ha_client import error_short_chars
 
-from . import layout
+from . import background, layout
 from vesta_shared.status_words import pick
 from . import siren
 from .notice import stays
@@ -404,7 +404,7 @@ class Outcome:
         # siren's request, the sheet's pictures and the villa told; brought up to date now, beside them
         slow = res.get("siren_gate") or any(isinstance(a, dict) and a.get("action") in (REDRAW, SHEET, TELL_VILLA)
                                             for a in res.get("actions") or [])
-        early = asyncio.create_task(self._repair(done)) \
+        early = background.run(self._repair(done), "fault repair", finish=True) \
             if self.tickets is not None and noticed and slow and _moves_faults(res) else None
         # ⚠️ AN ALERT NOBODY ASKED TO ANSWER RECEIVED (architecture review 25): Telegram refused every chat of the people
         # first in line (a person who never pressed Start) — the alert desk hands it on at its next tick, never 45

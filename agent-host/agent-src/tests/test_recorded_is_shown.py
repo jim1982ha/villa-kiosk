@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import re
 
+from vesta_agent import background
 from helpers import body, make_agent, restarted
 from vesta_shared.messaging import SIREN_TITLE
 from telegram_fake import BOT
@@ -42,7 +43,7 @@ def _press(v, msg, chat=JM, who=JM, yn="y"):
     async def go():
         await v.on_ha_event("telegram_callback", {"id": "cb", "data": data, "chat_id": chat, "user_id": who,
                                                   "message": {"message_id": mid, "chat": {"id": chat}}, "bot": BOT})
-        await v.approvals.idle()
+        await background.idle("approval")
     run(go())
 
 

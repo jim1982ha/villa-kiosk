@@ -34,6 +34,8 @@ import aiohttp
 
 from vesta_shared.limits import limit
 
+from . import background
+
 log = logging.getLogger("vesta.ha_events")
 
 #: the villa's registries changed (a device hidden, unhidden, renamed, added or deleted): the agent reads its devices
@@ -76,7 +78,6 @@ class HaEvents:
         self.headers = headers or {}
         self.event_types = tuple(event_types)
         self.connected = asyncio.Event()
-        self._tasks: set = set()
 
     async def run(self, stop: asyncio.Event) -> None:
         delay = BACKOFF_START
@@ -167,9 +168,7 @@ class HaEvents:
         ctx = (ev.get("context") or {}).get("id")
         if ctx:
             data[CONTEXT_KEY] = ctx
-        task = asyncio.create_task(self._handle(et, data))
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        background.run(self._handle(et, data), f"ha event {et}", finish=True)
 
     async def _handle(self, et: str, data: dict) -> None:
         try:

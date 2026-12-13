@@ -19,7 +19,7 @@ from typing import Awaitable, Callable
 from vesta_shared.message_format import acted, audience
 from vesta_shared.limits import limit
 
-from . import layout
+from . import background, layout
 from .press import TABLET
 from .notice import when
 from .policy import Decision
@@ -110,7 +110,6 @@ class Approvals:
         self.tz, self._safe = timezone_name, safe
         # a request "approved" before this moment, still without its outcome, was cut by a stop (resume)
         self.started = datetime.now(timezone.utc)
-        self._watching: set[asyncio.Task] = set()
 
     # ------------------------------------------------------------------ asked and shown
     async def ask(self, msg, head: str = "", origin=None) -> int:
@@ -209,14 +208,8 @@ class Approvals:
 
     # ------------------------------------------------------------------ a device still on its way
     def _watch(self, aid: str, decision: Decision) -> None:
-        task = asyncio.create_task(self._safe(self._follow(aid, decision)))
-        self._watching.add(task)
-        task.add_done_callback(self._watching.discard)
-
-    async def idle(self) -> None:
-        """Until every device being followed has its verdict (tests, a clean stop)."""
-        while self._watching:
-            await asyncio.gather(*list(self._watching))
+        # cut at a stop: followed again at the next start (resume)
+        background.run(self._safe(self._follow(aid, decision)), "approval follow")
 
     async def _follow(self, aid: str, decision: Decision) -> None:
         """Read the device again until it gets there (or follow_for_s() passes); then the record and every copy say the same

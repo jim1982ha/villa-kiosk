@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from ha_fake import FakeHA, tool
+from vesta_agent import background
 from helpers import bottom, make_agent, restarted, siren_question, story
 from kiosk_fake import FakeKiosk
 from vesta_agent import sheet
@@ -163,7 +164,7 @@ def play(v, *steps):
     async def go():
         for s in steps:
             await s(v)
-        await v.messages.settle()
+        await background.idle("kiosk push")
     asyncio.run(go())
 
 

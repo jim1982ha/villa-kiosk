@@ -9,6 +9,7 @@ import base64
 
 import pytest
 
+from vesta_agent import background
 from ai_fake import FakeAI
 from helpers import make_agent
 from ha_fake import FakeHA, tool
@@ -235,7 +236,7 @@ def test_the_tablet_answer_says_what_became_of_a_request_approved_on_telegram(tm
         await v.on_ha_event("telegram_callback", {"id": "cb", "data": data, "chat_id": chat, "user_id": OWNER,
                                                   "from_first": "JM", "message": {"message_id": mid, "chat": {"id": chat}},
                                                   "bot": BOT})
-        await v.approvals.idle()
+        await background.idle("approval")
     asyncio.run(press())
     (told,) = kiosk.conversation("owner")                                  # ONE message, rewritten in place
     assert told["key"] == answer["key"] and "once you press Approve" in told["text"]
@@ -288,7 +289,7 @@ def _approval_villa(tmp_path, monkeypatch, role="any"):
     FakeAI("I've asked for approval.", act=act).install(monkeypatch)
     kiosk.person_asks("owner", "turn on the gym light")
     collect(v)
-    asyncio.run(v.messages.settle())
+    asyncio.run(background.idle("kiosk push"))
     (aid,) = [a["id"] for a in v.state.approvals_in("pending")]
     record = next(m for m in kiosk.messages.values() if any(b["kind"] == "a" for b in m.get("buttons") or []))
     return v, kiosk, aid, record, done
@@ -301,7 +302,7 @@ def test_approve_pressed_on_the_tablet_runs_the_same_as_on_telegram(tmp_path, mo
     yes = next(b for b in record["buttons"] if b["label"] == "Approve")
     press = kiosk.person_presses("owner", record["key"], yes["kind"], yes["id"])
     collect(v)
-    asyncio.run(v.approvals.idle())
+    asyncio.run(background.idle("approval"))
     assert v.state.approval(aid)["status"] == "done" and len(done) == 1             # carried out
     assert kiosk.answer("owner", press["seq"])                                       # its short answer, for the tablet
     assert any("Approved on" in line for m in kiosk.messages.values() for line in m.get("status") or [])  # every copy says so
@@ -338,15 +339,15 @@ def test_with_no_telegram_chat_a_request_waits_on_the_tablet_and_is_approved_the
     FakeAI("I've asked for approval.", act=act).install(monkeypatch)
     kiosk.person_asks("owner", "turn on the gym light")
     collect(v)
-    asyncio.run(v.messages.settle())
+    asyncio.run(background.idle("kiosk push"))
     (aid,) = [a["id"] for a in v.state.approvals_in("pending")]                 # waiting, never "undelivered"
     card = next(m for m in kiosk.messages.values() if m.get("title") == "Approval request")
     assert [b["label"] for b in card["buttons"]] == ["Approve", "Refuse"] and card["to"] == "Owner"
     yes = card["buttons"][0]
     kiosk.person_presses("owner", card["key"], yes["kind"], yes["id"])
     collect(v)
-    asyncio.run(v.approvals.idle())
-    asyncio.run(v.messages.settle())
+    asyncio.run(background.idle("approval"))
+    asyncio.run(background.idle("kiosk push"))
     assert v.state.approval(aid)["status"] == "done" and len(done) == 1
     settled = kiosk.messages[card["key"]]
     assert "buttons" not in settled and any("Approved on" in line for line in settled["status"])   # settled on the tablet

@@ -1676,3 +1676,23 @@ longer reads lasting repeats from a list (`layout.bottom`): since #210 "Not a pr
 "closed"), and the close says "Still there on …" itself (closed_already). Tested in test_one_saying,
 test_repeated_step, test_status_moments and the card checks of the tests that read `helpers.story` (the card's story,
 then the chat's bottom line).
+
+## The Agent's background work: one owner, finished before a stop (architecture review, 2026-12-14, item 3)
+
+Nine parts each kept their own set of background tasks and a stop waited for three of them (the villa's messages, a
+tablet question, a scheduled job, plus Home Assistant's events through `also`). Two things could be cut half way: the
+VESTA UI card's latest change (the owed copy was marked paid when a newer one was drawn, the newer lived only in memory
+until the Kiosk kept it: a close cut this way left the card as before its close) and a visit's choice of photo (a late
+choice deleted the frame the visit's record still showed before `_late` put the kept one in place).
+
+| Job | One owner |
+|---|---|
+| Every background job started and kept, with a name and whether it must finish before a stop; `idle(*names)` for the tests; at a stop the jobs that must finish given `app.STOP_FINISH_S` (those they start too), then cut, the rest cut after them, the cut named in the log | `background.run` / `keep` / `idle` / `stop`, called by `App.finish_running` |
+| Must finish: a villa message, a Home Assistant event, a tablet question (and its answer's sound), a scheduled job, the VESTA UI card's push, a visit's photo choice / its late placing / its red mark, the fault repair beside a result. Cut (owed by their own part): a chat job (`ChatJobs.recover`), an approval's device followed (`Approvals.resume`), a translation (made again at the next card), a page request, the devices' re-read (read again at start) | each part's `background.run(…, finish=)`; a part's per-key map stays where it dedups (kiosk_messages `_running`, scheduler `_running`, translation `_running`, visit `_picked`) |
+| A card copy is owed until a copy of its key is kept: paid only after a push succeeded with nothing newer waiting; a push cut by a stop owes what it carried (or the newer copy waiting); the owed's pass never sends an older copy over one on its way | `KioskMessages._drain` / `_pushes`, the sender given to `KioskOwed.sends` |
+| A late burst choice points the visit's record at the kept frame (or drops the step's photo) BEFORE any frame is deleted; `_late` then only redraws the pictures | `Visits._repoint`, called by `_choose` then `_late` |
+
+`messages.settle`, `approvals.idle` and `visits.idle` are gone (the tests wait on `background.idle(name)`); `tablet.idle`,
+`chat_jobs.idle`, `translations.idle` and `scheduler.idle` wait on it by name. Tested in test_kiosk_messages (a stop
+with the card's push in flight: owed, sent at the next start) and test_visit_burst (a stop during a late choice: the
+visit's photos all exist).

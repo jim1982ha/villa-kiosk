@@ -14,6 +14,7 @@ import time
 
 import pytest
 
+from vesta_agent import background
 from ai_fake import FakeAI
 from helpers import make_agent, restarted
 from telegram_fake import BOT
@@ -161,9 +162,8 @@ def test_waiting_for_the_jobs_never_waits_on_one_that_already_ended(villa):
         return None
 
     async def ended():
-        t = asyncio.ensure_future(nothing())
+        t = background.run(nothing(), "chat job ended")
         await t
         return t
-    villa.chat_jobs._tasks.add(asyncio.run(ended()))
+    asyncio.run(ended())
     run(asyncio.wait_for(villa.chat_jobs.idle(), 5))
-    assert not villa.chat_jobs._tasks

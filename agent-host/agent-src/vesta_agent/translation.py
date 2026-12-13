@@ -44,7 +44,7 @@ from typing import Awaitable, Callable
 
 from vesta_shared.limits import limit
 
-from . import layout, runner
+from . import background, layout, runner
 from .phrases import SLOT, Phrases, fingerprint, wordy
 
 log = logging.getLogger("vesta.translation")
@@ -280,7 +280,6 @@ class Translations:
         self.state, self.skills, self.s = state, skills, settings
         self.names = names              # incident → the names of its devices and rooms (incident_names)
         self.thread = thread            # incident_thread.IncidentThread: a copy edited once its translation is known
-        self._tasks: set[asyncio.Task] = set()      # every translation running: kept, so none is collected mid-way
         self._running: dict[tuple, asyncio.Task] = {}
         self._waiting: dict[tuple, set[tuple[int, int]]] = {}
         self._then: dict[tuple, list[Callable[[], Awaitable[None]]]] = {}    # a villa message redrawn once known
@@ -377,10 +376,7 @@ class Translations:
             loop = asyncio.get_running_loop()
             task = self._running.get(want)
             if task is None or task.done() or task.get_loop() is not loop:
-                task = loop.create_task(self._translate(want))
-                self._running[want] = task
-                self._tasks.add(task)
-                task.add_done_callback(self._tasks.discard)
+                self._running[want] = background.run(self._translate(want), "translation")
         except Exception:  # noqa: BLE001 — the card stays English
             log.exception("A translation into %s could not be started", want[0])
 
@@ -451,6 +447,4 @@ class Translations:
 
     async def idle(self) -> None:
         """Every translation of this loop finished (tests wait on it, never on a fixed time)."""
-        loop = asyncio.get_running_loop()
-        while mine := [t for t in self._tasks if t.get_loop() is loop and not t.done()]:
-            await asyncio.gather(*mine, return_exceptions=True)
+        await background.idle("translation")
