@@ -1,3 +1,7 @@
+## 2.496.1029
+
+- A camera's red marks get their picture from the moment VESTA runs: VESTA now knows by itself which motion sensor belongs to each camera, so no screen has to be opened first. With VESTA and VESTA (dev2) both running, one movement still gives one picture. Behind the scenes, the villa's announcements and the camera pictures are two separate jobs on VESTA's one connection to the villa's system, so a fault in one no longer stops the other.
+
 ## 2.496.1028
 
 - A camera's red marks now have their picture: tap a red mark on the camera's bar to see what the camera saw at that moment, over the live view, with arrows to the earlier and later pictures and "tap for live" under the cameras' names to go back. VESTA asks the villa's system for one picture of the camera each time its motion sensor sees something, kept in My media → vesta → cameras → one folder per camera, and deleted by the same nightly photo clean-up as the alert photos (Media snapshot retention days). VESTA itself still only reads the media folder. Marks from before this version have no picture.
