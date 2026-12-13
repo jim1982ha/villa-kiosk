@@ -221,14 +221,12 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     onOpenEntity!(cameraIds[next]);
   };
   // Refs so the swipe listener below (registered once, not on every render)
-  // always reads the LATEST zoomed/stepCamera without needing to re-attach.
+  // always reads the LATEST zoomed/step without needing to re-attach. Set where a red mark's picture is known
+  // (below): a sideways step is the pictures' while one is shown, the cameras' only over the live feed.
   const zoomedRef = useRef(false);
-  zoomedRef.current = zoom.zoomed;
-  const stepCameraRef = useRef(stepCamera);
-  stepCameraRef.current = stepCamera;
+  const sideStepRef = useRef(stepCamera);
   // Read at GESTURE time, not at listener-attach time — see the swipe effect.
   const canCycleRef = useRef(false);
-  canCycleRef.current = canCycle;
 
   // ── Sideways scroll steps between cameras (trackpad / tilt wheel) ────────
   // The drag gesture below covers touch. A trackpad swipe is not a drag: it
@@ -260,7 +258,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     wheelTravel.current += e.deltaX;
     const step = wheelStep(wheelTravel.current);
     if (step === 0) return;
-    stepCameraRef.current(step);
+    sideStepRef.current(step);
     wheelTravel.current = 0;
     wheelSpent.current = true;
   }, []);
@@ -280,8 +278,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // that gate exists because a one-finger drag is also how you pan a zoomed
   // feed, and a key press competes with nothing.
   //
-  // (Modifier keys and a focused text field are left alone — useArrowStep.)
-  useArrowStep((delta) => stepCameraRef.current(delta), canCycle);
+  // (Modifier keys and a focused text field are left alone — useArrowStep.) Asked below, with a red mark's picture.
 
   // Swipe left/right on the feed itself cycles cameras. Gated on NOT zoomed: a single-finger
   // drag is already a complete no-op in useMediaZoom until the feed is zoomed
@@ -305,7 +302,8 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   useEffect(() => {
     const inPanel = (e: Event) =>
       !!rootRef.current && e.target instanceof Node && rootRef.current.contains(e.target);
-    const onNames = (e: Event) => e.target instanceof Element && !!e.target.closest(".camera-names-bar");
+    // the names' row, and a picture's own ‹ › (a press there is that button's, never a swipe as well)
+    const onNames = (e: Event) => e.target instanceof Element && !!e.target.closest(".camera-names-bar, .camera-mark-step");
     let downX = 0, downY = 0, downT = 0, tracking = false;
     const onDown = (e: PointerEvent) => {
       if (zoomedRef.current || !canCycleRef.current || !inPanel(e)) return;
@@ -320,7 +318,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
       if (zoomedRef.current) return;
       const step = swipeStep(e.clientX - downX, e.clientY - downY,
                              Date.now() - downT);
-      if (step !== 0) stepCameraRef.current(step);
+      if (step !== 0) sideStepRef.current(step);
     };
     const onCancel = () => { tracking = false; };
     // CAPTURE phase, on the window. Bubbling was still being lost: while a
@@ -385,6 +383,16 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   }, [mapping.entityId]);
   const mark = shown !== null && marks.entityId === mapping.entityId ? marks.list[shown] : undefined;
   useBackToClose(() => setShown(null), !!mark);
+  // the picture before or after the one shown, within the camera's list (its arrows, the arrow keys, a swipe)
+  const stepPicture = (delta: number) =>
+    setShown((s) => (s === null ? s : Math.min(marks.list.length - 1, Math.max(0, s + delta))));
+  // ⚠️ A SIDEWAYS STEP IS THE PICTURES' WHILE ONE IS SHOWN (owner, 2026-12-13: "left/right swipe/arrow key shall switch
+  // to the previous/next camera feed only when displaying the live video feed"): the arrow keys, a swipe and a
+  // trackpad's sideways scroll ask this one rule. The live feed's zoom is not the picture's: a swipe is never a pan there.
+  zoomedRef.current = zoom.zoomed && !mark;
+  sideStepRef.current = mark ? stepPicture : stepCamera;
+  canCycleRef.current = mark ? marks.list.length > 1 : canCycle;
+  useArrowStep((delta) => sideStepRef.current(delta), canCycleRef.current);
 
   // ⚠️ THERE IS NO SNAPSHOT STAND-IN ANY MORE (2.496.52). While HLS started,
   // this panel showed the camera's still image on the theory that the swap to
@@ -519,9 +527,9 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
               <img key={mark.name} src={cameraMarkUrl(mapping.entityId, mark.name)} alt={`${mapping.label}, ${fmtChartStamp(mark.at, 24)}`} />
               {/* on the picture's sides, clear of the names above and the bar below */}
               <Button on="photo" icon={<ChevronLeft />} label="Earlier picture" className="camera-mark-step prev"
-                disabled={shown === 0} onClick={() => setShown((s) => (s === null ? s : Math.max(0, s - 1)))} />
+                disabled={shown === 0} onClick={() => stepPicture(-1)} />
               <Button on="photo" icon={<ChevronRight />} label="Later picture" className="camera-mark-step next"
-                disabled={shown >= marks.list.length - 1} onClick={() => setShown((s) => (s === null ? s : Math.min(marks.list.length - 1, s + 1)))} />
+                disabled={shown >= marks.list.length - 1} onClick={() => stepPicture(1)} />
             </div>
           )}
         </div>
