@@ -443,7 +443,7 @@ ck("  ...nothing to erase by holding it (its bin removes it): no hold-to-erase o
   ck("  ...the Inbox's opened card draws no room line either", !/Kitchen|fm-record-meta/.test(issue), issue);
   // a task's card is TaskCard, the Schedule and Today tabs' alike (architecture review, 2026-11-05): they give it its room
   const roomed = { "fm/TicketsTab.tsx": "roomOf(t)", "fm/ScheduleEditor.tsx": "roomOf(s)", "fm/TaskCard.tsx": "room",
-    "fm/TodayTab.tsx": "roomOf(s.schedule)", "fm/SpendTab.tsx": "roomOf(c)", "cockpit/IssueCard.tsx": "inStatus ? undefined : card.room" };
+    "fm/TodayTab.tsx": "roomOf(s.schedule)", "fm/SpendTab.tsx": "roomOf(c)", "cockpit/IssueCard.tsx": "card.room" };
   const cardOf = { "fm/ScheduleEditor.tsx": "TaskCard", "fm/TodayTab.tsx": "TaskCard" };
   const given = Object.fromEntries(Object.keys(roomed).map((f) => [f, elements(parseTsx(`components/${f}`), cardOf[f] ?? "RecordCard")
     .map((e) => propText(e, "room")).filter((x) => x !== undefined && x !== null)]));
@@ -535,7 +535,7 @@ console.log("\n  a card's state is one pill, everywhere (owner, 2026-11-01, opti
 // the first of its folded Status
 console.log("\n  a card never names its device twice; its room is its Status's first line:");
 {
-  const { unrepeated, toldShown, roomInStatus } = await import("@/config/cockpitCard");
+  const { unrepeated, toldShown } = await import("@/config/cockpitCard");
   const names = ["Motion6 Occupancy", "Motion6 Battery"];
   ck("a line that is only a name of the card's device is dropped, any case, its stop aside; a line saying more stays",
      unrepeated("🪫 Low battery\nMotion6 Battery", names) === "🪫 Low battery" && unrepeated("🪫 Low battery\nmotion6 battery.", names) === "🪫 Low battery"
@@ -550,10 +550,39 @@ console.log("\n  a card never names its device twice; its room is its Status's f
      && toldShown(card.lines[0], { ...card, names: [] }).text === "🪫 Low battery\nMotion6 Battery");
   const drawn = draw(h(AttentionCard, { card, onOpenEntity: () => {} }));
   ck("  ...drawn: the device once (its strip), \"Side Back · To: Owner (escalation) & FM\" the first line of its folded Status, its story after",
-     (drawn.match(/Motion6/g) ?? []).length === 1 && drawn.includes("🪫 Low battery") && roomInStatus(card)
+     (drawn.match(/Motion6/g) ?? []).length === 1 && drawn.includes("🪫 Low battery")
      && /aria-expanded="false"[\s\S]*?Status<\/button><div class="announcement-full-status" hidden=""><span class="card-status-head">Side Back · To: Owner \(escalation\) &amp; FM<\/span><span class="announcement-story-line">Alert sent 10:00 \(to: FM\)<\/span><span class="announcement-story-line">Reminder sent 10:18/.test(drawn)
      && inside(drawn, "fm-record-meta") === "" && !/<p class="announcement-full-to">/.test(drawn), drawn);
-  ck("  ...a card with nothing told keeps its room for its (?)", !roomInStatus({ lines: [{ story: [] }] }) && roomInStatus({ lines: [{ story: [{ note: "x", at: "" }] }] }));
+}
+// ⚠️ ONE ROOM RULE FOR EVERY KIND OF CARD (owner, 2026-12-07/08; architecture review, 2026-12-14: it was decided by the
+// record card and again by the issue card, the Status' first line built by an alert's content): its room is the first
+// line of its Status when it has one, else said in its (?) — and never both, whatever kind of card it is.
+console.log("\n  every kind of card says its room in one place: its Status's first line, else its (?):");
+{
+  const { AnnouncementContent } = await import("@/components/messages/AnnouncementContent");
+  const issue = (line) => h(AttentionCard, { card: { key: "k", title: "Pump", room: "Hall", lead: null, nextCheck: null,
+    lines: [{ key: "l", text: "Stopped", story: [], closing: null, openedAt: null, actions: [], ...line }] }, onOpenEntity() {} });
+  const alert = { seq: 1, at: "2026-12-07T02:00:00Z", title: "#7", to: "FM", text: "Door open", status: "", story: ["Alert sent"],
+    photos: [], key: "incident:7", buttons: [], feed: "vesta" };
+  const kinds = {
+    "a ticket with its history": [true, h(RecordCard, { title: "Pump", room: "Hall", story: ["Opened · 10:00"] })],
+    "a task, a spend line, work done (no history)": [false, h(RecordCard, { title: "Pump", room: "Hall", notes: ["x"] })],
+    "an issue with its story": [true, issue({ story: [{ note: "Alert sent", at: "2026-12-07T02:00:00Z" }] })],
+    "an issue with VESTA's message": [true, issue({ told: alert })],
+    "an issue with neither": [false, issue({})],
+    "VESTA's message on a card": [true, h(RecordCard, { title: "#7", room: "Hall", parts: [{ key: "p", hasStatus: true,
+      text: h(AnnouncementContent, { announcement: alert }) }] })],
+  };
+  // the (?)'s words are drawn only once it is opened: a card without a Status has its pill and no room drawn
+  const wrong = Object.entries(kinds).flatMap(([kind, [status, el]]) => {
+    const html = draw(el), head = text(inside(html, "card-status-head")), pill = html.includes("fm-record-origin-pill");
+    const right = status ? head.startsWith("|Hall") && (html.match(/Hall/g) ?? []).length === 1 : head === "" && pill && !/Hall/.test(html);
+    return right ? [] : [{ kind, head, pill }];
+  });
+  const { roomSaid } = await import("@/components/fm/CardStatus");
+  ck("a card with a Status says its room first in it, once; a card without says it in its (?) — never both",
+     wrong.length === 0 && JSON.stringify(roomSaid("Hall", true)) === '{"inStatus":"Hall"}'
+     && JSON.stringify(roomSaid("Hall", false)) === '{"inTip":"Hall"}', wrong);
 }
 
 done("✅ every Cockpit list is one card, checked as it is drawn");
