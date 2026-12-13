@@ -1,3 +1,11 @@
+## 2.496.1034
+
+- Behind the scenes: a device window's rows under its history, and the camera's day bar, are each built in one place now. Nothing changes on screen.
+
+## 2.496.1033
+
+- A camera's red-mark picture: swiping left or right, or the arrow keys, now go to the earlier or later picture. They change camera only while the live video is shown.
+
 ## 2.496.1032
 
 - A camera's red-mark picture: the ‹ › arrows no longer jump when pressed, and every press now changes the picture. An arrow with no further picture is dimmed.

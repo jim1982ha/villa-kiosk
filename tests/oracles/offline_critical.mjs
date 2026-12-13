@@ -111,7 +111,7 @@ console.log("  a critical device that lost contact is red everywhere, not only o
   ck("the room chip: its number amber for a critical lost device, grey for an ordinary one",
      roomLook([door]).health === "alert" && roomLook([th]).health === "unavailable" && roomLook([door, th]).health === "alert");
   // the list rows read deviceLook over this same store (SummaryGroupPanel, pinned in device_look_source.mjs)
-  const win = (id) => panelHeader({ panel: { entityId: id, mapping: entityMap[id] }, entities, config, canControl: false, linkedSwitch: null });
+  const win = (id) => panelHeader({ panel: { entityId: id, mapping: entityMap[id] }, entities, config, linkedSwitch: null });
   // the window's lost notice paints its device's rule applied to lost contact (UnavailableNotice)
   const lostTone = (id) => STATUS_PILL_CLASS[win(id).badge.statusRule("unavailable")];
   ck("the window: its lost notice is the urgent amber pill for the critical device, grey for the other",

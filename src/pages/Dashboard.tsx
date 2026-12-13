@@ -3,7 +3,7 @@
 
 import { useIssueLink } from "@/hooks/useIssueLink";
 import { PresenceWindow } from "@/components/hud/PresenceTile";
-import { Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { PicturePlaces } from "@/components/canvas/PictureView";
 import { lazyReloading } from "@/utils/lazyReloading";
 import VillaLoading from "@/components/canvas/VillaLoading";
@@ -458,7 +458,6 @@ function VillaView({ setSceneEntityIds, notices }: {
   const openPanel = useOpenPanelActions({
     screen, open: activePanel, go, panelFor, readingsOf: identity.readingsOf, doors, marks: windowMarks,
   });
-  const linkedAsk = openPanel.linkedAsk;
 
   /** Rooms offered by a merged chip's hold, until one is chosen. */
   const [roomChoices, setRoomChoices] = useState<RoomChoice[] | null>(null);
@@ -659,8 +658,8 @@ function VillaView({ setSceneEntityIds, notices }: {
           />
         </PanelActionsProvider>
       )}
-      {linkedAsk.question}
-      {openPanel.automationAsk.question}
+      {/* the open window's switch rows' questions (useOpenPanelActions), asked as a dialog */}
+      {openPanel.asks.map((ask, i) => <Fragment key={i}>{ask.question}</Fragment>)}
 
       {/* Hover tooltip: the badge's name, follows the pointer. pointer-events
           are off so it can never become the hover target itself and flicker. */}

@@ -166,6 +166,13 @@ export function distinctStates(cells: readonly Cell[]): string[] {
   return seen;
 }
 
+/** The cell at a fraction (0–1) along the band, the pointer's or a tap's; -1 over bare track. No "last cell" fallback:
+ *  falling back reported the most RECENT detection while the pointer was over an earlier, empty slice, the tooltip
+ *  claiming motion at a time nothing had happened. */
+export function cellAt(cells: readonly Cell[], frac: number): number {
+  return cells.findIndex((c) => frac * 100 >= c.left && frac * 100 <= c.left + c.width);
+}
+
 /** Adjacent cells of the same paint, merged into one drawn run. */
 export function timelineRuns(
   cells: readonly Cell[], colorFor: (s: string) => string,
