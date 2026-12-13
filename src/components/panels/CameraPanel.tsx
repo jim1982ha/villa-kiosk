@@ -10,7 +10,7 @@
 // the cameras' names.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { VideoOff, Maximize2, Minimize2, ZoomOut, Video, Volume2, VolumeX, RotateCw, Expand, Shrink } from "lucide-react";
+import { VideoOff, Maximize2, Minimize2, ZoomOut, Video, Volume2, VolumeX, RotateCw, Expand, Shrink, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cameraFitsView, setCameraFitsView, setLastCamera } from "@/utils/viewPrefs";
 import type { PanelProps } from "@/types/panel.types";
 import { useRailLayout } from "@/utils/railLayout";
@@ -38,6 +38,9 @@ import { feedHasSound } from "./feedSound";
 import { isPicture } from "@/utils/entityDomain";
 import Button from "@/components/common/Button";
 import CameraNames from "./CameraNames";
+import { cameraMarkUrl, fetchCameraMarks, markIn, type CameraMark } from "./cameraMarks";
+import { fmtChartStamp } from "./chartUtils";
+import { useBackToClose } from "@/hooks/useBackToClose";
 
 interface Props extends PanelProps {
   /** Lets the camera pin continuous rendering while the stream is open. */
@@ -67,6 +70,8 @@ const FEED_STARTING: CameraPlayerState = { mode: "webrtc", frameReady: false };
 
 /** The bar above a linked sensor's strip (px; the frame draws the strip, 16 px): together the controls' 56 px. */
 const CAMERA_BAR_WITH_LINKED_PX = 36;
+/** The hours the camera's bar spans: its history, and the red marks' pictures a tap can open. */
+const CAMERA_BAR_HOURS = 24;
 
 /** The camera bar's synthesized states, as the tooltip says them. */
 /** What stands on the camera bar's line: what the camera saw. Its own reachability colours the line. */
@@ -375,10 +380,29 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   const motionId = motion?.entityId;
   // (a linked sensor's strip under it is the frame's: BasePanel's VideoLinkedStrip)
   const { data: barStates, status: statusFetch } = useHistorySource({ s: {
-    kind: "states", ids: [mapping.entityId, ...(motionId ? [motionId] : [])], hours: 24 } });
+    kind: "states", ids: [mapping.entityId, ...(motionId ? [motionId] : [])], hours: CAMERA_BAR_HOURS } });
   const statusHistory = useMemo(() => barStates
     ? cameraBarHistory(barStates.s[mapping.entityId] ?? [], motionId ? barStates.s[motionId] ?? [] : undefined)
     : [], [barStates, mapping.entityId, motionId]);
+
+  // ── A red mark's picture (cameraMarks, owner 2026-12-13: "click on each red rectangle to see the snapshot") ──
+  // A tap on the bar opens the picture taken in that slice, over the live view; its arrows step through the camera's
+  // other pictures of the day, and Back to live (or Escape, or Back) closes it. The list is asked at the tap: the
+  // picture of a mark that has just stood up is in it.
+  const [marks, setMarks] = useState<{ entityId: string; list: CameraMark[] }>({ entityId: "", list: [] });
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => setShown(null), [mapping.entityId]);
+  const openMark = useCallback((from: number, to: number) => {
+    const cam = mapping.entityId;
+    void fetchCameraMarks(cam, CAMERA_BAR_HOURS).then((list) => {
+      if (!list) return;
+      setMarks({ entityId: cam, list });
+      const i = markIn(list, from, to);
+      if (i >= 0) setShown(i);
+    });
+  }, [mapping.entityId]);
+  const mark = shown !== null && marks.entityId === mapping.entityId ? marks.list[shown] : undefined;
+  useBackToClose(() => setShown(null), !!mark);
 
   // ⚠️ THERE IS NO SNAPSHOT STAND-IN ANY MORE (2.496.52). While HLS started,
   // this panel showed the camera's still image on the theory that the swap to
@@ -505,6 +529,9 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     if (chromeVisible) hideChrome(); else bumpChrome();
   };
 
+  /** A press that is its control's alone: never the feed's tap below, nor the swipe between cameras. */
+  const ownPress = (e: React.PointerEvent) => e.stopPropagation();
+
   // The feed is an <img> (MJPEG/snapshot), so there's no native video control
   // bar; a live camera has no timeline to scrub or pause. Fullscreen is the one
   // meaningful control, so we expose it via the Fullscreen API — but iPhone
@@ -566,9 +593,19 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
       rootRef, rootProps: chromeActivity, onHold: setFrameHeld,
       // Exiting zoom used to add a button to .camera-controls, shifting every icon there the instant you zoomed in: a
       // pill under the names instead, out of the way of the cluster the user is about to reach for.
-      underNames: zoom.zoomed && (
-        <Button on="photo" icon={<ZoomOut size={16} />} className="camera-zoom-pill" onClick={zoom.reset}
-          tip="Reset zoom" label="Reset zoom"> Zoomed in, tap to reset</Button>
+      underNames: (zoom.zoomed || mark) && (
+        <>
+          {/* the zoom is the live feed's: not said while a picture stands over it */}
+          {zoom.zoomed && !mark && (
+            <Button on="photo" icon={<ZoomOut size={16} />} className="camera-zoom-pill" onClick={zoom.reset}
+              tip="Reset zoom" label="Reset zoom"> Zoomed in, tap to reset</Button>
+          )}
+          {/* a red mark's picture is shown: when it was taken, and the way back to the live view */}
+          {mark && (
+            <Button on="photo" icon={<X size={16} />} className="camera-zoom-pill" onClick={() => setShown(null)}
+              tip="Back to live" label="Back to live"> Seen {fmtChartStamp(mark.at, 24)}, tap for live</Button>
+          )}
+        </>
       ),
       view: (
         // Everything that belongs to "the live feed" (video, spinner, "Try again") under ONE region, flex:1, on every
@@ -603,6 +640,20 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
               <Unavailable label="Camera stream unavailable." onRetry={() => setAttempt((n) => n + 1)} />
             </div>
           )}
+          {/* A red mark's picture over the live view (cameraMarks). A tap on the picture is the feed's (it shows and hides
+              the controls, "tap for live" among them); a press on an arrow is the arrow's, and restarts the countdown. */}
+          {mark && shown !== null && (
+            <div className="camera-mark-view">
+              <img src={cameraMarkUrl(mapping.entityId, mark.name)} alt={`${mapping.label}, ${fmtChartStamp(mark.at, 24)}`} />
+              {/* on the picture's sides, clear of the names above and the bar below */}
+              <Button on="photo" icon={<ChevronLeft />} label="Earlier picture" className="camera-mark-step prev"
+                disabled={shown === 0} onPointerDown={ownPress} onPointerUp={ownPress}
+                onClick={() => { bumpChrome(); setShown(shown - 1); }} />
+              <Button on="photo" icon={<ChevronRight />} label="Later picture" className="camera-mark-step next"
+                disabled={shown >= marks.list.length - 1} onPointerDown={ownPress} onPointerUp={ownPress}
+                onClick={() => { bumpChrome(); setShown(shown + 1); }} />
+            </div>
+          )}
         </div>
       ),
       // Status strip: this camera's online/offline day layered with its motion sensor's (cameraStatusBar), through the
@@ -617,9 +668,11 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
           // camera SAW (motion) standing on it as rectangles; its reachability (offline, motion part lost) is the line's colour
           player={PLAYER_RAISED}
           vertical={railVertical}
+          // a tap opens the picture taken in that slice (cameraMarks)
+          onPick={openMark}
           // Five-minute intervals, as every timeline (utils/trendInterval): "was there presence / was the camera down
           // in this slice", not "for exactly how long".
-          hours={24}
+          hours={CAMERA_BAR_HOURS}
           // `online` is the resting state — the camera being fine is not news, so it is neither painted nor listed.
           baselineStates={["online"]}
           // an overlay on the video, aligned with its buttons: no legend row under it (its colours are the map's)

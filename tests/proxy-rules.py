@@ -1230,6 +1230,7 @@ DOORS = {
     ("GET", "/critical-devices"): "session", ("GET", "/agent-status"): "session:viewAgent",
     ("PUT", "/kiosk-rooms"): "session:viewAgent",
     ("GET", "/announcements"): "session", ("GET", "/announcement-photo/{id}"): "session",
+    ("GET", "/camera-marks"): "session:viewCameras", ("GET", "/camera-mark/{camera}/{name}"): "session:viewCameras",
     ("GET", "/vesta-messages"): "session", ("POST", "/announcement-press"): "session",
     ("POST", "/visit-press"): _visit, ("POST", "/message-erase"): "session",
     ("POST", "/vesta-ask"): "session", ("GET", "/vesta-conversation"): "session",
