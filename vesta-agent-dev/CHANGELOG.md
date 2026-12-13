@@ -1,3 +1,7 @@
+## 0.12.565
+
+- A moment a visit photographed is stored once: the photo VESTA keeps of a camera during a visit takes the place of that camera's red-mark picture of the same moment (the one a tap on the camera's bar shows), the same file under both names, so the media folder never holds the same detection twice.
+
 ## 0.12.564
 
 - Once VESTA is chasing an alert, the villa no longer sends a new, ringing "New alert" message every repeat interval: VESTA's reminder and escalation do the chasing, on the same message. The end of the problem is said quietly on that message ("Cleared at 20:13") with no new message. The villa still sends every alert's first message itself, at once, whether VESTA is running or not; without VESTA it repeats and sends its all-clear as before.
