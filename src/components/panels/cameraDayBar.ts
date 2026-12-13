@@ -36,7 +36,7 @@ export const cameraBarPx = (withLinkedStrip: boolean): number =>
 export const CAMERA_BAR_BASELINE = ["online"];
 
 /** The bar's state at one instant, from each series' state then. */
-export function cameraBarState(camera: string | undefined, motion: string | undefined, hasMotion: boolean): CameraBarState {
+function cameraBarState(camera: string | undefined, motion: string | undefined, hasMotion: boolean): CameraBarState {
   if (contactOf(camera) === "lost") return "offline";
   if (hasMotion && motion === "on") return "motion";
   // ⚠️ A LOST MOTION SENSOR IS NOT "ONLINE" (2.496.179): it resolved to the
@@ -76,7 +76,7 @@ export const cameraBarColour = (rule: StatusRule) => (s: string): string => (
 );
 
 /** What stands on the player look's line: what the camera SAW. Its own reachability colours the line. */
-export const raisedOnBar = (s: string): boolean => s === "motion";
+const raisedOnBar = (s: string): boolean => s === "motion";
 const cellRaised = (c: Cell | undefined): boolean => !!c && c.states.some(raisedOnBar);
 
 /** ⚠️ THE VIDEO PLAYER'S LOOK (owner, 2026-12-07, the approved mock-up: "keeping the timeline coloured with the status

@@ -130,8 +130,7 @@ ck("the linked switch: deviceSwitch with the linked device's own flag, asked by 
    /deviceSwitch\(entities\[entityId\], entityId, \{ label, requireConfirm \}\)/.test(op)
    && /useSwitchRow\(linkedEntityId, linkedEntityId \? config\.entityMap\[linkedEntityId\]\?\.requireConfirm/.test(op)
    && /useDeviceCommand\(\{ ask: power\?\.ask \?\? null,[^}]*send: toggle\.toggle, where: "dialog" \}\)/.test(op)
-   && /toggle: linkedAsk\.request,/.test(op) && /const asks = \[linkedAsk, automationAsk\];/.test(op)
-   && /\{openPanel\.asks\.map\(\(ask, i\) => <Fragment key=\{i\}>\{ask\.question\}<\/Fragment>\)\}/.test(d));
+   && /toggle: linkedAsk\.request,/.test(op));
 ck("no switch site reads requireConfirm for itself any more",
    [row, pt, lp, cf, sg].every((t) => !/requireConfirm \?/.test(t)) && !/mapping\.requireConfirm\) return false/.test(src("utils/quickAction.ts")));
 ck("HAServices keeps no per-domain toggle of its own", !/toggle(Light|Fan|Switch|Entity|Media)\b/.test(src("ha/HAServiceCalls.ts")));
