@@ -62,8 +62,7 @@ export function AgentProvider({ children, world }: { children: ReactNode; world?
   const value = useMemo(() => ({ status, visible }), [status, visible]);
   return (
     <AgentContext.Provider value={value}>
-      {/* any profile that may see the agent, configured or not: the cameras' pairing it shares needs no Agent */}
-      {allowed && <RoomShare />}
+      {visible && <RoomShare />}
       {children}
     </AgentContext.Provider>
   );

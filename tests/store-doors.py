@@ -719,8 +719,8 @@ for c in H["cases"]:
            "expired": proxy._fm_ticket_expired(ticket, now)}
     ck(c["_"], got == {k: c[k] for k in ("last", "cleared", "expired")}, got)
 # ── a camera's red marks with a picture (agent-contract.json cameraMarks, owner 2026-12-13) ─────────────────────────
-# The pairing an owner's page shares (RoomShare `cameraMotion`) is what the add-on watches; a picture is asked of the
-# villa's system once per moment; the tablet lists a camera's pictures of the last day and shows one, to a profile
+# The add-on pairs each camera with its motion sensor itself (ha-commands.json `detection`); a picture is asked of the
+# villa's system once per moment, named by that moment whichever copy asks; the tablet lists a camera's pictures of the last day and shows one, to a profile
 # shown cameras, from the cameras' folder only.
 print("  a camera's red marks with a picture:")
 MARKS = json.loads((ROOT / "rootfs" / "usr" / "share" / "vesta" / "agent-contract.json").read_text())["cameraMarks"]
@@ -744,20 +744,19 @@ async def camera_marks() -> None:
     client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
     await client.start_server()
     try:
-        r = await client.request("PUT", "/kiosk-rooms", headers=cookie("owner"), json={"data": {
-            "rooms": {}, "cameraMotion": {"camera.living_room": "binary_sensor.living_room_motion",
-                                          "camera.living_room_wide": "binary_sensor.living_room_motion",
-                                          "camera.parking": "binary_sensor.parking_motion"}}})
-        ck("an owner's page shares each camera's motion sensor: 200", r.status == 200, r.status)
-        ck("  ...the add-on watches each sensor for its cameras", proxy._camera_motion() == {
-            "binary_sensor.living_room_motion": ["camera.living_room", "camera.living_room_wide"],
-            "binary_sensor.parking_motion": ["camera.parking"]}, proxy._camera_motion())
-        r = await client.request("PUT", "/kiosk-rooms", headers=cookie("owner"), json={"data": {"rooms": {}}})
-        ck("  ...a page of an older Kiosk (no cameraMotion) keeps the pairing",
-           r.status == 200 and "binary_sensor.parking_motion" in proxy._camera_motion(), proxy._camera_motion())
-        r = await client.request("PUT", "/kiosk-rooms", headers=cookie("owner"), json={"data": {
-            "rooms": {}, "cameraMotion": {"camera.parking": ""}}})
-        ck("  ...a pairing that is not one: 400", r.status == 400, r.status)
+        # the pairing: each camera whose linked entity detects presence (ha-commands.json `detection`, the page's rule)
+        entity_map = {
+            "camera.living_room": {"type": "camera", "linkedEntityId": "binary_sensor.living_room_motion"},
+            "camera.living_room_wide": {"type": "camera", "linkedEntityId": "binary_sensor.living_room_motion"},
+            "camera.parking": {"type": "camera", "linkedEntityId": "binary_sensor.parking_pir"},
+            "camera.terrace": {"type": "camera", "linkedEntityId": "binary_sensor.terrace_door"},
+            "camera.gate": {"type": "camera", "linkedEntityId": "switch.gate_relay"},
+            "light.hall": {"type": "light", "linkedEntityId": "binary_sensor.hall_motion"}}
+        pairs = proxy.camera_motion_pairs(entity_map, {"binary_sensor.living_room_motion": "occupancy",
+                                                       "binary_sensor.terrace_door": "door"})
+        ck("the add-on pairs each camera with its linked sensor when that detects presence (by its class, with none its id)",
+           pairs == {"binary_sensor.living_room_motion": ["camera.living_room", "camera.living_room_wide"],
+                     "binary_sensor.parking_pir": ["camera.parking"]}, pairs)
 
         asked = []
 
@@ -766,23 +765,71 @@ async def camera_marks() -> None:
             async def __aenter__(self): return self
             async def __aexit__(self, *a): return False
 
-        class _Session:
+        class _Villa:
+            """The villa's system: a snapshot writes its file where the template names it (the moment, villa time)."""
             def post(self, url, **kw):
                 asked.append(kw["json"])
+                name = kw["json"]["filename"]
+                iso = name.split("as_datetime('")[1].split("'")[0]
+                local = _dt.fromisoformat(iso).astimezone(zone).strftime(MARKS["stamp"])
+                Path(name.split("{{")[0]).mkdir(parents=True, exist_ok=True)
+                (Path(name.split("{{")[0]) / f"{local}.jpg").write_bytes(b"\xff\xd8")
                 return _Resp()
 
-        app = {"session": _Session()}
-        proxy._camera_mark_at.clear()
-        for _ in range(3):
-            proxy._camera_mark_seen(app, {"variables": {"trigger": {"entity_id": "binary_sensor.living_room_motion"}}},
-                                    proxy._camera_motion())
-            await asyncio.sleep(0)
-        await asyncio.gather(*list(proxy._camera_mark_tasks))
-        ck("a sensor turning on asks ONE picture of each of its cameras, however often it flickers within the gap",
+        proxy.CAMERA_MARK_TURN_S = 0
+        moment = (now - _td(minutes=5)).astimezone(_tz.utc).isoformat()
+        event = {"variables": {"trigger": {"entity_id": "binary_sensor.living_room_motion",
+                                           "to_state": {"last_changed": moment}}}}
+        copies = [proxy.CameraMarksJob({"session": _Villa()}) for _ in range(2)]
+        for job in copies:                    # VESTA and VESTA (dev2), both watching the same villa
+            job.pairs = pairs
+            for _ in range(2):                # a sensor flickering on within the gap
+                await job.on_event(event)
+            await asyncio.gather(*list(job.tasks))
+        ck("a sensor turning on asks ONE picture of each of its cameras: a flicker none more, a second copy none once it is written",
            sorted(a["entity_id"] for a in asked) == ["camera.living_room", "camera.living_room_wide"], asked)
-        ck("  ...into the camera's own folder, named by the villa's time",
-           asked and asked[0]["filename"].startswith(str(cams / "living_room") + "/")
-           and MARKS["stamp"] in asked[0]["filename"], asked[:1])
+        ck("  ...named by the sensor's own moment, in the camera's own folder",
+           asked and moment in asked[0]["filename"] and asked[0]["filename"].startswith(str(cams) + "/"), asked[:1])
+        for n in list((cams / "living_room").iterdir()):
+            if n.name not in names.values() and n.suffix == ".jpg":
+                n.unlink()                     # the listing below reads the pictures made above only
+
+        # one connection, two jobs: one refused, the other still served; a job's watch made again when it changes
+        class _Msg:
+            def __init__(self, data): self.type, self.data = proxy.WSMsgType.TEXT, json.dumps(data)
+
+        class _WS:
+            def __init__(self, incoming): self.sent, self.incoming = [], list(incoming)
+            async def send_json(self, m): self.sent.append(m)
+            async def receive(self, timeout=None):
+                if not self.incoming:
+                    return type("M", (), {"type": proxy.WSMsgType.CLOSED})()
+                nxt = self.incoming.pop(0)
+                if nxt == "tick":
+                    link.RECHECK_S = 0
+                    return type("M", (), {"type": proxy.WSMsgType.TEXT, "data": "{}"})()
+                return _Msg(nxt)
+
+        heard = []
+
+        class _Job:
+            def __init__(self, name, wants): self.name, self.wants = name, wants
+            async def wanted(self): return self.wants.pop(0) if len(self.wants) > 1 else self.wants[0]
+            async def on_event(self, e): heard.append((self.name, e))
+
+        refused = _Job("refused", [[{"type": "subscribe_events", "event_type": "x"}]])
+        served = _Job("served", [[{"type": "subscribe_trigger", "trigger": {"entity_id": ["a"]}}],
+                                 [{"type": "subscribe_trigger", "trigger": {"entity_id": ["a", "b"]}}]])
+        link = proxy.VillaLink(lambda: None, [refused, served])
+        ws = _WS([{"id": 1, "type": "result", "success": False, "error": {"message": "no"}},
+                  {"id": 2, "type": "event", "event": "seen"}, "tick", {"id": 2, "type": "event", "event": "late"},
+                  {"id": 4, "type": "event", "event": "after"}])
+        await link.serve(ws)
+        ck("one connection: a job the villa's system refuses does not stop the other",
+           ("served", "seen") in heard and not any(n == "refused" for n, _ in heard), heard)
+        ck("  ...a job's watch that changes is dropped and made again; events of the old one go nowhere",
+           [m["type"] for m in ws.sent[2:]] == ["unsubscribe_events", "subscribe_trigger"] and ws.sent[2]["subscription"] == 2
+           and ("served", "after") in heard and ("served", "late") not in heard, (ws.sent, heard))
 
         r = await client.request("GET", "/camera-marks?camera=camera.living_room", headers=cookie("owner"))
         body = await r.json()
