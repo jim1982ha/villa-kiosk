@@ -1,3 +1,7 @@
+## 2.496.1035
+
+- Cockpit, Inbox: on a phone, Issues, Notifications, Reports and Visits now sit on one line, sharing it like the Inbox, Tickets, Schedule bar above.
+
 ## 2.496.1034
 
 - Behind the scenes: a device window's rows under its history, and the camera's day bar, are each built in one place now. Nothing changes on screen.
