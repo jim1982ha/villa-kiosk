@@ -33,6 +33,7 @@ import os
 import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from typing import Awaitable, Callable
 
 from vesta_shared import agreement, visit_state
@@ -40,7 +41,7 @@ from vesta_shared.limits import limit
 from vesta_shared.result import SHEET, TELL_VILLA, WITHDRAW_SIREN
 from vesta_shared.timeutil import clock, moment
 
-from . import ringing, sheet
+from . import sheet
 
 log = logging.getLogger("vesta.visit")
 
@@ -69,11 +70,12 @@ def _save_snap(iid, cam: str, jpeg: bytes, at: datetime) -> str:
     return path
 
 
-def camera_mark(path, photo: dict) -> bool:
+def camera_mark(path, photo: dict, zone=timezone.utc) -> bool:
     """A visit's photo at `path` (`photo`: its camera and moment, as the villa's record names them) put in place of its
     camera's red-mark picture of that moment (agent-contract.json `cameraMarks`: <media>/<folder>/<camera object
     id>/<moment as `stamp`>.jpg): the ONE picture nearest the photo's moment, within `matchSeconds` — the same file
-    under that name too (a hard link), so the moment is kept once and the villa's one retention deletes it once. True
+    under that name too (a hard link), so the moment is kept once and the villa's one retention deletes it once. A name
+    is the villa's clock with no offset written (owner, 2026-12-13: "The +8 is confusing"): read in `zone`, the villa's. True
     when a picture was replaced; False, nothing touched, when there is none, the agreement says no folder, or a file is
     not where it must be. A step whose burst showed nothing has its camera's later look kept (Visits._look_again): that
     photo, which shows who moved, is the mark's picture.
@@ -97,7 +99,8 @@ def camera_mark(path, photo: dict) -> bool:
             taken = datetime.strptime(name.removesuffix(".jpg"), stamp) if name.endswith(".jpg") else None
         except ValueError:
             taken = None
-        if taken is not None and taken.tzinfo is not None and abs((taken - at).total_seconds()) <= within:
+        taken = taken.replace(tzinfo=zone) if taken is not None and taken.tzinfo is None else taken
+        if taken is not None and abs((taken - at).total_seconds()) <= within:
             near.append((abs((taken - at).total_seconds()), os.path.join(where, name)))
     if not near:
         return False
@@ -375,7 +378,7 @@ class Visits:
         for p in photos:
             path = str(p.get("path"))
             try:
-                if not await asyncio.to_thread(camera_mark, path, p):
+                if not await asyncio.to_thread(camera_mark, path, p, ZoneInfo(self.tz)):
                     continue
             except Exception:  # noqa: BLE001 — a red mark keeps its own picture; the visit is untouched
                 log.exception("A red mark's picture could not be replaced by the visit's photo")
@@ -706,13 +709,12 @@ class Visits:
         return out
 
     async def offered(self, iid: int, aid: str, said: str, said_in: dict | None = None, *, chats=(),
-                      buttons: dict | None = None, waiting: str = "", waiting_in: dict | None = None,
-                      rang: ringing.Rang | None = None) -> int:
+                      buttons: dict | None = None, waiting: str = "", waiting_in: dict | None = None) -> int:
         """Approval request `aid` (the siren's) asked within visit `iid`, ON the visit's card in each of `chats` (the
         owner's): "Siren offered to the Owner 18:35: waiting for your answer" a line of its story, told again once the
         request is decided (decided), and its two buttons (`buttons`: {"y"|"n": {label, labels}}, the desk's words) on a
-        row of their own (alert_buttons.AlertButtons) while it waits. The question rings (ringing.Rang.question): the
-        card sent again there — a chat this result just rang (`rang`) has its card edited quietly instead, and an owner
+        row of their own (alert_buttons.AlertButtons) while it waits. The question rings: the card sent again there — a
+        chat where this result just put the card (IncidentThread.shown_now) has it edited quietly instead, and an owner
         chat without the card gets the card first, with the question on it. How many owner chats show it.
 
         ⚠️ THE QUESTION ON THE ALERT ITSELF, NEVER A MESSAGE OF ITS OWN (owner, 2026-11-08, visit #154 at 08:47: the
@@ -725,8 +727,7 @@ class Visits:
                                          "chats": on_card, "buttons": buttons or {}})
         tail = f": {waiting}" if waiting else ""
         tail_in = {k: f": {t}" for k, t in (waiting_in or {}).items()} if tail else {}
-        rang = rang or ringing.Rang()
-        again = [c for c in on_card if rang.question(iid, c) == ringing.RING_NEW]
+        again = [c for c in on_card if not self.thread.shown_now(iid, c)]
         # an owner chat without the card: a copy still answering is its card there (its skill's buttons with it)
         like = next(iter(self.thread.answering(iid)), None)
         lacking = {c: like for c in again if self.card(iid, c) is None and like is not None}

@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from vesta_shared import agreement
 from vesta_shared.message_format import role_words
 
-from . import button_data, layout, ringing, status_story
+from . import button_data, layout, status_story
 from .kiosk_owed import MESSAGE, KioskOwed
 from .in_progress import scheduled_run
 from .scheduler import job_of
@@ -90,12 +90,13 @@ def roles_of(to: str) -> list[str]:
 
 def of_parts(key: str, p: dict, *, keyboard: dict | None = None, photo: str | None = None, to: str | None = None,
              takes: list[str] | None = None, photos: list[dict] | None = None,
-             step: tuple[str, str] | None = None) -> dict:
+             step: tuple[str, str] | None = None, quiet: bool = False) -> dict:
     """The record of a message drawn as `layout` parts `p`: its title and "To:", the Status lines (the history, then where it
     stands), its stage, the words it was drawn in besides English when the agent holds them, its buttons. `to`: the "To:"
     of every chat's copy together (IncidentThread.tell), else this copy's; `takes`: the villa's runs it stands for;
     `photos`: a visit's one list of photos (visit.photos), each a file of the villa's media folder; `step`: its bottom
-    line as the step alone and the words said with it (notice.Notices.split), None: the line whole."""
+    line as the step alone and the words said with it (notice.Notices.split), None: the line whole; `quiet`: an alert's
+    step that does not ring on the tablet (IncidentThread.tell decides it: Step.rings), its card shown without a pop-up."""
     h = layout.head_of(p.get("head"))
     said = p.get("said") if isinstance(p.get("said"), dict) else {}
     # ⚠️ THE STATE IS THE STAGE ALONE (owner, 2026-11-07): a reminder's state line was its whole bottom line, "Reminder
@@ -127,12 +128,12 @@ def of_parts(key: str, p: dict, *, keyboard: dict | None = None, photo: str | No
     }
     if is_incident(key):
         # ⚠️ AN ALERT'S CARD: ITS POP-UP ONLY WHEN IT RINGS (owner, 2026-11-08, visit #154): the tablet pops a card up
-        # at each new step, as Telegram rang each; a step that does not ring on Telegram (ringing.decide) is
-        # `quiet` on the tablet too — a handover as well: the tablet holds the alert's card already (EDIT_ELSE_RING
-        # rings only a chat without a copy). ⚠️ THE SIREN'S QUESTION IS THE OWNER'S CHATS' ONLY: its buttons on the visit's
+        # at each new step, as Telegram rang each; a step that does not ring in a chat holding its copy is `quiet` on
+        # the tablet too (`quiet`, the thread's) — a handover as well: the tablet holds the alert's card already.
+        # ⚠️ THE SIREN'S QUESTION IS THE OWNER'S CHATS' ONLY: its buttons on the visit's
         # card (visit.Visits.offered) never on the tablet, everyone's card, as never on the facility manager's copy
         rec["buttons"] = [b for b in rec["buttons"] if b["kind"] != button_data.APPROVAL]
-        if ringing.decide(key, said.get("stage"), p.get("mark")) != ringing.RING_NEW:
+        if quiet:
             rec["quiet"] = True
     return _finished(rec, photo)
 

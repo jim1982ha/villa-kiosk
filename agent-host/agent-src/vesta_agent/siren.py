@@ -73,10 +73,10 @@ class Request:
         # visit.Visits: a visit's request is part of its one story (its card, its sheet, a line of its Status)
         self.visits = visits
 
-    async def gate(self, gate: dict, origin=None, rang=None) -> dict:
+    async def gate(self, gate: dict, origin=None) -> dict:
         """Carry out a script's gate: {asked: bool, why: what kept it from being asked ("" when asked), warned: the
-        chats told of the intrusion by the warning itself}. An unarmed gate does nothing. `rang`: what this result
-        rang where (ringing.Rang: the visit's card just sent again rang there already, the question goes on it quietly)."""
+        chats told of the intrusion by the warning itself}. An unarmed gate does nothing. Where the same result just put
+        the visit's card, the question goes on it quietly (the thread remembers: visit.Visits.offered)."""
         out = {"asked": False, "why": "", "warned": set()}
         prompt = gate.get("prompt") if isinstance(gate, dict) and gate.get("armed") else None
         if not prompt:
@@ -116,7 +116,7 @@ class Request:
                                               buttons=gate["buttons"] if isinstance(gate.get("buttons"), dict) else None,
                                               waiting=str(gate.get("waiting") or ""),
                                               waiting_in=gate.get("waiting_in") if isinstance(gate.get("waiting_in"), dict)
-                                              else None, rang=rang)
+                                              else None)
             if shown:
                 out["asked"] = True
                 return out

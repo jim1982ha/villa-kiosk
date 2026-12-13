@@ -311,19 +311,21 @@ def test_the_photo_a_visit_keeps_is_its_cameras_red_mark_picture_of_that_moment_
     """Owner, 2026-12-13: a camera's red mark has its picture (the Kiosk's, agent-contract.json cameraMarks), and "it
     would indeed be somehow redundant if same detection pictures can be saved 2 times": the frame the visit keeps of
     that camera at that moment takes the picture's place under its name, one file; a mark of another moment stays."""
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
     from vesta_shared import agreement
     stamp = agreement.section("cameraMarks")["stamp"]
     marks = media / "cameras" / "example_parking"
     marks.mkdir(parents=True)
 
     def mark(hms):
-        p = marks / (datetime.fromisoformat(at(hms)).astimezone(timezone(timedelta(hours=8))).strftime(stamp) + ".jpg")
+        # the villa's clock, no offset written (owner, 2026-12-13: "The +8 is confusing"), read in the villa's zone
+        p = marks / (datetime.fromisoformat(at(hms)).astimezone(ZoneInfo(v.visits.tz)).strftime(stamp) + ".jpg")
         frame(p, (90, 90, 90))
         return p
+    v = villa(tmp_path, kiosk)
     same, before, later = mark("18:34:11"), mark("18:34:08"), mark("18:40:02")
     later_bytes, before_bytes = later.read_bytes(), before.read_bytes()
-    v = villa(tmp_path, kiosk)
     vi = Visit(media=media)
     vi.add("motion", PARKING, "18:20:16", photo=True)
     play(v, send(vi.event("opened")))

@@ -1,3 +1,7 @@
+## 0.12.566
+
+- Whether an alert step rings a phone is decided in one place: the same rule for Telegram, the VESTA UI card, a photo card and the siren question (nothing changes on your phone). A red mark's picture named by the villa's clock (2026-12-13_10-03-36.jpg) is still replaced by the visit's photo of the same moment, so it is stored once.
+
 ## 0.12.565
 
 - A moment a visit photographed is stored once: the photo VESTA keeps of a camera during a visit takes the place of that camera's red-mark picture of the same moment (the one a tap on the camera's bar shows), the same file under both names, so the media folder never holds the same detection twice.

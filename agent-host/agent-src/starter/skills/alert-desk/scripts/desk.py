@@ -1968,7 +1968,7 @@ def escalate(iid: int, sev: str, out: dict, said: dict, *, stage: str = "escalat
     told to them with the buttons, `said` its words — the chase's own (chase: nobody of the asked role received it, or
     no answer in time), Need help (need_help), a fault's help alert (help_alerts), the rule giving up (abandoned: its
     `stage` "still"). Each caller writes the alert's state as its own moment needs; the message is this one. Told to a
-    role that already has the alert, the engine makes it a quiet Status line (ringing.decide)."""
+    role that already has the alert, the engine makes it a quiet Status line (incident_thread.Step.rings)."""
     out["send"] += tell(sev, stage, incident=iid, escalate=True, mark=mark, **said)
 
 

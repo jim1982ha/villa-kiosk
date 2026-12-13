@@ -40,6 +40,7 @@ import asyncio
 import base64
 import logging
 import os
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from typing import Awaitable, Callable
 
@@ -48,7 +49,7 @@ from vesta_shared import result as R
 from vesta_shared.result import FAULTS_CHANGED, QUIET_RULE, REDRAW, SHEET, TAKE_ON, TELL_VILLA
 from vesta_shared.ha_client import error_short_chars
 
-from . import layout, ringing
+from . import layout
 from vesta_shared.status_words import pick
 from . import siren
 from .notice import stays
@@ -192,7 +193,15 @@ class Outcome:
                         folder: str | None = None, skip: list[int] | tuple = ()) -> dict:
         """Do what the script decided. Returns what was done, for the caller's answer and the tests. `folder`: the run's
         own (config.Settings.in_folder), where its attachments are; the out folder itself without one. `skip`: chats
-        already told (the owner told of a refused key is not told twice in the chat that just read it)."""
+        already told (the owner told of a refused key is not told twice in the chat that just read it).
+
+        One result for the thread (IncidentThread.one_result): a visit's card it put in a chat rang already, so the
+        siren's question it asks goes on that card quietly there (visit.Visits.offered asks the thread)."""
+        with self.thread.one_result() if self.thread is not None else nullcontext():
+            return await self._carry_out(res, skill_name, origin, folder, skip)
+
+    async def _carry_out(self, res: dict, skill_name: str | None, origin: Origin | None, folder: str | None,
+                         skip: list[int] | tuple) -> dict:
         done = {"sent": 0, "not_sent": 0, "tickets": 0, "resolved": 0, "unrouted": 0, "edited": 0}
         if not isinstance(res, dict) or not res:
             return done
@@ -405,13 +414,11 @@ class Outcome:
                     self.incidents.unreached(iid)
                 log.warning("Incident #%s: no chat of the people asked to answer received it — handed on", iid)
         # the siren's request, start to end (siren.Request: when it is asked, who hears of an intrusion when it cannot be);
-        # a visit's card this result put in a chat rang already: the question is put on it quietly there (ringing.Rang)
+        # a visit's card this result put in a chat rang already: the question is put on it quietly there (the thread
+        # remembers where, IncidentThread.one_result)
         gate = res.get("siren_gate") or {}
         visit = int(gate["visit"]) if isinstance(gate, dict) and str(gate.get("visit") or "").isdigit() else None
-        rang = ringing.Rang()
-        for c, _s, _a in posted.get(visit, []) if visit is not None else []:
-            rang.shown(visit, c)
-        asked_now = await self.siren.gate(gate, origin=origin, rang=rang)
+        asked_now = await self.siren.gate(gate, origin=origin)
         await visits.after_siren(visit, bool(asked_now.get("asked")))
         # ⚠️ ONE HAND MOVES THE CARDS (architecture review, 2026-10-15): a script's fault actions were carried out here,
         # and the repair worked the same cards out from the tasks — two routes, a 2-day "redo the close" window for when
