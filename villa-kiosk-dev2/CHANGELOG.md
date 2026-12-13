@@ -1,3 +1,7 @@
+## 2.496.1037
+
+- On a slow connection, VESTA now waits until it has read the whole villa before saying a device is missing. Before, a phone on 4G could briefly list devices as "not in the villa's system" in Advanced Settings and offer to remove them, or show "Missing" or "Unavailable" in a device's window, while the devices were only late to arrive. Until then such a device reads "Unknown"; once the villa is read, everything shows as before.
+
 ## 2.496.1036
 
 - Nothing changes on screen. Every card (alerts, VESTA's messages, tickets, tasks, spending) now takes "the room goes first in the Status, else in the (?)" from one place, so a change to a card's layout reaches every card at once.
