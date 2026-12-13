@@ -648,3 +648,21 @@ def test_with_telegram_off_every_change_of_an_alert_reaches_the_card(offline, ki
         assert not shown and after["title"] != before["title"], after
     else:
         assert shown == offered, after                                # every button back: nothing half done
+
+
+def test_with_telegram_off_a_closed_card_keeps_its_close(offline, kiosk):
+    # review of 2026-12-13's item 2: the card as the only copy carries its own marks, so each change's filter holds
+    # for it as for a chat's copy — a take-on after the close leaves the close, a second watch's end changes nothing
+    scenario(offline, alone)
+    scenario(offline, lambda v: alone(v, "resolved"), lambda v: tick(v, 6 * 60))     # closed, its watch over
+    over = kiosk.messages["incident:1"]
+
+    async def taken(v):
+        await v.thread.restate(1, "Ticket opened on {time} (Wayan).")
+
+    async def again(v):
+        await v.thread.close(1, "Closed on {time}: it did not come back.", final=True)
+    scenario(offline, taken)
+    assert kiosk.messages["incident:1"]["status"] == over["status"], kiosk.messages["incident:1"]
+    scenario(offline, again)
+    assert kiosk.messages["incident:1"]["status"] == over["status"], kiosk.messages["incident:1"]

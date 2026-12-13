@@ -256,7 +256,8 @@ def settle(incident: int, note: str, mark: str | None = None, note_in: dict | No
 
 def ha_message(incident: int, text: str, context: str | None, stage: str | None = None, status: str | None = None,
                status_in: dict | None = None, messages=None, takes=None, at: str | None = None,
-               alone: bool = False) -> dict:
+               alone: bool = False, as_it_stands: bool = False, after_close: bool = False,
+               since: str | None = None) -> dict:
     """Home Assistant's own messages of the automation run `context` (the event's context) become `incident`'s
     messages, rewritten as `text` under the incident's heading, like every other notice about it (`stage`: STAGES;
     `status_in`: as `message`'s). A message about an incident closed already is `closed_already`'s.
@@ -269,9 +270,17 @@ def ha_message(incident: int, text: str, context: str | None, stage: str | None 
     happened, its Status line's moment — a visit's alert taken over late is "Alert sent" when the VILLA sent it (owner's
     drill #129: "Alert sent 22:57", VESTA's take-over, for an alert sent at 22:55). `alone`: the tablet's card only,
     no chat's message taken over or sent — ⚠️ A VISIT THAT ENDED WHILE VESTA WAS AWAY (owner's drill, 2026-11-07, #138):
-    the villa's cards are final, VESTA records the visit and the tablet shows its one card."""
+    the villa's cards are final, VESTA records the visit and the tablet shows its one card.
+
+    `since`: since when its problem lasts (ISO), a lasting repeat's: its Status line counts the repeats from it
+    (`closed_already` passes it). `as_it_stands`, `after_close`: AN OLDER DESK'S SHAPE ONLY (before 2026-12-13), kept so
+    a starter skill edited on a villa (updates keep it) still runs on this engine — its message about an alert closed
+    already, read onto the one rule by vesta_agent/closed_already.happened. A desk of now says it with
+    `closed_already`."""
     m = {"incident_id": int(incident), "text": text, "context": context,
-         **({"status": status, **_in("status_in", status_in)} if status else {})}
+         **({"status": status, **_in("status_in", status_in)} if status else {}),
+         **({"as_it_stands": True} if as_it_stands else {}), **({"after_close": True} if after_close else {}),
+         **({"since": str(since)} if since else {})}
     if messages is not None:
         m["messages"] = [[int(c), int(mid)] for c, mid in messages]
     if takes:
@@ -307,11 +316,8 @@ def closed_already(incident: int, happened: str, text: str, context: str | None,
     lasting repeat had made the same fresh message, saying the close again."""
     if happened not in LATE_STEPS:
         raise ValueError(f"happened must be one of {', '.join(LATE_STEPS)}")
-    m = {**ha_message(incident, text, context, stage=LATE_STEPS[happened], status=status or None, status_in=status_in),
-         "closed_already": happened}
-    if since:
-        m["since"] = str(since)                        # since when its problem lasts (a lasting repeat's close)
-    return m
+    return {**ha_message(incident, text, context, stage=LATE_STEPS[happened], status=status or None,
+                         status_in=status_in, since=since), "closed_already": happened}
 
 
 def siren(armed: bool, prompt: str | None, to: tuple[str, ...] = ("owner", "fm"), **detail) -> dict:
