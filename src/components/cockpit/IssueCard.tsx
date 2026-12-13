@@ -9,13 +9,14 @@ import WorkButtons, { type CardWork } from "@/components/fm/WorkButtons";
 import type { RaisedFault } from "@/fm/workPress";
 import { useRecordPlace } from "@/components/fm/useRecordPlace";
 import type { RecordPlace } from "@/fm/recordPlace";
-import { cardFace, roomInStatus, toldShown, type CardLine, type CardView } from "@/config/cockpitCard";
+import { cardFace, hasStatus, toldShown, type CardLine, type CardView } from "@/config/cockpitCard";
 import { cardLead, SourceIcons } from "@/components/fm/sourceIcons";
 import RecordCard, { type CardPart, type RecordCardProps } from "@/components/fm/RecordCard";
 import { useFmData } from "@/fm/FmDataContext";
 import { backendFetch } from "@/auth/sessionLost";
 import { eraseMessage, type Announcement } from "@/messages/announcements";
-import { AnnouncementContent, StatusFold } from "@/components/messages/AnnouncementContent";
+import { AnnouncementContent } from "@/components/messages/AnnouncementContent";
+import { StatusFold } from "@/components/fm/CardStatus";
 
 /** One card of the Live issues, ONE SHAPE whatever it holds (owner, 2026-10-10: "make sure each reported issue
  *  appears in a consistent way"): titled by the device (or by the problem, when no device stands behind it) with its
@@ -92,14 +93,14 @@ export function AttentionCard({ card, onOpenEntity, buttons, focused, erase }: {
 }) {
   // its whole head, as the alert's notice over the villa and the Tickets tab say it too (cockpitCard.cardFace)
   const face = cardFace(card);
-  // its room: its Status's first line where it has one, else in its (?) pill (cockpitCard.roomInStatus)
-  const inStatus = roomInStatus(card);
   const parts: CardPart[] = card.lines.map((line, i) => {
     const { icons, ...head } = face.parts[i];
     return {
       ...head,
       lead: icons ? <SourceIcons {...icons} size={14} /> : undefined,
-      text: <LineWords line={line} card={card} room={inStatus ? card.room : undefined} />,
+      text: <LineWords line={line} card={card} />,
+      // its room: its Status's first line where it has one, else in its (?) pill (RecordCard, fm/CardStatus roomSaid)
+      hasStatus: hasStatus(line),
       actions: buttons?.(line) ?? undefined,
     };
   });
@@ -110,7 +111,7 @@ export function AttentionCard({ card, onOpenEntity, buttons, focused, erase }: {
         ? <button type="button" className="fm-title-link" onClick={() => onOpenEntity(card.entityId!)}>{card.title}</button> : card.title}
       // the time of its problem, the same as its ticket's (rowWhen)
       when={face.when}
-      room={inStatus ? undefined : card.room}
+      room={card.room}
       status={face.status}
       statusTip={face.statusTip}
       number={face.number}
@@ -130,7 +131,7 @@ export function AttentionCard({ card, onOpenEntity, buttons, focused, erase }: {
 }
 
 /** A problem's words: what is wrong, VESTA's message of its alert or its short story on Telegram, when it closes. */
-function LineWords({ line, card, room }: { line: CardLine; card: CardView; room?: string }) {
+function LineWords({ line, card }: { line: CardLine; card: CardView }) {
   const watched = card.look === "watched", told = toldShown(line, card);
   return (
     <div className="cockpit-attention-sub-text">
@@ -142,9 +143,9 @@ function LineWords({ line, card, room }: { line: CardLine; card: CardView; room?
           an escalation, a button pressed (owner, 2026-10-14; ticket 19 of "One inbox"), a person's note, its last
           rename (faultNotes.faultHistory, owner 2026-12-08) */}
       {/* its Status once: the state line says where it stands (cockpitCard.toldShown) */}
-      {/* folded, its room its first line (StatusFold) */}
-      {told ? <div className="messages-card-body"><AnnouncementContent announcement={told} room={room} /></div> : (line.story.length > 0 && (
-        <StatusFold head={room} lines={storyLines(line.story, line.openedAt)} />
+      {/* folded, its card's room its first line (fm/CardStatus StatusFold) */}
+      {told ? <div className="messages-card-body"><AnnouncementContent announcement={told} /></div> : (line.story.length > 0 && (
+        <StatusFold lines={storyLines(line.story, line.openedAt)} />
       ))}
       {/* when the VESTA Agent closes it if it stays right (owner, 2026-10-21); on the Watch list, how it was cleared is
           its who line */}

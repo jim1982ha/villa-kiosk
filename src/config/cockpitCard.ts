@@ -331,12 +331,11 @@ export function toldShown(l: CardLine, card?: Pick<CardView, "look"> & Partial<P
   return text === l.told.text && status === l.told.status ? l.told : { ...l.told, text, status };
 }
 
-/** ⚠️ A CARD'S ROOM IS NO LINE OF ITS OWN (owner, 2026-12-07: "remove the line with the room name (for all cards)"): it
- *  is the first line of its Status (AnnouncementContent StatusFold, with its "To:") on a card whose problems have one
- *  (VESTA's message of its alert, or its story on Telegram); on a card with none, it is said in its (?) pill
- *  (RecordCard `room`). True: its Status says it. Pure. */
-export function roomInStatus(card: Pick<CardView, "lines">): boolean {
-  return card.lines.some((l) => l.told !== undefined || l.story.length > 0);
+/** A problem's words hold a Status (VESTA's message of its alert, or its story on Telegram: cockpit/IssueCard LineWords),
+ *  so its card's room is that Status's first line, never in its (?) (RecordCard CardPart `hasStatus`, fm/CardStatus
+ *  roomSaid). Pure. */
+export function hasStatus(line: Pick<CardLine, "told" | "story">): boolean {
+  return line.told !== undefined || line.story.length > 0;
 }
 
 /** Is this the card of alert `n` (a link's `?issue=`, utils/issueLink): one of its problems carries that number. Pure. */
