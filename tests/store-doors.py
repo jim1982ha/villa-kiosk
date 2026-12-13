@@ -735,6 +735,7 @@ async def camera_marks() -> None:
     (cams / "living_room").mkdir(parents=True)
     from datetime import datetime as _dt, timedelta as _td, timezone as _tz
     zone = _tz(_td(hours=8))
+    proxy._villa_zone["zone"] = zone          # the villa's time zone, as its system would say it
     now = _dt.now(zone).replace(microsecond=0)
     names = {k: (now - _td(hours=h)).strftime(MARKS["stamp"]) + ".jpg" for k, h in (("new", 1), ("older", 3), ("old", 30))}
     for n in names.values():
