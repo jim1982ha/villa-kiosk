@@ -4738,12 +4738,77 @@ async def _record_announcement(_app: web.Application, event) -> dict | None:
     return await ANNOUNCED.add(record, _announcements_with)
 
 
-async def _listen_announcements(app: web.Application) -> None:
-    """The add-on's own subscription to the announcement event, for its whole life; reconnects when the villa's
-    system restarts. Says each change of state once, never once per retry."""
+# ── A camera's red marks with a picture (agent-contract.json `cameraMarks`, owner 2026-12-13) ─────────────────────────
+# When a camera's motion sensor turns on, ONE picture of that camera is asked of the villa's system at once
+# (camera.snapshot: the villa's system writes it, this add-on only reads the media folder), under
+# <media>/vesta/cameras/<camera>/<the villa's local time>.jpg; the villa's one photo retention deletes it. Which sensor
+# is a camera's is the Kiosk's own answer (BinarySensorClasses.cameraMotionId), shared by an owner's or facility
+# manager's page beside its rooms (RoomShare, kiosk-rooms.json `cameraMotion`): never re-derived here.
+CAMERA_MARKS: dict = dict(AGENT_CONTRACT_TABLE.get("cameraMarks") or {})
+CAMERA_MARKS_DIR = os.path.join(MEDIA_DIR, str(CAMERA_MARKS.get("folder") or "vesta/cameras"))
+CAMERA_MARK_STAMP = str(CAMERA_MARKS.get("stamp") or "%Y%m%d_%H%M%S%z")
+CAMERA_MARK_GAP_S = float(CAMERA_MARKS.get("gapSeconds") or 10)
+#: A picture's name and a camera's folder (its object id): plain characters only, checked before either reaches a path;
+#: whether a name is a picture's is CAMERA_MARK_STAMP's to say (_camera_mark_moment), never a second pattern here.
+CAMERA_MARK_NAME_RE = re.compile(r"^[A-Za-z0-9_+-]+\.jpg$")
+CAMERA_OBJECT_RE = re.compile(r"^[a-z0-9_]+$")
+#: How often the listener looks whether the cameras' sensors changed (a page shared a new pairing).
+CAMERA_MARKS_RECHECK_S = 60
+_camera_mark_at: dict = {}          # camera → when its last picture was asked (monotonic): one per CAMERA_MARK_GAP_S
+_camera_mark_failing: set = set()   # cameras whose last picture failed: said once, again only after one worked
+_camera_mark_tasks: set = set()
+
+
+def _camera_motion() -> dict:
+    """{motion sensor: [its cameras]} as the Kiosk's pages last shared them (kiosk-rooms.json `cameraMotion`)."""
+    shared = KIOSK_ROOMS.read()
+    pairs = shared.get("cameraMotion") if isinstance(shared, dict) else None
+    out: dict = {}
+    for cam, motion in (pairs.items() if isinstance(pairs, dict) else ()):
+        if isinstance(cam, str) and cam.startswith("camera.") and isinstance(motion, str) and motion.startswith("binary_sensor."):
+            out.setdefault(motion, []).append(cam)
+    return {m: sorted(c) for m, c in sorted(out.items())}
+
+
+async def _snap_camera_mark(app: web.Application, cam: str) -> None:
+    """One picture of `cam` asked of the villa's system now, unless one was asked within CAMERA_MARK_GAP_S. Its time is
+    the villa's own (the template renders in Home Assistant's zone), so the Media page reads it as the villa does."""
+    now = time.monotonic()
+    obj = cam.partition(".")[2]
+    if not CAMERA_OBJECT_RE.fullmatch(obj) or now - _camera_mark_at.get(cam, -CAMERA_MARK_GAP_S) < CAMERA_MARK_GAP_S:
+        return
+    _camera_mark_at[cam] = now
+    filename = os.path.join(CAMERA_MARKS_DIR, obj, "{{ now().strftime('" + CAMERA_MARK_STAMP + "') }}.jpg")
+    try:
+        async with app["session"].post(f"http://{SUPERVISOR}/core/api/services/camera/snapshot", headers=AUTH,
+                                       json={"entity_id": cam, "filename": filename},
+                                       timeout=ClientTimeout(total=30)) as resp:
+            ok, why = resp.status == 200, f"answered {resp.status}"
+    except Exception as exc:  # noqa: BLE001 — a picture missed, the listener goes on
+        ok, why = False, type(exc).__name__
+    if ok:
+        _camera_mark_failing.discard(cam)
+    elif cam not in _camera_mark_failing:
+        _camera_mark_failing.add(cam)
+        print(f"[supervisor-proxy] camera marks: no picture of {cam} ({why}); said again once one is taken", flush=True)
+
+
+def _camera_mark_seen(app: web.Application, event, cameras: dict) -> None:
+    """A watched motion sensor turned on (the trigger subscription's event): a picture of each of its cameras, in the
+    background so the listener never waits on a camera."""
+    trig = ((event or {}).get("variables") or {}).get("trigger") if isinstance(event, dict) else None
+    for cam in cameras.get(trig.get("entity_id") if isinstance(trig, dict) else None, []):
+        task = asyncio.create_task(_snap_camera_mark(app, cam))
+        _camera_mark_tasks.add(task)
+        task.add_done_callback(_camera_mark_tasks.discard)
+
+
+async def _listen_villa(app: web.Application) -> None:
+    """The add-on's own subscriptions, for its whole life, on one connection: the announcement event, and the cameras'
+    motion sensors turning on (camera marks: a trigger subscription, made again whenever the shared pairing changes).
+    Reconnects when the villa's system restarts. Says each change of state once, never once per retry."""
     if not ANNOUNCEMENT_EVENT:
         print("[supervisor-proxy] announcements: no event named in ha-commands.json, none are kept", flush=True)
-        return
     pause, ceiling = ANNOUNCEMENT_RETRY_S
     wait, said = pause, None
     while True:
@@ -4755,21 +4820,49 @@ async def _listen_announcements(app: web.Application) -> None:
                 await ws.send_json({"type": "auth", "access_token": TOKEN})
                 if (await ws.receive_json(timeout=30)).get("type") != "auth_ok":
                     raise ConnectionError("the villa's system refused the add-on's token")
-                await ws.send_json({"id": 1, "type": "subscribe_events", "event_type": ANNOUNCEMENT_EVENT})
-                if not (await ws.receive_json(timeout=30)).get("success"):
-                    raise ConnectionError("the villa's system refused the subscription")
+                if ANNOUNCEMENT_EVENT:
+                    await ws.send_json({"id": 1, "type": "subscribe_events", "event_type": ANNOUNCEMENT_EVENT})
+                    if not (await ws.receive_json(timeout=30)).get("success"):
+                        raise ConnectionError("the villa's system refused the subscription")
                 if said != "on":
-                    print("[supervisor-proxy] announcements: listening", flush=True)
+                    print("[supervisor-proxy] announcements and camera marks: listening", flush=True)
                     said = "on"
                 wait = pause
-                async for msg in ws:
+                n, cameras, marks = 1, None, None          # the last message id, the pairing watched, its subscription
+                looked = -math.inf                          # when the pairing was last read (monotonic)
+                while True:
+                    if time.monotonic() - looked >= CAMERA_MARKS_RECHECK_S:
+                        looked = time.monotonic()
+                        if (now := await asyncio.to_thread(_camera_motion)) != cameras:
+                            if marks is not None:
+                                n += 1
+                                await ws.send_json({"id": n, "type": "unsubscribe_events", "subscription": marks})
+                            marks, cameras = None, now
+                            if now:
+                                n += 1
+                                marks = n
+                                await ws.send_json({"id": n, "type": "subscribe_trigger",
+                                                    "trigger": {"trigger": "state", "entity_id": list(now), "to": "on",
+                                                                # a sensor coming back after a restart saw nothing
+                                                                "not_from": ["unavailable", "unknown"]}})
+                    try:
+                        msg = await ws.receive(timeout=CAMERA_MARKS_RECHECK_S)
+                    except asyncio.TimeoutError:
+                        continue
                     if msg.type != WSMsgType.TEXT:
                         break
                     try:
                         obj = json.loads(msg.data)
                     except ValueError:
                         continue
-                    if isinstance(obj, dict) and obj.get("type") == "event":
+                    if not isinstance(obj, dict):
+                        continue
+                    if obj.get("type") == "result" and obj.get("id") == marks and not obj.get("success"):
+                        print(f"[supervisor-proxy] camera marks: the villa's system refused the watch "
+                              f"({(obj.get('error') or {}).get('message', '')})", flush=True)
+                    elif obj.get("type") == "event" and obj.get("id") == marks and cameras:
+                        _camera_mark_seen(app, obj.get("event"), cameras)
+                    elif obj.get("type") == "event" and obj.get("id") == 1:
                         try:
                             await _record_announcement(app, obj.get("event"))
                         except (OSError, StoreTooLarge) as exc:
@@ -4780,11 +4873,65 @@ async def _listen_announcements(app: web.Application) -> None:
             raise
         except Exception as exc:  # noqa: BLE001 — any failure here means "reconnect", never "stop listening"
             if said != "off":
-                print(f"[supervisor-proxy] announcements: not listening ({type(exc).__name__}: {exc}); retrying",
-                      flush=True)
+                print(f"[supervisor-proxy] announcements and camera marks: not listening ({type(exc).__name__}: {exc}); "
+                      "retrying", flush=True)
                 said = "off"
         await asyncio.sleep(wait)
         wait = min(wait * 2, ceiling)
+
+
+def _camera_mark_moment(name: str) -> datetime | None:
+    """The moment a picture's name says (CAMERA_MARK_STAMP, with the villa's offset); None for a name of another shape."""
+    if not CAMERA_MARK_NAME_RE.fullmatch(name):
+        return None
+    try:
+        at = datetime.strptime(name[:-4], CAMERA_MARK_STAMP)
+    except ValueError:
+        return None
+    return at if at.tzinfo else None
+
+
+def _camera_marks_listed(folder: str, now: float, hours: float) -> list:
+    """The pictures in one camera's folder taken within `hours` before `now` (epoch s), oldest first:
+    [{name, at}], `at` the moment its name says (ISO, with the villa's offset). A name of another shape is not one."""
+    out = []
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    for name in names:
+        if (at := _camera_mark_moment(name)) is None:
+            continue
+        if now - hours * 3600 <= at.timestamp() <= now + 60:
+            out.append((at.timestamp(), {"name": name, "at": at.isoformat()}))
+    return [m for _, m in sorted(out, key=lambda e: e[0])]
+
+
+async def camera_marks_handler(request: web.Request) -> web.Response:
+    """GET /camera-marks?camera=<entity_id>[&hours=24]: that camera's pictures of its red marks (_camera_marks_listed)."""
+    cam = request.query.get("camera", "")
+    obj = cam.partition(".")[2]
+    if not cam.startswith("camera.") or not CAMERA_OBJECT_RE.fullmatch(obj):
+        return web.json_response({"error": "camera must be a camera's entity id"}, status=400)
+    try:
+        hours = min(max(float(request.query.get("hours", 24)), 1), 168)
+    except ValueError:
+        return web.json_response({"error": "hours must be a number"}, status=400)
+    marks = await asyncio.to_thread(_camera_marks_listed, os.path.join(CAMERA_MARKS_DIR, obj), time.time(), hours)
+    return web.json_response({"marks": marks}, headers={"Cache-Control": "no-store"})
+
+
+async def camera_mark_handler(request: web.Request) -> web.StreamResponse:
+    """GET /camera-mark/<camera object id>/<name>: one picture of a red mark, only from the cameras' folder."""
+    obj, name = request.match_info.get("camera", ""), request.match_info.get("name", "")
+    if not CAMERA_OBJECT_RE.fullmatch(obj) or _camera_mark_moment(name) is None:
+        return web.json_response({"error": "no such picture"}, status=404)
+    root = os.path.realpath(CAMERA_MARKS_DIR)
+    path = os.path.realpath(os.path.join(root, obj, name))
+    if not path.startswith(root + os.sep) or not os.path.isfile(path):
+        return web.json_response({"error": "no such picture"}, status=404)
+    # a picture never changes under its name (a visit's frame put in its place is the same moment): kept by the page
+    return web.FileResponse(path, headers={"Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400"})
 
 
 async def _current_photos() -> set:
@@ -5784,15 +5931,19 @@ KIOSK_ROOMS = JsonStore("kiosk-rooms.json", {"rooms": {}}, 1_000_000)
 
 
 def _kiosk_rooms_merge(request: web.Request, stored, value):
-    """Keep `rooms` — and each device's `names` and `categories` as the Kiosk shows them (agentView.deviceViews) —
-    stamped with when and by whom they were shared."""
+    """Keep `rooms` — and each device's `names` and `categories` as the Kiosk shows them (agentView.deviceViews), and
+    each camera's motion sensor (`cameraMotion`, BinarySensorClasses.cameraMotionId: the camera marks' pairing) —
+    stamped with when and by whom they were shared. A page of an older Kiosk sends no `cameraMotion`: the one kept stays."""
     value = value if isinstance(value, dict) else {}
+    kept = stored.get("cameraMotion") if isinstance(stored, dict) else None
     return {"rooms": value.get("rooms"), "names": value.get("names") or {}, "categories": value.get("categories") or {},
+            "cameraMotion": value["cameraMotion"] if "cameraMotion" in value else (kept or {}),
             "at": _now_iso(), "by": _role_for(request)}
 
 
 def _kiosk_rooms_guard(request: web.Request, body, old, new):
-    for key, what in (("rooms", "room names"), ("names", "device names"), ("categories", "categories")):
+    for key, what in (("rooms", "room names"), ("names", "device names"), ("categories", "categories"),
+                      ("cameraMotion", "motion sensor ids")):
         m = new.get(key)
         if not isinstance(m, dict) or len(m) > 10_000 or not all(
                 isinstance(k, str) and AGENT_ENTITY_RE.fullmatch(k)
@@ -6053,6 +6204,10 @@ def _routes() -> tuple:
         # The villa's announcements, kept by this process (every profile).
         ("GET", "/announcements", SIGNED_IN, announcements_handler),
         ("GET", "/announcement-photo/{id}", SIGNED_IN, announcement_photo_handler),
+        # A camera's red marks with a picture (agent-contract.json cameraMarks): a profile shown cameras.
+        ("GET", "/camera-marks", _profiles("viewCameras", "This profile is not shown cameras."), camera_marks_handler),
+        ("GET", "/camera-mark/{camera}/{name}", _profiles("viewCameras", "This profile is not shown cameras."),
+         camera_mark_handler),
         ("GET", "/vesta-messages", SIGNED_IN, vesta_messages_handler),
         ("POST", "/announcement-press", SIGNED_IN, announcement_press_handler),
         ("POST", "/visit-press", _profiles(str(VISIT_PRESS.get("capability") or "administer"),
@@ -6116,7 +6271,7 @@ def build_app(data_dir: str | None = None) -> web.Application:
                   flush=True)
         await _learn_own_version(a["session"])
         a["light_scenes"] = asyncio.create_task(_learn_light_scenes(a["session"]))
-        a["announcements"] = asyncio.create_task(_listen_announcements(a))
+        a["announcements"] = asyncio.create_task(_listen_villa(a))
         if (warning := _agent_config_warning()) is not None:
             print(f"[supervisor-proxy] {warning}", flush=True)
 

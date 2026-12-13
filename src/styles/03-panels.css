@@ -347,6 +347,13 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 .camera-controls .camera-siren-btn.on.alarm { background: var(--status-warning); }
 /* The spinner layer, and the live stream's frame (.camera-hls-wrap): both centred over the whole view, untappable. */
 .camera-loading, .camera-hls-wrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+/* A red mark's picture over the live view (CameraPanel, cameraMarks): the picture fitted, an arrow on each side (its time
+   and the way back to live are under the cameras' names). */
+.camera-mark-view { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #000; }
+.camera-mark-view > img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.camera-mark-step { position: absolute; top: 50%; transform: translateY(-50%); }
+.camera-mark-step.prev { left: calc(12px + env(safe-area-inset-left, 0px)); }
+.camera-mark-step.next { right: calc(12px + env(safe-area-inset-right, 0px)); }
 /* Status strip (online/offline/motion — see CameraPanel's statusHistory).
    The outer .camera-status-bar claims the full flex:1 space left of the
    controls, and the StateTimeline fills ALL of it (width: 100% — previously
