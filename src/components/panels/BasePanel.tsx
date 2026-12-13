@@ -54,6 +54,8 @@ import { isOffline, missingFromHa } from "@/utils/deviceHealth";
 import UnavailableNotice from "./UnavailableNotice";
 import { deviceRoom } from "@/config/devicePlace";
 import { useCameraChrome } from "./cameraChrome";
+// the strip under the camera's bar: its height is one part of the bar's one sum (cameraDayBar)
+import { LINKED_STRIP_PX } from "./cameraDayBar";
 
 interface Props {
   title: string;
@@ -294,10 +296,6 @@ function VideoSwitch({ row, style }: { row: SwitchRow; style?: CSSProperties }) 
   );
 }
 
-/** The linked sensor's strip under the bar over a video (px): with the bar above it (the camera's 36 px), the
- *  controls' 56 px. */
-const VIDEO_LINKED_STRIP_PX = 16;
-
 /** ⚠️ THE FRAME OVER A FULL-SCREEN VIDEO (architecture review round 1, 2026-12-06): what CameraPanel drew by hand.
  *  The picture fills the window; the header (the window's `names` row, the issue line folded under it; no title: its
  *  name is the dialog's, for a screen reader, and the camera's picture shows it already)
@@ -428,7 +426,7 @@ function VideoLinkedStrip({ entityId, label, vertical }: { entityId: string; lab
   const { data, status } = useHistorySource({ s: { kind: "states", ids: [entityId], hours: 24 } });
   return (
     <div className="camera-linked-strip" data-tip={`${label} (linked entity)`}>
-      <StateTimeline data={data?.s[entityId] ?? []} status={status} height={VIDEO_LINKED_STRIP_PX} vertical={vertical}
+      <StateTimeline data={data?.s[entityId] ?? []} status={status} height={LINKED_STRIP_PX} vertical={vertical}
         hours={24} legend={false}
         colorFor={readingOf(entityId, entities[entityId], "binary_sensor", rule).stateColor ?? historyStateColor(entityId, rule)}
         labelFor={stateWords(entityId, entities[entityId]?.attributes.device_class as string | undefined)} />
