@@ -8,7 +8,7 @@ One Telegram will no longer let the bot delete (older than 48 hours) is cut down
 
 ⚠️ ONE MODULE SENDS, RECORDS AND REPLACES EVERY COPY (architecture review, 2026-11-20): `deliver` sends a copy through
 the chats' adapter (send / edit / delete), records its id the moment it arrives, makes it the chat's copy, retires the
-older one and cleans up a copy a stop left unrecorded. The poster only lays the copy out and decides whether it rings;
+older one and cleans up a copy a stop left unrecorded. The poster only lays the copy out and names its step (whether it rings is decided here, below);
 the other modules ask the thread what a chat shows (`chats`, `card`, `settled`, `answering`, `replaced`, `parts`)
 instead of reading its records.
 
@@ -23,20 +23,37 @@ post read the chat's record, waited on Telegram to delete the older message, the
 event, button press and scheduler tick is its own task, and nothing ran one incident's changes one at a time: two
 posts read the same record, one's message was left in the chat with nothing pointing at it — its buttons live. Every
 public method holds the incident's lock; what it reads, it reads under it.
+
+⚠️ THE THREAD DECIDES WHETHER A STEP RINGS (architecture review 2026-12-13, item 3): "ring or not" was one decision
+(review 2026-11-09, card 1) in a module of its own whose tokens (RING_NEW, EDIT_QUIET, EDIT_ELSE_RING, SEND_SILENT)
+meant something only here: the poster worked out "can it be an edit" from the thread's own facts, the tablet assumed
+its card, and where a result had already rung was carried outcome → siren → visit — a handover's rule (a90bd8f40)
+changed five modules. The thread is handed the step (`Step`) with the message, and decides edit or send, with or
+without its sound, from the chat's record it holds; it remembers where one result put a card (`one_result`).
+
+⚠️ RING ONLY FOR WHAT CHANGES THE PICTURE (owner, 2026-11-08, visit #154): the first alert, its return, a stronger step,
+the one reminder and a person's Need help ring (message_format.rings, the step's table); the siren's question rings
+once. Every other step is told quietly: its copy edited in place where the chat holds one, else sent without a sound.
+
+⚠️ WHOEVER MUST ACT NOW IS RUNG (owner, 2026-12-12, "one ringing rule"): a handover (an escalation) is an edit where the
+chat holds the alert already, and rings where it does not — it is theirs to act on now (message_format.hands_over).
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
-from typing import Awaitable, Callable
+from typing import Awaitable, Callable, NamedTuple
 
 import asyncio
 import logging
 
 from vesta_shared.limits import limit
+from vesta_shared.message_format import hands_over, rings
 from vesta_shared.messaging import incident_tag
 from vesta_shared.status_words import pick
 
-from . import kiosk_messages, layout, ringing
+from . import kiosk_messages, layout
 from .telegram import GONE
 
 log = logging.getLogger("vesta.thread")
@@ -90,6 +107,33 @@ class PlainWords:
         return {}
 
 
+class Step(NamedTuple):
+    """The step of an alert a message tells: incident `incident`'s step `stage` (`mark`: its press, "help"). No incident:
+    a message about none (an approval request, a report), which is no step and rings."""
+    incident: int | str | None = None
+    stage: str | None = None
+    mark: str | None = None
+
+    def rings(self, held: bool) -> bool:
+        """Does this message ring in a chat — `held`: the chat holds a copy of the alert this message replaces in place
+        (the tablet's card always is)? A step that rings rings everywhere; a handover rings only where nothing is held;
+        every other step never (see the module's note)."""
+        if self.incident is None or rings(self.stage, self.mark):
+            return True
+        return hands_over(self.stage) and not held
+
+
+#: A message about no incident: it rings, never an edit
+NO_STEP = Step()
+
+#: Where the result being carried out put each incident's card: {(incident, chat)} (`one_result`); None outside one.
+#: ⚠️ PER RESULT, NEVER SHARED (owner, 2026-11-08, #154): each Home Assistant event is its own task, so two results
+#: carried out at once each keep their own — a context variable, not a field of the one thread. A task started inside a
+#: result sees the same set: only `deliver` and `adopt` write it and only `visit.offered` reads it, none of them from a
+#: background task — a `deliver` moved into one would record into a result already over.
+_SHOWN_NOW: ContextVar[set | None] = ContextVar("shown_now", default=None)
+
+
 def _same(p: dict, rec: dict) -> bool:
     """Whether a copy recorded as `rec` already IS `p` — its parts, not only its text: Telegram shows a copy's latest
     line alone (layout.render), so a new step of its story can leave the text as it was (owner, 2026-12-07)."""
@@ -138,27 +182,31 @@ class IncidentThread:
         return self._locks.setdefault(str(iid), asyncio.Lock())
 
     async def deliver(self, iid: int | str, chat: int, text: str, parts: dict, *, limit: int | None = None,
-                      how: str = ringing.RING_NEW, keyboard: dict | None = None, document: str | None = None,
+                      step: Step = NO_STEP, keyboard: dict | None = None, document: str | None = None,
                       photo=None, sheet: str | None = None, origin=None, reply_to: int | None = None) -> int | None:
         """Thread `iid`'s copy (an incident, an approval request) in `chat`: `text`, laid out from `parts` (layout.py) to
-        `limit`, with `keyboard`, `document` or `photo` ((base64, mime)). `how` (ringing.decide, the caller's): a quiet
-        step is an edit of the chat's copy (`restep`) when it holds one, else it is sent without a sound; a handover is
-        the same edit, else sent with its sound; a step that rings is sent. Sent, its id is recorded at once, then it becomes the chat's copy and the older one goes
-        (`_post`). Not taken (Telegram off, or refusing), the tablet is told it all the same (`tell`). `sheet`: `photo`
-        is a visit's sheet (its fingerprint), never the tablet's. The message id, or None when nothing arrived.
+        `limit`, with `keyboard`, `document` or `photo` ((base64, mime)), telling `step`. Whether it rings is decided
+        here (`Step.rings`): a step that does not ring, told on the incident's own copy as text (no file, no reply), is
+        an edit of the chat's copy (`restep`) where it holds a live one; sent, it goes with its sound when it rings where
+        nothing is held (a handover too), else without. Sent, its id is recorded at once, then it becomes the chat's
+        copy and the older one goes (`_post`). Not taken (Telegram off, or refusing), the tablet is told it all the same
+        (`tell`). `sheet`: `photo` is a visit's sheet (its fingerprint), never the tablet's. The message id, or None
+        when nothing arrived.
 
         ⚠️ ONE WAY IN (architecture review, 2026-11-20): the send happened outside the thread, and each caller (the
         poster, a re-send, a picture) had to send, call `sent`, then `post` — a caller that forgot `sent` left a copy a
         stop could strand with live buttons (#199)."""
-        if how in (ringing.EDIT_QUIET, ringing.EDIT_ELSE_RING):
+        editable = step.incident is not None and str(step.incident) == str(iid) and not document and not reply_to
+        if editable and not step.rings(held=True):
             # ⚠️ A QUIET STEP IS AN EDIT (owner, 2026-11-08, live #154): a chat that shows the alert already gets its
             # copy edited in place, its picture kept — never sent again (restep)
             mid = await self.restep(iid, chat, {**parts, "limit": limit}, keyboard)
             if mid:
+                self._shown(iid, chat)
                 return mid
         mid = await self._send(iid, chat, text, {**parts, "limit": limit}, keyboard=keyboard, document=document,
                                photo=photo, origin=origin, sheet=sheet, **({"reply_to": reply_to} if reply_to else {}),
-                               **({"silent": True} if ringing.silent(how) else {}))
+                               **({} if step.rings(held=False) else {"silent": True}))
         if not mid:
             # ⚠️ THE TABLET TOO WHEN TELEGRAM DID NOT TAKE IT (off, or refused): the thread records only what arrived, and
             # the tablet is the second place precisely for when Telegram is not there (spec, "Without the internet").
@@ -167,6 +215,7 @@ class IncidentThread:
             # villa's runs it stands for — the villa's own alert came back beside it on the tablet
             self.tell(iid, parts, keyboard, photo)
             return None
+        self._shown(iid, chat)
         flying = (str(iid), int(chat), int(mid))
         self._flying.add(flying)
         try:
@@ -176,6 +225,29 @@ class IncidentThread:
         finally:
             self._flying.discard(flying)
         return mid
+
+    @staticmethod
+    @contextmanager
+    def one_result():
+        """Within it, the thread remembers where it puts each incident's card (`deliver`, `adopt`): one script result
+        carried out (outcome.Outcome.carry_out). Nested, the inner result keeps its own."""
+        token = _SHOWN_NOW.set(set())
+        try:
+            yield
+        finally:
+            _SHOWN_NOW.reset(token)
+
+    def _shown(self, iid: int | str, chat: int) -> None:
+        """This result put incident `iid`'s card in `chat` (sent, edited in place, or the villa's taken over)."""
+        now = _SHOWN_NOW.get()
+        if now is not None:
+            now.add((str(iid), int(chat)))
+
+    def shown_now(self, iid: int | str, chat: int) -> bool:
+        """Did the result being carried out put incident `iid`'s card in `chat` already? A visit's siren question asked
+        by the same result then goes on that card quietly; elsewhere the card is sent again with it, ringing
+        (visit.Visits.offered; owner, 2026-11-08, #154: the card, then the question, then the reminder each rang)."""
+        return (str(iid), int(chat)) in (_SHOWN_NOW.get() or ())
 
     async def _send(self, iid: int | str, chat: int, text: str, parts: dict, *, sheet: str | None = None,
                     **how) -> int | None:
@@ -278,8 +350,11 @@ class IncidentThread:
         # ⚠️ A VISIT'S PHOTOS ARE ITS ONE LIST (visit.photos): the siren's snapshots with the villa's, as Telegram's picture
         from .visit import photos
         said = parts.get("said")
+        # ⚠️ AN ALERT'S CARD: ITS POP-UP ONLY WHEN IT RINGS (owner, 2026-11-08, visit #154): the tablet holds the alert's
+        # card (replaced in place), so a step rings there as in a chat holding its copy — a handover is quiet there
+        step = Step(iid, said.get("stage") if isinstance(said, dict) else None, parts.get("mark"))
         self.mirror(kiosk_messages.of_parts(kiosk_messages.thread_key(iid), parts, keyboard=keyboard,
-                                            photo=kiosk_messages.photo_b64(photo),
+                                            photo=kiosk_messages.photo_b64(photo), quiet=not step.rings(held=True),
                                             step=self.words.split(said) if isinstance(said, dict) else None,
                                             takes=self.state.incident_runs(iid),
                                             photos=photos(self.state, iid) if str(iid).isdigit() else None))
@@ -401,6 +476,7 @@ class IncidentThread:
                     log.info("%s in chat %s: message %s is no longer there: not taken over", iid, chat, mid)
                     return False
             await self._post(iid, chat, mid, parts, buttons=bool(keyboard), keyboard=keyboard)
+            self._shown(iid, chat)
             return True
 
     async def own(self, iid: int | str, chat: int, mid: int, parts: dict) -> None:
@@ -732,7 +808,7 @@ class IncidentThread:
         return n
 
     async def restep(self, iid: int | str, chat: int, parts: dict, keyboard: dict | None = None) -> int | None:
-        """Incident `iid`'s copy in `chat` shows `parts` now — a step that does not ring (ringing.EDIT_QUIET), edited in
+        """Incident `iid`'s copy in `chat` shows `parts` now — a step that does not ring (`deliver`), edited in
         place, its picture kept — with `keyboard` (none: its buttons go), open again. Its message id; None when the chat
         holds no live copy (none, or deleted there): the caller sends one.
 
@@ -752,7 +828,7 @@ class IncidentThread:
     async def resend(self, iid: int | str, chat: int, sheet: tuple[bytes, str] | None = None,
                      keyboard: Callable[[int], dict | None] | None = None, head: str | None = None,
                      like: int | None = None) -> bool:
-        """Incident `iid`'s copy in `chat` sent again as a new message — it rings (ringing.RING_NEW) — with the visit's
+        """Incident `iid`'s copy in `chat` sent again as a new message — it rings, always — with the visit's
         sheet (`sheet`: jpeg, fingerprint: visit.Visits.sheet), its heading `head` when given and the buttons
         `keyboard(chat)` gives it; the older one goes (`_post`). Only a copy still answering. A chat that holds no copy
         gets chat `like`'s (`head`: its own heading), still answering. False when it was not sent."""
@@ -779,7 +855,7 @@ class IncidentThread:
         """Every copy of incident `iid` carries the visit's sheet (`sheet`: jpeg, fingerprint: visit.Visits.sheet), its
         caption drawn again within a caption's limit and its buttons kept — replaced in place, no sound; a copy that is
         a text message (Telegram gives no text message a picture) sent again as a photo, which replaces it (`_post`),
-        as ringing.PICTURE says. Returns how many copies carry it now."""
+        without a sound: a picture given again is no news. Returns how many copies carry it now."""
         import base64
         from vesta_shared.messaging import telegram_caption_chars
         jpeg, made = sheet
@@ -802,7 +878,7 @@ class IncidentThread:
                 elif said == "not_media":
                     mid = await self._send(iid, chat, text, p, keyboard=kb, sheet=made,
                                            photo=(base64.b64encode(jpeg).decode(), "image/jpeg"),
-                                           **({"silent": True} if ringing.silent(ringing.PICTURE) else {}))
+                                           silent=True)
                     if mid:
                         await self._post(iid, chat, mid, p, buttons=bool(kb), keyboard=kb, sheet=made)
                         n += 1

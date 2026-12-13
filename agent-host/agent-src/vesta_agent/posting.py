@@ -1,4 +1,4 @@
-"""Putting one message in one chat: its heading, its parts laid out, whether it rings, and the send — a copy of an
+"""Putting one message in one chat: its heading, its parts laid out, the step it tells, and the send — a copy of an
 incident or a request handed to its thread, which sends, records and replaces it (IncidentThread.deliver).
 
 ⚠️ ONE STEP FOR EVERY MESSAGE THE AGENT SENDS ON ITS OWN (architecture review 18, then 20). It was Outcome's private
@@ -15,7 +15,8 @@ from typing import Awaitable, Callable
 from vesta_shared.message_format import UNTITLED, audience
 from vesta_shared.message_layout import fill_to, pages
 
-from . import kiosk_messages, layout, ringing
+from . import kiosk_messages, layout
+from .incident_thread import Step
 from .routing import Origin
 from vesta_shared.messaging import telegram_caption_chars, telegram_message_chars
 
@@ -62,8 +63,8 @@ class Poster:
         tablet (True; or the skill's own `key`, so a later rewrite replaces it there too) — a reply to a person is not;
         sent by a scheduled run it is kept as a report, with its `document` and the `language` its words are in (one
         version of several: kiosk_messages.reported). `sheet`: `photo` is a visit's sheet (its fingerprint), never the
-        tablet's: its card shows the visit's one list (visit.photos). Whether it rings is the step's (ringing.decide): a quiet step is an edit
-        of the chat's copy, else sent without a sound. The message id, or None when nothing arrived."""
+        tablet's: its card shows the visit's one list (visit.photos). Whether it rings, or is an edit of the chat's copy, is
+        the thread's (IncidentThread.deliver): it is handed the step. The message id, or None when nothing arrived."""
         # "{time}": the moment it says what happened, as every notice writes one (10/10/2026 15:04, the villa's time)
         now = datetime.now(timezone.utc)
         text, status, lead = (layout.fill_time(x, now, self.tz) for x in (text, status, lead))
@@ -107,18 +108,19 @@ class Poster:
         # photo and a separate text — only the text was recorded, so the next snapshot left the old photo behind
         limit = telegram_caption_chars() if (photo or document) else telegram_message_chars()
         shown = laid_out(lambda: layout.render(p, limit), "\n\n".join(x for x in (lead, text, status) if x))
-        how = ringing.decide(incident, stage, mark, editable=thread is not None and str(thread) == str(incident)
-                             and self.thread is not None and not document and not reply_to)
+        step = Step(incident, stage, mark)
         if thread is not None and self.thread is not None:
             # ⚠️ A COPY OF AN INCIDENT OR A REQUEST IS THE THREAD'S TO SEND (architecture review, 2026-11-20): it sends it
             # (a quiet step an edit of the chat's copy), records it the moment it arrives and replaces the older one —
-            # here it was sent, then `sent`, then `post`, and every other caller had to repeat the three
-            return await self.thread.deliver(thread, chat, shown, p, limit=limit, how=how, keyboard=keyboard,
+            # here it was sent, then `sent`, then `post`, and every other caller had to repeat the three; whether it
+            # rings is decided there, from the chat's record (architecture review 2026-12-13, item 3)
+            return await self.thread.deliver(thread, chat, shown, p, limit=limit, step=step, keyboard=keyboard,
                                              document=document, photo=photo, sheet=sheet, origin=origin,
                                              reply_to=reply_to)
         mid = await self.send(chat, shown, keyboard=keyboard, document=document, photo=photo,
                               origin=origin, **({"reply_to": reply_to} if reply_to else {}),
-                              **({"silent": True} if ringing.silent(how) else {}))
+                              # no thread: no copy to edit, so the step rings as where nothing is held
+                              **({} if step.rings(held=False) else {"silent": True}))
         if keep:
             self._keep(keep, kiosk_messages.note(keep, str((p.get("head") or {}).get("title") or ""), to, text, parts=p,
                                                  keyboard=keyboard, photo=photo, document=document, language=language))

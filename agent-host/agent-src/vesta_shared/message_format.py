@@ -279,8 +279,8 @@ def rings(stage: str | None, mark: str | None = None) -> bool:
 
     ⚠️ RING ONLY FOR WHAT CHANGES THE PICTURE (owner, 2026-11-08, visit #154: the card, a separate siren question and a
     reminder all rang for one visit): the first alert, its return, a stronger step and the one reminder ring (STEPS
-    `rings`); the siren's question rings too. How a message of a step goes in a chat is vesta_agent/ringing.py's, which
-    reads this. Every other step (a still-there repeat, a reopening, an answer, a close) is told
+    `rings`); the siren's question rings too. How a message of a step goes in a chat is vesta_agent/incident_thread.py's
+    (Step.rings), which reads this. Every other step (a still-there repeat, a reopening, an answer, a close) is told
     quietly: sent without a sound or edited in place — an escalation too where the chat holds the alert; where it does
     not, it rings (hands_over)."""
     s = STEPS.get(stage or "")
@@ -290,7 +290,7 @@ def rings(stage: str | None, mark: str | None = None) -> bool:
 
 def hands_over(stage: str | None) -> bool:
     """Does a message of an alert's step `stage` hand the alert to someone (STEPS `hands_over`): it rings where the
-    chat holds no copy of the alert, and is a quiet edit where it holds one (vesta_agent/ringing.py)."""
+    chat holds no copy of the alert, and is a quiet edit where it holds one (vesta_agent/incident_thread.py, Step.rings)."""
     s = STEPS.get(stage or "")
     return bool(s) and s.hands_over
 
