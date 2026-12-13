@@ -53,6 +53,7 @@ from . import layout
 from vesta_shared.status_words import pick
 from . import siren
 from .notice import stays
+from .closed_already import ClosedAlready, happened
 from .incidents import Incidents
 from .posting import Poster
 from .visit import Run
@@ -126,6 +127,8 @@ class Outcome:
         self.tickets = tickets          # tickets.Tickets: ticket, ticket.resolve
         self.buttons = buttons          # alert_buttons.AlertButtons: an alert's buttons
         self.thread = thread            # incident_thread.IncidentThread: what each chat shows of an incident
+        # a villa message about an alert closed already: what it does to the alert's cards (closed_already.py)
+        self.closed = ClosedAlready(thread) if thread is not None else None
         # incidents.Incidents: the alert desk's incidents (one marked unreached); built from the tickets' store when alone
         self.incidents = incidents or (Incidents(tickets.store_path) if getattr(tickets, "store_path", None) else None)
         self.notices = notices          # notice.Notices: the heading of every message the agent sends on its own
@@ -480,13 +483,6 @@ class Outcome:
         except Exception as e:  # noqa: BLE001 — the next repair (5 minutes) does it
             log.warning("The Kiosk's faults could not be brought up to date (%s: %s)", type(e).__name__, e)
 
-    def _close_shown(self, iid: int, chat: int) -> tuple[str, dict | None] | None:
-        """The close chat `chat`'s copy of incident `iid`, closed already, shows (its bottom line, and the step it was
-        drawn from, kept for the next redraw); None when it shows none. Not by its `settled` mark: the answer to a press
-        replaces the copy the press settled."""
-        p = (self.thread.parts(iid, chat) if self.thread is not None else None) or {}
-        return (p["status"], p.get("said")) if p.get("status") else None
-
     async def adopt_ha(self, h: dict, skill_name: str | None = None, also=None, told=None,
                        sheet: tuple[bytes, str] | None = None) -> list[tuple[int, set[str]]]:
         """Home Assistant's messages of one automation run become incident messages (outcome key ha_messages). `also`:
@@ -509,12 +505,11 @@ class Outcome:
                 p = self.notices.card(0, int(iid), h.get("stage"), (), "", stands=(h.get("status") or "", None), body=text)
                 self.thread.tell(int(iid), p)
             return []
-        # ⚠️ THE END OF AN ALERT CLOSED ALREADY (owner, 2026-12-12, #308): every card stays where it is and says the end
-        # after its close, quietly, before (and whether or not) the villa's own message of it comes
-        late = bool(h.get("after_close")) and self.thread is not None
-        if late and h.get("status"):
-            await self.thread.over_after_close(int(iid), str(h["status"]),
-                                               h.get("status_in") if isinstance(h.get("status_in"), dict) else None)
+        # ⚠️ ABOUT AN ALERT CLOSED ALREADY (owner, 2026-12-12, #308): every card stays where it is and says what happened
+        # after its close, quietly; the villa's own message of it goes (closed_already.py, the one rule)
+        late = happened(h) if self.closed is not None else None
+        if late:
+            await self.closed.said(int(iid), h)
         if named is not None:
             # the cards the villa's record names, never the run's messages; a chat already holding a copy of the
             # incident keeps it (`held`: its card, or one that replaced the card named)
@@ -532,9 +527,13 @@ class Outcome:
             found = [(c, m) for c, m in found
                      if self.thread is None or not self.thread.replaced(int(iid), c, m)]
         out = []
+        if late:
+            # the villa's message of it goes where a chat holds a card, which stays its one message; a lasting repeat
+            # told on a card is its step there all the same (its Status line, recorded by the caller)
+            found, repeated_in = await self.closed.villa_messages(int(iid), h, found)
+            out += [(c, self.notices.went_to(int(iid), c, told, also) if self.notices else set(told or ()))
+                    for c in repeated_in]
         for chat, mid in found:
-            if late and await self.thread.leaves_card(int(iid), chat, mid):
-                continue        # the villa's message of it goes; the chat's card, told above, stays its one message
             # Home Assistant's own alert, taken over: the incident's text, the earlier messages' times, its buttons
             kb = self.buttons.keyboard(int(iid), chat, skill_name) if skill_name and self.buttons.open(iid) else None
             # "{time}" in its status: the villa's time now, as every message of the agent's writes it (layout.fill_time)
@@ -548,8 +547,7 @@ class Outcome:
             roles = self.notices.went_to(int(iid), chat, told, also) if self.notices else set(told or ())
             # ⚠️ THE CLOSE IT SHOWS, WORD FOR WORD (owner, 2026-11-05, #118): "Not a problem" pressed at 00:19, the
             # rule's own all-clear at 00:27 rewrote the card "Cleared on 00:27. Watch 1h" — the person's close gone
-            held = self._close_shown(int(iid), chat) if h.get("as_it_stands") else \
-                self.thread.stands(int(iid), chat) if late else None
+            held = self.closed.stands(int(iid), chat) if late else None
             if self.notices:
                 # ⚠️ IN THE CHAT'S LANGUAGE (owner, 2026-10-23): the villa's own message is English (its template); taken
                 # over, its Status reads as the chat's other copies do, and the step is kept for the next redraw

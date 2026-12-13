@@ -255,12 +255,11 @@ def settle(incident: int, note: str, mark: str | None = None, note_in: dict | No
 
 
 def ha_message(incident: int, text: str, context: str | None, stage: str | None = None, status: str | None = None,
-               status_in: dict | None = None, as_it_stands: bool = False, messages=None, takes=None,
-               at: str | None = None, alone: bool = False, since: str | None = None, after_close: bool = False) -> dict:
+               status_in: dict | None = None, messages=None, takes=None, at: str | None = None,
+               alone: bool = False) -> dict:
     """Home Assistant's own messages of the automation run `context` (the event's context) become `incident`'s
     messages, rewritten as `text` under the incident's heading, like every other notice about it (`stage`: STAGES;
-    `status_in`: as `message`'s). `as_it_stands`: the incident closed before this message (the rule's late all-clear)
-    — a chat's copy keeps the close it shows, word for word; `status` is for a chat that shows none.
+    `status_in`: as `message`'s). A message about an incident closed already is `closed_already`'s.
 
     `messages`: [(chat, message id)] — the villa's own cards, named by the villa itself (a visit's record:
     `visit.messages`), taken over in place of the run's messages. ⚠️ NEVER FROM A RUN FOR A VISIT (owner, 2026-11-06,
@@ -270,17 +269,9 @@ def ha_message(incident: int, text: str, context: str | None, stage: str | None 
     happened, its Status line's moment — a visit's alert taken over late is "Alert sent" when the VILLA sent it (owner's
     drill #129: "Alert sent 22:57", VESTA's take-over, for an alert sent at 22:55). `alone`: the tablet's card only,
     no chat's message taken over or sent — ⚠️ A VISIT THAT ENDED WHILE VESTA WAS AWAY (owner's drill, 2026-11-07, #138):
-    the villa's cards are final, VESTA records the visit and the tablet shows its one card. `since`: since when its
-    problem lasts (ISO), a lasting repeat's (stage "lasting"): its Status line counts the repeats from it.
-
-    `after_close`: the end of an incident closed before it (the rule's late all-clear): every chat's card stays and
-    says `status` after the close it shows, edited quietly, the tablet's card with it (no `status`: it stays as it
-    is); the run's message goes in a chat holding a card, and is taken over only in a chat holding none. ⚠️ (owner,
-    2026-12-12, #308: the villa's all-clear replaced the card by a new message, a fresh notification with the old
-    close and nothing saying the door was locked.)"""
+    the villa's cards are final, VESTA records the visit and the tablet shows its one card."""
     m = {"incident_id": int(incident), "text": text, "context": context,
-         **({"status": status, **_in("status_in", status_in)} if status else {}),
-         **({"as_it_stands": True} if as_it_stands else {}), **({"after_close": True} if after_close else {})}
+         **({"status": status, **_in("status_in", status_in)} if status else {})}
     if messages is not None:
         m["messages"] = [[int(c), int(mid)] for c, mid in messages]
     if takes:
@@ -289,12 +280,37 @@ def ha_message(incident: int, text: str, context: str | None, stage: str | None 
         m["at"] = str(at)                              # when the step happened (a visit's alert: when the villa sent it)
     if alone:
         m["alone"] = True                              # the tablet's card only (a visit that ended while VESTA was away)
-    if since:
-        m["since"] = str(since)                        # since when its problem lasts (a lasting repeat's close)
     if stage is not None:
         if stage not in STAGES:
             raise ValueError(f"stage must be one of {', '.join(STAGES)}")
         m["stage"] = stage
+    return m
+
+
+#: What the villa said of an alert a person closed already (`closed_already`), and the step its message is: its
+#: problem over (its automation's late all-clear), its automation no longer watching it (it gave up), its problem
+#: repeated while it lasts (an alert closed "Not a problem").
+ENDED, GAVE_UP, LASTING = "ended", "gave_up", "lasting"
+LATE_STEPS = {ENDED: "closed", GAVE_UP: "closed", LASTING: "lasting"}
+
+
+def closed_already(incident: int, happened: str, text: str, context: str | None, status: str = "",
+                   status_in: dict | None = None, since: str | None = None) -> dict:
+    """The villa's message of the automation run `context` about `incident`, closed already: what `happened`
+    (LATE_STEPS) and the words that say it (`status`, `status_in`: "Cleared on {time}.") — no words: nothing to add.
+    The engine keeps every card where it is and says the words after the close it shows, quietly; the villa's own
+    message goes where a card is (vesta_agent/closed_already.py). `since`: since when its problem lasts (ISO), a
+    lasting repeat's: its Status line counts the repeats from it.
+
+    ⚠️ ONE RULE FOR EVERY LATE WORD (owner, 2026-12-12, #308: the villa's all-clear replaced the card by a new message,
+    a fresh notification with the old close and nothing saying the door was locked). Its giving up (#117) and a
+    lasting repeat had made the same fresh message, saying the close again."""
+    if happened not in LATE_STEPS:
+        raise ValueError(f"happened must be one of {', '.join(LATE_STEPS)}")
+    m = {**ha_message(incident, text, context, stage=LATE_STEPS[happened], status=status or None, status_in=status_in),
+         "closed_already": happened}
+    if since:
+        m["since"] = str(since)                        # since when its problem lasts (a lasting repeat's close)
     return m
 
 

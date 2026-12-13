@@ -145,6 +145,20 @@ stopped_watching:
   ja: "アラートが監視を止めた時点で正常に戻っていました"
   ko: "알림이 감시를 멈췄을 때 정상으로 돌아옴"
 
+# an alert a person closed already whose automation then gave up on it, still not back to normal: said after the close
+# on its card, its moment after these words in each language ("The automation stopped watching it on 13/12/2026 15:34.")
+stopped_watching_late:
+  en: "The automation stopped watching it"
+  fr: "L'automatisation a cessé de le surveiller"
+  id: "Otomatisasi berhenti memantaunya"
+  de: "Die Automatisierung hat aufgehört, es zu überwachen"
+  es: "La automatización dejó de vigilarlo"
+  it: "L'automazione ha smesso di sorvegliarlo"
+  nl: "De automatisering stopte met bewaken"
+  zh: "自动化已停止监视"
+  ja: "オートメーションが監視を停止"
+  ko: "자동화가 감시를 멈춤"
+
 back_online:
   en: "the villa is back online and answers again"
   fr: "la villa est de nouveau en ligne et répond"

@@ -393,20 +393,21 @@ def test_the_rules_give_up_after_not_a_problem_joins_the_incident_it_closed(stor
     desk.reply(store, iid, "not_a_problem", "owner", T0 + timedelta(minutes=7), name="Owner")
     res = desk.intake(store, event(phase="abandoned", still_true=True), T0 + timedelta(minutes=30))
     assert res["decision"] == "abandoned_late" and res["ha_messages"][0]["incident_id"] == iid
-    assert res["ha_messages"][0]["status"].startswith("Not a problem on Telegram (Owner)."), res["ha_messages"]
+    # said after its close on its card (owner, 2026-12-12, #308's rule): what happened, and words for it
+    assert res["ha_messages"][0]["closed_already"] == "gave_up" and res["ha_messages"][0]["status"], res["ha_messages"]
     assert not res["send"] and not res["actions"]                       # nobody told again, nothing reopened
 
 
 def _quiet(res) -> bool:
-    """Nothing told by the desk: no message, no Kiosk fault moved; the villa's own message of the repeat taken over as
-    the closed incident's card, saying its close again (owner, 2026-11-20: one card, not one per repeat), the repeat a
-    line of its Status counted since the close (owner, 2026-11-20, #201). Its rule alone is told, to repeat it no more
+    """Nothing told by the desk: no message, no Kiosk fault moved; the villa's own message of the repeat said on the
+    closed incident's card, after its close (owner, 2026-11-20: one card, not one per repeat; 2026-12-12, #308), the
+    repeat a line of its Status counted since the close (owner, 2026-11-20, #201). Its rule alone is told, to repeat it no more
     (owner, 2026-11-21: result.quiet_rule)."""
     taken = res.get("ha_messages") or []
     told = all(isinstance(a, dict) and a.get("action") == "rule.quiet" for a in res["actions"])
     return (not res["send"] and told and not res.get("settle") and len(taken) == 1
             and taken[0].get("incident_id") == res["incident_id"] and taken[0].get("stage") == "lasting"
-            and taken[0].get("as_it_stands") and bool(taken[0].get("since")))
+            and taken[0].get("closed_already") == "lasting" and bool(taken[0].get("since")))
 
 
 def test_not_a_problem_holds_while_the_rule_repeats_it_then_its_all_clear_ends_it(store):

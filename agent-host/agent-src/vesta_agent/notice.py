@@ -391,7 +391,7 @@ class Notices:
         bottom line in the chat's language (`bottom`: the step, then the skill's `status`, `status_in` its other
         languages) and the step it was drawn from (`said`, so the copy another chat gets is drawn in its own:
         `restatus`). `to`, `also`: whom the heading's "To:" may name (`heading`). `stands`: (bottom line, said) of a
-        close the copy shows already, kept word for word under the new heading (Outcome._close_shown).
+        close the copy shows already, kept word for word under the new heading (closed_already.ClosedAlready.stands).
 
         ⚠️ ONE DRAWER OF A CARD'S FIRST DRAWING (architecture review 2026-11-26, item 3): the agent's own message
         (posting.Poster.post) and the villa's taken over (Outcome.adopt_ha) each spelled these four steps, and the
