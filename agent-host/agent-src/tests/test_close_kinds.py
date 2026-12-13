@@ -55,7 +55,7 @@ def test_a_button_close_keeps_its_kinds_promise(store, place, option, kind):
     assert inc["reply"] == mf.done_in(place, "JM", kind)
     assert W.stage(inc, T0 + timedelta(minutes=6)) == (W.LASTING if kind.holds else W.AWAITING_READ)
     assert (store.last_task(f"incident:{iid}")["status"] == TASK_NOT_A_PROBLEM) == kind.holds
-    assert quieted(res) == kind.holds
+    assert not quieted(res)              # chased, its Automation's run was told at its opening: never twice
     # its Automation repeats it: held, a line of its card; a Done's alert back within its watch opens again
     again = desk.intake(store, event(), T0 + timedelta(minutes=30), occupancy_reader=lambda: "occupied")
     assert (again["decision"] == "lasting") == kind.holds
@@ -73,10 +73,19 @@ def test_a_cockpit_close_keeps_its_kinds_promise(store, kind):
     assert inc["reply"] == mf.done_in(mf.IN_COCKPIT, "JM", kind)
     assert W.stage(inc, T0 + timedelta(minutes=6)) == (W.LASTING if kind.holds else W.AWAITING_READ)
     assert (store.last_task(f"incident:{iid}")["status"] == TASK_NOT_A_PROBLEM) == kind.holds
-    # told by the desk at its next look: a close that holds quiets its Automation, as on Telegram
-    out = {"send": [], "actions": []}
-    assert desk.cockpit_closes(store, out, desk.terms(), T0 + timedelta(minutes=6)) == [iid]
-    assert quieted(out) == kind.holds
+    # told by the desk at its next look, as on Telegram; its Automation's run, told at its opening, not told twice
+    out = desk.tick(store, T0 + timedelta(minutes=6))
+    assert out["cockpit_closed"] == [iid] and not quieted(out)
+
+
+@pytest.mark.parametrize("option, kind", [("done", DONE), ("not_a_problem", NOT_A_PROBLEM)])
+def test_an_alert_vesta_does_not_chase_quiets_its_automation_once_it_holds(store, option, kind):
+    # a P3 (the morning digest): its Automation repeats it until a "Not a problem" holds it, then once only
+    iid = desk.intake(store, {**event(), "priority": "P3"}, T0, occupancy_reader=lambda: "occupied")["incident_id"]
+    assert store.incident(iid)["state"] == Incident.DIGEST
+    res = desk.reply(store, iid, option, "owner", T0 + timedelta(minutes=5), name="JM")
+    assert quieted(res) == kind.holds
+    assert not quieted(desk.tick(store, T0 + timedelta(minutes=10)))
 
 
 def test_an_alerts_life_from_open_to_over(store):

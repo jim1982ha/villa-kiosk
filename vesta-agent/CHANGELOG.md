@@ -1,3 +1,7 @@
+## 0.12.569
+
+- Once VESTA is chasing an alert, the villa's automation is told to stop repeating it whatever made it so. Before, an alert that was waiting for people to be in and then became a normal alert, or one raised back to a chase, got one more repeat from the automation.
+
 ## 0.12.568
 
 - Behind the scenes: what each message from the villa means for an alert (new, back, still lasting, ended, ended after a close) is now decided in one place. Nothing changes in Telegram or the VESTA UI.
