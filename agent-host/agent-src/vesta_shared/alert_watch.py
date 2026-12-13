@@ -3,8 +3,9 @@ to (`standing`: open, accepted while it lasts, back within its watch, closed bef
 every note its life writes — its open run's clearing (clear_since, silent_told), THE close and the watch that follows
 (how a close carries or drops it, until when it lasts, whether an alert now reopens a closed one, whether its watch is
 over), its "Not a problem" while it lasts, the read-again after a person's close, and THE reopening that ends a run's
-notes — where its life stands now (`stage`), the one reading of those notes for every reader outside, and what one
-look at its devices leads to at that stage (`look`: still there, over, cannot tell). A person's
+notes — what a villa message means for its alert, its record brought up to date (`hear`: new, back, still lasting,
+ending, ending after a close), where its life stands now (`stage`), the one reading of those notes for every reader
+outside, and what one look at its devices leads to at that stage (`look`: still there, over, cannot tell). A person's
 close comes with its kind (close_kind), which says what it promises. The desk dispatches on the verdict and keeps
 every word.
 
@@ -433,6 +434,94 @@ def not_over(store: Store, iid: int) -> dict:
     """Closed `iid` read again still there: the same run open again, Home Assistant no longer watching it (the desk does:
     ABANDONED). Its notes as written."""
     return reopened(store, iid, {ABANDONED: True}, closed_at=None, reply=None)
+
+
+# ------------------------------------------------------------------------- what a villa message means for its alert
+#: What `hear` answers, beside standing's OPEN (its open alert again: a repeat, or its rule restating what it claims —
+#: filed, its record brought up to date), LASTING (closed "Not a problem" and still lasting: recorded), BACK (closed
+#: and watched still: reopened as a new run) and NEW (a new alert, for the desk to open; an end or a restating of
+#: nothing known: nothing) — an end of its open alert: CLEARS (back to normal: the desk closes it) or GIVES_UP (its rule
+#: stopped watching it still there: noted, the desk takes it over); an end of one closed already: CLEARED_LATE (its
+#: all-clear) or GAVE_UP_LATE (its rule giving up) — the desk says it after the close; HELD_OFF: a new or returning
+#: alert while the desk opens none (its maintenance gate): nothing changed
+CLEARS, GIVES_UP = "clears", "gives_up"
+CLEARED_LATE, GAVE_UP_LATE = "cleared_late", "gave_up_late"
+HELD_OFF = "held_off"
+#: What a repeat of an open alert brings that its record keeps: Home Assistant's latest words and what it claims
+REPEAT_FIELDS = ("message", "summary", "label", "claim", "bad_states", "mode", "state", "entities", "priority",
+                 "severity", "reason")
+#: What a rule restating itself changes on its open alert: how it is judged from now on — never its words
+RESTATE_FIELDS = ("claim", "bad_states", "mode", "entities")
+#: What a rule giving up while its problem is still there leaves on its open alert: how the desk judges it from now on
+GAVE_UP_FIELDS = ("mode", "bad_states")
+
+
+@dataclass(frozen=True)
+class Heard:
+    """What one villa message did to its alert. `verdict`: above; `incident`: the alert it is about, as found before
+    this message changed it (None: NEW, HELD_OFF) — for an end of one closed already, as it stands after; `notes`: its
+    notes as this message wrote them (a repeat, a restating, a giving up, a coming back); `last_seen`: a repeat's, when
+    its alert was seen before this one (store moment); `lasted`: the alert closed "Not a problem" whose problem this
+    all-clear ended (its next alert is a new occurrence)."""
+    verdict: str
+    incident: dict | None = None
+    notes: dict | None = None
+    last_seen: str | None = None
+    lasted: dict | None = None
+
+
+def _fields(ev: dict, names) -> dict:
+    return {k: ev[k] for k in names if ev.get(k) is not None}
+
+
+def hear(store: Store, ev: dict, now: datetime, opens=None) -> Heard:
+    """THE meaning of villa message `ev` (the desk's normalised event: an alert, an end — resolved, abandoned — or a
+    restating) for its alert at `now`, its record already brought up to date — ONE place answers "a new alert, one
+    back, one still lasting, one ending, one ending after a close", as `look` does for a look at its devices.
+    `opens`: the desk's gate for a new alert (a call answering whether one opens now; None: always) — asked only for an
+    alert new or back. The desk keeps every word, every send, the close and the chase.
+
+    ⚠️ ONE ANSWER, FOUR ENTRANCES (architecture review 2026-12-13, item 5): the desk's intake, all-clear, giving up and
+    restating each asked `standing`, filed the incident and made their own sequence of record changes; the desk and
+    this module changed together 11 times in a month."""
+    st = standing(store, ev, now)
+    phase = ev.get("phase", "opened")
+    if phase in ENDS:
+        if st.verdict == OPEN:
+            inc = file(store, st, ev)
+            if phase == "resolved" or all_clear(ev):
+                return Heard(CLEARS, inc)
+            # ⚠️ "STOPPED WATCHING" IS NOT "STILL NOT CLEAR" (architecture review 22): still there, the desk judges it
+            return Heard(GIVES_UP, inc, store.note(inc["id"], {ABANDONED: True, **_fields(ev, GAVE_UP_FIELDS)}))
+        # ⚠️ ITS PROBLEM'S END, WHATEVER RUN SAYS IT (owner, 2026-11-21, #210): the "Not a problem" it ends takes it
+        if st.ends is not None:
+            lasted(store, st.ends)
+        late = st.incident if st.verdict == LATE else st.ends
+        if late is None:
+            return Heard(NEW)
+        return Heard(CLEARED_LATE if phase == "resolved" else GAVE_UP_LATE, store.incident(late["id"]),
+                     lasted=st.ends)
+    if phase != "opened":
+        # its rule restating what it claims: its open alert judged by it from now; nothing open, nothing
+        if st.verdict != OPEN:
+            return Heard(NEW)
+        inc = file(store, st, ev)
+        return Heard(OPEN, inc, store.note(inc["id"], _fields(ev, RESTATE_FIELDS)))
+    if st.verdict == LASTING:
+        # ⚠️ NOT A PROBLEM IS NOT BACK (owner, 2026-11-20, #201): recorded, never reopened, never a new number
+        lasted_again(store, st.incident, now)
+        return Heard(LASTING, st.incident)
+    if st.verdict == OPEN:
+        # its alert again: counted, and what it says now on it — whatever was seen clearing is not over
+        inc = file(store, st, ev)
+        store.touch_incident(inc["id"], now.isoformat())
+        return Heard(OPEN, inc, repeated(store, inc["id"], _fields(ev, REPEAT_FIELDS)), last_seen=inc["last_seen_at"])
+    if opens is not None and not opens():
+        return Heard(HELD_OFF)
+    if st.verdict == BACK:
+        inc = file(store, st, ev)
+        return Heard(BACK, inc, came_back(store, inc["id"], ev, now.isoformat()))
+    return Heard(NEW)
 
 
 # ------------------------------------------------------------------------------------------------ where its life stands

@@ -458,16 +458,15 @@ def still_lasting(store: Store, inc: dict, ev: dict, now: datetime, out: dict,
                   params: VillaParams | None = None) -> dict:
     """The rule repeated alert `inc`, closed "Not a problem" while it lasts (alert_watch.LASTING): the problem lasts, as
     the person said.
-    Recorded: never reopened, never a new number, nobody reminded or told by the desk. The villa's own message of the
-    repeat is said on its card, after its close, as a late all-clear's end is (_after_close), so the chat keeps ONE
-    card for the problem.
+    Recorded (alert_watch.hear): never reopened, never a new number, nobody reminded or told by the desk. The villa's
+    own message of the repeat is said on its card, after its close, as a late all-clear's end is (_after_close), so the
+    chat keeps ONE card for the problem.
 
     ⚠️ NOT A PROBLEM IS NOT BACK (owner, 2026-11-20, #201): the door left unlocked on purpose, its rule repeating every
     30 minutes, reopened "Back" at each repeat after the press, its reminders and escalation started again.
     ⚠️ ...NOR A NEW MESSAGE EVERY 30 MINUTES (owner, 2026-11-20: "Wasn't it merged into a single telegram notification
     before?"): left as the villa sent it, each repeat stayed a card of its own, "Master Bedroom door unlocked / New
     alert", at 13:59, 14:29, 14:59."""
-    W.lasted_again(store, inc, now)
     store.audit("alert-desk", "lasting", {"incident": inc["id"], "rule": ev.get("rule_id"),
                                           "run": ev.get("ha_incident")})
     # ⚠️ ...AND EACH REPEAT IN ITS STATUS (owner, 2026-11-20, #201: "the message needs to reflect the timings of
@@ -511,22 +510,22 @@ def intake(store: Store, ev: dict, now: datetime, params: VillaParams | None = N
     sev = priority(ev, route)
     key = alert_keys(ev)[0]
     out = {"send": [], "actions": [], "incident_id": None, "decision": None}
-    # where this alert stands (alert_watch.standing: ONE answer to "the same problem as before?")
-    st = W.standing(store, ev, now)
-    cur = W.file(store, st, ev) if st.verdict == W.OPEN else None
-    if st.verdict == W.LASTING:
-        return still_lasting(store, st.incident, ev, now, out, params)
-    # ⚠️ THE KIOSK'S SWITCH (owner, 2026-10-29; vesta_shared.maintenance.takes_up, the gate every door asks): no longer
-    # a villa helper no screen showed. Only a NEW alert is held: one already open carries on as before (its promise)
-    if cur is None and not takes_up(sev):
+    # what this alert means for its record, the record brought up to date (alert_watch.hear: ONE answer to "the same
+    # problem as before?") — ⚠️ THE KIOSK'S SWITCH (owner, 2026-10-29; vesta_shared.maintenance.takes_up, the gate
+    # every door asks): no longer a villa helper no screen showed. Only a NEW alert is held: one already open carries on
+    # as before (its promise)
+    h = W.hear(store, ev, now, opens=lambda: takes_up(sev))
+    if h.verdict == W.LASTING:
+        return still_lasting(store, h.incident, ev, now, out, params)
+    if h.verdict == W.HELD_OFF:
         out["decision"] = "maintenance_mode"; store.audit("alert-desk", "suppressed_maintenance", ev); return out
-    if cur:
-        last = moment_key(cur["last_seen_at"])[0]
-        store.touch_incident(cur["id"], now.isoformat())
+    if h.verdict == W.OPEN:
+        cur = h.incident
+        last = moment_key(h.last_seen)[0]
         out["incident_id"] = cur["id"]
         # ⚠️ WHAT IT SAYS NOW (owner, 2026-10-13, the house pump's #5: "last confirmed: 2026-10-01" every morning while
         # Home Assistant's own message said 2026-10-11): a repeat carries the alert's latest words, claim and priority
-        cur = _restated(store, cur, ev, sev, now, route, out)
+        cur = _restated(store, cur, h.notes, sev, now, route, out)
         # ⚠️ EXPECTED WHILE NOBODY IS IN (owner, 2026-11-12, #167-P2): held, or no longer — before any repeat is told
         if cur["state"] == Incident.HELD or (cur["state"] in Incident.CHASED and does(sev, route) == "chase"):
             hold = expected(store, notes_of(cur), now, client)
@@ -555,8 +554,8 @@ def intake(store: Store, ev: dict, now: datetime, params: VillaParams | None = N
         # P2, P3"): a repeat went to the facility manager whatever the priority, unlike the alert it repeats
         out["send"] += tell(sev, "still", incident=cur["id"], ladder=route.get("ladder", True), **about(cur, status))
         return out
-    if st.verdict == W.BACK:
-        return reopen(store, W.file(store, st, ev), ev, now, sev, route, out, zone=zone)
+    if h.verdict == W.BACK:
+        return reopen(store, h.incident, ev, now, sev, route, out, zone=zone, notes=h.notes)
     hold = expected(store, ev, now, client) if does(sev, route) == "chase" else None
     iid = store.new_incident(key, rule_id, eid, sev, ev, now.isoformat())
     carry_check(store, iid, route, ev)
@@ -579,11 +578,6 @@ def intake(store: Store, ev: dict, now: datetime, params: VillaParams | None = N
     _ladder(store, iid, ev, now, sev, route, out)
     quiet_rule(store.incident(iid), ev.get("ha_incident"), out)     # chased: VESTA reminds, the rule repeats no more
     return out
-
-
-#: What a repeat of an open alert brings that the incident keeps: Home Assistant's latest words and what it claims.
-RESTATED = ("message", "summary", "label", "claim", "bad_states", "mode", "state", "entities", "priority", "severity",
-            "reason")
 
 
 def expected(store: Store, p: dict, now: datetime, client) -> demand.Hold | None:
@@ -670,8 +664,9 @@ def does(sev: str, route: dict | None = None) -> str:
     return "log" if d == "chase" and route is not None and not route.get("ladder", True) else d
 
 
-def _restated(store: Store, cur: dict, ev: dict, sev: str, now: datetime, route: dict, out: dict) -> dict:
-    """`cur` with what Home Assistant says of it now (RESTATED), and its priority — what the new priority does
+def _restated(store: Store, cur: dict, p: dict, sev: str, now: datetime, route: dict, out: dict) -> dict:
+    """`cur` with what Home Assistant says of it now (its notes `p`, as alert_watch.hear wrote them), and its
+    priority — what the new priority does
     (priority_does): the ladder started when it chases on an incident that was not chased; the chase stopped when it
     no longer does.
 
@@ -679,8 +674,6 @@ def _restated(store: Store, cur: dict, ev: dict, sev: str, now: datetime, route:
     its alert was open changed the number only — the facility manager was reminded, the owner told after 45 min, and
     its Kiosk fault stayed open, for an alert now meant for the morning digest."""
     cur = dict(cur)                                # a store row
-    # it fired again: whatever was seen clearing is not over
-    p = W.repeated(store, cur["id"], {k: ev[k] for k in RESTATED if ev.get(k) is not None})
     carry_check(store, cur["id"], route, p)
     _reprioritised(store, cur, p, sev, now, route, out)
     return store.incident(cur["id"])
@@ -737,7 +730,7 @@ def _ladder(store: Store, iid: int, ev: dict, now: datetime, sev: str, route: di
 
 
 def reopen(store: Store, inc: dict, ev: dict, now: datetime, sev: str, route: dict, out: dict,
-           status: str | None = None, zone: str | None = None) -> dict:
+           status: str | None = None, zone: str | None = None, *, notes: dict) -> dict:
     """`inc`, closed, open again under its own number — the ONE way an incident reopens (architecture review 24: two
     hand-written copies differed on the count, the alert's text, the heading). Without `status`: it came back (an alert
     within reopen_hours) — a new run of it, counted, its text and states Home Assistant's latest, "Back again". With
@@ -749,11 +742,14 @@ def reopen(store: Store, inc: dict, ev: dict, now: datetime, sev: str, route: di
 
     ⚠️ A RUN'S "CLEAR SINCE" ENDS WITH IT (villa's #54, 2026-10-18): main power back at 11:30:15 was closed at
     11:30:17 — the "back to normal since 10:40" of the run closed at 10:50 was still on the incident, so the new run
-    read as 50 minutes clear. Either way it reopens, it is bad now: seen_again counts its clear_minutes afresh."""
+    read as 50 minutes clear. Either way it reopens, it is bad now: seen_again counts its clear_minutes afresh.
+
+    `notes`: its notes as its reopening wrote them — alert_watch.hear (it came back), alert_watch.not_over (still
+    there)."""
     came_back_now = status is None
-    # the run that ended takes its notes with it (alert_watch.RUN_NOTES: its clearing, its "Not a problem", its check);
+    # the run that ended took its notes with it (alert_watch.RUN_NOTES: its clearing, its "Not a problem", its check);
     # still there, Home Assistant no longer watches it: the desk does (seen_again)
-    p = W.came_back(store, inc["id"], ev, now.isoformat()) if came_back_now else W.not_over(store, inc["id"])
+    p = notes
     carry_check(store, inc["id"], route, p)
     carry_to(store, inc["id"], sev, p)
     inc = store.incident(inc["id"])
@@ -783,12 +779,12 @@ def resolved(store: Store, ev: dict, now: datetime, params: VillaParams | None =
     Home Assistant already sent its own all-clear to the group: the desk writes only
     when a person was being chased, to tell them no reply is needed any more."""
     out = {"send": [], "actions": [], "incident_id": None, "decision": "resolved_unknown"}
-    st = W.standing(store, ev, now)
-    inc = W.file(store, st, ev) if st.verdict == W.OPEN else None
+    h = W.hear(store, ev, now)
+    inc = h.incident if h.verdict == W.CLEARS else None
     if not inc:
         # ⚠️ ALREADY CLOSED HERE, STILL ITS MESSAGE (architecture review 22): the desk saw it over first (seen_again, a
         # Done) — Home Assistant's all-clear then stayed a second message in the group, without its incident's number
-        late = _closed_already(store, st)
+        late = _closed_already(store, h)
         if late and not VS.transition(visit_of(ev), None, notes_of(late), "resolved").tell:
             # a visit the villa closed while VESTA was away, closed at its first event (visit_intake): its replayed
             # close changes nothing seen (owner's drills, 2026-11-07, #141, #143)
@@ -874,20 +870,17 @@ def answer_said(ans: dict, when: str, who: str, end: bool = False) -> Said:
                  for lang, lab in (b.get("labels") or {}).items() if lang in SW.LANGS})
 
 
-def _closed_already(store: Store, st) -> dict | None:
-    """An all-clear (or a rule giving up) of no open alert (`st`: its alert_watch.standing): the problem a person said
-    was "Not a problem" while it lasts is over when it says so (alert_watch.lasted: its next alert is a new
-    occurrence), and the incident of its run closed lately (LATE), read as it stands now — or None.
+def _closed_already(store: Store, h) -> dict | None:
+    """An all-clear (or a rule giving up) of no open alert (`h`: what alert_watch.hear made of it): the incident closed
+    already it is told on (CLEARED_LATE, GAVE_UP_LATE: its run's closed lately, or the "Not a problem" it ended), read
+    as it stands now — or None. A "Not a problem" it ended is recorded.
 
     ⚠️ ITS PROBLEM'S END, WHATEVER RUN SAYS IT (owner, 2026-11-21, #210): the villa's system restarted while the door
     stayed unlocked, so its all-clear came from another run than the alert's; it stayed a message of its own in the
     group beside the card. The incident it ends takes it, as its own run's would."""
-    if st.ends is not None:
-        W.lasted(store, st.ends)
-        store.audit("alert-desk", "lasting_over", {"incident": st.ends["id"]})
-    if st.verdict == W.LATE:
-        return store.incident(st.incident["id"])
-    return store.incident(st.ends["id"]) if st.ends is not None else None
+    if h.lasted is not None:
+        store.audit("alert-desk", "lasting_over", {"incident": h.lasted["id"]})
+    return h.incident if h.verdict in (W.CLEARED_LATE, W.GAVE_UP_LATE) else None
 
 
 def _after_close(late: dict, ev: dict, out: dict, decision: str, happened: str, words: Said,
@@ -1104,7 +1097,8 @@ def seen_again(store: Store, now: datetime, client, clear_minutes: float, out: d
             if look.step == W.STILL_THERE:
                 reopen(store, now_inc, {}, now, inc["severity"],
                        route_for(inc["rule_id"], notes_of(inc).get("blueprint")), out,
-                       status=say("still_after_done", who=who, words=joined(words)))
+                       status=say("still_after_done", who=who, words=joined(words)),
+                       notes=W.not_over(store, inc["id"]))
                 store.audit("alert-desk", "not_quiet", {"incident": inc["id"], "still": words})
                 reopened.append(inc["id"])
             elif look.step == W.UNCHECKED and words:
@@ -1213,10 +1207,6 @@ def _automations_by_uid(client) -> dict[str, str] | None:
         return None
 
 
-#: What a rule restating itself changes on its open alert: how it is judged from now on — never its words.
-RESTATES = ("claim", "bad_states", "mode", "entities")
-
-
 def restated(store: Store, ev: dict, now: datetime) -> dict:
     """The rule restated what it claims now (it was saved, reloaded, or the villa's system started): its open alert is
     judged from now by that claim (seen_again), at that priority. Nothing is sent to anyone.
@@ -1225,12 +1215,11 @@ def restated(store: Store, ev: dict, now: datetime) -> dict:
     6200 W while its alert was open; the save cancelled the rule's run, so no all-clear ever came, and the desk kept
     reading the alert against 4000 W with 6000 W on the phase — it could never close, and a Done would reopen it."""
     out = {"send": [], "actions": [], "incident_id": None, "decision": "restated_nothing_open"}
-    st = W.standing(store, ev, now)
-    cur = W.file(store, st, ev) if st.verdict == W.OPEN else None
-    if not cur:
+    h = W.hear(store, ev, now)                       # its open alert judged by what it claims now (alert_watch.hear)
+    if h.verdict != W.OPEN:
         return out
+    cur, p = h.incident, h.notes
     out["incident_id"], out["decision"] = cur["id"], "restated"
-    p = store.note(cur["id"], {k: ev[k] for k in RESTATES if ev.get(k) is not None})
     route = route_for(ev["rule_id"], ev.get("blueprint"))
     carry_check(store, cur["id"], route, p)
     sev = priority(ev, route)
@@ -1248,27 +1237,28 @@ def abandoned(store: Store, ev: dict, now: datetime, params: VillaParams | None 
     ⚠️ "STOPPED WATCHING" IS NOT "STILL NOT CLEAR" (architecture review 22): the rule's own message said "cleared just
     inside the limit — back to normal now", and the desk told the owner "Still not clear" with Done / Need help."""
     out = {"send": [], "actions": [], "incident_id": None, "decision": "abandoned_unknown"}
-    st = W.standing(store, ev, now)
-    inc = W.file(store, st, ev) if st.verdict == W.OPEN else None
+    h = W.hear(store, ev, now)
+    inc = h.incident if h.verdict in (W.CLEARS, W.GIVES_UP) else None
     if not inc:
         # ⚠️ ALREADY CLOSED BY A PERSON, STILL ITS MESSAGE (owner, 2026-11-04, #117: "Not a problem" pressed at 15:11,
         # then the rule's own "Still not clear after 30min: no longer tracking this incident" at 15:34, a message with no
         # number and no priority): the rule gave up on a run a person had already closed. Its message becomes the
         # incident's: said after its close on its card, never a second, nameless alert (owner, 2026-12-12, #308's rule)
-        late = _closed_already(store, st)
+        late = _closed_already(store, h)
         if late:
             _after_close(late, ev, out, "abandoned_late", R.GAVE_UP, _gave_up(ev))
         return out
     out["incident_id"] = inc["id"]
-    if W.all_clear(ev):
+    if h.verdict == W.CLEARS:
         cleared = _close(store, inc, now, out, ended(say("stopped_watching")), terms=terms(params))
         out["decision"] = "abandoned_cleared"
         # ⚠️ ITS OWN MESSAGE SAYS THE SAME END (architecture review 23): taken over with the rule's "🔶 no longer
         # tracked" as its status, Home Assistant's "✅ cleared just inside the limit" became an orange warning
         out["ha_messages"] = [R.ha_message(inc["id"], context=ev.get("_context_id"), stage="closed", **about(inc, cleared))]
         return out
-    store.note(inc["id"], {W.ABANDONED: True, **{k: ev[k] for k in ("mode", "bad_states") if ev.get(k) is not None}},
-               state=Incident.ESCALATED, escalated_at=now.isoformat(), assignee=CHASE["escalates_to"])
+    # still there, noted (alert_watch.hear: the desk judges it from now on): the owner takes it
+    store.update_incident(inc["id"], state=Incident.ESCALATED, escalated_at=now.isoformat(),
+                          assignee=CHASE["escalates_to"])
     out["decision"] = "abandoned"
     # who watches it now, and what to do: the rule stopped, the desk did not (seen_again)
     # ⚠️ SHORT, IN THE READER'S WORDS (owner, 2026-10-15: "I don't understand this latest update"): "when the alert

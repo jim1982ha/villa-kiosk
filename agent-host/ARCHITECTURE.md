@@ -1093,6 +1093,16 @@ still off; an investigation calling a sensor with no value "stopped reporting").
   CONFIRMED, UNCHECKED; LASTS; NOTHING), writing its notes (clearing, silence, the read-again taken, the hold
   refreshed). `desk.seen_again` is one loop: it reads the devices, says the words, closes (`_close`) or reopens
   (`reopen`). Events of an alert were already one answer (`standing`, `close`, `stage`). Tests: `test_alert_look.py`.
+- **What a villa message means for its alert: `alert_watch.hear` (architecture review, 2026-12-13, item 5).** The
+  desk's four entrances (intake, resolved, abandoned, restated) each asked `standing`, filed the incident and made
+  their own record changes (repeated, came_back, lasted_again, lasted, the ABANDONED note, the restated claim). Now
+  `hear(store, ev, now, opens)` answers once, the record already changed: OPEN (a repeat: filed, counted, its latest
+  words — `REPEAT_FIELDS`; or a restating: `RESTATE_FIELDS`), BACK (reopened as a new run), LASTING (recorded), NEW,
+  HELD_OFF (the desk's maintenance gate, `opens`, asked only for an alert new or back), CLEARS and GIVES_UP (an end of
+  its open alert: the desk closes or escalates it), CLEARED_LATE and GAVE_UP_LATE (an end of one closed already: said
+  after its close; `lasted`, the "Not a problem" it ended). The desk keeps the words, the sends, the close, the chase
+  and its audit lines; `desk.reopen` takes the notes its reopening wrote (`hear`, or `not_over` after a read-again).
+  `standing`, `file` and the record changes stay for a villa's edited desk. Tests: `test_alert_hear.py`.
 - **Whom an alert reaches: `vesta_shared/alert_routes.py`; who has an offline device: preventive-maintenance
   `endings.holders` (architecture review, 2026-11-27).** `route`, `reaches` and `follow` read the alert desk's routes
   and people_roles once: the desk (`route_for`, `recipients`) and the villa's values (`villa_files.villa_values`:
