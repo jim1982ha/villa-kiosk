@@ -515,12 +515,13 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
               the controls, "tap for live" among them); a press on an arrow is a control's, and restarts the countdown. */}
           {mark && shown !== null && (
             <div className="camera-mark-view">
-              <img src={cameraMarkUrl(mapping.entityId, mark.name)} alt={`${mapping.label}, ${fmtChartStamp(mark.at, 24)}`} />
+              {/* one element per picture: the one stepped from never stands in while the next loads */}
+              <img key={mark.name} src={cameraMarkUrl(mapping.entityId, mark.name)} alt={`${mapping.label}, ${fmtChartStamp(mark.at, 24)}`} />
               {/* on the picture's sides, clear of the names above and the bar below */}
               <Button on="photo" icon={<ChevronLeft />} label="Earlier picture" className="camera-mark-step prev"
-                disabled={shown === 0} onClick={() => setShown(shown - 1)} />
+                disabled={shown === 0} onClick={() => setShown((s) => (s === null ? s : Math.max(0, s - 1)))} />
               <Button on="photo" icon={<ChevronRight />} label="Later picture" className="camera-mark-step next"
-                disabled={shown >= marks.list.length - 1} onClick={() => setShown(shown + 1)} />
+                disabled={shown >= marks.list.length - 1} onClick={() => setShown((s) => (s === null ? s : Math.min(marks.list.length - 1, s + 1)))} />
             </div>
           )}
         </div>
@@ -539,6 +540,8 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
           vertical={railVertical}
           // a tap opens the picture taken in that slice (cameraMarks)
           onPick={openMark}
+          // the picture shown, on the bar where LIVE stands: its moment, its time
+          moment={mark && { at: mark.at, label: fmtChartStamp(mark.at, 24) }}
           // Five-minute intervals, as every timeline (utils/trendInterval): "was there presence / was the camera down
           // in this slice", not "for exactly how long".
           hours={CAMERA_BAR_HOURS}

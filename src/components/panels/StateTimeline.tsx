@@ -102,6 +102,9 @@ interface Props {
   /** A tap on the bar: [from, to) in epoch ms, the slice under it — from the start of the raised run it is part of,
    *  in the player look (the camera's bar opens the picture of what it saw then). */
   onPick?: (from: number, to: number) => void;
+  /** A moment shown on the bar in the player look, in LIVE's place (owner, 2026-12-13: "highlight … what snapshot are
+   *  we looking at … show the timestamp of the snapshot"): the dot moves to it, blue, its time above it. */
+  moment?: { at: number; label: string };
 }
 
 /** The hours marked under a player-look line: 00h, 06h, 12h, 18h on the villa's clock in the window, as fractions
@@ -119,7 +122,7 @@ export function playerHours(start: number, end: number): { label: string; frac: 
 
 export default function StateTimeline({
   data, hours, end, colorFor: ownColour, labelFor, height, legend, status, vertical,
-  baselineStates, grainMs, player: playerLook, onPick,
+  baselineStates, grainMs, player: playerLook, onPick, moment,
 }: Props) {
   const player = vertical ? undefined : playerLook;
   // Unavailable/unknown are the legend's colour on EVERY timeline, whatever
@@ -205,8 +208,12 @@ export default function StateTimeline({
             {playerHours((end ?? timeKey) - hours * 3_600_000, end ?? timeKey).map((h) => (
               <span key={h.label} className={`player-hour h${h.label.slice(0, 2)}`} style={{ left: `${h.frac * 100}%` }}>{h.label}</span>
             ))}
-            {/* now, at the right end: only a window that ends now is live */}
-            {end === undefined && <span className="player-live"><span className="player-live-dot" /><span>LIVE</span></span>}
+            {/* now, at the right end: only a window that ends now is live; a moment shown takes its place */}
+            {moment ? (() => {
+              const f = Math.min(1, Math.max(0, (moment.at - ((end ?? timeKey) - hours * 3_600_000)) / (hours * 3_600_000)));
+              // its time slides by the same fraction, so it stays on the bar at either end (--f)
+              return <span className="player-moment" style={{ left: `${f * 100}%`, ["--f" as string]: f }}><span className="player-live-dot" /><span>{moment.label}</span></span>;
+            })() : end === undefined && <span className="player-live"><span className="player-live-dot" /><span>LIVE</span></span>}
             {hover && <div className="state-timeline-cursor" style={{ left: `${hover.frac * 100}%` }} />}
           </div>
         ) : (
