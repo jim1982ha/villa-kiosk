@@ -4738,12 +4738,144 @@ async def _record_announcement(_app: web.Application, event) -> dict | None:
     return await ANNOUNCED.add(record, _announcements_with)
 
 
+# ── The add-on's own connection to the villa's system: one, with a job per subscriber (architecture review 2026-12-13) ─
+# The add-on listens to the villa's system for its own jobs: the villa's announcements, and the cameras' motion sensors
+# (a red mark's picture). ⚠️ ONE CONNECTION, JOBS APART: they shared one loop, its message ids counted by hand, and the
+# announcements' subscription refused took the camera pictures down with it. VillaLink owns the connection, the sign-in,
+# the reconnecting and the ids; each job is a subscriber saying what it subscribes to (asked again every RECHECK_S, so a
+# job's subscription follows what changed: a camera paired, a sensor renamed) and what it does with an event. A job that
+# is refused or fails is said in the log and the others go on.
+class VillaLink:
+    """The add-on's one connection to the villa's system, serving `subscribers` (each with `name`, `async wanted()` —
+    the subscribe messages it needs now, without ids — and `async on_event(event)`). `serve(ws)` runs one connection
+    already signed in; `run()` connects, signs in and serves for the add-on's whole life."""
+
+    RECHECK_S = 60
+
+    def __init__(self, session_of, subscribers: list):
+        self.session_of = session_of          # () → the add-on's ClientSession
+        self.subscribers = list(subscribers)
+
+    async def serve(self, ws) -> None:
+        """One signed-in connection: each subscriber's subscriptions made, made again whenever what it wants changes,
+        and each event handed to the subscriber whose subscription it came from; returns when the connection closes."""
+        n = 0
+        held: dict = {}                       # subscriber index → (what it wants, the ids it holds)
+        stuck: set = set()                    # subscribers that could not say what to watch: said once
+        owner: dict = {}                      # subscription id → subscriber index
+        looked = -math.inf
+        while True:
+            if time.monotonic() - looked >= self.RECHECK_S:
+                looked = time.monotonic()
+                for i, sub in enumerate(self.subscribers):
+                    try:
+                        want = await sub.wanted()
+                    except Exception as exc:  # noqa: BLE001 — that job waits for the next look, the others go on
+                        if i not in stuck:
+                            stuck.add(i)
+                            print(f"[supervisor-proxy] {sub.name}: could not say what to watch ({type(exc).__name__}); "
+                                  "said again once it can", flush=True)
+                        continue
+                    stuck.discard(i)
+                    if held.get(i, (None,))[0] == want:
+                        continue
+                    for old in held.get(i, (None, []))[1]:
+                        owner.pop(old, None)
+                        n += 1
+                        await ws.send_json({"id": n, "type": "unsubscribe_events", "subscription": old})
+                    ids = []
+                    for msg in want:
+                        n += 1
+                        ids.append(n)
+                        owner[n] = i
+                        await ws.send_json({**msg, "id": n})
+                    held[i] = (want, ids)
+            try:
+                msg = await ws.receive(timeout=self.RECHECK_S)
+            except asyncio.TimeoutError:
+                continue
+            if msg.type != WSMsgType.TEXT:
+                return
+            try:
+                obj = json.loads(msg.data)
+            except ValueError:
+                continue
+            i = owner.get(obj.get("id")) if isinstance(obj, dict) else None
+            if i is None:
+                continue
+            sub = self.subscribers[i]
+            if obj.get("type") == "result" and not obj.get("success"):
+                print(f"[supervisor-proxy] {sub.name}: the villa's system refused it "
+                      f"({(obj.get('error') or {}).get('message', '')})", flush=True)
+            elif obj.get("type") == "event":
+                try:
+                    await sub.on_event(obj.get("event"))
+                except Exception as exc:  # noqa: BLE001 — one event lost, the job and the others go on
+                    print(f"[supervisor-proxy] {sub.name}: one event not handled ({type(exc).__name__})", flush=True)
+
+    async def run(self) -> None:
+        """Connect, sign in and serve, for the add-on's whole life; reconnect when the villa's system restarts. Says each
+        change of state once, never once per retry."""
+        pause, ceiling = ANNOUNCEMENT_RETRY_S
+        wait, said = pause, None
+        while True:
+            try:
+                async with self.session_of().ws_connect(
+                    f"ws://{SUPERVISOR}/core/websocket", headers=AUTH, heartbeat=30,
+                ) as ws:
+                    await ws.receive_json(timeout=30)                       # auth_required
+                    await ws.send_json({"type": "auth", "access_token": TOKEN})
+                    if (await ws.receive_json(timeout=30)).get("type") != "auth_ok":
+                        raise ConnectionError("the villa's system refused the add-on's token")
+                    if said != "on":
+                        print("[supervisor-proxy] connected to the villa's system: "
+                              + ", ".join(s.name for s in self.subscribers), flush=True)
+                        said = "on"
+                    wait = pause
+                    await self.serve(ws)
+                    raise ConnectionError("the villa's system closed the connection")
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 — any failure here means "reconnect", never "stop listening"
+                if said != "off":
+                    print(f"[supervisor-proxy] not connected to the villa's system ({type(exc).__name__}: {exc}); "
+                          "retrying", flush=True)
+                    said = "off"
+            await asyncio.sleep(wait)
+            wait = min(wait * 2, ceiling)
+
+
+class AnnouncementJob:
+    """The villa's announcements (ha-commands.json `announcement`): each kept for the pages (_record_announcement)."""
+    name = "announcements"
+
+    def __init__(self, app: web.Application):
+        self.app = app
+        if not ANNOUNCEMENT_EVENT:
+            print("[supervisor-proxy] announcements: no event named in ha-commands.json, none are kept", flush=True)
+
+    async def wanted(self) -> list:
+        return [{"type": "subscribe_events", "event_type": ANNOUNCEMENT_EVENT}] if ANNOUNCEMENT_EVENT else []
+
+    async def on_event(self, event) -> None:
+        try:
+            await _record_announcement(self.app, event)
+        except (OSError, StoreTooLarge) as exc:
+            # One not kept, the listener goes on: a full disk must not also lose the next ring.
+            print(f"[supervisor-proxy] announcements: one not kept ({type(exc).__name__})", flush=True)
+
+
 # ── A camera's red marks with a picture (agent-contract.json `cameraMarks`, owner 2026-12-13) ─────────────────────────
 # When a camera's motion sensor turns on, ONE picture of that camera is asked of the villa's system at once
 # (camera.snapshot: the villa's system writes it, this add-on only reads the media folder), under
-# <media>/vesta/cameras/<camera>/<the villa's local time>.jpg; the villa's one photo retention deletes it. Which sensor
-# is a camera's is the Kiosk's own answer (BinarySensorClasses.cameraMotionId), shared by an owner's or facility
-# manager's page beside its rooms (RoomShare, kiosk-rooms.json `cameraMotion`): never re-derived here.
+# <media>/vesta/cameras/<camera>/<the moment the sensor turned on, in the villa's time>.jpg; the villa's one photo
+# retention deletes it. ⚠️ THE ADD-ON PAIRS EACH CAMERA ITSELF (architecture review 2026-12-13, item 1): a camera's
+# linked entity (the shared device configuration) when that detects presence (ha-commands.json `detection`, the rule the
+# page follows too) — it was told by an owner's page, so no picture was taken until one was opened, and each copy of the
+# add-on (VESTA and VESTA dev2) had to be told apart. ⚠️ AND ONE PICTURE PER MOMENT, HOWEVER MANY COPIES RUN: the name
+# is the sensor's own moment (to the second, in the villa's zone), the same for every copy, so a second copy's picture
+# lands on the first's name — that is the guarantee. A copy's own short turn (by its host name) and the look at the
+# camera's folder only spare the villa's system a second request when the first picture is already written.
 CAMERA_MARKS: dict = dict(AGENT_CONTRACT_TABLE.get("cameraMarks") or {})
 CAMERA_MARKS_DIR = os.path.join(MEDIA_DIR, str(CAMERA_MARKS.get("folder") or "vesta/cameras"))
 CAMERA_MARK_STAMP = str(CAMERA_MARKS.get("stamp") or "%Y%m%d_%H%M%S%z")
@@ -4752,132 +4884,112 @@ CAMERA_MARK_GAP_S = float(CAMERA_MARKS.get("gapSeconds") or 10)
 #: whether a name is a picture's is CAMERA_MARK_STAMP's to say (_camera_mark_moment), never a second pattern here.
 CAMERA_MARK_NAME_RE = re.compile(r"^[A-Za-z0-9_+-]+\.jpg$")
 CAMERA_OBJECT_RE = re.compile(r"^[a-z0-9_]+$")
-#: How often the listener looks whether the cameras' sensors changed (a page shared a new pairing).
-CAMERA_MARKS_RECHECK_S = 60
-_camera_mark_at: dict = {}          # camera → when its last picture was asked (monotonic): one per CAMERA_MARK_GAP_S
-_camera_mark_failing: set = set()   # cameras whose last picture failed: said once, again only after one worked
-_camera_mark_tasks: set = set()
+#: What a detection is (ha-commands.json `detection`): the same rule as the page's BinarySensorClasses.isMotionSensor.
+_DETECTION = HA_COMMANDS.get("detection") if isinstance(HA_COMMANDS.get("detection"), dict) else {}
+DETECTION_CLASSES = frozenset(str(c) for c in _DETECTION.get("deviceClasses") or ())
+DETECTION_ID_RE = re.compile(r"(^|[._])(" + "|".join(re.escape(str(w)) for w in _DETECTION.get("idWords") or ["$^"]) + r")([._]|$)")
+#: This copy's turn before it looks whether another copy took the moment already (seconds, by its host name).
+CAMERA_MARK_TURN_S = (int(hashlib.sha256(os.environ.get("HOSTNAME", "").encode()).hexdigest(), 16) % 5) * 0.4
 
 
-def _camera_motion() -> dict:
-    """{motion sensor: [its cameras]} as the Kiosk's pages last shared them (kiosk-rooms.json `cameraMotion`)."""
-    shared = KIOSK_ROOMS.read()
-    pairs = shared.get("cameraMotion") if isinstance(shared, dict) else None
+def detects_presence(entity_id: str, device_class) -> bool:
+    """Whether a binary sensor DETECTS (ha-commands.json `detection`): by its class, or with none by a word of its id."""
+    if not entity_id.startswith("binary_sensor."):
+        return False
+    return str(device_class) in DETECTION_CLASSES if device_class else bool(DETECTION_ID_RE.search(entity_id))
+
+
+def camera_motion_pairs(entity_map: dict, classes: dict) -> dict:
+    """{motion sensor: [its cameras]}: each camera of the device configuration whose linked entity detects presence
+    (`classes`: each linked entity's device_class as the villa's system gives it)."""
     out: dict = {}
-    for cam, motion in (pairs.items() if isinstance(pairs, dict) else ()):
-        if isinstance(cam, str) and cam.startswith("camera.") and isinstance(motion, str) and motion.startswith("binary_sensor."):
-            out.setdefault(motion, []).append(cam)
-    return {m: sorted(c) for m, c in sorted(out.items())}
+    for cam, m in entity_map.items() if isinstance(entity_map, dict) else ():
+        linked = m.get("linkedEntityId") if isinstance(m, dict) and m.get("type") == "camera" else None
+        if isinstance(cam, str) and cam.startswith("camera.") and isinstance(linked, str) \
+                and AGENT_ENTITY_RE.fullmatch(linked) and detects_presence(linked, classes.get(linked)):
+            out.setdefault(linked, []).append(cam)
+    return {k: sorted(v) for k, v in sorted(out.items())}
 
 
-async def _snap_camera_mark(app: web.Application, cam: str) -> None:
-    """One picture of `cam` asked of the villa's system now, unless one was asked within CAMERA_MARK_GAP_S. Its time is
-    the villa's own (the template renders in Home Assistant's zone), so the Media page reads it as the villa does."""
-    now = time.monotonic()
-    obj = cam.partition(".")[2]
-    if not CAMERA_OBJECT_RE.fullmatch(obj) or now - _camera_mark_at.get(cam, -CAMERA_MARK_GAP_S) < CAMERA_MARK_GAP_S:
-        return
-    _camera_mark_at[cam] = now
-    filename = os.path.join(CAMERA_MARKS_DIR, obj, "{{ now().strftime('" + CAMERA_MARK_STAMP + "') }}.jpg")
+def _camera_marks_near(folder: str, at: datetime, within: float) -> bool:
+    """Whether a camera's folder already holds a picture taken within `within` seconds of `at`."""
     try:
-        async with app["session"].post(f"http://{SUPERVISOR}/core/api/services/camera/snapshot", headers=AUTH,
-                                       json={"entity_id": cam, "filename": filename},
-                                       timeout=ClientTimeout(total=30)) as resp:
-            ok, why = resp.status == 200, f"answered {resp.status}"
-    except Exception as exc:  # noqa: BLE001 — a picture missed, the listener goes on
-        ok, why = False, type(exc).__name__
-    if ok:
-        _camera_mark_failing.discard(cam)
-    elif cam not in _camera_mark_failing:
-        _camera_mark_failing.add(cam)
-        print(f"[supervisor-proxy] camera marks: no picture of {cam} ({why}); said again once one is taken", flush=True)
+        names = os.listdir(folder)
+    except OSError:
+        return False
+    return any((t := _camera_mark_moment(n)) is not None and abs((t - at).total_seconds()) < within for n in names)
 
 
-def _camera_mark_seen(app: web.Application, event, cameras: dict) -> None:
-    """A watched motion sensor turned on (the trigger subscription's event): a picture of each of its cameras, in the
-    background so the listener never waits on a camera."""
-    trig = ((event or {}).get("variables") or {}).get("trigger") if isinstance(event, dict) else None
-    for cam in cameras.get(trig.get("entity_id") if isinstance(trig, dict) else None, []):
-        task = asyncio.create_task(_snap_camera_mark(app, cam))
-        _camera_mark_tasks.add(task)
-        task.add_done_callback(_camera_mark_tasks.discard)
+class CameraMarksJob:
+    """The cameras' motion sensors: one picture of a camera when its sensor turns on (agent-contract.json cameraMarks)."""
+    name = "camera marks"
 
+    def __init__(self, app: web.Application):
+        self.app = app
+        self.pairs: dict = {}
+        self.asked: dict = {}                 # camera → when its last picture was asked (monotonic)
+        self.failing: set = set()             # cameras whose last picture failed: said once, again after one worked
+        self.tasks: set = set()
 
-async def _listen_villa(app: web.Application) -> None:
-    """The add-on's own subscriptions, for its whole life, on one connection: the announcement event, and the cameras'
-    motion sensors turning on (camera marks: a trigger subscription, made again whenever the shared pairing changes).
-    Reconnects when the villa's system restarts. Says each change of state once, never once per retry."""
-    if not ANNOUNCEMENT_EVENT:
-        print("[supervisor-proxy] announcements: no event named in ha-commands.json, none are kept", flush=True)
-    pause, ceiling = ANNOUNCEMENT_RETRY_S
-    wait, said = pause, None
-    while True:
+    async def _classes(self, ids: list) -> dict:
+        """Each id's device_class as the villa's system gives it ({} when it cannot be asked: no pairing this time)."""
+        template = "{{ {" + ",".join(f"{json.dumps(i)}: state_attr({json.dumps(i)}, 'device_class')" for i in ids) + "} | tojson }}"
+        async with self.app["session"].post(f"http://{SUPERVISOR}/core/api/template", headers=AUTH,
+                                            json={"template": template}, timeout=ClientTimeout(total=20)) as resp:
+            if resp.status != 200:
+                raise ConnectionError(f"answered {resp.status}")
+            value = json.loads(await resp.text())
+        return value if isinstance(value, dict) else {}
+
+    async def wanted(self) -> list:
+        cfg = await asyncio.to_thread(DEVICE_CONFIG.read)
+        entity_map = cfg.get("entityMap") if isinstance(cfg, dict) and isinstance(cfg.get("entityMap"), dict) else {}
+        linked = sorted({m["linkedEntityId"] for m in entity_map.values() if isinstance(m, dict) and m.get("type") == "camera"
+                         and isinstance(m.get("linkedEntityId"), str) and AGENT_ENTITY_RE.fullmatch(m["linkedEntityId"])
+                         and m["linkedEntityId"].startswith("binary_sensor.")})
+        self.pairs = camera_motion_pairs(entity_map, await self._classes(linked) if linked else {})
+        if not self.pairs:
+            return []
+        # a sensor coming back after a restart saw nothing: only off → on
+        return [{"type": "subscribe_trigger", "trigger": {"trigger": "state", "entity_id": list(self.pairs), "to": "on",
+                                                          "not_from": ["unavailable", "unknown"]}}]
+
+    async def on_event(self, event) -> None:
+        trig = ((event or {}).get("variables") or {}).get("trigger") if isinstance(event, dict) else None
+        trig = trig if isinstance(trig, dict) else {}
+        to = trig.get("to_state") if isinstance(trig.get("to_state"), dict) else {}
+        at = _iso_epoch(to.get("last_changed"))
+        for cam in self.pairs.get(trig.get("entity_id"), []):
+            task = asyncio.create_task(self.snap(cam, at if at is not None else time.time()))
+            self.tasks.add(task)
+            task.add_done_callback(self.tasks.discard)
+
+    async def snap(self, cam: str, at: float) -> None:
+        """One picture of `cam` for the moment `at` (epoch s, the sensor's own), named by that moment in the villa's
+        time (the template renders in its zone), unless this copy asked one within the gap or any copy took that moment."""
+        obj = cam.partition(".")[2]
+        now = time.monotonic()
+        if not CAMERA_OBJECT_RE.fullmatch(obj) or now - self.asked.get(cam, -CAMERA_MARK_GAP_S) < CAMERA_MARK_GAP_S:
+            return
+        self.asked[cam] = now
+        await asyncio.sleep(CAMERA_MARK_TURN_S)
+        folder = os.path.join(CAMERA_MARKS_DIR, obj)
+        if await asyncio.to_thread(_camera_marks_near, folder, datetime.fromtimestamp(at, timezone.utc), CAMERA_MARK_GAP_S):
+            return
+        moment = datetime.fromtimestamp(at, timezone.utc).isoformat()
+        filename = os.path.join(folder, "{{ (as_datetime('" + moment + "') | as_local).strftime('" + CAMERA_MARK_STAMP + "') }}.jpg")
         try:
-            async with app["session"].ws_connect(
-                f"ws://{SUPERVISOR}/core/websocket", headers=AUTH, heartbeat=30,
-            ) as ws:
-                await ws.receive_json(timeout=30)                       # auth_required
-                await ws.send_json({"type": "auth", "access_token": TOKEN})
-                if (await ws.receive_json(timeout=30)).get("type") != "auth_ok":
-                    raise ConnectionError("the villa's system refused the add-on's token")
-                if ANNOUNCEMENT_EVENT:
-                    await ws.send_json({"id": 1, "type": "subscribe_events", "event_type": ANNOUNCEMENT_EVENT})
-                    if not (await ws.receive_json(timeout=30)).get("success"):
-                        raise ConnectionError("the villa's system refused the subscription")
-                if said != "on":
-                    print("[supervisor-proxy] announcements and camera marks: listening", flush=True)
-                    said = "on"
-                wait = pause
-                n, cameras, marks = 1, None, None          # the last message id, the pairing watched, its subscription
-                looked = -math.inf                          # when the pairing was last read (monotonic)
-                while True:
-                    if time.monotonic() - looked >= CAMERA_MARKS_RECHECK_S:
-                        looked = time.monotonic()
-                        if (now := await asyncio.to_thread(_camera_motion)) != cameras:
-                            if marks is not None:
-                                n += 1
-                                await ws.send_json({"id": n, "type": "unsubscribe_events", "subscription": marks})
-                            marks, cameras = None, now
-                            if now:
-                                n += 1
-                                marks = n
-                                await ws.send_json({"id": n, "type": "subscribe_trigger",
-                                                    "trigger": {"trigger": "state", "entity_id": list(now), "to": "on",
-                                                                # a sensor coming back after a restart saw nothing
-                                                                "not_from": ["unavailable", "unknown"]}})
-                    try:
-                        msg = await ws.receive(timeout=CAMERA_MARKS_RECHECK_S)
-                    except asyncio.TimeoutError:
-                        continue
-                    if msg.type != WSMsgType.TEXT:
-                        break
-                    try:
-                        obj = json.loads(msg.data)
-                    except ValueError:
-                        continue
-                    if not isinstance(obj, dict):
-                        continue
-                    if obj.get("type") == "result" and obj.get("id") == marks and not obj.get("success"):
-                        print(f"[supervisor-proxy] camera marks: the villa's system refused the watch "
-                              f"({(obj.get('error') or {}).get('message', '')})", flush=True)
-                    elif obj.get("type") == "event" and obj.get("id") == marks and cameras:
-                        _camera_mark_seen(app, obj.get("event"), cameras)
-                    elif obj.get("type") == "event" and obj.get("id") == 1:
-                        try:
-                            await _record_announcement(app, obj.get("event"))
-                        except (OSError, StoreTooLarge) as exc:
-                            # One not kept, the listener goes on: a full disk must not also lose the next ring.
-                            print(f"[supervisor-proxy] announcements: one not kept ({type(exc).__name__})", flush=True)
-                raise ConnectionError("the villa's system closed the connection")
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001 — any failure here means "reconnect", never "stop listening"
-            if said != "off":
-                print(f"[supervisor-proxy] announcements and camera marks: not listening ({type(exc).__name__}: {exc}); "
-                      "retrying", flush=True)
-                said = "off"
-        await asyncio.sleep(wait)
-        wait = min(wait * 2, ceiling)
+            async with self.app["session"].post(f"http://{SUPERVISOR}/core/api/services/camera/snapshot", headers=AUTH,
+                                                json={"entity_id": cam, "filename": filename},
+                                                timeout=ClientTimeout(total=30)) as resp:
+                ok, why = resp.status == 200, f"answered {resp.status}"
+        except Exception as exc:  # noqa: BLE001 — a picture missed, the job goes on
+            ok, why = False, type(exc).__name__
+        if ok:
+            self.failing.discard(cam)
+        elif cam not in self.failing:
+            self.failing.add(cam)
+            print(f"[supervisor-proxy] camera marks: no picture of {cam} ({why}); said again once one is taken", flush=True)
 
 
 def _camera_mark_moment(name: str) -> datetime | None:
@@ -5931,19 +6043,15 @@ KIOSK_ROOMS = JsonStore("kiosk-rooms.json", {"rooms": {}}, 1_000_000)
 
 
 def _kiosk_rooms_merge(request: web.Request, stored, value):
-    """Keep `rooms` — and each device's `names` and `categories` as the Kiosk shows them (agentView.deviceViews), and
-    each camera's motion sensor (`cameraMotion`, BinarySensorClasses.cameraMotionId: the camera marks' pairing) —
-    stamped with when and by whom they were shared. A page of an older Kiosk sends no `cameraMotion`: the one kept stays."""
+    """Keep `rooms` — and each device's `names` and `categories` as the Kiosk shows them (agentView.deviceViews) —
+    stamped with when and by whom they were shared."""
     value = value if isinstance(value, dict) else {}
-    kept = stored.get("cameraMotion") if isinstance(stored, dict) else None
     return {"rooms": value.get("rooms"), "names": value.get("names") or {}, "categories": value.get("categories") or {},
-            "cameraMotion": value["cameraMotion"] if "cameraMotion" in value else (kept or {}),
             "at": _now_iso(), "by": _role_for(request)}
 
 
 def _kiosk_rooms_guard(request: web.Request, body, old, new):
-    for key, what in (("rooms", "room names"), ("names", "device names"), ("categories", "categories"),
-                      ("cameraMotion", "motion sensor ids")):
+    for key, what in (("rooms", "room names"), ("names", "device names"), ("categories", "categories")):
         m = new.get(key)
         if not isinstance(m, dict) or len(m) > 10_000 or not all(
                 isinstance(k, str) and AGENT_ENTITY_RE.fullmatch(k)
@@ -6271,7 +6379,7 @@ def build_app(data_dir: str | None = None) -> web.Application:
                   flush=True)
         await _learn_own_version(a["session"])
         a["light_scenes"] = asyncio.create_task(_learn_light_scenes(a["session"]))
-        a["announcements"] = asyncio.create_task(_listen_villa(a))
+        a["announcements"] = asyncio.create_task(VillaLink(lambda: a["session"], [AnnouncementJob(a), CameraMarksJob(a)]).run())
         if (warning := _agent_config_warning()) is not None:
             print(f"[supervisor-proxy] {warning}", flush=True)
 
