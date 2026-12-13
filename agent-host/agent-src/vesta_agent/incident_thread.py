@@ -134,6 +134,32 @@ NO_STEP = Step()
 _SHOWN_NOW: ContextVar[set | None] = ContextVar("shown_now", default=None)
 
 
+#: The tablet's card as a change's copy (`IncidentThread._every_copy`): chat 0, which notice.Notices draws as everyone's,
+#: in English
+CARD = 0
+#: When the tablet's card is a change's only copy (`IncidentThread._every_copy`): no chat holds the alert (Telegram
+#: off), or no copy was drawn
+NO_CHAT, NONE_DRAWN = "no chat", "none drawn"
+
+
+class Shown(NamedTuple):
+    """What one copy shows after a change (`IncidentThread._every_copy`): its `parts` — `redraw`: its heading drawn as
+    the incident stands now and its alert words in its chat's language, by the routine; False: as given — its record's
+    marks (`marks`: settled, interim, finished, buttons…; `drop`: those it loses) and its buttons (`keyboard`; none:
+    those its record keeps while it still answers). `show`: False records the marks alone, the copy left as it is."""
+    parts: dict | None = None
+    marks: dict = {}
+    drop: tuple = ()
+    keyboard: dict | None = None
+    redraw: bool = True
+    show: bool = True
+
+
+def _live_keyboard(rec: dict, keyboard: dict | None) -> dict | None:
+    """The buttons a copy shows: `keyboard`, else those its record keeps while it still answers."""
+    return keyboard or (rec.get("kb") if rec.get("buttons") and not rec.get("settled") else None)
+
+
 def _same(p: dict, rec: dict) -> bool:
     """Whether a copy recorded as `rec` already IS `p` — its parts, not only its text: Telegram shows a copy's latest
     line alone (layout.render), so a new step of its story can leave the text as it was (owner, 2026-12-07)."""
@@ -525,80 +551,66 @@ class IncidentThread:
         tablet's card with "Reopened in the Cockpit" under an alert they were never told was closed."""
         if final:
             return await self._finish(iid, note, note_in)
+
+        def draw(chat: int, rec: dict, p: dict, now: datetime) -> Shown | None:
+            said = pick(note, note_in, self._lang(chat))
+            said = layout.fill_time(said, now, self.tz) if said else said           # 10/10/2026 17:13, as every notice
+            if rec.get("settled") and not rec.get("interim") and not rec.get("reopened"):
+                # ⚠️ SETTLED BEFORE ITS INCIDENT CLOSED (owner, 2026-10-11): a press settles every copy at once, the desk
+                # closes the incident just after — the group's copy kept "New" above "Done pressed by Fabien"
+                head = self.words.retitle(iid, p.get("head") or "", chat, p.get("said"))
+                return Shown({**p, "head": head}, redraw=False) if head != (p.get("head") or "") else None
+            if not said:
+                # settled with no words: a chat's copy is only marked, the tablet's card (its only copy) loses its buttons
+                return Shown(marks={"settled": True}, show=False) if chat != CARD else \
+                    Shown(layout.changed(p, body=body) if body is not None else p, marks={"settled": True}, redraw=False)
+            # where it stands is the note now, under the line at the bottom; a new body when one is given (an approved
+            # request: what happened) — the head and the lead kept (layout.py). Settled: decided, whatever Telegram said
+            # — a copy it did not take is owed and tried again (`catch_up`)
+            q = layout.changed(p, status=said, body=body, mark=mark)
+            if note_in:
+                # its other languages kept with it: a copy another chat later gets of this one says its own (sync)
+                q["said"] = layout.note_said(note, note_in, now, self.tz)
+            # "Closed" once its incident is (notice.py); a copy settled by an earlier close, left as it was while the
+            # alert came back (`sync`), says this one
+            return Shown(q, marks={"settled": True, **({"interim": True} if interim else {})}, drop=("interim", "reopened"))
+
         async with self._lock(iid):
             await self._strays(iid)             # a copy sent and never recorded keeps no buttons past the close
             now = datetime.now(timezone.utc)
-            n = 0
-            for chat, rec in self.state.incident_chats(iid):
-                said = pick(note, note_in, self._lang(chat))
-                said = layout.fill_time(said, now, self.tz) if said else said           # 10/10/2026 17:13, as every notice
-                if rec.get("settled") and not rec.get("interim") and not rec.get("reopened"):
-                    # ⚠️ SETTLED BEFORE ITS INCIDENT CLOSED (owner, 2026-10-11): a press settles every copy at once, the desk
-                    # closes the incident just after — the group's copy kept "New" above "Done pressed by Fabien"
-                    p = layout.of(rec)
-                    head = self.words.retitle(iid, p.get("head") or "", chat, p.get("said"))
-                    if head != (p.get("head") or ""):
-                        n += await self._show(iid, chat, rec, {**p, "head": head})
-                    continue
-                if not said:
-                    self.state.set_incident_message(iid, chat, {**rec, "settled": True})
-                    continue
-                # where it stands is the note now, under the line at the bottom; a new body when one is given (an approved
-                # request: what happened) — the head and the lead kept (layout.py). Settled: decided, whatever Telegram said — a copy it did not take is owed and tried again (`catch_up`)
-                p = layout.changed(layout.of(rec), status=said, body=body, mark=mark)
-                if note_in:
-                    # its other languages kept with it: a copy another chat later gets of this one says its own (sync)
-                    p["said"] = layout.note_said(note, note_in, now, self.tz)
-                p = {**p, "head": self._head_now(iid, chat, p.get("head") or "")}      # "Closed" once its incident is (notice.py)
-                p = self._own_words(iid, chat, p)
-                # a copy settled by an earlier close, left as it was while the alert came back (`sync`), says this one
-                kept = {k: v for k, v in rec.items() if k not in ("interim", "reopened")}
-                n += await self._show(iid, chat, {**kept, "settled": True, **({"interim": True} if interim else {})}, p)
+            n = await self._every_copy(iid, draw)
             if note and not interim and str(iid).isdigit() and (closed or self.words.closed_now(int(iid))):
                 # the close's own line in its story (notice.close_step), whoever settled it: the desk, the Cockpit
                 from .notice import close_step
                 close_step(self.state, int(iid), layout.fill_time(note, now, self.tz),
                            {k: layout.fill_time(v, now, self.tz) for k, v in (note_in or {}).items() if isinstance(v, str)})
-            self._tell_alone(iid, status=layout.fill_time(note, now, self.tz) if note else None, body=body, mark=mark)
             return n
-
-    def _tell_alone(self, iid: int | str, **change) -> None:
-        """A thread no chat holds — a request only the tablet keeps (no Telegram chat may approve it: approvals.ask) —
-        changes on the tablet itself: its record is the only copy, settled there (its buttons gone)."""
-        card = self.state.incident_card(iid)
-        if card is None or self.state.incident_chats(iid):
-            return
-        p = layout.changed(card["parts"], **{k: v for k, v in change.items() if v is not None})
-        if change.get("status") is not None and str(iid).isdigit():
-            # its heading as the incident stands now ("(closed)"): a visit that ended while VESTA was away is the
-            # tablet's card alone (owner's drill, 2026-11-07, #138), its close read as one on the tablet too
-            p = {**p, "head": self._head_now(iid, 0, p.get("head") or "")}
-        self.tell(iid, p, None)
 
     async def _finish(self, iid: int | str, note: str, note_in: dict | None) -> int:
         """`close` with `final`: the incident's last word (see there). Returns how many chats show it now."""
         from .closed_already import close_said
         from .notice import CLEARED_STAGE, note_step
+        if not note:
+            return 0
+
+        def draw(chat: int, rec: dict, p: dict, now: datetime) -> Shown:
+            q = layout.changed(p, status=layout.fill_time(pick(note, note_in, self._lang(chat)), now, self.tz))
+            if note_in:
+                q["said"] = layout.note_said(note, note_in, now, self.tz)
+            return Shown(q, marks={"settled": True, "finished": True})              # "(closed)", its story listed
+
         async with self._lock(iid):
-            now = datetime.now(timezone.utc)
-            copies = [(chat, rec) for chat, rec in self.state.incident_chats(iid) if not rec.get("finished")]
-            if not copies or not note:
+            chats = self.state.incident_chats(iid)
+            shown = [layout.of(rec) for _c, rec in chats if not rec.get("finished")] if chats else \
+                [self.card_parts(iid) or {}]
+            if not any(shown):
                 return 0
             # where it stood, kept in its story in every language its close was said in (closed_already.close_said)
-            said = next((s for _c, rec in copies if (s := close_said(layout.of(rec)))), None)
-            stood = (said or {}).get("status") or (layout.of(copies[0][1]).get("status") or "")
+            said = next((s for q in shown if (s := close_said(q))), None)
+            stood = (said or {}).get("status") or (shown[0].get("status") or "")
             if stood.strip() and str(iid).isdigit():
                 note_step(self.state, int(iid), CLEARED_STAGE, stood.strip(), (said or {}).get("status_in"))
-            n = 0
-            for chat, rec in copies:
-                words = layout.fill_time(pick(note, note_in, self._lang(chat)), now, self.tz)
-                p = layout.changed(layout.of(rec), status=words)
-                if note_in:
-                    p["said"] = layout.note_said(note, note_in, now, self.tz)
-                p = {**p, "head": self._head_now(iid, chat, p.get("head") or "")}      # "(closed)", its story listed
-                p = self._own_words(iid, chat, p)
-                n += await self._show(iid, chat, {**rec, "settled": True, "finished": True}, p)
-            return n
+            return await self._every_copy(iid, draw, which=lambda _chat, rec: not rec.get("finished"))
 
     async def after_close(self, iid: int | str, words: str, words_in: dict | None = None, only=None) -> int:
         """Incident `iid`, closed already, said more on the villa's side (closed_already.py): every copy (`only`: those of
@@ -608,17 +620,10 @@ class IncidentThread:
         by the copies, else (no copy changed) itself. Returns how many chats show it now."""
         from .closed_already import after
         async with self._lock(iid):
-            now = datetime.now(timezone.utc)
-            n, copies = 0, [(chat, rec) for chat, rec in self.state.incident_chats(iid)
-                            if rec.get("mid") and not rec.get("gone") and (only is None or chat in only)]
-            for chat, rec in copies:
-                p = after(layout.of(rec), words, words_in, self._lang(chat), now, self.tz)
-                p = self._own_words(iid, chat, {**p, "head": self._head_now(iid, chat, p.get("head") or "")})
-                n += await self._show(iid, chat, rec, p)
-            card = self.state.incident_card(iid)
-            if not copies and card is not None:
-                self.tell(iid, after(card["parts"], words, words_in, None, now, self.tz), None)
-            return n
+            return await self._every_copy(
+                iid, lambda chat, _rec, p, now: Shown(after(p, words, words_in, self._lang(chat), now, self.tz)),
+                which=lambda chat, rec: bool(rec.get("mid")) and not rec.get("gone") and (only is None or chat in only),
+                card=NONE_DRAWN)
 
     def card_parts(self, iid: int | str) -> dict | None:
         """What incident `iid`'s card on the tablet shows, as parts (everyone's); None without one."""
@@ -661,20 +666,18 @@ class IncidentThread:
         from .notice import TAKEN_STAGE, note_step
         if note_in is None:
             note_in = getattr(note, "langs", None) or None
+
+        def draw(chat: int, _rec: dict, p: dict, now: datetime) -> Shown:
+            q = layout.changed(p, status=layout.fill_time(pick(note, note_in, self._lang(chat)), now, self.tz))
+            if note_in:
+                q["said"] = layout.note_said(note, note_in, now, self.tz)
+            kb = keyboard(chat) if keyboard else None
+            return Shown(q, marks={"settled": False, "buttons": bool(kb)}, drop=("interim", "kb"), keyboard=kb)
+
         async with self._lock(iid):
-            now = datetime.now(timezone.utc)
-            n = 0
-            for chat, rec in self.state.incident_chats(iid):
-                # a press's receipt (`interim`: its buttons gone at once) is replaced by what the press did
-                if (rec.get("settled") and not rec.get("interim")) or not rec.get("mid"):
-                    continue
-                p = layout.changed(layout.of(rec), status=layout.fill_time(pick(note, note_in, self._lang(chat)), now, self.tz))
-                if note_in:
-                    p["said"] = layout.note_said(note, note_in, now, self.tz)
-                p = self._own_words(iid, chat, {**p, "head": self._head_now(iid, chat, p.get("head") or "")})
-                kb = keyboard(chat) if keyboard else None
-                kept = {k: v for k, v in rec.items() if k not in ("interim", "kb")}
-                n += await self._show(iid, chat, {**kept, "settled": False, "buttons": bool(kb)}, p, keyboard=kb)
+            # a press's receipt (`interim`: its buttons gone at once) is replaced by what the press did
+            n = await self._every_copy(iid, draw, which=lambda _chat, rec: bool(rec.get("mid")) and not (
+                rec.get("settled") and not rec.get("interim")))
             if str(iid).isdigit():
                 note_step(self.state, int(iid), TAKEN_STAGE, str(note), note_in)
             return n
@@ -683,16 +686,14 @@ class IncidentThread:
         """A press that could not be carried out: every copy its receipt settled (`interim`) shows `note` (why, and what
         to do instead) with its buttons back (`keyboard(chat)`), as before the press — nothing half done (owner,
         2026-11-05: Open Ticket on Telegram with the VESTA Kiosk unreachable). Returns how many chats show it now."""
+        def draw(chat: int, _rec: dict, p: dict, _now: datetime) -> Shown:
+            kb = keyboard(chat)
+            return Shown(layout.changed(p, status=note), marks={"settled": False, "buttons": bool(kb)},
+                         drop=("interim", "kb"), keyboard=kb)
+
         async with self._lock(iid):
-            n = 0
-            for chat, rec in self.state.incident_chats(iid):
-                if not (rec.get("settled") and rec.get("interim")) or not rec.get("mid"):
-                    continue
-                p = self._own_words(iid, chat, layout.changed(layout.of(rec), status=note))
-                kb = keyboard(chat)
-                kept = {k: v for k, v in rec.items() if k not in ("interim", "kb")}
-                n += await self._show(iid, chat, {**kept, "settled": False, "buttons": bool(kb)}, p, keyboard=kb)
-            return n
+            return await self._every_copy(iid, draw, which=lambda _chat, rec: bool(rec.get("mid")) and bool(
+                rec.get("settled") and rec.get("interim")))
 
     def _own_words(self, iid: int | str, chat: int, p: dict) -> dict:
         """A redrawn copy's alert words in the language its heading now reads (translation.Translations.draw): kept,
@@ -725,33 +726,29 @@ class IncidentThread:
         change"): the owner's group, joined at the escalation, was edited at every still-there alert to the facility
         manager, its bottom line "Still-there alert sent 11:29 (to: FM)". A copy left out stays as it was; one settled
         while the alert opens again is marked `reopened`, so its close still reaches it (`close`)."""
+        def draw(chat: int, rec: dict, own: dict, _now: datetime) -> Shown | None:
+            # a press's receipt (`interim`) is replaced by what the press did, whichever chat that was meant for
+            if only is not None and not rec.get("interim") and not only(chat):
+                if rec.get("settled") and keyboard is not None and not rec.get("reopened"):
+                    return Shown(marks={"reopened": True}, show=False)
+                return None
+            p = {**parts, "limit": own.get("limit")}
+            # this chat's heading and this step's bottom line, in its own language (notice.Notices.redrawn)
+            p = self.words.redrawn(chat, iid, p, head_for(chat, parts.get("said")) if head_for else None)
+            # ⚠️ ITS OWN WORDS, NEVER THE ENGLISH BACK (owner, 2026-10-23): `parts` are another chat's copy — its
+            # translation, if any, is that chat's; this one draws its own
+            p = self._translate(iid, chat, p)
+            if _same(p, rec):
+                return None
+            # ⚠️ OPEN AGAIN, EVERY COPY ASKS AGAIN (owner, 2026-11-07, live #146-P2): the owner's group copy, settled at
+            # the all-clear, stayed settled through the return, so the Done in the Cockpit never reached it
+            again = {"settled": False, "buttons": True} if rec.get("settled") and keyboard is not None else {}
+            live = {**rec, **again}.get("buttons") and not {**rec, **again}.get("settled")
+            return Shown(p, marks=again, keyboard=keyboard(chat) if live and keyboard else None, redraw=False)
+
         async with self._lock(iid):
-            n = 0
-            for chat, rec in self.state.incident_chats(iid):
-                if chat in skip or not rec.get("mid"):
-                    continue
-                # a press's receipt (`interim`) is replaced by what the press did, whichever chat that was meant for
-                if only is not None and not rec.get("interim") and not only(chat):
-                    if rec.get("settled") and keyboard is not None and not rec.get("reopened"):
-                        self.state.set_incident_message(iid, chat, {**rec, "reopened": True})
-                    continue
-                own = layout.of(rec)
-                p = {**parts, "limit": own.get("limit")}
-                # this chat's heading and this step's bottom line, in its own language (notice.Notices.redrawn)
-                p = self.words.redrawn(chat, iid, p, head_for(chat, parts.get("said")) if head_for else None)
-                # ⚠️ ITS OWN WORDS, NEVER THE ENGLISH BACK (owner, 2026-10-23): `parts` are another chat's copy — its
-                # translation, if any, is that chat's; this one draws its own
-                p = self._translate(iid, chat, p)
-                if _same(p, rec):
-                    continue
-                # ⚠️ OPEN AGAIN, EVERY COPY ASKS AGAIN (owner, 2026-11-07, live #146-P2): the owner's group copy, settled at
-                # the all-clear, stayed settled through the return, so the Done in the Cockpit never reached it
-                again = bool(rec.get("settled")) and keyboard is not None
-                if again:
-                    rec = {**rec, "settled": False, "buttons": True}
-                live = rec.get("buttons") and not rec.get("settled")
-                n += await self._show(iid, chat, rec, p, keyboard=(keyboard(chat) if live and keyboard else None))
-            return n
+            return await self._every_copy(iid, draw, which=lambda chat, rec: chat not in skip and bool(rec.get("mid")),
+                                          card=None)
 
     async def refold(self, iid: int | str) -> int:
         """Every copy of incident `iid` whose Status listed a step once per repeat (an engine before 0.6.447) shows it as
@@ -770,21 +767,21 @@ class IncidentThread:
             return await self._reheaded(iid, heads, body, keyboard)
 
     async def _reheaded(self, iid: int | str, heads: dict, body: str | None = None, keyboard=None) -> int:
-        n = 0
-        for chat, head in heads.items():
-            rec = self.state.incident_message(iid, chat)
-            if not rec or not rec.get("mid"):
-                continue
-            p = {**layout.of(rec), "head": head}
+        def draw(chat: int, rec: dict, p: dict, _now: datetime) -> Shown | None:
+            p = {**p, "head": heads[chat]}
             if body is not None and body != p.get("body"):
                 p = self._own_words(iid, chat, layout.changed(p, body=body))
             kb = rec.get("kb") if rec.get("buttons") and not rec.get("settled") else None
+            marks = {}
             if keyboard is not None and kb is not None:
                 kb = keyboard(chat)
-                rec = {**rec, "kb": kb} if kb else {**rec, "buttons": False, "kb": None}
-            if not _same(p, rec) or kb != (self.state.incident_message(iid, chat) or {}).get("kb"):
-                n += await self._show(iid, chat, rec, p)
-        return n
+                marks = {"kb": kb} if kb else {"buttons": False, "kb": None}
+            if _same(p, rec) and kb == rec.get("kb"):
+                return None
+            return Shown(p, marks=marks, redraw=False)
+
+        return await self._every_copy(iid, draw, which=lambda chat, rec: chat in heads and bool(rec.get("mid")),
+                                      card=None)
 
     async def restep(self, iid: int | str, chat: int, parts: dict, keyboard: dict | None = None) -> int | None:
         """Incident `iid`'s copy in `chat` shows `parts` now — a step that does not ring (`deliver`), edited in
@@ -926,9 +923,58 @@ class IncidentThread:
         """Every copy of `iid` says `body` now in its middle part, its heading and status kept (an approved request whose
         device got there: "Opening …" becomes "Opened …")."""
         async with self._lock(iid):
-            for chat, rec in self.state.incident_chats(iid):
-                await self._show(iid, chat, rec, layout.changed(layout.of(rec), body=body))
-            self._tell_alone(iid, body=body)
+            await self._every_copy(iid, lambda _chat, _rec, p, _now: Shown(layout.changed(p, body=body), redraw=False))
+
+    async def _every_copy(self, iid: int | str, draw: Callable[[int, dict, dict, datetime], "Shown | None"], *,
+                          which: Callable[[int, dict], bool] | None = None, card: str | None = NO_CHAT) -> int:
+        """Under the incident's lock: every copy of incident `iid` this change is for (`which(chat, record)`; none:
+        every one) shows it — `draw(chat, record, parts, now)` gives what the copy shows now (Shown), None leaves it as
+        it is. The rest is done here, once for every change: its heading as the incident stands now and its alert words
+        in its chat's language (Shown.redraw), its marks recorded, shown (`_show`: a copy Telegram refused is owed and
+        tried again), and the tablet's card told ONCE, after every copy, from the last one drawn. `card`: when the
+        tablet's card is the change's only copy, drawn as `draw(CARD, …)` from its own record — NO_CHAT: no chat holds
+        the alert (Telegram off); NONE_DRAWN: no copy was drawn; None: never. Returns how many chats show it now.
+
+        ⚠️ ONE ROUTINE FOR EVERY CHANGE (architecture review 2026-12-13, item 2): close, its watch's end, the end after a
+        close, a take-on, an unsettled press, a step's quiet copies, a new heading and a new body each picked the copies
+        their own way and repeated the rest; only the close and the end after a close reached the tablet's card when no
+        chat held the alert, so with Telegram off "Ticket opened", the watch's "Closed on …" and the could-not-be-done
+        note never reached it — and the card was told once per chat, drawn from whichever came last."""
+        now = datetime.now(timezone.utc)
+        chats = self.state.incident_chats(iid)
+        n, last = 0, None
+        for chat, rec in chats:
+            if which is not None and not which(chat, rec):
+                continue
+            got = draw(chat, rec, layout.of(rec), now)
+            if got is None:
+                continue
+            kept = {k: v for k, v in rec.items() if k not in got.drop} | dict(got.marks)
+            if not got.show:
+                self.state.set_incident_message(iid, chat, kept)
+                continue
+            p = self._own_words(iid, chat, {**got.parts, "head": self._head_now(iid, chat, got.parts.get("head") or "")}) \
+                if got.redraw else got.parts
+            n += await self._show(iid, chat, kept, p, keyboard=got.keyboard, tell=False)
+            last = (p, _live_keyboard(kept, got.keyboard))
+        held = self.state.incident_card(iid) if last is None and (
+            card == NONE_DRAWN or (card == NO_CHAT and not chats)) else None
+        if held is not None:
+            # the tablet's card is the only copy: its record changes itself (a request only the tablet keeps — no
+            # Telegram chat may approve it: approvals.ask — or every alert while Telegram is off)
+            rec = {"kb": held["keyboard"], "buttons": True} if held.get("keyboard") else {}
+            got = draw(CARD, rec, held["parts"], now)
+            if got is not None:
+                p = got.parts if got.parts is not None else held["parts"]
+                if got.redraw and str(iid).isdigit():
+                    # its heading as the incident stands now ("(closed)"): a visit that ended while VESTA was away is
+                    # the tablet's card alone (owner's drill, 2026-11-07, #138), its close read as one there too
+                    p = {**p, "head": self._head_now(iid, CARD, p.get("head") or "")}
+                last = (p, _live_keyboard({k: v for k, v in rec.items() if k not in got.drop} | dict(got.marks),
+                                          got.keyboard))
+        if last is not None:
+            self.tell(iid, *last)
+        return n
 
     async def _show(self, iid: int | str, chat: int, rec: dict, p: dict, keyboard: dict | None = None,
                     tell: bool = True) -> bool:
@@ -940,7 +986,7 @@ class IncidentThread:
         a shown one and never tried again — one chat kept Done / Need help, "Already answered." at every press."""
         text = layout.render(p)
         # a copy that keeps its buttons keeps them through the edit, and through a retry (`catch_up`: its "kb")
-        keyboard = keyboard or (rec.get("kb") if rec.get("buttons") and not rec.get("settled") else None)
+        keyboard = _live_keyboard(rec, keyboard)
         # ⚠️ A STEP TELEGRAM DOES NOT SHOW IS STILL A STEP (owner, 2026-12-07: Telegram shows the latest line alone): a
         # step that only adds a line of the story leaves the text as it was — nothing to edit, but the record keeps the
         # step and the tablet's card, which tells every one, gets it. Compared with what the chat was last SHOWN (the

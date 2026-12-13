@@ -586,3 +586,65 @@ def test_the_tablets_card_names_everyone_an_escalated_role_said_so(agent, kiosk)
     scenario(agent, alert, lambda v: tick(v, 20), lambda v: tick(v, 50))
     rec = kiosk.messages["incident:1"]
     assert rec["to"] == "Owner (escalation) & FM" and set(rec["roles"]) == {"Owner", "FM"}, rec
+
+
+@pytest.fixture
+def offline(tmp_path, kiosk):
+    """The agent with Telegram off: no chat holds any alert, the tablet's card is each alert's only copy."""
+    v = make_agent(tmp_path, policy(), roster=ROSTER, skills=["alert-desk"], reader=FakeHA(tools=[tool("ha_get_state")]),
+                   kiosk=kiosk, telegram_on=False)
+    v.bot_username = BOT["username"]
+    return v
+
+
+async def alone(v, phase="opened"):
+    """The villa's alert event with no Telegram message of its own reaching VESTA: no chat holds a copy of it."""
+    await v.on_ha_event("vesta_critical_event", {
+        "blueprint": "critical_condition", "rule_id": "automation.critical_condition_laundry",
+        "incident_id": "automation.critical_condition_laundry-1", "phase": phase, "severity": "critical",
+        "label": "Laundry door unlocked", "entities": ["lock.laundry"], "summary": SUMMARY,
+        "timestamp": datetime.now(timezone.utc).isoformat(), CONTEXT_KEY: f"RUN-{phase}"})
+
+
+async def repair(v):
+    await v.tickets.repair()
+
+
+async def collect(v):
+    await v.tablet.collect(v.on_tablet)
+    await v.tablet.idle()
+
+
+@pytest.mark.parametrize("change", ["taken on", "watch over", "press refused"])
+def test_with_telegram_off_every_change_of_an_alert_reaches_the_card(offline, kiosk, change):
+    # architecture review 2026-12-13, item 2: with Telegram off and no chat holding the alert, the tablet's card is its
+    # only copy — only a close reached it: "Ticket opened", the watch's "Closed on …" line and the note of a press that
+    # could not be carried out never did, and a press on its buttons was "Unknown button."
+    scenario(offline, alone)
+    assert offline.thread.chats(1) == []
+    before = kiosk.messages["incident:1"]
+    offered = [b["id"] for b in before["buttons"]]
+    (tid,) = kiosk._kept()
+    if change == "taken on":
+        kiosk.person_moves(tid, by="Facility manager")                # "Open Ticket" on its card in the Cockpit
+        scenario(offline, repair)
+    elif change == "watch over":
+        scenario(offline, lambda v: alone(v, "resolved"))
+        closed = kiosk.messages["incident:1"]
+        scenario(offline, lambda v: tick(v, 6 * 60))                  # past its watch
+        assert closed["status"][-1] != before["status"][-1] and not closed.get("buttons"), closed
+        before = closed
+    else:
+        kiosk.refuses(tid)                                            # the Kiosk refuses the take-on's write
+        kiosk.person_presses("owner", "incident:1", "i", "1:open_ticket")    # Open Ticket on the card
+        scenario(offline, collect)
+    after = kiosk.messages["incident:1"]
+    # the card says what happened: a new bottom line, the line before it kept in its story
+    assert after["status"][-1] != before["status"][-1] and len(after["status"]) > len(before["status"]), after
+    shown = [b["id"] for b in after.get("buttons") or []]
+    if change == "taken on":
+        assert shown and set(shown) < set(offered), after             # Done and Need help stay (owner, 2026-11-05)
+    elif change == "watch over":
+        assert not shown and after["title"] != before["title"], after
+    else:
+        assert shown == offered, after                                # every button back: nothing half done

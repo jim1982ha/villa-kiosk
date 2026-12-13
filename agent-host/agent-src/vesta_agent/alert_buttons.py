@@ -93,8 +93,9 @@ class AlertButtons:
 
     def still(self, iid: int | str, chat: int) -> dict | None:
         """The buttons incident `iid`'s copy in `chat` keeps now (its skill's, as offered), None when it is closed or no
-        skill sent it there: a copy redrawn after a take-on (incident_thread.IncidentThread.restate)."""
-        skill_name = self.state.alert_skill(iid, chat)
+        skill sent it there: a copy redrawn after a take-on (incident_thread.IncidentThread.restate). Chat 0
+        (incident_thread.CARD): the tablet's card, every chat's copy — the skill any of them was sent by."""
+        skill_name = self.state.alert_skill(iid, chat) or (self.state.alert_skill_anywhere(iid) if not chat else None)
         if not skill_name or not self.open(iid) or not self.offered(self.skills.get(skill_name), iid):
             return None
         return self.keyboard(int(iid), chat, skill_name)
@@ -108,8 +109,9 @@ class AlertButtons:
         iid, opt = parts
         if not iid.isdigit():
             return await toast("Unknown button.")
-        skill_name = self.state.alert_skill(iid, chat) or (next(
-            (k for c in self.thread.chats(int(iid)) if (k := self.state.alert_skill(iid, c))), None) if anywhere else None)
+        # ⚠️ ANY CHAT'S, EVEN ONE TELEGRAM NEVER TOOK (architecture review 2026-12-13, item 2): read from the chats holding a
+        # copy, a press on the tablet's card with Telegram off (no chat holds one) was "Unknown button."
+        skill_name = self.state.alert_skill(iid, chat) or (self.state.alert_skill_anywhere(iid) if anywhere else None)
         skill = self.skills.get(skill_name) if skill_name else None
         buttons = {b["option"]: b for b in self.offered(skill, iid)}
         if opt not in buttons:
