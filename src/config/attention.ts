@@ -27,7 +27,7 @@ import { faultOrigin, LIVE_ORIGIN, scheduleOrigin } from "@/fm/faultOrigin";
 import type { FmData, FmTicketCheck } from "@/fm/fmTypes";
 import type { HassEntity } from "@/types/ha.types";
 import type { EntityMapping } from "@/types/scene.types";
-import { isOffline, lostContact, lostPartsWords, missingFromHa, NOT_IN_HA, partName } from "@/utils/deviceHealth";
+import { isOffline, lostPartsWords, NOT_IN_HA, partName } from "@/utils/deviceHealth";
 import { countOf } from "@/utils/countOf";
 import type { Since } from "@/config/presence";
 
@@ -539,7 +539,7 @@ export function attentionOf(opts: AttentionInputs): Pick<VillaProblems, "attenti
       critical: devices.isCritical(id),
       title: labelOf(id, entityMap, entities),
       // an object the model names whose entity Home Assistant does not have says so, as everywhere (NOT_IN_HA)
-      detail: missingFromHa(entities, id) ? NOT_IN_HA : "Unavailable",
+      detail: devices.missing(id) ? NOT_IN_HA : "Unavailable",
       source: "live",
       origin: LIVE_ORIGIN,
       room: deviceRoom(resolvedRooms, id),
@@ -600,7 +600,7 @@ export function attentionOf(opts: AttentionInputs): Pick<VillaProblems, "attenti
       // reads it: the device's offline line takes it. ⚠️ A MISSING ENTITY TOO (architecture review, 2026-10-21): only
       // one the villa's system still had counted, so a ticket on a sibling deleted with its device stood as a second
       // line under the device's "Missing".
-      offline: !!entityId && lostContact(entities, entityId),
+      offline: !!entityId && devices.lostContact(entityId),
     });
   }
 

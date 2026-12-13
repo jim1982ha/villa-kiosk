@@ -32,9 +32,9 @@ const alertTicket = { id: "t-1", title: "Door unlocked while vacant", status: "o
 const alert = parseVestaMessage({ seq: 1, key: "incident:7", title: "#7-P1 (new)", to: "Owner",
   body: "The door was unlocked while the villa was vacant.", status: ["⚠️ New alert"], buttons: [] });
 
-function cockpit(entities, tickets = []) {
+function cockpit(entities, tickets = [], villaRead = true) {
   const devices = villaDevices({ entityMap: {}, deviceGroups: [], dismissed: new Set(), hidden: new Set(), suppressed: new Set(), batteries: new Set(),
-    map: mapOf(mapped, {}, entities), entities, entityDeviceIds: {}, deviceUnits: {} });
+    map: mapOf(mapped, {}, entities), entities, villaRead, entityDeviceIds: {}, deviceUnits: {} });
   const problems = { devices, attentionItems: attentionOf({ devices, entities, entityMap: {}, resolvedRooms: {},
     fmData: { ...EMPTY_FM_DATA, tickets } }).attentionItems };
   const view = attentionFor(problems, () => true);
@@ -83,9 +83,9 @@ console.log("  a device the villa's system no longer has:");
   ck("  ...an unavailable device's alert card unchanged: its alert says it is offline, no second word",
      stripDrawn.includes('fm-record-number">#8-P2<') && !stripDrawn.includes("Unavailable, #8"), stripDrawn);
 }
-console.log("  before the villa's system has sent its states:");
+console.log("  before the villa has been read whole:");
 {
-  const { cards, view } = cockpit({});
+  const { cards, view } = cockpit({}, [], false);
   ck("no device is Missing or Unavailable, and nothing is counted", cards.length === 0 && view.health.level === "ok",
      cards.map((c) => `${c.title}: ${words(c)}`));
 }

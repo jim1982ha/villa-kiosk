@@ -97,7 +97,7 @@ ck("  ...once listed, the map heard the report and never \"unavailable\"",
 const map = Object.fromEntries([DOOR, LIGHT].map((id) => [id, { entityId: id, type: "sensor", label: id }]));
 const devices = (entities) => {
   const st = store.getState();
-  return villaDevices({ entityMap: map, deviceGroups: [], dismissed: new Set(), hidden: st.hiddenInHaEntityIds,
+  return villaDevices({ villaRead: true, entityMap: map, deviceGroups: [], dismissed: new Set(), hidden: st.hiddenInHaEntityIds,
     suppressed: st.suppressedEntityIds, batteries: new Set(), map: mapOf([], map, entities, st.hiddenInHaEntityIds), entities,
     entityDeviceIds: st.entityDeviceIds,
     deviceUnits: st.deviceUnits });

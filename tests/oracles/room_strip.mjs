@@ -113,7 +113,7 @@ console.log("\n  what the owner placed stands for itself; only what nobody place
       batteries: new Set(), map, entities, entityDeviceIds: registry, deviceUnits: {} };
     const folding = deviceFolding(map.placed, groups, registry, {});
     const facts = lookFacts(input, folding);
-    const devices = villaDevices({ ...input, folding, facts });
+    const devices = villaDevices({ villaRead: true, ...input, folding, facts });
     const access = deviceAccess({ role: "owner", entityMap, entities, map });
     const list = { access, entityMap, entities, placed: map.placed, grouped: groupMemberIds(groups), roomOf: (id) => rooms[id] ?? "" };
     return {

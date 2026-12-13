@@ -1,0 +1,73 @@
+{
+  "_about": "WHAT EACH SCREEN REPORTS ABOUT ITSELF, WRITTEN DOWN ONCE (architecture review, 2026-12-14: the fields were listed three times, where each report is measured, in Device telemetry and in the add-on's proxy, and they drifted: the drawing memory added on 2026-12-05 never reached the sensor). One entry per report kind a VESTA UI sends home (POST /telemetry). `fields`: every field something reads, the sensor or the report's line in Settings > Advanced > Device telemetry; `example`: a value as sent (its type and unit; the oracle draws each line from them); `sensor`: true when the add-on keeps it, per device, in the villa's sensor `VESTA UI devices` (its `render` report at the device's top level, every other kind under its own name). READ BY: the add-on's proxy (supervisor-proxy.py DEVICE_REPORTS, what reaches the sensor), the app (src/utils/telemetry.ts: a sender that leaves out one of its kind's fields does not build; src/components/settings/telemetryLines.ts: a kind with no line does not build) and tests/oracles/device_reports.mjs (every field shows on its kind's line). A sender may send more than its fields: those stay in the add-on's event list, read from an export. A field the app stamps on every event (telemetry.ts RESERVED_TELEMETRY_FIELDS, the version `v`) is not sent by the report's own code.",
+  "kinds": {
+    "render": {
+      "about": "How this screen holds the lights to their rooms (EntityVisuals.reportRender), sent when it changes (owner, 2026-11-16: the phone lit the next room for three releases while every computer showed it right).",
+      "fields": {
+        "v": { "sensor": true, "example": "2.496.1037" },
+        "gpu": { "sensor": true, "example": "ANGLE (Apple, ANGLE Metal Renderer: Apple M2)" },
+        "webgl": { "sensor": true, "example": 2 },
+        "ubo": { "sensor": true, "example": true },
+        "glow": { "sensor": true, "example": true },
+        "roomMap": { "sensor": true, "example": true },
+        "lamps": { "sensor": true, "example": 108 },
+        "lampsNoRoom": { "sensor": true, "example": 3 }
+      }
+    },
+    "load": {
+      "about": "The villa's first load (BabylonCanvas): navigation to the villa drawn, to ready, to the scene's start (owner, 2026-11-21: how long a screen takes to show the villa). Each is sent on the page's first load only. Its line also reads the load's many step timings, kept in the event list only.",
+      "fields": {
+        "visibleMs": { "sensor": true, "example": 4210 },
+        "totalMs": { "sensor": true, "example": 3900 },
+        "bootMs": { "sensor": true, "example": 1200 }
+      }
+    },
+    "frames": {
+      "about": "A burst of interactive frames (SceneManager.flushFrameSamples): median, 95th percentile, worst, frames a second and what was being done (owner, 2026-11-21: how smooth a screen moves), with what the frames cost.",
+      "fields": {
+        "p50": { "sensor": true, "example": 16.7 },
+        "p95": { "sensor": true, "example": 41.2 },
+        "worst": { "sensor": true, "example": 120.5 },
+        "fps": { "sensor": true, "example": 60 },
+        "mode": { "sensor": true, "example": "orbit" },
+        "renderMs": { "sensor": false, "example": 6.1 },
+        "drawCalls": { "sensor": false, "example": 300 },
+        "evalMs": { "sensor": false, "example": 1.2 },
+        "activeMeshes": { "sensor": false, "example": 412 },
+        "activeKTris": { "sensor": false, "example": 880 },
+        "rw": { "sensor": false, "example": 2880 },
+        "rh": { "sensor": false, "example": 1724 },
+        "hw": { "sensor": false, "example": 0.5 },
+        "lights": { "sensor": false, "example": 108 },
+        "litOn": { "sensor": false, "example": 24 },
+        "ibl": { "sensor": false, "example": true },
+        "ssao": { "sensor": false, "example": true }
+      }
+    },
+    "memory": {
+      "about": "What the open villa holds in memory (babylon/sceneMemory), once it is drawn (owner, 2026-12-05: about 2.3 GB on a MacBook): pictures and shapes on the graphics card, the page's own copy of the shapes, the drawing buffers and the size drawn at, its JavaScript memory, thousands of triangles, and what was let go once the villa was up.",
+      "fields": {
+        "texMb": { "sensor": true, "example": 464.2 },
+        "texImgs": { "sensor": true, "example": 156 },
+        "texCompressed": { "sensor": true, "example": 12 },
+        "geoGpuMb": { "sensor": true, "example": 150.1 },
+        "geoCpuMb": { "sensor": true, "example": 140.3 },
+        "heapMb": { "sensor": true, "example": 310.5 },
+        "ktris": { "sensor": true, "example": 2131 },
+        "releasedMb": { "sensor": true, "example": 21.4 },
+        "drawMb": { "sensor": true, "example": 216.4 },
+        "drawPx": { "sensor": true, "example": "2880x1724" }
+      }
+    },
+    "camera": {
+      "about": "A camera window's first picture (components/panels/cameraTiers): the camera, the way it played, then each step in ms from the opening: the villa's answer, the media path up, the first picture (owner, 2026-12-06: \"I see the rolling icon for few seconds\").",
+      "fields": {
+        "cam": { "sensor": true, "example": "camera.<room>_door" },
+        "mode": { "sensor": true, "example": "webrtc" },
+        "settingsMs": { "sensor": true, "example": 180 },
+        "connectedMs": { "sensor": true, "example": 950 },
+        "pictureMs": { "sensor": true, "example": 2400 }
+      }
+    }
+  }
+}

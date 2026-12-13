@@ -537,13 +537,15 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 /* ⚠️ THE CAMERAS' NAMES, THE TOP OF THE WINDOW ON EVERY SCREEN (CameraNames, owner 2026-12-06: "show the bar at the
    bottom with all cameras at the top instead", "make this top bar visible on mobile phone screen too"). ⚠️ ONE LINE
    BETWEEN A ‹ AND A › (owner, 2026-12-06: "put back all the camera names in a single row with left / right buttons on
-   each side of the row"). ⚠️ NEVER SCROLLED BY A FINGER (owner, 2026-12-06: "scrolling right or left makes the video
-   stream switch to the next / previous camera"): no scroll of its own (overflow hidden) and no sideways pan
-   (touch-action); the buttons move it. Its arrows are the window's round buttons (.media-btn), hidden at their end. */
+   each side of the row"). ⚠️ A FINGER SLIDES IT TOO (owner, 2026-12-14: "slide right / left on the camera top bar row,
+   to also browse in the menu, so I can display more camera name"): it scrolls sideways itself (no scrollbar drawn), and
+   a slide on it never changes the camera (owner, 2026-12-06: "scrolling right or left makes the video stream switch to
+   the next / previous camera"; CameraPanel's guard on `.camera-names-bar`). Its arrows are the window's round buttons
+   (.media-btn), hidden at their end. */
 .camera-names-bar { pointer-events: none; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .camera-names {
   pointer-events: auto; position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px;
-  overflow: hidden; touch-action: pan-y; padding: 4px 0;
+  padding: 4px 0;   /* it slides as every row a finger slides (.slide-row, 01-base.css) */
 }
 .camera-names > .media-btn {
   position: relative; flex: 0 0 auto; max-width: 240px; min-height: var(--touch-min);

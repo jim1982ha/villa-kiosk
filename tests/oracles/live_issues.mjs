@@ -174,7 +174,7 @@ console.log("\n  a fault naming several sensors sits on ONE card, on every scree
   const entities = { "sensor.pump_energy": { entity_id: "sensor.pump_energy", state: "unavailable", attributes: {} } };
   const of = recordDeviceOf(folding, (id) => id in entities);
   const records = [rec("m1", "sensor.gone,sensor.pump_energy"), { ...rec("m2", "sensor.gone,sensor.pump_energy"), status: "in_progress" }];
-  const overview = groupAttention(attentionOf({ devices: devicesOf({ unavailable: ["sensor.pump_energy"], folding }), entities, entityMap: {}, resolvedRooms: {}, fmData: fm(records) }).attentionItems);
+  const overview = groupAttention(attentionOf({ devices: devicesOf({ unavailable: ["sensor.pump_energy"], folding, entities }), entities, entityMap: {}, resolvedRooms: {}, fmData: fm(records) }).attentionItems);
   const tickets = W.ticketCards(records, of);
   ck("the Overview card, the Tickets card and every record's key are the pump's",
      records.every((t) => W.recordWorkKey(t, of) === "device:sensor.pump_power") && tickets.map((t) => t.key).join() === "device:sensor.pump_power"
@@ -183,7 +183,7 @@ console.log("\n  a fault naming several sensors sits on ONE card, on every scree
   ck("  ...counted once: one device with a fault and a ticket", JSON.stringify(W.openCounts(records, of)) === JSON.stringify({ faults: 1, tickets: 1, total: 1 }),
      W.openCounts(records, of));
   ck("  ...and with its device offline, the fault knows it (it joins the device's Unavailable line)",
-     attentionOf({ devices: devicesOf({ folding }), entities, entityMap: {}, resolvedRooms: {}, fmData: fm(records.slice(0, 1)) }).attentionItems.find((i) => i.id === "fault:m1")?.offline === true);
+     attentionOf({ devices: devicesOf({ folding, entities }), entities, entityMap: {}, resolvedRooms: {}, fmData: fm(records.slice(0, 1)) }).attentionItems.find((i) => i.id === "fault:m1")?.offline === true);
 }
 
 console.log("\n  where things land:");
@@ -240,8 +240,11 @@ const ov = readFileSync(new URL("../../src/components/cockpit/IssueCard.tsx", im
 const msg = readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8");
 console.log("\n  an offline device is ONE line (owner, 2026-10-14: the same Timmerflotte said \"Unavailable\" and \"offline for 9 h\"):");
 const ent = (id, state) => ({ entity_id: id, state, attributes: {}, last_changed: "", last_updated: "" });
-const offlineDevice = (batteryState) => groupAttention(attentionOf({ devices: devicesOf({ unavailable: ["sensor.example_temperature"], folding: new Map([["sensor.example_battery", "sensor.example_temperature"]]) }), entities: { "sensor.example_temperature": ent("sensor.example_temperature", "unavailable"),
-              "sensor.example_battery": ent("sensor.example_battery", batteryState) }, entityMap: {}, resolvedRooms: {}, fmData: fm([{ ...rec("off", "sensor.example_battery"), title: "Example has been offline for 9 h." }]) }).attentionItems);
+const offlineDevice = (batteryState) => {
+  const entities = { "sensor.example_temperature": ent("sensor.example_temperature", "unavailable"), "sensor.example_battery": ent("sensor.example_battery", batteryState) };
+  return groupAttention(attentionOf({ devices: devicesOf({ unavailable: ["sensor.example_temperature"], folding: new Map([["sensor.example_battery", "sensor.example_temperature"]]), entities }), entities,
+    entityMap: {}, resolvedRooms: {}, fmData: fm([{ ...rec("off", "sensor.example_battery"), title: "Example has been offline for 9 h." }]) }).attentionItems);
+};
 const [one] = offlineDevice("unavailable");
 ck("the fault on another entity of the device, itself unavailable, goes onto the device's Unavailable line",
    one.items.length === 1 && one.items[0].kind === "unavailable" && one.items[0].fault?.ticketId === "off"
@@ -284,8 +287,8 @@ ck("a fault's source is read from its record: the Agent's origin, its alert numb
    && S.faultSource({ ...rec("f", "x.y"), updates: [{ at: "", status: "in_progress", photoIds: [], by: "Facility manager" }] }) === "fm"
    && S.faultSource(rec("p", "x.y")) === "person");
 const lineSources = (g) => cockpitCard(g, null).lead;
-const night = groupAttention(attentionOf({ devices: devicesOf({ unavailable: ["sensor.example_temperature"], folding: new Map([["sensor.example_battery", "sensor.example_temperature"]]) }), entities: { "sensor.example_temperature": ent("sensor.example_temperature", "unavailable"),
-              "sensor.example_battery": ent("sensor.example_battery", "unavailable") }, entityMap: {}, resolvedRooms: {}, fmData: fm([agentRec({ id: "n1", entityId: "sensor.example_battery", origin: "night", title: "Example offline" })]) }).attentionItems)[0];
+const nightStates = { "sensor.example_temperature": ent("sensor.example_temperature", "unavailable"), "sensor.example_battery": ent("sensor.example_battery", "unavailable") };
+const night = groupAttention(attentionOf({ devices: devicesOf({ unavailable: ["sensor.example_temperature"], folding: new Map([["sensor.example_battery", "sensor.example_temperature"]]), entities: nightStates }), entities: nightStates, entityMap: {}, resolvedRooms: {}, fmData: fm([agentRec({ id: "n1", entityId: "sensor.example_battery", origin: "night", title: "Example offline" })]) }).attentionItems)[0];
 // the offline device grey ("lost"), its fault amber (owner, 2026-10-22: badge proposal 2 — both were amber)
 ck("  ...an offline device and its night check's fault: ONE line, two icons — Live grey (no contact), Maintenance check amber (a fault)",
    JSON.stringify(lineSources(night)) === JSON.stringify({ sources: ["live", "night"], severities: ["lost", "warn"] }),
@@ -309,7 +312,8 @@ const { buildReadiness } = await import("@/fm/readiness");
 const { recordCardOf } = await import("@/config/deviceGroups");
 // a villa's devices with its fold `deviceOf`: which card a record is on is the app's own answer over it (recordCardOf)
 const foldedBy = (deviceOf) => ({ deviceOf, recordCard: recordCardOf({ deviceOf, isHidden: () => false, has: () => false }) });
-const noDevices = { ids: [], unavailable: [], partlyLost: [], healthOf: () => ({ kind: "alive" }), has: () => false, ...foldedBy((id) => id),
+const noDevices = { ids: [], unavailable: [], partlyLost: [], healthOf: () => ({ kind: "alive" }), missing: () => false, lostContact: () => false,
+  has: () => false, ...foldedBy((id) => id),
   cardOfRecord: (id) => id, isCritical: () => false, isHidden: () => false };
 // the Recap reads ONE profile view: its devices and the problems the Overview lists for it (attention items)
 const ready = (tickets, devs = noDevices) => {

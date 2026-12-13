@@ -23,6 +23,7 @@ import { historyOf, readingOf } from "@/config/reading";
 import { binarySensorClassInfo } from "@/config/BinarySensorClasses";
 import { domainOf } from "@/utils/entityDomain";
 import LastDayTimeline from "./LastDayTimeline";
+import { useVillaModel } from "@/config/VillaModel";
 
 /**
  * Colours for telling one plotted SERIES from another — nothing more.
@@ -54,6 +55,7 @@ export default function MergedReadings({ group, own }: {
   const { config } = useConfig();
   const entityLabel = useEntityLabel();
   const rule = useStatusRule();
+  const { devices } = useVillaModel();
 
   // Each member's reading is config/reading's — the SAME answer its own window gives: its words, its pill and its
   // alarm, read as the kind it is placed as (a plug's switch as a switch). ⚠️ This window used to assemble it from
@@ -61,7 +63,7 @@ export default function MergedReadings({ group, own }: {
   const rows = mergedIds(group).map((id) => {
     const entity = entities[id];
     const numeric = Number(entity?.state);
-    const reading = readingOf(id, entity, config.entityMap[id]?.type ?? domainOf(id), rule);
+    const reading = readingOf(id, entity, config.entityMap[id]?.type ?? domainOf(id), rule, devices.missing(id));
     return {
       id,
       label: entityLabel(id),

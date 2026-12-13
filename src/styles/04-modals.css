@@ -237,21 +237,10 @@
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 
-/* Persistent visual cue for a button whose long-press/hold does something
-   MORE than its tap — a hover tooltip alone (the previous only affordance)
-   never reaches a touchscreen kiosk. A small dot, not more tooltip text. */
-.has-hold-action { position: relative; }
-.has-hold-action::after {
-  content: ""; position: absolute; top: 3px; right: 3px;
-  width: 6px; height: 6px; border-radius: 50%;
-  background: var(--accent); pointer-events: none;
-}
-
 /* First-run orientation card (FirstRunTips). */
 .first-run-tip-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
 .first-run-tip-list li { display: flex; align-items: flex-start; gap: 12px; font-size: var(--text-base); line-height: 1.5; }
 .first-run-tip-list li > svg { flex-shrink: 0; margin-top: 2px; color: var(--accent); }
-.first-run-dot-demo { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
 /* A guest's "Don't show again" (FirstRunTips), the footer's left: its box and words one tap target, a finger high. */
 .first-run-off { display: inline-flex; align-items: center; gap: 8px; min-height: var(--touch-min); cursor: pointer;
   font-size: var(--text-sm); color: var(--text-secondary); }

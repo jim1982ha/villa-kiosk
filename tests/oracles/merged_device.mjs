@@ -55,7 +55,7 @@ const folding = deviceFolding(map.placed, groups, state.entityDeviceIds, {});
 const input = { entityMap, deviceGroups: groups, dismissed: new Set(), hidden: new Set(), suppressed: new Set(),
   batteries: new Set([BATTERY]), map, entities, entityDeviceIds: state.entityDeviceIds, deviceUnits: {}, folding };
 const facts = lookFacts(input, folding);
-const devices = villaDevices({ ...input, facts });
+const devices = villaDevices({ villaRead: true, ...input, facts });
 
 /** The window a tap on `id` opens (Dashboard.devicePanel: its device), as the owner sees it. */
 function windowOf(id) {

@@ -3375,22 +3375,22 @@ async def telemetry_post_handler(request: web.Request) -> web.Response:
 # showed it right, and only an exported ring could have told them apart
 # (owner, 2026-11-16). No person, no IP: a device is named by its browser.
 RENDER_SENSOR = "sensor.vesta_ui_devices"
-RENDER_FIELDS = ("v", "gpu", "webgl", "ubo", "glow", "roomMap", "lamps", "lampsNoRoom")
-# ...and its latest load and frame timings beside them, each under its kind (owner, 2026-11-21: how long a device takes
-# to show the villa and how smooth it moves, readable without an export): `load` the first load's figures
-# (navigation to the villa drawn, to ready, to the scene's start), `frames` a burst of interactive frames (median,
-# 95th percentile, worst, frames a second, and what was being done).
-DEVICE_REPORTS = {
-    "render": RENDER_FIELDS,
-    "load": ("visibleMs", "totalMs", "bootMs"),
-    "frames": ("p50", "p95", "worst", "fps", "mode"),
-    # what the open villa holds in memory (owner, 2026-12-05: about 2.3 GB on a MacBook): pictures and shapes on the
-    # graphics card, the page's own copy of the shapes, its JavaScript memory, thousands of triangles
-    "memory": ("texMb", "texImgs", "texCompressed", "geoGpuMb", "geoCpuMb", "heapMb", "ktris", "releasedMb"),
-    # the last camera window's opening, step by step (owner, 2026-12-06: "I see the rolling icon for few seconds"): the
-    # camera, the way it played, the villa's answer, the media path up, the first picture, each in ms from the opening
-    "camera": ("cam", "mode", "settingsMs", "connectedMs", "pictureMs"),
-}
+# ...and its latest load, frames, memory and camera reports beside them, each under its kind. WHICH FIELDS EACH KEEPS
+# IS WRITTEN DOWN ONCE: /usr/share/vesta/device-reports.json (rootfs/usr/share/vesta/ in the repo), a field's `sensor`,
+# read by the app too (src/utils/telemetry.ts types each sender by it, Device telemetry draws each kind's line from it).
+# They were listed here, in the app's senders and on the panel, and drifted: the drawing memory (drawMb, drawPx) added
+# on 2026-12-05 never reached the sensor (architecture review, 2026-12-14). An unreadable table keeps nothing: no
+# device's report is set on the sensor, every event is still in the ring.
+def _device_reports(table: dict) -> dict:
+    """device-reports.json -> {kind: (field, ...) the sensor keeps}, in the table's order. Pure."""
+    out = {}
+    for kind, spec in (table.get("kinds") or {}).items():
+        fields = (spec or {}).get("fields") or {}
+        out[kind] = tuple(f for f, row in fields.items() if isinstance(row, dict) and row.get("sensor") is True)
+    return out
+
+
+DEVICE_REPORTS = _device_reports(_load_vesta_table("device-reports.json", "no device's report reaches the sensor"))
 RENDER_KEEP_DAYS = 14
 
 

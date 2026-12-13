@@ -11,7 +11,7 @@
 // performance clauses exist to protect, whatever they happen to say.
 
 import type { HassEntity } from "@/types/ha.types";
-import { isOffline, missingFromHa, NOT_IN_HA } from "@/utils/deviceHealth";
+import { isOffline, NOT_IN_HA } from "@/utils/deviceHealth";
 import { isTicketOpen, stageOf } from "./fmEngine";
 import { openCounts } from "./deviceWork";
 import { faultSource, ISSUE_SOURCES, type IssueSource } from "./issueSource";
@@ -145,7 +145,7 @@ export function buildReadiness(
   // ⚠️ FROM THE PROFILE'S DEVICES, NOT FROM THE ENTITIES (architecture review, 2026-10-19): a device the model names
   // whose entity the villa's system no longer has was counted under "All devices reporting" and called "Missing" on
   // the Overview's card, and was absent from Cameras and Air conditioning — the scan went over the entities, where it
-  // is not. Each device with its state; one the system does not have (missingFromHa) reads as lost, and is NAMED as
+  // is not. Each device with its state; one the system does not have (VillaDevices.missing) reads as lost, and is NAMED as
   // the card names it (NOT_IN_HA).
   // ⚠️ "NOT A PROBLEM" HOLDS HERE TOO (owner, 2026-11-04: Recap said "Doors locked · 1 unlocked" of the Master
   // Bedroom door closed "Not a problem while it lasts", gone from Open issues): a device the open issues hold so
@@ -154,7 +154,7 @@ export function buildReadiness(
   const own: Record<string, HassEntity> = {};
   for (const id of devices.ids) {
     if (held(id)) continue;
-    const e = entities[id] ?? (missingFromHa(entities, id) ? lostDevice(id) : undefined);
+    const e = entities[id] ?? (devices.missing(id) ? lostDevice(id) : undefined);
     if (e) own[id] = e;
   }
   // Lamps, locks and AC units: each part of the devices, not the entity a device stands under (VillaDevices.hasPart;
@@ -191,7 +191,7 @@ export function buildReadiness(
 
   /** "2 offline, 1 missing": the devices not answering, the ones the villa's system no longer has named apart. */
   const notAnswering = (ids: readonly string[], word: string, noun = "") => {
-    const gone = ids.filter((id) => missingFromHa(entities, id)).length, off = ids.length - gone;
+    const gone = ids.filter((id) => devices.missing(id)).length, off = ids.length - gone;
     const n = (k: number) => (noun ? countOf(k, noun) : `${k}`);
     return [off ? `${n(off)} ${word}` : "", gone ? `${n(gone)} ${NOT_IN_HA.toLowerCase()}` : ""].filter(Boolean).join(", ");
   };

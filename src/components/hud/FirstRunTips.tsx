@@ -12,10 +12,13 @@
 // light, going to a room, finding anything, the doors. Every profile is taught them; the others keep the hold and the
 // colours below them. A guest is shown them at each sign-in until "Don't show again" (utils/viewPrefs); every other
 // profile once per device, as before.
+// ⚠️ THE HOLD NAMES ITS BUTTONS, NO DOT (owner, 2026-12-14): "A button with a small dot also does something extra" was
+// taught while only the home icon wore a dot, until a default view was saved; the line names the buttons with a hold
+// this screen draws, from their one definition (config/holdActions), as does the Rooms line.
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import Window, { WindowHeader } from "@/components/common/Window";
-import { Info, Layers, LayoutGrid, Lightbulb, Lock, Search, ToggleRight } from "lucide-react";
+import { Hand, Info, LayoutGrid, Lightbulb, Lock, Search, ToggleRight } from "lucide-react";
 import { guestTipsOff, guestTipsShownThisSignIn, hasSeenFirstRunTips, markFirstRunTipsSeen, turnGuestTipsOff } from "@/utils/viewPrefs";
 import ModalFooter from "@/components/common/ModalFooter";
 import { useProfile } from "@/auth/ProfileContext";
@@ -25,6 +28,8 @@ import { useVillaModel } from "@/config/VillaModel";
 import type { Role } from "@/auth/roles";
 import { roleCan } from "@/auth/permissions";
 import { MAP_KEYS_TAB } from "./MapKeys";
+import { useConversation } from "@/messages/ConversationContext";
+import { FLOOR, ROOMS, holdNames, joinedOr, tapAndHold, type HoldPlaces } from "@/config/holdActions";
 
 /** Whether the Quick tips are up, and its setter (the map legend's "Show the tips again" sets it too). They come up at
  *  a sign-in: a guest's each one until "Don't show again", any other profile's first on this device. */
@@ -48,9 +53,16 @@ export function useFirstRunTips(): [boolean, Dispatch<SetStateAction<boolean>>] 
   return [shown, setShown];
 }
 
-export default function FirstRunTips({ onClose }: { onClose: () => void }) {
+export default function FirstRunTips({ onClose, places }: {
+  onClose: () => void;
+  /** Where the villa view draws its buttons with a hold (Ask VESTA's is read here, from the conversation). */
+  places: Omit<HoldPlaces, "askTalks">;
+}) {
   const { role } = useProfile();
   const guest = role === "guest";
+  // the buttons with a hold on this screen, as the Quick tips call them (Ask VESTA's only where it talks: HUD askIdle)
+  const { thread, talker } = useConversation();
+  const holds = holdNames({ ...places, askTalks: thread.shown && !!talker });
   const [off, setOff] = useState(false);
   const dismiss = () => {
     if (!guest) markFirstRunTipsSeen();
@@ -110,7 +122,7 @@ export default function FirstRunTips({ onClose }: { onClose: () => void }) {
           {/* ⚠️ Rooms is its grid icon alone now (owner, 2026-12-06: "Remove the 'Rooms' text from the Rooms icon") */}
           <li>
             <LayoutGrid size={18} />
-            <span>Tap <strong>Rooms</strong> (this grid) for the floors: tap one to show it, hold it to list its rooms and pick one. Hold <strong>Rooms</strong> for the list of every room.</span>
+            <span>Tap <strong>Rooms</strong> (this grid) {ROOMS.tap}. On a floor, {tapAndHold(FLOOR)}. Hold <strong>Rooms</strong> {ROOMS.hold}.</span>
           </li>
           <li>
             <Search size={18} />
@@ -128,8 +140,9 @@ export default function FirstRunTips({ onClose }: { onClose: () => void }) {
           )}
           {!guest && (<>
             <li>
-              <Layers size={18} />
-              <span>A button with a small <span className="first-run-dot-demo" aria-hidden="true" /> dot also does something extra when you press and hold it.</span>
+              <Hand size={18} />
+              <span>Press and hold {joinedOr(holds).map((it, i) => typeof it === "string" ? it
+                : it.proper ? <strong key={i}>{it.words}</strong> : it.words)} to do more.</span>
             </li>
             <li>
               <Info size={18} />

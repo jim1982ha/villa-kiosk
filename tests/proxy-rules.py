@@ -1140,6 +1140,18 @@ ck("a device's memory report sits beside its load and frames, the others kept",
    _devs["phone"]["memory"] == {"texMb": 464.2, "geoGpuMb": 150.1, "geoCpuMb": 140.3, "heapMb": None, "ktris": 2131,
                                 "texImgs": 156, "texCompressed": 0, "at": "2026-11-16T12:00:00+00:00"}
    and "load" in _devs["phone"] and "frames" in _devs["phone"], _devs["phone"])
+# architecture review, 2026-12-14: which fields the sensor keeps is device-reports.json's `sensor`, the table the app's
+# senders are typed by; the drawing memory (2026-12-05) never reached the sensor while the proxy kept its own list
+_devs = proxy._render_devices(_devs, "phone", {"texMb": 464.2, "drawMb": 216.4, "drawPx": "2880x1724", "releasedMb": 21.4,
+                                               "n": 9}, _now, "memory")
+ck("a device's memory report keeps the drawing memory and the size drawn at, and nothing the table does not keep",
+   _devs["phone"]["memory"] == {"texMb": 464.2, "drawMb": 216.4, "drawPx": "2880x1724", "releasedMb": 21.4,
+                                "at": "2026-11-16T12:00:00+00:00"}, _devs["phone"]["memory"])
+_table = _json.loads((Path(__file__).resolve().parent.parent / "rootfs" / "usr" / "share" / "vesta"
+                      / "device-reports.json").read_text(encoding="utf-8"))
+ck("the sensor keeps, for each kind, exactly the table's fields marked `sensor`",
+   proxy.DEVICE_REPORTS == {k: tuple(f for f, r in v["fields"].items() if r["sensor"]) for k, v in _table["kinds"].items()}
+   and proxy._device_reports({}) == {}, proxy.DEVICE_REPORTS)
 
 print()
 

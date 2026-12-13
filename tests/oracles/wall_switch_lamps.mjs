@@ -29,7 +29,7 @@ function villa(states) {
   const folding = deviceFolding(at.placed, [], registry, {});
   const input = { entityMap, deviceGroups: [], dismissed: new Set([GONE]), hidden: new Set(), suppressed: new Set(),
     batteries: new Set(), map: at, entities, entityDeviceIds: registry, deviceUnits: {}, folding };
-  const devices = villaDevices({ ...input, facts: lookFacts(input, folding) });
+  const devices = villaDevices({ villaRead: true, ...input, facts: lookFacts(input, folding) });
   return { entities, devices };
 }
 const lightsTile = (entities, allowed) =>

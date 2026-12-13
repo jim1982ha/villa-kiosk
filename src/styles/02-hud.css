@@ -258,15 +258,7 @@
    simply ends cleanly. The React state that drove the classes went with
    them — a dead measurement is how the next person concludes the fade is
    still wanted. */
-.hud-group.hud-group-scroll {
-  max-width: 100%;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;   /* don't hand the pan to the canvas */
-  touch-action: pan-x;              /* a finger slides the row, as the bottom bar's (owner, 2026-12-11) */
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-.hud-group.hud-group-scroll::-webkit-scrollbar { display: none; }
+.hud-group.hud-group-scroll { max-width: 100%; }   /* slides as every row a finger slides (.slide-row, 01-base.css) */
 .hud-group.hud-group-scroll .icon-btn { flex: 0 0 auto; }
 /* Time, right of the villa name. ⚠️ ITS OWN PILL (2.496.242): as bare
    secondary-grey text over the 3D map it was reported barely readable — the
@@ -313,8 +305,7 @@
 
 /* The left column's block (Rooms, the view switch) is the left rail's width
    (--hud-rail-w, shared with the app-icon tile above it); its buttons fill
-   it. ::before, not ::after, for the invisible 44px touch target — ::after
-   is .has-hold-action's dot. */
+   it. ::before, not ::after, for the invisible 44px touch target (01-base.css's finger's reach). */
 .hud-left-col .hud-stack { width: var(--hud-rail-w); }
 .hud-left-col .hud-stack .icon-btn { width: 100%; }
 /* Between Rooms and the view switch under it: the block's own
@@ -454,8 +445,7 @@
 @media (hover: hover) {
   .hud-home-mark:hover { background: none; }
 }
-/* Invisible 44px hit area: .hud-home-btn::before, grouped with the left column's above — on ::before, not ::after,
-   because ::after is already spoken for by .has-hold-action's "hold does more" dot below. */
+/* Invisible 44px hit area: .hud-home-btn::before, grouped with the left column's above (01-base.css's finger's reach). */
 /* The confirmation flash (applied/saved/etc.) renders as a TOPBAR-level
    sibling of .hud-brand, not a child of it — .hud-brand clips overflow to
    stop a long villa name from wrapping (see its own comment), which would

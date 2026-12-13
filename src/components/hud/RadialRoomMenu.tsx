@@ -18,6 +18,7 @@ import { ROW_PILL_H } from "./roomDial";
 import type { RadialItem, RoomRows } from "./roomDial";
 import { ringAtOf, ringChipKey, type RingAt, type RingEvent } from "./roomRing";
 import { useTapOrHold } from "@/hooks/useTapOrHold";
+import { FLOOR, holdHint, holdTip } from "@/config/holdActions";
 export type { RadialItem };
 
 /** A room name's drawn width in a row pill (its font: 02-hud.css .radial-rows .radial-item, the page's UI font at
@@ -79,7 +80,7 @@ export default function RadialRoomMenu({ floors, rooms, open, onEvent, focus, ro
         : { left: `${it.x}px`, top: `${it.y}px` }}
       {...(it.kind === "floor"
         ? { "aria-label": `Floor ${it.floor}`, "aria-pressed": it.active, "aria-describedby": "ring-floor-hint",
-            "data-tip": "Tap to show this floor, hold for its rooms" }
+            "data-tip": holdTip(FLOOR) }
         : {})}
       {...(it.kind === "floor" ? floorPress((press) => onEvent({ type: "press", on: { kind: "floor", floor: it.floor }, press }))
         : inList
@@ -104,7 +105,7 @@ export default function RadialRoomMenu({ floors, rooms, open, onEvent, focus, ro
         if (onEvent({ type: "key", key: e.key, at: chip ? ringAtOf(chip) : null })) { e.preventDefault(); e.stopPropagation(); }
       }}
     >
-      {floors.length > 0 && <span id="ring-floor-hint" className="sr-only">Tap to show this floor, hold for its rooms</span>}
+      {floors.length > 0 && <span id="ring-floor-hint" className="sr-only">{holdHint(FLOOR)}</span>}
       {floors.map((it) => chip(it, false))}
       {rows != null ? (
         // The rows' box lets a press through to the backdrop (it closes the ring) unless it scrolls: then a pointerdown
