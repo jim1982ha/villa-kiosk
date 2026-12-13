@@ -305,8 +305,7 @@
 
 /* The left column's block (Rooms, the view switch) is the left rail's width
    (--hud-rail-w, shared with the app-icon tile above it); its buttons fill
-   it. ::before, not ::after, for the invisible 44px touch target — ::after
-   is .has-hold-action's dot. */
+   it. ::before, not ::after, for the invisible 44px touch target (01-base.css's finger's reach). */
 .hud-left-col .hud-stack { width: var(--hud-rail-w); }
 .hud-left-col .hud-stack .icon-btn { width: 100%; }
 /* Between Rooms and the view switch under it: the block's own
@@ -446,8 +445,7 @@
 @media (hover: hover) {
   .hud-home-mark:hover { background: none; }
 }
-/* Invisible 44px hit area: .hud-home-btn::before, grouped with the left column's above — on ::before, not ::after,
-   because ::after is already spoken for by .has-hold-action's "hold does more" dot below. */
+/* Invisible 44px hit area: .hud-home-btn::before, grouped with the left column's above (01-base.css's finger's reach). */
 /* The confirmation flash (applied/saved/etc.) renders as a TOPBAR-level
    sibling of .hud-brand, not a child of it — .hud-brand clips overflow to
    stop a long villa name from wrapping (see its own comment), which would
