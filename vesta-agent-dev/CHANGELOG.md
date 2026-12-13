@@ -1,3 +1,7 @@
+## 0.12.568
+
+- Behind the scenes: what each message from the villa means for an alert (new, back, still lasting, ended, ended after a close) is now decided in one place. Nothing changes in Telegram or the VESTA UI.
+
 ## 0.12.567
 
 - After someone has closed an alert, whatever the villa sends about it later (its all-clear, its automation giving up, or the problem repeating) no longer arrives as a new message. The card stays where it is and adds one quiet line after the close, for example "Not a problem at 15:11 (Luc). The automation stopped watching it at 15:34.", and the villa's own message is removed.
