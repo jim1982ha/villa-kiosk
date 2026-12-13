@@ -1,3 +1,7 @@
+## 2.496.1033
+
+- A camera's red-mark picture: swiping left or right, or the arrow keys, now go to the earlier or later picture. They change camera only while the live video is shown.
+
 ## 2.496.1032
 
 - A camera's red-mark picture: the ‹ › arrows no longer jump when pressed, and every press now changes the picture. An arrow with no further picture is dimmed.
