@@ -1,3 +1,8 @@
+## 0.12.567
+
+- After someone has closed an alert, whatever the villa sends about it later (its all-clear, its automation giving up, or the problem repeating) no longer arrives as a new message. The card stays where it is and adds one quiet line after the close, for example "Not a problem at 15:11 (Luc). The automation stopped watching it at 15:34.", and the villa's own message is removed.
+- With Telegram off, the VESTA UI card now shows every change: "Ticket opened", the watch's "Closed on …" line, and the note after a press that could not be done. Its buttons now work instead of answering "Unknown button."
+
 ## 0.12.566
 
 - Whether an alert step rings a phone is decided in one place: the same rule for Telegram, the VESTA UI card, a photo card and the siren question (nothing changes on your phone). A red mark's picture named by the villa's clock (2026-12-13_10-03-36.jpg) is still replaced by the visit's photo of the same moment, so it is stored once.
