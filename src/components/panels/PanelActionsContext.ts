@@ -13,6 +13,7 @@ import { rowStateWords, type SwitchRow, type WindowRow } from "./windowRows";
 import { switchA11y } from "@/utils/switchWords";
 import { PLAIN_STATUS, type StatusRule } from "@/utils/stateColors";
 import { deviceWindowState, type WindowFace, type WindowState } from "@/config/windowState";
+import { useVillaModel } from "@/config/VillaModel";
 import type { HassEntity } from "@/types/ha.types";
 
 export interface PanelActions {
@@ -125,4 +126,4 @@ export const useStatusRule = (): StatusRule => usePanelActions().badge?.statusRu
 /** The open window's state (config/windowState.deviceWindowState), read with its device's rule: its switch, its pill,
  *  what it shows, its controls' fill. `position`: a cover's slider while it is dragged. */
 export const useWindowState = (face: WindowFace, entity: HassEntity | undefined, mapping: EntityMapping, position?: number): WindowState =>
-  deviceWindowState(face, entity, mapping, useStatusRule(), position);
+  deviceWindowState(face, entity, mapping, useStatusRule(), useVillaModel().devices.missing(mapping.entityId), position);

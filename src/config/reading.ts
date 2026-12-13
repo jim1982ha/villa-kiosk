@@ -90,14 +90,19 @@ export function readingOf(
   entity: HassEntity | undefined,
   mappingType: string,
   rule: StatusRule,
+  /** The villa's system does not have it (VillaDevices.missing, the villa model's one answer): false until the villa has
+   *  been read whole, so a state not in yet reads as no value ("Unknown", quiet), never Missing. */
+  missing: boolean,
 ): Reading {
   const kind = readingKind(entity, mappingType);
   const unavailable = isUnavailable(entity);
-  const contact = contactOf(entity?.state);
+  // ⚠️ A SECOND "MISSING" (review of the villa read, 2026-12-14): an absent state was Missing here whatever the read,
+  // so a window opened during a half read said "Missing" of a device whose state had simply not come yet
+  const contact = entity || missing ? contactOf(entity?.state) : "no-value";
   const lost = contact === "lost";
   // ⚠️ MISSING IS NOT "UNAVAILABLE" (architecture review 2026-10-31 round 12 #1): an entity the villa's system does not
   // have at all is lost contact too (no controls, no claim), but said in the word every surface uses for it
-  const lostWord = entity === undefined ? NOT_IN_HA : "Unavailable";
+  const lostWord = missing ? NOT_IN_HA : "Unavailable";
   const noValue = contact === "no-value";
   const deviceClass = entity?.attributes.device_class as string | undefined;
   if (kind === "binary") {
@@ -182,7 +187,8 @@ export function stateWords(id: string, deviceClass: string | undefined): (state:
 export function entityBand(id: string, entity: HassEntity | undefined, rule: StatusRule, paint?: (state: string) => string): {
   colorFor: (state: string) => string; labelFor: (state: string) => string;
 } {
-  const own = paint ?? (domainOf(id) === "binary_sensor" ? readingOf(id, entity, "binary_sensor", rule).stateColor : null)
+  // only its history's colours are read, which never depend on whether it is missing
+  const own = paint ?? (domainOf(id) === "binary_sensor" ? readingOf(id, entity, "binary_sensor", rule, false).stateColor : null)
     ?? historyStateColor(id, rule);
   return {
     colorFor: (s) => (statusKeyFor(s, id) === "unavailable" ? STATUS_COLOR[rule("unavailable")] : own(s)),

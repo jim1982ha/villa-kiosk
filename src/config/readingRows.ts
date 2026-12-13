@@ -40,7 +40,7 @@ export function readingRows(
       text: e ? rowText(id, e) : "",
       // A sensor's row takes the tone its own window gives it (config/reading): a binary state's pill tone.
       tone: e && (domain === "binary_sensor" || domain === "sensor")
-        ? rowTone(readingOf(id, e, domain, rule))
+        ? rowTone(readingOf(id, e, domain, rule, false))   // a row with a state: never missing
         : undefined,
     };
   });

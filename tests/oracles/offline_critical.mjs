@@ -39,7 +39,7 @@ const ids = Object.keys(entities);
 const entityMap = Object.fromEntries(ids.map((id) => [id, { entityId: id, type: id.split(".")[0], label: id }]));
 const onMap = mapOf(ids, entityMap, entities);
 const folding = deviceFolding(onMap.placed, [], { "lock.door": "dev-door", "sensor.door_battery": "dev-door" }, {});
-const d = villaDevices({ entityMap, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(), map: onMap,
+const d = villaDevices({ villaRead: true, entityMap, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(), map: onMap,
   entities, entityDeviceIds: { "lock.door": "dev-door", "sensor.door_battery": "dev-door" }, deviceUnits: {}, folding });
 ck("the Cockpit's offline list leaves out the unknown sensor and keeps the lost ones",
    !d.unavailable.includes("sensor.windchill") && d.unavailable.includes("sensor.th_humidity") && d.unavailable.includes("lock.door"),
@@ -47,7 +47,7 @@ ck("the Cockpit's offline list leaves out the unknown sensor and keeps the lost 
 
 console.log("  one list of critical devices:");
 // the villa's devices with the rule's critical list — the device list answers which are critical (villaDevices.isCritical)
-const build = (critical) => attentionOf({ devices: villaDevices({ entityMap, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(),
+const build = (critical) => attentionOf({ devices: villaDevices({ villaRead: true, entityMap, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(),
   map: onMap, entities, entityDeviceIds: { "lock.door": "dev-door", "sensor.door_battery": "dev-door" }, deviceUnits: {}, folding, critical }),
   entities, entityMap, resolvedRooms: {}, fmData: EMPTY_FM_DATA }).attentionItems;
 // the rule names the lock's BATTERY sensor; the model shows the lock: the device is critical
@@ -93,7 +93,7 @@ console.log("  a critical device that lost contact is red everywhere, not only o
   const { STATUS_PILL_CLASS, statusRule } = await import("@/utils/stateColors");
   const RED = statusRule({ critical: true, hidden: false }), PLAIN = statusRule({ critical: false, hidden: false });
   const { markSurface, categorySurface } = await import("@/config/EntityCategories");
-  const crit = villaDevices({ entityMap, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(), map: onMap,
+  const crit = villaDevices({ villaRead: true, entityMap, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(), map: onMap,
     entities, entityDeviceIds: { "lock.door": "dev-door", "sensor.door_battery": "dev-door" }, deviceUnits: {}, folding,
     critical: new Set(["sensor.door_battery"]) });
   const config = { entityMap, isCritical: crit.isCritical, isHidden: () => false, hasFault: () => false, partsOf: () => [] };
@@ -159,7 +159,7 @@ console.log("  a critical door UNLOCKED is red on every surface, an ordinary one
   const input = { entityMap: map, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(),
     map: at, entities: ents, entityDeviceIds: {}, deviceUnits: {}, folding: fold, critical: new Set([FRONT]) };
   const facts = lookFacts(input, fold);
-  const devices = villaDevices({ ...input, facts });
+  const devices = villaDevices({ villaRead: true, ...input, facts });
   const src = storeLookSource(ents, { entityMap: map, ...lookMarks(marksOf(facts, at.placed, new Set())) });
   const front = deviceLook(FRONT, src), back = deviceLook(BACK, src);
   ck("its badge: the amber \"!\" of an alarm (urgent); the ordinary door's the plain dot of a door in use",
@@ -201,7 +201,7 @@ console.log("  a critical camera whose motion detection (its linked entity) lost
     const input = { entityMap: map, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(),
       map: at, entities: ents, entityDeviceIds: registry, deviceUnits: {}, folding: fold, critical };
     const facts = lookFacts(input, fold);
-    const devices = villaDevices({ ...input, facts });
+    const devices = villaDevices({ villaRead: true, ...input, facts });
     const look = deviceLook(CAMERA, storeLookSource(ents, { entityMap: map, ...lookMarks(marksOf(facts, at.placed, new Set())) }));
     const att = attentionFor({ devices, attentionItems: attentionOf({ devices, entities: ents, entityMap: map, resolvedRooms: {},
       fmData: EMPTY_FM_DATA }).attentionItems }, () => true);

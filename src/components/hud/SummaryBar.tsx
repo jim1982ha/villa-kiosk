@@ -264,7 +264,7 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
   const { ask: askScene, dialog: sceneDialog } = useSceneConfirm();
   const { config } = useConfig();
   const { deviceTiles, station } = useSummaryTiles();
-  const { villaRead } = useHA();
+  const { villaRead } = useVillaModel();
 
   const [openGroup, setOpenGroup] = useState<SummaryTile | null>(null);
 
@@ -272,7 +272,7 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
   // buttons used to live in a left section here — they're back to always
   // rendering standalone via HUD instead, see ViewControls' own docstring —
   // so this bar goes back to being purely the device/scene tiles.)
-  // ⚠️ NOT BEFORE THE VILLA HAS BEEN READ WHOLE (EntityStoreState.villaRead; owner, 2026-12-11: a friend's iPhone on
+  // ⚠️ NOT BEFORE THE VILLA HAS BEEN READ WHOLE (VillaModel.villaRead; owner, 2026-12-11: a friend's iPhone on
   // 4G showed the Cameras tile alone, the others waiting for states that had not come): every tile at once, or none.
   if (!villaRead || config.showSummaryBar === false || (!deviceTiles.length && !scenes.length)) return null;
 

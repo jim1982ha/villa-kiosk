@@ -97,7 +97,8 @@ export interface EntityStoreState {
   deviceUnits: Record<string, string>;
   connection: ConnectionState;
   /** The villa has been read whole once: every state, then the registries (or their refusal). Until then what the
-   *  screen would count is half of it, so the bars, the families and the presence wait for it (villaReady).
+   *  screen would count is half of it: read by the villa model alone (VillaModel.villaRead), which every count, list,
+   *  missing device and offer to remove waits on.
    *  ⚠️ (owner, 2026-12-11: "the display shall be handled fully and consistently for all profiles"): a friend's
    *  iPhone on 4G showed one tile of seven, "?" for the presence and a family with nothing in it. */
   villaRead: boolean;
