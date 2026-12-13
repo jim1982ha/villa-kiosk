@@ -7,7 +7,7 @@
 // that edits local vertex data, or a local-space shader offset (e.g. outline
 // width), using a METRE constant directly is comparing/applying the wrong
 // unit — see EntityVisuals' strip-repair fixes (v2.5.2) and the outline-width
-// fix that found the same bug in applyHighlight. Centralised here so the next
+// fix that found the same bug in the blue clickable outline (now clickableGlow.ts). Centralised here so the next
 // piece of mesh-geometry code doesn't have to rediscover this the hard way.
 
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";

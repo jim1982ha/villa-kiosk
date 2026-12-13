@@ -39,8 +39,8 @@ export interface SceneConfigPlan {
   recalibrate: boolean;
   /** …and the walker is moved to the corrected spawn. */
   reteleport: boolean;
-  /** The blue "clickable" outlines are re-applied (with a loaded model). */
-  highlight: boolean;
+  // The blue "clickable" glow is not planned here: EntityVisuals re-judges it
+  // from its own inputs (clickableGlow.ts), a config change among them.
 }
 
 /** Entities added in one change beyond which the first spawn — computed from
@@ -82,8 +82,5 @@ export function sceneConfigPlan(prev: AppConfig, next: AppConfig): SceneConfigPl
     structural,
     recalibrate,
     reteleport: recalibrate && entityDelta >= RETELEPORT_ENTITY_DELTA,
-    // A disabled or rebound entity must lose or gain its outline.
-    highlight: structural || prev.highlightInteractive !== next.highlightInteractive
-      || sliceChanged(prev.hiddenCategories, next.hiddenCategories),
   };
 }

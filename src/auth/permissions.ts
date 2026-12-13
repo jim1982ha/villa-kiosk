@@ -204,7 +204,7 @@ export function allowanceOf(role: Role, filter: readonly Category[] = []): Allow
  * switch visibly triggered) purely to hide a few badges. That rebuild bought
  * nothing: every consumer that actually needs to hide a denied entity already
  * independently re-checks hiddenCategories/deniedTypes on its own — cullLabels
- * and applyHighlight both re-run on a bare hiddenCategories change with no
+ * and the clickable glow (clickableGlow.ts) both re-run on a bare hiddenCategories/deniedTypes change with no
  * structural flag needed, and resolveMeshToMapping (used by both indexMeshes
  * and PickHandler) already nullifies any mapping whose type is in deniedTypes
  * regardless of what's in entityMap. Leaving entityMap/meshBindings untouched
