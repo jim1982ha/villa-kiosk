@@ -20,6 +20,7 @@ import {
   Thermometer, Unlock, Vibrate, Volume2, Wifi, Wind, type LucideIcon,
 } from "lucide-react";
 import { isDomain } from "@/utils/entityDomain";
+import HA_COMMANDS from "../../rootfs/usr/share/vesta/ha-commands.json" with { type: "json" };
 
 /** A class's icon and default problem state. Its WORDS are not here: they
  *  live once in config/binarySensorWords (binaryWord), which every surface reads. */
@@ -28,9 +29,6 @@ interface BinarySensorClassInfo {
   /** Which state (if any) counts as this class's default "problem" state.
    *  "none" = purely informational, never auto-flagged as an alert. */
   alarmState: "on" | "off" | "none";
-  /** true = a DETECTION (someone or something is there): its "on" is the device in use (config/deviceCondition), and
-   *  it glows its room on the map. Absent = not one. */
-  detects?: true;
   /** true = its "on" is the device IN USE (a door or window open, a lock sensor unlocked): its badge's corner says it
    *  with the plain dot, never the red "!" of a fault (config/deviceCondition). Absent = not one. */
   use?: true;
@@ -68,9 +66,9 @@ const BINARY_SENSOR_CLASSES: Record<string, BinarySensorClassInfo> = {
   // ⚠️ AND NOW ACTIVE IN ITS WINDOW TOO (owner, 2026-11-13: one colour code for every status, red is an alarm): a
   // detection or an open door is the green of "on" there (windowProblemState leaves a class in use out, so a class in
   // use has no problem state anywhere).
-  motion: { icon: Activity, alarmState: "on", detects: true },
-  moving: { icon: Activity, alarmState: "none", detects: true },
-  occupancy: { icon: Eye, alarmState: "on", detects: true },
+  motion: { icon: Activity, alarmState: "on" },
+  moving: { icon: Activity, alarmState: "none" },
+  occupancy: { icon: Eye, alarmState: "on" },
   // ⚠️ AN OPEN DOOR IS RED, ON EVERY SURFACE (owner, 2026-10-21: "make sure the 'open' pill appears with the alarming
   // style", then "the entity badge to follow the state of the entity"): an opening open, a lock sensor unlocked — its
   // badge, its window and "Needs attention" until it closes. It was information (2026-10-05: "an open window is not a
@@ -81,7 +79,7 @@ const BINARY_SENSOR_CLASSES: Record<string, BinarySensorClassInfo> = {
   opening: { icon: DoorOpen, alarmState: "on", use: true },
   lock: { icon: Unlock, alarmState: "on", use: true },
   // Informational — presence/state, not a fault, so never auto-alerts.
-  presence: { icon: Home, alarmState: "none", detects: true },
+  presence: { icon: Home, alarmState: "none" },
   sound: { icon: Volume2, alarmState: "none" },
   vibration: { icon: Vibrate, alarmState: "none" },
   light: { icon: Lightbulb, alarmState: "none" },
@@ -186,18 +184,18 @@ const OPENING_DEVICE_CLASSES: ReadonlySet<string> = new Set([
   "door", "garage_door", "window", "opening",
 ]);
 
-/** binary_sensor device_classes whose "on" means someone or something MOVED.
- *  ⚠️ ONE LIST. Dashboard's motion toast and EntityCategories' access bucket
- *  each carried their own copy, and the toast's comment claimed its id hints
- *  were "the same id hints categoryForEntity uses" — they were not. */
-export const MOTION_DEVICE_CLASSES: ReadonlySet<string> = new Set(
-  // the table's own `detects` flags: it was a second hand-written list beside them
-  Object.keys(BINARY_SENSOR_CLASSES).filter((c) => BINARY_SENSOR_CLASSES[c].detects),
-);
+/** binary_sensor device_classes whose "on" means someone or something is THERE (a DETECTION: its "on" is the device in
+ *  use, config/deviceCondition, and it glows its room on the map), and the id words that say so when the villa's system
+ *  reports no class. ⚠️ ONE RULE FOR THE PAGE AND THE ADD-ON (architecture review, 2026-12-13): ha-commands.json
+ *  `detection`, which the add-on reads to pair each camera with its motion sensor (a red mark's picture) — this table's
+ *  `detects` flags were a copy only the page could read. */
+export const MOTION_DEVICE_CLASSES: ReadonlySet<string> = new Set(HA_COMMANDS.detection.deviceClasses);
 /** The id words that name a motion detector when HA reports no device_class.
  *  Anchored on "." / "_" / the ends ("_" is a word character, so `\b` would
  *  match "motion" inside "promotion_x"). */
-const MOTION_ID_HINT = /(^|[._])(motion|presence|occupancy|pir)([._]|$)/;
+const MOTION_ID_HINT = new RegExp(`(^|[._])(${
+  // as the add-on builds it: each word as written, and none at all when the table names none
+  HA_COMMANDS.detection.idWords.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") || "$^"})([._]|$)`);
 /** The id words that name a door/window/gate contact with no device_class. */
 const OPENING_ID_HINT = /(^|[._])(door|window|gate)([._]|$)/;
 
