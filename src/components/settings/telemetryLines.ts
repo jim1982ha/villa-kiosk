@@ -1,0 +1,297 @@
+// src/components/settings/telemetryLines.ts
+// Each event's one line in Settings > Advanced > Device telemetry (TelemetryPanel), apart from the screen so the lines
+// can be read on their own: tests/oracles/device_reports.mjs holds every device report's fields
+// (rootfs/usr/share/vesta/device-reports.json) to its line.
+
+import type { TelemetryKind } from "@/utils/telemetry";
+
+export interface TelemetryEvent {
+  // ⚠️ `string`, not TelemetryKind, and deliberately (2.427.0): these events are
+  // parsed from the stored JSON under /data, which is HISTORY — it legitimately
+  // contains kinds retired since it was written, so typing this as the union
+  // would be a lie about untrusted input. The narrowing happens at the one place
+  // it can be honest instead: `summarise`'s switch.
+  kind: string;
+  at?: string;
+  ua?: string;
+  role?: string;
+  [k: string]: unknown;
+}
+
+/** ms → the shortest honest rendering ("840ms", "5.5s"). */
+function ms(v: unknown): string {
+  if (typeof v !== "number" || !Number.isFinite(v)) return "?";
+  return v >= 1000 ? `${(v / 1000).toFixed(1)}s` : `${Math.round(v)}ms`;
+}
+
+/** The one-line summary per event kind — the fields that actually matter for
+ *  that kind, rather than a raw JSON dump nobody reads. */
+export function summarise(e: TelemetryEvent): string {
+  // ── EVERY KIND HAS ITS LINE, OR THE BUILD FAILS ───────────────────────────
+  // The kinds (telemetry.ts TelemetryKind) and their lines here are two lists that must agree. A kind retired breaks
+  // the build at its `case` (2.427.0); a kind added with no `case` breaks it at `default`, where `kind` is then not
+  // `never`. ⚠️ FOUR KINDS SHOWED AN EMPTY LINE (2026-12-06 review): render, memory, pictures and camera were sent
+  // with no line here, as that direction was left to "announce itself the first time anyone opens the panel".
+  // A device report's kinds come from rootfs/usr/share/vesta/device-reports.json, so a kind added there with no line
+  // here breaks the build the same way; tests/oracles/device_reports.mjs then holds each of its fields to the line.
+  const kind = e.kind as TelemetryKind;
+  switch (kind) {
+    case "load": {
+      // Post-phase step timings arrive as loose keys on the event (see
+      // BabylonCanvas) — surface the biggest, since that's the actionable one.
+      const steps = ["indexMeshes", "applyStructure", "pickIndex", "spawn"]
+        .filter((k) => typeof e[k] === "number")
+        .map((k) => [k, e[k] as number] as const)
+        .sort((a, b) => b[1] - a[1]);
+      const worst = steps.length ? ` · slowest step ${steps[0][0]} ${steps[0][1]}ms` : "";
+      // A big yield figure means the tab was BACKGROUNDED mid-load, not that
+      // anything was slow — call that out so it isn't read as a regression.
+      const parked = typeof e.yield === "number" && e.yield > 1000
+        ? ` · ${(e.yield / 1000).toFixed(1)}s parked (tab was hidden)` : "";
+      // Lead with the end-to-end wall clock, not `parseMs`. This line used to
+      // open with parse time, which since 2.95.0 is a minority of the load —
+      // reading it as the headline understated every slow load by seconds.
+      // `waitMs` (a person at the profile/passcode screen) is called out
+      // separately so it is never mistaken for the app being slow.
+      const waited = typeof e.waitMs === "number" && e.waitMs > 0
+        ? `, ${ms(e.waitMs)} waiting on sign-in` : "";
+      const active = typeof e.activeMs === "number" && waited
+        ? ` → ${ms(e.activeMs)} active` : "";
+      const weight = typeof e.jsKb === "number" ? ` · ${e.jsKb}kB js` : "";
+      // Main-thread blocking is what a "freeze" actually is. Called out
+      // separately when any of it landed BEFORE the villa started loading:
+      // that is the part the user meets with no spinner to explain it.
+      const stalled = typeof e.stallMs === "number"
+        ? ` · BLOCKED ${ms(e.stallMs)}/${e.stallCount} tasks (worst ${ms(e.stallMaxMs)}`
+          + `${e.stallPreMs ? `, ${ms(e.stallPreMs)} pre-villa` : ""})`
+        : "";
+      // A RELOAD (the villa built again in the same page, after signing out
+      // and back in) has no meaningful navigation-relative total — that number
+      // would be "time since the page opened". It reports `reloadMs` instead,
+      // and the headline has to say which of the two it is showing.
+      // `visibleMs` is navigation → the first frame actually DRAWN, which is
+      // what a stopwatch measures. Everything else stops at setStatus("ready")
+      // — a React state update, before the overlay clears and before Babylon
+      // compiles a single shader. Lead with it whenever it exists.
+      // Kept: 2.110.0 briefly pre-compiled shaders here and the field data
+      // showed it cost more than it saved, so older records carry these.
+      const compiled = typeof e.compileMs === "number"
+        ? ` · shaders ${ms(e.compileMs)}/${e.compiledMats}` : "";
+      const painted = typeof e.paintMs === "number"
+        ? ` · paint ${ms(e.paintMs)}${e.paintTimedOut ? " (NEVER PAINTED)" : ""}` : "";
+      // The load report's three fields (device-reports.json) all show: `totalMs` (to ready) beside `visibleMs`, and
+      // `bootMs` (navigation to the scene's start), as the add-on's sensor keeps them.
+      const head = typeof e.visibleMs === "number"
+        ? `${ms(e.visibleMs)} to visible${typeof e.totalMs === "number" ? ` (ready at ${ms(e.totalMs)})` : ""}`
+        : typeof e.reloadMs === "number"
+          ? `${ms(e.reloadMs)} reload #${e.loadSeq ?? "?"}`
+          : `${ms(e.totalMs)} total`;
+      // Loud on purpose: a previous villa still in memory two loads later is
+      // the difference between a kiosk that runs for months and one iOS kills.
+      const leaked = [
+        typeof e.mgr === "number" ? `${e.mgr} scene manager(s)` : null,
+        typeof e.scene === "number" ? `${e.scene} scene(s)` : null,
+      ].filter(Boolean).join(" + ");
+      const stale = leaked ? ` · ⚠️ ${leaked} NOT freed from earlier loads` : "";
+      const boot = typeof e.bootMs === "number" ? ` · boot ${ms(e.bootMs)}` : "";
+      return `${head}${waited}${active}${boot} · bundle ${ms(e.bundleMs)}`
+        + ` · mount ${ms(e.mountMs)} · parse ${ms(e.parseMs)} · reveal ${ms(e.revealMs)}`
+        + `${compiled}${painted}${weight}${stalled}${worst}${parked}${stale}`;
+    }
+    case "error":
+      return `${e.code}: ${String(e.message ?? "").slice(0, 120)}`;
+    case "placement": {
+      // `?debug=place` on a device: a pass that broke a placement rule (babylon/placementReport). The row's Copy holds
+      // the whole report; tools/placement-probe.mjs replays it.
+      const p = e.placement as { found?: { failures?: number; counts?: Record<string, number> } } | undefined;
+      const counts = Object.entries(p?.found?.counts ?? {}).map(([k, n]) => `${k} ${n}`).join(", ");
+      return `${p?.found?.failures ?? "?"} placement failure(s)${counts ? ` · ${counts}` : ""}${e.whole === false ? " · findings only" : ""}`;
+    }
+    case "csp":
+      // What the policy WOULD have blocked, were it enforced (it is Report-Only).
+      return `${e.directive} would block ${e.blocked}${e.source ? ` · ${e.source}:${e.line ?? "?"}` : ""}`;
+    case "session":
+      // `lostRole` is the profile that WAS signed in; the row's own role is
+      // whoever signed in afterwards, when the report could be sent.
+      return `session lost${e.lostRole ? ` (${e.lostRole})` : ""}`
+        + `${e.source ? ` · ${e.source}` : ""}${e.agoMs !== undefined ? ` · ${ms(e.agoMs)} before this sign-in` : ""}`;
+    case "lifecycle":
+      return `${e.event}${e.persisted !== undefined ? ` persisted=${e.persisted}` : ""}`
+        + `${e.hiddenMs ? ` after ${ms(e.hiddenMs)} hidden` : ""}`
+        + `${e.state ? ` (${e.state})` : ""}`;
+    case "ha-connect": {
+      // The headline is PRE-LOGIN or not: this work runs on the profile /
+      // passcode screens, and that is the whole question being asked of it.
+      const where = e.preLogin ? "BEFORE login (profile/PIN screen)" : "after login";
+      if (e.phase === "registry") {
+        return `entity registry: ${e.rows} rows in ${ms(e.ms)}, ${where}`;
+      }
+      // A socket that died. `up` is the figure to read first: a consistent age
+      // across many rows means something is timing the connection out, a wild
+      // spread means a flaky link. `we closed it` distinguishes our own pong
+      // watchdog giving up from the peer hanging up.
+      if (e.phase === "disconnect") {
+        return `socket closed: code ${e.code}${e.reason ? ` "${e.reason}"` : ""}`
+          + ` after ${ms(e.upMs)} up${e.byPong ? " · we closed it (no pong)" : ""}`
+          + `${e.wasClean ? "" : " · unclean"}`;
+      }
+      // `pushed` is the share of the payload that reached a subscriber — on a
+      // reconnect into an unchanged villa it should be near zero.
+      const pushed = typeof e.pushed === "number" ? `, ${e.pushed} changed` : "";
+      return `hydrate: ${e.states} states${pushed}, fetch ${ms(e.fetchMs)} + apply `
+        + `${ms(e.applyMs)}, ${where}`;
+    }
+    case "sync": {
+      // `sync` rows rendered blank before — the one kind with no summariser, in
+      // the screen whose whole job is to make an event readable.
+      const which = e.store === "fm" ? "facility" : "config";
+      if (e.op === "push") {
+        const changed = e.changed && typeof e.changed === "object"
+          ? Object.entries(e.changed as Record<string, number>)
+              .map(([k, n]) => `${k} ×${n}`).join(", ")
+          : "";
+        return e.ok
+          ? `${which} pushed${changed ? `, ${changed}` : ""}`
+            + `${typeof e.attempts === "number" && e.attempts > 1 ? ` (${e.attempts} attempts)` : ""}`
+          : `${which} push FAILED: ${e.reason ?? "unknown"}`;
+      }
+      if (e.aborted) return `${which} pull skipped, ${e.aborted}`;
+      const held = typeof e.entities === "number" ? ` · ${e.entities} entities` : "";
+      return `${which} pulled${e.changed === false ? " (unchanged)" : ""}${held}`;
+    }
+    case "recovered":
+      return String(e.reason ?? "auto-reloaded");
+    case "freeze": {
+      // "How long after coming back" is the whole point of the row — a freeze
+      // on the return path and one out of nowhere have unrelated causes.
+      const back = typeof e.sinceVisibleMs === "number"
+        ? ` · ${ms(e.sinceVisibleMs)} after returning from ${ms(e.hiddenForMs)} hidden`
+        : " · no recent return (not the wake path)";
+      // "watchdog" is the Safari/iOS timer fallback — it measures total
+      // event-loop lag rather than one task, so the figure is an upper bound.
+      const how = e.src === "watchdog" ? " (timer lag)" : "";
+      // WHAT WAS RUNNING (see utils/perfSpans). `cover` is the field to read
+      // first and 0 is a real answer: it says none of the block was in code
+      // this app instruments, which rules out every app-side theory at once.
+      const blame = e.spans
+        ? ` · ${e.spans} (${e.cover ?? "?"}% covered)`
+        : typeof e.cover === "number"
+          ? ` · nothing instrumented was running (${e.cover}% covered)`
+          : "";
+      return `UI blocked ${ms(e.ms)}${how}${back} · ${ms(e.sinceLoadMs)} into this session${blame}`;
+    }
+    case "probe": {
+      // Each row as "what it cost", which is the NEGATIVE of the delta the
+      // probe measured by removing it — the whole point is reading the cost of
+      // a thing, not the speed of the scene without it.
+      const rows = Array.isArray(e.rows) ? e.rows as Array<{ name: string; renderMs: number; deltaMs: number }> : [];
+      if (rows.length === 0) return "frame-cost probe (no rows)";
+      const base = rows[0];
+      const rest = rows.slice(1)
+        .sort((a, b) => a.deltaMs - b.deltaMs)
+        .map((r) => `${r.name} ${(-r.deltaMs).toFixed(1)}ms`)
+        .join(" · ");
+      // The context matters as much as the numbers: a baseline is meaningless
+      // without the pixel count, and a comparison between devices is wrong
+      // without the render tier. See SceneManager.renderContext.
+      const mpx = typeof e.rw === "number" && typeof e.rh === "number"
+        ? ` · ${((e.rw * e.rh) / 1e6).toFixed(2)}Mpx@${e.hw ?? "?"}` : "";
+      const tier = [e.ibl ? "IBL" : null, e.ssao ? "SSAO" : null].filter(Boolean).join("+") || "no post";
+      // The DRIVER's sample count, never a requested value. A build that
+      // asked for no multisampling and got 4 anyway once made a null result
+      // look like evidence; only the granted number can be trusted.
+      const aa = typeof e.aaSamples === "number"
+        ? ` · ${e.aaSamples > 1 ? `${e.aaSamples}× MSAA` : "no MSAA"}`
+        : "";
+      return `frame-cost probe (${e.mode ?? "?"}${mpx}${aa} · ${tier} · ${e.gpu ?? "?"})`
+        + `, baseline ${base.renderMs.toFixed(1)}ms · costs: ${rest}`;
+    }
+    case "frames": {
+      // p95 is the number a person actually feels: a median of 16ms with a p95
+      // of 90ms reads as "laggy" even though the average looks fine, and that
+      // gap is exactly what a single fps figure hides.
+      const load = `${e.activeMeshes ?? "?"} meshes · ${e.activeKTris ?? "?"}k tris`
+        + ` · ${e.rw ?? "?"}×${e.rh ?? "?"}@${e.hw ?? "?"}`
+        + ` · ${e.litOn ?? "?"}/${e.lights ?? "?"} lights on`;
+      const passes = [e.ibl ? "IBL" : null, e.ssao ? "SSAO" : null]
+        .filter(Boolean).join("+") || "no post";
+      // Where the frame went. renderMs close to the median says the cost is
+      // inside scene.render(); well under it says the time is elsewhere.
+      const cost = e.renderMs === undefined ? ""
+        : ` · ${ms(e.renderMs)} in render, ${e.drawCalls ?? "?"} draws,`
+          + ` ${ms(e.evalMs)} culling`;
+      return `${e.fps ?? "?"} fps while ${e.mode ?? "?"}`
+        + ` · frame ${ms(e.p50)} median, ${ms(e.p95)} p95, ${ms(e.worst)} worst`
+        + cost
+        + ` · ${load} · ${passes}`;
+    }
+    case "spans": {
+      // TEMPORARY — see perfSpans' census notes. The verdict is the RUN COUNT,
+      // so it is spelled out rather than left as the raw `name:runs:ms`: a "×2"
+      // buried in a comma-separated string is exactly the kind of detail that
+      // gets read past, and it is the whole reason the record exists.
+      // A load that began under the timer means these counters describe THAT
+      // load, not this one — say so rather than presenting them as this load's.
+      const stale = e.nowSeq !== undefined && e.nowSeq !== e.seq
+        ? ` · ⚠ load ${e.seq} → ${e.nowSeq}, counters belong to the later one` : "";
+      if (!e.census || e.census === "(empty)") {
+        return `${ms(e.atMs)} into load, counters were EMPTY (reset under us)${stale}`;
+      }
+      const rows = String(e.census).split(",").filter(Boolean).map((part) => {
+        const [name, runs, totalMs] = part.split(":");
+        const n = Number(runs);
+        return `${name} ${ms(Number(totalMs))}${n > 1 ? ` over ${n} RUNS` : ""}`;
+      });
+      return `${ms(e.atMs)} into load, ${rows.join(" · ")}${stale}`;
+    }
+    case "context-lost":
+      return `WebGL context lost (${e.total ?? "?"} this session)`;
+    case "context-restored":
+      // Two rows per restore: the loss window, then the rebuild cost once the
+      // first frame is actually back on screen.
+      return e.phase === "repainted"
+        ? `repainted, rebuild blocked ${ms(e.blockedMs)}`
+        : `context restored after ${ms(e.deadMs)} dead`
+          + ` · ${e.meshes ?? "?"} meshes, ${e.textures ?? "?"} textures to re-upload`;
+    case "load-slow":
+      return `${e.outcome === "page died" ? `page died at ${e.phase || "?"} after` : "still unpacking after"} ${ms(e.runMs)}:`
+        + ` ${e.glMeshes ?? "?"} meshes, ${e.glTextures ?? "?"} textures`
+        + `${typeof e.importMs === "number" ? `, import done in ${ms(e.importMs)}` : ""} · ${e.gpu || "GPU unknown"}`
+        + ` · ${e.cores ?? "?"} cores, ${e.devMemGb || "?"} GB`;
+    case "device-view":
+      return `${e.view === "pictures" ? "villa pictures" : "3D villa"} (${e.reason ?? "?"})`
+        + ` · ${e.gpu || "GPU unknown"} · ${e.webgl ?? "?"}${e.tv ? " · TV browser" : ""}`
+        + ` · ${e.cores ?? "?"} cores, ${e.devMemGb ?? "?"} GB`;
+    case "render":
+      return `${e.lamps ?? "?"} lights, ${e.lampsNoRoom ?? "?"} with no room`
+        + ` · room map ${e.roomMap ? "built" : "not built"} · uniform buffers ${e.ubo ? "on" : "off"}`
+        + ` · glow ${e.glow ? "on" : "off"} · WebGL ${e.webgl ?? "?"} · ${e.gpu || "GPU unknown"}`;
+    case "memory":
+      // `heapMb` is what the browser says the page holds; the rest is what the villa itself put on the graphics card
+      return `${e.heapMb ?? "?"} MB in use · textures ${e.texMb ?? "?"} MB`
+        + ` (${e.texImgs ?? "?"} images, ${e.texCompressed ?? "?"} compressed)`
+        + ` · geometry ${e.geoGpuMb ?? "?"} MB on the GPU, ${e.geoCpuMb ?? "?"} MB kept`
+        + `${typeof e.drawMb === "number" ? ` · drawing ${e.drawMb} MB at ${e.drawPx ?? "?"}` : ""}`
+        + ` · ${e.ktris ?? "?"}k triangles${typeof e.releasedMb === "number" ? ` · ${e.releasedMb} MB released` : ""}`;
+    case "pictures":
+      if (e.outcome === "made") {
+        return `pictures made in ${ms(e.ms)} · ${e.floors ?? "?"} floor(s), ${typeof e.bytes === "number" ? `${Math.round(e.bytes / 1024)} kB` : "?"}`;
+      }
+      if (e.outcome === "failed") return `pictures FAILED after ${ms(e.ms)}: ${String(e.error ?? "unknown").slice(0, 120)}`;
+      return `no pictures made: ${String(e.outcome ?? "?").replace(/^skipped-/, "").replace(/-/g, " ")}`;
+    case "camera": {
+      // each step's ms from the window's opening: the camera's settings read, the stream connected, the first picture
+      const steps = [
+        typeof e.settingsMs === "number" ? `settings ${ms(e.settingsMs)}` : null,
+        typeof e.connectedMs === "number" ? `connected ${ms(e.connectedMs)}` : null,
+      ].filter(Boolean).join(", ");
+      return `${String(e.cam ?? "?").replace(/^camera\./, "")}: first picture in ${ms(e.pictureMs)} by ${e.mode ?? "?"}`
+        + `${steps ? ` (${steps})` : ""}`;
+    }
+    default: {
+      // a kind with no line above is a build error here; at run time, an event of a kind since retired
+      const unlined: never = kind;
+      return String(unlined);
+    }
+  }
+}

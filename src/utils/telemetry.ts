@@ -20,6 +20,16 @@
 //     (one failed POST, then it stops trying for the session).
 
 import { ingressPath } from "@/ha/ingress";
+import DEVICE_REPORTS from "../../rootfs/usr/share/vesta/device-reports.json" with { type: "json" };
+
+/** The reports a screen makes about itself (load, render, frames, memory, camera) and each one's fields: ONE TABLE,
+ *  rootfs/usr/share/vesta/device-reports.json, read by the add-on too (supervisor-proxy.py DEVICE_REPORTS: which fields
+ *  reach its sensor). They were listed in the sender, the panel and the add-on, and drifted (architecture review,
+ *  2026-12-14: the drawing memory never reached the sensor). A field's name is a key of the JSON, so tsc knows it:
+ *  report() below refuses a device report that leaves one of its fields out. */
+type DeviceReports = typeof DEVICE_REPORTS.kinds;
+export type DeviceReportKind = keyof DeviceReports;
+export type DeviceReportField<K extends DeviceReportKind> = keyof DeviceReports[K]["fields"] & string;
 
 /** Running as an installed app (a home-screen PWA, or fullscreen) rather than in a browser tab or the system's
  *  sidebar. Here and not beside diagnostics' isIOS: diagnostics imports this module, so it would be a cycle; the
@@ -30,7 +40,7 @@ export function isStandalone(): boolean {
 }
 
 export type TelemetryKind =
-  | "load"            // model load finished — phase timings
+  | DeviceReportKind  // what a screen reports about itself: the kinds of device-reports.json, each with its `about`
   | "error"           // uncaught JS error / unhandled rejection
   | "context-lost"    // WebGL context lost (the iOS memory-pressure signal)
   | "context-restored"
@@ -38,13 +48,6 @@ export type TelemetryKind =
   // AFTER the villa is up. The long-task observer always saw these; only the
   // load snapshot ever reported them. See bootTimeline.reportPostLoadFreeze.
   | "freeze"
-  // How long INTERACTIVE frames actually take, summarised per burst of
-  // interaction (SceneManager.sampleFrame). `freeze` reports a thread BLOCKED;
-  // this reports one that is merely slow — every frame costing 40ms instead of
-  // 8 — which is a different complaint ("laggy to orbit / to walk") and was
-  // previously unmeasurable on any platform. It matters most on Safari, where
-  // the long-task observer behind `freeze` does not exist at all.
-  | "frames"
   | "lifecycle"       // pagehide / pageshow / visibility transitions
   | "session"         // the server stopped honouring this device's session (auth/sessionLost)
   | "recovered"       // we auto-reloaded after a restore onto a dead scene
@@ -72,14 +75,6 @@ export type TelemetryKind =
   // throttled by PlacementTelemetry. Read from Settings › Advanced › Device telemetry, replayed by
   // tools/placement-probe.mjs.
   | "placement"
-  // How this device holds the lights to their rooms (EntityVisuals.reportRender): the GPU, whether uniform buffers
-  // are on, whether the room map was built, how many lights have no room. Sent when it changes; the add-on keeps
-  // each device's latest in a Home Assistant sensor so it can be read without an export (owner, 2026-11-16: the
-  // phone lit the next room for three releases while every computer showed it right).
-  | "render"
-  // What the open villa holds in memory (babylon/sceneMemory), 15 s after it is drawn: kept per device in the Home
-  // Assistant sensor beside `render` (owner, 2026-12-05: VESTA alone took about 2.3 GB on a MacBook).
-  | "memory"
   // A model still unpacking past modelLifecycle.MODEL_UNPACK_LIMIT_MS: how far the import got and the device's GPU,
   // cores and memory (ModelLoader.importSoFar), as `load` comes only once a model is open.
   | "load-slow"
@@ -89,9 +84,6 @@ export type TelemetryKind =
   // Which view this device was given, once per page (utils/deviceVerdict): the 3D villa or the villa pictures, why,
   // and what the device said of itself (GPU, WebGL, cores, memory, a TV's browser).
   | "device-view"
-  // A camera window's first picture (components/panels/cameraTiers): which way it played and each step's ms from the
-  // opening, kept per device in the sensor beside `memory` (owner, 2026-12-06: the spinner stays a few seconds).
-  | "camera"
   | "csp";            // a Content-Security-Policy violation the BROWSER posted (csp.conf report-uri)
   // "roomzoom" lived here from 2.361.0 and is GONE (2.427.0). It asked whether a
   // room shot was the WALL fit or a tighter badge-spread, and it got its answer:
@@ -121,11 +113,19 @@ export const RESERVED_TELEMETRY_FIELDS = [
 ] as const;
 type Reserved = (typeof RESERVED_TELEMETRY_FIELDS)[number];
 type TelemetryData = Record<string, unknown> & { [K in Reserved]?: never };
+/** A device report's data: every field its row of device-reports.json lists (the add-on's sensor keeps some, its line
+ *  in Device telemetry shows them), a value or `undefined` (one not known this time: JSON drops it), beside anything
+ *  else the event list should hold. A field left out or renamed at the sender does not build. A reserved field (the
+ *  version `v`) is stamped by report() itself. */
+export type DeviceReportData<K extends DeviceReportKind> = TelemetryData
+  & { [F in Exclude<DeviceReportField<K>, Reserved>]: unknown };
 
 let disabled = false;
 
-/** Report one event. Never awaited, never throws. */
-export function report(kind: TelemetryKind, data: TelemetryData = {}): void {
+/** Report one event. Never awaited, never throws. A device report (device-reports.json) must carry its fields. */
+export function report<K extends TelemetryKind>(
+  kind: K, ...[data = {}]: K extends DeviceReportKind ? [DeviceReportData<K>] : [TelemetryData?]
+): void {
   if (disabled) return;
   const body = JSON.stringify({
     kind,
