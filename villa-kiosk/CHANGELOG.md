@@ -1,3 +1,7 @@
+## 2.496.1031
+
+- A red mark's picture is named by the villa's clock alone, as 2026-12-13_10-03-36.jpg, without the confusing "+0800". Pictures saved earlier today under the old names are no longer listed on the camera's bar; the nightly clean-up deletes them as usual.
+
 ## 2.496.1030
 
 - The camera window decides in one place when its names, bar and buttons show and hide: they stay 10 seconds after your last touch and a tap on the picture shows or hides them, as before, and any button over the picture (now also "Try again") keeps them up while you use it, without each button having to be wired for it.
