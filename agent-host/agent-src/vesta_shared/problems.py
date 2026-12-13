@@ -1016,7 +1016,7 @@ class Problems:
                 return problem_name(row["summary"], len(occurrences(row)) - 1)["headline"]
         if kind == "incident":
             # ⚠️ AN ALERT SAYS WHAT HOME ASSISTANT SAYS NOW (architecture review, 2026-10-14): Home Assistant re-worded an
-            # open alert (desk RESTATED), Telegram showed the new words, the card kept the first ones
+            # open alert (alert_watch.REPEAT_FIELDS), Telegram showed the new words, the card kept the first ones
             inc = self.store.incident(sid)
             message = notes_of(inc).get(Notes.MESSAGE) if inc and not inc.get("closed_at") else None
             if message:
