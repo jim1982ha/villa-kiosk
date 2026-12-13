@@ -1,7 +1,8 @@
 // src/components/panels/useOpenPanelActions.ts
 // The open panel's header actions — Back, its other readings, edit, report a
-// fault, the badge and its colour, the linked switch (asked first when it must
-// be) and the motion line — built in one place, next to the context BasePanel
+// fault, the badge and its colour, and the rows under its history (windowRows:
+// its linked entity, its automation, a camera's motion sensor; a switch asked
+// first when it must be) — built in one place, next to the context BasePanel
 // reads them from.
 //
 // ⚠️ OUT OF THE DASHBOARD PAGE (architecture review 11, 2026-10-09). They were
@@ -30,6 +31,7 @@ import type { ActivePanel, OpenDevice } from "@/types/panel.types";
 import type { ReadingRow } from "@/config/readingRows";
 import type { PanelActions } from "./PanelActionsContext";
 import { panelHeader } from "./panelHeader";
+import { windowRows } from "./windowRows";
 
 interface OpenPanelInput {
   screen: Screen;
@@ -62,12 +64,11 @@ function useSwitchRow(entityId: string | undefined, requireConfirm: boolean | un
   return { label, power, toggle, ask };
 }
 
-/** The open panel's actions (null when no panel is open), and the linked
- *  switch's and the automation's commands, whose questions (a dialog) the page draws. */
+/** The open panel's actions (null when no panel is open), and its switch rows' commands (the linked switch's, the
+ *  automation's), whose questions (a dialog) the page draws. */
 export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, readingsOf, doors, marks }: OpenPanelInput): {
   actions: PanelActions | null;
-  linkedAsk: DeviceCommand;
-  automationAsk: DeviceCommand;
+  asks: DeviceCommand[];
 } {
   const { config, update } = useConfig();
   const { entities } = useHA();
@@ -105,20 +106,28 @@ export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, r
   const automationRow = useSwitchRow(mayAutomate ? automationId : undefined, undefined);
   const { power: automationPower, toggle: automationToggle, ask: automationAsk } = automationRow;
 
-  if (!activePanel) return { actions: null, linkedAsk, automationAsk };
-  // The device's exact map badge, its linked switch and its motion line —
-  // components/panels/panelHeader, from the open panel and live data; the
+  // the questions the page draws, one per switch row's command (a dialog the panels cannot skip)
+  const asks = [linkedAsk, automationAsk];
+  if (!activePanel) return { actions: null, asks };
+  // The device's exact map badge — components/panels/panelHeader, from the open panel and live data; the linked
   // switch's state is the optimistic hook's.
-  const header = panelHeader({ panel: activePanel, entities, config: { ...config, ...lookMarks(marks) }, canControl,
-    linkedSwitch: linkedPower && linkedEntityId
-      ? { isOn: linkedToggle.isOn, known: linkedPower.position !== "unknown", contact: contactOf(entities[linkedEntityId]?.state) }
+  const linkedSwitch = linkedPower && linkedEntityId
+    ? { isOn: linkedToggle.isOn, known: linkedPower.position !== "unknown", contact: contactOf(entities[linkedEntityId]?.state),
+        toggle: linkedAsk.request, pending: linkedAsk.pending }
+    : null;
+  const header = panelHeader({ panel: activePanel, entities, config: { ...config, ...lookMarks(marks) }, linkedSwitch });
+  // the rows under its history, one list (windowRows): the linked switch for a profile that may control it
+  const rows = windowRows({ mapping: activePanel.mapping, entities, entityMap: config.entityMap,
+    linkedSwitch: canControl ? linkedSwitch : null,
+    automation: automationPower && automationId
+      ? { entityId: automationId, switch: { isOn: automationToggle.isOn, known: automationPower.position !== "unknown",
+          contact: contactOf(entities[automationId]?.state), toggle: automationAsk.request, pending: automationAsk.pending } }
       : null });
   // "Also on this device": its parts read with its device's rule, as its own pills (DeviceLook.statusRule)
   const readings: ReadingRow[] = readingRows(readingsOf(activePanel.entityId), entities, config.entityMap,
     header.badge.statusRule);
   return {
-    linkedAsk,
-    automationAsk,
+    asks,
     actions: {
       entityId: activePanel.entityId,
       readings,
@@ -133,14 +142,7 @@ export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, r
       onReportFault: () => go({ type: "reportFault" }),
       badge: header.badge,
       onSetBadgeColor: (hex) => update(patchMapping(activePanel.entityId, { badgeColor: hex ?? undefined }, activePanel.mapping)),
-      linked: header.linked ? { ...header.linked, toggle: linkedAsk.request, pending: linkedAsk.pending } : undefined,
-      automation: automationPower && automationId
-        ? { entityId: automationId, label: automationRow.label, isOn: automationToggle.isOn,
-            known: automationPower.position !== "unknown", contact: contactOf(entities[automationId]?.state),
-            toggle: automationAsk.request, pending: automationAsk.pending }
-        : undefined,
-      motion: header.motion ?? undefined,
-      linkedSensor: header.linkedSensor ?? undefined,
+      rows,
       faults: doors.facility ? { ids: header.issueIds, open: () => go({ type: "openFaults", ids: header.issueIds }),
         editTicket: (id) => go({ type: "editTicket", id }), raiseTicket: (id) => go({ type: "raiseTicket", id }) } : undefined,
     },

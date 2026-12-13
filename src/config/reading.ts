@@ -28,7 +28,7 @@ import { binaryLook } from "./binaryLook";
 import { stateLabelFor } from "./BinarySensorClasses";
 import { deviceRowText, formatSensorParts } from "@/utils/entityValue";
 import { domainOf } from "@/utils/entityDomain";
-import { isNoHistory, NO_RECORD, NO_RECORD_WORDS, NOT_KEPT, NOT_KEPT_COLOR, NOT_KEPT_WORDS, paintState, statusKeyFor, STATUS_COLOR, STATUS_PILL_CLASS, type StatusKey, type StatusRule } from "@/utils/stateColors";
+import { historyStateColor, isNoHistory, NO_RECORD, NO_RECORD_WORDS, NOT_KEPT, NOT_KEPT_COLOR, NOT_KEPT_WORDS, paintState, statusKeyFor, STATUS_COLOR, STATUS_PILL_CLASS, type StatusKey, type StatusRule } from "@/utils/stateColors";
 import { contactOf, isUnavailable, NOT_IN_HA } from "@/utils/deviceHealth";
 import type { LockBolt } from "@/utils/entityState";
 
@@ -171,6 +171,23 @@ export function rowText(id: string, entity: HassEntity): string {
  *  "off" in its class's words, every other state readable ("Not home"). */
 export function stateWords(id: string, deviceClass: string | undefined): (state: string) => string {
   return stateLabelFor(id, deviceClass);
+}
+
+/** AN ENTITY'S HISTORY BAND, AS EVERY BAND PAINTS AND SAYS IT, under its device's rule (architecture review, 2026-12-13:
+ *  a device's band, its rows' bands and the strip under the camera's bar each worked it out): its states' colours
+ *  (`paint` when its band has its own, a sensor in words' palette or a caller's; else a binary sensor's by its class,
+ *  readingOf.stateColor, and any other entity's by the status table, historyStateColor), its words (stateWords), and
+ *  ⚠️ ITS LOST CONTACT BY ITS DEVICE'S RULE, WHATEVER PAINTS THE REST (owner, 2026-11-22, colour code rule 4: a device
+ *  speaks with one voice): a critical device's silence amber in its band as in its pill. */
+export function entityBand(id: string, entity: HassEntity | undefined, rule: StatusRule, paint?: (state: string) => string): {
+  colorFor: (state: string) => string; labelFor: (state: string) => string;
+} {
+  const own = paint ?? (domainOf(id) === "binary_sensor" ? readingOf(id, entity, "binary_sensor", rule).stateColor : null)
+    ?? historyStateColor(id, rule);
+  return {
+    colorFor: (s) => (statusKeyFor(s, id) === "unavailable" ? STATUS_COLOR[rule("unavailable")] : own(s)),
+    labelFor: stateWords(id, entity?.attributes.device_class as string | undefined),
+  };
 }
 
 /** The Cockpit's alarm line: a binary sensor's own words for its state
