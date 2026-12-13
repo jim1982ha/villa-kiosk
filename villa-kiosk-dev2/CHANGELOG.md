@@ -1,3 +1,7 @@
+## 2.496.1038
+
+- Camera window: slide the row of camera names at the top left and right with a finger to reach the names that do not fit. A slide on the row moves the row only, never the camera; a tap on a name still picks it, and the ‹ › buttons still work.
+
 ## 2.496.1037
 
 - On a slow connection, VESTA now waits until it has read the whole villa before saying a device is missing. Before, a phone on 4G could briefly list devices as "not in the villa's system" in Advanced Settings and offer to remove them, or show "Missing" or "Unavailable" in a device's window, while the devices were only late to arrive. Until then such a device reads "Unknown"; once the villa is read, everything shows as before.
