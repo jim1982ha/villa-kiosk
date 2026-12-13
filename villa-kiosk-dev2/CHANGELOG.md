@@ -1,3 +1,7 @@
+## 2.496.1036
+
+- Nothing changes on screen. Every card (alerts, VESTA's messages, tickets, tasks, spending) now takes "the room goes first in the Status, else in the (?)" from one place, so a change to a card's layout reaches every card at once.
+
 ## 2.496.1035
 
 - Cockpit, Inbox: on a phone, Issues, Notifications, Reports and Visits now sit on one line, sharing it like the Inbox, Tickets, Schedule bar above.
