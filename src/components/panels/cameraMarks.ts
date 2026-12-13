@@ -31,7 +31,7 @@ export const cameraMarkUrl = (cameraId: string, name: string): string =>
   ingressPath(`camera-mark/${encodeURIComponent(cameraId.split(".", 2)[1] ?? "")}/${encodeURIComponent(name)}`);
 
 /** The picture a tap opens (its index in `marks`, oldest first): the latest taken in [from, to) — the bar hands the
- *  tapped slice reaching back to where its red rectangle began (StateTimeline onPick), so a tap anywhere on a long
+ *  tapped slice reaching back to where its red rectangle began (cameraDayBar.pickOnBar), so a tap anywhere on a long
  *  rectangle shows what the camera saw last before that point; -1 when there is none (a mark from before pictures were
  *  kept, or one the camera gave no picture for). */
 export function markIn(marks: readonly CameraMark[], from: number, to: number): number {

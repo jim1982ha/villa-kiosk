@@ -4,7 +4,7 @@
 // The feed itself — which of four ways reaches the camera, the watchdogs and
 // the fallback between them — is cameraPlayer.ts driving cameraTiers.ts.
 // This file is everything around the picture: gestures, zoom, the
-// cameras' names and the status bar (when the controls show and hide is cameraChrome.ts, in the frame). ⚠️ ITS FRAME IS THE DEVICE WINDOW'S (architecture review round 1, 2026-12-06):
+// cameras' names and the status bar (its day bar is CameraBar; when the controls show and hide is cameraChrome.ts, in the frame). ⚠️ ITS FRAME IS THE DEVICE WINDOW'S (architecture review round 1, 2026-12-06):
 // BasePanel's look over a full-screen video draws the dialog, Escape and Back, the issue line, the notice, Edit,
 // "Also on this device", the linked switch and sensor, Back and Close; this hands it the picture, its own controls and
 // the cameras' names.
@@ -14,7 +14,8 @@ import { VideoOff, Maximize2, Minimize2, ZoomOut, Video, Volume2, VolumeX, Rotat
 import { cameraFitsView, setCameraFitsView, setLastCamera } from "@/utils/viewPrefs";
 import type { PanelProps } from "@/types/panel.types";
 import { useRailLayout } from "@/utils/railLayout";
-import { usePanelActions, useStatusRule } from "./PanelActionsContext";
+import { usePanelActions } from "./PanelActionsContext";
+import { cameraBarRows } from "./windowRows";
 import { useHA } from "@/ha/HAStateStore";
 import { createCameraPlayer, type CameraPlayer, type CameraPlayerState } from "./cameraPlayer";
 import { cameraTiers } from "./cameraTiers";
@@ -25,9 +26,8 @@ import { WHEEL_IDLE_MS, swipeStep, wheelOwner, wheelStep } from "./cameraGesture
 import { STATUS_COLOR } from "@/utils/stateColors";
 import { isOffline } from "@/utils/deviceHealth";
 import BasePanel from "./BasePanel";
-import { useHistorySource } from "@/hooks/useHistorySource";
-import { cameraBarHistory } from "./cameraStatusBar";
-import StateTimeline from "./StateTimeline";
+import CameraBar from "./CameraBar";
+import { CAMERA_BAR_HOURS, momentWords } from "./cameraDayBar";
 import CameraDeviceButtons from "./CameraDeviceButtons";
 import { camerasToWatch } from "@/utils/panelRules";
 import { useProfile } from "@/auth/ProfileContext";
@@ -39,7 +39,6 @@ import Button from "@/components/common/Button";
 import CameraNames from "./CameraNames";
 import { CHROME_PICTURE_ATTR } from "./cameraChrome";
 import { cameraMarkUrl, fetchCameraMarks, markIn, type CameraMark } from "./cameraMarks";
-import { fmtChartStamp } from "./chartUtils";
 import { useBackToClose } from "@/hooks/useBackToClose";
 
 interface Props extends PanelProps {
@@ -52,28 +51,13 @@ interface Props extends PanelProps {
 /** The feed before its player exists: the first tier, nothing painted. */
 const FEED_STARTING: CameraPlayerState = { mode: "webrtc", frameReady: false };
 
-/** The bar above a linked sensor's strip (px; the frame draws the strip, 16 px): together the controls' 56 px. */
-const CAMERA_BAR_WITH_LINKED_PX = 36;
-/** The hours the camera's bar spans: its history, and the red marks' pictures a tap can open. */
-const CAMERA_BAR_HOURS = 24;
-
-/** The camera bar's synthesized states, as the tooltip says them. */
-/** What stands on the camera bar's line: what the camera saw. Its own reachability colours the line. */
-const PLAYER_RAISED = { raised: (s: string) => s === "motion" };
-
-const CAMERA_BAR_LABEL: Record<string, string> = {
-  online: "Online", offline: "Camera unavailable", motion: "Motion", "motion-unavailable": "Motion sensor unavailable",
-};
-
 export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEntity }: Props) {
   const { connected, ws, entities } = useHA();
   const { accessFor, placedIds } = useVillaModel();
   const entityLabel = useEntityLabel();
-  // `motion`: its linked entity when that detects presence (panelHeader, BinarySensorClasses.cameraMotionId), in this
-  // window's own bar; the linked switch and sensor, Back and the readings are the frame's (BasePanel `video`).
-  const { linkedSensor, motion } = usePanelActions();
-  // its device's rule, for the bar's colours (a critical camera's lost contact amber, its motion part too)
-  const rule = useStatusRule();
+  // its rows over a video (windowRows): `motion`, its linked entity when that detects presence, in this window's own bar;
+  // the strips under the bar (a linked sensor's), the switches, Back and the readings are the frame's (BasePanel `video`)
+  const { motion, strips } = cameraBarRows(usePanelActions().rows ?? []);
   // ── The feed ─────────────────────────────────────────────────────────────
   // One player per camera, made in an EFFECT rather than a memo: StrictMode
   // runs effect cleanups once on mount, and a memoised player would be
@@ -221,14 +205,12 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     onOpenEntity!(cameraIds[next]);
   };
   // Refs so the swipe listener below (registered once, not on every render)
-  // always reads the LATEST zoomed/stepCamera without needing to re-attach.
+  // always reads the LATEST zoomed/step without needing to re-attach. Set where a red mark's picture is known
+  // (below): a sideways step is the pictures' while one is shown, the cameras' only over the live feed.
   const zoomedRef = useRef(false);
-  zoomedRef.current = zoom.zoomed;
-  const stepCameraRef = useRef(stepCamera);
-  stepCameraRef.current = stepCamera;
+  const sideStepRef = useRef(stepCamera);
   // Read at GESTURE time, not at listener-attach time — see the swipe effect.
   const canCycleRef = useRef(false);
-  canCycleRef.current = canCycle;
 
   // ── Sideways scroll steps between cameras (trackpad / tilt wheel) ────────
   // The drag gesture below covers touch. A trackpad swipe is not a drag: it
@@ -260,7 +242,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     wheelTravel.current += e.deltaX;
     const step = wheelStep(wheelTravel.current);
     if (step === 0) return;
-    stepCameraRef.current(step);
+    sideStepRef.current(step);
     wheelTravel.current = 0;
     wheelSpent.current = true;
   }, []);
@@ -280,8 +262,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // that gate exists because a one-finger drag is also how you pan a zoomed
   // feed, and a key press competes with nothing.
   //
-  // (Modifier keys and a focused text field are left alone — useArrowStep.)
-  useArrowStep((delta) => stepCameraRef.current(delta), canCycle);
+  // (Modifier keys and a focused text field are left alone — useArrowStep.) Asked below, with a red mark's picture.
 
   // Swipe left/right on the feed itself cycles cameras. Gated on NOT zoomed: a single-finger
   // drag is already a complete no-op in useMediaZoom until the feed is zoomed
@@ -305,7 +286,8 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   useEffect(() => {
     const inPanel = (e: Event) =>
       !!rootRef.current && e.target instanceof Node && rootRef.current.contains(e.target);
-    const onNames = (e: Event) => e.target instanceof Element && !!e.target.closest(".camera-names-bar");
+    // the names' row, and a picture's own ‹ › (a press there is that button's, never a swipe as well)
+    const onNames = (e: Event) => e.target instanceof Element && !!e.target.closest(".camera-names-bar, .camera-mark-step");
     let downX = 0, downY = 0, downT = 0, tracking = false;
     const onDown = (e: PointerEvent) => {
       if (zoomedRef.current || !canCycleRef.current || !inPanel(e)) return;
@@ -320,7 +302,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
       if (zoomedRef.current) return;
       const step = swipeStep(e.clientX - downX, e.clientY - downY,
                              Date.now() - downT);
-      if (step !== 0) stepCameraRef.current(step);
+      if (step !== 0) sideStepRef.current(step);
     };
     const onCancel = () => { tracking = false; };
     // CAPTURE phase, on the window. Bubbling was still being lost: while a
@@ -353,20 +335,6 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     };
   }, []);
 
-  // Bottom status bar: this camera's own online/offline history, layered with
-  // its MOTION sensor's (its linked entity when that detects presence) on/off
-  // history into ONE composite timeline (cameraStatusBar) and rendered
-  // through the SAME StateTimeline every other panel's history uses, slim and
-  // pinned to the screen edge. A camera linked to anything else (a switch)
-  // shows its reachability only.
-  const motionId = motion?.entityId;
-  // (a linked sensor's strip under it is the frame's: BasePanel's VideoLinkedStrip)
-  const { data: barStates, status: statusFetch } = useHistorySource({ s: {
-    kind: "states", ids: [mapping.entityId, ...(motionId ? [motionId] : [])], hours: CAMERA_BAR_HOURS } });
-  const statusHistory = useMemo(() => barStates
-    ? cameraBarHistory(barStates.s[mapping.entityId] ?? [], motionId ? barStates.s[motionId] ?? [] : undefined)
-    : [], [barStates, mapping.entityId, motionId]);
-
   // ── A red mark's picture (cameraMarks, owner 2026-12-13: "click on each red rectangle to see the snapshot") ──
   // A tap on the bar opens the picture taken in that slice, over the live view; its arrows step through the camera's
   // other pictures of the day, and Back to live (or Escape, or Back) closes it. The list is asked at the tap: the
@@ -385,6 +353,16 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   }, [mapping.entityId]);
   const mark = shown !== null && marks.entityId === mapping.entityId ? marks.list[shown] : undefined;
   useBackToClose(() => setShown(null), !!mark);
+  // the picture before or after the one shown, within the camera's list (its arrows, the arrow keys, a swipe)
+  const stepPicture = (delta: number) =>
+    setShown((s) => (s === null ? s : Math.min(marks.list.length - 1, Math.max(0, s + delta))));
+  // ⚠️ A SIDEWAYS STEP IS THE PICTURES' WHILE ONE IS SHOWN (owner, 2026-12-13: "left/right swipe/arrow key shall switch
+  // to the previous/next camera feed only when displaying the live video feed"): the arrow keys, a swipe and a
+  // trackpad's sideways scroll ask this one rule. The live feed's zoom is not the picture's: a swipe is never a pan there.
+  zoomedRef.current = zoom.zoomed && !mark;
+  sideStepRef.current = mark ? stepPicture : stepCamera;
+  canCycleRef.current = mark ? marks.list.length > 1 : canCycle;
+  useArrowStep((delta) => sideStepRef.current(delta), canCycleRef.current);
 
   // ⚠️ THERE IS NO SNAPSHOT STAND-IN ANY MORE (2.496.52). While HLS started,
   // this panel showed the camera's still image on the theory that the swap to
@@ -476,7 +454,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
           {/* a red mark's picture is shown: when it was taken, and the way back to the live view */}
           {mark && (
             <Button on="photo" icon={<X size={16} />} className="camera-zoom-pill" onClick={() => setShown(null)}
-              tip="Back to live" label="Back to live"> Seen {fmtChartStamp(mark.at, 24)}, tap for live</Button>
+              tip="Back to live" label="Back to live"> Seen {momentWords(mark.at)}, tap for live</Button>
           )}
         </>
       ),
@@ -516,53 +494,21 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
           {mark && shown !== null && (
             <div className="camera-mark-view">
               {/* one element per picture: the one stepped from never stands in while the next loads */}
-              <img key={mark.name} src={cameraMarkUrl(mapping.entityId, mark.name)} alt={`${mapping.label}, ${fmtChartStamp(mark.at, 24)}`} />
+              <img key={mark.name} src={cameraMarkUrl(mapping.entityId, mark.name)} alt={`${mapping.label}, ${momentWords(mark.at)}`} />
               {/* on the picture's sides, clear of the names above and the bar below */}
               <Button on="photo" icon={<ChevronLeft />} label="Earlier picture" className="camera-mark-step prev"
-                disabled={shown === 0} onClick={() => setShown((s) => (s === null ? s : Math.max(0, s - 1)))} />
+                disabled={shown === 0} onClick={() => stepPicture(-1)} />
               <Button on="photo" icon={<ChevronRight />} label="Later picture" className="camera-mark-step next"
-                disabled={shown >= marks.list.length - 1} onClick={() => setShown((s) => (s === null ? s : Math.min(marks.list.length - 1, s + 1)))} />
+                disabled={shown >= marks.list.length - 1} onClick={() => stepPicture(1)} />
             </div>
           )}
         </div>
       ),
-      // Status strip: this camera's online/offline day layered with its motion sensor's (cameraStatusBar), through the
-      // SAME StateTimeline every other panel's history uses, slim and aligned with the buttons.
+      // the camera's day bar (CameraBar), a tap opening the picture taken in that slice (cameraMarks), the picture
+      // shown standing where LIVE stood; a linked sensor's strip under it is the frame's (BasePanel)
       status: (
-        <StateTimeline
-          data={statusHistory}
-          status={statusFetch}
-          // with a linked sensor's strip under it (the frame's), the two together keep the buttons' 56 px (the side rail)
-          height={linkedSensor ? CAMERA_BAR_WITH_LINKED_PX : 56}
-          // ⚠️ THE VIDEO PLAYER'S LOOK (owner, 2026-12-07, the approved mock-up): a thin line in the status colours, what the
-          // camera SAW (motion) standing on it as rectangles; its reachability (offline, motion part lost) is the line's colour
-          player={PLAYER_RAISED}
-          vertical={railVertical}
-          // a tap opens the picture taken in that slice (cameraMarks)
-          onPick={openMark}
-          // the picture shown, on the bar where LIVE stands: its moment, its time
-          moment={mark && { at: mark.at, label: fmtChartStamp(mark.at, 24) }}
-          // Five-minute intervals, as every timeline (utils/trendInterval): "was there presence / was the camera down
-          // in this slice", not "for exactly how long".
-          hours={CAMERA_BAR_HOURS}
-          // `online` is the resting state — the camera being fine is not news, so it is neither painted nor listed.
-          baselineStates={["online"]}
-          // an overlay on the video, aligned with its buttons: no legend row under it (its colours are the map's)
-          legend={false}
-          // The bar's own words: these states are synthesized here.
-          labelFor={(s) => CAMERA_BAR_LABEL[s] ?? s}
-          // From the shared vocabulary the "Map colours" legend documents (STATUS_COLOR). Written out rather than routed
-          // through statusKeyFor: these words are SYNTHESIZED here ("offline" is us failing to reach the camera, while
-          // an entity whose STATE is "offline" is a device reporting a fault). Same word, two vocabularies.
-          colorFor={(s) => (
-            // ⚠️ MOTION IS ACTIVE (owner, 2026-11-13: one colour code for every status)
-            s === "motion" ? STATUS_COLOR.active
-              // the camera unreachable, or its motion part lost: its device's rule (amber for a critical one)
-              : s === "offline" || s === "motion-unavailable" ? STATUS_COLOR[rule("unavailable")]
-                // a camera up and recording is alive in its usual state: the usual green, never the empty track
-                : STATUS_COLOR.usual
-          )}
-        />
+        <CameraBar cameraId={mapping.entityId} motionId={motion?.entityId} withLinkedStrip={strips.length > 0}
+          vertical={railVertical} shownAt={mark?.at} onPick={openMark} />
       ),
       // ⚠️ THE CAMERA'S OWN BUTTONS ON THE SAME ROW AS FULL SCREEN AND CLOSE (owner, 2026-12-06: "can you move the
       // additional control buttons at the same row as the extend / close buttons?"), at the bottom with every other

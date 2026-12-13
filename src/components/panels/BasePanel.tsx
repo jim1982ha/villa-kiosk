@@ -21,7 +21,8 @@
 import Window, { WindowHeader } from "@/components/common/Window";
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from "react";
 import { ArrowLeft, ListTree, X } from "lucide-react";
-import { linkedSwitchProps, usePanelActions, useStatusRule, type SwitchRow } from "./PanelActionsContext";
+import { linkedSwitchProps, usePanelActions, useStatusRule } from "./PanelActionsContext";
+import { cameraBarRows, isSwitchRow, rowStateWords, type SwitchRow, type WindowRow } from "./windowRows";
 import SwitchFace, { switchIcon } from "./SwitchFace";
 import Button from "@/components/common/Button";
 import { useModalA11y } from "@/hooks/useModalA11y";
@@ -29,9 +30,7 @@ import { useBackToClose } from "@/hooks/useBackToClose";
 import { useRailLayout } from "@/utils/railLayout";
 import { useHistorySource } from "@/hooks/useHistorySource";
 import StateTimeline from "./StateTimeline";
-import { readingOf, stateWords } from "@/config/reading";
-import { historyStateColor } from "@/utils/stateColors";
-import { linkedStateWords } from "./panelHeader";
+import { entityBand } from "@/config/reading";
 import { switchTip } from "@/utils/switchWords";
 import { TrendHue } from "./trendHue";
 import { WindowBands } from "./chartFrame";
@@ -54,6 +53,8 @@ import { isOffline, missingFromHa } from "@/utils/deviceHealth";
 import UnavailableNotice from "./UnavailableNotice";
 import { deviceRoom } from "@/config/devicePlace";
 import { useCameraChrome } from "./cameraChrome";
+// the strip under the camera's bar: its height is one part of the bar's one sum (cameraDayBar)
+import { LINKED_STRIP_PX } from "./cameraDayBar";
 
 interface Props {
   title: string;
@@ -115,7 +116,7 @@ export interface VideoLook {
 }
 
 export default function BasePanel({ title, entityId, icon, className, headerActions, footerLeading, history, belowHistory, video, onClose, children }: Props) {
-  const { may, badge, onSetBadgeColor, linked, automation, linkedSensor, motion, back } = usePanelActions();
+  const { may, badge, onSetBadgeColor, rows = [], back } = usePanelActions();
   // the device window's pieces (its issue cards, Edit, Open Ticket, readings) are DeviceWindowPieces'
   const { resolvedRooms, config } = useConfig();
   const { entities } = useHA();
@@ -210,11 +211,10 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
         )}
       </WindowHeader>
       {/* the body knows whether a row leads its band with a switch: every band of the window starts after that column */}
-      <WindowBands className="modal-body" switches={!!(linked || automation)}>
+      <WindowBands className="modal-body" switches={rows.some(isSwitchRow)}>
         <TrendHue.Provider value={trendHue}>
-        {/* one range for the window's bands: the device's and its linked sensor's (HistoryRangeShare) */}
-        <HistoryRangeShare device={entityId}
-          follow={[linked?.entityId, automation?.entityId, linkedSensor?.entityId, motion?.entityId].filter((id): id is string => !!id)}>
+        {/* one range for the window's bands: the device's and its rows' (HistoryRangeShare) */}
+        <HistoryRangeShare device={entityId} follow={rows.map((r) => r.entityId)}>
         {/* ⚠️ WHAT IS WRONG, FIRST, WITH ITS BUTTONS (owner, 2026-12-06): the Inbox's card of this device's open issues
             (DeviceIssues), where the header's warning sign only led to it (owner, 2026-10-24) */}
         <DeviceIssues />
@@ -238,19 +238,11 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
         {history !== false && entityId && !missing && (group
           ? <MergedReadings group={group} own={history ?? <LastDayTimeline entityId={entityId} />} />
           : history ?? <LastDayTimeline entityId={entityId} />)}
-        {/* A linked SENSOR has nothing to switch: its band, under the device's own, at its width and over its range
-            (owner, 2026-10-21) — LinkedSensorRow */}
-        {linkedSensor && <LinkedSensorRow entityId={linkedSensor.entityId} label={linkedSensor.label} role="linked entity" />}
-        {/* The device's linked entity that can be SWITCHED (Advanced Settings), in every panel type: the same row, the
-            same place, as a linked sensor and a camera's motion sensor (owner, 2026-11-14: it sat above the reading),
-            its switch left of its band, its band over the window's range. The same switch as the group window's rows. */}
-        {linked && <SwitchedRow row={linked} role="linked entity" />}
-        {/* The device's automation (Advanced Settings, owner 2026-12-11: "right below the linked entity line"): the same
-            row and the same switch, on while the automation is enabled; the owner's only (useOpenPanelActions). */}
-        {automation && <SwitchedRow row={automation} role="automation" />}
-        {/* a camera's motion sensor: the same band, the same place (owner, 2026-10-21: "apply consistently the same
-            layout for motion sensor linked to camera") — it was a dot and "Clear · motion sensor" at the top */}
-        {motion && <LinkedSensorRow entityId={motion.entityId} label={motion.label} role="motion sensor" />}
+        {/* ⚠️ ITS ROWS, ONE LIST (windowRows, architecture review 2026-12-13): under the device's own band, at its width
+            and over its range (owner, 2026-10-21), the same row for each, its switch left of its band when it has one
+            (owner, 2026-11-14: it sat above the reading) — the linked entity, the automation right below it (owner,
+            2026-12-11), a camera's motion sensor (owner, 2026-10-21: it was a dot at the top) */}
+        {rows.map((r) => <RowBand key={`${r.role} ${r.entityId}`} row={r} />)}
         {/* The device's other readings — the same physical device, one place
             (2.496.260), always UNDER the history. A grouped lock kept only a
             read-only summary, and a pump plug's energy meter had no panel of
@@ -274,29 +266,25 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
   );
 }
 
-/** A row of the card that switches an entity (the device's linked entity, its automation): its band under the window's
- *  history (LinkedSensorRow), its own switch left of its band: a toggle, or a lock's padlock (SwitchFace), in its
- *  device's colours. The same switch as the group window's rows. */
-function SwitchedRow({ row, role }: { row: SwitchRow; role: "linked entity" | "automation" }) {
+/** A row of the card (windowRows): its band under the window's history (LinkedSensorRow); one that switches its entity
+ *  (the linked entity, the automation) has its own switch left of its band: a toggle, or a lock's padlock (SwitchFace),
+ *  in its device's colours. The same switch as the group window's rows. */
+function RowBand({ row }: { row: WindowRow }) {
   return (
-    <LinkedSensorRow entityId={row.entityId} label={row.label} role={role}
-      control={<SwitchFace entityId={row.entityId} isOn={row.isOn} {...linkedSwitchProps(row)} />} />
+    <LinkedSensorRow entityId={row.entityId} label={row.label} role={row.role}
+      control={isSwitchRow(row) ? <SwitchFace entityId={row.entityId} isOn={row.switch.isOn} {...linkedSwitchProps(row)} /> : undefined} />
   );
 }
 
 /** The same switch over a full-screen video: a button lit while on, its words in its tip. */
 function VideoSwitch({ row, style }: { row: SwitchRow; style?: CSSProperties }) {
   return (
-    <Button on="photo" lit={row.isOn} icon={switchIcon(row.entityId, row.isOn)} className="camera-linked-btn"
+    <Button on="photo" lit={row.switch.isOn} icon={switchIcon(row.entityId, row.switch.isOn)} className="camera-linked-btn"
       {...linkedSwitchProps(row)}
-      tip={`${row.label}: ${linkedStateWords(row, row.entityId)}${row.known ? `, ${switchTip(row.entityId, row.isOn).toLowerCase()}` : ""}`}
+      tip={`${row.label}: ${rowStateWords(row.switch, row.entityId)}${row.switch.known ? `, ${switchTip(row.entityId, row.switch.isOn).toLowerCase()}` : ""}`}
       style={style} />
   );
 }
-
-/** The linked sensor's strip under the bar over a video (px): with the bar above it (the camera's 36 px), the
- *  controls' 56 px. */
-const VIDEO_LINKED_STRIP_PX = 16;
 
 /** ⚠️ THE FRAME OVER A FULL-SCREEN VIDEO (architecture review round 1, 2026-12-06): what CameraPanel drew by hand.
  *  The picture fills the window; the header (the window's `names` row, the issue line folded under it; no title: its
@@ -308,7 +296,9 @@ const VIDEO_LINKED_STRIP_PX = 16;
 function VideoFrame({ label, entityId, offline, look, onClose }: {
   label: string; entityId?: string; offline: boolean; look: VideoLook; onClose: () => void;
 }) {
-  const { linked, automation, linkedSensor, back, readings } = usePanelActions();
+  const { rows = [], back, readings } = usePanelActions();
+  // its rows over a video (windowRows): the switches as buttons, the bands but the motion as strips under the bar
+  const strips = cameraBarRows(rows).strips;
   const { connected } = useHA();
   // Escape and Back (back one window when it was opened from another), the focus kept in: one call, as Window's
   const a11yRef = useModalA11y(back ? back.go : onClose);
@@ -376,10 +366,10 @@ function VideoFrame({ label, entityId, offline, look, onClose }: {
         // mouse only: a hover that holds the controls means nothing on touch, where it never clears
         onPointerEnter={(e) => { if (e.pointerType === "mouse") setHovering(true); }}
         onPointerLeave={(e) => { if (e.pointerType === "mouse") setHovering(false); }}>
-        <div className={`camera-status-bar${linkedSensor ? " has-linked" : ""}`}>
+        <div className={`camera-status-bar${strips.length ? " has-linked" : ""}`}>
           {look.status}
           {/* the linked sensor's day under the bar: the band the card draws (LinkedSensorRow), named on hover */}
-          {linkedSensor && <VideoLinkedStrip entityId={linkedSensor.entityId} label={linkedSensor.label} vertical={rail} />}
+          {strips.map((r) => <VideoLinkedStrip key={r.entityId} row={r} vertical={rail} />)}
         </div>
         {/* every button of the window, under the bar at the right: the device's own, then the window's; each group wraps
             whole onto the line above when the row cannot hold both */}
@@ -392,10 +382,8 @@ function VideoFrame({ label, entityId, offline, look, onClose }: {
                 onClick={() => setReadingsOpen((o) => !o)} />
             )}
             <EditButton on="photo" style={vOrder(4)} />
-            {/* the linked switch, the card's linked row over a video: lit while on */}
-            {linked && <VideoSwitch row={linked} style={vOrder(5)} />}
-            {/* the device's automation: the same button, after the linked switch */}
-            {automation && <VideoSwitch row={automation} style={vOrder(5)} />}
+            {/* the card's switch rows over a video, in their order (the linked switch, then the automation): lit while on */}
+            {rows.filter(isSwitchRow).map((r) => <VideoSwitch key={`${r.role} ${r.entityId}`} row={r} style={vOrder(5)} />)}
             {look.controls}
             {back && <Button on="photo" icon={<ArrowLeft />} label={`Back to ${back.label}`} style={vOrder(1)} onClick={back.go} />}
             <Button on="photo" icon={<X />} label="Close" style={vOrder(1)} onClick={onClose} />
@@ -422,16 +410,16 @@ function readingsMenuPlace(root: DOMRectReadOnly, btn: DOMRectReadOnly, buttonsL
   return { width, right: clampRight(root.right - buttonsLeft + GAP), top, maxHeight: Math.min(root.height - top - EDGE, 420) };
 }
 
-function VideoLinkedStrip({ entityId, label, vertical }: { entityId: string; label: string; vertical: boolean }) {
+/** A band row's strip under the camera's bar: the band the card draws, thin, named with its role on hover. */
+function VideoLinkedStrip({ row: { entityId, label, role }, vertical }: { row: WindowRow; vertical: boolean }) {
   const { entities } = useHA();
-  const rule = useStatusRule();
+  // its colours and words, as every band's (config/reading.entityBand)
+  const band = entityBand(entityId, entities[entityId], useStatusRule());
   const { data, status } = useHistorySource({ s: { kind: "states", ids: [entityId], hours: 24 } });
   return (
-    <div className="camera-linked-strip" data-tip={`${label} (linked entity)`}>
-      <StateTimeline data={data?.s[entityId] ?? []} status={status} height={VIDEO_LINKED_STRIP_PX} vertical={vertical}
-        hours={24} legend={false}
-        colorFor={readingOf(entityId, entities[entityId], "binary_sensor", rule).stateColor ?? historyStateColor(entityId, rule)}
-        labelFor={stateWords(entityId, entities[entityId]?.attributes.device_class as string | undefined)} />
+    <div className="camera-linked-strip" data-tip={`${label} (${role})`}>
+      <StateTimeline data={data?.s[entityId] ?? []} status={status} height={LINKED_STRIP_PX} vertical={vertical}
+        hours={24} legend={false} colorFor={band.colorFor} labelFor={band.labelFor} />
     </div>
   );
 }

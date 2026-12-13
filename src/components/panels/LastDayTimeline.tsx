@@ -5,21 +5,21 @@
 // binary/text Sensor panels had their own copies, and each had lost a piece:
 // Generic drew an offline device's look-back window against "now" (its data
 // fell off the chart), and Sensor had no look-back at all (2.496.188).
-// Panels with two timelines (the camera's rail) compose StateTimeline
-// directly.
+// The camera's bar (CameraBar) draws its own look from StateTimeline's
+// shared pieces.
 //
 // It owns the fetch rather than receiving `data`, which is what lets the range
 // live here instead of being duplicated as state in every panel.
 
 import { useHA } from "@/ha/HAStateStore";
-import { stateWords } from "@/config/reading";
+import { entityBand } from "@/config/reading";
 import StateTimeline from "./StateTimeline";
 import { useStateHistory } from "@/hooks/useStateHistory";
 import { lastReportNote } from "@/ha/historySource";
 import { useHistoryRange, useDeviceBand, HistoryHeader, useKeptFrom } from "./historyRange";
 import { aggregationWords, chartAbout } from "./chartUtils";
 import { HOUR_MS } from "@/utils/localDay";
-import { STATUS_COLOR, isNoHistory, paletteColorFor, statusKeyFor } from "@/utils/stateColors";
+import { historyStateColor, isNoHistory, paletteColorFor } from "@/utils/stateColors";
 import { useStatusRule } from "./PanelActionsContext";
 import { useTrendColor } from "./trendHue";
 
@@ -61,12 +61,11 @@ export default function LastDayTimeline({
   // colour code rule 4: a device speaks with one voice): a critical device's silence is amber here as in its pill, its
   // row and its camera bar; it kept the band's own grey, whatever the pill said. Whatever paints the other states
   // (a palette, a caller's colours), a lost stretch is the rule's.
+  // (config/reading.entityBand: every band's one reading of its colours and words)
   const rule = useStatusRule();
-  const byTable = (s: string) => STATUS_COLOR[rule(statusKeyFor(s, entityId))];
-  const others = colorFor ?? (palette ? paletteColorFor(held) : byTable);
-  const base = (s: string) => (statusKeyFor(s, entityId) === "unavailable" ? STATUS_COLOR[rule("unavailable")] : others(s));
+  const looks = entityBand(entityId, entities[entityId], rule, colorFor ?? (palette ? paletteColorFor(held) : historyStateColor(entityId, rule)));
   // a sensor's reading in words: its usual state in the window's family colour (trendHue); a device's band: the table's
-  const paint = trend ? (s: string) => hue(base(s)) : base;
+  const paint = trend ? (s: string) => hue(looks.colorFor(s)) : looks.colorFor;
   return (
     <div className="field">
       <HistoryHeader title={range.title} note={lastReportNote(lastSeen)} picker={picker} step={aggregationWords(range.grainMs, null)}
@@ -78,7 +77,7 @@ export default function LastDayTimeline({
         hours={range.hours}
         grainMs={range.grainMs}
         end={end}
-        labelFor={words ?? stateWords(entityId, entities[entityId]?.attributes.device_class as string | undefined)}
+        labelFor={words ?? looks.labelFor}
       />
     </div>
   );
