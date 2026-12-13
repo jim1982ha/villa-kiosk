@@ -21,6 +21,7 @@ import pytest
 from helpers import bottom, make_agent, status, story, title
 from ha_fake import FakeHA, tool
 from telegram_fake import BOT
+from vesta_agent import layout
 from vesta_agent.layout import head_text
 from vesta_agent.ha_events import CONTEXT_KEY
 from vesta_agent.roster import Roster
@@ -109,10 +110,9 @@ def test_an_answer_in_the_group_never_widens_to(agent):
     assert agent.tg.toasts, "a press on the rule's own copy, taken over, is the agent's to answer"
     assert "(watch)" in card(agent, GROUP).split("\n")[0], card(agent, GROUP)     # closed, watched (owner, 2026-10-25)
     assert to_of(card(agent, GROUP)) == "FM", card(agent, GROUP)
-    # every chat lists every step (owner, 2026-11-07, live #146-P2): the FM's in the owner's group too
-    hist = head_text(agent.notices.heading(FM_CHAT, 1)).split("\n")[2:]
+    # the VESTA UI card tells every step, each to whom it went: the FM's alone
+    hist = agent.notices.history_lines(1)
     assert hist and all(ln.endswith(" (to: FM)") for ln in hist), hist
-    assert head_text(agent.notices.heading(GROUP, 1)).split("\n")[2:] == hist
 
 
 def test_a_p1_names_both_roles_from_its_first_message(agent):
@@ -124,8 +124,8 @@ def test_the_rules_all_clear_and_the_closing_note_are_one_line(agent):
     # point 2: "Update sent 15:40 to Owner" and "Closing note sent 15:40 to Facility Manager" for one end
     rule(agent, "opened", 1, 500)
     rule(agent, "resolved", 1, 501)
-    # read where these steps went (owner, 2026-10-18, #55 "each chat its own steps"): the FM's chat
-    hist = head_text(agent.notices.heading(FM_CHAT, 1)).split("\n")[2:]
+    # the incident's story, as the VESTA UI card tells it
+    hist = agent.notices.history_lines(1)
     # the close standing is the card's bottom line, never also a line above it (owner, 2026-11-05, #118); its step is
     # kept once, with whom it went to, for when the alert comes back (below)
     assert len(hist) == 1 and re.fullmatch(rf"- Alert sent {T} \(to: FM\)", hist[0]), hist
@@ -390,10 +390,10 @@ def test_a_run_that_came_back_starts_at_a_back_at_line_and_a_reminder_carries_it
     tick(agent, 50)                                     # the escalation: to the owner — in the group, not the FM's chat
     lines = status_lines(agent, GROUP)
     assert re.fullmatch(rf"⚙️ Escalation sent {T}, No answer from FM, 50min after the alert \(to: Owner\)", lines[-1]), lines
-    # the group lists the steps posted there (the villa's own alert, its all-clear, its return) and its own, never the
-    # FM's reminder (owner, 2026-11-20, live #201); the escalation leaves the FM's copy as it was
+    # the VESTA UI card, everyone's, tells every step before it, the FM's reminder too; the group's message never
+    # showed the reminder (owner, 2026-11-20, live #201); the escalation leaves the FM's copy as it was
     assert re.fullmatch(rf"- Alert sent {T} \(to: FM\)", lines[0]) and lines[2].startswith("- Back at "), lines
-    assert not any("Reminder" in ln for ln in lines), lines
+    assert lines[3].startswith("- Reminder sent ") and "Reminder" not in card(agent, GROUP), lines
     assert card(agent, FM_CHAT) == fm_before and to_of(fm_before) == "FM", fm_before
 
 
@@ -445,7 +445,7 @@ def test_every_step_is_one_line_of_the_step_table_and_said_the_same_everywhere()
         assert head_text(n.heading(-1, 7, to="fm", stage=stage)).split("\n")[0] == f"#7 ({step.title})"
         n.record(7, stage, [(-1, "fm")], at)
         line = step.line.format(sent=step.sent, at="16/10/2026 18:20", times="", who="FM")
-        assert head_text(n.heading(-1, 7, to="fm")).split("\n")[-1] == f"- {line}", stage
+        assert layout.status_story.texts(n.story_lines(7))[-1] == f"- {line}", stage
         said = n.bottom(stage, {"fm"}, "why", at)
         assert said == (f"{line.removesuffix(' (to: FM)')}, why (to: FM)" if step.timed else "why"), stage
         # the fault's line: the same words, its moment left to the Kiosk (status_story: one writer)
@@ -515,5 +515,5 @@ def test_a_new_number_of_an_alert_seen_this_week_says_so_on_its_card(agent):
     old = st.new_incident(f"{RULE}|sensor.phase_c", RULE, "sensor.phase_c", "P2", {"message": "Phase C high"}, day_ago.isoformat())
     st.update_incident(old, closed_at=(day_ago + timedelta(minutes=30)).isoformat(), state="resolved")
     rule(agent, "opened", 2, 500)
-    hist = head_text(agent.notices.heading(FM_CHAT, old + 1)).split("\n")[2:]
+    hist = agent.notices.history_lines(old + 1)
     assert re.fullmatch(rf"- Alert sent {T}, 2nd time in 7 days \(to: FM\)", hist[0]), hist

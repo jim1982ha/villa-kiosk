@@ -10,7 +10,6 @@ from datetime import datetime, timedelta, timezone
 
 from helpers import settings
 from kiosk_fake import FakeKiosk
-from vesta_agent.layout import head_text
 from vesta_agent.notice import Notices, note_press
 from vesta_agent.state import State
 from vesta_agent.tickets import Tickets
@@ -58,11 +57,11 @@ def test_the_story_is_every_line_telegram_shows_the_first_alert_too(tmp_path):
     k, t, state, notices, iid, uid = villa(tmp_path)
     told(notices, state, iid, 1)
     assert [x["note"] for x in notices.story(iid)] == STORY
-    # one line per line of Telegram's "Status:", in its order (each its own moment: the Kiosk says when)
+    # one line per line of the VESTA UI card's Status, in its order (each its own moment: the Kiosk says when)
     assert len(notices.story(iid)) == len(notices.history_lines(iid))
-    # Telegram's "Status:" tells the press as the card does — once, never also as an "Update sent" (review 2026-10-15)
-    head = head_text(notices.heading(FM, iid))
-    assert "- 🆘 Need help on " in head and "Update sent" not in head
+    # the card tells the press as the fault does — once, never also as an "Update sent" (review 2026-10-15)
+    lines = notices.history_lines(iid)
+    assert any(ln.startswith("- 🆘 Need help on ") for ln in lines) and not any("Update sent" in ln for ln in lines)
 
 
 def test_the_repair_writes_them_on_the_card_once_without_changing_its_status(tmp_path):

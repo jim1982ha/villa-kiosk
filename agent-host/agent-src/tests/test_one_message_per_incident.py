@@ -16,7 +16,6 @@ import pytest
 from helpers import bottom, make_agent, body, status, story
 from ha_fake import FakeHA, tool
 from telegram_fake import BOT
-from vesta_agent.layout import head_text
 from vesta_agent.ha_events import CONTEXT_KEY
 from vesta_agent.roster import Roster
 
@@ -167,15 +166,12 @@ def test_need_help_reaches_the_owner_with_the_buttons_to_answer(agent):
     notes = [x["note"] for x in agent.tickets.story(int(iid))]
     assert notes == ["Alert sent (to: FM)", "Reminder sent (to: FM)",
                      "🆘 Need help on Telegram (Wayan)", "Escalation sent (to: Owner)"], notes
-    # each chat lists the steps meant for it (owner, 2026-11-20, live #201): the FM's never the owner's escalation, the
-    # owner's never the FM's reminder — the press said by the answer below them while nothing but its escalation
-    # follows it (architecture review 23, card 4: said twice)
-    def kinds(chat):
-        lines = head_text(agent.notices.heading(chat, int(iid))).split("\n")[2:]
-        return [next((k for k in ("Alert sent", "Reminder sent", "🆘 Need help on", "Escalation sent")
-                      if l.startswith("- " + k)), l) for l in lines]
-    assert kinds(FM_CHAT) == ["Alert sent", "Reminder sent"], kinds(FM_CHAT)
-    assert kinds(GROUP) == ["Alert sent", "Escalation sent"], kinds(GROUP)
+    # the VESTA UI card tells every step before its bottom line, the escalation — the press said by that answer while
+    # nothing but its escalation follows it (architecture review 23, card 4: said twice)
+    lines = story(agent, GROUP, int(iid))[:-1]
+    kinds = [next((k for k in ("Alert sent", "Reminder sent", "🆘 Need help on", "Escalation sent")
+                   if ln.startswith("- " + k)), ln) for ln in lines]
+    assert kinds == ["Alert sent", "Reminder sent"], lines
 
 
 def test_a_second_close_changes_nothing_and_the_records_are_pruned_with_the_others(agent):
@@ -201,6 +197,10 @@ def test_every_message_of_an_open_alert_has_its_buttons_in_every_chat(agent):
     from vesta_shared import result as R
     run(agent.outcome.carry_out({"send": [R.message("owner", "Incident #1 · still open", incident=1)]}, "alert-desk"))
     assert agent.tg.sent[-1][2], "an open alert's message carries its buttons"
+    # the VESTA UI card says that message once: in its bottom line, never again as a Status line above it
+    card = agent.state.incident_card(1)["parts"]
+    told = "\n".join(map(str, card.get("story") or []))
+    assert "Update sent" not in told, told
 
 
 def test_every_notice_has_one_heading_with_the_incidents_history(agent):
@@ -221,8 +221,8 @@ def test_every_notice_has_one_heading_with_the_incidents_history(agent):
                         r"⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: Owner\)", later), later
     assert re.fullmatch(r"- Alert sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: FM\)\n⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: Owner\)",
                         "\n".join(story(agent, owner_chat, 7))), story(agent, owner_chat, 7)
-    fm_lines = head_text(agent.notices.heading(FM_CHAT, 7)).split("\n")[2:]
-    assert [ln.split(" ")[1] for ln in fm_lines] == ["Alert"] and fm_lines[0].endswith("(to: FM)"), fm_lines
+    # the FM's copy is left as it was: the escalation was not meant for it (owner, 2026-11-20, live #201)
+    assert agent.thread.shown(7)[FM_CHAT]["text"] == first, agent.thread.shown(7)[FM_CHAT]["text"]
 
 
 def test_a_fault_closed_in_the_kiosk_says_who_and_when_on_telegram():

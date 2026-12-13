@@ -1,3 +1,7 @@
+## 0.12.570
+
+- Nothing changes in Telegram or the VESTA UI. Each alert now keeps one Status story, and the VESTA UI card, the device's fault and each chat's bottom line are all drawn from it, so the card no longer depends on which chat's message was updated last. The separate lists each chat used to keep, unseen since 7 Dec, are gone; older alerts still open keep showing as before.
+
 ## 0.12.569
 
 - Once VESTA is chasing an alert, the villa's automation is told to stop repeating it whatever made it so. Before, an alert that was waiting for people to be in and then became a normal alert, or one raised back to a chase, got one more repeat from the automation.

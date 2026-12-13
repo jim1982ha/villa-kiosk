@@ -691,7 +691,7 @@ def _buttons(raw) -> list[dict]:
     message_format.MARK_ICONS, `labels` the label in other languages ({code: label}: how each chat's Status names a
     press, owner 2026-10-23), `closes` true when on_reply closes the alert, `tells` true when on_reply's answer says the
     press itself — a close always does ("✅ Done on … (JM).") — so its line is left to that answer while it is a copy's
-    last word (notice.Notices.history_lines; a close's: note_press keeps none). `takes` true when on_reply takes the
+    last word (status_story.lines; a close's: note_press keeps none). `takes` true when on_reply takes the
     alert on as a ticket in the Kiosk (result.take_on: its take-on step says the press, note_press keeps none); `until`
     "taken": the button is offered only until the alert is taken on (alert_buttons.AlertButtons.offered; owner,
     2026-11-05: after Open Ticket, Done and Need help stay, Not a problem and Open Ticket go, as on the tablet).

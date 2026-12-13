@@ -49,7 +49,7 @@ def kinds(lines: list[str]) -> list[str]:
     return [ln.removeprefix("- ").split(" ")[0] for ln in lines]
 
 
-def test_alert_201_each_chat_reads_its_own_lines_and_its_own_bottom_line(tmp_path):
+def test_alert_201_each_chat_reads_its_own_bottom_line_the_card_every_step(tmp_path):
     k = FakeKiosk()
     v = make_agent(tmp_path, {}, roster=Roster.of(owner=[(GROUP, "Owner group")], fm=[(FM, "Wayan")]),
                    skills=["alert-desk"], reader=FakeHA(tools=[tool("ha_get_state")]), kiosk=k)
@@ -60,11 +60,12 @@ def test_alert_201_each_chat_reads_its_own_lines_and_its_own_bottom_line(tmp_pat
     tick(v, t0 + timedelta(minutes=20))                              # reminded
     tick(v, t0 + timedelta(minutes=50))                              # escalated: the owner's group joins
     assert GROUP in v.thread.shown(1), "escalated to the owner"
-    # the owner's group: the first alert (when it began), then its own escalation; the FM's: never the escalation
+    # the owner's group says its own escalation; the FM's never the escalation, its reminder still; the VESTA UI card
+    # tells every step before it (architecture review 2026-12-14, item 2: one story per incident)
     group = status(v, GROUP)
-    assert kinds(group[:-1]) == ["Alert"] and group[-1].startswith("⚙️ Escalation sent ") and \
+    assert kinds(group[:-1]) == ["Alert", "Reminder"] and group[-1].startswith("⚙️ Escalation sent ") and \
         group[-1].endswith("(to: Owner)"), group
-    assert kinds(status(v, FM)[:-1]) == ["Alert"] and "Reminder sent" in status(v, FM)[-1], status(v, FM)
+    assert "Reminder sent" in status(v, FM)[-1], status(v, FM)
     rule(v, "resolved", 1, 501, t0 + timedelta(minutes=70))          # cleared, watched: every copy says it
     assert status(v, GROUP)[-1].startswith("✅ Cleared ") and status(v, FM)[-1].startswith("✅ Cleared "), \
         (status(v, GROUP), status(v, FM))
@@ -90,9 +91,8 @@ def test_alert_201_each_chat_reads_its_own_lines_and_its_own_bottom_line(tmp_pat
     # its close reaches every copy, the owner's too, though the return did not (owner, 2026-11-07, #146-P2)
     for lines in (group, fm):
         assert lines[-1].startswith("✅ Done in the Cockpit ") and "(Owner)" in lines[-1], lines
-    # the FM's: every step but the owner's escalation; the owner's: the first alert, its escalation, then how it ended
-    assert kinds(fm[:-1]) == ["Alert", "Reminder", "Cleared", "Back"], fm
-    assert kinds(group[:-1]) == ["Alert", "Escalation", "Cleared"], group
+    # the card tells every step, whoever it went to; each chat's bottom line says the close
+    assert kinds(fm[:-1]) == kinds(group[:-1]) == ["Alert", "Reminder", "Escalation", "Cleared", "Back"], fm
     for chat in (GROUP, FM):
         assert v.thread.shown(1)[chat]["text"].split("\n")[0].endswith(("(watch)", "(closed)")), \
             v.thread.shown(1)[chat]["text"]
@@ -112,7 +112,7 @@ def live(v, chat) -> bool:
     return bool(rec.get("buttons")) and not rec.get("settled")
 
 
-def test_a_press_in_either_chat_closes_every_copy_each_with_its_own_lines(tmp_path):
+def test_a_press_in_either_chat_closes_every_copy_each_with_its_own_bottom_line(tmp_path):
     # owner, 2026-11-20 (#201): "make sure the button handling is also included" — Done pressed in the owner's chat,
     # then, the alert back for the FM alone, Done in the FM's: every copy settled each time, its buttons gone, each
     # chat's Status its own lines and the close on its bottom line
@@ -129,8 +129,8 @@ def test_a_press_in_either_chat_closes_every_copy_each_with_its_own_lines(tmp_pa
     for chat in (OWNER, FM):
         assert not live(v, chat), chat
         assert status(v, chat)[-1].startswith("✅ Done ") and "(Jm)" in status(v, chat)[-1], status(v, chat)
-    assert kinds(status(v, OWNER)[:-1]) == ["Alert", "Escalation"], status(v, OWNER)
-    assert kinds(status(v, FM)[:-1]) == ["Alert", "Reminder"], status(v, FM)
+    assert kinds(status(v, OWNER)[:-1]) == kinds(status(v, FM)[:-1]) == ["Alert", "Reminder", "Escalation"], \
+        status(v, OWNER)
     owner_text = v.thread.shown(1)[OWNER]["text"]
     rule(v, "opened", 2, 502, t0 + timedelta(minutes=60))            # back: the FM's step alone
     assert live(v, FM) and not live(v, OWNER), "asked again in the FM's chat only"
@@ -139,6 +139,6 @@ def test_a_press_in_either_chat_closes_every_copy_each_with_its_own_lines(tmp_pa
     for chat in (OWNER, FM):
         assert not live(v, chat), chat
         assert status(v, chat)[-1].startswith("✅ Done ") and "(Wayan)" in status(v, chat)[-1], status(v, chat)
-    # the owner's chat, escalated to, reads how it ended since (its first close among its lines), never the return
-    assert kinds(status(v, OWNER)[:-1]) == ["Alert", "Escalation", "Done"], status(v, OWNER)
-    assert kinds(status(v, FM)[:-1]) == ["Alert", "Reminder", "Done", "Back"], status(v, FM)
+    # the card tells every step: the first close among them, the return the owner's chat was never sent
+    assert kinds(status(v, OWNER)[:-1]) == kinds(status(v, FM)[:-1]) == \
+        ["Alert", "Reminder", "Escalation", "Done", "Back"], status(v, OWNER)

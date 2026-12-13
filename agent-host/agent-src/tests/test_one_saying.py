@@ -71,17 +71,18 @@ def test_the_heading_names_the_incident_first_and_what_was_sent_to_whom(tmp_path
     text = v.tg.sent[-1][1]
     # its title says whom this copy went to (owner, 2026-11-12), on the one first line (owner, 2026-12-07)
     assert text.split("\n")[0] == "#21, Owner (existing)", text
-    # the first alert, the facility manager's reminder left out (owner, 2026-11-20, live #201: each chat its own lines),
-    # then its own step: what, when, to whom (owner, 2026-10-16)
+    # its own step on its one bottom line: what, when, to whom (owner, 2026-10-16); Telegram shows where it stands
+    # alone (owner, 2026-12-07)
+    assert re.fullmatch(r"⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, x \(to: Owner\)", last_line(text)), text
+    assert "Alert sent" not in text and "Status:" not in text, text
+    # the VESTA UI card tells every step before it, a dash per line, whoever it went to (the incident's one story)
     status_block = "\n".join(story(v, OWNER, 21))
     assert re.fullmatch(r"- Alert sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: FM\)\n"
+                        r"- Reminder sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: FM\)\n"
                         r"⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, x \(to: Owner\)", status_block), status_block
-    # Telegram shows where it stands alone (owner, 2026-12-07)
-    assert last_line(text) == story(v, OWNER, 21)[-1] and "Alert sent" not in text and "Status:" not in text, text
-    # the FM's chat holds its own, a dash per line, the owner's escalation not among them
-    history = [ln for ln in head_text(v.notices.heading(FM, 21)).split("\n")[2:] if ln.startswith("- ")]
-    assert re.fullmatch(r"- Alert sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: FM\)", history[0])
-    assert re.fullmatch(r"- Reminder sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: FM\)", history[1]) and len(history) == 2
+    # the FM's chat keeps its reminder: the escalation was not meant for it (owner, 2026-11-20, live #201)
+    assert re.fullmatch(r"⚙️ Reminder sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, Reminder \(to: FM\)",
+                        last_line(v.thread.shown(21)[FM]["text"])), v.thread.shown(21)[FM]["text"]
     assert not any(w in text for w in ("For:", "First time seen", ", to ", "Follow Up", "-------"))
 
 
@@ -272,9 +273,10 @@ def test_the_history_names_roles_and_keeps_its_first_alert(tmp_path):
     for i in range(25):
         # two kinds in turn: the same step in a row is ONE line, counted (owner, 2026-11-06)
         v.notices.record(5, ("reminder", "escalated")[i % 2], [(FM, "fm"), (555, "fm")])
-    lines = head_text(v.notices.heading(FM, 5, "fm")).split("\n")
-    assert lines[1] == "To: FM" and lines[2].startswith("- Alert sent ") and lines[2].endswith(" (to: FM)")
-    assert lines[3] == "- … 7 earlier notices" and len(lines) == 2 + 20
+    assert head_text(v.notices.heading(FM, 5, "fm")).split("\n")[1] == "To: FM"
+    lines = v.notices.history_lines(5)                  # the incident's story, as the VESTA UI card tells it
+    assert lines[0].startswith("- Alert sent ") and lines[0].endswith(" (to: FM)")
+    assert lines[1] == "- … 7 earlier notices" and len(lines) == 20
 
 
 def test_a_heading_is_facts_and_a_heading_stored_as_text_reads_the_same():
@@ -282,9 +284,10 @@ def test_a_heading_is_facts_and_a_heading_stored_as_text_reads_the_same():
     from vesta_shared.message_format import UNTITLED
     # architecture review, 2026-10-17: the heading was written as text and read back by patterns; it is facts now, and
     # a copy recorded before (0.12.229 and earlier) is read once, into the same facts — drawn the same, ✅ and all
+    # its Status lines left out (the incident's story is the one list: 2026-12-14), the day they were written kept
     old = "#3-P2 (closed)\nTo: Owner & FM\n- Alert sent 16/10/2026 18:03 to Owner & FM"
-    h = layout.head("#3-P2", "Owner & FM", ["- Alert sent 16/10/2026 18:03 to Owner & FM"], "closed")
-    assert layout.head_of(old) == h and layout.head_text(h) == old
+    h = layout.head("#3-P2", "Owner & FM", "closed", day="2026-10-16")
+    assert layout.head_of(old) == h and layout.head_text(h) == old.rsplit("\n", 1)[0]
     for head in (old, h):
         text = layout.render(layout.parts(head=head, body="Door unlocked", status="Cleared."))
         assert text.split("\n")[0] == "#3-P2, Owner & FM (closed)" and text.endswith("\n✅ Cleared."), text
@@ -295,10 +298,11 @@ def test_a_heading_is_facts_and_a_heading_stored_as_text_reads_the_same():
     assert layout.render(layout.parts(head=odd, body="b", status="s")).endswith("\ns")
 
 
-def test_each_chat_lists_the_lines_meant_for_it_and_takes_only_its_changes(tmp_path):
+def test_each_chat_takes_only_the_steps_meant_for_it_and_the_card_tells_every_step(tmp_path):
     # owner, 2026-11-20, live #201 (reversing 2026-11-07 #146-P2 "every copy the same lines"): the owner's group, joined
-    # at the escalation, listed every reminder and still-there alert sent to the FM, its bottom line "Still-there alert
-    # sent 11:29 (to: FM)". Each chat lists the lines meant for it, the first alert in every chat
+    # at the escalation, was edited at every reminder and still-there alert sent to the FM, its bottom line "Still-there
+    # alert sent 11:29 (to: FM)". Each chat takes the steps meant for it; the VESTA UI card, everyone's, tells every one
+    # (architecture review 2026-12-14, item 2: one story per incident, the per-chat lists nobody saw gone)
     from vesta_shared import result as R
     GROUP = -100123
     v = make_agent(tmp_path, {}, roster=Roster.of(owner=[(GROUP, "VillaGroup")], fm=[(FM, "Wayan")]))
@@ -312,13 +316,11 @@ def test_each_chat_lists_the_lines_meant_for_it_and_takes_only_its_changes(tmp_p
     send(("owner", "escalated"))
     send(("owner", "still"), ("fm", "still"))
 
-    def steps(chat):
-        return [ln.split(" ")[1] + ln[ln.rindex(" (to:"):] for ln in head_text(v.notices.heading(chat, 9)).split("\n")[2:]]
-    assert steps(FM) == ["Alert (to: FM)", "Reminder (to: FM)", "Still-there (to: Owner & FM)"], steps(FM)
-    assert steps(GROUP) == ["Alert (to: FM)", "Escalation (to: Owner)", "Still-there (to: Owner & FM)"], steps(GROUP)
-    # the tablet's card is everyone's: every line
-    assert steps(0) == ["Alert (to: FM)", "Reminder (to: FM)", "Escalation (to: Owner)",
-                        "Still-there (to: Owner & FM)"], steps(0)
+    # the tablet's card is everyone's: every step, the one its bottom line says under them
+    card = v.state.incident_card(9)["parts"]
+    told = [ln.split(" ")[1] + ln[ln.rindex(" (to:"):] for ln in v.notices.history_lines(9, 1)]
+    assert told == ["Alert (to: FM)", "Reminder (to: FM)", "Escalation (to: Owner)"], told
+    assert len(card["story"]) == len(told) and card["status"].startswith("Still-there alert sent"), card
     # a step to the FM alone: nothing in the group, neither a message nor an edit; its bottom line stays its own
     group = v.thread.shown(9)[GROUP]["text"]
     edits, sent = len(v.tg.edits), len(v.tg.sent)

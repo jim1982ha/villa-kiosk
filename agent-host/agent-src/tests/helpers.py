@@ -194,15 +194,16 @@ def status(text: str) -> str:
 
 
 def story(v, chat, iid=1) -> list[str]:
-    """Incident `iid`'s story as chat `chat`'s copy keeps it — every step it was told, then where it stands (its bottom
-    line): the lines its Telegram message listed under "Status:" until 2026-12-07; Telegram shows the last alone now,
-    the tablet's card every step."""
+    """Incident `iid`'s story as a person reads it: every step, as the VESTA UI card tells it (the incident's ONE story,
+    notice.Notices.everyone), then where chat `chat`'s copy stands — its Telegram message's one bottom line (owner,
+    2026-12-07); the repeats of a problem closed "Not a problem" under it, as the card shows them."""
     from vesta_agent import layout
     p = layout.of(v.state.incident_message(iid, chat) or {})
     h = layout.head_of(p.get("head"))
-    above, under = layout.status_story.after_close(h["history"], h.get("word")) if h else ([], [])
-    stands = layout.bottom({**p, "head": {**h, "history": above}} if h else p)   # where it stands, the repeats aside
-    return [*layout.status_shown(h, above), stands, *layout.status_shown(h, under)]
+    card = (v.state.incident_card(iid) or {}).get("parts") or {}
+    told = card.get("story") or []
+    above, under = layout.status_story.after_close(told, h.get("word")) if h else ([], [])
+    return [*layout.status_shown(h, above, story=told), layout.bottom(p), *layout.status_shown(h, under, story=told)]
 
 
 def title(text: str) -> str:

@@ -103,8 +103,8 @@ class PlainWords:
     def closed_now(self, incident: int) -> bool:
         return False
 
-    def refold(self, incident: int) -> dict:
-        return {}
+    def refold(self, incident: int) -> bool:
+        return False
 
 
 class Step(NamedTuple):
@@ -164,7 +164,7 @@ def _live_keyboard(rec: dict, keyboard: dict | None) -> dict | None:
 
 def _same(p: dict, rec: dict) -> bool:
     """Whether a copy recorded as `rec` already IS `p` — its parts, not only its text: Telegram shows a copy's latest
-    line alone (layout.render), so a new step of its story can leave the text as it was (owner, 2026-12-07)."""
+    line alone (layout.render), so a new step (its `said`) can leave the text as it was (owner, 2026-12-07)."""
     return layout.render(p) == rec.get("text") and p == layout.of(rec)
 
 
@@ -176,11 +176,10 @@ class IncidentThread:
         thread after it was built, each a None the code had to test for, and one forgotten was a feature silently off.
 
         `words`: notice.Notices (or PlainWords): `retitle` (a copy's heading as its incident stands now); `heading` (chat,
-        incident): the whole heading again, title, "To:" and EVERY earlier step, used when a copy's status is REPLACED
-        (owner, 2026-10-15: "Escalation sent … to Owner" vanished when "Ticket opened…" replaced it); `lang` (chat) and
-        `restatus` (chat, parts): each chat's Status in its own language (owner, 2026-10-23); `whom` (incident) and
-        `split` (a step's `said`): the tablet's card's "To:" and its state line, everyone's (`tell`); `refold`
-        (incident): a history recorded a line per repeat, folded, and each copy's heading then.
+        incident): the whole heading drawn again, used when a copy's status is REPLACED; `lang` (chat) and
+        `restatus` (chat, parts): each chat's bottom line in its own language (owner, 2026-10-23); `everyone` and
+        `split` (a step's `said`): the tablet's card — its "To:", the incident's story and its state line, everyone's
+        (`tell`); `refold` (incident): a history recorded a line per repeat, folded (True).
         `name`: incidents.Incidents.name, how the incident is named ("#9-P2") in a pointer to its newer message.
         `translations` () → translation.Translations (or None): the alert's own words in each chat's language, when known,
         else asked for in the background (owner, 2026-10-23); a lookup, since they are built on this thread. None: as
@@ -363,7 +362,9 @@ class IncidentThread:
              marks: dict | None = None) -> None:
         """Keep the copy as it stands for the tablet (`mirror`): one record per incident, replaced at each step.
         `marks`: what the card recorded as its only copy (settled, interim, finished: `_every_copy`), none for a new
-        step (open, as a chat's copy a new post makes).
+        step (open, as a chat's copy a new post makes). Drawn from the incident (`words.everyone`): its latest step
+        (`_latest_step`), its ONE story and every button a copy still answering shows (`_card_keyboard`) — whichever
+        chat's copy is told.
 
         ⚠️ THE CARD IS KEPT HERE, NOT REBUILT FROM THE CHATS (architecture review round 14, card 2): it was held in memory
         only, so after a restart a request only the tablet holds kept its Approve button once decided or expired
@@ -717,14 +718,14 @@ class IncidentThread:
         return self.words.lang(chat)
 
     def _head_now(self, iid: int | str, chat: int, head: str) -> str:
-        """A copy's heading when its status is replaced: every earlier step listed again (reheading), else its title
+        """A copy's heading when its status is replaced: drawn again as the incident stands (reheading), else its title
         brought up to date (retitle) — a message about no incident keeps its own."""
         whole = self.words.heading(chat, int(iid)) if str(iid).isdigit() and head else None
         return whole or self.words.retitle(iid, head, chat)
 
     async def sync(self, iid: int | str, parts: dict, skip=(), keyboard=None, head_for=None, only=None) -> int:
         """Every copy of incident `iid` outside `skip` (the chats just sent it) that the change is meant for
-        (`only(chat)`; none: every copy) shows `parts` too — the same title, "To:" and status, the chat's own history,
+        (`only(chat)`; none: every copy) shows `parts` too — the same title, "To:" and status, in the chat's language,
         edited quietly (an edit makes no sound) (owner, 2026-10-11: "this should be exactly the same, since we are
         speaking about the same incident"). A copy still asked to answer keeps its buttons (`keyboard(chat)`). Returns
         how many changed.
@@ -758,17 +759,20 @@ class IncidentThread:
                                           card=None)
 
     async def refold(self, iid: int | str) -> int:
-        """Every copy of incident `iid` whose Status listed a step once per repeat (an engine before 0.6.447) shows it as
-        ONE line, counted (words.refold: the history folded, each copy's heading drawn again), quietly; the tablet's
-        card with it. Its buttons and bottom line stay. Returns how many changed."""
+        """Incident `iid`'s story listed a step once per repeat (an engine before 0.6.447): it is ONE line, counted
+        (words.refold: the history folded), and the tablet's card, which tells the story, is told again. No Telegram
+        copy changes: each shows its one bottom line. Returns 1 when the story was folded, else 0."""
         async with self._lock(iid):
-            return await self._reheaded(iid, self.words.refold(int(iid)))
+            if not self.words.refold(int(iid)):
+                return 0
+            self.retell(iid)
+            return 1
 
     async def reheaded(self, iid: int | str, heads: dict, body: str | None = None,
                        keyboard: Callable[[int], dict | None] | None = None) -> int:
         """Every copy of incident `iid` shows the heading `heads` gives its chat ({chat: heading}: notice.Notices.observe,
         a visit's story as it stands) and, when given, the alert's new `body` — quietly, an edit, its buttons and bottom
-        line kept; the tablet's card with it. `keyboard(chat)`: the buttons a copy still answering shows now (a visit's
+        line kept; the tablet's card with it, its story as the incident's now even when no copy changed (`_every_copy`). `keyboard(chat)`: the buttons a copy still answering shows now (a visit's
         siren question come or gone: alert_buttons.AlertButtons), drawn again. Returns how many changed."""
         async with self._lock(iid):
             return await self._reheaded(iid, heads, body, keyboard)
@@ -938,7 +942,9 @@ class IncidentThread:
         every one) shows it — `draw(chat, record, parts, now)` gives what the copy shows now (Shown), None leaves it as
         it is. The rest is done here, once for every change: its heading as the incident stands now and its alert words
         in its chat's language (Shown.redraw), its marks recorded, shown (`_show`: a copy Telegram refused is owed and
-        tried again), and the tablet's card told ONCE, after every copy, from the last one drawn. `card`: when the
+        tried again), and the tablet's card told ONCE, after every copy, from the last one drawn — drawn from the
+        incident all the same (`tell`) — or, no copy drawn, told again as it was kept (`retell`: the incident's story
+        may have a line no copy shows). `card`: when the
         tablet's card is the change's only copy, drawn as `draw(CARD, …)` from its own record — NO_CHAT: no chat holds
         the alert (Telegram off); NONE_DRAWN: no copy was drawn; None: never. Returns how many chats show it now.
 
@@ -987,6 +993,11 @@ class IncidentThread:
                 return n
         if last is not None:
             self.tell(iid, *last)
+        elif str(iid).isdigit():
+            # ⚠️ A LINE OF THE STORY NO COPY SHOWS (architecture review 2026-12-14, item 2): a copy kept the story's lines
+            # in its heading, so a new line changed every copy and the card was told from one. A heading keeps none now:
+            # the card, which tells them, is told again (an identical record is not pushed: KioskMessages.keep)
+            self.retell(iid)
         return n
 
     async def _show(self, iid: int | str, chat: int, rec: dict, p: dict, keyboard: dict | None = None,

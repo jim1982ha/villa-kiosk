@@ -1652,3 +1652,27 @@ card was told once per chat, drawn from whichever chat came last.
 A press on the tablet's card with Telegram off was "Unknown button." (the skill was read from the chats holding a
 copy, none). Tested in test_kiosk_messages (Telegram off: taken on, its watch's end, a refused Open Ticket, each on the
 card).
+
+## An alert's Status kept once; the VESTA UI card drawn from the alert (architecture review, 2026-12-14, item 2)
+
+Since 2026-12-07 each Telegram chat shows one bottom line, yet every copy's heading still kept its chat's own list of
+Status lines (`history`) and everyone's (`story`), recomputed at every step, and the tablet's card told the list of
+whichever chat was drawn last (the card in French, losing Done and Need help, back to an older step #201, told once per
+chat). The owner (2026-12-14) chose that the per-chat lists go.
+
+| Job | One owner |
+|---|---|
+| The incident's ONE story (every line, whoever it went to, in English) | `state.incident_history`, drawn by `status_story.lines` (no `roles` / `chat` any more) → `Notices.story_lines`; the Kiosk fault's lines `Notices.story` (`status_story.fault`) |
+| How many latest steps a bottom line says (its Status leaves them out): the notices recorded since its step was drawn (a visit's line seen after them keeps them in their time, #177), and the line it folds into when drawn before its record | `Notices.left(incident, said)` (replaces `story_of`, which compared each copy's list with every count until one matched) |
+| The tablet's card: its latest step (`_latest_step`), the incident's story (`Notices.everyone` puts `story_lines(…, left(said))` in the card's parts as `story`), everyone's "To:", the buttons of every copy still answering (`_card_keyboard`); told again when a change drew no copy (`_every_copy` → `retell`: a story line no copy shows) | `IncidentThread.tell`, `kiosk_messages.of_parts` (reads `p["story"]`) |
+| Which chats a step is meant for (the owner's group is not edited at the FM's reminders, #201) | `Notices.meant` → `status_story.seen_by` (unchanged) |
+| A copy's heading: title, "To:", word, language, day, until — no lines | `layout.head(title, to, word, lang, day, until)`; `Notices.heading` (`before` still sets its "To:" and word) |
+
+Migration: a heading recorded with `history` / `story` (or as text with "- …" lines) is read by `layout.head_of`
+without them, its `day` taken from its first line when it kept none, so an open alert's copy renders the same; the
+record is rewritten without them at its next change. `Notices.refold` (a history recorded once per repeat, before
+0.6.447) now only folds the story and the card is told again; no Telegram copy changes. Telegram's bottom line no
+longer reads lasting repeats from a list (`layout.bottom`): since #210 "Not a problem" closes at once (title word
+"closed"), and the close says "Still there on …" itself (closed_already). Tested in test_one_saying,
+test_repeated_step, test_status_moments and the card checks of the tests that read `helpers.story` (the card's story,
+then the chat's bottom line).

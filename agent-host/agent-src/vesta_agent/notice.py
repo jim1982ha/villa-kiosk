@@ -26,10 +26,10 @@ went to and its priority reaches, each escalated one said so. A priority that re
 instead, in the desk's words ("To: digest", "To: log") — never the roles of the chat the villa's rule posted in (a
 P3's own message in the owner's group read "To: Owner"). A message about no incident is for
 its role (`to`), else the roles its chat is listed with. The title says "new" for an incident's first notice, "closed"
-for the one that ends it, "existing" otherwise; then one line per earlier notice — what, when, to whom — meant for
-the chat's roles, the first alert in every chat (status_story.seen_by; each chat keeps only an incident's latest
-message: incident_thread.py). A reply to a person in a chat
-carries none: it answers them.
+for the one that ends it, "existing" otherwise. Since 2026-12-07 a copy shows one bottom line, no list of earlier
+notices: the incident keeps ONE story (`story_lines`), which the tablet's card tells (`everyone`) and the Kiosk fault
+too (`story`); which chats a step is meant for stays each chat's own (`meant`, status_story.seen_by). A reply to a
+person in a chat carries none: it answers them.
 
 ⚠️ ONE PLACE (owner, 2026-10-10: "coded in the simplest possible way, DRY"). The incident's line was written by the
 skill ("Incident #9 · Still there…"), its earlier messages by the thread ("Earlier messages: …") and nothing at all
@@ -345,12 +345,9 @@ class Notices:
     def heading(self, chat: int, incident: int | None = None, to=None, stage: str | None = None,
                 also=None, title: str | None = None, before: int = 0, said: dict | None = None) -> str:
         """The heading of a notice to `chat` (about `incident`), as it stands before this notice is recorded — as facts
-        (layout.head), which the layout places (layout.py: the title and "To …:" on top, the history under "Status:"):
+        (layout.head), which the layout places (layout.py: the title and whom it is to on top):
 
-            #9-P2 (existing)            the incident, its priority, and "new" / "existing" / "closed" (`stage`)
-            To: Owner & FM                                    who this message is for
-            - Alert sent 11/10/2026 09:57 to FM               one line per earlier notice
-            - Escalation sent 11/10/2026 10:27 to Owner
+            #9-P2, Owner & FM (existing)      the incident, its priority, whom, "new" / "existing" / "closed" (`stage`)
 
         "To:" names whom this chat's copy went to (`whom`): the step its bottom line says (`said`), else `also`
         (roles), this notice's, when they are the chat's, else the latest earlier step the chat's roles got — a role
@@ -358,7 +355,7 @@ class Notices:
         (UNTITLED when it has none), and "To:" the roles of `also`, else the chat's of `to`.
 
         `before`: the heading as it stood before the incident's last `before` steps were recorded — a copy refreshed in
-        another chat with the notice just sent, whose own bottom line already says them.
+        another chat with the notice just sent, whose own bottom line already says them (its "To:" and its word).
 
         ⚠️ THE ONE HEADING OF A CHAT'S COPY (architecture review "One answer per question" #2, 2026-10-19): the first
         copy, the villa's own alert taken over, a replaced status AND every other chat's refresh are headed here. The
@@ -378,16 +375,13 @@ class Notices:
         except Exception:  # noqa: BLE001 — the heading is written without its priority, never not at all
             label = incident_tag(incident)
         word = self.word(int(incident), stage, bool(history))
-        return layout.head(label, who,
-                           self.kept(int(incident), chat, before), word, self.lang(chat),
-                           story=self.kept(int(incident), 0, before), day=self.day(int(incident)),
-                           until=self.until(int(incident)))
+        return layout.head(label, who, word, self.lang(chat), day=self.day(int(incident)), until=self.until(int(incident)))
 
     def card(self, chat: int, incident: int, stage: str | None, roles, status: str, status_in: dict | None = None,
              at: datetime | None = None, *, to=None, also=None, body: str = "", lead: str = "",
              mark: str | None = None, stands: tuple | None = None) -> dict:
         """The card chat `chat` reads (0: the tablet's, everyone's) of `incident` at a step of `stage` told to `roles`
-        at `at`, as its parts (layout.parts): its heading (`heading`: the title, "To:", the chat's own Status lines), its
+        at `at`, as its parts (layout.parts): its heading (`heading`: the title, "To:", its word), its
         bottom line in the chat's language (`bottom`: the step, then the skill's `status`, `status_in` its other
         languages) and the step it was drawn from (`said`, so the copy another chat gets is drawn in its own:
         `restatus`). `to`, `also`: whom the heading's "To:" may name (`heading`). `stands`: (bottom line, said) of a
@@ -419,7 +413,11 @@ class Notices:
 
     def everyone(self, incident, parts: dict) -> dict:
         """A chat's copy as the tablet's card, everyone's: in English, the languages it was said in carried beside it
-        (kiosk_messages.of_parts reads its step's `status_in` and the alert's translation `tr`).
+        (kiosk_messages.of_parts reads its step's `status_in` and the alert's translation `tr`), and the incident's
+        story (`story`: every line, whoever it went to, but the steps its bottom line says — `left`).
+
+        ⚠️ THE INCIDENT'S STORY, NOT THE LAST CHAT'S LIST (architecture review 2026-12-14, item 2): every copy kept its
+        own list of everyone's lines, and the card told the list of whichever copy was drawn last.
 
         ⚠️ THE TABLET'S OWN LANGUAGE, NOT THE LAST CHAT'S (architecture review 22, card 4): every chat's copy is told
         in turn and the last drawn was kept — the facility manager's chat reads French, so the tablet read "Rappel
@@ -434,6 +432,8 @@ class Notices:
         every = self.whom(int(incident)) if h and str(incident).isdigit() else None
         if every:
             parts = {**parts, "head": {**h, "to": every}}
+        if h and str(incident).isdigit():
+            parts = {**parts, "story": self.story_lines(int(incident), self.left(int(incident), parts.get("said")))}
         return self.restatus(0, parts)
 
     def until(self, incident: int) -> str | None:
@@ -494,28 +494,55 @@ class Notices:
             return audience(everyone) or None
         return audience_why(everyone | wanted, wanted) or self._reach_words(reach) or "nobody"
 
-    def history_lines(self, incident: int, chat: int = 0, latest_excluded: int = 0) -> list[str]:
-        """Incident `incident`'s "Status:" lines as chat `chat`'s copy shows them (`kept`, drawn: status_story.texts)."""
+    def history_lines(self, incident: int, latest_excluded: int = 0) -> list[str]:
+        """Incident `incident`'s Status lines as the tablet's card shows them (`story_lines`, drawn: status_story.texts)."""
         d = self.day(int(incident))
-        return status_story.texts(self.kept(incident, chat, latest_excluded), date.fromisoformat(d) if d else None,
-                                  self.lang(chat))
+        return status_story.texts(self.story_lines(incident, latest_excluded), date.fromisoformat(d) if d else None)
 
-    def kept(self, incident: int, chat: int = 0, latest_excluded: int = 0) -> list[dict]:
-        """Incident `incident`'s "Status:" lines as chat `chat`'s copy keeps them (status_story.lines: the lines meant
-        for the chat's roles, in its language; chat 0, the tablet's card: every line), each its id, its moment and its
-        words — drawn when shown (layout.status_shown). `latest_excluded`: the last steps recorded, left out — a copy
-        whose own bottom line says them (Outcome's refresh of the other chats).
+    def story_lines(self, incident: int, latest_excluded: int = 0) -> list[dict]:
+        """Incident `incident`'s ONE story as the tablet's card keeps it (status_story.lines: every line, whoever it
+        went to, in English), each its id, its moment and its words — drawn when shown (layout.status_shown).
+        `latest_excluded`: the last steps recorded, left out — those the card's bottom line says (`left`).
 
-        ⚠️ EACH CHAT ITS OWN LINES (owner, 2026-11-20, live #201, reversing 2026-11-07 #146-P2 "every copy the same
-        lines"): the owner's group, joined at the escalation, listed every reminder and still-there alert sent to the
-        facility manager. The alert's first "Alert sent" stays in every chat: the only line saying when it began."""
+        ⚠️ ONE STORY, NOT ONE PER CHAT (architecture review 2026-12-14, item 2; owner, 2026-12-14): every copy kept the
+        lines meant for its chat, in its language, recomputed at every step, while Telegram shows one bottom line since
+        2026-12-07 — lists nobody saw. Which chats a step is meant for is still each chat's own (`meant`)."""
         return [status_story.as_head(x, self.tz)
-                for x in status_story.lines(self, incident, self.lang(chat), latest_excluded,
-                                            roles=self.chat_roles(chat), chat=chat or None)]
+                for x in status_story.lines(self, incident, "en", latest_excluded)]
+
+    def left(self, incident: int, said: dict | None) -> int:
+        """How many of incident `incident`'s latest steps a bottom line drawn from `said` (layout.step_said) says, so its
+        Status leaves them out: the notices recorded since that step was drawn (one result's, as Notices.record writes
+        them), and — drawn before its step was recorded — the line that step folds into (`_same_step`: the bottom line
+        says the whole line, counted). 0 for a bottom line that is no step (a close, a note: its words), or none.
+
+        ⚠️ READ FROM THE STEP, NEVER FROM A COPY'S LIST (architecture review 2026-12-14, item 2): each copy's list was
+        compared with every count of steps left out until one matched (`story_of`), to tell how many its bottom line
+        said."""
+        # a step's `said` always carries its moment, a note's never: a message sent with no stage is a step too ("update")
+        if not isinstance(said, dict) or not said.get("at"):
+            return 0
+        drawn = moment(said["at"])
+        history = self.state.incident_history(incident)
+        if drawn is None or not history:
+            return 0
+        n = 0
+        for h in reversed(history):
+            if observed(h):
+                # ⚠️ ONE LINE PER EVENT, IN ITS TIME (owner's screenshot, 2026-11-15, live #177): a visit's step seen
+                # after it keeps the step among the lines, its words on its own line (kiosk_messages._said_on_its_line)
+                break
+            at = moment(h.get("at")) if h.get("at") else None
+            if at is None or at < drawn:
+                break
+            n += 1
+        if not n and _same_step(history[-1], {"stage": said["stage"], **self._reach_field(int(incident))}):
+            n = 1
+        return n
 
     def chat_roles(self, chat: int) -> set[str] | None:
-        """The roles whose lines Telegram chat `chat` lists (roles_for); None for the tablet's card (chat 0), a chat of
-        no role or a list that cannot be read: every line."""
+        """The roles whose steps are meant for Telegram chat `chat` (roles_for); None for the tablet's card (chat 0), a
+        chat of no role or a list that cannot be read: every step."""
         if not chat:
             return None
         try:
@@ -525,7 +552,7 @@ class Notices:
 
     def meant(self, incident: int, chat: int, steps: int) -> bool:
         """Is incident `incident`'s latest change meant for chat `chat`: one of its last `steps` notices (none: its last
-        line) is one the chat lists (status_story.seen_by)? A copy it is not meant for is left as it is, its bottom line
+        line) is meant for the chat (status_story.seen_by)? A copy it is not meant for is left as it is, its bottom line
         its own latest step (owner, 2026-11-20, #201: the owner's group read "Still-there alert sent 11:29 (to: FM)")."""
         roles = self.chat_roles(chat)
         history = self.state.incident_history(incident)
@@ -541,61 +568,33 @@ class Notices:
         except Exception:  # noqa: BLE001 — not knowable: every step listed, as before
             return False
 
-    def story_of(self, incident: int, chat: int, shown) -> tuple[int, list[str]] | None:
-        """A copy of `incident` in `chat` that showed the Status lines `shown` (its own steps), told for everyone: (how
-        many of the newest steps it left to its bottom line, every step before them, whoever it went to) — None when no
-        count draws its lines again (a copy drawn by an older wording)."""
-        d = self.day(int(incident))
-        day = date.fromisoformat(d) if d else None
-        drawn = status_story.texts(shown, day, self.lang(chat))    # a copy kept as text (before 0.12.481): as drawn
-        for n in range(len(self.state.incident_history(incident)) + 1):
-            if self.history_lines(incident, chat, n) == drawn:
-                return n, self.kept(incident, 0, n)
-        return None
-
-    def refold(self, incident: int) -> dict[int, str]:
+    def refold(self, incident: int) -> bool:
         """Incident `incident`'s history recorded a line per repeat (an engine before 0.6.447: #125-P1's three
-        "Still-there alert sent … 18:35"): folded as record writes it now (`fold`), and the heading each chat's copy
-        shows then — its lines drawn again, the steps its bottom line says still left to it — {chat: heading}; {} when
-        nothing repeated. A copy no count draws again (story_of: an older wording) keeps its heading to its next step.
+        "Still-there alert sent … 18:35"): folded as record writes it now (`fold`). True when it was (the tablet's card,
+        which tells the story, is told again: IncidentThread.refold); False when nothing repeated.
 
         ⚠️ FORMAT CHANGES NEED MIGRATIONS (rules/agent-code.md): the alerts open at the update read one line per problem at
-        once, on Telegram and the tablet, never only from their next step on."""
+        once, on the tablet and in the Kiosk fault, never only from their next step on."""
         old = self.state.incident_history(incident)
-        new, held = fold(old)
+        new, _held = fold(old)
         if len(new) == len(old):
-            return {}
-        befores = {}
-        for chat, rec in self.state.incident_chats(incident):
-            h = layout.head_of((rec.get("parts") or {}).get("head"))
-            found = self.story_of(incident, chat, h["history"]) if h and "history" in h else None
-            if found is not None:
-                befores[int(chat)] = found[0]
+            return False
         self.state.set_incident_history(incident, new)
-        # a copy that left its newest `n` notices to its bottom line leaves the lines holding them (a repeat its bottom
-        # line says: the whole line, counted, is said there)
-        def left(n: int) -> int:
-            first = min(_cut(old, n)[1]) if n else len(old)
-            return sum(1 for h in new[held[first]:] if not observed(h)) if first < len(old) else 0
-        return {chat: self.heading(chat, int(incident), before=left(n)) for chat, n in befores.items()}
+        return True
 
     def observe(self, incident: int, lines: list[dict], like: dict | None = None) -> dict[int, str]:
         """A visit's story lines (result.seen: {key, note, note_in?, at?}) in incident `incident`'s history — a key it
         holds already is THAT line said anew (`_fold_target`, the one fold: `_merged`), a new key a new line — and the
-        heading each chat's copy shows then, its bottom line's notices still left to it: {chat: heading}.
+        heading each chat's copy shows then, its bottom line's notices still left to it (`left`): {chat: heading}.
 
         ⚠️ ONE VISIT, ONE STORY (owner, 2026-11-06, #125-P1): four cameras, a lock and the living room in two minutes were
         a "Still-there alert sent" line each, and a second alert for the lock. Each kind of step is now one line,
-        updated in place in every copy, on the tablet and in the Kiosk fault's story (`story`). `like` ({chat: chat}): a
+        updated in place on the tablet's card and in the Kiosk fault's story (`story`). `like` ({chat: chat}): a
         chat about to get another chat's copy (visit.Visits.offered), headed as that copy is."""
         history = self.state.incident_history(incident)
-        befores = {}
-        for chat, rec in self.state.incident_chats(incident):
-            h = layout.head_of((rec.get("parts") or {}).get("head"))
-            found = self.story_of(incident, chat, h["history"]) if h and "history" in h else None
-            befores[int(chat)] = found[0] if found is not None else 0
+        said = {int(chat): (rec.get("parts") or {}).get("said") for chat, rec in self.state.incident_chats(incident)}
         for chat, src in (like or {}).items():
-            befores.setdefault(int(chat), befores.get(int(src), 0))
+            said.setdefault(int(chat), said.get(int(src)))
         now = datetime.now(timezone.utc).isoformat()
         for ln in lines:
             line = {"at": str(ln.get("at") or now), "stage": SEEN_STAGE, "fold": str(ln["key"]),
@@ -609,7 +608,7 @@ class Notices:
             elif history[i].get("note") != line["note"] or history[i].get("note_in") != line["note_in"]:
                 history[i] = _merged(history[i], line)
         self.state.set_incident_history(incident, _kept(history))
-        return {chat: self.heading(chat, int(incident), before=n) for chat, n in befores.items()}
+        return {chat: self.heading(chat, int(incident), before=self.left(int(incident), s)) for chat, s in said.items()}
 
     def _who(self, roles, reach=None, incident: int | None = None, lang: str = "en") -> str:
         """Whom a step went to, as its line says it: its roles ("FM"), else what its incident's priority does instead
@@ -711,7 +710,7 @@ class Notices:
         return EXISTING if history else "new"
 
     def retitle(self, incident, head, chat: int = 0, said: dict | None = None):
-        """A copy's heading — its own history lines kept (each chat its own steps) — with the title word and the "To:"
+        """A copy's heading with the title word and the "To:"
         as the incident stands NOW: the word from `word` (closed since: "closed" in every copy — architecture review
         25, the owner's earlier copy kept "New #9" under "Cleared in Home Assistant on …"; open again since, a fault
         reopened in the Cockpit: "existing" — both ways), the "To:" from `whom` (`said`: the step the copy's bottom

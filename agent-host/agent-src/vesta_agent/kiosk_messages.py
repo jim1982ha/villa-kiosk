@@ -91,8 +91,9 @@ def roles_of(to: str) -> list[str]:
 def of_parts(key: str, p: dict, *, keyboard: dict | None = None, photo: str | None = None, to: str | None = None,
              takes: list[str] | None = None, photos: list[dict] | None = None,
              step: tuple[str, str] | None = None, quiet: bool = False) -> dict:
-    """The record of a message drawn as `layout` parts `p`: its title and "To:", the Status lines (the history, then where it
-    stands), its stage, the words it was drawn in besides English when the agent holds them, its buttons. `to`: the "To:"
+    """The record of a message drawn as `layout` parts `p`: its title and "To:", the Status lines (the incident's story,
+    `p["story"]`: notice.Notices.everyone, then where it stands), its stage, the words it was drawn in besides English
+    when the agent holds them, its buttons. `to`: the "To:"
     of every chat's copy together (IncidentThread.tell), else this copy's; `takes`: the villa's runs it stands for;
     `photos`: a visit's one list of photos (visit.photos), each a file of the villa's media folder; `step`: its bottom
     line as the step alone and the words said with it (notice.Notices.split), None: the line whole; `quiet`: an alert's
@@ -110,19 +111,20 @@ def of_parts(key: str, p: dict, *, keyboard: dict | None = None, photo: str | No
     languages: dict = {}
     for code, words in (said.get("status_in") or {}).items():
         if isinstance(words, str) and words.strip():
-            languages[code] = {"status": layout.status_shown(h, [words.strip()], code) if h else [words.strip()]}
+            languages[code] = {"status": layout.status_shown(h, [words.strip()], code, p.get("story"))
+                               if h else [words.strip()]}
     tr = p.get("tr")
     if isinstance(tr, dict) and tr.get("lang") and isinstance(tr.get("body"), str) and tr["body"].strip():
         languages.setdefault(tr["lang"], {})["body"] = tr["body"].strip()
-    story, said_with = _said_on_its_line(_tablet_lines((h.get("story") or h["history"])) if h else [], said, said_with)
+    story, said_with = _said_on_its_line(_tablet_lines(p.get("story")) if h else [], said, said_with)
     story, under = status_story.after_close(story, (h or {}).get("word"))     # a lasting repeat after the close: under its state, as Telegram
     rec = {
         "key": key, "title": layout.title_line(h) if h else "", "to": to if to is not None else (h["to"] if h else ""),
         "takes": takes or [],
         "lead": p.get("lead"), "body": layout.body_shown(p, h),
-        # the tablet is everyone's: every step, whoever it went to (layout.head's `story`), else this copy's own
-        "status": _lines(layout.status_shown(h, [*story, *([f"- {said_with}"] if said_with else []), status, *under]),
-                         "status", "statusLine"),
+        # the tablet is everyone's: every step, whoever it went to (the incident's story: notice.Notices.everyone)
+        "status": _lines(layout.status_shown(h, [*story, *([f"- {said_with}"] if said_with else []), status, *under],
+                                             story=p.get("story")), "status", "statusLine"),
         "stage": (h or {}).get("word") or said.get("stage") or "", "mark": p.get("mark") or "",
         "buttons": buttons_of(keyboard), "languages": languages, "photos": tablet_photos(photos),
     }

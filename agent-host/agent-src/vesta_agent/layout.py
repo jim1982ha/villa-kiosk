@@ -2,8 +2,8 @@
 changes; the text itself is laid out by vesta_shared.message_layout, the one layout.
 
     #18-P2, Owner & FM (existing)              ← head: ONE line — its title (the incident, or what it is: "Approval
-                                                  request"), whom it is to, its stage (message_layout.head_line); an
-                                                  incident's history is kept with it (notice.Notices)
+                                                  request"), whom it is to, its stage (message_layout.head_line); the
+                                                  incident's story is kept once, apart (notice.Notices)
     Intrusion suspected: 2 sensors in 5 min    ← lead: why it is asked (kept when the body changes)
     Turn on Siren?                             ← body: the alert, the action — or what became of it
     ⚠️ Waiting for approval by the owner       ← its ONE bottom line, where it stands: replaced by a press, an expiry,
@@ -12,7 +12,8 @@ changes; the text itself is laid out by vesta_shared.message_layout, the one lay
 ⚠️ ONE LINE, THE LATEST, NO "Status:" (owner, 2026-12-07: "instead of pilling up the status messages one by one, remove
 this and always replace the Status section with the latest status, so only 1 line always appear … And remove the
 message `Status`"). Every message listed an incident's every step under "Status:"; Telegram now shows where it stands
-alone. The steps are still kept (the heading's `history`, `story`): the tablet's card tells them all.
+alone. The steps are kept ONCE, in the incident's story (notice.Notices.story_lines): the tablet's card tells them all,
+drawn from the incident when it is told; a copy's heading keeps none (architecture review 2026-12-14, item 2).
 
 ⚠️ ONE LAYOUT (owner, 2026-10-12: "make sure the formatting is uniquely and centrally defined"). An alert was laid out in
 the shape above, but every other message the agent sent on its own (an approval request, "the siren cannot be
@@ -62,24 +63,26 @@ def fill_time(text: str | None, now: datetime, zone: str) -> str:
     thread's close and restate, and a taken-over message each replaced it by hand."""
     return (text or "").replace("{time}", moment_label(now, zone))
 
-def head(title: str, to: str = "", history=(), word: str | None = None, lang: str | None = None, story=None,
-         day: str | None = None, until: str | None = None) -> dict:
+def head(title: str, to: str = "", word: str | None = None, lang: str | None = None, day: str | None = None,
+         until: str | None = None) -> dict:
     """A message's heading as facts, never as text: its `title` ("#9-P2", "Approval request"), who it is for (`to`,
-    the "To:" line's words), an incident's `history` (its "- …" lines and dividers), for an incident, its title's
-    `word` ("new", "existing", "closed": the title reads "#9-P2 (existing)") and the language its chat reads (`lang`,
-    a code; none: English) — the Status section is drawn in it (status_words; owner, 2026-10-23); `day`: an incident's
-    own day (ISO, the day its card's strip shows), its Status moments written by it when drawn (`status_shown`). `story`: an
-    incident's EVERY step, whoever it went to (the chat's `history` lists its own): the tablet's card, which is
-    everyone's, tells it (kiosk_messages.of_parts; alert #83, owner 2026-10-29: after the escalation to the owner, the
-    tablet's card kept the owner's line alone and lost the facility manager's alert and reminder). `until`: an open
-    visit's moment it closes if nothing more is seen, as a moment is written ("07/11/2026 06:40"): its bottom line says
-    it (stage_line).
+    the "To:" line's words), for an incident, its title's `word` ("new", "existing", "closed": the title reads "#9-P2
+    (existing)") and the language its chat reads (`lang`, a code; none: English) — its bottom line is drawn in it
+    (status_words; owner, 2026-10-23); `day`: an incident's own day (ISO, the day its card's strip shows), its Status
+    moments written by it when drawn (`status_shown`). `until`: an open visit's moment it closes if nothing more is
+    seen, as a moment is written ("07/11/2026 06:40"): its bottom line says it (stage_line).
+
+    ⚠️ NO STATUS LINES IN A HEADING (architecture review 2026-12-14, item 2; owner, 2026-12-14: "do the recommended
+    ones" — each chat shows one bottom line since 2026-12-07, so the per-chat lists can go). Every copy kept its chat's
+    own list of steps (`history`) and everyone's (`story`), recomputed at every step, never shown on Telegram, and the
+    tablet's card told the list of whichever chat was drawn last. The incident keeps ONE story (notice.Notices
+    .story_lines), drawn for the tablet when its card is told (notice.Notices.everyone). A heading recorded with them
+    is read by `head_of`, its lists left out.
 
     ⚠️ FACTS UNTIL DRAWN (architecture review, 2026-10-17): the heading was written as text, then read back — its stage
     word by a pattern, its title rewritten by another, its "To:" and history by splitting lines — so a wording change
     could quietly drop a card's ✅ or its "(closed)". Only a record stored before 0.12.230 is read from text (`head_of`)."""
-    h = {"title": (title or "").strip(), "to": (to or "").strip(), "history": [x for x in history if x],
-         "word": word or None, **({"story": [x for x in story if x]} if story is not None else {}),
+    h = {"title": (title or "").strip(), "to": (to or "").strip(), "word": word or None,
          **({"day": str(day)} if day else {}), **({"until": str(until)} if until else {})}
     # English is said by no key: a heading recorded before (and every English one) stays exactly as it was
     return {**h, "lang": lang} if lang and status_words.lang_of(lang) != "en" else h
@@ -87,10 +90,14 @@ def head(title: str, to: str = "", history=(), word: str | None = None, lang: st
 
 def head_of(h) -> dict | None:
     """A heading as facts: one written by `head`, or one recorded as text (before 0.12.230: "#9-P2 (existing)" / "To: …" /
-    its history; before 0.12.175 "For: JM"). None for no heading."""
+    its history; before 0.12.175 "For: JM"). None for no heading.
+
+    ⚠️ A HEADING RECORDED WITH ITS STATUS LINES (before 2026-12-14: `history`, `story`; a text one's "- …" lines) is read
+    without them — the incident's story is the one list — and, when it kept no `day`, with the day of its first line,
+    the day its moments were written by (`status_shown` read it there): an open alert's copy reads the same."""
     if isinstance(h, dict):
-        return head(h.get("title") or "", h.get("to") or "", h.get("history") or (), h.get("word"), h.get("lang"),
-                    h.get("story"), h.get("day"), h.get("until"))
+        day = h.get("day") or _day_of(h.get("story") or h.get("history"))
+        return head(h.get("title") or "", h.get("to") or "", h.get("word"), h.get("lang"), day, h.get("until"))
     lines = [x for x in (h or "").strip().split("\n") if x]
     if not lines:
         return None
@@ -99,7 +106,17 @@ def head_of(h) -> dict | None:
     title, to, history = lines[0], (lines[1] if len(lines) > 1 else TO), lines[2:]
     to = to[len(TO):] if to.startswith(TO) else to.removeprefix(TO.strip()).strip()
     m = INCIDENT_TITLE.fullmatch(title)
-    return head(title[:-len(f" ({m.group(1)})")] if m else title, to, history, m.group(1) if m else None)
+    return head(title[:-len(f" ({m.group(1)})")] if m else title, to, m.group(1) if m else None,
+                day=_day_of(history) if m else None)
+
+
+def _day_of(lines) -> str | None:
+    """The day (ISO) of a recorded heading's first Status line (`_first_day`), None when none says one."""
+    try:
+        d = _first_day(lines)
+    except ValueError:
+        return None
+    return d.isoformat() if d else None
 
 
 def title_line(h: dict) -> str:
@@ -108,16 +125,16 @@ def title_line(h: dict) -> str:
 
 
 def head_text(h) -> str:
-    """A heading as the message shows it: its title line, "To: …", then its history."""
+    """A heading as text: its title line, then "To: …"."""
     h = head_of(h)
-    return "\n".join([title_line(h), f"{TO}{h['to']}".rstrip(), *status_story.texts(h["history"])]) if h else ""
+    return "\n".join([title_line(h), f"{TO}{h['to']}".rstrip()]) if h else ""
 
 
-def status_shown(h: dict | None, lines: list[str], lang: str | None = None) -> list[str]:
-    """An incident's Status lines as every copy shows them, Telegram's and the tablet's (kiosk_messages.of_parts): each
-    moment its time alone on the alert's own day, "08/11 09:20" on another (status_words.moments). The day is the
-    heading's (`day`, notice.Notices.day); a heading recorded before it was kept reads its first step's day. Any other
-    message's lines as they are.
+def status_shown(h: dict | None, lines: list, lang: str | None = None, story=None) -> list[str]:
+    """An incident's Status lines as every copy shows them, Telegram's bottom line and the tablet's card
+    (kiosk_messages.of_parts): each moment its time alone on the alert's own day, "08/11 09:20" on another
+    (status_words.moments). The day is the heading's (`day`, notice.Notices.day), else that of the first line of the
+    incident's `story` (the lines the tablet tells). Any other message's lines as they are.
 
     ⚠️ AT READ, NEVER STORED (rules/agent-code.md "Format changes need migrations", owner 2026-11-07): the lines are kept
     as they were written, whole moments and all, so every alert already open, and every line the desk wrote in its own
@@ -125,7 +142,7 @@ def status_shown(h: dict | None, lines: list[str], lang: str | None = None) -> l
     if not h or not h.get("word"):
         return status_story.texts(lines) if any(isinstance(x, dict) for x in lines) else lines
     try:
-        day = date.fromisoformat(h["day"]) if h.get("day") else _first_day(h.get("story") or h.get("history"))
+        day = date.fromisoformat(h["day"]) if h.get("day") else _first_day(story)
     except ValueError:
         day = None
     lang = lang or h.get("lang") or "en"           # `lang`: lines in another language than the copy's (its words in each)
@@ -186,12 +203,9 @@ def body_shown(p: dict, h: dict | None) -> str:
 
 def bottom(p: dict, h: dict | None = None) -> str:
     """A message's ONE bottom line, as every copy's Telegram message shows it (owner, 2026-12-07): where it stands
-    (stage_line) — or, on a problem closed "Not a problem" posted again after its close, its latest repeat, the step
-    the ping is about (status_story.after_close), with the card's icon."""
+    (stage_line). A problem closed "Not a problem" and still there says so on it (closed_already.ClosedAlready: "✅ Not a
+    problem on … (Owner). Still there on …"), its repeats a line of the incident's story the tablet tells."""
     h = head_of(p.get("head")) if h is None else h
-    _, under = status_story.after_close(h["history"], h.get("word")) if h else ([], [])
-    if under:
-        return stage_line(h, status_shown(h, under[-1:])[0].removeprefix("- "))
     return status_shown(h, [stage_line(h, (p.get("status") or "").strip(), p.get("mark"))])[0]
 
 

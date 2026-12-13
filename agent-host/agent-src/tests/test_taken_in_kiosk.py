@@ -129,10 +129,9 @@ def test_the_closed_message_tells_every_step_the_villa_saw_on_15_october(tmp_pat
     assert taken.endswith("Ticket opened in the Cockpit by Wayan on 15/10 01:09.")
     st.update_incident(iid, closed_at=st.now(), state=Incident.RESOLVED)
     asyncio.run(v.thread.close(iid, "Cleared on {time}: back to normal."))
-    # every step meant for the chat, none dropped (owner, 2026-11-20, live #201: each chat its own lines; the owner's,
-    # escalated to, from then on how it ends and who took it on)
-    for chat, steps in ((owner, ["Alert", "Escalation", "Ticket"]),
-                        (fm, ["Alert", "Reminder", "Ticket"])):
+    # every step on the VESTA UI card, none dropped (the incident's one story); each chat's bottom line the close
+    for chat, steps in ((owner, ["Alert", "Reminder", "Escalation", "Ticket"]),
+                        (fm, ["Alert", "Reminder", "Escalation", "Ticket"])):
         text = v.thread.shown(iid)[chat]["text"]
         lines = story(v, chat, iid)
         assert bottom(text) == lines[-1] and "Status:" not in text, text
