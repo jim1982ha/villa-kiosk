@@ -5,8 +5,8 @@
 // binary/text Sensor panels had their own copies, and each had lost a piece:
 // Generic drew an offline device's look-back window against "now" (its data
 // fell off the chart), and Sensor had no look-back at all (2.496.188).
-// Panels with two timelines (the camera's rail) compose StateTimeline
-// directly.
+// The camera's bar (CameraBar) draws its own look from StateTimeline's
+// shared pieces.
 //
 // It owns the fetch rather than receiving `data`, which is what lets the range
 // live here instead of being duplicated as state in every panel.
