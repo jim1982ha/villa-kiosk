@@ -97,21 +97,24 @@ export function missingAdvice(inModel: boolean, seen: MissingSeen): string {
     : "The villa's system does not have this device: it was renamed or removed there.";
 }
 
-/** The villa's system does not have `id` — answered only once its list is loaded (an empty list is "not yet", never
- *  "every device is gone"). */
-export function missingFromHa(entities: Record<string, HassEntity>, id: string): boolean {
-  for (const _ in entities) return !entities[id];
-  return false;
+/** The villa's system does not have `id` — answered only once the villa has been read whole (`villaRead`, the store's
+ *  EntityStoreState.villaRead, handed down by the villa model): until then it is "not yet", never "it is gone".
+ *  ⚠️ "ANY STATE IN" WAS NOT "READ" (owner, 2026-12-11: nothing counted until the whole villa is read; the architecture
+ *  review he approved, 2026-12-14: "do the recommended ones"): states pushed as they change come before the whole list,
+ *  so on a slow link a few devices made the rest Missing for a moment ("The villa's system does not have this device"
+ *  on a card, "Remove 12" in Advanced Settings). */
+export function missingFromHa(entities: Record<string, HassEntity>, id: string, villaRead: boolean): boolean {
+  return villaRead && !entities[id];
 }
 
 /** Has `id` lost contact: its state is lost (isOffline), or the villa's system no longer has it at all (missingFromHa)
- *  — and never before the villa's system has sent its states (an empty list is "not yet").
+ *  — a state that has come says so at once; an absent one is "not yet" until the villa has been read whole.
  *  ⚠️ ONE ANSWER FOR THE DEVICE LIST AND ITS FAULTS (2026-10-31): the villa's offline devices asked isOffline of a
  *  missing state, true even before any state had come (every device of the model "Unavailable" for that moment), while
  *  a fault on one asked this rule written out inline. */
-export function lostContact(entities: Record<string, HassEntity>, id: string): boolean {
+export function lostContact(entities: Record<string, HassEntity>, id: string, villaRead: boolean): boolean {
   const e = entities[id];
-  return e ? isOffline(e) : missingFromHa(entities, id);
+  return e ? isOffline(e) : missingFromHa(entities, id, villaRead);
 }
 
 // ── A device's parts ───────────────────────────────────────────────────────
@@ -179,8 +182,8 @@ export type DeviceHealth =
 const ALIVE: DeviceHealth = { kind: "alive" };
 const LOST: DeviceHealth = { kind: "lost" };
 
-export function deviceHealth(deviceId: string, entities: Record<string, HassEntity>, partsOf: PartsOf): DeviceHealth {
-  if (lostContact(entities, deviceId)) return LOST;
+export function deviceHealth(deviceId: string, entities: Record<string, HassEntity>, partsOf: PartsOf, villaRead: boolean): DeviceHealth {
+  if (lostContact(entities, deviceId, villaRead)) return LOST;
   const lost = lostParts(deviceId, partsOf, (p) => entities[p]);
   return lost.length ? { kind: "partly", lost } : ALIVE;
 }

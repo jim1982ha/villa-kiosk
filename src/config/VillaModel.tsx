@@ -77,6 +77,15 @@ export function useVillaSets(sceneEntityIds: Set<string>): VillaSets {
 }
 
 export interface VillaModel extends VillaSets {
+  /** THE moment the villa has been read whole (the store's EntityStoreState.villaRead), asked here and nowhere else:
+   *  until then nothing is counted, listed as missing or offered for removal, and every surface built on this model
+   *  (the devices' health and `missing`, the attention, Advanced Settings' gaps, the bars, the presence, the families)
+   *  waits for it and then appears at once.
+   *  ⚠️ TWO ANSWERS TO "HAS VESTA FINISHED READING THE VILLA?" (architecture review, owner 2026-12-14: "do the
+   *  recommended ones"): the bars and the families waited for the whole read (owner, 2026-12-11), while the missing
+   *  devices and Advanced Settings took "any state in" for read, so on a slow link "Remove 12" and "The villa's system
+   *  does not have this device" showed for devices whose state had simply not come yet. */
+  villaRead: boolean;
   /** Which device each entity is (useDeviceIdentity): the fold, built on what is placed. */
   identity: DeviceIdentity;
   /** The villa's own devices, over every entity HA reports. */
@@ -119,7 +128,7 @@ export function VillaModelProvider({ value, children }: { value: VillaModel; chi
 
 export function useVillaModelValue(sets: VillaSets): VillaModel {
   const { onTheMap: map, placedIds, visibleEntities, sceneEntityIds, dismissedIds } = sets;
-  const { entities, entityDeviceIds, deviceUnits, connected, hiddenInHaEntityIds: hidden, suppressedEntityIds: suppressed } = useHA();
+  const { entities, entityDeviceIds, deviceUnits, connected, villaRead, hiddenInHaEntityIds: hidden, suppressedEntityIds: suppressed } = useHA();
   const { config, resolvedRooms } = useConfig();
   const { data: fmData } = useFmData();
   const critical = useCriticalDevices();
@@ -138,14 +147,14 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
   const facts = useMemo(() => lookFacts({ critical, hidden, suppressed, batteries, entityDeviceIds, deviceUnits, entityMap, deviceGroups, map }, folding),
     [critical, hidden, suppressed, batteries, entityDeviceIds, deviceUnits, entityMap, deviceGroups, map, folding]);
   const devices = useMemo(
-    () => villaDevices({ entityMap, deviceGroups, dismissed: dismissedIds, hidden, suppressed, batteries, map, entities,
+    () => villaDevices({ entityMap, deviceGroups, dismissed: dismissedIds, hidden, suppressed, batteries, map, entities, villaRead,
       entityDeviceIds, folding, critical, deviceUnits, facts }),
-    [entityMap, deviceGroups, dismissedIds, hidden, suppressed, batteries, map, entities, entityDeviceIds, folding, critical, deviceUnits, facts],
+    [entityMap, deviceGroups, dismissedIds, hidden, suppressed, batteries, map, entities, villaRead, entityDeviceIds, folding, critical, deviceUnits, facts],
   );
   const visibleDevices = useMemo(
     () => villaDevices({ entityMap, deviceGroups, dismissed: dismissedIds, hidden, suppressed, batteries, map, entities: visibleEntities,
-      entityDeviceIds, folding, critical, deviceUnits, facts }),
-    [entityMap, deviceGroups, dismissedIds, hidden, suppressed, batteries, map, visibleEntities, entityDeviceIds, folding, critical, deviceUnits, facts],
+      villaRead, entityDeviceIds, folding, critical, deviceUnits, facts }),
+    [entityMap, deviceGroups, dismissedIds, hidden, suppressed, batteries, map, visibleEntities, villaRead, entityDeviceIds, folding, critical, deviceUnits, facts],
   );
   // since when a device on a card reads as it does: its history, never its last_changed (useStateSince)
   const sinceIds = useMemo(() => sinceEntities({ fmData, devices, entities, entityMap }), [fmData, devices, entities, entityMap]);
@@ -160,15 +169,16 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
   // own cards, DeviceIssues)
   const issues = useMemo(() => deviceIssues(groupAttention(attention.attentionItems)), [attention]);
 
-  // Advanced Settings' device list and what it must say is missing — the same dismissal as every set above.
+  // Advanced Settings' device list and what it must say is missing — the same dismissal as every set above, on the same
+  // moment (villaRead); and only while connected: "Remove N" is offered from what the villa's system says now
   const settings = useMemo(() => {
     const rows = deviceRows(entityMap, dismissedIds);
     const gaps = inventoryGaps({
       rowIds: rows.map((r) => r.id), sceneEntityIds, inHa: (id) => !!entities[id], meshBindings: config.meshBindings,
-      haReady: connected && Object.keys(entities).length > 0,
+      haReady: connected && villaRead,
     });
     return { rows, ...gaps };
-  }, [entityMap, config.meshBindings, dismissedIds, sceneEntityIds, entities, connected]);
+  }, [entityMap, config.meshBindings, dismissedIds, sceneEntityIds, entities, connected, villaRead]);
 
   const filter = config.hiddenCategories;
   const onlyOn = config.onlyOn;
@@ -181,14 +191,14 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
       return a;
     };
     return {
-      ...sets, identity, devices, visibleDevices, attention, settings, issues, accessFor,
+      ...sets, villaRead, identity, devices, visibleDevices, attention, settings, issues, accessFor,
       marks: marksOf(facts, placedIds, issues.amber),
       marksFor: (role) => {
         const sees = accessFor(role);
         return marksOf(facts, placedIds, faultsFor(attention, (id) => sees.has(id)));
       },
     };
-  }, [sets, map, placedIds, identity, devices, visibleDevices, attention, settings, entityMap, entities, issues, facts, filter, onlyOn]);
+  }, [sets, villaRead, map, placedIds, identity, devices, visibleDevices, attention, settings, entityMap, entities, issues, facts, filter, onlyOn]);
   endSpan();
   return model;
 }

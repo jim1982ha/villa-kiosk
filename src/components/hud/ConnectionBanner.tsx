@@ -29,6 +29,7 @@
 import { useEffect, useRef, useState } from "react";
 import { WifiOff } from "lucide-react";
 import { useHA } from "@/ha/HAStateStore";
+import { useVillaModel } from "@/config/VillaModel";
 import { NoticeView } from "./Notice";
 
 /** Grace period before saying anything. A socket that drops and recovers
@@ -41,7 +42,8 @@ const GRACE_MS = 2500;
 const OPENING_GRACE_MS = 10_000;
 
 export default function ConnectionBanner() {
-  const { connection, villaRead } = useHA();
+  const { connection } = useHA();
+  const { villaRead } = useVillaModel();
   // the page's opening wait over (OPENING_GRACE_MS), for the notice below
   const [late, setLate] = useState(false);
   // "opening": never reached since the page opened; "dropped": a connection that was established is gone.

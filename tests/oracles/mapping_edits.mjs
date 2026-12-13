@@ -290,7 +290,7 @@ console.log("\n  a device's id changed: every reference the config holds to it f
   const at = onTheMap({ sceneEntityIds: new Set([NEW]), entityMap: after.entityMap, inHa: (id) => id in entities, hidden: new Set(),
     dismissed: new Set() });
   const folding = deviceFolding(at.placed, after.deviceGroups, {}, {});
-  const devices = villaDevices({ entityMap: after.entityMap, deviceGroups: after.deviceGroups, dismissed: new Set(), hidden: new Set(),
+  const devices = villaDevices({ villaRead: true, entityMap: after.entityMap, deviceGroups: after.deviceGroups, dismissed: new Set(), hidden: new Set(),
     suppressed: new Set(), batteries: new Set(), map: at, entities, entityDeviceIds: {}, deviceUnits: {}, folding });
   ck("  ...the villa has the new device and no ghost of the old one, its power reading on the new device's card",
      devices.has(NEW) && !devices.has(OLD) && devices.unavailable.length === 0 && devices.deviceOf(POWER) === NEW,

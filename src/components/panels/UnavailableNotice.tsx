@@ -10,7 +10,7 @@
 
 import { AlertTriangle } from "lucide-react";
 import { useHA } from "@/ha/HAStateStore";
-import { missingAdvice, missingFromHa, NOT_IN_HA } from "@/utils/deviceHealth";
+import { missingAdvice, NOT_IN_HA } from "@/utils/deviceHealth";
 import { useVillaModel } from "@/config/VillaModel";
 import { STATUS_PILL_CLASS } from "@/utils/stateColors";
 import { useStatusRule } from "./PanelActionsContext";
@@ -25,10 +25,10 @@ interface Props {
 
 export default function UnavailableNotice({ entityId }: Props) {
   const { entities } = useHA();
-  const { mappedEntityIds } = useVillaModel();
+  const { mappedEntityIds, devices } = useVillaModel();
   // lost contact, its device's rule applied: red for a device on the critical list, as the Cockpit and its badge paint it
   const tone = STATUS_PILL_CLASS[useStatusRule()("unavailable")];
-  const missing = !!entityId && missingFromHa(entities, entityId);
+  const missing = !!entityId && devices.missing(entityId);   // never before the villa has been read whole
   // whether the villa's system had it before: read only for a Missing device, one read per window (useLastSeen)
   const seen = useLastSeen(missing ? entityId! : null);
   // ⚠️ NOT THE SAME AS LOST CONTACT (owner, 2026-10-14): a 3D object named after an entity Home Assistant no longer

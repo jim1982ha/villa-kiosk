@@ -13,6 +13,7 @@ import { labelOf } from "@/config/EntityMap";
 import { historyOf, readingOf } from "@/config/reading";
 import { domainOf } from "@/utils/entityDomain";
 import { useTrendColor } from "./trendHue";
+import { useVillaModel } from "@/config/VillaModel";
 
 export default function ReadingHistory({ entityId, mappingType }: {
   entityId: string;
@@ -22,7 +23,8 @@ export default function ReadingHistory({ entityId, mappingType }: {
   const { entities } = useHA();
   const { config } = useConfig();
   const entity = entities[entityId];
-  const r = readingOf(entityId, entity, mappingType ?? domainOf(entityId), useStatusRule());
+  const { devices } = useVillaModel();
+  const r = readingOf(entityId, entity, mappingType ?? domainOf(entityId), useStatusRule(), devices.missing(entityId));
   const unit = entity?.attributes.unit_of_measurement ?? "";
   const trend = useTrendColor();
   return historyOf(r) === "states" ? <LastDayTimeline entityId={entityId} colorFor={r.stateColor ?? undefined} />

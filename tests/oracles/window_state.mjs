@@ -9,7 +9,8 @@ const { NOT_IN_HA } = await import("@/utils/deviceHealth");
 const { PLAIN_STATUS, statusRule, stateFill, STATUS_COLOR } = await import("@/utils/stateColors");
 
 const e = (id, state, attributes = {}) => ({ entity_id: id, state, attributes });
-const win = (face, ent, id = ent?.entity_id, rule = PLAIN_STATUS, position) => deviceWindowState(face, ent, { entityId: id }, rule, position);
+// over a villa read whole: a device whose state is absent is one the villa's system does not have (VillaDevices.missing)
+const win = (face, ent, id = ent?.entity_id, rule = PLAIN_STATUS, position, missing = !ent) => deviceWindowState(face, ent, { entityId: id }, rule, missing, position);
 const pill = (w) => `${w.pill.text}|${w.pill.status}|${w.pill.tone}`;
 const RED = statusRule({ critical: true, hidden: false });
 
@@ -92,6 +93,9 @@ console.log("  any other device, a lost one, a missing one:");
      && readingOf("sensor.t", e("sensor.t", "unavailable"), "sensor", RED).pill === "danger");
   const missing = win("state", undefined, "switch.gone");
   ck("a device the villa's system does not have: its words, as lost contact", missing.pill.text === NOT_IN_HA && missing.pill.status === "unavailable", missing.pill);
+  const notYet = win("state", undefined, "switch.gone", PLAIN_STATUS, undefined, false);
+  ck("  ...before the villa is read whole, a state not in yet: no value yet, quiet, never Missing",
+     pill(notYet) === "Unknown|noValue|" + notYet.pill.tone && notYet.pill.text !== NOT_IN_HA, notYet.pill);
   const gonePower = win("power", undefined, "light.gone");
   ck("a power window whose device is gone: no On / Off, nothing shown, its switch not on", gonePower.pill.text !== "On" && gonePower.pill.text !== "Off" && !gonePower.nowOn && !gonePower.power.on, gonePower.pill);
   ck("a critical device's other colours are its own: a switch on is in use", win("power", e("switch.pump", "on"), undefined, RED).pill.tone === "active");

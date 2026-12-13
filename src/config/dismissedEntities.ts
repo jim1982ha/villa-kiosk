@@ -58,8 +58,10 @@ export function orphanObjects(
  *   stale   — stored rows Home Assistant does not have and the model does not name: "Remove N" may remove them;
  *   orphans — objects the model names whose entity Home Assistant does not have, pointed at nothing it has, with no
  *             row of their own: listed with "Point it there", never removable (the model is the ground truth).
- * Both EMPTY until Home Assistant's list is loaded: an empty list is "not yet", and offering to remove every row at
- * that moment would be a catastrophic false positive.
+ * Both EMPTY until the villa has been read whole (`haReady`: VillaModel.villaRead, while connected): a list still
+ * filling is "not yet", and offering to remove every row not in yet would be a catastrophic false positive
+ * (architecture review approved by the owner, 2026-12-14: "Remove 12" offered on a slow link, for devices whose states
+ * had not come yet).
  */
 export function inventoryGaps(o: {
   rowIds: readonly string[];

@@ -21,7 +21,7 @@ const entities = {
 };
 const devices = {
   unavailable: [], partlyLost: [], ids: [], isCritical: () => false, isHidden: () => false, deviceOf: (id) => id,
-  recordCard: (t) => ({ entityId: t.entityId, opens: t.entityId }),
+  recordCard: (t) => ({ entityId: t.entityId, opens: t.entityId }), missing: () => false, lostContact: () => false,
 };
 // what a fault's card says on its (?): its line's words, as the card hands them to its pill
 const saidOf = (t) => {

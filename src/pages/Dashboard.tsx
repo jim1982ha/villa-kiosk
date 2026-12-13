@@ -131,7 +131,7 @@ function VillaView({ setSceneEntityIds, notices }: {
 }) {
   const { config, update, resolvedRooms } = useConfig();
   const { role } = useProfile();
-  const { connect, entities, suppressedEntityIds, ws, haConfig, subscribeAll, villaRead } = useHA();
+  const { connect, entities, suppressedEntityIds, ws, haConfig, subscribeAll } = useHA();
   // ProfileGate does NOT guarantee a signed-in role before this page mounts
   // (v2.30.2's early scene preload — an explicit, informed trade-off, see
   // ProfileGate's modelPreloadable — mounts it pre-login on non-iOS
@@ -424,8 +424,8 @@ function VillaView({ setSceneEntityIds, notices }: {
     access, entityMap: config.entityMap, entities, placed: placedIds, grouped: groupMemberIds(config.deviceGroups),
   }), [access, config.entityMap, config.deviceGroups, entities, placedIds]);
   // the families with something in them: only those have a top bar button (owner, 2026-11-14); null until the villa
-  // has been read whole (EntityStoreState.villaRead: "any state in" counted a half-read villa, owner 2026-12-11)
-  const families = useMemo(() => occupiedCategories(listSource, villaRead), [listSource, villaRead]);
+  // has been read whole (VillaModel.villaRead: "any state in" counted a half-read villa, owner 2026-12-11)
+  const families = useMemo(() => occupiedCategories(listSource, villa.villaRead), [listSource, villa.villaRead]);
   // a family's list open when its last device leaves it closes (its button is gone)
   useEffect(() => {
     if (categoryGroup && families && !families.has(categoryGroup)) go({ type: "closeList" });
