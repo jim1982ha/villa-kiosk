@@ -1625,3 +1625,20 @@ message repeating the old close.
 
 Nothing here reaches a siren: the module edits copies and deletes the villa's message. Tested in
 test_alert_card_runs (each kind: the card kept, nothing sent, the villa's message deleted, the tablet's card the same).
+
+## Change every copy of an alert: one routine (architecture review, 2026-12-13, item 2)
+
+Eight changes (close, its watch's end, the end after a close, a take-on, an unsettled press, a step's quiet copies, a
+new heading, a new body) each picked the copies by their own mix of settled / interim / finished / gone / mid and
+repeated the rest. Only the close and the end after a close changed the tablet's card when no chat held the alert, so
+with Telegram off "Ticket opened", the watch's "Closed on …" and the could-not-be-done note never reached it; the
+card was told once per chat, drawn from whichever chat came last.
+
+| Job | One owner |
+|---|---|
+| Every copy of alert N shows a change: which copies (`which`), what each shows (`draw` → `Shown`: parts, marks, buttons), its heading as the incident stands now and its words in the chat's language, shown with the owed retry, the tablet's card told ONCE after every copy; the card as the only copy (`CARD`, chat 0) when no chat holds the alert (`NO_CHAT`) or no copy was drawn (`NONE_DRAWN`) | `IncidentThread._every_copy`; `close`, `_finish`, `after_close`, `restate`, `unsettle`, `sync`, `_reheaded`, `rewrite` are each a `draw` and a call (`_tell_alone` is gone); `_live_keyboard`: the buttons a copy shows |
+| The buttons of the tablet's card when it is the only copy (a take-on keeps Done and Need help), and the skill a press on the tablet's card answers with: the skill any chat's message was sent by, even one Telegram never took | `state.alert_skill_anywhere`, read by `AlertButtons.still` (chat 0) and `AlertButtons.press` (`anywhere`) |
+
+A press on the tablet's card with Telegram off was "Unknown button." (the skill was read from the chats holding a
+copy, none). Tested in test_kiosk_messages (Telegram off: taken on, its watch's end, a refused Open Ticket, each on the
+card).

@@ -578,6 +578,10 @@ class State:
     def alert_skill(self, incident: int | str, chat: int | str) -> str | None:
         return self.get(f"inc:{incident}:{chat}")
 
+    def alert_skill_anywhere(self, incident: int | str) -> str | None:
+        """The skill any chat's message of `incident` was sent by (the tablet's card is every chat's)."""
+        return next(iter(sorted(self.kv_prefix(f"inc:{incident}:").values())), None)
+
     # An incident's message in each chat (incident_thread.IncidentThread): ONE record per incident and chat — the
     # message shown, its text, whether it carries the buttons and whether they were settled. ⚠️ ONE RECORD, ONE
     # LIFETIME (architecture review 12, 2026-10-09): two families (incmsg: with the buttons, inclast: the latest) had
