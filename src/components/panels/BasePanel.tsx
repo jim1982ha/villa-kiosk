@@ -49,7 +49,7 @@ import { HistoryRangeShare } from "./historyRange";
 import ModalFooter from "@/components/common/ModalFooter";
 import BackButton from "@/components/common/BackButton";
 import { useHA } from "@/ha/HAStateStore";
-import { isOffline, missingFromHa } from "@/utils/deviceHealth";
+import { useVillaModel } from "@/config/VillaModel";
 import UnavailableNotice from "./UnavailableNotice";
 import { deviceRoom } from "@/config/devicePlace";
 import { useCameraChrome } from "./cameraChrome";
@@ -119,7 +119,7 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
   const { may, badge, onSetBadgeColor, rows = [], back } = usePanelActions();
   // the device window's pieces (its issue cards, Edit, Open Ticket, readings) are DeviceWindowPieces'
   const { resolvedRooms, config } = useConfig();
-  const { entities } = useHA();
+  const { devices } = useVillaModel();
   const room = entityId ? deviceRoom(resolvedRooms, entityId) : "";
   // ⚠️ A MERGED DEVICE HAS ONE WINDOW, WHATEVER IT IS (owner, 2026-12-06: "one device (one card, one window with its
   // readings' graph together) per device the owner merged"): its own window, its merged readings drawn here, by the
@@ -130,10 +130,11 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
   // hand, so a missing sensor said only "UNAVAILABLE" and a missing camera "Camera unavailable", without the "missing
   // since" and the advice the lock's window gave. Missing: the notice instead of the window's own content (it has
   // nothing to show or command). Lost contact: the notice, at the same place, above what the window still shows.
-  const missing = !!entityId && missingFromHa(entities, entityId);
+  const missing = !!entityId && devices.missing(entityId);   // never before the villa has been read whole
   // a merged device has lost contact when every one of its entities has: one lost reading shows its own pill
+  // (VillaDevices.lostContact: a state not in yet before the villa is read whole is not lost yet)
   const offline = !!entityId && !missing
-    && (group ? merged.every((id) => isOffline(entities[id])) : isOffline(entities[entityId]));
+    && (group ? merged.every((id) => devices.lostContact(id)) : devices.lostContact(entityId));
   const [colorOpen, setColorOpen] = useState(false);
   const label = room ? `${title}, ${room}` : title;
   // Escape + focus trap + focus restore, from one place (see useModalA11y).

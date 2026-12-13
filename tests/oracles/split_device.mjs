@@ -39,7 +39,7 @@ function villa({ groups, registry, deviceUnits = {}, critical, states }) {
   const input = { entityMap, deviceGroups: groups, dismissed: new Set(), hidden, suppressed, batteries: new Set([BATTERY]), map: at,
     entities, entityDeviceIds: registry, deviceUnits, critical, folding };
   const facts = lookFacts(input, folding);
-  const devices = villaDevices({ ...input, facts });
+  const devices = villaDevices({ villaRead: true, ...input, facts });
   const view = attentionFor({ devices, attentionItems: attentionOf({ devices, entities, entityMap,
     resolvedRooms: { [IN_T]: "Hall", [OUT_T]: "Garden" }, fmData: EMPTY_FM_DATA }).attentionItems }, () => true);
   const source = storeLookSource(entities, { entityMap, ...lookMarks(marksOf(facts, at.placed, new Set())) });

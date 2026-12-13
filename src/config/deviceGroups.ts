@@ -7,7 +7,7 @@
 import type { AppConfig, DeviceGroup } from "./AppConfig";
 import type { EntityMapping } from "@/types/scene.types";
 import type { HassEntity } from "@/types/ha.types";
-import { deviceHealth, partsOfFolding, type DeviceHealth, type PartsOf } from "@/utils/deviceHealth";
+import { deviceHealth, lostContact, missingFromHa, partsOfFolding, type DeviceHealth, type PartsOf } from "@/utils/deviceHealth";
 import { domainOf } from "@/utils/entityDomain";
 import { recordRoomNow } from "./devicePlace";
 import { deviceWorkKey } from "@/fm/deviceWork";
@@ -359,6 +359,9 @@ interface VillaDeviceInput {
    *  (a 3D object), and vice versa. */
   map: OnTheMap;
   entities: Record<string, HassEntity>;
+  /** The villa has been read whole (the store's EntityStoreState.villaRead, as the villa model hands it down): until
+   *  then a device whose state has not come is not yet known, never Missing (deviceHealth.missingFromHa). */
+  villaRead: boolean;
   /** Home Assistant's own device registry, entity_id → device_id. The
    *  AUTHORITATIVE folding signal: it needs no naming convention and covers
    *  however many entities one physical device exposes. */
@@ -467,6 +470,11 @@ export interface VillaDevices {
   readonly partlyLost: readonly string[];
   /** The health of one of `ids` (deviceHealth): alive, partly lost (which parts) or lost. */
   healthOf(entityId: string): DeviceHealth;
+  /** The villa's system does not have this entity (deviceHealth.missingFromHa): false until the villa has been read
+   *  whole. THE answer the cards, the windows, the Recap and the fault picker ask, never a test of their own. */
+  missing(entityId: string): boolean;
+  /** This entity has lost contact: its state is lost, or it is missing (deviceHealth.lostContact), on the same moment. */
+  lostContact(entityId: string): boolean;
   /** Is this entity one of the villa's devices? Provided so callers stop
    *  building their own `Set` from `ids` — five of them did. */
   has(entityId: string): boolean;
@@ -500,8 +508,9 @@ export function villaDevices(input: VillaDeviceInput): VillaDevices {
   const { ids, parts } = selectableDeviceIds(input.entityMap, input.map.mapped, input.entities, input.dismissed,
     folding, facts.isHidden);
   const set = new Set(ids);
-  const health = new Map(ids.map((id) => [id, deviceHealth(id, input.entities, facts.partsOf)]));
-  const healthOf = (id: string) => health.get(id) ?? deviceHealth(id, input.entities, facts.partsOf);
+  const { entities, villaRead } = input;
+  const health = new Map(ids.map((id) => [id, deviceHealth(id, entities, facts.partsOf, villaRead)]));
+  const healthOf = (id: string) => health.get(id) ?? deviceHealth(id, entities, facts.partsOf, villaRead);
   const recordCard = recordCardOf({ deviceOf: (id) => deviceOf(folding, id), isHidden: facts.isHidden, has: (x) => x in input.entities });
   return {
     ids,
@@ -510,12 +519,14 @@ export function villaDevices(input: VillaDeviceInput): VillaDevices {
     // job, so the two cannot drift apart. They did once: the fault picker had
     // its own, laxer idea of what counted as a device.
     // lost contact, never "unknown": a sensor with no value to give is not offline (2026-10-18); a device the villa's
-    // system no longer has is, but never before its states have come (deviceHealth.lostContact)
+    // system no longer has is, but never before the villa has been read whole (deviceHealth.lostContact)
     unavailable: ids.filter((id) => healthOf(id).kind === "lost"),
     // ⚠️ A DEAD PART OF A LIVE DEVICE (architecture review item 4, 2026-11-13): only the entity standing for each device
     // was asked, so a camera whose person detection had been unavailable for days was on no list
     partlyLost: ids.filter((id) => healthOf(id).kind === "partly"),
     healthOf,
+    missing: (id) => missingFromHa(entities, id, villaRead),
+    lostContact: (id) => lostContact(entities, id, villaRead),
     has: (id) => set.has(id),
     hasPart: (id) => parts.has(id),
     deviceOf: (id) => deviceOf(folding, id),

@@ -407,7 +407,7 @@ export class BulbSet {
    *  ⚠️ AN OFF STRIP HAD NO CLICKABLE GLOW (owner, 2026-12-06: "the lights bulbs and lines are not appearing when the
    *  user select the glow clickable object feature … the LED line here, when it's turned off"). An off stand-in is
    *  `visibility` 0 (14fc54b58, the translucent stand-ins removed), and Babylon does not draw a mesh at 0 at all:
-   *  its blue overlay and outline (SceneManager.applyHighlight) went with it.
+   *  its blue overlay and outline (clickableGlow.ts) went with it.
    *
    *  ⚠️ NOT A FAINT VISIBILITY (owner, 2026-12-06, 2.496.944 on the laptop: black bars and dots). A visibility of
    *  0.001 is see-through only while the material blends, and a lamp material forced opaque drew it solid, emissive

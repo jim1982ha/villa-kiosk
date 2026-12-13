@@ -123,10 +123,15 @@ export function deviceWindowState(
   entity: HassEntity | undefined,
   mapping: WindowMapping,
   rule: StatusRule,
+  /** The villa's system does not have it (VillaDevices.missing, the villa model's one answer): false until the villa has
+   *  been read whole. */
+  missing: boolean,
   position?: number,
 ): WindowState {
   const id = mapping.entityId;
-  const state = entity?.state;
+  // ⚠️ NOT MISSING BEFORE THE VILLA IS READ (review of the villa read, 2026-12-14): an absent state was Missing here
+  // whatever the read; until the whole villa is read it is a state with no value yet ("unknown": "Unknown", quiet)
+  const state = entity?.state ?? (missing ? undefined : "unknown");
   const sw = deviceSwitch(entity, id, mapping);
   const on = sw.position === "on";
   const power = { ...sw, on, leads: leadsTo(id, on ? "off" : "on", rule) };
@@ -153,7 +158,7 @@ export function deviceWindowState(
     }
   } else {
     const dc = entity?.attributes.device_class as string | undefined;
-    pill = pillOf(entity ? stateWords(id, dc)(entity.state) : NOT_IN_HA, stateStatus(id, state, rule));
+    pill = pillOf(state !== undefined ? stateWords(id, dc)(state) : NOT_IN_HA, stateStatus(id, state, rule));
   }
   return { face, power, pill, nowOn, fill: stateFill(pill.status), bolt: face === "lock" ? lockBolt(state) : "unknown" };
 }

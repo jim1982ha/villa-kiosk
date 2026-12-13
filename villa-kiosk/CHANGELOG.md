@@ -1,3 +1,27 @@
+## 2.496.1041
+
+- 3D map, with Clickable Glow on: a curtain, shutter or door keeps its blue glow after it moves, an AC unit that is off now glows blue like everything else you can tap (its red outline still shows while it runs), and a device's whole object glows, not only part of it. Everything that glows opens on a tap; devices on a floor below stay tappable as before, without glowing.
+
+## 2.496.1040
+
+- The VESTA UI devices sensor in Home Assistant now also says how much memory each screen uses for drawing (drawMb, drawPx). What each screen reports is listed once, for the app, Device telemetry and the sensor alike. Device telemetry's load line also shows when the screen was ready and its boot time, and its memory line how many images are compressed.
+
+## 2.496.1039
+
+- Quick tips now say "Press and hold Home, Rooms, a family button or Ask VESTA to do more.", naming only the buttons your screen shows, instead of the line about a small dot. Home no longer shows its dot. The tips and screen-reader words of Home, Rooms, the floors, the family buttons and Ask VESTA all come from one place, in one pattern ("Rooms: tap for the floors, hold for the list of every room").
+
+## 2.496.1038
+
+- Camera window: slide the row of camera names at the top left and right with a finger to reach the names that do not fit. A slide on the row moves the row only, never the camera; a tap on a name still picks it, and the ‹ › buttons still work.
+
+## 2.496.1037
+
+- On a slow connection, VESTA now waits until it has read the whole villa before saying a device is missing. Before, a phone on 4G could briefly list devices as "not in the villa's system" in Advanced Settings and offer to remove them, or show "Missing" or "Unavailable" in a device's window, while the devices were only late to arrive. Until then such a device reads "Unknown"; once the villa is read, everything shows as before.
+
+## 2.496.1036
+
+- Nothing changes on screen. Every card (alerts, VESTA's messages, tickets, tasks, spending) now takes "the room goes first in the Status, else in the (?)" from one place, so a change to a card's layout reaches every card at once.
+
 ## 2.496.1035
 
 - Cockpit, Inbox: on a phone, Issues, Notifications, Reports and Visits now sit on one line, sharing it like the Inbox, Tickets, Schedule bar above.

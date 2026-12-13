@@ -60,7 +60,6 @@ import type { Viewport } from "@babylonjs/core/Maths/math.viewport";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { Material } from "@babylonjs/core/Materials/material";
-import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import type { Camera } from "@babylonjs/core/Cameras/camera";
 import { Ray } from "@babylonjs/core/Culling/ray";
@@ -118,7 +117,7 @@ import { CameraBeams, type BeamSource } from "./CameraBeams";
 import { blocksCameraBeam, isResolvedCeiling, isHelperMesh } from "./meshRoles";
 import { Storeys } from "./storeys";
 import { FloorProbe } from "./floorProbe";
-import { axisWorldScale, stripExtent } from "./meshUnits";
+import { stripExtent } from "./meshUnits";
 import type { LightReading } from "./lightPoolSet";
 import { OcclusionSweep, owesLayout } from "./occlusionSweep";
 import { BadgeFrame, drawnThisPass } from "./badgeFrame";
@@ -172,6 +171,8 @@ import { BulbSet, WARM_GLOW, STRIP_MIN_LENGTH, isLampPiece, type BulbReading } f
 import { lightingModeFor, type LightingMode } from "./lightingMode";
 import "./babylonSideEffects";
 import { onActiveFloor, stampedFloor } from "./floorOf";
+import { ClickableGlow } from "./clickableGlow";
+import type { Node } from "@babylonjs/core/node";
 import { deviceRoom } from "@/config/devicePlace";
 import { isDomain } from "@/utils/entityDomain";
 import { isOffline } from "@/utils/deviceHealth";
@@ -286,13 +287,11 @@ const LED_HOUSING_COLOR = new Color3(0.8, 0.79, 0.77);
 // distance, not a scale, so it can't blow up — same lesson as
 // inflateThinStrip's earlier bug).
 const STRIP_JOINT_EXTENSION = 0.02; // metres (2 cm) past each modelled endpoint
-// Climate-running outline: same forward-pass outline+overlay technique as the
-// blue "clickable" highlight (see SceneManager.applyHighlight for why — a
-// Mesh.renderOutline/renderOverlay pair, not a screen-space EffectLayer).
-// Always on while the thermostat is running, independent of the "highlight
-// clickable objects" preference — this is a live status signal, not a
-// discoverability hint. Its colour is its window's status (applyClimateOutline).
-const CLIMATE_OUTLINE_WORLD_WIDTH = 0.04; // metres, matches the blue outline's rim
+// Climate-running outline: painted with the blue "clickable" glow, by the one
+// painter of those mesh fields (clickableGlow.ts). Always on while the
+// thermostat is running, whatever the Clickable Glow setting: a live status
+// signal, not a discoverability hint. Its colour is its window's status
+// (applyClimateOutline).
 // World-space clearance added above a mesh-bound entity's bounding-box top when
 // placing its state-label anchor, so the badge floats just clear of the
 // geometry instead of sitting flush on it.
@@ -832,6 +831,9 @@ export class EntityVisuals {
    *  transparency, PointLights, floor pools, the furniture light, the shadow
    *  maps, the slider and the storey rule: bulbSet.ts. */
   private bulbs!: BulbSet;
+  /** Settings' Clickable Glow, the tap rule and a running climate device's outline: the one painter of a device
+   *  mesh's outline and overlay (clickableGlow.ts), handed every input as it moves. */
+  private readonly glow: ClickableGlow;
   /** Structural meshes (walls/floors/shell) that occlude entity-light shadows. */
   private shadowCasters: AbstractMesh[] = [];
   /** Fullscreen GUI layer for state labels. */
@@ -1067,6 +1069,7 @@ export class EntityVisuals {
     this.scene = scene;
     this.config = config;
     this.walker = walker;
+    this.glow = new ClickableGlow(config, (entityId, type) => this.admitted(entityId, type));
     // `?debug=place`: the last pass's report, for an agent to read and replay (rules/RULES.md).
     if (channelEnabled("place")) {
       debugCopyButton("Copy placement report",
@@ -1128,6 +1131,7 @@ export class EntityVisuals {
       this.metrics = next;
       this.rebuildLabels();
     });
+    this.syncClickableGlow();
   }
 
   /** MUST be called before indexMeshes() — that's where the bulbs are built
@@ -1328,6 +1332,7 @@ export class EntityVisuals {
     const prevBadgeStyle = this.config.badgeStyle;
     const prevGlows = this.config.roomGlowAndCones;
     this.config = config;
+    this.syncClickableGlow();
     // Advanced Settings' "Room glow and camera cones" applies live (owner, 2026-10-22): off, every glow and cone goes
     // out; on, they are lit again from the sensors as they stand (relight, through motionRouting).
     if (config.roomGlowAndCones !== prevGlows) this.relight();
@@ -1452,10 +1457,31 @@ export class EntityVisuals {
     if (this.bulbs.setStrength(value)) this.requestRender();
   }
 
-  /** Settings' Clickable Glow (SceneManager.applyHighlight): off strips and markers stay drawn so their glow shows
-   *  (BulbSet.setOffStandInsDrawn). */
-  setClickableGlow(on: boolean): void {
-    if (this.bulbs.setOffStandInsDrawn(on)) this.requestRender();
+  /** Settings' Clickable Glow, from the config: every object a tap opens glows (clickableGlow.ts), and off strips and
+   *  markers stay drawn so their glow shows (BulbSet.setOffStandInsDrawn). */
+  private syncClickableGlow(): void {
+    const drawn = this.bulbs.setOffStandInsDrawn(this.config.highlightInteractive);
+    // the glow judges again itself when what it reads changed: the setting, which mesh is which device, the profile's
+    // denied kinds and families (a profile switch arrives here, never as a rebuild: permissions.filterConfigForRole)
+    if (this.glow.setConfig(this.config) || drawn) this.requestRender();
+  }
+
+  /** The device a tap on this object opens, or null (ClickableGlow.tapTarget): the PickHandler's tap and hover ask
+   *  it, the rule the glow is judged by, so every object that glows answers a tap. */
+  tapTarget(node: Node | null): EntityMapping | null {
+    return this.glow.tapTarget(node);
+  }
+
+  /** The device this object belongs to under this config, whatever the floor and the filters: whether a tap could
+   *  ever answer on it (the PickHandler makes such objects pickable once, at load). */
+  deviceOf(node: Node | null): EntityMapping | null {
+    return this.glow.deviceOf(node);
+  }
+
+  /** The villa pictures: every outline off while one is taken, back as judged meanwhile (ClickableGlow.suspend). */
+  suspendOutlines(on: boolean): void {
+    this.glow.suspend(on);
+    this.requestRender();
   }
 
   /** One light's state as its fixture shows it: on/off, colour, and the
@@ -1585,6 +1611,9 @@ export class EntityVisuals {
     } finally {
       endSpan();
     }
+    // every object judged again: which mesh is which device, and the poses just shown
+    this.glow.setMeshes(meshes);
+    this.requestRender();
   }
 
   private indexMeshesInner(meshes: AbstractMesh[]): void {
@@ -1926,8 +1955,8 @@ export class EntityVisuals {
     this.buildLinkIndex(this.linkedEntityIndex, (m) => m.linkedEntityId);
   }
 
-  // axisWorldScale moved to ./meshUnits — shared with SceneManager's outline
-  // width, which hit the exact same local-cm-vs-world-metre trap (see there).
+  // axisWorldScale lives in ./meshUnits — shared with the outline width
+  // (clickableGlow.ts), which hit the exact same local-cm-vs-world-metre trap.
 
   /** Thicken EVERY local axis of a mesh that's below MIN_STRIP_THICKNESS
    *  (not just the single thinnest one — see below), symmetric about its own
@@ -2072,6 +2101,7 @@ export class EntityVisuals {
     document.removeEventListener("visibilitychange", this.onWake);
     this.offPointerClass?.();
     this.offPointerClass = null;
+    this.glow.dispose();
     this.disposeLights();
     this.disposeLabelAnchors();
     this.beams.dispose();
@@ -2098,6 +2128,8 @@ export class EntityVisuals {
   setPlan(plan: Storeys<{ name: string; pts: { x: number; z: number }[]; floorY: number; storey?: number; conform?: { positions: number[]; indices: number[] } }>): void {
     this.roomHighlight.setRooms(plan);
     this.relight("rooms");
+    // the fitted plan restamps the floors (FloorManager.setPlan): the glow's floor test reads them
+    this.glow.judge();
     // Each room's ground WIDTH used to be cached here too, as the "is there
     // space here?" denominator for laying a pile of badges out across a room.
     // Nothing lays badges out any more (2.159.0 — badges sit on their anchors
@@ -2654,14 +2686,8 @@ export class EntityVisuals {
     // app sets isVisible on an entity mesh (only trigger/teleport/ceiling
     // meshes), so a hidden pose stays hidden through every floor switch and
     // recalibration with no resync needed.
-    let poseChanged = false;
-    for (const [word, meshes] of byWord) {
-      const show = word === chosen;
-      for (const mesh of meshes) {
-        if (mesh.isVisible !== show) poseChanged = true;
-        mesh.isVisible = show;
-      }
-    }
+    // The glow swaps the poses: the pose shown now glows, the one hidden stops (a tap finds only the shown pose).
+    const poseChanged = this.glow.showPose(byWord, chosen);
     // A pose swap is one of the two things that genuinely changes which
     // geometry occludes a lamp — an opened door or drawn curtain casts a
     // different shadow — so the (otherwise render-once) shadow maps have to
@@ -2773,8 +2799,8 @@ export class EntityVisuals {
 
   /** Does the map admit this device now — the one rule (auth/deviceAccess.admits) over this config's allowance (the
    *  profile's families and kinds folded into it by permissions.filterConfigForRole, the family filter), the device
-   *  judged from the live state (its badge's category reads device_class). Public: SceneManager's blue "clickable" glow
-   *  and the PickHandler's tap ask it, so a device never glows or answers a tap where its badge is not admitted.
+   *  judged from the live state (its badge's category reads device_class). Public: the blue "clickable" glow and the
+   *  PickHandler's tap ask it through one rule (ClickableGlow.tapTarget), so a device never glows or answers a tap where its badge is not admitted.
    *  ⚠️ THEY ASKED ITS CATEGORY (categoryOf) and the hidden list each themselves (architecture review round 3,
    *  2026-12-06); a badge's own type denied (a camera's detection switch for a guest) was never asked. */
   admitted(entityId: string, type: EntityType): boolean {
@@ -2808,6 +2834,8 @@ export class EntityVisuals {
     // resync also redraws the shadow maps, since which storey's geometry
     // occludes a lamp just changed (they render once and then hold).
     this.bulbs.resync();
+    // the glow follows the floor looked at (a tap does not: floors below are drawn and answer)
+    this.glow.setFloor(floor);
     // Mesh variants (curtain/lock poses) need NO floor resync: their
     // exclusivity rides `isVisible`, which FloorManager's per-floor
     // `setEnabled` never touches — see applyMeshVariant's docstring.
@@ -5940,26 +5968,10 @@ export class EntityVisuals {
   }
 
   /** Outline + translucent overlay while a climate device is running, in its window's status colour
-   *  (meshLookFor's `outline`; owner, 2026-11-04: it was red beside a green "Cool"), cleared otherwise (`color` null). */
+   *  (meshLookFor's `outline`; owner, 2026-11-04: it was red beside a green "Cool"), cleared otherwise (`color` null):
+   *  painted by the glow, where it wins over the blue "you can tap this" (clickableGlow.ts). */
   private applyClimateOutline(mesh: AbstractMesh, color: Color3 | null): void {
-    if (!(mesh instanceof Mesh)) return;
-    if (!color) {
-      if (mesh.renderOutline || mesh.renderOverlay) {
-        mesh.renderOutline = false;
-        mesh.renderOverlay = false;
-      }
-      return;
-    }
-    const unit = axisWorldScale(mesh);
-    const localScale = unit.x || unit.y || unit.z || 1;
-    mesh.outlineColor = color;
-    mesh.outlineWidth = CLIMATE_OUTLINE_WORLD_WIDTH / localScale;
-    mesh.renderOutline = true;
-    mesh.overlayColor = color;
-    // 0.3 blended so faintly with the device's own (often light-coloured)
-    // material that it read as pale pink rather than red — see colors.ts.
-    mesh.overlayAlpha = 0.55;
-    mesh.renderOverlay = true;
+    this.glow.setStatusOutline(mesh, color);
   }
 
   private diffuseOf(mesh: AbstractMesh): ((c: Color3) => void) | null {

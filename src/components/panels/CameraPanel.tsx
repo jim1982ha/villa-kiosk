@@ -24,7 +24,6 @@ import { useMediaZoom } from "@/hooks/useMediaZoom";
 import { tapDebug } from "@/utils/tapDebug";
 import { WHEEL_IDLE_MS, swipeStep, wheelOwner, wheelStep } from "./cameraGestures";
 import { STATUS_COLOR } from "@/utils/stateColors";
-import { isOffline } from "@/utils/deviceHealth";
 import BasePanel from "./BasePanel";
 import CameraBar from "./CameraBar";
 import { CAMERA_BAR_HOURS, momentWords } from "./cameraDayBar";
@@ -53,7 +52,7 @@ const FEED_STARTING: CameraPlayerState = { mode: "webrtc", frameReady: false };
 
 export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEntity }: Props) {
   const { connected, ws, entities } = useHA();
-  const { accessFor, placedIds } = useVillaModel();
+  const { accessFor, placedIds, devices } = useVillaModel();
   const entityLabel = useEntityLabel();
   // its rows over a video (windowRows): `motion`, its linked entity when that detects presence, in this window's own bar;
   // the strips under the bar (a linked sensor's), the switches, Back and the readings are the frame's (BasePanel `video`)
@@ -75,7 +74,8 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   const pictureAt = isPicture(mapping.entityId) ? entities[mapping.entityId]?.state ?? "" : "";
   // ⚠️ A CAMERA THAT LOST CONTACT SAYS SO AT ONCE (owner, 2026-12-06): it was asked for a stream all the same and
   // span until every tier gave up. No player while contact is lost; one is made when it comes back (`lost`).
-  const lost = isOffline(entities[mapping.entityId]);
+  // (VillaDevices.lostContact: a camera whose state has not come before the villa is read whole is not lost yet)
+  const lost = devices.lostContact(mapping.entityId);
   useEffect(() => {
     if (lost) { setOwned(null); return; }
     const p = createCameraPlayer(cameraTiers(ws, mapping.entityId, pictureAt), { log: tapDebug });
@@ -291,7 +291,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     let downX = 0, downY = 0, downT = 0, tracking = false;
     const onDown = (e: PointerEvent) => {
       if (zoomedRef.current || !canCycleRef.current || !inPanel(e)) return;
-      // a finger on the names' row (a name, its ‹ ›) picks or pages there: never a step as well (owner, 2026-12-06)
+      // a finger on the names' row (a name, its ‹ ›) picks, pages or slides the row there: never a step as well (owner, 2026-12-06, 2026-12-14)
       if (onNames(e)) return;
       tracking = true;
       downX = e.clientX; downY = e.clientY; downT = Date.now();

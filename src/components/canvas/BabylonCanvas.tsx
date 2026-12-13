@@ -420,7 +420,9 @@ function VillaScene({
           // `string` allowed since 2.118.0: the reveal split now also carries
           // the GPU renderer name, which is the field that distinguishes a
           // hardware draw from a software (SwiftShader) one.
-          revealMs: number, totalMs: number, revealSplit: Record<string, number | string>,
+          // `visibleMs` named: it is one of the load report's fields (device-reports.json), known on a first load only.
+          revealMs: number, totalMs: number,
+          revealSplit: Record<string, number | string | undefined> & { visibleMs: number | undefined },
         ) => reportTelemetry("load", {
           ...revealSplit,
           // The pre-scene half of the load, split into phases that can each be
@@ -443,11 +445,11 @@ function VillaScene({
           // On a remount they would report "time since the page opened", which
           // is what made a healthy 2.5s reload look like a 35s regression —
           // `reloadMs` (from bootTimeline) carries the real figure instead.
-          ...(loadSeq === 1 ? { bootMs: Math.round(tBoot) } : {}),
+          bootMs: loadSeq === 1 ? Math.round(tBoot) : undefined,
           engineMs: Math.round(tEngineDone - tEngineStart),
           configMs: Math.round(tConfigDone - tConfigStart),
           revealMs: Math.round(revealMs),
-          ...(loadSeq === 1 ? { totalMs: Math.round(totalMs) } : {}),
+          totalMs: loadSeq === 1 ? Math.round(totalMs) : undefined,
           // Scenes disposed two or more loads ago that are still reachable.
           // Absent on a first load (nothing has been disposed yet) and zero on
           // a healthy remount — see leakWatch for what a non-zero value in
@@ -718,7 +720,7 @@ function VillaScene({
               // correct load-relative figure through paint (it's read here,
               // inside bootTimeline(), AFTER tPaint), so `visibleMs` is simply
               // omitted on a reload rather than given a second, wrong meaning.
-              ...(loadSeq === 1 ? { visibleMs: Math.round(tPaint) } : {}),
+              visibleMs: loadSeq === 1 ? Math.round(tPaint) : undefined,
               paintTimedOut: painted ? 0 : 1,
             });
             // TEMPORARY (2.345.0) — a second, later record saying how many

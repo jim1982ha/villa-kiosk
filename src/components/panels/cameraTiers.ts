@@ -54,15 +54,17 @@ export function cameraTiers(ws: HAWebSocket, entityId: string, pictureAt = ""): 
   return timed(entityId, feedTiers(ws, entityId));
 }
 
-/** Each step of an opening, in ms from it: the villa's answer and the media path (WebRTC's), then the picture. */
-interface Steps { settingsMs?: number; connectedMs?: number }
+/** Each step of an opening, in ms from it: the villa's answer and the media path (WebRTC's), then the picture. Each is
+ *  named until it comes (`undefined`, which the report leaves out): both are the camera report's fields
+ *  (device-reports.json), so a step renamed here does not build. */
+interface Steps { settingsMs: number | undefined; connectedMs: number | undefined }
 
 /** The tiers, reporting the opening's first picture once: which way played and when each step came, so a slow
  *  opening says which step was slow (the villa's answer, the media path, or the camera's next full picture). */
 function timed(entityId: string, tiers: (steps: Steps, since: () => number) => CameraTier[]): CameraTier[] {
   const t0 = performance.now();
   const since = () => Math.round(performance.now() - t0);
-  const steps: Steps = {};
+  const steps: Steps = { settingsMs: undefined, connectedMs: undefined };
   let told = false;
   return tiers(steps, since).map((tier) => ({
     ...tier,

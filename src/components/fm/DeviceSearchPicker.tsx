@@ -31,7 +31,6 @@ import { useMemo, useState } from "react";
 import type { EntityMapping } from "@/types/scene.types";
 import { labelOf } from "@/config/EntityMap";
 import type { VillaDevices } from "@/config/deviceGroups";
-import { lostContact } from "@/utils/deviceHealth";
 import { deviceRoom } from "@/config/devicePlace";
 import type { HassEntity } from "@/types/ha.types";
 import { deviceSearchTexts, matchesQuery, type SearchSource } from "@/config/deviceRecord";
@@ -70,7 +69,7 @@ export function buildDeviceOptions(
       entityId: id,
       label: labelOf(id, entityMap, entities),
       room: deviceRoom(resolvedRooms, id),
-      offline: lostContact(entities, id),
+      offline: devices.lostContact(id),
     }))
     .sort((a, b) => a.label.localeCompare(b.label));
 }
