@@ -700,6 +700,9 @@ button {
 .media-btn:active { transform: scale(0.94); }
 .media-btn:active, .media-btn.on { background: var(--chip-scrim-strong); }
 .media-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* a button with nothing to do says so, as .btn does (a red mark's picture's arrow at the first or last picture looked
+   pressable and did nothing: owner, 2026-12-13) */
+.media-btn:disabled { opacity: 0.4; pointer-events: none; }
 @media (hover: hover) {
   .media-btn:hover:not(.on) { background: var(--chip-scrim-strong); }
 }

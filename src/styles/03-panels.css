@@ -351,7 +351,10 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
    and the way back to live are under the cameras' names). */
 .camera-mark-view { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #000; }
 .camera-mark-view > img { max-width: 100%; max-height: 100%; object-fit: contain; }
-.camera-mark-step { position: absolute; top: 50%; transform: translateY(-50%); }
+/* centred by `translate`, never `transform`: a pressed .media-btn shrinks by `transform`, which used to replace the
+   centring, so the arrow dropped half its height under the finger and a press on its top half ended off it (owner,
+   2026-12-13: "the button height quickly changed … sometimes the image is not changing") */
+.camera-mark-step { position: absolute; top: 50%; translate: 0 -50%; }
 .camera-mark-step.prev { left: calc(12px + env(safe-area-inset-left, 0px)); }
 .camera-mark-step.next { right: calc(12px + env(safe-area-inset-right, 0px)); }
 /* Status strip (online/offline/motion — see CameraPanel's statusHistory).
@@ -795,8 +798,14 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 /* LIVE above the marks' 9 px top (owner, 2026-12-07: "make the LIVE text appear above the red rectangle … so it doesn't
    overlap with it"): the word from -8 to 6 px, the dot centred on the line */
 .player-live { position: absolute; right: -6px; top: -8px; height: 40px; width: 40px; pointer-events: none; }
-.player-live > span:last-child { position: absolute; right: 0; top: 0; font-size: 11px; font-weight: 700; color: #fff; line-height: 14px; text-shadow: 0 0 3px rgba(0,0,0,.6); }
+.player-live > span:last-child, .player-moment > span:last-child { position: absolute; right: 0; top: 0; font-size: 11px; font-weight: 700; color: #fff; line-height: 14px; text-shadow: 0 0 3px rgba(0,0,0,.6); }
 .player-live-dot { position: absolute; right: 0; top: 26px; width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 0 3px rgba(0,0,0,.5); }
+/* A moment shown on the bar in LIVE's place (StateTimeline `moment`: a red mark's picture): the same dot, moving blue,
+   centred on its moment, its time above it in LIVE's place, slid along by the moment's own fraction (--f) so it stays
+   on the bar at every position */
+.player-moment { position: absolute; left: 0; top: -8px; height: 40px; width: 0; pointer-events: none; }
+.player-moment > span:last-child { right: auto; left: 0; white-space: nowrap; transform: translateX(calc(-1 * var(--f) * 100%)); }
+.player-moment > .player-live-dot { right: auto; left: -6.5px; background: var(--status-pending); }
 .state-timeline-cursor { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(255,255,255,0.85); box-shadow: 0 0 3px rgba(0,0,0,0.5); pointer-events: none; }
 /* Vertical variant: segments span the full WIDTH and are positioned/sized on
    the Y axis instead (the inline styles switch axis to match — see
