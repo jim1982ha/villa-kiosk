@@ -190,12 +190,11 @@ def closed_said(inc, pressed: Said) -> Said:
     return watched(pressed, W.minutes(inc))
 
 
-def cockpit_closes(store: Store, out: dict, t: dict | None = None, now: datetime | None = None,
-                   params: VillaParams | None = None) -> list[int]:
+def cockpit_closes(store: Store, out: dict, t: dict | None = None) -> list[int]:
     """Every alert a person closed in the Cockpit since the last look (Notes.KIOSK_CLOSED: Problems.person_done), told
     as a Telegram close is (closed_said): its buttons go in every chat, its line says who, when and its watch. `t`: the
     desk's terms, for a close made before they were carried. A "Not a problem" there quiets its rule as on Telegram
-    (quiet_rule; `now`, `params`: the tick's). Their ids."""
+    (quiet_rules, once the tick's result is made). Their ids."""
     told = []
     for inc in store.incidents(open_only=False):
         if f'"{Notes.KIOSK_CLOSED}"' not in (inc.get("payload") or ""):
@@ -210,8 +209,6 @@ def cockpit_closes(store: Store, out: dict, t: dict | None = None, now: datetime
         line = closed_said(store.incident(inc["id"]), stop)
         out.setdefault("settle", []).append(R.settle(inc["id"], line, note_in=line.langs or None, closed=True))
         visit_answered(store.incident(inc["id"]), "done", str(said), out)    # its visit ends on the villa too
-        if now is not None:
-            quiet_rule(store.incident(inc["id"]), notes_of(inc).get("ha_incident"), out)
         _faults_follow(out)                                                 # its fault says when VESTA confirms it
         told.append(inc["id"])
     return told
@@ -431,10 +428,39 @@ def occupancy(client=None) -> str:
 alert_keys = W.keys
 
 
-def quiet_rule(inc: dict, run, out: dict) -> None:
-    """Alert `inc` VESTA has in hand — chased (asked, reminded, escalated), or closed "Not a problem" while it lasts: its
-    rule's run `run` (an event's incident_id) told to send it again no more (result.quiet_rule) — the problem's end
-    still reaches VESTA, which says it on the alert's card. Neither, nothing: the rule repeats as before.
+#: The rule's run last told to go quiet for an alert (quiet_rules): the desk's own note, so a run is told once
+QUIETED = "quieted_run"
+
+
+def in_hand(inc: dict) -> bool:
+    """VESTA has alert `inc` in hand: chased (asked, reminded, escalated), or closed "Not a problem" while it lasts. A
+    visit chased is not (the villa hears of it through its own script: visit_told)."""
+    if moment(W.lasting_since(inc)) is not None:
+        return True
+    return inc.get("state") in Incident.CHASED and not notes_of(inc).get(VISIT)
+
+
+def _touched(out: dict) -> list[int]:
+    """Every incident desk result `out` names: its own, and each one its messages, actions, settles or id lists name."""
+    ids: list[int] = []
+    for v in [[out.get("incident_id")]] + [v for v in out.values() if isinstance(v, list)]:
+        for x in v:
+            i = x.get("incident_id") if isinstance(x, dict) else x
+            if isinstance(i, int) and not isinstance(i, bool) and i not in ids:
+                ids.append(i)
+    return ids
+
+
+def quiet_rules(store: Store, out: dict, heard: tuple | None = None) -> dict:
+    """Desk result `out` made (intake, tick, reply): every alert it touched that VESTA now has in hand (in_hand) has its
+    rule's run told to send it again no more (result.quiet_rule), ONCE per run (QUIETED) — the problem's end still
+    reaches VESTA, which says it on the alert's card. Not in hand, nothing: the rule repeats as before. `heard`:
+    (incident, run) of the rule's own alert this result answers — a repeat that got through is a run that never heard
+    (Home Assistant restarted it, or the event was lost): told again, whatever was sent before. `out`, its actions added.
+
+    ⚠️ DECIDED ONCE, WHATEVER MADE IT IN HAND (architecture review, 2026-12-14, item 4): each way an alert became chased
+    had to remember to say so, and two forgot — a held alert asked once people were in, one raised back to a chase — so
+    the rule rang one more repeat before it heard.
 
     ⚠️ VESTA'S REMINDERS, NOT THE RULE'S REPEATS (owner, 2026-12-12, "one ringing rule": "repeats nobody answered ring
     as reminders on VESTA's schedule"): the rule's repeat was a new message that rang every 30 minutes saying "New
@@ -445,13 +471,23 @@ def quiet_rule(inc: dict, run, out: dict) -> None:
 
     ⚠️ NOT A PROBLEM STOPS THE REPEATS UNTIL THE PROBLEM IS OVER (owner, 2026-11-21: the door left unlocked on purpose
     was still sent to Telegram every 30 minutes by its rule; owner, 2026-11-23, #225: a day later it started again,
-    the door still unlocked on purpose). Told again at each repeat (its run restarted with Home Assistant, or the
-    event not heard): one repeat at most gets through."""
-    rule, run = str(inc.get("rule_id") or ""), str(run or "")
-    in_hand = inc.get("state") in Incident.CHASED or moment(W.lasting_since(inc)) is not None
-    if not in_hand or not rule.startswith("automation.") or not run.startswith(f"{rule}-"):
-        return
-    out.setdefault("actions", []).append(R.quiet_rule(inc["id"], rule, run))
+    the door still unlocked on purpose). The run heard it for the rest of the run (the rule's repeat wait); a repeat
+    that still comes tells it again: one repeat at most gets through."""
+    hid, hrun = heard or (None, None)
+    for iid in _touched(out):
+        inc = store.incident(iid)
+        if not inc or not in_hand(dict(inc)):
+            continue
+        p = notes_of(inc)
+        rule = str(inc["rule_id"] or "")
+        run = str((hrun if iid == hid else None) or p.get("ha_incident") or "")
+        if not rule.startswith("automation.") or not run.startswith(f"{rule}-"):
+            continue
+        if iid != hid and p.get(QUIETED) == run:
+            continue                                   # told already, and nothing says that run missed it
+        out.setdefault("actions", []).append(R.quiet_rule(iid, rule, run))
+        store.note(iid, {QUIETED: run})
+    return out
 
 
 def still_lasting(store: Store, inc: dict, ev: dict, now: datetime, out: dict,
@@ -473,7 +509,6 @@ def still_lasting(store: Store, inc: dict, ev: dict, now: datetime, out: dict,
     # reminders in the status section"): posted again every 30 minutes, the card's Status said nothing new. Its
     # message is a "lasting" step: ONE line, "Still there at 18:46, 11 times since 13:30", counted from the close
     _after_close(store.incident(inc["id"]), ev, out, "lasting", R.LASTING, _still_there(), since=W.lasting_since(inc))
-    quiet_rule(inc, ev.get("ha_incident"), out)
     return out
 
 
@@ -483,6 +518,15 @@ PHASES = ("opened", "resolved", "abandoned", "restated", "step")
 
 def intake(store: Store, ev: dict, now: datetime, params: VillaParams | None = None, occupancy_reader=occupancy,
            zone: str | None = None, client=None) -> dict:
+    """An alert from Home Assistant (_intake), its rules told what VESTA has in hand once it is decided (quiet_rules):
+    the rule's own alert (phase "opened") says its run is still repeating."""
+    out = _intake(store, ev, now, params, occupancy_reader, zone, client)
+    e = normalise(ev)
+    return quiet_rules(store, out, (out.get("incident_id"), e.get("ha_incident")) if e["phase"] == "opened" else None)
+
+
+def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, occupancy_reader, zone: str | None,
+            client) -> dict:
     """An alert from Home Assistant. `zone`: the villa's time zone (vesta_shared.script's one rule). `client`: the
     villa's history, read to tell whether a "has not run" alert is expected now (expected); None: never held."""
     ev = normalise(ev)
@@ -539,9 +583,6 @@ def intake(store: Store, ev: dict, now: datetime, params: VillaParams | None = N
         # ⚠️ COUNTED ONCE (owner, 2026-11-06, #125-P1: "6 times since 18:20" after 5 alerts): `cur` is read again after
         # touch_incident counted this one (_restated), so its count is this alert's already — the "+ 1" counted it twice
         status = say("still_count", count=cur["count"], since=since)
-        # told again at each repeat that got through (the rule's run restarted, or the word not heard): chased, its rule
-        # repeats it no more — VESTA's reminder is the chase (quiet_rule)
-        quiet_rule(cur, ev.get("ha_incident"), out)
         # Home Assistant's own new message for it takes the incident's number, and replaces its older ones
         # ⚠️ THE RULE ALERTED AGAIN, NOT A REMINDER (owner, 2026-10-17, #45: "Reminder sent 11:38 to Owner & FM" — the
         # load had moved from phase C to phase B and the villa's rule alerted again; a reminder is the desk's own chase)
@@ -576,7 +617,6 @@ def intake(store: Store, ev: dict, now: datetime, params: VillaParams | None = N
     out["ha_messages"] = [R.ha_message(iid, text, ev.get("_context_id"), stage="new")]
     out["send"] += tell(sev, "new", incident=iid, ladder=route.get("ladder", True), text=text)
     _ladder(store, iid, ev, now, sev, route, out)
-    quiet_rule(store.incident(iid), ev.get("ha_incident"), out)     # chased: VESTA reminds, the rule repeats no more
     return out
 
 
@@ -768,7 +808,6 @@ def reopen(store: Store, inc: dict, ev: dict, now: datetime, sev: str, route: di
     out["send"] += tell(sev, "back" if came_back_now else "still", incident=inc["id"], ladder=route.get("ladder", True),
                         **about(inc, status))
     out["incident_id"], out["decision"] = inc["id"], "reopened"
-    quiet_rule(store.incident(inc["id"]), ev.get("ha_incident"), out)   # chased again: VESTA reminds (quiet_rule)
     store.audit("alert-desk", "reopened", {"incident": inc["id"], "status": status})
     return out
 
@@ -1844,6 +1883,13 @@ def cameras_near(recent: list[dict]) -> list[str]:
 
 def reply(store: Store, iid: int, option: str, sender_role: str, now: datetime, params: VillaParams | None = None,
           name: str | None = None, place: str = mf.ON_TELEGRAM) -> dict:
+    """A person's answer to incident `iid` (_reply), its rule told once VESTA has it in hand (quiet_rules: a "Not a
+    problem" that holds)."""
+    return quiet_rules(store, _reply(store, iid, option, sender_role, now, params, name, place))
+
+
+def _reply(store: Store, iid: int, option: str, sender_role: str, now: datetime, params: VillaParams | None,
+           name: str | None, place: str) -> dict:
     """A person's answer to incident `iid`: the `option` of the button pressed (BUTTONS). `name`: the person, as the agent
     names them (the VESTA Kiosk's lists of who gets the messages, shown read only on VESTA's People card) — every line about the
     answer says it the way the button's own footer does ("Done pressed by Fabien on …"): owner, 2026-10-11, the same press read "Done pressed by Fabien" on one message and "Done answered by the
@@ -1876,7 +1922,6 @@ def reply(store: Store, iid: int, option: str, sender_role: str, now: datetime, 
         # Telegram (JM)", read again after the desk's wait; "Not a problem in the VESTA UI (JM)", held while it lasts
         out["actions"] += Problems(store).person_done(iid, place, kind=kind, who=who, at=now.isoformat(),
                                                       person=f"{label} ({who})", terms=watch_terms(inc, terms(params)))
-        quiet_rule(store.incident(iid), notes_of(inc).get("ha_incident"), out)     # a close that holds: its rule quiet
     if kind is not None and kind.read_again:
         # ⚠️ A PROMISE THE CODE KEEPS (architecture review 23): "will check it stays quiet" was written since 0.9.0 and
         # nothing ever checked — a Done on a door still unlocked closed it for good. The tick reads it again (seen_again)
@@ -2047,6 +2092,12 @@ def quiet_since(inc: dict, p: dict) -> datetime:
 
 
 def tick(store: Store, now: datetime, params: VillaParams | None = None, client=None, zone: str | None = None) -> dict:
+    """Every 5 minutes (_tick), the rules of the alerts it touched told once VESTA has them in hand (quiet_rules: a held
+    alert asked now, a "Not a problem" in the Cockpit)."""
+    return quiet_rules(store, _tick(store, now, params, client, zone))
+
+
+def _tick(store: Store, now: datetime, params: VillaParams | None, client, zone: str | None) -> dict:
     """Every 5 minutes: what Home Assistant will never say is over (`client`: its states, read again), chase ladder,
     villa-silent watch, alert fatigue."""
     params = _params(params)                       # no parameters given: the desk's own timings, never a copy here
@@ -2057,7 +2108,7 @@ def tick(store: Store, now: datetime, params: VillaParams | None = None, client=
                                                       terms(params))
         out["rule_gone"] = rule_gone(store, now, client, params.behaviour("clear_minutes"), out)
         out["visits_over"] = visits_over(store, now, client, out, params, zone)
-    out["cockpit_closed"] = cockpit_closes(store, out, terms(params), now, params)
+    out["cockpit_closed"] = cockpit_closes(store, out, terms(params))
     out["watch_over"] = watch_over(store, now, out, zone)
     out["helped"] = help_alerts(store, now, out, terms(params))
     for inc in store.incidents(open_only=True):

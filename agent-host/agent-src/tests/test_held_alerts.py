@@ -111,6 +111,35 @@ def test_its_has_not_run_alert_is_held_while_nobody_was_in_and_asked_once_people
     assert desk.Problems(store).card(store.last_task(f"incident:{iid}"))["expected"] is None
 
 
+def quiets(res) -> list[str]:
+    """The runs a desk result tells their rule to repeat no more (result.quiet_rule)."""
+    return [a["run"] for a in res["actions"] if isinstance(a, dict) and a.get("action") == "rule.quiet"]
+
+
+def test_a_held_alert_asked_once_people_were_in_quiets_its_rule_once(store):
+    # architecture review, 2026-12-14, item 4: asked at last, its rule was never told VESTA chases it — one more repeat
+    learned(store)
+    villa = Villa([T0 - timedelta(days=2)], [(T0 - timedelta(days=3), "on")])
+    res = desk.intake(store, overdue(), T0, client=villa, occupancy_reader=lambda: "empty")
+    assert res["decision"] == "held" and quiets(res) == []                # held: its rule repeats as before
+    villa.empty.append((T0 + timedelta(hours=1), "off"))
+    asked = desk.tick(store, T0 + timedelta(hours=7), client=villa)
+    assert store.incident(res["incident_id"])["state"] == Incident.ASKED
+    assert quiets(asked) == [overdue()["incident_id"]]
+    # chased from now (reminded, escalated): never told again
+    for h in (8, 9, 12, 24):
+        assert quiets(desk.tick(store, T0 + timedelta(hours=h), client=villa)) == []
+
+
+def test_a_held_alert_asked_at_its_rules_repeat_quiets_its_rule(store):
+    learned(store)
+    villa = Villa([T0 - timedelta(days=2)], [(T0 - timedelta(days=3), "on")])
+    desk.intake(store, overdue(), T0, client=villa, occupancy_reader=lambda: "empty")
+    villa.empty.append((T0 + timedelta(hours=1), "off"))
+    res = desk.intake(store, overdue(), T0 + timedelta(hours=7), client=villa, occupancy_reader=lambda: "occupied")
+    assert res["decision"] == "unheld" and quiets(res) == [overdue()["incident_id"]]
+
+
 def test_a_device_that_also_runs_while_empty_is_alerted_as_before(store):
     learned(store, follows=False)
     villa = Villa([T0 - timedelta(days=2)], [(T0 - timedelta(days=3), "on")])

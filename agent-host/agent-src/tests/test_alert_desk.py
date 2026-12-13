@@ -1098,6 +1098,22 @@ def test_a_rule_saved_at_a_lower_priority_stops_the_chase_without_alerting_again
     assert later["reasked"] == [] and not [s for s in later["send"] if s.get("incident_id") == iid]
 
 
+def _quiets(res) -> list[str]:
+    return [a["run"] for a in res["actions"] if a.get("action") == R.QUIET_RULE]
+
+
+def test_raised_back_to_a_chase_quiets_its_rule_once(store):
+    # architecture review, 2026-12-14, item 4: a P3 rule saved as P2 chased its alert, its rule never told — one more
+    # repeat rang before it heard
+    iid = desk.intake(store, event(priority="P3"), T0, occupancy_reader=lambda: "occupied")["incident_id"]
+    assert store.incident(iid)["state"] == "digest"
+    res = desk.intake(store, event(phase="restated", priority="P2"), T0 + timedelta(minutes=5))
+    assert store.incident(iid)["state"] == "asked" and _quiets(res) == [event()["incident_id"]]
+    # reminded, escalated: never told again
+    for minutes in (30, 60, 120, 240):
+        assert _quiets(desk.tick(store, T0 + timedelta(minutes=minutes))) == []
+
+
 def test_lowered_then_raised_is_one_task_reopened_saying_why(store):
     # architecture review, 2026-10-19: a first opening went through open_task, which knows only OPEN tasks — lowered
     # (its task closed "Lowered to P3.") then raised, the alert got a second task and a second Kiosk fault
