@@ -51,7 +51,7 @@ import Button from "@/components/common/Button";
  *  cards"): whole under Issues (`opened`, no `onToggle`: the card itself is not pressed, its buttons are); a notification
  *  or a report folded until tapped, opened in its place and brought into view. A device window's warning brings its
  *  issue into view too. The look is RecordCard's alone, here only which card it is. */
-export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntity, onEditTicket, onRaiseTicket, onOpenTab, onShowTicket, focused, watch }: {
+export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntity, onEditTicket, onRaiseTicket, onOpenTab, focused, watch }: {
   item: MessageItem;
   opened: boolean;
   onToggle?: () => void;
@@ -64,8 +64,6 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
   onRaiseTicket: (entityId: string) => void;
   /** A link line's tab opened (CardView `linksTo`: the Schedule tab of "2 maintenance tasks late"). */
   onOpenTab: (tab: LinkTab) => void;
-  /** A link line to a ticket (CardView `ticket`: its device wrong again): that ticket's card in the Tickets tab. */
-  onShowTicket?: (ticketId: string) => void;
   focused?: boolean;
   /** A ring or a visit (messagesModel.visitOf) and the camera that took its main photo, which this profile may watch
    *  (visitCamera): its Watch live, after its own buttons. None: no Watch live. */
@@ -74,9 +72,8 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
   const ref = useInView<HTMLDivElement>(!!focused || (opened && !!onToggle), "start");
   const live = watch ? <WatchLive camera={watch.camera} onOpenEntity={onOpenEntity} /> : null;
   if (item.kind === "issue" && item.card.linksTo) {
-    const { linksTo, ticket } = item.card;
-    const open = !canManage ? undefined
-      : ticket && onShowTicket ? () => onShowTicket(ticket) : () => onOpenTab(linksTo);
+    const { linksTo } = item.card;
+    const open = canManage ? () => onOpenTab(linksTo) : undefined;
     return <div ref={ref} className="messages-card"><IssueLink card={item.card} onOpen={open} /></div>;
   }
   return (
@@ -134,7 +131,7 @@ function useVisitCamera(): (a: Announcement) => VisitCamera | null {
   };
 }
 
-export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEditTicket, onShowTicket, onReportProblem, onOpenTab, landing, onLanded, lastFilter = null, onFilter }: {
+export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEditTicket, onReportProblem, onOpenTab, landing, onLanded, lastFilter = null, onFilter }: {
   onOpenEntity: (entityId: string) => void;
   /** Another Cockpit tab, from a link line of Open issues ("2 maintenance tasks late": the Schedule tab). */
   onOpenTab: (tab: LinkTab) => void;
@@ -145,8 +142,6 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   onRaiseTicket: (entityId: string) => void;
   /** A card's "Edit ticket": the Tickets tab, that record's form open. */
   onEditTicket: (ticketId: string) => void;
-  /** A link to a ticket: its card in the Tickets tab, in view and marked (messagesModel.caseHome, screen "land"). */
-  onShowTicket?: (ticketId: string) => void;
   /** A guest's "Report a problem". */
   onReportProblem: () => void;
   /** Where the Inbox was asked to land (screen.landing), taken once (`onLanded`): its filter (the top bar's Cockpit:
@@ -252,7 +247,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
     <InboxCard key={i.key} item={i} opened={whole || item?.key === i.key} canManage={canManage} work={work}
       onToggle={whole ? undefined : () => setSelected(item?.key === i.key ? null : i.key)}
       onOpenEntity={onOpenEntity} onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket} onOpenTab={onOpenTab}
-      onShowTicket={onShowTicket} focused={marked(i)} watch={watchOf(i)} />
+      focused={marked(i)} watch={watchOf(i)} />
   );
 
   return (
