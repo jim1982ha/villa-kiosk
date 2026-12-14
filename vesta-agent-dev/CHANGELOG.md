@@ -1,3 +1,7 @@
+## 0.12.572
+
+- When an alert's message to a chat does not go out because of a Telegram hiccup, it is now sent again at the next housekeeping (every 30s, for up to 2 hours), as the alert stands then, ringing if its step rang. Before, only changes were sent again, and that chat got no card until the next step that rang. An approval or siren request whose message is still owed waits for it instead of saying it could not be delivered; the siren still always needs a person's press. A message someone deleted is marked gone at once, so a visit's new photo no longer tries it again. A message Telegram refuses as written is no longer retried for 2 hours.
+
 ## 0.12.571
 
 - Nothing changes in Telegram or the VESTA UI, except two things an update or restart could cut half way and no longer can: the VESTA UI card's latest change (it is sent again at the next start, so a closed alert never stays shown as open), and a visit's choice of photo (a step never loses its photo). All the Agent's background work is now finished, or kept to do later, in one place before it stops.
