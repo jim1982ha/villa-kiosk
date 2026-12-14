@@ -374,15 +374,14 @@ console.log("\n  a ticket said one way: its card, its notice and its links (arch
     return { iss, windowLinks };
   };
   const alarm = issuesOf({ "binary_sensor.leak": entity("binary_sensor.leak", "on", { device_class: "moisture" }) });
-  const line = alarm.iss.open.find((c) => c.linksTo === "tickets");
-  const lineHome = line && caseHome({ ticket: line.ticket }, { facility: true }, { open: [], watched: [], announcements: [] });
-  ck("a ticket's device in alarm: Open issues' link line and the device window's link say the same words and land on the same card",
-     !!line && alarm.windowLinks.length === 1 && alarm.windowLinks[0].words === line.title && /ticket in progress$/.test(line.title)
-     && !line.title.includes(taken.title) && JSON.stringify(alarm.windowLinks[0].home) === JSON.stringify(lineHome) && lineHome?.tab === "tickets",
-     { line: line?.title, window: alarm.windowLinks, lineHome });
+  const card = alarm.iss.open.find((c) => c.entityId === "binary_sensor.leak");
+  ck("a ticket's device in alarm: its device's card in Open issues (Edit Ticket), the window's link says its state and opens the ticket",
+     !!card && !card.linksTo && card.lines.some((l) => l.actions.some((a) => a.kind === "editTicket" && a.ids.includes("t9")))
+     && alarm.windowLinks.length === 1 && /ticket in progress$/.test(alarm.windowLinks[0].words) && alarm.windowLinks[0].home?.tab === "tickets",
+     { card: card && { key: card.key, actions: card.lines.flatMap((l) => l.actions) }, window: alarm.windowLinks });
   const right = issuesOf({ "binary_sensor.leak": entity("binary_sensor.leak", "off", { device_class: "moisture" }) });
-  ck("  ...its device reading right: no link line in Open issues, the window's link the ticket's title alone",
-     !right.iss.open.some((c) => c.linksTo === "tickets") && right.windowLinks.length === 1 && right.windowLinks[0].words === taken.title,
+  ck("  ...its device reading right: no card in Open issues, the window's link the ticket's title alone",
+     !right.iss.open.some((c) => c.entityId === "binary_sensor.leak") && right.windowLinks.length === 1 && right.windowLinks[0].words === taken.title,
      right.windowLinks);
 }
 

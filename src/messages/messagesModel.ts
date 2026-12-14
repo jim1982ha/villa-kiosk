@@ -457,7 +457,7 @@ const readId = (a: Announcement) => (a.feed === "vesta" ? versionOf(a) : `${idOf
 
 /** Where a kept record is listed: under Visits when it tells a ring or a visit (tellsVisit), else with its issue
  *  (VESTA's card of an alert an open or watched issue holds, cardsOfIssue), else "ticket" when it is VESTA's message of
- *  an alert whose fault is a ticket (listed nowhere in the Inbox: the ticket's one card is in the Tickets tab), else where
+ *  an alert whose fault is a ticket (listed in the Inbox only on its device's Open issues card while that device is wrong: cockpitIssues.wrongAgain), else where
  *  placeOf puts it. */
 export type MessagePlace = Place | "issue" | "visit" | "ticket";
 
@@ -612,7 +612,7 @@ const sameRecord = (x: Announcement, a: Announcement): boolean => x === a || (a.
  * The Inbox first, from the places it lists by (messagePlaces, with this profile's `doors`): the open issues and the
  * visits waiting, then the notifications and reports, then Watch, Closed and the visits over; the filter of the first
  * card of the case, with every card of it in that filter. Then, for a profile with the Tickets tab, the ticket's card
- * there (a ticket's alert is listed nowhere in the Inbox). null: no card of the case for this profile. Pure.
+ * there (a ticket's alert is in the Inbox only on its device's Open issues card, while that device is wrong). null: no card of the case for this profile. Pure.
  */
 export function caseHome(ask: CaseAsk, doors: Pick<Doors, "facility">, lists: CaseLists): CaseHome | null {
   if ("ticket" in ask) return doors.facility ? { tab: "tickets", target: { kind: "ticket", id: ask.ticket } } : null;

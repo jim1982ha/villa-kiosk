@@ -168,7 +168,12 @@ const CARD_TONE_PILL: Record<CardTone, string> = { ...SEVERITY_PILL, handled: MO
 export const CARD_TONE_RANK: Record<CardTone, number> = { danger: 0, warn: 1, lost: 2, handled: 3 };
 
 function cardTone(lead: LineSources | null, lines: readonly CardLine[]): CardTone {
-  if (lines.length > 0 && lines.every((l) => l.records?.some((r) => r.stage === "ticket"))) return "handled";
+  if (lines.length > 0 && lines.every((l) => l.records?.some((r) => r.stage === "ticket"))) {
+    // ⚠️ A TICKET'S DEVICE WRONG AGAIN IS ITS LIVE STATE'S COLOUR (owner, 2026-12-15, its card back in Open issues): a
+    // leak sounding on a ticket's sensor is red, a device gone grey; the ticket alone is being handled
+    const live = lines.flatMap((l) => (l.own?.sources ?? []).flatMap((s, i) => (s === "live" ? [l.own!.severities[i] ?? l.own!.severities[0]] : [])));
+    return (["danger", "warn", "lost"] as const).find((t) => live.includes(t)) ?? "handled";
+  }
   const sev = lead?.severities ?? [];
   return (["danger", "warn", "lost"] as const).find((t) => sev.includes(t)) ?? "warn";
 }
@@ -428,7 +433,7 @@ export interface CardView {
    *  fault, as every other record under Closed (owner, 2026-11-07); absent on a card nothing erases. */
   erases?: string[];
   /** The ticket it stands for: on a ticket's one card (ticketCard), drawn by the Tickets tab and by its alert's notice,
-   *  whose Open opens that ticket there (messagesModel.caseHome); on Open issues' link line to it (cockpitIssues). */
+   *  whose Open opens that ticket there (messagesModel.caseHome). */
   ticket?: string;
   /** A ticket's card: the words of a link to it (ticketLinkWords, else its title), a device window's line. */
   link?: string;
@@ -549,8 +554,6 @@ export function cockpitCard(group: AttentionGroup, cadence: AgentCadence | null,
     status: cardStatuses(group.items),
     tone: cardTone(lead, lines),
     ...(group.items[0]?.linksTo ? { linksTo: group.items[0].linksTo } : {}),
-    // a link to a ticket's card (cockpitIssues' ticket links): the ticket it opens in the Tickets tab
-    ...(group.items[0]?.linksTo === "tickets" && group.items[0].ticketId ? { ticket: group.items[0].ticketId } : {}),
   };
 }
 
@@ -645,9 +648,8 @@ export function ticketCard(t: FmTicket, at: TicketAt = {}): CardView {
 
 /** ⚠️ A LINK TO A TICKET SAYS IT ONE WAY (architecture review, 2026-12-14, item 6: the Inbox said "Leak sensor: leak
  *  detected, ticket in progress", the device's window "Ticket in progress: Replace leak sensor battery"): while its
- *  device is wrong (`live`, the line of its lost contact or alarm), "<device>: <its state>, ticket in progress", in Open
- *  issues' link line (cockpitIssues) and the device's window alike (ticketCard `link`); its device reading right, the
- *  ticket's title alone. Pure. */
+ *  device is wrong (`live`, the line of its lost contact or alarm), "<device>: <its state>, ticket in progress", in the
+ *  device's window (ticketCard `link`); its device reading right, the ticket's title alone. Pure. */
 export function ticketLinkWords(live: AttentionItem): string {
   const said = live.detail ? `${live.detail.charAt(0).toLowerCase()}${live.detail.slice(1)}, ` : "";
   return `${live.title}: ${said}${STAGE_WORDS.ticket.card.toLowerCase()}`;

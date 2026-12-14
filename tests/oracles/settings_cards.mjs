@@ -513,8 +513,8 @@ console.log("\n  a device's own settings:");
   const at = (w) => pump.indexOf(w);
   ck("its fields in order: Name, Room, Show together with, More", at("Name") >= 0 && at("Name") < at("Room")
      && at("Room") < at("Show together with") && at("Show together with") < at("More"), pump);
-  ck("  ...its room as the villa resolves it, read only, saying where it is changed",
-     pump.includes("Pool · set in the villa's system") && pump.includes("The room is changed in the villa's system, not here."), pump);
+  ck("  ...its room as the villa resolves it, read only, where it is changed said once, in its (i)",
+     pump.includes("|Room|[icon]|Pool|") && !pump.includes("set in the villa's system") && !pump.includes("not here"), pump);
   ck("  ...\"More\" folded: Type, Category, Linked entity and Automation are not drawn until it is opened",
      !pump.includes("Type") && !pump.includes("Category") && !pump.includes("Linked entity") && !pump.includes("Automation"), pump);
   ck("  ...a device in a group shows the devices it is shown with", words("sensor.example_kitchen_humidity").includes("Kitchen Temperature"));

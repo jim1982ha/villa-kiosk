@@ -95,7 +95,6 @@ export default function CockpitModal({
   // the moves a card or a link makes inside the Cockpit, each where its case lives (messagesModel.caseHome)
   const raiseTicket = (device: string) => onLand({ tab: "tickets", target: { kind: "raise", device } });
   const editTicket = (record: string) => onLand({ tab: "tickets", target: { kind: "edit", record } });
-  const showTicket = (ticket: string) => onLand(homeOf({ ticket }));
   const openFaults = (devices: string[]) => onLand(homeOf({ devices, deviceOf }));
 
   return (
@@ -122,7 +121,7 @@ export default function CockpitModal({
             onTab={onTab} onOpenFaults={openFaults} />
         ) : (
           <MessagesTab onOpenEntity={onOpenEntity} doors={doors} onRaiseTicket={raiseTicket}
-            onEditTicket={editTicket} onShowTicket={showTicket} onReportProblem={onReportProblem} onOpenTab={onTab}
+            onEditTicket={editTicket} onReportProblem={onReportProblem} onOpenTab={onTab}
             landing={landed} onLanded={onLanded} lastFilter={inboxFilter} onFilter={onInboxFilter} />
         )}
       </div>

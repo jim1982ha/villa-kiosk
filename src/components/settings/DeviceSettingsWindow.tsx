@@ -74,10 +74,11 @@ export function DeviceSettingsFields({ entityId }: { entityId: string }) {
   };
   const room = deviceRoom(resolvedRooms, entityId);
   const roomField = (
-    <CardField label="Room">
+    // ⚠️ WHERE THE ROOM IS CHANGED IS ITS (i) (owner, 2026-12-15: "Remove the redundant text for the room and show the
+    // description as tooltip of an (i) icon instead"): the field says the room alone, as every other field its value
+    <CardField label="Room" tip="The room is changed in the villa's system, not here.">
       <div className="device-settings-room" aria-readonly="true">
-        <span>{room || "None"} · set in the villa's system</span>
-        <span className="muted body-text">The room is changed in the villa's system, not here.</span>
+        <span>{room || "None"}</span>
       </div>
     </CardField>
   );
