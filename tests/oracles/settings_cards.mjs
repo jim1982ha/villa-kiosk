@@ -340,12 +340,12 @@ console.log("\n  a device's \"3D object\" field (owner, 2026-11-21): the model's
   const field = (card) => inside(at(card), "object-rows") || inside(at(card), "group-members");
   if (globalThis.__peek) console.log(field(cards(devices("on", "terrace")).find((c) => c.name === "Terrace Lamp")?.card ?? "").slice(0, 1500));
   const lamp = cards(devices("on", "terrace")).find((c) => c.name === "Terrace Lamp")?.card ?? "", pump = cards(devices()).find((c) => c.name === "Pool Pump")?.card ?? "";
-  // at the left: the object's name in the model, "in the 3D model", greyed, no ✕, its hover the device it showed first
+  // at the left: the object's name in the model alone, greyed, no ✕, its hover the device it showed first
   const model = (card) => inside(field(card), "object-model");
-  ck("each object at the left by its cube and its name \"in the 3D model\", fixed: no ✕, no field to type in",
-     text(model(lamp)).replace(/\|/g, "") === "[icon]Lamp_Kitchenin the 3D model"
+  ck("each object at the left by its cube and its name alone, fixed: no ✕, no field to type in",
+     text(model(lamp)).replace(/\|/g, "") === "[icon]Lamp_Kitchen"
      && /aria-readonly="true"/.test(model(lamp)) && !/<(button|input)/.test(model(lamp))
-     && text(model(pump)).replace(/\|/g, "") === "[icon]switch.example_pool_pumpin the 3D model", [text(model(lamp)), text(model(pump))]);
+     && text(model(pump)).replace(/\|/g, "") === "[icon]switch.example_pool_pump", [text(model(lamp)), text(model(pump))]);
   ck("  ...its hover says which device it showed originally", /data-tip="Originally: Pool Pump"/.test(model(pump))
      && /data-tip="Originally: Lamp Kitchen"/.test(model(lamp)), [model(pump).slice(0, 200), model(lamp).slice(0, 200)]);
   // at the right: the device that drives it, a chosen value with its ✕ when re-mapped here, empty with its hint if its own
@@ -353,8 +353,8 @@ console.log("\n  a device's \"3D object\" field (owner, 2026-11-21): the model's
   const hint = (card) => device(card).match(/placeholder="([^"]*)"/)?.[1]?.replace(/&#x27;/g, "'");
   ck("  ...re-mapped here: this device at the right as a chosen value, with its ✕ (back to the model's own device)",
      hint(lamp) === "Terrace Lamp" && /config-search-chosen/.test(device(lamp)) && /aria-label="Clear selection/.test(device(lamp)), device(lamp));
-  ck("  ...its own object: the right empty, saying it uses the model's own device, no ✕",
-     hint(pump) === "Uses the model's own device · search to show another one" && !/config-search-chosen/.test(device(pump))
+  ck("  ...its own object: the right empty, \"Edit entity…\" (owner, 2026-12-15), no ✕",
+     hint(pump) === "Edit entity…" && !/config-search-chosen/.test(device(pump))
      && !/aria-label="Clear selection/.test(device(pump)), device(pump));
   const rowsOf = (card) => [...field(card).matchAll(/<button class="row picker-option">([\s\S]*?)<\/button>/g)].map((m) => text(m[1].replace(/<wbr\/>/g, "")).replace(/^\||\|$/g, "").replace(/\|/g, " / "));
   globalThis.__open = true;

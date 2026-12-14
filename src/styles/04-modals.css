@@ -724,7 +724,6 @@
   color: var(--text-dim); font-size: var(--field-text); cursor: default; flex-wrap: wrap; column-gap: 6px;
 }
 .object-model > :first-child { min-width: 0; overflow-wrap: anywhere; }
-.object-model-words { white-space: nowrap; }
 @media (max-width: 640px) { .object-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
 .group-members-add { flex: 1 1 180px; min-width: 140px; }
 
