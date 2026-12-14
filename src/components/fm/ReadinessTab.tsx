@@ -19,6 +19,7 @@ import { pillClass, toneClass } from "@/fm/tone";
 import RecordCard from "./RecordCard";
 import { ShowAll, useTruncated } from "@/components/common/TruncatedList";
 import Button from "@/components/common/Button";
+import TextLink from "@/components/common/TextLink";
 
 const ICON: Record<CheckState, typeof CheckCircle2> = {
   pass: CheckCircle2, warn: AlertTriangle, fail: XCircle,
@@ -144,7 +145,7 @@ function CheckDetail({ check, onGo }: { check: ReadinessCheck; onGo: (to: CheckL
     if (link.word === "faults" && check.sources?.length) {
       out.push(<SourceIconRow key={`${link.word}-icons`} sources={check.sources} severity={check.state === "fail" ? "danger" : "warn"} />, " ");
     }
-    out.push(<button key={link.word} type="button" className="fm-text-link" onClick={() => onGo(link.to)}>{link.word}</button>);
+    out.push(<TextLink key={link.word} onGo={() => onGo(link.to)}>{link.word}</TextLink>);
     rest = rest.slice(at + link.word.length);
   }
   return <>{out}{rest}</>;

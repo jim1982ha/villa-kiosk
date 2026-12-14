@@ -306,7 +306,9 @@ export function issueAsTold(card: CardView, kept: readonly Announcement[]): Card
   });
   // ⚠️ A PILL NEVER REPEATS THE CARD'S WORDS (owner, 2026-11-01: "Missing" beside "… is missing from the villa's system"):
   // a state its lines say already is no pill; a state nothing says stays one (a device with no fault: "Unavailable")
-  const said = lines.flatMap((l) => [l.text, l.told?.title ?? "", l.told?.text ?? ""]);
+  // ...except on a ticket's one card (cockpitCard.ticketCard): its device's live state is always its first line (owner,
+  // 2026-12-14: a ticket's card says its device's live state; review of the ticket's one card)
+  const said = card.ticket === undefined ? lines.flatMap((l) => [l.text, l.told?.title ?? "", l.told?.text ?? ""]) : [];
   const unsaid = (s: { text: string }) => !said.some((words) => saysWord(words, s.text));
   const status = card.status?.filter(unsaid);
   // ...nor a problem's own state, in its header on a card of several (cockpitCard.lineStrip)

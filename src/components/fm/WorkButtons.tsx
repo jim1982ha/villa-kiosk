@@ -79,7 +79,7 @@ export function useCardWork(): CardWork {
 /** ⚠️ EVERY WORK BUTTON CARRIES AN ICON (owner, 2026-11-04: "use 1 word label and icon in the button", on a phone,
  *  and "consistently adjust cards on laptop screens"): it had been Open Ticket's wrench (owner, 2026-10-14) and Edit
  *  Ticket's pencil only. The same icon for the same act on every card. */
-const ICON: Record<WorkActionKind, ReactNode> = {
+const ICON: Record<ButtonKind, ReactNode> = {
   done: <Check size={14} aria-hidden />,
   doneNew: <Check size={14} aria-hidden />,
   ticketDone: <Check size={14} aria-hidden />,
@@ -91,7 +91,15 @@ const ICON: Record<WorkActionKind, ReactNode> = {
   editTicket: <Pencil size={14} aria-hidden />,
   closeTicket: <Ban size={14} aria-hidden />,
   reopen: <RotateCcw size={14} aria-hidden />,
+  logTask: <ClipboardCheck size={14} aria-hidden />,
 };
+
+/** What a work button does: a card's step on a fault or a ticket (fm/deviceWork), or a task's Log on its one card (owner,
+ *  2026-12-14: one card per task, on the Schedule tab's board, with Log, Pause and Edit together), its completion form. */
+type ButtonKind = WorkActionKind | "logTask";
+
+/** A button's words: the one wording per action (fm/deviceWork), a task's Log's. */
+const wordsOf = (kind: ButtonKind): string => (kind === "logTask" ? "Log" : WORK_ACTIONS[kind].label);
 
 /** What a work button says: its icon, then its words (fm/deviceWork's ONE wording per action) — a card's buttons and
  *  the Tickets tab's own and a device window's "Open Ticket" alike (WorkButton). ⚠️ THE SAME WORDS ON EVERY SCREEN (owner,
@@ -102,30 +110,19 @@ function WorkLabel({ icon, label }: { icon: ReactNode; label: string }) {
 }
 
 /** ⚠️ ONE WORK BUTTON (owner, 2026-11-06: a device window's wrench, beside Edit, opened the same ticket form as the
- *  Cockpit's Open Ticket under another look): a segment of a card's bar, the Tickets tab's own Open Ticket and a device
- *  window's are each this one button, its icon and words WorkLabel's, its look the one button's (common/Button; `main`:
+ *  Cockpit's Open Ticket under another look): a segment of a card's bar, the Tickets tab's own Open Ticket, a device
+ *  window's and a task's Log (its card's main action, green, as Done; architecture review, 2026-12-14: it was a button
+ *  of its own, LogTaskButton) are each this one button, its icon and words WorkLabel's, its look the one button's (common/Button; `main`:
  *  the card's main action, green, the bar's main segment: 07-facility.css .fm-bar-main, owner 2026-11-05). ⚠️ ONE LOOK
  *  FOR EVERY BUTTON ON A CARD (owner, 2026-10-30: Done · Need help were filled green beside Open Ticket · Close
  *  outlined, on the same Inbox): a card's record's buttons (AnnouncementContent.ButtonRow: VESTA's Done, the doorbell's
  *  Unlock) are the same plain Button. A change to it changes every place. */
 export function WorkButton({ kind, onClick, main = false, ariaLabel }: {
-  kind: WorkActionKind; onClick: () => void; main?: boolean; ariaLabel?: string;
+  kind: ButtonKind; onClick: () => void; main?: boolean; ariaLabel?: string;
 }) {
   return (
     <Button className={main ? "fm-bar-main" : undefined} label={ariaLabel} onClick={onClick}>
-      <WorkLabel icon={ICON[kind]} label={WORK_ACTIONS[kind].label} />
-    </Button>
-  );
-}
-
-/** ⚠️ A TASK'S LOG, ON ITS ONE CARD (owner, 2026-12-14: one card per task, on the Schedule tab's board, with Log, Pause
- *  and Edit together): its completion form, the card's main action (green, as Done), drawn as every work button is
- *  (WorkLabel). It was also a late task's button on an Inbox card and in its device's window (owner, 2026-12-06), which
- *  now say "2 maintenance tasks late" and open the Schedule tab. */
-export function LogTaskButton({ onClick }: { onClick: () => void }) {
-  return (
-    <Button className="fm-bar-main" onClick={onClick}>
-      <WorkLabel icon={<ClipboardCheck size={14} aria-hidden />} label="Log" />
+      <WorkLabel icon={ICON[kind]} label={wordsOf(kind)} />
     </Button>
   );
 }
