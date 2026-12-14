@@ -1,3 +1,9 @@
+## 2.496.1050
+
+- While a ticket's device is offline or in alarm, Inbox › Issues shows that device's card again, as before, instead of a link: its state ("Unavailable", "Leak detected"), "Ticket in progress", and Done, Edit Ticket and Need help. It is grey for a device offline, red for an alarm. Once the device reads right, the ticket is in the Tickets tab alone.
+- The Rooms window (a long press on Rooms) lists the rooms A to Z, as the ring's floor lists do.
+- A device's settings: the Room field shows the room alone; "The room is changed in the villa's system, not here." is in its (i).
+
 ## 2.496.1049
 
 - A ticket is said one way everywhere: the pop-up notice of a ticket's alert now shows the same name and first line as the ticket's card in the Tickets tab (the ticket's title, the alert's name, the device's live state, "Ticket in progress"). A link to a ticket reads the same in Inbox › Open issues and in the device's window, for example "Leak sensor: leak detected, ticket in progress", and the ticket's title alone once the device reads right.

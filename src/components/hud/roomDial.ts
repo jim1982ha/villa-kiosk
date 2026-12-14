@@ -82,10 +82,16 @@ const BAR_GAP = 12;            // the last row ends this far above the bottom ba
 /** A room name's drawn width at the rows' size, when the screen cannot measure it (a check): a generous guess. */
 const guessWidth = (label: string): number => label.length * 7;
 
-/** A floor's rooms, alphabetical — reads as a deliberately organised list
- *  rather than whatever order rooms happened to be added. */
+/** ⚠️ ROOMS ARE LISTED A TO Z, EVERYWHERE (owner, 2026-12-15: "make sure the rooms appear in alphabetical order"):
+ *  the ring's rooms of a floor and the Rooms window alike, never the order they were added in ("Bedroom 2" before
+ *  "Bedroom 10"). Pure. */
+export function roomsInOrder<P extends Pick<TeleportPoint, "name">>(points: readonly P[]): P[] {
+  return [...points].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+}
+
+/** A floor's rooms, A to Z (roomsInOrder). */
 export function roomsOnFloor(points: readonly TeleportPoint[], floor: number): TeleportPoint[] {
-  return points.filter((p) => (p.floor ?? 1) === floor).sort((a, b) => a.name.localeCompare(b.name));
+  return roomsInOrder(points.filter((p) => (p.floor ?? 1) === floor));
 }
 
 /** Half the rooms' height on the arc: their middles, first to last, one row apart. */

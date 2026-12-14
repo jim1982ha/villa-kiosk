@@ -18,7 +18,7 @@ import { faultSource } from "@/fm/issueSource";
 import type { FmData } from "@/fm/fmTypes";
 import type { HassEntity } from "@/types/ha.types";
 import { groupAttention, ticketCases, type AttentionItem, type OnWatch, type TicketCase, type VillaAttention } from "./attention";
-import { CARD_TONE_RANK, closedCards, cockpitCard, confirmingCards, ticketCard, ticketLinkWords, type CardView, type TicketAt } from "./cockpitCard";
+import { CARD_TONE_RANK, closedCards, cockpitCard, confirmingCards, ticketCard, type CardView, type TicketAt } from "./cockpitCard";
 import type { labelOf } from "./EntityMap";
 
 export interface CockpitIssues {
@@ -29,7 +29,7 @@ export interface CockpitIssues {
   /** The faults that are over, the last closed first: the Closed section's, with what VESTA told of them. */
   closed: CardView[];
   /** The alerts of the tickets' cards (`tickets`: in progress, being confirmed or closed, the Tickets tab's, one list):
-   *  their one card is in the Tickets tab, so VESTA's message of one is listed nowhere in the Inbox
+   *  their one card is in the Tickets tab, so VESTA's message of one is listed in the Inbox only on its device's card while that device is wrong
    *  (messagesModel.messagePlaces "ticket", for a profile with the Tickets tab) and a link to one lands there (caseHome). */
   ticketAlerts: number[];
   /** Each ticket's one card (cockpitCard.ticketCard), in progress, being confirmed and closed, listed nowhere in the
@@ -89,7 +89,7 @@ export function cockpitIssues(view: Pick<VillaAttention, "attentionItems" | "dev
   return {
     // ⚠️ IN THEIR COLOUR'S ORDER (owner, 2026-11-05): red, amber, grey, then what is being handled; within a colour the
     // grouping's own order (attention.groupAttention), a stable sort
-    open: groupAttention([...split.inbox, ...(withTickets ? ticketLinks(split.tickets) : ticketedLive(split.tickets))])
+    open: groupAttention([...split.inbox, ...(withTickets ? wrongAgain(split.tickets, ticketed) : ticketedLive(split.tickets))])
       .map((g) => cockpitCard(g, cadence, now)).sort((a, b) => CARD_TONE_RANK[a.tone ?? "warn"] - CARD_TONE_RANK[b.tone ?? "warn"]),
     // ⚠️ RIGHT AGAIN IS ON WATCH (owner, 2026-11-12): a fault waiting out the Agent's clear wait (attention's `clearing`)
     // beside the closed faults VESTA confirms, one card per device, the soonest close first
@@ -110,26 +110,18 @@ function ticketedLive(cases: readonly TicketCase[]): AttentionItem[] {
   return [...new Set(cases.flatMap((c) => c.live))];
 }
 
-/** ⚠️ A TICKET'S DEVICE WRONG AGAIN IS SAID IN OPEN ISSUES, AS A LINK (review of 2026-12-14; owner: "one case one card",
- *  "there can be links of course, when relevant"): a leak sounding, a lock jammed, a device offline on a ticket's device
- *  was red on the map and in the top bar's colour while Open issues said "Nothing needs attention.". One line per such
- *  ticket, "Leak sensor: leak detected, ticket in progress" (cockpitCard.ticketLinkWords), its words the link to the
- *  ticket's card in the Tickets tab (`linksTo` "tickets"), in the live state's colour, counted as an open issue; never a card of its own (no buttons, no
- *  Status: those are the ticket's). Its twins share it. Pure. */
-function ticketLinks(cases: readonly TicketCase[]): AttentionItem[] {
-  const seen = new Set<AttentionItem[]>();
-  return cases.flatMap((c) => {
-    const live = c.live[0];
-    if (!live || seen.has(c.live)) return [];
-    seen.add(c.live);
-    return [{
-      id: `ticket-link:${c.ticketId}`, kind: live.kind, ...(live.critical ? { critical: true } : {}),
-      // the words every link to this ticket says (the device window's too: ticketCard `link`)
-      title: ticketLinkWords(live),
-      source: "live" as const, linksTo: "tickets" as const, ticketId: c.ticketId,
-      ...(live.openedAt ? { openedAt: live.openedAt } : {}),
-    }];
-  });
+/** ⚠️ A TICKET'S DEVICE WRONG AGAIN IS A CARD IN OPEN ISSUES (owner, 2026-12-15: "Instead of showing a link in this
+ *  screen: show it as a card, like it was before"; it was a link line since 2026-12-14): a leak sounding, a lock jammed,
+ *  a device offline on a ticket's device is its device's ordinary card, its live state with the ticket's line folded on
+ *  it (attention.groupAttention), "Ticket in progress" its move and Edit Ticket its button, counted as an open issue.
+ *  Its device reading right again, the ticket is the Tickets tab's alone. `ticketed`: the problems ticketCases took out
+ *  of the Inbox. Pure. */
+function wrongAgain(cases: readonly TicketCase[], ticketed: readonly AttentionItem[]): AttentionItem[] {
+  const wrong = cases.filter((c) => c.live.length > 0);
+  const ids = new Set(wrong.map((c) => c.ticketId));
+  const live = new Set(wrong.flatMap((c) => c.live));
+  return ticketed.filter((i) => live.has(i)
+    || (i.kind === "fault" && [i.ticketId, ...(i.twins ?? [])].some((id) => id !== undefined && ids.has(id))));
 }
 
 /** Ticket `t`'s one card among `issues.tickets` (cockpitCard.ticketCard): what the Tickets tab draws and a device window's
