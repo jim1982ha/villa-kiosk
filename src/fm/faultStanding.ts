@@ -2,6 +2,9 @@
 // WHERE A FAULT STANDS IN ITS LIFE: Open issues › Watch › Closed, and until when. ONE answer per record, from the record
 // and what its alert's line reads of its device (its `closing`): every list, count and mark of the Cockpit reads it.
 // The words of each place (how it was closed, "Closes 02:00") are fm/faultConfirm's; which place, here only.
+// A ticket's places are the Tickets tab's (in progress, being confirmed, Closed), a fault's the Inbox's (owner,
+// 2026-12-14: a ticket lives in the Tickets tab alone): the same answer, two sets of lists (confirmingFaults and
+// closedFaults, confirmingTickets and closedTicketsNow).
 //
 // ⚠️ FIVE FILES DECIDED IT (architecture review, 2026-11-13): attention took a fault right again or held as expected
 // out of Open issues, faultConfirm placed a closed one, cockpitIssues rebuilt the Watch card of the first kind and
@@ -17,7 +20,7 @@ import { clockTime, docDate } from "@/utils/dateText";
 import { clearingFault, closedTold, type ClosedFault, type ConfirmingFault } from "./faultConfirm";
 import { nextAt } from "./faultTiming";
 import { agentOwned } from "./issueSource";
-import { closedAsLasting, isTicketResolved } from "./fmEngine";
+import { closedAsLasting, closedTickets, isTicketRecord, isTicketResolved } from "./fmEngine";
 import type { FmData, FmTicket } from "./fmTypes";
 
 /** How many of the Agent's looks (cadence.checkMinutes) a fault past its moment is still shown for: its verdict lands
@@ -110,21 +113,45 @@ export function watchOrder(a: ConfirmingFault, b: ConfirmingFault): number {
   return order(a) - order(b) || (a.closedAt || 0) - (b.closedAt || 0) || a.ticket.id.localeCompare(b.ticket.id);
 }
 
-/** Every resolved fault on Watch now (being confirmed, or about to be), in watchOrder. The open ones on Watch come with
- *  their alert's line (attention's `clearing`): their place needs what their device reads. */
-export function confirmingFaults(d: FmData, cadence: AgentCadence | null, now: number = Date.now()): ConfirmingFault[] {
+/** The resolved records on Watch now (being confirmed, or about to be), in watchOrder: the faults never taken on (the
+ *  Inbox's Watch: `tickets` false) or the tickets (the Tickets tab's, being confirmed: `tickets` true). ⚠️ A TICKET IS
+ *  THE TICKETS TAB'S ALONE (owner, 2026-12-14; fmEngine.isTicketRecord): while VESTA confirms its close it was on the
+ *  Inbox's Watch and already under Tickets › Closed. */
+function onWatch(d: FmData, tickets: boolean, cadence: AgentCadence | null, now: number): ConfirmingFault[] {
   return d.tickets.flatMap((t) => {
-    if (!isTicketResolved(t)) return [];
+    if (!isTicketResolved(t) || isTicketRecord(t) !== tickets) return [];
     const s = faultStanding(t, cadence, now);
     return s.place === "watch" ? [s.fault] : [];
   }).sort(watchOrder);
 }
 
+/** Every resolved fault on the Inbox's Watch now, tickets left to the Tickets tab (onWatch). The open ones on Watch come
+ *  with their alert's line (attention's `clearing`): their place needs what their device reads. */
+export function confirmingFaults(d: FmData, cadence: AgentCadence | null, now: number = Date.now()): ConfirmingFault[] {
+  return onWatch(d, false, cadence, now);
+}
+
+/** Every closed ticket VESTA still confirms (onWatch): the Tickets tab lists it with the tickets, saying when it closes,
+ *  never under its Closed until VESTA lets it go (one place at every moment, as a fault's Watch then Closed). */
+export function confirmingTickets(d: FmData, cadence: AgentCadence | null, now: number = Date.now()): ConfirmingFault[] {
+  return onWatch(d, true, cadence, now);
+}
+
 /** ⚠️ WHAT LEFT THE WATCH LIST GOES TO CLOSED (owner, 2026-11-01: "i expect to see them go in the closed section"):
- *  every resolved fault closed now, the last closed first; the server drops them after their retention window. */
+ *  every resolved fault closed now, the last closed first; the server drops them after their retention window. The
+ *  tickets are Tickets › Closed's (closedTicketsNow). */
 export function closedFaults(d: FmData, cadence: AgentCadence | null, now: number = Date.now()): ClosedFault[] {
-  return d.tickets.flatMap((t) => { const s = faultStanding(t, cadence, now); return s.place === "closed" ? [s.fault] : []; })
-    .sort((a, b) => (b.closedAt || 0) - (a.closedAt || 0));
+  return d.tickets.flatMap((t) => {
+    if (isTicketRecord(t)) return [];
+    const s = faultStanding(t, cadence, now);
+    return s.place === "closed" ? [s.fault] : [];
+  }).sort((a, b) => (b.closedAt || 0) - (a.closedAt || 0));
+}
+
+/** Tickets › Closed: the closed tickets (fmEngine.closedTickets, latest closed first) VESTA no longer confirms
+ *  (confirmingTickets lists those). */
+export function closedTicketsNow(d: FmData, cadence: AgentCadence | null, now: number = Date.now()): FmTicket[] {
+  return closedTickets(d.tickets).filter((t) => faultStanding(t, cadence, now).place === "closed");
 }
 
 /** The resolved records whose device's live state is no open issue: exactly those on Watch. ⚠️ THOSE ABOUT TO BE TOO

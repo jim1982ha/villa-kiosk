@@ -34,7 +34,7 @@ import type { Since } from "@/config/presence";
 export type AttentionKind = "unavailable" | "fault" | "schedule" | "alarm";
 
 /** The Cockpit tab a link line of Open issues opens (AttentionItem `opens`). */
-export type LinkTab = "schedule";
+export type LinkTab = "schedule" | "tickets";
 
 /** The key of Open issues' one line of late maintenance tasks (attentionOf). */
 export const LATE_TASKS_LINE = "schedule:late";
@@ -284,6 +284,42 @@ export function groupAttention(items: readonly AttentionItem[]): AttentionGroup[
   return groups.sort((a, b) => ATTENTION_RANK[a.kind] - ATTENTION_RANK[b.kind]
     || a.title.localeCompare(b.title) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
+
+/** A ticket's case among the villa's problems (ticketCases): its live state lines (the device's lost contact or alarm the
+ *  ticket is about, mergeFaults' line it is folded onto), none when the device reads right. */
+export interface TicketCase { ticketId: string; live: AttentionItem[] }
+
+/** ⚠️ OPEN ISSUES HOLD NO TICKET (owner, 2026-12-14: "so we never see double reports or faults or cards, for a single
+ *  case"; a ticket lives in the Tickets tab alone, fmEngine.isTicketRecord): `items` split into the Inbox's (`inbox`)
+ *  and each ticket's case (`tickets`, one per ticket in progress, its twins under it): the ticket, its twins, and the
+ *  live state it is about (the line groupAttention folds it onto, mergeFaults: the same entity, or the device offline),
+ *  so a device's offline line never stands as a second card of its ticket's case, with an Open Ticket that would raise
+ *  another. Its live state is the ticket's card's (TicketsTab) and Open issues' link to it (cockpitIssues). Another
+ *  fault of the device, never taken on, stays the Inbox's. Pure. */
+export function ticketCases(items: readonly AttentionItem[]): { inbox: AttentionItem[]; tickets: TicketCase[] } {
+  const ticket = (i: AttentionItem | undefined): boolean => i?.kind === "fault" && i.stage === "ticket";
+  const out = new Set<string>();
+  const tickets: TicketCase[] = [];
+  const drop = (i: AttentionItem, live: AttentionItem[]) => {
+    out.add(i.id);
+    for (const id of i.twins ?? []) out.add(`fault:${id}`);
+    for (const id of [i.ticketId, ...(i.twins ?? [])]) if (id) tickets.push({ ticketId: id, live });
+  };
+  for (const g of groupAttention(items)) {
+    for (const i of g.items) {
+      if (ticket(i)) drop(i, []);
+      else if (i.fault && ticket(i.fault)) {
+        out.add(i.id);
+        // the original line (groupAttention's are copies carrying `fault`)
+        drop(i.fault, items.filter((x) => x.id === i.id));
+      }
+    }
+  }
+  return { inbox: items.filter((i) => !out.has(i.id)), tickets };
+}
+
+/** The Inbox's half of ticketCases: `items` without the tickets in progress and the live states they are about. Pure. */
+export const withoutTickets = (items: readonly AttentionItem[]): AttentionItem[] => ticketCases(items).inbox;
 
 const SEVERITY_RANK: Record<AttentionSeverity, number> = { danger: 0, warn: 1, lost: 2 };
 

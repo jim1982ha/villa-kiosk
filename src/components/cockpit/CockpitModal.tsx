@@ -52,6 +52,11 @@ interface CockpitModalProps {
   editTicket?: string;
   onEditTicket: (ticketId: string) => void;
   onTicketEditOpened?: () => void;
+  /** The Tickets tab brings this ticket's card into view, marked (a link to a ticket, screen.ticketShown). */
+  showTicket?: string;
+  /** A link to a ticket (Open issues' line for a ticket's device wrong again): its card in the Tickets tab. */
+  onShowTicket: (ticketId: string) => void;
+  onTicketShown?: () => void;
   /** A guest's "Report a problem" (Messages). */
   onReportProblem: () => void;
   /** The devices whose open issue Messages opens (a device window's warning). */
@@ -74,7 +79,7 @@ const MESSAGES_TAB: ModalTab<CockpitTab> = { id: "messages", label: "Inbox", ico
 
 export default function CockpitModal({
   onClose, onOpenEntity, doors, tab, onTab, reportFaultFor, onFaultFormOpened, onRaiseTicket,
-  editTicket, onEditTicket, onTicketEditOpened, onReportProblem, focusFaults, focusIssue, onOpenFaults, inboxStart,
+  editTicket, onEditTicket, onTicketEditOpened, showTicket, onShowTicket, onTicketShown, onReportProblem, focusFaults, focusIssue, onOpenFaults, inboxStart,
 }: CockpitModalProps) {
   // A profile without the Facility door sees the Cockpit's view alone, no strip.
   const tabs: ModalTab<CockpitTab>[] = doors.facility ? [MESSAGES_TAB, ...FACILITY_TABS] : [MESSAGES_TAB];
@@ -121,11 +126,11 @@ export default function CockpitModal({
         {held && <p className="muted body-text">{held}</p>}
         {shownTab !== "messages" ? (
           <FacilitySections tab={shownTab} onOpenEntity={onOpenEntity} editTicket={editTicket}
-            onTicketEditOpened={onTicketEditOpened} reportFaultFor={reportFaultFor} onFaultFormOpened={onFaultFormOpened}
+            onTicketEditOpened={onTicketEditOpened} showTicket={showTicket} onTicketShown={onTicketShown} reportFaultFor={reportFaultFor} onFaultFormOpened={onFaultFormOpened}
             onTab={onTab} onOpenFaults={onOpenFaults} />
         ) : (
           <MessagesTab onOpenEntity={onOpenEntity} doors={doors} onRaiseTicket={onRaiseTicket}
-            onEditTicket={onEditTicket} onReportProblem={onReportProblem} onOpenTab={onTab} focusFaults={focusFaults} focusIssue={focusIssue} start={inboxStart} />
+            onEditTicket={onEditTicket} onShowTicket={onShowTicket} onReportProblem={onReportProblem} onOpenTab={onTab} focusFaults={focusFaults} focusIssue={focusIssue} start={inboxStart} />
         )}
       </div>
 

@@ -13,7 +13,10 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Pencil, TriangleAlert } from "lucide-react";
 import { WorkButton, useCardWork } from "@/components/fm/WorkButtons";
-import { offersTicket } from "@/fm/deviceWork";
+import { deviceTicket, offersTicket } from "@/fm/deviceWork";
+import { STAGE_WORDS, faultName } from "@/fm/fmEngine";
+import type { FmTicket } from "@/fm/fmTypes";
+import { useFmData } from "@/fm/FmDataContext";
 import Button from "@/components/common/Button";
 import { usePanelActions } from "./PanelActionsContext";
 import { cardFocused, lateTaskLink, lateTasksOn, type LateTask } from "@/config/attention";
@@ -36,11 +39,18 @@ export function DeviceIssues({ onOpen }: {
   const { faults } = usePanelActions();
   const cards = useDeviceIssueCards();
   const late = useDeviceLateTasks();
+  const ticket = useDeviceTicket();
   if (!faults) return null;
+  // ⚠️ ONE LIST OF LINKS (owner, 2026-12-14: one card per case, "there can be links of course, when relevant"): a late
+  // task's line to the Schedule tab and a ticket's to the Tickets tab, each its words a link (.fm-text-link), alike
+  const links: WindowLink[] = [
+    ...(ticket ? [{ key: `ticket:${ticket.id}`, words: `${STAGE_WORDS.ticket.card}: ${faultName(ticket)}`, open: () => faults.showTicket(ticket.id) }] : []),
+    ...late.map((t, i) => ({ key: `late:${t.title}-${i}`, words: lateTaskLink(t), open: faults.openSchedule })),
+  ];
   // folded again for another device (its window opened from this one)
   return <>
     {cards.length > 0 && <DeviceIssueCards key={faults.ids.join("|")} cards={cards} faults={faults} onOpen={onOpen} />}
-    {late.length > 0 && <LateTaskLinks tasks={late} onOpen={faults.openSchedule} />}
+    {links.length > 0 && <WindowLinks links={links} />}
   </>;
 }
 
@@ -54,16 +64,35 @@ function useDeviceLateTasks(): LateTask[] {
   return useMemo(() => (key ? lateTasksOn(attentionItems, key.split("|"), deviceOf) : []), [attentionItems, deviceOf, key]);
 }
 
-/** ⚠️ A LINK, NEVER A SECOND CARD (owner, 2026-12-14: one card per task, on the Schedule tab; "there can be links of
- *  course, when relevant"): a device with a late task keeps its amber "!", and its window says why in one line per task,
- *  "Maintenance late: Clean AC filters", its words the link to the Schedule tab (.fm-text-link, as Open issues' late
- *  tasks' line). No Log, no Status: those are the task's card's. */
-function LateTaskLinks({ tasks, onOpen }: { tasks: readonly LateTask[]; onOpen: () => void }) {
+/** The open window's device's ticket in progress (deviceWork.deviceTicket): its first record, null for none or for a
+ *  profile that does not manage Facility work. */
+function useDeviceTicket(): FmTicket | null {
+  const { faults } = usePanelActions();
+  const { data } = useFmData();
+  const { cardOfRecord, deviceOf } = useVillaModel().devices;
+  const key = faults?.ids.join("|") ?? "";
+  return useMemo(() => {
+    if (!key) return null;
+    const ids = key.split("|");
+    return deviceTicket(data.tickets, cardOfRecord, (device) => cardFocused(device, ids, deviceOf))?.records[0] ?? null;
+  }, [data.tickets, cardOfRecord, deviceOf, key]);
+}
+
+/** One line of a device window that opens a case's card where it lives. */
+interface WindowLink { key: string; words: string; open: () => void }
+
+/** ⚠️ A LINK, NEVER A SECOND CARD (owner, 2026-12-14: one card per case, a task's on the Schedule tab, a ticket's on the
+ *  Tickets tab; "there can be links of course, when relevant"): a device with a late task keeps its amber "!", and its
+ *  window says why in one line per task, "Maintenance late: Clean AC filters", its words the link to the Schedule tab
+ *  (.fm-text-link, as Open issues' late tasks' line); a device with a ticket in progress, "Ticket in progress: <its
+ *  title>", the link to the ticket's card in the Tickets tab, in view and marked (screen "showTicket"). No Log, no Close, no
+ *  Status: those are the card's. */
+function WindowLinks({ links }: { links: readonly WindowLink[] }) {
   return (
     <div className="panel-issues">
-      {tasks.map((t, i) => (
-        <p key={`${t.title}-${i}`} className="body-text">
-          <button type="button" className="fm-text-link" onClick={onOpen}>{lateTaskLink(t)}</button>
+      {links.map((l) => (
+        <p key={l.key} className="body-text">
+          <button type="button" className="fm-text-link" onClick={l.open}>{l.words}</button>
         </p>
       ))}
     </div>
@@ -135,7 +164,9 @@ export function EditButton({ on, style }: { on?: "photo"; style?: CSSProperties 
 export function OpenTicketButton() {
   const { may, onReportFault } = usePanelActions();
   const cards = useDeviceIssueCards();
+  const ticket = useDeviceTicket();
   if (!may.reportFault) return null;
-  if (cards.some((c) => c.lines.some((l) => offersTicket(l.actions)))) return null;
+  // ...nor beside its ticket's link (WindowLinks: the ticket opens in the Tickets tab)
+  if (ticket || cards.some((c) => c.lines.some((l) => offersTicket(l.actions)))) return null;
   return <WorkButton kind="raiseTicket" onClick={onReportFault} />;
 }

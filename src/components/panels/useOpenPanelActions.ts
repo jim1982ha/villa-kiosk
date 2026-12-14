@@ -145,6 +145,7 @@ export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, r
       rows,
       faults: doors.facility ? { ids: header.issueIds, open: () => go({ type: "openFaults", ids: header.issueIds }),
         editTicket: (id) => go({ type: "editTicket", id }), raiseTicket: (id) => go({ type: "raiseTicket", id }),
+        showTicket: (id) => go({ type: "showTicket", id }),
         openSchedule: () => go({ type: "openWindow", window: "cockpit", tab: "schedule", fromPanel: true }) } : undefined,
     },
   };

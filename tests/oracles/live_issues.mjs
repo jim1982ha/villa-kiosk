@@ -385,15 +385,17 @@ ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets
 // buttons as drawn: "the buttons, drawn" below. WIRING the Tickets tab alone holds (it needs the Facility data to render):
 {
   const JSX = await import("../consistency/jsx.mjs");
-  const [open, shut] = JSX.elements(JSX.parseTsx("components/fm/TicketsTab.tsx"), "WorkButtons");
+  const [open, confirming, shut] = JSX.elements(JSX.parseTsx("components/fm/TicketsTab.tsx"), "WorkButtons");
   // owner, 2026-11-05 ("Status on top"): its bar the card's last part, under every record of it
   ck("a ticket is ONE card: its first record says its stage, its buttons the card's bar, under every record, the closed one its Reopen, no device name above",
-     /<RecordGroup key=\{g\.key\} actions=\{buttons\}>/.test(ticketsTab) && /const records = g\.records\.map\(workRecord\);/.test(ticketsTab)
+     /<RecordGroup actions=\{buttons\}>/.test(ticketsTab) && /const records = g\.records\.map\(workRecord\);/.test(ticketsTab)
      && /const buttons = <WorkButtons actions=\{ticketActions\(records\)\}/.test(ticketsTab)
      // its first record `stated` (its stage and who moved it: cockpitCard.ticketFace, checked by value above)
-     && /if \(g\.records\.length === 1\) return <Fragment key=\{g\.key\}>\{record\(g\.records\[0\], buttons\)\}<\/Fragment>;/.test(ticketsTab)
-     && /\{g\.records\.map\(\(t, i\) => record\(t, undefined, false, i === 0\)\)\}\s*<\/RecordGroup>/.test(ticketsTab)
+     && /const drawn = g\.records\.length === 1 \? record\(g\.records\[0\], buttons, true, true, head\)/.test(ticketsTab)
+     && /\{g\.records\.map\(\(t, i\) => record\(t, undefined, false, i === 0, i === 0 \? head : \{\}\)\)\}\s*<\/RecordGroup>/.test(ticketsTab)
      && JSX.propText(open, "actions") === "ticketActions(records)" && JSX.propText(shut, "actions") === "closedActions(workRecord(t), closedTold(t).reopen)"
+     // a closed ticket VESTA still confirms keeps the same Reopen (review of 2026-12-14)
+     && JSX.propText(confirming, "actions") === "closedActions(workRecord(c.ticket), closedTold(c.ticket).reopen)"
      // its standing Need help said on it, from the same records as its buttons (checked by value below)
      && JSX.propText(open, "asked") === "helpAsked(records)"
      && !/const title = head\.entityId/.test(ticketsTab));
@@ -535,9 +537,9 @@ ck("  ...and no figures above them (in progress, mean resolution, closed with no
   const card = JSX.elements(tab, "RecordCard").find((c) => JSX.propText(c, "who") !== null);
   ck("a ticket's card says its state once: its strip's stage and its who line only where the record is `stated`, the first of its card",
      // what `stated` says is checked by value (cockpitCard.ticketFace, "a ticket's records after its first" above)
-     !!card && JSX.propText(card, "who") === "face.who" && JSX.propText(card, "status") === "stated ? face.status : undefined"
+     !!card && JSX.propText(card, "who") === "head.who ?? face.who" && JSX.propText(card, "status") === "stated ? [...(head.live ?? []), ...(head.status ?? face.status)] : undefined"
      && /const face = ticketFace\(t, stated\);/.test(tt) && JSX.elements(tab, "StatusPill").length === 0
-     && /, false, i === 0\)\)\}/.test(tt), card && JSX.propText(card, "who"));
+     && /, false, i === 0, i === 0 \? head : \{\}\)\)\}/.test(tt), card && JSX.propText(card, "who"));
 }
 // owner, 2026-11-02: "Move the Open Ticket button from the Inbox page to the Tickets page"
 {
@@ -822,7 +824,7 @@ console.log("\n  every button, pressed (fm/workPress: one outcome per press, on 
      J(calls) === J([`advanceTickets ${J([["a"], "resolved", { photoIds: [] }])}`, `closeTickets ${J([["a"], true])}`, `closeTickets ${J([["a"]])}`, `helpTickets ${J([["a"]])}`])
      && done.done && !helped.done && helped.note === "Not saved", calls);
   const tabs = [...JSX.elements(JSX.parseTsx("components/fm/TicketsTab.tsx"), "WorkButtons"), icButtons];
-  ck("  ...every tab drawing work buttons opens the forms a press asks for (its `onOpen`)", tabs.length === 3 && tabs.every((b) => JSX.propText(b, "onOpen") !== null));
+  ck("  ...every tab drawing work buttons opens the forms a press asks for (its `onOpen`)", tabs.length === 4 && tabs.every((b) => JSX.propText(b, "onOpen") !== null));
 }
 ck("a ticket's notes wrap inside its card, never past its edge (owner, 2026-10-14: a long \"VESTA reads\" ran out)",
    /\.fm-record-main \{ display: flex; flex-direction: column; gap: 4px; min-width: 0;/.test(src("styles/07-facility.css"))
@@ -870,6 +872,8 @@ console.log("\n  one line per problem (owner, 2026-10-17: \"#49 · One mains pha
     updates: [step(ago(40 * HR), "open"), step(ago(39 * HR), "in_progress"), step(ago(30 * HR), "resolved"), step(ago(6 * HR), "open")] };
   world.fm.data.tickets.push(wasTicket, reopened);
   const shown = async (el) => text(renderToStaticMarkup(await withinVilla(world, el)));
+  // the gate's ticket draws VESTA's message of its alert #212, its photo addressed under the add-on's own address
+  globalThis.window = globalThis.window ?? { location: { pathname: "/" } };
   const { default: TicketsTab } = await import("@/components/fm/TicketsTab");
   const { default: TodayTab } = await import("@/components/fm/TodayTab");
   const { default: FaultForm } = await import("@/components/fm/FaultForm");

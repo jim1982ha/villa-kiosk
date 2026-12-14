@@ -770,6 +770,9 @@ function VillaView({ setSceneEntityIds, notices }: {
           editTicket={screen.ticketFor ?? undefined}
           onEditTicket={(id) => go({ type: "editTicket", id })}
           onTicketEditOpened={() => go({ type: "ticketEditOpened" })}
+          showTicket={screen.ticketShown ?? undefined}
+          onShowTicket={(id) => go({ type: "showTicket", id })}
+          onTicketShown={() => go({ type: "ticketShownOpened" })}
           onReportProblem={() => go({ type: "reportProblem" })}
           focusFaults={screen.faultsFocus ?? undefined}
           focusIssue={screen.issueFocus ?? undefined}
