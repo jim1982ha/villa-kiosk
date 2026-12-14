@@ -22,6 +22,7 @@ import { addRoom, removeRoom as roomRemoved } from "@/config/mappingEdits";
 import type { TeleportPoint, Vec3 } from "@/types/scene.types";
 import type { SceneManager } from "@/babylon/SceneManager";
 import Button, { buttonClass } from "@/components/common/Button";
+import { roomsInOrder } from "@/components/hud/roomDial";
 
 interface Props {
   manager: SceneManager | null;
@@ -48,7 +49,8 @@ function CornerButton({ label, onPress, children }: {
 
 export default function TeleportMenu({ manager, currentFloor, onClose, onTeleport }: Props) {
   const { config, update } = useConfig();
-  const points = config.teleportPoints;
+  // A to Z, as the ring lists them (roomDial.roomsInOrder)
+  const points = roomsInOrder(config.teleportPoints);
   /** Which in-app dialog is open, if any — see AskDialog for why these are not
    *  `prompt`/`confirm`/`alert`. `null` means none. */
   const [ask, setAsk] = useState<{ kind: "add" } | { kind: "remove"; name: string } | null>(null);
