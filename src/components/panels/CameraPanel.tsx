@@ -442,7 +442,10 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   useEffect(() => { zoom.reset(); }, [mapping.entityId, zoom.reset]);
 
   const renderView = () => {
-    if (!connected) return <Unavailable label="Not connected." />;
+    // ⚠️ THE CONNECTION NOTICE ALONE SAYS IT (owner, 2026-12-14: "so we never see double reports or faults or cards,
+    // for a single case"): the picture said "Not connected." under the notice column's "Disconnected, reconnecting…";
+    // it waits with its spinner (below), as in the notice's first seconds, before it speaks (ConnectionBanner)
+    if (!connected) return null;
     if (mode === "failed") return null; // said over the zoom layer, where its "Try again" can be pressed
     if (!player) return null; // this camera's player is being made — the spinner shows
 
@@ -502,8 +505,9 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
             {renderView()}
           </div>
           {/* An empty <video>/<img> mid-setup reads as "broken" rather than "loading": a spinner until a real frame
-              arrives. A camera that lost contact has the frame's notice instead (`lost`: no stream is asked). */}
-          {connected && !lost && mode !== "failed" && !frameReady && (
+              arrives, and while the app is not connected (the connection notice says why). A camera that lost
+              contact has the frame's notice instead (`lost`: no stream is asked). */}
+          {(!connected || (!lost && mode !== "failed" && !frameReady)) && (
             <div className="camera-loading">
               <div className="spinner" />
             </div>

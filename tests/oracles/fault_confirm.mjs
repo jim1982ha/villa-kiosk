@@ -243,7 +243,7 @@ console.log("\n  a hidden device: no device card in any section, its faults file
      { open: quiet.open.map((c) => c.key), watched: quiet.watched.map((c) => c.key) });
   // read once for the page by the announcements' provider, which hands them to Messages
   ck("  ...and Messages draws exactly these, its open issues and its Watched rows from useCockpitIssues (the profile's view)",
-     /const \{ open, watched, closed \} = issues;/.test(readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8"))
+     /const \{ open, watched, closed(, ticketAlerts)?(, inProgress)? \} = issues;/.test(readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8"))
      && /const issues = useCockpitIssues\(\);[\s\S]*cardOf, issues \}/.test(readFileSync(new URL("../../src/messages/AnnouncementsContext.tsx", import.meta.url), "utf8"))
      && /const view = useVillaAttention\(\);[\s\S]*cockpitIssues\(view, /.test(readFileSync(new URL("../../src/components/cockpit/useVillaAttention.ts", import.meta.url), "utf8")));
 }
@@ -364,13 +364,13 @@ console.log("\n  a closed record told once, on both Closed sections (architectur
       tickets: faultMove(t) ? drawnMove(faultMove(t), momentText) : undefined, ticketsReopen: closedActions(workRecord(t), closedTold(t).reopen).map((a) => a.label).join() };
   };
   const [m, v, c] = [told(mine), told(vestas), told(cleared)];
-  ck("the same words on Inbox › Closed and Tickets › Closed, by the action pressed and who",
-     m.inbox === m.tickets && m.inbox === `Resolved | No action needed by Owner, on ${momentText(T0)}`
-     && v.inbox === v.tickets && v.inbox === `Resolved | Done by JM, on ${momentText(T0)}`
+  // ⚠️ A CLOSED TICKET IS TICKETS › CLOSED'S ALONE (owner, 2026-12-14: a ticket lives in the Tickets tab alone)
+  ck("a closed ticket told on Tickets › Closed alone, by the action pressed and who; a fault never taken on on Inbox › Closed, in the same words",
+     m.inbox === undefined && m.tickets === `Resolved | No action needed by Owner, on ${momentText(T0)}`
+     && v.inbox === undefined && v.tickets === `Resolved | Done by JM, on ${momentText(T0)}`
      && c.inbox === c.tickets && c.inbox === `Cleared | On ${momentText(T0)}`, [m, v, c]);
-  ck("  ...and the same Reopen on both: a person's own ticket (nothing checks it again), never one VESTA checks",
-     m.inboxReopen === "Reopen" && m.ticketsReopen === "Reopen" && v.inboxReopen === "" && v.ticketsReopen === ""
-     && c.inboxReopen === "" && c.ticketsReopen === "", [m, v, c]);
+  ck("  ...and the same Reopen rule: a person's own ticket (nothing checks it again), never one VESTA checks",
+     m.ticketsReopen === "Reopen" && v.ticketsReopen === "" && c.inboxReopen === "" && c.ticketsReopen === "", [m, v, c]);
 }
 
 console.log("\n  gone or back as the Agent says:");

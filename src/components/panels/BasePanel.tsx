@@ -361,7 +361,8 @@ function VideoFrame({ label, entityId, offline, look, onClose }: {
       {look.view}
       {/* lost contact: the notice every device window shows, since when, over the picture (no spinner) */}
       {connected && offline && (
-        <div className="camera-loading"><UnavailableNotice entityId={entityId} /></div>
+        // the issue line comes and goes with the controls: hidden, it says nothing, and the notice says it all
+        <div className="camera-loading"><UnavailableNotice entityId={entityId} issueLineShown={chrome.shown} /></div>
       )}
       <div className="camera-bottom-row"
         // mouse only: a hover that holds the controls means nothing on touch, where it never clears

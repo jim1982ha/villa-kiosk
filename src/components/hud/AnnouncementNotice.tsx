@@ -30,7 +30,7 @@ import { RecordHead, stripTone } from "@/components/fm/RecordCard";
 import { cardLead } from "@/components/fm/sourceIcons";
 import Button from "@/components/common/Button";
 import type { ScreenAction } from "@/pages/screen";
-import type { MessagesFilter } from "@/messages/messagesModel";
+import type { CardPlace } from "@/messages/messagesModel";
 
 /** How the screen is moved (pages/Dashboard's `go`). */
 type Go = (a: ScreenAction) => void;
@@ -38,7 +38,10 @@ type Go = (a: ScreenAction) => void;
 /** ⚠️ AN ALERT'S NOTICE OPENS ITS CARD (owner, 2026-12-06: it offered only its ✕): the Cockpit's Inbox on its open
  *  issues, its card marked and in view when it stands for a device (openFaults, as a device window's warning). A
  *  profile that does not manage Facility work gets the Inbox alone (openFaults is not its). Pure: a check reads it. */
-export function openCardMoves(card: Pick<CardView, "entityId">, inbox: MessagesFilter = "issues"): ScreenAction[] {
+export function openCardMoves(card: Pick<CardView, "entityId" | "ticket">, inbox: CardPlace = "issues"): ScreenAction[] {
+  // ⚠️ A TICKET'S CARD IS THE TICKETS TAB'S (owner, 2026-12-14): its card there, in view and marked, as a device window's
+  // link to its ticket opens it (screen "showTicket"), never the Inbox, which no longer lists it
+  if (inbox === "tickets") return card.ticket ? [{ type: "showTicket", id: card.ticket }] : [];
   return [{ type: "openWindow", window: "cockpit", tab: "messages", inbox },
     ...(card.entityId ? [{ type: "openFaults" as const, ids: [card.entityId] }] : [])];
 }
@@ -144,8 +147,8 @@ export function AnnouncementFullScreenView({ announcement, onDismiss, buttons, t
  *  draws it over the pretend villa (tests/oracles/announcements.mjs). */
 export function OneNotice({ announcement, onDismiss, step, card, go, inbox = "issues" }: {
   announcement: Announcement; onDismiss: () => void; step: boolean; card: CardView | null; go?: Go;
-  /** The filter its card is listed under (AnnouncementsContext `inboxOf`): a visit's, Visits. */
-  inbox?: MessagesFilter;
+  /** Where its card is listed (AnnouncementsContext `inboxOf`): a visit's, Visits; a ticket's, the Tickets tab. */
+  inbox?: CardPlace;
 }) {
   const open = card && go ? (
     <Button className="vesta-notice-action" onClick={() => { openCardMoves(card, inbox).forEach(go); onDismiss(); }}>Open</Button>

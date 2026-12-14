@@ -21,7 +21,7 @@ import UpdateBanner from "@/components/hud/UpdateBanner";
 import AnnouncementNotice from "@/components/hud/AnnouncementNotice";
 import { AnnouncementsProvider, useAnnouncements, type MessagesWorld } from "@/messages/AnnouncementsContext";
 import VestaWindow from "@/components/messages/VestaThread";
-import AppNotice, { AppNoticeContext, useFailedCommandNotice, useRaisedNotices } from "@/components/hud/AppNotice";
+import AppNotice, { AppNoticeContext, useFailedCommandNotice, useRaisedNotices, type AppNoticeMessage } from "@/components/hud/AppNotice";
 import ProblemNotices from "@/components/hud/ProblemNotices";
 import { NoticeStack, NoticeView } from "@/components/hud/Notice";
 import FirstRunTips, { useFirstRunTips } from "@/components/hud/FirstRunTips";
@@ -48,7 +48,8 @@ import { displayLabelFor } from "@/config/EntityMap";
 import { deviceRoom } from "@/config/devicePlace";
 import { deriveHaScenes, runnableScenes, scenesForRoom } from "@/config/haScenes";
 import { CATEGORY_ICONS, CATEGORY_LABELS } from "@/config/EntityCategories";
-import { deviceLook, lookMarks, storeLookSource } from "@/utils/deviceActivity";
+import { badgeOwnerOf, deviceLook, lookMarks, storeLookSource } from "@/utils/deviceActivity";
+import { alertCovers } from "@/config/cockpitCard";
 import { chipRooms, shown as surfaceShown, roomChoicesFor, type Surface } from "./surfaces";
 import { START, screenReducer, type Screen, type ScreenAction } from "./screen";
 import type { Doors } from "@/auth/doors";
@@ -92,6 +93,11 @@ const OPENING = (
  * raised or an announcement read there would have gone nowhere, silently. They are built here, one level up, and the
  * page body (VillaView) renders under all of them; tests/oracles/app_opens.mjs opens the whole app to hold it.
  */
+/** How long after a fresh motion its "Motion detected" notice is taken back when an alert covering it arrives: the
+ *  villa alert that motion starts reaches this page a moment after it (the automation runs at once, the add-on's feed
+ *  is read as it changes: about a second). */
+const MOTION_HOLD_MS = 3000;
+
 export default function Dashboard({ world, piece }: {
   /** The villa's messages and VESTA's cards already answered: a check's pretend villa (App's `world`), never the app's. */
   world?: MessagesWorld;
@@ -131,7 +137,7 @@ function VillaView({ setSceneEntityIds, notices }: {
 }) {
   const { config, update, resolvedRooms } = useConfig();
   const { role } = useProfile();
-  const { inboxStart } = useAnnouncements();
+  const { inboxStart, waitingCards } = useAnnouncements();
   const { connect, entities, suppressedEntityIds, ws, haConfig, subscribeAll } = useHA();
   // ProfileGate does NOT guarantee a signed-in role before this page mounts
   // (v2.30.2's early scene preload — an explicit, informed trade-off, see
@@ -226,6 +232,20 @@ function VillaView({ setSceneEntityIds, notices }: {
   // subscribe time.
   const mappedIdsRef = useRef(mappedEntityIds);
   mappedIdsRef.current = mappedEntityIds;
+  // ⚠️ ONE CASE, ONE NOTICE (owner, 2026-12-14: "so we never see double reports or faults or cards, for a single
+  // case"): motion an open alert covers (cockpitCard.alertCovers: its card's device is the sensor's, or the one it is
+  // the linked entity of) is that alert's notice, never a second "Motion detected". Read inside the motion-toast
+  // subscription below, as the refs above.
+  const motionCoveredRef = useRef<(id: string) => boolean>(() => false);
+  motionCoveredRef.current = (id: string) => alertCovers(waitingCards, [id, badgeOwnerOf(id, config.entityMap)], villa.devices.deviceOf);
+  // the motion notices raised in the last MOTION_HOLD_MS: an alert covering one that arrives meanwhile takes it back
+  const recentMotion = useRef<{ id: string; message: AppNoticeMessage; at: number }[]>([]);
+  const withdrawNotice = notices.withdraw;
+  useEffect(() => {
+    const now = Date.now();
+    recentMotion.current = recentMotion.current.filter((r) => now - r.at <= MOTION_HOLD_MS);
+    for (const r of recentMotion.current) if (motionCoveredRef.current(r.id)) withdrawNotice(r.message);
+  }, [waitingCards, withdrawNotice]);
   // A category's list and a room's are what is placed on the map (config/onTheMap), each as this profile may see it
   // (deviceAccess): a diagnostic entity someone placed (a UniFi AP's "State" sensor bound to a 3D object) is listed, an
   // orphan signal sensor nobody placed is not; a category a role CAN see never lists an individually denied TYPE in it.
@@ -341,7 +361,7 @@ function VillaView({ setSceneEntityIds, notices }: {
   // a sensor already "on" when the page loads doesn't fire a stale alert.
   useEffect(() => {
     const wasOn = new Map<string, boolean>();
-    return subscribeAll((e) => {
+    const off = subscribeAll((e) => {
       const id = e.entity_id;
       // A motion/presence detector — BinarySensorClasses.isMotionSensor, the
       // one rule (device_class, or its id when HA reports none).
@@ -371,8 +391,15 @@ function VillaView({ setSceneEntityIds, notices }: {
       // append "— {label}" whenever a room WAS known too (a plain device
       // occupancy sensor's label, e.g. "Motion4 Occupancy"), so the identical
       // event read differently depending only on which entity fired it.
-      raiseNotice({ text: room ? `Motion detected · ${room}` : `Motion detected · ${label}`, tone: "active" });
+      const text = room ? `Motion detected · ${room}` : `Motion detected · ${label}`;
+      // said at once, unless an open alert covers it already; one arriving within MOTION_HOLD_MS takes it back (above)
+      if (motionCoveredRef.current(id)) return;
+      const message: AppNoticeMessage = { text, tone: "active" };
+      const now = Date.now();
+      recentMotion.current = [...recentMotion.current.filter((r) => now - r.at <= MOTION_HOLD_MS), { id, message, at: now }];
+      raiseNotice(message);
     });
+    return off;
   }, [subscribeAll, raiseNotice]);
 
   // The panel an entity opens to LOOK: the category decides (the same gate,
@@ -743,6 +770,9 @@ function VillaView({ setSceneEntityIds, notices }: {
           editTicket={screen.ticketFor ?? undefined}
           onEditTicket={(id) => go({ type: "editTicket", id })}
           onTicketEditOpened={() => go({ type: "ticketEditOpened" })}
+          showTicket={screen.ticketShown ?? undefined}
+          onShowTicket={(id) => go({ type: "showTicket", id })}
+          onTicketShown={() => go({ type: "ticketShownOpened" })}
           onReportProblem={() => go({ type: "reportProblem" })}
           focusFaults={screen.faultsFocus ?? undefined}
           focusIssue={screen.issueFocus ?? undefined}

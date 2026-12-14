@@ -13,6 +13,7 @@ import type { PanelProps } from "@/types/panel.types";
 import { readingOf } from "@/config/reading";
 import { useVillaModel } from "@/config/VillaModel";
 import { useStatusRule } from "./PanelActionsContext";
+import { useIssueLineSays } from "./DeviceWindowPieces";
 import { TrendText } from "./trendHue";
 import { binarySensorClassInfo } from "@/config/BinarySensorClasses";
 import { effectiveSensorClass, SENSOR_CLASS_ICON } from "@/config/SensorClasses";
@@ -21,6 +22,9 @@ export default function SensorPanel({ entity, mapping, onClose }: PanelProps) {
   const { devices } = useVillaModel();
   const r = readingOf(mapping.entityId, entity, mapping.type, useStatusRule(), devices.missing(mapping.entityId));
   const isBinary = r.kind === "binary";
+  // ⚠️ SAID ONCE (owner, 2026-12-14: "so we never see double reports or faults or cards, for a single case"): an alarm
+  // the window's issue line says already ("Leak detected", its card a tap away) draws no second pill of it
+  const alarmTold = useIssueLineSays("alarm", mapping.entityId, r.value);
   const unit = entity?.attributes.unit_of_measurement ?? "";
 
   // Same resolution the 3D badge uses (babylon/badgeIconKeys.ts) — device_class,
@@ -40,8 +44,9 @@ export default function SensorPanel({ entity, mapping, onClose }: PanelProps) {
     // presence window draws a sensor's the same way), in BasePanel's history slot.
     <BasePanel title={mapping.label} entityId={mapping.entityId} icon={icon} onClose={onClose}
       history={<ReadingHistory entityId={mapping.entityId} mappingType={mapping.type} />}>
-      {/* its reading, unless contact is lost: then the frame's notice (BasePanel), as in every device window */}
-      {r.contact !== "lost" && (r.pill ? <ReadingPill r={r} icon={BinaryIcon} /> : (
+      {/* its reading, unless contact is lost: then the frame's notice (BasePanel), as in every device window; nor an
+          alarm the issue line says */}
+      {r.contact !== "lost" && !(r.alarm && alarmTold) && (r.pill ? <ReadingPill r={r} icon={BinaryIcon} /> : (
       <div className="reading-large">
         {/* ⚠️ THE SAME RULE THE BADGE USES (utils/entityValue, inside
             config/reading): a 6570.989 W sensor reads "6.6 kW" here as on
