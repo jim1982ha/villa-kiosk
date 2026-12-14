@@ -1,3 +1,7 @@
+## 2.496.1051
+
+- A device's settings, under More: the 3D object row shows the object's name alone, without "in the 3D model", and the field beside it says "Edit entity…".
+
 ## 2.496.1050
 
 - While a ticket's device is offline or in alarm, Inbox › Issues shows that device's card again, as before, instead of a link: its state ("Unavailable", "Leak detected"), "Ticket in progress", and Done, Edit Ticket and Need help. It is grey for a device offline, red for an alarm. Once the device reads right, the ticket is in the Tickets tab alone.
