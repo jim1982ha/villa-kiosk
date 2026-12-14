@@ -21,12 +21,9 @@ import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { camerasToWatch, cameraOfPhoto } from "@/utils/panelRules";
 import type { Doors } from "@/auth/doors";
 import { useVillaModel } from "@/config/VillaModel";
-import { cardFocused, type LinkTab } from "@/config/attention";
-import { cardOfIssue, type CardView } from "@/config/cockpitCard";
-import type { IssueAsk } from "@/hooks/useIssueLink";
-import { issueInTickets, issueNotOpen } from "@/utils/issueLink";
-import { useAppNotice } from "@/components/hud/AppNotice";
-import { useFmData } from "@/fm/FmDataContext";
+import type { LinkTab } from "@/config/attention";
+import type { CardView } from "@/config/cockpitCard";
+import type { Landing } from "@/pages/screen";
 
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import { backendFetch } from "@/auth/sessionLost";
@@ -35,6 +32,7 @@ import { foldedLines, isReport, messagesView, followingFilter, openingFilter, un
   type MessagesFilter } from "@/messages/messagesModel";
 import FaultTiming from "@/components/fm/FaultTiming";
 import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
+import { PAGE_ROWS } from "@/components/common/paging";
 import FoldedList, { ListSection } from "@/components/common/FoldedList";
 import SegmentedGroup from "@/components/common/SegmentedGroup";
 import { AnnouncementContent, RecordButtons } from "@/components/messages/AnnouncementContent";
@@ -46,6 +44,7 @@ import { useCardWork, type CardWork } from "@/components/fm/WorkButtons";
 import { withCount } from "@/utils/countBadge";
 import { countOf } from "@/utils/countOf";
 import EmptyLine from "@/components/common/EmptyLine";
+import TextLink from "@/components/common/TextLink";
 import Button from "@/components/common/Button";
 
 /** ⚠️ ONE CARD OF THE INBOX, WHATEVER IT HOLDS (owner, 2026-11-01: "NEVER add dedicated lines of code for specific
@@ -63,7 +62,7 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
   onOpenEntity: (id: string) => void;
   onEditTicket: (ticketId: string) => void;
   onRaiseTicket: (entityId: string) => void;
-  /** A link line's tab opened (CardView `opens`: the Schedule tab of "2 maintenance tasks late"). */
+  /** A link line's tab opened (CardView `linksTo`: the Schedule tab of "2 maintenance tasks late"). */
   onOpenTab: (tab: LinkTab) => void;
   /** A link line to a ticket (CardView `ticket`: its device wrong again): that ticket's card in the Tickets tab. */
   onShowTicket?: (ticketId: string) => void;
@@ -74,10 +73,10 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
 }) {
   const ref = useInView<HTMLDivElement>(!!focused || (opened && !!onToggle), "start");
   const live = watch ? <WatchLive camera={watch.camera} onOpenEntity={onOpenEntity} /> : null;
-  if (item.kind === "issue" && item.card.opens) {
-    const { opens, ticket } = item.card;
-    const open = !canManage || !opens ? undefined
-      : ticket && onShowTicket ? () => onShowTicket(ticket) : () => onOpenTab(opens);
+  if (item.kind === "issue" && item.card.linksTo) {
+    const { linksTo, ticket } = item.card;
+    const open = !canManage ? undefined
+      : ticket && onShowTicket ? () => onShowTicket(ticket) : () => onOpenTab(linksTo);
     return <div ref={ref} className="messages-card"><IssueLink card={item.card} onOpen={open} /></div>;
   }
   return (
@@ -94,15 +93,11 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
 
 /** ⚠️ A LINK, NEVER A SECOND CARD (owner, 2026-12-14: "there can be links of course, when relevant"): a line of Open
  *  issues that counts problems whose one card is on another Cockpit tab ("2 maintenance tasks late", each task's card
- *  on the Schedule tab's board), its words the link that opens that tab, as a readiness check's linked word does
- *  (.fm-text-link). No buttons, no Status: those are the card's. `onOpen` absent (a profile without that tab): its
- *  words alone. */
+ *  on the Schedule tab's board; a ticket's device wrong again, its ticket's card), its words the link (TextLink, the
+ *  one link). No buttons, no Status: those are the card's. `onOpen` absent (a profile without that tab): its words
+ *  alone. */
 function IssueLink({ card, onOpen }: { card: CardView; onOpen?: () => void }) {
-  return (
-    <p className="body-text">
-      {onOpen ? <button type="button" className="fm-text-link" onClick={onOpen}>{card.title}</button> : card.title}
-    </p>
-  );
+  return <p className="body-text"><TextLink onGo={onOpen}>{card.title}</TextLink></p>;
 }
 
 /** ⚠️ A VISIT'S WATCH LIVE (owner, 2026-12-06, option B1): the camera that took the visit's main photo, opened in the
@@ -139,7 +134,7 @@ function useVisitCamera(): (a: Announcement) => VisitCamera | null {
   };
 }
 
-export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEditTicket, onShowTicket, onReportProblem, onOpenTab, focusFaults, focusIssue, start }: {
+export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEditTicket, onShowTicket, onReportProblem, onOpenTab, landing, onLanded, lastFilter = null, onFilter }: {
   onOpenEntity: (entityId: string) => void;
   /** Another Cockpit tab, from a link line of Open issues ("2 maintenance tasks late": the Schedule tab). */
   onOpenTab: (tab: LinkTab) => void;
@@ -150,41 +145,43 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   onRaiseTicket: (entityId: string) => void;
   /** A card's "Edit ticket": the Tickets tab, that record's form open. */
   onEditTicket: (ticketId: string) => void;
-  /** A link to a ticket: its card in the Tickets tab, in view and marked (screen "showTicket"). */
+  /** A link to a ticket: its card in the Tickets tab, in view and marked (messagesModel.caseHome, screen "land"). */
   onShowTicket?: (ticketId: string) => void;
   /** A guest's "Report a problem". */
   onReportProblem: () => void;
-  /** The devices whose issue opens (a device window's warning, screen "openFaults"). */
-  focusFaults?: readonly string[];
-  /** The alert a link asked for (screen.issueFocus): its card marked and in view, as a warning's. */
-  focusIssue?: IssueAsk;
-  /** Where it opens, when the opening says so (the top bar's Cockpit: Issues, owner 2026-11-14). It stays there until
-   *  another is chosen: what is unread no longer moves it. Absent: its own choice (openingFilter). */
-  start?: MessagesFilter;
+  /** Where the Inbox was asked to land (screen.landing), taken once (`onLanded`): its filter (the top bar's Cockpit:
+   *  Issues, owner 2026-11-14), kept until another is chosen, what is unread no longer moving it; and the cards of the
+   *  case asked for (a link, a notice's Open, a device window's warning: messagesModel.caseHome), marked and in view. */
+  landing: Landing | null;
+  onLanded: () => void;
+  /** The filter it was last on while the Cockpit is open (screen.inboxFilter), told each new one (`onFilter`): coming
+   *  back from another tab, it opens there. */
+  lastFilter?: MessagesFilter | null;
+  onFilter?: (filter: MessagesFilter) => void;
 }) {
-  const { devices } = useVillaModel();
   const canManage = doors.facility;
   const canReport = doors.reportFault;
 
   // ⚠️ THE PROVIDER'S ISSUES (AnnouncementsContext: useCockpitIssues, read once for the page): a second read here
   // recomputed every card on each push from the villa's system
-  const { kept, villa, unread, unreadReports, unreadVisits, issues, loaded } = useAnnouncements();
-  const { ready } = useFmData();
-  const say = useAppNotice();
+  const { kept, villa, unread, unreadReports, unreadVisits, issues } = useAnnouncements();
   const { open, watched, closed, ticketAlerts, inProgress } = issues;
   // ⚠️ ONE PER LIST (WorkButtons CardWork, as the Tickets tab's): one per card line, a second card's question left the
   // first one asking
   const work = useCardWork();
-  // something unread: opened on Notifications (ticket 18 of "One inbox"); a warning first
-  const opening = { warning: !!focusFaults?.length || !!focusIssue };
-  const [filter, setFilter] = useState<MessagesFilter>(() => start ?? openingFilter(unread, opening, unreadReports, unreadVisits));
+  // something unread: opened on Notifications (ticket 18 of "One inbox"); a landing's filter first, then the one it was
+  // last on while the Cockpit stayed open
+  const startFilter = landing?.filter ?? lastFilter;
+  const [filter, setFilter] = useState<MessagesFilter>(() => startFilter ?? openingFilter(unread, {}, unreadReports, unreadVisits));
   // ⚠️ UNTIL ONE IS CHOSEN, IT FOLLOWS WHAT IS UNREAD (architecture review, 2026-10-30): VESTA's feed may be read a moment
   // after the Cockpit opened (a reload), and the Inbox stayed on Issues over unread notifications
-  const [chosen, setChosen] = useState(!!start);
-  const pickFilter = (f: MessagesFilter) => { setChosen(true); setFilter(f); };
+  const [chosen, setChosen] = useState(!!startFilter);
+  // a filter chosen drops a landing's mark (`look`, below): the landing sets its own after choosing its filter; it is
+  // the Inbox's filter while the Cockpit stays open
+  const pickFilter = (f: MessagesFilter) => { setChosen(true); setFilter(f); setLook(null); onFilter?.(f); };
   useEffect(() => {
-    if (!chosen) setFilter((f) => followingFilter(f, unread, opening, unreadReports, unreadVisits));
-  }, [chosen, unread, unreadReports, unreadVisits]);     // `opening`: the Cockpit's, fixed while the tab is open
+    if (!chosen) setFilter((f) => followingFilter(f, unread, {}, unreadReports, unreadVisits));
+  }, [chosen, unread, unreadReports, unreadVisits]);
   // ⚠️ THE UNREAD ON THE FILTERS (owner, 2026-12-06, option A2): what was unread in the first draw (the opening marks it
   // all read), on each filter until it is looked at (unreadBadges)
   const [atOpening] = useState(() => ({ unread, unreadReports, unreadVisits }));
@@ -192,50 +189,53 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   useEffect(() => setLooked((s) => (s.has(filter) ? s : new Set([...s, filter]))), [filter]);
   const badges = unreadBadges(atOpening, new Set([...looked, filter]));
   const [selected, setSelected] = useState<string | null>(null);
-  // a device window's warning: the list on its card's filter, its card in view
-  // ...or a link to one alert's card (owner, 2026-12-07): the same mark, the same scroll
-  const focusKey = [...(focusFaults ?? []), ...(focusIssue ? [`#${focusIssue.number}@${focusIssue.asked}`] : [])].join("|");
-  const isFocus = focusKey
-    ? (card: CardView) => (focusIssue ? cardOfIssue(card, focusIssue.number) : cardFocused(card.entityId, focusFaults, devices.deviceOf))
-    : undefined;
+  // which sections are open: Open issues, Notifications and Reports open, Watch and Closed folded (owner, 2026-10-25,
+  // 2026-10-28)
+  const [folds, setFolds] = useState({ issues: true, notes: true, reports: true, visits: true, watch: false, closed: false });
+  const fold = (k: keyof typeof folds) => setFolds((f) => ({ ...f, [k]: !f[k] }));
 
   const view = messagesView({ open, watched, closed, announcements: kept, villa, ticketAlerts, filter, selected });
-  // ⚠️ THE FILTER THAT HOLDS ITS CARD (review of 2026-12-14): a visit is listed under Visits alone, and a link to its
-  // alert opened Issues and said "no longer open" while it waited there; the opening's filter first (a notice's Open)
-  const held = isFocus ? view.holder(isFocus, start ?? "issues") : null;
-  const focusFilter = held?.filter ?? "issues";
-  useEffect(() => {
-    if (!focusKey) return;
-    setSelected(null);
-    pickFilter(focusFilter);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusKey, focusFilter]);
   // ⚠️ OPEN ISSUES IN PAGES OF TEN, AS THE OTHERS (owner, 2026-12-06: "long lists are pages of ten")
   const issuesPaged = usePaged(view.issues, PAGE_CARDS);
   // ⚠️ THE VILLA'S RINGS AND VISITS, PAGES OF TEN (owner, 2026-12-06, option B1)
   const visitsPaged = usePaged(view.visits, PAGE_CARDS);
-  // ⚠️ A WARNING OPENS ON ITS CARD'S PAGE (owner, 2026-12-06): after usePaged, so its reset to the first page, when the
-  // cards are listed (they are empty under another filter) or their count moves, comes first and this one last
-  const focusList = filter === "visits" ? view.visits : view.issues;
-  const focusPaged = filter === "visits" ? visitsPaged : issuesPaged;
-  const focusAt = isFocus ? focusList.findIndex((i) => i.kind === "issue" && isFocus(i.card)) : -1;
-  useEffect(() => {
-    if (focusAt >= 0) focusPaged.go(Math.floor(focusAt / PAGE_CARDS));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusKey, focusAt, focusList.length, filter]);
-  // a link to an alert with no open card (closed since): said once the records are read, once per link
-  const missing = !!focusIssue && ready && loaded && !held?.open;
-  useEffect(() => {
-    if (!missing || !focusIssue) return;
-    // a ticket's alert: its one card is in the Tickets tab, opened there in view (screen "showTicket"), else said so
-    const ticket = issues.tickets.find((c) => cardOfIssue(c, focusIssue.number))?.ticket;
-    if (ticket && canManage && onShowTicket) { onShowTicket(ticket); return; }
-    say({ text: ticketAlerts.includes(focusIssue.number) ? issueInTickets(focusIssue.number)
-      : issueNotOpen(focusIssue.number), tone: "info" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link
-  }, [missing, focusIssue?.asked]);
   const paged = usePaged(view.notifications);
   const reportsPaged = usePaged(view.reports);
+  // ⚠️ A LINK TAKES YOU TO ITS CARD ONCE, THEN LETS YOU GO (review of 2026-12-14): a warning's or a link's card was
+  // marked again, its page and filter forced again, and "no longer open" said again, each time the Inbox came back.
+  // The landing (screen Landing, its filter and cards decided before the move: messagesModel.caseHome) is taken once:
+  // its filter chosen, its cards marked for this look (`look`), brought into view once its filter shows (`brought`);
+  // another filter chosen by hand, or leaving the tab, drops the mark
+  const [look, setLook] = useState<{ keys: readonly string[]; filter: MessagesFilter; asked: number } | null>(null);
+  const [brought, setBrought] = useState<{ asked: number; watch?: number; closed?: number } | null>(null);
+  useEffect(() => {
+    if (!landing) return;
+    setSelected(null);
+    if (landing.filter) pickFilter(landing.filter);
+    setLook(landing.target?.kind === "cards" ? { keys: landing.target.keys, filter: landing.filter ?? filter, asked: landing.asked } : null);
+    onLanded();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per landing
+  }, [landing?.asked]);
+  const marked = (i: MessageItem) => !!look && look.keys.includes(i.key);
+  // ...on its card's page, its folded section opened, a notification or a report opened: after usePaged, so its reset to
+  // the first page when the cards are listed (they are empty under another filter) comes first and this one last
+  useEffect(() => {
+    if (!look || look.filter !== filter || brought?.asked === look.asked) return;
+    const pageTo = (list: MessageItem[], pager: { go: (n: number) => void }, size: number) => {
+      const at = list.findIndex(marked);
+      if (at >= 0) pager.go(Math.floor(at / size));
+      return at >= 0;
+    };
+    const note = [...view.notifications, ...view.reports].find(marked);
+    if (note) setSelected(note.key);
+    const watchAt = view.watched.findIndex(marked), closedAt = view.closed.findIndex(marked);
+    if (watchAt >= 0 || closedAt >= 0) setFolds((f) => ({ ...f, watch: f.watch || watchAt >= 0, closed: f.closed || closedAt >= 0 }));
+    void (pageTo(view.issues, issuesPaged, PAGE_CARDS) || pageTo(view.visits, visitsPaged, PAGE_CARDS)
+      || pageTo(view.notifications, paged, PAGE_ROWS) || pageTo(view.reports, reportsPaged, PAGE_ROWS));
+    setBrought({ asked: look.asked, ...(watchAt >= 0 ? { watch: watchAt } : {}), ...(closedAt >= 0 ? { closed: closedAt } : {}) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per landing, when its filter shows
+  }, [look, filter]);
+  const sectionShow = (at: number | undefined) => (brought && at !== undefined ? { at, asked: String(brought.asked) } : undefined);
   const visitCamera = useVisitCamera();
   /** A ring or a visit's Watch live, wherever its card is listed (one card, every list alike). */
   const watchOf = (i: MessageItem) => {
@@ -243,10 +243,6 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
     const camera = record && visitCamera(record);
     return record && camera ? { record, camera } : null;
   };
-  // which sections are open: Open issues, Notifications and Reports open, Watch and Closed folded (owner, 2026-10-25,
-  // 2026-10-28)
-  const [folds, setFolds] = useState({ issues: true, notes: true, reports: true, visits: true, watch: false, closed: false });
-  const fold = (k: keyof typeof folds) => setFolds((f) => ({ ...f, [k]: !f[k] }));
   const { issues: showsIssues, notifications: showsNotes, reports: showsReports, visits: showsVisits } = view.shows;
   const item = view.selected;
   // ⚠️ UNDER ISSUES EVERY CARD IS WHOLE AND NOT PRESSED (owner, 2026-11-01); elsewhere a tap opens one, or folds the one open
@@ -256,7 +252,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
     <InboxCard key={i.key} item={i} opened={whole || item?.key === i.key} canManage={canManage} work={work}
       onToggle={whole ? undefined : () => setSelected(item?.key === i.key ? null : i.key)}
       onOpenEntity={onOpenEntity} onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket} onOpenTab={onOpenTab}
-      onShowTicket={onShowTicket} focused={i.kind === "issue" && !!isFocus?.(i.card)} watch={watchOf(i)} />
+      onShowTicket={onShowTicket} focused={marked(i)} watch={watchOf(i)} />
   );
 
   return (
@@ -279,10 +275,11 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
           tip={canManage ? <FaultTiming /> : undefined}>
           {issuesPaged.page.map(card)}
           {/* ⚠️ NEVER "NOTHING" OVER A TICKET IN PROGRESS (review of 2026-12-14: the top bar said "1 thing needs attention"):
-              the tickets are the Tickets tab's, said with a link to it */}
+              the tickets are the Tickets tab's, said with a link to it (none for a profile without that tab:
+              config/cockpitIssues) */}
           {view.openCount === 0 ? <EmptyLine>{inProgress > 0
             ? <>Nothing else needs attention. {countOf(inProgress, "ticket")} in progress{canManage
-              ? <>, <button type="button" className="fm-text-link" onClick={() => onOpenTab("tickets")}>in the Tickets tab</button></> : ""}.</>
+              ? <>, <TextLink onGo={() => onOpenTab("tickets")}>in the Tickets tab</TextLink></> : ""}.</>
             : "Nothing needs attention."}</EmptyLine> : <Pager paged={issuesPaged} />}
         </ListSection>
       )}
@@ -316,13 +313,13 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
       {/* a problem's later life, with the issues and always there, empty or not (owner, 2026-10-28) */}
       {showsIssues && (
         <>
-          <FoldedList title="Watch" rows={view.watched} open={folds.watch}
+          <FoldedList title="Watch" rows={view.watched} open={folds.watch} show={sectionShow(brought?.watch)}
             onToggle={() => fold("watch")} empty="Nothing is being watched."
             tip="Problems right again, cleared problems VESTA still watches, and alerts VESTA holds because they are expected: VESTA closes each at the time on its card if all is still well, and asks about a held alert once it is no longer expected; a problem back before then is open again as the same problem.">
             {card}
           </FoldedList>
           {/* what is finished (placeOf, closedCards): faults and alerts that ended, requests answered or over; folded, last */}
-          <FoldedList title="Closed" rows={view.closed} open={folds.closed}
+          <FoldedList title="Closed" rows={view.closed} open={folds.closed} show={sectionShow(brought?.closed)}
             onToggle={() => fold("closed")} empty="Nothing closed yet."
             tip="Finished: faults and alerts that ended, and messages that asked something and were answered or are over (a request approved, refused or expired). Rings and visits are under Visits.">
             {card}

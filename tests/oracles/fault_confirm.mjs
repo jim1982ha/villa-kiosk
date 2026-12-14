@@ -15,6 +15,7 @@ const { attentionOf, attentionFor, deviceIssues } = await import("@/config/atten
 const { confirmingCards, cockpitCard, cardFace } = await import("@/config/cockpitCard");
 const { AttentionCard } = await import("@/components/cockpit/IssueCard");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
+const { cockpitButtonFor } = await import("../consistency/cockpitButton.mjs");
 const { fmAttention } = await import("@/fm/fmEngine");
 const { clockTime, momentText } = await import("@/utils/dateText");
 // what, WHEN, then who — the close's moment as the Agent's Telegram lines write it (owner, 2026-10-25: "complete it to
@@ -96,9 +97,10 @@ const entities = Object.fromEntries(ids.map((id) => [id, { entity_id: id, state:
 const devices = devicesOf({ ids });
 const villa = { devices, attentionItems: attentionOf({ devices, entities, entityMap: {}, resolvedRooms: {}, fmData: data }).attentionItems };
 const att = attentionFor(villa, () => true);
-ck("the open issues, their count and the health line hold only the active fault",
+const button = cockpitButtonFor(att, { entities, fmData: data, cadence: CADENCE, now: new Date(NOW) });
+ck("the open issues, their count and the Cockpit button hold only the active fault",
    att.attentionGroups.length === 1 && att.attentionGroups[0].items.every((i) => i.ticketId === "a1")
-   && fmAttention(data).unresolved.map((t) => t.id).join() === "a1" && att.health.summary === "1 thing needs attention.",
+   && fmAttention(data).unresolved.map((t) => t.id).join() === "a1" && button.count === 1 && button.summary === "1 open issue",
    att.attentionGroups.map((g) => g.key));
 ck("  ...and the map's fault marks (the amber \"!\") only its device",
    [...deviceIssues(att.attentionGroups).amber].join() === "binary_sensor.leak");

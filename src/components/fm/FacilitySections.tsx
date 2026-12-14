@@ -29,6 +29,7 @@ import { useProfile } from "@/auth/ProfileContext";
 import { roleCan } from "@/auth/permissions";
 import { useFmData } from "@/fm/FmDataContext";
 import { buildReadiness, type CheckLink, type CheckTarget } from "@/fm/readiness";
+import type { Landing } from "@/pages/screen";
 import type { DocumentInputs } from "@/fm/monthlyDocument";
 import { useFmTerms } from "@/fm/useFmTerms";
 import { resolveSiteTitle } from "@/config/AppConfig";
@@ -62,7 +63,7 @@ export const FACILITY_TABS: ModalTab<FacilityTab>[] = [
  * Cockpit window itself, whichever tab shows (useFacilityLiveView, registered by the window).
  */
 export default function FacilitySections({
-  tab, onOpenEntity, editTicket, onTicketEditOpened, showTicket, onTicketShown, reportFaultFor, onFaultFormOpened, onTab, onOpenFaults,
+  tab, onOpenEntity, landing, onLanded, onTab, onOpenFaults,
 }: {
   tab: FacilityTab;
   /** Another Cockpit tab (a readiness check's "tickets"). */
@@ -72,17 +73,10 @@ export default function FacilitySections({
   /** Jump to a device's panel — a failing check or a fault opens the actual
    *  device instead of leaving the operator to hunt for it. */
   onOpenEntity: (entityId: string) => void;
-  /** Tickets opens this record's form (an open issue's "Edit ticket"). */
-  editTicket?: string;
-  /** Called once the form has it, so reopening the tab later does not spring it again. */
-  onTicketEditOpened?: () => void;
-  /** Tickets brings this ticket's card into view, marked (a link to a ticket); dropped once the tab has it. */
-  showTicket?: string;
-  onTicketShown?: () => void;
-  /** Tickets opens "Open a ticket" pointed at this device (a device window's Open Ticket, an Inbox card's). */
-  reportFaultFor?: string;
-  /** Called once the form has it. */
-  onFaultFormOpened?: () => void;
+  /** Where this tab was asked to land (screen.landing: a ticket's card, a record's form, "Open a ticket" pointed at a
+   *  device), taken once (`onLanded`), so coming back to the tab later does not spring it again. */
+  landing: Landing | null;
+  onLanded: () => void;
 }) {
   const { entities, haConfig } = useHA();
   const { config, resolvedRooms } = useConfig();
@@ -127,8 +121,7 @@ export default function FacilitySections({
       )}
       {ready && tab === "tickets" && (
         <TicketsTab onOpenEntity={onOpenEntity} deviceOptions={deviceOptions}
-          editTicket={editTicket} onEditOpened={onTicketEditOpened} showTicket={showTicket} onShown={onTicketShown}
-          raiseFor={reportFaultFor} onRaiseOpened={onFaultFormOpened} />
+          landing={landing} onLanded={onLanded} />
       )}
       {ready && tab === "spend" && <SpendTab onOpenEntity={onOpenEntity} deviceOptions={deviceOptions} inputs={inputs} />}
 

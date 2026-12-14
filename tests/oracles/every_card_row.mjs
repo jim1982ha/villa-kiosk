@@ -124,7 +124,7 @@ ck("each kind that has a state says it; a ticket's, its stage, who took it its w
     onRaiseTicket() {}, onOpenTab: (t) => tapped.push(t) }));
   const link = draws(true), words = draws(false);
   ck("the late tasks (one never done, one overdue): ONE line of Open issues with their count, a link, never a card",
-     lateLine.card.title === "2 maintenance tasks late" && lateLine.card.opens === "schedule"
+     lateLine.card.title === "2 maintenance tasks late" && lateLine.card.linksTo === "schedule"
      && !/fm-record-card|<button[^>]*class="btn/.test(link) && /<button type="button" class="fm-text-link">2 maintenance tasks late<\/button>/.test(link)
      && lateLine.card.lines.every((l) => l.actions.length === 0), link);
   ck("  ...its words alone for a profile without the Schedule tab", !/button/.test(words) && /2 maintenance tasks late/.test(words), words);
@@ -328,9 +328,62 @@ ck("  ...a fault on that device: the fault's moment", rowWhen(cockpitCard(told, 
   ck("  ...a fault counting from when its device went offline: that moment, on its card and its ticket alike",
      rowWhen(cockpitCard(groupAttention([i])[0], null, new Date(now))) === momentText(since) && faultBegan(offline) === since
      && faultBegan({ openedAt }) === openedAt && faultBegan({ openedAt, since: "x" }) === openedAt);
-  // the Tickets tab's card says its head's time (cockpitCard.ticketFace)
-  const { ticketFace } = await import("@/config/cockpitCard");
-  ck("  ...the Tickets tab says the same", ticketFace(offline).when === momentText(since), ticketFace(offline).when);
+  // the Tickets tab's card says its head's time (its one card, cockpitCard.ticketCard)
+  const { cardFace, ticketCard } = await import("@/config/cockpitCard");
+  ck("  ...the Tickets tab says the same", cardFace(ticketCard(offline)).when === momentText(since), cardFace(ticketCard(offline)).when);
+}
+
+console.log("\n  a ticket said one way: its card, its notice and its links (architecture review, 2026-12-14, item 6):");
+{
+  // over the pretend villa, the gate's alert #212 is a ticket in progress: its notice and its Tickets card, as drawn
+  const { pretendVilla } = await import("../consistency/villa.mjs");
+  const { drawAs } = await import("../consistency/screen.mjs");
+  const { useAnnouncements } = await import("@/messages/AnnouncementsContext");
+  const { AnnouncementNoticeView } = await import("@/components/hud/AnnouncementNotice");
+  const { default: TicketsTab } = await import("@/components/fm/TicketsTab");
+  const { messages } = await pretendVilla();
+  const [alert] = messages.vesta.items;
+  let card = null;
+  const Read = () => { card = useAnnouncements().cardOf(alert); return null; };
+  await drawAs("owner", h(Read));
+  const notice = card ? draw(h(AnnouncementNoticeView, { announcement: alert, card })) : "";
+  const tab = await drawAs("owner", h(TicketsTab, { onOpenEntity() {}, deviceOptions: [] }));
+  const ticketCard = tab.split('<div class="fm-record-card').find((c) => c.includes("#212")) ?? "";
+  // its strip, and its first line's state words (the notice then says its words, the card its pills: each its own)
+  const head = (html) => ({ strip: text(inside(html, "fm-record-strip")),
+    state: [...inside(html, "fm-record-state").matchAll(/class="fm-record-status[^"]*">([^<]*)</g)].map((m) => m[1]) });
+  ck("the notice of a ticket's alert has its Tickets card's head: its name, its alert's name, its time, its first line",
+     !!card && card.ticket === "t-212" && head(notice).strip !== "" && head(notice).state.length > 0 && JSON.stringify(head(notice)) === JSON.stringify(head(ticketCard)),
+     { notice: head(notice), tickets: head(ticketCard) });
+}
+{
+  // a leak sounding on a ticket's sensor: Open issues' link line and the sensor window's link to the same ticket
+  const { attentionFor } = await import("@/config/attention");
+  const { cockpitIssues, cardOfTicket } = await import("@/config/cockpitIssues");
+  const { caseHome } = await import("@/messages/messagesModel");
+  const { deviceTickets } = await import("@/fm/deviceWork");
+  const taken = ticket("t9", "binary_sensor.leak", { status: "in_progress", title: "Replace leak sensor battery" });
+  const issuesOf = (ents) => {
+    const devs = devicesOf({ ids: Object.keys(ents), entities: ents });
+    const fm = { ...EMPTY_FM_DATA, tickets: [taken] };
+    const v = attentionFor({ devices: devs, ...attentionOf({ devices: devs, entities: ents, entityMap, resolvedRooms, fmData: fm, sinceOf }) }, () => true);
+    const iss = cockpitIssues(v, { fmData: fm, cadence: null, now: new Date(now), entities: ents, entityMap, resolvedRooms });
+    // the window's tickets (its device's, deviceTickets) and each one's words (its card's link: DeviceWindowPieces)
+    const windowLinks = deviceTickets(fm.tickets, devs.cardOfRecord, (d) => d === "binary_sensor.leak")
+      .map((t) => ({ words: cardOfTicket(iss, t).link, home: caseHome({ ticket: t.id }, { facility: true }, { open: [], watched: [], announcements: [] }) }));
+    return { iss, windowLinks };
+  };
+  const alarm = issuesOf({ "binary_sensor.leak": entity("binary_sensor.leak", "on", { device_class: "moisture" }) });
+  const line = alarm.iss.open.find((c) => c.linksTo === "tickets");
+  const lineHome = line && caseHome({ ticket: line.ticket }, { facility: true }, { open: [], watched: [], announcements: [] });
+  ck("a ticket's device in alarm: Open issues' link line and the device window's link say the same words and land on the same card",
+     !!line && alarm.windowLinks.length === 1 && alarm.windowLinks[0].words === line.title && /ticket in progress$/.test(line.title)
+     && !line.title.includes(taken.title) && JSON.stringify(alarm.windowLinks[0].home) === JSON.stringify(lineHome) && lineHome?.tab === "tickets",
+     { line: line?.title, window: alarm.windowLinks, lineHome });
+  const right = issuesOf({ "binary_sensor.leak": entity("binary_sensor.leak", "off", { device_class: "moisture" }) });
+  ck("  ...its device reading right: no link line in Open issues, the window's link the ticket's title alone",
+     !right.iss.open.some((c) => c.linksTo === "tickets") && right.windowLinks.length === 1 && right.windowLinks[0].words === taken.title,
+     right.windowLinks);
 }
 
 console.log("\n  the wiring: every moment is actually read:");

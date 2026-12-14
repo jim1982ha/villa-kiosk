@@ -184,7 +184,7 @@ export function buildReadiness(
   });
   // ⚠️ HOW BAD, AS THE TOP BAR SAYS IT (architecture review "One answer per question" #3, 2026-10-19): the top bar
   // turns red for a CRITICAL device not answering, and amber for any other, a fault or a late task (owner,
-  // 2026-10-18 — attention.villaHealthFrom). These checks went red past two devices or two faults, whichever they
+  // 2026-10-18, as cockpitButtonOf reads an open card's tone). These checks went red past two devices or two faults, whichever they
   // were: two faults and the alarm panel offline read amber here under a red top bar.
   const offlineState = (ids: readonly string[]): CheckState =>
     ids.length === 0 ? "pass" : ids.some((id) => devices.isCritical(id)) ? "fail" : "warn";

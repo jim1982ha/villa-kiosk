@@ -13,8 +13,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Pencil, TriangleAlert } from "lucide-react";
 import { WorkButton, useCardWork } from "@/components/fm/WorkButtons";
-import { deviceTicket, offersTicket } from "@/fm/deviceWork";
-import { STAGE_WORDS, faultName } from "@/fm/fmEngine";
+import { deviceTickets, offersTicket } from "@/fm/deviceWork";
 import type { FmTicket } from "@/fm/fmTypes";
 import { useFmData } from "@/fm/FmDataContext";
 import Button from "@/components/common/Button";
@@ -26,6 +25,8 @@ import { FoldToggle } from "@/components/common/FoldedList";
 import { useVillaModel } from "@/config/VillaModel";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import { CockpitAttentionRow } from "@/components/cockpit/IssueCard";
+import { cardOfTicket } from "@/config/cockpitIssues";
+import TextLink from "@/components/common/TextLink";
 
 /** ⚠️ A DEVICE'S WINDOW SAYS WHAT IS WRONG, WITH ITS BUTTONS (owner, 2026-12-06): it showed only the warning sign, a tap
  *  away from the Cockpit's card. The Inbox's own card of the device and of its linked entity's (CockpitAttentionRow,
@@ -39,12 +40,17 @@ export function DeviceIssues({ onOpen }: {
   const { faults } = usePanelActions();
   const cards = useDeviceIssueCards();
   const late = useDeviceLateTasks();
-  const ticket = useDeviceTicket();
+  const tickets = useDeviceTickets();
+  const { issues } = useAnnouncements();
   if (!faults) return null;
   // ⚠️ ONE LIST OF LINKS (owner, 2026-12-14: one card per case, "there can be links of course, when relevant"): a late
-  // task's line to the Schedule tab and a ticket's to the Tickets tab, each its words a link (.fm-text-link), alike
+  // task's line to the Schedule tab and each ticket's to the Tickets tab, each its words a link (TextLink), alike.
+  // ⚠️ A TICKET'S LINK SAYS WHAT OPEN ISSUES' SAYS (architecture review, 2026-12-14, item 6: "Ticket in progress: Replace
+  // leak sensor battery" here, "Leak sensor: leak detected, ticket in progress" there): its card's `link`
+  // (cockpitCard.ticketLinkWords), its title alone while its device reads right
   const links: WindowLink[] = [
-    ...(ticket ? [{ key: `ticket:${ticket.id}`, words: `${STAGE_WORDS.ticket.card}: ${faultName(ticket)}`, open: () => faults.showTicket(ticket.id) }] : []),
+    ...tickets.map((t) => { const card = cardOfTicket(issues, t);
+      return { key: `ticket:${t.id}`, words: card.link ?? card.title, open: () => faults.showTicket(t.id) }; }),
     ...late.map((t, i) => ({ key: `late:${t.title}-${i}`, words: lateTaskLink(t), open: faults.openSchedule })),
   ];
   // folded again for another device (its window opened from this one)
@@ -64,17 +70,17 @@ function useDeviceLateTasks(): LateTask[] {
   return useMemo(() => (key ? lateTasksOn(attentionItems, key.split("|"), deviceOf) : []), [attentionItems, deviceOf, key]);
 }
 
-/** The open window's device's ticket in progress (deviceWork.deviceTicket): its first record, null for none or for a
- *  profile that does not manage Facility work. */
-function useDeviceTicket(): FmTicket | null {
+/** The open window's device's tickets in progress (deviceWork.deviceTickets), each a link to its card where it lives
+ *  (its `showTicket`: messagesModel.caseHome); none for a profile that does not manage Facility work. */
+function useDeviceTickets(): FmTicket[] {
   const { faults } = usePanelActions();
   const { data } = useFmData();
   const { cardOfRecord, deviceOf } = useVillaModel().devices;
   const key = faults?.ids.join("|") ?? "";
   return useMemo(() => {
-    if (!key) return null;
+    if (!key) return [];
     const ids = key.split("|");
-    return deviceTicket(data.tickets, cardOfRecord, (device) => cardFocused(device, ids, deviceOf))?.records[0] ?? null;
+    return deviceTickets(data.tickets, cardOfRecord, (device) => cardFocused(device, ids, deviceOf));
   }, [data.tickets, cardOfRecord, deviceOf, key]);
 }
 
@@ -84,15 +90,16 @@ interface WindowLink { key: string; words: string; open: () => void }
 /** ⚠️ A LINK, NEVER A SECOND CARD (owner, 2026-12-14: one card per case, a task's on the Schedule tab, a ticket's on the
  *  Tickets tab; "there can be links of course, when relevant"): a device with a late task keeps its amber "!", and its
  *  window says why in one line per task, "Maintenance late: Clean AC filters", its words the link to the Schedule tab
- *  (.fm-text-link, as Open issues' late tasks' line); a device with a ticket in progress, "Ticket in progress: <its
- *  title>", the link to the ticket's card in the Tickets tab, in view and marked (screen "showTicket"). No Log, no Close, no
- *  Status: those are the card's. */
+ *  (TextLink, as Open issues' late tasks' line); a device with a ticket in progress, a line per ticket in the words
+ *  Open issues' link to it says ("Leak sensor: leak detected, ticket in progress", its title alone while the device
+ *  reads right), the link to the ticket's card in the Tickets tab, in view and marked (messagesModel.caseHome). No Log,
+ *  no Close, no Status: those are the card's. */
 function WindowLinks({ links }: { links: readonly WindowLink[] }) {
   return (
     <div className="panel-issues">
       {links.map((l) => (
         <p key={l.key} className="body-text">
-          <button type="button" className="fm-text-link" onClick={l.open}>{l.words}</button>
+          <TextLink onGo={l.open}>{l.words}</TextLink>
         </p>
       ))}
     </div>
@@ -164,9 +171,9 @@ export function EditButton({ on, style }: { on?: "photo"; style?: CSSProperties 
 export function OpenTicketButton() {
   const { may, onReportFault } = usePanelActions();
   const cards = useDeviceIssueCards();
-  const ticket = useDeviceTicket();
+  const tickets = useDeviceTickets();
   if (!may.reportFault) return null;
-  // ...nor beside its ticket's link (WindowLinks: the ticket opens in the Tickets tab)
-  if (ticket || cards.some((c) => c.lines.some((l) => offersTicket(l.actions)))) return null;
+  // ...nor beside its tickets' links (WindowLinks: a ticket opens in the Tickets tab)
+  if (tickets.length > 0 || cards.some((c) => c.lines.some((l) => offersTicket(l.actions)))) return null;
   return <WorkButton kind="raiseTicket" onClick={onReportFault} />;
 }

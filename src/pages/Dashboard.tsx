@@ -2,6 +2,8 @@
 // Main page: 3D canvas + HUD + panels + teleport + settings + onboarding.
 
 import { useIssueLink } from "@/hooks/useIssueLink";
+import { issueNotOpen } from "@/utils/issueLink";
+import { useFmData } from "@/fm/FmDataContext";
 import { PresenceWindow } from "@/components/hud/PresenceTile";
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { PicturePlaces } from "@/components/canvas/PictureView";
@@ -50,7 +52,7 @@ import { deriveHaScenes, runnableScenes, scenesForRoom } from "@/config/haScenes
 import { CATEGORY_ICONS, CATEGORY_LABELS } from "@/config/EntityCategories";
 import { badgeOwnerOf, deviceLook, lookMarks, storeLookSource } from "@/utils/deviceActivity";
 import { alertCovers } from "@/config/cockpitCard";
-import { chipRooms, shown as surfaceShown, roomChoicesFor, type Surface } from "./surfaces";
+import { chipRooms, mayOpen, shown as surfaceShown, roomChoicesFor, type Surface } from "./surfaces";
 import { START, screenReducer, type Screen, type ScreenAction } from "./screen";
 import type { Doors } from "@/auth/doors";
 import { isMotionSensor } from "@/config/BinarySensorClasses";
@@ -137,7 +139,12 @@ function VillaView({ setSceneEntityIds, notices }: {
 }) {
   const { config, update, resolvedRooms } = useConfig();
   const { role } = useProfile();
-  const { inboxStart, waitingCards } = useAnnouncements();
+  const { inboxStart, waitingCards, homeOf, loaded } = useAnnouncements();
+  // the Facility records read, or found unreachable (a link then opens on what is known, never waits for ever)
+  const { ready: recordsReady, unreachable: recordsUnreachable } = useFmData();
+  const recordsRead = recordsReady || recordsUnreachable;
+  // the villa read whole: the open issues are built from it (VillaModel `villaRead`)
+  const { villaRead } = useVillaModel();
   const { connect, entities, suppressedEntityIds, ws, haConfig, subscribeAll } = useHA();
   // ProfileGate does NOT guarantee a signed-in role before this page mounts
   // (v2.30.2's early scene preload — an explicit, informed trade-off, see
@@ -180,8 +187,15 @@ function VillaView({ setSceneEntityIds, notices }: {
   /** Every move goes through here, with this profile's doors. */
   const go = useCallback((a: ScreenAction) => dispatchScreen({ a, doors }), [doors]);
   const closePanel = useCallback(() => go({ type: "closePanel" }), [go]);
-  // a link to one alert's card (`?issue=288`, the Agent's "#288-P1" on Telegram): the Cockpit on it, once signed in
-  useIssueLink(role !== null, (ask) => go({ type: "openIssue", ask }));
+  // a link to one alert's card (`?issue=288`, the Agent's "#288-P1" on Telegram): the Cockpit where that card lives
+  // (messagesModel.caseHome: a ticket's alert straight in the Tickets tab, no Inbox on the way), once signed in and the
+  // messages, the villa and the records read (a card asked before them may not exist yet); an alert with no card for
+  // this profile lands on Issues, said so once
+  useIssueLink(role !== null && loaded && villaRead && recordsRead, (ask) => {
+    const home = homeOf({ alert: ask.number });
+    go({ type: "land", home });
+    if (!home && mayOpen("cockpit", doors)) notices.raise({ text: issueNotOpen(ask.number), tone: "info" });
+  });
   const openSurface = useCallback((surface: Surface) => go({ type: "openWindow", window: surface }), [go]);
   const closeSurface = useCallback((surface: Surface) => go({ type: "closeWindow", window: surface }), [go]);
   const shown = (surface: Surface) => surfaceShown(screen.windows, surface, doors);
@@ -641,7 +655,7 @@ function VillaView({ setSceneEntityIds, notices }: {
         onSaveOverviewDefault={scene.saveHome}
         // the top bar's Cockpit: Inbox › Issues (owner, 2026-11-14), never the sub-tab its unread would pick; Visits when
         // only visits wait, which its count then says (owner, 2026-12-14: a visit is listed there alone)
-        onOpenCockpit={() => go({ type: "openWindow", window: "cockpit", tab: "messages", inbox: inboxStart })}
+        onOpenCockpit={() => go({ type: "land", home: { tab: "messages", filter: inboxStart } })}
         onAskVesta={() => openSurface("vesta")}
         onOpenCategory={(category) => go({ type: "openList", list: { kind: "category", category } })}
         onOpenSearch={() => setSearchOpen(true)}
@@ -764,20 +778,12 @@ function VillaView({ setSceneEntityIds, notices }: {
           doors={doors}
           tab={screen.cockpitTab}
           onTab={(tab) => go({ type: "cockpitTab", tab })}
-          reportFaultFor={screen.faultFor ?? undefined}
-          onFaultFormOpened={() => go({ type: "faultFormOpened" })}
-          onRaiseTicket={(id) => go({ type: "raiseTicket", id })}
-          editTicket={screen.ticketFor ?? undefined}
-          onEditTicket={(id) => go({ type: "editTicket", id })}
-          onTicketEditOpened={() => go({ type: "ticketEditOpened" })}
-          showTicket={screen.ticketShown ?? undefined}
-          onShowTicket={(id) => go({ type: "showTicket", id })}
-          onTicketShown={() => go({ type: "ticketShownOpened" })}
+          landing={screen.landing}
+          onLanded={() => go({ type: "landed" })}
+          onLand={(home) => go({ type: "land", home })}
+          inboxFilter={screen.inboxFilter}
+          onInboxFilter={(filter) => go({ type: "inboxFilter", filter })}
           onReportProblem={() => go({ type: "reportProblem" })}
-          focusFaults={screen.faultsFocus ?? undefined}
-          focusIssue={screen.issueFocus ?? undefined}
-          inboxStart={screen.inboxStart ?? undefined}
-          onOpenFaults={(ids) => go({ type: "openFaults", ids })}
         />
         </Suspense>
       )}

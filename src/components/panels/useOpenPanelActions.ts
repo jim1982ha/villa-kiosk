@@ -27,6 +27,8 @@ import { HAServices } from "@/ha/HAServiceCalls";
 import { useOptimisticToggle } from "@/hooks/useOptimisticToggle";
 import { useDeviceCommand, type DeviceCommand } from "@/hooks/useDeviceCommand";
 import { backLabel, type Screen, type ScreenAction } from "@/pages/screen";
+import { useAnnouncements } from "@/messages/AnnouncementsContext";
+import { useVillaModel } from "@/config/VillaModel";
 import type { ActivePanel, OpenDevice } from "@/types/panel.types";
 import type { ReadingRow } from "@/config/readingRows";
 import type { PanelActions } from "./PanelActionsContext";
@@ -74,6 +76,9 @@ export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, r
   const { entities } = useHA();
   const { role } = useProfile();
   const canControl = roleCan(role, "controlEntities");
+  // where the device's case lives (messagesModel.caseHome), asked before its warning or a link moves there
+  const { homeOf } = useAnnouncements();
+  const { deviceOf } = useVillaModel().devices;
 
   /** A device's reading, opened from the device's panel: Back returns to it. */
   const openReading = useCallback(
@@ -143,10 +148,12 @@ export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, r
       badge: header.badge,
       onSetBadgeColor: (hex) => update(patchMapping(activePanel.entityId, { badgeColor: hex ?? undefined }, activePanel.mapping)),
       rows,
-      faults: doors.facility ? { ids: header.issueIds, open: () => go({ type: "openFaults", ids: header.issueIds }),
-        editTicket: (id) => go({ type: "editTicket", id }), raiseTicket: (id) => go({ type: "raiseTicket", id }),
-        showTicket: (id) => go({ type: "showTicket", id }),
-        openSchedule: () => go({ type: "openWindow", window: "cockpit", tab: "schedule", fromPanel: true }) } : undefined,
+      faults: doors.facility ? {
+        ids: header.issueIds, open: () => go({ type: "land", home: homeOf({ devices: header.issueIds, deviceOf }) }),
+        editTicket: (id) => go({ type: "land", home: { tab: "tickets", target: { kind: "edit", record: id } } }),
+        raiseTicket: (id) => go({ type: "land", home: { tab: "tickets", target: { kind: "raise", device: id } } }),
+        showTicket: (id) => go({ type: "land", home: homeOf({ ticket: id }) }),
+        openSchedule: () => go({ type: "land", home: { tab: "schedule" } }) } : undefined,
     },
   };
 }

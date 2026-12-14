@@ -5,7 +5,7 @@ import { ck, done, hasClass } from "../consistency/check.mjs";
 import { h, draw, inside, text } from "../consistency/screen.mjs";
 import { readFileSync } from "node:fs";
 const { messagesView, mergeAnnouncements, FILTERS, messagePlaces, readAtOpening, openingFilter, followingFilter, shownTogether,
-  afterRead, cardsOfIssue, supersedes, unreadBadges } = await import("@/messages/messagesModel");
+  afterRead, cardsOfIssue, supersedes, unreadBadges, caseHome } = await import("@/messages/messagesModel");
 // the unread mark, as the page's provider reads it (messagePlaces), `issues` the open issues
 const unreadOf = (kept, read, issues = []) => messagePlaces({ open: issues, watched: [], announcements: kept, read }).unread;
 const { parseVestaMessage, inLanguage } = await import("@/messages/announcements");
@@ -182,7 +182,7 @@ ck("a guest (one tab, Messages) gets no tab strip: the strip is drawn only with 
    !!strip && guardsOf(strip).some((g) => /tabs\.length > 1/.test(g)), strip && guardsOf(strip));
 const tab = readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8");
 ck("  ...the tab lists, counts and opens what messagesView says, from the open issues and the page's announcements",
-   /const \{ kept, villa, unread, unreadReports, unreadVisits, issues, loaded \} = useAnnouncements\(\);/.test(tab) && /const \{ open, watched, closed, ticketAlerts(, inProgress)? \} = issues;/.test(tab)
+   /const \{ kept, villa, unread, unreadReports, unreadVisits, issues \} = useAnnouncements\(\);/.test(tab) && /const \{ open, watched, closed, ticketAlerts(, inProgress)? \} = issues;/.test(tab)
    && /messagesView\(\{\s*open, watched, closed, announcements: kept, villa, ticketAlerts, filter, selected \}/.test(tab)
    && /view\.filters\.map\(/.test(tab) && /const item = view\.selected;/.test(tab)
    && /const \{ issues: showsIssues, notifications: showsNotes, reports: showsReports, visits: showsVisits \} = view\.shows;/.test(tab));
@@ -263,7 +263,7 @@ console.log("\n  opening the Cockpit clears the unread mark (owner, 2026-10-31):
     .map((d) => d.name.getText().replace(/\s+/g, " "));
   const onOpen = calls(cockpit, "useEffect").filter((c) => calls(c.arguments[0], "opened").length > 0);
   ck("  ...the Cockpit window marks it once, at its opening, whichever tab it opens on",
-     fromHook.join() === "{ opened }" && onOpen.length === 1 && onOpen[0].arguments[1]?.getText() === "[]"
+     fromHook.length === 1 && /^\{ opened\b/.test(fromHook[0]) && onOpen.length === 1 && onOpen[0].arguments[1]?.getText() === "[]"
      && calls(cockpit, "opened").length === 1, { fromHook, effects: onOpen.map((c) => c.getText()) });
   const ctxTree = tree("messages/AnnouncementsContext.tsx");
   const marks = calls(ctxTree, "readAtOpening");
@@ -279,7 +279,7 @@ const hud = parseTsx("components/hud/HUD.tsx");
 const mark = elements(hud, "span").find((e) => propText(e, "className") === '"unread-mark"');
 ck("the light mark is drawn only while something is unread, the count read from the page's announcements",
    !!mark && guardsOf(mark).some((g) => /^unread > 0$/.test(g))
-   && /const \{ unread, openIssues \} = useAnnouncements\(\);/.test(hud.getText()), mark && guardsOf(mark));
+   && /const \{ unread\b[^}]*\} = useAnnouncements\(\);/.test(hud.getText()), mark && guardsOf(mark));
 // the top bar's buttons, a <button> or the one Button (common/Button): its name is `label` there
 const buttons = [...elements(hud, "button"), ...elements(hud, "Button")];
 const buttonName = (b) => propText(b, "aria-label") ?? propText(b, "label") ?? "";
@@ -292,9 +292,9 @@ ck("  ...on a phone, on that same Cockpit button beside the gear",
    /const cockpitButton = \(\s*<Button[\s\S]*?\{unreadMark\}\s*<\/Button>\s*\);/.test(hud.getText())
    && group("hud-group hud-overflow").includes("{cockpitButton}") && group("hud-right-inline hud-group").includes("{cockpitButton}"));
 ck("Messages opens where its opening says (the top bar: Issues), else where the model says, and marks nothing itself (the Cockpit's opening does: readAtOpening)",
-   /useState<MessagesFilter>\(\(\) => start \?\? openingFilter\(unread, opening, unreadReports, unreadVisits\)\)/.test(tab) && !/shown\(/.test(tab)
+   /const startFilter = landing\?\.filter \?\? lastFilter;/.test(tab) && /useState<MessagesFilter>\(\(\) => startFilter \?\? openingFilter\(unread, \{\}, unreadReports, unreadVisits\)\)/.test(tab) && !/shown\(/.test(tab)
    // ...and until a filter is chosen it follows what is unread (VESTA's feed read after the Cockpit opened)
-   && /if \(!chosen\) setFilter\(\(f\) => followingFilter\(f, unread, opening, unreadReports, unreadVisits\)\);/.test(tab)
+   && /if \(!chosen\) setFilter\(\(f\) => followingFilter\(f, unread, \{\}, unreadReports, unreadVisits\)\);/.test(tab)
    && /onChange=\{pickFilter\}/.test(tab));
 
 console.log("\n  a report, drawn (ticket 20):");
@@ -739,14 +739,50 @@ ck("every stage, with no issue, an open one or a watched one: one place, the sec
      mixed.issues.open.length === 1 && mixed.issues.open[0].lines.map((l) => l.key).join() === "left open"
      && mixed.visits.length === 1 && mixed.visits[0].item.card.lines.map((l) => l.key).join() === "visit"
      && mixed.visits[0].waiting && mixed.waitingVisits === 1, [mixed.issues.open, mixed.visits]);
-  // ...and a link, a warning or a notice opens the filter that holds the card, the asked one first
-  const onlyVisit = messagePlaces({ open: [card("door", { entityId: "lock.door", lines: [line("visit", { told: visitAnn })] })], watched: [], announcements: [visitAnn] });
-  ck("  ...a link to a visit's alert finds it open under Visits (never \"no longer open\"); a device's warning prefers what was asked",
-     J(onlyVisit.holder((c) => c.entityId === "lock.door")) === J({ filter: "visits", open: true })
-     && mixed.holder((c) => c.entityId === "lock.gate").filter === "issues" && mixed.holder((c) => c.entityId === "lock.gate", "visits").filter === "visits"
-     && onlyVisit.holder(() => false) === null);
+  // ...and a link, a warning or a notice lands where the case's card lives (caseHome), decided before moving
+  const door = card("door", { entityId: "lock.door", lines: [line("visit", { told: visitAnn, alertNumber: 78 })] });
+  const onlyVisit = messagePlaces({ open: [door], watched: [], announcements: [visitAnn] });
+  const FM = { facility: true };
+  const same = (x) => x;
+  ck("  ...a link to a visit's alert lands on its card under Visits (never \"no longer open\"); a device's warning on its open issue first",
+     J(caseHome({ alert: 78 }, FM, { open: [door], watched: [], announcements: [visitAnn] }))
+       === J({ tab: "messages", filter: "visits", target: { kind: "cards", keys: ["door"] } })
+     && J(caseHome({ devices: ["lock.gate"], deviceOf: same }, FM, { open: [gate], watched: [], announcements: [visitAnn] }))
+       === J({ tab: "messages", filter: "issues", target: { kind: "cards", keys: ["gate"] } })
+     && caseHome({ alert: 5 }, FM, { open: [door], watched: [], announcements: [visitAnn] }) === null);
   ck("  ...the top bar opens on Issues, or on Visits when only visits wait",
      onlyVisit.start === "visits" && mixed.start === "issues" && messagePlaces({ open: [], watched: [], announcements: [] }).start === "issues");
+}
+// review of 2026-12-14: where a case's card lives is decided once, before moving (caseHome), for every move alike
+console.log("\n  where a case's card lives (caseHome):");
+{
+  const FM = { facility: true }, GUEST = { facility: false };
+  const line = (key, extra = {}) => ({ key, text: key, icons: null, story: [], closing: null, actions: [], records: [], ...extra });
+  // a ticket's alert #91: its card is the ticket's (t-91), its message VESTA's card of #91
+  const ticketCard = card("ticket:device:lock.door", { entityId: "lock.door", ticket: "t-91", lines: [line("fault:t-91", { alertNumber: 91 })] });
+  const msg91 = stageCard(51, "existing", 91);
+  const lists = { open: [], watched: [], announcements: [msg91], ticketAlerts: [91], tickets: [ticketCard] };
+  ck("a ticket's alert, for a profile with the Tickets tab: the ticket's card there, never the Inbox",
+     J(caseHome({ alert: 91 }, FM, lists)) === J({ tab: "tickets", target: { kind: "ticket", id: "t-91" } })
+     && J(caseHome({ message: msg91 }, FM, lists)) === J({ tab: "tickets", target: { kind: "ticket", id: "t-91" } }));
+  // owner, 2026-12-14 (the recommended answer): a Guest has no Tickets tab: shown no ticket (config/cockpitIssues), its
+  // alert is an ordinary card under Notifications
+  const guestLists = { ...lists, ticketAlerts: [], tickets: [] };
+  const guestHome = caseHome({ alert: 91 }, GUEST, guestLists);
+  const guestView = messagesView({ ...guestLists, filter: "notifications", selected: null });
+  ck("  ...for a Guest (no Tickets tab): VESTA's message of it, an ordinary card under Notifications, where the link lands",
+     guestHome?.tab === "messages" && guestHome.filter === "notifications" && guestHome.target.kind === "cards"
+     && guestView.notifications.length === 1 && guestView.notifications[0].announcement === msg91
+     && guestHome.target.keys[0] === guestView.notifications[0].key
+     && messagesView({ ...lists, filter: "notifications", selected: null }).notifications.length === 0, { guestHome, guestView: guestView.notifications });
+  ck("  ...and a link to its ticket: nothing for a Guest", caseHome({ ticket: "t-91" }, GUEST, lists) === null
+     && J(caseHome({ ticket: "t-91" }, FM, lists)) === J({ tab: "tickets", target: { kind: "ticket", id: "t-91" } }));
+  // a closed alert: its fault's card under Issues › Closed, where the link lands (no "no longer open")
+  const closedCard = card("closed:t-60", { look: "closed", nextCheck: null, lines: [line("fault:t-60", { alertNumber: 60 })] });
+  const closedLists = { open: [], watched: [], closed: [closedCard], announcements: [stageCard(52, "closed", 60)] };
+  ck("  ...a closed alert: its card under Issues (Closed), marked",
+     J(caseHome({ alert: 60 }, FM, closedLists)) === J({ tab: "messages", filter: "issues", target: { kind: "cards", keys: ["closed:t-60"] } })
+     && messagesView({ ...closedLists, filter: "issues", selected: null }).closed.some((i) => i.key === "closed:t-60"));
 }
 {
   const placed = (a, watched = []) => messagePlaces({ open: [], watched, announcements: [a] }).of(a);

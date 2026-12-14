@@ -59,17 +59,19 @@ function workByDevice(records: readonly FmTicket[], cardOf: CardOf): DeviceWork[
 }
 
 /** The Tickets tab's cards: the tickets in progress, one per device, the device whose latest was opened last first. */
-export function ticketCards(records: readonly FmTicket[], cardOf: CardOf): DeviceWork[] {
+export function ticketsByDevice(records: readonly FmTicket[], cardOf: CardOf): DeviceWork[] {
   return workByDevice(records.filter((t) => stageOf(t) === "ticket")
     .sort((a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt)), cardOf);
 }
 
-/** The ticket in progress of a device `isDevice` names (a device window's device and its linked entity), its Tickets
- *  card (ticketCards); null for none, or for a ticket on no device. What a device window links to: the ticket's one card
- *  is the Tickets tab's (owner, 2026-12-14; fmEngine.isTicketRecord). Pure. */
-export function deviceTicket(records: readonly FmTicket[], cardOf: CardOf, isDevice: (device: string) => boolean): DeviceWork | null {
+/** Every ticket in progress of the devices `isDevice` names (a device window's device and its linked entity), from
+ *  their Tickets cards (ticketsByDevice), newest first; none for a ticket on no device. What a device window links to, one
+ *  link per ticket (review of 2026-12-14: a device with two tickets linked only the first): the ticket's one card is the
+ *  Tickets tab's (owner, 2026-12-14; fmEngine.isTicketRecord). Pure. */
+export function deviceTickets(records: readonly FmTicket[], cardOf: CardOf, isDevice: (device: string) => boolean): FmTicket[] {
   const prefix = "device:";
-  return ticketCards(records, cardOf).find((g) => g.key.startsWith(prefix) && isDevice(g.key.slice(prefix.length))) ?? null;
+  return ticketsByDevice(records, cardOf).filter((g) => g.key.startsWith(prefix) && isDevice(g.key.slice(prefix.length)))
+    .flatMap((g) => g.records);
 }
 
 // ── What a card's buttons do ─────────────────────────────────────────────────
@@ -78,7 +80,7 @@ export function deviceTicket(records: readonly FmTicket[], cardOf: CardOf, isDev
  *  Ticket) · Need help, `doneNew` / `helpNew` on a card with no record yet (only what the villa's system reports: a fault for its
  *  device is raised with the press). A Tickets card's: Close · No action needed · Need help (`ticketDone`: the resolve form, work
  *  done; `closeTicket`: that ticket's records closed with nothing done and no cost, fmCommands' closeTickets). A late
- *  maintenance task's Log is its card's, on the Schedule tab (components/fm/WorkButtons LogTaskButton). */
+ *  maintenance task's Log is its card's, on the Schedule tab (components/fm/WorkButtons WorkButton "logTask"). */
 export type WorkActionKind = "done" | "needHelp" | "notAProblem" | "doneNew" | "helpNew" | "openTicket" | "raiseTicket"
   | "editTicket" | "ticketDone" | "closeTicket" | "reopen";
 
@@ -263,7 +265,7 @@ export function openCounts(records: readonly FmTicket[], cardOf: CardOf): OpenCo
   const cards = workByDevice(records.filter(isTicketOpen), cardOf).map((d) => d.records.map(workRecord));
   return {
     faults: cards.filter((rs) => rs.some((r) => r.stage === "fault")).length,
-    tickets: ticketCards(records, cardOf).length,
+    tickets: ticketsByDevice(records, cardOf).length,
     total: cards.filter((rs) => overviewActions(rs).length > 0).length,
   };
 }

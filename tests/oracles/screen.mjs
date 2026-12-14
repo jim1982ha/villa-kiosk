@@ -86,10 +86,11 @@ console.log("\n  report a fault, edit this device");
 {
   const fm = run(OWNER, { type: "openDevice", panel: P("light.a") }, { type: "reportFault" });
   ck("a profile that manages faults: the Cockpit's Tickets, \"Open a ticket\" pointed at the device, the panel closed",
-     fm.windows.cockpit && fm.cockpitTab === "tickets" && fm.faultFor === "light.a" && fm.nav.panel === null && fm.guestReportFor === null);
-  const opened = screenReducer(fm, { type: "faultFormOpened" }, OWNER);
-  ck("  ...the form takes it once; reopening the Cockpit later does not resurrect it", opened.faultFor === null);
-  ck("  ...closing the Cockpit forgets it too", screenReducer(fm, { type: "closeWindow", window: "cockpit" }, OWNER).faultFor === null);
+     fm.windows.cockpit && fm.cockpitTab === "tickets" && fm.landing?.target?.kind === "raise" && fm.landing.target.device === "light.a"
+     && fm.nav.panel === null && fm.guestReportFor === null);
+  const opened = screenReducer(fm, { type: "landed" }, OWNER);
+  ck("  ...the form takes it once; reopening the Cockpit later does not resurrect it", opened.landing === null);
+  ck("  ...closing the Cockpit forgets it too", screenReducer(fm, { type: "closeWindow", window: "cockpit" }, OWNER).landing === null);
   const g = run(GUEST, { type: "openDevice", panel: P("light.a") }, { type: "reportFault" });
   ck("a guest: the one-screen report for that device, no Cockpit", g.guestReportFor === "light.a" && !g.windows.cockpit && g.nav.panel === null);
   ck("  ...closed, it is gone", screenReducer(g, { type: "closeGuestReport" }, GUEST).guestReportFor === null);
@@ -120,40 +121,83 @@ console.log("\n  Settings' tabs (ticket 16 of \"One inbox\"): the profile button
 }
 console.log("\n  the top bar's Cockpit opens on Inbox › Issues (owner, 2026-11-14: it reopened on Reports)");
 {
-  const top = { type: "openWindow", window: "cockpit", tab: "messages", inbox: "issues" };
+  const top = { type: "land", home: { tab: "messages", filter: "issues" } };
   const left = run(OWNER, top, { type: "cockpitTab", tab: "tickets" }, { type: "closeWindow", window: "cockpit" });
   const again = screenReducer(left, top, OWNER);
   ck("reopened from the top bar after leaving it on another tab: the Inbox, starting on Issues",
-     again.windows.cockpit && again.cockpitTab === "messages" && again.inboxStart === "issues");
-  ck("  ...closing it forgets where the Inbox started", left.inboxStart === null);
-  const warn = run(OWNER, { type: "openDevice", panel: P("lock.a") }, { type: "openFaults", ids: ["lock.a"] });
-  ck("  ...a device window's warning opens it its own way (its issue), not the top bar's",
-     warn.windows.cockpit && warn.inboxStart === null && warn.faultsFocus?.[0] === "lock.a");
+     again.windows.cockpit && again.cockpitTab === "messages" && again.landing?.filter === "issues");
+  ck("  ...closing it forgets where the Inbox started", left.landing === null);
+  const warn = run(OWNER, { type: "openDevice", panel: P("lock.a") },
+    { type: "land", home: { tab: "messages", filter: "visits", target: { kind: "cards", keys: ["device:lock.a"] } } });
+  ck("  ...a device window's warning lands where its card lives, that card marked, the device back on close",
+     warn.windows.cockpit && warn.cockpitTab === "messages" && warn.landing?.filter === "visits" && !warn.nav.panel
+     && screenReducer(warn, { type: "closeWindow", window: "cockpit" }, OWNER).nav.panel?.entityId === "lock.a");
   // owner, 2026-12-06: a device window draws its issue's card with its buttons
-  const edit = run(OWNER, { type: "openDevice", panel: P("lock.a") }, { type: "editTicket", id: "t1" });
+  const edit = run(OWNER, { type: "openDevice", panel: P("lock.a") }, { type: "land", home: { tab: "tickets", target: { kind: "edit", record: "t1" } } });
   const back = screenReducer(edit, { type: "closeWindow", window: "cockpit" }, OWNER);
-  const raise = run(OWNER, { type: "openDevice", panel: P("lock.a") }, { type: "raiseTicket", id: "lock.a" });
-  ck("  ...its card's Edit Ticket and Open Ticket in a device window: the Tickets tab's form over it, the device back on close",
-     edit.windows.cockpit && edit.cockpitTab === "tickets" && edit.ticketFor === "t1" && !edit.nav.panel
-     && back.nav.panel?.entityId === "lock.a" && raise.windows.cockpit && raise.faultFor === "lock.a" && !raise.nav.panel);
+  ck("  ...its card's Edit Ticket in a device window: the Tickets tab's form over it, the device back on close",
+     edit.windows.cockpit && edit.cockpitTab === "tickets" && edit.landing?.target?.kind === "edit" && !edit.nav.panel
+     && back.nav.panel?.entityId === "lock.a");
   // owner, 2026-12-14: a device's late task is a link line in its window, to the Schedule tab where its card is
-  const late = run(OWNER, { type: "openDevice", panel: P("lock.a") }, { type: "openWindow", window: "cockpit", tab: "schedule", fromPanel: true });
-  ck("  ...its late task's link: the Schedule tab over it, the device back on close",
-     late.windows.cockpit && late.cockpitTab === "schedule" && !late.nav.panel
+  const late = run(OWNER, { type: "openDevice", panel: P("lock.a") }, { type: "land", home: { tab: "schedule" } });
+  ck("  ...its late task's link: the Schedule tab over it, the device back on close, nothing left waiting there",
+     late.windows.cockpit && late.cockpitTab === "schedule" && !late.nav.panel && late.landing === null
      && screenReducer(late, { type: "closeWindow", window: "cockpit" }, OWNER).nav.panel?.entityId === "lock.a");
+  ck("  ...a Facility tab for a profile without Facility work: nothing",
+     run(GUEST, { type: "land", home: { tab: "tickets", target: { kind: "ticket", id: "t1" } } }) === START);
 }
 
-// owner, 2026-12-07: a Telegram "#288-P1" links to `?issue=288`: the Cockpit's Inbox on Issues, that card marked
+// review of 2026-12-14: "A link takes you to its card once, then lets you go"
+console.log("\n  a landing is taken once, then gone");
+{
+  const ticket = { tab: "tickets", target: { kind: "ticket", id: "t1" } };
+  const landed = run(OWNER, { type: "land", home: ticket }, { type: "landed" });
+  const away = screenReducer(landed, { type: "cockpitTab", tab: "messages" }, OWNER);
+  const back = screenReducer(away, { type: "cockpitTab", tab: "tickets" }, OWNER);
+  ck("land on a ticket, change tab, come back: the Tickets tab as left, nothing asked of it again",
+     landed.landing === null && back.cockpitTab === "tickets" && back.landing === null && back.windows.cockpit);
+  const leftEarly = run(OWNER, { type: "land", home: ticket }, { type: "cockpitTab", tab: "messages" });
+  ck("  ...another tab chosen before it was taken: gone all the same", leftEarly.landing === null);
+  const closed = run(OWNER, { type: "openDevice", panel: P("lock.a") }, { type: "land", home: ticket }, { type: "closeWindow", window: "cockpit" });
+  ck("land, close: nothing left, the device back", closed.landing === null && !closed.windows.cockpit && closed.nav.panel?.entityId === "lock.a");
+  const anew = run(OWNER, { type: "land", home: ticket }, { type: "openWindow", window: "cockpit" });
+  ck("  ...opened anew: nothing left", anew.landing === null);
+  const two = run(OWNER, { type: "land", home: ticket }, { type: "land", home: ticket });
+  ck("  ...the same link twice: a new landing each time", two.landing?.asked === 2);
+  const again = run(OWNER, { type: "land", home: ticket }, { type: "landed" }, { type: "land", home: ticket });
+  ck("  ...land, taken, land again (the tab still showing): a new ask, never the first one's again", again.landing?.asked === 2);
+}
+
+// the owner's review page (2026-12-14): "tap Inbox → the Inbox, on the filter you last chose"
+console.log("\n  the Inbox keeps the filter chosen while the Cockpit stays open");
+{
+  const open = run(OWNER, { type: "openWindow", window: "cockpit", tab: "messages" });
+  ck("opened plainly: no filter kept, the Inbox follows what is unread", open.inboxFilter === null);
+  const back = run(OWNER, { type: "openWindow", window: "cockpit", tab: "messages" }, { type: "inboxFilter", filter: "reports" },
+    { type: "cockpitTab", tab: "tickets" }, { type: "cockpitTab", tab: "messages" });
+  ck("Reports chosen, Tickets, then Inbox again: the Inbox on Reports", back.cockpitTab === "messages" && back.inboxFilter === "reports");
+  const closed = screenReducer(back, { type: "closeWindow", window: "cockpit" }, OWNER);
+  const reopened = screenReducer(closed, { type: "openWindow", window: "cockpit", tab: "messages" }, OWNER);
+  ck("  ...forgotten when the Cockpit closes", closed.inboxFilter === null && reopened.inboxFilter === null);
+  const landed = screenReducer(back, { type: "land", home: { tab: "messages", filter: "visits", target: { kind: "cards", keys: ["v"] } } }, OWNER);
+  ck("  ...a new landing overrides it, and is the Inbox's filter after", landed.landing?.filter === "visits" && landed.inboxFilter === "visits");
+  const reland = run(OWNER, { type: "openWindow", window: "cockpit", tab: "messages" }, { type: "inboxFilter", filter: "reports" },
+    { type: "closeWindow", window: "cockpit" }, { type: "land", home: { tab: "tickets", target: { kind: "ticket", id: "t1" } } });
+  ck("  ...a landing that opens the Cockpit again starts with none kept", reland.inboxFilter === null);
+  ck("  ...a landing on another tab leaves it", screenReducer(back, { type: "land", home: { tab: "tickets", target: { kind: "ticket", id: "t1" } } }, OWNER).inboxFilter === "reports");
+}
+
+// owner, 2026-12-07: a Telegram "#288-P1" links to `?issue=288`: the Cockpit where that card lives, marked
 console.log("\n  a link to one alert's card");
 {
-  const ask = { number: 288, asked: 1 };
-  const g = run(GUEST, { type: "openDevice", panel: P("lock.a") }, { type: "openIssue", ask });
-  ck("any profile that may open the Cockpit: the Inbox on Issues, the alert asked marked; the device open under it back on close",
-     g.windows.cockpit && g.cockpitTab === "messages" && g.inboxStart === "issues" && g.issueFocus === ask && g.faultsFocus === null
+  const home = { tab: "messages", filter: "issues", target: { kind: "cards", keys: ["device:lock.b"] } };
+  const g = run(GUEST, { type: "openDevice", panel: P("lock.a") }, { type: "land", home });
+  ck("any profile that may open the Cockpit: the Inbox on its filter, its card asked for; the device open under it back on close",
+     g.windows.cockpit && g.cockpitTab === "messages" && g.landing?.filter === "issues" && g.landing.target?.keys?.[0] === "device:lock.b"
      && !g.nav.panel && screenReducer(g, { type: "closeWindow", window: "cockpit" }, GUEST).nav.panel?.entityId === "lock.a");
-  const closed = screenReducer(g, { type: "closeWindow", window: "cockpit" }, GUEST);
-  const reopened = screenReducer(closed, { type: "openWindow", window: "cockpit" }, GUEST);
-  ck("  ...closed, or opened anew, it marks nothing", closed.issueFocus === null && reopened.issueFocus === null);
+  const none = run(GUEST, { type: "land", home: null });
+  ck("  ...a case with no card for this profile: the Inbox on Issues, nothing marked",
+     none.windows.cockpit && none.cockpitTab === "messages" && none.landing?.filter === "issues" && !none.landing.target);
 }
 
 done("✅ every move between windows, panels and lists, by value");
