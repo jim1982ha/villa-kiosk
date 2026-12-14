@@ -1,3 +1,7 @@
+## 2.496.1043
+
+- Inbox: a ring or a visit now shows only under Visits, never also under Notifications or Issues. Visits says how many are waiting ("Visits (1)"), the top bar's count includes them, and it opens on Visits when only visits wait. A link, a notice's Open or a device window's warning opens the list that holds the card.
+
 ## 2.496.1042
 
 - Camera window: a "Latest picture" button beside full screen opens the camera's newest picture in one press (shown while the camera has pictures from the last 24 hours); its arrows then step back through the others. A tap beside a red rectangle on the bar, within a fingertip, now opens that rectangle's picture too, on the bar under the video and on the sideways phone's bar alike.

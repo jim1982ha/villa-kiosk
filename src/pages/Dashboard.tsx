@@ -19,7 +19,7 @@ import { useBadgeHover } from "./useBadgeHover";
 import ConnectionBanner from "@/components/hud/ConnectionBanner";
 import UpdateBanner from "@/components/hud/UpdateBanner";
 import AnnouncementNotice from "@/components/hud/AnnouncementNotice";
-import { AnnouncementsProvider, type MessagesWorld } from "@/messages/AnnouncementsContext";
+import { AnnouncementsProvider, useAnnouncements, type MessagesWorld } from "@/messages/AnnouncementsContext";
 import VestaWindow from "@/components/messages/VestaThread";
 import AppNotice, { AppNoticeContext, useFailedCommandNotice, useRaisedNotices } from "@/components/hud/AppNotice";
 import ProblemNotices from "@/components/hud/ProblemNotices";
@@ -131,6 +131,7 @@ function VillaView({ setSceneEntityIds, notices }: {
 }) {
   const { config, update, resolvedRooms } = useConfig();
   const { role } = useProfile();
+  const { inboxStart } = useAnnouncements();
   const { connect, entities, suppressedEntityIds, ws, haConfig, subscribeAll } = useHA();
   // ProfileGate does NOT guarantee a signed-in role before this page mounts
   // (v2.30.2's early scene preload — an explicit, informed trade-off, see
@@ -611,8 +612,9 @@ function VillaView({ setSceneEntityIds, notices }: {
         onToggleViewMode={scene.toggleView}
         onApplyOverviewDefault={scene.home}
         onSaveOverviewDefault={scene.saveHome}
-        // the top bar's Cockpit: always Inbox › Issues (owner, 2026-11-14), never the sub-tab its unread would pick
-        onOpenCockpit={() => go({ type: "openWindow", window: "cockpit", tab: "messages", inbox: "issues" })}
+        // the top bar's Cockpit: Inbox › Issues (owner, 2026-11-14), never the sub-tab its unread would pick; Visits when
+        // only visits wait, which its count then says (owner, 2026-12-14: a visit is listed there alone)
+        onOpenCockpit={() => go({ type: "openWindow", window: "cockpit", tab: "messages", inbox: inboxStart })}
         onAskVesta={() => openSurface("vesta")}
         onOpenCategory={(category) => go({ type: "openList", list: { kind: "category", category } })}
         onOpenSearch={() => setSearchOpen(true)}

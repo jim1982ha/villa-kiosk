@@ -5,7 +5,7 @@ import { ck, done, hasClass } from "../consistency/check.mjs";
 import { h, draw, inside, text } from "../consistency/screen.mjs";
 import { readFileSync } from "node:fs";
 const { messagesView, mergeAnnouncements, FILTERS, messagePlaces, readAtOpening, openingFilter, followingFilter, shownTogether,
-  afterRead, cardsOfIssue, supersedes } = await import("@/messages/messagesModel");
+  afterRead, cardsOfIssue, supersedes, unreadBadges } = await import("@/messages/messagesModel");
 // the unread mark, as the page's provider reads it (messagePlaces), `issues` the open issues
 const unreadOf = (kept, read, issues = []) => messagePlaces({ open: issues, watched: [], announcements: kept, read }).unread;
 const { parseVestaMessage, inLanguage } = await import("@/messages/announcements");
@@ -113,6 +113,11 @@ ck("  ...the list keeps only what the add-on still keeps (it never grows past it
 
 ck("something unread: Messages opens on Notifications; nothing unread, on Issues (the default)",
    openingFilter(1) === "notifications" && openingFilter(0) === "issues");
+// owner, 2026-12-14: a ring or a visit is Visits' alone, so an unread one opens the Inbox there (someone may be at the
+// door), a device window's warning still first; its unread is no badge on Notifications
+ck("an unread ring or visit opens the Inbox on Visits, a warning still on Issues; Notifications' badge counts only its own",
+   openingFilter(3, {}, 1, 1) === "visits" && openingFilter(3, { warning: true }, 1, 1) === "issues"
+   && JSON.stringify(unreadBadges({ unread: 3, unreadReports: 1, unreadVisits: 1 }, new Set())) === JSON.stringify({ notifications: 1, reports: 1 }));
 ck("  ...opened for a device window's warning, never on Notifications, so nothing is read unseen: on Issues",
    openingFilter(1, { warning: true }) === "issues"
    && openingFilter(0, { warning: true }) === "issues");
@@ -177,7 +182,7 @@ ck("a guest (one tab, Messages) gets no tab strip: the strip is drawn only with 
    !!strip && guardsOf(strip).some((g) => /tabs\.length > 1/.test(g)), strip && guardsOf(strip));
 const tab = readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8");
 ck("  ...the tab lists, counts and opens what messagesView says, from the open issues and the page's announcements",
-   /const \{ kept, villa, unread, unreadReports, issues, loaded \} = useAnnouncements\(\);/.test(tab) && /const \{ open, watched, closed \} = issues;/.test(tab)
+   /const \{ kept, villa, unread, unreadReports, unreadVisits, issues, loaded \} = useAnnouncements\(\);/.test(tab) && /const \{ open, watched, closed \} = issues;/.test(tab)
    && /messagesView\(\{\s*open, watched, closed, announcements: kept, villa, filter, selected \}/.test(tab)
    && /view\.filters\.map\(/.test(tab) && /const item = view\.selected;/.test(tab)
    && /const \{ issues: showsIssues, notifications: showsNotes, reports: showsReports, visits: showsVisits \} = view\.shows;/.test(tab));
@@ -287,9 +292,9 @@ ck("  ...on a phone, on that same Cockpit button beside the gear",
    /const cockpitButton = \(\s*<Button[\s\S]*?\{unreadMark\}\s*<\/Button>\s*\);/.test(hud.getText())
    && group("hud-group hud-overflow").includes("{cockpitButton}") && group("hud-right-inline hud-group").includes("{cockpitButton}"));
 ck("Messages opens where its opening says (the top bar: Issues), else where the model says, and marks nothing itself (the Cockpit's opening does: readAtOpening)",
-   /useState<MessagesFilter>\(\(\) => start \?\? openingFilter\(unread, opening, unreadReports\)\)/.test(tab) && !/shown\(/.test(tab)
+   /useState<MessagesFilter>\(\(\) => start \?\? openingFilter\(unread, opening, unreadReports, unreadVisits\)\)/.test(tab) && !/shown\(/.test(tab)
    // ...and until a filter is chosen it follows what is unread (VESTA's feed read after the Cockpit opened)
-   && /if \(!chosen\) setFilter\(\(f\) => followingFilter\(f, unread, opening, unreadReports\)\);/.test(tab)
+   && /if \(!chosen\) setFilter\(\(f\) => followingFilter\(f, unread, opening, unreadReports, unreadVisits\)\);/.test(tab)
    && /onChange=\{pickFilter\}/.test(tab));
 
 console.log("\n  a report, drawn (ticket 20):");
@@ -694,6 +699,55 @@ for (const stage of ["new", "existing", "watch", "closed", "report"]) {
 }
 ck("every stage, with no issue, an open one or a watched one: one place, the section it is listed in, and the mark counts exactly what Notifications and Reports list",
    mixes.length === 0, mixes);
+// ⚠️ EVERY CARD IN ONE FILTER (owner, 2026-12-14: "#318-P1" under Notifications and again under Visits, "so we never see
+// double reports or faults or cards, for a single case"): each ring and visit, waiting or over, told by the villa or by
+// VESTA, with no issue, an open one or a watched one, is listed under exactly one filter, Visits; the badge and the
+// filter's count say it waits only while it does
+{
+  const twice = [];
+  const visitAnn = ann(90, { key: "visit:x", buttons: [{ label: "Done", kind: "done", id: "x" }] });
+  const ring = ann(91, { key: "ring:2", buttons: [{ label: "Unlock", kind: "unlock", id: "r" }] });
+  const answered = ann(92, { key: "ring:3", asked: true, buttons: [] });
+  const told = (stage) => ({ ...stageCard(93, stage, 78), takes: ["visit:x"] });
+  const cases = [["villa visit", visitAnn, [visitAnn], true], ["ring waiting", ring, [ring], true], ["ring answered", answered, [answered], false],
+    ...["new", "existing", "watch", "closed"].map((st) => [`VESTA's ${st}`, told(st), [visitAnn], st === "new" || st === "existing"])];
+  const all = (v) => [...v.issues, ...v.watched, ...v.notifications, ...v.reports, ...v.closed, ...v.visits];
+  for (const [name, a, villa, waits] of cases) {
+    for (const held of ["none", "open", "watched"]) {
+      if (held !== "none" && a.feed !== "vesta") continue;
+      const iss = held === "none" ? [] : [card("h", { lines: [{ key: "l", text: "", icons: null, story: [], closing: null, actions: [], alertNumber: 78 }] })];
+      const lists = { open: held === "open" ? iss : [], watched: held === "watched" ? iss : [] };
+      const views = FILTERS.map((f) => [f.id, messagesView({ ...lists, announcements: [a], villa, filter: f.id, selected: null })]);
+      const where = views.flatMap(([f, v]) => all(v).filter((i) => holdsMsg(i, a)).map(() => f));
+      const tag = `${name}${held === "none" ? "" : `+${held}`}`;
+      if (where.join() !== "visits") twice.push(`${tag}: listed under ${where.join(", ") || "nothing"}`);
+      const p = messagePlaces({ ...lists, announcements: [a], villa });
+      const waiting = held === "open" || (held === "none" && waits);
+      if (p.waitingVisits !== (waiting ? 1 : 0)) twice.push(`${tag}: waiting ${p.waitingVisits}`);
+      const count = views.find(([f]) => f === "visits")[1].filters.find((f) => f.id === "visits").count;
+      if ((count ?? 0) !== p.waitingVisits) twice.push(`${tag}: Visits says ${count}, waiting ${p.waitingVisits}`);
+    }
+  }
+  ck("every ring and visit, waiting or over, by the villa or VESTA, with or without an issue: under Visits alone, its count what waits",
+     twice.length === 0, twice);
+  // review of 2026-12-14: a gate left open AND a visit at that gate were one device card; moved whole, "left open"
+  // left Open issues. The visit is its own card under Visits, the device's other problem stays an open issue
+  const line = (key, extra = {}) => ({ key, text: key, icons: null, story: [], closing: null, actions: [], records: [], ...extra });
+  const gate = card("gate", { entityId: "lock.gate", lines: [line("left open"), line("visit", { told: visitAnn })] });
+  const mixed = messagePlaces({ open: [gate], watched: [], announcements: [visitAnn] });
+  ck("  ...a device with a visit and another problem: the problem stays one open issue, the visit its own card under Visits",
+     mixed.issues.open.length === 1 && mixed.issues.open[0].lines.map((l) => l.key).join() === "left open"
+     && mixed.visits.length === 1 && mixed.visits[0].item.card.lines.map((l) => l.key).join() === "visit"
+     && mixed.visits[0].waiting && mixed.waitingVisits === 1, [mixed.issues.open, mixed.visits]);
+  // ...and a link, a warning or a notice opens the filter that holds the card, the asked one first
+  const onlyVisit = messagePlaces({ open: [card("door", { entityId: "lock.door", lines: [line("visit", { told: visitAnn })] })], watched: [], announcements: [visitAnn] });
+  ck("  ...a link to a visit's alert finds it open under Visits (never \"no longer open\"); a device's warning prefers what was asked",
+     J(onlyVisit.holder((c) => c.entityId === "lock.door")) === J({ filter: "visits", open: true })
+     && mixed.holder((c) => c.entityId === "lock.gate").filter === "issues" && mixed.holder((c) => c.entityId === "lock.gate", "visits").filter === "visits"
+     && onlyVisit.holder(() => false) === null);
+  ck("  ...the top bar opens on Issues, or on Visits when only visits wait",
+     onlyVisit.start === "visits" && mixed.start === "issues" && messagePlaces({ open: [], watched: [], announcements: [] }).start === "issues");
+}
 {
   const placed = (a, watched = []) => messagePlaces({ open: [], watched, announcements: [a] }).of(a);
   const held = card("h", { lines: [{ key: "l", text: "", story: [], actions: [], alertNumber: 77 }] });
@@ -763,27 +817,32 @@ ck("  ...a report under Reports, an open alert a notification, a closed one in C
     message: layout("Garden Door opened while the villa is empty", ["Seen at Parking, 07:09", "Garden Door opened, 07:10"],
       "⚠️ New alert, monitoring until 07:40"), photos: [photo(1), photo(2)] });
   const kept = mergeAnnouncements([step1], [step2]);
-  const view = messagesView({ open: [], watched: [], announcements: kept, filter: "issues", selected: null });
+  // owner, 2026-12-14: a visit is listed under Visits alone, whole, as the alert's card it is
+  const view = messagesView({ open: [], watched: [], announcements: kept, filter: "visits", selected: null });
+  const issues_ = messagesView({ open: [], watched: [], announcements: kept, filter: "issues", selected: null });
   const notes_ = messagesView({ open: [], watched: [], announcements: kept, filter: "notifications", selected: null });
-  ck("a villa's alert told step by step (its key) is ONE open issue, its latest step; never a notification",
-     view.issues.length === 1 && view.issues[0].kind === "issue" && view.issues[0].card.title.startsWith("Garden Door")
-     && notes_.notifications.length === 0 && view.filters[0].count === 1, [view.issues, notes_.notifications]);
+  ck("a villa's alert told step by step (its key) is ONE card under Visits, its latest step; never a notification nor an issue",
+     view.visits.length === 1 && view.visits[0].kind === "issue" && view.visits[0].card.title.startsWith("Garden Door")
+     && notes_.notifications.length === 0 && issues_.issues.length === 0
+     && view.filters.find((f) => f.id === "visits").count === 1 && !view.filters[0].count, [view.visits, notes_.notifications]);
   // architecture review, 2026-11-12: the heading said 0 with "Nothing needs attention." over this card, the top bar nothing
-  const { listedIssues } = await import("@/messages/messagesModel");
-  ck("  ...counted once everywhere: the filter, the Open issues heading (whatever filter is on) and the top bar's badge",
-     view.openCount === 1 && notes_.openCount === 1 && listedIssues({ open: [], watched: [] }, kept).open.length === 1,
-     [view.openCount, notes_.openCount]);
-  const html = draw(h(AttentionCard, { card: view.issues[0].card, onOpenEntity: () => {} }));
+  const placesOf = (a) => messagePlaces({ open: [], watched: [], announcements: a });
+  ck("  ...counted once everywhere: the Visits filter's waiting count and the top bar's badge (open issues + visits waiting), not Open issues",
+     view.openCount === 0 && placesOf(kept).waitingVisits === 1 && placesOf(kept).issues.open.length === 0,
+     [view.openCount, placesOf(kept).waitingVisits]);
+  const html = draw(h(AttentionCard, { card: view.visits[0].card, onOpenEntity: () => {} }));
   ck("  ...drawn as every alert's card: its state first, every line, every photo",
      html.includes("New alert") && html.includes("Seen at Parking, 07:09") && html.includes("Garden Door opened, 07:10")
      && (html.match(/announcement-photo\//g) ?? []).length === 2, html);
   const over = parseAnnouncement({ seq: 52, at: "2026-11-07T07:16:00+08:00", key: "visit:example-1",
     message: layout("Garden Door opened while the villa is empty", ["Seen at Parking, 07:09", "Garden Door opened, 07:10"],
       "✅ Cleared at 07:16: no further signal for 5min."), photos: [photo(1), photo(2)] });
-  const closedView = messagesView({ open: [], watched: [], announcements: mergeAnnouncements(kept, [over]), filter: "issues", selected: null });
-  ck("  ...over, under Closed as that card, no longer open",
-     closedView.issues.length === 0 && closedView.closed.length === 1 && closedView.closed[0].kind === "issue"
-     && closedView.closed[0].card.look === "closed", closedView.closed);
+  const overKept = mergeAnnouncements(kept, [over]);
+  const closedView = messagesView({ open: [], watched: [], announcements: overKept, filter: "visits", selected: null });
+  const closedIssues = messagesView({ open: [], watched: [], announcements: overKept, filter: "issues", selected: null });
+  ck("  ...over, still under Visits as that card, closed and no longer waiting; never under Issues › Closed",
+     closedView.visits.length === 1 && closedView.visits[0].kind === "issue" && closedView.visits[0].card.look === "closed"
+     && placesOf(overKept).waitingVisits === 0 && closedIssues.closed.length === 0, closedView.visits);
   const vesta = parseVestaMessage({ seq: 60, at: "2026-11-07T07:17:00+08:00", key: "incident:138", title: "#138-P1 (new)",
     status: ["⚠️ New alert"], stage: "new", takes: ["visit:example-1"] });
   ck("  ...VESTA's card takes its place by its key: no villa card left",
@@ -944,7 +1003,7 @@ ck("  ...a report under Reports, an open alert a notification, a closed one in C
   const [g] = groupAttention([{ id: "fault:v148", kind: "fault", title: "Test door", detail: "Fault", entityId: "binary_sensor.example_door",
     ticketId: "v148", stage: "fault", source: "alert", check: "minutes", openedAt: since, monitoredUntil: until, alertNumber: 148,
     alertLabel: "#148-P1", device: { key: "binary_sensor.example_door", label: "Test door", room: "Hall" } }]);
-  const byVilla = messagesView({ open: [], watched: [], announcements: [villa], filter: "issues", selected: null }).issues[0].card;
+  const byVilla = messagesView({ open: [], watched: [], announcements: [villa], filter: "visits", selected: null }).visits[0].card;
   const byVesta = messagesView({ open: [cockpitCard(g, { checkMinutes: 5, nightlyAt: "02:00" })], watched: [], announcements: [vesta],
     filter: "issues", selected: null }).issues[0].card;
   // what the owner sees, drawn; the chip (the strip's alert name) taken out

@@ -140,7 +140,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
 
   // ⚠️ THE PROVIDER'S ISSUES (AnnouncementsContext: useCockpitIssues, read once for the page): a second read here
   // recomputed every card on each push from the villa's system
-  const { kept, villa, unread, unreadReports, issues, loaded } = useAnnouncements();
+  const { kept, villa, unread, unreadReports, unreadVisits, issues, loaded } = useAnnouncements();
   const { ready } = useFmData();
   const say = useAppNotice();
   const { open, watched, closed } = issues;
@@ -149,53 +149,60 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   const work = useCardWork();
   // something unread: opened on Notifications (ticket 18 of "One inbox"); a warning first
   const opening = { warning: !!focusFaults?.length || !!focusIssue };
-  const [filter, setFilter] = useState<MessagesFilter>(() => start ?? openingFilter(unread, opening, unreadReports));
+  const [filter, setFilter] = useState<MessagesFilter>(() => start ?? openingFilter(unread, opening, unreadReports, unreadVisits));
   // ⚠️ UNTIL ONE IS CHOSEN, IT FOLLOWS WHAT IS UNREAD (architecture review, 2026-10-30): VESTA's feed may be read a moment
   // after the Cockpit opened (a reload), and the Inbox stayed on Issues over unread notifications
   const [chosen, setChosen] = useState(!!start);
   const pickFilter = (f: MessagesFilter) => { setChosen(true); setFilter(f); };
   useEffect(() => {
-    if (!chosen) setFilter((f) => followingFilter(f, unread, opening, unreadReports));
-  }, [chosen, unread, unreadReports]);     // `opening`: the Cockpit's, fixed while the tab is open
+    if (!chosen) setFilter((f) => followingFilter(f, unread, opening, unreadReports, unreadVisits));
+  }, [chosen, unread, unreadReports, unreadVisits]);     // `opening`: the Cockpit's, fixed while the tab is open
   // ⚠️ THE UNREAD ON THE FILTERS (owner, 2026-12-06, option A2): what was unread in the first draw (the opening marks it
   // all read), on each filter until it is looked at (unreadBadges)
-  const [atOpening] = useState(() => ({ unread, unreadReports }));
+  const [atOpening] = useState(() => ({ unread, unreadReports, unreadVisits }));
   const [looked, setLooked] = useState<ReadonlySet<MessagesFilter>>(() => new Set([filter]));
   useEffect(() => setLooked((s) => (s.has(filter) ? s : new Set([...s, filter]))), [filter]);
   const badges = unreadBadges(atOpening, new Set([...looked, filter]));
   const [selected, setSelected] = useState<string | null>(null);
-  // a device window's warning: the list on Open issues, its issue in view
+  // a device window's warning: the list on its card's filter, its card in view
   // ...or a link to one alert's card (owner, 2026-12-07): the same mark, the same scroll
   const focusKey = [...(focusFaults ?? []), ...(focusIssue ? [`#${focusIssue.number}@${focusIssue.asked}`] : [])].join("|");
-  useEffect(() => {
-    if (!focusKey) return;
-    setSelected(null);
-    pickFilter("issues");
-  }, [focusKey]);
   const isFocus = focusKey
     ? (card: CardView) => (focusIssue ? cardOfIssue(card, focusIssue.number) : cardFocused(card.entityId, focusFaults, devices.deviceOf))
     : undefined;
 
   const view = messagesView({ open, watched, closed, announcements: kept, villa, filter, selected });
+  // ⚠️ THE FILTER THAT HOLDS ITS CARD (review of 2026-12-14): a visit is listed under Visits alone, and a link to its
+  // alert opened Issues and said "no longer open" while it waited there; the opening's filter first (a notice's Open)
+  const held = isFocus ? view.holder(isFocus, start ?? "issues") : null;
+  const focusFilter = held?.filter ?? "issues";
+  useEffect(() => {
+    if (!focusKey) return;
+    setSelected(null);
+    pickFilter(focusFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusKey, focusFilter]);
   // ⚠️ OPEN ISSUES IN PAGES OF TEN, AS THE OTHERS (owner, 2026-12-06: "long lists are pages of ten")
   const issuesPaged = usePaged(view.issues, PAGE_CARDS);
+  // ⚠️ THE VILLA'S RINGS AND VISITS, PAGES OF TEN (owner, 2026-12-06, option B1)
+  const visitsPaged = usePaged(view.visits, PAGE_CARDS);
   // ⚠️ A WARNING OPENS ON ITS CARD'S PAGE (owner, 2026-12-06): after usePaged, so its reset to the first page, when the
-  // issues are listed (they are empty under another filter) or their count moves, comes first and this one last
-  const focusAt = isFocus ? view.issues.findIndex((i) => i.kind === "issue" && isFocus(i.card)) : -1;
+  // cards are listed (they are empty under another filter) or their count moves, comes first and this one last
+  const focusList = filter === "visits" ? view.visits : view.issues;
+  const focusPaged = filter === "visits" ? visitsPaged : issuesPaged;
+  const focusAt = isFocus ? focusList.findIndex((i) => i.kind === "issue" && isFocus(i.card)) : -1;
   useEffect(() => {
-    if (focusAt >= 0) issuesPaged.go(Math.floor(focusAt / PAGE_CARDS));
+    if (focusAt >= 0) focusPaged.go(Math.floor(focusAt / PAGE_CARDS));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusKey, focusAt, view.issues.length]);
+  }, [focusKey, focusAt, focusList.length, filter]);
   // a link to an alert with no open card (closed since): said once the records are read, once per link
-  const missing = !!focusIssue && ready && loaded && filter === "issues" && focusAt < 0;
+  const missing = !!focusIssue && ready && loaded && !held?.open;
   useEffect(() => {
     if (missing && focusIssue) say({ text: issueNotOpen(focusIssue.number), tone: "info" });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link
   }, [missing, focusIssue?.asked]);
   const paged = usePaged(view.notifications);
   const reportsPaged = usePaged(view.reports);
-  // ⚠️ THE VILLA'S RINGS AND VISITS, PAGES OF TEN (owner, 2026-12-06, option B1)
-  const visitsPaged = usePaged(view.visits, PAGE_CARDS);
   const visitCamera = useVisitCamera();
   /** A ring or a visit's Watch live, wherever its card is listed (one card, every list alike). */
   const watchOf = (i: MessageItem) => {
@@ -249,7 +256,8 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
             : <Pager paged={paged} />}
         </ListSection>
       )}
-      {/* the villa's rings and visits alone, open and closed, newest first (owner, 2026-12-06, option B1) */}
+      {/* the villa's rings and visits, listed here alone (owner, 2026-12-06, option B1; 2026-12-14: never also under
+          Notifications or Issues), the waiting first */}
       {showsVisits && (
         <ListSection title="Visits" count={view.visits.length} open={folds.visits} onToggle={() => fold("visits")}>
           {visitsPaged.page.map(card)}
@@ -275,10 +283,10 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
             tip="Problems right again, cleared problems VESTA still watches, and alerts VESTA holds because they are expected: VESTA closes each at the time on its card if all is still well, and asks about a held alert once it is no longer expected; a problem back before then is open again as the same problem.">
             {card}
           </FoldedList>
-          {/* what is finished (placeOf, closedCards): faults and alerts that ended, requests and rings answered or over; folded, last */}
+          {/* what is finished (placeOf, closedCards): faults and alerts that ended, requests answered or over; folded, last */}
           <FoldedList title="Closed" rows={view.closed} open={folds.closed}
             onToggle={() => fold("closed")} empty="Nothing closed yet."
-            tip="Finished: faults and alerts that ended, and messages that asked something and were answered or are over (a request approved, refused or expired, a ring opened or missed).">
+            tip="Finished: faults and alerts that ended, and messages that asked something and were answered or are over (a request approved, refused or expired). Rings and visits are under Visits.">
             {card}
           </FoldedList>
         </>

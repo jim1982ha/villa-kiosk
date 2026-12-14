@@ -284,8 +284,15 @@ export function ticketFace(t: FmTicket, stated = true): Pick<PartFace, "status" 
 /** One problem of a card of several, as the card it would be alone: its own icons, state and colour (lineStrip's),
  *  the card's name, room and look. What the notice of ITS alert draws (messagesModel.cardOfMessage). Pure. */
 export function cardOfLine(card: CardView, line: CardLine): CardView {
-  const lead = line.own ?? null;
-  return { ...card, lines: [line], lead, status: line.state ?? [], tone: cardTone(lead, [line]) };
+  return cardOfLines(card, [line]);
+}
+
+/** Some problems of a card of several, as the card they would be alone: their icons merged, their colour; one problem
+ *  its own state (cardOfLine), several the card's. What stays of a device's card once its visit is listed apart
+ *  (messagesModel.messagePlaces). Pure. */
+export function cardOfLines(card: CardView, lines: readonly CardLine[]): CardView {
+  const lead = lines.reduce<LineSources | undefined>((a, l) => mergedSources(a, l.own), undefined) ?? null;
+  return { ...card, lines: [...lines], lead, status: lines.length === 1 ? lines[0].state ?? [] : card.status ?? [], tone: cardTone(lead, lines) };
 }
 
 /** How a problem was last moved (a ticket's stage, "Reopened", a close's word: faultNotes.moveState), else where its
