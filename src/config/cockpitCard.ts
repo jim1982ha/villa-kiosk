@@ -17,7 +17,7 @@ import { MOVING_PILL, QUIET_PILL, pillClass } from "@/fm/tone";
 import type { RecordStatus } from "@/components/fm/RecordCard";
 import type { AgentCadence } from "@/agent/agentApi";
 import { cardCheck, LIVE_CHECK, watchedLive, type CheckSaid } from "@/fm/faultTiming";
-import { closedActions, helpAsked, overviewActions, scheduleActions, workRecord, type WorkAction, type WorkRecord } from "@/fm/deviceWork";
+import { closedActions, helpAsked, overviewActions, workRecord, type WorkAction, type WorkRecord } from "@/fm/deviceWork";
 import type { HelpAsked } from "@/fm/fmEngine";
 import { faultSource, type IssueSource } from "@/fm/issueSource";
 import { clockTime, docDate, momentText } from "@/utils/dateText";
@@ -32,7 +32,7 @@ import { alertStage, statusWords, type Announcement } from "@/messages/announcem
 import { labelOf } from "./EntityMap";
 import type { VillaDevices } from "./deviceGroups";
 import { faultOrigin, lineOrigin } from "@/fm/faultOrigin";
-import { attentionSeverity, cardDevice, cardHead, friendlyIn, type AttentionGroup, type AttentionItem, type AttentionSeverity } from "./attention";
+import { attentionSeverity, cardDevice, cardFocused, cardHead, friendlyIn, stateLineId, type AttentionGroup, type AttentionItem, type AttentionSeverity, type LinkTab } from "./attention";
 
 /** The records of one line — its fault, or the fault folded onto its live state, with their copies. A copy shares its
  *  line's standing Need help: one press on the card asks about every record of it, the copies included. */
@@ -48,11 +48,10 @@ function itemRecords(i: AttentionItem): WorkRecord[] {
 const lineWork = (records: WorkRecord[], device: string | undefined): Pick<CardLine, "records" | "actions" | "asked"> =>
   ({ records, actions: overviewActions(records, device), asked: helpAsked(records) });
 
-/** A problem's own buttons: a late maintenance task's Log (deviceWork.scheduleActions: owner, 2026-12-06, its device's
- *  Done raised a fault and closed it, the task still late), with or without a device; any other line's lineWork. */
+/** A problem's own buttons: its records', or its device's when it holds none (lineWork); none on a link line (the late
+ *  tasks' "2 maintenance tasks late": each task's Log is its card's, on the Schedule tab, owner 2026-12-14). */
 const itemWork = (item: AttentionItem, device: string | undefined): Pick<CardLine, "records" | "actions" | "asked"> =>
-  (item.kind === "schedule" && item.scheduleId ? { records: [], actions: scheduleActions(item.scheduleId), asked: null }
-    : lineWork(itemRecords(item), device));
+  (item.opens ? { records: [], actions: [], asked: null } : lineWork(itemRecords(item), device));
 
 /** A problem's line inside ITS row: under a device, what attentionLine says ("Unlocked", "Entrance door unlocked");
  *  in a row that is the problem itself (no device), nothing: its title is the row's (its stage is its state line's,
@@ -146,6 +145,11 @@ function attentionLine(item: AttentionItem): string {
  *  fault ("Unavailable", "Unlocked", a task's "Overdue"). A ticket's stage is said with them by how it was last moved
  *  (faultNotes.moveState, cardStrip). The line under them only ever says what is wrong (attentionLine, issueAsTold).
  *  Drawn in the card's strip (RecordCard). Pure. */
+/** ⚠️ A TICKET'S CARD SAYS ITS DEVICE'S LIVE STATE (review of 2026-12-14: a leak sounding again on a ticket's device was
+ *  red on the map and "In progress" alone on its card): the state words of the live lines its case holds
+ *  (attention.ticketCases), in their severity's colour, as its Inbox card said them. Pure. */
+export const liveStates = (items: readonly AttentionItem[]): RecordStatus[] => cardStatuses(items);
+
 function cardStatuses(items: readonly AttentionItem[]): RecordStatus[] {
   const out = new Map<string, RecordStatus>();
   for (const s of items.flatMap(itemState)) out.set(s.text, s);
@@ -281,6 +285,22 @@ export function ticketFace(t: FmTicket, stated = true): Pick<PartFace, "status" 
   };
 }
 
+/** ⚠️ A TICKET SAYS WHEN VESTA LOOKS AGAIN (owner, 2026-12-14: a ticket lives in the Tickets tab alone): its Inbox card
+ *  said it, and that card is gone. The pill of its records' next check, as their Inbox card's was (faultTiming.cardCheck:
+ *  the soonest of them); null when none has one (only a person closes it, or VESTA did not say its cadence). Pure. */
+export function ticketCheck(records: readonly FmTicket[], cadence: AgentCadence | null, now: Date = new Date()): { pill: string; tip: string } | null {
+  const said = cardCheck(records.map((t) => ({ source: faultSource(t), check: t.check, openedAt: t.openedAt,
+    ...(t.monitoredUntil ? { monitoredUntil: t.monitoredUntil } : {}) })), cadence, now);
+  return said ? { pill: said.pill, tip: said.tip } : null;
+}
+
+/** A closed ticket VESTA still confirms (faultStanding.confirmingTickets), as the Inbox's Watch card says it: its first
+ *  line when it closes ("Closes 02:00") with its (i), how it was closed under it (faultConfirm.confirmParts). Pure. */
+export function confirmingFace(c: ConfirmingFault): { status: RecordStatus[]; statusTip: string; who: string } {
+  const said = confirmParts(c);
+  return { status: [{ text: said.when, tone: MOVING_PILL }], statusTip: said.tip, who: said.did };
+}
+
 /** One problem of a card of several, as the card it would be alone: its own icons, state and colour (lineStrip's),
  *  the card's name, room and look. What the notice of ITS alert draws (messagesModel.cardOfMessage). Pure. */
 export function cardOfLine(card: CardView, line: CardLine): CardView {
@@ -387,7 +407,7 @@ export interface CardLine {
   /** The records it stands for, each with its stage; what its buttons act on. */
   records: WorkRecord[];
   /** Done · Not a problem · Open Ticket (or Edit Ticket) · Need help on them, or the device when it holds none (lineWork);
-   *  a late task's Log (itemWork). */
+   *  none on a link line (itemWork). */
   actions: WorkAction[];
   /** The Need help pressed on it that nothing has answered yet (deviceWork.helpAsked): its buttons say so. */
   asked: HelpAsked | null;
@@ -424,6 +444,9 @@ export interface CardLine {
   /** What made it, one sentence per record it holds (a device's live state and its fault: two), its (?) pill's words
    *  (fm/faultOrigin, owner 2026-11-21); absent or empty: "Source not recorded.". */
   origin?: string[];
+  /** The keys of the lines it took over and tells now (othersFirst: a device's "Unavailable" said by the alert's
+   *  message); absent when it took none. cardsSayState reads them as its own. */
+  holds?: string[];
 }
 
 /** `{ alertNumber }` when there is one, else nothing (an optional field stays absent). */
@@ -439,6 +462,9 @@ export interface CardView {
   /** The Facility records a hold on the card erases (superadmin), with VESTA's messages it tells: a closed card's
    *  fault, as every other record under Closed (owner, 2026-11-07); absent on a card nothing erases. */
   erases?: string[];
+  /** The ticket it stands for, its one card the Tickets tab's (ticketCards): an alert's notice draws this card's head and
+   *  its Open opens that ticket there (messagesModel.inboxOfCard "tickets"); absent on every Inbox card. */
+  ticket?: string;
   /** A watched card's two halves (fm/faultConfirm.confirmParts): its compact row says "Done on 25/10/2026 14:10 (JM)" in its text and
    *  "Closes 15:06" in its pill. */
   watched?: { did: string; when: string; tip: string };
@@ -460,6 +486,9 @@ export interface CardView {
   status?: RecordStatus[];
   /** How it stands (cardTone): its strip's colour when nothing is said, its place in Open issues. */
   tone?: CardTone;
+  /** A link line, never a card (AttentionItem `opens`: "2 maintenance tasks late"): its title is its words, and a tap
+   *  opens this Cockpit tab, where each problem it counts has its one card. Counted as one open issue. */
+  opens?: LinkTab;
 }
 
 /** ⚠️ EVERY CARD SAYS WHEN, AND A PROBLEM HAS ONE TIME (owner, 2026-11-01: an issue's row said 01:07, its escalation, its
@@ -506,6 +535,8 @@ export function othersFirst(card: CardView, hasMessage: (line: CardLine) => bool
     ...others.filter((l) => l.text && !alerts.some((a) => tells(a, l))).map((l) => ({ ...l, text: ALSO + l.text })),
     ...alerts.map((a) => others.filter((l) => tells(a, l)).reduce((line, l) => ({ ...line, own: mergedSources(line.own, l.own),
       origin: [...new Set([...(line.origin ?? []), ...(l.origin ?? [])])],
+      // the problems it tells now, its own and the line's it took: a device window still knows its state is said
+      holds: [...new Set([...(line.holds ?? []), l.key, ...(l.holds ?? [])])],
       ...lineWork([...line.records, ...l.records], card.entityId) }), a)),
   ] };
 }
@@ -550,6 +581,9 @@ export function cockpitCard(group: AttentionGroup, cadence: AgentCadence | null,
     lines,
     status: cardStatuses(group.items),
     tone: cardTone(lead, lines),
+    ...(group.items[0]?.opens ? { opens: group.items[0].opens } : {}),
+    // a link to a ticket's card (cockpitIssues' ticket links): the ticket it opens in the Tickets tab
+    ...(group.items[0]?.opens === "tickets" && group.items[0].ticketId ? { ticket: group.items[0].ticketId } : {}),
   };
 }
 
@@ -597,6 +631,23 @@ export function closedCards(fmData: FmData, cadence: AgentCadence | null, now: D
   return closedFaults(fmData, cadence, now.getTime()).flatMap((c) => clearedCard(c.ticket, "", opts,
     { key: `closed:${c.ticket.id}`, look: "closed", nextCheck: null, erases: [c.ticket.id],
       ...(Number.isNaN(c.closedAt) ? {} : { closedAt: new Date(c.closedAt).toISOString() }) }));
+}
+
+/** ⚠️ A TICKET'S ALERT STILL HAS ITS CARD (owner, 2026-12-14: a ticket lives in the Tickets tab alone): the card the
+ *  Inbox would draw for each ticket this profile is shown, listed nowhere in the Inbox, so the notice of its alert draws
+ *  its head and opens it in the Tickets tab (`ticket`, messagesModel.cardOfMessage). In progress: its device's card as
+ *  Open issues drew it (`open`: the groups of the tickets and the live states they are about, attention.withoutTickets'
+ *  other half); being confirmed: its Watch card; closed: its Closed card. Pure. */
+export function ticketCards(open: readonly AttentionGroup[], confirming: readonly ConfirmingFault[], closed: readonly FmTicket[],
+  cadence: AgentCadence | null, now: Date, opts: CardsOpts): CardView[] {
+  const mark = (c: CardView, id: string | undefined): CardView[] => (id ? [{ ...c, key: `ticket:${c.key}`, ticket: id }] : []);
+  return [
+    ...open.flatMap((g) => mark(cockpitCard(g, cadence, now),
+      g.items.map((i) => (i.kind === "fault" ? i : i.fault)).find((i) => i?.stage === "ticket")?.ticketId)),
+    ...confirming.flatMap((c) => confirmingCards([c], opts).flatMap((card) => mark(card, c.ticket.id))),
+    ...closed.flatMap((t) => clearedCard(t, "", opts, { key: `closed:${t.id}`, look: "closed", nextCheck: null })
+      .flatMap((card) => mark(card, t.id))),
+  ];
 }
 
 interface CardsOpts {
@@ -649,6 +700,29 @@ function shortWords(card: Pick<CardView, "title">, line: CardLine): string {
   if (words.toLowerCase().startsWith(`${card.title.toLowerCase()} `)) words = words.slice(card.title.length).trim();
   else if (named) words = named[1];
   return words.replace(/^(?:has been|is|was)\s+/i, "");
+}
+
+/** ⚠️ ONE CASE IS SAID ONCE (owner, 2026-12-14: "so we never see double reports or faults or cards, for a single case"):
+ *  does a device window's issue line, folded as drawn (foldWords), say `entityId`'s own live state, lost contact or an
+ *  alarm (`words`: "Unavailable", "Missing", "Leak detected")? One of `cards` holds that state (its line,
+ *  attention.stateLineId, or the alert's line that took it over: CardLine.holds), and the folded line shows it: its
+ *  words, or, when that state's own line is the only problem, that line itself (its state, or the words of the fault
+ *  folded onto it, which the card says in the state's place: stateBesideFault). Then the window draws no second pill of
+ *  it (UnavailableNotice, the sensor window's alarm). Pure. */
+export function cardsSayState(cards: readonly CardView[], kind: "unavailable" | "alarm", entityId: string, words: string): boolean {
+  const key = stateLineId(kind, entityId);
+  const lines = cards.flatMap((c) => c.lines);
+  if (!lines.some((l) => l.key === key || !!l.holds?.includes(key))) return false;
+  return (lines.length === 1 && lines[0].key === key) || saysWord(foldWords(cards), words);
+}
+
+/** Is an alert open about the device of one of `ids` (cardFocused, the device window's rule)? A card among `cards` (the
+ *  open issues and the visits waiting) that is not over and holds an alert: VESTA's (`alertNumber`) or a message of it
+ *  (`told`: VESTA's or the villa's own). Its notice is the case's: a fresh "Motion detected" of that device is not said
+ *  again (Dashboard). A ticket, a late task or a device's state alone is no alert. Pure. */
+export function alertCovers(cards: readonly CardView[], ids: readonly string[], deviceOf: (entityId: string) => string): boolean {
+  return cards.some((c) => !c.look && c.lines.some((l) => l.alertNumber !== undefined || !!l.told)
+    && cardFocused(c.entityId, ids, deviceOf));
 }
 
 /** ⚠️ A DEVICE WINDOW'S ISSUES, FOLDED TO ONE LINE (owner, 2026-12-06: "collapse the ticket/fault card (to only show 1

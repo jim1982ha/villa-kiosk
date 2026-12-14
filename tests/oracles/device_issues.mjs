@@ -7,11 +7,11 @@
 // / cockpitCard (the card's icons).
 import { ck, done } from "../consistency/check.mjs";
 const { deviceLook, storeLookSource } = await import("@/utils/deviceActivity");
-const { attentionOf, attentionFor, deviceIssues, issueSeverity, faultsFor, recordDevicePill } = await import("@/config/attention");
-const { cockpitCard, foldWords } = await import("@/config/cockpitCard");
+const { attentionOf, attentionFor, deviceIssues, issueSeverity, faultsFor, recordDevicePill, lateTasksOn, lateTaskLink } = await import("@/config/attention");
+const { cockpitCard, foldWords, cardsSayState, alertCovers } = await import("@/config/cockpitCard");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
 const { devicesOf } = await import("../consistency/devices.mjs");
-const { ticketCards, openCounts, recordWorkKey, offersTicket, overviewActions, scheduleActions } = await import("@/fm/deviceWork");
+const { ticketCards, openCounts, recordWorkKey, offersTicket, overviewActions } = await import("@/fm/deviceWork");
 
 const ent = (id, state) => ({ entity_id: id, state, attributes: {}, last_changed: "2026-10-25T08:00:00Z", last_updated: "" });
 const old = new Date(Date.now() - 400 * 864e5).toISOString();
@@ -35,7 +35,8 @@ function seen(id, { state, unavailable = [], tickets = [], schedules = [] }) {
   const group = att.attentionGroups.find((g) => g.entityId === id);
   const card = group && cockpitCard(group, { checkMinutes: 5, nightlyAt: "02:00" });
   const cardTone = !card ? null : worstOf([...(card.lead?.severities ?? []), ...card.lines.flatMap((l) => l.own?.severities ?? [])]);
-  return { mark, markTone: MARK_TONE[mark] ?? null, sign, cardTone, card };
+  const late = lateTasksOn(att.attentionItems, [id], devices.deviceOf).map(lateTaskLink);
+  return { mark, markTone: MARK_TONE[mark] ?? null, sign, cardTone, card, late };
 }
 
 const A = seen("sensor.cellar_temp", { state: "unavailable", unavailable: ["sensor.cellar_temp"],
@@ -45,8 +46,11 @@ ck("an offline sensor with its fault: amber on the map, amber sign, amber on its
 
 const B = seen("switch.pool_pump", { state: "on",
   schedules: [{ id: "s1", title: "Clean pool pump filter", everyDays: 30, entityId: "switch.pool_pump", enabled: true, createdAt: old }] });
-ck("  ...a pump with only late maintenance: its badge carries the amber \"!\" too, as its sign and card",
-   B.mark === "fault" && B.sign === "warn" && B.cardTone === "warn", B);
+// owner, 2026-12-14: one card per task, on the Schedule tab ("there can be links of course, when relevant"): the pump keeps
+// its amber "!", and its window says why in a link line to the Schedule tab, never a second card of the task
+ck("  ...a pump with only late maintenance: its badge keeps the amber \"!\"; its window a link line naming the task, no card",
+   B.mark === "fault" && B.markTone === "warn" && B.cardTone === null
+   && JSON.stringify(B.late) === JSON.stringify(["Maintenance late: Clean pool pump filter"]), B);
 
 const C = seen("lock.front", { state: "unlocked", tickets: [ticket("t2", "lock.front", "Front door unlocked")] });
 // owner, 2026-10-26: an unlocked door is in use, not an alarm — its alert is the one problem, amber everywhere
@@ -59,6 +63,49 @@ ck("  ...a jammed lock with its fault: red everywhere (the alarm outranks the fa
 const D = seen("light.hall", { state: "unavailable", unavailable: ["light.hall"] });
 ck("  ...a lamp offline and nothing else: grey everywhere, no amber",
    D.mark === "lost" && D.sign === "lost" && D.cardTone === "lost", D);
+
+// ⚠️ ONE CASE SAID ONCE (owner, 2026-12-14: "so we never see double reports or faults or cards, for a single case"): the
+// window's issue line says the lost contact or the alarm, and its pill gives way, only when its card holds that state
+ck("the issue line holds a device's lost contact (its fault on it too) and says it: its window's pill gives way",
+   cardsSayState([D.card], "unavailable", "light.hall", "Unavailable") && cardsSayState([A.card], "unavailable", "sensor.cellar_temp", "Unavailable"),
+   [foldWords([D.card]), foldWords([A.card])]);
+ck("  ...and a jammed lock's alarm", cardsSayState([J.card], "alarm", "lock.front", "Jammed"), [J.card?.lines.map((l) => l.key), foldWords([J.card])]);
+// (a late task has no card now, only the Inbox's one line: owner, 2026-12-14)
+ck("  ...never another problem's card (late maintenance: none), nor another device's",
+   !cardsSayState([B.card].filter(Boolean), "unavailable", "switch.pool_pump", "Unavailable") && !cardsSayState([B.card].filter(Boolean), "alarm", "switch.pool_pump", "On")
+   && !cardsSayState([D.card], "unavailable", "sensor.cellar_temp", "Unavailable"));
+/** Does the folded line of `card` show "Unavailable"? */
+const saysUnavailable = (card) => /(^|[^a-z])unavailable([^a-z]|$)/i.test(foldWords([card]));
+{
+  // the common case of an alerted offline device: VESTA's message of the alert tells the device's lost contact, so its
+  // line takes the "Unavailable" line over (othersFirst); the window's issue line still says it, the pill still gives way
+  const { issueAsTold } = await import("@/messages/messagesModel");
+  const { parseVestaMessage } = await import("@/messages/announcements");
+  const msg = parseVestaMessage({ seq: 71, key: "incident:171", title: "#171-P1 (new)", to: "To: Owner",
+    body: "Hall lamp unavailable for 2h", status: ["⚠️ New alert"], buttons: [] });
+  const lamp = { ...D.card, lines: [
+    { key: "fault:t9", text: "x", story: [], alertNumber: 171, closing: null, records: [{ id: "t9", stage: "fault" }], actions: [], asked: null, openedAt: null },
+    ...D.card.lines.map((l) => ({ ...l, text: "Unavailable" }))] };
+  const told = issueAsTold(lamp, [msg]);
+  ck("an alert whose message tells the device's lost contact takes its line over, and still holds it (CardLine.holds)",
+     told.lines.length === 1 && told.lines[0].holds?.includes("unavailable:light.hall"), told.lines.map((l) => [l.key, l.text, l.holds]));
+  ck("  ...the window's pill gives way when the folded line says it, and stays while it does not",
+     !saysUnavailable(told) && !cardsSayState([told], "unavailable", "light.hall", "Unavailable")
+     && cardsSayState([told], "unavailable", "light.hall", "new alert"), foldWords([told]));
+  // the folded line of several problems says each one's state: one that does not show the device's word keeps the pill
+  const quiet = { ...told, lines: [...told.lines, { ...C.card.lines[0], key: "fault:other" }] };
+  ck("  ...but a folded line that does not show the word (several problems, each by its state) keeps the pill",
+     /^2 problems/.test(foldWords([quiet])) && !saysUnavailable(quiet) && !cardsSayState([quiet], "unavailable", "light.hall", "Unavailable"),
+     foldWords([quiet]));
+
+  // ⚠️ "Motion detected" gives way only to an open ALERT of that device (owner: "while an alert covers that device")
+  const same = (id) => id;
+  ck("an open alert of the device covers its motion", alertCovers([told], ["light.hall"], same));
+  ck("  ...a device's state, a fault with no alert or a late task does not",
+     !alertCovers([D.card, A.card, B.card].filter(Boolean), ["light.hall", "sensor.cellar_temp", "switch.pool_pump"], same));
+  ck("  ...nor an alert over (watched or closed), nor another device's alert",
+     !alertCovers([{ ...told, look: "watched" }, { ...told, look: "closed" }], ["light.hall"], same) && !alertCovers([told], ["sensor.other"], same));
+}
 
 const E = seen("light.ok", { state: "on" });
 ck("  ...nothing wrong: no mark, no sign, no card", E.mark === null && E.sign === null && E.cardTone === null, E);
@@ -74,8 +121,8 @@ ck("  ...nothing wrong: no mark, no sign, no card", E.mark === null && E.sign ==
   const problems = { devices, attentionItems: attentionOf({ devices, entities, entityMap, resolvedRooms: { [id]: "Cellar" }, fmData }).attentionItems };
   const att = attentionFor(problems, () => true);
   const cards = att.attentionGroups.map((g) => ({ title: g.title, room: g.room, opens: g.entityId ?? null }));
-  ck("a hidden device: its fault and its late task are still Cockpit cards, each on its own, under \"Other\", opening nothing",
-     JSON.stringify(cards.map((c) => c.title).sort()) === JSON.stringify(["Old lock battery low", "Service the old lock"])
+  ck("a hidden device: its fault is still a Cockpit card, under \"Other\", opening nothing; its late task counted in the late tasks' line",
+     JSON.stringify(cards.map((c) => c.title).sort()) === JSON.stringify(["1 maintenance task late", "Old lock battery low"])
        && cards.every((c) => c.room === "Other" && c.opens === null), cards);
   ck("  ...counted as any problem, and still no badge mark and no window sign: the hidden device itself has none",
      att.health.level === "warn" && !deviceIssues(att.attentionGroups).amber.has(id)
@@ -142,7 +189,6 @@ ck("a card of a ticket in progress offers its ticket (Edit Ticket): the footer's
    offersTicket(overviewActions([{ id: "t1", stage: "ticket" }])));
 ck("  ...a fault's card (Open Ticket) and a device's with no record alike",
    offersTicket(overviewActions([{ id: "f1", stage: "fault" }])) && offersTicket(overviewActions([], "lock.example")));
-ck("  ...a late task's card (Log alone) does not: the footer keeps its Open Ticket", !offersTicket(scheduleActions("s1")));
 
 console.log("\n  a device window folds its issues to one line (owner, 2026-12-06: \"collapse the ticket/fault card (to only show 1 liner)\")");
 {
@@ -152,8 +198,7 @@ console.log("\n  a device window folds its issues to one line (owner, 2026-12-06
      foldWords([inProgress]) === "Ticket in progress · offline for over 8d 13h", foldWords([inProgress]));
   ck("  ...a new fault says so", foldWords([A.card]) === "New fault · offline for 9 h", foldWords([A.card]));
   const two = seen("switch.pool_pump", { state: "on",
-    tickets: [{ ...ticket("t4", "switch.pool_pump", "Pump noisy"), status: "in_progress" }],
-    schedules: [{ id: "s1", title: "Clean pool pump filter", everyDays: 30, entityId: "switch.pool_pump", enabled: true, createdAt: old }] }).card;
+    tickets: [{ ...ticket("t4", "switch.pool_pump", "Pump noisy"), status: "in_progress" }, ticket("t5", "switch.pool_pump", "Pump leaking")] }).card;
   ck("  ...several problems: their count, then each one's state once",
      /^2 problems · Ticket in progress, \S/.test(foldWords([two])), foldWords([two]));
 }

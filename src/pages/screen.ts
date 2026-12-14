@@ -39,6 +39,9 @@ export interface Screen {
   /** The record whose ticket the Tickets tab should open for editing (an
    *  open issue's "Edit ticket"); cleared once the form has it. */
   ticketFor: string | null;
+  /** The ticket whose card the Tickets tab brings into view, marked (a notice's Open, a device window's or Open issues'
+   *  link to a ticket); cleared once the tab has it. Its form opens only at a tap on its card. */
+  ticketShown: string | null;
   /** The devices whose open issue Messages opens (a device window's warning, "openFaults");
    *  null otherwise. Kept while the Cockpit hands a device over and is reopened by Back; cleared when the Cockpit is
    *  closed or opened anew. */
@@ -62,13 +65,15 @@ export interface Screen {
 
 export const START: Screen = {
   nav: NO_PANEL, windows: NO_SURFACES, list: null,
-  cockpitTab: "messages", settingsTab: "general", faultFor: null, ticketFor: null, faultsFocus: null, inboxStart: null, guestReportFor: null,
+  cockpitTab: "messages", settingsTab: "general", faultFor: null, ticketFor: null, ticketShown: null, faultsFocus: null, inboxStart: null, guestReportFor: null,
   editorFocus: null, panelReturn: null, issueFocus: null,
 };
 
 export type ScreenAction =
-  /** Open a window (the Cockpit on `tab`, when given; Settings on `settingsTab`, General when not). */
-  | { type: "openWindow"; window: Surface; tab?: CockpitTab; settingsTab?: SettingsTab; inbox?: MessagesFilter }
+  /** Open a window (the Cockpit on `tab`, when given; Settings on `settingsTab`, General when not). `fromPanel`: asked by
+   *  the open device's window (its late task's link to the Schedule tab), which comes back when the Cockpit closes, as
+   *  its warning's and its card's buttons do. */
+  | { type: "openWindow"; window: Surface; tab?: CockpitTab; settingsTab?: SettingsTab; inbox?: MessagesFilter; fromPanel?: true }
   | { type: "settingsTab"; tab: SettingsTab }
   | { type: "closeWindow"; window: Surface }
   | { type: "cockpitTab"; tab: CockpitTab }
@@ -108,6 +113,12 @@ export type ScreenAction =
   /** An open issue's "Edit ticket": the Tickets tab, that record's form open. */
   | { type: "editTicket"; id: string }
   | { type: "ticketEditOpened" }
+  /** ⚠️ A LINK TO A TICKET OPENS ITS CARD (review of 2026-12-14; owner: a ticket lives in the Tickets tab alone, "there
+   *  can be links of course"): a notice's Open, a device window's or Open issues' link: the Cockpit on the Tickets tab,
+   *  that ticket's card in view and marked (its page, its folded Closed opened), the device open under it back on close;
+   *  a profile without Facility work: nothing. */
+  | { type: "showTicket"; id: string }
+  | { type: "ticketShownOpened" }
   /** A guest's "Report a problem" from Messages: the report, on no device. */
   | { type: "reportProblem" }
   | { type: "closeGuestReport" };
@@ -132,12 +143,14 @@ export function screenReducer(s: Screen, a: ScreenAction, doors: Doors): Screen 
         faultsFocus: a.window === "cockpit" ? null : s.faultsFocus,
         issueFocus: a.window === "cockpit" ? null : s.issueFocus,
         inboxStart: a.window === "cockpit" ? a.inbox ?? null : s.inboxStart,
-        editorFocus: a.window === "configEditor" ? null : s.editorFocus };
+        editorFocus: a.window === "configEditor" ? null : s.editorFocus,
+        ...(a.fromPanel && a.window === "cockpit" ? cockpitOverPanel() : {}) };
     }
     case "closeWindow":
       return { ...s, windows: win(s.windows, a.window, false), ...returned(a.window),
         faultFor: a.window === "cockpit" ? null : s.faultFor,
         ticketFor: a.window === "cockpit" ? null : s.ticketFor,
+        ticketShown: a.window === "cockpit" ? null : s.ticketShown,
         faultsFocus: a.window === "cockpit" ? null : s.faultsFocus,
         issueFocus: a.window === "cockpit" ? null : s.issueFocus,
         inboxStart: a.window === "cockpit" ? null : s.inboxStart,
@@ -203,6 +216,10 @@ export function screenReducer(s: Screen, a: ScreenAction, doors: Doors): Screen 
         windows: win(s.windows, "cockpit", true), ...cockpitOverPanel() };
     case "editTicket": return doors.facility ? { ...s, ticketFor: a.id, cockpitTab: "tickets", ...cockpitOverPanel() } : s;
     case "ticketEditOpened": return s.ticketFor === null ? s : { ...s, ticketFor: null };
+    case "showTicket":
+      if (!doors.facility || !mayOpen("cockpit", doors)) return s;
+      return { ...s, ticketShown: a.id, cockpitTab: "tickets", windows: win(s.windows, "cockpit", true), ...cockpitOverPanel() };
+    case "ticketShownOpened": return s.ticketShown === null ? s : { ...s, ticketShown: null };
     case "reportProblem": return { ...s, guestReportFor: "" };
     case "closeGuestReport": return s.guestReportFor === null ? s : { ...s, guestReportFor: null, ...returned("guestReport") };
   }

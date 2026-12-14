@@ -21,10 +21,10 @@ import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { camerasToWatch, cameraOfPhoto } from "@/utils/panelRules";
 import type { Doors } from "@/auth/doors";
 import { useVillaModel } from "@/config/VillaModel";
-import { cardFocused } from "@/config/attention";
+import { cardFocused, type LinkTab } from "@/config/attention";
 import { cardOfIssue, type CardView } from "@/config/cockpitCard";
 import type { IssueAsk } from "@/hooks/useIssueLink";
-import { issueNotOpen } from "@/utils/issueLink";
+import { issueInTickets, issueNotOpen } from "@/utils/issueLink";
 import { useAppNotice } from "@/components/hud/AppNotice";
 import { useFmData } from "@/fm/FmDataContext";
 
@@ -44,6 +44,7 @@ import { QUIET_PILL } from "@/fm/tone";
 import { CockpitAttentionRow } from "./IssueCard";
 import { useCardWork, type CardWork } from "@/components/fm/WorkButtons";
 import { withCount } from "@/utils/countBadge";
+import { countOf } from "@/utils/countOf";
 import EmptyLine from "@/components/common/EmptyLine";
 import Button from "@/components/common/Button";
 
@@ -51,7 +52,7 @@ import Button from "@/components/common/Button";
  *  cards"): whole under Issues (`opened`, no `onToggle`: the card itself is not pressed, its buttons are); a notification
  *  or a report folded until tapped, opened in its place and brought into view. A device window's warning brings its
  *  issue into view too. The look is RecordCard's alone, here only which card it is. */
-export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntity, onEditTicket, onRaiseTicket, focused, watch }: {
+export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntity, onEditTicket, onRaiseTicket, onOpenTab, onShowTicket, focused, watch }: {
   item: MessageItem;
   opened: boolean;
   onToggle?: () => void;
@@ -62,6 +63,10 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
   onOpenEntity: (id: string) => void;
   onEditTicket: (ticketId: string) => void;
   onRaiseTicket: (entityId: string) => void;
+  /** A link line's tab opened (CardView `opens`: the Schedule tab of "2 maintenance tasks late"). */
+  onOpenTab: (tab: LinkTab) => void;
+  /** A link line to a ticket (CardView `ticket`: its device wrong again): that ticket's card in the Tickets tab. */
+  onShowTicket?: (ticketId: string) => void;
   focused?: boolean;
   /** A ring or a visit (messagesModel.visitOf) and the camera that took its main photo, which this profile may watch
    *  (visitCamera): its Watch live, after its own buttons. None: no Watch live. */
@@ -69,6 +74,12 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
 }) {
   const ref = useInView<HTMLDivElement>(!!focused || (opened && !!onToggle), "start");
   const live = watch ? <WatchLive camera={watch.camera} onOpenEntity={onOpenEntity} /> : null;
+  if (item.kind === "issue" && item.card.opens) {
+    const { opens, ticket } = item.card;
+    const open = !canManage || !opens ? undefined
+      : ticket && onShowTicket ? () => onShowTicket(ticket) : () => onOpenTab(opens);
+    return <div ref={ref} className="messages-card"><IssueLink card={item.card} onOpen={open} /></div>;
+  }
   return (
     <div ref={ref} className="messages-card">
       {item.kind === "issue"
@@ -78,6 +89,19 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
         : <AnnouncementCard item={item} canManage={canManage} folded={opened ? undefined : foldedLines(item.announcement)}
             onToggle={onToggle} more={live} />}
     </div>
+  );
+}
+
+/** ⚠️ A LINK, NEVER A SECOND CARD (owner, 2026-12-14: "there can be links of course, when relevant"): a line of Open
+ *  issues that counts problems whose one card is on another Cockpit tab ("2 maintenance tasks late", each task's card
+ *  on the Schedule tab's board), its words the link that opens that tab, as a readiness check's linked word does
+ *  (.fm-text-link). No buttons, no Status: those are the card's. `onOpen` absent (a profile without that tab): its
+ *  words alone. */
+function IssueLink({ card, onOpen }: { card: CardView; onOpen?: () => void }) {
+  return (
+    <p className="body-text">
+      {onOpen ? <button type="button" className="fm-text-link" onClick={onOpen}>{card.title}</button> : card.title}
+    </p>
   );
 }
 
@@ -115,8 +139,10 @@ function useVisitCamera(): (a: Announcement) => VisitCamera | null {
   };
 }
 
-export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEditTicket, onReportProblem, focusFaults, focusIssue, start }: {
+export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEditTicket, onShowTicket, onReportProblem, onOpenTab, focusFaults, focusIssue, start }: {
   onOpenEntity: (entityId: string) => void;
+  /** Another Cockpit tab, from a link line of Open issues ("2 maintenance tasks late": the Schedule tab). */
+  onOpenTab: (tab: LinkTab) => void;
   /** What this profile may do (auth/doors): `facility` takes faults on and opens tickets, `reportFault` reports a
    *  problem. */
   doors: Doors;
@@ -124,6 +150,8 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   onRaiseTicket: (entityId: string) => void;
   /** A card's "Edit ticket": the Tickets tab, that record's form open. */
   onEditTicket: (ticketId: string) => void;
+  /** A link to a ticket: its card in the Tickets tab, in view and marked (screen "showTicket"). */
+  onShowTicket?: (ticketId: string) => void;
   /** A guest's "Report a problem". */
   onReportProblem: () => void;
   /** The devices whose issue opens (a device window's warning, screen "openFaults"). */
@@ -143,7 +171,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   const { kept, villa, unread, unreadReports, unreadVisits, issues, loaded } = useAnnouncements();
   const { ready } = useFmData();
   const say = useAppNotice();
-  const { open, watched, closed } = issues;
+  const { open, watched, closed, ticketAlerts, inProgress } = issues;
   // ⚠️ ONE PER LIST (WorkButtons CardWork, as the Tickets tab's): one per card line, a second card's question left the
   // first one asking
   const work = useCardWork();
@@ -171,7 +199,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
     ? (card: CardView) => (focusIssue ? cardOfIssue(card, focusIssue.number) : cardFocused(card.entityId, focusFaults, devices.deviceOf))
     : undefined;
 
-  const view = messagesView({ open, watched, closed, announcements: kept, villa, filter, selected });
+  const view = messagesView({ open, watched, closed, announcements: kept, villa, ticketAlerts, filter, selected });
   // ⚠️ THE FILTER THAT HOLDS ITS CARD (review of 2026-12-14): a visit is listed under Visits alone, and a link to its
   // alert opened Issues and said "no longer open" while it waited there; the opening's filter first (a notice's Open)
   const held = isFocus ? view.holder(isFocus, start ?? "issues") : null;
@@ -198,7 +226,12 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   // a link to an alert with no open card (closed since): said once the records are read, once per link
   const missing = !!focusIssue && ready && loaded && !held?.open;
   useEffect(() => {
-    if (missing && focusIssue) say({ text: issueNotOpen(focusIssue.number), tone: "info" });
+    if (!missing || !focusIssue) return;
+    // a ticket's alert: its one card is in the Tickets tab, opened there in view (screen "showTicket"), else said so
+    const ticket = issues.tickets.find((c) => cardOfIssue(c, focusIssue.number))?.ticket;
+    if (ticket && canManage && onShowTicket) { onShowTicket(ticket); return; }
+    say({ text: ticketAlerts.includes(focusIssue.number) ? issueInTickets(focusIssue.number)
+      : issueNotOpen(focusIssue.number), tone: "info" });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link
   }, [missing, focusIssue?.asked]);
   const paged = usePaged(view.notifications);
@@ -222,8 +255,8 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   const card = (i: MessageItem) => (
     <InboxCard key={i.key} item={i} opened={whole || item?.key === i.key} canManage={canManage} work={work}
       onToggle={whole ? undefined : () => setSelected(item?.key === i.key ? null : i.key)}
-      onOpenEntity={onOpenEntity} onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket}
-      focused={i.kind === "issue" && !!isFocus?.(i.card)} watch={watchOf(i)} />
+      onOpenEntity={onOpenEntity} onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket} onOpenTab={onOpenTab}
+      onShowTicket={onShowTicket} focused={i.kind === "issue" && !!isFocus?.(i.card)} watch={watchOf(i)} />
   );
 
   return (
@@ -245,7 +278,12 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
         <ListSection title="Open issues" count={view.openCount} open={folds.issues} onToggle={() => fold("issues")}
           tip={canManage ? <FaultTiming /> : undefined}>
           {issuesPaged.page.map(card)}
-          {view.openCount === 0 ? <EmptyLine>Nothing needs attention.</EmptyLine> : <Pager paged={issuesPaged} />}
+          {/* ⚠️ NEVER "NOTHING" OVER A TICKET IN PROGRESS (review of 2026-12-14: the top bar said "1 thing needs attention"):
+              the tickets are the Tickets tab's, said with a link to it */}
+          {view.openCount === 0 ? <EmptyLine>{inProgress > 0
+            ? <>Nothing else needs attention. {countOf(inProgress, "ticket")} in progress{canManage
+              ? <>, <button type="button" className="fm-text-link" onClick={() => onOpenTab("tickets")}>in the Tickets tab</button></> : ""}.</>
+            : "Nothing needs attention."}</EmptyLine> : <Pager paged={issuesPaged} />}
         </ListSection>
       )}
       {showsNotes && (

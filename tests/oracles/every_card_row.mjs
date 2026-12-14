@@ -73,7 +73,7 @@ const villaVisit = parseAnnouncement({ seq: 9, key: "visit:example-9", at: close
 // ...listed under Visits alone (owner, 2026-12-14), the same closed card
 const villaClosed = messagesView({ open: [], watched: [], closed: [], announcements: [villaVisit], filter: "visits", selected: null }).visits[0];
 const table = { offline: issue("unavailable:camera.offline"), missing: issue("unavailable:camera.gone"), alarm: issue("alarm:binary_sensor.leak"),
-  "task never done": issue("schedule:s1"), fault: issue("fault:f1"), ticket: issue("fault:f2"), watched: { kind: "issue", key: "w", card: watched },
+  fault: issue("fault:f1"), ticket: issue("fault:f2"), watched: { kind: "issue", key: "w", card: watched },
   "about to be watched": { kind: "issue", key: "w2", card: aboutToBe },
   closed: closedItem("c1"), "closed alert": closedItem("c2"), "closed villa visit": villaClosed };
 const STATED = ["ticket", "watched", "about to be watched", "fault", "closed", "closed alert", "closed villa visit"];
@@ -107,7 +107,7 @@ for (const [name, item] of Object.entries(table)) {
      && (item.card.status ?? []).every((s) => said.includes(s.text)) && meta === "" && (!fold || text(fold).startsWith(`|${item.card.room}`))
      && !/Missing|Unavailable|In progress|Never recorded/.test(text(meta) + text(inside(row, "cockpit-attention-sub-title") || "")), [said, meta, row]);
 }
-ck("each kind that has a state says it; a ticket's, its stage, who took it its who line (owner, 2026-11-02/05)", ["offline", "missing", "alarm", "task never done"]
+ck("each kind that has a state says it; a ticket's, its stage, who took it its who line (owner, 2026-11-02/05)", ["offline", "missing", "alarm"]
    .every((k) => (table[k].card.status ?? []).length > 0) && table.ticket.card.lines[0].move?.stage === "ticket"
    && !(table.ticket.card.status ?? []).length, Object.entries(table).map(([k, v]) => [k, v.card.status]));
 {
@@ -115,6 +115,20 @@ ck("each kind that has a state says it; a ticket's, its stage, who took it its w
   ck("  ...a ticket's strip blue, in between (owner, 2026-11-22), its first line \"Ticket in progress\" in blue; who opened it in its (?), no line of the card (owner, 2026-12-07)",
      /fm-record-strip strip-moving"/.test(row) && /fm-record-state strip-moving"><span class="fm-record-status">Ticket in progress</.test(row)
      && !/fm-record-who|>Opened by/.test(row) && /aria-label="About this card"/.test(row), row);
+}
+{
+  // owner, 2026-12-14: one card per task, on the Schedule tab; the Inbox says the late tasks in one line, a link to it
+  const lateLine = issue("schedule:late");
+  const tapped = [];
+  const draws = (canManage) => draw(h(InboxCard, { item: lateLine, opened: true, canManage, onOpenEntity() {}, onEditTicket() {},
+    onRaiseTicket() {}, onOpenTab: (t) => tapped.push(t) }));
+  const link = draws(true), words = draws(false);
+  ck("the late tasks (one never done, one overdue): ONE line of Open issues with their count, a link, never a card",
+     lateLine.card.title === "2 maintenance tasks late" && lateLine.card.opens === "schedule"
+     && !/fm-record-card|<button[^>]*class="btn/.test(link) && /<button type="button" class="fm-text-link">2 maintenance tasks late<\/button>/.test(link)
+     && lateLine.card.lines.every((l) => l.actions.length === 0), link);
+  ck("  ...its words alone for a profile without the Schedule tab", !/button/.test(words) && /2 maintenance tasks late/.test(words), words);
+  ck("  ...no task is a line of its own", !items.some((i) => i.kind === "schedule" && i.id !== "schedule:late"), items.map((i) => i.id));
 }
 {
   // owner, 2026-11-06: "House Pump Power", a maintenance check's fault nobody had moved, began with its quiet line
@@ -191,19 +205,21 @@ ck("each kind that has a state says it; a ticket's, its stage, who took it its w
   ck("  ...an alert's name a chip in its strip, before its name", /<span class="fm-record-number">#91-P1<\/span><span class="fm-record-name"><button[^>]*>Asked<\/button><\/span>/.test(inside(row, "fm-record-strip")), inside(row, "fm-record-strip"));
 }
 {
-  // owner, 2026-11-05: Open issues red, then amber, then grey, then what is being handled; within a colour, as grouped
+  // owner, 2026-11-05: Open issues red, then amber, then grey; within a colour, as grouped. ⚠️ NO TICKET THERE (owner,
+  // 2026-12-14: a ticket lives in the Tickets tab alone): the card of a ticket in progress, the "handled" one, is not listed
   const { cockpitIssues } = await import("@/config/cockpitIssues");
-  const groups = groupAttention(items);
-  const open = cockpitIssues({ attentionGroups: groups, devices, shows: () => true },
+  const { withoutTickets } = await import("@/config/attention");
+  const groups = groupAttention(withoutTickets(items));
+  const open = cockpitIssues({ attentionItems: items, devices, raises: () => true },
     { fmData, cadence: null, now: new Date(now), entities, entityMap, resolvedRooms }).open;
   const RANK = { danger: 0, warn: 1, lost: 2, handled: 3 };
   const tones = open.map((c) => c.tone), kept = (t) => open.filter((c) => c.tone === t).map((c) => c.key).join()
     === groups.map((g) => cockpitCard(g, null, new Date(now))).filter((c) => c.tone === t).map((c) => c.key).join();
   const sorted = (ts) => ts.every((t, i) => i === 0 || RANK[ts[i - 1]] <= RANK[t]);
-  ck("Open issues in their colour's order: red, amber, grey, then handled; each colour in the grouping's order",
-     sorted(tones) && ["danger", "warn", "lost", "handled"].every((t) => tones.includes(t)) && ["danger", "warn", "lost", "handled"].every(kept)
-     // the grouping's own order is not that one: the order is the Inbox's
-     && !sorted(groups.map((g) => cockpitCard(g, null, new Date(now)).tone)), tones);
+  ck("Open issues in their colour's order: red, amber, grey; each colour in the grouping's order; no ticket's card (handled)",
+     sorted(tones) && ["danger", "warn", "lost"].every((t) => tones.includes(t)) && !tones.includes("handled")
+     && ["danger", "warn", "lost"].every(kept)
+     && groupAttention(items).some((g) => cockpitCard(g, null, new Date(now)).tone === "handled"), tones);
 }
 const css = readFileSync(new URL("../../src/styles/07-facility.css", import.meta.url), "utf8");
 // owner, 2026-11-05: a name can be a sentence (a ticket's title): two lines at most, then "…"; the rest on its first line
@@ -287,8 +303,9 @@ ck("  ...older than the villa keeps: \"Before\" that moment, not a moment it did
    corner(one("unavailable:camera.offline", { at: began, before: true })) === `Before ${momentText(began)}`);
 ck("  ...a device gone longer than the villa keeps says so", corner(one("unavailable:camera.gone", null)) === TIME_UNKNOWN);
 {
-  const late = rowWhen(issue("schedule:s2").card), due = Date.now();
-  ck("  ...a late task: the day it was due, in the past", /\d\d\/\d\d\/\d{4}/.test(late) && Date.parse(of("schedule:s2").openedAt) < due, late);
+  const late = rowWhen(issue("schedule:late").card), due = now - 72 * HOUR;
+  ck("  ...the late tasks' line: the day the first of them was due, in the past", /\d\d\/\d\d\/\d{4}/.test(late)
+     && Math.abs(Date.parse(of("schedule:late").openedAt) - due) < 1000, [late, of("schedule:late").openedAt]);
 }
 const told = groupAttention([of("unavailable:camera.offline"), { ...of("fault:f1"), id: "fault:f3", entityId: "camera.offline",
   openedAt: new Date(now - 9 * HOUR).toISOString(), device: of("unavailable:camera.offline").device }])[0];

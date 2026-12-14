@@ -224,6 +224,7 @@ console.log("\n  every screen shows a record's same buttons and photos, for ever
   const { OneNotice } = await import("@/components/hud/AnnouncementNotice");
   const { default: MessagesTab } = await import("@/components/cockpit/MessagesTab");
   const { default: VestaWindow } = await import("@/components/messages/VestaThread");
+  const { default: TicketsTab } = await import("@/components/fm/TicketsTab");
   const { useAnnouncementPress } = await import("@/messages/AnnouncementsContext");
   const { pressableOf } = await import("@/messages/conversation");
   const { doorsFor } = await import("@/auth/doors");
@@ -253,6 +254,8 @@ console.log("\n  every screen shows a record's same buttons and photos, for ever
     const visits = await drawAs(role, inbox(role, "visits"));
     const visitNotice = await drawAs(role, notice(visit)), approvalNotice = await drawAs(role, notice(approval));
     const alertNotice = await drawAs(role, notice(alert));
+    // #212's fault is a ticket in progress: its one card is the Tickets tab's (owner, 2026-12-14), VESTA's card inside it
+    const tickets = acts ? await drawAs(role, h(TicketsTab, { onOpenEntity() {}, deviceOptions: [] })) : "";
     ck("    the gate's visit: its Unlock on the notice and on its Inbox card alike, for every profile",
        J(buttons(visitNotice)) === J(["🔓 Unlock"]) && J(buttons(cardOf(visits, "Visitor at the gate"))) === J(["🔓 Unlock"])
        && cardOf(notes, "Visitor at the gate") === "",
@@ -261,10 +264,11 @@ console.log("\n  every screen shows a record's same buttons and photos, for ever
     ck(`    VESTA's approval: ${acts ? "Approve · Refuse" : "no button (a guest acts on nothing)"} on the notice and on its Inbox card alike`,
        J(buttons(approvalNotice)) === J(acts ? ["Approve", "Refuse"] : []) && J(buttons(cardOf(notes, approval.title))) === J(buttons(approvalNotice)),
        [buttons(approvalNotice), buttons(cardOf(notes, approval.title))]);
-    ck(`    VESTA's alert #212: ${acts ? "Done · Need help" : "no button"} on its notice, its photo there ${acts ? "and in its Cockpit issue" : "(a guest's Inbox lists it folded)"}`,
+    ck(`    VESTA's alert #212: ${acts ? "Done · Need help" : "no button"} on its notice, its photo there ${acts ? "and in its ticket's card (Tickets), never in the Inbox" : ""}`,
        J(buttons(alertNotice)) === J(acts ? ["Done", "Need help"] : []) && J(photos(alertNotice)) === J(alert.photos.map((x) => x.id))
-       && (!acts || J(photos(inside(issues, "messages-card-body"))) === J(photos(alertNotice))),
-       [buttons(alertNotice), photos(alertNotice), photos(inside(issues, "messages-card-body"))]);
+       && (!acts || (J(photos(inside(tickets, "messages-card-body"))) === J(photos(alertNotice))
+         && !cardOf(issues, alert.title) && !cardOf(notes, alert.title))),
+       [buttons(alertNotice), photos(alertNotice), photos(inside(tickets, "messages-card-body"))]);
     const talk = await drawAs(role, thread);
     ck("    the conversation: VESTA's answer with its photo and its Continue (it acts on nothing: every profile)",
        J(photos(talk)) === J(answer.photos) && J(buttons(talk)) === J(["Continue"]), [photos(talk), buttons(talk)]);
@@ -384,6 +388,25 @@ ck("  ...in the column, before the passing notice (a motion notice never replace
      dev.length === 2 && dev[0].type === "openWindow" && dev[0].window === "cockpit" && dev[0].inbox === "issues"
      && dev[1].type === "openFaults" && dev[1].ids.join() === "<domain>.<room>_door"
      && lone.length === 1 && lone[0].type === "openWindow", { dev, lone });
+}
+{
+  // ⚠️ A TICKET'S ALERT (owner, 2026-12-14: a ticket lives in the Tickets tab alone): over the pretend villa, the gate's
+  // alert #212 is a ticket in progress; its notice draws the ticket's card head, and its Open opens that ticket in the
+  // Tickets tab (screen "editTicket"), never the Inbox, which no longer lists it
+  const { pretendVilla } = await import("../consistency/villa.mjs");
+  const { drawAs, inside } = await import("../consistency/screen.mjs");
+  const { useAnnouncements } = await import("@/messages/AnnouncementsContext");
+  const { OneNotice, openCardMoves } = await import("@/components/hud/AnnouncementNotice");
+  const { messages } = await pretendVilla();
+  const [alert] = messages.vesta.items;
+  let seen = null;
+  const Read = () => { const { cardOf, inboxOf } = useAnnouncements(); const card = cardOf(alert); seen = { card, inbox: card && inboxOf(card) }; return null; };
+  await drawAs("owner", h(Read));
+  const moves = seen?.card ? openCardMoves(seen.card, seen.inbox) : [];
+  const head = seen?.card ? inside(await drawAs("owner", h(OneNotice, { announcement: alert, onDismiss() {}, step: false, card: seen.card, inbox: seen.inbox })), "fm-record-strip") : "";
+  ck("a ticket's alert: its notice is its ticket's card (its name and its alert's chip), its Open the ticket in the Tickets tab",
+     seen?.card?.ticket === "t-212" && seen.inbox === "tickets" && /#212-P2/.test(head)
+     && moves.length === 1 && moves[0].type === "showTicket" && moves[0].id === "t-212", { ticket: seen?.card?.ticket, inbox: seen?.inbox, moves, head });
 }
 
 // the shared settings' empty defaults ("Full-screen announcements" empty), a tablet that allows full screen

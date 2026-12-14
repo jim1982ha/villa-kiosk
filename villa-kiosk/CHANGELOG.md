@@ -1,3 +1,19 @@
+## 2.496.1046
+
+- Tickets: a ticket now has one card, in the Tickets tab, whether in progress, being checked by VESTA after its close, or closed. It no longer shows under Inbox › Open issues, Watch or Closed. The ticket card shows its device's state, when VESTA checks next, and VESTA's alert message with its photos.
+- While a ticket's device is offline or in alarm, Open issues shows one line, for example "Leak sensor: leak detected, ticket in progress", that opens the ticket. A pop-up notice's Open, a device window's "Ticket in progress" line and a Telegram alert link all open the ticket's card in the Tickets tab.
+
+## 2.496.1045
+
+- Schedule: each maintenance task is one card on the board, with Log, Pause (or Resume), Edit and delete together; paused tasks are listed last. The folded "Maintenance schedule" section keeps only Add a task and Delete all.
+- Inbox: late tasks are no longer cards under Open issues; one line, "2 maintenance tasks late", opens the Schedule tab. A device with a late task keeps its amber mark on the map, and its window says "Maintenance late: <task>" with a link to the Schedule tab.
+
+## 2.496.1044
+
+- A device window no longer says a lost device or an alarm twice: the "Unavailable since" or alarm pill gives way when the problem line at the top already says it (the full-screen camera keeps it while its controls are hidden).
+- "Motion detected" no longer pops up beside an alert about the same device: it is taken back when such an alert arrives.
+- The full-screen camera no longer says "Not connected." while the connection notice already says the app is reconnecting.
+
 ## 2.496.1043
 
 - Inbox: a ring or a visit now shows only under Visits, never also under Notifications or Issues. Visits says how many are waiting ("Visits (1)"), the top bar's count includes them, and it opens on Visits when only visits wait. A link, a notice's Open or a device window's warning opens the list that holds the card.

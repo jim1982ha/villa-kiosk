@@ -13,7 +13,7 @@ import { fetchAnnouncements, fetchVestaMessages, inLanguage, pressOf, type Annou
 import { useConfig } from "@/config/ConfigContext";
 import { wakeablePause } from "@/utils/deviceWake";
 import { watchFeed, type FeedRead } from "./feed";
-import { afterRead, cardOfMessage, inboxOfCard, messagePlaces, readAtOpening, shownTogether, type MessagesFilter } from "./messagesModel";
+import { afterRead, cardOfMessage, inboxOfCard, messagePlaces, readAtOpening, shownTogether, type CardPlace, type MessagesFilter } from "./messagesModel";
 import type { CardView } from "@/config/cockpitCard";
 import { pressesOf, type PressState, type Presses } from "./presses";
 import { useCockpitIssues } from "@/components/cockpit/useVillaAttention";
@@ -49,8 +49,9 @@ interface AnnouncementsAndUnread extends Announcements {
   openIssues: number;
   /** The filter the top bar's Cockpit button opens on (messagePlaces `start`): Issues, Visits when only visits wait. */
   inboxStart: MessagesFilter;
-  /** The filter a card is listed under (messagesModel.inboxOfCard): where a notice's Open opens. */
-  inboxOf: (card: CardView) => MessagesFilter;
+  /** Where a card is listed (messagesModel.inboxOfCard): an Inbox filter, or the Tickets tab for a ticket's card; where
+   *  a notice's Open opens. */
+  inboxOf: (card: CardView) => CardPlace;
   /** What waits, each its one card: the open issues, then the visits waiting that are cards (a device window's
    *  warning: DeviceWindowPieces). */
   waitingCards: CardView[];

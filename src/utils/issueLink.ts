@@ -24,3 +24,7 @@ export function withoutIssueAsked(href: string): string {
 
 /** The words said when the alert asked has no open card (closed since, or never one this profile sees). */
 export const issueNotOpen = (n: number): string => `Alert #${n} is no longer open: it may be under Watch, Closed or Visits.`;
+
+/** The words said when the alert asked is a ticket's: its one card is in the Tickets tab, never the Inbox's (owner,
+ *  2026-12-14: a ticket lives in the Tickets tab alone). */
+export const issueInTickets = (n: number): string => `Alert #${n} is a ticket: its card is in the Tickets tab.`;

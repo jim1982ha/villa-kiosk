@@ -135,6 +135,16 @@ export function scheduleBoard(data: FmData, now = Date.now()): ScheduleStatus[] 
       || (a.daysUntilDue ?? -Infinity) - (b.daysUntilDue ?? -Infinity));
 }
 
+/** Every task's ONE card, as the Schedule tab's board lists them: the running tasks worst first (scheduleBoard), then
+ *  the paused ones, by name, so a paused task is still there to resume or edit. ⚠️ ONE TASK, ONE CARD (owner,
+ *  2026-12-14: "so we never see double reports or faults or cards, for a single case"): the board listed the running
+ *  tasks with their Log, and the folded "Maintenance schedule" listed every task again with its Pause and Edit. */
+export function scheduleCards(data: FmData, now = Date.now()): ScheduleStatus[] {
+  const paused = data.schedules.filter((s) => !s.enabled).sort((a, b) => a.title.localeCompare(b.title))
+    .map((s) => scheduleStatus(s, data.completions, now));
+  return [...scheduleBoard(data, now), ...paused];
+}
+
 /** "2026-07" for the month containing `at`, in LOCAL time — the villa's month
  *  boundary is the one the operator and the monthly report both mean. */
 export function monthKey(at: string | number | Date): string {
@@ -566,10 +576,19 @@ function closeStats(lives: readonly RecordLife[], window: TicketWindow | undefin
   };
 }
 
+/** ⚠️ A TICKET IS THE TICKETS TAB'S ALONE (owner, 2026-12-14: "so we never see double reports or faults or cards, for a
+ *  single case", then "Yes" to a ticket living only in the Tickets tab): a record taken on, in progress or closed as a
+ *  ticket (recordLife `ticket`). Its one card is in the Tickets tab (in progress, being confirmed, Closed); the Inbox's
+ *  Open issues, Watch and Closed leave it out (config/cockpitIssues, fm/faultStanding). A fault never taken on, or a
+ *  ticket reopened (a fault again), stays the Inbox's. */
+export function isTicketRecord(t: FmTicket): boolean {
+  return recordLife(t).ticket;
+}
+
 /** The Tickets tab's Closed list: the records closed as TICKETS (recordLife), never every closed record (owner,
  *  2026-11-01: "189 closed tickets" counted the faults VESTA cleared with nobody taking them on); latest closed first. */
 export function closedTickets(records: readonly FmTicket[]): FmTicket[] {
-  return records.filter((t) => { const life = recordLife(t); return life.stage === "closed" && life.ticket; })
+  return records.filter((t) => stageOf(t) === "closed" && isTicketRecord(t))
     .sort((a, b) => Date.parse(b.resolvedAt ?? b.openedAt) - Date.parse(a.resolvedAt ?? a.openedAt));
 }
 
@@ -908,7 +927,8 @@ export function completionSource(
  * What NEEDS ATTENTION in the Facility record — ONE rule for the HUD badge,
  * the Cockpit and the Today tab: open faults, and tasks overdue or never
  * recorded. Due-soon is not attention (it is not late yet); Today counted it
- * under the same words, so its number and the HUD's could differ.
+ * under the same words, so its number and the HUD's could differ. The late
+ * tasks are ONE line of Open issues, with their count (config/attention).
  */
 export function fmAttention(d: FmData, now = Date.now()): {
   /** Every record not closed — the faults and the tickets both stand on the Overview's list. */

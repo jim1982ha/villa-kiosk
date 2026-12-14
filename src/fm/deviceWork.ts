@@ -1,7 +1,7 @@
 // src/fm/deviceWork.ts
 // A DEVICE'S OPEN WORK — its faults and its tickets — as every screen and count shows it (architecture review,
 // 2026-10-16). ONE card per device: the Overview's Live issues (config/attention.groupAttention, which adds the
-// device's live state and late maintenance to the same card), the Tickets tab's tickets in progress, and the figures
+// device's live state to the same card), the Tickets tab's tickets in progress, and the figures
 // that count them (openCounts: Schedule's, the Recap's readiness). ONE table of what a card's buttons do, on which
 // records, and what each asks before it closes something.
 //
@@ -64,15 +64,23 @@ export function ticketCards(records: readonly FmTicket[], cardOf: CardOf): Devic
     .sort((a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt)), cardOf);
 }
 
+/** The ticket in progress of a device `isDevice` names (a device window's device and its linked entity), its Tickets
+ *  card (ticketCards); null for none, or for a ticket on no device. What a device window links to: the ticket's one card
+ *  is the Tickets tab's (owner, 2026-12-14; fmEngine.isTicketRecord). Pure. */
+export function deviceTicket(records: readonly FmTicket[], cardOf: CardOf, isDevice: (device: string) => boolean): DeviceWork | null {
+  const prefix = "device:";
+  return ticketCards(records, cardOf).find((g) => g.key.startsWith(prefix) && isDevice(g.key.slice(prefix.length))) ?? null;
+}
+
 // ── What a card's buttons do ─────────────────────────────────────────────────
 
 /** Every button a card of open work can carry. An issue card's (the Inbox's): Done · Not a problem · Open Ticket (or Edit
  *  Ticket) · Need help, `doneNew` / `helpNew` on a card with no record yet (only what the villa's system reports: a fault for its
  *  device is raised with the press). A Tickets card's: Close · No action needed · Need help (`ticketDone`: the resolve form, work
  *  done; `closeTicket`: that ticket's records closed with nothing done and no cost, fmCommands' closeTickets). A late
- *  maintenance task's: Log (`logTask`, scheduleActions). */
+ *  maintenance task's Log is its card's, on the Schedule tab (components/fm/WorkButtons LogTaskButton). */
 export type WorkActionKind = "done" | "needHelp" | "notAProblem" | "doneNew" | "helpNew" | "openTicket" | "raiseTicket"
-  | "editTicket" | "ticketDone" | "closeTicket" | "reopen" | "logTask";
+  | "editTicket" | "ticketDone" | "closeTicket" | "reopen";
 
 /** What a button does once pressed (carried out as fm/workPress.pressOutcome says): record a stage change (FaultStageModal, to `to`), open the record's form, open
  *  the ticket form pointed at a device, ask for help on the records (a "help" step: the VESTA Agent asks the owner to
@@ -91,10 +99,7 @@ type WorkStep =
    *  records it: the Agent's resolve_ticket); without, closed with no action (no completion, no cost). `lasting`: closed
    *  with no action as "Not a problem while it lasts" (FmTicketUpdate.lasting). `ask`: the question asked in place of
    *  the buttons before it closes, and its yes; none: it closes as pressed. */
-  | { kind: "close"; ask?: { question: string; confirmLabel: string }; work?: true; lasting?: true }
-  /** A late maintenance task's completion form (the Schedule tab's Log), under the card it was pressed on; the
-   *  action's one id is the task's. */
-  | { kind: "log" };
+  | { kind: "close"; ask?: { question: string; confirmLabel: string }; work?: true; lasting?: true };
 
 /** ⚠️ ONE WORDING PER ACTION, ON EVERY SCREEN (owner, 2026-12-06): a narrow card said "Ignore", "Dismiss", "Help" and
  *  "Ticket" (Open Ticket and Edit Ticket alike) where a wide one said the label in full (owner, 2026-11-04: one word under
@@ -143,9 +148,6 @@ export const WORK_ACTIONS: Record<WorkActionKind, WorkActionSpec> = {
   // what it records in its words (owner, 2026-11-01): "Close" read as the normal end of a ticket, beside Done
   closeTicket: { label: NO_ACTION_NEEDED, step: { kind: "close", ask: { question: "Close this ticket? Nothing was done, no cost is recorded.", confirmLabel: NO_ACTION_NEEDED } } },
   reopen: { label: "Reopen", step: { kind: "stage", to: "open" } },
-  // ⚠️ A LATE TASK IS LOGGED, NEVER RAISED (owner, 2026-12-06): an overdue task's line had a device's buttons, and its
-  // Done raised a fault and closed it, the task still overdue. Its one button is the Schedule tab's Log, the same form
-  logTask: { label: "Log", step: { kind: "log" } },
 };
 
 /** A button on a card: what it is, and the records it acts on (never empty) — raiseTicket's: the device. */
@@ -215,12 +217,6 @@ const TICKET_BUTTONS: ReadonlySet<WorkActionKind> = new Set(["openTicket", "rais
  *  to the card (panels/DeviceWindowPieces.OpenTicketButton). Pure. */
 export function offersTicket(actions: readonly WorkAction[]): boolean {
   return actions.some((a) => TICKET_BUTTONS.has(a.kind));
-}
-
-/** The buttons of a late maintenance task's line (an Inbox card's, a device window's): Log, its completion form, the
- *  Schedule tab's. No Done, Open Ticket or Need help: those raise a fault for its device, and the task stays late. */
-export function scheduleActions(scheduleId: string): WorkAction[] {
-  return [action("logTask", [scheduleId])];
 }
 
 /** ⚠️ NOT A PROBLEM ONLY BEFORE ANYONE TAKES IT ON (owner, 2026-11-04: on a ticket "it's irrelevant"; architecture
