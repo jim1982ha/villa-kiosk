@@ -114,10 +114,22 @@ export function playerHours(start: number, end: number): { label: string; frac: 
 
 /** What a tap at a fraction (0–1) of the player look's line picks: [from, to) in epoch ms, the slice under it, reaching
  *  back to where its run of raised slices began (one red rectangle, one moment seen: the picture of what the camera saw
- *  then, cameraMarks.markIn); null over bare track. */
-export function pickOnBar(cells: readonly Cell[], frac: number): { from: number; to: number } | null {
-  const i = cellAt(cells, frac);
+ *  then, cameraMarks.markIn); null over bare track.
+ *  ⚠️ A FINGER'S REACH (owner, 2026-12-14: "It's hard to click on a red rectangle in the bar"): a tap beside a red
+ *  rectangle, within `reach` (a fraction of the line: a fingertip's width), picks the nearest one, as if tapped on it. */
+export function pickOnBar(cells: readonly Cell[], frac: number, reach: number): { from: number; to: number } | null {
+  let i = cellAt(cells, frac);
   if (i < 0) return null;
+  if (!cellRaised(cells[i]) && reach > 0) {
+    const at = frac * 100, within = reach * 100;
+    let best = -1, bestGap = Infinity;
+    cells.forEach((c, k) => {
+      if (!cellRaised(c)) return;
+      const gap = Math.max(0, c.left - at, at - (c.left + c.width));
+      if (gap <= within && gap < bestGap) { best = k; bestGap = gap; }
+    });
+    if (best >= 0) i = best;
+  }
   let first = i;
   while (cellRaised(cells[i]) && first > 0 && cellRaised(cells[first - 1]) && Math.abs(cells[first - 1].to - cells[first].from) < 1) first -= 1;
   return { from: cells[first].from, to: cells[i].to };
