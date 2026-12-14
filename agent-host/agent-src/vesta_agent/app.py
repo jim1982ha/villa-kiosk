@@ -220,7 +220,7 @@ class Vesta:
                                      media=(self.delivery.edit_media if self.tg else None),
                                      # every copy it sends, Telegram off too: the send logs it skipped, the tablet's
                                      # conversation still gets it, and the tablet's card is told (deliver)
-                                     send=self.delivery.send)
+                                     send=self.delivery.send_said)
         self.buttons = AlertButtons(state=self.state, skills=self.skills, incidents=incidents,
                                     thread=self.thread, run_job=self.run_code_job, facts=self.chat_facts,
                                     siren=lambda iid, chat: self.visits.siren(iid, chat))

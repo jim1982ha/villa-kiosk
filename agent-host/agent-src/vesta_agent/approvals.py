@@ -126,8 +126,12 @@ class Approvals:
         are (incident_thread.py), under the heading every message of the agent's carries — in the asking chat too."""
         n = 0
         for chat in msg.chats:
+            # ⚠️ OWED IS ON ITS WAY (review of item 1, 2026-12-14): a copy Telegram did not take for now is sent at the
+            # next housekeeping (IncidentThread.received) — ended "undelivered" here, it arrived later with buttons that
+            # answered "Never delivered." It waits as any request; its expiry settles a copy still owed (never sent)
             if await self.post(chat, msg.text, status=msg.status, lead=head, roles={msg.to} if msg.to else (), title=TITLE,
-                               keyboard=msg.keyboard, thread=approval_thread(msg.approval_id), origin=origin):
+                               keyboard=msg.keyboard, thread=approval_thread(msg.approval_id), origin=origin) \
+                    or self.thread.received(approval_thread(msg.approval_id), chat):
                 n += 1
         if not msg.chats and self.tablet_keeps():
             # ⚠️ NO TELEGRAM CHAT MAY APPROVE IT, THE TABLET DOES (owner, 2026-10-29): kept for the tablet alone, with its

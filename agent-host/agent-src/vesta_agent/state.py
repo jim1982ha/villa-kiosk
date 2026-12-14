@@ -593,6 +593,10 @@ class State:
     def set_incident_message(self, incident: int | str, chat: int | str, record: dict) -> None:
         self.put(f"incthread:{incident}:{chat}", json.dumps(record))
 
+    def drop_incident_message(self, incident: int | str, chat: int | str) -> None:
+        """The chat holds no copy of `incident` any more (a copy owed and never sent, given up)."""
+        self.drop(f"incthread:{incident}:{chat}")
+
     # The copies of an incident Telegram took in a chat that the thread has not recorded yet (IncidentThread._send):
     # written the moment Telegram gives their id, so a stop before the record never leaves one unknown — each with what
     # it shows ({id: {parts, buttons, kb?, sheet?}}), so one that is its chat's only copy can be recorded later.

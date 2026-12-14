@@ -754,7 +754,7 @@ class Visits:
             # not sent again (Telegram refused it): the card it holds carries the question all the same, quietly
             await self.thread.reheaded(iid, {c: h for c, h in heads.items() if c in missed and self.card(iid, c)},
                                        keyboard=(lambda c: self.keyboard(iid, c)) if self.keyboard else None)
-        return sum(1 for c in on_card if self.card(iid, c) is not None)
+        return sum(1 for c in on_card if self.thread.received(iid, c))     # a card owed there is on its way
 
     def siren(self, iid: int | str, chat: int) -> dict | None:
         """The siren's question waiting on visit `iid`'s card in `chat` — {id: the approval's, buttons: the desk's

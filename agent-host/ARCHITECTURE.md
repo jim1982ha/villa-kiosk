@@ -1696,3 +1696,31 @@ choice deleted the frame the visit's record still showed before `_late` put the 
 `chat_jobs.idle`, `translations.idle` and `scheduler.idle` wait on it by name. Tested in test_kiosk_messages (a stop
 with the card's push in flight: owed, sent at the next start) and test_visit_burst (a stop during a late choice: the
 visit's photos all exist).
+
+## What Telegram answered, understood once; a copy that did not go out is owed (architecture review, 2026-12-14, item 1)
+
+An edit answered True / False / GONE, a delete True for "already gone", a picture four words of its own, the buttons
+no "gone", and a send only raised. The thread owed a refused edit for two hours, but a first copy refused on a hiccup
+was owed nothing (that chat had no card while its "To:" named it), and a picture for a card deleted in its chat was
+tried again at every new photo of the visit.
+
+| Job | One owner |
+|---|---|
+| What one call about one message means: SHOWN, UNCHANGED, GONE, NOT_MEDIA, REFUSED (this chat, until a person acts), FAILED (for now), MAYBE (a send with no answer: it may have arrived) | `telegram.Said` (true only for SHOWN / UNCHANGED), decided by `telegram.said(TelegramError)`; `TelegramError.said`, `.maybe` set by `_call` |
+| Why a send did not arrive, for whoever needs it | `Delivery.send_said` / `TelegramChats.send_said` (the thread's `send` adapter); `send` stays id or None |
+| What is owed: ONE record per chat copy, a missed edit or a missed send (`unsent`: the copy, ringing as its step did), only for FAILED | `IncidentThread._owe`, `_owes`; a chat with no copy gets a record with no message id, which every change draws as a copy (`UNSENT_MID`) and no reader counts as held (`chats`, `settled_everywhere`, `_card_keyboard`) |
+| Sending what is owed at housekeeping, as it stands then, within `owed_for()`; given up when late, settled meanwhile, refused or perhaps arrived | `IncidentThread.catch_up` → `_send_owed` / `_unowe` (`state.drop_incident_message`) |
+| A "gone" answer marks the copy gone at once (an edit, a picture) | `IncidentThread._show`, `picture` |
+
+A send that may have arrived (MAYBE) is never owed: sending again made a second copy nobody records (#199). An owed copy
+goes as text: its picture comes with the visit's next photo (`picture`, "not_media"). Stored records without `unsent`
+load as before. Tested in test_owed_copies (the real adapter's outcomes; the thread with the fake Telegram).
+
+Review fixes (2026-12-14): a 4xx that refuses the message as it is (too long, bad markup, past 48 hours) is REJECTED,
+never owed; a connection never made (aiohttp.ConnectionTimeoutError, ClientConnectorError) is tried again, nothing
+went out. A retry's failure is logged quietly (`send_said(retry=True)`), never recorded again. A ring owed is kept by
+a quiet step that comes first (`deliver` sends it with its sound). A copy Telegram took but nobody recorded becomes
+the card at housekeeping instead of a second copy (`_send_owed`). An approval whose copy is owed waits as pending
+(`IncidentThread.received`: a card held or owed — one answer for `Approvals.ask` and the siren's question,
+`Visits.offered` → siren.py): its expiry settles the owed copy, which is then never sent. A card sent again to a chat
+holding none (`resend`, the siren's question) that Telegram did not take for now is owed too, its buttons with it.

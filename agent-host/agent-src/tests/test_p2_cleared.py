@@ -185,7 +185,7 @@ def test_not_modified_is_a_success_for_telegram_itself():
     class T(Telegram):
         async def api(self, method, **data):
             raise TelegramError(f"{method}: 400 Bad Request: message is not modified")
-    assert asyncio.run(T("t0k3n").edit(-2, 101, "same")) is True
+    assert asyncio.run(T("t0k3n").edit(-2, 101, "same"))                   # true: it already shows it
 
 
 def test_the_backup_is_never_sent_twice(tmp_path):
