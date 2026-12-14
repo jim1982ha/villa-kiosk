@@ -197,11 +197,12 @@ export function ObjectsField({ entityId, objects, links, onAdd, onMoveTo, onGive
           return (
             <div key={o} className="object-row">
               <div className="object-model" aria-readonly="true" data-tip={`Originally: ${nameOf(o)}`}>
-                <ObjectName name={o} /><span className="object-model-words">in the 3D model</span>
+                {/* its name alone (owner, 2026-12-15: "remove the in the 3D model redundant text"): the cube says it */}
+                <ObjectName name={o} />
               </div>
               <div className="object-device">
                 <EntityPicker exclude={entityId} value={remapped ? entityId : undefined}
-                  placeholder="Uses the model's own device · search to show another one"
+                  placeholder="Edit entity…"
                   onChange={(to) => onMoveTo(entityId, to)}
                   onClear={remapped && onGiveBack ? () => onGiveBack(o, entityId) : undefined} />
               </div>
