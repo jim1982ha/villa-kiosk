@@ -30,6 +30,7 @@ import { RecordHead, stripTone } from "@/components/fm/RecordCard";
 import { cardLead } from "@/components/fm/sourceIcons";
 import Button from "@/components/common/Button";
 import type { ScreenAction } from "@/pages/screen";
+import type { MessagesFilter } from "@/messages/messagesModel";
 
 /** How the screen is moved (pages/Dashboard's `go`). */
 type Go = (a: ScreenAction) => void;
@@ -37,8 +38,8 @@ type Go = (a: ScreenAction) => void;
 /** ⚠️ AN ALERT'S NOTICE OPENS ITS CARD (owner, 2026-12-06: it offered only its ✕): the Cockpit's Inbox on its open
  *  issues, its card marked and in view when it stands for a device (openFaults, as a device window's warning). A
  *  profile that does not manage Facility work gets the Inbox alone (openFaults is not its). Pure: a check reads it. */
-export function openCardMoves(card: Pick<CardView, "entityId">): ScreenAction[] {
-  return [{ type: "openWindow", window: "cockpit", tab: "messages", inbox: "issues" },
+export function openCardMoves(card: Pick<CardView, "entityId">, inbox: MessagesFilter = "issues"): ScreenAction[] {
+  return [{ type: "openWindow", window: "cockpit", tab: "messages", inbox },
     ...(card.entityId ? [{ type: "openFaults" as const, ids: [card.entityId] }] : [])];
 }
 
@@ -141,11 +142,13 @@ export function AnnouncementFullScreenView({ announcement, onDismiss, buttons, t
 /** One notice with its record's buttons (RecordButtons: the one row, wherever a record shows), and an alert's Open
  *  (openCardMoves), which closes the notice; its ✕ stays (Notice: every notice has its ✕). Exported for a check that
  *  draws it over the pretend villa (tests/oracles/announcements.mjs). */
-export function OneNotice({ announcement, onDismiss, step, card, go }: {
+export function OneNotice({ announcement, onDismiss, step, card, go, inbox = "issues" }: {
   announcement: Announcement; onDismiss: () => void; step: boolean; card: CardView | null; go?: Go;
+  /** The filter its card is listed under (AnnouncementsContext `inboxOf`): a visit's, Visits. */
+  inbox?: MessagesFilter;
 }) {
   const open = card && go ? (
-    <Button className="vesta-notice-action" onClick={() => { openCardMoves(card).forEach(go); onDismiss(); }}>Open</Button>
+    <Button className="vesta-notice-action" onClick={() => { openCardMoves(card, inbox).forEach(go); onDismiss(); }}>Open</Button>
   ) : undefined;
   return <AnnouncementNoticeView announcement={announcement} onDismiss={onDismiss} step={step} card={card}
     buttons={<RecordButtons record={announcement} more={open} />} />;
@@ -175,7 +178,7 @@ export default function AnnouncementNotice({ go }: { go?: Go }) {
   // what just came, from the page's one watch (messages/AnnouncementsContext), each saying whether it rewrites one the
   // page held: a rewrite (the ring answered, timed out) never takes the screen again, a reload or a wake-up between
   // the two included (review Q 1)
-  const { fresh, kept, villa, loaded, cardOf } = useAnnouncements();
+  const { fresh, kept, villa, loaded, cardOf, inboxOf } = useAnnouncements();
   useEffect(() => {
     for (const { announcement, rewrite } of fresh?.arrived ?? []) {
       send({ type: "arrived", announcement, rewrite, settings: settings.current });
@@ -201,10 +204,11 @@ export default function AnnouncementNotice({ go }: { go?: Go }) {
       {state.full && <OneFullScreen key={idOf(state.full.announcement)} announcement={state.full.announcement} ms={state.full.ms}
         onDismiss={() => send({ type: "fullEnded" })} />}
       {/* each notice goes by itself (Notice "passes": noticeFor's one time), or at its ✕ or its Open */}
-      {state.shown.map(({ announcement: a }) => (
-        <OneNotice key={idOf(a)} announcement={a} step={state.steps.includes(idOf(a))} card={cardOf(a)} go={go}
-          onDismiss={() => send({ type: "dismissed", id: idOf(a) })} />
-      ))}
+      {state.shown.map(({ announcement: a }) => {
+        const card = cardOf(a);
+        return <OneNotice key={idOf(a)} announcement={a} step={state.steps.includes(idOf(a))} card={card} go={go}
+          inbox={card ? inboxOf(card) : "issues"} onDismiss={() => send({ type: "dismissed", id: idOf(a) })} />;
+      })}
     </>
   );
 }

@@ -21,12 +21,11 @@ import { foldWords, type CardView } from "@/config/cockpitCard";
 import { FoldToggle } from "@/components/common/FoldedList";
 import { useVillaModel } from "@/config/VillaModel";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
-import { listedIssues } from "@/messages/messagesModel";
 import { CockpitAttentionRow } from "@/components/cockpit/IssueCard";
 
 /** ⚠️ A DEVICE'S WINDOW SAYS WHAT IS WRONG, WITH ITS BUTTONS (owner, 2026-12-06): it showed only the warning sign, a tap
  *  away from the Cockpit's card. The Inbox's own card of the device and of its linked entity's (CockpitAttentionRow,
- *  the same open issues as the Inbox, as told: messagesModel.listedIssues), at the top of the window, with its Done · Not
+ *  the same open issues and visits waiting as the Inbox, as told: AnnouncementsContext waitingCards), at the top of the window, with its Done · Not
  *  a problem · Open Ticket · Need help or a late task's Log, carried out by the window's one useCardWork. Its name opens
  *  the Cockpit on it. Nothing for a profile that does not manage Facility work (`faults`), nor while none is open. */
 export function DeviceIssues({ onOpen }: {
@@ -44,12 +43,12 @@ export function DeviceIssues({ onOpen }: {
  *  manage Facility work. DeviceIssues draws them; the footer's Open Ticket gives way to them (OpenTicketButton). */
 function useDeviceIssueCards(): CardView[] {
   const { faults } = usePanelActions();
-  const { issues, kept } = useAnnouncements();
+  const { waitingCards } = useAnnouncements();
   const { deviceOf } = useVillaModel().devices;
   const key = faults?.ids.join("|") ?? "";
   return useMemo(() => (key
-    ? listedIssues(issues, kept).open.filter((c) => cardFocused(c.entityId, key.split("|"), deviceOf)) : []),
-  [issues, kept, deviceOf, key]);
+    ? waitingCards.filter((c) => cardFocused(c.entityId, key.split("|"), deviceOf)) : []),
+  [waitingCards, deviceOf, key]);
 }
 
 function DeviceIssueCards({ cards, faults, onOpen }: {

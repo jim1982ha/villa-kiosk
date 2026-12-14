@@ -70,7 +70,8 @@ const { parseAnnouncement } = await import("@/messages/announcements");
 const villaVisit = parseAnnouncement({ seq: 9, key: "visit:example-9", at: closedAt, device: "Test door", entity_id: "lock.asked",
   message: `<b>Test door opened while the villa is empty</b>\nTo: Owner &amp; FM\n<blockquote>Test door opened, ${clockTime(began + 60_000)}</blockquote>\n\nStatus:\n<blockquote><i>✅ Cleared at ${clockTime(closedAt)}.</i></blockquote>`,
   photos: [{ id: PHOTO(3), label: "Door", at: new Date(began).toISOString() }] });
-const villaClosed = messagesView({ open: [], watched: [], closed: [], announcements: [villaVisit], filter: "issues", selected: null }).closed[0];
+// ...listed under Visits alone (owner, 2026-12-14), the same closed card
+const villaClosed = messagesView({ open: [], watched: [], closed: [], announcements: [villaVisit], filter: "visits", selected: null }).visits[0];
 const table = { offline: issue("unavailable:camera.offline"), missing: issue("unavailable:camera.gone"), alarm: issue("alarm:binary_sensor.leak"),
   "task never done": issue("schedule:s1"), fault: issue("fault:f1"), ticket: issue("fault:f2"), watched: { kind: "issue", key: "w", card: watched },
   "about to be watched": { kind: "issue", key: "w2", card: aboutToBe },
