@@ -8,7 +8,7 @@
 import { ck, done } from "../consistency/check.mjs";
 const { deviceLook, storeLookSource } = await import("@/utils/deviceActivity");
 const { attentionOf, attentionFor, deviceIssues, issueSeverity, faultsFor, recordDevicePill } = await import("@/config/attention");
-const { cockpitCard, foldWords } = await import("@/config/cockpitCard");
+const { cockpitCard, foldWords, cardsSayState, alertCovers } = await import("@/config/cockpitCard");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
 const { devicesOf } = await import("../consistency/devices.mjs");
 const { ticketCards, openCounts, recordWorkKey, offersTicket, overviewActions, scheduleActions } = await import("@/fm/deviceWork");
@@ -59,6 +59,48 @@ ck("  ...a jammed lock with its fault: red everywhere (the alarm outranks the fa
 const D = seen("light.hall", { state: "unavailable", unavailable: ["light.hall"] });
 ck("  ...a lamp offline and nothing else: grey everywhere, no amber",
    D.mark === "lost" && D.sign === "lost" && D.cardTone === "lost", D);
+
+// ⚠️ ONE CASE SAID ONCE (owner, 2026-12-14: "so we never see double reports or faults or cards, for a single case"): the
+// window's issue line says the lost contact or the alarm, and its pill gives way, only when its card holds that state
+ck("the issue line holds a device's lost contact (its fault on it too) and says it: its window's pill gives way",
+   cardsSayState([D.card], "unavailable", "light.hall", "Unavailable") && cardsSayState([A.card], "unavailable", "sensor.cellar_temp", "Unavailable"),
+   [foldWords([D.card]), foldWords([A.card])]);
+ck("  ...and a jammed lock's alarm", cardsSayState([J.card], "alarm", "lock.front", "Jammed"), [J.card?.lines.map((l) => l.key), foldWords([J.card])]);
+ck("  ...never another problem's card (late maintenance), nor another device's",
+   !cardsSayState([B.card], "unavailable", "switch.pool_pump", "Unavailable") && !cardsSayState([B.card], "alarm", "switch.pool_pump", "On")
+   && !cardsSayState([D.card], "unavailable", "sensor.cellar_temp", "Unavailable"));
+/** Does the folded line of `card` show "Unavailable"? */
+const saysUnavailable = (card) => /(^|[^a-z])unavailable([^a-z]|$)/i.test(foldWords([card]));
+{
+  // the common case of an alerted offline device: VESTA's message of the alert tells the device's lost contact, so its
+  // line takes the "Unavailable" line over (othersFirst); the window's issue line still says it, the pill still gives way
+  const { issueAsTold } = await import("@/messages/messagesModel");
+  const { parseVestaMessage } = await import("@/messages/announcements");
+  const msg = parseVestaMessage({ seq: 71, key: "incident:171", title: "#171-P1 (new)", to: "To: Owner",
+    body: "Hall lamp unavailable for 2h", status: ["⚠️ New alert"], buttons: [] });
+  const lamp = { ...D.card, lines: [
+    { key: "fault:t9", text: "x", story: [], alertNumber: 171, closing: null, records: [{ id: "t9", stage: "fault" }], actions: [], asked: null, openedAt: null },
+    ...D.card.lines.map((l) => ({ ...l, text: "Unavailable" }))] };
+  const told = issueAsTold(lamp, [msg]);
+  ck("an alert whose message tells the device's lost contact takes its line over, and still holds it (CardLine.holds)",
+     told.lines.length === 1 && told.lines[0].holds?.includes("unavailable:light.hall"), told.lines.map((l) => [l.key, l.text, l.holds]));
+  ck("  ...the window's pill gives way when the folded line says it, and stays while it does not",
+     !saysUnavailable(told) && !cardsSayState([told], "unavailable", "light.hall", "Unavailable")
+     && cardsSayState([told], "unavailable", "light.hall", "new alert"), foldWords([told]));
+  // the folded line of several problems says each one's state: one that does not show the device's word keeps the pill
+  const quiet = { ...told, lines: [...told.lines, { ...B.card.lines[0], key: "schedule:s9" }] };
+  ck("  ...but a folded line that does not show the word (several problems, each by its state) keeps the pill",
+     /^2 problems/.test(foldWords([quiet])) && !saysUnavailable(quiet) && !cardsSayState([quiet], "unavailable", "light.hall", "Unavailable"),
+     foldWords([quiet]));
+
+  // ⚠️ "Motion detected" gives way only to an open ALERT of that device (owner: "while an alert covers that device")
+  const same = (id) => id;
+  ck("an open alert of the device covers its motion", alertCovers([told], ["light.hall"], same));
+  ck("  ...a device's state, a fault with no alert or a late task does not",
+     !alertCovers([D.card, A.card, B.card], ["light.hall", "sensor.cellar_temp", "switch.pool_pump"], same));
+  ck("  ...nor an alert over (watched or closed), nor another device's alert",
+     !alertCovers([{ ...told, look: "watched" }, { ...told, look: "closed" }], ["light.hall"], same) && !alertCovers([told], ["sensor.other"], same));
+}
 
 const E = seen("light.ok", { state: "on" });
 ck("  ...nothing wrong: no mark, no sign, no card", E.mark === null && E.sign === null && E.cardTone === null, E);

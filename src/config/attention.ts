@@ -522,6 +522,10 @@ export const friendlyIn = (entities: Record<string, HassEntity>) => (id: string)
   return typeof name === "string" ? name : undefined;
 };
 
+/** The id of a device's live-state problem, lost contact or an alarm (`unavailable:<entity>`, `alarm:<entity>`): its
+ *  card line's key too (cockpitCard), so a device window knows its issue line says that state already (cardsSayState). */
+export const stateLineId = (kind: "unavailable" | "alarm", entityId: string) => `${kind}:${entityId}`;
+
 /** What needs attention (`attentionItems`), and the devices whose live state is held as "Not a problem while it lasts"
  *  (`held`: their fault a person closed so, the state begun before that close) — the ONE answer the open issues and the
  *  Recap's checks read (owner, 2026-11-04: the Recap still said "1 unlocked" of a door closed "Not a problem"). */
@@ -533,7 +537,7 @@ export function attentionOf(opts: AttentionInputs): Pick<VillaProblems, "attenti
 
   for (const id of devices.unavailable) {
     items.push({
-      id: `unavailable:${id}`,
+      id: stateLineId("unavailable", id),
       kind: "unavailable",
       // a critical entity stands for its device (the fold): the rule may name a lock's battery sensor, the model the lock
       critical: devices.isCritical(id),
@@ -636,7 +640,7 @@ export function attentionOf(opts: AttentionInputs): Pick<VillaProblems, "attenti
   for (const id of alarmIds(devices, entities, entityMap)) {
     const entity = entities[id];
     items.push({
-      id: `alarm:${id}`,
+      id: stateLineId("alarm", id),
       kind: "alarm",
       title: labelOf(id, entityMap, entities),
       // A binary_sensor's own words for its state ("Leak detected",
