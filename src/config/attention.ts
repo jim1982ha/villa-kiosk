@@ -442,8 +442,8 @@ export function attentionTone(item: AttentionItem): AttentionTone {
  *  2026-10-19): the button read this rule while the card's icon still painted every fault red from a stylesheet
  *  written before the decision.
  *  ⚠️ ANY OTHER OFFLINE DEVICE IS GREY, "lost" (owner, 2026-10-22: badge proposal 2): one vocabulary with the map —
- *  red act now, amber a fault (check soon), grey no contact. The villa's health level still counts it a warning
- *  (villaHealthFrom: only danger is red there). */
+ *  red act now, amber a fault (check soon), grey no contact. The top bar's Cockpit button still counts it a warning
+ *  (messagesModel.cockpitButtonOf: only danger pulses there). */
 export type AttentionSeverity = "danger" | "warn" | "lost";
 export function attentionSeverity(item: AttentionItem): AttentionSeverity {
   const tone = attentionTone(item);
@@ -826,7 +826,6 @@ export interface VillaAttention extends VillaProblems {
   /** One row per device (groupAttention) — what the badge, the phone menu and
    *  the Cockpit list COUNT and show. */
   attentionGroups: AttentionGroup[];
-  health: VillaHealth;
   /** May this profile be shown `entityId` in a list or a picker: not hidden in the villa's system, and the profile may
    *  open it. Every list of devices of the profile's passes it. */
   shows: (entityId: string) => boolean;
@@ -837,11 +836,6 @@ export interface VillaAttention extends VillaProblems {
 }
 
 export type VillaHealthLevel = "ok" | "warn" | "danger";
-
-export interface VillaHealth {
-  level: VillaHealthLevel;
-  summary: string;
-}
 
 /** Unavailable devices and active alarms are the "something is actually
  *  broken or unsafe right now" tier (danger); open faults and overdue
@@ -881,21 +875,8 @@ export function attentionFor(att: VillaProblems, may: (entityId: string) => bool
     ...(att.held ? { held: att.held } : {}),
     clearing,
     attentionGroups,
-    health: villaHealthFrom(attentionGroups),
     shows,
     raises,
-  };
-}
-
-/** The level is read from EVERY problem (attentionSeverity: danger is an alarm or a CRITICAL device offline, owner
- *  2026-10-18; anything else a warning); the count is the ROWS, the number the badge shows. */
-export function villaHealthFrom(groups: readonly AttentionGroup[]): VillaHealth {
-  if (groups.length === 0) return { level: "ok", summary: "Everything looks fine." };
-  const hasDanger = groups.some((g) => g.items.some((i) => attentionSeverity(i) === "danger"));
-  const n = groups.length;
-  return {
-    level: hasDanger ? "danger" : "warn",
-    summary: `${countOf(n, "thing")} need${n === 1 ? "s" : ""} attention.`,
   };
 }
 

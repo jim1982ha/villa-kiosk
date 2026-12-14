@@ -11,6 +11,7 @@ const { attentionOf, attentionFor, deviceIssues, issueSeverity, faultsFor, recor
 const { cockpitCard, foldWords, cardsSayState, alertCovers } = await import("@/config/cockpitCard");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
 const { devicesOf } = await import("../consistency/devices.mjs");
+const { cockpitButtonFor } = await import("../consistency/cockpitButton.mjs");
 const { ticketCards, openCounts, recordWorkKey, offersTicket, overviewActions } = await import("@/fm/deviceWork");
 
 const ent = (id, state) => ({ entity_id: id, state, attributes: {}, last_changed: "2026-10-25T08:00:00Z", last_updated: "" });
@@ -121,12 +122,13 @@ ck("  ...nothing wrong: no mark, no sign, no card", E.mark === null && E.sign ==
   const problems = { devices, attentionItems: attentionOf({ devices, entities, entityMap, resolvedRooms: { [id]: "Cellar" }, fmData }).attentionItems };
   const att = attentionFor(problems, () => true);
   const cards = att.attentionGroups.map((g) => ({ title: g.title, room: g.room, opens: g.entityId ?? null }));
+  const button = cockpitButtonFor(att, { entities, entityMap, resolvedRooms: { [id]: "Cellar" }, fmData });
   ck("a hidden device: its fault is still a Cockpit card, under \"Other\", opening nothing; its late task counted in the late tasks' line",
      JSON.stringify(cards.map((c) => c.title).sort()) === JSON.stringify(["1 maintenance task late", "Old lock battery low"])
        && cards.every((c) => c.room === "Other" && c.opens === null), cards);
   ck("  ...counted as any problem, and still no badge mark and no window sign: the hidden device itself has none",
-     att.health.level === "warn" && !deviceIssues(att.attentionGroups).amber.has(id)
-       && issueSeverity(att.attentionGroups, [id], (x) => x) === null, { health: att.health, amber: [...deviceIssues(att.attentionGroups).amber] });
+     button.count === att.attentionGroups.length && button.level === "warn" && !deviceIssues(att.attentionGroups).amber.has(id)
+       && issueSeverity(att.attentionGroups, [id], (x) => x) === null, { button, amber: [...deviceIssues(att.attentionGroups).amber] });
   ck("  ...and never listed: the profile's device list and its pickers leave it out (shows), its problems do not (raises)",
      !att.shows(id) && att.raises(id) && !att.devices.ids.includes(id));
   ck("  ...a profile that may not open it is told nothing of it",

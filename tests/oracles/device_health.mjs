@@ -16,6 +16,7 @@ const { cockpitCard, cardTop } = await import("@/config/cockpitCard");
 const { deviceLook, storeLookSource, lookMarks, marksOf } = await import("@/utils/deviceActivity");
 const { roomLook } = await import("@/babylon/summaryLook");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
+const { cockpitButtonFor } = await import("../consistency/cockpitButton.mjs");
 const { buildMonthlyRecap } = await import("@/fm/fmDocuments");
 const { UnavailableByDesign } = await import("@/ha/unavailableByDesign");
 const { lostPartsWords } = await import("@/utils/deviceHealth");
@@ -45,7 +46,8 @@ function villa(states, fmData = EMPTY_FM_DATA, may = () => true) {
     resolvedRooms: { [CAM]: "Shed" }, fmData }).attentionItems }, may);
   const look = deviceLook(CAM, storeLookSource(entities, { entityMap, ...lookMarks(marksOf(facts, at.placed, new Set())) }));
   const card = view.attentionGroups[0] ? cardTop(cockpitCard(view.attentionGroups[0], null)) : null;
-  return { devices, view, look, card, sign: issueSeverity(view.attentionGroups, [CAM], devices.deviceOf),
+  return { devices, view, look, card, button: cockpitButtonFor(view, { entities, entityMap, resolvedRooms: { [CAM]: "Shed" }, fmData }),
+    sign: issueSeverity(view.attentionGroups, [CAM], devices.deviceOf),
     // what its window lists under "Also on this device", and the Recap's "All devices reporting"
     also: deviceReadings(CAM, folding, facts.partsOf, entities),
     recap: buildReadiness(entities, fmData, view, entityMap).checks.find((c) => c.id === "devices-online"),
@@ -78,8 +80,8 @@ ck("  ...ONE Cockpit card, the camera's, in its room, saying \"Person detection 
 ck("  ...its window's warning sign grey, its badge's corner the grey \"?\", its room's number grey",
    dead.sign === "lost" && dead.look.mark === "lost" && dead.look.partLost && roomLook([dead.look]).health === "unavailable",
    { sign: dead.sign, mark: dead.look.mark, room: roomLook([dead.look]).health });
-ck("  ...counted as a thing that needs attention, never the villa's danger: the device answers",
-   dead.view.health.level === "warn");
+ck("  ...the top bar's Cockpit button counts it, amber, never pulsing: the device answers",
+   dead.button.count === 1 && dead.button.level === "warn", dead.button);
 
 // ⚠️ THE RECAP SAID "Every configured device is reporting." BESIDE THE CARD (architecture review item 8, 2026-11-14)
 ck("  ...the Recap's \"All devices reporting\" says so, a warning naming the camera: \"1 device partly unavailable.\"",

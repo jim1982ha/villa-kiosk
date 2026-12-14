@@ -279,7 +279,7 @@ const hud = parseTsx("components/hud/HUD.tsx");
 const mark = elements(hud, "span").find((e) => propText(e, "className") === '"unread-mark"');
 ck("the light mark is drawn only while something is unread, the count read from the page's announcements",
    !!mark && guardsOf(mark).some((g) => /^unread > 0$/.test(g))
-   && /const \{ unread, openIssues \} = useAnnouncements\(\);/.test(hud.getText()), mark && guardsOf(mark));
+   && /const \{ unread\b[^}]*\} = useAnnouncements\(\);/.test(hud.getText()), mark && guardsOf(mark));
 // the top bar's buttons, a <button> or the one Button (common/Button): its name is `label` there
 const buttons = [...elements(hud, "button"), ...elements(hud, "Button")];
 const buttonName = (b) => propText(b, "aria-label") ?? propText(b, "label") ?? "";

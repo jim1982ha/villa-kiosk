@@ -13,7 +13,8 @@ const { onTheMap } = await import("@/config/onTheMap");
 /** What is on the map, the one answer (config/onTheMap): `scene` drawn by 3D objects, the rows the villa's system has. */
 const mapOf = (scene, entityMap, entities, hidden = new Set(), dismissed = new Set()) => onTheMap({ sceneEntityIds: new Set(scene),
   entityMap, inHa: (id) => !entities || id in entities, hidden, dismissed });
-const { attentionOf, groupAttention, villaHealthFrom, attentionTone } = await import("@/config/attention");
+const { attentionOf, attentionFor, groupAttention, attentionTone } = await import("@/config/attention");
+const { cockpitButtonFor } = await import("../consistency/cockpitButton.mjs");
 const { cockpitCard } = await import("@/config/cockpitCard");
 // a problem's icons as its card draws them (cockpitCard: the card's lead icons are its first problem's)
 const lineSources = (item) => cockpitCard(groupAttention([item])[0], null).lead;
@@ -47,9 +48,12 @@ ck("the Cockpit's offline list leaves out the unknown sensor and keeps the lost 
 
 console.log("  one list of critical devices:");
 // the villa's devices with the rule's critical list — the device list answers which are critical (villaDevices.isCritical)
-const build = (critical) => attentionOf({ devices: villaDevices({ villaRead: true, entityMap, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(),
-  map: onMap, entities, entityDeviceIds: { "lock.door": "dev-door", "sensor.door_battery": "dev-door" }, deviceUnits: {}, folding, critical }),
-  entities, entityMap, resolvedRooms: {}, fmData: EMPTY_FM_DATA }).attentionItems;
+const devicesWith = (critical) => villaDevices({ villaRead: true, entityMap, deviceGroups: [], hidden: new Set(), suppressed: new Set(), batteries: new Set(), dismissed: new Set(),
+  map: onMap, entities, entityDeviceIds: { "lock.door": "dev-door", "sensor.door_battery": "dev-door" }, deviceUnits: {}, folding, critical });
+const build = (critical) => attentionOf({ devices: devicesWith(critical), entities, entityMap, resolvedRooms: {}, fmData: EMPTY_FM_DATA }).attentionItems;
+// what the top bar's Cockpit button says for these problems, through the Inbox's lists (messagesModel.cockpitButtonOf)
+const buttonOf = (problems, critical, may = () => true) =>
+  cockpitButtonFor(attentionFor({ devices: devicesWith(critical), attentionItems: problems }, may), { entities, entityMap });
 // the rule names the lock's BATTERY sensor; the model shows the lock: the device is critical
 const items = build(new Set(["sensor.door_battery"]));
 const door = items.find((i) => i.entityId === "lock.door" || i.entityId === "sensor.door_battery");
@@ -68,14 +72,18 @@ ck("  ...red for the critical one, grey for the other (their icons' severity —
   ck("a fault is a warning (amber), an alarm and a critical device offline danger (red), any other device offline grey, a late task a warning",
      attentionSeverity(fault) === "warn" && attentionSeverity(alarm) === "danger" && attentionSeverity(door) === "danger"
      && attentionSeverity(th) === "lost" && attentionSeverity(late) === "warn");
-  const health = (i) => villaHealthFrom(groupAttention([i])).level;
-  ck("  ...and the villa's health agrees, item by item: a fault alone is warn, an alarm alone danger",
-     health(fault) === "warn" && health(alarm) === "danger" && health(door) === "danger" && health(th) === "warn", [health(fault), health(alarm)]);
+  const CRIT = new Set(["sensor.door_battery"]);
+  const said = (i) => { const b = buttonOf([i], CRIT); return `${b.count} ${b.level}`; };
+  ck("  ...and the top bar's Cockpit button agrees, item by item: a fault alone amber, an alarm alone pulsing, a critical device offline pulsing, any other offline amber, each counted 1",
+     said(fault) === "1 warn" && said(alarm) === "1 danger" && said(door) === "1 danger" && said(th) === "1 warn",
+     { fault: said(fault), alarm: said(alarm), door: said(door), th: said(th) });
+  const hid = buttonOf([door], CRIT, (id) => id !== "lock.door" && id !== "sensor.door_battery");
+  ck("  ...a profile that may not open the critical device: no number, plain", hid.count === 0 && hid.level === "ok", hid);
 }
-ck("the villa's health: danger with a critical device offline",
-   villaHealthFrom(groupAttention(items)).level === "danger");
-ck("  ...a warning when only devices off the list are offline",
-   villaHealthFrom(groupAttention(build(new Set()))).level === "warn");
+ck("the top bar's Cockpit button: pulsing with a critical device offline",
+   buttonOf(items, new Set(["sensor.door_battery"])).level === "danger");
+ck("  ...amber when only devices off the list are offline",
+   buttonOf(build(new Set()), new Set()).level === "warn");
 ck("  ...and nothing is critical before the list is read (no guess)",
    build(undefined).every((i) => !i.critical));
 
@@ -178,7 +186,8 @@ console.log("  a critical door UNLOCKED is red on every surface, an ordinary one
   const cards = view.attentionGroups.map((g) => `${g.title}: ${g.items.map((i) => `${i.kind} ${i.detail}`).join()}`);
   ck("  ...ONE Open issues card, \"Front door\", its line \"Unlocked\" an alarm; none for the ordinary door",
      cards.join(" | ") === "Front door: alarm Unlocked", cards);
-  ck("  ...the villa's health danger, as for a leak", view.health.level === "danger", view.health);
+  const button = cockpitButtonFor(view, { entities: ents, entityMap: map });
+  ck("  ...the top bar's Cockpit button counts it, pulsing, as for a leak", button.count === 1 && button.level === "danger", button);
   const recap = buildReadiness(ents, EMPTY_FM_DATA, view, map).checks.find((c) => c.id === "locks");
   ck("  ...and the Recap's \"Doors locked\" fails (red), its words unchanged",
      recap?.state === "fail" && recap.detail === "2 unlocked.", recap);
@@ -206,10 +215,10 @@ console.log("  a critical camera whose motion detection (its linked entity) lost
     const att = attentionFor({ devices, attentionItems: attentionOf({ devices, entities: ents, entityMap: map, resolvedRooms: {},
       fmData: EMPTY_FM_DATA }).attentionItems }, () => true);
     return { look, room: roomLook([look]).health, card: att.attentionGroups[0] && lineSources(att.attentionGroups[0].items[0]).severities[0],
-      health: att.health.level };
+      health: cockpitButtonFor(att, { entities: ents, entityMap: map }).level };
   };
   const crit = view(new Set([CAMERA])), plain = view(new Set());
-  ck("its badge's pill the amber \"?\", its room's number and its card urgent, the villa's health danger",
+  ck("its badge's pill the amber \"?\", its room's number and its card urgent, the Cockpit button pulsing",
      crit.look.linkPill === "critical" && crit.room === "alert" && crit.card === "danger" && crit.health === "danger", crit);
   ck("  ...an ordinary camera's: the grey \"?\", its room grey, its card grey, a warning",
      plain.look.linkPill === "lost" && plain.room === "unavailable" && plain.card === "lost" && plain.health === "warn", plain);

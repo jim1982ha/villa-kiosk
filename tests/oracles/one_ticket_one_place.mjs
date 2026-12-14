@@ -103,6 +103,10 @@ ck("one ticket in progress is told to Open issues' empty line (never \"Nothing n
      alarmed && (i2.open.length === 1 && i2.open[0].ticket === "t9" && i2.open[0].tone === "danger"
        && (i2.ticketStates.t9?.live ?? []).some((x) => /danger/.test(x.tone))),
      { alarmed, open: i2.open.map((c) => ({ title: c.title, tone: c.tone })), states: i2.ticketStates.t9 });
+  const { cockpitButtonOf } = await import("@/messages/messagesModel");
+  const b2 = cockpitButtonOf(messagePlaces({ ...i2, announcements: [] }), i2.inProgress);
+  ck("  ...and the top bar's Cockpit button counts it 1, pulsing, the ticket said in its tip",
+     b2.count === 1 && b2.level === "danger" && b2.summary === "1 open issue · 1 ticket in progress", b2);
 }
 
 ck("the device window links to its ticket in the Tickets tab (deviceTicket), none for a device without one",
@@ -120,6 +124,43 @@ console.log("\n  links open the ticket's card (M1) and a closed ticket being con
      && screenReducer(START, { type: "showTicket", id: "t1" }, { facility: false }).ticketShown === null);
   const moves = openCardMoves({ ticket: "t1" }, "tickets");
   ck("  ...a ticket's notice's Open is that link", moves.length === 1 && moves[0].type === "showTicket" && moves[0].id === "t1", moves);
+}
+console.log("\n  the top bar's Cockpit button says what the Inbox says (architecture review, 2026-12-14):");
+{
+  const { cockpitButtonOf } = await import("@/messages/messagesModel");
+  // the villa's items, the profile's view, the Inbox's lists and the button, as the page reads them (AnnouncementsProvider)
+  const buttonOf = (tickets, announcements = []) => {
+    const ents = Object.fromEntries(ids.map((id) => [id, { entity_id: id, state: "on", attributes: {},
+      last_changed: at(-200), last_updated: at(-200), context: { id: "" } }]));
+    const devs = devicesOf({ ids, entities: ents });
+    const fm = { ...EMPTY_FM_DATA, tickets };
+    const v = attentionFor({ devices: devs, ...attentionOf({ devices: devs, entities: ents, entityMap: {}, resolvedRooms: {}, fmData: fm, cadence: CADENCE, now: NOW }) }, () => true);
+    const iss = cockpitIssues(v, { fmData: fm, cadence: CADENCE, now: new Date(NOW), entities: ents, entityMap: {}, resolvedRooms: {} });
+    return cockpitButtonOf(messagePlaces({ ...iss, announcements, villa: announcements }), iss.inProgress);
+  };
+  const said = (b) => ({ count: b.count, level: b.level, tip: b.summary });
+  const taken = record("t5", "switch.light", [step(-120, "open"), step(-60, "in_progress")]);
+  const ring = ann(5, { key: "ring:5", buttons: [{ label: "Unlock", kind: "unlock", id: "r" }] });
+  const alone = buttonOf([taken]);
+  ck("a ticket in progress on a device reading right: no number, not amber, its tip \"1 ticket in progress\"",
+     alone.count === 0 && alone.level === "ok" && alone.summary === "1 ticket in progress", said(alone));
+  const visit = buttonOf([], [ring]);
+  ck("a visit waiting alone: number 1, amber, its tip \"1 visit waiting\"",
+     visit.count === 1 && visit.level === "warn" && visit.summary === "1 visit waiting", said(visit));
+  const both = buttonOf([taken, fault]);
+  ck("a ticket in progress and another issue: number 1, amber, its tip \"1 open issue · 1 ticket in progress\"",
+     both.count === 1 && both.level === "warn" && both.summary === "1 open issue · 1 ticket in progress", said(both));
+  // a ticket whose device is critical and offline: its link line counts, pulsing
+  {
+    const critDevs = devicesOf({ ids, unavailable: ["lock.door"], entities, critical: new Set(["lock.door"]) });
+    const cv = attentionFor({ devices: critDevs, ...attentionOf({ devices: critDevs, entities, entityMap: {}, resolvedRooms: {}, fmData: { ...EMPTY_FM_DATA, tickets: [open] }, cadence: CADENCE, now: NOW }) }, () => true);
+    const ci = cockpitIssues(cv, { fmData: { ...EMPTY_FM_DATA, tickets: [open] }, cadence: CADENCE, now: new Date(NOW), entities, entityMap: {}, resolvedRooms: {} });
+    const cb = cockpitButtonOf(messagePlaces({ ...ci, announcements: [] }), ci.inProgress);
+    ck("a ticket in progress on a critical device offline: number 1, pulsing, \"1 open issue · 1 ticket in progress\"",
+       cb.count === 1 && cb.level === "danger" && cb.summary === "1 open issue · 1 ticket in progress", said(cb));
+  }
+  const none = buttonOf([]);
+  ck("nothing at all: no number, not amber, no parts (the quiet tip)", none.count === 0 && none.level === "ok" && none.summary === "", said(none));
 }
 {
   // a person's own ticket, closed with No action needed: VESTA confirms it at the nightly check, its Reopen kept meanwhile

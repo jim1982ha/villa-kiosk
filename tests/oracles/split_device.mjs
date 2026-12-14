@@ -18,6 +18,7 @@ const { attentionOf, attentionFor, issueSeverity } = await import("@/config/atte
 const { readingRows } = await import("@/config/readingRows");
 const { deviceLook, storeLookSource, lookMarks, marksOf } = await import("@/utils/deviceActivity");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
+const { cockpitButtonFor } = await import("../consistency/cockpitButton.mjs");
 
 const ent = (id, state, name, attrs = {}) => ({ entity_id: id, state, attributes: { friendly_name: name, ...attrs },
   last_changed: "2026-11-13T08:00:00.000Z", last_updated: "2026-11-13T08:00:00.000Z" });
@@ -50,7 +51,8 @@ function villa({ groups, registry, deviceUnits = {}, critical, states }) {
     return { sign: issueSeverity(view.attentionGroups, [rep], devices.deviceOf), mark: look.mark,
       rows: Object.fromEntries(readingRows(ids, entities, entityMap, look.statusRule).map((r) => [r.id, r.tone ?? ""])) };
   };
-  return { devices, view, indoor: win(IN_T), outdoor: win(OUT_T) };
+  return { devices, view, indoor: win(IN_T), outdoor: win(OUT_T),
+    button: cockpitButtonFor(view, { entities, entityMap, resolvedRooms: { [IN_T]: "Hall", [OUT_T]: "Garden" } }) };
 }
 
 const states = (rain = "2.1") => [ent(IN_T, "21", "Indoor temperature"), ent(IN_H, "40", "Indoor humidity"),
@@ -100,9 +102,9 @@ console.log("  the station on the critical list (its outdoor reading named), its
   ck("the outdoor window's lost rain gauge is red, as its badge says a critical device needs a look",
      v.outdoor.rows[RAIN] === "danger", v.outdoor.rows);
   // architecture review item 5, 2026-11-14: the badge wore the grey "?" and the card was grey beside the red row
-  ck("  ...its badge's corner the RED \"?\", its card and its window's sign red, the villa's health danger",
-     v.outdoor.mark === "critical" && v.outdoor.sign === "danger" && v.view.health.level === "danger",
-     { mark: v.outdoor.mark, sign: v.outdoor.sign, health: v.view.health });
+  ck("  ...its badge's corner the RED \"?\", its card and its window's sign red, the Cockpit button pulsing",
+     v.outdoor.mark === "critical" && v.outdoor.sign === "danger" && v.button.level === "danger" && v.button.count === 1,
+     { mark: v.outdoor.mark, sign: v.outdoor.sign, button: v.button });
 }
 
 console.log("  everything reporting:");
