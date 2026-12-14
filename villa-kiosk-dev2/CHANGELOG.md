@@ -1,3 +1,7 @@
+## 2.496.1049
+
+- A ticket is said one way everywhere: the pop-up notice of a ticket's alert now shows the same name and first line as the ticket's card in the Tickets tab (the ticket's title, the alert's name, the device's live state, "Ticket in progress"). A link to a ticket reads the same in Inbox › Open issues and in the device's window, for example "Leak sensor: leak detected, ticket in progress", and the ticket's title alone once the device reads right.
+
 ## 2.496.1048
 
 - A link takes you to its card once, then lets you go: a Telegram alert link, a pop-up notice's Open or a device window's warning opens the right tab with its card marked and in view. Going to another tab and back no longer jumps back to that card, and the Inbox stays on the filter you last chose while the Cockpit is open.
