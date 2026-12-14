@@ -18,16 +18,24 @@ const history = B.cameraBarHistory(camera, motion);
 const cells = timelineCells(history, end, B.CAMERA_BAR_HOURS, 5 * MIN, B.CAMERA_BAR_BASELINE);
 
 {
-  const tap = B.pickOnBar(cells, frac(at(8, 12)));
+  const tap = B.pickOnBar(cells, frac(at(8, 12)), 0);
   ck("a tap on a red rectangle picks from where the rectangle began up to the slice tapped",
     tap?.from === at(8) && tap?.to === at(8, 15), tap);
   const pictures = [{ name: "early", at: at(8, 2) }, { name: "later", at: at(8, 17) }];
   ck("  ...so it opens the last picture the camera took before that point, though none was taken in the slice itself",
     markIn(pictures, tap.from, tap.to) === 0);
-  ck("  ...a tap on its first slice picks that slice", JSON.stringify(B.pickOnBar(cells, frac(at(8, 2)))) === JSON.stringify({ from: at(8), to: at(8, 5) }));
-  const rest = B.pickOnBar(cells, frac(at(3, 7)));
+  ck("  ...a tap on its first slice picks that slice", JSON.stringify(B.pickOnBar(cells, frac(at(8, 2)), 0)) === JSON.stringify({ from: at(8), to: at(8, 5) }));
+  const rest = B.pickOnBar(cells, frac(at(3, 7)), 0);
   ck("a tap where nothing happened picks only the five minutes under it", rest?.from === at(3, 5) && rest?.to === at(3, 10), rest);
-  const lost = B.pickOnBar(cells, frac(at(15, 32)));
+  // a fingertip's reach (owner, 2026-12-14: "It's hard to click on a red rectangle in the bar"): 10 minutes either side here
+  const reach = frac(at(0, 10)) - frac(at(0));
+  const near = B.pickOnBar(cells, frac(at(8, 27)), reach);
+  ck("a tap just after a red rectangle, within a fingertip, picks that rectangle", near?.from === at(8) && near?.to === at(8, 20), near);
+  const before = B.pickOnBar(cells, frac(at(7, 53)), reach);
+  ck("  ...and just before it, its first slice", before?.from === at(8) && before?.to === at(8, 5), before);
+  const far = B.pickOnBar(cells, frac(at(9, 2)), reach);
+  ck("  ...a tap further than a fingertip picks only the slice under it", far?.from === at(9) && far?.to === at(9, 5), far);
+  const lost = B.pickOnBar(cells, frac(at(15, 32)), 0);
   ck("a tap while the camera was lost picks only its slice: lost contact never stands up as a rectangle",
     lost?.from === at(15, 30) && lost?.to === at(15, 35), lost);
 }

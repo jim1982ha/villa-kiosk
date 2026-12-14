@@ -97,9 +97,9 @@ interface Props {
   /** The step its slices are cut in: the range's (historyRange `grainMs` — five minutes up to a day, an hour for a week, a day for a
    *  month, a week for a year: owner, 2026-10-20); five minutes when not said (the camera's rail). */
   grainMs?: number;
-  /** A tap on the band: [from, to) in epoch ms, the slice under it (the camera's rail opens the picture of what it saw
-   *  then: CameraBar). */
-  onPick?: (from: number, to: number) => void;
+  /** A tap on the band: its slices, where along the band (0–1) and the band's length in px; what it picks is the
+   *  caller's (the camera's rail opens the picture of what it saw then: CameraBar). */
+  onPick?: (cells: readonly Cell[], frac: number, lengthPx: number) => void;
 }
 
 /** A band's colours and words, as every band paints and says them: unavailable/unknown are the legend's colour on EVERY
@@ -181,10 +181,11 @@ export default function StateTimeline({
   // the slice at a fraction of the bar (the hover's, a tap's: timelineCells.cellAt)
   const cell = frac === null ? null : cells[cellAt(cells, frac)] ?? null;
   const hover = cell && frac !== null ? { frac, cell } : null;
-  // the slice under a tap, read from the tap itself (the hover above is the pointer's, which a tap may not have moved)
+  // a tap, read from the tap itself (the hover above is the pointer's, which a tap may not have moved): where on the bar,
+  // with the bar's length; what it picks is the caller's (CameraBar: cameraDayBar.pickOnBar)
   const pick = onPick && ((e: Parameters<typeof fracOf>[0]) => {
-    const i = cellAt(cells, fracOf(e));
-    if (i >= 0) onPick(cells[i].from, cells[i].to);
+    const box = e.currentTarget.getBoundingClientRect();
+    onPick(cells, fracOf(e), vertical ? box.height : box.width);
   });
 
   return (
