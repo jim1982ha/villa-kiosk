@@ -36,6 +36,7 @@ from .policy import Decision, Policy, action_hash
 from .roster import NOT_LISTED, Person
 from .routing import Routing
 from vesta_shared.occupancy import OCCUPIED
+from vesta_shared.press_words import press_answer
 from .state import State
 
 log = logging.getLogger("vesta.actions")
@@ -295,8 +296,8 @@ class Actions:
 
     # ------------------------------------------------------------------ decide
     def decide(self, aid: str, presser_id: int | None, approve: bool, now: datetime | None = None,
-               chat: int | None = None, name: str | None = None) -> dict:
-        """Returns {'toast': str for the presser only, 'state': the request's new state or None when the press changed
+               chat: int | None = None, name: str | None = None, lang: str = "en") -> dict:
+        """Returns {'toast': str for the presser only (in `lang`, the chat's: press_words), 'state': the request's new state or None when the press changed
         nothing, 'by': who decided, 'why': what the rules said, 'executed': bool} — and once approved its 'body' (what
         happened) and 'follow' (a device still on its way). The words every copy then shows are approvals.note's."""
         now = now or datetime.now(timezone.utc)
@@ -305,33 +306,33 @@ class Actions:
         ap = self.state.approval(aid)
         if not ap:
             self.state.log("press_refused", {"approval": aid, "by": presser_id, "reason": "unknown id"})
-            return {"toast": "This request does not exist.", "state": None, "executed": False}
+            return {"toast": press_answer("no_request", lang), "state": None, "executed": False}
         if person is None:
             self.state.log("press_refused", {"approval": aid, "by": presser_id, "reason": "not on the villa's lists, or anonymous"})
             return {"toast": NOT_LISTED, "state": None, "executed": False}
         from .approvals import toast                         # one table of a request's states and their words
         if ap["status"] != "pending":
-            return {"toast": toast(ap["status"]), "state": None, "executed": False}
+            return {"toast": toast(ap["status"], lang), "state": None, "executed": False}
         if datetime.fromisoformat(ap["expires_at"]) < now:
             expired = self.state.expire_approval(aid)
             self.state.log("press_refused", {"approval": aid, "by": presser_id, "reason": "expired"})
-            return {"toast": toast("expired"), "state": "expired" if expired else None, "executed": False}
+            return {"toast": toast("expired", lang), "state": "expired" if expired else None, "executed": False}
         if not policy.role_can_approve(person.role, ap["required_role"]):
             self.state.log("press_refused", {"approval": aid, "by": presser_id, "reason": f"role {person.role}"})
-            return {"toast": "Only the owner can approve this." if ap["required_role"] == "owner" else "You cannot approve this.",
+            return {"toast": press_answer("owner_only" if ap["required_role"] == "owner" else "cannot_approve", lang),
                     "state": None, "executed": False}
         act = ap["action"]
         if approve and withdrawn_now(act, self.occupied):
             # never on an Approve pressed after someone came home (siren.withdrawn_now: the siren's rule, one place)
             if self.state.withdraw_approval(aid):
                 self.state.log("press_refused", {"approval": aid, "by": presser_id, "reason": "someone came home"})
-                return {"toast": toast("withdrawn"), "state": "withdrawn", "executed": False}
-            return {"toast": "Already decided.", "state": None, "executed": False}
+                return {"toast": toast("withdrawn", lang), "state": "withdrawn", "executed": False}
+            return {"toast": press_answer("answered", lang), "state": None, "executed": False}
         if not approve:
             if self.state.claim_approval(aid, "refused", person.telegram_id, now, name=person.name):
                 self.state.log("refused_by_person", {"approval": aid, "by": person.name})
-                return {"toast": "Refused.", "state": "refused", "by": person.name, "executed": False}
-            return {"toast": "Already decided.", "state": None, "executed": False}
+                return {"toast": press_answer("refused", lang), "state": "refused", "by": person.name, "executed": False}
+            return {"toast": press_answer("answered", lang), "state": None, "executed": False}
         # the policy may have changed since the request: check again, and the action must be the one approved
         d = self._wrap_check(policy, policy.check_service(act["domain"], act["service"], act["entity_ids"], act["data"]))
         if not d.allowed or d.action_hash() != ap["action_hash"] or \
@@ -339,12 +340,12 @@ class Actions:
             # "blocked", never "failed" (architecture review 20): nothing was tried — the AI is told so
             self.state.claim_approval(aid, "blocked", person.telegram_id, now, name=person.name)
             self.state.log("press_refused", {"approval": aid, "by": presser_id, "reason": d.reason or "action changed"})
-            return {"toast": "Refused by the agent's rules.", "state": "blocked", "why": d.reason or "the action changed",
+            return {"toast": press_answer("blocked", lang), "state": "blocked", "why": d.reason or "the action changed",
                     "executed": False}
         if not policy.role_can_approve(person.role, d.required_role):
-            return {"toast": "Only the owner can approve this.", "state": None, "executed": False}
+            return {"toast": press_answer("owner_only", lang), "state": None, "executed": False}
         if not self.state.claim_approval(aid, "approved", person.telegram_id, now, name=person.name):
-            return {"toast": "Already decided.", "state": None, "executed": False}
+            return {"toast": press_answer("answered", lang), "state": None, "executed": False}
         self.state.log("approved", {"approval": aid, "by": person.name, "role": person.role})
         result = self.execute(d)
         # the body says what happened, the status who approved it and when (owner, 2026-10-10). A device still on its way
@@ -353,9 +354,9 @@ class Actions:
         state = outcome(d, result)
         moving = state == "moving"
         self.state.finish_approval(aid, state, result)
-        said = "Done." if result["ok"] else "Approved: on its way." if moving else \
-            "The villa's system refused it." if result.get("failed") else "Sent, not confirmed."
-        return {"toast": said, "state": state, "by": person.name,
+        said = "done" if result["ok"] else "on_its_way" if moving else \
+            "villa_refused" if result.get("failed") else "unconfirmed"
+        return {"toast": press_answer(said, lang), "state": state, "by": person.name,
                 "body": done_words(d, self.names, result, settled=not moving), "executed": True, "result": result,
                 "follow": d if moving else None}
 

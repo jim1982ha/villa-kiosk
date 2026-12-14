@@ -81,6 +81,7 @@ from .command_offers import CommandOffers
 from .command_request import Request, Requests
 from vesta_shared.limits import limit
 from vesta_shared.messaging import SIREN_TITLE
+from vesta_shared.press_words import press_answer
 from .fault_offers import FaultOffers
 from .skills import SEEDED, Skills, script_env
 from .state import State
@@ -1042,39 +1043,43 @@ class Vesta:
         kind's handler. ⚠️ ONE TABLE OF BUTTON KINDS (button_data.py): each kind's handler below; who must be
         registered, once — a tablet's press goes through exactly what a Telegram press does (ticket 22 of "One inbox")."""
         kind, parts = button_data.read(data)
+        # ⚠️ ANSWERED IN THE CHAT'S LANGUAGE (owner, 2026-12-14): as its cards' Status (notice.Notices.lang)
+        lang = self.notices.lang(chat)
         handle = {button_data.APPROVAL: self.approvals.press, button_data.CONTINUE: self._press_continue,
                   button_data.ALERT: self._press_alert, button_data.REPORT: self._press_report,
                   button_data.TICKET: self.fault_offers.press, button_data.COMMAND: self.command_offers.press,
                   button_data.DECLINE: self.command_offers.decline, button_data.PHOTOS: self.visits.album}.get(kind)
         if handle is None:
-            return await toast("Unknown button.")
+            return await toast(press_answer("unknown", lang))
         # a listed group's member presses with its role (Roster.member); a tablet's profile as the Kiosk stamped it
         if kind in button_data.FOR_PEOPLE_ONLY and person is None:
             return await toast(NOT_LISTED)
-        await handle(make(person, parts))
+        p = make(person, parts)
+        p.lang = lang
+        await handle(p)
 
     async def _press_continue(self, p: "Press") -> None:
         cont = self.state.use_continuation(p.parts[0], p.chat, p.presser)
         if not cont:
-            return await p.toast("Already continued.")
+            return await p.toast(press_answer("answered", p.lang))
         if cont.get("not_yours"):
-            return await p.toast("Only the person who asked can continue this answer.")
-        await p.toast("Continuing.")
+            return await p.toast(press_answer("not_yours", p.lang))
+        await p.toast(press_answer("continuing", p.lang))
         await self.converse(p.chat, p.person, "", resume=cont["session_id"], is_continue=True,
                             request=self.requests.resume(cont.get("invoked"), cont.get("inv")))
 
     async def _press_alert(self, p: "Press") -> None:
         # the presser as this chat knows them (Roster.member: one person may be both owner and fm, each with its name)
         await self.buttons.press(p.chat, p.parts, p.person, p.toast, name=p.person.name, pressed=p.mid,
-                                 anywhere=p.place == press.TABLET)
+                                 anywhere=p.place == press.TABLET, lang=p.lang)
 
     async def _press_report(self, p: "Press") -> None:
         if not tool_access.may_start_job(self.policy(), self.server_tools, p.person, p.chat):
-            return await p.toast(tool_access.start_job_off())
+            return await p.toast(tool_access.start_job_off(lang=p.lang))
         problem, name = p.parts
         # the pressed message stands for the report until it arrives (chat_jobs.py)
         said = self.jobs.start_without_ai(name, problem, p.chat, waiting_mid=int(p.mid) if p.mid else None,
-                                          by=p.person.name)
+                                          by=p.person.name, lang=p.lang)
         await p.toast(said)
         if p.mid:
             # the message itself says so, its buttons gone: a toast alone is easily missed ("nothing happened")

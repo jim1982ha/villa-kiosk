@@ -21,7 +21,7 @@ from ha_fake import FakeHA, tool
 from vesta_agent import background
 from helpers import bottom, make_agent, restarted, siren_question, story
 from kiosk_fake import FakeKiosk
-from vesta_agent import sheet
+from vesta_agent import sheet, status_story
 from vesta_agent.roster import Roster
 from vesta_shared import kiosk_told
 from vesta_shared.knowledge_pack import build_pack
@@ -46,6 +46,11 @@ REGISTRY = {"areas": [{"area_id": "parking", "name": "Parking"}, {"area_id": "li
 STRENGTH = ("lock", "door", "person", "inside", "motion")
 DAY = "2026-11-06"     # the evening replayed; a test the clock judges dates its visit by just_past (never expires)
 TICKET_RE = r"(?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d"
+#: A moment of today's clock under the replayed evening's card (DAY): its day said before its time, as every Status
+#: moment of another day ("on 14/12 at 13:05")
+ANOTHER_DAY = r"on \d\d/\d\d at \d\d:\d\d"
+#: A moment after "on" or "at", on the alert's day or another: "at 18:40", "on 14/12 at 13:05"
+WHEN_RE = r"(?:at \d\d:\d\d|on \d\d/\d\d at \d\d:\d\d)"
 
 
 def at(hms: str) -> str:
@@ -131,13 +136,13 @@ def kiosk():
     return FakeKiosk()
 
 
-def villa(tmp_path, kiosk, empty="on", owners=((OWNER, "Owner"),)):
+def villa(tmp_path, kiosk, empty="on", owners=((OWNER, "Owner"),), languages=None):
     import base64
     buf = io.BytesIO()
     from PIL import Image
     Image.new("RGB", (64, 48), (10, 10, 10)).save(buf, "JPEG")
     v = make_agent(tmp_path, {"act_enabled": True, "siren_entity": SIREN, "allowed_services": {"switch.turn_on": "owner"}},
-                   roster=Roster.of(owner=list(owners), fm=[(FM, "Wayan")]), skills=["alert-desk"],
+                   roster=Roster.of(owner=list(owners), fm=[(FM, "Wayan")], languages=languages), skills=["alert-desk"],
                    reader=FakeHA(tools=[tool("ha_get_state")], states={EMPTY_SENSOR: {"entity_id": EMPTY_SENSOR, "state": empty}},
                                  images={PARKING_CAM: base64.b64encode(buf.getvalue()).decode()}), kiosk=kiosk)
     with open(v.s.pack_path, "w", encoding="utf-8") as f:
@@ -271,9 +276,9 @@ def siren_row(kb):
             if str(b.get("callback_data") or "").startswith("a:")]
 
 
-def press_siren(v, chat, user, aid, yn="y"):
+def press_siren(v, chat, user, aid, yn="y", cb="cb"):
     async def go(v):
-        await v.on_ha_event("telegram_callback", {"id": "cb", "data": f"a:{aid}:{yn}", "chat_id": chat, "user_id": user,
+        await v.on_ha_event("telegram_callback", {"id": cb, "data": f"a:{aid}:{yn}", "chat_id": chat, "user_id": user,
                                                   "message": {"message_id": copy(v, chat)["mid"], "chat": {"id": chat}},
                                                   "bot": {"id": 8000, "username": "Villa_Test_bot"}})
     return go
@@ -305,7 +310,7 @@ def test_the_siren_question_is_on_the_owners_card_never_a_message_of_its_own(tmp
     assert snap["path"].startswith(str(media) + "/") and open(snap["path"], "rb").read(2) == b"\xff\xd8", snap
     for chat in (OWNER, FM):
         (line,) = [ln for ln in lines(v, chat, 1) if "Siren offered" in ln]
-        assert re.fullmatch(r"- Siren offered to the Owner \d\d:\d\d: waiting for your answer", line), line
+        assert re.fullmatch(rf"- Siren offered to the Owner {ANOTHER_DAY}: waiting for your answer", line), line
     # asked once per visit, whatever came after (four more steps, two sources each time)
     assert len(v.state.approvals_in("pending")) == 1
 
@@ -389,11 +394,113 @@ def test_the_siren_on_the_card_needs_the_owners_own_press(tmp_path, kiosk, media
     last = max(i for i, (c, m, _t) in enumerate(v.tg.edits) if (c, m) == (OWNER, copy(v, OWNER, 1)["mid"]))
     assert siren_row(v.tg.edit_keyboards[last]) == [] and v.tg.edit_keyboards[last], v.tg.edit_keyboards[last]
     (line,) = [ln for ln in lines(v, OWNER, 1) if "Siren offered" in ln]
-    assert re.fullmatch(r"- Siren offered to the Owner \d\d:\d\d, expired at \d\d:\d\d: nothing was done", line), line
+    assert re.fullmatch(rf"- Siren offered to the Owner {ANOTHER_DAY}, expired {ANOTHER_DAY}: nothing was done", line), line
     assert v.state.siren_stop() is None and not [c for c in Writer.calls if c[0] == "switch"]
     # a press after that sounds nothing either
     play(v, press_siren(v, OWNER, OWNER, ap["id"]))
     assert not [c for c in Writer.calls if c[0] == "switch"]
+
+
+def press_alert(v, chat, user, option, cb):
+    async def go(v):
+        await v.on_ha_event("telegram_callback", {"id": cb, "data": f"i:1:{option}", "chat_id": chat, "user_id": user,
+                                                  "message": {"message_id": copy(v, chat)["mid"], "chat": {"id": chat}},
+                                                  "bot": {"id": 8000, "username": "Villa_Test_bot"}})
+    return go
+
+
+def desk_words(key: str) -> dict:
+    """The alert desk's own words for `key`, by language (its words.yaml as shipped)."""
+    import yaml
+    with open(os.path.join(os.path.dirname(__file__), "..", "starter", "skills", "alert-desk", "words.yaml"),
+              encoding="utf-8") as f:
+        return yaml.safe_load(f)[key]
+
+
+def test_a_press_in_a_french_chat_is_answered_in_french(tmp_path, kiosk, media):
+    # owner, 2026-12-14: the answers after a press follow each chat's language (its People list row), like the card's
+    # Status; the owner's English chat reads English. Each answer is the one table's, for that situation and language
+    from vesta_shared import press_words
+    v = villa(tmp_path, kiosk, languages={FM: "fr"})
+    evening(v, media)
+    buttons = v.buttons.offered(v.skills.get("alert-desk"), 1)
+    fr = {b["option"]: b["labels"]["fr"] for b in buttons}
+    v.tg.toasts.clear()
+    play(v, press_alert(v, FM, FM, "mute", "cb1"))                          # a button an older card may still show
+    assert [t for _c, t in v.tg.toasts] == [press_words.press_answer(
+        "retired", "fr", offered=press_words.offered([fr[b["option"]] for b in buttons], "fr"))], v.tg.toasts
+    v.tg.toasts.clear()
+    play(v, press_alert(v, FM, FM, "done", "cb2"), press_alert(v, FM, FM, "done", "cb3"),
+         press_alert(v, OWNER, OWNER, "need_help", "cb4"))
+    assert [t for _c, t in v.tg.toasts] == [press_words.press_answer("noted", "fr", label=fr["done"]),
+                                            press_words.press_answer("answered", "fr"),
+                                            press_words.press_answer("answered", "en")], v.tg.toasts
+    # the alert is closed: the copy pressed again keeps no button
+    assert not v.state.incident_message(1, FM).get("buttons") and v.state.incident_message(1, FM).get("settled")
+
+
+def test_a_siren_refused_on_a_french_chats_card_is_one_french_line(tmp_path, kiosk, media):
+    # architecture review 2026-12-14: "Sirène proposée au propriétaire 18:35, refused on 18:50 (JM). Nothing was done."
+    # A language reads its own outcome after its own question, never half a line
+    from vesta_shared import press_words
+    v = villa(tmp_path, kiosk, languages={OWNER: "fr"})
+    evening(v, media)
+    (ap,) = v.state.approvals_in("pending")
+    v.tg.toasts.clear()
+    play(v, press_siren(v, OWNER, OWNER, ap["id"], "n"), press_siren(v, OWNER, OWNER, ap["id"], "n", "cb2"))
+    assert [t for _c, t in v.tg.toasts] == [press_words.press_answer("refused", "fr"),
+                                            press_words.press_answer("already_refused", "fr")], v.tg.toasts
+    # the visit's story as the owner's French chat reads it: the desk's French question, then the French outcome
+    (line,) = [x.words for x in status_story.lines(v.notices, 1, "fr") if x.id == "seen:siren"]
+    asked = re.escape(desk_words("visit_siren")["fr"]).replace(r"\{role\}", r"\S+").replace(r"\{time\}", r"[\d/: ]+")
+    out = press_words.OUTCOMES["fr"]["refused"]
+    told = re.escape(out[:1].lower() + out[1:]).replace(r"\{time\}", r"[\d/: ]+").replace(r"\{by\}", "Owner")
+    assert re.fullmatch(f"{asked}, {told}", line + "."), line
+    assert not [c for c in Writer.calls if c[0] == "switch"], "a refusal sounds nothing"
+
+
+#: A moment of 07/11 under a card of 06/11: its day, then the word before its time, then its time ("on 07/11 at 00:05")
+NEXT_DAY = r"07/11 \S+(?: \S+)? \d\d:\d\d"
+
+
+def test_a_visit_past_midnight_says_the_day_of_its_later_moments_its_siren_too(tmp_path, kiosk, media, monkeypatch):
+    # owner, 2026-11-07: a Status moment on the alert's day is its time alone, on another day with its day. The siren's
+    # line and a span crossing midnight wrote the bare clock: "Siren offered to the Owner 00:05" under a card of 06/11;
+    # then the day came after the word for a time: "à 07/11 00:05", "at 07/11 00:04"
+    from vesta_agent import visit as visit_module
+
+    class AfterMidnight(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 11, 7, 0, 5, tzinfo=timezone.utc).astimezone(tz) if tz else datetime(2026, 11, 7, 0, 5)
+    monkeypatch.setattr(visit_module, "datetime", AfterMidnight)
+    v = villa(tmp_path, kiosk, languages={OWNER: "fr"})
+    vi = Visit(media=media)
+    vi.add("motion", PARKING, "23:50:00")
+    vi.add("motion", PARKING, "23:51:00", photo=True)
+    play(v, send(vi.event("opened")))
+    for kind, eid, hms, extra in (("motion", ENTRANCE, "23:56:00", {"photo": True}), ("motion", WATERWALL, "23:57:00", {}),
+                                  ("lock", LOCK, "23:58:00", {"how": "lock"}),
+                                  ("inside", LIVING, "23:59:00", {"area": "Living Room"}),
+                                  ("inside", LIVING, "00:04:00", {"area": "Living Room"})):
+        s = vi.add(kind, eid, hms, **extra)
+        if hms < "12":
+            s["at"] = s["at"].replace(DAY, "2026-11-07")           # past midnight: the next day
+        play(v, send(vi.event()))
+    # the visit's story as it is read in English (the facility manager's chat, the VESTA UI's card)...
+    st, card = lines(v, FM, 1), kiosk.messages["incident:1"]["status"]
+    (seen,) = [ln for ln in st if ln.startswith("- Seen at Parking")]
+    assert "/" not in seen, seen                                       # the alert's day: its times alone
+    for shown in (st, card):
+        (siren_line,) = [ln for ln in shown if "Siren offered" in ln]
+        assert re.search(rf"Siren offered to the Owner \S+ {NEXT_DAY}\b", siren_line), siren_line
+        (inside,) = [ln for ln in shown if "Someone is inside" in ln]
+        assert re.search(r"\d\d:\d\d–07/11 \d\d:\d\d", inside), inside     # a span across midnight: its end's day
+    # ...and in French (the owner's chat): the day first, never "à 07/11 00:05"
+    fr = {x.id: status_story.shown(x, datetime(2026, 11, 6).date(), "UTC", "fr")      # drawn as its card is
+          for x in status_story.lines(v.notices, 1, "fr")}
+    assert re.search(rf"\S+ {NEXT_DAY}\b", fr["seen:siren"]) and not re.search(r"à 07/11", fr["seen:siren"]), fr
+    assert desk_words("visit_siren_waiting")["fr"] in fr["seen:siren"], fr["seen:siren"]
 
 
 def test_the_owners_press_on_the_card_sounds_it_and_its_buttons_go(tmp_path, kiosk, media):
@@ -571,7 +678,7 @@ def test_the_visit_ends_once_with_no_watch_and_a_done_ends_it_on_the_villa(tmp_p
     play(v, send(vi_end))
     for chat in (OWNER, FM):
         bottom = lines(v, chat, 1)[-1]
-        assert re.fullmatch(rf"✅ Cleared (?:on|at) {TICKET_RE}: no further signal for 30min\.", bottom), bottom
+        assert re.fullmatch(rf"✅ Cleared {WHEN_RE}: no further signal for 30min\.", bottom), bottom
         assert "Watch" not in copy(v, chat, 1)["text"]
 
 
@@ -770,7 +877,7 @@ def test_a_resident_home_ends_the_visit_withdraws_the_siren_and_stops_the_chase(
         assert st[-1] == "✅ Expected: Jim came home at 18:40.", st
     assert v.state.approval(ap["id"])["status"] == "withdrawn"
     (line,) = [ln for ln in lines(v, OWNER, 1) if "Siren offered" in ln]
-    assert re.fullmatch(r"- Siren offered to the Owner \d\d:\d\d, withdrawn at \d\d:\d\d: someone came home\. "
+    assert re.fullmatch(rf"- Siren offered to the Owner {ANOTHER_DAY}, withdrawn {ANOTHER_DAY}: someone came home\. "
                         r"Nothing was done", line), line
     assert Store(v.s.store_path).incident(1)["closed_at"]
     sent = len(v.tg.sent)

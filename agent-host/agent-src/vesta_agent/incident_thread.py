@@ -579,6 +579,20 @@ class IncidentThread:
                      "deleted" if gone else "now a pointer" if self.edit else "kept", rec.get("mid"))
             return True
 
+    async def settle_pressed(self, iid: int | str, chat: int, mid: int) -> bool:
+        """Copy `mid` of incident `iid` in `chat`, pressed after its incident closed: settled, its buttons gone, its
+        words as they are. ⚠️ (review of item 4, 2026-12-14): answered "Already answered.", a copy on record whose row
+        of buttons survived kept it for good — `stray` leaves the copy on record alone. True when it changed."""
+        async with self._lock(iid):
+            rec = self.state.incident_message(iid, chat) or {}
+            if not rec.get("mid") or int(rec["mid"]) != int(mid) or rec.get("settled") and not rec.get("buttons"):
+                return False
+            if self.edit is not None and rec.get("text"):
+                await self.edit(chat, int(mid), rec["text"])
+            self.state.set_incident_message(iid, chat, _stored({k: v for k, v in rec.items() if k not in ("kb", "interim")}
+                                                                | {"settled": True, "buttons": False}))
+            return True
+
     async def close(self, iid: int | str, note: str, body: str | None = None, mark: str | None = None,
                     note_in: dict | None = None, final: bool = False, interim: bool = False,
                     closed: bool = False) -> int:

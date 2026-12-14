@@ -226,11 +226,13 @@ def where_tools() -> str:
             "without: the skill runs, and its AI is told what this run lacks.")
 
 
-def start_job_off(who: str = "you") -> str:
+def start_job_off(who: str = "you", lang: str = "en") -> str:
     """The one refusal of a report started from a chat by someone it is not switched on for — said to the person
-    pressing a report button ("you") and to the AI about the person who asked ("this person"): two audiences, one
-    sentence (architecture review scan 4: tools.py and app.py each worded it)."""
-    return f"Starting a report from a chat is not switched on for {who} here ({where('tool_roles')})."
+    pressing a report button ("you", in the chat's `lang`) and to the AI about the person who asked ("this person"):
+    two audiences, one sentence (architecture review scan 4: tools.py and app.py each worded it). Its words are
+    press_words' (owner, 2026-12-14: a press is answered in the chat's language)."""
+    from vesta_shared.press_words import press_answer
+    return press_answer("report_off" if who == "you" else "report_off_them", lang, where=where("tool_roles"))
 
 
 def health(policy: Policy, server_tools: list[dict] | None, skill, load_problem: str | None = None) -> dict:

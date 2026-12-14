@@ -21,6 +21,7 @@ from dataclasses import dataclass
 
 from vesta_shared import villa_recipients
 from vesta_shared.message_format import ROLE_SHORT, ROLE_WORDS
+from vesta_shared.press_words import press_answer
 
 ROLES = tuple(ROLE_WORDS)
 # Telegram ids that are not a person: an admin posting as the group, a channel.
@@ -29,7 +30,8 @@ ANONYMOUS_TELEGRAM_IDS = {1087968824, 136817688, 777000}
 #: actions.py said "registered with VESTA", the others "the VESTA Agent" — review 6). ⚠️ THE KIOSK'S PLACE, NO ID
 #: (architecture review round 17, lead 3): it said "You are not registered with the VESTA Agent. Your Telegram id is
 #: …" — there is no registering any more, and the Kiosk picks a chat by its name, never by an id typed in.
-NOT_LISTED = f"This chat is not on the villa's lists. Ask the owner to add it in {villa_recipients.WHERE}."
+#: Its words are press_words' (one table of what a press answers).
+NOT_LISTED = press_answer("not_listed", where=villa_recipients.WHERE)
 
 
 @dataclass

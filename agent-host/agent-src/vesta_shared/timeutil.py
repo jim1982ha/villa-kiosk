@@ -141,20 +141,42 @@ def status_moment(d: datetime, day: date | None) -> str:
 def status_moments(text: str, day: date | None, on: tuple[tuple[str, str], ...] = ()) -> tuple[str, int]:
     """`text` with every whole moment in it ("07/11/2026 05:14", as moment_label writes it) written as status_moment
     says, and how many it rewrote. `on`: the words a moment follows when it is a day ("on") and when it is a time alone
-    ("at"), each language's (status_words.ON): "Cleared on 07/11/2026 05:23" reads "Cleared at 05:23"."""
+    ("at"), each language's (status_words.ON).
+
+    ⚠️ ONE PLACE FOR THE WORD BEFORE A MOMENT (architecture review 2026-12-14): a moment after either word reads "at
+    05:23" on the alert's day and "on 08/11 at 09:20" on another ("le 08/11 à 09:20", "am 08/11 um 09:20"), whichever
+    of the two the line was written with: "Cleared on 07/11/2026 05:23", "Someone is inside at 07/11/2026 00:04". A
+    line wrote "à 14/12 00:05", "at 07/11 00:04" before. ⚠️ A SPAN OR A LIST SAYS ITS DAY ONCE: a moment right after
+    "–" or ", " on the day of the moment before it is its time alone ("on 07/11 at 00:01–00:04", "on 07/11 at 21:56,
+    22:26")."""
     if day is None or not text:
         return text, 0
-    n = 0
+    pair = {}
+    for day_word, time_word in on:
+        pair.setdefault(day_word, (day_word, time_word))
+        pair.setdefault(time_word, (day_word, time_word))
+    words = "|".join(re.escape(w) for w in sorted(pair, key=len, reverse=True))
+    found = re.compile((rf"(?:(?<!\w)(?P<on>{words}) )?" if words else "") + _MOMENT_IN_TEXT.pattern)
+    n, before = 0, None
 
     def short(m: re.Match) -> str:
-        nonlocal n
+        nonlocal n, before
         try:
             d = datetime(int(m["Y"]), int(m["m"]), int(m["d"]), int(m["H"]), int(m["M"]))
         except ValueError:
             return m.group(0)
         n += 1
+        spanned = not m.groupdict().get("on") and before == d.date() and \
+            (text[:m.start()].endswith("–") or text[:m.start()].endswith(", "))
+        before = d.date()
+        said = m.groupdict().get("on")
+        if d.date() == day or spanned:
+            return (f"{pair[said][1]} " if said else "") + d.strftime(TIME_FORMAT)
+        if said:
+            day_word, time_word = pair[said]
+            return f"{day_word} {d.strftime(SHORT_DAY_FORMAT)} {time_word} {d.strftime(TIME_FORMAT)}"
         return status_moment(d, day)
-    out = _MOMENT_IN_TEXT.sub(short, text)
+    out = found.sub(short, text)
     for day_word, time_word in on:
         out = re.sub(rf"(?<!\w){re.escape(day_word)} (?=\d\d:\d\d(?!/|\d))", f"{time_word} ", out)
     return out, n

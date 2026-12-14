@@ -1724,3 +1724,48 @@ the card at housekeeping instead of a second copy (`_send_owed`). An approval wh
 (`IncidentThread.received`: a card held or owed — one answer for `Approvals.ask` and the siren's question,
 `Visits.offered` → siren.py): its expiry settles the owed copy, which is then never sent. A card sent again to a chat
 holding none (`resend`, the siren's question) that Telegram did not take for now is owed too, its buttons with it.
+
+## The answers after a press, in each chat's language (architecture review, 2026-12-14, item 4)
+
+Owner, 2026-12-14: "do the recommended ones" ("should the pop-ups after a press follow each chat's language, like the
+card's Status? Recommended: yes."). Every answer to a press (the toast, and the line a fault offer's press leaves) is one
+entry of `vesta_shared/press_words.ANSWERS`, written in the ten languages of `status_words.LANGS`; `press_answer(kind,
+lang, **values)` fills it, a language an entry lacks reads the whole answer in English. `app._pressed` reads the chat's
+language once (`Notices.lang`, the People list's) and hands it on the `Press` (`p.lang`); `Actions.decide` takes it for
+its toasts. One situation, one wording: "Already decided" and "Already continued" are "Already answered."; "Unknown
+button." and "belongs to another chat" are one entry each. A label inside an answer ("Done: noted.", "press Done or Need
+help") is the button's own label in that language (skill.yaml `labels`), else the whole answer is English.
+
+An approval's outcome ("Refused on … (JM). Nothing was done.") has each language's words in `press_words.OUTCOMES`
+(`approvals.note(lang=)`, `note_in`): a request's copies each read their chat's (`IncidentThread.close(note_in=)`), and a
+visit's siren line (`Visits.decided`) puts each language's outcome after that language's question, a language without
+one reading the whole line in English (it put the English outcome after every language: "Sirène proposée … refused on
+…"). "blocked" stays English (its reason is the rules'). A press on a closed alert answers "Already answered." (it ran
+the desk's answer again: the desk's close leaves a copy without buttons, never marked settled). Tested in
+test_visit_story (a French chat's press on a retired button, a Done twice, a siren refused) and test_people_routing.
+
+Review fixes (2026-12-14): every close of a request takes `approvals.closing(state, …)` ({note, note_in}): the press,
+an expiry, a withdrawal and a restart alike (only the press had each language's). A report button's answers
+(`tool_access.start_job_off(lang=)`, `AiJobs.start_without_ai(lang=)`, `being_made(lang=)`) are press_words' too, the
+pressed message's line with them; the setting's place, the report's name and its button are written as they are. A
+role inside an answer is a value (`role="fm"`), named by the role's setting in English and by status_words.who in the
+others, never typed. A copy on record pressed after its alert closed is settled, its buttons gone
+(`IncidentThread.settle_pressed`). The tests compare with the table's entries, never with typed translations.
+
+## Times in a card's Status written one way, past midnight too (architecture review, 2026-12-14, item 5)
+
+Owner, 2026-11-07: a Status moment on the alert's day is its time alone, on another day "14/12 00:05". A visit's siren
+line (`Visits.offered`, its outcome in `Visits.decided`) and the alert desk's visit lines (`desk.py`: `_span`, the lock
+lines, "Expected: … came home at", a reminder's "what changed") wrote the bare clock, so a visit of 13/12 23:55 read
+"Siren offered to the Owner 00:05" and a span "23:58–00:03". Each now carries the whole moment (`moment_label`), and
+`timeutil.status_moments` shortens it when the card is drawn, on Telegram and the VESTA UI card alike ("23:58–14/12
+00:03"). Photo captions (sheet, album) keep their bare clock: they are no Status. Tested in test_visit_story (a visit past
+midnight: its siren line and a span across midnight on the chat's copy and the VESTA UI card).
+
+The word before a moment, one place (review of item 5, 2026-12-14): `timeutil.status_moments` reads a moment after
+either of a language's two words (status_words `on`: "on"/"at", "le"/"à", "am"/"um", "el"/"a las", "il"/"alle",
+"op"/"om", "pada"/"pukul") and writes "at 18:35" on the alert's day, "on 14/12 at 00:05" on another ("le 14/12 à
+00:05"), whichever word the line was written with: no line reads "à 14/12 00:05" or "at 07/11 00:04" any more. A span or
+a list says its day once ("on 07/11 at 00:01–00:04", "21:56, 22:26"). A step line's own moment (`status_story.shown`) goes
+through the same rule, written whole first. The desk's English siren line reads "Siren offered to the Owner at {time}"
+(its other languages had their word already). Tested in test_visit_story (a visit past midnight, in English and French).

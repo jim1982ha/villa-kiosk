@@ -30,6 +30,7 @@ import logging
 from typing import Awaitable, Callable
 
 from vesta_shared.limits import limit
+from vesta_shared.press_words import press_answer
 
 from . import button_data, intake
 from .telegram import toast_chars
@@ -125,7 +126,7 @@ class CommandOffers:
     async def _gone(self, p, used: str) -> None:
         """A press of an offer that cannot run: told why, and the offer's two buttons taken off the message pressed (its
         words kept), so it is never offered there again."""
-        await p.toast(_spent(self.state, p.parts[0], used))
+        await p.toast(_spent(self.state, p.parts[0], used, p.lang))
         if p.mid:
             kept = _without_offer(p.rows, p.parts[0])
             await self.delivery.buttons(p.chat, p.mid, {"inline_keyboard": kept} if kept else None)
@@ -134,15 +135,15 @@ class CommandOffers:
         """What typing "/<command> <question>" in this chat would do — once, whoever presses first, if they may."""
         offer = self.state.command_offer(p.parts[0], p.chat)
         if not offer:
-            return await self._gone(p, "Already started.")
+            return await self._gone(p, "started")
         sk = self.skills.get(offer["skill"])
         if sk is None or not sk.command:
-            return await p.toast(f"The {offer['skill']} skill is not available on this villa now.")
+            return await p.toast(press_answer("skill_gone", p.lang, skill=offer["skill"]))
         if not self._may(p.chat, p.presser, p.name, sk, offer["question"]):
             # judged again at the press, for the person pressing: one who may not write its command here starts nothing
-            return await p.toast(f"You cannot start /{sk.command} here.")
+            return await p.toast(press_answer("cannot_start", p.lang, command=sk.command))
         if not self.state.claim_command_offer(p.parts[0], p.chat):
-            return await self._gone(p, "Already started.")
+            return await self._gone(p, "started")
         said = f"{(sk.offer or {}).get('pressed') or '/' + sk.command}: “{offer['question']}”"
         await p.toast(said[:toast_chars()])
         kept = _without_offer(p.rows, p.parts[0])
@@ -155,7 +156,7 @@ class CommandOffers:
         """The offer's "No" (skill.yaml `offer: decline`): used up like a press, both its buttons gone, nothing run."""
         offer = self.state.command_offer(p.parts[0], p.chat)
         if not offer or not self.state.claim_command_offer(p.parts[0], p.chat):
-            return await self._gone(p, "Already answered.")
+            return await self._gone(p, "answered")
         sk = self.skills.get(offer["skill"])
         said = ((sk.offer or {}).get("decline") if sk else None) or "Declined"
         await p.toast(said[:toast_chars()])
@@ -164,15 +165,11 @@ class CommandOffers:
         log.info("Chat %s: %s declined /%s", p.chat, p.person.name, sk.command if sk else offer["skill"])
 
 
-#: What a press of an offer no longer on record reads (pruned with the records): nothing ran, and nothing will.
-TOO_OLD = "This button is too old now: nothing was started. Ask your question again."
-
-
-def _spent(state, oid: str, used: str) -> str:
-    """What a press of an offer that cannot run reads: `used` when it was used (pressed or declined), TOO_OLD when it is
-    no longer on record. ⚠️ (review, 2026-10-23): an offer pruned with the records read "Already started." though
-    nothing had run."""
-    return used if state.command_offer_kept(oid) else TOO_OLD
+def _spent(state, oid: str, used: str, lang: str = "en") -> str:
+    """What a press of an offer that cannot run reads, in `lang`: `used` (press_words' situation) when it was used
+    (pressed or declined), "too_old" when it is no longer on record (pruned with the records: nothing ran, and nothing
+    will). ⚠️ (review, 2026-10-23): an offer pruned with the records read "Already started." though nothing had run."""
+    return press_answer(used if state.command_offer_kept(oid) else "too_old", lang)
 
 
 def _without_offer(rows: list[list[dict]], oid: str) -> list[list[dict]]:

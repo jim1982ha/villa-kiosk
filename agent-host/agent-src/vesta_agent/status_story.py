@@ -33,7 +33,7 @@ from zoneinfo import ZoneInfo
 
 from vesta_shared import status_words
 from vesta_shared.message_format import LASTING_LISTED, MARK_ICONS, ON_PLACE, ON_TELEGRAM, PRESSED_STAGE, STEPS
-from vesta_shared.timeutil import moment, moment_label, status_moment
+from vesta_shared.timeutil import day_time_label, moment, moment_label
 
 #: Where a line's moment goes in its words: filled when it is shown (`shown`), taken out for the fault (`fault`).
 SLOT = "⁣"
@@ -208,12 +208,9 @@ def shown(x: Line, day: date | None, zone: str | None = None, lang: str = "en") 
     desk wrote in its own words the same way (status_words.moments)."""
     words = x.words
     if SLOT in words and x.at is not None:
-        t = _local(x.at, zone)
-        if day is not None and t.date() == day:
-            for on, at in status_words.on_words(lang):
-                words = words.replace(f"{on} {SLOT}", f"{at} {SLOT}")
-        words = words.replace(SLOT, ", ".join(status_moment(_local(m, zone), day) for m in _listed(x)) or
-                              status_moment(t, day))
+        # its moments whole, written by the one rule with the words before them (timeutil.status_moments): "on 08/11 at
+        # 09:20" as a line the desk wrote, never "on 08/11 09:20"
+        words = words.replace(SLOT, ", ".join(day_time_label(_local(m, zone)) for m in _listed(x) or [x.at]))
     return status_words.moments(words.replace(SLOT, ""), day, lang)
 
 

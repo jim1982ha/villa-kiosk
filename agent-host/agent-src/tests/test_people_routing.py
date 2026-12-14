@@ -197,7 +197,9 @@ def test_a_member_of_a_listed_group_acts_with_its_role_without_a_people_row(tmp_
              "user_id": RITA, "from_first": "Rita",
              "message": {"message_id": in_group, "chat": {"id": GROUP}, "text": msg.text}, "bot": BOT}
     run(v.on_ha_event("telegram_callback", press))
-    assert v.tg.edits and all("(Rita). Nothing was done." in t for _, _, t in v.tg.edits)
+    # each copy in its chat's language: the group reads French (owner, 2026-12-14), JM's own chat English
+    said = {c: t for c, _, t in v.tg.edits}
+    assert "(Rita). Rien n’a été fait." in said[GROUP] and "(Rita). Nothing was done." in said[JM]
 
 
 def test_the_siren_that_cannot_be_requested_says_so_in_the_agents_layout(tmp_path):

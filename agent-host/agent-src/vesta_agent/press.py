@@ -31,6 +31,7 @@ class Press:
     rows: list[list[dict]] = field(default_factory=list)   # its buttons, row by row ({"text", "callback_data"})
     caption: bool = False                # its words are a picture's or a file's caption (a shorter limit)
     place: str = "telegram"              # where it was pressed: TELEGRAM, or TABLET (a record kept for every chat)
+    lang: str = "en"                     # the chat's language: every answer to the press is in it (press_words)
 
 
 TELEGRAM, TABLET = "telegram", "tablet"
