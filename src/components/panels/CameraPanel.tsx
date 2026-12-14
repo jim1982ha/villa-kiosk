@@ -10,7 +10,7 @@
 // the cameras' names.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { VideoOff, Maximize2, Minimize2, ZoomOut, Video, Volume2, VolumeX, RotateCw, Expand, Shrink, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { VideoOff, Maximize2, Minimize2, ZoomOut, Video, Volume2, VolumeX, RotateCw, Expand, Shrink, ChevronLeft, ChevronRight, X, Images } from "lucide-react";
 import { cameraFitsView, setCameraFitsView, setLastCamera } from "@/utils/viewPrefs";
 import type { PanelProps } from "@/types/panel.types";
 import { useRailLayout } from "@/utils/railLayout";
@@ -342,13 +342,39 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   const [marks, setMarks] = useState<{ entityId: string; list: CameraMark[] }>({ entityId: "", list: [] });
   const [shown, setShown] = useState<number | null>(null);
   useEffect(() => setShown(null), [mapping.entityId]);
+  // the camera watched now: a list that comes back after a change of camera is the old one's, and is dropped
+  const watchedRef = useRef(mapping.entityId);
+  watchedRef.current = mapping.entityId;
   const openMark = useCallback((from: number, to: number) => {
     const cam = mapping.entityId;
     void fetchCameraMarks(cam, CAMERA_BAR_HOURS).then((list) => {
-      if (!list) return;
+      if (!list || watchedRef.current !== cam) return;
       setMarks({ entityId: cam, list });
       const i = markIn(list, from, to);
       if (i >= 0) setShown(i);
+    });
+  }, [mapping.entityId]);
+  // ⚠️ THE LATEST PICTURE, ONE PRESS (owner, 2026-12-14: "add a button that will open the last snapshot taken"): the
+  // camera's newest picture of the bar's hours, its arrows stepping back through the others. Offered while the camera
+  // has one: its list asked as the window opens on it, then each minute it stays open.
+  const [hasMarks, setHasMarks] = useState(false);
+  useEffect(() => {
+    const cam = mapping.entityId;
+    let live = true;
+    const ask = () => void fetchCameraMarks(cam, CAMERA_BAR_HOURS).then((list) => { if (live && list) setHasMarks(list.length > 0); });
+    setHasMarks(false);
+    ask();
+    const every = window.setInterval(ask, 60_000);
+    return () => { live = false; window.clearInterval(every); };
+  }, [mapping.entityId]);
+  const openLatest = useCallback(() => {
+    const cam = mapping.entityId;
+    void fetchCameraMarks(cam, CAMERA_BAR_HOURS).then((list) => {
+      if (!list || watchedRef.current !== cam) return;
+      setHasMarks(list.length > 0);
+      if (!list.length) return;
+      setMarks({ entityId: cam, list });
+      setShown(list.length - 1);
     });
   }, [mapping.entityId]);
   const mark = shown !== null && marks.entityId === mapping.entityId ? marks.list[shown] : undefined;
@@ -530,6 +556,10 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
       // 2nd, the linked switch last.
       controls: (
         <>
+          {/* the camera's latest picture (openLatest); kept while a picture is shown, so no button moves under a finger */}
+          {hasMarks && (
+            <Button on="photo" icon={<Images />} label="Latest picture" style={vOrder(3)} onClick={openLatest} />
+          )}
           {fitMatters && (
             <Button on="photo" lit={fit} icon={fit ? <Shrink /> : <Expand />} aria-pressed={fit}
               label={fit ? "Actual size" : "Fit to screen"} style={vOrder(2)} onClick={toggleFit} />

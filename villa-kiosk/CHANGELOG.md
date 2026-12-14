@@ -1,3 +1,7 @@
+## 2.496.1042
+
+- Camera window: a "Latest picture" button beside full screen opens the camera's newest picture in one press (shown while the camera has pictures from the last 24 hours); its arrows then step back through the others. A tap beside a red rectangle on the bar, within a fingertip, now opens that rectangle's picture too, on the bar under the video and on the sideways phone's bar alike.
+
 ## 2.496.1041
 
 - 3D map, with Clickable Glow on: a curtain, shutter or door keeps its blue glow after it moves, an AC unit that is off now glows blue like everything else you can tap (its red outline still shows while it runs), and a device's whole object glows, not only part of it. Everything that glows opens on a tap; devices on a floor below stay tappable as before, without glowing.
