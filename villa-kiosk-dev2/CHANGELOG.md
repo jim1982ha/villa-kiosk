@@ -1,3 +1,8 @@
+## 2.496.1046
+
+- Tickets: a ticket now has one card, in the Tickets tab, whether in progress, being checked by VESTA after its close, or closed. It no longer shows under Inbox › Open issues, Watch or Closed. The ticket card shows its device's state, when VESTA checks next, and VESTA's alert message with its photos.
+- While a ticket's device is offline or in alarm, Open issues shows one line, for example "Leak sensor: leak detected, ticket in progress", that opens the ticket. A pop-up notice's Open, a device window's "Ticket in progress" line and a Telegram alert link all open the ticket's card in the Tickets tab.
+
 ## 2.496.1045
 
 - Schedule: each maintenance task is one card on the board, with Log, Pause (or Resume), Edit and delete together; paused tasks are listed last. The folded "Maintenance schedule" section keeps only Add a task and Delete all.
