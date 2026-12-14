@@ -135,6 +135,16 @@ export function scheduleBoard(data: FmData, now = Date.now()): ScheduleStatus[] 
       || (a.daysUntilDue ?? -Infinity) - (b.daysUntilDue ?? -Infinity));
 }
 
+/** Every task's ONE card, as the Schedule tab's board lists them: the running tasks worst first (scheduleBoard), then
+ *  the paused ones, by name, so a paused task is still there to resume or edit. ⚠️ ONE TASK, ONE CARD (owner,
+ *  2026-12-14: "so we never see double reports or faults or cards, for a single case"): the board listed the running
+ *  tasks with their Log, and the folded "Maintenance schedule" listed every task again with its Pause and Edit. */
+export function scheduleCards(data: FmData, now = Date.now()): ScheduleStatus[] {
+  const paused = data.schedules.filter((s) => !s.enabled).sort((a, b) => a.title.localeCompare(b.title))
+    .map((s) => scheduleStatus(s, data.completions, now));
+  return [...scheduleBoard(data, now), ...paused];
+}
+
 /** "2026-07" for the month containing `at`, in LOCAL time — the villa's month
  *  boundary is the one the operator and the monthly report both mean. */
 export function monthKey(at: string | number | Date): string {
@@ -908,7 +918,8 @@ export function completionSource(
  * What NEEDS ATTENTION in the Facility record — ONE rule for the HUD badge,
  * the Cockpit and the Today tab: open faults, and tasks overdue or never
  * recorded. Due-soon is not attention (it is not late yet); Today counted it
- * under the same words, so its number and the HUD's could differ.
+ * under the same words, so its number and the HUD's could differ. The late
+ * tasks are ONE line of Open issues, with their count (config/attention).
  */
 export function fmAttention(d: FmData, now = Date.now()): {
   /** Every record not closed — the faults and the tickets both stand on the Overview's list. */

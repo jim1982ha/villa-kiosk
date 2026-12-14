@@ -21,7 +21,7 @@ import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { camerasToWatch, cameraOfPhoto } from "@/utils/panelRules";
 import type { Doors } from "@/auth/doors";
 import { useVillaModel } from "@/config/VillaModel";
-import { cardFocused } from "@/config/attention";
+import { cardFocused, type LinkTab } from "@/config/attention";
 import { cardOfIssue, type CardView } from "@/config/cockpitCard";
 import type { IssueAsk } from "@/hooks/useIssueLink";
 import { issueNotOpen } from "@/utils/issueLink";
@@ -51,7 +51,7 @@ import Button from "@/components/common/Button";
  *  cards"): whole under Issues (`opened`, no `onToggle`: the card itself is not pressed, its buttons are); a notification
  *  or a report folded until tapped, opened in its place and brought into view. A device window's warning brings its
  *  issue into view too. The look is RecordCard's alone, here only which card it is. */
-export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntity, onEditTicket, onRaiseTicket, focused, watch }: {
+export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntity, onEditTicket, onRaiseTicket, onOpenTab, focused, watch }: {
   item: MessageItem;
   opened: boolean;
   onToggle?: () => void;
@@ -62,6 +62,8 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
   onOpenEntity: (id: string) => void;
   onEditTicket: (ticketId: string) => void;
   onRaiseTicket: (entityId: string) => void;
+  /** A link line's tab opened (CardView `opens`: the Schedule tab of "2 maintenance tasks late"). */
+  onOpenTab: (tab: LinkTab) => void;
   focused?: boolean;
   /** A ring or a visit (messagesModel.visitOf) and the camera that took its main photo, which this profile may watch
    *  (visitCamera): its Watch live, after its own buttons. None: no Watch live. */
@@ -69,6 +71,9 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
 }) {
   const ref = useInView<HTMLDivElement>(!!focused || (opened && !!onToggle), "start");
   const live = watch ? <WatchLive camera={watch.camera} onOpenEntity={onOpenEntity} /> : null;
+  if (item.kind === "issue" && item.card.opens) {
+    return <div ref={ref} className="messages-card"><IssueLink card={item.card} onOpen={canManage ? onOpenTab : undefined} /></div>;
+  }
   return (
     <div ref={ref} className="messages-card">
       {item.kind === "issue"
@@ -78,6 +83,22 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
         : <AnnouncementCard item={item} canManage={canManage} folded={opened ? undefined : foldedLines(item.announcement)}
             onToggle={onToggle} more={live} />}
     </div>
+  );
+}
+
+/** ⚠️ A LINK, NEVER A SECOND CARD (owner, 2026-12-14: "there can be links of course, when relevant"): a line of Open
+ *  issues that counts problems whose one card is on another Cockpit tab ("2 maintenance tasks late", each task's card
+ *  on the Schedule tab's board), its words the link that opens that tab, as a readiness check's linked word does
+ *  (.fm-text-link). No buttons, no Status: those are the card's. `onOpen` absent (a profile without that tab): its
+ *  words alone. */
+function IssueLink({ card, onOpen }: { card: CardView; onOpen?: (tab: LinkTab) => void }) {
+  const tab = card.opens;
+  return (
+    <p className="body-text">
+      {tab && onOpen
+        ? <button type="button" className="fm-text-link" onClick={() => onOpen(tab)}>{card.title}</button>
+        : card.title}
+    </p>
   );
 }
 
@@ -115,8 +136,10 @@ function useVisitCamera(): (a: Announcement) => VisitCamera | null {
   };
 }
 
-export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEditTicket, onReportProblem, focusFaults, focusIssue, start }: {
+export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEditTicket, onReportProblem, onOpenTab, focusFaults, focusIssue, start }: {
   onOpenEntity: (entityId: string) => void;
+  /** Another Cockpit tab, from a link line of Open issues ("2 maintenance tasks late": the Schedule tab). */
+  onOpenTab: (tab: LinkTab) => void;
   /** What this profile may do (auth/doors): `facility` takes faults on and opens tickets, `reportFault` reports a
    *  problem. */
   doors: Doors;
@@ -222,7 +245,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   const card = (i: MessageItem) => (
     <InboxCard key={i.key} item={i} opened={whole || item?.key === i.key} canManage={canManage} work={work}
       onToggle={whole ? undefined : () => setSelected(item?.key === i.key ? null : i.key)}
-      onOpenEntity={onOpenEntity} onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket}
+      onOpenEntity={onOpenEntity} onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket} onOpenTab={onOpenTab}
       focused={i.kind === "issue" && !!isFocus?.(i.card)} watch={watchOf(i)} />
   );
 

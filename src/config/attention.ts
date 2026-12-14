@@ -16,14 +16,14 @@ import { alarmText, rowText } from "@/config/reading";
 import { labelOf } from "@/config/EntityMap";
 import { deviceRoom, firstRoom, recordRoomNow, roomLabel } from "@/config/devicePlace";
 import { devicesFor, recordCardRoom, recordEntity, type RecordCard, type VillaDevices } from "@/config/deviceGroups";
-import { alertNumberOf, closedAsLasting, DUE_WORDS, faultAlertLabel, faultBegan, faultName, fmAttention, helpIsLatest, stageOf, standingHelp, type FmStage, type HelpAsked } from "@/fm/fmEngine";
+import { alertNumberOf, closedAsLasting, faultAlertLabel, faultBegan, faultName, fmAttention, helpIsLatest, stageOf, standingHelp, type FmStage, type HelpAsked } from "@/fm/fmEngine";
 import type { AgentCadence } from "@/agent/agentApi";
 import { faultStanding, watchedRecords, type FaultClosing } from "@/fm/faultStanding";
 import type { ConfirmingFault } from "@/fm/faultConfirm";
 import { faultHistory, faultMove, type FaultMove } from "@/fm/faultNotes";
 import { deviceWorkKey, groupByDevice } from "@/fm/deviceWork";
 import { faultSource, type IssueSource } from "@/fm/issueSource";
-import { faultOrigin, LIVE_ORIGIN, scheduleOrigin } from "@/fm/faultOrigin";
+import { faultOrigin, LIVE_ORIGIN } from "@/fm/faultOrigin";
 import type { FmData, FmTicketCheck } from "@/fm/fmTypes";
 import type { HassEntity } from "@/types/ha.types";
 import type { EntityMapping } from "@/types/scene.types";
@@ -32,6 +32,32 @@ import { countOf } from "@/utils/countOf";
 import type { Since } from "@/config/presence";
 
 export type AttentionKind = "unavailable" | "fault" | "schedule" | "alarm";
+
+/** The Cockpit tab a link line of Open issues opens (AttentionItem `opens`). */
+export type LinkTab = "schedule";
+
+/** The key of Open issues' one line of late maintenance tasks (attentionOf). */
+export const LATE_TASKS_LINE = "schedule:late";
+
+/** A late task as Open issues' one line counts it: its name, the entity it names (none: the whole villa) and that
+ *  entity's device card (none: the whole villa, or a device hidden in the villa's system), when it was due. */
+export interface LateTask { title: string; entityId?: string; device?: string; since: number }
+
+/** Open issues' one line of late maintenance tasks, "2 maintenance tasks late", a link to the Schedule tab; null with
+ *  none. Built from the record (attentionOf), then again from the tasks a profile may be told of (attentionFor). Pure. */
+function lateTasksLine(tasks: readonly LateTask[]): AttentionItem | null {
+  if (tasks.length === 0) return null;
+  const since = tasks.map((t) => t.since).filter(Number.isFinite);
+  return {
+    id: LATE_TASKS_LINE,
+    kind: "schedule",
+    title: `${countOf(tasks.length, "maintenance task")} late`,
+    source: "schedule",
+    opens: "schedule",
+    lateTasks: [...tasks],
+    ...(since.length ? { openedAt: new Date(Math.min(...since)).toISOString() } : {}),
+  };
+}
 
 export interface AttentionItem {
   id: string;
@@ -49,8 +75,12 @@ export interface AttentionItem {
    *  panel) — a fault/schedule with no device behind it (a whole-villa task,
    *  a free-text device description) has none, so it renders as read-only. */
   entityId?: string;
-  /** Set on a late maintenance task (kind "schedule"): the task it is, whose completion its Log saves. */
-  scheduleId?: string;
+  /** Set on a line that is a link, never a card (the late tasks' "2 maintenance tasks late", kind "schedule"): the
+   *  Cockpit tab it opens, where each of them has its one card. */
+  opens?: LinkTab;
+  /** Set on the late tasks' line: the tasks it counts, so a profile is told only of those about a device it may open
+   *  (attentionFor), as their cards were. */
+  lateTasks?: LateTask[];
   /** Set on a fault: the record it is, so its card can take it on or close it
    *  (FmDataContext.advanceTickets / closeTickets). */
   ticketId?: string;
@@ -268,8 +298,8 @@ function itemSeverity(item: AttentionItem): AttentionSeverity {
 
 /** What is wrong with each device, read from the Overview's own cards (groupAttention). */
 export interface DeviceIssues {
-  /** Every entity a problem names and its device, with an AMBER issue (a fault, merged or not, or late maintenance):
-   *  what a badge's amber "!" and a room's amber number read. */
+  /** Every entity a problem names and its device, with an AMBER issue (a fault, merged or not, or a late task, counted in
+   *  the late tasks' line): what a badge's amber "!" and a room's amber number read. */
   amber: ReadonlySet<string>;
 }
 
@@ -278,7 +308,8 @@ export interface DeviceIssues {
  * RECORDS (faultDevices) while the window's sign and the Overview read the cards: an offline sensor with its fault was
  * an amber "!" on the map and a grey sign in its window (the fault sat inside the "Unavailable" line), and a pump with
  * only late maintenance had an amber sign and no mark. Now all read the cards, here: the badge's "!" means "an amber
- * issue in the Cockpit" — a fault, OR late maintenance — and the sign's colour is the card's worst (itemSeverity).
+ * issue in the Cockpit", a fault, OR a late task of the late tasks' line, and the sign's colour is the card's worst
+ * (itemSeverity).
  * Each problem's own entity AND its device (the card's key) carry it, so a device's badge has it whichever of its
  * entities the problem names. Role-blind for the map (the villa model's items); a profile's sign reads its own cards.
  */
@@ -289,6 +320,13 @@ export function deviceIssues(groups: readonly AttentionGroup[]): DeviceIssues {
   };
   for (const g of groups) {
     for (const item of g.items) {
+      // ⚠️ A LATE TASK KEEPS ITS DEVICE'S AMBER "!" (owner, 2026-12-14: "there can be links of course, when relevant"):
+      // its card is the Schedule tab's, and the device's window says it in a link line to it (lateTasksOn)
+      for (const t of item.lateTasks ?? []) {
+        if (!t.device) continue;
+        note(t.entityId, "warn");
+        note(t.device, "warn");
+      }
       for (const one of item.fault ? [item, item.fault] : [item]) {
         if (aboutActivity(one) || one.hidden) continue;
         const s = attentionSeverity(one);
@@ -299,6 +337,16 @@ export function deviceIssues(groups: readonly AttentionGroup[]): DeviceIssues {
   }
   return { amber };
 }
+
+/** The late tasks on the devices of `ids` (a device window: the device and its linked entity), as this profile's Open
+ *  issues count them (its late tasks' line, attentionFor): what the window's link lines to the Schedule tab say, the
+ *  amber "!" deviceIssues gives the device. Pure. */
+export function lateTasksOn(items: readonly AttentionItem[], ids: readonly string[], deviceOf: (entityId: string) => string): LateTask[] {
+  return items.flatMap((i) => i.lateTasks ?? []).filter((t) => cardFocused(t.device, ids, deviceOf));
+}
+
+/** A device window's link line of one of its late tasks, opening the Schedule tab where its card is. */
+export const lateTaskLink = (t: Pick<LateTask, "title">): string => `Maintenance late: ${t.title}`;
 
 /** A problem that is about what happened AROUND a device, not about the device: an open visit's fault (its
  *  `monitoredUntil`, which the VESTA Agent writes on a visit's fault only, agent-contract.json ticket.fields). Its
@@ -608,22 +656,21 @@ export function attentionOf(opts: AttentionInputs): Pick<VillaProblems, "attenti
     });
   }
 
-  for (const s of fm.lateTasks) {
-    items.push({
-      id: `schedule:${s.schedule.id}`,
-      kind: "schedule",
-      scheduleId: s.schedule.id,
-      title: s.schedule.title,
-      detail: DUE_WORDS[s.state].word,   // its state's ONE word (the Schedule's pill's, the recap's)
-      source: "schedule",
-      origin: scheduleOrigin(s.schedule.title),
-      room: s.schedule.room,
-      entityId: s.schedule.entityId,
-      // the day it was due; one never done counts from when it was set up (its first due day may still be to come)
-      ...(s.state === "never" && s.schedule.createdAt ? { openedAt: s.schedule.createdAt }
-        : s.dueAt === null ? {} : { openedAt: new Date(s.dueAt).toISOString() }),
-    });
-  }
+  // ⚠️ THE LATE TASKS ARE ONE LINE WITH A COUNT, A LINK TO THE SCHEDULE (owner, 2026-12-14: "so we never see double
+  // reports or faults or cards, for a single case", and "there can be links of course, when relevant"): each late task
+  // was a card of its own here, with its Log, beside its card on the Schedule tab's board. A task's one card is the
+  // board's (fmEngine.scheduleCards); Open issues says "2 maintenance tasks late", which opens the Schedule tab, and
+  // counts as the one line it is. No device: a task's room or device is said on its card, never here.
+  // since each was due; one never done counts from when it was set up (its first due day may still be to come); its
+  // device the card its record would go on (none when hidden: no mark, no window)
+  const late = lateTasksLine(fm.lateTasks.map((s) => {
+    const entityId = s.schedule.entityId;
+    const device = entityId ? cardDevice(devices.recordCard({ entityId }), s.schedule.room,
+      { entityMap, entities, resolvedRooms, deviceOf: devices.deviceOf })?.key : undefined;
+    return { title: s.schedule.title, ...(entityId ? { entityId } : {}), ...(device ? { device } : {}),
+      since: s.state === "never" && s.schedule.createdAt ? Date.parse(s.schedule.createdAt) : s.dueAt ?? NaN };
+  }));
+  if (late) items.push(late);
 
   // ── A RED BADGE IS ALWAYS HERE (2.496.245) ─────────────────────────────
   // Every device the map paints red: its deviceLook — the badge's own rule,
@@ -784,7 +831,10 @@ export function attentionFor(att: VillaProblems, may: (entityId: string) => bool
   // may open was dropped the same way. A problem is raised to whoever may open its device.
   const raises = (id: string) => may(att.devices.deviceOf(id));
 
-  const attentionItems = att.attentionItems.filter((i) => !i.entityId || raises(i.entityId));
+  // the late tasks' line counts only the tasks of devices this profile may open (and the whole villa's)
+  const attentionItems = att.attentionItems.flatMap((i) => (i.lateTasks
+    ? [lateTasksLine(i.lateTasks.filter((t) => !t.entityId || raises(t.entityId)))].filter((x): x is AttentionItem => !!x)
+    : !i.entityId || raises(i.entityId) ? [i] : []));
   const clearing = (att.clearing ?? []).filter((c) => !c.item.entityId || raises(c.item.entityId));
   // Grouped AFTER the profile's filter, never before: a row is built only
   // from problems this profile may open, so it cannot name a hidden one.

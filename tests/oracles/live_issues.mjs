@@ -59,18 +59,18 @@ ck("a card that is only what Home Assistant reports: Done · Open Ticket · Need
    said(cardActions(lock)));
 const [lone] = groupAttention([{ id: "alarm:x", kind: "alarm", title: "Water leak", detail: "" }]);
 ck("  ...a problem on no device has nothing to open a ticket for: no button", cardActions(lone).length === 0, said(cardActions(lone)));
-// ⚠️ owner, 2026-12-06: a late task's line had its device's Done, which raised a fault and closed it, the task still late
+// ⚠️ owner, 2026-12-06: a late task's line had its device's Done, which raised a fault and closed it, the task still late;
+// owner, 2026-12-14: one card per task, on the Schedule tab, its Log there; Open issues says the late tasks in one link line
 {
-  const late = (entityId) => item("schedule:s1", "schedule", entityId, { scheduleId: "s1", detail: "Overdue" });
-  const [onDevice] = groupAttention([late("sensor.pump_power"), item("unavailable:sensor.pump_power", "unavailable", "sensor.pump_power")]);
-  const [alone] = groupAttention([{ ...late(undefined), device: undefined }]);
-  const logOf = (g) => cockpitCard(g, null).lines.find((l) => l.key === "schedule:s1")?.actions ?? [];
-  const P0 = await import("@/fm/workPress");
-  ck("a late task's line: Log alone, on its task, on a device's card or on none; the device's own line keeps its buttons; pressed, the Schedule tab's form",
-     said(logOf(onDevice)).join(" | ") === "Log → s1" && said(logOf(alone)).join(" | ") === "Log → s1"
-     && cockpitCard(onDevice, null).lines.find((l) => l.key !== "schedule:s1")?.actions.some((a) => a.kind === "doneNew")
-     && JSON.stringify(P0.pressOutcome(logOf(alone)[0])) === JSON.stringify({ does: "log", scheduleId: "s1" }),
-     [said(logOf(onDevice)), said(logOf(alone))]);
+  const link = { id: "schedule:late", kind: "schedule", title: "2 maintenance tasks late", opens: "schedule" };
+  const groups = groupAttention([link, item("unavailable:sensor.pump_power", "unavailable", "sensor.pump_power")]);
+  const cards = groups.map((g) => cockpitCard(g, null));
+  const lateCard = cards.find((c) => c.opens), pump = cards.find((c) => !c.opens);
+  const { WORK_ACTIONS } = await import("@/fm/deviceWork");
+  ck("the late tasks' line: a card of its own, no device, no button, a link to the Schedule tab; the device's card keeps its buttons",
+     lateCard?.opens === "schedule" && !lateCard.entityId && lateCard.lines.every((l) => l.actions.length === 0)
+     && pump?.lines.some((l) => l.actions.some((a) => a.kind === "doneNew"))
+     && !Object.values(WORK_ACTIONS).some((a) => a.label === "Log"), cards);
 }
 const srcAt = (p) => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8");
 const MT = srcAt("components/cockpit/MessagesTab.tsx");
@@ -888,6 +888,40 @@ console.log("\n  one line per problem (owner, 2026-10-17: \"#49 · One mains pha
   ck("the form's heading says Edit ticket for a ticket or a closed ticket (its life: recordLife) and Edit fault for anything else",
      JSON.stringify(said) === JSON.stringify({ "t-212": "Edit ticket", "t-213": "Edit fault", "t-hood": "Edit fault",
        "t-was-ticket": "Edit ticket", "t-reopened": "Edit fault", none: "Open a ticket" }), said);
+}
+{
+  // owner, 2026-12-14: "so we never see double reports or faults or cards, for a single case": a task is ONE card, on the
+  // Schedule tab's board, with Log, Pause and Edit together; Open issues says the late ones in one line with their count
+  const { pretendVilla, withinVilla } = await import("../consistency/villa.mjs");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const world = await pretendVilla({ role: "owner" });
+  world.fm.data.schedules.push({ id: "s-paused", title: "Repaint the fence", everyDays: 365, enabled: false,
+    createdAt: new Date(Date.now() - 400 * 864e5).toISOString() });
+  globalThis.window = globalThis.window ?? { location: { pathname: "/" } };   // a photo's address: the add-on's own
+  const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
+  const shown = async (el) => text(await markup(el));
+  const { default: TodayTab } = await import("@/components/fm/TodayTab");
+  const { default: MessagesTab } = await import("@/components/cockpit/MessagesTab");
+  const raw = await markup(h(TodayTab)), board = text(raw);
+  const times = (said, words) => said.split(`|${words}|`).length - 1;
+  const titles = world.fm.data.schedules.map((x) => x.title);
+  ck("the Schedule tab: each task ONE card, the paused one too; Log on each running task, Pause or Resume and Edit on every one",
+     titles.every((t) => times(board, t) === 1) && times(board, "Log") === 2 && times(board, "Pause") === 2 && times(board, "Resume") === 1
+     && titles.every((t) => raw.split(`aria-label="Edit ${t}"`).length === 2)
+     && times(board, "Maintenance schedule") === 1, board);
+  const inbox = await shown(h(MessagesTab, { onOpenEntity() {}, doors: { facility: true, reportFault: false }, onRaiseTicket() {},
+    onEditTicket() {}, onReportProblem() {}, onOpenTab() {}, start: "issues" }));
+  ck("  ...and Open issues: the late task ONE line with its count, never its card", times(inbox, "1 maintenance task late") === 1
+     && !titles.some((t) => inbox.includes(t)), inbox);
+  // its device's window: a link line to the Schedule tab, never the task's card (owner, 2026-12-14: "links ... when relevant")
+  const { DeviceIssues } = await import("@/components/panels/DeviceWindowPieces");
+  const { PanelActionsProvider, NO_PANEL_ACTIONS } = await import("@/components/panels/PanelActionsContext");
+  const opened = [];
+  const faults = { ids: ["climate.example_master_ac"], open() {}, editTicket() {}, raiseTicket() {}, openSchedule: () => opened.push("schedule") };
+  const windowRaw = await markup(h(PanelActionsProvider, { value: { ...NO_PANEL_ACTIONS, faults } }, h(DeviceIssues)));
+  ck("  ...its device's window: \"Maintenance late: Clean AC filters\", a link, no Log and no card",
+     /<button type="button" class="fm-text-link">Maintenance late: Clean AC filters<\/button>/.test(windowRaw)
+     && !/fm-record-card|\|Log\|/.test(windowRaw + text(windowRaw)), windowRaw);
 }
 ck("the fault form is one, shared by raising and editing", /<FaultForm editing=\{t\} /.test(tt) && !/<input value=\{title\}/.test(ov + tt));
 

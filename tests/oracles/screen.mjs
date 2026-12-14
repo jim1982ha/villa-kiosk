@@ -136,6 +136,11 @@ console.log("\n  the top bar's Cockpit opens on Inbox › Issues (owner, 2026-11
   ck("  ...its card's Edit Ticket and Open Ticket in a device window: the Tickets tab's form over it, the device back on close",
      edit.windows.cockpit && edit.cockpitTab === "tickets" && edit.ticketFor === "t1" && !edit.nav.panel
      && back.nav.panel?.entityId === "lock.a" && raise.windows.cockpit && raise.faultFor === "lock.a" && !raise.nav.panel);
+  // owner, 2026-12-14: a device's late task is a link line in its window, to the Schedule tab where its card is
+  const late = run(OWNER, { type: "openDevice", panel: P("lock.a") }, { type: "openWindow", window: "cockpit", tab: "schedule", fromPanel: true });
+  ck("  ...its late task's link: the Schedule tab over it, the device back on close",
+     late.windows.cockpit && late.cockpitTab === "schedule" && !late.nav.panel
+     && screenReducer(late, { type: "closeWindow", window: "cockpit" }, OWNER).nav.panel?.entityId === "lock.a");
 }
 
 // owner, 2026-12-07: a Telegram "#288-P1" links to `?issue=288`: the Cockpit's Inbox on Issues, that card marked

@@ -17,7 +17,7 @@ import { MOVING_PILL, QUIET_PILL, pillClass } from "@/fm/tone";
 import type { RecordStatus } from "@/components/fm/RecordCard";
 import type { AgentCadence } from "@/agent/agentApi";
 import { cardCheck, LIVE_CHECK, watchedLive, type CheckSaid } from "@/fm/faultTiming";
-import { closedActions, helpAsked, overviewActions, scheduleActions, workRecord, type WorkAction, type WorkRecord } from "@/fm/deviceWork";
+import { closedActions, helpAsked, overviewActions, workRecord, type WorkAction, type WorkRecord } from "@/fm/deviceWork";
 import type { HelpAsked } from "@/fm/fmEngine";
 import { faultSource, type IssueSource } from "@/fm/issueSource";
 import { clockTime, docDate, momentText } from "@/utils/dateText";
@@ -32,7 +32,7 @@ import { alertStage, statusWords, type Announcement } from "@/messages/announcem
 import { labelOf } from "./EntityMap";
 import type { VillaDevices } from "./deviceGroups";
 import { faultOrigin, lineOrigin } from "@/fm/faultOrigin";
-import { attentionSeverity, cardDevice, cardFocused, cardHead, friendlyIn, stateLineId, type AttentionGroup, type AttentionItem, type AttentionSeverity } from "./attention";
+import { attentionSeverity, cardDevice, cardFocused, cardHead, friendlyIn, stateLineId, type AttentionGroup, type AttentionItem, type AttentionSeverity, type LinkTab } from "./attention";
 
 /** The records of one line — its fault, or the fault folded onto its live state, with their copies. A copy shares its
  *  line's standing Need help: one press on the card asks about every record of it, the copies included. */
@@ -48,11 +48,10 @@ function itemRecords(i: AttentionItem): WorkRecord[] {
 const lineWork = (records: WorkRecord[], device: string | undefined): Pick<CardLine, "records" | "actions" | "asked"> =>
   ({ records, actions: overviewActions(records, device), asked: helpAsked(records) });
 
-/** A problem's own buttons: a late maintenance task's Log (deviceWork.scheduleActions: owner, 2026-12-06, its device's
- *  Done raised a fault and closed it, the task still late), with or without a device; any other line's lineWork. */
+/** A problem's own buttons: its records', or its device's when it holds none (lineWork); none on a link line (the late
+ *  tasks' "2 maintenance tasks late": each task's Log is its card's, on the Schedule tab, owner 2026-12-14). */
 const itemWork = (item: AttentionItem, device: string | undefined): Pick<CardLine, "records" | "actions" | "asked"> =>
-  (item.kind === "schedule" && item.scheduleId ? { records: [], actions: scheduleActions(item.scheduleId), asked: null }
-    : lineWork(itemRecords(item), device));
+  (item.opens ? { records: [], actions: [], asked: null } : lineWork(itemRecords(item), device));
 
 /** A problem's line inside ITS row: under a device, what attentionLine says ("Unlocked", "Entrance door unlocked");
  *  in a row that is the problem itself (no device), nothing: its title is the row's (its stage is its state line's,
@@ -387,7 +386,7 @@ export interface CardLine {
   /** The records it stands for, each with its stage; what its buttons act on. */
   records: WorkRecord[];
   /** Done · Not a problem · Open Ticket (or Edit Ticket) · Need help on them, or the device when it holds none (lineWork);
-   *  a late task's Log (itemWork). */
+   *  none on a link line (itemWork). */
   actions: WorkAction[];
   /** The Need help pressed on it that nothing has answered yet (deviceWork.helpAsked): its buttons say so. */
   asked: HelpAsked | null;
@@ -463,6 +462,9 @@ export interface CardView {
   status?: RecordStatus[];
   /** How it stands (cardTone): its strip's colour when nothing is said, its place in Open issues. */
   tone?: CardTone;
+  /** A link line, never a card (AttentionItem `opens`: "2 maintenance tasks late"): its title is its words, and a tap
+   *  opens this Cockpit tab, where each problem it counts has its one card. Counted as one open issue. */
+  opens?: LinkTab;
 }
 
 /** ⚠️ EVERY CARD SAYS WHEN, AND A PROBLEM HAS ONE TIME (owner, 2026-11-01: an issue's row said 01:07, its escalation, its
@@ -555,6 +557,7 @@ export function cockpitCard(group: AttentionGroup, cadence: AgentCadence | null,
     lines,
     status: cardStatuses(group.items),
     tone: cardTone(lead, lines),
+    ...(group.items[0]?.opens ? { opens: group.items[0].opens } : {}),
   };
 }
 

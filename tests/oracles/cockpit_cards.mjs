@@ -441,13 +441,14 @@ ck("  ...nothing to erase by holding it (its bin removes it): no hold-to-erase o
   const issue = draw(h(AttentionCard, { card: { key: "k", title: "Pump", room: "Kitchen", lead: null, nextCheck: null, actions: [],
     lines: [{ key: "l", text: "Stopped", story: [], closing: null, openedAt: null }] }, onOpenEntity() {} }));
   ck("  ...the Inbox's opened card draws no room line either", !/Kitchen|fm-record-meta/.test(issue), issue);
-  // a task's card is TaskCard, the Schedule and Today tabs' alike (architecture review, 2026-11-05): they give it its room
-  const roomed = { "fm/TicketsTab.tsx": "roomOf(t)", "fm/ScheduleEditor.tsx": "roomOf(s)", "fm/TaskCard.tsx": "room",
+  // a task's card is TaskCard, drawn once, on the Schedule tab's board (owner, 2026-12-14: one card per task): it gives
+  // it its room
+  const roomed = { "fm/TicketsTab.tsx": "roomOf(t)", "fm/TaskCard.tsx": "room",
     "fm/TodayTab.tsx": "roomOf(s.schedule)", "fm/SpendTab.tsx": "roomOf(c)", "cockpit/IssueCard.tsx": "card.room" };
-  const cardOf = { "fm/ScheduleEditor.tsx": "TaskCard", "fm/TodayTab.tsx": "TaskCard" };
+  const cardOf = { "fm/TodayTab.tsx": "TaskCard" };
   const given = Object.fromEntries(Object.keys(roomed).map((f) => [f, elements(parseTsx(`components/${f}`), cardOf[f] ?? "RecordCard")
     .map((e) => propText(e, "room")).filter((x) => x !== undefined && x !== null)]));
-  ck("  ...Tickets, Schedule, Today, Spend and the Inbox's card each give their card its room, none as a tag of its own",
+  ck("  ...Tickets, Schedule, Spend and the Inbox's card each give their card its room, none as a tag of its own",
      Object.entries(roomed).every(([f, r]) => JSON.stringify(given[f]) === JSON.stringify([r]))
      && Object.keys(roomed).every((f) => !/className="fm-clause">\{[^}]*room/.test(readFileSync(new URL(`../../src/components/${f}`, import.meta.url), "utf8"))),
      given);

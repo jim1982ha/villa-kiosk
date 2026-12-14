@@ -1,35 +1,33 @@
 // src/components/fm/ScheduleEditor.tsx
-// Add, edit and remove maintenance tasks. The schedule starts empty — every
+// Add and edit maintenance tasks: the task form (useScheduleForm), opened by "Add a task" here or by a task's Edit on its
+// one card, the Schedule tab's board (TodayTab), in that card's place. The schedule starts empty: every
 // task is entered by the operator. Presets exist because "every 3 months" is
 // how an obligation is actually written, and making someone convert that to
 // 90 by hand is a step where mistakes get made.
 //
-// A task can bind to a room, which is what lets the villa map highlight where
-// overdue work actually is.
+// A task can bind to a room, said on its card.
 
 import InfoTip from "@/components/common/InfoTip";
 import { useState } from "react";
 import Dropdown from "@/components/common/Dropdown";
 import SegmentedGroup from "@/components/common/SegmentedGroup";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useConfig } from "@/config/ConfigContext";
 import { useFmData } from "@/fm/FmDataContext";
-import { useCardRoom } from "@/config/VillaModel";
-import { scheduleStatus } from "@/fm/fmEngine";
 import type { FmSchedule } from "@/fm/fmTypes";
 import { EMPTY_SCHEDULE_DRAFT as EMPTY, scheduleToDraft as toDraft, draftDays, scheduleWrite, SCHEDULE_PRESETS, type ScheduleDraft as Draft } from "@/fm/scheduleDraft";
 import FormActions from "./FormActions";
-import TaskCard from "./TaskCard";
 import FmForm from "./FmForm";
 import { useListEditor } from "./ListEditor";
 import ProblemLine from "@/components/common/ProblemLine";
-import EmptyLine from "@/components/common/EmptyLine";
 import Button from "@/components/common/Button";
 import AskFirstButton from "@/components/common/AskFirstButton";
 
-export default function ScheduleEditor() {
-  const { data, addSchedule, updateSchedule, removeSchedule, removeAllSchedules } = useFmData();
-  const roomOf = useCardRoom();
+/** The task form, ONE for a new task and a task's Edit: what it has open (ListEditor: erased on another tablet, its form
+ *  closes and Add a task is back), and the form itself, drawn where it was asked (a new task's under Add a task, an
+ *  edit's in its card's place on the board). */
+export function useScheduleForm() {
+  const { data, addSchedule, updateSchedule } = useFmData();
   const { config } = useConfig();
   const [draft, setDraft] = useState<Draft>(EMPTY);
   /** Why the last save was refused — the draft is kept (2.496.252). */
@@ -101,6 +99,17 @@ export default function ScheduleEditor() {
     </FmForm>
   );
 
+  return { editor, startAdd, startEdit, form };
+}
+
+/** The task form's state and its drawing (useScheduleForm), held by the Schedule tab for its board and this section. */
+export type ScheduleForm = ReturnType<typeof useScheduleForm>;
+
+/** The folded "Maintenance schedule" section's content: Add a task and a new task's form, and Delete all. ⚠️ NO SECOND
+ *  LIST OF THE TASKS (owner, 2026-12-14: one card per task, on the board, with Log, Pause and Edit together): every task
+ *  was drawn here again, with its Pause and Edit, under the board's card of it. */
+export default function ScheduleEditor({ form: { editor, startAdd, form } }: { form: ScheduleForm }) {
+  const { data, removeAllSchedules } = useFmData();
   return (
     <div className="fm-stack">
       {/* the description and "Add a task" on one line (owner, 2026-10-14) */}
@@ -110,33 +119,16 @@ export default function ScheduleEditor() {
         )}
         <InfoTip label="About the tasks">
           Each task repeats at the interval you set. It becomes overdue when its interval has passed since it was last
-          done, and the board above shows what is due.
+          done. Each task has one card on the board above, with its Log, Pause and Edit.
         </InfoTip>
       </div>
 
-      {/* a new task's form here; an edit's in its task's place, below (FmForm) */}
+      {/* a new task's form here; an edit's in its task's card's place, on the board (FmForm) */}
       {editor.adding && form}
 
-      <div className="fm-list">
-        {data.schedules.length === 0 && <EmptyLine>No tasks yet.</EmptyLine>}
-        {data.schedules.map((s) => {
-          // Target date this task implies — from its last completion, or (if
-          // never done) from when it was created. See fmEngine.scheduleStatus.
-          const due = scheduleStatus(s, data.completions);
-          return editor.inPlace(s.id, (
-            // THE task's card, the Today tab's too (TaskCard): its state, due day and who last did it on both
-            <TaskCard key={s.id} status={due} room={roomOf(s)} onRemove={() => removeSchedule(s.id)}
-              actions={<>
-                <Button onClick={() => void updateSchedule(s.id, { enabled: !s.enabled })}>
-                  {s.enabled ? "Pause" : "Resume"}
-                </Button>
-                <Button icon={<Pencil size={16} />} onClick={() => startEdit(s)} label={`Edit ${s.title}`} />
-              </>} />
-          ), () => form);
-        })}
-      </div>
-      {/* ⚠️ UNDER THE TASKS IT DELETES (owner, 2026-12-06): it sat on the Today tab, above the daily task cards. Bulk
-          delete is destructive across every task at once: it asks first (AskFirstButton). data.schedules.length, the
+      {/* ⚠️ UNDER THE TASKS IT DELETES (owner, 2026-12-06): it sat on the Today tab, above the daily task cards; the
+          board's cards are above this section. Bulk delete is destructive across every task at once: it asks first
+          (AskFirstButton). data.schedules.length, the
           paused tasks too: removeAllSchedules clears every schedule, so the confirm count is what gets deleted. From two
           tasks: one task has its own delete on its card (no "Delete all 1 tasks?"). */}
       {data.schedules.length > 1 && (
