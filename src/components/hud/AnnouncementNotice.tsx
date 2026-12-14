@@ -30,21 +30,10 @@ import { RecordHead, stripTone } from "@/components/fm/RecordCard";
 import { cardLead } from "@/components/fm/sourceIcons";
 import Button from "@/components/common/Button";
 import type { ScreenAction } from "@/pages/screen";
-import type { CardPlace } from "@/messages/messagesModel";
+import type { CaseHome } from "@/messages/messagesModel";
 
 /** How the screen is moved (pages/Dashboard's `go`). */
 type Go = (a: ScreenAction) => void;
-
-/** ⚠️ AN ALERT'S NOTICE OPENS ITS CARD (owner, 2026-12-06: it offered only its ✕): the Cockpit's Inbox on its open
- *  issues, its card marked and in view when it stands for a device (openFaults, as a device window's warning). A
- *  profile that does not manage Facility work gets the Inbox alone (openFaults is not its). Pure: a check reads it. */
-export function openCardMoves(card: Pick<CardView, "entityId" | "ticket">, inbox: CardPlace = "issues"): ScreenAction[] {
-  // ⚠️ A TICKET'S CARD IS THE TICKETS TAB'S (owner, 2026-12-14): its card there, in view and marked, as a device window's
-  // link to its ticket opens it (screen "showTicket"), never the Inbox, which no longer lists it
-  if (inbox === "tickets") return card.ticket ? [{ type: "showTicket", id: card.ticket }] : [];
-  return [{ type: "openWindow", window: "cockpit", tab: "messages", inbox },
-    ...(card.entityId ? [{ type: "openFaults" as const, ids: [card.entityId] }] : [])];
-}
 
 /** One announcement, drawn — pure (a check draws it): its title and the first line of what it says, then its photos
  *  when it has some (a ring's snapshot, a visit's every camera: PhotoRow), then `buttons` (its
@@ -142,16 +131,18 @@ export function AnnouncementFullScreenView({ announcement, onDismiss, buttons, t
   );
 }
 
-/** One notice with its record's buttons (RecordButtons: the one row, wherever a record shows), and an alert's Open
- *  (openCardMoves), which closes the notice; its ✕ stays (Notice: every notice has its ✕). Exported for a check that
+/** One notice with its record's buttons (RecordButtons: the one row, wherever a record shows), and an alert's Open,
+ *  which closes the notice; its ✕ stays (Notice: every notice has its ✕). ⚠️ AN ALERT'S NOTICE OPENS ITS CARD (owner,
+ *  2026-12-06: it offered only its ✕), where it lives (`home`, messagesModel.caseHome: a visit's under Visits, a
+ *  ticket's in the Tickets tab, marked and in view), landing there once (screen "land"). Exported for a check that
  *  draws it over the pretend villa (tests/oracles/announcements.mjs). */
-export function OneNotice({ announcement, onDismiss, step, card, go, inbox = "issues" }: {
+export function OneNotice({ announcement, onDismiss, step, card, go, home = null }: {
   announcement: Announcement; onDismiss: () => void; step: boolean; card: CardView | null; go?: Go;
-  /** Where its card is listed (AnnouncementsContext `inboxOf`): a visit's, Visits; a ticket's, the Tickets tab. */
-  inbox?: CardPlace;
+  /** Where its card lives (AnnouncementsContext `homeOf`); null: none for this profile, the Inbox on Issues. */
+  home?: CaseHome | null;
 }) {
   const open = card && go ? (
-    <Button className="vesta-notice-action" onClick={() => { openCardMoves(card, inbox).forEach(go); onDismiss(); }}>Open</Button>
+    <Button className="vesta-notice-action" onClick={() => { go({ type: "land", home }); onDismiss(); }}>Open</Button>
   ) : undefined;
   return <AnnouncementNoticeView announcement={announcement} onDismiss={onDismiss} step={step} card={card}
     buttons={<RecordButtons record={announcement} more={open} />} />;
@@ -181,7 +172,7 @@ export default function AnnouncementNotice({ go }: { go?: Go }) {
   // what just came, from the page's one watch (messages/AnnouncementsContext), each saying whether it rewrites one the
   // page held: a rewrite (the ring answered, timed out) never takes the screen again, a reload or a wake-up between
   // the two included (review Q 1)
-  const { fresh, kept, villa, loaded, cardOf, inboxOf } = useAnnouncements();
+  const { fresh, kept, villa, loaded, cardOf, homeOf } = useAnnouncements();
   useEffect(() => {
     for (const { announcement, rewrite } of fresh?.arrived ?? []) {
       send({ type: "arrived", announcement, rewrite, settings: settings.current });
@@ -210,7 +201,7 @@ export default function AnnouncementNotice({ go }: { go?: Go }) {
       {state.shown.map(({ announcement: a }) => {
         const card = cardOf(a);
         return <OneNotice key={idOf(a)} announcement={a} step={state.steps.includes(idOf(a))} card={card} go={go}
-          inbox={card ? inboxOf(card) : "issues"} onDismiss={() => send({ type: "dismissed", id: idOf(a) })} />;
+          home={card ? homeOf({ message: a }) : null} onDismiss={() => send({ type: "dismissed", id: idOf(a) })} />;
       })}
     </>
   );

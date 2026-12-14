@@ -6,9 +6,10 @@
 // tests/oracles/messages_model.mjs.
 
 import { VILLA_ALERT_ORIGIN } from "@/fm/faultOrigin";
-import { CARD_TONE_RANK, cardOfLine, cardOfLines, cockpitCard, leadLine, othersFirst, saysWord, toldShown, type CardLine, type CardView } from "@/config/cockpitCard";
-import { groupAttention, type AttentionItem, type VillaHealthLevel } from "@/config/attention";
+import { CARD_TONE_RANK, cardOfIssue, cardOfLine, cardOfLines, cockpitCard, leadLine, othersFirst, saysWord, toldShown, type CardLine, type CardView } from "@/config/cockpitCard";
+import { cardFocused, groupAttention, type AttentionItem, type VillaHealthLevel } from "@/config/attention";
 import { countOf } from "@/utils/countOf";
+import type { Doors } from "@/auth/doors";
 import { alertStage, incidentKey, statusWords, versionOf, VISIT_PRESS, type Announcement, type VillaCardFields } from "./announcements";
 import { WORK_ACTIONS, type WorkAction, type WorkActionKind } from "@/fm/deviceWork";
 import { STAGE_WORDS } from "@/fm/fmEngine";
@@ -67,8 +68,6 @@ interface MessagesView {
   selected: MessageItem | null;
   /** Which parts the filter shows: the issues' (Open issues, Watch, Closed), the notifications', the reports'. */
   shows: { issues: boolean; notifications: boolean; reports: boolean; visits: boolean };
-  /** The filter holding a card, whatever the filter shown (messagePlaces `holder`): where a link or a warning opens. */
-  holder: InboxPlaces["holder"];
 }
 
 /** A notification's key: VESTA's card its thread's (one card per alert, replaced as VESTA rewrites it); an
@@ -464,14 +463,6 @@ export type MessagePlace = Place | "issue" | "visit" | "ticket";
  *  visit card's). Pure. */
 const tellsVisitLine = (l: CardLine, villa: readonly Announcement[]): boolean => l.told !== undefined && tellsVisit(l.told, villa);
 
-/** Where a card is listed: one of the Inbox's filters, or the Tickets tab for a ticket's card (CardView `ticket`). */
-export type CardPlace = MessagesFilter | "tickets";
-
-/** Where a card is listed: Visits when it tells a ring or a visit, the Tickets tab for a ticket's (owner, 2026-12-14: a
- *  ticket lives there alone), else Issues. What a notice's Open opens on (AnnouncementNotice openCardMoves). Pure. */
-export const inboxOfCard = (card: Pick<CardView, "lines" | "ticket">, villa: readonly Announcement[]): CardPlace =>
-  (card.lines.some((l) => tellsVisitLine(l, villa)) ? "visits" : card.ticket ? "tickets" : "issues");
-
 /** ⚠️ A DEVICE'S VISIT IS ITS OWN CARD (review of 2026-12-14): a device's problems are one card (attention
  *  groupByDevice), so a gate left open, offline or with a ticket, and a visit at that gate, were one card; moved whole
  *  to Visits, its other problems left Open issues and its count. The visit's lines become their own card (cardOfLine,
@@ -498,9 +489,6 @@ interface InboxPlaces {
   waitingVisits: number;
   /** The filter the top bar's Cockpit button opens on: Issues, or Visits when only visits wait. */
   start: MessagesFilter;
-  /** The filter holding the first card `match` names, the `prefer`red filter's first (a link, a notice's Open, a device
-   *  window's warning), and whether it is still open (an open issue, a visit waiting); null: no card. */
-  holder: (match: (card: CardView) => boolean, prefer?: MessagesFilter) => { filter: MessagesFilter; open: boolean } | null;
   unread: number;
   unreadReports: number;
   /** How many of the unread are rings and visits: the Inbox opens on Visits for them. */
@@ -580,21 +568,80 @@ export function messagePlaces({ open, watched, closed = [], announcements, villa
   // ...a ring or a visit while it waits for a press, as when it was a notification (one an issue holds, or over, never)
   const counted = unseen.filter((a) => { const p = of(a); return p === "notification" || p === "report" || (p === "visit" && waits(a)); });
   const waitingVisits = visits.filter((v) => v.waiting).length;
-  const holder = (match: (card: CardView) => boolean, prefer: MessagesFilter = "issues") => {
-    const inIssues = [...issues.open.map((c) => ({ c, open: true })), ...[...issues.watched, ...issues.closed].map((c) => ({ c, open: false }))]
-      .find(({ c }) => match(c));
-    const inVisits = visits.find((v) => v.item.kind === "issue" && match(v.item.card));
-    const found = [inIssues && { filter: "issues" as const, open: inIssues.open }, inVisits && { filter: "visits" as const, open: inVisits.waiting }]
-      .filter((f): f is { filter: "issues" | "visits"; open: boolean } => !!f);
-    return found.find((f) => f.filter === prefer) ?? found[0] ?? null;
-  };
   return {
-    of, issues, visits, waitingVisits, holder,
+    of, issues, visits, waitingVisits,
     start: issues.open.length === 0 && waitingVisits > 0 ? "visits" : "issues",
     unread: counted.length,
     unreadReports: counted.filter((a) => of(a) === "report").length,
     unreadVisits: counted.filter((a) => of(a) === "visit").length,
   };
+}
+
+/** A case a move asks for: one alert (a link's `?issue=288`), one message (a notice's Open), one ticket (a link to it),
+ *  or the open issue of these devices (a device window's warning, a readiness check's "faults": the device and its
+ *  linked entity, each folded onto its device by `deviceOf`, as the cards are). */
+export type CaseAsk =
+  | { alert: number }
+  | { message: Announcement }
+  | { ticket: string }
+  | { devices: readonly string[]; deviceOf: (entityId: string) => string };
+
+/** Where a case's card lives: the Cockpit tab, the Inbox's filter holding it, and the card itself (the Inbox's cards by
+ *  their keys, every one of the case in that filter; a ticket by its record). */
+export interface CaseHome {
+  tab: "messages" | "tickets";
+  filter?: MessagesFilter;
+  target: { kind: "cards"; keys: string[] } | { kind: "ticket"; id: string };
+}
+
+/** The lists a case's home is found in: messagePlaces' own, and the tickets' cards (config/cockpitIssues `tickets`). */
+export type CaseLists = Omit<Parameters<typeof messagePlaces>[0], "read"> & { tickets?: readonly CardView[] };
+
+/** Is `x` the record `a`, or a copy of it (the same key in the same feed)? */
+const sameRecord = (x: Announcement, a: Announcement): boolean => x === a || (a.key !== null && x.key === a.key && x.feed === a.feed);
+
+/**
+ * ⚠️ WHERE A CASE'S CARD LIVES, DECIDED ONCE, BEFORE MOVING (review of 2026-12-14): a notice's Open, a link, a device
+ * window and a readiness check each worked out where a card is listed (a notice by its own rule, the Inbox once open,
+ * then a bounce to the Tickets tab for a ticket's alert, the window by its own ticket lookup), and they disagreed: a
+ * link to a ticket's alert flashed the Inbox, then sent every later tap on the Inbox back to Tickets. Every move asks
+ * this, then lands there once (pages/screen "land").
+ *
+ * The Inbox first, from the places it lists by (messagePlaces, with this profile's `doors`): the open issues and the
+ * visits waiting, then the notifications and reports, then Watch, Closed and the visits over; the filter of the first
+ * card of the case, with every card of it in that filter. Then, for a profile with the Tickets tab, the ticket's card
+ * there (a ticket's alert is listed nowhere in the Inbox). null: no card of the case for this profile. Pure.
+ */
+export function caseHome(ask: CaseAsk, doors: Pick<Doors, "facility">, lists: CaseLists): CaseHome | null {
+  if ("ticket" in ask) return doors.facility ? { tab: "tickets", target: { kind: "ticket", id: ask.ticket } } : null;
+  const card: (c: CardView) => boolean = "alert" in ask ? (c) => cardOfIssue(c, ask.alert)
+    : "message" in ask ? (c) => c.lines.some((l) => (l.told !== undefined && sameRecord(l.told, ask.message)) || messageOfLine(l, [ask.message]) !== null)
+    : (c) => cardFocused(c.entityId, ask.devices, ask.deviceOf);
+  const note: (a: Announcement) => boolean = "alert" in ask ? (a) => a.feed === "vesta" && a.key === incidentKey(ask.alert)
+    : "message" in ask ? (a) => sameRecord(a, ask.message) : () => false;
+  const places = messagePlaces(lists);
+  const { issues, visits, of } = places;
+  const notes = (place: MessagePlace) => lists.announcements.filter((a) => of(a) === place);
+  // every card the Inbox lists, with its filter, the ones still waiting for someone first
+  type Listed = { filter: MessagesFilter; key: string; is: boolean };
+  const cards = (filter: MessagesFilter, cs: readonly CardView[]): Listed[] => cs.map((c) => ({ filter, key: c.key, is: card(c) }));
+  const records = (filter: MessagesFilter, as: readonly Announcement[]): Listed[] => as.map((a) => ({ filter, key: noteKey(a), is: note(a) }));
+  const visit = (v: InboxPlaces["visits"][number]): Listed => ({ filter: "visits", key: v.item.key,
+    is: v.item.kind === "issue" ? card(v.item.card) : note(v.item.announcement) });
+  const listed: Listed[] = [
+    ...cards("issues", issues.open), ...visits.filter((v) => v.waiting).map(visit),
+    ...records("notifications", notes("notification")), ...records("reports", notes("report")),
+    ...cards("issues", issues.watched), ...records("issues", notes("watch")),
+    ...cards("issues", issues.closed), ...records("issues", notes("closed")),
+    ...visits.filter((v) => !v.waiting).map(visit),
+  ];
+  const first = listed.find((l) => l.is);
+  if (first) return { tab: "messages", filter: first.filter,
+    target: { kind: "cards", keys: listed.filter((l) => l.is && l.filter === first.filter).map((l) => l.key) } };
+  // a ticket in progress before one being confirmed or closed
+  const tickets = [...(lists.tickets ?? [])].sort((a, b) => Number(!!a.look) - Number(!!b.look));
+  const ticket = doors.facility ? tickets.find((c) => c.ticket && card(c))?.ticket : undefined;
+  return ticket ? { tab: "tickets", target: { kind: "ticket", id: ticket } } : null;
 }
 
 /** What this tablet has read once the Cockpit OPENED: everything kept at that moment (owner, 2026-10-31: "Shall opening
@@ -708,7 +755,6 @@ export function messagesView({ open, watched, closed: closedFaults = [], announc
     notificationsEmpty: announcements.some((a) => of(a) === "closed" || of(a) === "visit") ? NOTHING_WAITING : NOTHING_YET,
     selected: listed.find((i) => i.key === selected) ?? null,
     shows: { issues: showIssues, notifications: showNotes, reports: showReports, visits: showVisits },
-    holder: places.holder,
   };
 }
 

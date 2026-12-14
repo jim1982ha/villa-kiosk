@@ -10,7 +10,7 @@ const { devicesOf } = await import("../consistency/devices.mjs");
 const { attentionOf, attentionFor } = await import("@/config/attention");
 const { cockpitIssues } = await import("@/config/cockpitIssues");
 const { messagePlaces } = await import("@/messages/messagesModel");
-const { ticketCards, deviceTicket } = await import("@/fm/deviceWork");
+const { ticketCards, deviceTickets } = await import("@/fm/deviceWork");
 const { closedTicketsNow, confirmingTickets } = await import("@/fm/faultStanding");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
 
@@ -103,39 +103,49 @@ ck("one ticket in progress is told to Open issues' empty line (never \"Nothing n
      alarmed && (i2.open.length === 1 && i2.open[0].ticket === "t9" && i2.open[0].tone === "danger"
        && (i2.ticketStates.t9?.live ?? []).some((x) => /danger/.test(x.tone))),
      { alarmed, open: i2.open.map((c) => ({ title: c.title, tone: c.tone })), states: i2.ticketStates.t9 });
+  // owner, 2026-12-14 (the recommended answer): a Guest has no Tickets tab, so it is shown no ticket anywhere: the leak an
+  // ordinary open issue (no link line, no "ticket in progress"), no ticket's card, no alert kept for one, nothing counted
+  const g2 = cockpitIssues(v2, { fmData: fm2, cadence: CADENCE, now: new Date(NOW), entities: ents, entityMap: {}, resolvedRooms: {}, tickets: false });
+  const { cockpitButtonOf: buttonOfPlaces } = await import("@/messages/messagesModel");
+  const gb = buttonOfPlaces(messagePlaces({ ...g2, announcements: [] }), g2.inProgress);
+  const words = JSON.stringify(g2.open);
+  ck("  ...for a Guest: the leak an ordinary open issue in red, no \"ticket in progress\" anywhere, the button one open issue",
+     g2.open.length === 1 && !g2.open[0].ticket && !g2.open[0].opens && g2.open[0].tone === "danger" && !/in progress/i.test(words)
+     && g2.tickets.length === 0 && g2.ticketAlerts.length === 0 && g2.inProgress === 0
+     && gb.count === 1 && gb.level === "danger" && gb.summary === "1 open issue",
+     { open: g2.open.map((c) => ({ title: c.title, tone: c.tone, opens: c.opens, ticket: c.ticket })), button: gb });
   const { cockpitButtonOf } = await import("@/messages/messagesModel");
   const b2 = cockpitButtonOf(messagePlaces({ ...i2, announcements: [] }), i2.inProgress);
   ck("  ...and the top bar's Cockpit button counts it 1, pulsing, the ticket said in its tip",
      b2.count === 1 && b2.level === "danger" && b2.summary === "1 open issue · 1 ticket in progress", b2);
 }
 
-ck("the device window links to its ticket in the Tickets tab (deviceTicket), none for a device without one",
-   deviceTicket(fmData.tickets, devices.cardOfRecord, (d) => d === "lock.door")?.records[0].id === "t1"
-   && deviceTicket(fmData.tickets, devices.cardOfRecord, (d) => d === "switch.pump") === null);
+ck("the device window links to each of its tickets in the Tickets tab (deviceTickets), none for a device without one",
+   deviceTickets(fmData.tickets, devices.cardOfRecord, (d) => d === "lock.door").map((t) => t.id).includes("t1")
+   && deviceTickets(fmData.tickets, devices.cardOfRecord, (d) => d === "switch.pump").length === 0);
 
 console.log("\n  links open the ticket's card (M1) and a closed ticket being confirmed keeps its Reopen (B1):");
 {
   const { screenReducer, START } = await import("@/pages/screen");
-  const { openCardMoves } = await import("@/components/hud/AnnouncementNotice");
-  const shown = screenReducer(START, { type: "showTicket", id: "t1" }, { facility: true });
+  const { caseHome } = await import("@/messages/messagesModel");
+  const home = caseHome({ ticket: "t1" }, { facility: true }, { open: [], watched: [], announcements: [] });
+  const shown = screenReducer(START, { type: "land", home }, { facility: true });
   ck("a link to a ticket opens the Cockpit on the Tickets tab, that ticket's card asked for, never its form",
-     !!shown.windows.cockpit && shown.cockpitTab === "tickets" && shown.ticketShown === "t1" && shown.ticketFor === null
-     && screenReducer(shown, { type: "ticketShownOpened" }, { facility: true }).ticketShown === null
-     && screenReducer(START, { type: "showTicket", id: "t1" }, { facility: false }).ticketShown === null);
-  const moves = openCardMoves({ ticket: "t1" }, "tickets");
-  ck("  ...a ticket's notice's Open is that link", moves.length === 1 && moves[0].type === "showTicket" && moves[0].id === "t1", moves);
+     !!shown.windows.cockpit && shown.cockpitTab === "tickets" && shown.landing?.target?.kind === "ticket" && shown.landing.target.id === "t1"
+     && screenReducer(shown, { type: "landed" }, { facility: true }).landing === null
+     && caseHome({ ticket: "t1" }, { facility: false }, { open: [], watched: [], announcements: [] }) === null);
 }
 console.log("\n  the top bar's Cockpit button says what the Inbox says (architecture review, 2026-12-14):");
 {
   const { cockpitButtonOf } = await import("@/messages/messagesModel");
   // the villa's items, the profile's view, the Inbox's lists and the button, as the page reads them (AnnouncementsProvider)
-  const buttonOf = (tickets, announcements = []) => {
+  const buttonOf = (tickets, announcements = [], doors) => {
     const ents = Object.fromEntries(ids.map((id) => [id, { entity_id: id, state: "on", attributes: {},
       last_changed: at(-200), last_updated: at(-200), context: { id: "" } }]));
     const devs = devicesOf({ ids, entities: ents });
     const fm = { ...EMPTY_FM_DATA, tickets };
     const v = attentionFor({ devices: devs, ...attentionOf({ devices: devs, entities: ents, entityMap: {}, resolvedRooms: {}, fmData: fm, cadence: CADENCE, now: NOW }) }, () => true);
-    const iss = cockpitIssues(v, { fmData: fm, cadence: CADENCE, now: new Date(NOW), entities: ents, entityMap: {}, resolvedRooms: {} });
+    const iss = cockpitIssues(v, { fmData: fm, cadence: CADENCE, now: new Date(NOW), entities: ents, entityMap: {}, resolvedRooms: {}, tickets: doors?.facility });
     return cockpitButtonOf(messagePlaces({ ...iss, announcements, villa: announcements }), iss.inProgress);
   };
   const said = (b) => ({ count: b.count, level: b.level, tip: b.summary });
@@ -144,6 +154,10 @@ console.log("\n  the top bar's Cockpit button says what the Inbox says (architec
   const alone = buttonOf([taken]);
   ck("a ticket in progress on a device reading right: no number, not amber, its tip \"1 ticket in progress\"",
      alone.count === 0 && alone.level === "ok" && alone.summary === "1 ticket in progress", said(alone));
+  // a Guest has no Tickets tab: the ticket's alert is an ordinary notification to it, never a ticket on its button
+  const guest = buttonOf([taken], [], { facility: false });
+  ck("  ...for a Guest (no Tickets tab): no ticket in progress said, no number, not amber",
+     guest.count === 0 && guest.level === "ok" && guest.summary === "" && guest.ticketsInProgress === 0, said(guest));
   const visit = buttonOf([], [ring]);
   ck("a visit waiting alone: number 1, amber, its tip \"1 visit waiting\"",
      visit.count === 1 && visit.level === "warn" && visit.summary === "1 visit waiting", said(visit));

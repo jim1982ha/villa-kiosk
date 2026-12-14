@@ -190,17 +190,20 @@ console.log("\n  where things land:");
 const OWNER = { facility: true }, GUEST = { facility: false };
 const open = { ...START, nav: { ...START.nav, panel: { entityId: "light.a" } } };
 const raised = screenReducer(open, { type: "reportFault" }, OWNER);
-ck("a device's wrench (owner/facility): Tickets, Open a ticket pointed at it", raised.cockpitTab === "tickets" && raised.faultFor === "light.a");
-const carded = screenReducer(START, { type: "raiseTicket", id: "light.b" }, OWNER);
+const raiseOf = (s) => (s.landing?.target?.kind === "raise" ? s.landing.target.device : null);
+ck("a device's wrench (owner/facility): Tickets, Open a ticket pointed at it", raised.cockpitTab === "tickets" && raiseOf(raised) === "light.a");
+const raise = (device) => ({ type: "land", home: { tab: "tickets", target: { kind: "raise", device } } });
+const carded = screenReducer(START, raise("light.b"), OWNER);
 ck("an Inbox card's Open Ticket for a device with no record: Tickets, Open a ticket pointed at it; a guest's, nothing",
-   carded.cockpitTab === "tickets" && carded.faultFor === "light.b" && screenReducer(START, { type: "raiseTicket", id: "light.b" }, GUEST) === START);
-const edit = screenReducer(START, { type: "editTicket", id: "b" }, OWNER);
-ck("an open issue's Edit ticket: the Tickets tab, that record's form", edit.cockpitTab === "tickets" && edit.ticketFor === "b");
+   carded.cockpitTab === "tickets" && raiseOf(carded) === "light.b" && screenReducer(START, raise("light.b"), GUEST) === START);
+const editAsk = { type: "land", home: { tab: "tickets", target: { kind: "edit", record: "b" } } };
+const edit = screenReducer(START, editAsk, OWNER);
+ck("an open issue's Edit ticket: the Tickets tab, that record's form", edit.cockpitTab === "tickets" && edit.landing?.target?.record === "b");
 ck("  ...dropped once the form has it, and when the Cockpit closes",
-   screenReducer(edit, { type: "ticketEditOpened" }, OWNER).ticketFor === null
-   && screenReducer(edit, { type: "closeWindow", window: "cockpit" }, OWNER).ticketFor === null);
+   screenReducer(edit, { type: "landed" }, OWNER).landing === null
+   && screenReducer(edit, { type: "closeWindow", window: "cockpit" }, OWNER).landing === null);
 ck("a guest's Report a problem: the guest form, on no device", screenReducer(START, { type: "reportProblem" }, GUEST).guestReportFor === "");
-ck("  ...and a guest cannot be sent to the Tickets tab", screenReducer(START, { type: "editTicket", id: "b" }, GUEST).ticketFor === null);
+ck("  ...and a guest cannot be sent to the Tickets tab", screenReducer(START, editAsk, GUEST).landing === null);
 
 console.log("\n  the alert's number, as Telegram writes it (owner, 2026-10-14):");
 const numbered = attentionOf({ devices: devicesOf(), entities: {}, entityMap: {}, resolvedRooms: {}, fmData: fm([{ ...rec("n", "switch.pump"), title: "House Pump Power has not run", alertNumber: 5 }, rec("p", "lock.door")]) }).attentionItems;
@@ -551,8 +554,8 @@ ck("  ...and no figures above them (in progress, mean resolution, closed with no
      label.length === 1 && JSX.propText(label[0], "kind") === '"raiseTicket"' && JSX.propText(label[0], "onClick") === "() => setRaising({})"
      && !!form && JSX.propText(form, "presetEntity") === "raising.entity" && JSX.guardsOf(form).join() === "raising");
   ck("  ...pointed at a device when asked (a device window's Open Ticket, an Inbox card): FacilitySections hands the Cockpit's request on",
-     /raiseFor=\{reportFaultFor\} onRaiseOpened=\{onFaultFormOpened\}/.test(readFileSync(new URL("../../src/components/fm/FacilitySections.tsx", import.meta.url), "utf8"))
-     && /setRaising\(\{ entity: raiseFor \}\)/.test(tt));
+     /landing=\{landing\} onLanded=\{onLanded\}/.test(readFileSync(new URL("../../src/components/fm/FacilitySections.tsx", import.meta.url), "utf8"))
+     && /setRaising\(\{ entity: target\.device \}\)/.test(tt));
 }
 // owner, 2026-10-31: the Issues' button on the filters' line, at its right; wrapping whole. Open Ticket left it for the
 // Tickets tab (owner, 2026-11-02): a guest's "Report a problem" is the one left
@@ -914,7 +917,7 @@ console.log("\n  one line per problem (owner, 2026-10-17: \"#49 · One mains pha
      && titles.every((t) => raw.split(`aria-label="Edit ${t}"`).length === 2)
      && times(board, "Maintenance schedule") === 1, board);
   const inbox = await shown(h(MessagesTab, { onOpenEntity() {}, doors: { facility: true, reportFault: false }, onRaiseTicket() {},
-    onEditTicket() {}, onReportProblem() {}, onOpenTab() {}, start: "issues" }));
+    onEditTicket() {}, onReportProblem() {}, onOpenTab() {}, landing: { tab: "messages", filter: "issues", asked: 1 }, onLanded() {} }));
   ck("  ...and Open issues: the late task ONE line with its count, never its card", times(inbox, "1 maintenance task late") === 1
      && !titles.some((t) => inbox.includes(t)), inbox);
   // its device's window: a link line to the Schedule tab, never the task's card (owner, 2026-12-14: "links ... when relevant")
