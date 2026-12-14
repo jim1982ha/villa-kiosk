@@ -205,19 +205,21 @@ ck("each kind that has a state says it; a ticket's, its stage, who took it its w
   ck("  ...an alert's name a chip in its strip, before its name", /<span class="fm-record-number">#91-P1<\/span><span class="fm-record-name"><button[^>]*>Asked<\/button><\/span>/.test(inside(row, "fm-record-strip")), inside(row, "fm-record-strip"));
 }
 {
-  // owner, 2026-11-05: Open issues red, then amber, then grey, then what is being handled; within a colour, as grouped
+  // owner, 2026-11-05: Open issues red, then amber, then grey; within a colour, as grouped. ⚠️ NO TICKET THERE (owner,
+  // 2026-12-14: a ticket lives in the Tickets tab alone): the card of a ticket in progress, the "handled" one, is not listed
   const { cockpitIssues } = await import("@/config/cockpitIssues");
-  const groups = groupAttention(items);
-  const open = cockpitIssues({ attentionGroups: groups, devices, shows: () => true },
+  const { withoutTickets } = await import("@/config/attention");
+  const groups = groupAttention(withoutTickets(items));
+  const open = cockpitIssues({ attentionItems: items, devices, raises: () => true },
     { fmData, cadence: null, now: new Date(now), entities, entityMap, resolvedRooms }).open;
   const RANK = { danger: 0, warn: 1, lost: 2, handled: 3 };
   const tones = open.map((c) => c.tone), kept = (t) => open.filter((c) => c.tone === t).map((c) => c.key).join()
     === groups.map((g) => cockpitCard(g, null, new Date(now))).filter((c) => c.tone === t).map((c) => c.key).join();
   const sorted = (ts) => ts.every((t, i) => i === 0 || RANK[ts[i - 1]] <= RANK[t]);
-  ck("Open issues in their colour's order: red, amber, grey, then handled; each colour in the grouping's order",
-     sorted(tones) && ["danger", "warn", "lost", "handled"].every((t) => tones.includes(t)) && ["danger", "warn", "lost", "handled"].every(kept)
-     // the grouping's own order is not that one: the order is the Inbox's
-     && !sorted(groups.map((g) => cockpitCard(g, null, new Date(now)).tone)), tones);
+  ck("Open issues in their colour's order: red, amber, grey; each colour in the grouping's order; no ticket's card (handled)",
+     sorted(tones) && ["danger", "warn", "lost"].every((t) => tones.includes(t)) && !tones.includes("handled")
+     && ["danger", "warn", "lost"].every(kept)
+     && groupAttention(items).some((g) => cockpitCard(g, null, new Date(now)).tone === "handled"), tones);
 }
 const css = readFileSync(new URL("../../src/styles/07-facility.css", import.meta.url), "utf8");
 // owner, 2026-11-05: a name can be a sentence (a ticket's title): two lines at most, then "…"; the rest on its first line

@@ -576,10 +576,19 @@ function closeStats(lives: readonly RecordLife[], window: TicketWindow | undefin
   };
 }
 
+/** ⚠️ A TICKET IS THE TICKETS TAB'S ALONE (owner, 2026-12-14: "so we never see double reports or faults or cards, for a
+ *  single case", then "Yes" to a ticket living only in the Tickets tab): a record taken on, in progress or closed as a
+ *  ticket (recordLife `ticket`). Its one card is in the Tickets tab (in progress, being confirmed, Closed); the Inbox's
+ *  Open issues, Watch and Closed leave it out (config/cockpitIssues, fm/faultStanding). A fault never taken on, or a
+ *  ticket reopened (a fault again), stays the Inbox's. */
+export function isTicketRecord(t: FmTicket): boolean {
+  return recordLife(t).ticket;
+}
+
 /** The Tickets tab's Closed list: the records closed as TICKETS (recordLife), never every closed record (owner,
  *  2026-11-01: "189 closed tickets" counted the faults VESTA cleared with nobody taking them on); latest closed first. */
 export function closedTickets(records: readonly FmTicket[]): FmTicket[] {
-  return records.filter((t) => { const life = recordLife(t); return life.stage === "closed" && life.ticket; })
+  return records.filter((t) => stageOf(t) === "closed" && isTicketRecord(t))
     .sort((a, b) => Date.parse(b.resolvedAt ?? b.openedAt) - Date.parse(a.resolvedAt ?? a.openedAt));
 }
 

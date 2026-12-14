@@ -62,7 +62,7 @@ export const FACILITY_TABS: ModalTab<FacilityTab>[] = [
  * Cockpit window itself, whichever tab shows (useFacilityLiveView, registered by the window).
  */
 export default function FacilitySections({
-  tab, onOpenEntity, editTicket, onTicketEditOpened, reportFaultFor, onFaultFormOpened, onTab, onOpenFaults,
+  tab, onOpenEntity, editTicket, onTicketEditOpened, showTicket, onTicketShown, reportFaultFor, onFaultFormOpened, onTab, onOpenFaults,
 }: {
   tab: FacilityTab;
   /** Another Cockpit tab (a readiness check's "tickets"). */
@@ -76,6 +76,9 @@ export default function FacilitySections({
   editTicket?: string;
   /** Called once the form has it, so reopening the tab later does not spring it again. */
   onTicketEditOpened?: () => void;
+  /** Tickets brings this ticket's card into view, marked (a link to a ticket); dropped once the tab has it. */
+  showTicket?: string;
+  onTicketShown?: () => void;
   /** Tickets opens "Open a ticket" pointed at this device (a device window's Open Ticket, an Inbox card's). */
   reportFaultFor?: string;
   /** Called once the form has it. */
@@ -124,7 +127,7 @@ export default function FacilitySections({
       )}
       {ready && tab === "tickets" && (
         <TicketsTab onOpenEntity={onOpenEntity} deviceOptions={deviceOptions}
-          editTicket={editTicket} onEditOpened={onTicketEditOpened}
+          editTicket={editTicket} onEditOpened={onTicketEditOpened} showTicket={showTicket} onShown={onTicketShown}
           raiseFor={reportFaultFor} onRaiseOpened={onFaultFormOpened} />
       )}
       {ready && tab === "spend" && <SpendTab onOpenEntity={onOpenEntity} deviceOptions={deviceOptions} inputs={inputs} />}

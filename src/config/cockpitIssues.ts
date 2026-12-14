@@ -11,11 +11,13 @@
 
 import type { AgentCadence } from "@/agent/agentApi";
 import type { ConfirmingFault } from "@/fm/faultConfirm";
-import { confirmingFaults, watchAsOf } from "@/fm/faultStanding";
+import { closedTicketsNow, confirmingFaults, confirmingTickets, watchAsOf } from "@/fm/faultStanding";
 import type { FmData } from "@/fm/fmTypes";
 import type { HassEntity } from "@/types/ha.types";
-import type { OnWatch, VillaAttention } from "./attention";
-import { CARD_TONE_RANK, closedCards, cockpitCard, confirmingCards, type CardView } from "./cockpitCard";
+import { groupAttention, ticketCases, type AttentionItem, type OnWatch, type TicketCase, type VillaAttention } from "./attention";
+import { alertNumberOf, isTicketRecord, STAGE_WORDS } from "@/fm/fmEngine";
+import { CARD_TONE_RANK, closedCards, cockpitCard, confirmingCards, liveStates, ticketCards, type CardView } from "./cockpitCard";
+import type { RecordStatus } from "@/components/fm/RecordCard";
 import type { labelOf } from "./EntityMap";
 
 export interface CockpitIssues {
@@ -25,6 +27,20 @@ export interface CockpitIssues {
   watched: CardView[];
   /** The faults that are over, the last closed first: the Closed section's, with what VESTA told of them. */
   closed: CardView[];
+  /** The alerts whose fault is a ticket this profile is shown (fmEngine.isTicketRecord: in progress, being confirmed or
+   *  closed): their one card is in the Tickets tab, so VESTA's message of one is listed nowhere in the Inbox
+   *  (messagesModel.messagePlaces "ticket") and a link to one says where it is. */
+  ticketAlerts: number[];
+  /** The card of each ticket this profile is shown (cockpitCard.ticketCards), listed nowhere in the Inbox: what the
+   *  notice of a ticket's alert draws and opens (messagesModel.cardOfMessage). */
+  tickets: CardView[];
+  /** What each ticket in progress this profile is shown says beside its stage, by record id (twins too): its device's
+   *  live state (`live`: lost contact, an alarm, from the same lines its Inbox card held: attention.ticketCases) and, its
+   *  device right again, its Watch words (`watch`: "Closes 14:49", what it reads since when). */
+  ticketStates: Record<string, { live: RecordStatus[]; watch?: ConfirmingFault }>;
+  /** How many tickets in progress this profile is shown, one per device (the Tickets tab's cards): what Open issues'
+   *  empty line says when they are all that is open. */
+  inProgress: number;
 }
 
 /** Everything on Watch: the open faults right again or held as expected (`clearing`, each with its card's fields, made
@@ -39,7 +55,7 @@ function watchList(clearing: readonly OnWatch[], fmData: FmData, cadence: AgentC
 
 /** Every card Open issues draws for the profile whose view is `view` (useVillaAttention). `fmData`: the fault
  *  records; `cadence`: the VESTA Agent's own timing (null: it did not say); `now`: the moment the cards are read at. */
-export function cockpitIssues(view: Pick<VillaAttention, "attentionGroups" | "devices" | "raises" | "clearing">, opts: {
+export function cockpitIssues(view: Pick<VillaAttention, "attentionItems" | "devices" | "raises" | "clearing">, opts: {
   fmData: FmData;
   cadence: AgentCadence | null;
   now: Date;
@@ -49,14 +65,60 @@ export function cockpitIssues(view: Pick<VillaAttention, "attentionGroups" | "de
 }): CockpitIssues {
   const { fmData, cadence, now, entities, entityMap, resolvedRooms } = opts;
   const cards = { devices: view.devices, entities, entityMap, resolvedRooms, may: view.raises };
+  // ⚠️ A TICKET IS THE TICKETS TAB'S ALONE (owner, 2026-12-14: "so we never see double reports or faults or cards, for a
+  // single case"): a ticket in progress was a card under Open issues (its Edit Ticket) and again in the Tickets tab.
+  // Open issues, Watch and Closed leave every ticket out (attention.withoutTickets, faultStanding's lists); the villa's
+  // problems keep it (the map's mark, the villa's health, the Recap's readiness: attention.attentionFor)
+  const clearing = (view.clearing ?? []).filter((c) => c.item.stage !== "ticket");
+  const shown = (t: FmData["tickets"][number]) => { const card = view.devices.recordCard(t);
+    return card.entityId === undefined || view.raises(card.entityId); };
+  const split = ticketCases(view.attentionItems);
+  const ticketed = view.attentionItems.filter((i) => !split.inbox.includes(i));
+  // ...a ticket whose device is right again: its card says the Watch words, and its alert's notice has its card (M3)
+  const rightAgain = (view.clearing ?? []).filter((c) => c.item.stage === "ticket");
+  const ticketGroups = groupAttention([...ticketed, ...rightAgain.map((c) => c.item)]);
+  const at = now.getTime();
   return {
     // ⚠️ IN THEIR COLOUR'S ORDER (owner, 2026-11-05): red, amber, grey, then what is being handled; within a colour the
     // grouping's own order (attention.groupAttention), a stable sort
-    open: view.attentionGroups.map((g) => cockpitCard(g, cadence, now))
+    open: groupAttention([...split.inbox, ...ticketLinks(split.tickets)]).map((g) => cockpitCard(g, cadence, now))
       .sort((a, b) => CARD_TONE_RANK[a.tone ?? "warn"] - CARD_TONE_RANK[b.tone ?? "warn"]),
     // ⚠️ RIGHT AGAIN IS ON WATCH (owner, 2026-11-12): a fault waiting out the Agent's clear wait (attention's `clearing`)
     // beside the closed faults VESTA confirms, one card per device, the soonest close first
-    watched: confirmingCards(watchList(view.clearing ?? [], fmData, cadence, now), cards),
+    watched: confirmingCards(watchList(clearing, fmData, cadence, now), cards),
     closed: closedCards(fmData, cadence, now, cards),
+    ticketAlerts: [...new Set(fmData.tickets.flatMap((t) => {
+      const n = alertNumberOf(t);
+      return n !== undefined && isTicketRecord(t) && shown(t) ? [n] : [];
+    }))],
+    tickets: ticketCards(ticketGroups, confirmingTickets(fmData, cadence, at), closedTicketsNow(fmData, cadence, at), cadence, now, cards),
+    ticketStates: Object.fromEntries([
+      ...split.tickets.map((c) => [c.ticketId, { live: liveStates(c.live) }] as const),
+      ...rightAgain.flatMap((c) => [c.item.ticketId, ...(c.item.twins ?? [])].flatMap((id) => (id
+        ? [[id, { live: [], watch: watchAsOf(c.fault, at) }] as const] : []))),
+    ]),
+    inProgress: ticketGroups.length,
   };
+}
+
+/** ⚠️ A TICKET'S DEVICE WRONG AGAIN IS SAID IN OPEN ISSUES, AS A LINK (review of 2026-12-14; owner: "one case one card",
+ *  "there can be links of course, when relevant"): a leak sounding, a lock jammed, a device offline on a ticket's device
+ *  was red on the map and in the top bar's colour while Open issues said "Nothing needs attention.". One line per such
+ *  ticket, "Leak sensor: leak detected, ticket in progress", its words the link to the ticket's card in the Tickets tab
+ *  (`opens` "tickets"), in the live state's colour, counted as an open issue; never a card of its own (no buttons, no
+ *  Status: those are the ticket's). Its twins share it. Pure. */
+function ticketLinks(cases: readonly TicketCase[]): AttentionItem[] {
+  const seen = new Set<AttentionItem[]>();
+  return cases.flatMap((c) => {
+    const live = c.live[0];
+    if (!live || seen.has(c.live)) return [];
+    seen.add(c.live);
+    const said = live.detail ? `${live.detail.charAt(0).toLowerCase()}${live.detail.slice(1)}, ` : "";
+    return [{
+      id: `ticket-link:${c.ticketId}`, kind: live.kind, ...(live.critical ? { critical: true } : {}),
+      title: `${live.title}: ${said}${STAGE_WORDS.ticket.card.toLowerCase()}`,
+      source: "live" as const, opens: "tickets" as const, ticketId: c.ticketId,
+      ...(live.openedAt ? { openedAt: live.openedAt } : {}),
+    }];
+  });
 }

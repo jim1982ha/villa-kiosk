@@ -9,7 +9,7 @@
 // Reports, and these.
 
 import InfoTip from "@/components/common/InfoTip";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Pager, usePaged, PAGE_CARDS } from "./Paged";
 import SegmentedGroup from "./SegmentedGroup";
@@ -80,7 +80,7 @@ export function ListSection({ title, count, summary, views, open, onToggle, tip,
   );
 }
 
-export default function FoldedList<T>({ title, rows, children, tip, empty, open, onToggle }: {
+export default function FoldedList<T>({ title, rows, children, tip, empty, open, onToggle, show }: {
   /** Its name, before the count: "Closed", "Recent work". */
   title: string;
   /** Its (i): what it keeps, and for how long (owner, 2026-10-22: never a visible line under it). */
@@ -94,9 +94,18 @@ export default function FoldedList<T>({ title, rows, children, tip, empty, open,
   /** Folded or open when the screen holds it (the Inbox's sections); otherwise its own, folded at first. */
   open?: boolean;
   onToggle?: () => void;
+  /** A row asked for by its place in `rows` (a link to it: the Tickets tab's shown ticket): its fold opened (its own
+   *  fold), its page shown; `asked` tells one request from the next. */
+  show?: { at: number; asked: string };
 }) {
   const [ownOpen, setOwnOpen] = useState(false);
   const paged = usePaged(rows, PAGE_CARDS);
+  useEffect(() => {
+    if (!show || show.at < 0) return;
+    setOwnOpen(true);
+    paged.go(Math.floor(show.at / PAGE_CARDS));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request
+  }, [show?.asked, show?.at]);
   const shown = open ?? ownOpen;
   return (
     <ListSection title={title} count={rows.length} open={shown} onToggle={onToggle ?? (() => setOwnOpen((v) => !v))}

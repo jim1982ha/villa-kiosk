@@ -64,6 +64,14 @@ export function ticketCards(records: readonly FmTicket[], cardOf: CardOf): Devic
     .sort((a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt)), cardOf);
 }
 
+/** The ticket in progress of a device `isDevice` names (a device window's device and its linked entity), its Tickets
+ *  card (ticketCards); null for none, or for a ticket on no device. What a device window links to: the ticket's one card
+ *  is the Tickets tab's (owner, 2026-12-14; fmEngine.isTicketRecord). Pure. */
+export function deviceTicket(records: readonly FmTicket[], cardOf: CardOf, isDevice: (device: string) => boolean): DeviceWork | null {
+  const prefix = "device:";
+  return ticketCards(records, cardOf).find((g) => g.key.startsWith(prefix) && isDevice(g.key.slice(prefix.length))) ?? null;
+}
+
 // ── What a card's buttons do ─────────────────────────────────────────────────
 
 /** Every button a card of open work can carry. An issue card's (the Inbox's): Done · Not a problem · Open Ticket (or Edit

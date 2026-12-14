@@ -264,8 +264,13 @@ export function cardsOfIssue(card: CardView, kept: readonly Announcement[]): Ann
 /** VESTA's card of one line's alert (its thread `incident:<n>`), or null: the line's message inside the issue's one card
  *  (issueAsTold). Pure. */
 export function messageOfLine(line: CardView["lines"][number], kept: readonly Announcement[]): Announcement | null {
-  return line.alertNumber === undefined ? null
-    : kept.find((a) => a.feed === "vesta" && a.key === incidentKey(line.alertNumber!)) ?? null;
+  return messageOfAlert(line.alertNumber, kept);
+}
+
+/** VESTA's card of alert `n` (its thread `incident:<n>`), or null: what an issue's line draws (messageOfLine), and a
+ *  ticket's card in the Tickets tab (the ticket's alert is listed nowhere else: messagePlaces "ticket"). Pure. */
+export function messageOfAlert(n: number | undefined, kept: readonly Announcement[]): Announcement | null {
+  return n === undefined ? null : kept.find((a) => a.feed === "vesta" && a.key === incidentKey(n)) ?? null;
 }
 
 /** A message's title split as its line draws it: its alert's name as Telegram writes it ("#100-P1": the strip's chip,
@@ -315,14 +320,18 @@ export function issueAsTold(card: CardView, kept: readonly Announcement[]): Card
  *  null for what the Cockpit lists as a notification (a ring, an approval, an alert whose issue is not read yet). The
  *  notice over the villa draws this card's head, so it names the alert, its device, its time and its state as its
  *  card does. From the same pieces messagePlaces lists by. Pure. */
-export function cardOfMessage(a: Announcement, { open, watched, closed = [], announcements }: {
-  open: readonly CardView[]; watched: readonly CardView[]; closed?: readonly CardView[]; announcements: readonly Announcement[];
+export function cardOfMessage(a: Announcement, { open, watched, closed = [], tickets = [], announcements }: {
+  open: readonly CardView[]; watched: readonly CardView[]; closed?: readonly CardView[];
+  /** The tickets' cards (config/cockpitIssues `tickets`): a ticket's alert is drawn as its ticket's card, listed in the
+   *  Tickets tab alone (owner, 2026-12-14). */
+  tickets?: readonly CardView[];
+  announcements: readonly Announcement[];
 }): CardView | null {
   if (a.feed !== "vesta") {
     const villa = villaAlertCards([a]);
     return villa.open[0] ?? villa.closed[0] ?? null;
   }
-  const card = [...open, ...watched, ...closed].find((c) => c.lines.some((l) => messageOfLine(l, [a])));
+  const card = [...open, ...watched, ...closed, ...tickets].find((c) => c.lines.some((l) => messageOfLine(l, [a])));
   if (!card) return null;
   // `a` first: its line tells this message, whatever step the page keeps of it
   const told = issueAsTold(card, [a, ...announcements]);
@@ -445,17 +454,22 @@ export function foldedLines(a: Announcement): string[] {
 const readId = (a: Announcement) => (a.feed === "vesta" ? versionOf(a) : `${idOf(a)}@${a.at}`);
 
 /** Where a kept record is listed: under Visits when it tells a ring or a visit (tellsVisit), else with its issue
- *  (VESTA's card of an alert an open or watched issue holds, cardsOfIssue), else where placeOf puts it. */
-export type MessagePlace = Place | "issue" | "visit";
+ *  (VESTA's card of an alert an open or watched issue holds, cardsOfIssue), else "ticket" when it is VESTA's message of
+ *  an alert whose fault is a ticket (listed nowhere in the Inbox: the ticket's one card is in the Tickets tab), else where
+ *  placeOf puts it. */
+export type MessagePlace = Place | "issue" | "visit" | "ticket";
 
 /** A card's line that tells a ring or a visit (issueAsTold's `told`: VESTA's message of the visit, or the villa's own
  *  visit card's). Pure. */
 const tellsVisitLine = (l: CardLine, villa: readonly Announcement[]): boolean => l.told !== undefined && tellsVisit(l.told, villa);
 
-/** The filter a card is listed under: Visits when it tells a ring or a visit, else Issues. What a notice's Open opens
- *  on (AnnouncementNotice openCardMoves). Pure. */
-export const inboxOfCard = (card: Pick<CardView, "lines">, villa: readonly Announcement[]): MessagesFilter =>
-  (card.lines.some((l) => tellsVisitLine(l, villa)) ? "visits" : "issues");
+/** Where a card is listed: one of the Inbox's filters, or the Tickets tab for a ticket's card (CardView `ticket`). */
+export type CardPlace = MessagesFilter | "tickets";
+
+/** Where a card is listed: Visits when it tells a ring or a visit, the Tickets tab for a ticket's (owner, 2026-12-14: a
+ *  ticket lives there alone), else Issues. What a notice's Open opens on (AnnouncementNotice openCardMoves). Pure. */
+export const inboxOfCard = (card: Pick<CardView, "lines" | "ticket">, villa: readonly Announcement[]): CardPlace =>
+  (card.lines.some((l) => tellsVisitLine(l, villa)) ? "visits" : card.ticket ? "tickets" : "issues");
 
 /** ⚠️ A DEVICE'S VISIT IS ITS OWN CARD (review of 2026-12-14): a device's problems are one card (attention
  *  groupByDevice), so a gate left open, offline or with a ticket, and a visit at that gate, were one card; moved whole
@@ -505,9 +519,12 @@ interface InboxPlaces {
  *  never see double reports or faults or cards, for a single case"): Visits gathered every ring and visit from where it
  *  was already listed. A ring or a visit is now Visits' alone, from its first ring until it is closed: never a
  *  notification, never an open, watched or closed issue. Pure. */
-export function messagePlaces({ open, watched, closed = [], announcements, villa = announcements, read = [] }: {
+export function messagePlaces({ open, watched, closed = [], announcements, villa = announcements, read = [], ticketAlerts = [] }: {
   open: readonly CardView[];
   watched: readonly CardView[];
+  /** The alerts whose fault is a ticket (config/cockpitIssues `ticketAlerts`): VESTA's message of one is the ticket's,
+   *  in the Tickets tab, never a notification nor a Watch or Closed item here. */
+  ticketAlerts?: readonly number[];
   /** The faults that are over (config/cockpitIssues): VESTA's card of an alert one of them holds is listed with it. */
   closed?: readonly CardView[];
   announcements: readonly Announcement[];
@@ -531,9 +548,14 @@ export function messagePlaces({ open, watched, closed = [], announcements, villa
     // record drawn inside a card is never listed again beside it
     ...announcements.filter((a) => cards.some((c) => c.lines.some((l) => l.told !== undefined
       && (l.told === a || (a.key !== null && l.told.key === a.key && l.told.feed === a.feed)))))]);
-  const of = (a: Announcement): MessagePlace => (tellsVisit(a, villa) ? "visit" : withIssue.has(a) ? "issue" : placeOf(a));
+  // ⚠️ A TICKET'S ALERT IS THE TICKET'S (owner, 2026-12-14: a ticket lives in the Tickets tab alone): its card left the
+  // Inbox, and VESTA's message of it fell back to Notifications, a second card of the same case
+  const tickets = new Set(ticketAlerts.map(incidentKey));
+  const ofTicket = (a: Announcement) => a.feed === "vesta" && a.key !== null && tickets.has(a.key);
+  const of = (a: Announcement): MessagePlace => (tellsVisit(a, villa) ? "visit" : withIssue.has(a) ? "issue"
+    : ofTicket(a) ? "ticket" : placeOf(a));
   // a ring or a visit waiting for a press: its record no issue holds, not over (placeOf "notification")
-  const waits = (a: Announcement) => !withIssue.has(a) && placeOf(a) === "notification";
+  const waits = (a: Announcement) => !withIssue.has(a) && !ofTicket(a) && placeOf(a) === "notification";
   const split = (cs: CardView[]) => cs.map((c) => splitVisits(c, villa));
   const parts = { open: split(listed.open), watched: split(listed.watched), closed: split(listed.closed) };
   const left = (ps: { issue: CardView | null }[]) => ps.flatMap((p) => (p.issue ? [p.issue] : []));
@@ -625,9 +647,11 @@ export const NOTHING_YET = "Nothing announced yet.";
  *  announced is finished, and where it went. */
 export const NOTHING_WAITING = "Nothing waiting. Finished items are under Issues › Closed, rings and visits under Visits.";
 
-export function messagesView({ open, watched, closed: closedFaults = [], announcements, villa = announcements, filter, selected }: {
+export function messagesView({ open, watched, closed: closedFaults = [], announcements, villa = announcements, ticketAlerts = [], filter, selected }: {
   open: readonly CardView[];
   watched: readonly CardView[];
+  /** The alerts whose fault is a ticket (messagePlaces `ticketAlerts`). */
+  ticketAlerts?: readonly number[];
   /** The faults that are over (config/cockpitIssues), each its card, VESTA's message of its alert joined inside it. */
   closed?: readonly CardView[];
   announcements: readonly Announcement[];
@@ -641,7 +665,7 @@ export function messagesView({ open, watched, closed: closedFaults = [], announc
   // every issue as told, once (listedIssues), each record and card in ONE filter, the one the unread mark counts by
   // (messagePlaces): VESTA's card of an alert an open or watched issue holds is listed with that issue, never also as a
   // notification; a ring or a visit under Visits alone
-  const places = messagePlaces({ open, watched, closed: closedFaults, announcements, villa });
+  const places = messagePlaces({ open, watched, closed: closedFaults, announcements, villa, ticketAlerts });
   const { of, issues: listedCards } = places;
   const issueItem = (card: CardView): MessageItem => ({ kind: "issue", key: card.key, card });
   const showIssues = filter === "issues";
