@@ -29,6 +29,11 @@ const GONE = "light.example_bath_mirror";              // the villa's system no 
 const OFFLINE = "sensor.example_study_temperature";    // its state is in, and it is "unavailable"
 const EARLY = ["light.example_living_ceiling", "light.example_living_lamp", "light.example_kitchen_spot"];
 
+/** A window's actions for a profile that manages Facility work: its issue line shows the device's open cards. */
+const managing = (id) => ({ ...NO_PANEL_ACTIONS, faults: { ids: [id], open() {}, editTicket() {}, raiseTicket() {} } });
+/** How many times `words` is said in `s`, whatever its case. */
+const times = (s, words) => s.toLowerCase().split(words.toLowerCase()).length - 1;
+
 /** What the owner is shown over the villa as the store holds it: `keep` the states in, `villaRead` its read. */
 async function shown({ keep, villaRead }) {
   const world = await pretendVilla({ role: "owner" });
@@ -53,14 +58,19 @@ async function shown({ keep, villaRead }) {
     return h("div", null,
       h("section", { id: "window" }, h(UnavailableNotice, { entityId: GONE })),
       h("section", { id: "whole" }, h(PanelActionsProvider, { value: NO_PANEL_ACTIONS }, h(PanelRouter, { active: open, onClose() {} }))),
-      h("section", { id: "bar" }, h(SummaryBar, { onOpenEntity() {}, scenes: [] })));
+      h("section", { id: "bar" }, h(SummaryBar, { onOpenEntity() {}, scenes: [] })),
+      // the same windows for a profile that manages Facility work: the issue line on top (DeviceIssues)
+      ...[["managedGone", GONE, "Bath mirror"], ["managedOffline", OFFLINE, "Study temperature"]].map(([sid, id, label]) =>
+        h("section", { id: sid }, h(PanelActionsProvider, { value: managing(id) },
+          h(PanelRouter, { active: { entityId: id, mapping: config.entityMap[id], label }, onClose() {} })))));
   }
   const err = console.error;
   console.error = () => {};   // react-dom/server's notes about the layout effects it cannot run
   let html;
   try { html = renderToStaticMarkup(await withinVilla(world, h(Probe))); } finally { console.error = err; }
   const part = (id) => text(html.slice(html.indexOf(`<section id="${id}">`), html.indexOf("</section>", html.indexOf(`<section id="${id}">`))));
-  return { ...got, window: part("window"), whole: part("whole"), bar: part("bar") };
+  return { ...got, window: part("window"), whole: part("whole"), bar: part("bar"),
+    managedGone: part("managedGone"), managedOffline: part("managedOffline") };
 }
 
 console.log("  half read (a few states pushed, the whole list not in yet):");
@@ -84,5 +94,15 @@ ck("  ...the device whose state is in and lost is Unavailable, and counted offli
 ck("  ...its window says the villa's system does not have it", whole.window.includes("Missing"), whole.window);
 ck("  ...and its whole window says so", whole.whole.includes("Missing"), whole.whole);
 ck("  ...and the top bar shows, all at once", /\w/.test(whole.bar), whole.bar);
+
+console.log("  one case said once (owner, 2026-12-14: \"so we never see double reports or faults or cards, for a single case\"):");
+ck("a window whose issue line tells another problem (a fault, the device not on the map) keeps its Missing pill",
+   whole.managedGone.includes("flickers") && times(whole.managedGone, "Missing") === 1 && whole.managedGone.includes(GONE),
+   whole.managedGone);
+ck("a window whose issue line says the device lost contact says Unavailable once, no \"UNAVAILABLE SINCE\" pill",
+   times(whole.managedOffline, "Unavailable") === 1 && !/unavailable since/i.test(whole.managedOffline), whole.managedOffline);
+ck("  ...and still says why it has no controls, in a plain line", /no controls until it reports in again/i.test(whole.managedOffline),
+   whole.managedOffline);
+ck("a profile with no issue line keeps the pill", whole.window.includes("Missing") && whole.whole.includes("Missing"), whole.window);
 
 done("✅ nothing is missing, counted or offered for removal until the villa is read whole; then all of it at once");

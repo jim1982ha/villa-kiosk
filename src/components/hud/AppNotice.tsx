@@ -36,7 +36,10 @@ export function useRaisedNotices() {
   }, []);
   const expire = useCallback(() => setPassing(null), []);
   const drop = useCallback((line: string) => setProblems((said) => said.filter((l) => l !== line)), []);
-  return { passing, problems, raise, expire, drop };
+  // a passing notice taken back by whoever raised it, while it is still the one passing (what it said is now said by
+  // another notice: Dashboard's motion under an alert's)
+  const withdraw = useCallback((m: AppNoticeMessage) => setPassing((p) => (p === m ? null : p)), []);
+  return { passing, problems, raise, expire, drop, withdraw };
 }
 
 /** A command that failed, raised as what did not happen, naming its device (serviceOutcome.failedCommandLine).

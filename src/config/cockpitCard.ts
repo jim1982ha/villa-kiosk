@@ -32,7 +32,7 @@ import { alertStage, statusWords, type Announcement } from "@/messages/announcem
 import { labelOf } from "./EntityMap";
 import type { VillaDevices } from "./deviceGroups";
 import { faultOrigin, lineOrigin } from "@/fm/faultOrigin";
-import { attentionSeverity, cardDevice, cardHead, friendlyIn, type AttentionGroup, type AttentionItem, type AttentionSeverity } from "./attention";
+import { attentionSeverity, cardDevice, cardFocused, cardHead, friendlyIn, stateLineId, type AttentionGroup, type AttentionItem, type AttentionSeverity } from "./attention";
 
 /** The records of one line — its fault, or the fault folded onto its live state, with their copies. A copy shares its
  *  line's standing Need help: one press on the card asks about every record of it, the copies included. */
@@ -424,6 +424,9 @@ export interface CardLine {
   /** What made it, one sentence per record it holds (a device's live state and its fault: two), its (?) pill's words
    *  (fm/faultOrigin, owner 2026-11-21); absent or empty: "Source not recorded.". */
   origin?: string[];
+  /** The keys of the lines it took over and tells now (othersFirst: a device's "Unavailable" said by the alert's
+   *  message); absent when it took none. cardsSayState reads them as its own. */
+  holds?: string[];
 }
 
 /** `{ alertNumber }` when there is one, else nothing (an optional field stays absent). */
@@ -506,6 +509,8 @@ export function othersFirst(card: CardView, hasMessage: (line: CardLine) => bool
     ...others.filter((l) => l.text && !alerts.some((a) => tells(a, l))).map((l) => ({ ...l, text: ALSO + l.text })),
     ...alerts.map((a) => others.filter((l) => tells(a, l)).reduce((line, l) => ({ ...line, own: mergedSources(line.own, l.own),
       origin: [...new Set([...(line.origin ?? []), ...(l.origin ?? [])])],
+      // the problems it tells now, its own and the line's it took: a device window still knows its state is said
+      holds: [...new Set([...(line.holds ?? []), l.key, ...(l.holds ?? [])])],
       ...lineWork([...line.records, ...l.records], card.entityId) }), a)),
   ] };
 }
@@ -649,6 +654,29 @@ function shortWords(card: Pick<CardView, "title">, line: CardLine): string {
   if (words.toLowerCase().startsWith(`${card.title.toLowerCase()} `)) words = words.slice(card.title.length).trim();
   else if (named) words = named[1];
   return words.replace(/^(?:has been|is|was)\s+/i, "");
+}
+
+/** ⚠️ ONE CASE IS SAID ONCE (owner, 2026-12-14: "so we never see double reports or faults or cards, for a single case"):
+ *  does a device window's issue line, folded as drawn (foldWords), say `entityId`'s own live state, lost contact or an
+ *  alarm (`words`: "Unavailable", "Missing", "Leak detected")? One of `cards` holds that state (its line,
+ *  attention.stateLineId, or the alert's line that took it over: CardLine.holds), and the folded line shows it: its
+ *  words, or, when that state's own line is the only problem, that line itself (its state, or the words of the fault
+ *  folded onto it, which the card says in the state's place: stateBesideFault). Then the window draws no second pill of
+ *  it (UnavailableNotice, the sensor window's alarm). Pure. */
+export function cardsSayState(cards: readonly CardView[], kind: "unavailable" | "alarm", entityId: string, words: string): boolean {
+  const key = stateLineId(kind, entityId);
+  const lines = cards.flatMap((c) => c.lines);
+  if (!lines.some((l) => l.key === key || !!l.holds?.includes(key))) return false;
+  return (lines.length === 1 && lines[0].key === key) || saysWord(foldWords(cards), words);
+}
+
+/** Is an alert open about the device of one of `ids` (cardFocused, the device window's rule)? A card among `cards` (the
+ *  open issues and the visits waiting) that is not over and holds an alert: VESTA's (`alertNumber`) or a message of it
+ *  (`told`: VESTA's or the villa's own). Its notice is the case's: a fresh "Motion detected" of that device is not said
+ *  again (Dashboard). A ticket, a late task or a device's state alone is no alert. Pure. */
+export function alertCovers(cards: readonly CardView[], ids: readonly string[], deviceOf: (entityId: string) => string): boolean {
+  return cards.some((c) => !c.look && c.lines.some((l) => l.alertNumber !== undefined || !!l.told)
+    && cardFocused(c.entityId, ids, deviceOf));
 }
 
 /** ⚠️ A DEVICE WINDOW'S ISSUES, FOLDED TO ONE LINE (owner, 2026-12-06: "collapse the ticket/fault card (to only show 1

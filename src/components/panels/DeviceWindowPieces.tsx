@@ -17,7 +17,7 @@ import { offersTicket } from "@/fm/deviceWork";
 import Button from "@/components/common/Button";
 import { usePanelActions } from "./PanelActionsContext";
 import { cardFocused } from "@/config/attention";
-import { foldWords, type CardView } from "@/config/cockpitCard";
+import { cardsSayState, foldWords, type CardView } from "@/config/cockpitCard";
 import { FoldToggle } from "@/components/common/FoldedList";
 import { useVillaModel } from "@/config/VillaModel";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
@@ -49,6 +49,14 @@ function useDeviceIssueCards(): CardView[] {
   return useMemo(() => (key
     ? waitingCards.filter((c) => cardFocused(c.entityId, key.split("|"), deviceOf)) : []),
   [waitingCards, deviceOf, key]);
+}
+
+/** Does the window's issue line (DeviceIssues, from the same cards), folded as it is drawn, say `entityId`'s lost
+ *  contact or alarm in `words` already (cockpitCard.cardsSayState)? Then the window draws no second pill of it; never for
+ *  a profile that sees no issue line (no cards). */
+export function useIssueLineSays(kind: "unavailable" | "alarm", entityId: string | undefined, words: string): boolean {
+  const cards = useDeviceIssueCards();
+  return !!entityId && cardsSayState(cards, kind, entityId, words);
 }
 
 function DeviceIssueCards({ cards, faults, onOpen }: {
