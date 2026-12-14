@@ -1,3 +1,8 @@
+## 0.12.573
+
+- The pop-up after a button press, and the line it leaves on the message, now follow each chat's language (the same ten languages as the card's Status): Done, Not a problem, approvals, Continue, fault and command offers, photos and report buttons. A language without one reads it whole in English. A refused or expired siren request reads one line in the chat's language, never half French, half English. One case, one answer: "Already answered." replaces "Already decided" and "Already continued", and a press on an alert already closed answers so and takes the buttons off that message. The VESTA UI's own pop-ups stay English, as the VESTA UI has one language.
+- Times in a card's Status follow one rule, past midnight too: the time alone on the alert's day, "on 14/12 at 00:05" on another day (in French "le 14/12 à 00:05"). The siren line, "Someone is inside", the lock lines and "came home at" now follow it. The English siren line reads "Siren offered to the Owner at 18:35".
+
 ## 0.12.572
 
 - When an alert's message to a chat does not go out because of a Telegram hiccup, it is now sent again at the next housekeeping (every 30s, for up to 2 hours), as the alert stands then, ringing if its step rang. Before, only changes were sent again, and that chat got no card until the next step that rang. An approval or siren request whose message is still owed waits for it instead of saying it could not be delivered; the siren still always needs a person's press. A message someone deleted is marked gone at once, so a visit's new photo no longer tries it again. A message Telegram refuses as written is no longer retried for 2 hours.
