@@ -27,7 +27,7 @@ import TaskCard from "./TaskCard";
 import { formatMoney } from "@/utils/money";
 import { useListEditor } from "./ListEditor";
 import LogCompletion from "./LogCompletion";
-import { LogTaskButton } from "./WorkButtons";
+import { WorkButton } from "./WorkButtons";
 import ScheduleEditor, { useScheduleForm, type ScheduleForm } from "./ScheduleEditor";
 import { ListSection } from "@/components/common/FoldedList";
 import Button from "@/components/common/Button";
@@ -115,7 +115,7 @@ function TaskBoard({ form }: { form: ScheduleForm }) {
           <TaskCard status={s} room={roomOf(s.schedule)} onRemove={() => removeSchedule(s.schedule.id)}
             actions={<>
               {s.schedule.enabled && (
-                <LogTaskButton onClick={() => (log.editing === s.schedule.id ? log.close() : log.edit(s.schedule.id))} />
+                <WorkButton kind="logTask" main onClick={() => (log.editing === s.schedule.id ? log.close() : log.edit(s.schedule.id))} />
               )}
               <Button onClick={() => void updateSchedule(s.schedule.id, { enabled: !s.schedule.enabled })}>
                 {s.schedule.enabled ? "Pause" : "Resume"}

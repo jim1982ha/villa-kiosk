@@ -33,7 +33,7 @@ import type { Since } from "@/config/presence";
 
 export type AttentionKind = "unavailable" | "fault" | "schedule" | "alarm";
 
-/** The Cockpit tab a link line of Open issues opens (AttentionItem `opens`). */
+/** The Cockpit tab a link line of Open issues opens (AttentionItem `linksTo`). */
 export type LinkTab = "schedule" | "tickets";
 
 /** The key of Open issues' one line of late maintenance tasks (attentionOf). */
@@ -53,7 +53,7 @@ function lateTasksLine(tasks: readonly LateTask[]): AttentionItem | null {
     kind: "schedule",
     title: `${countOf(tasks.length, "maintenance task")} late`,
     source: "schedule",
-    opens: "schedule",
+    linksTo: "schedule",
     lateTasks: [...tasks],
     ...(since.length ? { openedAt: new Date(Math.min(...since)).toISOString() } : {}),
   };
@@ -77,7 +77,7 @@ export interface AttentionItem {
   entityId?: string;
   /** Set on a line that is a link, never a card (the late tasks' "2 maintenance tasks late", kind "schedule"): the
    *  Cockpit tab it opens, where each of them has its one card. */
-  opens?: LinkTab;
+  linksTo?: LinkTab;
   /** Set on the late tasks' line: the tasks it counts, so a profile is told only of those about a device it may open
    *  (attentionFor), as their cards were. */
   lateTasks?: LateTask[];

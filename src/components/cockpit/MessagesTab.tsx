@@ -44,6 +44,7 @@ import { useCardWork, type CardWork } from "@/components/fm/WorkButtons";
 import { withCount } from "@/utils/countBadge";
 import { countOf } from "@/utils/countOf";
 import EmptyLine from "@/components/common/EmptyLine";
+import TextLink from "@/components/common/TextLink";
 import Button from "@/components/common/Button";
 
 /** ⚠️ ONE CARD OF THE INBOX, WHATEVER IT HOLDS (owner, 2026-11-01: "NEVER add dedicated lines of code for specific
@@ -61,7 +62,7 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
   onOpenEntity: (id: string) => void;
   onEditTicket: (ticketId: string) => void;
   onRaiseTicket: (entityId: string) => void;
-  /** A link line's tab opened (CardView `opens`: the Schedule tab of "2 maintenance tasks late"). */
+  /** A link line's tab opened (CardView `linksTo`: the Schedule tab of "2 maintenance tasks late"). */
   onOpenTab: (tab: LinkTab) => void;
   /** A link line to a ticket (CardView `ticket`: its device wrong again): that ticket's card in the Tickets tab. */
   onShowTicket?: (ticketId: string) => void;
@@ -72,10 +73,10 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
 }) {
   const ref = useInView<HTMLDivElement>(!!focused || (opened && !!onToggle), "start");
   const live = watch ? <WatchLive camera={watch.camera} onOpenEntity={onOpenEntity} /> : null;
-  if (item.kind === "issue" && item.card.opens) {
-    const { opens, ticket } = item.card;
-    const open = !canManage || !opens ? undefined
-      : ticket && onShowTicket ? () => onShowTicket(ticket) : () => onOpenTab(opens);
+  if (item.kind === "issue" && item.card.linksTo) {
+    const { linksTo, ticket } = item.card;
+    const open = !canManage ? undefined
+      : ticket && onShowTicket ? () => onShowTicket(ticket) : () => onOpenTab(linksTo);
     return <div ref={ref} className="messages-card"><IssueLink card={item.card} onOpen={open} /></div>;
   }
   return (
@@ -92,15 +93,11 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
 
 /** ⚠️ A LINK, NEVER A SECOND CARD (owner, 2026-12-14: "there can be links of course, when relevant"): a line of Open
  *  issues that counts problems whose one card is on another Cockpit tab ("2 maintenance tasks late", each task's card
- *  on the Schedule tab's board), its words the link that opens that tab, as a readiness check's linked word does
- *  (.fm-text-link). No buttons, no Status: those are the card's. `onOpen` absent (a profile without that tab): its
- *  words alone. */
+ *  on the Schedule tab's board; a ticket's device wrong again, its ticket's card), its words the link (TextLink, the
+ *  one link). No buttons, no Status: those are the card's. `onOpen` absent (a profile without that tab): its words
+ *  alone. */
 function IssueLink({ card, onOpen }: { card: CardView; onOpen?: () => void }) {
-  return (
-    <p className="body-text">
-      {onOpen ? <button type="button" className="fm-text-link" onClick={onOpen}>{card.title}</button> : card.title}
-    </p>
-  );
+  return <p className="body-text"><TextLink onGo={onOpen}>{card.title}</TextLink></p>;
 }
 
 /** ⚠️ A VISIT'S WATCH LIVE (owner, 2026-12-06, option B1): the camera that took the visit's main photo, opened in the
@@ -282,7 +279,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
               config/cockpitIssues) */}
           {view.openCount === 0 ? <EmptyLine>{inProgress > 0
             ? <>Nothing else needs attention. {countOf(inProgress, "ticket")} in progress{canManage
-              ? <>, <button type="button" className="fm-text-link" onClick={() => onOpenTab("tickets")}>in the Tickets tab</button></> : ""}.</>
+              ? <>, <TextLink onGo={() => onOpenTab("tickets")}>in the Tickets tab</TextLink></> : ""}.</>
             : "Nothing needs attention."}</EmptyLine> : <Pager paged={issuesPaged} />}
         </ListSection>
       )}

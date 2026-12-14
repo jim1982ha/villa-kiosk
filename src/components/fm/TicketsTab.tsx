@@ -9,6 +9,10 @@
 // and under Issues › Closed. The Inbox leaves it out now (config/cockpitIssues); this tab says what that card said:
 // when VESTA looks again, and when a closed ticket VESTA confirms closes.
 //
+// ⚠️ ITS HEAD IS THE TICKET'S ONE CARD (architecture review, 2026-12-14, item 6): this tab put its head together by hand
+// (its stage, its device's live state, its Watch words, its next check) while the notice of its alert drew another
+// card. Both draw cockpitIssues' card of the ticket (cockpitCard.ticketCard) through cardFace now.
+//
 // ⚠️ A NEW TICKET IS OPENED HERE (owner, 2026-11-02: "it makes no sense to see the dedicated button in the Inbox page";
 // it sat on the Inbox's filters' line from 2026-10-31): the tab's own Open Ticket, a device window's and an Inbox
 // card's Open Ticket for a device with no record all open this one form (FaultForm), which saves a ticket in progress.
@@ -21,20 +25,21 @@ import { useInView } from "@/hooks/useInView";
 import { Wrench } from "lucide-react";
 import { useConfig } from "@/config/ConfigContext";
 import { recordDevicePill } from "@/config/attention";
-import { confirmingFace, ticketCheck, ticketFace } from "@/config/cockpitCard";
+import { cardFace, type CardView } from "@/config/cockpitCard";
+import { cardOfTicket } from "@/config/cockpitIssues";
 import { useVillaModel } from "@/config/VillaModel";
 import { recordCardRoom } from "@/config/deviceGroups";
 import { roomLabel } from "@/config/devicePlace";
 import { useFmData } from "@/fm/FmDataContext";
 import { useHA } from "@/ha/HAStateStore";
-import { alertNumberOf, faultBegan } from "@/fm/fmEngine";
+import { faultBegan } from "@/fm/fmEngine";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
-import { messageOfAlert } from "@/messages/messagesModel";
+import { issueAsTold } from "@/messages/messagesModel";
 import { AnnouncementContent } from "@/components/messages/AnnouncementContent";
 import { closedTicketsNow, confirmingTickets } from "@/fm/faultStanding";
 import { useAgent } from "@/agent/AgentContext";
 import { useNow } from "@/hooks/useInterval";
-import { closedActions, helpAsked, ticketActions, ticketCards, workRecord, type DeviceWork } from "@/fm/deviceWork";
+import { closedActions, helpAsked, ticketActions, ticketsByDevice, workRecord, type DeviceWork } from "@/fm/deviceWork";
 import type { FmTicket } from "@/fm/fmTypes";
 import RecordCard, { DeviceChip, RecordGroup } from "./RecordCard";
 import { RecordNotes } from "./RecordMeta";
@@ -42,7 +47,6 @@ import FaultForm from "./FaultForm";
 import { useListEditor } from "./ListEditor";
 import type { DeviceOption } from "./DeviceSearchPicker";
 import { faultHistory, storyLines } from "@/fm/faultNotes";
-import type { RecordStatus } from "./RecordCard";
 import { closedTold } from "@/fm/faultConfirm";
 import { SourceIcons } from "./sourceIcons";
 import WorkButtons, { WorkButton, useCardWork } from "./WorkButtons";
@@ -52,13 +56,6 @@ import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
 import { useFmTerms } from "@/fm/useFmTerms";
 import { formatMoney } from "@/utils/money";
 import type { Landing } from "@/pages/screen";
-
-/** What a ticket's card says beside its record's own head (TicketsTab card). */
-interface CardHead {
-  status?: RecordStatus[]; statusTip?: string; who?: string; check?: { pill: string; tip: string };
-  /** Its device's live state, before its own state (cockpitIssues `ticketStates`): lost contact, an alarm. */
-  live?: RecordStatus[];
-}
 
 /** The card a link asked for, brought into view (useInView), as an Inbox card a warning opened on. */
 function InView({ active, children }: { active: boolean; children: ReactNode }) {
@@ -89,18 +86,17 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
   const { entities } = useHA();
   /** Every card's buttons carried out: Done's form, Need help, Close's question, Reopen's form (WorkButtons). */
   const work = useCardWork();
-  // VESTA's own timing, read again every minute as the Inbox's cards are (cockpit/useVillaAttention): the next check, and
-  // a closed ticket going from being confirmed to Closed
+  // VESTA's own timing, read again every minute as the Inbox's cards are (cockpit/useVillaAttention): a closed ticket
+  // going from being confirmed to Closed
   const cadence = useAgent().status?.cadence ?? null;
   const now = useNow(60_000);
-  // VESTA's messages, for the card of a ticket an alert raised: the alert's message is drawn inside it, as its Inbox card
-  // drew it (messagesModel.messagePlaces lists it nowhere else)
-  // ...and what each ticket in progress says of its device (cockpitIssues `ticketStates`: its live state, or right again
-  // its Watch words), from the same lines its Inbox card held
+  // each ticket's one card (cockpitIssues `tickets`: its head, as the notice of its alert draws it), joined to VESTA's
+  // message of its alert as that notice joins it (messagesModel.issueAsTold): the message is drawn inside the card
+  // (messagesModel.messagePlaces lists it nowhere else)
   const { kept, issues } = useAnnouncements();
-  const stateOf = (records: readonly FmTicket[]) => records.map((r) => issues.ticketStates[r.id]).find(Boolean);
+  const cardOf = (t: FmTicket): CardView => issueAsTold(cardOfTicket(issues, t), kept);
 
-  const tickets = useMemo(() => ticketCards(data.tickets, cardOfRecord), [data.tickets, cardOfRecord]);
+  const tickets = useMemo(() => ticketsByDevice(data.tickets, cardOfRecord), [data.tickets, cardOfRecord]);
   // ⚠️ IN PAGES OF TEN, AS CLOSED (owner, 2026-12-06: "long lists are pages of ten"); a card is a device's tickets
   const paged = usePaged(tickets, PAGE_CARDS);
   // ⚠️ THE CLOSED ONES ARE A SECTION OF THEIR OWN, FOLDED AND PAGED (owner, 2026-10-14): the VESTA Agent clears several
@@ -150,40 +146,41 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
 
   /** One record, as every Facility card is drawn (RecordCard): its title, when/where/who, its notes, photos and
    *  reports, the cost of the work that resolved it. Tapping it edits it. */
-  const record = (t: FmTicket, actions?: ReactNode, framed = true, stated = true, head?: CardHead) => {
+  const record = (t: FmTicket, actions?: ReactNode, framed = true, stated = true) => {
     // ⚠️ AN EDIT TAKES ITS CARD'S PLACE (owner, 2026-11-01: tapping a ticket opened a second card, its form, at the
     // top of the tab, out of view); the form brings itself into view (FmForm), and closes when its record leaves the
     // list (ListEditor)
-    return editor.inPlace(t.id, card(t, actions, framed, stated, head),
+    return editor.inPlace(t.id, card(t, actions, framed, stated),
       () => <FaultForm editing={t} deviceOptions={deviceOptions} onDone={editor.close} />);
   };
 
-  /** `stated`: the record says its state (its pill) and who moved it; false for a ticket's records after its first,
-   *  whose card says them once. `head`: what its card says beside them (its next check; a ticket being confirmed, its
-   *  Watch line in place of its state). */
-  const card = (t: FmTicket, actions?: ReactNode, framed = true, stated = true, head: CardHead = {}) => {
+  /** `stated`: the record says its state (its first line, its next check) and who moved it; false for a ticket's records
+   *  after its first, whose card says them once. */
+  const card = (t: FmTicket, actions?: ReactNode, framed = true, stated = true) => {
     const work = data.completions.find((c) => c.ticketId === t.id && c.costId);
     const cost = work ? data.costs.find((c) => c.id === work.costId) : undefined;
     const pill = recordDevicePill(t, { devices: { recordCard }, entityMap: config.entityMap, entities });
-    // ⚠️ ITS HEAD AS ITS INBOX CARD'S (cockpitCard.ticketFace; owner, 2026-11-05, the "Status on top" card): its stage in
-    // its strip, who moved it under its words, never the stage or the time twice; its alert's name the strip's chip
-    const face = ticketFace(t, stated);
+    // ⚠️ ITS HEAD IS THE TICKET'S ONE CARD'S (cockpitCard.ticketCard through cardFace, as its alert's notice draws it;
+    // owner, 2026-11-05, the "Status on top" card): its name, its alert's name the strip's chip, its time, its icon; its
+    // first line its device's live state in its colour (a leak sounding again: red) then its stage, or, its device right
+    // again or the ticket being confirmed, when it closes ("Closes 14:49") with its (i); its next check (owner,
+    // 2026-12-14: its Inbox card is gone); who moved it, never the stage or the time twice
+    const view = cardOf(t), face = cardFace(view), who = face.parts[0]?.who ?? null;
+    // its next check: the card's, or, right again ("Closes 14:49" its first line), its part's kept beside it
+    const check = face.check ?? face.parts[0]?.check;
     // ⚠️ ITS ALERT'S MESSAGE INSIDE IT (owner, 2026-12-14: a ticket lives here alone): VESTA's card of its alert, its
     // photos, "To:" and Status, as the Inbox's card drew it in place of the record's own story (IssueCard LineWords)
-    const told = messageOfAlert(alertNumberOf(t), kept);
+    const told = view.lines[0]?.told;
     return (
-      <RecordCard key={t.id} framed={framed} title={face.title} actions={actions}
-        // its device's live state first, in its colour (a leak sounding again: red), then where it stands
-        status={stated ? [...(head.live ?? []), ...(head.status ?? face.status)] : undefined}
+      <RecordCard key={t.id} framed={framed} title={view.title} actions={actions}
+        status={stated ? face.status : undefined}
         {...(isShown([t]) ? { tone: "cockpit-focus" } : {})}
         number={face.number}
-        who={head.who ?? face.who}
-        {...(head.statusTip ? { statusTip: head.statusTip } : {})}
-        {...(head.check ? { check: head.check } : {})}
+        who={stated ? who : null}
+        {...(stated && face.statusTip ? { statusTip: face.statusTip } : {})}
+        {...(stated && check ? { check } : {})}
         // where it comes from, the icon its Inbox card leads with (owner, 2026-11-01, the audit)
         lead={face.icons ? <SourceIcons {...face.icons} /> : undefined}
-        // its next check (cockpitCard.ticketCheck): ⚠️ IT WAS LEFT TO THE INBOX CARD OF ITS FAULT (owner, 2026-11-05),
-        // and that card is gone (owner, 2026-12-14: a ticket lives here alone)
         // ⚠️ WHAT IT SAYS NOW, ITS HISTORY FOLDED (owner, 2026-12-08: "where are the last 2 lines coming from, knowing
         // that I can only see this when I edit the ticket?"): its words are its details, as its form holds them; its
         // steps' notes and its last rename are its Status, folded, as every Cockpit card's (faultNotes.faultHistory)
@@ -219,18 +216,11 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
   const ticket = (g: DeviceWork) => {
     const records = g.records.map(workRecord);
     const buttons = <WorkButtons actions={ticketActions(records)} cardKey={g.key} work={work} asked={helpAsked(records)} onOpen={open} />;
-    // the card's one next check, the soonest of its records', on its first record as its state is
-    const check = ticketCheck(g.records, cadence, new Date(now));
-    // its device's live state, and right again its Watch words ("Closes 14:49", what it reads since when) in place of
-    // its stage, as its Inbox card and the Watch said them (review of 2026-12-14)
-    const state = stateOf(g.records);
-    const watch = state?.watch ? confirmingFace(state.watch) : null;
-    const head: CardHead = { ...(check ? { check } : {}), ...(state?.live.length ? { live: state.live } : {}),
-      ...(watch ? { status: watch.status, statusTip: watch.statusTip, who: watch.who } : {}) };
-    const drawn = g.records.length === 1 ? record(g.records[0], buttons, true, true, head) : (
+    // its first record says the card's state and its next check (the soonest of its records': cockpitIssues), once
+    const drawn = g.records.length === 1 ? record(g.records[0], buttons) : (
       // several records of one device: one frame, its buttons its last part, under every record (RecordCard rule 6)
       <RecordGroup actions={buttons}>
-        {g.records.map((t, i) => record(t, undefined, false, i === 0, i === 0 ? head : {}))}
+        {g.records.map((t, i) => record(t, undefined, false, i === 0))}
       </RecordGroup>
     );
     return <InView key={g.key} active={isShown(g.records)}>{drawn}</InView>;
@@ -262,7 +252,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
       {confirming.length > 0 && <div className="fm-list">{confirming.map((c) => (
         <InView key={c.ticket.id} active={isShown([c.ticket])}>
           {record(c.ticket, <WorkButtons actions={closedActions(workRecord(c.ticket), closedTold(c.ticket).reopen)}
-            cardKey={`confirming:${c.ticket.id}`} work={work} onOpen={open} />, true, true, confirmingFace(c))}
+            cardKey={`confirming:${c.ticket.id}`} work={work} onOpen={open} />)}
         </InView>
       ))}</div>}
 

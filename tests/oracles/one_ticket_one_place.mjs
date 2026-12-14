@@ -2,7 +2,7 @@
 // case", then "Yes" to a ticket living only in the Tickets tab). A ticket in progress was a card under Inbox › Open
 // issues and again in the Tickets tab; a closed one under Issues › Closed and Tickets › Closed; one VESTA confirmed on
 // Watch and already in Tickets › Closed. Driven through the real path: the villa's items (attentionOf), the profile's
-// view (attentionFor), the Inbox's lists (cockpitIssues → messagePlaces) and the Tickets tab's (ticketCards,
+// view (attentionFor), the Inbox's lists (cockpitIssues → messagePlaces) and the Tickets tab's (ticketsByDevice,
 // confirmingTickets, closedTicketsNow). Each record is counted in every list; a ticket is in exactly one, the Tickets
 // tab's, at each stage, and a fault never taken on stays in the Inbox.
 import { ck, done } from "../consistency/check.mjs";
@@ -10,7 +10,7 @@ const { devicesOf } = await import("../consistency/devices.mjs");
 const { attentionOf, attentionFor } = await import("@/config/attention");
 const { cockpitIssues } = await import("@/config/cockpitIssues");
 const { messagePlaces } = await import("@/messages/messagesModel");
-const { ticketCards, deviceTickets } = await import("@/fm/deviceWork");
+const { ticketsByDevice, deviceTickets } = await import("@/fm/deviceWork");
 const { closedTicketsNow, confirmingTickets } = await import("@/fm/faultStanding");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
 
@@ -55,7 +55,7 @@ const lists = {
   "Open issues": cardIds(places.issues.open),
   "Watch": cardIds(places.issues.watched),
   "Issues › Closed": cardIds(places.issues.closed),
-  "Tickets": ticketCards(fmData.tickets, devices.cardOfRecord).flatMap((g) => g.records.map((t) => t.id)),
+  "Tickets": ticketsByDevice(fmData.tickets, devices.cardOfRecord).flatMap((g) => g.records.map((t) => t.id)),
   "Tickets, being confirmed": confirmingTickets(fmData, CADENCE, NOW).map((c) => c.ticket.id),
   "Tickets › Closed": closedTicketsNow(fmData, CADENCE, NOW).map((t) => t.id),
 };
@@ -79,15 +79,47 @@ ck("the alerts of the tickets are told for a link (#91 in progress, #92 being co
    [91, 92].every((n) => issues.ticketAlerts.includes(n)), issues.ticketAlerts);
 
 console.log("\n  a ticket's device wrong again (review of 2026-12-14, B2):");
-const links = places.issues.open.filter((c) => c.opens === "tickets");
+const links = places.issues.open.filter((c) => c.linksTo === "tickets");
 ck("Open issues holds ONE link line for the ticket whose device is offline, opening that ticket (no buttons, no Status), in the offline grey",
    links.length === 1 && links[0].ticket === "t1" && links[0].lines.every((l) => l.actions.length === 0)
    && /ticket in progress$/.test(links[0].title) && /unavailable/i.test(links[0].title) && links[0].tone === "lost",
    links.map((c) => ({ title: c.title, ticket: c.ticket, tone: c.tone })));
 ck("  ...counted as an open issue: the Issues count is the fault and that link", places.issues.open.length === 2,
    places.issues.open.map((c) => c.key));
-ck("  ...the ticket's card says its device's live state, from the same line (Unavailable), before its stage",
-   (issues.ticketStates.t1?.live ?? []).map((x) => x.text).join() === "Unavailable", issues.ticketStates.t1);
+{
+  const { cardFace } = await import("@/config/cockpitCard");
+  const t1 = issues.tickets.find((c) => c.ticket === "t1");
+  const said = t1 ? cardFace(t1).status.map((x) => x.text) : [];
+  ck("  ...the ticket's card says its device's live state, from the same line (Unavailable), before its stage",
+     said.join() === "Unavailable,Ticket in progress", said);
+  ck("  ...the link line and the ticket's own card say one link, the same words for the device's window",
+     t1?.link === links[0]?.title, { card: t1?.link, line: links[0]?.title });
+}
+{
+  // review of the ticket's one card: what the Tickets tab and the notice draw (its card joined to VESTA's message of its
+  // alert, messagesModel.issueAsTold, through cardFace)
+  const { cardFace, ticketCard } = await import("@/config/cockpitCard");
+  const { issueAsTold } = await import("@/messages/messagesModel");
+  const drawn = (card, kept) => cardFace(issueAsTold(card, kept));
+  const t1 = issues.tickets.find((c) => c.ticket === "t1");
+  const saying = ann(3, { feed: "vesta", key: "incident:91", title: "#91-P2", text: "Door lock unavailable" });
+  ck("  ...its device's live state stays on its first line when VESTA's message of its alert says it too",
+     !!t1 && drawn(t1, [saying]).status.map((x) => x.text).join() === "Unavailable,Ticket in progress", t1 && drawn(t1, [saying]).status);
+  const t2 = issues.tickets.find((c) => c.ticket === "t2");
+  const told92 = ann(4, { feed: "vesta", key: "incident:92", title: "#92-P2", text: "Gate lock jams" });
+  const who2 = t2 && drawn(t2, [told92]).parts[0]?.who;
+  ck("  ...a closed ticket VESTA confirms keeps how it was closed under \"Closes …\", its alert's message joined or not",
+     !!who2 && who2 === (t2 && drawn(t2, []).parts[0]?.who) && /JM/.test(who2), who2);
+  const watch = confirmingTickets(fmData, CADENCE, NOW)[0];
+  const check = { text: "x", at: null, when: "02:00", pill: "next check 02:00", tip: "x" };
+  const right = drawn(ticketCard(open, { watch, check }), [ann(5, { feed: "vesta", key: "incident:91", title: "#91-P2", text: "Lock back" })]);
+  ck("  ...a ticket whose device reads right again: \"Closes …\" first, its next check still beside it, how it cleared under it",
+     (/^Closes/.test(right.status[0]?.text ?? "") && (right.check ?? right.parts[0]?.check)?.pill === "next check 02:00"
+       && !!right.parts[0]?.who), { status: right.status, check: right.parts[0]?.check, who: right.parts[0]?.who });
+  ck("  ...the alerts kept for the Tickets tab are those of its cards, one list (#91 in progress, #92 being confirmed)",
+     JSON.stringify([...issues.ticketAlerts].sort()) === JSON.stringify([...new Set(issues.tickets.flatMap((c) => c.lines.map((l) => l.alertNumber)).filter((n) => n !== undefined))].sort()),
+     issues.ticketAlerts);
+}
 ck("one ticket in progress is told to Open issues' empty line (never \"Nothing needs attention\" over a ticket)", issues.inProgress === 1, issues.inProgress);
 {
   // a leak sounding again on a ticket's sensor: a red link, first in Open issues
@@ -101,8 +133,8 @@ ck("one ticket in progress is told to Open issues' empty line (never \"Nothing n
   const alarmed = v2.attentionItems.some((i) => i.kind === "alarm");
   ck("  ...a leak sounding on a ticket's sensor: one red link line first in Open issues, and the ticket's card says it in red",
      alarmed && (i2.open.length === 1 && i2.open[0].ticket === "t9" && i2.open[0].tone === "danger"
-       && (i2.ticketStates.t9?.live ?? []).some((x) => /danger/.test(x.tone))),
-     { alarmed, open: i2.open.map((c) => ({ title: c.title, tone: c.tone })), states: i2.ticketStates.t9 });
+       && (i2.tickets.find((c) => c.ticket === "t9")?.status ?? []).some((x) => /danger/.test(x.tone))),
+     { alarmed, open: i2.open.map((c) => ({ title: c.title, tone: c.tone })), card: i2.tickets.find((c) => c.ticket === "t9") });
   // owner, 2026-12-14 (the recommended answer): a Guest has no Tickets tab, so it is shown no ticket anywhere: the leak an
   // ordinary open issue (no link line, no "ticket in progress"), no ticket's card, no alert kept for one, nothing counted
   const g2 = cockpitIssues(v2, { fmData: fm2, cadence: CADENCE, now: new Date(NOW), entities: ents, entityMap: {}, resolvedRooms: {}, tickets: false });
@@ -110,10 +142,10 @@ ck("one ticket in progress is told to Open issues' empty line (never \"Nothing n
   const gb = buttonOfPlaces(messagePlaces({ ...g2, announcements: [] }), g2.inProgress);
   const words = JSON.stringify(g2.open);
   ck("  ...for a Guest: the leak an ordinary open issue in red, no \"ticket in progress\" anywhere, the button one open issue",
-     g2.open.length === 1 && !g2.open[0].ticket && !g2.open[0].opens && g2.open[0].tone === "danger" && !/in progress/i.test(words)
+     g2.open.length === 1 && !g2.open[0].ticket && !g2.open[0].linksTo && g2.open[0].tone === "danger" && !/in progress/i.test(words)
      && g2.tickets.length === 0 && g2.ticketAlerts.length === 0 && g2.inProgress === 0
      && gb.count === 1 && gb.level === "danger" && gb.summary === "1 open issue",
-     { open: g2.open.map((c) => ({ title: c.title, tone: c.tone, opens: c.opens, ticket: c.ticket })), button: gb });
+     { open: g2.open.map((c) => ({ title: c.title, tone: c.tone, linksTo: c.linksTo, ticket: c.ticket })), button: gb });
   const { cockpitButtonOf } = await import("@/messages/messagesModel");
   const b2 = cockpitButtonOf(messagePlaces({ ...i2, announcements: [] }), i2.inProgress);
   ck("  ...and the top bar's Cockpit button counts it 1, pulsing, the ticket said in its tip",
