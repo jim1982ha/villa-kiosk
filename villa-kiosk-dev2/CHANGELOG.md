@@ -1,3 +1,7 @@
+## 2.496.1047
+
+- The Cockpit button in the top bar now says what the Inbox says: its number counts the open issues and the visits waiting, it turns amber (or pulses for an alarm) only for those, and its tip names them, for example "1 open issue · 1 ticket in progress". A ticket someone has taken on, on a device that reads right, no longer turns it amber: the tip says "1 ticket in progress". The map keeps its amber marks as before.
+
 ## 2.496.1046
 
 - Tickets: a ticket now has one card, in the Tickets tab, whether in progress, being checked by VESTA after its close, or closed. It no longer shows under Inbox › Open issues, Watch or Closed. The ticket card shows its device's state, when VESTA checks next, and VESTA's alert message with its photos.
