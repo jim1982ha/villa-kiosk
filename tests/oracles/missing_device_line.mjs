@@ -6,7 +6,7 @@
 //
 // Driven by value through the production path: the villa's devices (villaDevices, over a states fixture), the items
 // (attentionOf), the cards (groupAttention → cockpitCard), the Inbox's alert card drawn (issueAsTold → CockpitAttentionRow), and
-// the counts (attentionFor's health). Placeholder ids.
+// the counts (the top bar's Cockpit button, cockpitButtonFor). Placeholder ids.
 import { ck, done } from "../consistency/check.mjs";
 import { h, draw, inside, text } from "../consistency/screen.mjs";
 const { villaDevices } = await import("@/config/deviceGroups");
@@ -18,6 +18,7 @@ const { attentionOf, attentionFor } = await import("@/config/attention");
 const { cockpitCard } = await import("@/config/cockpitCard");
 const { NOT_IN_HA } = await import("@/utils/deviceHealth");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
+const { cockpitButtonFor } = await import("../consistency/cockpitButton.mjs");
 const { CockpitAttentionRow } = await import("@/components/cockpit/IssueCard");
 const { issueAsTold } = await import("@/messages/messagesModel");
 const { parseVestaMessage } = await import("@/messages/announcements");
@@ -38,7 +39,8 @@ function cockpit(entities, tickets = [], villaRead = true) {
   const problems = { devices, attentionItems: attentionOf({ devices, entities, entityMap: {}, resolvedRooms: {},
     fmData: { ...EMPTY_FM_DATA, tickets } }).attentionItems };
   const view = attentionFor(problems, () => true);
-  return { view, cards: view.attentionGroups.map((g) => cockpitCard(g, null)) };
+  return { view, cards: view.attentionGroups.map((g) => cockpitCard(g, null)),
+    button: cockpitButtonFor(view, { entities, fmData: { ...EMPTY_FM_DATA, tickets } }) };
 }
 const cardOf = (cards, id) => cards.find((c) => c.entityId === id);
 const words = (card) => card?.lines.map((l) => l.text) ?? [];
@@ -46,12 +48,12 @@ const pills = (card) => card?.status?.map((s) => s.text) ?? [];
 
 console.log("  a device the villa's system no longer has:");
 {
-  const { cards, view } = cockpit(live);
+  const { cards, button } = cockpit(live);
   ck(`its card carries the "${NOT_IN_HA}" pill`, pills(cardOf(cards, LOCK)).join("|") === NOT_IN_HA, pills(cardOf(cards, LOCK)));
   ck("  ...beside the strip's \"Unavailable\", in the same pill", pills(cardOf(cards, STRIP)).join("|") === "Unavailable",
      pills(cardOf(cards, STRIP)));
-  ck("  ...and the counts count it: two things need attention", view.health.summary === "2 things need attention.",
-     view.health.summary);
+  ck("  ...and the top bar's Cockpit button counts it: 2 open issues, amber", button.count === 2 && button.level === "warn"
+     && button.summary === "2 open issues", button);
 }
 {
   const { cards } = cockpit(live, [alertTicket]);
@@ -85,8 +87,8 @@ console.log("  a device the villa's system no longer has:");
 }
 console.log("  before the villa has been read whole:");
 {
-  const { cards, view } = cockpit({}, [], false);
-  ck("no device is Missing or Unavailable, and nothing is counted", cards.length === 0 && view.health.level === "ok",
+  const { cards, button } = cockpit({}, [], false);
+  ck("no device is Missing or Unavailable, and nothing is counted", cards.length === 0 && button.count === 0 && button.level === "ok",
      cards.map((c) => `${c.title}: ${words(c)}`));
 }
 

@@ -7,7 +7,8 @@
 
 import { VILLA_ALERT_ORIGIN } from "@/fm/faultOrigin";
 import { CARD_TONE_RANK, cardOfLine, cardOfLines, cockpitCard, leadLine, othersFirst, saysWord, toldShown, type CardLine, type CardView } from "@/config/cockpitCard";
-import { groupAttention, type AttentionItem } from "@/config/attention";
+import { groupAttention, type AttentionItem, type VillaHealthLevel } from "@/config/attention";
+import { countOf } from "@/utils/countOf";
 import { alertStage, incidentKey, statusWords, versionOf, VISIT_PRESS, type Announcement, type VillaCardFields } from "./announcements";
 import { WORK_ACTIONS, type WorkAction, type WorkActionKind } from "@/fm/deviceWork";
 import { STAGE_WORDS } from "@/fm/fmEngine";
@@ -709,4 +710,38 @@ export function messagesView({ open, watched, closed: closedFaults = [], announc
     shows: { issues: showIssues, notifications: showNotes, reports: showReports, visits: showVisits },
     holder: places.holder,
   };
+}
+
+/** What the top bar's Cockpit button says, read from the Inbox's own lists: its number, its colour and its tip. */
+export interface CockpitButton {
+  /** The Inbox's open issues (Issues filter). */
+  open: number;
+  /** The rings and visits waiting for a press (Visits filter). */
+  visits: number;
+  /** Its number: the open issues and the visits waiting, the Issues and Visits filters' counts added up. */
+  count: number;
+  /** The tickets someone has taken on (the Tickets tab's count), said in the tip, never counted nor coloured. */
+  ticketsInProgress: number;
+  /** "danger" (pulsing) for an open issue in danger (an alarm, a critical device offline), "warn" (amber) for any other
+   *  open issue or a visit waiting, "ok" when nothing waits: the one status colour table's meanings. */
+  level: VillaHealthLevel;
+  /** Its parts in words ("1 open issue · 1 visit waiting · 1 ticket in progress"); "" when there is none. */
+  summary: string;
+}
+
+/** ⚠️ THE BUTTON SAYS WHAT THE INBOX SAYS (architecture review, 2026-12-14; owner: "do the recommended ones"): its colour
+ *  and tip were the villa's health (all of attention's rows) and its number the Inbox's, so a ticket in progress on a
+ *  device reading right turned it amber with no number and "1 thing needs attention", while the Inbox said "Nothing else
+ *  needs attention. 1 ticket in progress". Number, colour and tip are all read here, from the same lists. */
+export function cockpitButtonOf(places: Pick<InboxPlaces, "issues" | "waitingVisits">, ticketsInProgress: number): CockpitButton {
+  const open = places.issues.open.length;
+  const visits = places.waitingVisits;
+  const level: VillaHealthLevel = places.issues.open.some((c) => c.tone === "danger") ? "danger"
+    : open + visits > 0 ? "warn" : "ok";
+  const summary = [
+    open > 0 ? countOf(open, "open issue") : "",
+    visits > 0 ? `${countOf(visits, "visit")} waiting` : "",
+    ticketsInProgress > 0 ? `${countOf(ticketsInProgress, "ticket")} in progress` : "",
+  ].filter(Boolean).join(" · ");
+  return { open, visits, count: open + visits, ticketsInProgress, level, summary };
 }
