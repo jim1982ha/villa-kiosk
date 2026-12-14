@@ -56,7 +56,6 @@ import { useTapOrHold } from "@/hooks/useTapOrHold";
 import { ASK_VESTA, HOME, ROOMS, family, holdHint, holdTip } from "@/config/holdActions";
 import { shownFamilies, useBadgeSize } from "./MapKeys";
 import type { Doors } from "@/auth/doors";
-import { useVillaAttention } from "@/components/cockpit/useVillaAttention";
 import type { VillaHealthLevel } from "@/config/attention";
 import { formatCountBadge } from "@/utils/countBadge";
 import { useConversation } from "@/messages/ConversationContext";
@@ -158,15 +157,6 @@ export default function HUD({
   const { flash: homeFlash, buttonProps: homeButtonProps } =
     useHomeAnchor(onApplyOverviewDefault, onSaveOverviewDefault);
 
-  // THE SAME "needs attention" count Cockpit's own Needs Attention section
-  // shows — unavailable devices + open faults + overdue schedules + active
-  // alarms, via the one shared computation (see useVillaAttention's own
-  // docstring). This button/menu badge used to show unavailableIds.length
-  // alone, computed separately here from before Needs Attention was
-  // unified — reported as "the button says 4, the modal says 5 things need
-  // attention" once the two definitions had quietly drifted apart.
-  const { attentionGroups, health } = useVillaAttention();
-
   // (Facility's own button and count are gone, 2.496.273: its tabs live in the
   // Cockpit, and the Cockpit's count already includes faults and overdue work.)
   // ⚠️ THE ROBOT ONLY WHILE VESTA RUNS (ticket 21 of "One inbox", owner 2026-10-28: "the robot, microphone and VESTA's
@@ -185,8 +175,11 @@ export default function HUD({
   // and the menu's Cockpit row, apart from the amber count of open issues; the robot then opens on it (MessagesTab).
   // ⚠️ ITS COUNT IS WHAT WAITS FOR SOMEONE (architecture review, 2026-11-12; owner, 2026-12-14): the Issues and Visits
   // filters' counts added up, so a visit waiting, told by VESTA or by the villa while VESTA is away, is counted here
-  // too (messagesModel.messagePlaces)
-  const { unread, openIssues } = useAnnouncements();
+  // too. ⚠️ ITS COLOUR AND TIP TOO (architecture review, 2026-12-14): they were the villa's health, read apart, so a
+  // ticket in progress on a device reading right turned it amber, "1 thing needs attention", over an Inbox saying
+  // "Nothing else needs attention" (the drift once fixed for the count). Number, colour and tip are one reading of the
+  // Inbox's lists now (messagesModel.cockpitButtonOf).
+  const { unread, cockpit } = useAnnouncements();
   const unreadSaid = unread > 0 ? `, ${countOf(unread, "unread message")}` : "";
   const unreadMark = unread > 0 && <span className="unread-mark" aria-hidden="true" />;
   // ⚠️ ONE COCKPIT BUTTON, ON THE PHONE'S BAR TOO (owner, 2026-12-06): a phone showed the open-issues count only inside
@@ -196,12 +189,12 @@ export default function HUD({
   const cockpitSaid = captions ? "Report a problem, villa status at a glance" : "Open Cockpit, villa status at a glance";
   const cockpitButton = (
     <Button on="map" icon={robot ? <Bot size={24} /> : <TriangleAlert size={24} />}
-      className={`${robot ? "agent-btn" : ""}${HEALTH_CLASS[health.level]}`.trim() || undefined}
+      className={`${robot ? "agent-btn" : ""}${HEALTH_CLASS[cockpit.level]}`.trim() || undefined}
       onClick={onOpenCockpit}
-      tip={(attentionGroups.length > 0 ? health.summary : captions ? cockpitSaid : "Cockpit, villa status at a glance")
+      tip={(cockpit.summary || (captions ? cockpitSaid : "Cockpit, villa status at a glance"))
         + (robot ? ` · ${agentTitle}` : "") + unreadSaid}
       label={`${cockpitSaid}${robot ? ` (${agentTitle})` : ""}${unreadSaid}`}
-      count={openIssues > 0 ? formatCountBadge(openIssues) : null}
+      count={cockpit.count > 0 ? formatCountBadge(cockpit.count) : null}
       caption={caption("Report")}
     >
       {robot && agentDot}
@@ -742,8 +735,8 @@ export default function HUD({
   );
 }
 
-/** The top bar's Cockpit button, as the villa's health says it: red for danger, amber for a warning, plain when all is
- *  fine (attention.villaHealthFrom gives the level; the class is this screen's). ⚠️ THE LEVEL WAS WORKED OUT AND NEVER
+/** The top bar's Cockpit button, as the Inbox says it: pulsing for danger, amber for a warning, plain when nothing
+ *  waits (messagesModel.cockpitButtonOf gives the level; the class is this screen's). ⚠️ THE LEVEL WAS WORKED OUT AND NEVER
  *  SHOWN (architecture review, 2026-10-19 evening): the button turned red for ANY open problem — one late pool task, one
  *  ordinary sensor offline — while 2.496.410 promised red only for an alarm or a critical device offline. */
 export const HEALTH_CLASS: Record<VillaHealthLevel, string> = { danger: " has-alert", warn: " has-warn", ok: "" };

@@ -1,6 +1,6 @@
 // src/components/fm/LogCompletion.tsx
 // A maintenance task's completion form, the ONE Log: under its task's one card, on the Schedule tab's board (WorkButtons
-// LogTaskButton; owner, 2026-12-14: a late task is no longer a card of the Inbox or of its device's window).
+// WorkButton "logTask"; owner, 2026-12-14: a late task is no longer a card of the Inbox or of its device's window).
 //
 // ⚠️ ONE FORM FOR EVERY LOG (owner, 2026-12-06): an overdue task's Inbox card offered a device's Done, which raised a
 // fault and closed it while the task stayed overdue. Its Log is this form, never a copy of it.

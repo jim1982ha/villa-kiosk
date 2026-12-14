@@ -233,7 +233,7 @@ console.log("\n  every screen shows a record's same buttons and photos, for ever
   const [visit] = messages.villa.items, [alert, approval] = messages.vesta.items, answer = conversation.read.items[1];
   const notice = (rec) => h(OneNotice, { announcement: rec, onDismiss: () => {}, step: false, card: null });
   const inbox = (role, start) => h(MessagesTab, { onOpenEntity() {}, doors: doorsFor(role, true), onRaiseTicket() {},
-    onEditTicket() {}, onReportProblem() {}, start });
+    onEditTicket() {}, onReportProblem() {}, landing: { tab: "messages", filter: start, asked: 1 }, onLanded() {} });
   const thread = h(VestaWindow, { onClose() {}, canOpenPage: true });
   /** A press made by the page's one record (useAnnouncementPress), drawn before the screens that read it. */
   const Press = ({ record, command }) => { useAnnouncementPress(record).press(command); return null; };
@@ -264,9 +264,10 @@ console.log("\n  every screen shows a record's same buttons and photos, for ever
     ck(`    VESTA's approval: ${acts ? "Approve · Refuse" : "no button (a guest acts on nothing)"} on the notice and on its Inbox card alike`,
        J(buttons(approvalNotice)) === J(acts ? ["Approve", "Refuse"] : []) && J(buttons(cardOf(notes, approval.title))) === J(buttons(approvalNotice)),
        [buttons(approvalNotice), buttons(cardOf(notes, approval.title))]);
-    ck(`    VESTA's alert #212: ${acts ? "Done · Need help" : "no button"} on its notice, its photo there ${acts ? "and in its ticket's card (Tickets), never in the Inbox" : ""}`,
+    // ...a Guest has no Tickets tab: its alert an ordinary card under Notifications (owner, 2026-12-14, the recommended answer)
+    ck(`    VESTA's alert #212: ${acts ? "Done · Need help" : "no button"} on its notice, its photo there ${acts ? "and in its ticket's card (Tickets), never in the Inbox" : "and its card under Notifications"}`,
        J(buttons(alertNotice)) === J(acts ? ["Done", "Need help"] : []) && J(photos(alertNotice)) === J(alert.photos.map((x) => x.id))
-       && (!acts || (J(photos(inside(tickets, "messages-card-body"))) === J(photos(alertNotice))
+       && (!acts ? !!cardOf(notes, alert.title) && !cardOf(issues, alert.title) : (J(photos(inside(tickets, "messages-card-body"))) === J(photos(alertNotice))
          && !cardOf(issues, alert.title) && !cardOf(notes, alert.title))),
        [buttons(alertNotice), photos(alertNotice), photos(inside(tickets, "messages-card-body"))]);
     const talk = await drawAs(role, thread);
@@ -381,32 +382,33 @@ ck("a photo's words: its camera and its time, the time alone when no camera is n
 ck("  ...in the column, before the passing notice (a motion notice never replaces a ring)",
    /<AnnouncementNotice( go=\{go\})? \/>\s*<AppNotice /.test(src("pages/Dashboard.tsx")));
 {
-  // owner, 2026-12-06: an alert's notice offered only its ✕; its Open opens the Inbox on its card
-  const { openCardMoves } = await import("@/components/hud/AnnouncementNotice");
-  const dev = openCardMoves({ entityId: "<domain>.<room>_door" }), lone = openCardMoves({});
-  ck("an alert's notice opens the Inbox's open issues, its device's card marked; a card on no device: the open issues",
-     dev.length === 2 && dev[0].type === "openWindow" && dev[0].window === "cockpit" && dev[0].inbox === "issues"
-     && dev[1].type === "openFaults" && dev[1].ids.join() === "<domain>.<room>_door"
-     && lone.length === 1 && lone[0].type === "openWindow", { dev, lone });
-}
-{
-  // ⚠️ A TICKET'S ALERT (owner, 2026-12-14: a ticket lives in the Tickets tab alone): over the pretend villa, the gate's
-  // alert #212 is a ticket in progress; its notice draws the ticket's card head, and its Open opens that ticket in the
-  // Tickets tab (screen "editTicket"), never the Inbox, which no longer lists it
+  // owner, 2026-12-06: an alert's notice offered only its ✕; its Open opens its card where it lives (review of 2026-12-14:
+  // messagesModel.caseHome, decided before moving). ⚠️ A TICKET'S ALERT (owner, 2026-12-14: a ticket lives in the Tickets
+  // tab alone): over the pretend villa, the gate's alert #212 is a ticket in progress; its notice draws the ticket's card
+  // head, and its Open lands on that ticket in the Tickets tab, never the Inbox, which no longer lists it
   const { pretendVilla } = await import("../consistency/villa.mjs");
   const { drawAs, inside } = await import("../consistency/screen.mjs");
   const { useAnnouncements } = await import("@/messages/AnnouncementsContext");
-  const { OneNotice, openCardMoves } = await import("@/components/hud/AnnouncementNotice");
+  const { OneNotice } = await import("@/components/hud/AnnouncementNotice");
   const { messages } = await pretendVilla();
   const [alert] = messages.vesta.items;
-  let seen = null;
-  const Read = () => { const { cardOf, inboxOf } = useAnnouncements(); const card = cardOf(alert); seen = { card, inbox: card && inboxOf(card) }; return null; };
-  await drawAs("owner", h(Read));
-  const moves = seen?.card ? openCardMoves(seen.card, seen.inbox) : [];
-  const head = seen?.card ? inside(await drawAs("owner", h(OneNotice, { announcement: alert, onDismiss() {}, step: false, card: seen.card, inbox: seen.inbox })), "fm-record-strip") : "";
-  ck("a ticket's alert: its notice is its ticket's card (its name and its alert's chip), its Open the ticket in the Tickets tab",
-     seen?.card?.ticket === "t-212" && seen.inbox === "tickets" && /#212-P2/.test(head)
-     && moves.length === 1 && moves[0].type === "showTicket" && moves[0].id === "t-212", { ticket: seen?.card?.ticket, inbox: seen?.inbox, moves, head });
+  const J = JSON.stringify;
+  /** What the page gives the notice (AnnouncementNotice): its card and where its card lives. */
+  const seenAs = async (role) => {
+    let seen = null;
+    const Read = () => { const { cardOf, homeOf } = useAnnouncements(); const card = cardOf(alert); seen = { card, home: card && homeOf({ message: alert }) }; return null; };
+    await drawAs(role, h(Read));
+    return seen;
+  };
+  const owner = await seenAs("owner");
+  const drawn = owner?.card ? await drawAs("owner", h(OneNotice, { announcement: alert, onDismiss() {}, step: false, card: owner.card, home: owner.home, go() {} })) : "";
+  ck("a ticket's alert: its notice is its ticket's card (its name and its alert's chip), its Open lands on the ticket in the Tickets tab",
+     owner?.card?.ticket === "t-212" && /#212-P2/.test(inside(drawn, "fm-record-strip")) && />Open<\/button>/.test(drawn)
+     && J(owner.home) === J({ tab: "tickets", target: { kind: "ticket", id: "t-212" } }), { ticket: owner?.card?.ticket, home: owner?.home });
+  // owner, 2026-12-14 (the recommended answer): a Guest has no Tickets tab: the alert is an ordinary message, a bell
+  // notice with no Open, its card under Notifications where a link to it lands
+  const guest = await seenAs("guest");
+  ck("  ...for a Guest: a plain notice (no ticket's card, no Open)", guest !== null && guest.card === null, guest);
 }
 
 // the shared settings' empty defaults ("Full-screen announcements" empty), a tablet that allows full screen

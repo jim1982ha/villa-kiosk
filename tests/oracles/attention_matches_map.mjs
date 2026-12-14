@@ -11,7 +11,8 @@
 import { readFileSync } from "node:fs";
 import { ck, done } from "../consistency/check.mjs";
 const { deviceLook, mapLookSource } = await import("@/utils/deviceActivity");
-const { attentionOf, attentionFor, villaHealthFrom, groupAttention } = await import("@/config/attention");
+const { attentionOf, attentionFor } = await import("@/config/attention");
+const { cockpitButtonFor } = await import("../consistency/cockpitButton.mjs");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
 const { devicesOf } = await import("../consistency/devices.mjs");
 
@@ -80,17 +81,22 @@ ck("the detail reads as the device says it: a leak \"Leak detected\", a lost lin
 console.log("\n  every count of attention reads this one list:");
 const att = { devices: villa, attentionItems: items };
 const all = attentionFor(att, () => true);
-ck("a profile that may open everything sees every item; the health line says so",
-   all.attentionItems.length === items.length && all.health.level === "danger" && all.health.summary.startsWith(`${all.attentionGroups.length} things`));
+const button = (view) => cockpitButtonFor(view, { entities, entityMap, resolvedRooms });
+const allButton = button(all);
+ck("a profile that may open everything sees every item; the top bar's Cockpit button counts one per device, pulsing",
+   all.attentionItems.length === items.length && allButton.level === "danger" && allButton.count === all.attentionGroups.length,
+   [allButton, all.attentionGroups.length]);
 const some = attentionFor(att, (id) => id !== "lock.shed");
 ck("  ...a profile that may not open a device does not count it", some.attentionItems.length === items.length - 1 && !some.attentionItems.some((i) => i.entityId === "lock.shed"));
-ck("a jammed lock alone is 'danger' (red on the map, red here)",
-   villaHealthFrom(groupAttention(items.filter((i) => i.entityId === "lock.shed"))).level === "danger");
+const shed = { devices: villa, attentionItems: items.filter((i) => i.entityId === "lock.shed") };
+const shedButton = button(attentionFor(shed, () => true)), shedHidden = button(attentionFor(shed, (id) => id !== "lock.shed"));
+ck("a jammed lock alone is 'danger' (red on the map, the Cockpit button pulsing, counted 1)",
+   shedButton.level === "danger" && shedButton.count === 1, shedButton);
+ck("  ...and to a profile that may not open it: no number, plain", shedHidden.count === 0 && shedHidden.level === "ok", shedHidden);
 const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
 const hud = src("components/hud/HUD.tsx"), cockpit = (src("components/cockpit/CockpitModal.tsx") + src("components/cockpit/MessagesTab.tsx") + src("components/cockpit/IssueCard.tsx"));
-ck("the top-bar badge, on the roomy bar and beside the phone's gear (one button, owner 2026-12-06), reads the open issues Messages lists (listedIssues: one row per device, 2.496.246, and the villa's own alerts)",
-   /const \{ unread, openIssues \} = useAnnouncements\(\);/.test(hud) && /count=\{openIssues > 0 \? formatCountBadge\(openIssues\)/.test(hud)
-   && (hud.match(/\{cockpitButton\}/g) ?? []).length === 2
+ck("one Cockpit button, on the roomy bar and beside the phone's gear (owner 2026-12-06), and the Cockpit's list one card per row of the same view (listedIssues: one row per device, 2.496.246, and the villa's own alerts)",
+   (hud.match(/\{cockpitButton\}/g) ?? []).length === 2
    && !/attentionItems/.test(hud)
    // the Cockpit's list: one card per row of that same view (config/cockpitIssues; its count by value: fault_confirm)
    && /const view = useVillaAttention\(\);/.test(src("components/cockpit/useVillaAttention.ts"))

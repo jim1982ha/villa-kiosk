@@ -16,7 +16,7 @@ const { default: MessagesTab } = await import("@/components/cockpit/MessagesTab"
 const { doorsFor } = await import("@/auth/doors");
 
 const inbox = (role, start, onOpenEntity = () => {}) => h(MessagesTab, { onOpenEntity, doors: doorsFor(role, true),
-  onRaiseTicket() {}, onEditTicket() {}, onReportProblem() {}, start });
+  onRaiseTicket() {}, onEditTicket() {}, onReportProblem() {}, landing: start ? { tab: "messages", filter: start, asked: 1 } : null, onLanded() {} });
 /** The Inbox's filter buttons, each its words and its count badge ("Notifications 2"), as a reader sees them. */
 const filters = (html) => {
   const line = html.slice(html.indexOf('aria-label="Show"'), html.indexOf("</div>", html.indexOf('aria-label="Show"')));
@@ -33,6 +33,13 @@ console.log("\n  A2: the filters carry what came unread (owner, 2026-12-06):");
      onIssues);
   const onNotes = filters(await drawAs("owner", inbox("owner", "notifications")));
   ck("  ...opened on Notifications (being looked at): no badge on it", onNotes[1] === "Notifications", onNotes);
+  // the owner's review page (2026-12-14): "tap Inbox → the Inbox, on the filter you last chose" (screen.inboxFilter)
+  const back = await drawAs("owner", h(MessagesTab, { onOpenEntity() {}, doors: doorsFor("owner", true), onRaiseTicket() {},
+    onEditTicket() {}, onReportProblem() {}, landing: null, onLanded() {}, lastFilter: "reports" }));
+  const plain = await drawAs("owner", h(MessagesTab, { onOpenEntity() {}, doors: doorsFor("owner", true), onRaiseTicket() {},
+    onEditTicket() {}, onReportProblem() {}, landing: null, onLanded() {} }));
+  ck("  ...back from another tab after choosing Reports: the Inbox on Reports, as if opened there; none chosen, its own choice",
+     back === await drawAs("owner", inbox("owner", "reports")) && back !== plain);
 }
 
 console.log("\n  B1: Visits, the villa's rings and visits alone, each with Watch live (owner, 2026-12-06):");

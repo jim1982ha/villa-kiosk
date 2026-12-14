@@ -13,7 +13,9 @@ import { fetchAnnouncements, fetchVestaMessages, inLanguage, pressOf, type Annou
 import { useConfig } from "@/config/ConfigContext";
 import { wakeablePause } from "@/utils/deviceWake";
 import { watchFeed, type FeedRead } from "./feed";
-import { afterRead, cardOfMessage, inboxOfCard, messagePlaces, readAtOpening, shownTogether, type CardPlace, type MessagesFilter } from "./messagesModel";
+import { afterRead, caseHome, cardOfMessage, cockpitButtonOf, messagePlaces, readAtOpening, shownTogether, type CaseAsk, type CaseHome, type CockpitButton, type MessagesFilter } from "./messagesModel";
+import { useProfile } from "@/auth/ProfileContext";
+import { doorsFor } from "@/auth/doors";
 import type { CardView } from "@/config/cockpitCard";
 import { pressesOf, type PressState, type Presses } from "./presses";
 import { useCockpitIssues } from "@/components/cockpit/useVillaAttention";
@@ -44,14 +46,15 @@ interface AnnouncementsAndUnread extends Announcements {
   unreadReports: number;
   /** How many of them are rings and visits waiting (Messages opens on Visits for them). */
   unreadVisits: number;
-  /** What waits for someone: the open issues Messages lists, the villa's own alerts among them, and the visits waiting
-   *  (messagesModel.messagePlaces): the top bar's badge, the Issues and Visits filters' counts added up. */
-  openIssues: number;
+  /** What the top bar's Cockpit button says (messagesModel.cockpitButtonOf): the open issues Messages lists, the villa's
+   *  own alerts among them, the visits waiting and the tickets in progress; its badge is the Issues and Visits filters'
+   *  counts added up. */
+  cockpit: CockpitButton;
   /** The filter the top bar's Cockpit button opens on (messagePlaces `start`): Issues, Visits when only visits wait. */
   inboxStart: MessagesFilter;
-  /** Where a card is listed (messagesModel.inboxOfCard): an Inbox filter, or the Tickets tab for a ticket's card; where
-   *  a notice's Open opens. */
-  inboxOf: (card: CardView) => CardPlace;
+  /** Where a case's card lives for this profile (messagesModel.caseHome), asked before every move to it: a notice's
+   *  Open, a link, a device window's warning and links, a readiness check's word. */
+  homeOf: (ask: CaseAsk) => CaseHome | null;
   /** What waits, each its one card: the open issues, then the visits waiting that are cards (a device window's
    *  warning: DeviceWindowPieces). */
   waitingCards: CardView[];
@@ -131,17 +134,21 @@ export function AnnouncementsProvider({ children, world }: { children: ReactNode
   // the issues Messages lists, whole: VESTA's card of an alert listed with its issue is read there, never unread here
   // (messagePlaces, the rule messagesView lists by)
   const issues = useCockpitIssues();
+  // the Tickets door, which says whether a move may land in the Tickets tab (caseHome); the agent's plays no part
+  const { role } = useProfile();
+  const facility = doorsFor(role, false).facility;
   const value = useMemo(() => {
+    const doors = { facility };
     const places = messagePlaces({ ...issues, announcements: kept, villa: state.villa, read });
     const { unread, unreadReports, unreadVisits } = places;
     const cardOf = (a: Announcement) => cardOfMessage(a, { ...issues, announcements: kept });
-    const openIssues = places.issues.open.length + places.waitingVisits;
-    const inboxOf = (card: CardView) => inboxOfCard(card, state.villa);
+    const cockpit = cockpitButtonOf(places, issues.inProgress);
+    const homeOf = (ask: CaseAsk) => caseHome(ask, doors, { ...issues, announcements: kept, villa: state.villa });
     const waitingCards = [...places.issues.open,
       ...places.visits.flatMap((v) => (v.waiting && v.item.kind === "issue" ? [v.item.card] : []))];
-    return { ...state, unread, unreadReports, unreadVisits, openIssues, inboxStart: places.start, inboxOf, waitingCards,
+    return { ...state, unread, unreadReports, unreadVisits, cockpit, inboxStart: places.start, homeOf, waitingCards,
       opened, presses, cardOf, issues };
-  }, [state, kept, read, issues, opened, presses]);
+  }, [state, kept, read, issues, opened, presses, facility]);
   return <AnnouncementsContext.Provider value={value}>{children}</AnnouncementsContext.Provider>;
 }
 

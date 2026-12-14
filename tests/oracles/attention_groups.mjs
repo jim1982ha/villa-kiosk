@@ -16,6 +16,7 @@ import { ck, done } from "../consistency/check.mjs";
 const { attentionOf, groupAttention, attentionFor } = await import("@/config/attention");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
 const { devicesOf } = await import("../consistency/devices.mjs");
+const { cockpitButtonFor } = await import("../consistency/cockpitButton.mjs");
 // A card's words, icons and buttons are what cockpitCard returns — what the Overview draws (architecture review,
 // 2026-10-19: these checks read attention's line functions one by one, which the card might not have used)
 const { cockpitCard } = await import("@/config/cockpitCard");
@@ -191,9 +192,12 @@ const guestRow = guest.attentionGroups.find((g) => g.key === "device:lock.door")
 ck("a profile that may not open the lock is told nothing of its device: neither its red state nor its battery's fault",
    guestRow === undefined && guest.attentionItems.every((i) => i.device?.key !== "lock.door"), guestRow?.items);
 const owner = attentionFor(att, () => true);
-ck("the health line counts ROWS (the badge's number) but reads its level from every problem",
-   owner.health.summary.startsWith(`${owner.attentionGroups.length} thing`) && owner.attentionGroups.length < owner.attentionItems.length && owner.health.level === "danger",
-   [owner.health, owner.attentionGroups.length, owner.attentionItems.length]);
+const ownerButton = cockpitButtonFor(owner, { entities, entityMap }), guestButton = cockpitButtonFor(guest, { entities, entityMap });
+ck("the top bar's Cockpit button counts ROWS (one card per device) but reads its colour from every problem",
+   ownerButton.count === owner.attentionGroups.length && owner.attentionGroups.length < owner.attentionItems.length && ownerButton.level === "danger",
+   [ownerButton, owner.attentionGroups.length, owner.attentionItems.length]);
+ck("  ...and a profile that may not open the lock: its count leaves it out, its colour is not its danger",
+   guestButton.count === guest.attentionGroups.length && guestButton.level !== "danger", guestButton);
 ck("  ...and the profile's devices are the ones it may open: the Overview's tiles and the Recap count these",
    guest.devices.ids.join() === Object.keys(entities).filter((id) => id !== "lock.door").join() && !guest.devices.has("lock.door")
    && owner.devices.ids.length === Object.keys(entities).length && guest.devices.unavailable.join() === "light.lamp", guest.devices.ids);
@@ -230,18 +234,17 @@ console.log("\n  the callers:");
 const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
 const vm = src("config/VillaModel.tsx"), cockpit = (src("components/cockpit/CockpitModal.tsx") + src("components/cockpit/MessagesTab.tsx") + src("components/cockpit/IssueCard.tsx"));
 const hud = src("components/hud/HUD.tsx");
-// the top bar's round badge (formatCountBadge), ONE button drawn on the roomy bar and beside the phone's gear (owner,
-// 2026-12-06: the phone menu's "Cockpit (N)" row went with it)
-const counted = [...hud.matchAll(/formatCountBadge\(([^)]*)\)/g), ...hud.matchAll(/withCount\("Cockpit", ([^)]*)\)/g)].map((m) => m[1]).filter((a) => a !== "facilityAttention");
-ck("every Cockpit count in the top bar, the phone's included, is the number of ROWS",
-   counted.length === 1 && counted.every((a) => a === "openIssues") && (hud.match(/\{cockpitButton\}/g) ?? []).length === 2, counted);
+// ONE Cockpit button drawn on the roomy bar and beside the phone's gear (owner, 2026-12-06: the phone menu's
+// "Cockpit (N)" row went with it); what it counts is checked by value above
+ck("the top bar draws one Cockpit button, on the roomy bar and beside the phone's gear",
+   (hud.match(/\{cockpitButton\}/g) ?? []).length === 2);
 // 2.496.268: grouped ONCE, per profile — the villa model's role-blind
 // grouping had no reader and ran on every state push anyway.
 ck("the villa model hands attentionOf its device list (the fold and the critical list inside), and leaves the grouping to the profile's view",
    // never grouped for a COUNT there (a `//` once swallowed that half, review 2026-10-19); the list asked, never restated
    // (review, 2026-10-19). Grouped once, role-blind, for ONE reader only: what is wrong with each device, the map's
    // badges (attention.deviceIssues — review L, 2026-10-25: the badges read the cards, as the window's sign does)
-   /return \{ devices, \.\.\.attentionOf\(\{ devices, entities,/.test(vm) && !/villaHealthFrom/.test(vm)
+   /return \{ devices, \.\.\.attentionOf\(\{ devices, entities,/.test(vm)
    && (vm.match(/groupAttention\(/g) ?? []).length === 1 && /deviceIssues\(groupAttention\(attention\.attentionItems\)\)/.test(vm)
    && /return attentionFor\(attention, \(id\) => sees\.has\(id\)\);/.test(src("components/cockpit/useVillaAttention.ts")));
 // HOW a card is drawn (its buttons inside, the click its own, the source icons) is checked on the drawn card:

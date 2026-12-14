@@ -1,3 +1,17 @@
+## 2.496.1049
+
+- A ticket is said one way everywhere: the pop-up notice of a ticket's alert now shows the same name and first line as the ticket's card in the Tickets tab (the ticket's title, the alert's name, the device's live state, "Ticket in progress"). A link to a ticket reads the same in Inbox › Open issues and in the device's window, for example "Leak sensor: leak detected, ticket in progress", and the ticket's title alone once the device reads right.
+
+## 2.496.1048
+
+- A link takes you to its card once, then lets you go: a Telegram alert link, a pop-up notice's Open or a device window's warning opens the right tab with its card marked and in view. Going to another tab and back no longer jumps back to that card, and the Inbox stays on the filter you last chose while the Cockpit is open.
+- A Telegram link to an alert that is now a ticket opens the Tickets tab directly. A link to an alert that is closed or under Watch opens it there instead of saying it is no longer open. A device with two tickets links each of them in its window.
+- A Guest (no Tickets tab) sees a device's problem as an ordinary card, with no ticket words or links, and the Cockpit button counts it the same way.
+
+## 2.496.1047
+
+- The Cockpit button in the top bar now says what the Inbox says: its number counts the open issues and the visits waiting, it turns amber (or pulses for an alarm) only for those, and its tip names them, for example "1 open issue · 1 ticket in progress". A ticket someone has taken on, on a device that reads right, no longer turns it amber: the tip says "1 ticket in progress". The map keeps its amber marks as before.
+
 ## 2.496.1046
 
 - Tickets: a ticket now has one card, in the Tickets tab, whether in progress, being checked by VESTA after its close, or closed. It no longer shows under Inbox › Open issues, Watch or Closed. The ticket card shows its device's state, when VESTA checks next, and VESTA's alert message with its photos.
