@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from typing import Awaitable, Callable
 
 from vesta_shared import agent_records
+from vesta_shared.press_words import press_answer
 
 from . import job_steps
 from .api_errors import (AI_DOWN, CHAT, NO_RESULT, NOT_COME, NOT_PREPARED_TITLE, for_job, why_job,
@@ -40,16 +41,12 @@ def not_set(name: str) -> str:
     return f"The {name} report is not set up yet ({where('ai')}), so it cannot run."
 
 
-def being_made(name: str, st: Started, tz: str) -> str:
+def being_made(name: str, st: Started, tz: str, lang: str = "en") -> str:
     """A report already running when it is asked for again: since when, and who started it — "scheduled at 08:00" for
     a run nobody asked for (it read "asked for here started at 08:00", architecture review scan 4). The one sentence
     for the AI's instruction and for the person pressing a report button; the time by the one formatter (notice.when)."""
-    at = when(st.since, tz)
-    if st.by == SCHEDULED:
-        return (f"The {name} report scheduled at {at} is still being made: its result will be sent here when it is "
-                "ready.")
-    return (f"The {name} report asked for here started at {at} and is still being made: its result will be sent here "
-            "when it is ready.")
+    return press_answer("report_scheduled" if st.by == SCHEDULED else "report_running", lang, name=name,
+                        at=when(st.since, tz))
 
 
 #: What a job's AI run left when it sent nothing: the cause its chat and its Costs row read
@@ -230,12 +227,12 @@ class AiJobs:
         return [j for _, j in self.all() if j.get("on_request") and j.get("without_ai") and j["name"] in jobs]
 
     def start_without_ai(self, name: str, problem: str, chat: int, waiting_mid: int | None = None,
-                         by: str | None = None) -> str:
+                         by: str | None = None, lang: str = "en") -> str:
         """A report made from its figures because the AI cannot answer (named in a message, or its button pressed:
-        `waiting_mid`, the pressed message), sent here. What the person is told."""
+        `waiting_mid`, the pressed message), sent here. What the person is told, in `lang` (press_words)."""
         found = self.find(name)
         if not found or not any(j["name"] == name for j in self.without_ai_able()):
-            return "This report cannot be made without the AI."
+            return press_answer("report_no_ai", lang)
         sk, job = found
 
         async def made(origin: Origin) -> None:
@@ -248,5 +245,5 @@ class AiJobs:
         st = self.chat_jobs.start(chat, name, made, waiting_mid, by=by)
         # the same "just started" window as start (architecture review 12: this path had none)
         if st.kind in (NEW, JUST_STARTED):
-            return f"Making the {job['button']} without the AI, from its figures and charts: it will be sent here."
-        return being_made(name, st, self.s.timezone)
+            return press_answer("report_making", lang, button=job["button"])
+        return being_made(name, st, self.s.timezone, lang)

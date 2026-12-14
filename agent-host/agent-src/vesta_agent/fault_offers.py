@@ -23,6 +23,7 @@ from typing import Callable
 
 from . import button_data
 from vesta_shared.messaging import uncited
+from vesta_shared.press_words import press_answer
 
 from .kiosk import fault_note_chars, fault_title_chars
 
@@ -103,26 +104,27 @@ class FaultOffers:
         """Create (the fault, with its page) or Don't create — once, whoever presses first — said under the message."""
         offer = self.state.claim_ticket_offer(p.parts[0], p.chat)
         if not offer:
-            return await p.toast("Already decided.")
+            return await p.toast(press_answer("answered", p.lang))
         # ⚠️ TOLD TO THE AI (owner, 2026-10-23): the AI offered it in the conversation, the press decided it outside —
         # it could still say "press Create if you want one" of a fault already created, or declined
         on = f"the fault offered here (“{offer['title']}”)"
         if p.parts[1] == "n":
-            await p.toast("No fault created.")
+            await p.toast(press_answer("fault_none", p.lang))
             if self.facts is not None:
                 self.facts.pressed(p.chat, DECLINE, on, p.person.name, "no fault was created")
-            return await self._say(p, f"No fault created: declined by {p.person.name}.")
+            return await self._say(p, press_answer("fault_declined_line", p.lang, name=p.person.name))
         try:
             await self.tickets.create(offer["title"], offer.get("entity_id"), offer.get("note"),
                                       document=offer.get("document"))
         except Exception as e:  # noqa: BLE001
             self.state.release_ticket_offer(offer["id"])            # the button still works
             log.warning("The offered fault could not be created (%s)", type(e).__name__)
-            return await p.toast("The VESTA Kiosk did not record it. Try again in a moment.")
-        await p.toast("Fault created.")
+            return await p.toast(press_answer("fault_failed", p.lang))
+        await p.toast(press_answer("fault_created", p.lang))
         if self.facts is not None:
             self.facts.pressed(p.chat, CREATE, on, p.person.name, "the fault was created")
-        await self._say(p, f"Fault created for the facility manager by {p.person.name}: {offer['title']}")
+        await self._say(p, press_answer("fault_created_line", p.lang, role="fm", name=p.person.name,
+                                              title=offer["title"]))
 
     async def _say(self, p, said: str) -> None:
         """The message stays whole, its buttons gone, the decision under it (Delivery.settle, within its own limit)."""

@@ -11,6 +11,7 @@ from typing import Awaitable, Callable
 
 from vesta_shared.message_format import ON_TABLET, ON_TELEGRAM, PRESSED
 from vesta_shared.limits import limit
+from vesta_shared.press_words import has, offered as named, press_answer
 from vesta_shared.status_words import pressed
 
 from . import button_data
@@ -25,7 +26,7 @@ log = logging.getLogger("vesta.outcome")
 # has none and whose desk.py still reads the label (`{text}`). Owner, 2026-10-10: two buttons, Done and Need help.
 BEFORE_BUTTONS = [{"option": "done", "label": "Done", "mark": None, "closes": True, "tells": True},
                   {"option": "need_help", "label": "Need help", "mark": "help", "closes": False, "tells": False}]
-#: The buttons an older message may still show: a press says what to use instead, never "Unknown button."
+#: The buttons an older message may still show: a press says what to use instead, never press_words' "unknown".
 RETIRED = {"not_found", "mute"}
 
 
@@ -101,27 +102,31 @@ class AlertButtons:
         return self.keyboard(int(iid), chat, skill_name)
 
     async def press(self, chat: int, parts: list[str], person, toast: Callable[[str], Awaitable],
-                    name: str | None = None, pressed: int | None = None, anywhere: bool = False) -> None:
+                    name: str | None = None, pressed: int | None = None, anywhere: bool = False,
+                    lang: str = "en") -> None:
         """A button on an alert (button_data: its incident and option; the presser is a registered person): the
         skill's on_reply decides, answering `here`. `pressed`: the message pressed (press.Press.mid). `anywhere`: pressed
         on the tablet's copy of the alert, which every chat's alert is (ticket 22 of "One inbox"): its skill is the one
-        any chat's copy was sent by."""
+        any chat's copy was sent by. `lang`: the chat's language, every answer's (press_words)."""
         iid, opt = parts
         if not iid.isdigit():
-            return await toast("Unknown button.")
+            return await toast(press_answer("unknown", lang))
         # ⚠️ ANY CHAT'S, EVEN ONE TELEGRAM NEVER TOOK (architecture review 2026-12-13, item 2): read from the chats holding a
         # copy, a press on the tablet's card with Telegram off (no chat holds one) was "Unknown button."
         skill_name = self.state.alert_skill(iid, chat) or (self.state.alert_skill_anywhere(iid) if anywhere else None)
         skill = self.skills.get(skill_name) if skill_name else None
         buttons = {b["option"]: b for b in self.offered(skill, iid)}
         if opt not in buttons:
-            labels = [b["label"] for b in buttons.values()]
-            offered = ", ".join(labels[:-1]) + " or " + labels[-1] if len(labels) > 1 else "".join(labels)
-            return await toast(f"This button is no longer offered: press {offered}." if opt in RETIRED or skill
-                               else "Unknown button.")
+            if not (opt in RETIRED or skill):
+                return await toast(press_answer("unknown", lang))
+            # the buttons named in the chat's language where each has a label in it; else the whole answer English
+            said = lang if has("retired", lang) and all((b.get("labels") or {}).get(lang) for b in buttons.values()) \
+                else "en"
+            labels = [(b.get("labels") or {}).get(said) or b["label"] for b in buttons.values()]
+            return await toast(press_answer("retired", said, offered=named(labels, said)))
         if skill is None or not skill.on_reply:
             self.state.log("press_refused", {"incident": iid, "by": person.telegram_id, "reason": "not sent to this chat, or its skill is gone"})
-            return await toast("This button belongs to another chat.")
+            return await toast(press_answer("other_chat", lang))
         # ⚠️ ONE PRESS, ONE ANSWER (architecture review 15, 2026-10-10): approvals and Continue were taken once, the alert
         # buttons were not — a quick double tap on Done ran the skill's answer twice, and the second ("Already closed")
         # replaced the first in the chat; a double Need help told the owner twice. A press while one is handled, or on
@@ -132,18 +137,24 @@ class AlertButtons:
         # answered already once every copy of it is settled.
         key = str(iid)
         settled_everywhere = anywhere and self.thread.settled_everywhere(int(iid))
-        if key in self._pressing or self.thread.settled(int(iid), int(chat)) or settled_everywhere:
+        # ⚠️ A CLOSED ALERT IS ANSWERED (architecture review 2026-12-14): the desk's close redraws a copy without its
+        # buttons, never marked settled — a second Done on it ran the desk's answer again, "Done: noted." twice
+        if key in self._pressing or self.thread.settled(int(iid), int(chat)) or settled_everywhere \
+                or self.incidents.closed(int(iid)):
             self.state.log("press_refused", {"incident": iid, "by": person.telegram_id, "reason": "already answered"})
             # ⚠️ A STRAY COPY OF AN ALERT ALREADY ANSWERED GOES TOO (owner, 2026-11-20, #199): one no record names kept
             # its buttons after the close, each press only "Already answered."
-            said = await toast("Already answered.")
+            said = await toast(press_answer("answered", lang))
             if pressed is not None and key not in self._pressing:
                 await self.thread.stray(int(iid), int(chat), int(pressed))
+                # the copy on record pressed after its alert closed: settled, any row of buttons it kept gone
+                if self.incidents.closed(int(iid)):
+                    await self.thread.settle_pressed(int(iid), int(chat), int(pressed))
             return said
         self._pressing.add(key)
         try:
             await self._answer(iid, buttons[opt], skill, chat, person, toast, name or person.name,
-                               ON_TABLET if anywhere else ON_TELEGRAM)
+                               ON_TABLET if anywhere else ON_TELEGRAM, lang)
         finally:
             self._pressing.discard(key)
         # ⚠️ THE COPY PRESSED MAY NOT BE THE ONE ON RECORD (architecture review scan 1, 2026-10-19: #55 twice in the
@@ -153,9 +164,12 @@ class AlertButtons:
             await self.thread.stray(int(iid), int(chat), int(pressed))
 
     async def _answer(self, iid: str, button: dict, skill, chat: int, person, toast, name: str,
-                      place: str | None = None) -> None:
+                      place: str | None = None, lang: str = "en") -> None:
         label = button["label"]
-        await toast(f"{label}: noted.")
+        # the button's label in the chat's language, where it has one; else the whole answer in English
+        word = (button.get("labels") or {}).get(lang)
+        await toast(press_answer("noted", lang, label=word) if word and has("noted", lang)
+                    else press_answer("noted", label=label))
         self.state.log("ladder", {"incident": iid, "by": person.name, "reply": label})
         log.info("Button %s on incident #%s pressed by %s", label, iid, person.name)
         # the buttons go, and the message says who did what, when: nobody presses twice,

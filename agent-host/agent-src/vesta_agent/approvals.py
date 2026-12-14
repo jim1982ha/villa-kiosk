@@ -18,6 +18,7 @@ from typing import Awaitable, Callable
 
 from vesta_shared.message_format import acted, audience
 from vesta_shared.limits import limit
+from vesta_shared.press_words import outcomes, press_answer
 
 from . import background, layout
 from .press import TABLET
@@ -55,41 +56,56 @@ _APPROVED = acted("Approved", "{time}", "{by}") + "."
 #: meant three things — the villa's rules refused it at the press (nothing tried), Home Assistant refused it, or the device
 #: never got there — told to the AI as "failed by JM"; then the notes under the request were still written in actions.py
 #: and here, twice each. state → (what the AI is told, after "by <name> on <time>"; the press's toast when it comes after
-#: this state; the note every copy shows under its line — `note()`).
+#: this state, its situation in press_words (each chat's language); the note every copy shows under its line — `note()`,
+#: its other languages press_words.OUTCOMES).
 STATES: dict[str, tuple[str, str, str]] = {
     # ⚠️ IN THE PAGE'S OWN WORDS (owner, 2026-10-29: "more user friendly"): "the buttons work for", as Allowed actions
     # names the setting ("Approve buttons work for")
-    "pending": ("waiting for approval", "Still waiting.",
+    "pending": ("waiting for approval", "still_waiting",
                 "Waiting for {who} to approve: the buttons work for {minutes}min from {time}."),
-    "approved": ("approved, its result not recorded yet", "Already approved.", _APPROVED),
-    "moving": ("approved; the device was still on its way", "Already approved: on its way.", _APPROVED),
-    "done": ("approved, and done", "Already approved and done.", _APPROVED),
-    "failed": ("approved, but it did not happen", "Already approved; it did not happen.", _APPROVED),
-    "blocked": ("pressed, but the agent's rules no longer allowed it: nothing was tried", "No longer allowed.",
+    "approved": ("approved, its result not recorded yet", "already_approved", _APPROVED),
+    "moving": ("approved; the device was still on its way", "already_moving", _APPROVED),
+    "done": ("approved, and done", "already_done", _APPROVED),
+    "failed": ("approved, but it did not happen", "already_failed", _APPROVED),
+    "blocked": ("pressed, but the agent's rules no longer allowed it: nothing was tried", "no_longer",
                 "No longer allowed: {why}."),
-    "refused": ("refused", "Already refused.", acted("Refused", "{time}", "{by}") + ". Nothing was done."),
-    "expired": ("expired: nobody answered in time", "Expired. Ask again.", acted("Expired", "{time}") + ": nothing was done."),
+    "refused": ("refused", "already_refused", acted("Refused", "{time}", "{by}") + ". Nothing was done."),
+    "expired": ("expired: nobody answered in time", "expired", acted("Expired", "{time}") + ": nothing was done."),
     # asked only while the villa was empty (the siren's gate), someone in it before anyone approved (owner's Telegram,
     # 2026-10-31: the owner coming home was asked to sound the siren on themselves)
-    "withdrawn": ("withdrawn: someone came home, nothing was done", "Withdrawn: someone came home.",
+    "withdrawn": ("withdrawn: someone came home, nothing was done", "withdrawn",
                   acted("Withdrawn", "{time}") + ": someone came home. Nothing was done."),
-    "unknown": ("approved; the agent restarted before it could see the result", "Already approved.", _APPROVED),
+    "unknown": ("approved; the agent restarted before it could see the result", "already_approved", _APPROVED),
     # nobody received it (architecture review 21): never "waiting" — no chat had its buttons
-    "undelivered": ("never delivered: no chat received it, nothing is waiting", "Never delivered.", ""),
+    "undelivered": ("never delivered: no chat received it, nothing is waiting", "undelivered", ""),
 }
 
 
 def note(state: str, by: str = "", why: str = "", time: str = "{time}", who: str = "", minutes="") -> str:
-    """What every copy of a request says under its line once it is in `state` ("{time}": now, filled when shown);
-    `who` and `minutes`: a pending request's — who may approve it, how long it waits (the request's own words were
-    written in actions.py beside this table until architecture review round 3, 2026-10-19)."""
+    """What every copy of a request says under its line once it is in `state`, in English ("{time}": now, filled when
+    shown); `who` and `minutes`: a pending request's — who may approve it, how long it waits (the request's own words
+    were written in actions.py beside this table until architecture review round 3, 2026-10-19). Its other languages:
+    `note_in`; both together for a close: `closing`."""
     return STATES[state][2].format(by=by or "someone", why=why or "the agent's rules changed", time=time,
                                    who=who or "someone", minutes=minutes)
 
 
-def toast(state: str) -> str:
-    """The press's answer when the request is already in `state`."""
-    return STATES.get(state, ("", f"Already {state}.", ""))[1]
+def note_in(state: str, by: str = "", time: str = "{time}") -> dict[str, str]:
+    """`note` in every other language that has words for it ({code: text}): each chat's copy reads its own, a language
+    without them the whole line in English (press_words.outcome)."""
+    return outcomes(state, time, by)
+
+
+def closing(state: str, by: str = "", why: str = "", time: str = "{time}") -> dict:
+    """What a request's copies say once it is in `state`, as IncidentThread.close takes it: {note, note_in}.
+    ⚠️ EVERY CLOSE OF A REQUEST (review of item 4, 2026-12-14): a French chat read "Refusé le …" after a press but
+    "Expired on …" after an expiry, a restart or a withdrawal — those closes passed the English note alone."""
+    return {"note": note(state, by, why, time=time), "note_in": note_in(state, by, time) or None}
+
+
+def toast(state: str, lang: str = "en") -> str:
+    """The press's answer when the request is already in `state`, in `lang`."""
+    return press_answer(STATES[state][1], lang) if state in STATES else f"Already {state}."
 
 
 def approval_thread(approval_id: str) -> str:
@@ -195,9 +211,9 @@ class Approvals:
             None if not ap else [ap["chat_id"], *self.thread.chats(key)])
         if allowed is not None and p.chat not in allowed and p.place != TABLET:
             self.state.log("press_refused", {"approval": aid, "by": p.presser, "reason": "button pressed from another chat"})
-            return await p.toast("This button belongs to another chat.")
+            return await p.toast(press_answer("other_chat", p.lang))
         out = await asyncio.to_thread(self.actions.decide, aid, p.presser, yn == "y", chat=p.chat,
-                                      name=p.name)
+                                      name=p.name, lang=p.lang)
         await p.toast(out["toast"])
         if not out.get("state"):
             return
@@ -205,7 +221,7 @@ class Approvals:
             # a request sent before 0.12.128 has no thread: the pressed message is its one copy
             from .layout import legacy
             await self.thread.own(key, p.chat, int(p.mid), legacy(p.words))
-        await self.thread.close(key, note(out["state"], out.get("by", ""), out.get("why", "")), out.get("body"))
+        await self.thread.close(key, body=out.get("body"), **closing(out["state"], out.get("by", ""), out.get("why", "")))
         await self._tell_asker(aid, out.get("body") or "")
         if out.get("follow"):
             self._watch(aid, out["follow"])
@@ -253,8 +269,8 @@ class Approvals:
                 status = "done" if body else "unknown"
                 said = body or "The agent restarted before it could see the result: check the device."
                 self.state.finish_approval(ap["id"], status, {"ok": bool(body), "text": said})
-                await self.thread.close(approval_thread(ap["id"]),
-                                        note(status, ap.get("decided_name"), time=self._at(ap["decided_at"])), said)
+                await self.thread.close(approval_thread(ap["id"]), body=said,
+                                        **closing(status, ap.get("decided_name") or "", time=self._at(ap["decided_at"])))
                 await self._tell_asker(ap["id"], said)
         # decided, but stopped before its copies said so (the press's own task cut by the stop): they say it now, their
         # buttons gone — a copy already settled is left as it is (IncidentThread.close)
@@ -263,7 +279,8 @@ class Approvals:
                 continue
             key = approval_thread(ap["id"])
             if self.thread.answering(key):
-                await self.thread.close(key, note(ap["status"], ap.get("decided_name"), time=self._at(ap["decided_at"])))
+                await self.thread.close(key, **closing(ap["status"], ap.get("decided_name") or "",
+                                                       time=self._at(ap["decided_at"])))
 
     @staticmethod
     def _decision(ap: dict) -> Decision:
@@ -294,7 +311,7 @@ class Approvals:
                 ended = "withdrawn"
             else:
                 continue
-            await self.thread.close(approval_thread(ap["id"]), note(ended))
+            await self.thread.close(approval_thread(ap["id"]), **closing(ended))
             await self._tell_asker(ap["id"])
             n += 1
         return n
@@ -304,7 +321,7 @@ class Approvals:
         says so and loses its buttons, as when expire finds someone home. False when it no longer waited."""
         if not self.state.withdraw_approval(aid):
             return False
-        await self.thread.close(approval_thread(aid), note("withdrawn"))
+        await self.thread.close(approval_thread(aid), **closing("withdrawn"))
         await self._tell_asker(aid)
         return True
 

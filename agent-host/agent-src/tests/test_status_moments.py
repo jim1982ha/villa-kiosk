@@ -76,7 +76,7 @@ def test_every_alerts_status_says_its_moments_by_the_alerts_day():
     text = layout.render(p)
     assert "Status:" not in text and text.endswith("Cleared at 23:10: back to normal."), text
     fr = layout.status_shown({**n.heading(1, 7, to="fm"), "lang": "fr"}, ["Résolu le 07/11/2026 23:10.", "Rappel envoyé le 08/11/2026 09:20"])
-    assert fr == ["Résolu à 23:10.", "Rappel envoyé le 08/11 09:20"], fr
+    assert fr == ["Résolu à 23:10.", "Rappel envoyé le 08/11 à 09:20"], fr
 
 
 def test_the_tablets_card_names_the_strongest_step_when_its_words_say_it(tmp_path, kiosk, media):

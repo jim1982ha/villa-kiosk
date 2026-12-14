@@ -43,7 +43,7 @@ from vesta_shared import close_kind as CK  # noqa: E402  (what each kind of clos
 from vesta_shared.params import VillaParams  # noqa: E402
 from vesta_shared import occupancy as occupancy_now  # noqa: E402  (the villa's "empty" sensor: the Kiosk's pick)
 from vesta_shared.maintenance import takes_up  # noqa: E402  (the villa's maintenance mode: the Kiosk's; the one gate)
-from vesta_shared.timeutil import clock, day_time_label, moment, moment_key, moment_label, villa_time  # noqa: E402
+from vesta_shared.timeutil import day_time_label, moment, moment_key, moment_label, villa_time  # noqa: E402
 from vesta_shared.problems import AGAIN_DAYS, Problems, again_days, incident_runs, problem_name  # noqa: E402  (a problem's lifecycle: one owner)
 from vesta_shared import result as R  # noqa: E402  (what the engine is asked to do: its shape)
 from vesta_shared import alert_routes as routes  # noqa: E402  (whom an alert reaches: the villa's values read it alike)
@@ -877,7 +877,7 @@ def visit_close(store: Store, inc: dict, v: dict, now: datetime, params: VillaPa
         # ⚠️ A RESIDENT HOME ENDS THE VISIT (owner, 2026-11-06): it was expected — "Expected: Jim came home at 18:40.",
         # its chase stopped by the close, the siren's question withdrawn (result.withdraw_siren)
         came = end.at or now
-        said = say("visit_home", name=end.who or "?", time=clock(came, zone or "UTC", days=False))
+        said = say("visit_home", name=end.who or "?", time=moment_label(came, zone or "UTC"))
         over = _close(store, inc, now, out, timed(Said(f"{said}{SW.stop('en')}", {k: f"{t}{SW.stop(k)}" for k, t in said.langs.items()})),
                       note=f"{said}.", terms=watch_terms(inc, terms(params)))
         out["actions"].append(R.withdraw_siren(inc["id"]))
@@ -1391,7 +1391,10 @@ def _place(s: dict) -> str:
 
 
 def _span(first: datetime, last: datetime, zone: str) -> str:
-    a, b = clock(first, zone, days=False), clock(last, zone, days=False)
+    """"23:58–00:03" as a Status line carries it: each end its whole moment, shortened by the alert's day when the card
+    is drawn (timeutil.status_moments: "13/12 23:58–14/12 00:03" under a card of 12/12). ⚠️ ONE RULE, PAST MIDNIGHT TOO
+    (owner, 2026-11-07; architecture review 2026-12-14): a bare clock never said which day."""
+    a, b = moment_label(first, zone), moment_label(last, zone)
     return a if a == b else f"{a}–{b}"
 
 
@@ -1484,7 +1487,7 @@ def visit_lines(v: dict, zone: str, fold: dict | None = None) -> list[tuple[str,
     out = []
     # in the order they began, by the moment each line kept (never one the villa's list has since dropped)
     for key, ln in sorted(lines.items(), key=lambda kv: kv[1]["first"]):
-        hm = lambda t: clock(t, zone, days=False)   # noqa: E731
+        hm = lambda t: moment_label(t, zone)   # noqa: E731 — whole, shortened when drawn (_span)
         if ln["kind"] == MOTION:
             said = say("visit_seen", places=" → ".join(ln["places"]), span=_span(ln["first"], ln["last"], zone))
         elif ln["kind"] == LOCK:
@@ -1617,7 +1620,7 @@ def visit_reminder(asked: Said, p: dict, zone: str | None) -> Said:
     parts = [Said(f"{asked}{SW.stop('en')}", {k: f"{t}{SW.stop(k)}" for k, t in asked.langs.items()})]
     if changed:
         s = changed[-1]
-        hm = clock(moment(s["at"]), zone or "UTC", days=False)
+        hm = moment_label(moment(s["at"]), zone or "UTC")
         parts.append(say(f"visit_changed_{s.get('kind')}", name=_place(s), place=_place(s),
                          room=str(s.get("area") or _place(s)), time=hm))
     parts.append(say("visit_expected"))

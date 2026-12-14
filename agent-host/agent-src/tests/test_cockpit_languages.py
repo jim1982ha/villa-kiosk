@@ -22,8 +22,8 @@ from vesta_agent.roster import Roster
 
 GROUP, FM_DE, FM_FR = -100123, 222, 333
 RULE = "automation.critical_condition_phase"
-#: A Status moment: its time alone on the alert's day, "08/11 09:20" another (timeutil.status_moment), whole elsewhere
-T = r"(?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d"
+#: A Status moment: its time alone on the alert's day, "08/11 at 09:20" another (timeutil.status_moments), whole elsewhere
+T = r"(?:\d\d/\d\d(?:/\d{4})? (?:at |à |um |a las |alle |om |pukul )?)?\d\d:\d\d"
 
 
 def run(coro):

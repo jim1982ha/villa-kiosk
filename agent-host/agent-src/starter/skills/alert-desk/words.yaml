@@ -776,7 +776,7 @@ visit_noted:
 
 # the siren asked during a visit: a line of the visit's story, its outcome said after it once decided
 visit_siren:
-  en: "Siren offered to the {role} {time}"
+  en: "Siren offered to the {role} at {time}"
   fr: "Sirène proposée au {role} à {time}"
   id: "Sirene ditawarkan kepada {role} pada {time}"
   de: "Sirene dem {role} angeboten um {time}"

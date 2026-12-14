@@ -38,8 +38,10 @@ from typing import Awaitable, Callable
 
 from vesta_shared import agreement, visit_state
 from vesta_shared.limits import limit
+from vesta_shared.press_words import press_answer
+from vesta_shared.status_words import sep
 from vesta_shared.result import SHEET, TELL_VILLA, WITHDRAW_SIREN
-from vesta_shared.timeutil import clock, moment
+from vesta_shared.timeutil import clock, moment, moment_label
 
 from . import background, sheet
 
@@ -55,6 +57,11 @@ SHEETS_KEPT = 8
 DROPPED_PHOTOS = "dropped_photos"
 #: How many bursts' choices are remembered (Visits.kept): a later step of the visit names its frames again
 PICKS_KEPT = 200
+
+
+def _lower(said: str) -> str:
+    """A sentence carried on after a comma: its first letter small ("Refused on …" → "…, refused on …")."""
+    return said[:1].lower() + said[1:]
 
 
 def _save_snap(iid, cam: str, jpeg: bytes, at: datetime) -> str:
@@ -536,7 +543,7 @@ class Visits:
         visit's photos as they are then: nothing is remembered of the first press."""
         iid = p.parts[0]
         if not iid.isdigit() or p.place != "telegram" or self._album is None:
-            return await p.toast("Unknown button.")
+            return await p.toast(press_answer("unknown", p.lang))
         got = []
         for ph in self.every_photo(int(iid)):
             path = sheet._inside(ph.get("path"), (sheet.MEDIA,))
@@ -550,8 +557,8 @@ class Visits:
                 when = ""
             got.append((jpeg, " · ".join(t for t in (str(ph.get("label") or ""), when) if t)))
         if not got:
-            return await p.toast("No photo of this visit can be read now.")
-        await p.toast(f"{len(got)} photos: sending." if len(got) > 1 else "1 photo: sending.")
+            return await p.toast(press_answer("no_photo", p.lang))
+        await p.toast(press_answer("photos", p.lang, n=len(got)) if len(got) > 1 else press_answer("photo", p.lang))
         for i in range(0, len(got), ALBUM):
             try:
                 await self._album(p.chat, got[i:i + ALBUM], p.mid)
@@ -720,7 +727,7 @@ class Visits:
     async def offered(self, iid: int, aid: str, said: str, said_in: dict | None = None, *, chats=(),
                       buttons: dict | None = None, waiting: str = "", waiting_in: dict | None = None) -> int:
         """Approval request `aid` (the siren's) asked within visit `iid`, ON the visit's card in each of `chats` (the
-        owner's): "Siren offered to the Owner 18:35: waiting for your answer" a line of its story, told again once the
+        owner's): "Siren offered to the Owner at 18:35: waiting for your answer" a line of its story, told again once the
         request is decided (decided), and its two buttons (`buttons`: {"y"|"n": {label, labels}}, the desk's words) on a
         row of their own (alert_buttons.AlertButtons) while it waits. The question rings: the card sent again there — a
         chat where this result just put the card (IncidentThread.shown_now) has it edited quietly instead, and an owner
@@ -729,7 +736,9 @@ class Visits:
         ⚠️ THE QUESTION ON THE ALERT ITSELF, NEVER A MESSAGE OF ITS OWN (owner, 2026-11-08, visit #154 at 08:47: the
         card rang, then a separate "Approval request … Turn on Siren Alarm switch?" replying to it rang, then the
         reminder rang)."""
-        hm = clock(datetime.now(timezone.utc), self.tz, days=False)
+        # ⚠️ THE WHOLE MOMENT, SHORTENED WHEN DRAWN (owner, 2026-11-07; architecture review 2026-12-14): its bare clock
+        # read "Siren offered to the Owner 00:05" under a visit of 13/12 23:55 — status_moments writes it by the alert's day
+        hm = moment_label(datetime.now(timezone.utc), self.tz)
         said, said_in = said.replace("{time}", hm), {k: t.replace("{time}", hm) for k, t in (said_in or {}).items()}
         on_card = [int(c) for c in chats]
         self.state.set_visit_siren(aid, {"incident": int(iid), "said": said, "said_in": said_in,
@@ -780,15 +789,20 @@ class Visits:
         v = self.state.visit_siren(aid)
         if not v or not ap or ap.get("status") == "pending":
             return
-        from .approvals import note
+        from .approvals import note, note_in
         at = datetime.fromisoformat(ap["decided_at"]) if ap.get("decided_at") else datetime.now(timezone.utc)
-        how = note(ap["status"], ap.get("decided_name") or "", time=clock(at, self.tz, days=False))
+        when, by = moment_label(at, self.tz), ap.get("decided_name") or ""
+        how = note(ap["status"], by, time=when)
         if not how:
             return
-        how = how[:1].lower() + how[1:]
+        # ⚠️ ONE LANGUAGE A LINE (owner, 2026-10-23; architecture review 2026-12-14): the English outcome was put after
+        # every language's question — "Sirène proposée au propriétaire 18:35, refused on 18:50 (JM)". Each language
+        # reads its own outcome (press_words.OUTCOMES); one without it reads the whole line in English
+        hows = note_in(ap["status"], by, time=when)
+        said_in = {k: t for k, t in (v.get("said_in") or {}).items() if k in hows}
         # its buttons go with the wait (alert_buttons.AlertButtons reads the request, no longer pending)
-        await self._line(int(v["incident"]), v["said"], v.get("said_in") or {}, f", {how}",
-                         {k: f", {how}" for k in (v.get("said_in") or {})}, rekey=bool(v.get("chats")))
+        await self._line(int(v["incident"]), v["said"], said_in, f", {_lower(how)}",
+                         {k: f"{sep(k)}{_lower(hows[k])}" for k in said_in}, rekey=bool(v.get("chats")))
         if ap["status"] not in ("approved", "moving"):
             self.state.set_visit_siren(aid, None)
 
