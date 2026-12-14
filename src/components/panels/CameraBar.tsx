@@ -13,7 +13,7 @@ import StateTimeline, { BandTip, useBandCells, useBandLook } from "./StateTimeli
 import { useChartPointer } from "./useChartPointer";
 import { useStatusRule } from "./PanelActionsContext";
 import { ChartEmpty } from "./LineChart";
-import { cellAt, distinctStates } from "@/utils/timelineCells";
+import { cellAt, distinctStates, type Cell } from "@/utils/timelineCells";
 import type { StateHistoryPoint } from "@/types/ha.types";
 import type { HistoryStatus } from "@/utils/statisticsSeries";
 import {
@@ -46,9 +46,19 @@ export default function CameraBar({ cameraId, motionId, withLinkedStrip, vertica
   return (
     // an overlay on the video, aligned with its buttons: no legend row (its colours are the map's)
     <StateTimeline data={history} status={status} height={cameraBarPx(withLinkedStrip)} vertical hours={CAMERA_BAR_HOURS}
-      baselineStates={CAMERA_BAR_BASELINE} legend={false} labelFor={cameraBarWords} colorFor={colorFor} onPick={onPick} />
+      baselineStates={CAMERA_BAR_BASELINE} legend={false} labelFor={cameraBarWords} colorFor={colorFor} onPick={tapOnBar(onPick)} />
   );
 }
+
+/** How far beside a red rectangle a tap still opens it: half a finger's 44 px. */
+const FINGER_REACH_PX = 22;
+
+/** What a tap on either look of the bar opens: the red rectangle under it or within a fingertip of it (pickOnBar). */
+const tapOnBar = (onPick: (from: number, to: number) => void) =>
+  (cells: readonly Cell[], frac: number, lengthPx: number) => {
+    const got = pickOnBar(cells, frac, lengthPx > 0 ? FINGER_REACH_PX / lengthPx : 0);
+    if (got) onPick(got.from, got.to);
+  };
 
 /** The player look: the line, its raised runs, the hours, LIVE or the moment shown, the cursor and the tooltip. */
 function PlayerLine({ data, status, colorFor: ownColour, shownAt, onPick }: {
@@ -68,11 +78,9 @@ function PlayerLine({ data, status, colorFor: ownColour, shownAt, onPick }: {
   const start = windowEnd - hours * 3_600_000;
   const cell = frac === null ? null : cells[cellAt(cells, frac)] ?? null;
   const hover = cell && frac !== null ? { frac, cell } : null;
-  // the slice under a tap, read from the tap itself (the hover is the pointer's, which a tap may not have moved)
-  const pick = (e: Parameters<typeof fracOf>[0]) => {
-    const got = pickOnBar(cells, fracOf(e));
-    if (got) onPick(got.from, got.to);
-  };
+  // the slice under a tap, read from the tap itself (the hover is the pointer's, which a tap may not have moved); a red
+  // rectangle within a fingertip of it is taken (tapOnBar)
+  const pick = (e: Parameters<typeof fracOf>[0]) => tapOnBar(onPick)(cells, fracOf(e), e.currentTarget.getBoundingClientRect().width);
   return (
     <div className="spark-wrap state-band player-wrap">
       <div className="state-timeline state-timeline-player" style={{ touchAction }} {...handlers} onClick={pick}>
