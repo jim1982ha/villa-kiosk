@@ -463,7 +463,7 @@ export interface CardView {
    *  fault, as every other record under Closed (owner, 2026-11-07); absent on a card nothing erases. */
   erases?: string[];
   /** The ticket it stands for, its one card the Tickets tab's (ticketCards): an alert's notice draws this card's head and
-   *  its Open opens that ticket there (messagesModel.inboxOfCard "tickets"); absent on every Inbox card. */
+   *  its Open opens that ticket there (messagesModel.caseHome); absent on every Inbox card. */
   ticket?: string;
   /** A watched card's two halves (fm/faultConfirm.confirmParts): its compact row says "Done on 25/10/2026 14:10 (JM)" in its text and
    *  "Closes 15:06" in its pill. */

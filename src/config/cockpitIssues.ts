@@ -29,7 +29,7 @@ export interface CockpitIssues {
   closed: CardView[];
   /** The alerts whose fault is a ticket this profile is shown (fmEngine.isTicketRecord: in progress, being confirmed or
    *  closed): their one card is in the Tickets tab, so VESTA's message of one is listed nowhere in the Inbox
-   *  (messagesModel.messagePlaces "ticket") and a link to one says where it is. */
+   *  (messagesModel.messagePlaces "ticket", for a profile with the Tickets tab) and a link to one lands there (caseHome). */
   ticketAlerts: number[];
   /** The card of each ticket this profile is shown (cockpitCard.ticketCards), listed nowhere in the Inbox: what the
    *  notice of a ticket's alert draws and opens (messagesModel.cardOfMessage). */
@@ -62,8 +62,14 @@ export function cockpitIssues(view: Pick<VillaAttention, "attentionItems" | "dev
   entities: Record<string, HassEntity>;
   entityMap: Parameters<typeof labelOf>[1];
   resolvedRooms: Record<string, string>;
+  /** The profile has the Tickets tab (auth/doors `facility`); absent: it has. */
+  tickets?: boolean;
 }): CockpitIssues {
   const { fmData, cadence, now, entities, entityMap, resolvedRooms } = opts;
+  // ⚠️ TICKETS ONLY FOR A PROFILE WITH THE TICKETS TAB (owner, 2026-12-14, the recommended answer: a Guest sees a ticket's
+  // alert as an ordinary card under Notifications, with no Tickets link): without it no ticket is shown anywhere, no link
+  // line, no ticket's card, no count; the device's problem a ticket is about stays an ordinary Open issues card
+  const withTickets = opts.tickets ?? true;
   const cards = { devices: view.devices, entities, entityMap, resolvedRooms, may: view.raises };
   // ⚠️ A TICKET IS THE TICKETS TAB'S ALONE (owner, 2026-12-14: "so we never see double reports or faults or cards, for a
   // single case"): a ticket in progress was a card under Open issues (its Edit Ticket) and again in the Tickets tab.
@@ -81,24 +87,32 @@ export function cockpitIssues(view: Pick<VillaAttention, "attentionItems" | "dev
   return {
     // ⚠️ IN THEIR COLOUR'S ORDER (owner, 2026-11-05): red, amber, grey, then what is being handled; within a colour the
     // grouping's own order (attention.groupAttention), a stable sort
-    open: groupAttention([...split.inbox, ...ticketLinks(split.tickets)]).map((g) => cockpitCard(g, cadence, now))
-      .sort((a, b) => CARD_TONE_RANK[a.tone ?? "warn"] - CARD_TONE_RANK[b.tone ?? "warn"]),
+    open: groupAttention([...split.inbox, ...(withTickets ? ticketLinks(split.tickets) : ticketedLive(split.tickets))])
+      .map((g) => cockpitCard(g, cadence, now)).sort((a, b) => CARD_TONE_RANK[a.tone ?? "warn"] - CARD_TONE_RANK[b.tone ?? "warn"]),
     // ⚠️ RIGHT AGAIN IS ON WATCH (owner, 2026-11-12): a fault waiting out the Agent's clear wait (attention's `clearing`)
     // beside the closed faults VESTA confirms, one card per device, the soonest close first
     watched: confirmingCards(watchList(clearing, fmData, cadence, now), cards),
     closed: closedCards(fmData, cadence, now, cards),
-    ticketAlerts: [...new Set(fmData.tickets.flatMap((t) => {
-      const n = alertNumberOf(t);
-      return n !== undefined && isTicketRecord(t) && shown(t) ? [n] : [];
-    }))],
-    tickets: ticketCards(ticketGroups, confirmingTickets(fmData, cadence, at), closedTicketsNow(fmData, cadence, at), cadence, now, cards),
-    ticketStates: Object.fromEntries([
-      ...split.tickets.map((c) => [c.ticketId, { live: liveStates(c.live) }] as const),
-      ...rightAgain.flatMap((c) => [c.item.ticketId, ...(c.item.twins ?? [])].flatMap((id) => (id
-        ? [[id, { live: [], watch: watchAsOf(c.fault, at) }] as const] : []))),
-    ]),
-    inProgress: ticketGroups.length,
+    ...(withTickets ? {
+      ticketAlerts: [...new Set(fmData.tickets.flatMap((t) => {
+        const n = alertNumberOf(t);
+        return n !== undefined && isTicketRecord(t) && shown(t) ? [n] : [];
+      }))],
+      tickets: ticketCards(ticketGroups, confirmingTickets(fmData, cadence, at), closedTicketsNow(fmData, cadence, at), cadence, now, cards),
+      ticketStates: Object.fromEntries([
+        ...split.tickets.map((c) => [c.ticketId, { live: liveStates(c.live) }] as const),
+        ...rightAgain.flatMap((c) => [c.item.ticketId, ...(c.item.twins ?? [])].flatMap((id) => (id
+          ? [[id, { live: [], watch: watchAsOf(c.fault, at) }] as const] : []))),
+      ]),
+      inProgress: ticketGroups.length,
+    } : { ticketAlerts: [], tickets: [], ticketStates: {}, inProgress: 0 }),
   };
+}
+
+/** The live states the tickets in progress are about (ticketCases' `live`: a device offline, an alarm), each once, as
+ *  ordinary problems: Open issues' cards of them for a profile without the Tickets tab, who is shown no ticket. Pure. */
+function ticketedLive(cases: readonly TicketCase[]): AttentionItem[] {
+  return [...new Set(cases.flatMap((c) => c.live))];
 }
 
 /** ⚠️ A TICKET'S DEVICE WRONG AGAIN IS SAID IN OPEN ISSUES, AS A LINK (review of 2026-12-14; owner: "one case one card",

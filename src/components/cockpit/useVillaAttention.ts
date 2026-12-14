@@ -13,6 +13,7 @@
 import { useMemo } from "react";
 import { useVillaModel } from "@/config/VillaModel";
 import { useProfile } from "@/auth/ProfileContext";
+import { doorsFor } from "@/auth/doors";
 import { attentionFor, type VillaAttention } from "@/config/attention";
 import { cockpitIssues, type CockpitIssues } from "@/config/cockpitIssues";
 import { useFmData } from "@/fm/FmDataContext";
@@ -45,6 +46,9 @@ export function useCockpitIssues(): CockpitIssues {
   const { config, resolvedRooms } = useConfig();
   const now = useNow(60_000);
   const cadence = status?.cadence ?? null;
+  // the Tickets door (auth/doors `facility`): a profile without the Tickets tab is shown no ticket
+  const { role } = useProfile();
+  const tickets = doorsFor(role, false).facility;
   return useMemo(() => cockpitIssues(view, { fmData: data, cadence, now: new Date(now), entities,
-    entityMap: config.entityMap, resolvedRooms }), [view, data, cadence, now, entities, config.entityMap, resolvedRooms]);
+    entityMap: config.entityMap, resolvedRooms, tickets }), [view, data, cadence, now, entities, config.entityMap, resolvedRooms, tickets]);
 }

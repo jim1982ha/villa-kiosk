@@ -9,7 +9,7 @@
 //
 // Every section here is read-only reporting on its own face; a device opens its own window (onOpenEntity).
 
-import type { IssueAsk } from "@/hooks/useIssueLink";
+import type { Landing, LandingAsk } from "@/pages/screen";
 import type { MessagesFilter } from "@/messages/messagesModel";
 import Window, { WindowHeader } from "@/components/common/Window";
 import { useEffect, useMemo } from "react";
@@ -42,31 +42,18 @@ interface CockpitModalProps {
    *  Tickets and Back from a device returns to the tab it left. */
   tab: CockpitTab;
   onTab: (tab: CockpitTab) => void;
-  /** Tickets opens "Open a ticket" pointed at this device (a device
-   *  window's Open Ticket, an Inbox card's); the request is dropped once the form has it. */
-  reportFaultFor?: string;
-  onFaultFormOpened?: () => void;
-  /** An Inbox card's Open Ticket for a device with no record. */
-  onRaiseTicket: (entityId: string) => void;
-  /** The Tickets tab opens this record's form (an open issue's "Edit ticket"). */
-  editTicket?: string;
-  onEditTicket: (ticketId: string) => void;
-  onTicketEditOpened?: () => void;
-  /** The Tickets tab brings this ticket's card into view, marked (a link to a ticket, screen.ticketShown). */
-  showTicket?: string;
-  /** A link to a ticket (Open issues' line for a ticket's device wrong again): its card in the Tickets tab. */
-  onShowTicket: (ticketId: string) => void;
-  onTicketShown?: () => void;
+  /** Where the Cockpit was asked to land (screen.landing: a link's card, a ticket, the form pointed at a device), taken
+   *  once by the tab it names (`onLanded`). */
+  landing: Landing | null;
+  onLanded: () => void;
+  /** A move to another place of the Cockpit (screen "land"): an Inbox card's Open Ticket or Edit Ticket, a link to a
+   *  ticket, a readiness check's "faults". */
+  onLand: (home: LandingAsk | null) => void;
+  /** The Inbox's filter as last put while the Cockpit is open (screen.inboxFilter), and a new one chosen there. */
+  inboxFilter: MessagesFilter | null;
+  onInboxFilter: (filter: MessagesFilter) => void;
   /** A guest's "Report a problem" (Messages). */
   onReportProblem: () => void;
-  /** The devices whose open issue Messages opens (a device window's warning). */
-  focusFaults?: readonly string[];
-  /** The alert whose card Messages opens on (a link, screen.issueFocus). */
-  focusIssue?: IssueAsk;
-  /** Where the Inbox opens, when the opening says (screen.inboxStart: Issues from the top bar). */
-  inboxStart?: MessagesFilter;
-  /** Inbox › Open issues on these devices' faults (a readiness check's "faults", screen.openFaults). */
-  onOpenFaults: (ids: string[]) => void;
 }
 
 /** Messages, then the Facility tabs (2.496.273: the Facility window merged in — one top-bar button, one window, the
@@ -78,8 +65,7 @@ export type CockpitTab = "messages" | FacilityTab;
 const MESSAGES_TAB: ModalTab<CockpitTab> = { id: "messages", label: "Inbox", icon: Inbox };
 
 export default function CockpitModal({
-  onClose, onOpenEntity, doors, tab, onTab, reportFaultFor, onFaultFormOpened, onRaiseTicket,
-  editTicket, onEditTicket, onTicketEditOpened, showTicket, onShowTicket, onTicketShown, onReportProblem, focusFaults, focusIssue, onOpenFaults, inboxStart,
+  onClose, onOpenEntity, doors, tab, onTab, landing, onLanded, onLand, inboxFilter, onInboxFilter, onReportProblem,
 }: CockpitModalProps) {
   // A profile without the Facility door sees the Cockpit's view alone, no strip.
   const tabs: ModalTab<CockpitTab>[] = doors.facility ? [MESSAGES_TAB, ...FACILITY_TABS] : [MESSAGES_TAB];
@@ -92,7 +78,7 @@ export default function CockpitModal({
   // ⚠️ OPENING THE COCKPIT CLEARS THE UNREAD MARK (owner, 2026-10-31), whichever tab it opens on: everything kept now is
   // read on this tablet (messagesModel.readAtOpening). Once, at the opening: what comes while it is open lights the mark
   // again. Inbox picked its filter from what was unread in its first draw, before this runs (effects run after it).
-  const { opened } = useAnnouncements();
+  const { opened, homeOf } = useAnnouncements();
   useEffect(() => { opened(); }, []);
   // ⚠️ THE RECORD'S STATE IS SAID OVER EVERY TAB, THE OVERVIEW'S TOO (architecture review H, 2026-10-23): unread, its
   // faults are missing from "Open issues" as much as from Tickets. A save's problem ("This fault was just changed on
@@ -100,10 +86,17 @@ export default function CockpitModal({
   const { data, ready, unreachable, heldFor } = useFmData();
   // the tickets in progress, counted on the Tickets tab's name as its cards are (openCounts: one per device)
   // a hidden device's ticket its own card, as the tab and Open issues draw it (VillaDevices.cardOfRecord)
-  const { cardOfRecord } = useVillaModel().devices;
+  const { cardOfRecord, deviceOf } = useVillaModel().devices;
   const ticketsOpen = useMemo(() => openCounts(data.tickets, cardOfRecord).tickets, [data.tickets, cardOfRecord]);
   const held = heldLine(heldFor);
   const recordLine = fmRecordLine({ ready, unreachable });
+  // the landing is the shown tab's alone (a Facility tab's for a profile with them)
+  const landed = landing?.tab === shownTab ? landing : null;
+  // the moves a card or a link makes inside the Cockpit, each where its case lives (messagesModel.caseHome)
+  const raiseTicket = (device: string) => onLand({ tab: "tickets", target: { kind: "raise", device } });
+  const editTicket = (record: string) => onLand({ tab: "tickets", target: { kind: "edit", record } });
+  const showTicket = (ticket: string) => onLand(homeOf({ ticket }));
+  const openFaults = (devices: string[]) => onLand(homeOf({ devices, deviceOf }));
 
   return (
     <Window kind="content" label="Cockpit" onClose={onClose} className="settings-modal cockpit-modal">
@@ -125,12 +118,12 @@ export default function CockpitModal({
         {recordLine && <p className="muted body-text">{recordLine}</p>}
         {held && <p className="muted body-text">{held}</p>}
         {shownTab !== "messages" ? (
-          <FacilitySections tab={shownTab} onOpenEntity={onOpenEntity} editTicket={editTicket}
-            onTicketEditOpened={onTicketEditOpened} showTicket={showTicket} onTicketShown={onTicketShown} reportFaultFor={reportFaultFor} onFaultFormOpened={onFaultFormOpened}
-            onTab={onTab} onOpenFaults={onOpenFaults} />
+          <FacilitySections tab={shownTab} onOpenEntity={onOpenEntity} landing={landed} onLanded={onLanded}
+            onTab={onTab} onOpenFaults={openFaults} />
         ) : (
-          <MessagesTab onOpenEntity={onOpenEntity} doors={doors} onRaiseTicket={onRaiseTicket}
-            onEditTicket={onEditTicket} onShowTicket={onShowTicket} onReportProblem={onReportProblem} onOpenTab={onTab} focusFaults={focusFaults} focusIssue={focusIssue} start={inboxStart} />
+          <MessagesTab onOpenEntity={onOpenEntity} doors={doors} onRaiseTicket={raiseTicket}
+            onEditTicket={editTicket} onShowTicket={showTicket} onReportProblem={onReportProblem} onOpenTab={onTab}
+            landing={landed} onLanded={onLanded} lastFilter={inboxFilter} onFilter={onInboxFilter} />
         )}
       </div>
 

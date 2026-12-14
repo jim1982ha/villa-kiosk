@@ -15,9 +15,8 @@ import type { ActivePanel } from "@/types/panel.types";
 import type { Category } from "@/types/scene.types";
 import type { CockpitTab } from "@/components/cockpit/CockpitModal";
 import type { SettingsTab } from "@/components/settings/SettingsModal";
-import type { MessagesFilter } from "@/messages/messagesModel";
+import type { CaseHome, MessagesFilter } from "@/messages/messagesModel";
 import type { Doors } from "@/auth/doors";
-import type { IssueAsk } from "@/hooks/useIssueLink";
 import { NO_PANEL, panelNavReducer, reopenOf, type ListRef, type PanelNav } from "./panelNav";
 import { NO_SURFACES, SURFACE_LABEL, mayOpen, surfacesReducer, type Surface, type Surfaces } from "./surfaces";
 
@@ -33,25 +32,16 @@ export interface Screen {
   cockpitTab: CockpitTab;
   /** Settings' tab: General from the profile button, Messages from the Cockpit's gear (ticket 16 of "One inbox"). */
   settingsTab: SettingsTab;
-  /** The device the Tickets tab's "Open a ticket" form should start with (a
-   *  device panel's wrench, an Inbox card's Open Ticket); cleared once the form has opened. */
-  faultFor: string | null;
-  /** The record whose ticket the Tickets tab should open for editing (an
-   *  open issue's "Edit ticket"); cleared once the form has it. */
-  ticketFor: string | null;
-  /** The ticket whose card the Tickets tab brings into view, marked (a notice's Open, a device window's or Open issues'
-   *  link to a ticket); cleared once the tab has it. Its form opens only at a tap on its card. */
-  ticketShown: string | null;
-  /** The devices whose open issue Messages opens (a device window's warning, "openFaults");
-   *  null otherwise. Kept while the Cockpit hands a device over and is reopened by Back; cleared when the Cockpit is
-   *  closed or opened anew. */
-  faultsFocus: string[] | null;
-  /** The alert a link asked for (`?issue=288`: utils/issueLink): its card marked and in view under Open issues; null
-   *  otherwise. Cleared when the Cockpit is closed or opened anew. */
-  issueFocus: IssueAsk | null;
-  /** Where the Inbox opens when the opening says so: Issues from the top bar's Cockpit button (owner, 2026-11-14: it
-   *  reopened on Reports); null: the Inbox's own choice (messagesModel.openingFilter). Cleared when the Cockpit closes. */
-  inboxStart: MessagesFilter | null;
+  /** Where the Cockpit was asked to land (Landing): taken once by the tab it names, then gone; null otherwise. */
+  landing: Landing | null;
+  /** How many landings were asked: each new one's `asked`, never going back, so a second link to the same card, with
+   *  the Inbox or the Tickets tab already showing, is a new ask brought into view again. */
+  landings: number;
+  /** The Inbox's filter as last put (chosen by hand, or by a landing's filter), so coming back to the Inbox from
+   *  another tab shows it on that filter (owner's review page, 2026-12-14: "tap Inbox → the Inbox, on the filter you
+   *  last chose"); null: none yet, the Inbox's own choice, following what is unread. Forgotten when the Cockpit closes
+   *  or opens anew. */
+  inboxFilter: MessagesFilter | null;
   /** A guest's problem report: the device it is about, "" for none (the
    *  Messages' "Report a problem"); null when no report is open. */
   guestReportFor: string | null;
@@ -63,17 +53,36 @@ export interface Screen {
   panelReturn: { to: Surface | "guestReport"; nav: PanelNav } | null;
 }
 
+/** What a landing brings into view: the Inbox's cards (by their keys, marked), a ticket's card in the Tickets tab
+ *  (marked, its page, its folded Closed opened), the Tickets tab's "Open a ticket" pointed at a device, or a record's
+ *  form. */
+export type LandingTarget = CaseHome["target"] | { kind: "raise"; device: string } | { kind: "edit"; record: string };
+
+/** Where a move asks the Cockpit to land: its tab, the Inbox's filter, the card or form to bring up. */
+export interface LandingAsk { tab: CockpitTab; filter?: MessagesFilter; target?: LandingTarget }
+
+/**
+ * ⚠️ A LINK TAKES YOU TO ITS CARD ONCE, THEN LETS YOU GO (review of 2026-12-14): where to land was six fields with two
+ * clearing rules, three taken by their tab, three kept until the Cockpit closed. Going to another tab and back replayed
+ * the kept ones: after a link to a ticket's alert every tap on the Inbox sent the owner back to Tickets, a warning's
+ * card was marked again and "Alert #N is no longer open" said again at each return. One landing now: set by "land",
+ * taken ONCE by the tab it names ("landed"), and gone when the Cockpit closes or opens anew, or another tab is chosen.
+ * `asked` tells one landing from the next.
+ */
+export interface Landing extends LandingAsk { asked: number }
+
 export const START: Screen = {
   nav: NO_PANEL, windows: NO_SURFACES, list: null,
-  cockpitTab: "messages", settingsTab: "general", faultFor: null, ticketFor: null, ticketShown: null, faultsFocus: null, inboxStart: null, guestReportFor: null,
-  editorFocus: null, panelReturn: null, issueFocus: null,
+  cockpitTab: "messages", settingsTab: "general", landing: null, landings: 0, inboxFilter: null, guestReportFor: null,
+  editorFocus: null, panelReturn: null,
 };
 
+/** Where a case nobody lists for this profile lands: the Inbox on Issues. */
+const INBOX: LandingAsk = { tab: "messages", filter: "issues" };
+
 export type ScreenAction =
-  /** Open a window (the Cockpit on `tab`, when given; Settings on `settingsTab`, General when not). `fromPanel`: asked by
-   *  the open device's window (its late task's link to the Schedule tab), which comes back when the Cockpit closes, as
-   *  its warning's and its card's buttons do. */
-  | { type: "openWindow"; window: Surface; tab?: CockpitTab; settingsTab?: SettingsTab; inbox?: MessagesFilter; fromPanel?: true }
+  /** Open a window (the Cockpit on `tab`, when given; Settings on `settingsTab`, General when not). */
+  | { type: "openWindow"; window: Surface; tab?: CockpitTab; settingsTab?: SettingsTab }
   | { type: "settingsTab"; tab: SettingsTab }
   | { type: "closeWindow"; window: Surface }
   | { type: "cockpitTab"; tab: CockpitTab }
@@ -101,24 +110,16 @@ export type ScreenAction =
    *  filled in for a profile that manages faults, the guest's one-screen report for
    *  any other. */
   | { type: "reportFault" }
-  /** An Inbox card's Open Ticket for a device with no record: the Tickets tab's "Open a ticket", the device filled in. */
-  | { type: "raiseTicket"; id: string }
-  | { type: "faultFormOpened" }
-  /** A device window's warning: the Cockpit's Messages with the open issue of `ids` (the device, its linked entity)
-   *  marked; closing it gives the device back. */
-  | { type: "openFaults"; ids: string[] }
-  /** A link to one alert's card (utils/issueLink): the Cockpit's Inbox on Issues, that card marked and in view; a
-   *  profile that may not open the Cockpit: nothing. */
-  | { type: "openIssue"; ask: IssueAsk }
-  /** An open issue's "Edit ticket": the Tickets tab, that record's form open. */
-  | { type: "editTicket"; id: string }
-  | { type: "ticketEditOpened" }
-  /** ⚠️ A LINK TO A TICKET OPENS ITS CARD (review of 2026-12-14; owner: a ticket lives in the Tickets tab alone, "there
-   *  can be links of course"): a notice's Open, a device window's or Open issues' link: the Cockpit on the Tickets tab,
-   *  that ticket's card in view and marked (its page, its folded Closed opened), the device open under it back on close;
-   *  a profile without Facility work: nothing. */
-  | { type: "showTicket"; id: string }
-  | { type: "ticketShownOpened" }
+  /** ⚠️ THE ONE MOVE TO A PLACE IN THE COCKPIT: a notice's Open, a link (`?issue=`, a ticket's), a device window's
+   *  warning, card buttons and links, a readiness check's word, the top bar's Cockpit button. The Cockpit on `home`'s
+   *  tab, landing there once (Landing); the device open under it comes back on close. `home` is where the case lives
+   *  (messagesModel.caseHome, asked before moving); null, no card of it for this profile: the Inbox on Issues. A
+   *  Facility tab for a profile without Facility work, or a profile that may not open the Cockpit: nothing. */
+  | { type: "land"; home: LandingAsk | null }
+  /** The tab the landing names has taken it. */
+  | { type: "landed" }
+  /** The Inbox's filter, chosen there by hand. */
+  | { type: "inboxFilter"; filter: MessagesFilter }
   /** A guest's "Report a problem" from Messages: the report, on no device. */
   | { type: "reportProblem" }
   | { type: "closeGuestReport" };
@@ -132,7 +133,7 @@ export function screenReducer(s: Screen, a: ScreenAction, doors: Doors): Screen 
   const returned = (w: Surface | "guestReport"): Partial<Screen> =>
     s.panelReturn?.to === w ? { nav: s.panelReturn.nav, panelReturn: null } : {};
   // ⚠️ A DEVICE WINDOW'S ISSUE CARD HAS ITS BUTTONS (owner, 2026-12-06): its Open / Edit Ticket opens the Cockpit over
-  // it, the device back on close, as its warning did (openFaults)
+  // it, the device back on close, as its warning and its links do: every landing ("land")
   const cockpitOverPanel = (): Partial<Screen> => (s.nav.panel
     ? { nav: NO_PANEL, windows: win(s.windows, "cockpit", true), panelReturn: { to: "cockpit", nav: s.nav } } : {});
   switch (a.type) {
@@ -140,22 +141,17 @@ export function screenReducer(s: Screen, a: ScreenAction, doors: Doors): Screen 
       if (!mayOpen(a.window, doors)) return s;
       return { ...s, windows: win(s.windows, a.window, true), cockpitTab: a.tab ?? s.cockpitTab,
         settingsTab: a.window === "settings" ? a.settingsTab ?? "general" : s.settingsTab,
-        faultsFocus: a.window === "cockpit" ? null : s.faultsFocus,
-        issueFocus: a.window === "cockpit" ? null : s.issueFocus,
-        inboxStart: a.window === "cockpit" ? a.inbox ?? null : s.inboxStart,
-        editorFocus: a.window === "configEditor" ? null : s.editorFocus,
-        ...(a.fromPanel && a.window === "cockpit" ? cockpitOverPanel() : {}) };
+        landing: a.window === "cockpit" ? null : s.landing,
+        inboxFilter: a.window === "cockpit" ? null : s.inboxFilter,
+        editorFocus: a.window === "configEditor" ? null : s.editorFocus };
     }
     case "closeWindow":
       return { ...s, windows: win(s.windows, a.window, false), ...returned(a.window),
-        faultFor: a.window === "cockpit" ? null : s.faultFor,
-        ticketFor: a.window === "cockpit" ? null : s.ticketFor,
-        ticketShown: a.window === "cockpit" ? null : s.ticketShown,
-        faultsFocus: a.window === "cockpit" ? null : s.faultsFocus,
-        issueFocus: a.window === "cockpit" ? null : s.issueFocus,
-        inboxStart: a.window === "cockpit" ? null : s.inboxStart,
+        landing: a.window === "cockpit" ? null : s.landing,
+        inboxFilter: a.window === "cockpit" ? null : s.inboxFilter,
         editorFocus: a.window === "configEditor" ? null : s.editorFocus };
-    case "cockpitTab": return { ...s, cockpitTab: a.tab };
+    // another tab chosen: what was asked is left behind
+    case "cockpitTab": return { ...s, cockpitTab: a.tab, landing: null };
     case "settingsTab": return { ...s, settingsTab: a.tab };
     case "openDevice": return { ...s, nav: panel({ type: "open", panel: a.panel }), panelReturn: a.panel ? null : s.panelReturn };
     case "handOver":
@@ -197,29 +193,21 @@ export function screenReducer(s: Screen, a: ScreenAction, doors: Doors): Screen 
       if (!id) return s;
       // ⚠️ OPENING A TICKET IS THE TICKETS TAB'S (owner, 2026-11-02; beside the open issues from 2026-10-14): its form opens
       // there, pointed at the device
-      if (doors.facility) return { ...s, nav: NO_PANEL, faultFor: id, cockpitTab: "tickets", windows: win(s.windows, "cockpit", true),
-        panelReturn: { to: "cockpit", nav: s.nav } };
+      if (doors.facility) return screenReducer(s, { type: "land", home: { tab: "tickets", target: { kind: "raise", device: id } } }, doors);
       return { ...s, nav: NO_PANEL, guestReportFor: id, panelReturn: { to: "guestReport", nav: s.nav } };
     }
-    case "raiseTicket": return doors.facility ? { ...s, faultFor: a.id, cockpitTab: "tickets", ...cockpitOverPanel() } : s;
-    case "faultFormOpened": return s.faultFor === null ? s : { ...s, faultFor: null };
-    case "openFaults":
-      // Messages, where a device's faults are its open issue (owner, 2026-10-24); the device comes back on close
-      if (!doors.facility || a.ids.length === 0) return s;
-      return { ...s, nav: NO_PANEL, faultsFocus: a.ids, cockpitTab: "messages", windows: win(s.windows, "cockpit", true),
-        panelReturn: { to: "cockpit", nav: s.nav } };
-    case "openIssue":
-      // ⚠️ A LINK TO ONE CARD (owner, 2026-12-07): any profile that may open the Cockpit; the device open under it
-      // comes back on close, as a warning's
-      if (!mayOpen("cockpit", doors)) return s;
-      return { ...s, faultsFocus: null, issueFocus: a.ask, inboxStart: "issues", cockpitTab: "messages",
-        windows: win(s.windows, "cockpit", true), ...cockpitOverPanel() };
-    case "editTicket": return doors.facility ? { ...s, ticketFor: a.id, cockpitTab: "tickets", ...cockpitOverPanel() } : s;
-    case "ticketEditOpened": return s.ticketFor === null ? s : { ...s, ticketFor: null };
-    case "showTicket":
-      if (!doors.facility || !mayOpen("cockpit", doors)) return s;
-      return { ...s, ticketShown: a.id, cockpitTab: "tickets", windows: win(s.windows, "cockpit", true), ...cockpitOverPanel() };
-    case "ticketShownOpened": return s.ticketShown === null ? s : { ...s, ticketShown: null };
+    case "land": {
+      const home = a.home ?? INBOX;
+      if (!mayOpen("cockpit", doors) || (home.tab !== "messages" && !doors.facility)) return s;
+      // nothing to take (a tab alone: a late task's Schedule): no landing left waiting
+      const landings = s.landings + 1;
+      const landing = home.filter || home.target ? { ...home, asked: landings } : null;
+      // a landing's filter is the Inbox's from now on, as one chosen by hand; a Cockpit opened by it starts with none other
+      const inboxFilter = home.tab === "messages" && home.filter ? home.filter : s.windows.cockpit ? s.inboxFilter : null;
+      return { ...s, landing, landings, inboxFilter, cockpitTab: home.tab, windows: win(s.windows, "cockpit", true), ...cockpitOverPanel() };
+    }
+    case "landed": return s.landing === null ? s : { ...s, landing: null };
+    case "inboxFilter": return s.inboxFilter === a.filter ? s : { ...s, inboxFilter: a.filter };
     case "reportProblem": return { ...s, guestReportFor: "" };
     case "closeGuestReport": return s.guestReportFor === null ? s : { ...s, guestReportFor: null, ...returned("guestReport") };
   }

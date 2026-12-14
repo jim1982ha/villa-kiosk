@@ -64,12 +64,14 @@ export function ticketCards(records: readonly FmTicket[], cardOf: CardOf): Devic
     .sort((a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt)), cardOf);
 }
 
-/** The ticket in progress of a device `isDevice` names (a device window's device and its linked entity), its Tickets
- *  card (ticketCards); null for none, or for a ticket on no device. What a device window links to: the ticket's one card
- *  is the Tickets tab's (owner, 2026-12-14; fmEngine.isTicketRecord). Pure. */
-export function deviceTicket(records: readonly FmTicket[], cardOf: CardOf, isDevice: (device: string) => boolean): DeviceWork | null {
+/** Every ticket in progress of the devices `isDevice` names (a device window's device and its linked entity), from
+ *  their Tickets cards (ticketCards), newest first; none for a ticket on no device. What a device window links to, one
+ *  link per ticket (review of 2026-12-14: a device with two tickets linked only the first): the ticket's one card is the
+ *  Tickets tab's (owner, 2026-12-14; fmEngine.isTicketRecord). Pure. */
+export function deviceTickets(records: readonly FmTicket[], cardOf: CardOf, isDevice: (device: string) => boolean): FmTicket[] {
   const prefix = "device:";
-  return ticketCards(records, cardOf).find((g) => g.key.startsWith(prefix) && isDevice(g.key.slice(prefix.length))) ?? null;
+  return ticketCards(records, cardOf).filter((g) => g.key.startsWith(prefix) && isDevice(g.key.slice(prefix.length)))
+    .flatMap((g) => g.records);
 }
 
 // ── What a card's buttons do ─────────────────────────────────────────────────

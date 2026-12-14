@@ -51,6 +51,7 @@ import FoldedList from "@/components/common/FoldedList";
 import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
 import { useFmTerms } from "@/fm/useFmTerms";
 import { formatMoney } from "@/utils/money";
+import type { Landing } from "@/pages/screen";
 
 /** What a ticket's card says beside its record's own head (TicketsTab card). */
 interface CardHead {
@@ -65,21 +66,16 @@ function InView({ active, children }: { active: boolean; children: ReactNode }) 
   return <div ref={ref}>{children}</div>;
 }
 
-export default function TicketsTab({ onOpenEntity, deviceOptions, editTicket, onEditOpened, showTicket, onShown, raiseFor, onRaiseOpened }: {
+export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLanded }: {
   onOpenEntity: (id: string) => void;
   /** The villa's real devices, built once by FacilitySections (the edit form's picker). */
   deviceOptions: DeviceOption[];
-  /** Open this record's edit form (an open issue's "Edit ticket"); dropped once the form has it. */
-  editTicket?: string;
-  onEditOpened?: () => void;
-  /** Bring this ticket's card into view, marked (a notice's Open, a device window's or Open issues' link): its page, its
-   *  folded Closed opened; its form opens only at a tap. Dropped once the tab has it. */
-  showTicket?: string;
-  onShown?: () => void;
-  /** Open "Open a ticket" pointed at this device (a device window's Open Ticket, an Inbox card's); dropped once the form
-   *  has it. */
-  raiseFor?: string;
-  onRaiseOpened?: () => void;
+  /** Where this tab was asked to land (screen.landing), taken once (`onLanded`): a ticket's card brought into view and
+   *  marked (a notice's Open, a device window's or Open issues' link: its page, its folded Closed opened, its form only at
+   *  a tap), a record's form (an open issue's "Edit ticket"), or "Open a ticket" pointed at a device (a device window's
+   *  Open Ticket, an Inbox card's). */
+  landing: Landing | null;
+  onLanded: () => void;
 }) {
   const { data, removeTicket } = useFmData();
   const terms = useFmTerms();
@@ -120,37 +116,37 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, editTicket, on
   const listed = useMemo(() => [...tickets.flatMap((g) => g.records), ...confirming.map((c) => c.ticket), ...closed].map((t) => t.id),
     [tickets, confirming, closed]);
   const editor = useListEditor(listed);
-  useEffect(() => {
-    if (!editTicket) return;
-    // its form opens in its card's place: on that card's page
-    const at = tickets.findIndex((g) => g.records.some((r) => r.id === editTicket));
-    if (at >= 0) paged.go(Math.floor(at / PAGE_CARDS));
-    editor.edit(editTicket);
-    onEditOpened?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editTicket]);
-  // ⚠️ A LINK OPENS THE TICKET'S CARD, NOT ITS FORM (review of 2026-12-14): in view and marked, on its page, its Closed
-  // unfolded; editing stays a tap on the card
-  const [shown, setShown] = useState<{ id: string; asked: number } | null>(null);
-  useEffect(() => {
-    if (!showTicket) return;
-    setShown((s) => ({ id: showTicket, asked: (s?.asked ?? 0) + 1 }));
-    const at = tickets.findIndex((g) => g.records.some((r) => r.id === showTicket));
-    if (at >= 0) paged.go(Math.floor(at / PAGE_CARDS));
-    onShown?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showTicket]);
-  const isShown = (records: readonly FmTicket[]) => !!shown && records.some((r) => r.id === shown.id);
-  const closedShow = shown ? { at: closed.findIndex((t) => t.id === shown.id), asked: `${shown.id}#${shown.asked}` } : undefined;
   /** The "Open a ticket" form, above the tickets: closed, or open (pointed at a device when one was named). */
   const [raising, setRaising] = useState<{ entity?: string } | null>(null);
+  // ⚠️ A LINK OPENS THE TICKET'S CARD, NOT ITS FORM (review of 2026-12-14): in view and marked, on its page, its Closed
+  // unfolded; editing stays a tap on the card. Its place in Closed is read once, at the landing: the list moving under
+  // it never unfolds Closed again
+  const [shown, setShown] = useState<{ id: string; closedAt: number; asked: number } | null>(null);
+  // ⚠️ TAKEN ONCE (screen Landing): the form or the card asked for, then the landing is gone, so coming back to this tab
+  // shows it as it was left, and the mark lasts this look only
   useEffect(() => {
-    if (!raiseFor) return;
-    setRaising({ entity: raiseFor });
-    onRaiseOpened?.();
-    // once per request: the form keeps what was typed while the rest re-renders
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [raiseFor]);
+    const target = landing?.target;
+    if (!landing) return;
+    const pageOf = (id: string) => {
+      const at = tickets.findIndex((g) => g.records.some((r) => r.id === id));
+      if (at >= 0) paged.go(Math.floor(at / PAGE_CARDS));
+    };
+    if (target?.kind === "edit") {
+      // its form opens in its card's place: on that card's page
+      pageOf(target.record);
+      editor.edit(target.record);
+    } else if (target?.kind === "ticket") {
+      setShown({ id: target.id, closedAt: closed.findIndex((t) => t.id === target.id), asked: landing.asked });
+      pageOf(target.id);
+    } else if (target?.kind === "raise") {
+      // the form keeps what was typed while the rest re-renders
+      setRaising({ entity: target.device });
+    }
+    onLanded();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per landing
+  }, [landing?.asked]);
+  const isShown = (records: readonly FmTicket[]) => !!shown && records.some((r) => r.id === shown.id);
+  const closedShow = shown ? { at: shown.closedAt, asked: `${shown.id}#${shown.asked}` } : undefined;
 
   /** One record, as every Facility card is drawn (RecordCard): its title, when/where/who, its notes, photos and
    *  reports, the cost of the work that resolved it. Tapping it edits it. */

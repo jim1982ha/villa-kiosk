@@ -78,7 +78,7 @@ export interface PanelActions {
    *  device"). Undefined: opened from the map, nothing to go back to. */
   back?: { label: string; go: () => void };
   /** This profile manages faults: the device and its linked entity (`ids`), whose Cockpit issues the window's issue line
-   *  shows while Open issues lists any (DeviceIssues), and opens Messages on that issue (screen "openFaults").
+   *  shows while Open issues lists any (DeviceIssues), and opens the Cockpit where that issue lives (messagesModel.caseHome, screen "land").
    *  Undefined: no button. */
   faults?: {
     ids: string[]; open: () => void;

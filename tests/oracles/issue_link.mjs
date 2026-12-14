@@ -17,6 +17,6 @@ ck("once taken, the address no longer asks; the rest of it (?view= too) kept",
    && withoutIssueAsked("https://v.localhost/index.html?view=3d&issue=288#x") === "https://v.localhost/index.html?view=3d#x");
 ck("its card: the one whose problem carries that alert's number",
    cardOfIssue({ lines: [{ alertNumber: 12 }, { alertNumber: 288 }] }, 288) && !cardOfIssue({ lines: [{}, { alertNumber: 28 }] }, 288));
-ck("an alert with no open card is said so, by its number", issueNotOpen(288).startsWith("Alert #288 is no longer open"));
+ck("an alert with no card is said so, by its number", issueNotOpen(288).includes("#288"));
 
 done("✅ a link opens its alert's card");
