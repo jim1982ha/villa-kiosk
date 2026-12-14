@@ -1,3 +1,9 @@
+## 2.496.1044
+
+- A device window no longer says a lost device or an alarm twice: the "Unavailable since" or alarm pill gives way when the problem line at the top already says it (the full-screen camera keeps it while its controls are hidden).
+- "Motion detected" no longer pops up beside an alert about the same device: it is taken back when such an alert arrives.
+- The full-screen camera no longer says "Not connected." while the connection notice already says the app is reconnecting.
+
 ## 2.496.1043
 
 - Inbox: a ring or a visit now shows only under Visits, never also under Notifications or Issues. Visits says how many are waiting ("Visits (1)"), the top bar's count includes them, and it opens on Visits when only visits wait. A link, a notice's Open or a device window's warning opens the list that holds the card.
