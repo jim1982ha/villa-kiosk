@@ -14,8 +14,11 @@ What it records, in the order it happened:
   toasts     (callback id, text)         edits      (chat, message id, text)
   media_edits (chat, message id, jpeg, caption, keyboard): a picture replaced (a message sent without one: "not_media")
   deleted    (chat, message id)          fetched    file ids     typing_in   chats
-`refuse = {"send"}` makes send fail as Telegram does (TelegramError); `{"blocked"}` as Telegram refuses a chat (a person
-who never sent /start: 403, `refused`) — `{"blocked <chat id>"}` that one chat only; `{"photo"}` only a message with a photo;
+Each call about a message answers as the real one does (telegram.Said: SHOWN, UNCHANGED, GONE, NOT_MEDIA, REFUSED, FAILED;
+a send raises TelegramError, its `said` FAILED, REFUSED or MAYBE).
+`refuse = {"send"}` makes send fail as Telegram does for now (TelegramError: FAILED); `{"maybe"}` a send with no answer, that
+may have arrived (MAYBE); `{"blocked"}` as Telegram refuses a chat (a person who never sent /start: 403, `refused`, an
+edit too) — `{"blocked <chat id>"}` that one chat only; `{"photo"}` only a message with a photo;
 `{"second part"}` fails from a message's second part on, the first having arrived (TelegramError.delivered);
 `{"delete"}` makes delete answer False (a message past Telegram's 48 hours); `{"edit"}` makes edit answer False (a network
 blip); `gone` holds the messages deleted in their chat by someone else (an edit answers GONE, a delete True). Anything else reached on it — getUpdates,
@@ -23,7 +26,7 @@ leaveChat — raises: the agent must never call them.
 """
 from __future__ import annotations
 
-from vesta_agent.telegram import GONE, TelegramError, layout
+from vesta_agent.telegram import FAILED, GONE, NOT_MEDIA, REFUSED, SHOWN, UNCHANGED, TelegramError, layout
 from vesta_shared.messaging import tight_punctuation
 
 BOT = {"id": 8000, "username": "Villa_Test_bot"}
@@ -52,9 +55,14 @@ class FakeTelegram:
     async def close(self):
         pass
 
+    def _blocked(self, chat_id) -> bool:
+        return "blocked" in self.refuse or f"blocked {chat_id}" in self.refuse
+
     async def send(self, chat_id, text, keyboard=None, document=None, photo_b64=None, reply_to=None, silent=False):
-        if "blocked" in self.refuse or f"blocked {chat_id}" in self.refuse:
+        if self._blocked(chat_id):
             raise TelegramError("sendMessage: 403 Forbidden: bot can't initiate conversation with a user", refused=True)
+        if "maybe" in self.refuse:
+            raise TelegramError("sendMessage: TimeoutError", maybe=True)
         if "send" in self.refuse:
             raise TelegramError("sendMessage: 400 refused by the test")
         if photo_b64 and "photo" in self.refuse:
@@ -102,43 +110,53 @@ class FakeTelegram:
 
     async def delete(self, chat_id, message_id):
         if (chat_id, message_id) in self.gone:
-            return True                      # already gone (the real one says so: telegram.Telegram.delete)
+            return UNCHANGED                 # already gone (the real one says so: telegram.Telegram.delete)
+        if self._blocked(chat_id):
+            return REFUSED
         if "delete" in self.refuse:          # Telegram's 48 hours are over: the message stays
-            return False
+            return FAILED
         self.deleted.append((chat_id, message_id))
-        return True
+        return SHOWN
 
     async def typing(self, chat_id) -> bool:
         self.typing_in.append(chat_id)
         return True
 
     async def buttons(self, chat_id, message_id, keyboard):
+        if (chat_id, message_id) in self.gone:
+            return GONE
+        if self._blocked(chat_id):
+            return REFUSED
         if "buttons" in self.refuse:
-            return False
+            return FAILED
         self.buttoned.append((chat_id, message_id, keyboard))
-        return True
+        return SHOWN
 
     async def edit(self, chat_id, message_id, text, keyboard=None, struck=False):
         if (chat_id, message_id) in self.gone:
             return GONE                      # "message to edit not found"
+        if self._blocked(chat_id):
+            return REFUSED
         if "edit" in self.refuse:
-            return False
+            return FAILED
         text = tight_punctuation(text)        # as the real one (telegram.Telegram.edit)
         self.edits.append((chat_id, message_id, text))
         self.edit_keyboards.append(keyboard)             # the buttons an edit gave the message (None: they went)
         self.edit_struck.append(struck)                  # drawn struck: over (message_layout.parts)
-        return True
+        return SHOWN
 
     async def edit_media(self, chat_id, message_id, photo, caption, keyboard=None):
         """editMessageMedia: refused on a message that carries no picture, as Telegram refuses it ("not_media")."""
         if (chat_id, message_id) in self.gone:
-            return "gone"
+            return GONE
+        if self._blocked(chat_id):
+            return REFUSED
         if "edit" in self.refuse:
-            return "refused"
+            return FAILED
         if (chat_id, message_id) not in self.with_photo:
-            return "not_media"
+            return NOT_MEDIA
         self.media_edits.append((chat_id, message_id, photo, tight_punctuation(caption), keyboard))
-        return "shown"
+        return SHOWN
 
     def __getattr__(self, name):          # getUpdates, leaveChat... must never be reached
         raise AssertionError(f"Telegram.{name} must never be called")

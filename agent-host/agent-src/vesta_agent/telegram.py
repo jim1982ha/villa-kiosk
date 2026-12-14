@@ -32,13 +32,22 @@ log = logging.getLogger("vesta.telegram")
 
 
 class TelegramError(RuntimeError):
-    def __init__(self, *a, delivered: list[int] | None = None, refused: bool = False):
+    def __init__(self, *a, delivered: list[int] | None = None, refused: bool = False, maybe: bool = False,
+                 code: int | None = None):
         super().__init__(*a)
+        self.code = code            # Telegram's error code, when it answered one
         # the messages that DID arrive before it failed (a long reply cut in parts): never "nothing arrived"
         self.delivered: list[int] = list(delivered or [])
         # Telegram itself refused this CHAT (blocked, never started, no such chat, a group whose id changed) — not the
         # network, not the message: the only failure that says a person must act (the Overview's "not reached")
         self.refused = refused
+        # a new message whose request went out with no answer: it may have arrived (never sent again: `_call`)
+        self.maybe = maybe
+
+    @property
+    def said(self) -> "Said":
+        """What this failure means for its message, decided once (`said`)."""
+        return said(self)
 
 
 #: Telegram's words when the chat itself cannot be written to (a 403 always is one).
@@ -48,7 +57,7 @@ CHAT_REFUSED = ("chat not found", "upgraded to a supergroup", "peer_id_invalid",
 def _failed(method: str, body: dict) -> TelegramError:
     code, words = body.get("error_code"), str(body.get("description") or "")
     refused = code == 403 or (code == 400 and any(w in words.lower() for w in CHAT_REFUSED))
-    return TelegramError(f"{method}: {code} {words}", refused=refused)
+    return TelegramError(f"{method}: {code} {words}", refused=refused, code=code if isinstance(code, int) else None)
 
 
 def _sends(method: str) -> bool:
@@ -64,19 +73,56 @@ NOT_MODIFIED, NO_TEXT = "message is not modified", "no text in the message to ed
 NOT_FOUND = ("message to edit not found", "message to delete not found")
 
 
-class _Gone:
-    """What an edit answers for a message no longer in its chat: false like any refusal, but never tried again and
-    never kept as a copy (incident_thread.IncidentThread: owner's drills 2026-11-06, the group's cards 1475 and 1479
-    deleted in the chat, edited and pointed at for two hours, then posted anew at the close)."""
+class Said(str):
+    """What Telegram answered to ONE call about one message, decided here once (`said`), read by every caller as it is.
+    True when the message shows what was asked (SHOWN, UNCHANGED), false otherwise; equal to its name ("gone").
+
+    ⚠️ ONE ANSWER, UNDERSTOOD ONCE (architecture review 2026-12-14, item 1; owner: "a message that did not go out is
+    sent again"): an edit answered True / False / GONE, a delete True for "already gone", a picture its own four words,
+    the buttons no "gone" at all, and a send only raised — each caller read Telegram's words again, and the thread
+    owed a refused edit for two hours while a refused first copy was owed nothing."""
 
     def __bool__(self) -> bool:
-        return False
+        return self in ("shown", "unchanged")
 
     def __repr__(self) -> str:
-        return "GONE"
+        return self.upper()
 
 
-GONE = _Gone()
+#: It shows what was asked now (sent, edited, deleted).
+SHOWN = Said("shown")
+#: It already showed it (an edit that changes nothing; a delete of a message already gone).
+UNCHANGED = Said("unchanged")
+#: The message is no longer in its chat (deleted there, by anyone): nothing about it can ever succeed again.
+GONE = Said("gone")
+#: A picture for a message that has none (a text message): send it again as a photo.
+NOT_MEDIA = Said("not_media")
+#: Telegram refuses this CHAT for good until a person acts (never pressed Start, blocked the bot, no such chat).
+REFUSED = Said("refused")
+#: Telegram refused this message as it is (a 4xx that is no chat refusal and no "slow down": too long, bad markup, past
+#: its 48 hours): the same call is refused the same way, so it is never tried again.
+REJECTED = Said("rejected")
+#: Not taken for now (a network blip, Telegram busy or asking to slow down): it may be tried again.
+FAILED = Said("failed")
+#: A new message sent with no answer: it may have arrived — never sent again (a second copy nobody records).
+MAYBE = Said("maybe")
+
+
+def said(e: TelegramError) -> Said:
+    """What Telegram's failure `e` means for its message: the one reading of its words (above)."""
+    words = str(e).lower()
+    if any(w in words for w in NOT_FOUND):
+        return GONE
+    if NOT_MODIFIED in words:
+        return UNCHANGED
+    if words.startswith("editmessagemedia") and any(w in words for w in NOT_MEDIA_WORDS):
+        return NOT_MEDIA
+    if e.refused:
+        return REFUSED
+    if e.code is not None and 400 <= e.code < 500 and e.code != 429:
+        return REJECTED
+    return MAYBE if e.maybe else FAILED
+
 
 #: A photo's or a file's caption: the first part of its text — its value when the agent started; the code reads
 #: telegram_caption_chars() at each use (the villa's limit, changed on the page without a restart)
@@ -178,13 +224,15 @@ class Telegram:
                     body = await r.json(content_type=None)
             except Exception as e:  # never log the URL: it holds the token
                 error, wait = TelegramError(f"{method}: {type(e).__name__}"), retry_pause_s()
-                if _sends(method) and not isinstance(e, aiohttp.ClientConnectorError):
+                # no connection made (refused, or not made in time: aiohttp.ConnectionTimeoutError): nothing went out
+                if _sends(method) and not isinstance(e, (aiohttp.ClientConnectorError, aiohttp.ConnectionTimeoutError)):
                     # ⚠️ A MESSAGE IS NEVER SENT TWICE (owner, 2026-11-20, #199): a timeout or a connection lost after the
                     # request went out may come after Telegram took it, and sending again made a second copy nobody
                     # recorded. Tried again only when no connection was ever made; else said, and the caller takes it
                     # as any failed send, not arrived (the tablet still gets the card: Poster.post). A copy that did
                     # arrive is then one nobody knows the id of: its buttons are not taken (not the agent's message)
                     log.warning("%s: no answer from Telegram, it may have arrived: not sent again", error)
+                    error.maybe = True
                     raise error
             else:
                 if not isinstance(body, dict):
@@ -220,7 +268,7 @@ class Telegram:
             try:
                 res = await self._part(chat_id, part, document, photo_b64)
             except TelegramError as e:
-                raise TelegramError(str(e), delivered=ids, refused=e.refused) from None
+                raise TelegramError(str(e), delivered=ids, refused=e.refused, maybe=e.maybe, code=e.code) from None
             if res.get("message_id"):
                 ids.append(res["message_id"])
         return ids
@@ -314,17 +362,18 @@ class Telegram:
         except TelegramError as e:
             log.warning("answerCallbackQuery failed: %s", e)
 
-    async def delete(self, chat_id: int, message_id: int) -> bool:
-        """Delete one of the bot's own messages (a bot may, for 48 hours). False when Telegram refuses."""
+    async def delete(self, chat_id: int, message_id: int) -> Said:
+        """Delete one of the bot's own messages (a bot may, for 48 hours): SHOWN (deleted), UNCHANGED (gone already:
+        never pointed at as if it stayed), else why not (FAILED past the 48 hours too)."""
         try:
             await self.api("deleteMessage", chat_id=chat_id, message_id=message_id)
-            return True
+            return SHOWN
         except TelegramError as e:
-            if any(w in str(e) for w in NOT_FOUND):
+            if said(e) is GONE:
                 log.info("Message %s in chat %s was already gone", message_id, chat_id)
-                return True                         # gone, as asked: never pointed at as if it stayed
+                return UNCHANGED                    # gone, as asked
             log.warning("deleteMessage failed: %s", e)
-            return False
+            return said(e)
 
     async def typing(self, chat_id: int) -> bool:
         """Telegram's "typing…" under the chat's name, for about 5 s or until the bot's next message. True when
@@ -342,53 +391,50 @@ class Telegram:
                 log.warning("Telegram refused \"typing…\" in chat %s: %s", chat_id, why)
             return False
 
-    async def buttons(self, chat_id: int, message_id: int, keyboard: dict | None) -> bool:
+    async def buttons(self, chat_id: int, message_id: int, keyboard: dict | None) -> Said:
         """Put `keyboard` under one of the bot's messages (None: its buttons go), its text or file untouched — a page
-        sent with its message gets the buttons of its answer (app._converse). False when Telegram refuses."""
+        sent with its message gets the buttons of its answer (app._converse). What Telegram answered (Said)."""
         try:
             await self.api("editMessageReplyMarkup", chat_id=chat_id, message_id=message_id,
                            reply_markup=keyboard or {"inline_keyboard": []})
-            return True
+            return SHOWN
         except TelegramError as e:
-            if NOT_MODIFIED in str(e):
-                return True
-            log.warning("editMessageReplyMarkup failed: %s", e)
-            return False
+            if said(e) is not UNCHANGED:
+                log.warning("editMessageReplyMarkup failed: %s", e)
+            return said(e)
 
     async def edit(self, chat_id: int, message_id: int, text: str, keyboard: dict | None = None,
-                   struck: bool = False) -> bool:
+                   struck: bool = False) -> Said:
         """Rewrite one of the bot's messages: its buttons go, or become `keyboard`; `struck`: its text struck, over
-        (message_layout.parts). False when Telegram refuses."""
+        (message_layout.parts). What Telegram answered (Said): SHOWN, UNCHANGED, GONE, REFUSED or FAILED."""
         text = tight_punctuation(text)
         extra = {"reply_markup": keyboard} if keyboard else {}
         try:
             await self.api("editMessageText", chat_id=chat_id, message_id=message_id, text=text[:telegram_message_chars()], **extra,
                            **self._style("entities", text[:telegram_message_chars()], struck))
-            return True
+            return SHOWN
         except TelegramError as e:
-            if NOT_MODIFIED in str(e):
-                return True                         # it already says this: shown
             if NO_TEXT not in str(e):
-                log.warning("editMessageText failed: %s", e)
-                return GONE if any(w in str(e) for w in NOT_FOUND) else False
+                if said(e) is not UNCHANGED:
+                    log.warning("editMessageText failed: %s", e)
+                return said(e)
         # ⚠️ A PHOTO'S OR A FILE'S MESSAGE HAS A CAPTION, NOT A TEXT (architecture review 21): editMessageText is refused
         # there, every time — an alert sent with its file kept its buttons for good
         try:
             await self.api("editMessageCaption", chat_id=chat_id, message_id=message_id, caption=text[:telegram_caption_chars()],
                            **extra, **self._style("caption_entities", text[:telegram_caption_chars()], struck))
-            return True
+            return SHOWN
         except TelegramError as e:
-            if NOT_MODIFIED in str(e):
-                return True
-            log.warning("editMessageCaption failed: %s", e)
-            return GONE if any(w in str(e) for w in NOT_FOUND) else False
+            if said(e) is not UNCHANGED:
+                log.warning("editMessageCaption failed: %s", e)
+            return said(e)
 
     async def edit_media(self, chat_id: int, message_id: int, photo: bytes, caption: str,
-                         keyboard: dict | None = None) -> str:
+                         keyboard: dict | None = None) -> Said:
         """The picture of one of the bot's photo messages replaced by `photo` (a JPEG), its caption `caption` and its
-        buttons `keyboard` written with it — an edit: no sound (editMessageMedia). "shown"; "not_media" when the message
-        is a text one (Telegram cannot turn it into a photo: the caller sends it again as one); "gone" when it is no
-        longer in its chat (GONE); "refused" otherwise."""
+        buttons `keyboard` written with it — an edit: no sound (editMessageMedia). What Telegram answered (Said):
+        SHOWN, UNCHANGED, NOT_MEDIA when the message is a text one (Telegram cannot turn it into a photo: the caller
+        sends it again as one), GONE, REFUSED or FAILED."""
         caption = tight_punctuation(caption)[:telegram_caption_chars()]
         media = {"type": "photo", "media": "attach://sheet", "caption": caption,
                  **self._style("caption_entities", caption)}
@@ -404,18 +450,15 @@ class Telegram:
             return f
         try:
             await self._post_form("editMessageMedia", form)
-            return "shown"
+            return SHOWN
         except TelegramError as e:
-            words = str(e).lower()
-            if NOT_MODIFIED in words:
-                return "shown"
-            log.warning("editMessageMedia failed: %s", e)
-            return "not_media" if any(w in words for w in NOT_MEDIA) else "gone" if any(w in words for w in NOT_FOUND) \
-                else "refused"
+            if said(e) is not UNCHANGED:
+                log.warning("editMessageMedia failed: %s", e)
+            return said(e)
 
 
 #: Telegram's words when editMessageMedia meets a message with no picture to replace (a text message).
-NOT_MEDIA = ("there is no media in the message", "message has no media", "can't be edited", "message_not_media")
+NOT_MEDIA_WORDS = ("there is no media in the message", "message has no media", "can't be edited", "message_not_media")
 
 
 #: An alert's number at the head of its title: "#288-P1" (its number alone, 288, names its card).

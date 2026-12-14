@@ -54,14 +54,15 @@ from vesta_shared.messaging import incident_tag
 from vesta_shared.status_words import pick
 
 from . import kiosk_messages, layout
-from .telegram import GONE
+from .telegram import FAILED, GONE, MAYBE, REFUSED, REJECTED
 
 log = logging.getLogger("vesta.thread")
 
 Edit = Callable[..., Awaitable]     # (chat, message id, text[, keyboard])
 Delete = Callable[[int, int], Awaitable]
 
-#: How long a copy Telegram refused to update is tried again (at every housekeeping pass), then given up.
+#: How long a copy Telegram did not take (a change, or the copy itself) is tried again (at every housekeeping pass), then
+#: given up.
 #: ⚠️ A DURATION, NEVER A COUNT (architecture review 22): 12 tries were meant as "about an hour" at one pass every five
 #: minutes — housekeeping runs every 30 seconds, so a 10-minute internet cut outlived them and left the buttons.
 
@@ -142,6 +143,24 @@ CARD = 0
 NO_CHAT, NONE_DRAWN = "no chat", "none drawn"
 #: The card as a copy's record when it is the only one: a live copy (a message id no chat has) with the marks it keeps
 CARD_MID, CARD_MARKS = -1, ("settled", "interim", "finished", "reopened")
+#: A copy owed and never sent (its record has no message id, `unsent`), as every change draws it: a live copy no chat has
+#: yet — what it shows then is what `catch_up` sends
+UNSENT_MID = -2
+#: A record's keys saying what is owed: the change or the copy Telegram did not take, since when, and the copy to send
+OWED_KEYS = ("owed", "owed_since", "owed_tries")
+
+
+def _owes(said) -> bool:
+    """Is a change Telegram answered `said` to owed (tried again by `catch_up`)? Only one not taken for now (FAILED, or an
+    adapter's plain False): never one gone from its chat, nor a chat Telegram refuses until a person acts, nor a new
+    message that may have arrived, nor a message Telegram refuses as it is (REJECTED: the same call fails the same way —
+    a send too long or badly marked up was tried 240 times in two hours) (telegram.Said)."""
+    return not said and said is not GONE and said is not REFUSED and said is not MAYBE and said is not REJECTED
+
+
+def _stored(rec: dict) -> dict:
+    """A record as kept: a copy never sent keeps no message id (UNSENT_MID is how a change sees it)."""
+    return {k: v for k, v in rec.items() if k != "mid"} if rec.get("mid") == UNSENT_MID else rec
 
 
 class Shown(NamedTuple):
@@ -197,8 +216,8 @@ class IncidentThread:
         self._translations = translations or (lambda: None)
         self._wanted: dict[tuple[str, int], tuple] = {}  # (incident, chat) → its words still to translate, once recorded
         self.mirror = mirror
-        # a copy's picture replaced (delivery.Delivery.edit_media: "shown", "not_media", "refused"), and every copy the
-        # thread sends (delivery.Delivery.send: `deliver`, `resend`, `picture`); with `edit` and `delete`, the one
+        # a copy's picture replaced (delivery.Delivery.edit_media: a telegram.Said), and every copy the thread sends
+        # (delivery.Delivery.send_said: the id, or why not — `deliver`, `resend`, `picture`); with `edit` and `delete`, the one
         # adapter to the chats (Telegram's client in the engine, the tests' fake Telegram)
         self.media, self.send = media, send
         self._locks: dict[str, asyncio.Lock] = {}
@@ -224,7 +243,12 @@ class IncidentThread:
         poster, a re-send, a picture) had to send, call `sent`, then `post` — a caller that forgot `sent` left a copy a
         stop could strand with live buttons (#199)."""
         editable = step.incident is not None and str(step.incident) == str(iid) and not document and not reply_to
-        if editable and not step.rings(held=True):
+        # ⚠️ A RING OWED IS NOT LOST TO A QUIET STEP (review of item 1, 2026-12-14): a ringing step that did not go out
+        # here, then a quiet one arriving before the housekeeping, sent it silently and the missed ring was gone
+        owed = self.state.incident_message(iid, chat) or {}
+        ring_owed = bool(owed.get("owed") and (owed.get("unsent") or {}).get("rings"))
+        rings_here = step.rings(held=False) or ring_owed
+        if editable and not ring_owed and not step.rings(held=True):
             # ⚠️ A QUIET STEP IS AN EDIT (owner, 2026-11-08, live #154): a chat that shows the alert already gets its
             # copy edited in place, its picture kept — never sent again (restep)
             mid = await self.restep(iid, chat, {**parts, "limit": limit}, keyboard)
@@ -233,8 +257,13 @@ class IncidentThread:
                 return mid
         mid = await self._send(iid, chat, text, {**parts, "limit": limit}, keyboard=keyboard, document=document,
                                photo=photo, origin=origin, sheet=sheet, **({"reply_to": reply_to} if reply_to else {}),
-                               **({} if step.rings(held=False) else {"silent": True}))
+                               **({} if rings_here else {"silent": True}))
         if not mid:
+            if mid is FAILED and not document and not reply_to:
+                # ⚠️ A COPY THAT DID NOT GO OUT IS OWED (architecture review 2026-12-14, item 1): a refused edit was tried
+                # again for two hours, a refused first copy never — that chat had no card while its "To:" named it
+                async with self._lock(iid):
+                    self._owe(iid, chat, {**parts, "limit": limit}, keyboard, rings=rings_here)
             # ⚠️ THE TABLET TOO WHEN TELEGRAM DID NOT TAKE IT (off, or refused): the thread records only what arrived, and
             # the tablet is the second place precisely for when Telegram is not there (spec, "Without the internet").
             # ⚠️ TOLD BY THE THREAD, THE ONE WRITER OF AN INCIDENT'S RECORD (architecture review 2026-10-29 #1): built by
@@ -252,6 +281,23 @@ class IncidentThread:
         finally:
             self._flying.discard(flying)
         return mid
+
+    def _owe(self, iid: int | str, chat: int, parts: dict, keyboard: dict | None, rings: bool) -> None:
+        """Under the incident's lock: the copy of `iid` showing `parts` that Telegram did not take in `chat` for now
+        (telegram.FAILED) is owed — ONE record per chat copy, whether the change missed was a send or an edit: the
+        chat's record shows `parts` now, as `_show` keeps a refused edit, marked `unsent`, and `catch_up` sends it as it
+        stands then (its sound if this step or an earlier missed one rang), within owed_for(). A chat holding no copy gets a
+        record with no message id, which every change draws as a copy (UNSENT_MID) but which no chat holds (`chats`)."""
+        rec = self.state.incident_message(iid, chat) or {}
+        now = datetime.now(timezone.utc).isoformat()
+        unsent = {"rings": bool(rings or (rec.get("unsent") or {}).get("rings"))}
+        kept = {k: v for k, v in rec.items() if k not in ("interim", "kb", "finished", *OWED_KEYS)}
+        self.state.set_incident_message(iid, chat, {**kept, "parts": parts, "text": layout.render(parts),
+                                                    "buttons": bool(keyboard), "settled": False,
+                                                    **({"kb": keyboard} if keyboard else {}),
+                                                    "owed": True, "owed_since": rec.get("owed_since") or now,
+                                                    "unsent": unsent})
+        log.info("%s in chat %s: its copy did not go out: sent again at the next housekeeping", iid, chat)
 
     @staticmethod
     @contextmanager
@@ -419,7 +465,7 @@ class IncidentThread:
         without them, took Done and Need help off the tablet while another chat still asked."""
         rows = [*((keyboard or {}).get("inline_keyboard") or ())]
         for _chat, rec in self.state.incident_chats(iid):
-            if rec.get("buttons") and not rec.get("settled") and rec.get("kb"):
+            if rec.get("mid") and rec.get("buttons") and not rec.get("settled") and rec.get("kb"):
                 rows += rec["kb"].get("inline_keyboard") or ()
         seen, out = set(), []
         for b in (b for row in rows for b in row):
@@ -449,7 +495,7 @@ class IncidentThread:
         visit's sheet it carries (its fingerprint: `picture` leaves it as it is). `tell`: it is the thread's latest step
         (a copy recorded late, by `_strays`, is not: the tablet already holds what came after it)."""
         old = self.state.incident_message(iid, chat)
-        if old and old["mid"] != mid:
+        if old and old.get("mid") and old["mid"] != mid:
             gone = await self._retire(iid, chat, old["mid"])
             # what happened to the earlier copy, said (owner, 2026-10-10: two messages of #14 stayed in the group)
             log.info("%s in chat %s: message %s replaced by %s (%s)", iid, chat, old["mid"], mid,
@@ -457,7 +503,8 @@ class IncidentThread:
         # ⚠️ A CARD REPLACED IS NEVER TAKEN OVER AGAIN (owner, 2026-11-06, #125-P1 at 18:53): the reminder replaced the
         # villa's card 1464 by 1472; the all-clear of the same automation run named 1464 again, the take-over edited a
         # message gone ("message to edit not found"), recorded it, and deleted the live 1472. The ids replaced are kept
-        replaced = [*((old or {}).get("replaced") or []), *([old["mid"]] if old and old["mid"] != mid else [])][-REPLACED_KEPT:]
+        replaced = [*((old or {}).get("replaced") or []),
+                    *([old["mid"]] if old and old.get("mid") and old["mid"] != mid else [])][-REPLACED_KEPT:]
         # its buttons kept with it: a quiet update (`sync`) or a retry (`catch_up`) shows them again, never drops them
         self.state.set_incident_message(iid, chat, {"mid": mid, "parts": parts, "text": layout.render(parts),
                                                     "buttons": buttons, "settled": False,
@@ -525,8 +572,8 @@ class IncidentThread:
         was one."""
         async with self._lock(iid):
             rec = self.state.incident_message(iid, chat)
-            if not rec or int(rec.get("mid") or 0) == int(mid):
-                return False
+            if not rec or not rec.get("mid") or int(rec["mid"]) == int(mid):
+                return False            # no card there (none, or one owed and never sent), or it is the card
             gone = await self._retire(iid, chat, mid)
             log.info("%s in chat %s: stray message %s %s (its message is %s)", iid, chat, mid,
                      "deleted" if gone else "now a pointer" if self.edit else "kept", rec.get("mid"))
@@ -834,6 +881,10 @@ class IncidentThread:
             mid = await self._send(iid, chat, layout.render(p), p, keyboard=kb, sheet=sheet[1] if sheet else None,
                                    **({"photo": (base64.b64encode(sheet[0]).decode(), "image/jpeg")} if sheet else {}))
             if not mid:
+                if mid is FAILED and not (self.state.incident_message(iid, chat) or {}).get("mid"):
+                    # a chat holding no card: owed as any copy (`_owe`), its buttons with it, ringing — one holding a
+                    # card has the question put on it instead (visit.Visits.offered: reheaded)
+                    self._owe(iid, chat, p, kb, rings=True)
                 return False
             await self._post(iid, chat, mid, p, buttons=bool(kb), keyboard=kb, sheet=sheet[1] if sheet else None)
             return True
@@ -850,14 +901,19 @@ class IncidentThread:
         async with self._lock(iid):
             n = 0
             for chat, rec in self.state.incident_chats(iid):
-                if not rec.get("mid") or rec.get("sheet") == made:
-                    continue
+                if not rec.get("mid") or rec.get("gone") or rec.get("sheet") == made:
+                    continue            # no copy there (or one owed: sent as text, the next picture reaches it), or gone
                 p = {**layout.of(rec), "limit": telegram_caption_chars()}
                 text = layout.render(p)
                 live = rec.get("buttons") and not rec.get("settled")
                 kb = ((keyboard(chat) if keyboard else None) or rec.get("kb")) if live else None
-                said = await self.media(chat, rec["mid"], jpeg, text, kb) if self.media else "refused"
-                if said == "shown":
+                said = await self.media(chat, rec["mid"], jpeg, text, kb) if self.media else REFUSED
+                if said is GONE:
+                    # ⚠️ DELETED IN ITS CHAT, MARKED AT ONCE (architecture review 2026-12-14, item 1): it was tried again
+                    # at every new photo of the visit
+                    log.info("%s in chat %s: message %s is no longer there", iid, chat, rec["mid"])
+                    self.state.set_incident_message(iid, chat, {**rec, "gone": True})
+                elif said:
                     # the buttons it shows now kept with it ("All photos" once a second photo came): a later edit
                     # that keeps the record's buttons never takes that row off
                     self.state.set_incident_message(iid, chat, {**rec, "parts": p, "text": text, "sheet": made,
@@ -882,8 +938,8 @@ class IncidentThread:
     # ⚠️ ASKED, NEVER READ FROM THE RECORD (architecture review, 2026-11-20): outcome, visit, the buttons and the
     # approvals each read the record's keys (mid, settled, buttons, replaced) themselves; its shape is this module's.
     def chats(self, iid: int | str) -> list[int]:
-        """The chats that hold a copy of `iid`."""
-        return [chat for chat, _rec in self.state.incident_chats(iid)]
+        """The chats that hold a copy of `iid` (one owed and never sent is in none yet: `_owe`)."""
+        return [chat for chat, rec in self.state.incident_chats(iid) if rec.get("mid")]
 
     def card(self, iid: int | str, chat: int) -> int | None:
         """The message id of `iid`'s copy in `chat`; None when the chat holds none."""
@@ -899,14 +955,28 @@ class IncidentThread:
         rec = self.state.incident_message(iid, chat)
         return layout.of(rec) if rec else None
 
+    def owes(self, iid: int | str, chat: int) -> bool:
+        """Is a copy of `iid` owed in `chat` (`_owe`): Telegram did not take it for now, it goes at the next housekeeping?"""
+        rec = self.state.incident_message(iid, chat) or {}
+        return bool(rec.get("owed") and rec.get("unsent"))
+
+    def received(self, iid: int | str, chat: int) -> bool:
+        """Did `chat` receive `iid` — it holds its card, or one is owed there (on its way at the next housekeeping)?
+
+        ⚠️ ONE ANSWER FOR EVERY REQUEST (review of item 1, 2026-12-14): an approval (approvals.Approvals.ask) and the
+        siren's question on a visit's card (visit.Visits.offered → siren.py) ended "undelivered" when no chat held a
+        card, while an owed copy carrying its buttons went later — each press answered "Never delivered." Received, it
+        waits as pending; its expiry settles the thread, and a copy still owed is given up, never sent."""
+        return self.card(iid, chat) is not None or self.owes(iid, chat)
+
     def settled(self, iid: int | str, chat: int) -> bool:
         """Is `iid`'s copy in `chat` answered already (its buttons gone)?"""
         return bool((self.state.incident_message(iid, chat) or {}).get("settled"))
 
     def settled_everywhere(self, iid: int | str) -> bool:
         """Is every copy of `iid` answered already — and is there one?"""
-        copies = self.state.incident_chats(iid)
-        return bool(copies) and all(rec.get("settled") for _chat, rec in copies)
+        copies = [rec for _chat, rec in self.state.incident_chats(iid) if rec.get("mid")]
+        return bool(copies) and all(rec.get("settled") for rec in copies)
 
     def answering(self, iid: int | str) -> list[int]:
         """The chats whose copy of `iid` still asks to be answered (its buttons live), in chat order."""
@@ -958,6 +1028,10 @@ class IncidentThread:
         chats = self.state.incident_chats(iid)
         n, last = 0, None
         for chat, rec in chats:
+            if not rec.get("mid"):
+                if not rec.get("unsent"):
+                    continue
+                rec = {**rec, "mid": UNSENT_MID}        # owed, never sent: changed as a copy, sent as it stands then
             if which is not None and not which(chat, rec):
                 continue
             got = draw(chat, rec, layout.of(rec), now)
@@ -965,14 +1039,14 @@ class IncidentThread:
                 continue
             kept = {k: v for k, v in rec.items() if k not in got.drop} | dict(got.marks)
             if not got.show:
-                self.state.set_incident_message(iid, chat, kept)
+                self.state.set_incident_message(iid, chat, _stored(kept))
                 continue
             p = self._own_words(iid, chat, {**got.parts, "head": self._head_now(iid, chat, got.parts.get("head") or "")}) \
                 if got.redraw else got.parts
             n += await self._show(iid, chat, kept, p, keyboard=got.keyboard, tell=False)
             last = (p, _live_keyboard(kept, got.keyboard))
         held = self.state.incident_card(iid) if last is None and (
-            card == NONE_DRAWN or (card == NO_CHAT and not chats)) else None
+            card == NONE_DRAWN or (card == NO_CHAT and not [r for _c, r in chats if r.get("mid")])) else None
         if held is not None:
             # the tablet's card is the only copy: its record changes itself (a request only the tablet keeps — no
             # Telegram chat may approve it: approvals.ask — or every alert while Telegram is off)
@@ -1012,6 +1086,13 @@ class IncidentThread:
         text = layout.render(p)
         # a copy that keeps its buttons keeps them through the edit, and through a retry (`catch_up`: its "kb")
         keyboard = _live_keyboard(rec, keyboard)
+        if rec.get("mid") == UNSENT_MID:
+            # owed and never sent (`_owe`): nothing to edit — it shows this when `catch_up` sends it
+            rec = _stored(rec) | {"parts": p, "text": text, **({"kb": keyboard} if keyboard else {})}
+            self.state.set_incident_message(iid, chat, rec)
+            if tell:
+                self.tell(iid, p, keyboard)
+            return False
         # ⚠️ A STEP TELEGRAM DOES NOT SHOW IS STILL A STEP (owner, 2026-12-07: Telegram shows the latest line alone): a
         # step that only adds a line of the story leaves the text as it was — nothing to edit, but the record keeps the
         # step and the tablet's card, which tells every one, gets it. Compared with what the chat was last SHOWN (the
@@ -1025,7 +1106,7 @@ class IncidentThread:
         ok = bool(said)
         now = datetime.now(timezone.utc)
         since = rec.get("owed_since") or now.isoformat()
-        rec = {k: v for k, v in rec.items() if k not in ("owed", "owed_since", "owed_tries")} | {"parts": p, "text": text}
+        rec = {k: v for k, v in rec.items() if k not in OWED_KEYS} | {"parts": p, "text": text}
         if keyboard:
             rec["kb"] = keyboard
         if said is GONE:
@@ -1033,30 +1114,85 @@ class IncidentThread:
             log.info("%s in chat %s: message %s is no longer there", iid, chat, rec["mid"])
             rec["gone"] = True
         elif not ok:
+            log.info("%s in chat %s: message %s not updated (%s)", iid, chat, rec["mid"],
+                     "tried again later" if _owes(said) else f"Telegram answered {said}: not tried again")
+        if (not ok and _owes(said)) or rec.get("unsent"):
+            # a change not taken, or a copy still to send (`_owe`: this edit never replaces it — its sound is owed)
             rec |= {"owed": now - datetime.fromisoformat(since) < owed_for(), "owed_since": since}
             if not rec["owed"]:
                 rec.pop("owed_since")   # given up: a later change starts its own two hours (architecture review 23)
-            log.info("%s in chat %s: message %s not updated (%s)", iid, chat, rec["mid"],
-                     "tried again later" if rec["owed"] else "given up")
+                rec.pop("unsent", None)
+                log.info("%s in chat %s: message %s given up", iid, chat, rec["mid"])
         self.state.set_incident_message(iid, chat, rec)
         if tell:
             self.tell(iid, p, keyboard)
         return ok
 
     async def catch_up(self) -> int:
-        """Every copy a refused edit left behind is tried again (housekeeping, every 30 seconds; for owed_for() — a message
-        deleted in the chat can never be changed). Returns how many are shown now."""
+        """Every copy Telegram did not take for now is tried again (housekeeping, every 30 seconds; for owed_for() — a
+        message deleted in the chat can never be changed): a change edited again, a copy that did not go out sent as it
+        stands now (`_send_owed`). Returns how many are shown now."""
         n = 0
         for iid, chat, _rec in self.state.incident_messages_owed():
             async with self._lock(iid):
                 rec = self.state.incident_message(iid, chat)        # as it stands now, under its lock
-                if rec and rec.get("owed"):
+                if rec and rec.get("owed") and rec.get("unsent"):
+                    n += await self._send_owed(iid, chat, rec)
+                    continue
+                elif rec and rec.get("owed"):
                     n += await self._show(iid, chat, rec, layout.of(rec), tell=False)       # a retry, not a new step
         # a copy sent and never recorded (`sent`: a stop in between), whatever its incident's state, a closed one too
         for iid in {i for i, _chat, _mids in self.state.incidents_sent()}:
             async with self._lock(iid):
                 await self._strays(iid)
         return n
+
+    async def _send_owed(self, iid: int | str, chat: int, rec: dict) -> int:
+        """Under the incident's lock: the copy of `iid` owed in `chat` (`_owe`) sent as it stands now — every change since
+        drew it — with its sound when the step it missed rang, and made the chat's copy (`_post`: an older one goes). Not
+        sent, and no longer owed: past owed_for(), settled meanwhile (an alert answered or closed is never brought back
+        to a chat that never saw it), or Telegram refusing the chat or perhaps having taken it. 1 when it went."""
+        sent = next((m for i, c, m in self.state.incidents_sent() if str(i) == str(iid) and int(c) == int(chat)), {})
+        if any((str(iid), int(chat), m) in self._flying for m in sent):
+            return 0                    # a copy of it on its way: its post makes it the card
+        if kept := [m for m in sorted(sent) if sent[m]]:
+            # ⚠️ ONE TELEGRAM TOOK BUT NOBODY RECORDED IS THE CARD (review of item 1): a stop between a send and its record
+            # left a copy in the chat — sending the owed one too rang a second card
+            m, was = kept[-1], sent[kept[-1]]
+            log.info("%s in chat %s: message %s sent but never recorded is its copy there now: nothing owed", iid, chat, m)
+            await self._post(iid, chat, m, was.get("parts") or {}, buttons=bool(was.get("buttons")),
+                             keyboard=was.get("kb"), sheet=was.get("sheet"), tell=False)
+            return 1
+        settled = rec.get("settled") and not rec.get("interim")
+        since = datetime.fromisoformat(rec.get("owed_since") or datetime.now(timezone.utc).isoformat())
+        if settled or datetime.now(timezone.utc) - since >= owed_for():
+            log.info("%s in chat %s: its copy that did not go out is given up (%s)", iid, chat,
+                     "settled meanwhile" if settled else "not sent in time")
+            self._unowe(iid, chat, rec, edit=bool(settled))
+            return 0
+        p = layout.of(rec)
+        kb = _live_keyboard(rec, None)
+        mid = await self._send(iid, chat, layout.render(p), p, keyboard=kb, retry=True,
+                               **({} if rec["unsent"].get("rings") else {"silent": True}))
+        if mid:
+            log.info("%s in chat %s: its copy that did not go out is sent now (%s)", iid, chat, mid)
+            await self._post(iid, chat, int(mid), p, buttons=bool(kb), keyboard=kb, tell=False)  # a retry, not a step
+            return 1
+        if mid is not FAILED:
+            log.info("%s in chat %s: its copy that did not go out is given up (Telegram answered %s)", iid, chat, mid)
+            self._unowe(iid, chat, rec, edit=True)
+        return 0
+
+    def _unowe(self, iid: int | str, chat: int, rec: dict, edit: bool) -> None:
+        """The copy owed in `chat` is no longer sent: a chat with no copy loses the record; one holding an older copy
+        keeps it, the change it shows owed as an edit when `edit` (a no-op for Telegram when it was shown)."""
+        if not rec.get("mid"):
+            self.state.drop_incident_message(iid, chat)
+            return
+        kept = {k: v for k, v in rec.items() if k not in ("unsent", *OWED_KEYS)}
+        if edit:
+            kept |= {k: rec[k] for k in ("owed", "owed_since") if k in rec}
+        self.state.set_incident_message(iid, chat, kept)
 
     def shown(self, iid: int | str) -> dict[int, dict]:
         """What each chat shows of incident `iid`: {chat: {mid, parts, text, buttons, settled}}."""

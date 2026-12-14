@@ -36,7 +36,7 @@ from . import layout
 from .layout import fit  # noqa: F401 — one message's text at its limit: layout.fit (Delivery's edit uses it)
 from .in_progress import InProgress
 from .routing import JOB, Origin, Routing
-from .telegram import GONE, TelegramError
+from .telegram import REFUSED, Said, TelegramError
 
 log = logging.getLogger("vesta")
 
@@ -140,8 +140,24 @@ class Delivery:
         (kind JOB) makes this its result, which replaces the chat's "being prepared" message. `reply_to`: one of the
         agent's messages this one answers (a rewrite's backup, Outcome.rewrite). `silent`: without a sound (an alert's
         quiet step: IncidentThread.deliver decides it)."""
-        mid = await self._place(chat_id).send(chat_id, plain_text(text), keyboard=keyboard, document=document,
-                                              photos=[photo] if photo else [], reply_to=reply_to, silent=silent)
+        return await self.send_said(chat_id, text, keyboard=keyboard, document=document, photo=photo, origin=origin,
+                                    reply_to=reply_to, silent=silent) or None
+
+    async def send_said(self, chat_id: int, text: str, *, keyboard: dict | None = None, document: str | None = None,
+                        photo: Photo | None = None, origin: Origin | None = None, reply_to: int | None = None,
+                        silent: bool = False, retry: bool = False) -> int | Said | None:
+        """`send`, and why when nothing arrived: the message's id; else what Telegram answered (telegram.Said: REFUSED
+        this chat, REJECTED this message, FAILED for now, MAYBE arrived), or None (Telegram off, a place that does not
+        say). The incident thread's adapter: a copy that FAILED is owed and sent again (IncidentThread.catch_up), as a
+        `retry`: its failure said once already, not recorded again."""
+        place = self._place(chat_id)
+        how = dict(keyboard=keyboard, document=document, photos=[photo] if photo else [], reply_to=reply_to, silent=silent)
+        if hasattr(place, "send_said"):
+            mid = await place.send_said(chat_id, plain_text(text), retry=retry, **how)
+        else:
+            mid = await place.send(chat_id, plain_text(text), **how)
+        if not mid:
+            return mid if isinstance(mid, Said) else None
         # a run's message arrived: nothing owed at the next start; a job's result: its waiting message goes
         return await self._arrived(chat_id, mid, origin)
 
@@ -150,19 +166,20 @@ class Delivery:
     # incident thread, the chat jobs and the button presses edited and deleted on Telegram themselves — each deciding
     # again whether Telegram was on, cutting a long text where a send splits it, and skipping plain_text.
     async def edit(self, chat_id: int, message_id: int, text: str, keyboard: dict | None = None,
-                   struck: bool = False) -> bool:
+                   struck: bool = False) -> Said | bool:
         """Rewrite one of the agent's messages (its buttons go, or become `keyboard`), as a send would show it: plain
-        text; `struck`: its text struck, over (message_layout.parts). False: not there any more, or refused (Telegram
-        off)."""
+        text; `struck`: its text struck, over (message_layout.parts). What Telegram answered (telegram.Said: true when
+        shown); False for Telegram off."""
         return await self._place(chat_id).edit(chat_id, message_id, plain_text(text), keyboard, struck)
 
-    async def edit_media(self, chat_id: int, message_id: int, photo: bytes, text: str, keyboard: dict | None = None) -> str:
+    async def edit_media(self, chat_id: int, message_id: int, photo: bytes, text: str, keyboard: dict | None = None) -> Said:
         """One of the agent's photo messages gets a new picture, its caption `text` and its buttons with it (a visit's
-        sheet): "shown", "not_media" (a text message: send it again as a photo) or "refused" — and "refused" for a place
-        that holds no Telegram picture (Telegram off, a tablet's conversation)."""
+        sheet): what Telegram answered (telegram.Said: SHOWN, UNCHANGED, NOT_MEDIA — a text message: send it again as a
+        photo —, GONE, REFUSED, FAILED); REFUSED for a place that holds no Telegram picture (Telegram off, a tablet's
+        conversation)."""
         place = self._place(chat_id)
         if not hasattr(place, "edit_media"):
-            return "refused"
+            return REFUSED
         return await place.edit_media(chat_id, message_id, photo, plain_text(text), keyboard)
 
     async def album(self, chat_id: int, photos: list[tuple[bytes, str]], reply_to: int | None = None) -> list[int]:
@@ -183,12 +200,14 @@ class Delivery:
         return await self.edit(p.chat, p.mid, layout.render(layout.parts(body=p.words, status=said),
                                                             telegram_caption_chars() if p.caption else None), keyboard)
 
-    async def buttons(self, chat_id: int, message_id: int, keyboard: dict | None) -> bool:
-        """Put buttons under one of the agent's messages already sent, its text untouched. False: off, or refused."""
+    async def buttons(self, chat_id: int, message_id: int, keyboard: dict | None) -> Said | bool:
+        """Put buttons under one of the agent's messages already sent, its text untouched: what Telegram answered
+        (telegram.Said, true when shown); False for Telegram off."""
         return await self._place(chat_id).buttons(chat_id, message_id, keyboard)
 
-    async def delete(self, chat_id: int, message_id: int) -> bool:
-        """Delete one of the agent's messages (on a tablet: withdrawn, never removed). False: off, or refused."""
+    async def delete(self, chat_id: int, message_id: int) -> Said | bool:
+        """Delete one of the agent's messages (on a tablet: withdrawn, never removed): true when it is gone (deleted, or
+        gone already: telegram.Said); False for Telegram off."""
         return await self._place(chat_id).delete(chat_id, message_id)
 
     async def toast(self, callback_id: str | None, text: str) -> None:
@@ -242,6 +261,14 @@ class TelegramChats:
                    photos=(), reply_to: int | None = None, silent: bool = False) -> int | None:
         """One message (its last part's id), or None: nothing arrived. `photos`: at most one, the message's picture.
         `silent`: without a sound (disable_notification)."""
+        return await self.send_said(chat_id, text, keyboard=keyboard, document=document, photos=photos,
+                                    reply_to=reply_to, silent=silent) or None
+
+    async def send_said(self, chat_id: int, text: str, *, keyboard: dict | None = None, document: str | None = None,
+                        photos=(), reply_to: int | None = None, silent: bool = False,
+                        retry: bool = False) -> int | Said | None:
+        """`send`, and why when nothing arrived (TelegramError.said); None while Telegram is off. `retry`: a copy owed
+        sent again, its failure logged quietly and not recorded again (it was at its first try)."""
         photo = photos[-1] if photos else None
         if self.tg is None:
             self.state.log("send_skipped", {"chat": chat_id, "reason": "Telegram is off (\"Agent replies on Telegram\" is off)"})
@@ -253,8 +280,11 @@ class TelegramChats:
                                      **({"silent": True} if silent else {}))
         except TelegramError as e:
             ids = e.delivered
-            log.warning("send failed%s: %s", f" after {len(ids)} part(s) arrived" if ids else "", e)
-            self.state.log("send_failed", {"chat": chat_id, "error": str(e), "parts_arrived": len(ids)})
+            if retry and not ids:
+                log.info("send tried again, failed: %s", e)
+            else:
+                log.warning("send failed%s: %s", f" after {len(ids)} part(s) arrived" if ids else "", e)
+                self.state.log("send_failed", {"chat": chat_id, "error": str(e), "parts_arrived": len(ids)})
             if not ids:
                 # ⚠️ NAMED ON THE OVERVIEW (owner, 2026-10-10): with every chat of a role in People, a person who never
                 # sent /start to the bot silently missed every message meant for them. Only when TELEGRAM refused the
@@ -265,7 +295,7 @@ class TelegramChats:
                     told = self._on_unreachable()
                     if newly and told:
                         await told(int(chat_id), str(e))
-                return None
+                return e.said
             # ⚠️ PARTLY ARRIVED IS NOT "NOTHING ARRIVED" (architecture review 15): a reply whose picture and first part
             # arrived was sent again whole, with "the picture could not be sent" — the person read it twice
         # ⚠️ EVERY PART IS THE AGENT'S (architecture review 15): only the last was remembered, so in a group a reply to
@@ -285,10 +315,10 @@ class TelegramChats:
         """One message cannot be split as a send is: at most Telegram's limit, cut between lines."""
         if self.tg is None:
             return False
-        ok = await self.tg.edit(int(chat_id), int(message_id), fit(text), keyboard, struck=struck)
-        if not ok:
-            self.state.log("edit_refused", {"chat": chat_id, "message": message_id, **({"gone": True} if ok is GONE else {})})
-        return ok if ok is GONE else bool(ok)          # gone from its chat: said so (telegram.GONE), never retried
+        said = await self.tg.edit(int(chat_id), int(message_id), fit(text), keyboard, struck=struck)
+        if not said:
+            self.state.log("edit_refused", {"chat": chat_id, "message": message_id, "said": str(said)})
+        return said
 
     async def album(self, chat_id: int, photos: list[tuple[bytes, str]], reply_to: int | None = None) -> list[int]:
         if self.tg is None:
@@ -297,22 +327,23 @@ class TelegramChats:
 
     async def edit_media(self, chat_id: int, message_id: int, photo: bytes, text: str, keyboard: dict | None = None) -> str:
         if self.tg is None:
-            return "refused"
+            return REFUSED
         said = await self.tg.edit_media(int(chat_id), int(message_id), photo, text, keyboard)
-        if said != "shown":
+        if not said:
             self.state.log("edit_refused", {"chat": chat_id, "message": message_id, "media": said})
         return said
 
     async def buttons(self, chat_id: int, message_id: int, keyboard: dict | None) -> bool:
         if self.tg is None:
             return False
-        return bool(await self.tg.buttons(int(chat_id), int(message_id), keyboard))
+        return await self.tg.buttons(int(chat_id), int(message_id), keyboard)
 
     async def delete(self, chat_id: int, message_id: int) -> bool:
-        """False: Telegram is off, or refused (past its 48 hours)."""
+        """True when the message is gone (deleted, or gone already); False: Telegram is off, or refused (past its 48
+        hours): telegram.Said."""
         if self.tg is None:
             return False
-        return bool(await self.tg.delete(int(chat_id), int(message_id)))
+        return await self.tg.delete(int(chat_id), int(message_id))
 
     async def reply(self, chat_id: int, text: str, *, keyboard: dict | None = None, photos=()) -> int | None:
         """The answer is the last picture's caption, or follows them when it carries buttons (the Continue button). A

@@ -429,7 +429,7 @@ def test_an_owner_chat_without_the_card_gets_the_card_with_the_question_never_a_
     vi.add("motion", PARKING, "02:10:01")
     vi.add("motion", PARKING, "02:10:09", photo=True)
     play(v, send(vi.event("opened")))
-    assert copy(v, OWNER2) is None, "Telegram refused the second owner's card"
+    assert v.thread.card(1, OWNER2) is None, "Telegram refused the second owner's card: that chat holds none (it is owed)"
     vi.add("door", GARDEN_DOOR, "02:10:40")
     play(v, send(vi.event()))
     (ap,) = v.state.approvals_in("pending")
@@ -441,6 +441,37 @@ def test_an_owner_chat_without_the_card_gets_the_card_with_the_question_never_a_
     assert siren_row(copy(v, FM).get("kb")) == [] and siren_row(copy(v, OWNER).get("kb"))
     assert not [b for b in kiosk.messages["incident:1"].get("buttons") or [] if b["kind"] == "a"]
     # the owner's own press there sounds it (from the facility manager's chat it never does: the tests above)
+    play(v, press_siren(v, OWNER2, OWNER2, ap["id"]))
+    assert [c[:2] for c in Writer.calls if c[0] == "switch"] == [("switch", "turn_on")]
+
+
+def test_a_siren_question_whose_card_is_owed_waits_and_its_buttons_work_once_it_goes(tmp_path, kiosk, media):
+    # review of 2026-12-14, item 1: owner chats Telegram did not take the card in for now are owed it; the siren request
+    # waits as pending (never "undelivered" while the owed card carries its buttons), and the owner's press on the card
+    # sent at the housekeeping sounds it — still only his own press
+    from vesta_agent.telegram import TelegramError
+    v = villa(tmp_path, kiosk, owners=((OWNER, "Owner"), (OWNER2, "Second")))
+    real, down = v.tg.send, {"on": True}
+
+    async def hiccup(chat_id, text, keyboard=None, **kw):
+        if chat_id in (OWNER, OWNER2) and down["on"]:
+            raise TelegramError("sendMessage: 502 Bad Gateway")
+        return await real(chat_id, text, keyboard=keyboard, **kw)
+    v.tg.send = hiccup
+    vi = Visit(media=media)
+    vi.add("motion", PARKING, "02:10:01")
+    vi.add("motion", PARKING, "02:10:09", photo=True)
+    play(v, send(vi.event("opened")))
+    vi.add("door", GARDEN_DOOR, "02:10:40")
+    play(v, send(vi.event()))
+    (ap,) = v.state.approvals_in("pending")                 # waiting, never "undelivered"
+    assert v.thread.card(1, OWNER2) is None and v.thread.received(1, OWNER2), "the second owner's card is owed"
+    down["on"] = False
+    asyncio.run(v.thread.catch_up())
+    mine = copy(v, OWNER2)
+    assert mine and mine.get("mid") and siren_row(mine.get("kb")) == [("🚨 Sound siren", f"a:{ap['id']}:y"),
+                                                                     ("No siren", f"a:{ap['id']}:n")]
+    assert not [c for c in Writer.calls if c[0] == "switch"], "nothing sounds without a press"
     play(v, press_siren(v, OWNER2, OWNER2, ap["id"]))
     assert [c[:2] for c in Writer.calls if c[0] == "switch"] == [("switch", "turn_on")]
 
