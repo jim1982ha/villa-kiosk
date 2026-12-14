@@ -6,7 +6,7 @@
 // tests/oracles/messages_model.mjs.
 
 import { VILLA_ALERT_ORIGIN } from "@/fm/faultOrigin";
-import { CARD_TONE_RANK, cardOfLine, cockpitCard, leadLine, othersFirst, saysWord, toldShown, type CardLine, type CardView } from "@/config/cockpitCard";
+import { CARD_TONE_RANK, cardOfLine, cardOfLines, cockpitCard, leadLine, othersFirst, saysWord, toldShown, type CardLine, type CardView } from "@/config/cockpitCard";
 import { groupAttention, type AttentionItem } from "@/config/attention";
 import { alertStage, incidentKey, statusWords, versionOf, VISIT_PRESS, type Announcement, type VillaCardFields } from "./announcements";
 import { WORK_ACTIONS, type WorkAction, type WorkActionKind } from "@/fm/deviceWork";
@@ -28,7 +28,9 @@ export const FILTERS: readonly { id: MessagesFilter; label: string }[] = [
   { id: "notifications", label: "Notifications" },
   // ticket 20 of "One inbox": the facility manager's daily, weekly and monthly reports, the night check's message
   { id: "reports", label: "Reports" },
-  // ⚠️ THE VILLA'S RINGS AND VISITS ALONE (owner, 2026-12-06, option B1): open and closed, newest first (tellsVisit)
+  // ⚠️ THE VILLA'S RINGS AND VISITS ALONE (owner, 2026-12-06, option B1): open and closed (tellsVisit), and ONLY there
+  // (owner, 2026-12-14: "#318-P1" under Notifications and under Visits, "so we never see double reports or faults or
+  // cards, for a single case"): its count the visits waiting for someone, as Issues counts the open ones
   { id: "visits", label: "Visits" },
 ];
 
@@ -38,7 +40,7 @@ export type MessageItem =
   | { kind: "report"; key: string; announcement: Announcement };
 
 interface MessagesView {
-  /** Each filter with its count (Open issues: the open issues; the others none). */
+  /** Each filter with its count (Issues: the open issues; Visits: the visits waiting, inboxPlaces; the others none). */
   filters: { id: MessagesFilter; label: string; count: number | null }[];
   /** How many open issues there are, whatever the filter: the Open issues heading's count (listedIssues). */
   openCount: number;
@@ -53,7 +55,8 @@ interface MessagesView {
   closed: MessageItem[];
   /** VESTA's reports, newest first: their own filter and section, never among the notifications. */
   reports: MessageItem[];
-  /** The villa's rings and visits, open and closed, newest first (tellsVisit): each the card it is everywhere else. */
+  /** The villa's rings and visits, the ones waiting first, then the others, each newest first (inboxPlaces): listed
+   *  here and nowhere else. */
   visits: MessageItem[];
   /** What Notifications says when it lists nothing (NOTHING_YET, or NOTHING_WAITING when finished records sit under
    *  Issues › Closed). */
@@ -63,6 +66,8 @@ interface MessagesView {
   selected: MessageItem | null;
   /** Which parts the filter shows: the issues' (Open issues, Watch, Closed), the notifications', the reports'. */
   shows: { issues: boolean; notifications: boolean; reports: boolean; visits: boolean };
+  /** The filter holding a card, whatever the filter shown (messagePlaces `holder`): where a link or a warning opens. */
+  holder: InboxPlaces["holder"];
 }
 
 /** A notification's key: VESTA's card its thread's (one card per alert, replaced as VESTA rewrites it); an
@@ -73,7 +78,7 @@ const noteKey = (a: Announcement) => (a.feed === "vesta" ? `v:${a.key}` : a.key 
 /** VESTA's report (the job that sent it is named): listed under Reports, never as a notification. */
 export const isReport = (a: Announcement): boolean => !!a.report;
 
-/** Where a record no issue holds is listed. */
+/** Where a record no issue holds and that tells no visit is listed. */
 export type Place = "notification" | "report" | "watch" | "closed";
 
 /** ⚠️ THE ONE RULE OF WHERE A RECORD IS LISTED (architecture review 2026-10-29, round 2: the list and the unread mark
@@ -439,27 +444,79 @@ export function foldedLines(a: Announcement): string[] {
 // (VESTA's card: its version, announcements.versionOf — the identity its presses are kept by too)
 const readId = (a: Announcement) => (a.feed === "vesta" ? versionOf(a) : `${idOf(a)}@${a.at}`);
 
-/** Where a kept record is listed: with its issue (VESTA's card of an alert an open or watched issue holds,
- *  cardsOfIssue), else where placeOf puts it. */
-export type MessagePlace = Place | "issue";
+/** Where a kept record is listed: under Visits when it tells a ring or a visit (tellsVisit), else with its issue
+ *  (VESTA's card of an alert an open or watched issue holds, cardsOfIssue), else where placeOf puts it. */
+export type MessagePlace = Place | "issue" | "visit";
+
+/** A card's line that tells a ring or a visit (issueAsTold's `told`: VESTA's message of the visit, or the villa's own
+ *  visit card's). Pure. */
+const tellsVisitLine = (l: CardLine, villa: readonly Announcement[]): boolean => l.told !== undefined && tellsVisit(l.told, villa);
+
+/** The filter a card is listed under: Visits when it tells a ring or a visit, else Issues. What a notice's Open opens
+ *  on (AnnouncementNotice openCardMoves). Pure. */
+export const inboxOfCard = (card: Pick<CardView, "lines">, villa: readonly Announcement[]): MessagesFilter =>
+  (card.lines.some((l) => tellsVisitLine(l, villa)) ? "visits" : "issues");
+
+/** ⚠️ A DEVICE'S VISIT IS ITS OWN CARD (review of 2026-12-14): a device's problems are one card (attention
+ *  groupByDevice), so a gate left open, offline or with a ticket, and a visit at that gate, were one card; moved whole
+ *  to Visits, its other problems left Open issues and its count. The visit's lines become their own card (cardOfLine,
+ *  one per visit), what is left stays the device's issue (cardOfLines). Pure. */
+function splitVisits(card: CardView, villa: readonly Announcement[]): { issue: CardView | null; visits: CardView[] } {
+  const told = card.lines.filter((l) => tellsVisitLine(l, villa));
+  if (told.length === 0) return { issue: card, visits: [] };
+  const rest = card.lines.filter((l) => !told.includes(l));
+  if (rest.length === 0 && told.length === 1) return { issue: null, visits: [card] };
+  return { issue: rest.length ? cardOfLines(card, rest) : null,
+    visits: told.map((l) => ({ ...cardOfLine(card, l), key: `${card.key}|${l.key}` })) };
+}
+
+/** Where the Inbox lists every card, and how many of them wait for someone (inboxPlaces). */
+interface InboxPlaces {
+  of: (a: Announcement) => MessagePlace;
+  /** The issues, the visits' cards taken out: Issues' Open issues, Watch and Closed. */
+  issues: { open: CardView[]; watched: CardView[]; closed: CardView[] };
+  /** Every ring and visit, whole: an issue's card that tells one, else the record itself; `waiting` while its card is
+   *  open or its record still waits for a press (placeOf "notification": a ring, a visit's Done · Not a problem · Open
+   *  Ticket · Need help); the waiting first, each newest first. */
+  visits: { item: MessageItem; waiting: boolean }[];
+  /** How many visits wait: the Visits filter's count, added to the open issues on the top bar's badge. */
+  waitingVisits: number;
+  /** The filter the top bar's Cockpit button opens on: Issues, or Visits when only visits wait. */
+  start: MessagesFilter;
+  /** The filter holding the first card `match` names, the `prefer`red filter's first (a link, a notice's Open, a device
+   *  window's warning), and whether it is still open (an open issue, a visit waiting); null: no card. */
+  holder: (match: (card: CardView) => boolean, prefer?: MessagesFilter) => { filter: MessagesFilter; open: boolean } | null;
+  unread: number;
+  unreadReports: number;
+  /** How many of the unread are rings and visits: the Inbox opens on Visits for them. */
+  unreadVisits: number;
+}
 
 /** Each kept record's place, and how many of them this tablet has not seen yet (readAtOpening): the light mark on the
  *  robot, the phone's gear and the menu's Cockpit row (`unread`), the reports among them (`unreadReports`, which
- *  Messages opens on when they are all that is new). The open issues are not in it: they have their own count.
+ *  Messages opens on when they are all that is new), the visits (`unreadVisits`). The open issues are not in it: they
+ *  have their own count, and so have the visits waiting.
  *
  *  ⚠️ ONE RULE LISTS AND COUNTS (architecture review round 16, 2026-11-03): which cards take VESTA's message of an alert
  *  away from Notifications was worked out twice, by messagesView for the list and by the page's provider for the mark
  *  (it built the open and watched cards again for unreadOf), and two checks matched the source to keep them alike.
- *  Both read this now, from the same `open` and `watched` (config/cockpitIssues). Pure. */
-export function messagePlaces({ open, watched, closed = [], announcements, read = [] }: {
+ *  Both read this now, from the same `open` and `watched` (config/cockpitIssues).
+ *  ⚠️ EVERY CARD IN ONE FILTER (owner, 2026-12-14: "#318-P1" listed under Notifications and again under Visits, "so we
+ *  never see double reports or faults or cards, for a single case"): Visits gathered every ring and visit from where it
+ *  was already listed. A ring or a visit is now Visits' alone, from its first ring until it is closed: never a
+ *  notification, never an open, watched or closed issue. Pure. */
+export function messagePlaces({ open, watched, closed = [], announcements, villa = announcements, read = [] }: {
   open: readonly CardView[];
   watched: readonly CardView[];
   /** The faults that are over (config/cockpitIssues): VESTA's card of an alert one of them holds is listed with it. */
   closed?: readonly CardView[];
   announcements: readonly Announcement[];
+  /** The villa's own announcements, before VESTA's cards took any over (AnnouncementsContext `villa`): which of VESTA's
+   *  cards tell a visit (tellsVisit). By default `announcements`. */
+  villa?: readonly Announcement[];
   /** What this tablet has read (readAtOpening); none: everything unread. */
   read?: readonly string[];
-}): { of: (a: Announcement) => MessagePlace; unread: number; unreadReports: number } {
+}): InboxPlaces {
   // ⚠️ A WATCHED ALERT IS LISTED ONCE, IN WATCH (owner, 2026-10-28), AN ALERT WITH A TICKET ONCE, WITH ITS ISSUE (owner,
   // 2026-10-29, as Telegram shows one message): its card opens on its Open issues or Watch line, never also a notification
   // ⚠️ ...AND A CLOSED ALERT ONCE, BY ITS FAULT'S CARD (owner, 2026-11-07: #133-P1 under Closed was VESTA's message drawn
@@ -469,18 +526,51 @@ export function messagePlaces({ open, watched, closed = [], announcements, read 
   const cards = [...listed.open, ...listed.watched, ...listed.closed];
   const withIssue = new Set([...cards.flatMap((c) => cardsOfIssue(c, announcements)),
     // the villa's own alert by its card's key: the card draws a copy of it (its lines as its Status)
-    ...announcements.filter((a) => a.feed === undefined && cards.some((c) => c.key === `villa:${a.key}`))]);
-  const of = (a: Announcement): MessagePlace => (withIssue.has(a) ? "issue" : placeOf(a));
+    ...announcements.filter((a) => a.feed === undefined && cards.some((c) => c.key === `villa:${a.key}`)),
+    // ...and any record a card's line tells (issueAsTold `told`, or a copy of it: the same key in the same feed), so a
+    // record drawn inside a card is never listed again beside it
+    ...announcements.filter((a) => cards.some((c) => c.lines.some((l) => l.told !== undefined
+      && (l.told === a || (a.key !== null && l.told.key === a.key && l.told.feed === a.feed)))))]);
+  const of = (a: Announcement): MessagePlace => (tellsVisit(a, villa) ? "visit" : withIssue.has(a) ? "issue" : placeOf(a));
+  // a ring or a visit waiting for a press: its record no issue holds, not over (placeOf "notification")
+  const waits = (a: Announcement) => !withIssue.has(a) && placeOf(a) === "notification";
+  const split = (cs: CardView[]) => cs.map((c) => splitVisits(c, villa));
+  const parts = { open: split(listed.open), watched: split(listed.watched), closed: split(listed.closed) };
+  const left = (ps: { issue: CardView | null }[]) => ps.flatMap((p) => (p.issue ? [p.issue] : []));
+  const issues = { open: left(parts.open), watched: left(parts.watched), closed: left(parts.closed) };
+  // every ring and visit once: the issue's card that tells it (its record drawn inside it), else the record itself
+  const issueItem = (card: CardView): MessageItem => ({ kind: "issue", key: card.key, card });
+  const visitCards = (ps: { visits: CardView[] }[], waiting: boolean) => ps.flatMap((p) => p.visits.map((c) => ({ item: issueItem(c), waiting })));
+  const visits = [
+    ...visitCards(parts.open, true), ...visitCards(parts.watched, false), ...visitCards(parts.closed, false),
+    ...announcements.filter((a) => of(a) === "visit" && !withIssue.has(a))
+      .map((a) => ({ item: { kind: "notification", key: noteKey(a), announcement: a } as MessageItem, waiting: waits(a) })),
+  ].map((v) => { const a = visitOf(v.item, villa); return { ...v, at: a ? visitAt(v.item, a) : 0 }; })
+    .sort((x, y) => Number(y.waiting) - Number(x.waiting) || y.at - x.at)
+    .map(({ item, waiting }) => ({ item, waiting }));
   const seen = new Set(read);
   // ⚠️ LISTED WITH ITS ISSUE, NO UNREAD (architecture review 2026-10-29 #2): counted, the mark opened Messages on an
-  // empty Notifications and stayed lit until someone opened that issue's line. What Notifications and Reports list, not
-  // yet shown: an alert that is over is parked in Watch or Closed, folded (owner, 2026-10-28); counted, it would keep the
-  // mark lit with nothing to read there
+  // empty Notifications and stayed lit until someone opened that issue's line. What Notifications, Reports and Visits
+  // list, not yet shown: an alert that is over is parked in Watch or Closed, folded (owner, 2026-10-28); counted, it
+  // would keep the mark lit with nothing to read there
   const unseen = announcements.filter((a) => !seen.has(readId(a)));
+  // ...a ring or a visit while it waits for a press, as when it was a notification (one an issue holds, or over, never)
+  const counted = unseen.filter((a) => { const p = of(a); return p === "notification" || p === "report" || (p === "visit" && waits(a)); });
+  const waitingVisits = visits.filter((v) => v.waiting).length;
+  const holder = (match: (card: CardView) => boolean, prefer: MessagesFilter = "issues") => {
+    const inIssues = [...issues.open.map((c) => ({ c, open: true })), ...[...issues.watched, ...issues.closed].map((c) => ({ c, open: false }))]
+      .find(({ c }) => match(c));
+    const inVisits = visits.find((v) => v.item.kind === "issue" && match(v.item.card));
+    const found = [inIssues && { filter: "issues" as const, open: inIssues.open }, inVisits && { filter: "visits" as const, open: inVisits.waiting }]
+      .filter((f): f is { filter: "issues" | "visits"; open: boolean } => !!f);
+    return found.find((f) => f.filter === prefer) ?? found[0] ?? null;
+  };
   return {
-    of,
-    unread: unseen.filter((a) => of(a) === "notification" || of(a) === "report").length,
-    unreadReports: unseen.filter((a) => of(a) === "report").length,
+    of, issues, visits, waitingVisits, holder,
+    start: issues.open.length === 0 && waitingVisits > 0 ? "visits" : "issues",
+    unread: counted.length,
+    unreadReports: counted.filter((a) => of(a) === "report").length,
+    unreadVisits: counted.filter((a) => of(a) === "visit").length,
   };
 }
 
@@ -495,12 +585,15 @@ export function readAtOpening(read: readonly string[], kept: readonly Announceme
   return [...new Set([...read, ...still])].filter((id) => still.has(id));
 }
 
-/** The filter Messages opens on: a device window's warning on Issues, its issue open; else Notifications while something is unread (the robot opens on what was not seen) — Reports when the
- *  unread are reports only (`unreadReports` of `unread`) —, else Issues (owner, 2026-10-30: the default). Decided from what was unread BEFORE the opening marked it all
- *  read (readAtOpening): after it, nothing is. */
-export function openingFilter(unread: number, opening: { warning?: boolean } = {}, unreadReports = 0):
+/** The filter Messages opens on: a device window's warning on Issues, its issue open; else, while something is unread
+ *  (the robot opens on what was not seen), Visits when a ring or a visit waits unread (`unreadVisits` of `unread`:
+ *  someone may be at the door), Notifications when one of them is a notification, Reports when the unread are reports
+ *  only (`unreadReports`); else Issues (owner, 2026-10-30: the default). Decided from what was unread BEFORE the opening
+ *  marked it all read (readAtOpening): after it, nothing is. */
+export function openingFilter(unread: number, opening: { warning?: boolean } = {}, unreadReports = 0, unreadVisits = 0):
   MessagesFilter {
   if (opening.warning || unread <= 0) return "issues";
+  if (unreadVisits > 0) return "visits";
   return unread > unreadReports ? "notifications" : "reports";
 }
 
@@ -508,18 +601,20 @@ export function openingFilter(unread: number, opening: { warning?: boolean } = {
  *  feed read a moment after the Cockpit opened); nothing unread leaves it, so the opening's own mark (readAtOpening)
  *  never sends the Inbox off the Notifications it opened on. */
 export function followingFilter(current: MessagesFilter, unread: number,
-  opening: { warning?: boolean } = {}, unreadReports = 0): MessagesFilter {
-  return unread > 0 ? openingFilter(unread, opening, unreadReports) : current;
+  opening: { warning?: boolean } = {}, unreadReports = 0, unreadVisits = 0): MessagesFilter {
+  return unread > 0 ? openingFilter(unread, opening, unreadReports, unreadVisits) : current;
 }
 
 /** ⚠️ EACH FILTER'S UNREAD, ON ITS BUTTON (owner, 2026-12-06, option A2: the Issues / Notifications / Reports buttons
  *  stay, Notifications and Reports carry the count badge): what was unread when the Cockpit OPENED (`atOpening`, read in
  *  the Inbox's first draw: the opening marks it all read, readAtOpening), on Notifications and Reports, until that
  *  filter is looked at (`looked`, the one shown now among them). Issues keeps its open count in its words. Pure. */
-export function unreadBadges(atOpening: { unread: number; unreadReports: number },
+export function unreadBadges(atOpening: { unread: number; unreadReports: number; unreadVisits?: number },
   looked: ReadonlySet<MessagesFilter>): Partial<Record<MessagesFilter, number>> {
+  // the visits unread are not badged: Visits says how many wait in its words, as Issues does
   const counts: [MessagesFilter, number][] = [
-    ["notifications", Math.max(0, atOpening.unread - atOpening.unreadReports)], ["reports", Math.max(0, atOpening.unreadReports)]];
+    ["notifications", Math.max(0, atOpening.unread - atOpening.unreadReports - (atOpening.unreadVisits ?? 0))],
+    ["reports", Math.max(0, atOpening.unreadReports)]];
   return Object.fromEntries(counts.filter(([f, n]) => n > 0 && !looked.has(f)));
 }
 
@@ -528,7 +623,7 @@ export const NOTHING_YET = "Nothing announced yet.";
 /** ⚠️ "NOTHING ANNOUNCED YET" WAS NOT TRUE (owner, 2026-10-30: the doorbell had rung twice, both rings answered and so
  *  under Issues › Closed, while Notifications said nothing had been announced): what Notifications says when what was
  *  announced is finished, and where it went. */
-export const NOTHING_WAITING = "Nothing waiting. Answered rings and finished items are under Issues › Closed.";
+export const NOTHING_WAITING = "Nothing waiting. Finished items are under Issues › Closed, rings and visits under Visits.";
 
 export function messagesView({ open, watched, closed: closedFaults = [], announcements, villa = announcements, filter, selected }: {
   open: readonly CardView[];
@@ -543,8 +638,11 @@ export function messagesView({ open, watched, closed: closedFaults = [], announc
   /** The item asked for (its key); null: none. */
   selected: string | null;
 }): MessagesView {
-  // every issue as told, once (listedIssues)
-  const listedCards = listedIssues({ open, watched, closed: closedFaults }, announcements);
+  // every issue as told, once (listedIssues), each record and card in ONE filter, the one the unread mark counts by
+  // (messagePlaces): VESTA's card of an alert an open or watched issue holds is listed with that issue, never also as a
+  // notification; a ring or a visit under Visits alone
+  const places = messagePlaces({ open, watched, closed: closedFaults, announcements, villa });
+  const { of, issues: listedCards } = places;
   const issueItem = (card: CardView): MessageItem => ({ kind: "issue", key: card.key, card });
   const showIssues = filter === "issues";
   const showNotes = filter === "notifications";
@@ -552,9 +650,6 @@ export function messagesView({ open, watched, closed: closedFaults = [], announc
   const showVisits = filter === "visits";
   const issues = showIssues ? listedCards.open.map(issueItem) : [];
   const watchedItems = showIssues ? listedCards.watched.map(issueItem) : [];
-  // each record in ONE place, the one the unread mark counts by (messagePlaces): VESTA's card of an alert an open or
-  // watched issue holds is listed with that issue, never also as a notification
-  const { of } = messagePlaces({ open, watched, closed: closedFaults, announcements });
   // newest first, by time (two feeds: their numbers do not compare)
   const asNotes = (shown: boolean, place: MessagePlace, kind: "notification" | "report" = "notification"):
     MessageItem[] => (shown
@@ -572,16 +667,12 @@ export function messagesView({ open, watched, closed: closedFaults = [], announc
   const notifications = asNotes(showNotes, "notification");
   const reports = asNotes(showReports, "report", "report");
   const watchedAll = [...watchedItems, ...watchedCards];
-  // every card that tells a ring or a visit, wherever it is listed (an open or a closed issue, a ring waiting or
-  // answered), drawn as it is there, newest first
-  const visits = showVisits ? [
-    ...[...listedCards.open, ...listedCards.watched, ...listedCards.closed].map(issueItem),
-    ...(["notification", "watch", "closed"] as const).flatMap((place) => asNotes(true, place)),
-  ].flatMap((i) => { const a = visitOf(i, villa); return a ? [{ i, at: visitAt(i, a) }] : []; })
-    .sort((x, y) => y.at - x.at).map(({ i }) => i) : [];
+  // every ring and visit, its one card: the waiting first (messagePlaces)
+  const visits = showVisits ? places.visits.map((v) => v.item) : [];
   const listed = [...issues, ...notifications, ...reports, ...watchedAll, ...closed, ...visits];
   return {
-    filters: FILTERS.map((f) => ({ ...f, count: f.id === "issues" ? listedCards.open.length : null })),
+    filters: FILTERS.map((f) => ({ ...f,
+      count: f.id === "issues" ? listedCards.open.length : f.id === "visits" ? places.waitingVisits || null : null })),
     openCount: listedCards.open.length,
     issues,
     watched: watchedAll,
@@ -589,8 +680,9 @@ export function messagesView({ open, watched, closed: closedFaults = [], announc
     closed,
     reports,
     visits,
-    notificationsEmpty: announcements.some((a) => of(a) === "closed") ? NOTHING_WAITING : NOTHING_YET,
+    notificationsEmpty: announcements.some((a) => of(a) === "closed" || of(a) === "visit") ? NOTHING_WAITING : NOTHING_YET,
     selected: listed.find((i) => i.key === selected) ?? null,
     shows: { issues: showIssues, notifications: showNotes, reports: showReports, visits: showVisits },
+    holder: places.holder,
   };
 }

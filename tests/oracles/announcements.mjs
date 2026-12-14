@@ -249,11 +249,14 @@ console.log("\n  every screen shows a record's same buttons and photos, for ever
     const acts = role !== "guest";
     const notes = await drawAs(role, inbox(role, "notifications"));
     const issues = await drawAs(role, inbox(role, "issues"));
+    // the gate's visit is listed under Visits alone (owner, 2026-12-14)
+    const visits = await drawAs(role, inbox(role, "visits"));
     const visitNotice = await drawAs(role, notice(visit)), approvalNotice = await drawAs(role, notice(approval));
     const alertNotice = await drawAs(role, notice(alert));
     ck("    the gate's visit: its Unlock on the notice and on its Inbox card alike, for every profile",
-       J(buttons(visitNotice)) === J(["🔓 Unlock"]) && J(buttons(cardOf(notes, "Visitor at the gate"))) === J(["🔓 Unlock"]),
-       [buttons(visitNotice), buttons(cardOf(notes, "Visitor at the gate"))]);
+       J(buttons(visitNotice)) === J(["🔓 Unlock"]) && J(buttons(cardOf(visits, "Visitor at the gate"))) === J(["🔓 Unlock"])
+       && cardOf(notes, "Visitor at the gate") === "",
+       [buttons(visitNotice), buttons(cardOf(visits, "Visitor at the gate"))]);
     ck("      ...its two photos on its notice, in the one row, in order", J(photos(visitNotice)) === J(visit.photos.map((x) => x.id)), photos(visitNotice));
     ck(`    VESTA's approval: ${acts ? "Approve · Refuse" : "no button (a guest acts on nothing)"} on the notice and on its Inbox card alike`,
        J(buttons(approvalNotice)) === J(acts ? ["Approve", "Refuse"] : []) && J(buttons(cardOf(notes, approval.title))) === J(buttons(approvalNotice)),
@@ -267,7 +270,8 @@ console.log("\n  every screen shows a record's same buttons and photos, for ever
        J(photos(talk)) === J(answer.photos) && J(buttons(talk)) === J(["Continue"]), [photos(talk), buttons(talk)]);
     // a press made on the page is the page's one record: every screen drawn after it shows it being sent
     const pressed = await drawAs(role, h(React.Fragment, null, h(Press, { record: visit, command: "/unlock" }),
-      h(Press, { record: pressableOf(answer), command: answer.buttons[0].command }), notice(visit), inbox(role, "notifications"), thread));
+      h(Press, { record: pressableOf(answer), command: answer.buttons[0].command }), notice(visit), inbox(role, "visits"),
+      inbox(role, "notifications"), thread));
     ck("      ...Unlock pressed once: held while it is sent on the notice and on the Inbox card alike; Continue likewise in the conversation",
        J(buttons(pressed)) === J(["🔓 Unlock (sending)", "🔓 Unlock (sending)", ...(acts ? ["Approve", "Refuse"] : []), "Continue (sending)"]),
        buttons(pressed));

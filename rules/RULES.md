@@ -46,6 +46,8 @@ Keep this file short: add a rule only when the owner states one, and remove rule
 - Telegram and the tablet alike: one alert is one card updated in place, with the same name ("#91-P2") and the same
   Status everywhere, every copy updated at every change.
 - A repeated problem is one line with a count.
+- One case is one card under one Inbox filter: rings and visits under Visits alone, never also under Notifications or
+  Issues (owner, 2026-12-14: "so we never see double reports or faults or cards, for a single case").
 - Every card has the same anatomy: the strip (icons, alert name, name, time), the state as its first line with its (?)
   and the next check in its pills, the words (what it says now, never the device's name again), the Status folded
   (its first line the room and "To:", then its history: VESTA's story, a record's step notes and last rename,

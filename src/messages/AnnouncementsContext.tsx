@@ -13,7 +13,7 @@ import { fetchAnnouncements, fetchVestaMessages, inLanguage, pressOf, type Annou
 import { useConfig } from "@/config/ConfigContext";
 import { wakeablePause } from "@/utils/deviceWake";
 import { watchFeed, type FeedRead } from "./feed";
-import { afterRead, cardOfMessage, listedIssues, messagePlaces, readAtOpening, shownTogether } from "./messagesModel";
+import { afterRead, cardOfMessage, inboxOfCard, messagePlaces, readAtOpening, shownTogether, type MessagesFilter } from "./messagesModel";
 import type { CardView } from "@/config/cockpitCard";
 import { pressesOf, type PressState, type Presses } from "./presses";
 import { useCockpitIssues } from "@/components/cockpit/useVillaAttention";
@@ -42,9 +42,18 @@ interface AnnouncementsAndUnread extends Announcements {
   unread: number;
   /** How many of them are VESTA's reports (Messages opens on Reports when they are all the unread). */
   unreadReports: number;
-  /** How many open issues Messages lists, the villa's own alerts among them (messagesModel.listedIssues): the top
-   *  bar's badge and the menu's Cockpit row, the same number as the Open issues heading. */
+  /** How many of them are rings and visits waiting (Messages opens on Visits for them). */
+  unreadVisits: number;
+  /** What waits for someone: the open issues Messages lists, the villa's own alerts among them, and the visits waiting
+   *  (messagesModel.messagePlaces): the top bar's badge, the Issues and Visits filters' counts added up. */
   openIssues: number;
+  /** The filter the top bar's Cockpit button opens on (messagePlaces `start`): Issues, Visits when only visits wait. */
+  inboxStart: MessagesFilter;
+  /** The filter a card is listed under (messagesModel.inboxOfCard): where a notice's Open opens. */
+  inboxOf: (card: CardView) => MessagesFilter;
+  /** What waits, each its one card: the open issues, then the visits waiting that are cards (a device window's
+   *  warning: DeviceWindowPieces). */
+  waitingCards: CardView[];
   /** The Cockpit opened: everything kept now is read on this tablet (messagesModel.readAtOpening). */
   opened: () => void;
   /** The page's one record of presses (messages/presses). */
@@ -122,10 +131,15 @@ export function AnnouncementsProvider({ children, world }: { children: ReactNode
   // (messagePlaces, the rule messagesView lists by)
   const issues = useCockpitIssues();
   const value = useMemo(() => {
-    const { unread, unreadReports } = messagePlaces({ ...issues, announcements: kept, read });
+    const places = messagePlaces({ ...issues, announcements: kept, villa: state.villa, read });
+    const { unread, unreadReports, unreadVisits } = places;
     const cardOf = (a: Announcement) => cardOfMessage(a, { ...issues, announcements: kept });
-    const openIssues = listedIssues(issues, kept).open.length;
-    return { ...state, unread, unreadReports, openIssues, opened, presses, cardOf, issues };
+    const openIssues = places.issues.open.length + places.waitingVisits;
+    const inboxOf = (card: CardView) => inboxOfCard(card, state.villa);
+    const waitingCards = [...places.issues.open,
+      ...places.visits.flatMap((v) => (v.waiting && v.item.kind === "issue" ? [v.item.card] : []))];
+    return { ...state, unread, unreadReports, unreadVisits, openIssues, inboxStart: places.start, inboxOf, waitingCards,
+      opened, presses, cardOf, issues };
   }, [state, kept, read, issues, opened, presses]);
   return <AnnouncementsContext.Provider value={value}>{children}</AnnouncementsContext.Provider>;
 }

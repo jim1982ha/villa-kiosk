@@ -183,8 +183,9 @@ export default function HUD({
   const agentDot = <span className={`status-dot ${robot ? "on" : "warn"}`} aria-hidden="true" />;
   // What this tablet has not seen in Messages (ticket 18 of "One inbox"): a light mark on the robot, the phone's gear
   // and the menu's Cockpit row, apart from the amber count of open issues; the robot then opens on it (MessagesTab).
-  // ⚠️ ITS COUNT IS THE OPEN ISSUES HEADING'S (architecture review, 2026-11-12): the villa's own visit cards among
-  // them, so a visit while VESTA is away is counted here too (messagesModel.listedIssues)
+  // ⚠️ ITS COUNT IS WHAT WAITS FOR SOMEONE (architecture review, 2026-11-12; owner, 2026-12-14): the Issues and Visits
+  // filters' counts added up, so a visit waiting, told by VESTA or by the villa while VESTA is away, is counted here
+  // too (messagesModel.messagePlaces)
   const { unread, openIssues } = useAnnouncements();
   const unreadSaid = unread > 0 ? `, ${countOf(unread, "unread message")}` : "";
   const unreadMark = unread > 0 && <span className="unread-mark" aria-hidden="true" />;

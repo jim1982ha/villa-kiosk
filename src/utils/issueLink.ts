@@ -23,4 +23,4 @@ export function withoutIssueAsked(href: string): string {
 }
 
 /** The words said when the alert asked has no open card (closed since, or never one this profile sees). */
-export const issueNotOpen = (n: number): string => `Alert #${n} is no longer open: it may be under Watch or Closed.`;
+export const issueNotOpen = (n: number): string => `Alert #${n} is no longer open: it may be under Watch, Closed or Visits.`;

@@ -25,10 +25,11 @@ const filters = (html) => {
 
 console.log("\n  A2: the filters carry what came unread (owner, 2026-12-06):");
 {
-  // the pretend villa's notifications, unread on this new device: the gate's ring and VESTA's approval; no report
+  // the pretend villa's unread on this new device: VESTA's approval, a notification, and the gate's ring, a visit (owner,
+  // 2026-12-14: a ring is listed under Visits alone, which counts what waits in its words, as Issues does); no report
   const onIssues = filters(await drawAs("owner", inbox("owner", "issues")));
-  ck("opened on Issues: Notifications carries its 2 unread in the count badge, Reports none, Issues its open count",
-     /^Issues \(\d+\)$/.test(onIssues[0]) && onIssues[1] === "Notifications 2" && onIssues[2] === "Reports",
+  ck("opened on Issues: Notifications carries its 1 unread in the count badge, Reports none, Issues its open count, Visits the ring waiting",
+     /^Issues \(\d+\)$/.test(onIssues[0]) && onIssues[1] === "Notifications 1" && onIssues[2] === "Reports" && onIssues[3] === "Visits (1)",
      onIssues);
   const onNotes = filters(await drawAs("owner", inbox("owner", "notifications")));
   ck("  ...opened on Notifications (being looked at): no badge on it", onNotes[1] === "Notifications", onNotes);
@@ -75,10 +76,12 @@ console.log("\n  B1: Visits, the villa's rings and visits alone, each with Watch
      && !owner.includes("Pool pump room") && !owner.includes("Person seen at the parking"), listed.map((c) => c.card.slice(0, 80)));
   ck("  ...Watch live on each opens the camera that took its main photo: the gate's visit the Gate camera (\"Street gate\" in the app), the ring the Parking camera",
      listed[0]?.camera === "Street gate" && listed[1]?.camera === "Parking camera", listed.map((c) => c.camera));
-  ck("  ...Visits is the fourth filter button", filters(owner).at(-1) === "Visits", filters(owner));
-  const notes = cards(await drawIn("owner", "notifications"));
-  ck("  ...the same card under Notifications has the same Watch live (one card, every list)",
-     notes.some((c) => c.card.includes("Visitor at the gate") && c.camera === "Street gate"), notes.map((c) => c.camera));
+  ck("  ...Visits is the fourth filter button, counting the gate's ring that waits", filters(owner).at(-1) === "Visits (1)", filters(owner));
+  // ⚠️ ONE CARD, ONE FILTER (owner, 2026-12-14: "#318-P1" under Notifications and under Visits)
+  const elsewhere = await Promise.all(["issues", "notifications", "reports"].map(async (f) => cards(await drawIn("owner", f))));
+  ck("  ...and never under Issues, Notifications or Reports: no card listed under two filters",
+     elsewhere.flat().every((c) => !c.card.includes("Visitor at the gate") && !c.card.includes("Visitor at Parking Doorbell")),
+     elsewhere.map((l) => l.map((c) => c.card.slice(0, 40))));
   const guest = cards(await drawIn("guest", "visits"));
   ck("a guest, who may not watch cameras: the same visits, no Watch live",
      guest.length === 2 && guest.every((c) => c.camera === ""), guest.map((c) => [c.card.slice(0, 40), c.camera]));
