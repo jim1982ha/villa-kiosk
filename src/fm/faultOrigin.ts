@@ -70,11 +70,6 @@ export function faultOrigin(t: Pick<FmTicket, "source" | "origin" | "alertNumber
  *  NOT make it (owner, 2026-11-21: "don't say what is NOT creating a fault card"), nor that the app shows it. */
 export const LIVE_ORIGIN = "Created by the VESTA UI's own live device check.";
 
-/** An overdue task of the Schedule: the task named. Pure. */
-export function scheduleOrigin(title: string): string {
-  return `Added by the Schedule, from its maintenance task "${title}".`;
-}
-
 /** The villa's own alert card that VESTA has not taken over (messagesModel.villaAlertCards): sent by the villa's
  *  system itself. Pure. */
 export const VILLA_ALERT_ORIGIN = "Sent by the villa's system itself (its visit alert). Which automation sent it is not recorded on this card.";

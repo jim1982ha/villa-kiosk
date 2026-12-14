@@ -35,11 +35,9 @@ import { resolveSiteTitle } from "@/config/AppConfig";
 import SummaryGroupPanel from "@/components/panels/SummaryGroupPanel";
 import { buildDeviceOptions } from "./DeviceSearchPicker";
 import TodayTab from "./TodayTab";
-import { ListSection } from "@/components/common/FoldedList";
 import ReadinessTab from "./ReadinessTab";
 import TicketsTab from "./TicketsTab";
 import SpendTab from "./SpendTab";
-import ScheduleEditor from "./ScheduleEditor";
 import { useVillaModel } from "@/config/VillaModel";
 
 export type FacilityTab = "tickets" | "schedule" | "readiness" | "spend";
@@ -92,7 +90,6 @@ export default function FacilitySections({
 
   // The list a readiness check opens — its own devices (readiness.CheckTarget).
   const [checkList, setCheckList] = useState<CheckTarget | null>(null);
-  const [scheduleOpen, setScheduleOpen] = useState(false);
   // ONE profile view (useVillaAttention): the devices this profile is shown and its problems, Open issues' — so the
   // Readiness counts what Open issues lists for the same person, and readiness and the top bar agree
   const view = useVillaAttention();
@@ -118,14 +115,8 @@ export default function FacilitySections({
     <>
       {/* the record's save line and "Loading…" / "Can't reach…" are the Cockpit window's, over every tab */}
       {ready && tab === "schedule" && (
-        <>
-          <TodayTab />
-          {/* folded at first, as Recent work (owner, 2026-11-05): the tasks and their buttons behind its name */}
-          <ListSection title="Maintenance schedule" count={data.schedules.length} open={scheduleOpen}
-            onToggle={() => setScheduleOpen((v) => !v)}>
-            <ScheduleEditor />
-          </ListSection>
-        </>
+        // the board, each task's one card, and the folded "Maintenance schedule" (Add a task)
+        <TodayTab />
       )}
       {/* ⚠️ NO "VILLA OCCUPIED SINCE …" HERE (owner, 2026-11-05: removed from this tab) */}
       {ready && tab === "readiness" && (

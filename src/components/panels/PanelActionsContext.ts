@@ -85,6 +85,8 @@ export interface PanelActions {
     /** Its issue card's Edit Ticket and Open Ticket (DeviceIssues): the Tickets tab, that ticket's form or the form
      *  pointed at the device; closing the Cockpit gives the device back. */
     editTicket: (ticketId: string) => void; raiseTicket: (entityId: string) => void;
+    /** A late task's link line (DeviceIssues): the Cockpit's Schedule tab, where its card is; the device back on close. */
+    openSchedule: () => void;
   };
 }
 

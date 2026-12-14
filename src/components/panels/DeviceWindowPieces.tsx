@@ -16,7 +16,8 @@ import { WorkButton, useCardWork } from "@/components/fm/WorkButtons";
 import { offersTicket } from "@/fm/deviceWork";
 import Button from "@/components/common/Button";
 import { usePanelActions } from "./PanelActionsContext";
-import { cardFocused } from "@/config/attention";
+import { cardFocused, lateTaskLink, lateTasksOn, type LateTask } from "@/config/attention";
+import { useVillaAttention } from "@/components/cockpit/useVillaAttention";
 import { cardsSayState, foldWords, type CardView } from "@/config/cockpitCard";
 import { FoldToggle } from "@/components/common/FoldedList";
 import { useVillaModel } from "@/config/VillaModel";
@@ -26,7 +27,7 @@ import { CockpitAttentionRow } from "@/components/cockpit/IssueCard";
 /** ⚠️ A DEVICE'S WINDOW SAYS WHAT IS WRONG, WITH ITS BUTTONS (owner, 2026-12-06): it showed only the warning sign, a tap
  *  away from the Cockpit's card. The Inbox's own card of the device and of its linked entity's (CockpitAttentionRow,
  *  the same open issues and visits waiting as the Inbox, as told: AnnouncementsContext waitingCards), at the top of the window, with its Done · Not
- *  a problem · Open Ticket · Need help or a late task's Log, carried out by the window's one useCardWork. Its name opens
+ *  a problem · Open Ticket · Need help, carried out by the window's one useCardWork. Its name opens
  *  the Cockpit on it. Nothing for a profile that does not manage Facility work (`faults`), nor while none is open. */
 export function DeviceIssues({ onOpen }: {
   /** Told when the cards open or fold (over a video, open cards hold the window's controls up). */
@@ -34,9 +35,39 @@ export function DeviceIssues({ onOpen }: {
 } = {}) {
   const { faults } = usePanelActions();
   const cards = useDeviceIssueCards();
+  const late = useDeviceLateTasks();
+  if (!faults) return null;
   // folded again for another device (its window opened from this one)
-  return faults && cards.length > 0
-    ? <DeviceIssueCards key={faults.ids.join("|")} cards={cards} faults={faults} onOpen={onOpen} /> : null;
+  return <>
+    {cards.length > 0 && <DeviceIssueCards key={faults.ids.join("|")} cards={cards} faults={faults} onOpen={onOpen} />}
+    {late.length > 0 && <LateTaskLinks tasks={late} onOpen={faults.openSchedule} />}
+  </>;
+}
+
+/** The late tasks of the open window's device and its linked entity, as this profile's Open issues count them
+ *  (attention.lateTasksOn): what its amber "!" says. */
+function useDeviceLateTasks(): LateTask[] {
+  const { faults } = usePanelActions();
+  const { attentionItems } = useVillaAttention();
+  const { deviceOf } = useVillaModel().devices;
+  const key = faults?.ids.join("|") ?? "";
+  return useMemo(() => (key ? lateTasksOn(attentionItems, key.split("|"), deviceOf) : []), [attentionItems, deviceOf, key]);
+}
+
+/** ⚠️ A LINK, NEVER A SECOND CARD (owner, 2026-12-14: one card per task, on the Schedule tab; "there can be links of
+ *  course, when relevant"): a device with a late task keeps its amber "!", and its window says why in one line per task,
+ *  "Maintenance late: Clean AC filters", its words the link to the Schedule tab (.fm-text-link, as Open issues' late
+ *  tasks' line). No Log, no Status: those are the task's card's. */
+function LateTaskLinks({ tasks, onOpen }: { tasks: readonly LateTask[]; onOpen: () => void }) {
+  return (
+    <div className="panel-issues">
+      {tasks.map((t, i) => (
+        <p key={`${t.title}-${i}`} className="body-text">
+          <button type="button" className="fm-text-link" onClick={onOpen}>{lateTaskLink(t)}</button>
+        </p>
+      ))}
+    </div>
+  );
 }
 
 /** The Inbox's open issue cards of the open window's device and its linked entity; none for a profile that does not
@@ -100,7 +131,7 @@ export function EditButton({ on, style }: { on?: "photo"; style?: CSSProperties 
  *  pointed at this device, in the card's footer (none over a video: owner, 2026-12-06, "Remove the Open Ticket button").
  *  ⚠️ NOT BESIDE THE ISSUE CARD (UX review, 2026-12-06: the Gate's card said Edit Ticket and the footer Open Ticket for
  *  the one ticket in progress): it leaves the ticket to the card (DeviceIssues, drawn by the same frame) while one offers
- *  Open Ticket or Edit Ticket (deviceWork.offersTicket); a late task's card, Log alone, keeps it. */
+ *  Open Ticket or Edit Ticket (deviceWork.offersTicket). */
 export function OpenTicketButton() {
   const { may, onReportFault } = usePanelActions();
   const cards = useDeviceIssueCards();

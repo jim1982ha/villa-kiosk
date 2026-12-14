@@ -67,8 +67,10 @@ export const START: Screen = {
 };
 
 export type ScreenAction =
-  /** Open a window (the Cockpit on `tab`, when given; Settings on `settingsTab`, General when not). */
-  | { type: "openWindow"; window: Surface; tab?: CockpitTab; settingsTab?: SettingsTab; inbox?: MessagesFilter }
+  /** Open a window (the Cockpit on `tab`, when given; Settings on `settingsTab`, General when not). `fromPanel`: asked by
+   *  the open device's window (its late task's link to the Schedule tab), which comes back when the Cockpit closes, as
+   *  its warning's and its card's buttons do. */
+  | { type: "openWindow"; window: Surface; tab?: CockpitTab; settingsTab?: SettingsTab; inbox?: MessagesFilter; fromPanel?: true }
   | { type: "settingsTab"; tab: SettingsTab }
   | { type: "closeWindow"; window: Surface }
   | { type: "cockpitTab"; tab: CockpitTab }
@@ -132,7 +134,8 @@ export function screenReducer(s: Screen, a: ScreenAction, doors: Doors): Screen 
         faultsFocus: a.window === "cockpit" ? null : s.faultsFocus,
         issueFocus: a.window === "cockpit" ? null : s.issueFocus,
         inboxStart: a.window === "cockpit" ? a.inbox ?? null : s.inboxStart,
-        editorFocus: a.window === "configEditor" ? null : s.editorFocus };
+        editorFocus: a.window === "configEditor" ? null : s.editorFocus,
+        ...(a.fromPanel && a.window === "cockpit" ? cockpitOverPanel() : {}) };
     }
     case "closeWindow":
       return { ...s, windows: win(s.windows, a.window, false), ...returned(a.window),

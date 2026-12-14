@@ -1,3 +1,8 @@
+## 2.496.1045
+
+- Schedule: each maintenance task is one card on the board, with Log, Pause (or Resume), Edit and delete together; paused tasks are listed last. The folded "Maintenance schedule" section keeps only Add a task and Delete all.
+- Inbox: late tasks are no longer cards under Open issues; one line, "2 maintenance tasks late", opens the Schedule tab. A device with a late task keeps its amber mark on the map, and its window says "Maintenance late: <task>" with a link to the Schedule tab.
+
 ## 2.496.1044
 
 - A device window no longer says a lost device or an alarm twice: the "Unavailable since" or alarm pill gives way when the problem line at the top already says it (the full-screen camera keeps it while its controls are hidden).

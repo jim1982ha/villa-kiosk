@@ -125,7 +125,7 @@ export default function CockpitModal({
             onTab={onTab} onOpenFaults={onOpenFaults} />
         ) : (
           <MessagesTab onOpenEntity={onOpenEntity} doors={doors} onRaiseTicket={onRaiseTicket}
-            onEditTicket={onEditTicket} onReportProblem={onReportProblem} focusFaults={focusFaults} focusIssue={focusIssue} start={inboxStart} />
+            onEditTicket={onEditTicket} onReportProblem={onReportProblem} onOpenTab={onTab} focusFaults={focusFaults} focusIssue={focusIssue} start={inboxStart} />
         )}
       </div>
 
