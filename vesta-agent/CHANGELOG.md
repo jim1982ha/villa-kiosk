@@ -1,3 +1,7 @@
+## 0.12.574
+
+- "Activity while the villa is empty": when the parking gate is opened with a card, the alert's story now says who came in, for example "Card6 entered the villa at 18:21" (the name given to the card in the doorbell's Users), one line per card holder, in each chat's language. Other doors and gates read as before.
+
 ## 0.12.573
 
 - The pop-up after a button press, and the line it leaves on the message, now follow each chat's language (the same ten languages as the card's Status): Done, Not a problem, approvals, Continue, fault and command offers, photos and report buttons. A language without one reads it whole in English. A refused or expired siren request reads one line in the chat's language, never half French, half English. One case, one answer: "Already answered." replaces "Already decided" and "Already continued", and a press on an alert already closed answers so and takes the buttons off that message. The VESTA UI's own pop-ups stay English, as the VESTA UI has one language.

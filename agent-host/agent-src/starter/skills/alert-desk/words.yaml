@@ -514,6 +514,20 @@ visit_title_opened_waiting:
   ja: "ヴィラが屋内の静けさを待つ間に {name} が開きました"
   ko: "빌라가 실내가 조용해지기를 기다리는 동안 {name} 열림"
 
+# a door or gate opened with a card whose holder the villa's system names (the step's how "card:<name>"): the holder
+# came in (owner, 2026-12-16: "Card6 entered the villa at 18:21")
+visit_door_card:
+  en: "{who} entered the villa at {time}"
+  fr: "Entrée de {who} dans la villa à {time}"
+  id: "{who} masuk ke vila pada {time}"
+  de: "{who} hat die Villa um {time} betreten"
+  es: "{who} entró en la villa a las {time}"
+  it: "Ingresso di {who} nella villa alle {time}"
+  nl: "{who} kwam de villa binnen om {time}"
+  zh: "{who} 于 {time} 进入别墅"
+  ja: "{who} が {time} にヴィラに入りました"
+  ko: "{who}, {time}에 빌라에 들어옴"
+
 # after a lock's line, once it was locked again within the visit
 visit_locked_again:
   en: ", locked again {time}"

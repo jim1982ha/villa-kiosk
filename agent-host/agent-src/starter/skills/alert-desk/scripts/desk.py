@@ -1444,6 +1444,12 @@ def visit_fold(v: dict, kept: dict | None = None, legacy: bool = False) -> dict:
         elif kind == RELOCK and locks.get(eid) in lines:
             lines[locks[eid]]["again"] = iso
             lines[locks[eid]]["last"] = iso
+        elif kind == DOOR and str(s.get("how") or "").partition(":")[2].strip() and str(s["how"]).startswith("card:"):
+            # each card holder who came in is a line of their own (owner, 2026-12-16), even through a door already
+            # opened in this visit (the inside button first, a card later)
+            key = f"door:{eid}:{str(s['how'])[5:].strip()}"
+            if key not in lines:
+                lines[key] = {"kind": DOOR, "s": _step_kept(s), "first": iso, "last": iso}
         elif kind == DOOR and f"door:{eid}" not in lines:
             lines[f"door:{eid}"] = {"kind": DOOR, "s": _step_kept(s), "first": iso, "last": iso}
         elif kind in (INSIDE, PERSON, NOISE):
@@ -1500,7 +1506,14 @@ def visit_lines(v: dict, zone: str, fold: dict | None = None) -> list[tuple[str,
             if ln.get("again"):
                 said = joined([said, say("visit_locked_again", time=hm(ln["again"]))], "")
         elif ln["kind"] == DOOR:
-            said = say("visit_opened", name=_place(ln["s"]), time=hm(ln["first"]))
+            # ⚠️ WHOSE CARD (owner, 2026-12-16: "Card6 entered the villa at 18:21"): the gate opened with a card while the
+            # villa is empty names its holder, as the villa's system names them (the step's how "card:<name>", set by
+            # the presence guard), its first letter a capital
+            how = str(ln["s"].get("how") or "")
+            who = how.partition(":")[2].strip() if how.startswith("card:") else ""
+            who = who[:1].upper() + who[1:]
+            said = say("visit_door_card", who=who, time=hm(ln["first"])) if who else \
+                say("visit_opened", name=_place(ln["s"]), time=hm(ln["first"]))
         elif ln["kind"] == PERSON:
             said = say("visit_person", room=str(ln["s"].get("area") or _place(ln["s"])),
                        time=_span(ln["first"], ln["last"], zone))
