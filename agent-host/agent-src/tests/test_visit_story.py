@@ -865,6 +865,31 @@ def test_a_person_a_rooms_camera_sees_joins_the_open_visit_as_one_line(tmp_path,
     assert len(Store(v.s.store_path).incidents()) == 1, "no notice, no second alert"
 
 
+def test_a_gate_opened_with_a_card_names_its_holder_and_a_plain_door_does_not(tmp_path, kiosk, media):
+    # owner, 2026-12-16: the gate opened by card while the villa is empty says whose card
+    v = villa(tmp_path, kiosk)
+    vi = Visit(media=media)
+    vi.add("motion", PARKING, "18:20:16")
+    play(v, send(vi.event("opened")))
+    vi.add("door", GARDEN_DOOR, "18:21:02", how="card:card6", photo=True)
+    play(v, send(vi.event()))
+    said = lines(v, OWNER, 1)
+    assert any("Card6 entered the villa at 18:21" in x for x in said), said
+    vi.add("door", GARDEN_DOOR, "18:30:40", how="card:card9", photo=True)
+    play(v, send(vi.event()))
+    assert any("Card9 entered the villa at 18:30" in x for x in lines(v, OWNER, 1)), "a second holder, a line of its own"
+    vi.add("door", GARDEN_DOOR, "18:35:10", how="card:card6", photo=True)
+    play(v, send(vi.event()))
+    assert sum("Card6 entered the villa" in x for x in lines(v, OWNER, 1)) == 1, "one holder again, still one line"
+    v2 = villa(tmp_path / "plain", kiosk)
+    vi2 = Visit(media=media)
+    vi2.add("motion", PARKING, "18:20:16")
+    play(v2, send(vi2.event("opened")))
+    vi2.add("door", GARDEN_DOOR, "18:21:02", photo=True)
+    play(v2, send(vi2.event()))
+    assert not any("card" in x for x in lines(v2, OWNER, 1)), lines(v2, OWNER, 1)
+
+
 def test_a_resident_home_ends_the_visit_withdraws_the_siren_and_stops_the_chase(tmp_path, kiosk, media):
     v = villa(tmp_path, kiosk)
     vi = evening(v, media)
