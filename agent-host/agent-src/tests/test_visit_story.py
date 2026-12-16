@@ -865,6 +865,41 @@ def test_a_person_a_rooms_camera_sees_joins_the_open_visit_as_one_line(tmp_path,
     assert len(Store(v.s.store_path).incidents()) == 1, "no notice, no second alert"
 
 
+def test_two_steps_of_one_visit_arriving_together_make_one_alert(tmp_path, kiosk, media):
+    # owner, 2026-12-16 (#326 and #327): the entrance unlocked then locked again, both steps handed over 55 ms apart,
+    # gave two alerts for one visit
+    v = villa(tmp_path, kiosk)
+    vi = Visit(media=media)
+    vi.add("lock", LOCK, "18:01:57", how="lock")
+    first = vi.event("opened")
+    vi.add("relock", LOCK, "18:02:02")
+    second = vi.event()
+    # each handover reaches the alert desk only once the other has too (or after a second): as they did at 18:02:04.
+    # Whether two desks at once open two alerts depends on how fast each reads the store, so what is held is the cause:
+    # the second is taken in only once the first's alert exists
+    run, arrived, running, overlapped = v.run_code_job, [], [], []
+
+    async def both_at_once(*a, **k):
+        arrived.append(1)
+        for _ in range(20):
+            if len(arrived) >= 2:
+                break
+            await asyncio.sleep(0.05)
+        overlapped.append(bool(running))
+        running.append(1)
+        try:
+            return await run(*a, **k)
+        finally:
+            running.pop()
+    v.run_code_job = both_at_once
+
+    async def together(v):
+        await asyncio.gather(v.on_ha_event("vesta_critical_event", first), v.on_ha_event("vesta_critical_event", second))
+    play(v, together)
+    assert overlapped == [False, False], "one handover at a time"
+    assert len(Store(v.s.store_path).incidents()) == 1
+
+
 def test_a_gate_opened_with_a_card_names_its_holder_and_a_plain_door_does_not(tmp_path, kiosk, media):
     # owner, 2026-12-16: the gate opened by card while the villa is empty says whose card
     v = villa(tmp_path, kiosk)

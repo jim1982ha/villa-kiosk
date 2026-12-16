@@ -683,6 +683,18 @@ class Vesta:
         return await self.handle_message(event_type, data)
 
     async def on_critical(self, event: dict) -> None:
+        """One handover at a time, in the order they came.
+
+        ⚠️ TWO STEPS OF ONE VISIT 55 MS APART (owner, 2026-12-16, #326 and #327): the entrance unlocked then locked again,
+        the villa handed both over at once; each event is its own task (ha_events), so two alert desks ran together,
+        neither found the other's alert and each opened one, for one visit and one Telegram card."""
+        loop = asyncio.get_running_loop()
+        if getattr(self, "_critical_loop", None) is not loop:      # a lock belongs to one loop (tests run several)
+            self._critical_loop, self._critical_lock = loop, asyncio.Lock()
+        async with self._critical_lock:
+            await self._on_critical(event)
+
+    async def _on_critical(self, event: dict) -> None:
         # taken in once, its visit and its devices' names read as the villa has them now (alert_intake.py)
         if not await self.intake.take(event):
             return

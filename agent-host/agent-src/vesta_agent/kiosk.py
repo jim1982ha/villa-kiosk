@@ -571,9 +571,41 @@ class Kiosk:
                     return result
                 if status == 409 and attempt == 1:
                     continue
+                if status == 413:
+                    self._say_full(data)
                 said = str(res.get("error", ""))[:error_short_chars()]
                 raise KioskError(f"writing the Facility records answered {status}: {said}", status=status, said=said)
         raise KioskError("the Facility records kept changing", status=409)
+
+    def _say_full(self, data: dict) -> None:
+        """What fills the Facility records the Kiosk refused as too large (413), in the log at most once an hour: each
+        collection's size and the largest records, with how many history steps each holds.
+
+        ⚠️ FULL, AND NOBODY COULD SEE WHY (owner, 2026-12-16: "There was only 1 picture"): every write refused for an
+        hour, alerts stuck "(new)", and the record itself is readable only through this interface."""
+        now = datetime.now(timezone.utc)
+        if getattr(self, "_full_said", None) and now - self._full_said < timedelta(hours=1):
+            return
+        self._full_said = now
+
+        def size(x) -> int:
+            return len(json.dumps(x, default=str).encode("utf-8"))
+        parts = sorted(((k, size(v), len(v) if isinstance(v, (list, dict)) else 1) for k, v in data.items()),
+                       key=lambda p: -p[1])
+        log.warning("The Facility records are full (%d bytes): %s", size(data),
+                    ", ".join(f"{k} {b} bytes in {n}" for k, b, n in parts))
+        rows = [(k, r) for k, v in data.items() if isinstance(v, list) for r in v if isinstance(r, dict)]
+        for k, r in sorted(rows, key=lambda kr: -size(kr[1]))[:8]:
+            ups = r.get("updates") if isinstance(r.get("updates"), list) else []
+            kinds: dict[str, int] = {}
+            for u in ups:
+                kind = str((u.get("kind") if isinstance(u, dict) else None) or "?")
+                kinds[kind] = kinds.get(kind, 0) + 1
+            biggest = max((u for u in r.values() if isinstance(u, (str, list, dict))), key=size, default=None)
+            field = next((f for f, u in r.items() if u is biggest), "?")
+            log.warning("  %s %s %r (%s): %d bytes, its largest field %s; %d history steps %s", k, r.get("id"),
+                        str(r.get("title") or "")[:60], r.get("status") or "?", size(r), field, len(ups),
+                        ", ".join(f"{c} {n}" for n, c in sorted(kinds.items(), key=lambda p: -p[1])))
 
     async def add_document(self, html: bytes, did: str | None = None) -> str | None:
         """Store one HTML page (the VESTA Kiosk 2.496.326 and later: /agent/v1/fm-document) — its id, or None when this
