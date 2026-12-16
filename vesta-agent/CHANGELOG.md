@@ -1,3 +1,7 @@
+## 0.12.577
+
+- A fault whose title keeps changing (a count that climbs, "dropped and reconnected 123 times") now shows one line in its history, from the first title to the latest, instead of one line per change. One fault had 373 such lines, which helped fill the facility record. A line from a person in between still starts a new one.
+
 ## 0.12.576
 
 - One visit, one alert: when the villa sends two steps of the same visit at the same moment (a door unlocked then locked again a few seconds later), they now add up in one alert. Before, each could open its own alert, and the second one appeared only in the VESTA UI, with no Telegram message.

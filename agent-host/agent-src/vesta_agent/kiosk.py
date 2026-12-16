@@ -326,17 +326,31 @@ def fault_of(t: dict) -> dict:
 def retitled(title: str) -> Amend:
     """An open ticket says what is wrong NOW (owner, 2026-10-07: "battery at 5 %" stayed while it read 0 %): its title
     follows, its history keeping the one before (a "retitled" step); under a title a person wrote, the title stays
-    theirs and the reading is a "reading" step. Nothing when it is closed or already says it."""
+    theirs and the reading is a "reading" step. Nothing when it is closed or already says it.
+
+    ⚠️ ONE STEP PER RUN OF TITLES (owner, 2026-12-16): "House & Pool Relay dropped and reconnected 123 times" held 373
+    retitled steps, one per count, 143 KB of a Facility record that stopped saving at 1.05 MB. A title following this
+    agent's own title step, with nothing between, takes that step's place: "was" stays the title before the run."""
     title = title[:fault_title_chars()]
 
     def amend(t: dict) -> dict | None:
         if t.get("status") == "resolved" or (agent_title(t) or t.get("title")) == title:
             return None
         step = {"at": _now(), "status": t.get("status") or "open", "photoIds": [], "title": title}
-        if person_titled(t):
-            return dict(t, updates=list(t.get("updates") or []) + [{**step, "kind": READING}])
-        return dict(t, title=title, updates=list(t.get("updates") or [])
-                    + [{**step, "kind": RETITLED, "was": str(t.get("title") or "")}])
+        ups = list(t.get("updates") or [])
+        kind = READING if person_titled(t) else RETITLED
+        last = ups[-1] if ups and isinstance(ups[-1], dict) else None
+        # a title back at the run's first ("7%" → "6%" → "7%") is a step of its own: never "Was: 7%" under "7%"
+        run_on = last is not None and last.get("kind") == kind and _mine(last) and last.get("status") == step["status"] \
+            and not (kind == RETITLED and last.get("was") == title)
+        if run_on:
+            ups.pop()                                       # the run's step said anew: its "was" kept below
+            if last.get("by"):
+                step["by"] = last["by"]                     # the Kiosk stamps only a step past the ones it had
+        if kind == READING:
+            return dict(t, updates=ups + [{**step, "kind": READING}])
+        was = last.get("was") if run_on else t.get("title")
+        return dict(t, title=title, updates=ups + [{**step, "kind": RETITLED, "was": str(was or "")}])
     return amend
 
 
