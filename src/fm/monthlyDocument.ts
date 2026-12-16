@@ -15,7 +15,7 @@ import { momentText } from "@/utils/dateText";
 import { monthKey, monthLabel } from "./fmEngine";
 import { localMonthStart } from "@/utils/localDay";
 import type { FmData, FmSavedDocument, FmTerms } from "./fmTypes";
-import type { ReadinessResult } from "./readiness";
+import { forDocuments, type ReadinessResult } from "./readiness";
 import { buildMonthlyRecap, buildReadinessSnapshot } from "./fmDocuments";
 
 export type DocumentKind = FmSavedDocument["kind"];
@@ -32,7 +32,8 @@ export interface DocumentInputs {
   fm: FmData;
   /** The owner's contract terms (cap, currency, category names). */
   terms: FmTerms;
-  /** The live readiness, for the profile looking (fm/readiness — the Recap tab's own). */
+  /** The live readiness, for the profile looking (fm/readiness — the Recap tab's own); a document prints it without the
+   *  page's own checks (readiness.forDocuments). */
   readiness: ReadinessResult;
   villaName: string;
   /** The moment of the document; absent: the clock when it is made (a document is of the moment someone asked). */
@@ -63,12 +64,12 @@ const byMonth = (doc: Pick<FmSavedDocument, "month">) => monthLabel(doc.month);
 export const DOCUMENT_KINDS: Record<DocumentKind, DocumentKindInfo> = {
   recap: {
     noun: "recap", plural: "recaps", fileWord: "operations", about: "month", title: byMonth,
-    build: (i, month) => buildMonthlyRecap({ ...i, month }),
+    build: (i, month) => buildMonthlyRecap({ ...i, readiness: forDocuments(i.readiness), month }),
   },
   readiness: {
     noun: "snapshot", plural: "snapshots", fileWord: "readiness", about: "moment",
     title: (doc) => momentText(doc.generatedAt),
-    build: (i, month) => buildReadinessSnapshot(i.readiness, i.villaName, month),
+    build: (i, month) => buildReadinessSnapshot(forDocuments(i.readiness), i.villaName, month),
   },
 };
 

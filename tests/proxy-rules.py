@@ -1206,6 +1206,54 @@ for _on in (True, False):
             ck("remove_model off: the model stays and no option is written", _left == sorted(_names) and _sup.saved is None)
 
 
+# ── Every limit a body meets, in order: nginx, then aiohttp, then the store ──
+# ⚠️ owner, 2026-12-16: aiohttp's own 1 MiB default sat unseen under the Facility record's 4 MB, and every write past
+# 1.05 MB was refused for hours. A body under a store's cap must reach the store (its own answer, not a bare 413 from
+# a layer in front), so each layer in front lets through the store's cap plus its envelope. Every nginx door that leads
+# to this process is read from nginx.conf, so a new door is checked without being listed here.
+_nginx = (ROOT / "rootfs" / "etc" / "nginx" / "nginx.conf").read_text()
+_UNIT = {"": 1, "k": 1024, "m": 1024 * 1024}
+
+
+def _doors() -> dict[str, int]:
+    """Every nginx location proxied to this process, with the body it lets through (nginx's default 1m when unset)."""
+    out = {}
+    for m in re.finditer(r"^\s*location\s+([^{\n]+?)\s*\{([^}]*)\}", _nginx, re.M):
+        if "127.0.0.1:8100" not in m.group(2):
+            continue
+        cap = re.search(r"client_max_body_size\s+(\d+)([km]?);", m.group(2))
+        out[m.group(1).strip()] = int(cap.group(1)) * _UNIT[cap.group(2)] if cap else _UNIT["m"]
+    return out
+
+
+_DOORS = _doors()
+#: doors whose body the proxy reads in chunks, never whole: aiohttp's body cap does not apply to them
+_STREAMED = {"= /model-upload", "= /model-views", "/fm-evidence"}
+ck("nginx's doors to this process are read from nginx.conf", len(_DOORS) > 20 and "/agent/v1/" in _DOORS, sorted(_DOORS))
+for _loc, _edge in sorted(_DOORS.items()):
+    if _loc not in _STREAMED:
+        ck(f"aiohttp's body cap lets through everything nginx does at {_loc}", proxy.JSON_BODY_MAX_BYTES >= _edge,
+           (_edge, proxy.JSON_BODY_MAX_BYTES))
+
+_WAV = int(proxy.VOICE["seconds"]) * int(proxy.VOICE["rate"]) * 2 + 44       # the longest spoken question, 16-bit mono
+_ENVELOPE = 100_000   # {"data": …, "rev": …} and JSON escaping beyond the stored form: 10 % of the cap, at least this
+for _loc, _cap in (("= /device-config", proxy.DEVICE_CONFIG.max_bytes),
+                   ("= /fm-data", proxy.FM_DATA.max_bytes),
+                   ("/agent/v1/", max(proxy.FM_DATA.max_bytes, proxy.FM_EVIDENCE_MAX_BYTES, proxy.FM_DOCUMENT_MAX_BYTES,
+                                      int(proxy.VOICE["answerBytes"]))),
+                   ("/fm-evidence", proxy.FM_EVIDENCE_MAX_BYTES),
+                   ("= /kiosk-rooms", proxy.KIOSK_ROOMS.max_bytes),
+                   ("= /model-views", proxy.VIEW_MAX_BYTES),
+                   ("= /vesta-ask", _WAV)):
+    ck(f"nginx {_loc} lets through its own limit ({_cap} bytes) and its envelope",
+       _DOORS.get(_loc, 0) >= _cap + max(_ENVELOPE, _cap // 10), _DOORS.get(_loc))
+
+_agent_door = re.search(r"location\s+/agent/v1/\s*\{([^}]*)\}", _nginx).group(1)
+_read = re.search(r"proxy_read_timeout\s+(\d+)s;", _agent_door)
+ck("nginx waits on the Agent's door longer than the Agent's own longest timeout (600s): the Agent's answers first",
+   bool(_read) and int(_read.group(1)) > 600, _read and _read.group(1))
+
+
 # ══ Over HTTP: the doors, the lockout buckets, the store's lock ══════════════
 # Served by `build_app(data_dir=<a temp dir>)`, the function main() serves, from
 # a FRESH copy of the module: the checks above replace some of its functions.
@@ -1240,7 +1288,7 @@ DOORS = {
     ("POST", "/auth/elevate"): "session", ("POST", "/auth/logout-all"): "session:administer",
     ("GET", "/core/websocket"): "session", ("*", "/core/api/{path}"): "session",
     ("GET", "/critical-devices"): "session", ("GET", "/agent-status"): "session:viewAgent",
-    ("PUT", "/kiosk-rooms"): "session:viewAgent",
+    ("PUT", "/kiosk-rooms"): "session:viewAgent", ("GET", "/record-sizes"): "session:manageFacility",
     ("GET", "/announcements"): "session", ("GET", "/announcement-photo/{id}"): "session",
     ("GET", "/camera-marks"): "session:viewCameras", ("GET", "/camera-mark/{camera}/{name}"): "session:viewCameras",
     ("GET", "/vesta-messages"): "session", ("POST", "/announcement-press"): "session",

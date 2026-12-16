@@ -786,6 +786,12 @@ HOP_BY_HOP = {
 }
 
 
+#: The largest websocket message relayed either way. ⚠️ aiohttp's own default is 4 MiB, on both the tablet's socket and
+#: the one to Core (owner, 2026-12-16, the same kind of unseen limit as the 1 MiB body cap): a large villa's first list
+#: of every entity's state is one message, and past 4 MiB the relay would close. tests/store-doors.py sends one past 4 MiB.
+WS_MAX_MSG_BYTES = 32 * 1024 * 1024
+
+
 async def ws_handler(request: web.Request):
     """Bridge the browser websocket to Core, injecting the Supervisor token."""
     # Cookies ARE sent on a same-origin WS handshake, so an unauthenticated
@@ -826,12 +832,12 @@ async def ws_handler(request: web.Request):
         role = fresh
         return True
 
-    client = web.WebSocketResponse(heartbeat=30)
+    client = web.WebSocketResponse(heartbeat=30, max_msg_size=WS_MAX_MSG_BYTES)
     await client.prepare(request)
 
     session: ClientSession = request.app["session"]
     async with session.ws_connect(
-        f"ws://{SUPERVISOR}/core/websocket", headers=AUTH, heartbeat=30,
+        f"ws://{SUPERVISOR}/core/websocket", headers=AUTH, heartbeat=30, max_msg_size=WS_MAX_MSG_BYTES,
     ) as upstream:
 
         async def to_upstream() -> None:
@@ -3014,6 +3020,19 @@ class Veto(Exception):
         self.response = response
 
 
+#: Who is told a store was written (the records' sensor, _records_sensor_loop): called on the event loop, after the write.
+_STORE_WATCHERS: set = set()
+
+
+def _stores_written(store: "JsonStore") -> None:
+    """Tell each watcher; one that fails is logged, never the write's answer (the write has landed)."""
+    for watcher in tuple(_STORE_WATCHERS):
+        try:
+            watcher(store)
+        except Exception as err:  # noqa: BLE001
+            print(f"[supervisor-proxy] after a save of {store.name}: {type(err).__name__}: {err}", flush=True)
+
+
 class JsonStore:
     """ONE JSON document in the data directory, and everything that makes
     writing it safe: its path (resolved at call time, see DATA_DIR), its lock,
@@ -3035,6 +3054,8 @@ class JsonStore:
         self.empty = empty
         self.max_bytes = max_bytes
         self.lock = asyncio.Lock()
+        # True for a store a Feed keeps: past its ring the oldest records go, so a full one refuses nothing (Feed)
+        self.rolls = False
         # ⚠️ TODAY'S SHAPE, ALWAYS (architecture review round 17): `migrate(document)` returns a stored document in
         # today's shape. Every read hands that over, every write stores it (an older page cached on a tablet may still
         # send the old shape), and `settle` writes it back once at start. Its readers read today's shape only.
@@ -3074,6 +3095,7 @@ class JsonStore:
         `update`."""
         async with self.lock:
             await _write_json_store_async(self.path, json.dumps(value))
+        _stores_written(self)
 
     async def update(self, change, after=None) -> tuple[object, object, str]:
         """Read, change, write — atomically against every other change to
@@ -3101,7 +3123,9 @@ class JsonStore:
                 # On a worker thread too: the evidence sweep lists and deletes
                 # files, and this loop relays every kiosk's websocket.
                 await asyncio.to_thread(after, stored, new)
-            return stored, new, self.rev()
+            rev = self.rev()
+        _stores_written(self)
+        return stored, new, rev
 
 
 def _store_unreadable_response(key: str) -> web.Response:
@@ -3459,15 +3483,22 @@ async def _publish_render(app: web.Application, body: dict) -> None:
     devices = _render_devices(((current or {}).get("attributes") or {}).get("devices") or {},
                               _device_label(str(body.get("ua", "")), body.get("scrw"), body.get("scrh")),
                               body, datetime.now(timezone.utc), str(body.get("kind")))
-    state = {"state": len(devices), "attributes": {
-        "friendly_name": "VESTA UI devices", "icon": "mdi:monitor-cellphone", "devices": devices}}
+    await _set_villa_sensor(app, RENDER_SENSOR, {"state": len(devices), "attributes": {
+        "friendly_name": "VESTA UI devices", "icon": "mdi:monitor-cellphone", "devices": devices}})
+
+
+async def _set_villa_sensor(app: web.Application, entity_id: str, state: dict) -> bool:
+    """Set one sensor of this add-on's on the villa's system (its own token). True when it was set; a villa not reached
+    is logged, no error."""
     try:
-        async with app["session"].post(f"http://{SUPERVISOR}/core/api/states/{RENDER_SENSOR}", headers=AUTH,
+        async with app["session"].post(f"http://{SUPERVISOR}/core/api/states/{entity_id}", headers=AUTH,
                                        json=state, timeout=ClientTimeout(total=10)) as resp:
             if resp.status >= 300:
-                print(f"[supervisor-proxy] render sensor: Home Assistant answered {resp.status}", flush=True)
+                print(f"[supervisor-proxy] {entity_id}: Home Assistant answered {resp.status}", flush=True)
+            return resp.status < 300
     except (ClientError, OSError, asyncio.TimeoutError) as err:
-        print(f"[supervisor-proxy] render sensor: not set ({type(err).__name__})", flush=True)
+        print(f"[supervisor-proxy] {entity_id}: not set ({type(err).__name__})", flush=True)
+        return False
 
 
 async def telemetry_get_handler(request: web.Request) -> web.Response:
@@ -4241,6 +4272,7 @@ class Feed:
 
     def __init__(self, store: "JsonStore", tidy, after=None):
         self.store, self.tidy, self.after = store, tidy, after
+        store.rolls = True
         # ⚠️ THE LAST NUMBER GIVEN, KEPT APART (review Q round 2): numbered from what is stored, a store tidied empty
         # (every record past the records-kept days) started again at 1, and an open page took the next one for a store
         # started again and showed it as no news. Only a reinstall (both files gone) starts again.
@@ -4822,7 +4854,7 @@ class VillaLink:
         while True:
             try:
                 async with self.session_of().ws_connect(
-                    f"ws://{SUPERVISOR}/core/websocket", headers=AUTH, heartbeat=30,
+                    f"ws://{SUPERVISOR}/core/websocket", headers=AUTH, heartbeat=30, max_msg_size=WS_MAX_MSG_BYTES,
                 ) as ws:
                     await ws.receive_json(timeout=30)                       # auth_required
                     await ws.send_json({"type": "auth", "access_token": TOKEN})
@@ -6093,6 +6125,87 @@ kiosk_rooms_put_handler = _store_put_handler(
     KIOSK_ROOMS, "data", merge=_kiosk_rooms_merge, guard=_kiosk_rooms_guard)
 
 
+# ── How full each record is (owner, 2026-12-16 retro item 1) ────────────────
+# The Facility record hit its byte cap unseen: nothing outside this process could read a store's size. Each record a
+# person cares about, its size now against its cap, is answered to the Readiness page (GET /record-sizes) and set on
+# one sensor of the villa's system, RECORDS_SENSOR, so the owner reads the same numbers there with no one's help.
+#: The records, each with its name in plain words: ONE table, read by the door and the sensor alike.
+RECORDS = (
+    (FM_DATA, "The Facility record"),
+    (DEVICE_CONFIG, "The villa's settings"),
+    (KIOSK_ROOMS, "The shared rooms"),
+    (ANNOUNCEMENTS, "Announcements"),
+    (MESSAGES, "VESTA's messages"),
+    (TURNS, "The conversations with VESTA"),
+)
+RECORDS_SENSOR = "sensor.vesta_ui_records"
+#: The sensor is set at start, then at most once in this many seconds: when a record was written meanwhile, or again
+#: this soon after a set that failed.
+RECORDS_SENSOR_EVERY_S = 60.0
+#: ...and again every this many seconds with no save: a sensor set through the states API is gone after the villa's
+#: system restarts, until it is set again.
+RECORDS_SENSOR_REFRESH_S = 15 * 60.0
+
+
+def _record_sizes() -> list[dict]:
+    """Each record's size on disk now (0 before its first write) against its cap, and its percent: whole, floored
+    (99.99% is 99, never "100" while it still saves), the ONE reading the page and the sensor both show. `rolls`: the
+    oldest go past its ring, so it never refuses for being full. Blocking (a stat per file)."""
+    out = []
+    for store, name in RECORDS:
+        try:
+            size = os.path.getsize(store.path)
+        except OSError:
+            size = 0
+        out.append({"name": name, "bytes": size, "limit": store.max_bytes, "percent": size * 100 // store.max_bytes,
+                    "rolls": store.rolls})
+    return out
+
+
+def _records_sensor_state(records: list[dict]) -> dict:
+    """RECORDS_SENSOR's state: the fullest record's percent (of those that refuse when full), each record beside it.
+    Pure."""
+    return {"state": max((r["percent"] for r in records if not r["rolls"]), default=0), "attributes": {
+        "friendly_name": "VESTA UI records", "icon": "mdi:database", "unit_of_measurement": "%",
+        "records": [{"name": r["name"], "bytes": r["bytes"], "limit": r["limit"], "percent": r["percent"],
+                     "drops_oldest": r["rolls"]} for r in records]}}
+
+
+async def record_sizes_handler(request: web.Request) -> web.Response:
+    """`{"records": [{name, bytes, limit, percent, rolls}]}`: the Readiness page's "VESTA's records have room"."""
+    return web.json_response({"records": await asyncio.to_thread(_record_sizes)}, headers={"Cache-Control": "no-store"})
+
+
+async def _records_sensor_loop(app: web.Application) -> None:
+    """Set RECORDS_SENSOR at start, then once a record was written, at most once per RECORDS_SENSOR_EVERY_S (a burst
+    of saves is one update); a set that failed is tried again after RECORDS_SENSOR_EVERY_S, and it is set again every
+    RECORDS_SENSOR_REFRESH_S anyway. ⚠️ NEVER ENDS ON AN ERROR: one is logged and the next round comes."""
+    written = asyncio.Event()
+    watched = {id(store) for store, _ in RECORDS}
+
+    def watch(store: JsonStore) -> None:
+        if id(store) in watched:
+            written.set()
+    _STORE_WATCHERS.add(watch)
+    try:
+        while True:
+            written.clear()
+            try:
+                done = await _set_villa_sensor(app, RECORDS_SENSOR,
+                                               _records_sensor_state(await asyncio.to_thread(_record_sizes)))
+            except Exception as err:  # noqa: BLE001
+                print(f"[supervisor-proxy] {RECORDS_SENSOR}: not set ({type(err).__name__}: {err})", flush=True)
+                done = False
+            await asyncio.sleep(RECORDS_SENSOR_EVERY_S)
+            if done:
+                try:
+                    await asyncio.wait_for(written.wait(), max(0.0, RECORDS_SENSOR_REFRESH_S - RECORDS_SENSOR_EVERY_S))
+                except asyncio.TimeoutError:
+                    pass
+    finally:
+        _STORE_WATCHERS.discard(watch)
+
+
 # ── Info and the villa model (PLAN A4) ───────────────────────────────────────
 
 async def _learn_own_version(session: ClientSession) -> None:
@@ -6337,6 +6450,9 @@ def _routes() -> tuple:
         ("GET", "/critical-devices", SIGNED_IN, critical_devices_handler),
         ("GET", "/agent-status", _profiles("viewAgent"), agent_status_handler),
         ("PUT", "/kiosk-rooms", _store_editors("viewAgent", "the shared rooms"), kiosk_rooms_put_handler),
+        # how full each record is, on the Readiness page (a Facility tab: the profiles that manage the facility)
+        ("GET", "/record-sizes", _profiles("manageFacility", "Only the owner and facility-manager profiles see the records' sizes."),
+         record_sizes_handler),
         # The villa's announcements, kept by this process (every profile).
         ("GET", "/announcements", SIGNED_IN, announcements_handler),
         ("GET", "/announcement-photo/{id}", SIGNED_IN, announcement_photo_handler),
@@ -6375,8 +6491,9 @@ def _routes() -> tuple:
     )
 
 
-JSON_BODY_MAX_BYTES = max(DEVICE_CONFIG_MAX_BYTES, FM_DATA_MAX_BYTES, ANNOUNCEMENTS_MAX_BYTES + ANNOUNCEMENT_TEXT_MAX,
-                          VESTA_MESSAGES_MAX_BYTES, CONVERSATION_MAX_BYTES) + 1_000_000
+#: aiohttp's body cap: above every nginx door a JSON body comes through (nginx.conf client_max_body_size, the largest
+#: 9m at /device-config), so nginx's cap and then the store's own answer first — tests/proxy-rules.py checks the order
+JSON_BODY_MAX_BYTES = 10 * 1024 * 1024
 
 
 def build_app(data_dir: str | None = None) -> web.Application:
@@ -6398,8 +6515,8 @@ def build_app(data_dir: str | None = None) -> web.Application:
         _public_origin_known = None
     # ⚠️ A HIDDEN 1 MiB CAP UNDER EVERY STORE'S OWN (owner, 2026-12-16): aiohttp refuses any body over 1 MiB with 413
     # unless told otherwise, so the Facility record (its cap 4 MB, FM_DATA_MAX_BYTES) stopped saving at 1.05 MB —
-    # every fault and alert stuck, "payload too large" four times below its limit. The largest store's cap now
-    # governs, with room for the envelope ({"data": …, "rev": …}); each store still refuses past its own.
+    # every fault and alert stuck, "payload too large" four times below its limit. JSON_BODY_MAX_BYTES now sits above
+    # nginx's largest door, so nginx's cap and then each store's own answer first (tests/proxy-rules.py checks it).
     app = web.Application(middlewares=[_note_public_origin], client_max_size=JSON_BODY_MAX_BYTES)
 
     async def on_start(a: web.Application) -> None:
@@ -6416,12 +6533,14 @@ def build_app(data_dir: str | None = None) -> web.Application:
         await _learn_own_version(a["session"])
         a["light_scenes"] = asyncio.create_task(_learn_light_scenes(a["session"]))
         a["announcements"] = asyncio.create_task(VillaLink(lambda: a["session"], [AnnouncementJob(a), CameraMarksJob(a)]).run())
+        a["records_sensor"] = asyncio.create_task(_records_sensor_loop(a))
         if (warning := _agent_config_warning()) is not None:
             print(f"[supervisor-proxy] {warning}", flush=True)
 
     async def on_cleanup(a: web.Application) -> None:
         a["light_scenes"].cancel()
         a["announcements"].cancel()
+        a["records_sensor"].cancel()
         await a["session"].close()
 
     app.on_startup.append(on_start)
