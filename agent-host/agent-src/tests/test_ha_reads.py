@@ -222,3 +222,43 @@ def test_one_session_serves_every_call_of_a_run_even_with_no_session_id():
     assert s.calls == {"ha_get_state": 3}
 
 
+
+class StateSession:
+    """ha-mcp's ha_get_state as the villa answers it: one id alone that Home Assistant does not have is an error; in a
+    list it is a row of `errors` (ENTITY_NOT_FOUND), and a list with none found says success false. `slow`: ids whose
+    read times out (a row of `errors` with another code)."""
+
+    def __init__(self, have, slow=()):
+        self.have, self.slow = have, set(slow)
+
+    def call_raw(self, name, args):
+        assert name == "ha_get_state"
+        ids = args["entity_id"]
+        if isinstance(ids, str):
+            if ids not in self.have:
+                return {"isError": True, "content": [{"type": "text", "text": f"Entity '{ids}' not found"}]}
+            body = {"entity_id": ids, "state": self.have[ids]}
+        else:
+            found = {i: {"entity_id": i, "state": self.have[i]} for i in ids if i in self.have}
+            body = {"success": bool(found), "states": found,
+                    "errors": [{"entity_id": i, "error": {"code": "TIMEOUT" if i in self.slow else "ENTITY_NOT_FOUND"}}
+                               for i in ids if i not in self.have]}
+        return {"content": [{"type": "text", "text": json.dumps(body)}]}
+
+
+def test_a_device_home_assistant_does_not_have_is_left_out_never_failing_the_read():
+    # owner, 2026-12-17 (log audit): the alert desk's every-5-minutes read of one automation that no longer exists
+    # failed whole, each time: "Error calling tool 'ha_get_state'", and the fault showed the automation's raw id
+    c = McpClient("http://unused", "UTC", session=StateSession({"automation.pool": "on"}))
+    assert c.states(["automation.gone"]) == {}
+    assert list(c.states(["automation.pool", "automation.gone"])) == ["automation.pool"]
+    assert c.states(["automation.pool"])["automation.pool"]["state"] == "on"
+
+
+def test_a_device_that_could_not_be_read_still_fails_the_read():
+    # review: only "not found" is absent; a light group Home Assistant was too slow to answer must not look empty
+    import pytest
+    from vesta_shared.ha_client import HAError
+    c = McpClient("http://unused", "UTC", session=StateSession({}, slow={"light.group"}))
+    with pytest.raises(HAError):
+        c.states(["light.group"])

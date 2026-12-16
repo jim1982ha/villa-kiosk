@@ -436,8 +436,18 @@ class McpClient(HABase):
         out: dict[str, dict] = {}
         for i in range(0, len(ids), 100):
             chunk = ids[i:i + 100]
-            body = self.tool("ha_get_state", {"entity_id": chunk if len(chunk) > 1 else chunk[0],
-                                              "fields": ["entity_id", "state", "attributes", "last_changed", "last_reported"]})
+            # ⚠️ ASKED AS A LIST, EVEN OF ONE (owner, 2026-12-17, log audit): one id alone that Home Assistant does not
+            # have failed the whole read (the alert desk's look-up of an automation gone, every 5 minutes); in a list it
+            # is a row of `errors`, and the id is simply absent from the answer
+            body = self.tool("ha_get_state", {"entity_id": chunk,
+                                              "fields": ["entity_id", "state", "attributes", "last_changed", "last_reported"]},
+                             partial=True)
+            # ...but only "not found" is absent: a chunk that read nothing for another reason (a timeout, a refusal)
+            # still fails, as before (review: a light group unread must ask, never look empty)
+            if isinstance(body, dict) and body.get("success") is False and any(
+                    (e.get("error") or {}).get("code") != "ENTITY_NOT_FOUND"
+                    for e in body.get("errors") or [] if isinstance(e, dict)):
+                raise HAError(f"ha_get_state failed: {str(body.get('errors'))[:error_chars()]}")
             if isinstance(body, dict) and "states" in body:
                 out.update(body["states"] or {})
             elif isinstance(body, dict) and body.get("entity_id"):
