@@ -1,3 +1,8 @@
+## 2.496.1053
+
+- Large messages from Home Assistant no longer cut the screen's connection. A message over 4 MB (for example the first list of every device's state in a big villa) used to close it; now up to 32 MB gets through.
+- Every limit on the way to a saved record now lets through what the record itself allows, so a record close to its own limit is saved or refused by that record's rule, never cut earlier. The VESTA Agent's long saves no longer time out at 60 seconds.
+
 ## 2.496.1052
 
 - The facility record saves again. Past 1 MB, every change to it was refused ("too large"), far below its real 4 MB limit: faults and VESTA alerts stayed "(new)" and presses on them were not kept. Large device settings had the same hidden limit.
