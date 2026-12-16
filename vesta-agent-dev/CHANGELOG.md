@@ -1,3 +1,7 @@
+## 0.12.579
+
+- A "Retune …: it fires too often" fault names its automation again. The VESTA Agent's look-up of those names failed every 5 minutes when one of them no longer existed in Home Assistant; now a missing one is simply left out, and a device Home Assistant cannot read still counts as unread.
+
 ## 0.12.578
 
 - When the VESTA UI refuses every save of the VESTA Agent for 30 minutes (it does not answer, refuses the Agent's key, reports an error, or the record is too large), the owner gets one Telegram message saying why, and one more when the saves work again. One fault refused on its own is not reported this way.
