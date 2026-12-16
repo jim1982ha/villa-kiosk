@@ -1,3 +1,8 @@
+## 0.12.578
+
+- When the VESTA UI refuses every save of the VESTA Agent for 30 minutes (it does not answer, refuses the Agent's key, reports an error, or the record is too large), the owner gets one Telegram message saying why, and one more when the saves work again. One fault refused on its own is not reported this way.
+- The VESTA Agent's log is no longer flooded by its Home Assistant link's routine lines (each successful request and each message copied to the Agent): failed requests, warnings and errors stay, so a day of the log can be read.
+
 ## 0.12.577
 
 - A fault whose title keeps changing (a count that climbs, "dropped and reconnected 123 times") now shows one line in its history, from the first title to the latest, instead of one line per change. One fault had 373 such lines, which helped fill the facility record. A line from a person in between still starts a new one.
