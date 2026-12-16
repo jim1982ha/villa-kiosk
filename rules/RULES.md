@@ -24,6 +24,11 @@ Keep this file short: add a rule only when the owner states one, and remove rule
   (`.scratch/ui-harness`), or a mock-up in the app's own styles at real size, never a diagram (owner, 2026-12-06: "I
   want the after picture with what you propose rather than high level sketches"). A page with pictures is published
   with the pictures as separate files, never packed inside one file (that one did not open on his device).
+- An audit or architecture review also reads the last 24 hours of the VESTA Agent's and the VESTA UI's logs: a
+  warning or error repeated more than a few times an hour is a finding, whatever the code reading says (owner,
+  2026-12-16: the Agent logged the VESTA UI refusing its saves every 18 s for hours, and no scan saw it). It also lists
+  every limit a request meets on its way (nginx, the web library, the store, Home Assistant's own, each side's
+  timeouts) and checks that they agree.
 - Before a change ships, a reviewer sub-agent checks it against the owner's request, quoted word for word, following
   `rules/REVIEW.md`; a helper's brief quotes the same words.
 
@@ -41,6 +46,10 @@ Keep this file short: add a rule only when the owner states one, and remove rule
 - One mechanism per job, each list, value or text defined once; fix the shared piece, not the caller.
 - No exception for one device or case: fix the logic for every device.
 - A feature nobody can reach is removed with its code.
+- Every limit (a size, a time, a count) is tested from both sides: just under it passes, just over it is refused. A
+  limit a library sets by default counts as one of ours. Each layer in front lets through at least what the layer
+  behind it accepts, so the answer comes from the limit we chose (owner, 2026-12-16: aiohttp's unseen 1 MiB refused
+  the Facility record, its own limit 4 MB, for hours).
 - Controls that do the same job look the same and are one definition, so one change shows everywhere. A UI scan lists
   the controls by job and compares them side by side on screen, never file by file.
 - Telegram and the tablet alike: one alert is one card updated in place, with the same name ("#91-P2") and the same

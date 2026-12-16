@@ -547,6 +547,59 @@ async def main() -> None:
     _, vm = await call("GET", "/vesta-messages", owner)
     ck("VESTA's messages are erased the same way", status == 200 and all(m["seq"] != seq for m in vm["messages"]), (status, vm))
 
+    # ── each store's own limit, from both sides (owner, 2026-12-16) ──────
+    # Just under: it lands. Just over: the STORE answers ("<key> payload too large"), never a layer in front of it —
+    # aiohttp's unseen 1 MiB cap refused the Facility record at 1.05 MB while its own limit is 4 MB.
+    print("\n  each store's limit, from both sides:")
+
+    def fill(cap: int, wrap) -> str:
+        """The longest filler whose stored document stays `cap - 2000` bytes or under."""
+        lo, hi = 0, cap
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            lo, hi = (mid, hi) if len(json.dumps(wrap("y" * mid)).encode()) <= cap - 2000 else (lo, mid - 1)
+        return "y" * lo
+
+    cap = proxy.DEVICE_CONFIG.max_bytes
+    _, body = await call("GET", "/device-config", guest)
+    status, _ = await call("PUT", "/device-config", owner,
+                           {"config": {"x": fill(cap, lambda f: {"x": f})}, "rev": body["rev"]})
+    ck(f"device settings just under {cap} bytes land", status == 200, status)
+    _, body = await call("GET", "/device-config", guest)
+    status, said = await call("PUT", "/device-config", owner, {"config": {"x": "y" * (cap + 1)}, "rev": body["rev"]})
+    ck("  ...and just over are refused by the store itself", status == 413
+       and (said or {}).get("error") == "config payload too large", (status, said))
+
+    cap = proxy.FM_DATA.max_bytes
+    _, body = await call("GET", "/agent/v1/fm-data", agent)
+    record = body["data"]
+
+    def with_note(f):
+        return {**record, "tickets": record["tickets"] + [{"id": "a3", "status": "open", "reportedBy": "owner",
+                                                          "description": f, "source": "agent", "updatedAt": "x" * 40}]}
+    status, said = await call("PUT", "/agent/v1/fm-data", agent, {"data": with_note(fill(cap, with_note)),
+                                                                 "rev": body["rev"]})
+    ck(f"the Facility record just under {cap} bytes lands", status == 200, (status, said))
+    _, body = await call("GET", "/agent/v1/fm-data", agent)
+    status, said = await call("PUT", "/agent/v1/fm-data", agent, {"data": {**body["data"], "tickets": body["data"][
+        "tickets"] + [{"id": "a4", "status": "open", "reportedBy": "owner", "description": "y" * cap}]},
+        "rev": body["rev"]})
+    ck("  ...and just over is refused by the store itself", status == 413
+       and (said or {}).get("error") == "data payload too large", (status, said))
+
+    cap = proxy.KIOSK_ROOMS.max_bytes
+
+    def rooms_of(f):
+        n = max(1, len(f) // 120)
+        half = (n + 1) // 2                     # two maps: each stays under the guard's 10,000 entries
+        return {"rooms": {f"sensor.room_{i:05d}": "R" * 100 for i in range(half)},
+                "names": {f"sensor.name_{i:05d}": "N" * 100 for i in range(n - half)}, "categories": {}}
+    status, said = await call("PUT", "/kiosk-rooms", ops, {"data": rooms_of(fill(cap, rooms_of))})
+    ck(f"the shared rooms just under {cap} bytes land", status == 200, (status, said))
+    status, said = await call("PUT", "/kiosk-rooms", ops, {"data": rooms_of("y" * (cap + 240_000))})
+    ck("  ...and just over are refused by the store itself", status == 413
+       and (said or {}).get("error") == "data payload too large", (status, said))
+
     await client.close()
 
 
@@ -866,7 +919,57 @@ async def camera_marks() -> None:
 
 asyncio.run(camera_marks())
 shutil.rmtree(TMP, ignore_errors=True)
+
+async def websocket_message_size() -> None:
+    """A websocket message past aiohttp's own 4 MiB reaches the tablet; past WS_MAX_MSG_BYTES the relay closes
+    (owner, 2026-12-16: the same kind of unseen library limit as the 1 MiB body cap). Core is a stand-in socket."""
+    from aiohttp import WSMsgType, web as _web
+    print("\n  the websocket's message limit, from both sides:")
+    size = {"n": 0}
+
+    async def core(request):
+        ws = _web.WebSocketResponse(max_msg_size=0)
+        await ws.prepare(request)
+        await ws.send_str(json.dumps({"type": "auth_required", "pad": "s" * size["n"]}))
+        async for _ in ws:
+            pass
+        return ws
+    fake = _web.Application()
+    fake.router.add_get("/core/websocket", core)
+    core_server = TestServer(fake)
+    await core_server.start_server()
+    was = proxy.SUPERVISOR
+    proxy.SUPERVISOR = f"{core_server.host}:{core_server.port}"
+    client = TestClient(TestServer(proxy.build_app(data_dir=str(DATA))))
+    await client.start_server()
+    try:
+        async def first_message(n: int):
+            size["n"] = n
+            ws = await client.ws_connect("/core/websocket", headers=cookie("owner"), max_msg_size=0)
+            msg = await ws.receive(timeout=20)
+            await ws.close()
+            return msg
+        msg = await first_message(5 * 1024 * 1024)
+        ck("a 5 MiB message from Core (past aiohttp's own 4 MiB) reaches the tablet whole",
+           msg.type == WSMsgType.TEXT and len(msg.data) > 5 * 1024 * 1024, msg.type)
+        under = proxy.WS_MAX_MSG_BYTES - 1000
+        msg = await first_message(under - 100)                       # the frame's JSON adds under 100 bytes
+        ck("  ...one just under WS_MAX_MSG_BYTES too",
+           msg.type == WSMsgType.TEXT and len(msg.data) > under - 100, msg.type)
+        msg = await first_message(proxy.WS_MAX_MSG_BYTES + 1)
+        ck("  ...and one past it closes the relay", msg.type in (WSMsgType.CLOSE, WSMsgType.CLOSED, WSMsgType.CLOSING,
+                                                                  WSMsgType.ERROR), msg.type)
+    finally:
+        proxy.SUPERVISOR = was
+        await client.close()
+        await core_server.close()
+
+
+asyncio.run(websocket_message_size())
+
+
 if FAIL:
     print(f"\n❌ {FAIL} store-door check(s) failed")
     sys.exit(1)
 print("\n✅ the store doors hold")
+
