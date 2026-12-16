@@ -24,6 +24,7 @@ import { lostPartsLine, type VillaAttention } from "@/config/attention";
 import { labelOf } from "@/config/EntityMap";
 import type { Tone } from "./tone";
 import { countOf } from "@/utils/countOf";
+import type { RecordSize } from "./recordSizes";
 
 export type CheckState = "pass" | "warn" | "fail";
 
@@ -61,6 +62,8 @@ export interface ReadinessCheck {
   /** Words of `detail` that open the Cockpit's place they name (owner, 2026-11-05: "faults" opens Inbox › Open issues
    *  on them, "tickets" the Tickets tab). The saved snapshot keeps the text plain. */
   goes?: CheckLink[];
+  /** Shown on the Readiness page only, never in a saved document (forDocuments): about VESTA itself, not the villa. */
+  pageOnly?: boolean;
 }
 
 /** A word of a check's line, and the place it opens: Open issues on these faults' devices, the Tickets tab, or its own
@@ -129,6 +132,8 @@ export function buildReadiness(
   view: ReadinessView,
   /** The user's own device names (config.entityMap) — a one-door villa's list is named after its door. */
   entityMap: Record<string, EntityMapping>,
+  /** How full each of VESTA's records is (recordSizes, GET /record-sizes); null when not read: no check then. */
+  recordSizes: readonly RecordSize[] | null = null,
 ): ReadinessResult {
   const checks: ReadinessCheck[] = [];
   const { devices } = view;
@@ -351,12 +356,52 @@ export function buildReadiness(
     ],
   });
 
-  const passed = checks.filter((c) => c.state === "pass").length;
-  const overall: CheckState = checks.some((c) => c.state === "fail")
-    ? "fail" : checks.some((c) => c.state === "warn") ? "warn" : "pass";
-  return { checks, passed, total: checks.length, overall, availability: { total: devices.ids.length, offline,
+  const room = recordsCheck(recordSizes);
+  if (room) checks.push(room);
+
+  return { ...tally(checks), availability: { total: devices.ids.length, offline,
     partly: partly.map((id) => ({ id, name: labelOf(id, entityMap, entities), parts: lostPartsLine(devices, id, entityMap, entities) })) } };
 }
+
+/** The checks with their count and verdict: the worst state across them. */
+function tally(checks: ReadinessCheck[]): Pick<ReadinessResult, "checks" | "passed" | "total" | "overall"> {
+  const overall: CheckState = checks.some((c) => c.state === "fail")
+    ? "fail" : checks.some((c) => c.state === "warn") ? "warn" : "pass";
+  return { checks, passed: checks.filter((c) => c.state === "pass").length, total: checks.length, overall };
+}
+
+/** The readiness a saved document prints (the snapshot, the monthly recap's §5): the page's without its page-only
+ *  checks, counted and judged again. Pure. */
+export function forDocuments(readiness: ReadinessResult): ReadinessResult {
+  return readiness.checks.some((c) => c.pageOnly) ? { ...readiness, ...tally(readiness.checks.filter((c) => !c.pageOnly)) } : readiness;
+}
+
+/** A record's percent of its limit from which its check warns (owner, 2026-12-16: "turns amber past 75%"). Amber up to
+ *  full, never a fail: no guest sees it, so it never makes the villa "Not ready". */
+export const RECORD_WARN_PERCENT = 75;
+
+/** "VESTA's records have room": every record that refuses a save once full (a record that drops its oldest never does),
+ *  each with its size next to its limit, the ones from RECORD_WARN_PERCENT marked with how full they are (the add-on's
+ *  percent, as the villa's sensor says it). None without the sizes (never a fail for not knowing). The page's only:
+ *  the saved documents leave it out (forDocuments). Pure. */
+export function recordsCheck(records: readonly RecordSize[] | null): ReadinessCheck | null {
+  const kept = (records ?? []).filter((r) => !r.rolls && r.limit > 0);
+  if (!kept.length) return null;
+  const over = kept.filter((r) => r.percent >= RECORD_WARN_PERCENT);
+  const sizes = kept.map((r) => `${r.name}: ${megabytes(r.bytes)} of ${megabytes(r.limit)}`
+    + (r.percent >= RECORD_WARN_PERCENT ? `, ${r.percent}% full` : "")).join(" · ");
+  return {
+    id: "records",
+    label: over.length ? `${countOf(over.length, "record")} filling up` : "VESTA's records have room",
+    state: over.length ? "warn" : "pass",
+    detail: over.length ? `${sizes}. A record past its limit can no longer be saved.` : `Every record has room. ${sizes}.`,
+    pageOnly: true,
+  };
+}
+
+/** Bytes in megabytes, as a person reads them: "3.1 MB", "4 MB", "under 0.1 MB". */
+const megabytes = (bytes: number): string =>
+  bytes > 0 && bytes < 100_000 ? "under 0.1 MB" : `${Number((bytes / 1_000_000).toFixed(1))} MB`;
 
 /** A device the villa's system does not have, as a state: lost contact (contactOf), no reading. */
 const lostDevice = (id: string): HassEntity =>

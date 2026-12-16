@@ -23,4 +23,10 @@ fixes what it reports, then ships.
   the generic one for all devices" (2026-12-06).
 - **One definition per job.** A control, text, list or value the diff adds in a second place, where it could reuse the
   existing one.
+- **Limits from both sides.** A limit the diff adds, changes or comes to depend on (a size, a time, a count, its own
+  or a library's default) has a test just under it that passes and one just over it that is refused. A test only of
+  the refusal is a finding: it passes whatever layer refuses first.
+- **A new test fails without the change.** Run each new test with the change set aside: it must fail, then pass
+  with it. A test only ever seen passing is a finding (owner, 2026-12-16: a test of two alerts arriving together passed
+  before any fix, because they never really arrived together).
 - **Words a person reads.** New on-screen or Telegram text follows "Words a person reads" in `rules/RULES.md`.

@@ -547,6 +547,59 @@ async def main() -> None:
     _, vm = await call("GET", "/vesta-messages", owner)
     ck("VESTA's messages are erased the same way", status == 200 and all(m["seq"] != seq for m in vm["messages"]), (status, vm))
 
+    # ── each store's own limit, from both sides (owner, 2026-12-16) ──────
+    # Just under: it lands. Just over: the STORE answers ("<key> payload too large"), never a layer in front of it —
+    # aiohttp's unseen 1 MiB cap refused the Facility record at 1.05 MB while its own limit is 4 MB.
+    print("\n  each store's limit, from both sides:")
+
+    def fill(cap: int, wrap) -> str:
+        """The longest filler whose stored document stays `cap - 2000` bytes or under."""
+        lo, hi = 0, cap
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            lo, hi = (mid, hi) if len(json.dumps(wrap("y" * mid)).encode()) <= cap - 2000 else (lo, mid - 1)
+        return "y" * lo
+
+    cap = proxy.DEVICE_CONFIG.max_bytes
+    _, body = await call("GET", "/device-config", guest)
+    status, _ = await call("PUT", "/device-config", owner,
+                           {"config": {"x": fill(cap, lambda f: {"x": f})}, "rev": body["rev"]})
+    ck(f"device settings just under {cap} bytes land", status == 200, status)
+    _, body = await call("GET", "/device-config", guest)
+    status, said = await call("PUT", "/device-config", owner, {"config": {"x": "y" * (cap + 1)}, "rev": body["rev"]})
+    ck("  ...and just over are refused by the store itself", status == 413
+       and (said or {}).get("error") == "config payload too large", (status, said))
+
+    cap = proxy.FM_DATA.max_bytes
+    _, body = await call("GET", "/agent/v1/fm-data", agent)
+    record = body["data"]
+
+    def with_note(f):
+        return {**record, "tickets": record["tickets"] + [{"id": "a3", "status": "open", "reportedBy": "owner",
+                                                          "description": f, "source": "agent", "updatedAt": "x" * 40}]}
+    status, said = await call("PUT", "/agent/v1/fm-data", agent, {"data": with_note(fill(cap, with_note)),
+                                                                 "rev": body["rev"]})
+    ck(f"the Facility record just under {cap} bytes lands", status == 200, (status, said))
+    _, body = await call("GET", "/agent/v1/fm-data", agent)
+    status, said = await call("PUT", "/agent/v1/fm-data", agent, {"data": {**body["data"], "tickets": body["data"][
+        "tickets"] + [{"id": "a4", "status": "open", "reportedBy": "owner", "description": "y" * cap}]},
+        "rev": body["rev"]})
+    ck("  ...and just over is refused by the store itself", status == 413
+       and (said or {}).get("error") == "data payload too large", (status, said))
+
+    cap = proxy.KIOSK_ROOMS.max_bytes
+
+    def rooms_of(f):
+        n = max(1, len(f) // 120)
+        half = (n + 1) // 2                     # two maps: each stays under the guard's 10,000 entries
+        return {"rooms": {f"sensor.room_{i:05d}": "R" * 100 for i in range(half)},
+                "names": {f"sensor.name_{i:05d}": "N" * 100 for i in range(n - half)}, "categories": {}}
+    status, said = await call("PUT", "/kiosk-rooms", ops, {"data": rooms_of(fill(cap, rooms_of))})
+    ck(f"the shared rooms just under {cap} bytes land", status == 200, (status, said))
+    status, said = await call("PUT", "/kiosk-rooms", ops, {"data": rooms_of("y" * (cap + 240_000))})
+    ck("  ...and just over are refused by the store itself", status == 413
+       and (said or {}).get("error") == "data payload too large", (status, said))
+
     await client.close()
 
 
@@ -866,7 +919,210 @@ async def camera_marks() -> None:
 
 asyncio.run(camera_marks())
 shutil.rmtree(TMP, ignore_errors=True)
+
+async def websocket_message_size() -> None:
+    """A websocket message past aiohttp's own 4 MiB reaches the tablet; past WS_MAX_MSG_BYTES the relay closes
+    (owner, 2026-12-16: the same kind of unseen library limit as the 1 MiB body cap). Core is a stand-in socket."""
+    from aiohttp import WSMsgType, web as _web
+    print("\n  the websocket's message limit, from both sides:")
+    size = {"n": 0}
+
+    async def core(request):
+        ws = _web.WebSocketResponse(max_msg_size=0)
+        await ws.prepare(request)
+        await ws.send_str(json.dumps({"type": "auth_required", "pad": "s" * size["n"]}))
+        async for _ in ws:
+            pass
+        return ws
+    fake = _web.Application()
+    fake.router.add_get("/core/websocket", core)
+    core_server = TestServer(fake)
+    await core_server.start_server()
+    was = proxy.SUPERVISOR
+    proxy.SUPERVISOR = f"{core_server.host}:{core_server.port}"
+    client = TestClient(TestServer(proxy.build_app(data_dir=str(DATA))))
+    await client.start_server()
+    try:
+        async def first_message(n: int):
+            size["n"] = n
+            ws = await client.ws_connect("/core/websocket", headers=cookie("owner"), max_msg_size=0)
+            msg = await ws.receive(timeout=20)
+            await ws.close()
+            return msg
+        msg = await first_message(5 * 1024 * 1024)
+        ck("a 5 MiB message from Core (past aiohttp's own 4 MiB) reaches the tablet whole",
+           msg.type == WSMsgType.TEXT and len(msg.data) > 5 * 1024 * 1024, msg.type)
+        under = proxy.WS_MAX_MSG_BYTES - 1000
+        msg = await first_message(under - 100)                       # the frame's JSON adds under 100 bytes
+        ck("  ...one just under WS_MAX_MSG_BYTES too",
+           msg.type == WSMsgType.TEXT and len(msg.data) > under - 100, msg.type)
+        msg = await first_message(proxy.WS_MAX_MSG_BYTES + 1)
+        ck("  ...and one past it closes the relay", msg.type in (WSMsgType.CLOSE, WSMsgType.CLOSED, WSMsgType.CLOSING,
+                                                                  WSMsgType.ERROR), msg.type)
+    finally:
+        proxy.SUPERVISOR = was
+        await client.close()
+        await core_server.close()
+
+
+asyncio.run(websocket_message_size())
+
+
+async def record_sizes() -> None:
+    """How full each record is (owner, 2026-12-16 retro item 1): the Readiness page's door and the villa's sensor, the
+    same numbers. The villa's system is a stand-in that keeps what it is told."""
+    from aiohttp import web as _web
+    print("\n  how full each record is:")
+    data = Path(tempfile.mkdtemp(prefix="vk-records-"))
+    (data / "options.json").write_text(json.dumps({"owner_pin": "1234"}))
+    # 3,999,600 bytes of 4,000,000: 99.99%, read 99 (floored, the page's rule), never "100"
+    (data / "fm-data.json").write_text(json.dumps({"n": "x" * 3_999_591}))
+    told: list = []
+
+    async def states(request):
+        told.append((time.monotonic(), await request.json()))
+        return _web.json_response({})
+    fake = _web.Application()
+    fake.router.add_post(f"/core/api/states/{getattr(proxy, 'RECORDS_SENSOR', 'none')}", states)
+    ha = TestServer(fake)
+    await ha.start_server()
+    was = proxy.SUPERVISOR, getattr(proxy, "RECORDS_SENSOR_EVERY_S", None), getattr(proxy, "RECORDS_SENSOR_REFRESH_S", None)
+    proxy.SUPERVISOR = f"{ha.host}:{ha.port}"
+    proxy.RECORDS_SENSOR_EVERY_S, proxy.RECORDS_SENSOR_REFRESH_S = 2.0, 60.0
+    client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
+    await client.start_server()
+    try:
+        r = await client.request("GET", "/record-sizes", headers=cookie("owner"))
+        body = await r.json() if r.status == 200 else {}
+        got = {x["name"]: x for x in body.get("records", [])}
+        size = (data / "fm-data.json").stat().st_size
+        ck("the owner reads each record's size, limit and whole percent (99.99% reads 99): the Facility record's file",
+           size == 3_999_600 and r.status == 200 and got.get("The Facility record") == {
+               "name": "The Facility record", "bytes": size, "limit": proxy.FM_DATA_MAX_BYTES, "percent": 99,
+               "rolls": False}, (r.status, body))
+        ck("  ...every record of the table, each against its own store's cap, one never written as 0 bytes",
+           [(x["name"], x["limit"]) for x in body.get("records", [])]
+           == [(n, s.max_bytes) for s, n in getattr(proxy, "RECORDS", ())]
+           and got.get("The shared rooms", {}).get("bytes") == 0, body)
+        ck("  ...VESTA's messages keep their newest (the oldest go): never refused for being full",
+           got.get("VESTA's messages", {}).get("rolls") is True, got.get("VESTA's messages"))
+        r = await client.request("GET", "/record-sizes", headers=cookie("ops"))
+        ck("the facility manager reads them too", r.status == 200, r.status)
+        r = await client.request("GET", "/record-sizes", headers=cookie("guest"))
+        ck("  ...a guest (no Facility tabs) may not: 403", r.status == 403, r.status)
+        r = await client.request("GET", "/record-sizes")
+        ck("  ...nor anyone not signed in: 401", r.status == 401, r.status)
+
+        for _ in range(100):
+            if told:
+                break
+            await asyncio.sleep(0.05)
+        first_at, first = told[0] if told else (time.monotonic(), {})
+        rec = {x["name"]: x for x in (first.get("attributes") or {}).get("records", [])}
+        ck("at start the villa's sensor is set: the fullest record's percent as the page reads it (99), each record's "
+           "bytes, limit and percent", first.get("state") == 99
+           and rec.get("The Facility record", {}).get("bytes") == size
+           and rec.get("The Facility record", {}).get("percent") == 99, first)
+        await proxy.FM_DATA.replace({"tickets": []})
+        await proxy.FM_DATA.replace({"tickets": [{"id": "t2"}]})
+        await proxy.KIOSK_ROOMS.replace({"rooms": {}})
+        await asyncio.sleep(max(0.0, first_at + proxy.RECORDS_SENSOR_EVERY_S - 0.3 - time.monotonic()))
+        ck("a burst of saves: nothing more just under the interval", len(told) == 1, len(told))
+        await asyncio.sleep(0.8)
+        last = (told[-1][1].get("attributes") or {}).get("records", [{}])[0] if told else {}
+        ck("  ...one update just past it, with the size after the last save",
+           len(told) == 2 and last.get("bytes") == (data / "fm-data.json").stat().st_size, (len(told), last))
+        await proxy.TELEMETRY.replace([])
+        await asyncio.sleep(proxy.RECORDS_SENSOR_EVERY_S + 0.5)
+        ck("  ...and none for a store that is not a record (the devices' event ring)", len(told) == 2, len(told))
+
+        def broken(store):
+            raise RuntimeError("a watcher that fails")
+        proxy._STORE_WATCHERS.add(broken)
+        try:
+            r = await client.request("PUT", "/kiosk-rooms", headers=cookie("owner"), json={"data": {"rooms": {}}})
+        finally:
+            proxy._STORE_WATCHERS.discard(broken)
+        ck("a watcher that fails never turns a landed save into an error: 200, and it is on disk",
+           r.status == 200 and on_disk_in(data, "kiosk-rooms.json").get("by") == "owner", r.status)
+    finally:
+        proxy.SUPERVISOR, proxy.RECORDS_SENSOR_EVERY_S, proxy.RECORDS_SENSOR_REFRESH_S = was
+        await client.close()
+        await ha.close()
+        shutil.rmtree(data, ignore_errors=True)
+
+
+def on_disk_in(data: Path, name: str):
+    try:
+        return json.loads((data / name).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+asyncio.run(record_sizes())
+
+
+async def records_sensor_comes_back() -> None:
+    """The sensor is set on the villa's system by hand (its states API): one Core restart drops it, and a set refused
+    is lost. It comes back with no save: tried again soon after a failure, and set again on a slow timer anyway."""
+    from aiohttp import web as _web
+    print("\n  the records' sensor comes back with no save:")
+    data = Path(tempfile.mkdtemp(prefix="vk-records-"))
+    (data / "options.json").write_text(json.dumps({"owner_pin": "1234"}))
+    told: list = []
+    refuse = {"left": 1}
+
+    async def states(request):
+        await request.json()
+        if refuse["left"]:
+            refuse["left"] -= 1
+            return _web.json_response({"message": "starting"}, status=503)
+        told.append(time.monotonic())
+        return _web.json_response({})
+    fake = _web.Application()
+    fake.router.add_post(f"/core/api/states/{getattr(proxy, 'RECORDS_SENSOR', 'none')}", states)
+    ha = TestServer(fake)
+    await ha.start_server()
+    was = proxy.SUPERVISOR, getattr(proxy, "RECORDS_SENSOR_EVERY_S", None), getattr(proxy, "RECORDS_SENSOR_REFRESH_S", None)
+    real_sizes = getattr(proxy, "_record_sizes", None)
+    calls = {"n": 0}
+
+    def sizes_failing_once():
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise OSError("the data folder could not be read")
+        return real_sizes()
+    proxy.SUPERVISOR = f"{ha.host}:{ha.port}"
+    proxy.RECORDS_SENSOR_EVERY_S, proxy.RECORDS_SENSOR_REFRESH_S = 1.0, 4.0
+    proxy._record_sizes = sizes_failing_once
+    client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
+    await client.start_server()
+    try:
+        # start: refused (503); a second later: the sizes cannot be read; a second after: set
+        for _ in range(80):
+            if told:
+                break
+            await asyncio.sleep(0.05)
+        ck("a first set the villa's system refused, then sizes that could not be read: the sensor still comes back, "
+           "with no save", len(told) == 1, len(told))
+        back = told[0] if told else time.monotonic()
+        await asyncio.sleep(max(0.0, back + proxy.RECORDS_SENSOR_REFRESH_S - 0.4 - time.monotonic()))
+        ck("  ...then nothing with no save, just under the slow timer", len(told) == 1, len(told))
+        await asyncio.sleep(0.9)
+        ck("  ...and set again just past it (a restarted villa system has it back)", len(told) == 2, len(told))
+    finally:
+        proxy.SUPERVISOR, proxy.RECORDS_SENSOR_EVERY_S, proxy.RECORDS_SENSOR_REFRESH_S = was
+        proxy._record_sizes = real_sizes
+        await client.close()
+        await ha.close()
+        shutil.rmtree(data, ignore_errors=True)
+
+
+asyncio.run(records_sensor_comes_back())
+
+
 if FAIL:
     print(f"\n❌ {FAIL} store-door check(s) failed")
     sys.exit(1)
 print("\n✅ the store doors hold")
+
