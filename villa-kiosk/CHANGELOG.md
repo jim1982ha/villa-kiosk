@@ -1,3 +1,7 @@
+## 2.496.1052
+
+- The facility record saves again. Past 1 MB, every change to it was refused ("too large"), far below its real 4 MB limit: faults and VESTA alerts stayed "(new)" and presses on them were not kept. Large device settings had the same hidden limit.
+
 ## 2.496.1051
 
 - A device's settings, under More: the 3D object row shows the object's name alone, without "in the 3D model", and the field beside it says "Edit entity…".

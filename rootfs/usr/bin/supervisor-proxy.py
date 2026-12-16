@@ -6375,6 +6375,10 @@ def _routes() -> tuple:
     )
 
 
+JSON_BODY_MAX_BYTES = max(DEVICE_CONFIG_MAX_BYTES, FM_DATA_MAX_BYTES, ANNOUNCEMENTS_MAX_BYTES + ANNOUNCEMENT_TEXT_MAX,
+                          VESTA_MESSAGES_MAX_BYTES, CONVERSATION_MAX_BYTES) + 1_000_000
+
+
 def build_app(data_dir: str | None = None) -> web.Application:
     """The application with every route — what main() serves.
 
@@ -6392,7 +6396,11 @@ def build_app(data_dir: str | None = None) -> web.Application:
         _session_secret_cache = None
         _EPOCH_CACHE = None
         _public_origin_known = None
-    app = web.Application(middlewares=[_note_public_origin])
+    # ⚠️ A HIDDEN 1 MiB CAP UNDER EVERY STORE'S OWN (owner, 2026-12-16): aiohttp refuses any body over 1 MiB with 413
+    # unless told otherwise, so the Facility record (its cap 4 MB, FM_DATA_MAX_BYTES) stopped saving at 1.05 MB —
+    # every fault and alert stuck, "payload too large" four times below its limit. The largest store's cap now
+    # governs, with room for the envelope ({"data": …, "rev": …}); each store still refuses past its own.
+    app = web.Application(middlewares=[_note_public_origin], client_max_size=JSON_BODY_MAX_BYTES)
 
     async def on_start(a: web.Application) -> None:
         a["session"] = ClientSession(timeout=ClientTimeout(total=None))
