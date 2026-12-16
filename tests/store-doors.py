@@ -158,6 +158,14 @@ async def main() -> None:
     ck("the app and the agent writing on one rev at once: exactly one lands",
        sorted(s for s, _ in results) == [200, 409], results)
 
+    # owner, 2026-12-16: the record stopped saving at 1.05 MB (aiohttp's own 1 MiB body cap), its own cap 4 MB
+    _, body = await call("GET", "/agent/v1/fm-data", agent)
+    big = {"id": "a2", "status": "open", "reportedBy": "owner", "description": "x" * 2_000_000}
+    status, _ = await call("PUT", "/agent/v1/fm-data", agent,
+                           {"data": {**body["data"], "tickets": body["data"]["tickets"] + [big]}, "rev": body["rev"]})
+    ck("a 2 MB record, under its 4 MB cap, is saved", status == 200
+       and any(t["id"] == "a2" for t in on_disk("fm-data.json")["tickets"]), status)
+
     # ── retention: a closed fault leaves by itself (owner, 2026-10-14) ───
     print("\n  closed-fault retention:")
     import time as _t
