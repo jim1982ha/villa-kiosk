@@ -1,3 +1,8 @@
+## 2.496.1054
+
+- The Readiness page has a new check, "VESTA's records have room": each record with its size next to its limit, amber from 75% full. It is not part of the saved snapshot or the monthly recap.
+- The same numbers are on the villa's sensor "VESTA UI records", updated within a minute of a change and again every 15 minutes, so it comes back by itself after Home Assistant restarts.
+
 ## 2.496.1053
 
 - Large messages from Home Assistant no longer cut the screen's connection. A message over 4 MB (for example the first list of every device's state in a big villa) used to close it; now up to 32 MB gets through.
