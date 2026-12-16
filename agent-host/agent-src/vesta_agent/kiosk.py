@@ -34,6 +34,7 @@ from vesta_shared.timeutil import NEVER, moment
 
 from . import fault_card
 from .fault_card import Amend, fault_note_chars  # noqa: F401 — fault_note_chars: tools, fault_offers read it here
+from .kiosk_saves import SaveRun
 
 log = logging.getLogger("vesta.kiosk")
 
@@ -438,6 +439,7 @@ class Kiosk:
         # the VESTA UI's public address, "https://…", as the Kiosk last said it (public_origin); None until known
         self.origin: str | None = None
         self._lock = asyncio.Lock()
+        self.saves = SaveRun()                          # the run of failed writes to the Facility record
 
     async def _req(self, method: str, path: str, body: dict | None = None,
                    timeout_s: float | None = None, raw: bool = False,
@@ -567,12 +569,21 @@ class Kiosk:
         """Read the Facility records, apply `change(data)`, write them back with the revision read.
 
         A 409 means a person saved in between: read again and apply the same change
-        once more — their edit stays, ours lands on top of it."""
+        once more — their edit stays, ours lands on top of it. Each failure, and each write that lands, is kept in
+        `saves` (kiosk_saves.SaveRun): the owner is told when the saves keep failing."""
+        try:
+            return await self._edit_now(change)
+        except KioskError as e:
+            self.saves.failed(e.status, write=getattr(e, "on_write", False))
+            raise
+
+    async def _edit_now(self, change) -> object:
         async with self._lock:
             for attempt in (1, 2):
                 status, got = await self._req("GET", "/agent/v1/fm-data")
                 if status != 200:
                     raise KioskError(f"reading the Facility records answered {status}", status=status)
+                self.saves.read_ok()
                 data = got.get("data") if isinstance(got.get("data"), dict) else {}
                 data = dict(data)
                 before = json.dumps(data, sort_keys=True, default=str)
@@ -580,16 +591,25 @@ class Kiosk:
                 if json.dumps(data, sort_keys=True, default=str) == before:
                     return result                    # nothing changed: no write (a write bumps the revision and
                                                      # can turn a person's save into "changed since you opened it")
-                status, res = await self._req("PUT", "/agent/v1/fm-data", {"data": data, "rev": got.get("rev")})
+                try:
+                    status, res = await self._req("PUT", "/agent/v1/fm-data", {"data": data, "rev": got.get("rev")})
+                except KioskError as e:
+                    e.on_write = True                # the write itself: a read that works does not end it (kiosk_saves)
+                    raise
                 if status == 200:
+                    self.saves.saved()
                     return result
                 if status == 409 and attempt == 1:
                     continue
                 if status == 413:
                     self._say_full(data)
                 said = str(res.get("error", ""))[:error_short_chars()]
-                raise KioskError(f"writing the Facility records answered {status}: {said}", status=status, said=said)
-        raise KioskError("the Facility records kept changing", status=409)
+                e = KioskError(f"writing the Facility records answered {status}: {said}", status=status, said=said)
+                e.on_write = True
+                raise e
+        e = KioskError("the Facility records kept changing", status=409)
+        e.on_write = True
+        raise e
 
     def _say_full(self, data: dict) -> None:
         """What fills the Facility records the Kiosk refused as too large (413), in the log at most once an hour: each
@@ -744,10 +764,16 @@ class Kiosk:
         return await self._edit(change)
 
     async def held_tickets(self) -> dict[str, dict]:
-        """{ticket id: fault_of(the record)} of the Facility records, as the Kiosk holds them now."""
-        status, got = await self._req("GET", "/agent/v1/fm-data")
-        if status != 200:
-            raise KioskError(f"reading the Facility records answered {status}", status=status)
+        """{ticket id: fault_of(the record)} of the Facility records, as the Kiosk holds them now. A read refused (the
+        VESTA UI not answering, refusing the key) is a save refused too (kiosk_saves): no save can follow it."""
+        try:
+            status, got = await self._req("GET", "/agent/v1/fm-data")
+            if status != 200:
+                raise KioskError(f"reading the Facility records answered {status}", status=status)
+        except KioskError as e:
+            self.saves.failed(e.status)
+            raise
+        self.saves.read_ok()
         data = got.get("data") if isinstance(got.get("data"), dict) else {}
         return {t["id"]: fault_of(t) for t in data.get("tickets") or [] if isinstance(t, dict) and isinstance(t.get("id"), str)}
 

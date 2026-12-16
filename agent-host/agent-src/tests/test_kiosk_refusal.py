@@ -78,3 +78,93 @@ def test_the_refusals_words_reach_the_chat_answer(tmp_path):
     out = run(tools["create_ticket"].handler({"title": "Pump weak"}))
     assert out.get("is_error")
     assert out["content"][0]["text"] == f"The Kiosk did not record the fault: writing the Facility records answered 403: {SENTENCE}."
+
+
+
+def _owner_villa(tmp_path, k):
+    v = make_agent(tmp_path, {}, roster=Roster.of(owner=[(111, "Owner")], fm=[(FM, "JM")]), kiosk=k)
+    Store(v.s.store_path).raise_finding("PM-X", "sensor.example_a", "offline", "2026-10-09", "P3", "A offline", {})
+    sent = []
+
+    async def carry(result, *a, **kw):
+        sent.extend((m["title"], m["text"]) for m in result.get("send", []))
+    v.saves_refused.carry_out = carry
+    return v, sent
+
+
+def _minutes_on(k, n):
+    """The run began `n` minutes before its last refusal."""
+    from datetime import timedelta
+    k.saves.first = k.saves.last - timedelta(minutes=n)
+
+
+def test_the_owner_is_told_when_the_saves_keep_failing_and_when_they_work_again(tmp_path):
+    # owner, 2026-12-16: the VESTA UI refused every save for hours; only the log knew
+    k = FakeKiosk()
+    v, sent = _owner_villa(tmp_path, k)
+    for tid in ("t1", "t2", "t3"):                                    # each try makes the next id
+        k.refuses(tid, 413, "data payload too large")
+    run(v.tickets.repair())
+    run(v.saves_refused.check())
+    assert sent == [], "a refusal just now is not news yet"
+    run(v.tickets.repair())
+    _minutes_on(k, 29)
+    run(v.saves_refused.check())
+    assert sent == [], "29 minutes: not yet"
+    _minutes_on(k, 31)                                               # ...but still refused past half an hour
+    run(v.saves_refused.check())
+    run(v.saves_refused.check())
+    assert [t for t, _ in sent] == ["The VESTA UI refuses the VESTA Agent's saves"], "told once"
+    assert "the facility record is too large for it" in sent[0][1] and "413" not in sent[0][1]
+    k._refused.clear()
+    run(v.tickets.repair())
+    run(v.saves_refused.check())
+    run(v.saves_refused.check())
+    assert [t for t, _ in sent][1:] == ["The VESTA UI takes the VESTA Agent's saves again"]
+
+
+def test_one_fault_refused_alone_is_not_every_save_refused(tmp_path):
+    # the reviewer's case: one fault names an entity the VESTA UI does not know (403), every other save still works
+    k = FakeKiosk()
+    v, sent = _owner_villa(tmp_path, k)
+    for tid in ("t1", "t2", "t3"):
+        k.refuses(tid, 403, SENTENCE)
+    run(v.tickets.repair())
+    run(v.tickets.repair())
+    assert k.saves.first is None
+    run(v.saves_refused.check())
+    assert sent == []
+
+
+def test_a_vesta_ui_that_does_not_answer_is_told_though_no_save_was_tried(tmp_path):
+    # the reviewer's case: the repair reads the record first and stops there, so no save is ever attempted
+    k = FakeKiosk()
+    v, sent = _owner_villa(tmp_path, k)
+    k.unreachable = True
+    run(v.tickets.repair())
+    run(v.tickets.repair())
+    _minutes_on(k, 31)
+    run(v.saves_refused.check())
+    assert [t for t, _ in sent] == ["The VESTA UI refuses the VESTA Agent's saves"]
+    assert "it does not answer" in sent[0][1]
+    k.unreachable = False
+    run(v.tickets.repair())                                          # answering again: the read alone says so
+    run(v.saves_refused.check())
+    assert [t for t, _ in sent][1:] == ["The VESTA UI takes the VESTA Agent's saves again"]
+
+
+def test_a_write_refused_while_every_read_works_is_told(tmp_path):
+    # the reviewer's case: the VESTA UI's disk full: each read answers, each write answers 500; the read before each
+    # write must not end the run
+    k = FakeKiosk()
+    v, sent = _owner_villa(tmp_path, k)
+    for tid in ("t1", "t2", "t3", "t4"):
+        k.refuses(tid, 500, "disk full")
+    run(v.tickets.repair())
+    run(v.tickets.repair())
+    assert k.saves.first is not None
+    _minutes_on(k, 31)
+    run(v.tickets.repair())
+    run(v.saves_refused.check())
+    assert [t for t, _ in sent] == ["The VESTA UI refuses the VESTA Agent's saves"]
+    assert "it reports an error of its own" in sent[0][1]
