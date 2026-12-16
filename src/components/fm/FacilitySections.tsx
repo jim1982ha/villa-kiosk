@@ -18,7 +18,7 @@
 // jarring. See that class's own comment in styles.css.
 
 import { useVillaAttention } from "@/components/cockpit/useVillaAttention";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ModalTab } from "@/components/common/ModalTabs";
 import {
   Wrench, Wallet, FileText, CalendarCog,
@@ -29,6 +29,7 @@ import { useProfile } from "@/auth/ProfileContext";
 import { roleCan } from "@/auth/permissions";
 import { useFmData } from "@/fm/FmDataContext";
 import { buildReadiness, type CheckLink, type CheckTarget } from "@/fm/readiness";
+import { fetchRecordSizes, type RecordSize } from "@/fm/recordSizes";
 import type { Landing } from "@/pages/screen";
 import type { DocumentInputs } from "@/fm/monthlyDocument";
 import { useFmTerms } from "@/fm/useFmTerms";
@@ -90,8 +91,16 @@ export default function FacilitySections({
   // ONE profile view (useVillaAttention): the devices this profile is shown and its problems, Open issues' — so the
   // Readiness counts what Open issues lists for the same person, and readiness and the top bar agree
   const view = useVillaAttention();
-  const readiness = useMemo(() => buildReadiness(entities, data, view, config.entityMap),
-    [entities, data, view, config.entityMap]);
+  // how full each of VESTA's records is, read again each time the Readiness opens (null: not read, no check)
+  const [records, setRecords] = useState<RecordSize[] | null>(null);
+  useEffect(() => {
+    if (tab !== "readiness") return;
+    let live = true;
+    void fetchRecordSizes().then((got) => { if (live) setRecords(got); });
+    return () => { live = false; };
+  }, [tab]);
+  const readiness = useMemo(() => buildReadiness(entities, data, view, config.entityMap, records),
+    [entities, data, view, config.entityMap, records]);
   // what every document is made from, once (monthlyDocument.DocumentInputs) — the tabs only draw
   const terms = useFmTerms();
   const { cardOfRecord } = devices;

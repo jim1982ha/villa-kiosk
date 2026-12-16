@@ -1288,7 +1288,7 @@ DOORS = {
     ("POST", "/auth/elevate"): "session", ("POST", "/auth/logout-all"): "session:administer",
     ("GET", "/core/websocket"): "session", ("*", "/core/api/{path}"): "session",
     ("GET", "/critical-devices"): "session", ("GET", "/agent-status"): "session:viewAgent",
-    ("PUT", "/kiosk-rooms"): "session:viewAgent",
+    ("PUT", "/kiosk-rooms"): "session:viewAgent", ("GET", "/record-sizes"): "session:manageFacility",
     ("GET", "/announcements"): "session", ("GET", "/announcement-photo/{id}"): "session",
     ("GET", "/camera-marks"): "session:viewCameras", ("GET", "/camera-mark/{camera}/{name}"): "session:viewCameras",
     ("GET", "/vesta-messages"): "session", ("POST", "/announcement-press"): "session",
