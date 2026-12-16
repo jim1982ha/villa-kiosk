@@ -1,3 +1,8 @@
+## 0.12.576
+
+- One visit, one alert: when the villa sends two steps of the same visit at the same moment (a door unlocked then locked again a few seconds later), they now add up in one alert. Before, each could open its own alert, and the second one appeared only in the VESTA UI, with no Telegram message.
+- When the VESTA UI refuses the Agent's saves because the facility record is full, the Agent's log now says what is filling it, at most once an hour.
+
 ## 0.12.575
 
 - **A gate opened with a card names who came in, in the alert's title.** "Card4 entered the villa while it is empty" (or "... while it waits for indoor quiet"), on the Telegram card and the VESTA UI card, and it stays there after the alert closes. A door opened without a card keeps the title it had. When the VESTA Agent is not running, the villa's own alert keeps its usual title.
