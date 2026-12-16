@@ -74,6 +74,7 @@ from .tickets import Tickets
 from .policy import Policy, problems as policy_problems
 from .roster import NOT_LISTED, Person
 from .ai_outage import AiOutage
+from .kiosk_saves import SavesRefused
 from .alert_intake import AlertIntake
 from .routing import Origin
 from .scheduler import Scheduler, every as scheduler_every
@@ -294,6 +295,9 @@ class Vesta:
         self.ask_health = AskHealth(self.reader, self.ai_link)
         # the owner told on Telegram that the AI cannot answer, and that it answers again (ai_outage.py)
         self.ai_outage = AiOutage(self.state, self.policy, lambda res, **kw: self.outcome.carry_out(res, **kw))
+        # ...and that the VESTA UI keeps refusing the agent's saves, and takes them again (kiosk_saves.py)
+        self.saves_refused = SavesRefused(self.kiosk.saves, self.state, self.policy,
+                                          lambda res, **kw: self.outcome.carry_out(res, **kw), settings.timezone)
         self.voice.transcriber.spoken = self.ask_health.spoken     # a spoken question heard, or not, is news too
         self.turns = Turns(settings, self.state, self.policy, server_tools=self._server_tools, toolbox=self.toolbox,
                            system_prompt=self.system_prompt, tell_owner=self.ai_outage.tell, safe=self._safe)
@@ -1274,6 +1278,7 @@ class Vesta:
                 tasks.append(asyncio.create_task(self.kiosk.origins(stop)))     # the VESTA UI's public address
             # the tablets' questions (tablet.py): collected from the Kiosk, which never calls the agent
             tasks.append(asyncio.create_task(self.tablet.listen(stop, self.on_tablet)))
+            tasks.append(asyncio.create_task(self.saves_refused.watch(stop)))   # the owner told of refused saves
         tasks.append(asyncio.create_task(requests_box.serve(self.s.data_dir, self.on_request, stop)))
         tasks.append(asyncio.create_task(self.siren.watch(stop)))     # stops the siren on time, after a restart too
         await stop.wait()

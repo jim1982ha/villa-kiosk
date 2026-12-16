@@ -19,7 +19,7 @@ import pytest
 
 from ha_fake import FakeHA, tool
 from vesta_agent import background
-from helpers import bottom, make_agent, restarted, siren_question, story
+from helpers import bottom, make_agent, restarted, siren_question, story, together
 from kiosk_fake import FakeKiosk
 from vesta_agent import sheet, status_story
 from vesta_agent.roster import Roster
@@ -874,29 +874,9 @@ def test_two_steps_of_one_visit_arriving_together_make_one_alert(tmp_path, kiosk
     first = vi.event("opened")
     vi.add("relock", LOCK, "18:02:02")
     second = vi.event()
-    # each handover reaches the alert desk only once the other has too (or after a second): as they did at 18:02:04.
-    # Whether two desks at once open two alerts depends on how fast each reads the store, so what is held is the cause:
-    # the second is taken in only once the first's alert exists
-    run, arrived, running, overlapped = v.run_code_job, [], [], []
-
-    async def both_at_once(*a, **k):
-        arrived.append(1)
-        for _ in range(20):
-            if len(arrived) >= 2:
-                break
-            await asyncio.sleep(0.05)
-        overlapped.append(bool(running))
-        running.append(1)
-        try:
-            return await run(*a, **k)
-        finally:
-            running.pop()
-    v.run_code_job = both_at_once
-
-    async def together(v):
-        await asyncio.gather(v.on_ha_event("vesta_critical_event", first), v.on_ha_event("vesta_critical_event", second))
-    play(v, together)
-    assert overlapped == [False, False], "one handover at a time"
+    # both reach the alert desk at the same moment, as at 18:02:04 (helpers.together); whether two desks at once open
+    # two alerts depends on how fast each reads the store, so what is held is the cause: never two at once
+    assert together(v, first, second) == [False, False], "one handover at a time"
     assert len(Store(v.s.store_path).incidents()) == 1
 
 

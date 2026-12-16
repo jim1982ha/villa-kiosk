@@ -302,3 +302,35 @@ def siren_question(text: str, keyboard: dict | None) -> bool:
     visit.Visits.offered), or a request of its own ("Approval request")? It rings, as it should."""
     rows = (keyboard or {}).get("inline_keyboard") or []
     return str(text).startswith("Approval") or any(str(b.get("callback_data") or "").startswith("a:") for r in rows for b in r)
+
+
+def together(v, *events: dict) -> list[bool]:
+    """The villa's handovers `events` arriving at the same moment (each its own task, as ha_events runs them), each
+    held at the alert desk until all have arrived (or a second has passed): a race test that is real from its first
+    run (retro, 2026-12-16: a test of two alerts at once passed before any fix, as they never met). Returns, for each
+    desk run, whether another was running when it started."""
+    import asyncio
+    run, arrived, running, overlapped = v.run_code_job, [], [], []
+
+    async def held(*a, **k):
+        arrived.append(1)
+        for _ in range(20):
+            if len(arrived) >= len(events):
+                break
+            await asyncio.sleep(0.05)
+        overlapped.append(bool(running))
+        running.append(1)
+        try:
+            return await run(*a, **k)
+        finally:
+            running.pop()
+
+    async def go():
+        v.run_code_job = held
+        try:
+            await asyncio.gather(*(v.on_ha_event("vesta_critical_event", e) for e in events))
+            await background.idle("kiosk push")
+        finally:
+            v.run_code_job = run
+    asyncio.run(go())
+    return overlapped

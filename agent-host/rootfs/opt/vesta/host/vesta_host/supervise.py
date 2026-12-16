@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import threading
@@ -33,6 +34,40 @@ CRASH_WINDOW = 600
 STABLE_AFTER = 600
 
 
+#: A child's line that says only that a request succeeded: the HA MCP sidecar's call to Home Assistant
+#: ("httpx INFO: HTTP Request: GET … "HTTP/1.1 200 OK"") and its web server's access line for the Agent's call
+#: ("INFO:     127.0.0.1:41234 - "POST /mcp HTTP/1.1" 200 OK").
+#: ⚠️ owner, 2026-12-16: over 10,000 such lines an hour; a warning of the Agent's own (the VESTA UI refusing every
+#: save, every 18 s for hours) drowned in them, and no log search reached past the last hour. A request that did not
+#: succeed (any status but 2xx) is still logged. Applied to every child's output: a success line is noise in any.
+_ROUTINE = re.compile(r'httpx\s+INFO:\s+HTTP Request: \S+ \S+ "HTTP/[\d.]+ 2\d\d '
+                      r'|INFO:\s+[\d.]+:\d+ - "[A-Z]+ \S+ HTTP/[\d.]+" 2\d\d\b')
+#: Its framework's copy of each message it sends the Agent: a DEBUG line "Sending INFO to client:" then the message on
+#: deeply indented lines (rich's layout), ~7 lines per call whatever LOG_LEVEL says (fastmcp clamps it to DEBUG after
+#: the level check). Turning the framework's logging off would hide its tracebacks of a failed tool too (review,
+#: 2026-12-16), so only these blocks go.
+_TO_CLIENT = re.compile(r"\bDEBUG\s+Sending \w+ to client:")
+_RICH_MORE = re.compile(r"^\s{10,}(?!(DEBUG|INFO|WARNING|ERROR|CRITICAL)\b)\S")
+
+
+def routine(line: str) -> bool:
+    return bool(_ROUTINE.search(line))
+
+
+class LogFilter:
+    """One child's output, line by line: `keep(line)` is False for a routine success line, and for a "Sending … to
+    client" block (its header and the indented lines under it)."""
+
+    def __init__(self) -> None:
+        self.in_block = False
+
+    def keep(self, line: str) -> bool:
+        if self.in_block and _RICH_MORE.match(line):
+            return False
+        self.in_block = bool(_TO_CLIENT.search(line))
+        return not self.in_block and not routine(line)
+
+
 def run_once(cmd: list[str], cwd: Path | str, env: dict[str, str], prefix: str,
              grace: int, stop: threading.Event, redactor: Redactor) -> int | None:
     """One run. Returns the exit code, or None if it ended because of `stop`."""
@@ -44,7 +79,10 @@ def run_once(cmd: list[str], cwd: Path | str, env: dict[str, str], prefix: str,
 
     def pump() -> None:
         assert proc.stdout is not None
+        kept = LogFilter()
         for line in proc.stdout:
+            if not kept.keep(line):
+                continue
             print(redactor(f"[{prefix}] {line.rstrip()}"), flush=True)
 
     reader = threading.Thread(target=pump, daemon=True)
