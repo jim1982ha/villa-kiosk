@@ -786,6 +786,12 @@ HOP_BY_HOP = {
 }
 
 
+#: The largest websocket message relayed either way. ⚠️ aiohttp's own default is 4 MiB, on both the tablet's socket and
+#: the one to Core (owner, 2026-12-16, the same kind of unseen limit as the 1 MiB body cap): a large villa's first list
+#: of every entity's state is one message, and past 4 MiB the relay would close. tests/store-doors.py sends one past 4 MiB.
+WS_MAX_MSG_BYTES = 32 * 1024 * 1024
+
+
 async def ws_handler(request: web.Request):
     """Bridge the browser websocket to Core, injecting the Supervisor token."""
     # Cookies ARE sent on a same-origin WS handshake, so an unauthenticated
@@ -826,12 +832,12 @@ async def ws_handler(request: web.Request):
         role = fresh
         return True
 
-    client = web.WebSocketResponse(heartbeat=30)
+    client = web.WebSocketResponse(heartbeat=30, max_msg_size=WS_MAX_MSG_BYTES)
     await client.prepare(request)
 
     session: ClientSession = request.app["session"]
     async with session.ws_connect(
-        f"ws://{SUPERVISOR}/core/websocket", headers=AUTH, heartbeat=30,
+        f"ws://{SUPERVISOR}/core/websocket", headers=AUTH, heartbeat=30, max_msg_size=WS_MAX_MSG_BYTES,
     ) as upstream:
 
         async def to_upstream() -> None:
@@ -4822,7 +4828,7 @@ class VillaLink:
         while True:
             try:
                 async with self.session_of().ws_connect(
-                    f"ws://{SUPERVISOR}/core/websocket", headers=AUTH, heartbeat=30,
+                    f"ws://{SUPERVISOR}/core/websocket", headers=AUTH, heartbeat=30, max_msg_size=WS_MAX_MSG_BYTES,
                 ) as ws:
                     await ws.receive_json(timeout=30)                       # auth_required
                     await ws.send_json({"type": "auth", "access_token": TOKEN})
@@ -6375,8 +6381,9 @@ def _routes() -> tuple:
     )
 
 
-JSON_BODY_MAX_BYTES = max(DEVICE_CONFIG_MAX_BYTES, FM_DATA_MAX_BYTES, ANNOUNCEMENTS_MAX_BYTES + ANNOUNCEMENT_TEXT_MAX,
-                          VESTA_MESSAGES_MAX_BYTES, CONVERSATION_MAX_BYTES) + 1_000_000
+#: aiohttp's body cap: above every nginx door a JSON body comes through (nginx.conf client_max_body_size, the largest
+#: 9m at /device-config), so nginx's cap and then the store's own answer first — tests/proxy-rules.py checks the order
+JSON_BODY_MAX_BYTES = 10 * 1024 * 1024
 
 
 def build_app(data_dir: str | None = None) -> web.Application:
@@ -6398,8 +6405,8 @@ def build_app(data_dir: str | None = None) -> web.Application:
         _public_origin_known = None
     # ⚠️ A HIDDEN 1 MiB CAP UNDER EVERY STORE'S OWN (owner, 2026-12-16): aiohttp refuses any body over 1 MiB with 413
     # unless told otherwise, so the Facility record (its cap 4 MB, FM_DATA_MAX_BYTES) stopped saving at 1.05 MB —
-    # every fault and alert stuck, "payload too large" four times below its limit. The largest store's cap now
-    # governs, with room for the envelope ({"data": …, "rev": …}); each store still refuses past its own.
+    # every fault and alert stuck, "payload too large" four times below its limit. JSON_BODY_MAX_BYTES now sits above
+    # nginx's largest door, so nginx's cap and then each store's own answer first (tests/proxy-rules.py checks it).
     app = web.Application(middlewares=[_note_public_origin], client_max_size=JSON_BODY_MAX_BYTES)
 
     async def on_start(a: web.Application) -> None:
