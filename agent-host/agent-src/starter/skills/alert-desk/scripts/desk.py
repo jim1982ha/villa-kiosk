@@ -1467,6 +1467,48 @@ def visit_fold(v: dict, kept: dict | None = None, legacy: bool = False) -> dict:
     return f
 
 
+def card_holder(s: dict) -> str:
+    """Whose card opened a door step (its how "card:<name>", set by the presence guard), as the villa's system names
+    them, its first letter a capital; "" for a step opened otherwise."""
+    how = str((s or {}).get("how") or "")
+    who = how.partition(":")[2].strip() if how.startswith("card:") else ""
+    return who[:1].upper() + who[1:]
+
+
+def _villa_title(key: str, label: str) -> str | None:
+    """The {placeholder} of words.yaml entry `key`'s English, as the villa wrote it in `label` — None when `label` is
+    not that title (the villa writes its titles from the same English: vesta_shared package_visit_words)."""
+    head, sep, tail = str(WORDS[key]["en"]).partition("{")
+    tail = tail.partition("}")[2]
+    if sep and label.startswith(head) and label.endswith(tail) and len(label) > len(head) + len(tail):
+        return label[len(head):len(label) - len(tail)]
+    return None
+
+
+def visit_title(v: dict, label: str, fold: dict) -> str:
+    """The visit's alert words: the villa's title (`label`), but a door the villa names opened while it is empty (or
+    waits for indoor quiet) whose visit came in by card names the holder instead — the strongest step's own card, else
+    the first card of the visit (`fold`: visit_fold) — so the name stays on the card once it closes. A lock, a
+    person, someone inside or a title the villa wrote otherwise stays as written.
+
+    ⚠️ WHOSE CARD IN THE TITLE (owner, 2026-12-16: "Parking Doorbell opened while the villa is empty", closed, said no
+    longer who came in): "Card4 entered the villa while it is empty"."""
+    top = v.get("strongest") or v.get("step") or {}
+    if str(top.get("kind") or "") != DOOR or not label:
+        return label
+    drill = _villa_title("visit_drill", label)
+    title = drill if drill is not None else label
+    cards = sorted((ln for ln in (fold.get("lines") or {}).values() if ln.get("kind") == DOOR and card_holder(ln["s"])),
+                   key=lambda ln: moment_key(ln["first"]))
+    who = card_holder(top) or (card_holder(cards[0]["s"]) if cards else "")
+    for villa_key, mine in (("visit_title_opened_waiting", "visit_title_card_waiting"),
+                            ("visit_title_opened", "visit_title_card")):
+        if who and _villa_title(villa_key, title) is not None:
+            said = str(say(mine, who=who))
+            return str(say("visit_drill", title=said)) if drill is not None else said
+    return label
+
+
 def visit_lines(v: dict, zone: str, fold: dict | None = None) -> list[tuple[str, Said, str, str]]:
     """The visit's story, one line per kind of step, in the order they began: (key, words, its latest moment, the
     moment it began — where it stands among the Status lines: owner's drill #129, its lines out of time order).
@@ -1509,9 +1551,7 @@ def visit_lines(v: dict, zone: str, fold: dict | None = None) -> list[tuple[str,
             # ⚠️ WHOSE CARD (owner, 2026-12-16: "Card6 entered the villa at 18:21"): the gate opened with a card while the
             # villa is empty names its holder, as the villa's system names them (the step's how "card:<name>", set by
             # the presence guard), its first letter a capital
-            how = str(ln["s"].get("how") or "")
-            who = how.partition(":")[2].strip() if how.startswith("card:") else ""
-            who = who[:1].upper() + who[1:]
+            who = card_holder(ln["s"])
             said = say("visit_door_card", who=who, time=hm(ln["first"])) if who else \
                 say("visit_opened", name=_place(ln["s"]), time=hm(ln["first"]))
         elif ln["kind"] == PERSON:
@@ -1688,9 +1728,12 @@ def visit_intake(store: Store, ev: dict, now: datetime, params: VillaParams | No
     sev = priority(ev, route)
     out = {"send": [], "actions": [], "incident_id": None, "decision": None}
     top = v.get("strongest") or v.get("step") or {}
-    # the alert's words: the strongest step's title as the villa writes it ("<name> opened while the villa is empty")
-    ev = {**ev, "message": ev.get("label") or ev.get("message"), "entity_id": str(top.get("entity_id") or "")}
     inc = W.of_run(store, vid)
+    # the alert's words: the strongest step's title as the villa writes it ("<name> opened while the villa is empty"),
+    # a visit come in by card naming its holder (visit_title) — from every card the desk has seen of the visit
+    kept = visit_fold(v, notes_of(inc).get(VISIT_FOLD) if inc else None)
+    ev = {**ev, "message": visit_title(v, str(ev.get("label") or ""), kept) or ev.get("message"),
+          "entity_id": str(top.get("entity_id") or "")}
     late = W.closed_of_run(store, vid, now) if inc is None else None
     # ⚠️ OVER ON THE VILLA BEFORE VESTA HEARD IT (owner's drill, 2026-11-07, #138): VESTA back after the villa closed the
     # visit replayed it, opened #138 again, told the villa (its record rewritten: owner, number, ack, the villa's

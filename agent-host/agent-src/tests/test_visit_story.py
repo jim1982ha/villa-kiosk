@@ -890,6 +890,35 @@ def test_a_gate_opened_with_a_card_names_its_holder_and_a_plain_door_does_not(tm
     assert not any("card" in x for x in lines(v2, OWNER, 1)), lines(v2, OWNER, 1)
 
 
+def test_a_visit_come_in_by_card_names_its_holder_in_its_title(tmp_path, kiosk, media):
+    # owner, 2026-12-16: closed, the card said "Parking Doorbell opened while the villa is empty", no longer whose card
+    v = villa(tmp_path, kiosk)
+    vi = Visit(media=media)
+    vi.add("motion", PARKING, "18:20:16")
+    play(v, send(vi.event("opened")))
+    vi.add("door", GARDEN_DOOR, "18:21:02", how="card:card4", photo=True)
+    play(v, send(vi.event()))
+    for chat in (OWNER, FM):
+        text = copy(v, chat)["text"]
+        assert "Card4 entered the villa while it is empty" in text and "Garden Door opened" not in text, text
+    play(v, send(vi.event("resolved", timestamp=at("18:55:00"))))
+    assert "Card4 entered the villa while it is empty" in copy(v, OWNER)["text"], "still named once closed"
+    # while the villa only waits for indoor quiet, never "empty"
+    w = villa(tmp_path / "waiting", kiosk)
+    vw = Visit(media=media)
+    vw.add("door", GARDEN_DOOR, "18:21:02", how="card:card4", photo=True)
+    waiting = "Garden Door opened while the villa waits for indoor quiet"
+    play(w, send(vw.event("opened", label=waiting, summary=waiting)))
+    text = copy(w, OWNER)["text"]
+    assert "Card4 entered the villa while it waits for indoor quiet" in text and "empty" not in text, text
+    # a door opened without a card keeps the villa's title
+    p = villa(tmp_path / "plain", kiosk)
+    vp = Visit(media=media)
+    vp.add("door", GARDEN_DOOR, "18:21:02", photo=True)
+    play(p, send(vp.event("opened")))
+    assert "Garden Door opened while the villa is empty" in copy(p, OWNER)["text"]
+
+
 def test_a_resident_home_ends_the_visit_withdraws_the_siren_and_stops_the_chase(tmp_path, kiosk, media):
     v = villa(tmp_path, kiosk)
     vi = evening(v, media)

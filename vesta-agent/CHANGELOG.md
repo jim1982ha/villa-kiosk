@@ -1,3 +1,7 @@
+## 0.12.575
+
+- **A gate opened with a card names who came in, in the alert's title.** "Card4 entered the villa while it is empty" (or "... while it waits for indoor quiet"), on the Telegram card and the VESTA UI card, and it stays there after the alert closes. A door opened without a card keeps the title it had. When the VESTA Agent is not running, the villa's own alert keeps its usual title.
+
 ## 0.12.574
 
 - "Activity while the villa is empty": when the parking gate is opened with a card, the alert's story now says who came in, for example "Card6 entered the villa at 18:21" (the name given to the card in the doorbell's Users), one line per card holder, in each chat's language. Other doors and gates read as before.
