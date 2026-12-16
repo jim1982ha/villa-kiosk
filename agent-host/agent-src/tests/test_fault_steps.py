@@ -59,6 +59,23 @@ def test_a_title_change_is_a_retitled_step_keeping_the_title_before_and_never_a_
     assert not run(k.amend(tid, retitled("Motion battery at 7%")))                     # already says it: nothing written
 
 
+def test_a_title_that_keeps_changing_is_one_step_from_the_first_title_to_the_latest():
+    # owner, 2026-12-16: one fault held 373 title steps, one per count, and the Facility record stopped saving
+    k, doc = kiosk_holding()
+    tid = run(k.add_ticket("Relay dropped 3 times"))
+    for n in range(4, 40):
+        assert run(k.amend(tid, retitled(f"Relay dropped {n} times")))
+    t = ticket(doc, tid)
+    titles = [u for u in t["updates"] if u.get("kind") == "retitled"]
+    assert t["title"] == "Relay dropped 39 times"
+    assert len(titles) == 1 and titles[0]["was"] == "Relay dropped 3 times" and titles[0]["title"] == "Relay dropped 39 times"
+    # anything between two titles ends the run: the next title is a step of its own
+    t["updates"].append({"at": "2026-12-16T10:00:00Z", "status": "open", "photoIds": [], "note": "Wayan: checking"})
+    assert run(k.amend(tid, retitled("Relay dropped 40 times")))
+    titles = [u for u in ticket(doc, tid)["updates"] if u.get("kind") == "retitled"]
+    assert [u["was"] for u in titles] == ["Relay dropped 3 times", "Relay dropped 39 times"]
+
+
 # ---------------------------------------------------------------------- 3 · a person's title stays
 def test_a_title_a_person_wrote_stays_and_the_agents_reading_goes_under_it():
     k, doc = kiosk_holding()
