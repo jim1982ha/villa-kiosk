@@ -17,11 +17,13 @@ import json
 import logging
 import os
 import re
+import time
 from dataclasses import dataclass
 from typing import Any, Callable
 
 import aiohttp
 
+from . import timings
 from vesta_shared.message_layout import INCIDENT_TITLE, telegram_entities
 from vesta_shared.limits import limit
 from vesta_shared.messaging import (TELEGRAM_CAPTION, split_message, telegram_caption_chars, telegram_message_chars, tg_len,
@@ -218,10 +220,17 @@ class Telegram:
         assert self.http is not None
         for attempt in (1, 2):
             wait = None
+            start = time.monotonic()
             try:
-                async with self.http.post(f"{self.base}/{method}", **request()) as r:
-                    status = getattr(r, "status", None)
-                    body = await r.json(content_type=None)
+                try:
+                    async with self.http.post(f"{self.base}/{method}", **request()) as r:
+                        status = getattr(r, "status", None)
+                        body = await r.json(content_type=None)
+                finally:
+                    # how long it took, in a slow run's line and, past logs.slow_request_s, in a line of its own
+                    took = time.monotonic() - start
+                    timings.add(timings.TELEGRAM, took)
+                    timings.slow("Telegram", method, took, log)
             except Exception as e:  # never log the URL: it holds the token
                 error, wait = TelegramError(f"{method}: {type(e).__name__}"), retry_pause_s()
                 # no connection made (refused, or not made in time: aiohttp.ConnectionTimeoutError): nothing went out

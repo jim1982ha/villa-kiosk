@@ -359,7 +359,14 @@ Decisions of 2026-09-30 (owner):
   Do not reintroduce per-pass sweeps (close_outlived, restore_unseen, a night backfill): each had its own rule.
 - `vesta_agent/outcome.py` never moves a fault about a task: a script's ticket actions or `faults_changed` run
   `tickets.repair` at once, which makes each fault what `Problems.card` says. Only a chat's fault (no task) is
-  created directly.
+  created directly. Run by `app.run_code_job`, that repair runs once the skill's turn is released (`carry_out`
+  `later`, `Outcome.finish`; owner 2026-12-18, #333): a press never waits for the VESTA UI saves of the steps before
+  it; a task open without a fault at the result is owed its fault, made closed if a press closed it meanwhile
+  (`Tickets.repair` `made_closed`).
+- `vesta_agent/kiosk.py` reads the Facility record once per result (`one_read`, opened by `carry_out` and
+  `run_code_job`): reads and no-change saves use that copy; a save that changes something writes with its revision
+  and the next save reads again (the Kiosk stamps the agent's writes); a 409 re-reads once. One aiohttp session.
+  A request slower than `logs.slow_request_s` is one warning; a slower run says its parts (`timings.py`).
 - What the Agent reads again every few minutes is the skill's `rechecks` (skill.yaml), read by recheck.py itself and
   carried to the Kiosk as each fault's `check`; the Kiosk's card and (i) say what the fault says, never a copy.
 - A duration in a fault's title is worded by the Kiosk when shown (`titlePattern` + `since`), only to a Kiosk whose
