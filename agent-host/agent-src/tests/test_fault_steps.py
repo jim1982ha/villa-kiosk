@@ -76,6 +76,59 @@ def test_a_title_that_keeps_changing_is_one_step_from_the_first_title_to_the_lat
     assert [u["was"] for u in titles] == ["Relay dropped 3 times", "Relay dropped 39 times"]
 
 
+
+def test_a_long_alerts_fault_keeps_its_lines_as_the_alerts_story_does_and_every_persons_step():
+    # architecture review 2026-12-17, item 5 (owner: "centralise the configuration"): the alert's story kept 20 lines,
+    # its fault in the Cockpit every line it was ever given — one setting now keeps both
+    from vesta_agent.kiosk import noted
+    from vesta_agent.notice import history_kept
+    k, doc = kiosk_holding()
+    tid = run(k.add_ticket("Relay offline"))
+    at = lambda n: f"2026-12-16T{n // 60:02d}:{n % 60:02d}:00Z"
+    told = [{"id": f"l{n}", "at": at(n), "note": f"Still there ({n})"} for n in range(60)]
+    for n in range(1, 61):
+        if n == 30:
+            ticket(doc, tid)["updates"].append({"at": at(29), "status": "open", "photoIds": [], "who": "Wayan",
+                                                "note": "Checking the relay"})
+        run(k.amend(tid, noted(told[:n])))
+    ups = ticket(doc, tid)["updates"]
+    lines = [u for u in ups if u.get("kind") == "noted"]
+    assert len(lines) == history_kept(), len(lines)
+    assert lines[0]["note"] == "Still there (0)" and lines[-1]["note"] == "Still there (59)"
+    assert lines[1]["note"] == f"… {60 - (history_kept() - 1)} earlier notices", lines[1]
+    assert any(u.get("who") == "Wayan" for u in ups), "a person's step is never left out"
+    rev = doc["rev"]
+    assert not run(k.amend(tid, noted(told))) and doc["rev"] == rev, "nothing new: nothing written"
+
+
+def test_a_fault_at_its_line_limit_is_left_whole_and_a_reopened_one_keeps_its_new_runs_first_line():
+    from vesta_agent.kiosk import AGENT_BY, noted
+    from vesta_agent.notice import history_kept
+    most = history_kept()
+    k, doc = kiosk_holding()
+    tid = run(k.add_ticket("Relay offline"))
+    at = lambda n: f"2026-12-16T{n // 60:02d}:{n % 60:02d}:00Z"
+    first = [{"id": f"a{n}", "at": at(n), "note": f"Run 1 ({n})"} for n in range(most)]
+    run(k.amend(tid, noted(first)))
+    lines = [u for u in ticket(doc, tid)["updates"] if u.get("kind") == "noted"]
+    assert len(lines) == most and not any("earlier" in u["note"] for u in lines), "at the limit: every line"
+    t = ticket(doc, tid)
+    t["status"] = "resolved"
+    t["updates"].append({"at": at(100), "status": "resolved", "photoIds": [], "who": "Wayan"})
+    t["status"] = "open"
+    t["updates"].append({"at": at(101), "status": "open", "photoIds": [], "kind": "reopened", "by": "Owner"})
+    again = [{"id": f"b{n}", "at": at(200 + n), "note": f"Run 2 ({n})"} for n in range(most + 10)]
+    for n in range(1, len(again) + 1):
+        run(k.amend(tid, noted(again[:n])))
+    ups = ticket(doc, tid)["updates"]
+    before = [u["note"] for u in ups[:ups.index(next(u for u in ups if u.get("kind") == "reopened"))]
+              if u.get("kind") == "noted"]
+    after = [u for u in ups[ups.index(next(u for u in ups if u.get("kind") == "reopened")):] if u.get("kind") == "noted"]
+    assert before == [x["note"] for x in first], "the run before the reopening is the fault as it was"
+    assert after[0]["note"] == "Run 2 (0)" and after[1]["note"].startswith("… ") and len(after) == most, after[:2]
+    assert after[-1]["note"] == f"Run 2 ({most + 9})"
+    assert all(u.get("by") == AGENT_BY for u in after), "every line the agent wrote says so"
+
 # ---------------------------------------------------------------------- 3 · a person's title stays
 def test_a_title_a_person_wrote_stays_and_the_agents_reading_goes_under_it():
     k, doc = kiosk_holding()

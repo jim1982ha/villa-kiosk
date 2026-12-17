@@ -370,13 +370,17 @@ def noted(lines: list[dict]) -> Amend:
         if t.get("status") == "resolved":
             return None
         ups = list(t.get("updates") or [])
-        mine = [i for i, u in enumerate(ups) if isinstance(u, dict) and u.get("kind") == NOTED]
+        mine = [i for i, u in enumerate(ups) if isinstance(u, dict) and u.get("kind") == NOTED
+                and u.get("line") != EARLIER_LINE]
         told = {str(x.get("id") or x["at"]) for x in lines}
+        # lines the count step already counts ("… 3 earlier notices", _kept_lines) are never written again
+        counted = next((moment(u.get("through")) for u in ups[_run_start(ups):] if isinstance(u, dict)
+                        and u.get("kind") == NOTED and u.get("line") == EARLIER_LINE), None)
         changed = False
         for x in lines:
             lid = str(x.get("id") or x["at"])
             step = {"at": x["at"], "status": t.get("status") or "open", "photoIds": [], "kind": NOTED,
-                    "note": str(x["note"])[:update_note_chars()], "line": lid}
+                    "note": str(x["note"])[:update_note_chars()], "line": lid, **_stamp()}
             moments = {moment(a) for a in [*(x.get("ats") or ()), x["at"]]} - {None}
             # a line of the fault no longer told (kept by moment before 0.12.481, or a repeat folded since) at one of
             # this line's moments is this line
@@ -387,6 +391,8 @@ def noted(lines: list[dict]) -> Amend:
                 # the old nudge's moment only when none is its own (two lines of one second)
                 have = [i for i in loose if not ups[i].get("line")
                         and _near(moment(ups[i].get("at")), moments)][:1]
+            if not have and counted is not None and (moment(x["at"]) or counted) <= counted:
+                continue
             if not have:
                 ups.append(step); mine.append(len(ups) - 1); changed = True
                 continue
@@ -397,8 +403,64 @@ def noted(lines: list[dict]) -> Amend:
                 for i in rest:
                     ups[i] = None
                 changed = True
-        return dict(t, updates=[u for u in ups if u is not None]) if changed else None
+        ups, cut = _kept_lines([u for u in ups if u is not None])
+        return dict(t, updates=ups) if changed or cut else None
     return amend
+
+
+#: The `line` of the one step counting the fault's Telegram lines left out ("… 3 earlier notices": _kept_lines).
+EARLIER_LINE = "earlier"
+
+
+def _kept_lines(ups: list) -> tuple[list, bool]:
+    """A fault's steps with its Telegram lines ("noted") kept as the alert's own story keeps them (notice._kept): the
+    first, one step counting those left out, the latest — ONE setting for every copy (notice.history_kept). A step of a
+    person's, a title or a close is never left out. True when any line was.
+
+    ⚠️ ONE SETTING FOR EVERY COPY (architecture review 2026-12-17, item 5; owner: "centralise the configuration"):
+    the alert's story kept 20 lines, the fault every line it was ever given, so one long alert grew the Facility
+    record past what the VESTA UI saves (16 December, "House & Pool Relay")."""
+    from .notice import history_kept        # notice draws the story this fault is told (no import back)
+    from vesta_shared import status_words
+    # this run's lines only: a run before its last reopening is the fault as it was then, its first line its own
+    lines = [i for i, u in enumerate(ups) if i >= _run_start(ups) and isinstance(u, dict) and u.get("kind") == NOTED]
+    most = history_kept()
+    if len(lines) <= most:
+        return ups, False
+    count = next((i for i in lines if ups[i].get("line") == EARLIER_LINE), None)
+    told = [i for i in lines if i != count]
+    first, rest = told[0], told[1:]
+    gone = rest[:len(rest) - (most - 2)]
+    if not gone:
+        return ups, False
+    was = ups[count] if count is not None else {}
+    n = int(was.get("dropped") or 0) + len(gone)
+    through = max((ups[i].get("at") for i in gone if moment(ups[i].get("at"))), key=moment, default=None)
+    if was.get("through") and (through is None or moment(was["through"]) > moment(through)):
+        through = was["through"]
+    step = {"at": was.get("at") or ups[gone[0]].get("at"), "status": ups[first].get("status") or "open",
+            "photoIds": [], "kind": NOTED, "line": EARLIER_LINE, "dropped": n, "through": through,
+            "note": status_words.earlier(n), **_stamp()}
+    drop = set(gone) | ({count} if count is not None else set())
+    out = []
+    for i, u in enumerate(ups):
+        if i not in drop:
+            out.append(u)
+        if i == first:
+            out.append({**was, **step})
+    return out, True
+
+
+def _run_start(ups: list) -> int:
+    """Where a fault's current run begins: after its last reopening (0: it was never reopened)."""
+    return next((i + 1 for i in range(len(ups) - 1, -1, -1)
+                 if isinstance(ups[i], dict) and ups[i].get("kind") == REOPENED), 0)
+
+
+def _stamp() -> dict:
+    """This agent's `by` on a step it writes itself. ⚠️ The Kiosk stamps only a step past the ones it had: a fault at
+    its line limit keeps its length (one line in, one counted), so its new lines were never stamped (review, 2026-12-17)."""
+    return {"by": AGENT_BY} if AGENT_BY else {}
 
 
 def _near(m: datetime | None, moments: set) -> bool:
