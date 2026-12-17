@@ -6,7 +6,7 @@ Tables:
   findings    open and closed maintenance findings, one row per incident
   incidents   alert-desk records with the chase ladder state
   tasks       FM tasks, each mirrored as a VESTA Kiosk ticket (its id in todo_uid), with their rule id,
-              their source ("finding:N" / "incident:N") and what to check — opened and closed through
+              their source ("finding:N" / "incident:N") — opened and closed through
               vesta_shared.problems, the one owner of a problem's lifecycle
   proposals   "VESTA suggests" items and their accept / later / ignore status
   cache       rendered reports and computed periods, keyed
@@ -100,9 +100,8 @@ class Notes:
     the Kiosk in between lost its "kiosk_reopened" and the facility manager was never told. `Store.note` changes only the
     keys it is given, against the record as it stands at that moment."""
     MESSAGE, BLUEPRINT = "message", "blueprint"                  # the alert's claim, read beyond the desk
-    # what to do on site, as the alert's route (the alert desk's rules.yaml) says it NOW: the desk carries it here, as
-    # it carries the claim, for the Kiosk fault's note and the morning digest (Problems.check_of) — the words stay the
-    # skill's. Absent on an incident from before 0.6.255: those readers fall back to the task's own check_text.
+    # ⚠️ NO LONGER WRITTEN NOR READ (owner, 2026-12-18: the cards' "What to do" line removed): what to do on site, as
+    # the alert's route said it. Kept only so an alert desk edited on a villa before then (updates keep it) still runs.
     CHECK = "check"
     # whom the alert's PRIORITY reaches, as its card's "To:" says it (the alert desk's people_roles): its roles
     # ("owner", "fm"), or — a priority that reaches nobody — what it does instead ("digest", "log"), the desk's own
@@ -515,10 +514,11 @@ class Store:
 
     # tasks -----------------------------------------------------------------
     def add_task(self, rule_id: str, entity_id: str, summary: str, todo_uid: str | None = None,
-                 source: str | None = None, check_text: str | None = None) -> int:
-        """Opening a task is vesta_shared.problems.Problems.open_task's job; this only writes the row."""
-        c = self.db.execute("INSERT INTO tasks (rule_id, entity_id, todo_uid, summary, created_at, source, check_text) "
-                            "VALUES (?,?,?,?,?,?,?)", (rule_id, entity_id, todo_uid, summary, _now(), source, check_text))
+                 source: str | None = None) -> int:
+        """Opening a task is vesta_shared.problems.Problems.open_task's job; this only writes the row. (Its `check_text`
+        column, what to do on site, is no longer written nor read: owner, 2026-12-18.)"""
+        c = self.db.execute("INSERT INTO tasks (rule_id, entity_id, todo_uid, summary, created_at, source) "
+                            "VALUES (?,?,?,?,?,?)", (rule_id, entity_id, todo_uid, summary, _now(), source))
         self.db.commit()
         return c.lastrowid
 

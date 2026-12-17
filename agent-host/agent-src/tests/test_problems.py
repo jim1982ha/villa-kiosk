@@ -26,7 +26,7 @@ def test_one_open_task_per_rule_and_entity(pb):
     b, again = pb.open_task("finding", fid, "PM-A", "sensor.example_a", "A is off")
     assert made and not again and a == b
     t = pb.store.task(a)
-    assert t["source"] == f"finding:{fid}" and pb.title_of(t) == "A is off" and pb.check_of(t) == "its battery"
+    assert t["source"] == f"finding:{fid}" and pb.title_of(t) == "A is off"
 
 
 def test_a_closed_source_closes_its_task_and_says_which(pb):
@@ -88,7 +88,7 @@ def test_a_store_from_before_sources_gains_the_columns(tmp_path):
     db.commit(); db.close()
     pb = Problems(Store(path))
     (t,) = pb.open_tasks()
-    assert t["source"] == "none:0" and pb.title_of(t) == "A is off." and pb.check_of(t) == "its battery"
+    assert t["source"] == "none:0" and pb.title_of(t) == "A is off."
 
 
 def test_an_old_task_is_given_the_source_of_its_rule_and_device_once(tmp_path):
@@ -108,20 +108,16 @@ def test_an_old_task_is_given_the_source_of_its_rule_and_device_once(tmp_path):
     assert pb.source_gone(old_finding) and not pb.source_gone(nothing)
 
 
-def test_what_to_do_is_the_sources_words_now_and_the_tasks_only_for_a_record_from_before(pb):
-    # architecture review, 2026-10-19: the task froze the check at its opening; the night rewrites a finding's check
-    # (a pump's draw lower, then higher) and the alert desk carries its route's — the fault's note follows them
-    fid = finding(pb)
-    tid, _ = pb.open_task("finding", fid, "PM-A", "sensor.example_a", "A is off", "its battery")
-    pb.store.set_finding_detail(fid, {"check": "its wiring"})
-    assert pb.check_of(pb.store.task(tid)) == "its wiring"
+def test_an_alert_says_no_what_to_do_and_its_card_still_says_what_is_wrong(pb):
+    # owner, 2026-12-18 ("remove the redundant line: What to do"): an alert's "what to do", passed by a desk edited
+    # before or carried on its incident by one, reaches neither its card nor the list of open problems
     iid = pb.store.new_incident("k", "r", "lock.example_door", "P2", {"message": "Door unlocked"})
     alert, _ = pb.open_task("incident", iid, "r", "lock.example_door", "Door unlocked", "Lock it.")
-    assert pb.check_of(pb.store.task(alert)) == "Lock it."                   # not carried yet (a desk from before)
     pb.store.note(iid, {"check": "Lock it and check the latch."})
-    assert pb.check_of(pb.store.task(alert)) == "Lock it and check the latch."
-    assert pb.open_problems()[0]["check"] == "Lock it and check the latch."  # the digest's line, the same path
-    assert pb.check_of({"source": "none:0", "check_text": "the old words"}) == "the old words"
+    card = pb.card(pb.store.task(alert))
+    assert card["title"] == "Door unlocked" and "Lock it" not in str(card)
+    (line,) = pb.open_problems()
+    assert line["title"] == "Door unlocked" and not line.get("check")
 
 
 def test_settle_reopens_a_task_through_the_one_opener(pb, monkeypatch):

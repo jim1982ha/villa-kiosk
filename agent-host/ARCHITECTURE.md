@@ -497,7 +497,7 @@ its fault. Decided (owner: "implement the recommended finding", card 1 of 4):
 
 ## One owner of "what to do", one opener, the week on a new number, the page's figures (architecture review, 2026-10-19, 0.12.264)
 
-- **"What to do" has ONE owner — the alert desk's route (rules.yaml `check`)**, and every reader gets its current
+- (Removed 2026-12-18: no "What to do" line, see the last entry.) **"What to do" had ONE owner — the alert desk's route (rules.yaml `check`)**, and every reader got its current
   words: Telegram reads the route live (`desk.details`); the desk CARRIES it on the incident (`store.Notes.CHECK`,
   `desk.carry_check` at an opening, a repeat, a restate, a return and every tick), as it carries the claim; the Kiosk
   fault's note and the digest's "Still open" line read `Problems.check_of`, which reads the SOURCE (an incident's
@@ -1572,9 +1572,9 @@ copy.
 `vesta_agent/fault_card.py` owns `FIELDS`, one row per field of a Cockpit fault the agent keeps current: its
 `Problems.card` name, the agreement's name (`ticket.fields`), the state it is written on (open, closed, any), and what a
 missing wanted value does (kept, or taken away); a row may say how the value is worked out (the alert's priority only
-with its number, the title's pattern only on the agent's title) and which held value is a person's (a note not labelled
+with its number, the title's pattern only on the agent's title) and which held value is a person's (a note not begun
 "What to do:"). `held(ticket)` is what `kiosk.fault_of` reads under the card's names (`number`, `priority`, `pattern`,
-`todo` for the note…); `changes(want, held)` the fields that differ, of those written on the fault's state;
+`old_note` for the note…); `changes(want, held)` the fields that differ, of those written on the fault's state;
 `write(changes)` the single Amend, which reads the ticket again as it stands. `tickets._converge` keeps the repair's
 order (reopen, bring up to date, resolve, the closed fault's watch) and adds the title and the Telegram lines
 (`kiosk.retitled`, `kiosk.noted`: steps, not fields); `kiosk` keeps the HTTP. A new field is one row.
@@ -1778,3 +1778,15 @@ either of a language's two words (status_words `on`: "on"/"at", "le"/"à", "am"/
 a list says its day once ("on 07/11 at 00:01–00:04", "21:56, 22:26"). A step line's own moment (`status_story.shown`) goes
 through the same rule, written whole first. The desk's English siren line reads "Siren offered to the Owner at {time}"
 (its other languages had their word already). Tested in test_visit_story (a visit past midnight, in English and French).
+
+## No "What to do" line on any card (owner, 2026-12-18)
+
+Owner: "in all cards: remove the redundant line: What to do … useless information". The alert desk's routes have no
+`check` (rules.yaml) and `desk.details` is the villa's message alone, so every Telegram card, its later edits (rebuilt
+from `details`) and its villa message say no "What to do"; the night check's P2 message (`nightly.told_now`) neither.
+Gone: `desk.carry_check`, `Problems.check_of`, `Problems.card`'s `todo`, the fault note's `result.fault_note` label and
+the tasks' `check_text` writes. The repair takes the agent's old note off an open fault (`fault_card` row `old_note`:
+a note begun "What to do: " or "Check: "); a person's note stays. Kept for a skill edited on a villa (updates keep
+it): `Notes.CHECK`, `result.fault_note` (returns None), the ignored `check` of `open_task` / `reopen_task`, and
+`result.fault(check=)`, which titles a fault that has no title. A finding's own `detail.check` stays: the reports'
+playbook reads it. Tests: test_comes_back, test_fault_card, test_fault_steps, test_problems, test_p2_cleared.

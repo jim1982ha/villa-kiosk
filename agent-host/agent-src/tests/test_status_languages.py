@@ -2,7 +2,7 @@
 the Status section of each chat's copy of an alert follow that chat's language"). Two facility manager chats, one
 reading German and one French, and the owner's group in English. Synthetic villa; ids and names invented.
 
-What stays as it was: the alert's own text (the villa's words, "What to do: …"), the first line and "To:", every
+What stays as it was: the alert's own text (the villa's words), the first line and "To:", every
 English card, and a copy recorded before this (its lines stay English)."""
 from __future__ import annotations
 
@@ -90,7 +90,7 @@ def test_each_fm_chat_reads_its_status_in_its_own_language_the_alert_text_unchan
                         status(agent, FM_FR, "Statut")[-1]), fr
     for text in (de, fr):
         # the card's first line, "To:" and the villa's own words stay as they are
-        assert text.startswith(f"#1-P2, FM (existing)\n{SUMMARY}\nWhat to do: "), text
+        assert text.startswith(f"#1-P2, FM (existing)\n{SUMMARY}\n") and "What to do" not in text, text
         assert "Reminder sent" not in text and "(to: " not in text
     # Telegram still draws its one bottom line in italics in every language, under the alert's quote
     from vesta_shared.message_layout import parts

@@ -74,7 +74,7 @@ def shown(v, chat):
 def test_home_assistants_alert_takes_the_incidents_number(agent):
     ha_alert(agent)
     (grp,) = shown(agent, GROUP)
-    assert re.match(r"#1-P2, [^\n]+ \(new\)\n", grp) and status(grp) == "" and body(grp).startswith("🔓") and SUMMARY in grp and "What to do:" in grp
+    assert re.match(r"#1-P2, [^\n]+ \(new\)\n", grp) and status(grp) == "" and body(grp).startswith("🔓") and SUMMARY in grp and "What to do" not in grp
     (fm,) = shown(agent, FM_CHAT)
     assert status(fm) == "" and body(fm).startswith("🔓") and SUMMARY in fm and "Press Done" not in fm and "Reply Done" not in fm
 
@@ -85,7 +85,7 @@ def test_each_chat_keeps_only_the_latest_message_and_it_recalls_the_alert(agent)
     (fm,) = shown(agent, FM_CHAT)
     # the step says itself — what, when, to whom — before the desk's words (owner, 2026-10-16, #43)
     assert re.fullmatch(r"Reminder sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, No answer after 15min \(to: FM\)", status(fm)) \
-        and SUMMARY in fm and "What to do:" in fm
+        and SUMMARY in fm and "What to do" not in fm
     assert agent.tg.sent[-1][2], "the reminder carries the buttons"
     tick(agent, 50)                            # the escalation replaces Home Assistant's alert in the owner's chat
     (grp,) = shown(agent, GROUP)

@@ -323,26 +323,11 @@ def tell(sev: str, stage: str, *, incident: int, ladder: bool = True, chased: bo
 
 
 def details(payload: dict, rule_id: str) -> str:
-    """The original alert — Home Assistant's own message, and what to check — as every later message about the
-    incident repeats it (owner, 2026-10-09: a chat keeps only an incident's latest message, so each one says
-    everything). The check is the route's as it stands now (rules.yaml): its one owner."""
-    text = payload.get("message") or rule_id
-    check = route_for(rule_id, payload.get("blueprint")).get("check")
-    return f"{text}\nWhat to do: {check}" if check else text
-
-
-def carry_check(store: Store, iid: int, route: dict, p: dict | None = None) -> str:
-    """The route's "what to do" as it stands now, written on incident `iid` (store.Notes.CHECK) for the readers outside
-    this desk — the Kiosk fault's note, the morning digest's "Still open" line (Problems.check_of) — as the desk carries
-    the alert's claim. Written only when the words changed; returns them. `p`: the notes as already read.
-
-    ⚠️ ONE OWNER OF "WHAT TO DO" (architecture review, 2026-10-19): Telegram read the route live, the task froze the
-    words at its opening for the Kiosk, and the digest read a key nobody wrote — three answers. The words stay in
-    rules.yaml; every reader gets them from here."""
-    check = route.get("check") or ""
-    if (p if p is not None else notes_of(store.incident(iid))).get(Notes.CHECK) != check:
-        store.note(iid, {Notes.CHECK: check})
-    return check
+    """The original alert — Home Assistant's own message, as written — as every later message about the incident
+    repeats it (owner, 2026-10-09: a chat keeps only an incident's latest message, so each one says everything).
+    ⚠️ NO "WHAT TO DO" LINE (owner, 2026-12-18: "remove the redundant line … useless information"): the route's advice
+    under the alert's words is gone from every card; an older card edited later is rebuilt from here, without it."""
+    return payload.get("message") or rule_id
 
 
 def reaches(sev: str) -> list[str]:
@@ -599,7 +584,6 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
         return reopen(store, h.incident, ev, now, sev, route, out, zone=zone, notes=h.notes)
     hold = expected(store, ev, now, client) if does(sev, route) == "chase" else None
     iid = store.new_incident(key, rule_id, eid, sev, ev, now.isoformat())
-    carry_check(store, iid, route, ev)
     carry_to(store, iid, sev, ev)
     # its watch known from the start: a close in the Cockpit before the next tick (architecture review 23, card 1: back
     # 2 minutes later, it opened a new number)
@@ -608,7 +592,7 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
     if hold:
         # its number, its task and its fault (on the tablet's Watch), nobody asked: expected while nobody is in
         title = problem_name(ev["message"])["headline"]
-        Problems(store).reopen_task("incident", iid, rule_id, eid, title, route.get("check") or "")
+        Problems(store).reopen_task("incident", iid, rule_id, eid, title)
         return held(store, store.incident(iid), hold, now, out, zone, context=ev.get("_context_id"), new=True)
     out["decision"] = "new"
     # no status: "New" is the heading's (Incident: New #N) — and its "Alert sent" line counts the week when the same
@@ -714,7 +698,6 @@ def _restated(store: Store, cur: dict, p: dict, sev: str, now: datetime, route: 
     its alert was open changed the number only — the facility manager was reminded, the owner told after 45 min, and
     its Kiosk fault stayed open, for an alert now meant for the morning digest."""
     cur = dict(cur)                                # a store row
-    carry_check(store, cur["id"], route, p)
     _reprioritised(store, cur, p, sev, now, route, out)
     return store.incident(cur["id"])
 
@@ -757,10 +740,10 @@ def _ladder(store: Store, iid: int, ev: dict, now: datetime, sev: str, route: di
     Kiosk fault for the same number, and the repair's double check skips a fault a task holds."""
     if does(sev, route) == "chase":
         store.update_incident(iid, state=Incident.ASKED, asked_at=now.isoformat(), assignee=CHASE["asks"])
-        eid, check = ev.get("entity_id", ""), route.get("check") or ""
+        eid = ev.get("entity_id", "")
         # its task is named as every page names the alert (problems.problem_name), "(again: …)" included when it came back
         title = again or problem_name(ev["message"])["headline"]
-        Problems(store).reopen_task("incident", iid, ev["rule_id"], eid, title, check, note=note)
+        Problems(store).reopen_task("incident", iid, ev["rule_id"], eid, title, note=note)
         # new, reopened or still open: the engine makes its fault what the task says (tickets.repair, Problems.card)
         out["actions"].append(R.faults_changed())
     elif does(sev, route) == "digest":
@@ -790,7 +773,6 @@ def reopen(store: Store, inc: dict, ev: dict, now: datetime, sev: str, route: di
     # the run that ended took its notes with it (alert_watch.RUN_NOTES: its clearing, its "Not a problem", its check);
     # still there, Home Assistant no longer watches it: the desk does (seen_again)
     p = notes
-    carry_check(store, inc["id"], route, p)
     carry_to(store, inc["id"], sev, p)
     inc = store.incident(inc["id"])
     runs = incident_runs(inc, store)
@@ -1260,7 +1242,6 @@ def restated(store: Store, ev: dict, now: datetime) -> dict:
     cur, p = h.incident, h.notes
     out["incident_id"], out["decision"] = cur["id"], "restated"
     route = route_for(ev["rule_id"], ev.get("blueprint"))
-    carry_check(store, cur["id"], route, p)
     sev = priority(ev, route)
     # ⚠️ SAVED AT A LOWER PRIORITY, STILL CHASED (owner, 2026-10-19: "is it possible to lower a priority?"): the rule
     # saved with P3 changed the number only; the FM was still reminded until the rule alerted again
@@ -1299,7 +1280,7 @@ def abandoned(store: Store, ev: dict, now: datetime, params: VillaParams | None 
     store.update_incident(inc["id"], state=Incident.ESCALATED, escalated_at=now.isoformat(),
                           assignee=CHASE["escalates_to"])
     out["decision"] = "abandoned"
-    # who watches it now, and what to do: the rule stopped, the desk did not (seen_again)
+    # who watches it now: the rule stopped, the desk did not (seen_again)
     # ⚠️ SHORT, IN THE READER'S WORDS (owner, 2026-10-15: "I don't understand this latest update"): "when the alert
     # stopped watching it", "VESTA keeps watching it and closes it once it is right" — two sentences about the machinery.
     # The words are the owner's own (2026-10-15)
@@ -1764,7 +1745,6 @@ def visit_intake(store: Store, ev: dict, now: datetime, params: VillaParams | No
         # opened when the villa sent it, whenever VESTA takes it over (a restart in between: owner's drill #134, its
         # fault's time 04:12 while the villa's alert went at 04:10): the fault's time and every report's
         iid = store.new_incident(key, rule_id, ev["entity_id"], sev, ev, (moment(v.get("opened_at")) or now).isoformat())
-        carry_check(store, iid, route, ev)
         carry_to(store, iid, sev, ev)
         W.carry(store, iid, W.terms(0, 0))                 # a visit is never watched after its close
         _ladder(store, iid, ev, now, sev, route, out)
@@ -2172,9 +2152,6 @@ def _tick(store: Store, now: datetime, params: VillaParams | None, client, zone:
     out["helped"] = help_alerts(store, now, out, terms(params))
     for inc in store.incidents(open_only=True):
         p = notes_of(inc)
-        # the route's "what to do" edited while the alert is open (a villa's rules.yaml): the Kiosk fault's note and
-        # the digest follow within a tick, as Telegram's next message does
-        carry_check(store, inc["id"], route_for(inc["rule_id"], p.get(Notes.BLUEPRINT)), p)
         carry_to(store, inc["id"], inc["severity"], p)     # an incident of an older desk gets it at the next tick
         W.carry(store, inc["id"], watch_terms(inc, terms(params)), p)   # a close in the Cockpit knows its watch at once
         if VS.away(p):

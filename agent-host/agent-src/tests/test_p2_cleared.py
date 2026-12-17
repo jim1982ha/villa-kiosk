@@ -53,10 +53,10 @@ NIGHT = {"villa": "Example", "as_of": "2026-10-19",
 def test_a_p2_message_is_kept_and_a_clear_rewrites_it():
     store = Cache()
     (m,) = nightly.told_now(NIGHT, store=store, at=AT)
-    assert m["key"] and m["text"] == "New:\n- Pool relay offline for 1 h\nWhat to do: Power it again.\n- Gate lock battery at 10 %"
+    assert m["key"] and m["text"] == "New:\n- Pool relay offline for 1 h\n- Gate lock battery at 10 %"
     (e,) = nightly.told_cleared(store, [41], AT, "Asia/Makassar", WORDS)
     assert e["key"] == m["key"] and e["title"] == m["title"]
-    assert e["text"] == ("New:\n- Pool relay offline for 1 h\nWhat to do: Power it again.\n- Gate lock battery at 10 %\n"
+    assert e["text"] == ("New:\n- Pool relay offline for 1 h\n- Gate lock battery at 10 %\n"
                          "Status:\nPool relay offline for 1 h · Cleared on 20/10/2026 12:30: watched until 02:00.")
     (e2,) = nightly.told_cleared(store, [42], AT, "Asia/Makassar", WORDS)
     assert e2["title"] == "Example, night check on 19/10/2026. All back to normal." and e2["text"].count("Cleared on") == 2
@@ -204,8 +204,8 @@ def test_a_message_of_two_pages_gets_the_reply(tmp_path):
     asyncio.run(out.carry_out({"send": [m]}, "preventive-maintenance"))
     edits = nightly.told_cleared(store, [41], AT, "Asia/Makassar", BACKUP)
     real = posting.pages
-    # the rewrite is two pages (it carries "What to do"); the backup stays one
-    posting.pages = lambda title, to, text, limit: ["page 1", "page 2"] if "What to do" in text else real(title, to, text, limit)
+    # the rewrite is two pages (it carries the items); the backup stays one
+    posting.pages = lambda title, to, text, limit: ["page 1", "page 2"] if "New:" in text else real(title, to, text, limit)
     try:
         asyncio.run(out.carry_out({"edits": edits}, "preventive-maintenance"))
     finally:

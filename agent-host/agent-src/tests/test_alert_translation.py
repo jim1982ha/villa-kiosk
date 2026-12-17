@@ -359,7 +359,7 @@ def test_new_translate_instructions_start_afresh_and_the_older_translations_go(t
     run(go())
     assert len(ai.runs) == 4                                          # asked again under the new instructions
     assert "formally" in ai.runs[-1]["system_prompt"]
-    assert v.state.translations_kept() == {"fr": 3, "de": 3}          # the card's 3 lines: the earlier ones deleted
+    assert v.state.translations_kept() == {"fr": 2, "de": 2}          # the card's 2 lines: the earlier ones deleted
     assert '(fr) Front Gate Lock has been "unavailable" for over 25 s.' in card(v, 2, FM_FR)
 
 
@@ -392,11 +392,11 @@ def test_forget_the_translations_on_the_page_one_language_then_all(tmp_path, mon
         every, after = await page([{"lang": None}, "jobs"])
         return shown, bad, fr, asked, every, after
     shown, bad, fr, asked, every, after = run(go())
-    assert shown == {"fr": 3, "de": 3}                                # the card's 3 lines kept, per language
+    assert shown == {"fr": 2, "de": 2}                                # the card's 2 lines kept, per language
     assert bad[0] == 400
-    assert fr == (200, {"forgot": 3, "kept": {"de": 3}})
+    assert fr == (200, {"forgot": 2, "kept": {"de": 2}})
     assert asked == ["fr"]                                            # only the forgotten language asked again
-    assert every[0] == 200 and every[1]["forgot"] == 6 and every[1]["kept"] == {}
+    assert every[0] == 200 and every[1]["forgot"] == 4 and every[1]["kept"] == {}
     assert after == {} and v.state.translations_kept() == {}
 
 

@@ -68,7 +68,7 @@ closure, and never raise the same thing twice.
      from the tasks. A fault a person closed while its problem is still there opens
      again once it is read still bad (settings.yaml `still_there_after_close`).
    - `send`: each P2 finding (a critical device offline, a battery under `battery_crit_pct`), to the
-     FM at once with the check to perform.
+     FM at once.
    - `edits`: a P2 told earlier that has cleared is said on ITS message, rewritten:
      the item marked, the title too once all cleared (settings.yaml `told_cleared`).
      When it cannot be rewritten (Telegram refuses, deleted, two pages), ONE reply

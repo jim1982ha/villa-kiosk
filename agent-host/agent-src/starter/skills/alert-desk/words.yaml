@@ -4,7 +4,7 @@
 # …") in the chat's language itself.
 # {placeholders} are filled by desk.py: durations, roles and button labels in the same language; names, dates, times
 # and numbers as they are. "en" is the desk's own English: change it and every English card changes.
-# The alert's own text (the villa's words, "What to do: …") is never translated here.
+# The alert's own text (the villa's words) is never translated here.
 
 still_count:
   en: "Still there: {count} times since {since}"

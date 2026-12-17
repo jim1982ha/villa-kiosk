@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from vesta_shared import kiosk_words, result
+from vesta_shared import kiosk_words
 from vesta_shared.problems import Problems
 from vesta_shared.timeutil import before, moment
 from vesta_shared.when import Spec
@@ -131,10 +131,10 @@ class Tickets:
         if uid and await self.kiosk.reopen_ticket(uid, headline(a.get("title") or task.get("summary") or ""), a.get("note")):
             log.info("Kiosk fault %s open again: %s", uid, (a.get("title") or "")[:80])
             return True
-        # a new fault is a fault like any other: its note says what to check (villa, 2026-10-11: the Onsen pump's new
-        # fault read "Back again." where "Check: …" belongs — the reopening's note was taken for the fault's)
+        # a new fault is a fault like any other (villa, 2026-10-11: the Onsen pump's new fault read "Back again." — the
+        # reopening's note was taken for the fault's)
         return bool(await self.create(a.get("title") or task.get("summary") or "", task.get("entity_id") or None,
-                                      result.fault_note(Problems(self._store()).check_of(task)), task["id"]))
+                                      None, task["id"]))
 
     async def take_on(self, iid: int, by: str) -> bool:
         """Alert `iid` taken on as ONE ticket by the person `by` (result.take_on: Open Ticket on Telegram), as the Kiosk's
@@ -227,10 +227,8 @@ class Tickets:
             if t.get("todo_uid") and t["todo_uid"] in held:
                 continue
             try:
-                check = problems.check_of(t)
                 # what is wrong NOW, as every card says it (Problems.card): a task restored days later kept its first words
-                if await self.create(problems.current_title(t), t.get("entity_id") or None,
-                                            result.fault_note(check), t["id"]):
+                if await self.create(problems.current_title(t), t.get("entity_id") or None, None, t["id"]):
                     made += 1
             except KioskError as e:
                 # ⚠️ A REFUSED FAULT STOPS NO OTHER (architecture review round 2, 2026-10-19): one fault the proxy refused
@@ -256,8 +254,7 @@ class Tickets:
             # ⚠️ NEVER SHOWN OPEN (owner's drills, 2026-11-07, #141, #143): a visit the villa had closed while VESTA was
             # away made an open fault at its first replayed event, closed ~19s later; made closed, in one write
             try:
-                if await self.create(problems.current_title(t), t.get("entity_id") or None,
-                                     result.fault_note(problems.check_of(t)), t["id"], closed=True):
+                if await self.create(problems.current_title(t), t.get("entity_id") or None, None, t["id"], closed=True):
                     made += 1
             except Exception as e:  # noqa: BLE001 — the next repair tries again
                 log.warning("A closed Kiosk fault could not be created (%s)", type(e).__name__)

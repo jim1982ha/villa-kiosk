@@ -222,9 +222,12 @@ def test_the_result_builder_refuses_buttons_without_their_incident():
     from vesta_shared import result as R
     with pytest.raises(ValueError):
         R.message("fm", "x", buttons=True)
-    # a chat's fault (no task) is the only one built with its words (architecture review, 2026-10-19)
+    # a chat's fault (no task) is the only one built with its words (architecture review, 2026-10-19); no "What to
+    # do" note (owner, 2026-12-18) — a skill edited before still passing one, with no title, is titled by it
     assert R.fault("Door open", check="the lock", entity_id="a,b") == {
-        "action": "ticket", "summary": "Door open", "note": "What to do: the lock", "entity_id": None}
+        "action": "ticket", "summary": "Door open", "entity_id": None}
+    assert R.fault("", check="Close the pool valve.") == {
+        "action": "ticket", "summary": "Close the pool valve.", "entity_id": None}
     # a skill edited on a villa before 0.6.258 still passes a task id: still built, read as faults_changed
     assert R.fault("Door open", task_id=3)["task_id"] == 3
 
