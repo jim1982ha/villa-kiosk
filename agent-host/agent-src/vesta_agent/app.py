@@ -429,6 +429,9 @@ class Vesta:
             try:
                 await self.kiosk.check()
                 log.info("VESTA Kiosk: agreement %s", self.kiosk.info.get("contract"))
+                # the agent's title changes written before they were folded as they come (kiosk.fold_title_runs):
+                # folded once, one write; a record already folded is not written
+                await self._safe(self.kiosk.fold_titles())
                 await self._safe(self.tickets.repair())
             except KioskError as e:
                 log.warning("VESTA Kiosk: %s", e)

@@ -344,9 +344,7 @@ def retitled(title: str) -> Amend:
         ups = list(t.get("updates") or [])
         kind = READING if person_titled(t) else RETITLED
         last = ups[-1] if ups and isinstance(ups[-1], dict) else None
-        # a title back at the run's first ("7%" → "6%" → "7%") is a step of its own: never "Was: 7%" under "7%"
-        run_on = last is not None and last.get("kind") == kind and _mine(last) and last.get("status") == step["status"] \
-            and not (kind == RETITLED and last.get("was") == title)
+        run_on = _runs_on(last, kind, step["status"], title)
         if run_on:
             ups.pop()                                       # the run's step said anew: its "was" kept below
             if last.get("by"):
@@ -356,6 +354,65 @@ def retitled(title: str) -> Amend:
         was = last.get("was") if run_on else t.get("title")
         return dict(t, title=title, updates=ups + [{**step, "kind": RETITLED, "was": str(was or "")}])
     return amend
+
+
+def _runs_on(last, kind: str, status: str | None, title: str | None) -> bool:
+    """Does a title step of `kind` (status `status`, new title `title`) take the place of `last`, the step before it —
+    the run of this agent's own title steps, nothing between (retitled; fold_title_runs)? A person's step (its `by`
+    or `who`), a reading under a retitle, a reopening, a close or a noted line ends the run. A title back at the run's
+    first ("7%" → "6%" → "7%") is a step of its own: never "Was: 7%" under "7%"."""
+    return isinstance(last, dict) and last.get("kind") == kind and _mine(last) and not last.get("who") \
+        and last.get("status") == status and not (kind == RETITLED and last.get("was") == title)
+
+
+def _card_title_step(ups: list) -> int | None:
+    """The step whose title change a fault's card shows (the Kiosk's faultNotes.faultHistory: of its title changes only
+    the last in time order, a reopening that gives a new title among them), as an index of `ups`; None without one."""
+    def titled(u) -> bool:
+        if not isinstance(u, dict):
+            return False
+        kind = u.get("kind")
+        return kind in (RETITLED, READING) or (not kind and str(u.get("note") or "").startswith(OLD_TITLE_NOTE)) \
+            or (kind == REOPENED and bool(u.get("was")) and bool(u.get("title")))
+    order = sorted(range(len(ups)), key=lambda i: ((moment(ups[i].get("at")) if isinstance(ups[i], dict) else None)
+                                                   or NEVER, i))
+    return next((i for i in reversed(order) if titled(ups[i])), None)
+
+
+def fold_title_runs(t: dict) -> tuple[dict, int]:
+    """Fault `t` with each run of this agent's consecutive title changes as the ONE step retitled writes now (its last
+    step, "was" the title before the run: _runs_on, the same rule), and how many steps went.
+
+    ⚠️ THE OLD RUNS FOLDED (owner, 2026-12-18: "Fold the old title changes? I recommend it."): retitled folds a run
+    since 0.12.577; the runs written before stayed — 0.27 MB of a 1.06 MB Facility record, 379 steps on one fault. The
+    card reads the same: it shows only the last title change's "was" (faultNotes.faultHistory), so the run holding that
+    step keeps that step as it is (its earlier steps go), and a run whose steps are not in time order is left whole. A
+    person's rename, a reading, a reopening, a close and every noted line stay as they are."""
+    ups = t.get("updates")
+    if not isinstance(ups, list) or len(ups) < 2:
+        return t, 0
+    card = _card_title_step(ups)
+    runs: list[list[int]] = []
+    acc = None                                        # the run's step as retitled would hold it now
+    for i, u in enumerate(ups):
+        mine = isinstance(u, dict) and u.get("kind") == RETITLED and _mine(u) and not u.get("who")
+        if mine and runs and acc is not None and runs[-1][-1] == i - 1 \
+                and _runs_on(acc, RETITLED, u.get("status"), u.get("title")):
+            runs[-1].append(i)
+            acc = {**u, "was": acc.get("was")}
+        else:
+            runs.append([i])
+            acc = u if mine else None
+    out, gone = [], 0
+    for run in runs:
+        steps = [ups[i] for i in run]
+        if len(run) == 1 or (card in run and card != run[-1]) or \
+                any((moment(a.get("at")) or NEVER) > (moment(b.get("at")) or NEVER) for a, b in zip(steps, steps[1:])):
+            out += steps
+            continue
+        gone += len(run) - 1
+        out.append(steps[-1] if card == run[-1] else {**steps[-1], "was": steps[0].get("was")})
+    return (dict(t, updates=out), gone) if gone else (t, 0)
 
 
 def noted(lines: list[dict]) -> Amend:
@@ -987,6 +1044,27 @@ class Kiosk:
                     return n
             return 0
         return await self._edit(change) if amends else 0
+
+    async def fold_titles(self) -> tuple[int, int]:
+        """Every fault of the Facility record, open or closed, with its old runs of this agent's title changes folded
+        (fold_title_runs), in ONE write for the whole record — none when nothing is left to fold (a second run
+        changes nothing). (faults folded, steps gone); said in the log when any."""
+        def change(data: dict) -> tuple[int, int]:
+            tickets = list(data.get("tickets") or [])
+            faults = steps = 0
+            for i, t in enumerate(tickets):
+                if isinstance(t, dict):
+                    folded, n = fold_title_runs(t)
+                    if n:
+                        tickets[i], faults, steps = folded, faults + 1, steps + n
+            if faults:
+                data["tickets"] = tickets
+            return faults, steps
+        faults, steps = await self._edit(change)
+        if faults:
+            log.info("The agent's old title changes folded in %d fault(s) of the Facility record: %d steps fewer",
+                     faults, steps)
+        return faults, steps
 
     # ⚠️ THE KIOSK-VERSION GATE IS THE ONLY DOOR (architecture review, 2026-10-19): takes(field) / says(kind) existed,
     # and callers remembered to ask for ONE kind ("noted") and ONE field ("titlePattern"); every other kind and field was
