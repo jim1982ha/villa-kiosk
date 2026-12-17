@@ -114,13 +114,13 @@ def test_the_owner_is_told_when_the_saves_keep_failing_and_when_they_work_again(
     _minutes_on(k, 31)                                               # ...but still refused past half an hour
     run(v.saves_refused.check())
     run(v.saves_refused.check())
-    assert [t for t, _ in sent] == ["The VESTA UI refuses the VESTA Agent's saves"], "told once"
+    assert [t for t, _ in sent] == ["VESTA refuses the VESTA Agent's saves"], "told once"
     assert "the facility record is too large for it" in sent[0][1] and "413" not in sent[0][1]
     k._refused.clear()
     run(v.tickets.repair())
     run(v.saves_refused.check())
     run(v.saves_refused.check())
-    assert [t for t, _ in sent][1:] == ["The VESTA UI takes the VESTA Agent's saves again"]
+    assert [t for t, _ in sent][1:] == ["VESTA takes the VESTA Agent's saves again"]
 
 
 def test_one_fault_refused_alone_is_not_every_save_refused(tmp_path):
@@ -145,12 +145,12 @@ def test_a_vesta_ui_that_does_not_answer_is_told_though_no_save_was_tried(tmp_pa
     run(v.tickets.repair())
     _minutes_on(k, 31)
     run(v.saves_refused.check())
-    assert [t for t, _ in sent] == ["The VESTA UI refuses the VESTA Agent's saves"]
+    assert [t for t, _ in sent] == ["VESTA refuses the VESTA Agent's saves"]
     assert "it does not answer" in sent[0][1]
     k.unreachable = False
     run(v.tickets.repair())                                          # answering again: the read alone says so
     run(v.saves_refused.check())
-    assert [t for t, _ in sent][1:] == ["The VESTA UI takes the VESTA Agent's saves again"]
+    assert [t for t, _ in sent][1:] == ["VESTA takes the VESTA Agent's saves again"]
 
 
 def test_a_write_refused_while_every_read_works_is_told(tmp_path):
@@ -166,5 +166,5 @@ def test_a_write_refused_while_every_read_works_is_told(tmp_path):
     _minutes_on(k, 31)
     run(v.tickets.repair())
     run(v.saves_refused.check())
-    assert [t for t, _ in sent] == ["The VESTA UI refuses the VESTA Agent's saves"]
+    assert [t for t, _ in sent] == ["VESTA refuses the VESTA Agent's saves"]
     assert "it reports an error of its own" in sent[0][1]

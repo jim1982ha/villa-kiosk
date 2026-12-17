@@ -1,11 +1,11 @@
-"""Telling the owner on Telegram that the VESTA UI refuses the Agent's saves, and that it takes them again.
+"""Telling the owner on Telegram that VESTA refuses the Agent's saves, and that it takes them again.
 
-⚠️ REFUSED FOR HOURS, AND ONLY THE LOG KNEW (owner, 2026-12-16): the VESTA UI answered 413 to every write of the
+⚠️ REFUSED FOR HOURS, AND ONLY THE LOG KNEW (owner, 2026-12-16): VESTA answered 413 to every write of the
 Facility record (its body cap, 1 MiB, under the record's own 4 MB); the Agent logged it every 18 s, alerts stayed
 "(new)" on the tablet, and the owner found out from a stuck alert. A fault cannot carry this news (faults are what
 fails), so it goes to the owner chat: once the saves have failed for `kiosk.refused_minutes`, and once when they work.
 
-Only a refusal that stops EVERY save counts: the VESTA UI not answering, refusing the Agent's key (401), its own error
+Only a refusal that stops EVERY save counts: VESTA not answering, refusing the Agent's key (401), its own error
 (5xx), the record too large (413) or changing under every write (409). One record's content refused (400, 403: an
 entity it does not know) stops that record alone, and the others still save.
 """
@@ -49,15 +49,15 @@ def reason(status: int | None) -> str:
 def advice(status: int | None) -> str:
     """What the owner can do, by the reason: a restart cannot shrink a record."""
     if status in WRITE_ONLY:
-        return "Report it: the VESTA UI needs a fix."
+        return "Report it: VESTA needs a fix."
     if status == 401:
-        return "Check the VESTA Agent's key in the VESTA UI app's configuration, then report it."
-    return "If it lasts, restart the VESTA UI app (Settings › Apps) and report it."
+        return "Check the VESTA Agent's key in the VESTA app's configuration, then report it."
+    return "If it lasts, restart the VESTA app (Settings › Apps) and report it."
 
 
 class SaveRun:
     """The run of refusals that stop every save (Kiosk._edit, Kiosk.held_tickets): its first and last, and the last
-    one's status; ended by a write that lands, or by a read that works when no write was refused (the VESTA UI answers
+    one's status; ended by a write that lands, or by a read that works when no write was refused (VESTA answers
     and takes the key again).
     ⚠️ BY WHERE IT FAILED, NOT ITS STATUS (review, 2026-12-16): a write answered 500 or timing out after a read that
     worked was ended by that read at every try, and never reached the owner."""
@@ -105,7 +105,7 @@ class SavesRefused:
         once. Nothing in a villa with no owner chat."""
         now = now or datetime.now(timezone.utc)
         after = limit("kiosk.refused_minutes", 30, unit="minutes", group="run", lo=5, hi=1440,
-                      says="How long the VESTA UI may refuse every save of the VESTA Agent before the owner is told on "
+                      says="How long VESTA may refuse every save of the VESTA Agent before the owner is told on "
                            "Telegram.",
                       reached="The owner is told once, and once again when the saves work.", told="person")
         r, told = self.run, self.state.get(TOLD_OPEN)
@@ -113,17 +113,17 @@ class SavesRefused:
             return
         if r.first and not told and r.last - r.first >= timedelta(minutes=after):
             self.state.put(TOLD_OPEN, r.first.isoformat())
-            log.warning("The VESTA UI has refused every save since %s (%s): the owner is told", r.first.isoformat(),
+            log.warning("VESTA has refused every save since %s (%s): the owner is told", r.first.isoformat(),
                         r.status)
-            await self.carry_out({"send": [{"to": "owner", "title": "The VESTA UI refuses the VESTA Agent's saves",
+            await self.carry_out({"send": [{"to": "owner", "title": "VESTA refuses the VESTA Agent's saves",
                                             "text": (
-                f"Since {self._since(r.first, now)}, the VESTA UI has refused every save the VESTA Agent makes: "
-                f"{reason(r.status)}. Faults and alerts in the VESTA UI are not brought up to date; Telegram alerts "
+                f"Since {self._since(r.first, now)}, VESTA has refused every save the VESTA Agent makes: "
+                f"{reason(r.status)}. Faults and alerts in VESTA are not brought up to date; Telegram alerts "
                 f"are not affected. {advice(r.status)}")}]})
         elif told and not r.first and r.landed and r.landed >= datetime.fromisoformat(told):
             self.state.put(TOLD_OPEN, "")
-            await self.carry_out({"send": [{"to": "owner", "title": "The VESTA UI takes the VESTA Agent's saves again",
-                                            "text": "The VESTA UI takes the VESTA Agent's saves again: faults and "
+            await self.carry_out({"send": [{"to": "owner", "title": "VESTA takes the VESTA Agent's saves again",
+                                            "text": "VESTA takes the VESTA Agent's saves again: faults and "
                                                     "alerts there are brought up to date."}]})
 
     async def watch(self, stop: asyncio.Event) -> None:
@@ -132,7 +132,7 @@ class SavesRefused:
             try:
                 await self.check()
             except Exception as e:  # noqa: BLE001 — the next minute looks again
-                log.warning("The VESTA UI's refusals could not be looked at (%s)", type(e).__name__)
+                log.warning("VESTA's refusals could not be looked at (%s)", type(e).__name__)
             try:
                 await asyncio.wait_for(stop.wait(), timeout=60)
             except asyncio.TimeoutError:

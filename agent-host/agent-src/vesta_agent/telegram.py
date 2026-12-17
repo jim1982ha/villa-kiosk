@@ -475,7 +475,7 @@ ISSUE = re.compile(r"#(\d+)(?:-P\d)?")
 
 
 def issue_link(text: str, origin: str | None) -> dict | None:
-    """The link of an alert's "#288-P1" — the WHOLE of it — to its card in the VESTA UI: `origin`/?issue=288, the
+    """The link of an alert's "#288-P1" — the WHOLE of it — to its card in VESTA: `origin`/?issue=288, the
     Cockpit opened on it (owner, 2026-12-07: Telegram made "#288" alone a hashtag, which opened nothing). None for a
     message that is not an alert (INCIDENT_TITLE), or with no public address (`origin`: "https://…", the Kiosk's)."""
     origin = (origin or "").strip().rstrip("/")

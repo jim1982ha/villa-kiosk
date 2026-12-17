@@ -106,7 +106,7 @@ class Spoken:
             data = await asyncio.wait_for(self.sink.kiosk.voice(self.name), self.sink._timeout_s())
         except (KioskError, asyncio.TimeoutError) as e:
             log.warning("A spoken question could not be fetched from VESTA (%s)", type(e).__name__)
-            return "Your spoken question could not be fetched from the VESTA UI. Hold to talk again, or type it."
+            return "Your spoken question could not be fetched from VESTA. Hold to talk again, or type it."
         return data or "Your spoken question is no longer kept. Hold to talk again, or type it."
 
     async def heard(self, words: str) -> None:
@@ -204,7 +204,7 @@ class Tablet:
             if page:
                 rec["page"] = page
             else:
-                rec["text"] = (rec["text"] + "\n\n" if rec["text"] else "") + "(A file came with this answer: the VESTA UI cannot show it.)"
+                rec["text"] = (rec["text"] + "\n\n" if rec["text"] else "") + "(A file came with this answer: VESTA cannot show it.)"
         mid = self._mid()
         return mid if await self._write({"key": turn_key(mid), **rec}, mid) else None
 

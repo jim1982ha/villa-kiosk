@@ -507,7 +507,7 @@ class Visits:
         return self._sheets[int(iid)][1]
 
     def more_line(self, iid: int) -> dict | None:
-        """The Status's last line of visit `iid` when its picture leaves photos out ("+2 more photos in the VESTA UI",
+        """The Status's last line of visit `iid` when its picture leaves photos out ("+2 more photos in VESTA",
         result.seen with `last`), None when it shows them all or the desk gave no words for it (result.sheet `more`).
 
         ⚠️ COUNTED WHERE EVERY PHOTO IS KNOWN (architecture review of 2026-11-10, card 1): the desk counted the villa's

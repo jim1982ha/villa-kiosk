@@ -51,10 +51,10 @@ def test_a_done_names_where_it_was_pressed_and_the_report_says_it_once(tmp_path)
     in_cockpit, cockpit_task = alert(st, key="k3", at="2026-09-30T08:00:00+00:00")
     Problems(st).closed_in_kiosk(cockpit_task, who="JM")
     assert [st.incident(i)["reply"] for i in (on_telegram, on_tablet, in_cockpit)] == [
-        "Done on Telegram (Jim)", "Done in the VESTA UI (Jim)", "Done in the Cockpit (JM)"]
+        "Done on Telegram (Jim)", "Done in VESTA (Jim)", "Done in the Cockpit (JM)"]
     assert st.task(tid)["close_note"] == "Done on Telegram (Jim)."
     assert sorted(r["outcome"] for r in facts._alert_rows(c)) == [
-        "Done in the Cockpit (JM)", "Done in the VESTA UI (Jim)", "Done on Telegram (Jim)"]
+        "Done in VESTA (Jim)", "Done in the Cockpit (JM)", "Done on Telegram (Jim)"]
 
 
 def test_a_press_on_the_tablets_notice_is_handed_to_the_desk_as_the_tablets(tmp_path):
@@ -90,7 +90,7 @@ def test_a_press_on_the_tablets_notice_is_handed_to_the_desk_as_the_tablets(tmp_
     from vesta_agent.policy import Policy
     from vesta_agent.roster import Roster
     notices = Notices(d.state, lambda: Policy({}, Roster.of(fm=[(1, "Marie")])), "UTC")
-    assert [x["note"] for x in notices.story(6)] == ["🆘 Need help in the VESTA UI (Marie)"]
+    assert [x["note"] for x in notices.story(6)] == ["🆘 Need help in VESTA (Marie)"]
     with open(os.path.join(STARTER_SKILLS, "alert-desk", "skill.yaml"), encoding="utf-8") as f:
         assert "--place {place}" in f.read()                         # the shipped skill hands it on
 
@@ -161,31 +161,34 @@ def test_a_second_need_help_on_a_finding_whose_alert_is_open_goes_to_that_alert(
     assert desk.tick(st, datetime.now(timezone.utc))["helped"] == []
 
 
-def test_a_line_kept_before_says_the_vesta_ui_never_the_tablet():
-    # owner, 2026-11-08: VESTA is seen on any screen; a close kept as "Done on the tablet" reads as the VESTA UI's
-    from vesta_shared import status_words
-    from vesta_shared.problems import Problems as P
-    assert status_words.closed_where("Done on the tablet", "10:00", "Jim", "fr").startswith("Terminé dans VESTA UI")
-    assert P.done_where({"close_note": "Not a problem on the tablet (Jim)."}) == "Not a problem in the VESTA UI"
-
-
-def test_a_press_in_vesta_closes_naming_vesta_never_a_tablet(tmp_path):
+def test_a_press_in_vesta_says_vesta_for_the_place_and_the_person(tmp_path):
     # owner, 2026-12-18 (#333): "✅ Not a problem at 00:34 (Owner at the tablet)": "How do you know there is a tablet?
-    # (actually, there are none)". A press in the VESTA app, on any screen, is the owner's in VESTA, in every language.
+    # (actually, there are none)"; then "in VESTA" for the place too, never "the VESTA UI", in every language
     from vesta_agent import tablet
+    from vesta_shared import status_words
     st = Store(str(tmp_path / "s.sqlite"))
     iid, _ = alert(st, key="k2")
-    owner = tablet.person_of("owner")
-    (said,) = desk.reply(st, iid, "not_a_problem", "owner", datetime.now(timezone.utc), name=owner.name,
-                         place="tablet")["send"]
+    (said,) = desk.reply(st, iid, "not_a_problem", "owner", datetime.now(timezone.utc),
+                         name=tablet.person_of("owner").name, place="tablet")["send"]
     assert said["status"].endswith("(Owner in VESTA).")
     assert said["status_in"]["fr"].endswith("(Propriétaire dans VESTA).")
-    assert not any("tablet" in s.lower() for s in [said["status"], *said["status_in"].values()])
+    # the place said, the person is the role alone: the app named once a line
+    assert st.incident(iid)["reply"] == "Not a problem in VESTA (Owner)"
+    assert status_words.closed_where("Not a problem in VESTA", "00:34", "Owner in VESTA", "fr") == \
+        "Pas un problème dans VESTA le 00:34 (Propriétaire)"
+    assert not any(w in s for s in [said["status"], *said["status_in"].values()] for w in ("tablet", "VESTA UI"))
 
 
-def test_a_press_kept_with_the_old_name_is_said_in_vesta():
-    # a press kept in an alert's story before 2026-12-18 under "Owner at the tablet" is drawn again as said now
+def test_a_line_kept_before_is_drawn_with_the_words_said_now():
+    # a close, press or approval kept as "on the tablet", "in the VESTA UI" or "(Owner at the tablet)" reads "in VESTA"
     from vesta_shared import status_words
-    assert status_words.pressed("Need help", "Owner at the tablet", "10:00").endswith("(Owner in VESTA).")
-    assert status_words.pressed("Need help", "Owner at the tablet", "10:00", "de").endswith("(Eigentümer in VESTA).")
-
+    from vesta_shared.press_words import outcome
+    from vesta_shared.problems import Problems as P
+    assert status_words.moments("Not a problem in the VESTA UI on 18/12/2026 00:34 (Owner at the tablet).", None) == \
+        "Not a problem in VESTA on 18/12/2026 00:34 (Owner)."
+    assert status_words.moments("Need help on 18/12/2026 00:34 (Owner at the tablet).", None) == \
+        "Need help on 18/12/2026 00:34 (Owner in VESTA)."
+    assert status_words.closed_where("Done on the tablet", "10:00", "Owner at the tablet", "fr") == \
+        "Terminé dans VESTA le 10:00 (Propriétaire)"
+    assert outcome("refused", "fr", "10:00", "Owner at the tablet").startswith("Refusé le 10:00 (Propriétaire dans VESTA).")
+    assert P.done_where({"close_note": "Not a problem in the VESTA UI (Jim)."}) == "Not a problem in VESTA"

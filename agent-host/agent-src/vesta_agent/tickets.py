@@ -170,7 +170,7 @@ class Tickets:
         ⚠️ THE FAULT A STEP OWED IS MADE, CLOSED IF CLOSED SINCE (owner, 2026-12-18, #333): the result's repair runs
         after the skill's turn (app.Vesta.run_code_job), so a press can close the alert before the step's fault is made;
         kept in the store, a restart before that repair loses nothing: whichever repair comes next makes it."""
-        if not self.kiosk.enabled:              # no VESTA UI: nothing is owed a fault (repair prunes only when it runs)
+        if not self.kiosk.enabled:              # no VESTA: nothing is owed a fault (repair prunes only when it runs)
             return []
         store = self._store()
         ids = [int(t["id"]) for t in Problems(store).open_tasks() if not t.get("todo_uid")]

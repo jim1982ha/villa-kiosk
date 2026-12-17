@@ -184,7 +184,7 @@ def faults_changed() -> dict:
 def reopened(task_id: int, title: str, note: str = "") -> dict:
     title_max = problem_title_chars()
     note_max = limit("kiosk.update_note_chars", 500, unit="characters", group="text", lo=100, hi=5000,
-                     says="The longest note added to a fault's update in the VESTA UI.",
+                     says="The longest note added to a fault's update in VESTA.",
                      reached="The rest of the note is cut, with no mark.", told="")
     return {"action": "ticket.reopen", "task_id": int(task_id), "title": title[:title_max], "note": note[:note_max]}
 
@@ -336,7 +336,7 @@ def seen(incident: int, key: str, note: str, note_in: dict | None = None, at: st
     desk's words ({code: text} in `note_in`), `key` the line it is — the same key again is the SAME line, said anew
     (the engine folds it, notice.Notices.observe: "Seen at Parking → Entrance Left, 18:34–18:35"); `at`: its latest
     moment; `since`: when it began, where a new line stands among the Status lines (in time order); `last`: a line of
-    no moment ("+3 more photos in the VESTA UI"), always the last of them, whatever is told after it."""
+    no moment ("+3 more photos in VESTA"), always the last of them, whatever is told after it."""
     return {"incident_id": int(incident), "key": _key(key), "note": str(note), **_in("note_in", note_in),
             **({"at": str(at)} if at else {}), **({"since": str(since)} if since else {}), **({"last": True} if last else {})}
 
@@ -362,7 +362,7 @@ def sheet(incident: int, photos: list[dict], shown: int, button=None, more=None)
     strongest?}], the strongest first), at most `shown` tiles; the tablet's card carries them all. `button`: the words
     of the button that sends every photo in the chat pressed (its English; `.langs` its other languages), under a card
     whose visit has two photos or more. `more`: the words of the Status's last line when the picture leaves photos out,
-    "{n}" for how many ("+{n} more photos in the VESTA UI"): the engine counts them, the siren's snapshots with them
+    "{n}" for how many ("+{n} more photos in VESTA"): the engine counts them, the siren's snapshots with them
     (visit.Visits.more_line)."""
     return {"action": SHEET, "incident_id": int(incident), "photos": list(photos), "shown": int(shown),
             **({"button": {"label": str(button), **_in("labels", getattr(button, "langs", None))}} if button else {}),

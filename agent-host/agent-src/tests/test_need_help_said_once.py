@@ -32,7 +32,7 @@ def test_need_help_is_said_once_in_every_chat_and_on_the_tablet(tmp_path, chat, 
     # once something follows, the press keeps its own line: who asked for help is never lost
     owner = SimpleNamespace(name="JM", role="owner", telegram_id=GROUP)
     run(v.buttons.press(GROUP, ["1", "done"], owner, _toast, name="JM"))
-    card = k.messages["incident:1"]["status"]                       # the VESTA UI card tells the press on its own line
+    card = k.messages["incident:1"]["status"]                       # VESTA card tells the press on its own line
     assert any(ln.startswith("- 🆘 Need help ") and ln.endswith("(Luc)") for ln in card), card
     # where it was pressed, as the fault's line says it (status_story: one wording, the moment apart)
-    assert any(re.match(r"- 🆘 Need help (on Telegram|in the VESTA UI) at ", ln) for ln in status(v, GROUP)), status(v, GROUP)
+    assert any(re.match(r"- 🆘 Need help (on Telegram|in VESTA) at ", ln) for ln in status(v, GROUP)), status(v, GROUP)

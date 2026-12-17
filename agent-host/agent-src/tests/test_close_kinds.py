@@ -2,7 +2,7 @@
 review, 2026-11-26: "Not a problem" was a yes/no flipped between six modules; the stage of an alert was worked out
 from its notes in three). What the owner sees hangs on it: a Done is read again and watched, a "Not a problem" holds
 while the problem lasts and quiets its Automation, a "No action needed" in the Cockpit says so (it was told "Done in
-the Cockpit"). Pressed on Telegram, in the VESTA UI and in the Cockpit, through the desk and the faults as the engine
+the Cockpit"). Pressed on Telegram, in VESTA and in the Cockpit, through the desk and the faults as the engine
 calls them. Invented entities."""
 from __future__ import annotations
 

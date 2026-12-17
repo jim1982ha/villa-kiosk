@@ -96,7 +96,7 @@ def acted(what: str, when: str, who: str = "") -> str:
     ⚠️ THE ONE WRITER (architecture review, 2026-10-19): PRESSED, an approval's "Approved / Refused / Expired on …"
     (vesta_agent/approvals.STATES) and the desk's "Noted on …" each wrote the shape again by hand; a change of the
     owner's wording would have reached some of them."""
-    return f"{what} on {when}" + (f" ({person_now(who)})" if who else "")
+    return said_now(f"{what} on {when}" + (f" ({who})" if who else ""))
 
 
 #: What a person did in the VESTA Kiosk's Cockpit, as a line names it (vesta_shared.kiosk_words writes the line; each
@@ -123,35 +123,30 @@ NIGHT = {"watched": "watched until {until}", "closed": "Closed", "not_back": "it
 #: (Closed in the Cockpit)" or "Done (Done in the Cockpit)" for the same press, and a Telegram Done was later called a
 #: close in the Cockpit): the place said once, here — done_in writes the line.
 ON_TELEGRAM, ON_TABLET, IN_COCKPIT = "telegram", "tablet", "cockpit"
-#: Each place as a line names it after the button: "Need help in the VESTA UI (JM)" (the Kiosk card's story too)
-#: ⚠️ "THE VESTA UI", NEVER "THE TABLET" (owner, 2026-11-08): VESTA is seen on any screen, tablet, phone or computer
-ON_PLACE = {ON_TELEGRAM: "on Telegram", ON_TABLET: "in the VESTA UI", IN_COCKPIT: "in the Cockpit"}
-#: What a line kept before said for the VESTA UI: read as it (status_words.closed_where, problems.done_where)
-ON_TABLET_BEFORE = "on the tablet"
+#: ⚠️ ONE NAME FOR THE APP (owner, 2026-12-18): VESTA is seen on any screen, so a line says "in VESTA", never "on the
+#: tablet" nor "in the VESTA UI": a press's place ("Not a problem in VESTA") and a person there by their role ("Owner in
+#: VESTA", roster.tablet_person; owner: "How do you know there is a tablet? (actually, there are none)").
+#: status_words.WORDS `in_app` says it in each other language.
+APP = "VESTA"
+IN_APP = f"in {APP}"
+#: Each place as a line names it after the button: "Need help in VESTA (JM)" (the Kiosk card's story too)
+ON_PLACE = {ON_TELEGRAM: "on Telegram", ON_TABLET: IN_APP, IN_COCKPIT: "in the Cockpit"}
+#: How lines kept before said the app, in every language, each as said now (`said_now`), the longer first
+SAID_BEFORE = (("on the tablet", IN_APP), ("at the tablet", IN_APP), ("in the VESTA UI", IN_APP),
+               ("in der VESTA UI", IN_APP), ("In der VESTA UI", f"In {APP}"), ("in de VESTA UI", IN_APP),
+               ("the VESTA UI", APP), ("The VESTA UI", APP), ("VESTA UI", APP))
 
 
-def place_now(words: str) -> str:
-    """Words a line kept before 2026-11-08 ("Done on the tablet") as a line says them now ("Done in the VESTA UI")."""
-    return str(words).replace(ON_TABLET_BEFORE, ON_PLACE[ON_TABLET])
+def said_now(words: str) -> str:
+    """Words as a line says them now, kept before or new: "Not a problem in the VESTA UI (Owner at the tablet)" and
+    "Terminé dans VESTA UI" read "Not a problem in VESTA (Owner)" and "Terminé dans VESTA": the app named once, the
+    person in VESTA by the role alone where the line says the place."""
+    words = str(words)
+    for before, now in SAID_BEFORE:
+        words = words.replace(before, now)
+    return words.replace(f" {IN_APP})", ")") if words.count(IN_APP) > 1 else words
 
 
-#: A person who wrote or pressed in the VESTA app (any screen), named by their role: "Owner in VESTA" (roster.
-#: tablet_person; status_words.person writes it in each language). ⚠️ NEVER "AT THE TABLET" (owner, 2026-12-18, #333:
-#: "what do you mean by `tablet`? How do you know there is a tablet? (actually, there are none)"; "Owner in VESTA": "YES").
-IN_VESTA = "in VESTA"
-#: What a press's name said before 2026-12-18 ("Owner at the tablet"): read as it is said now (person_now)
-AT_TABLET_BEFORE = "at the tablet"
-
-
-def in_vesta(role_word: str) -> str:
-    """The name of a person in the VESTA app by their role's word: "Owner in VESTA"."""
-    return f"{role_word} {IN_VESTA}"
-
-
-def person_now(name: str) -> str:
-    """A name kept before 2026-12-18 ("Owner at the tablet") as it is said now ("Owner in VESTA"); any other as it is."""
-    name = str(name)
-    return in_vesta(name[:-len(AT_TABLET_BEFORE) - 1]) if name.endswith(" " + AT_TABLET_BEFORE) else name
 DONE_IN = {ON_TELEGRAM: f"Done {ON_PLACE[ON_TELEGRAM]}", ON_TABLET: f"Done {ON_PLACE[ON_TABLET]}",
            IN_COCKPIT: COCKPIT["closed"]}
 #: …and its "Not a problem while it lasts", by the same places: a close never read again while the problem lasts.
@@ -176,7 +171,7 @@ def done_in(place: str, who: str | None = None, kind: Close = DONE) -> str:
     Telegram (JM)", "No action needed in the Cockpit (JM)"."""
     table, alone = CLOSE_IN[kind.words]
     what = table.get(place, alone)
-    return f"{what} ({person_now(who)})" if who else what
+    return said_now(f"{what} ({who})") if who else what
 
 
 def closing(tail: str = "") -> str:
@@ -334,7 +329,7 @@ PRESSED_STAGE = "pressed"
 PRESSED = acted("{label}", "{time}", "{name}") + "."
 #: A take-on the VESTA Kiosk could not record (result.take_on: Open Ticket on Telegram, the Kiosk unreachable or the
 #: alert's fault not there yet): the copies say it, their buttons back (owner, 2026-11-05: nothing half done)
-KIOSK_UNREACHED = "The VESTA Kiosk cannot be reached: open the ticket in the VESTA UI."
+KIOSK_UNREACHED = "The VESTA Kiosk cannot be reached: open the ticket in VESTA."
 
 #: The alert desk, by its skill's name: the engine reads its words as the villa has them (skill_words.words).
 ALERT_DESK = "alert-desk"

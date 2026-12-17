@@ -9,7 +9,7 @@ of a skill (app.Vesta.run_code_job) and each result carried out on its own (outc
   part(name)        the time spent inside, added to the open tally's part `name` (nothing without one)
   add(name, s)      the same, for a time measured by the caller
 
-Background work started inside a run (the VESTA UI card's push) adds to the same tally while it runs. The parts can
+Background work started inside a run (VESTA card's push) adds to the same tally while it runs. The parts can
 overlap (a fault save in the background while a Telegram message goes), so they need not add up to the total.
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ slow = ha_client.slow
 log = logging.getLogger("vesta")
 
 #: The parts a run's line names, in this order (any other part follows them)
-TURN, DECISION, TELEGRAM, CARD, FAULTS = ("waiting for its turn", "desk decision", "Telegram sends", "VESTA UI card",
+TURN, DECISION, TELEGRAM, CARD, FAULTS = ("waiting for its turn", "desk decision", "Telegram sends", "VESTA card",
                                           "fault saves")
 ORDER = (TURN, DECISION, TELEGRAM, CARD, FAULTS)
 

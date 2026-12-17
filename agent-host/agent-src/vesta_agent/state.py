@@ -153,7 +153,7 @@ def utcnow() -> datetime:
 def kiosk_copies_bytes() -> int:
     """How much the tablet's kept turns, and the copies owed to it, may take each in the agent's store."""
     return limit("state.kiosk_copies_mb", 30, unit="MB", group="run", lo=1, hi=1000,
-                 says="How much the VESTA UI's answers kept for an edit, and the copies owed to it, may take each in "
+                 says="How much VESTA's answers kept for an edit, and the copies owed to it, may take each in "
                       "the agent's store (camera pictures included).",
                  reached="The oldest go first: an older answer edited after a restart loses its pictures.") * 1_000_000
 

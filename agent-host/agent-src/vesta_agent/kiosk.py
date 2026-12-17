@@ -74,7 +74,7 @@ def fault_title_chars() -> int:
 
 def update_note_chars() -> int:
     return limit("kiosk.update_note_chars", 500, unit="characters", group="text", lo=100, hi=5000,
-                 says="The longest note added to a fault's update in the VESTA UI.",
+                 says="The longest note added to a fault's update in VESTA.",
                  reached="The rest of the note is cut, with no mark.", told="")
 
 
@@ -86,7 +86,7 @@ def who_chars() -> int:
 
 def kiosk_timeout_s() -> float:
     return limit("kiosk.timeout_s", 30, unit="seconds", group="run", lo=5, hi=600,
-                 says="How long the agent waits for the VESTA UI to answer.",
+                 says="How long the agent waits for VESTA to answer.",
                  reached="That exchange fails: a fault not recorded is said so; the next try comes later.",
                  told="person")
 
@@ -95,14 +95,14 @@ def inbox_timeout_s() -> float:
     Kiosk's own hold (the agreement's conversation.waitSeconds), and a margin."""
     return float(agreement.section("conversation").get("waitSeconds") or 0) + limit(
         "kiosk.inbox_margin_s", 15, unit="seconds", group="run", lo=5, hi=120,
-        says="How much longer than the VESTA UI's own hold the agent waits for its answer when collecting the "
+        says="How much longer than VESTA's own hold the agent waits for its answer when collecting the "
              "questions asked in it.",
-        reached="The read is tried again; a question is never lost (the VESTA UI keeps it).", told="")
+        reached="The read is tried again; a question is never lost (VESTA keeps it).", told="")
 
 
 def origin_every_s() -> float:
     return limit("kiosk.origin_every_s", 300, unit="seconds", group="run", lo=30, hi=86400,
-                 says="How often the agent asks the VESTA UI for its public address (the link on an alert's number "
+                 says="How often the agent asks VESTA for its public address (the link on an alert's number "
                       "in Telegram).",
                  reached="A changed address reaches the links at the next read; meanwhile the last one known stays.",
                  told="")
@@ -114,14 +114,14 @@ ORIGIN_PATH = "/agent/public-origin"
 
 def message_timeout_s() -> float:
     return limit("kiosk.message_timeout_s", 10, unit="seconds", group="run", lo=2, hi=120,
-                 says="How long the agent waits for the VESTA UI to keep a message it is sent.",
-                 reached="That copy is not kept by the VESTA UI yet; Telegram's message is unaffected, and the copy is "
+                 says="How long the agent waits for VESTA to keep a message it is sent.",
+                 reached="That copy is not kept by VESTA yet; Telegram's message is unaffected, and the copy is "
                          "sent again (kiosk.message_retry_s).", told="")
 
 
 def message_retry_s() -> float:
     return limit("kiosk.message_retry_s", 300, unit="seconds", group="run", lo=30, hi=3600,
-                 says="How often a message the VESTA UI did not keep (unreachable, restarting, refused) is sent to "
+                 says="How often a message VESTA did not keep (unreachable, restarting, refused) is sent to "
                       "it again.",
                  reached="The copy is sent again; the newest copy of each message, never an older one.", told="")
 
@@ -482,7 +482,7 @@ def _kept_lines(ups: list) -> tuple[list, bool]:
 
     ⚠️ ONE SETTING FOR EVERY COPY (architecture review 2026-12-17, item 5; owner: "centralise the configuration"):
     the alert's story kept 20 lines, the fault every line it was ever given, so one long alert grew the Facility
-    record past what the VESTA UI saves (16 December, "House & Pool Relay")."""
+    record past what VESTA saves (16 December, "House & Pool Relay")."""
     from .notice import history_kept        # notice draws the story this fault is told (no import back)
     from vesta_shared import status_words
     # this run's lines only: a run before its last reopening is the fault as it was then, its first line its own
@@ -618,7 +618,7 @@ class Kiosk:
     def _session(self) -> aiohttp.ClientSession:
         """The one connection pool to the Kiosk, kept for every request of this loop.
 
-        ⚠️ ONE SESSION, NOT ONE PER REQUEST (owner, 2026-12-18: "Each save to the VESTA UI is slow"): every request
+        ⚠️ ONE SESSION, NOT ONE PER REQUEST (owner, 2026-12-18: "Each save to VESTA is slow"): every request
         opened its own session, a new connection each time, a dozen for one alert step."""
         loop = asyncio.get_running_loop()
         if self._http is None or self._http.closed or self._http_loop is not loop:
@@ -654,7 +654,7 @@ class Kiosk:
         finally:
             # the tablets' long read waits on purpose: never said slow
             if not path.startswith("/agent/v1/inbox"):
-                timings.slow("The VESTA UI", f"{method} {path.split('?')[0]}", time.monotonic() - start, log)
+                timings.slow("VESTA", f"{method} {path.split('?')[0]}", time.monotonic() - start, log)
 
     async def check(self) -> bool:
         """The agreement version. A Kiosk that speaks another one is not written to."""
@@ -669,7 +669,7 @@ class Kiosk:
         return True
 
     async def public_origin(self) -> str | None:
-        """The VESTA UI's public address as the Kiosk learnt it ("https://vesta.example.com": an alert's "#288-P1" on
+        """VESTA's public address as the Kiosk learnt it ("https://vesta.example.com": an alert's "#288-P1" on
         Telegram links to its card there, telegram.issue_link), kept as `origin`. ⚠️ A FAILED READ KEEPS THE LAST ONE
         KNOWN (owner, 2026-12-07): the Kiosk away, its address has not changed; only its own answer "null" clears it."""
         if not self.enabled:
@@ -677,7 +677,7 @@ class Kiosk:
         try:
             status, data = await self._req("GET", ORIGIN_PATH)
         except KioskError as e:
-            log.debug("The VESTA UI's public address could not be read: %s", e)
+            log.debug("VESTA's public address could not be read: %s", e)
             return self.origin
         if status != 200 or "origin" not in data:
             return self.origin
@@ -692,7 +692,7 @@ class Kiosk:
             try:
                 await self.public_origin()
             except Exception:  # noqa: BLE001 — the last address known stays; the next read comes all the same
-                log.exception("The VESTA UI's public address could not be read")
+                log.exception("VESTA's public address could not be read")
             try:
                 await asyncio.wait_for(stop.wait(), timeout=origin_every_s())
             except asyncio.TimeoutError:
@@ -899,7 +899,7 @@ class Kiosk:
                                             headers={"Content-Type": "text/html; charset=utf-8"},
                                             timeout=aiohttp.ClientTimeout(total=limit(
                     "kiosk.document_timeout_s", 60, unit="seconds", group="run", lo=10, hi=600,
-                    says="How long the agent waits for the VESTA UI to store a fault's page.",
+                    says="How long the agent waits for VESTA to store a fault's page.",
                     reached="The page is not kept with the fault; the fault itself is.", told=""))) as r:
                 if r.status == 200:
                     return did
@@ -909,7 +909,7 @@ class Kiosk:
         except (aiohttp.ClientError, asyncio.TimeoutError) as e:
             raise KioskError(f"POST /agent/v1/fm-document: {type(e).__name__}") from None
         finally:
-            timings.slow("The VESTA UI", "POST /agent/v1/fm-document", time.monotonic() - start, log)
+            timings.slow("VESTA", "POST /agent/v1/fm-document", time.monotonic() - start, log)
 
     async def keep_message(self, record: dict) -> bool:
         """One message as it stands now, kept for the tablet (/agent/v1/vesta-message: added, or replacing the record of
@@ -1015,7 +1015,7 @@ class Kiosk:
 
     async def held_tickets(self, fresh: bool = False) -> dict[str, dict]:
         """{ticket id: fault_of(the record)} of the Facility records, as the Kiosk holds them now. A read refused (the
-        VESTA UI not answering, refusing the key) is a save refused too (kiosk_saves): no save can follow it."""
+        VESTA not answering, refusing the key) is a save refused too (kiosk_saves): no save can follow it."""
         try:
             # the open one_read's copy, else read now; `fresh`: read now, the copy made this read (a repair's decisions)
             data, _rev, _sent = await self._fm_read(fresh)

@@ -1,4 +1,4 @@
-"""An alert's "#288-P1" on Telegram is ONE link to its card in the VESTA UI (owner, 2026-12-07: Telegram made "#288"
+"""An alert's "#288-P1" on Telegram is ONE link to its card in VESTA (owner, 2026-12-07: Telegram made "#288"
 alone a hashtag, which opened nothing): `<public address>/?issue=288`, the address the Kiosk says. Without one known, the
 message goes as before; the Kiosk away, the last address known stays and nothing waits on it."""
 from __future__ import annotations

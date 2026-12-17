@@ -15,7 +15,7 @@ Names, titles, labels, commands and times are written as they are.
 from __future__ import annotations
 
 from .message_format import ROLE_WORDS
-from .status_words import LANGS, lang_of, who
+from .status_words import LANGS, lang_of, person, who
 
 #: Each answer, by situation: English first, then each language that has words for it.
 ANSWERS: dict[str, dict[str, str]] = {
@@ -366,7 +366,7 @@ def outcome(state: str, lang: str, time: str, by: str = "") -> str | None:
     said = words.get("approved" if state in _APPROVED_STATES else state)
     if not said or ("{by}" in said and not by):
         return None
-    return said.format(time=time, by=by)
+    return said.format(time=time, by=person(by, lang))
 
 
 def outcomes(state: str, time: str, by: str = "") -> dict[str, str]:

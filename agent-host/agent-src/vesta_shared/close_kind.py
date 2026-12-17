@@ -1,6 +1,6 @@
 """A person's close of an alert — ONE place says what each kind promises: Done, No action needed, Not a problem.
 
-Telegram's buttons, the VESTA UI's notice and the Cockpit's card hand over only which kind was pressed (`of_button`,
+Telegram's buttons, VESTA's notice and the Cockpit's card hand over only which kind was pressed (`of_button`,
 `of_step`); the alert's life (alert_watch.close), its task (Problems) and the alert desk read the promise from it.
 The words stay where they are (message_format's tables, status_words, the desk's words.yaml), keyed by `words`.
 
@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Close:
-    """A kind of close by a person. `name`: the button's option, as Telegram and the VESTA UI send it. `words`: its key
+    """A kind of close by a person. `name`: the button's option, as Telegram and VESTA send it. `words`: its key
     in the wording tables (message_format.COCKPIT, status_words "cockpit"). `read_again`: the desk reads the alert again
     after its wait (seen_again; still there, it reopens) and it is watched as every close. `holds`: it holds while
     the problem lasts — never watched, never read again, its rule's repeats recorded only (alert_watch.LASTING), the
@@ -42,7 +42,7 @@ KINDS = (DONE, NOTHING, NOT_A_PROBLEM)
 
 
 def of_button(option: str) -> Close | None:
-    """The kind of close a button of an alert stands for (Telegram, the VESTA UI's notice), None for a button that does
+    """The kind of close a button of an alert stands for (Telegram, VESTA's notice), None for a button that does
     not close it (Need help, Open Ticket)."""
     return next((k for k in (DONE, NOT_A_PROBLEM) if k.name == option), None)
 
