@@ -231,13 +231,18 @@ def ship(message: str | None, dry_run: bool, wait_minutes: float, poll_seconds: 
     version = next_version(before) if entry is not None else changelog_version((ROOT / CHANGELOG).read_text())
     if parse_version(version) <= parse_version(before):
         raise ReleaseError(f"{CHANGELOG}'s top entry is {version}, not above {before}: add the new entry at the TOP")
-    skills = any(f.startswith(STARTER_SKILLS) for f in staged)
+    # what ships: the commits not yet on origin/agent-dev and the index (retro, 2026-12-18: counted from the index
+    # alone, a helper's committed starter-skill change was shipped without its fingerprint, unless undone first)
+    committed = git("diff", "--name-only", f"origin/{BRANCH}...HEAD").split()
+    changed = sorted(set(committed) | set(staged))
+    skills = any(f.startswith(STARTER_SKILLS) for f in changed)
     stray = starter_strays()
     if stray:
         raise ReleaseError("the starter folder holds files git does not ship, which would be counted in the skills' "
                            f"fingerprints: {', '.join(stray)}. Delete them, then ship again")
 
-    print(f"VESTA Agent (dev) {before} → {version}: {len(staged)} files staged")
+    print(f"VESTA Agent (dev) {before} → {version}: {len(changed)} files ({len(committed)} committed, "
+          f"{len(staged)} staged)")
     if dry_run:
         print(f"  dry run: would write {version} to {', '.join(VERSION_SITES)}"
               + (f", record {SHIPPED_SKILLS}" if skills else "")
