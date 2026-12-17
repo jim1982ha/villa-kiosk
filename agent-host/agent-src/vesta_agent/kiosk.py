@@ -919,7 +919,7 @@ class Kiosk:
             status, _ = await self._req("POST", "/agent/v1/vesta-message", record)
         if status == 200:
             return True
-        log.warning("The Kiosk did not keep a message for the tablet: it answered %s%s", status,
+        log.warning("The Kiosk did not keep a message for VESTA: it answered %s%s", status,
                     " (a Kiosk older than 2.496.568 keeps none)" if status == 404 else "")
         return False
 
@@ -962,7 +962,7 @@ class Kiosk:
         status, data = await self._req("POST", "/agent/v1/conversation-turn", record)
         if status == 200:
             return True
-        log.warning("The Kiosk did not keep a turn of the tablet's conversation: it answered %s%s", status,
+        log.warning("The Kiosk did not keep a turn of a conversation in VESTA: it answered %s%s", status,
                     f" ({str(data.get('error', ''))[:error_short_chars()]})" if data.get("error") else "")
         return False
 

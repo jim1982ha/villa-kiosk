@@ -20,7 +20,7 @@ import os
 from dataclasses import dataclass
 
 from vesta_shared import villa_recipients
-from vesta_shared.message_format import ROLE_SHORT, ROLE_WORDS
+from vesta_shared.message_format import ROLE_SHORT, ROLE_WORDS, in_vesta
 from vesta_shared.press_words import press_answer
 
 ROLES = tuple(ROLE_WORDS)
@@ -86,12 +86,13 @@ def tablet_profile(chat) -> str | None:
 
 def tablet_person(chat) -> Person | None:
     """Who writes in a tablet's conversation, from the profile the Kiosk stamped: its role's rights, named for the AI by
-    the role ("Owner at the tablet"). English: the tablet's one language (ticket 28 parked). None for any other chat."""
+    the role ("Owner in VESTA": message_format.in_vesta, never "at the tablet", owner 2026-12-18). English: the
+    conversation's one language (ticket 28 parked). None for any other chat."""
     profile = tablet_profile(chat)
     role = tablet_profiles().get(str(profile)) if profile else None
     if not role:
         return None
-    return Person(int(chat), f"{ROLE_WORDS.get(role, role.capitalize())} at the tablet", role, "en")
+    return Person(int(chat), in_vesta(ROLE_WORDS.get(role, role.capitalize())), role, "en")
 
 
 def chat_languages(lists, told: dict[str, str]) -> dict[int, str]:
@@ -307,7 +308,7 @@ class Roster:
     def chat_label(self, chat_id: int) -> str:
         """Which chat this is, in words, never who is in it: "Owner and FM group", "private chat". "" for a tablet's
         conversation (owner, 2026-10-31: Every run read "Reply to Owner at the tablet  private chat"): no Telegram chat,
-        and its person already says "at the tablet" (tablet_person) — so "" means "no Telegram chat" (app.py's prompt).
+        and its person already says "in VESTA" (tablet_person) — so "" means "no Telegram chat" (app.py's prompt).
         ⚠️ THE ROLES' OWN WORDS, IN THEIR ORDER (architecture review round 10: Costs read "fm and owner group", the
         sorted role ids, after every other place had been given the alert card's words): ROLE_SHORT, in ROLES order."""
         if tablet_profile(chat_id) is not None:

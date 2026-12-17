@@ -168,3 +168,24 @@ def test_a_line_kept_before_says_the_vesta_ui_never_the_tablet():
     assert status_words.closed_where("Done on the tablet", "10:00", "Jim", "fr").startswith("Terminé dans VESTA UI")
     assert P.done_where({"close_note": "Not a problem on the tablet (Jim)."}) == "Not a problem in the VESTA UI"
 
+
+def test_a_press_in_vesta_closes_naming_vesta_never_a_tablet(tmp_path):
+    # owner, 2026-12-18 (#333): "✅ Not a problem at 00:34 (Owner at the tablet)": "How do you know there is a tablet?
+    # (actually, there are none)". A press in the VESTA app, on any screen, is the owner's in VESTA, in every language.
+    from vesta_agent import tablet
+    st = Store(str(tmp_path / "s.sqlite"))
+    iid, _ = alert(st, key="k2")
+    owner = tablet.person_of("owner")
+    (said,) = desk.reply(st, iid, "not_a_problem", "owner", datetime.now(timezone.utc), name=owner.name,
+                         place="tablet")["send"]
+    assert said["status"].endswith("(Owner in VESTA).")
+    assert said["status_in"]["fr"].endswith("(Propriétaire dans VESTA).")
+    assert not any("tablet" in s.lower() for s in [said["status"], *said["status_in"].values()])
+
+
+def test_a_press_kept_with_the_old_name_is_said_in_vesta():
+    # a press kept in an alert's story before 2026-12-18 under "Owner at the tablet" is drawn again as said now
+    from vesta_shared import status_words
+    assert status_words.pressed("Need help", "Owner at the tablet", "10:00").endswith("(Owner in VESTA).")
+    assert status_words.pressed("Need help", "Owner at the tablet", "10:00", "de").endswith("(Eigentümer in VESTA).")
+

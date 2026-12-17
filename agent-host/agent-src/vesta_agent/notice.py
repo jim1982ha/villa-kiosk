@@ -154,7 +154,7 @@ def note_step(state, incident: int, stage: str, note: str, note_in: dict | None 
 
 def _kept(history: list[dict]) -> list[dict]:
     """The history with its first notice always kept and the dropped ones counted ("- … 3 earlier notices"); a line kept
-    last (result.seen `last`: "+3 more photos on the tablet") after every other, whatever was told after it (owner,
+    last (result.seen `last`: "+3 more photos in the VESTA UI") after every other, whatever was told after it (owner,
     2026-11-07: it stood mid-list, in time order)."""
     history = [h for h in history if not h.get("last")] + [h for h in history if h.get("last")]
     most = history_kept()

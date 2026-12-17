@@ -106,7 +106,7 @@ def lines(notices, incident: int, lang: str = "en", latest_excluded: int = 0, bo
         at = None if h.get("dropped") else moment(h.get("at"))
         out.append(Line(line_id(h), at, words, frozenset(notices._roles(h) | resent.get(i, set())), h.get("stage"),
                         tuple(h.get("ats") or ())))
-    # "+3 more photos on the tablet": a count of the card, never a moment, after every other line (owner, 2026-11-07)
+    # "+3 more photos in the VESTA UI": a count of the card, never a moment, after every other line (owner, 2026-11-07)
     last = {line_id(h) for h in history if h.get("last")}
     return [x for x in out if x.id not in last] + [x for x in out if x.id in last]
 

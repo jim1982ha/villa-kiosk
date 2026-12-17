@@ -204,10 +204,10 @@ class Aloud:
         took = round(time.monotonic() - began, 1)
         self.state.log("aloud", {"chat": cid, "spoken": spoken, "why": why, "bytes": size, "took": took})
         if spoken:
-            log.info("Answer spoken in the tablet's conversation (%s, %d KB, %.1f s)", profile_of(cid), (size or 0) // 1024,
+            log.info("Answer spoken in the conversation in VESTA (%s, %d KB, %.1f s)", profile_of(cid), (size or 0) // 1024,
                      took)
         else:
-            log.info("Answer not spoken in the tablet's conversation (%s): %s", profile_of(cid), why)
+            log.info("Answer not spoken in the conversation in VESTA (%s): %s", profile_of(cid), why)
 
 
 __all__ = ["Speech", "Aloud", "Said", "Silent", "NO_VOICE", "NOT_SPOKEN", "NONE", "FAILED", "speak_s"]

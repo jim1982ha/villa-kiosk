@@ -100,7 +100,7 @@ class Reads:
             ids = v if isinstance(v, list) else str(v).split(",") if v else []
             hidden = [str(e).strip() for e in ids if "." in str(e) and not self.allows(str(e).strip())]
             if hidden:
-                return ("Not shown to this person on the tablet, so not told to them either: " + ", ".join(hidden)
+                return ("Not shown to this person in VESTA, so not told to them either: " + ", ".join(hidden)
                         + ". Answer without it, and say it is not something you can tell them.")
         return None
 

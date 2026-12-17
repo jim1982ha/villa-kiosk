@@ -46,8 +46,10 @@ RETRY_S, NO_INBOX_S = 10.0, 600.0
 #: How often a conversation that waits for VESTA says so again (the tablet's dots go when it stops saying it).
 TYPING_EVERY_S = 60.0
 #: How the person's message reads to the AI: where it was written, and how that place shows the answer.
-WHERE = ("conversation on the villa's wall tablet (the VESTA Kiosk; apart from every Telegram chat): it shows your text "
-         "as written, plain text, with the camera pictures you looked at and the pages you send")
+#: ⚠️ NO "TABLET" (owner, 2026-12-18: "How do you know there is a tablet? (actually, there are none)"): the VESTA app
+#: is seen on any screen, so the AI must never name a device it cannot know.
+WHERE = ("conversation in VESTA (the VESTA app, on whatever screen the person uses; apart from every Telegram chat): it "
+         "shows your text as written, plain text, with the camera pictures you looked at and the pages you send")
 # who is at a tablet is the who-is-who module's answer (roster.tablet_*): one place for every step that asks
 profiles, chat_of, profile_of = tablet_profiles, tablet_chat, tablet_profile
 
@@ -103,7 +105,7 @@ class Spoken:
         try:
             data = await asyncio.wait_for(self.sink.kiosk.voice(self.name), self.sink._timeout_s())
         except (KioskError, asyncio.TimeoutError) as e:
-            log.warning("A spoken question could not be fetched from the tablet (%s)", type(e).__name__)
+            log.warning("A spoken question could not be fetched from VESTA (%s)", type(e).__name__)
             return "Your spoken question could not be fetched from the VESTA UI. Hold to talk again, or type it."
         return data or "Your spoken question is no longer kept. Hold to talk again, or type it."
 
@@ -160,7 +162,7 @@ class Tablet:
         try:
             return await asyncio.wait_for(self.kiosk.add_turn(record), self._timeout_s())
         except (KioskError, asyncio.TimeoutError) as e:
-            log.warning("An answer could not be written to the tablet (%s): it is written again later", type(e).__name__)
+            log.warning("An answer could not be written to VESTA (%s): it is written again later", type(e).__name__)
             return False
 
     async def _write(self, record: dict, mid: int | None = None) -> bool:
@@ -215,7 +217,7 @@ class Tablet:
             return await asyncio.wait_for(self.kiosk.add_turn(
                 {"key": key("ask", ask), "profile": profile_of(chat), "heard": words.strip()}), self._timeout_s())
         except (KioskError, asyncio.TimeoutError) as e:
-            log.warning("The words heard could not be written to the tablet (%s)", type(e).__name__)
+            log.warning("The words heard could not be written to VESTA (%s)", type(e).__name__)
             return False
 
     def spoken(self, chat: int, ask: dict) -> Spoken:
@@ -232,7 +234,7 @@ class Tablet:
         try:
             name = await asyncio.wait_for(self.kiosk.add_speech(audio, mime), self._timeout_s())
         except (KioskError, asyncio.TimeoutError) as e:
-            log.warning("An answer's sound could not be kept for the tablet (%s)", type(e).__name__)
+            log.warning("An answer's sound could not be kept for VESTA (%s)", type(e).__name__)
             return False
         return bool(name) and await self._write({**was, "speech": name}, mid)
 
@@ -356,7 +358,7 @@ class Tablet:
             html = await asyncio.to_thread(lambda: open(path, "rb").read())
             return await self.kiosk.add_document(html, page_id(html))
         except (OSError, KioskError) as e:
-            log.warning("A page could not be kept for the tablet (%s)", type(e).__name__)
+            log.warning("A page could not be kept for VESTA (%s)", type(e).__name__)
             return None
 
     # ------------------------------------------------------------------ in: the inbox
@@ -381,16 +383,16 @@ class Tablet:
             got = await self.kiosk.inbox(after)
         except KioskError as e:
             if self._said != "unreached":
-                log.warning("The tablet's questions could not be collected: %s", e)
+                log.warning("The questions asked in VESTA could not be collected: %s", e)
             self._said = "unreached"
             return RETRY_S
         if got is None:
             if self._said != "none":
-                log.info("The VESTA Kiosk keeps no questions from the tablet (a version before 2.496.582)")
+                log.info("The VESTA Kiosk keeps no questions asked in VESTA (a version before 2.496.582)")
             self._said = "none"
             return NO_INBOX_S
         if self._said is not None:
-            log.info("The tablet's questions are collected again")
+            log.info("The questions asked in VESTA are collected again")
         self._said = None
         last = int(got.get("last") or 0)
         if after is not None and last < after:
@@ -400,7 +402,7 @@ class Tablet:
         # the Kiosk answers only what came after `after` (its rule, never copied here)
         for ask in got.get("asks") or ():
             if isinstance(ask, dict) and isinstance(ask.get("seq"), int):
-                log.info("A question from the tablet (%s)", ask.get("profile"))
+                log.info("A question asked in VESTA (%s)", ask.get("profile"))
                 background.run(handle(ask), "tablet question", finish=True)
         self._after = last
         self.state.set_tablet_after(last)

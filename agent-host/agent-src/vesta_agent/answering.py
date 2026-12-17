@@ -127,7 +127,7 @@ class Answering:
         self.approvals.answered(approvals, cid, mid, reply.text)
         await self.chat_jobs.replied(cid, mid)
         if timeline is not None:
-            timeline.mark("answer on the tablet")
+            timeline.mark("answer sent")
         if aloud:
             self.later(self.aloud.answer(cid, mid, reply.text, timeline, asked))
         return mid

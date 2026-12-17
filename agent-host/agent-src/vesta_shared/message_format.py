@@ -96,7 +96,7 @@ def acted(what: str, when: str, who: str = "") -> str:
     ⚠️ THE ONE WRITER (architecture review, 2026-10-19): PRESSED, an approval's "Approved / Refused / Expired on …"
     (vesta_agent/approvals.STATES) and the desk's "Noted on …" each wrote the shape again by hand; a change of the
     owner's wording would have reached some of them."""
-    return f"{what} on {when}" + (f" ({who})" if who else "")
+    return f"{what} on {when}" + (f" ({person_now(who)})" if who else "")
 
 
 #: What a person did in the VESTA Kiosk's Cockpit, as a line names it (vesta_shared.kiosk_words writes the line; each
@@ -123,7 +123,7 @@ NIGHT = {"watched": "watched until {until}", "closed": "Closed", "not_back": "it
 #: (Closed in the Cockpit)" or "Done (Done in the Cockpit)" for the same press, and a Telegram Done was later called a
 #: close in the Cockpit): the place said once, here — done_in writes the line.
 ON_TELEGRAM, ON_TABLET, IN_COCKPIT = "telegram", "tablet", "cockpit"
-#: Each place as a line names it after the button: "Need help on the tablet (JM)" (the Kiosk card's story too)
+#: Each place as a line names it after the button: "Need help in the VESTA UI (JM)" (the Kiosk card's story too)
 #: ⚠️ "THE VESTA UI", NEVER "THE TABLET" (owner, 2026-11-08): VESTA is seen on any screen, tablet, phone or computer
 ON_PLACE = {ON_TELEGRAM: "on Telegram", ON_TABLET: "in the VESTA UI", IN_COCKPIT: "in the Cockpit"}
 #: What a line kept before said for the VESTA UI: read as it (status_words.closed_where, problems.done_where)
@@ -133,6 +133,25 @@ ON_TABLET_BEFORE = "on the tablet"
 def place_now(words: str) -> str:
     """Words a line kept before 2026-11-08 ("Done on the tablet") as a line says them now ("Done in the VESTA UI")."""
     return str(words).replace(ON_TABLET_BEFORE, ON_PLACE[ON_TABLET])
+
+
+#: A person who wrote or pressed in the VESTA app (any screen), named by their role: "Owner in VESTA" (roster.
+#: tablet_person; status_words.person writes it in each language). ⚠️ NEVER "AT THE TABLET" (owner, 2026-12-18, #333:
+#: "what do you mean by `tablet`? How do you know there is a tablet? (actually, there are none)"; "Owner in VESTA": "YES").
+IN_VESTA = "in VESTA"
+#: What a press's name said before 2026-12-18 ("Owner at the tablet"): read as it is said now (person_now)
+AT_TABLET_BEFORE = "at the tablet"
+
+
+def in_vesta(role_word: str) -> str:
+    """The name of a person in the VESTA app by their role's word: "Owner in VESTA"."""
+    return f"{role_word} {IN_VESTA}"
+
+
+def person_now(name: str) -> str:
+    """A name kept before 2026-12-18 ("Owner at the tablet") as it is said now ("Owner in VESTA"); any other as it is."""
+    name = str(name)
+    return in_vesta(name[:-len(AT_TABLET_BEFORE) - 1]) if name.endswith(" " + AT_TABLET_BEFORE) else name
 DONE_IN = {ON_TELEGRAM: f"Done {ON_PLACE[ON_TELEGRAM]}", ON_TABLET: f"Done {ON_PLACE[ON_TABLET]}",
            IN_COCKPIT: COCKPIT["closed"]}
 #: …and its "Not a problem while it lasts", by the same places: a close never read again while the problem lasts.
@@ -157,7 +176,7 @@ def done_in(place: str, who: str | None = None, kind: Close = DONE) -> str:
     Telegram (JM)", "No action needed in the Cockpit (JM)"."""
     table, alone = CLOSE_IN[kind.words]
     what = table.get(place, alone)
-    return f"{what} ({who})" if who else what
+    return f"{what} ({person_now(who)})" if who else what
 
 
 def closing(tail: str = "") -> str:

@@ -336,7 +336,7 @@ def seen(incident: int, key: str, note: str, note_in: dict | None = None, at: st
     desk's words ({code: text} in `note_in`), `key` the line it is — the same key again is the SAME line, said anew
     (the engine folds it, notice.Notices.observe: "Seen at Parking → Entrance Left, 18:34–18:35"); `at`: its latest
     moment; `since`: when it began, where a new line stands among the Status lines (in time order); `last`: a line of
-    no moment ("+3 more photos on the tablet"), always the last of them, whatever is told after it."""
+    no moment ("+3 more photos in the VESTA UI"), always the last of them, whatever is told after it."""
     return {"incident_id": int(incident), "key": _key(key), "note": str(note), **_in("note_in", note_in),
             **({"at": str(at)} if at else {}), **({"since": str(since)} if since else {}), **({"last": True} if last else {})}
 

@@ -59,7 +59,8 @@ def test_a_tablet_question_reaches_the_conversation_and_its_answer_lands_as_a_tu
     run = ai.runs[0]
     # entered at the conversation's entry, as the owner, told where it was written and how that place shows the answer
     assert '"""Is the pool pump on?"""' in run["prompt"] and "role owner" in run["prompt"]
-    assert "wall tablet" in run["prompt"] and "apart from every Telegram chat" in run["prompt"]
+    assert "conversation in VESTA" in run["prompt"] and "apart from every Telegram chat" in run["prompt"]
+    assert "tablet" not in run["prompt"].lower()                            # no device it cannot know (owner, 2026-12-18)
     assert run["folder"].endswith(f"chats/{tablet.chat_of('owner')}")       # its own conversation, its own folder
     assert [t["text"] for t in kiosk.conversation("owner")] == ["The pool pump is on."]
     assert agent.tg.sent == []                                             # nothing reached Telegram
@@ -109,7 +110,7 @@ def test_new_conversation_and_a_command_go_through_the_gate_as_on_telegram(agent
     kiosk.person_asks("owner", "/whoami")
     collect(agent)
     # no Telegram id to tell at the tablet: who is signed in there (it went unanswered until review R)
-    assert kiosk.conversation("owner")[-1]["text"] == "You are Owner at the tablet; VESTA answers you as Owner."
+    assert kiosk.conversation("owner")[-1]["text"] == "You are Owner in VESTA; VESTA answers you as Owner."
     # the role in its words, never its code (round 2: the facility manager's tablet ended "…answers you as fm.")
     kiosk.person_asks("ops", "/whoami")
     collect(agent)
@@ -449,7 +450,7 @@ def test_a_button_pressed_on_a_tablet_answer_never_comes_back(agent, kiosk, monk
     # …and says what was chosen, by whom, under its words, as Telegram's copy does
     # (its one bottom line, under an empty line: owner, 2026-12-07)
     assert now["text"].startswith("Read. For a full analysis") and "\n\n" in now["text"] and "Status:" not in now["text"], now["text"]
-    assert now["text"].endswith("(Owner at the tablet)"), now["text"]
+    assert now["text"].endswith("(Owner in VESTA)"), now["text"]
 
 
 def test_an_answer_pressed_before_the_fix_loses_its_buttons_at_the_start(agent, kiosk, monkeypatch):
