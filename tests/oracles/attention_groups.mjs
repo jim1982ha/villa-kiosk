@@ -315,10 +315,8 @@ console.log("\n  one way a problem's entity becomes its card's device, for the o
       "sensor.pump_battery": { attributes: { friendly_name: "Pump Battery" } }, "sensor.other": { attributes: { friendly_name: "Other thing" } } } }).names;
   ck("  ...its names: the device's, the record's entity's and every entity folded onto the device, never another device's",
      ["Pump", "Pump Power", "Pump Battery"].every((n) => names.includes(n)) && !names.includes("Other thing"), names);
-  const cc = readFileSync(new URL("../../src/config/cockpitCard.ts", import.meta.url), "utf8");
-  ck("  ...and the Watched cards name and place their device only through it",
-     /cardDevice\(card, t\.room, \{ entityMap, entities, resolvedRooms, deviceOf: devices\.deviceOf \}\)/.test(cc) && /\.\.\.cardHead\(device, title, hidden \? undefined : t\.room\)/.test(cc)
-       && !/\blabelOf\(|deviceRoomOrRecord\(|roomLabel\(/.test(cc.slice(cc.indexOf("export function confirmingCards"))));
+  // the Watched cards' room: run through the real path in fault_confirm.mjs (a hidden device's Watch card in its room),
+  // never read from the source text
 }
 
 // owner, 2026-10-30: "it's here but not visible in the card on the left" — the onsen pump's row led with the night

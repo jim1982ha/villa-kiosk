@@ -326,6 +326,10 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
 .card-status-fold .announcement-full-status { font-size: var(--text-2xs); color: var(--text-dim); padding-left: 20px; }
 .card-status-fold .announcement-full-status[hidden] { display: none; }
 .messages-card-body .photo-row { justify-content: center; }
+/* ⚠️ THE WORDS AND THE PHOTOS APART (owner, 2026-12-18: "add a padding between the subtext … and the pictures"): the
+   body's 6px between them read as one block; twice that, 12px, on every card (the Inbox's, an issue's, a ticket's:
+   each draws AnnouncementContent in this body) */
+.messages-card-body .announcement-full-text + .photo-row { margin-top: 6px; }
 
 /* a fault the VESTA Agent is confirming: its check in the status green; its card is an open issue's (owner, 2026-10-23) */
 .fault-watched-icon { color: var(--status-usual); }

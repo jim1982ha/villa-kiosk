@@ -123,9 +123,10 @@ ck("  ...nothing wrong: no mark, no sign, no card", E.mark === null && E.sign ==
   const att = attentionFor(problems, () => true);
   const cards = att.attentionGroups.map((g) => ({ title: g.title, room: g.room, opens: g.entityId ?? null }));
   const button = cockpitButtonFor(att, { entities, entityMap, resolvedRooms: { [id]: "Cellar" }, fmData });
-  ck("a hidden device: its fault is still a Cockpit card, under \"Other\", opening nothing; its late task counted in the late tasks' line",
+  // owner, 2026-12-18 ("why does the room is `other` here"): a hidden device's card says its room, as any card does
+  ck("a hidden device: its fault is still a Cockpit card, in the device's room, opening nothing; its late task counted in the late tasks' line",
      JSON.stringify(cards.map((c) => c.title).sort()) === JSON.stringify(["1 maintenance task late", "Old lock battery low"])
-       && cards.every((c) => c.room === "Other" && c.opens === null), cards);
+       && cards.every((c) => c.opens === null) && cards.find((c) => c.title === "Old lock battery low")?.room === "Cellar", cards);
   ck("  ...counted as any problem, and still no badge mark and no window sign: the hidden device itself has none",
      button.count === att.attentionGroups.length && button.level === "warn" && !deviceIssues(att.attentionGroups).amber.has(id)
        && issueSeverity(att.attentionGroups, [id], (x) => x) === null, { button, amber: [...deviceIssues(att.attentionGroups).amber] });
