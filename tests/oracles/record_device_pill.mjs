@@ -75,11 +75,38 @@ for (const [t, what, want] of [[records[0], "a record naming several entities", 
   const g = view.attentionGroups.find((x) => x.items.some((i) => i.ticketId === "t5"));
   const card = hiddenDevices.recordCard(t), pill = recordDevicePill(t, { devices: hiddenDevices, entityMap, entities: all });
   const recap = buildReadiness(all, fmData, view, entityMap).checks.find((c) => c.id === "tickets");
-  ck("a hidden device's record: its Open issues card under \"Other\", opening nothing; the Tickets card the same card, room and pill",
-     g?.key === card.key && g.entityId === undefined && g.room === "Other" && recordCardRoom(card, "Garden", { "lock.example_shed": "Garden" }) === ""
+  ck("a hidden device's record: its Open issues card in the device's room, opening nothing; the Tickets card the same card, room and pill",
+     g?.key === card.key && g.entityId === undefined && g.room === "Garden" && recordCardRoom(card, undefined, { "lock.example_shed": "Garden" }) === "Garden"
        && pill.opens === undefined && pill.label === "Shed lock", { g, card, pill });
   ck("  ...and the Recap counts it as an open fault naming no device",
      recap?.label === "1 open fault" && recap.entityIds.length === 0 && recap.goes[0]?.to.ids.length === 0, recap);
+}
+
+// owner, 2026-12-18: "why does the room is `other` here, since the camera are in the outdoor room, right?" — a card about
+// a gate relay hidden in the villa's system by its integration, with no area of its own, its device in a room. A card's
+// room is the villa's system's answer, for every entity: its own area, else its device's; neither, "Other". From the
+// registry's rows (registryResolve.entityPlaces) through the rooms (devicePlace.resolveRooms) to each card's room.
+{
+  const { entityPlaces } = await import("@/ha/registryResolve");
+  const { resolveRooms } = await import("@/config/devicePlace");
+  const rows = [
+    { entity_id: "switch.example_gate_relay", area_id: null, device_id: "d_bell", hidden_by: "integration" },
+    { entity_id: "lock.example_store", area_id: "a_store", device_id: "d_bell" },
+    { entity_id: "switch.example_loose", area_id: null, device_id: null },
+  ];
+  const places = entityPlaces(rows, [{ id: "d_bell", area_id: "a_yard" }],
+    [{ area_id: "a_yard", name: "Yard", floor_id: null }, { area_id: "a_store", name: "Store", floor_id: null }], []);
+  const ids = rows.map((r) => r.entity_id);
+  const rooms = resolveRooms(ids, places.areaNames, () => null);
+  const all = Object.fromEntries(ids.map((id) => [id, ent(id, id)]));
+  const devs = devicesOf({ ids, entities: all, hidden: new Set(["switch.example_gate_relay"]) });
+  const fmData = { ...EMPTY_FM_DATA, tickets: ids.map((id, n) => rec(`r${n}`, id, id)) };
+  const roomOf = (n) => groupAttention(attentionOf({ devices: devs, entities: all, entityMap: {}, resolvedRooms: rooms, fmData }).attentionItems)
+    .find((g) => g.items.some((i) => i.ticketId === `r${n}`))?.room;
+  ck("an entity with no area of its own, its device in a room, hidden in the villa's system: its card says the device's room",
+     roomOf(0) === "Yard", { room: roomOf(0), rooms });
+  ck("  ...one with an area of its own keeps it, whatever its device's", roomOf(1) === "Store", roomOf(1));
+  ck("  ...one with neither: \"Other\"", roomOf(2) === "Other", roomOf(2));
 }
 
 // the Tickets tab draws that pill: its DeviceChip takes the name and the device from recordDevicePill, nothing else

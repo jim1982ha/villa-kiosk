@@ -97,7 +97,7 @@ export interface AttentionItem {
    *  what the fault is about — it goes onto the device's Unavailable line (mergeFaults). */
   offline?: boolean;
   /** Set on a line about a device hidden in the villa's system (attentionOf): no device card (the hidden device itself
-   *  has none), filed on its own under "Other", opening nothing. */
+   *  has none), filed on its own card (its device's room still said), opening nothing. */
   hidden?: true;
   /** Set on an offline device (kind "unavailable"): it is on the villa's ONE list of critical devices — the one its
    *  "critical devices offline" rule watches (agent-contract.json criticalDevices, owner 2026-10-18): red, the
@@ -745,15 +745,17 @@ export function attentionOf(opts: AttentionInputs): Pick<VillaProblems, "attenti
   // system (devices.isHidden: the device or any of its folded entities) means never listed, picked or carded, and since
   // 2026-10-25 its faults and late tasks were dropped too, so a VESTA finding "an automation still watches this hidden,
   // offline device", which exists BECAUSE it is hidden, was silently lost. Its line is kept, filed on its own under
-  // "Other" (no device card, no room, opening nothing: `hidden`), counted as any problem; its badge, its window's sign
+  // its device's room (no device card, opening nothing: `hidden`), counted as any problem; its badge, its window's sign
   // and its live state stay out (the hidden device has no live line: devices.ids leaves it out).
   // Which card each goes on is the record card's one answer (VillaDevices.recordCard), the Tickets tab's and Closed's too.
   for (const i of items) {
     if (!i.entityId) continue;
-    const device = cardDevice(devices.recordCard({ entityId: i.entityId }), i.room, { entityMap, entities, resolvedRooms, deviceOf: devices.deviceOf });
+    const card = devices.recordCard({ entityId: i.entityId });
+    const device = cardDevice(card, i.room, { entityMap, entities, resolvedRooms, deviceOf: devices.deviceOf });
     if (!device) {
       i.hidden = true;
-      i.room = undefined;
+      // its room is still said (recordCardRoom: a hidden device has its room too, owner 2026-12-18)
+      i.room = recordCardRoom(card, i.room, resolvedRooms) || undefined;
       continue;
     }
     i.device = device;
@@ -830,7 +832,7 @@ export interface VillaAttention extends VillaProblems {
    *  open it. Every list of devices of the profile's passes it. */
   shows: (entityId: string) => boolean;
   /** May this profile be told of a problem about `entityId`: the profile may open it, hidden or not — a hidden device's
-   *  findings are filed under "Other" (attentionOf), never dropped. Every list of problems passes it (the open issues,
+   *  findings are filed on cards of their own (attentionOf), never dropped. Every list of problems passes it (the open issues,
    *  Watch and Closed: config/cockpitIssues). */
   raises: (entityId: string) => boolean;
 }
@@ -853,7 +855,7 @@ export function attentionFor(att: VillaProblems, may: (entityId: string) => bool
   // ⚠️ LISTED IS NOT RAISED (architecture review item 5, 2026-11-13): one predicate, "not hidden and the profile may
   // open it", decided both what a list may name and which problems the profile is told of, so a hidden device's
   // findings were dropped. A device list reads `shows`; a problem reads `raises`, the profile's own visibility alone
-  // (attentionOf has already filed a hidden device's problems under "Other").
+  // (attentionOf has already filed a hidden device's problems on cards of their own).
   const shows = (id: string) => !att.devices.isHidden(id) && may(id);
   // ⚠️ ASKED OF THE DEVICE, NOT OF THE PART (architecture review item 8, 2026-11-14): a dead part's line names the part,
   // and a profile that may open only what is on the map (deviceAccess: `has`) was refused it — the map showed the device's

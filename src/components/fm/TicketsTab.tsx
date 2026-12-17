@@ -81,7 +81,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
   // one answer (VillaDevices.recordCard), the Open issues' too (architecture review item 7, 2026-11-14)
   const { cardOfRecord, recordCard } = useVillaModel().devices;
   const { config, resolvedRooms } = useConfig();
-  /** A ticket's room line: its card's (deviceGroups.recordCardRoom), "Other" for a hidden device's, as its Open issues card. */
+  /** A ticket's room line: its card's (deviceGroups.recordCardRoom), a hidden device's too, as its Open issues card. */
   const roomOf = (t: FmTicket) => roomLabel(recordCardRoom(recordCard(t), t.room, resolvedRooms));
   const { entities } = useHA();
   /** Every card's buttons carried out: Done's form, Need help, Close's question, Reopen's form (WorkButtons). */

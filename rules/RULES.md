@@ -28,6 +28,10 @@ Keep this file short: add a rule only when the owner states one, and remove rule
   them to decide. At most three questions at a time, each standing on its own: what he sees today, what would change,
   and the pick recommended, so "yes" takes it (owner, 2026-12-06: 13 "what do you mean?" in four days). A helper's
   words reach him only rewritten this way.
+- Explain from what his own screen shows (Home Assistant's breadcrumb "Outdoor ▸ Parking Doorbell ▸ Door 1 relay",
+  the card as drawn), never from stored fields he cannot see ("its area is empty"): the cause is said as "the VESTA UI
+  does not do X that Home Assistant does", in at most three short sentences, before any detail (owner, 2026-12-18:
+  "say this properly the first time", after three rewrites of one answer).
 - Review pages: for each item, what the owner sees today, what he would see after, why in one sentence, the cost; code
   details in a folded box. The "after" is a screenshot of the change running in the picture test copy
   (`.scratch/ui-harness`), or a mock-up in the app's own styles at real size, never a diagram (owner, 2026-12-06: "I
