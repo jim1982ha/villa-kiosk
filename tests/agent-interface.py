@@ -748,15 +748,15 @@ async def main() -> None:
     ck("  ...a page that is no document id, or a job that is no text, is dropped", "page" not in got
        and "report" not in got, got)
     await post("/agent/v1/vesta-message", headers=bearer(), json=report)       # the report as it was first sent
-    old_grace = proxy.FM_EVIDENCE_ORPHAN_GRACE_SECONDS
-    proxy.FM_EVIDENCE_ORPHAN_GRACE_SECONDS = 0
+    old_grace, old_every = proxy.FM_EVIDENCE_ORPHAN_GRACE_SECONDS, proxy.FM_PAGE_SWEEP_EVERY_S
+    proxy.FM_EVIDENCE_ORPHAN_GRACE_SECONDS = proxy.FM_PAGE_SWEEP_EVERY_S = 0
     long_ago = time.time() - 3600
     try:
         for name in pages:
             os.utime(TMP / "data" / proxy.FM_EVIDENCE_NAME / f"{name}.html", (long_ago, long_ago))
         proxy._fm_after_write([], [])
     finally:
-        proxy.FM_EVIDENCE_ORPHAN_GRACE_SECONDS = old_grace
+        proxy.FM_EVIDENCE_ORPHAN_GRACE_SECONDS, proxy.FM_PAGE_SWEEP_EVERY_S = old_grace, old_every
     kept_pages = {n: (TMP / "data" / proxy.FM_EVIDENCE_NAME / f"{n}.html").is_file() for n in pages}
     ck("a fault's write sweeps a page nothing names, never a page a kept report names (it no longer goes with a ticket)",
        kept_pages == {"page-en-0001": True, "page-fr-0001": True, "page-loose-01": False}, kept_pages)

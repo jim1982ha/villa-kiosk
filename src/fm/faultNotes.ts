@@ -108,7 +108,8 @@ export interface StoryStep { note: string; at: string }
  *  … (31/10/2026 10:04)" and "Was: … (renamed by VESTA Agent, …)" under its details, lines its edit form never shows):
  *  every step's note, in time order — a person's ("On my way"), the VESTA Agent's line of what happened on Telegram
  *  ("Reminder sent to FM") —, and of its title changes only the LAST (owner, 2026-10-11: "only show the latest one"),
- *  said as what it replaced, "Was: …" (owner, review 26), since the title above already says what it is now; the
+ *  said as the title it replaced, the old title alone (owner, 2026-12-18: the "Was: " before it was redundant; it read
+ *  "Was: …" since review 26), since the title above already says what it is now; the
  *  agent's reading under a title a person wrote is "VESTA reads: …". Each with its moment: the card's folded Status
  *  (StatusFold) draws them line by line, newest last, as an alert's Status. The record's own words (its `note`, what
  *  its form's Details hold) are the card's words. One answer for every card of a record: the Tickets tab's, an open
@@ -125,7 +126,7 @@ export function faultHistory(t: Pick<FmTicket, "updates">): StoryStep[] {
   ups.forEach((u, i) => {
     if (titled[i] === undefined) {
       if (u.note) say(u.note, u.at);
-      if (i === lastTitle) say(`Was: ${u.was}${renamedBy(u)}`, u.at);
+      if (i === lastTitle) say(`${u.was}${renamedBy(u)}`, u.at);
       return;
     }
     if (i !== lastTitle) return;
@@ -136,7 +137,7 @@ export function faultHistory(t: Pick<FmTicket, "updates">): StoryStep[] {
     // an old "Now: …" step names only the new title: what it replaced is the title step before it, when there is one
     const before = u.kind === "retitled" ? u.was : renamed.slice(0, i).filter((x) => x !== undefined).pop();
     // who renamed it, when the step says (a person's rename in the editor, the VESTA Agent's own) — review 29
-    if (before) say(`Was: ${before}${renamedBy(u)}`, u.at);
+    if (before) say(`${before}${renamedBy(u)}`, u.at);
   });
   return out;
 }
