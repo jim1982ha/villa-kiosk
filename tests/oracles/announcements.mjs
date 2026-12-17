@@ -350,6 +350,24 @@ ck("a photo's words: its camera and its time, the time alone when no camera is n
      && propText(viewer[0], "index") === "viewing" && opens.length === 1, [viewer.map((v) => propText(v, "photos")), opens]);
 }
 {
+  // WORDS FIRST, ON EVERY CARD (owner, 2026-12-18): its words right under its state line, then its photos, then its
+  // Status folded where it was
+  const card = draw(h(AnnouncementContent, { announcement: { ...a(13), title: "Visit", text: "Activity while the villa is empty",
+    photos: visitPhotos, story: ["- Alert sent 03:03"], status: "✅ Cleared" } }));
+  const words = card.indexOf("Activity while the villa is empty"), photos = card.indexOf("photo-row"), status = card.indexOf("card-status-fold");
+  ck("a card with words and photos draws its words, then its photos, then its Status",
+     words >= 0 && words < photos && photos < status, card);
+  // "WHAT TO DO" GONE FROM EVERY CARD (owner, 2026-12-18): a message stored before the Agent stopped writing it
+  const old = "<b>#328-P1 Parking</b>\nTo: Owner\n<blockquote>Activity while the villa is empty\nWhat to do: Look at the camera before anything else.</blockquote>";
+  const vestaOld = parseVestaMessage({ seq: 14, key: "incident:328", title: "#328-P1", lead: "Activity while the villa is empty",
+    body: "What to do: Look at the camera before anything else." });
+  ck("a message's \"What to do:\" line is left out of its words; its first line unchanged",
+     readLayout(old).text === "Activity while the villa is empty" && vestaOld?.text === "Activity while the villa is empty"
+     && readLayout("Water leak\nUnder the sink\nWhat to do: Close the valve.").text === "Under the sink"
+     && !draw(h(AnnouncementContent, { announcement: { ...a(15), title: "X", text: "Kept" } })).includes("What to do"),
+     [readLayout(old), vestaOld]);
+}
+{
   // THE STRONGEST STEP'S PHOTO LARGER (owner, 2026-11-07): flagged by the VESTA Agent, first and about twice a tile, the
   // others after it in time order; none flagged, or one photo alone: every tile alike, as recorded
   const flagged = [{ ...visitPhotos[2], strongest: true }, visitPhotos[0], visitPhotos[1], visitPhotos[3]];

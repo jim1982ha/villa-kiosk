@@ -1,6 +1,6 @@
 // src/components/messages/AnnouncementContent.tsx
 // An announcement's own parts, drawn the same wherever it shows: its buttons (the doorbell's Unlock, labels and
-// commands the villa's) with what became of a press, its photos (PhotoRow), and its whole content (photos, words,
+// commands the villa's) with what became of a press, its photos (PhotoRow), and its whole content (words, photos,
 // bottom line, buttons) for
 // the full screen and the Cockpit's Messages (ticket 17 of "One inbox"). The notice draws its one line with the same
 // buttons (components/hud/AnnouncementNotice).
@@ -155,16 +155,18 @@ export function StatusLines({ announcement }: { announcement: Pick<Announcement,
   );
 }
 
-/** Everything an announcement says, below its title: its photos (PhotoRow), all its words, then its Status folded
- *  (fm/CardStatus StatusFold: its card's room and its "To:" its first line, its story, its bottom line) — then `buttons`
- *  (RecordButtons, where the screen shows them under the words). Pure: a check draws it. */
+/** ⚠️ WORDS FIRST, ON EVERY CARD (owner, 2026-12-18: "show the text `Activity while the villa is empty` right after
+ *  the title (like `Done`) and before the main picture. Keep the `Status` line where it is now"; one layout for every
+ *  card, as the notice's and the night screen's): everything an announcement says, below its state line: all its words,
+ *  then its photos (PhotoRow), then its Status folded (fm/CardStatus StatusFold: its story, its bottom line) — then `buttons` (RecordButtons, where the screen shows them under the words).
+ *  Pure: a check draws it. */
 export function AnnouncementContent({ announcement, buttons }: { announcement: Announcement; buttons?: ReactNode }) {
   return (
     <>
-      <PhotoRow photos={announcement.photos} />
       {announcement.text && <p className="announcement-full-text">{announcement.text}</p>}
-      {/* VESTA's card: where it is and whom it was for, its Status story, then where it stands, as on Telegram */}
-      <StatusFold to={announcement.to} lines={announcement.story ?? []} status={announcement.status} />
+      <PhotoRow photos={announcement.photos} />
+      {/* VESTA's card: its Status story, then where it stands, as on Telegram */}
+      <StatusFold lines={announcement.story ?? []} status={announcement.status} />
       {buttons}
     </>
   );

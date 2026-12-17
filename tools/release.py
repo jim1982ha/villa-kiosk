@@ -146,17 +146,18 @@ def published_version() -> str | None:
 
 
 def ci_state(sha: str) -> str:
-    """"success" | "failure" | "pending" | "unknown": the CI runs of `sha` (the repository is public)."""
+    """"success" | "failure" | "pending" | "unknown (<why>)": the CI runs of `sha` (the repository is public)."""
     m = re.search(r"github\.com[:/]([^/]+)/([^/.]+?)(?:\.git)?$", git("remote", "get-url", "origin").strip())
     if not m:
-        return "unknown"
+        return "unknown (origin is not a GitHub repository)"
     api = f"https://api.github.com/repos/{m.group(1)}/{m.group(2)}/actions/runs?head_sha={sha}&per_page=20"
     try:
         req = urllib.request.Request(api, headers={"Accept": "application/vnd.github+json"})
         with urllib.request.urlopen(req, timeout=10) as r:
             runs = json.load(r).get("workflow_runs") or []
-    except Exception:  # noqa: BLE001 — not knowing is not failing
-        return "unknown"
+    except Exception as e:  # noqa: BLE001 — not knowing is not failing
+        # a 403 is GitHub's limit of 60 calls an hour without a token
+        return f"unknown ({e})"
     if any(r.get("conclusion") == "failure" for r in runs):
         return "failure"
     return "success" if runs and all(r.get("status") == "completed" for r in runs) else "pending"
@@ -246,24 +247,42 @@ def ship(message: str | None, dry_run: bool, wait_minutes: float, poll: float = 
 
 
 # ── backport ─────────────────────────────────────────────────────────────────
-def backport(owner_asked: bool, dry_run: bool, wait_minutes: float, poll: float = 30, ci=ci_state) -> int:
+def settled(ci, sha: str, minutes: float, poll: float, clock=time.monotonic, sleep=time.sleep) -> str:
+    """`sha`'s CI state once it is no longer "pending" (queued or running), or "pending" after `minutes`: asked at
+    once, then every `poll` s, the last time at the deadline."""
+    deadline = clock() + minutes * 60
+    while (s := ci(sha)) == "pending" and clock() < deadline:
+        sleep(min(poll, deadline - clock()))
+    return s
+
+
+def backport(owner_asked: bool, dry_run: bool, wait_minutes: float, poll: float = 60, ci=ci_state,
+             ci_minutes: float = 20, clock=time.monotonic, sleep=time.sleep) -> int:
     """Merge origin/dev2 into origin/main in a temporary worktree. main's own folders (the channels CI writes there:
-    on main, not on dev2) are kept; every other path must equal dev2's, which dev2's green CI already checked."""
+    on main, not on dev2) are kept; every other path must equal dev2's, which dev2's green CI already checked.
+    ⚠️ IT WAITS FOR DEV2'S CI (retro, owner 2026-12-18: "Do"): right after ship's PUBLISHED, dev2's run is still going
+    and a backport refused at once; it waits up to `ci_minutes` while that run is queued or running, merges once
+    green, refuses on a failure, an unknown state (with its reason) or when still running at the end. One call every
+    `poll` s, as ship's (one a minute): GitHub allows 60 an hour without a token, and the defaults stay under it, dev2's
+    wait at most 21 calls (20 min) and main's build wait at most 31 (30 min), 52 in all."""
     if not owner_asked:
         raise ReleaseError("main changes only when the owner asks: run with --owner-asked")
     git("fetch", "-q", "origin", BRANCH, "main")
     want = config_version(git("show", f"origin/{BRANCH}:{CONFIG}"))
     head = git("rev-parse", f"origin/{BRANCH}").strip()
-    state = ci(head)
-    print(f"backport {BRANCH} {want} ({head[:8]}, its CI: {state}) into main")
     if dry_run:
+        print(f"backport {BRANCH} {want} ({head[:8]}, its CI: {ci(head)}) into main")
         return 0
     already = subprocess.run(["git", "merge-base", "--is-ancestor", head, "origin/main"], cwd=ROOT, capture_output=True)
     if already.returncode == 0:              # a second backport of the same dev2: say so, never a traceback
         print(f"  main already has {BRANCH} {want}: nothing to backport")
         return 0
+    print(f"backport {BRANCH} {want} ({head[:8]}) into main: waiting ≤ {ci_minutes:g} min for its CI…")
+    state = settled(ci, head, ci_minutes, poll, clock, sleep)
     if state != "success":
-        raise ReleaseError(f"{BRANCH}'s CI for {head[:8]} is {state}, not green: nothing merged")
+        late = f" after {ci_minutes:g} min" if state == "pending" else ""
+        raise ReleaseError(f"{BRANCH}'s CI for {head[:8]} is {state}{late}, not green: nothing merged")
+    print("  its CI is green")
     on = lambda ref: set(git("ls-tree", "--name-only", ref).split())
     keep = on("origin/main") - on(f"origin/{BRANCH}")
     wt = Path(tempfile.mkdtemp(prefix="backport-")) / "main"

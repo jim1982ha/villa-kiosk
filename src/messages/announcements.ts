@@ -270,6 +270,15 @@ function plain(html: string): string {
     .split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
 }
 
+/** ⚠️ A CARD'S WORDS NEVER SAY "WHAT TO DO" (owner, 2026-12-18: "in all cards: remove the redundant line `What to do:...`
+ *  … as this is useless information"): the VESTA Agent wrote it under its alerts and on its faults' notes until the
+ *  release that stopped (2026-12-18); messages and notes stored by it, and Agents not yet updated, still carry it. Its
+ *  line is left out of text the Agent or the villa wrote: a message read here, an Agent fault's note
+ *  (fm/faultNotes ticketNote). Never a person's own words. Pure: tests/oracles/announcements.mjs drives it. */
+export function cardWords(text: string): string {
+  return text.split("\n").filter((l) => !/^\s*What to do:\s/.test(l)).join("\n");
+}
+
 /** The words a message's layout is read back by, READ FROM THE AGREEMENT (agent-contract.json `layout`, owner,
  *  2026-11-26: the Agent writes them, so a word changed there is read here with no copy to follow). */
 const escaped = (w: string): string => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -283,11 +292,11 @@ export function readLayout(message: string): Pick<Announcement, "title" | "to" |
   if (!title) {
     // The plain text an automation sends when the layout is missing: its first line is its title.
     const [first = "", ...rest] = plain(message).split("\n");
-    return { title: first, to: "", text: rest.join("\n"), status: "" };
+    return { title: first, to: "", text: cardWords(rest.join("\n")), status: "" };
   }
   const to = TO_LINE.exec(head.replace(title[0], ""));
   const quotes = [...head.matchAll(/<blockquote[^>]*>([\s\S]*?)<\/blockquote>/gi)].map((m) => plain(m[1]));
-  return { title: plain(title[1]), to: to ? plain(to[1]) : "", text: quotes.filter(Boolean).join("\n"), status: plain(tail) };
+  return { title: plain(title[1]), to: to ? plain(to[1]) : "", text: cardWords(quotes.filter(Boolean).join("\n")), status: plain(tail) };
 }
 
 /** ⚠️ A MESSAGE'S CARD: ITS NAME, THEN THE REST (owner, 2026-11-05): VESTA's title is a sentence or two; its card's strip
@@ -362,8 +371,8 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is
 
 /**
  * One of VESTA's cards as the add-on keeps it (agent-contract.json `vestaMessage`), read as an announcement so every
- * screen draws it the way it draws the villa's: its title as Telegram heads it ("#91-P2 (new)"), "To:", its alert and
- * "What to do", its Status story and bottom line, its snapshot, its buttons (ticket 22 of "One inbox": pressed on the
+ * screen draws it the way it draws the villa's: its title as Telegram heads it ("#91-P2 (new)"), "To:", its alert's
+ * words, its Status story and bottom line, its snapshot, its buttons (ticket 22 of "One inbox": pressed on the
  * tablet as on Telegram, vestaButtons). null for anything this build cannot read. Pure: tests/oracles/messages_model.mjs.
  */
 export function parseVestaMessage(raw: unknown): Announcement | null {
@@ -390,9 +399,9 @@ export function parseVestaMessage(raw: unknown): Announcement | null {
   };
 }
 
-/** A card's words under its lead line. */
+/** A card's words under its lead line (cardWords: no "What to do"). */
 const withLead = (lead: string | undefined, body: unknown): string =>
-  [lead, body].filter((x): x is string => typeof x === "string" && x.trim() !== "").join("\n");
+  cardWords([lead, body].filter((x): x is string => typeof x === "string" && x.trim() !== "").join("\n"));
 
 /** The `languages` of a stored card, read: each version's words, its bottom line (the last of its `status`), its page. */
 function versionsOf(raw: unknown): Record<string, LanguageVersion> | undefined {
