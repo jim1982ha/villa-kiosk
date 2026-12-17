@@ -433,8 +433,20 @@ class KioskMessages:
         iid = incident_of(key)
         if iid is None or self.fault is None:
             return
+        # ⚠️ THE WORDS STOP WAITING, THE FAULT IS NEVER CUT (architecture review, 2026-12-17, #331 at 11:32:39): the
+        # time limit cancelled the fault's bringing up to date while it waited for the repair, each of its reads and
+        # writes allowed kiosk.timeout_s (30s) behind a 10s limit; the card waited for the next repair. Now the words go
+        # after the limit and the fault lands as soon as it can.
+        job = background.run(self._fault(iid), "kiosk push: fault", finish=True)
         try:
-            await asyncio.wait_for(self.fault(iid), self._timeout_s())
+            await asyncio.wait_for(asyncio.shield(job), self._timeout_s())
+        except asyncio.TimeoutError:
+            log.info("Alert #%s: its Kiosk fault is still being brought up to date; its message goes now", iid)
+
+    async def _fault(self, iid: int) -> None:
+        """Alert `iid`'s fault brought up to date (`fault`), a failure said: the repair after the result does it."""
+        try:
+            await self.fault(iid)
         except Exception as e:  # noqa: BLE001 — the words go anyway
             log.warning("Alert #%s: its Kiosk fault could not be brought up to date with its message (%s)", iid,
                         type(e).__name__)
