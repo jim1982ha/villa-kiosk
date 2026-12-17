@@ -218,8 +218,8 @@ console.log("\n  a hidden device: no device card in any section, its faults file
   const issuesWith = (hidden) => {
     const devs = devicesOf({ ids: ids.filter((id) => !hidden.has(id)), hidden });
     const view = attentionFor({ devices: devs, attentionItems: attentionOf({ devices: devs, entities, entityMap: {},
-      resolvedRooms: {}, fmData: hdata }).attentionItems }, () => true);
-    return cockpitIssues(view, { fmData: hdata, cadence: CADENCE, now: new Date(NOW), entities, entityMap: {}, resolvedRooms: {} });
+      resolvedRooms: { "lock.door": "Hall" }, fmData: hdata }).attentionItems }, () => true);
+    return cockpitIssues(view, { fmData: hdata, cadence: CADENCE, now: new Date(NOW), entities, entityMap: {}, resolvedRooms: { "lock.door": "Hall" } });
   };
   const about = (cards) => cards.filter((c) => c.entityId === "lock.door").map((c) => c.key);
   const seen = issuesWith(new Set()), quiet = issuesWith(new Set(["lock.door"]));
@@ -238,8 +238,8 @@ console.log("\n  a hidden device: no device card in any section, its faults file
   const filed = (cards, key) => cards.filter((c) => c.key === key).map((c) => ({ room: c.room, opens: c.entityId ?? null }));
   ck("  ...hidden in the villa's system: no card about the device, open or watched; its faults each their own card under \"Other\", opening nothing",
      about(quiet.open).length === 0 && about(quiet.watched).length === 0
-     && JSON.stringify(filed(quiet.open, "item:fault:h1")) === JSON.stringify([{ room: "Other", opens: null }])
-     && JSON.stringify(filed(quiet.watched, "watched:w1")) === JSON.stringify([{ room: "Other", opens: null }])
+     && JSON.stringify(filed(quiet.open, "item:fault:h1")) === JSON.stringify([{ room: "Hall", opens: null }])
+     && JSON.stringify(filed(quiet.watched, "watched:w1")) === JSON.stringify([{ room: "Hall", opens: null }])
      && quiet.watched.map((c) => c.key).join() === "watched:device:lock.back,watched:w1,watched:device:switch.pump,watched:device:lock.side"
      && quiet.open.length === seen.open.length,
      { open: quiet.open.map((c) => c.key), watched: quiet.watched.map((c) => c.key) });

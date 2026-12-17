@@ -30,7 +30,7 @@ import type { FmData, FmTicket } from "@/fm/fmTypes";
 import type { HassEntity } from "@/types/ha.types";
 import { alertStage, statusWords, type Announcement } from "@/messages/announcements";
 import { labelOf } from "./EntityMap";
-import type { VillaDevices } from "./deviceGroups";
+import { recordCardRoom, type VillaDevices } from "./deviceGroups";
 import { faultOrigin, lineOrigin } from "@/fm/faultOrigin";
 import { attentionSeverity, cardDevice, cardFocused, cardHead, friendlyIn, stateLineId, type AttentionGroup, type AttentionItem, type AttentionSeverity, type LinkTab } from "./attention";
 
@@ -658,19 +658,19 @@ interface CardsOpts {
 
 /** The card of a fault no longer open: titled by its device and its room as an open issue's is, its fault's title as
  *  its line and how it closed (`did`) under it; a Reopen only under Closed, on a "Not a problem while it lasts".
- *  None when the profile may not see its device; on no device card, under "Other", when its device is hidden in the
+ *  None when the profile may not see its device; on no device card, in its device's room, when its device is hidden in the
  *  villa's system (as attention.attentionOf files the open one). */
 function clearedCard(t: FmTicket, did: string, opts: CardsOpts, own: Pick<CardView, "key" | "look" | "nextCheck" | "watched" | "closedAt" | "erases">): CardView[] {
   const { devices, entities, entityMap, resolvedRooms, may } = opts;
-  // its card as an open issue's (VillaDevices.recordCard: its device, or its own card under "Other" for a hidden one)
+  // its card as an open issue's (VillaDevices.recordCard: its device, or its own card for a hidden one)
   const card = devices.recordCard(t);
   if (card.entityId !== undefined && !may(card.entityId)) return [];
-  const hidden = card.entityId !== undefined && card.opens === undefined;
   const device = cardDevice(card, t.room, { entityMap, entities, resolvedRooms, deviceOf: devices.deviceOf });
   const title = faultName(t);
   return [{
     ...own,
-    ...cardHead(device, title, hidden ? undefined : t.room),
+    // a hidden device's card has its room too (recordCardRoom, owner 2026-12-18)
+    ...cardHead(device, title, recordCardRoom(card, t.room, resolvedRooms)),
     entityId: device?.key,
     // ⚠️ A CLOSED CARD NEVER WEARS THE WATCH (owner, 2026-11-07: Closed cards showed the Watch list's green check):
     // the check is the Watch card's alone; a closed one wears where it came from, as an open issue does, in the status

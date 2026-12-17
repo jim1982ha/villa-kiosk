@@ -429,7 +429,7 @@ export interface RecordCard {
   /** That entity's device (the fold), hidden or not: what its device pill names. */
   deviceId?: string;
   /** The device whose card it is on, and what a tap on it opens; undefined on no device, or on one hidden in the
-   *  villa's system (it has no window: the record is a card of its own under "Other"). */
+   *  villa's system (it has no window: the record is a card of its own, saying its room). */
   opens?: string;
 }
 
@@ -451,10 +451,11 @@ export function recordCardOf(ctx: { deviceOf: (id: string) => string; isHidden: 
 }
 
 /** The room line of a record's card (RecordCard): its device's room now (devicePlace.recordRoomNow: the device, else
- *  its entity, else the room stored with the record), the stored room when it names no device, none ("Other") on a
- *  hidden device's card, as its Open issues card has it. "" for none. */
+ *  its entity, else the room stored with the record), the stored room when it names no device. "" for none.
+ *  ⚠️ A HIDDEN DEVICE HAS ITS ROOM TOO (owner, 2026-12-18: "why does the room is `other` here", on a card about the
+ *  gate's relay, hidden in the villa's system by its integration, whose device is in a room): its card still opens
+ *  nothing (no window), but says the room the villa's system gives it, as every other card does. */
 export function recordCardRoom(card: RecordCard, stored: string | undefined, rooms: Readonly<Record<string, string | undefined>>): string {
-  if (card.entityId !== undefined && card.opens === undefined) return "";
   return recordRoomNow(rooms, card.entityId !== undefined && card.deviceId !== undefined
     ? { key: card.deviceId, entityId: card.entityId } : null, stored);
 }
@@ -485,7 +486,7 @@ export interface VillaDevices {
   hasPart(entityId: string): boolean;
   /** The device `entityId` belongs to (the fold, deviceOf below): what every count "per device" counts by. */
   deviceOf(entityId: string): string;
-  /** THE card a record is filed under (recordCardOf): its device, or a card of its own under "Other" for one on no
+  /** THE card a record is filed under (recordCardOf): its device, or a card of its own for one on no
    *  device or on a device hidden in the villa's system. Open issues, Watch, Closed, the Tickets tab, the counts and the
    *  Recap all ask this. */
   recordCard(r: RecordRef): RecordCard;
