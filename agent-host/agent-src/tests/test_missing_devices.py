@@ -262,3 +262,64 @@ def test_a_part_turned_off_in_the_villas_system_is_not_missing_and_its_fault_cle
     sys.path.insert(0, os.path.join(SKILL, "scripts"))
     from endings import OFF_NOTE
     assert OFF_NOTE in r.stdout, "its fault closes with the turned-off ending"
+
+
+# ---- a missing device's fault ends by the one table of endings (endings.ENDS), whichever check reads it ----------
+# Architecture review (owner, 2026-12-17: "Do all the recommended ones"): its endings lived in a side list each check
+# called on its own; the table was made after three fixes reached only one of the two checks.
+
+def _endings():
+    sys.path.insert(0, os.path.join(SKILL, "scripts"))
+    import endings
+    return endings
+
+
+def _missing_fault(fid=7):
+    return {"id": fid, "rule_id": "PM-MISSING", "entity_id": LOCK, "detail": json.dumps({"entities": [LOCK, BATT]})}
+
+
+def test_a_missing_fault_whose_device_answers_again_ends_back_in_the_villas_system():
+    E = _endings()
+    end = E.ending(_missing_fault(), E.missing_reading(present={LOCK: _st("locked")}))
+    assert end is not None and end.note == "Cleared: back in the villa's system." and not end.handed
+
+
+def test_a_missing_fault_whose_part_is_turned_off_ends_saying_turned_off_parts_are_not_watched():
+    E = _endings()
+    end = E.ending(_missing_fault(), E.missing_reading(present={LOCK: _st("locked")}, off={BATT}))
+    assert end is not None and end.note == "Cleared: back in the villa's system."   # one part answers: back first
+    end = E.ending(_missing_fault(), E.missing_reading(off={BATT}, forgotten={LOCK}))
+    assert end is not None and end.note == (
+        "Closed: this part is turned off in the villa's system, and turned-off parts are not watched.")
+    assert E.ending(_missing_fault(), E.missing_reading(off={BATT})) is None   # the lock still missing: still open
+
+
+def test_a_missing_fault_a_person_closed_ends_removed_on_purpose():
+    E = _endings()
+    end = E.ending(_missing_fault(7), E.missing_reading(dismissed=[7]))
+    assert end is not None and end.note == "Closed: removed on purpose, no longer watched." and not end.handed
+    assert E.ending(_missing_fault(8), E.missing_reading(dismissed=[7])) is None
+
+
+def _turned_off(tmp):
+    """The door's battery not found and its fault opened by the 5-minute check, then the villa's registry listing that
+    part turned off on purpose (owner, 2026-12-11: a camera's substream, disabled, read "missing")."""
+    _seen(tmp)
+    _recheck(tmp, {TH: _st(), LOCK: _st("locked")}, T0, not_found=[BATT])
+    assert len(_missing(tmp)) == 1
+    (tmp / "fx" / "registry.json").write_text(json.dumps(
+        {"entities": [{"entity_id": BATT, "disabled_by": "user"}], "areas": [], "devices": []}))
+
+
+OFF_SAID = "Closed: this part is turned off in the villa's system, and turned-off parts are not watched."
+
+
+def test_the_night_check_closes_a_missing_part_turned_off_saying_so(tmp_path):
+    _turned_off(tmp_path)
+    r = subprocess.run([sys.executable, os.path.join(SKILL, "scripts", "nightly.py"), "--pack", _pack(tmp_path),
+                        "--store", str(tmp_path / "s.sqlite"), "--fixture-dir", str(tmp_path / "fx"), "--skip-raw",
+                        "--as-of", "2026-10-31", "--out", str(tmp_path / "res.json")],
+                       capture_output=True, text=True, env={**os.environ, "PYTHONPATH": PYTHONPATH}, timeout=120)
+    assert r.returncode == 0, r.stderr
+    assert _missing(tmp_path) == []
+    assert [t["close_note"] for t in Store(str(tmp_path / "s.sqlite")).tasks(None)] == [OFF_SAID]
