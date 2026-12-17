@@ -172,7 +172,7 @@ def clues(c: "Ctx") -> tuple[list[dict], list[str]]:
                             "figures": f, "horizon": e.get("horizon"), "severity": e.get("severity"),
                             "title": _fill(e.get("title") or "{subject}: " + str(e.get("name") or ""), f),
                             "group_title": e.get("group_title"),
-                            "playbook": {k: _fill(e.get(k), f) for k in ("look_at", "means", "check", "ask", "cost_of_ignoring")
+                            "playbook": {k: _fill(e.get(k), f) for k in ("look_at", "means", "ask", "cost_of_ignoring")
                                          if e.get(k)}})
     c._clues = (out, problems)
     return c._clues
@@ -273,7 +273,7 @@ def one_list(clue_rows: list[dict], problems: list[dict], device_of, name_of, ho
         add({"from": "clue", "kind": f"{cl['group']}/{cl['entry']}",
              "device": device_of(f.get("entity_id"), cl["subject"] or cl["id"], bool(f.get("whole_device"))),
              "subject": cl["subject"], "title": cl["title"], "severity": sev, "horizon": cl.get("horizon") or horizon.get(sev),
-             "why": cl["playbook"].get("means", ""), "check": cl["playbook"].get("check", ""), "ask": cl["playbook"].get("ask", ""),
+             "why": cl["playbook"].get("means", ""), "ask": cl["playbook"].get("ask", ""),
              "cost": cl["playbook"].get("cost_of_ignoring", ""), "since": str(f.get("since") or f.get("step_date") or f.get("change_date") or ""),
              "figures": f, "task_ids": [], "also": [], "group_title": cl.get("group_title"), "look_at": cl["playbook"].get("look_at", ""),
              "entity_ids": [f["entity_id"]] if f.get("entity_id") else []})
@@ -282,7 +282,7 @@ def one_list(clue_rows: list[dict], problems: list[dict], device_of, name_of, ho
         whole = pr["kind"] in WHOLE_DEVICE
         add({"from": "task", "kind": pr["kind"], "device": device_of(pr.get("entity_id"), pr["id"], whole),
              "subject": name_of(pr.get("entity_id"), whole) or title, "title": title, "severity": pr["severity"],
-             "horizon": horizon.get(pr["severity"]), "why": "", "check": pr.get("check") or "", "ask": "", "cost": "",
+             "horizon": horizon.get(pr["severity"]), "why": "", "ask": "", "cost": "",
              "since": pr["since"], "figures": pr["figures"], "task_ids": [pr["id"]], "also": [], "group_title": None,
              "entity_ids": [pr["entity_id"]] if pr.get("entity_id") else []})
 

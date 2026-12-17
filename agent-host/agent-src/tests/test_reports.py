@@ -182,6 +182,31 @@ def test_the_playbook_turns_the_villas_data_into_one_list_of_what_needs_doing(tm
     assert {w["id"] for w in facts["to_write"]} >= {f"{step['id']}.reading", f"{step['id']}.ask", "quiet"}
 
 
+def test_the_weekly_page_gives_no_on_site_advice_under_an_open_problem(tmp_path):
+    # owner, 2026-12-18 (asked whether the weekly report's "what to check or do on site" line goes too: "yes"): under
+    # each open problem the page says what was seen and the question to ask, never what to check or do on site — not
+    # from the playbook, not from a finding the night stored with its advice before
+    import re
+    from vesta_shared.store import Store
+    fx = _villa(tmp_path)
+    Store(str(tmp_path / "s.sqlite")).raise_finding(
+        "PM-POWER-CHANGE", "sensor.example_pump_power", "power", "2026-10-03", "P3",
+        "Garden pump draws 13% lower than its 30-day normal (740 W vs 850 W).",
+        {"change_pct": -12.9, "check": "Empty the basket and check the valves."})       # stored before 0.12.585
+    printed, facts = _facts(tmp_path, fx)
+    rows = facts["sections"]["todo"]["rows"]
+    assert {r["kind"] for r in rows} >= {"PM-POWER-CHANGE", "locks_and_doors/a safety device offline"}
+    assert not [w for w in printed["to_write"] if w["id"].endswith(".check")]           # no advice sentence asked
+    r = _run(COMPOSE, "fm-weekly", "--facts", str(tmp_path / "facts.json"), "--out", str(tmp_path / "page.html"))
+    assert r.returncode == 0, r.stderr
+    page = (tmp_path / "page.html").read_text()
+    todo = page[page.index("Do this week"):]
+    todo = todo[:todo.index("</section>")]
+    assert "Empty the basket" not in todo
+    acts = re.findall(r'<div class="act">(.*?)</div>', todo, re.S)
+    assert acts and all(a.strip().endswith("?") for a in acts), acts                   # the question to ask, alone
+
+
 def test_what_did_not_happen_is_said_only_for_what_was_watched(tmp_path):
     # villa, 2026-10-01: "no equipment missed its schedule" for a week the agent never listened to
     import sqlite3
@@ -422,7 +447,7 @@ def test_html_like_text_the_ai_writes_shows_as_text_and_breaks_nothing():
              "sections": {"headline": {"colour": "amber", "text": "Amber"},
                           "todo": {"rows": [{"id": "t1", "title": "Pool pump", "severity": "P2", "why": "Less water"}]}}}
     page = compose.page(facts, {"headline": 'It showed as raw code ("<a class=…>"). <script>alert(1)</script>',
-                                "t1.check": "empty the baskets: https://www.example.org/pump/."})
+                                "t1.ask": "were the baskets emptied: https://www.example.org/pump/."})
     assert "&lt;a class=…&gt;" in page and "&lt;script&gt;alert(1)&lt;/script&gt;" in page
     assert "<a class=…>" not in page and "<script>" not in page
     # the link further down is still exactly one link, closed where it should be

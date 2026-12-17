@@ -75,6 +75,12 @@ STILL_THERE = "Still there after the close."
 JUDGED_DAY = "judged_day"
 
 
+def _without_check(detail: dict) -> dict:
+    """A finding's detail without the on-site advice ("check") a night check stored in it before 0.12.585 — no longer
+    said in any report (owner, 2026-12-18: "useless information"), so never read nor carried on."""
+    return {k: v for k, v in detail.items() if k != "check"}
+
+
 def occurrences(finding: dict | None) -> list[str]:
     """The days a finding was seen in the AGAIN_DAYS up to its latest reopening (kept to that window as it reopens)."""
     if not finding:
@@ -347,8 +353,7 @@ class Problems:
         self._may_write()
         was = self._card_words(f"finding:{int(row['id'])}")
         self.store.raise_finding(finding.rule_id, finding.entity_id, finding.family, row["opened_day"], finding.severity,
-                                 finding.summary, {**json.loads(row["detail"] or "{}"), **finding.detail,
-                                                   "check": finding.check})
+                                 finding.summary, {**_without_check(json.loads(row["detail"] or "{}")), **finding.detail})
         self._reworded(f"finding:{int(row['id'])}", was)
 
     # ⚠️ EVERY MOVE OF A FAULT SAID (owner, 2026-11-13: two faults "Cleared" during a restart, nothing in the Agent's
@@ -499,7 +504,6 @@ class Problems:
                 held.append({"rule_id": f.rule_id, "entity_id": f.entity_id, "severity": f.severity})
                 continue
             f.day = day
-            f.detail["check"] = f.check
             prev_row = self.store.open_finding(f.rule_id, f.entity_id)
             prev = json.loads(prev_row["detail"] or "{}") if prev_row else {}
             if prev and f.rule_id in state_rules:
@@ -557,7 +561,7 @@ class Problems:
                         "reopen_note") or "Back again."))
                 else:
                     old_tasks.append({"task_id": tid, "todo_summary": (self.store.task(tid) or {}).get("summary") or "",
-                                      "check": d.get("check") or "", "severity": d["severity"], "entity_id": d["entity_id"]})
+                                      "severity": d["severity"], "entity_id": d["entity_id"]})
         if held:
             self.store.audit("preventive-maintenance", "suppressed_maintenance",
                              {"findings": held, "day": day})
@@ -1036,8 +1040,8 @@ class Problems:
             out.append({"id": f"finding-{f['id']}", "source": f"finding:{f['id']}", "rule_id": f["rule_id"],
                         "entity_id": f["entity_id"], "severity": f["severity"],
                         "title": named["headline"], "detail": named["detail"], "again": back,
-                        "check": d.get("check") or "", "since": since, "incident": None,
-                        "figures": {k: v for k, v in d.items() if isinstance(v, (int, float, str)) and k != "check"}})
+                        "since": since, "incident": None,
+                        "figures": {k: v for k, v in _without_check(d).items() if isinstance(v, (int, float, str))}})
         for i in self.store.incidents(open_only=True):
             p = notes_of(i)
             src = f"incident:{i['id']}"

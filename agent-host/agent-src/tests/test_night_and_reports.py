@@ -29,7 +29,7 @@ def test_a_pump_that_ran_short_keeps_its_fault_until_a_quiet_night(tmp_path):
     v = make_agent(tmp_path, {}, roster=Roster.of(fm=[(222, "Fabien")]), kiosk=k)
     st = Store(v.s.store_path)
     f = R.Finding("PM-RUNHOURS", "sensor.pool_pump_power", "pool_pump", "power", "P3",
-                  "Pool Pump ran 3.0 h against 8.0 h scheduled.", {}, "Check the timer.")
+                  "Pool Pump ran 3.0 h against 8.0 h scheduled.", {})
     rules = dict(state_rules=nightly.STATE_RULES, event_rules=nightly.EVENT_RULES, worsened_step=15)
     night = Problems(st).record_night([f], "2026-10-05", **rules)
     assert night["task_ids"]
@@ -61,7 +61,7 @@ def test_back_again_is_said_when_the_run_before_began_long_ago(tmp_path):
     st = Store(str(tmp_path / "s.sqlite"))
     rules = dict(state_rules=nightly.STATE_RULES, event_rules=nightly.EVENT_RULES, worsened_step=15)
     rule = sorted(nightly.STATE_RULES)[0]
-    f = lambda: R.Finding(rule, "switch.gate_relay", "gate", "offline", "P3", "Gate relay has been offline for 40 h.", {}, "Power.")
+    f = lambda: R.Finding(rule, "switch.gate_relay", "gate", "offline", "P3", "Gate relay has been offline for 40 h.", {})
     pb = Problems(st)
     pb.record_night([f()], "2026-09-20", **rules)
     for d in range(21, 31):

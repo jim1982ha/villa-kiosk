@@ -76,9 +76,7 @@ def test_a_critical_device_gone_from_the_villas_system_is_a_fault_within_the_fiv
     assert f["severity"] == "P2" and f["entity_id"] == LOCK
     assert f["summary"].startswith("Example door is missing from the villa's system since ")
     assert sorted(json.loads(f["detail"])["entities"]) == sorted([BATT, LOCK])  # one device, one fault
-    check = json.loads(f["detail"])["check"]
-    assert check == ("Re-pair it, or press Done if it was removed on purpose. "
-                     "Still named in automation 'Critical watchdog': remove it there.")
+    assert json.loads(f["detail"])["named_in"] == ["automation 'Critical watchdog'"]
     (msg,) = out["send"]
     assert msg["to"] == "fm" and "Example door is missing from the villa's system" in msg["text"]
     assert msg["title"] == "Example Villa, devices missing on 31/10/2026 00:25.", msg["title"]   # the agreement's moment
@@ -132,8 +130,7 @@ def test_the_night_check_finds_a_device_gone_that_no_fault_was_about(tmp_path):
                        capture_output=True, text=True, env={**os.environ, "PYTHONPATH": PYTHONPATH}, timeout=120)
     assert r.returncode == 0, r.stderr
     (f,) = _missing(tmp_path)
-    assert f["severity"] == "P3" and json.loads(f["detail"])["check"] == (
-        "Re-pair it, or press Done if it was removed on purpose.")
+    assert f["severity"] == "P3" and json.loads(f["detail"])["named_in"] == []
 
 
 def test_devices_gone_before_this_release_are_not_missing_now(tmp_path):
