@@ -1,3 +1,8 @@
+## 2.496.1059
+
+- **A hidden device's card shows its room.** Alert #331's card said "Room: Other" because its device, the gate's Door 1 relay, is hidden in Home Assistant; its card now says the room Home Assistant gives it, Outdoor (from the Parking Doorbell). The same for every card of a hidden device, in Issues, Watch, Closed and Tickets.
+- **More space between a card's words and its photos.**
+
 ## 2.496.1058
 
 - **Cockpit cards read top to bottom:** the state ("Cleared.", "Done"), then the alert's words ("Activity while the villa is empty") on their own line, then the photo, then the folded Status. Before, the photo came first. This is the same on every card: Visits, Issues, Tickets and Notifications.
