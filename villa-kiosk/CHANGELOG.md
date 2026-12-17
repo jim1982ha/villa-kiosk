@@ -1,3 +1,7 @@
+## 2.496.1060
+
+- **A visit's large photo keeps its shape.** When a visit has only two or three photos, the large one came out wide and flat (alert #334); it now keeps its normal shape, like on a visit with many photos.
+
 ## 2.496.1059
 
 - **A hidden device's card shows its room.** Alert #331's card said "Room: Other" because its device, the gate's Door 1 relay, is hidden in Home Assistant; its card now says the room Home Assistant gives it, Outdoor (from the Parking Doorbell). The same for every card of a hidden device, in Issues, Watch, Closed and Tickets.
