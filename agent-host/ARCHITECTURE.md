@@ -361,8 +361,10 @@ Decisions of 2026-09-30 (owner):
   `tickets.repair` at once, which makes each fault what `Problems.card` says. Only a chat's fault (no task) is
   created directly. Run by `app.run_code_job`, that repair runs once the skill's turn is released (`carry_out`
   `later`, `Outcome.finish`; owner 2026-12-18, #333): a press never waits for the VESTA UI saves of the steps before
-  it; a task open without a fault at the result is owed its fault, made closed if a press closed it meanwhile
-  (`Tickets.repair` `made_closed`).
+  it; a task open without a fault at the result is owed its fault (kept in the store, `tickets.OWED`), made closed by
+  the next repair if a press closed it meanwhile. A repair reads the record fresh at its start (its decisions: make a
+  fault, settle a task, reopen); `Tickets.follow` (a card's fault before its push) never waits for a repair and
+  decides nothing a repair decides (a reopen or resolve of a fault already so writes nothing).
 - `vesta_agent/kiosk.py` reads the Facility record once per result (`one_read`, opened by `carry_out` and
   `run_code_job`): reads and no-change saves use that copy; a save that changes something writes with its revision
   and the next save reads again (the Kiosk stamps the agent's writes); a 409 re-reads once. One aiohttp session.

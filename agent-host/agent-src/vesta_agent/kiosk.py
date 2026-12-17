@@ -380,14 +380,16 @@ def _card_title_step(ups: list) -> int | None:
 
 
 def fold_title_runs(t: dict) -> tuple[dict, int]:
-    """Fault `t` with each run of this agent's consecutive title changes as the ONE step retitled writes now (its last
-    step, "was" the title before the run: _runs_on, the same rule), and how many steps went.
+    """Fault `t` with each run of this agent's consecutive title changes — retitled steps, or readings under a person's
+    title — as the ONE step retitled writes now (its last step; a retitle's "was" the title before the run: _runs_on,
+    the same rule), and how many steps went.
 
     ⚠️ THE OLD RUNS FOLDED (owner, 2026-12-18: "Fold the old title changes? I recommend it."): retitled folds a run
     since 0.12.577; the runs written before stayed — 0.27 MB of a 1.06 MB Facility record, 379 steps on one fault. The
     card reads the same: it shows only the last title change's "was" (faultNotes.faultHistory), so the run holding that
     step keeps that step as it is (its earlier steps go), and a run whose steps are not in time order is left whole. A
-    person's rename, a reading, a reopening, a close and every noted line stay as they are."""
+    person's rename, a reopening, a close and every noted line stay as they are and end a run, as does a change from
+    retitled steps to readings."""
     ups = t.get("updates")
     if not isinstance(ups, list) or len(ups) < 2:
         return t, 0
@@ -395,11 +397,11 @@ def fold_title_runs(t: dict) -> tuple[dict, int]:
     runs: list[list[int]] = []
     acc = None                                        # the run's step as retitled would hold it now
     for i, u in enumerate(ups):
-        mine = isinstance(u, dict) and u.get("kind") == RETITLED and _mine(u) and not u.get("who")
+        mine = isinstance(u, dict) and u.get("kind") in (RETITLED, READING) and _mine(u) and not u.get("who")
         if mine and runs and acc is not None and runs[-1][-1] == i - 1 \
-                and _runs_on(acc, RETITLED, u.get("status"), u.get("title")):
+                and _runs_on(acc, u.get("kind"), u.get("status"), u.get("title")):
             runs[-1].append(i)
-            acc = {**u, "was": acc.get("was")}
+            acc = {**u, "was": acc.get("was")} if u.get("kind") == RETITLED else u
         else:
             runs.append([i])
             acc = u if mine else None
@@ -411,7 +413,8 @@ def fold_title_runs(t: dict) -> tuple[dict, int]:
             out += steps
             continue
         gone += len(run) - 1
-        out.append(steps[-1] if card == run[-1] else {**steps[-1], "was": steps[0].get("was")})
+        out.append(steps[-1] if card == run[-1] or steps[-1].get("kind") != RETITLED
+                   else {**steps[-1], "was": steps[0].get("was")})
     return (dict(t, updates=out), gone) if gone else (t, 0)
 
 
@@ -1010,11 +1013,12 @@ class Kiosk:
             return tid
         return await self._edit(change)
 
-    async def held_tickets(self) -> dict[str, dict]:
+    async def held_tickets(self, fresh: bool = False) -> dict[str, dict]:
         """{ticket id: fault_of(the record)} of the Facility records, as the Kiosk holds them now. A read refused (the
         VESTA UI not answering, refusing the key) is a save refused too (kiosk_saves): no save can follow it."""
         try:
-            data, _rev, _sent = await self._fm_read()          # the open one_read's copy, else read now
+            # the open one_read's copy, else read now; `fresh`: read now, the copy made this read (a repair's decisions)
+            data, _rev, _sent = await self._fm_read(fresh)
         except KioskError as e:
             self.saves.failed(e.status)
             raise
@@ -1060,7 +1064,12 @@ class Kiosk:
             if faults:
                 data["tickets"] = tickets
             return faults, steps
-        faults, steps = await self._edit(change)
+        try:
+            faults, steps = await self._edit(change)
+        except KioskError as e:
+            # one plain line; the next start tries again (nothing was written)
+            log.warning("The agent's old title changes could not be folded in the Facility record: %s", e)
+            return 0, 0
         if faults:
             log.info("The agent's old title changes folded in %d fault(s) of the Facility record: %d steps fewer",
                      faults, steps)
@@ -1120,11 +1129,14 @@ class Kiosk:
 
     async def reopen_ticket(self, tid: str, title: str, note: str | None = None) -> bool:
         """One of the agent's resolved tickets open again — its problem came back (architecture review 24: each return
-        made a new fault, 24 a day for one access point, nothing saying they were the same). False when it is gone."""
+        made a new fault, 24 a day for one access point, nothing saying they were the same). False when it is gone; True,
+        nothing written, when it is open already (a person reopened it since the copy the caller decided on)."""
         def change(data: dict) -> bool:
             tickets = list(data.get("tickets") or [])
             for i, t in enumerate(tickets):
                 if isinstance(t, dict) and t.get("id") == tid:
+                    if t.get("status") != "resolved":
+                        return True
                     upd = {"at": _now(), "status": "open", "photoIds": [], "kind": REOPENED, "title": title[:fault_title_chars()],
                            "note": (note or f"Back again: {title}")[:update_note_chars()]}
                     mine = not person_titled(t)                 # a title a person wrote stays theirs (review 26)

@@ -36,6 +36,8 @@ def history(t: dict) -> list[tuple[str, str]]:
                 out.append((u["note"], u["at"]))
             if i == last:
                 out.append((f"{u['was']}{by}", u["at"]))
+        elif i == last and u.get("kind") == "reading":
+            out.append((f"VESTA reads: {u['title']}", u["at"]))
         elif i == last:
             out.append((f"{u['was']}{by}", u["at"]))
     return out
@@ -79,3 +81,25 @@ def test_old_title_runs_fold_the_card_reads_the_same_and_twice_changes_nothing()
         "the run is the one step retitled writes now: the title before it, the latest"
     rev = k.doc["rev"]
     assert asyncio.run(k.fold_titles()) == (0, 0) and k.doc["rev"] == rev, "a folded record is not written again"
+
+
+def test_old_runs_of_readings_under_a_persons_title_fold_too():
+    """Under a person's title the agent writes readings, folded as they come as retitled steps are: an old run of them
+    folds to its last, the card's "VESTA reads: …" line the same."""
+    ups = [{"at": at(0), "status": "open", "photoIds": [], "title": "Relay", "by": AGENT},
+           {"at": at(1), "status": "open", "photoIds": [], "kind": "retitled", "title": "Pool relay", "was": "Relay",
+            "by": "Owner", "who": "Owner"}]
+    ups += [{"at": at(2 + n), "status": "open", "photoIds": [], "kind": "reading", "title": f"Relay dropped {n} times",
+             "by": AGENT} for n in range(2, 7)]
+    k = FakeKiosk({"id": "va-2", "title": "Pool relay", "status": "open", "openedAt": at(0), "photoIds": [],
+                   "updates": ups})
+    before = history(k.ticket("va-2"))
+    assert asyncio.run(k.fold_titles()) == (1, 4)
+    assert history(k.ticket("va-2")) == before and len(k.ticket("va-2")["updates"]) == 3
+
+
+def test_a_fold_the_vesta_ui_refuses_is_said_and_the_start_goes_on(caplog):
+    k = FakeKiosk(fault())
+    k.unreachable = True
+    assert asyncio.run(k.fold_titles()) == (0, 0)
+    assert [r.levelname for r in caplog.records if r.name.startswith("vesta")] == ["WARNING"]

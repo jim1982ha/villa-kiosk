@@ -74,8 +74,6 @@ CARRIED_KEYS = ("send", "actions", "siren_gate", "settle", "ha_messages", "edits
 
 #: In carry_out's `later`: a repair is owed once the skill's turn is released (Outcome.finish)
 _REPAIR = "repair"
-#: ...and (_UNMADE, task ids): the tasks open with no fault when the result was carried out (Tickets.unmade)
-_UNMADE = "unmade"
 
 
 def has_work(res) -> bool:
@@ -221,22 +219,19 @@ class Outcome:
         for job in [j for j in later if isinstance(j, asyncio.Future)]:
             await asyncio.gather(job, return_exceptions=True)
         if _REPAIR in later:
-            # the tasks open with no fault when the result was carried out: their fault made, closed if closed since
-            owed = sorted({i for j in later if isinstance(j, tuple) and j[0] == _UNMADE for i in j[1]})
-            await self._repair(done, owed)
+            await self._repair(done)
 
     def _owe_repair(self, later: list) -> None:
-        """A repair owed after the skill's turn (finish), with the tasks it owes a fault as they stand now."""
+        """A repair owed after the skill's turn (finish); the tasks open with no fault now kept as owed one, made at
+        the next repair — closed if a press closed them meanwhile (Tickets.owe_unmade)."""
         if _REPAIR not in later:
             later.append(_REPAIR)
-        unmade = getattr(self.tickets, "unmade", None)
+        owe = getattr(self.tickets, "owe_unmade", None)
         try:
-            ids = unmade() if unmade is not None else []
+            if owe is not None:
+                owe()
         except Exception as e:  # noqa: BLE001 — the repair still runs; a task closed meanwhile may then lack its fault
-            log.warning("The tasks still without a Kiosk fault could not be read (%s)", type(e).__name__)
-            ids = []
-        if ids:
-            later.append((_UNMADE, tuple(ids)))
+            log.warning("The tasks still without a Kiosk fault could not be kept (%s)", type(e).__name__)
 
     async def _carry_out(self, res: dict, skill_name: str | None, origin: Origin | None, folder: str | None,
                          skip: list[int] | tuple, later: list | None = None) -> dict:
@@ -522,11 +517,11 @@ class Outcome:
             await self._repair(done)
         return done
 
-    async def _repair(self, done: dict, made_closed: list | tuple = ()) -> None:
+    async def _repair(self, done: dict) -> None:
         """The Kiosk's faults brought up to date from the tasks (tickets.repair), counted in `done`."""
         try:
             with timings.part(timings.FAULTS):
-                moved = await (self.tickets.repair(made_closed) if made_closed else self.tickets.repair())
+                moved = await self.tickets.repair()
             done["tickets"] += moved.get("created", 0) + moved.get("reopened", 0)
             done["resolved"] += moved.get("resolved", 0)
         except Exception as e:  # noqa: BLE001 — the next repair (5 minutes) does it
