@@ -512,22 +512,20 @@ class Vesta:
         if getattr(self, "_turns_loop", None) is not loop:          # a lock belongs to one loop (tests run several)
             self._turns_loop, self._turns = loop, {}
         async with self._turns.setdefault(skill.name, asyncio.Lock()):
-            return await self._run_code_job(skill, command, timeout, values, origin)
-
-    async def _run_code_job(self, skill, command: str, timeout: int | None, values: dict | None,
-                            origin: Origin | None) -> dict:
-        ans = await asyncio.to_thread(script_run.run_command, self.s, self.state, skill, command, values, timeout=timeout)
-        if not ans.ok:
-            # a scheduled run's end row says the script stopped (in_progress.InProgress.verdict): the Overview's
-            # "Scheduled jobs run" read the claim and said "run at 02:00" of a night check that stopped at once
-            self.work.verdict(FAILED, f"{command.split()[0] if command.split() else '?'} stopped: {ans.error or 'no output'}"[:limit(
-                "jobs.failure_line_chars", 160, unit="characters", group="text", lo=40, hi=2000,
-                says="The longest line saying why a scheduled job stopped (Overview › Scheduled jobs run).",
-                reached="The rest of the line is cut.", told="")])
-        res = ans.result()
-        # faults changed (the night check rewrote its findings, a recheck closed one): carry_out brings the Kiosk's in line
-        await self._safe(self.outcome.carry_out(res, skill.name, origin))
-        return res
+            ans = await asyncio.to_thread(script_run.run_command, self.s, self.state, skill, command, values,
+                                          timeout=timeout)
+            if not ans.ok:
+                # a scheduled run's end row says the script stopped (in_progress.InProgress.verdict): the Overview's
+                # "Scheduled jobs run" read the claim and said "run at 02:00" of a night check that stopped at once
+                self.work.verdict(FAILED, f"{command.split()[0] if command.split() else '?'} stopped: {ans.error or 'no output'}"[:limit(
+                    "jobs.failure_line_chars", 160, unit="characters", group="text", lo=40, hi=2000,
+                    says="The longest line saying why a scheduled job stopped (Overview › Scheduled jobs run).",
+                    reached="The rest of the line is cut.", told="")])
+            res = ans.result()
+            # faults changed (the night check rewrote its findings, a recheck closed one): carry_out brings the Kiosk's
+            # in line
+            await self._safe(self.outcome.carry_out(res, skill.name, origin))
+            return res
 
     def migrate_asset_kinds(self) -> dict[str, str] | None:
         """The device kinds a villa typed into its old helper (asset_kinds.OLD_HELPER), moved ONCE into the file the

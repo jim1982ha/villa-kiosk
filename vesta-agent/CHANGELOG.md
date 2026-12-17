@@ -1,4 +1,4 @@
-## 0.12.580
+## 0.12.581
 
 - A button press or the 5-minute check during a visit step now waits for that step to finish. Before, both could
   act on the alert at the same moment and open a second alert for the same visit.

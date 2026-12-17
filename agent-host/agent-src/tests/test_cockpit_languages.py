@@ -15,6 +15,7 @@ from helpers import bottom, make_agent, story
 from ha_fake import FakeHA, tool
 from kiosk_fake import FakeKiosk
 from telegram_fake import BOT
+from vesta_agent import background
 from vesta_agent.ha_events import CONTEXT_KEY
 from vesta_shared import kiosk_words, message_format as mf, status_words
 from vesta_shared.store import Store
@@ -27,7 +28,12 @@ T = r"(?:\d\d/\d\d(?:/\d{4})? (?:at |à |um |a las |alle |om |pukul )?)?\d\d:\d\
 
 
 def run(coro):
-    return asyncio.run(coro)
+    """`coro`, then the VESTA UI's pushes it started, in ONE loop (a loop closed under a push cancels it)."""
+    async def go():
+        res = await coro
+        await background.idle("kiosk push")
+        return res
+    return asyncio.run(go())
 
 
 def test_every_cockpit_phrase_is_written_in_every_language():
