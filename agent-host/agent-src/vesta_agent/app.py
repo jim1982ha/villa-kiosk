@@ -60,7 +60,8 @@ from .incident_thread import IncidentThread
 
 from .housekeeping import open_incidents, tidy
 from .cadence import Every
-from .kiosk import Kiosk, KioskError, message_retry_s, message_timeout_s
+from .kiosk import Kiosk, KioskError, message_retry_s, message_timeout_s, one_read
+from . import timings
 from .kiosk_messages import KioskMessages
 from .kiosk_owed import KioskOwed
 from .alert_buttons import AlertButtons
@@ -507,24 +508,42 @@ class Vesta:
 
         ⚠️ EVERY WAY IN WAITS ITS TURN (architecture review, 2026-12-17): on_critical made the villa's handovers wait for
         each other (#326/#327), but a press (alert_buttons, the on_reply hook) and the 5-minute tick still ran the same
-        alert desk at the same moment as a handover, each reading the store before the other wrote it."""
+        alert desk at the same moment as a handover, each reading the store before the other wrote it.
+
+        ⚠️ A PRESS NEVER WAITS FOR THE VESTA UI'S SAVES OF THE STEPS BEFORE IT (owner, 2026-12-18, #333: Not a problem
+        pressed at 00:33:18 on the tablet, carried out at 00:34:14, the card closed at 00:34:35): the turn covers what
+        must happen in order — the script and its store write, then the result's messages (a press's close must find
+        the card the step before it posted) — and the result's fault saves (tickets.repair, reading and writing the
+        whole Facility record) run once the turn is released (Outcome.carry_out `later`, Outcome.finish). A repair
+        reads the store as it stands whenever it runs and already runs outside any turn (every 5 minutes, after a
+        press in the VESTA UI, at night), one at a time (Tickets._repairing): run later, it does the same work.
+        Every read and save of the Facility record of this run starts from one read (kiosk.one_read)."""
         loop = asyncio.get_running_loop()
         if getattr(self, "_turns_loop", None) is not loop:          # a lock belongs to one loop (tests run several)
             self._turns_loop, self._turns = loop, {}
-        async with self._turns.setdefault(skill.name, asyncio.Lock()):
-            ans = await asyncio.to_thread(script_run.run_command, self.s, self.state, skill, command, values,
-                                          timeout=timeout)
-            if not ans.ok:
-                # a scheduled run's end row says the script stopped (in_progress.InProgress.verdict): the Overview's
-                # "Scheduled jobs run" read the claim and said "run at 02:00" of a night check that stopped at once
-                self.work.verdict(FAILED, f"{command.split()[0] if command.split() else '?'} stopped: {ans.error or 'no output'}"[:limit(
-                    "jobs.failure_line_chars", 160, unit="characters", group="text", lo=40, hi=2000,
-                    says="The longest line saying why a scheduled job stopped (Overview › Scheduled jobs run).",
-                    reached="The rest of the line is cut.", told="")])
-            res = ans.result()
-            # faults changed (the night check rewrote its findings, a recheck closed one): carry_out brings the Kiosk's
-            # in line
-            await self._safe(self.outcome.carry_out(res, skill.name, origin))
+        turn = self._turns.setdefault(skill.name, asyncio.Lock())
+        later: list = []
+        with timings.tally(f"skill {skill.name}'s run of {command.split()[0] if command.split() else '?'}"), one_read():
+            with timings.part(timings.TURN):
+                await turn.acquire()
+            try:
+                with timings.part(timings.DECISION):
+                    ans = await asyncio.to_thread(script_run.run_command, self.s, self.state, skill, command, values,
+                                                  timeout=timeout)
+                if not ans.ok:
+                    # a scheduled run's end row says the script stopped (in_progress.InProgress.verdict): the Overview's
+                    # "Scheduled jobs run" read the claim and said "run at 02:00" of a night check that stopped at once
+                    self.work.verdict(FAILED, f"{command.split()[0] if command.split() else '?'} stopped: {ans.error or 'no output'}"[:limit(
+                        "jobs.failure_line_chars", 160, unit="characters", group="text", lo=40, hi=2000,
+                        says="The longest line saying why a scheduled job stopped (Overview › Scheduled jobs run).",
+                        reached="The rest of the line is cut.", told="")])
+                res = ans.result()
+                # faults changed (the night check rewrote its findings, a recheck closed one): carry_out brings the
+                # Kiosk's in line — its fault saves once the turn is released
+                await self._safe(self.outcome.carry_out(res, skill.name, origin, later=later))
+            finally:
+                turn.release()
+            await self._safe(self.outcome.finish(later))
             return res
 
     def migrate_asset_kinds(self) -> dict[str, str] | None:
@@ -1300,6 +1319,8 @@ class Vesta:
         await asyncio.gather(*tasks, return_exceptions=True)
         if self.tg:
             await self.tg.close()
+        if hasattr(self.kiosk, "close"):
+            await self.kiosk.close()            # its one connection pool (kiosk.Kiosk._session)
 
 
 async def _run(settings) -> None:

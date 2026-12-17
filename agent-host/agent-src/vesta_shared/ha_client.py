@@ -19,7 +19,9 @@ refused anyway: the scripts read the live villa through McpClient.
 from __future__ import annotations
 
 import json
+import logging
 import os
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
 
@@ -30,6 +32,9 @@ from .past import History, Logbook, changed_at, until
 from .limits import limit
 from .read_guard import kept as read_guard_kept
 from .read_guard import READ_ACTIONS, READ_TOOLS, WRITE_TOOLS, logbook_slice, refused  # noqa: F401 (READ_ACTIONS, READ_TOOLS: read here by name)
+
+
+log = logging.getLogger("vesta.ha")
 
 
 class HABase:
@@ -204,10 +209,17 @@ class McpSession:
         if params is not None:
             body["params"] = params
         headers = {"Mcp-Session-Id": self.sid} if self.sid else {}
+        start = time.monotonic()
         try:
             status, rh, content = self._http(json.dumps(body).encode(), headers)
         except Exception as e:  # never echo the URL: it holds the secret
             raise HAError(f"ha-mcp unreachable ({type(e).__name__})") from None
+        finally:
+            took = time.monotonic() - start
+            if took > slow_request_s():
+                # the tool asked for (ha_call_service, ha_get_state…), never its arguments
+                what = (params or {}).get("name") if method == "tools/call" else None
+                log.warning("Home Assistant took %.1f s to answer %s", took, what or method)
         if status in (400, 404) and (self.sid or self.ready) and method != "initialize" and _retry:
             self.sid, self.ready = None, False   # the session expired: one new session, one retry, never a loop
             self.initialize()
@@ -256,6 +268,16 @@ def read_timeout_s() -> float:
                  says="How long the agent waits for the villa's system to answer one read.",
                  reached="That read fails: the AI is told \"The villa's system did not answer\", a skill's step fails.",
                  told="ai")
+
+
+def slow_request_s() -> float:
+    """⚠️ A SLOW ANSWER IS SAID (owner, 2026-12-18, #333: three 14-second gaps in an alert's first steps, their cause not
+    logged): a request to Home Assistant, the VESTA UI or Telegram slower than this is one warning line, and a run of a
+    skill slower than this says where its time went (vesta_agent.timings)."""
+    return limit("logs.slow_request_s", 5, unit="seconds", group="run", lo=1, hi=600,
+                 says="How long one request to Home Assistant, the VESTA UI or Telegram, or one run of a skill, may take "
+                      "before the Agent's log says how long it took.",
+                 reached="One line in the Agent's log naming it and its time; nothing else changes.", told="")
 
 
 def history_page() -> int:

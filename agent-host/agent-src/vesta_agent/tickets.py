@@ -161,7 +161,11 @@ class Tickets:
             self._taken_on_telegram.discard(uid)
         return True
 
-    async def repair(self) -> dict[str, int]:
+    def unmade(self) -> list[int]:
+        """The open tasks with no Kiosk fault yet: the ones a repair run later owes a fault (repair `made_closed`)."""
+        return [int(t["id"]) for t in Problems(self._store()).open_tasks() if not t.get("todo_uid")]
+
+    async def repair(self, made_closed: tuple | list = ()) -> dict[str, int]:
         """The open tasks and the Kiosk's faults agree (at each start and each night, owner, 2026-10-01), in three steps:
           1. what people did in the Kiosk comes in: a fault a person closed closes its task (and the incident it came
              from: the alert's messages are settled); a fault a person reopened opens its task again, theirs;
@@ -172,11 +176,16 @@ class Tickets:
         alert desk (a Need help, a close it tells): {created, reopened, resolved, handed}.
         ⚠️ ONE COMPARISON, NOT NINE PATCHES (architecture review, 2026-10-14): each case was a pass of its own, and a
         close the Kiosk did not receive was redone as the agent's ("Closed: the problem is over.") — a Done pressed by
-        Fabien lost his name and his repair. The card now comes from the task, whose close keeps who and why."""
-        async with self._repairing:
-            return await self._repair()
+        Fabien lost his name and his repair. The card now comes from the task, whose close keeps who and why.
 
-    async def _repair(self) -> dict[str, int]:
+        `made_closed`: tasks that were open with no fault when the result asking this repair was carried out
+        (unmade). ⚠️ THE FAULT A STEP OWED IS MADE, CLOSED IF CLOSED SINCE (owner, 2026-12-18, #333): its repair runs
+        after the skill's turn (app.Vesta.run_code_job), so a press can close the alert before the step's fault is
+        made; the fault is then made closed, in one write, as it would have been made then closed."""
+        async with self._repairing:
+            return await self._repair(made_closed)
+
+    async def _repair(self, made_closed: tuple | list = ()) -> dict[str, int]:
         nothing = {"created": 0, "reopened": 0, "resolved": 0, "handed": 0}
         if not self.kiosk.enabled:
             return nothing
@@ -221,7 +230,14 @@ class Tickets:
             except Exception as e:  # noqa: BLE001 — the next start or night tries again
                 log.warning("A missing Kiosk fault could not be created (%s)", type(e).__name__)
                 break
-        for t in problems.closed_unmade():
+        unmade = problems.closed_unmade()
+        for tid in made_closed:
+            t = store.task(int(tid))
+            if t and t.get("status") != "open" and not t.get("todo_uid") and t.get("source") \
+                    and (store.last_task(t["source"]) or {}).get("id") == t["id"] \
+                    and all(u["id"] != t["id"] for u in unmade):
+                unmade.append(t)
+        for t in unmade:
             # ⚠️ NEVER SHOWN OPEN (owner's drills, 2026-11-07, #141, #143): a visit the villa had closed while VESTA was
             # away made an open fault at its first replayed event, closed ~19s later; made closed, in one write
             try:

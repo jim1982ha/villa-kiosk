@@ -19,9 +19,12 @@ write here starts from the document just read and only adds or updates.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import logging
 import secrets
+import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 import aiohttp
@@ -32,7 +35,7 @@ from vesta_shared.messaging import problem_title_chars
 from vesta_shared.limits import limit
 from vesta_shared.timeutil import NEVER, moment
 
-from . import fault_card
+from . import fault_card, timings
 from .fault_card import Amend, fault_note_chars  # noqa: F401 — fault_note_chars: tools, fault_offers read it here
 from .kiosk_saves import SaveRun
 
@@ -490,6 +493,53 @@ def _resolved(data: dict, t: dict, *, note: str | None = None, who: str | None =
                 updates=list(t.get("updates") or []) + [upd])
 
 
+#: The Facility records read once for one result (Kiosk._fm_read): {_OPEN: still open, id(kiosk): its copy}
+_one_read: contextvars.ContextVar[dict | None] = contextvars.ContextVar("vesta_kiosk_one_read", default=None)
+_OPEN = "open"
+
+
+@contextmanager
+def one_read():
+    """Inside it, every read and save of the Facility records starts from ONE read (see Kiosk._fm_read), the background
+    work it starts included while it is open; a one_read inside another is that one. Once it closes, every save reads
+    first again (a push still running after it never works from a copy minutes old)."""
+    if _one_read.get() is not None:
+        yield
+        return
+    held: dict = {_OPEN: True}
+    token = _one_read.set(held)
+    try:
+        yield
+    finally:
+        held.clear()
+        _one_read.reset(token)
+
+
+def _as_stamped(was: dict, data: dict) -> dict:
+    """`data` as written, read as the Kiosk keeps it: each step the write added to a fault, and each completion it
+    changed, under the agent's stamp (the proxy stamps them: _fm_agent_merge) — so a fault read from this copy names
+    who moved it as a read of the record would. Only ever read from: a save reads the record itself first."""
+    if not AGENT_BY:
+        return data
+    olds = {t.get("id"): t for t in was.get("tickets") or () if isinstance(t, dict)}
+    out = dict(data)
+    tickets = []
+    for t in data.get("tickets") or ():
+        old = olds.get(t.get("id")) if isinstance(t, dict) else None
+        if isinstance(t, dict) and old != t and isinstance(t.get("updates"), list):
+            prior = len(old.get("updates") or []) if isinstance(old, dict) else 0
+            t = dict(t, updates=[dict(u, by=u.get("by") or AGENT_BY) if i >= prior and isinstance(u, dict) else u
+                                 for i, u in enumerate(t["updates"])])
+        tickets.append(t)
+    if "tickets" in data:
+        out["tickets"] = tickets
+    done = {c.get("id"): c for c in was.get("completions") or () if isinstance(c, dict)}
+    if isinstance(data.get("completions"), list):
+        out["completions"] = [dict(c, by=AGENT_BY) if isinstance(c, dict) and done.get(c.get("id")) != c else c
+                              for c in data["completions"]]
+    return out
+
+
 class Kiosk:
     def __init__(self, url: str, token: str, headers: dict | None = None):
         self.url = url.rstrip("/")
@@ -501,7 +551,25 @@ class Kiosk:
         # the VESTA UI's public address, "https://…", as the Kiosk last said it (public_origin); None until known
         self.origin: str | None = None
         self._lock = asyncio.Lock()
-        self.saves = SaveRun()                          # the run of failed writes to the Facility record
+        self._http: aiohttp.ClientSession | None = None     # the one connection pool (_session), of loop _http_loop
+        self._http_loop = None
+        self.saves = SaveRun()                         # the run of failed writes to the Facility record
+
+    def _session(self) -> aiohttp.ClientSession:
+        """The one connection pool to the Kiosk, kept for every request of this loop.
+
+        ⚠️ ONE SESSION, NOT ONE PER REQUEST (owner, 2026-12-18: "Each save to the VESTA UI is slow"): every request
+        opened its own session, a new connection each time, a dozen for one alert step."""
+        loop = asyncio.get_running_loop()
+        if self._http is None or self._http.closed or self._http_loop is not loop:
+            self._http, self._http_loop = aiohttp.ClientSession(headers=self.headers), loop
+        return self._http
+
+    async def close(self) -> None:
+        """The connection pool closed (the Agent stopping)."""
+        if self._http is not None and not self._http.closed and self._http_loop is asyncio.get_running_loop():
+            await self._http.close()
+        self._http = None
 
     async def _req(self, method: str, path: str, body: dict | None = None,
                    timeout_s: float | None = None, raw: bool = False,
@@ -510,19 +578,23 @@ class Kiosk:
         of bytes and its type instead of JSON (an answer's sound)."""
         timeout = aiohttp.ClientTimeout(total=timeout_s or kiosk_timeout_s())
         sent = {"data": content[0], "headers": {"Content-Type": content[1]}} if content else {"json": body}
+        start = time.monotonic()
         try:
-            async with aiohttp.ClientSession(timeout=timeout, headers=self.headers) as http:
-                async with http.request(method, f"{self.url}{path}", **sent) as r:
-                    if raw and r.status == 200:
-                        return r.status, await r.read()
-                    try:
-                        data = await r.json(content_type=None)
-                    except ValueError:
-                        data = {}
-                    return r.status, data if isinstance(data, dict) else {}
+            async with self._session().request(method, f"{self.url}{path}", timeout=timeout, **sent) as r:
+                if raw and r.status == 200:
+                    return r.status, await r.read()
+                try:
+                    data = await r.json(content_type=None)
+                except ValueError:
+                    data = {}
+                return r.status, data if isinstance(data, dict) else {}
         except (aiohttp.ClientError, asyncio.TimeoutError) as e:
             # never the token: only what kind of failure it was
             raise KioskError(f"{method} {path}: {type(e).__name__}") from None
+        finally:
+            # the tablets' long read waits on purpose: never said slow
+            if not path.startswith("/agent/v1/inbox"):
+                timings.slow("The VESTA UI", f"{method} {path.split('?')[0]}", time.monotonic() - start, log)
 
     async def check(self) -> bool:
         """The agreement version. A Kiosk that speaks another one is not written to."""
@@ -639,29 +711,81 @@ class Kiosk:
             self.saves.failed(e.status, write=getattr(e, "on_write", False))
             raise
 
+    # ⚠️ ONE READ PER RESULT (owner, 2026-12-18: "Every time it saves, the Agent reads the whole Facility record and writes
+    # it back ... one alert step does several reads"): each amend, each repair and each fault read GOT the 1 MB record
+    # again, a dozen times for one alert step, even to find nothing to change. Inside `one_read` (a result carried out,
+    # outcome.Outcome.carry_out; a skill's run, app.Vesta.run_code_job) the record read once is the copy every later
+    # read and every save starts from:
+    #   a save that changes nothing    nothing read, nothing written
+    #   a save that changes something  written with that copy's revision; the copy is then what was written, and the
+    #                                  save after it reads the record again first (the Kiosk stamps what the agent
+    #                                  writes, so a copy of our own write is never written back over its stamps)
+    #   a person saved in between      409: read again (or the Kiosk's own fresher copy in its refusal) and applied
+    #                                  once more, as before: their edit stays, ours lands on top of it
+    # Outside one_read every save reads first, as it always did. Never a removal: every write still starts from a
+    # document read and only adds or updates.
+    def _held(self) -> dict | None:
+        held = _one_read.get()
+        return held if held is not None and held.get(_OPEN) else None
+
+    async def _fm_read(self, fresh: bool = False) -> tuple[dict, object, bool]:
+        """The Facility records: (data, its revision, whether it is our own last write rather than a read). The open
+        one_read's copy unless `fresh`; a read refused raises KioskError."""
+        held = self._held()
+        mine = held.get(id(self)) if held is not None else None
+        if mine is not None and not fresh:
+            return mine["data"], mine["rev"], mine["sent"]
+        status, got = await self._req("GET", "/agent/v1/fm-data")
+        if status != 200:
+            raise KioskError(f"reading the Facility records answered {status}", status=status)
+        self.saves.read_ok()
+        data = got.get("data") if isinstance(got.get("data"), dict) else {}
+        self._keep_copy(data, got.get("rev"))
+        return data, got.get("rev"), False
+
+    def _keep_copy(self, data: dict, rev, sent: bool = False) -> None:
+        held = self._held()
+        if held is not None:
+            held[id(self)] = {"data": data, "rev": rev, "sent": sent}
+
+    def _forget_copy(self) -> None:
+        held = self._held()
+        if held is not None:
+            held.pop(id(self), None)
+
     async def _edit_now(self, change) -> object:
         async with self._lock:
+            fresh, given = False, None
             for attempt in (1, 2):
-                status, got = await self._req("GET", "/agent/v1/fm-data")
-                if status != 200:
-                    raise KioskError(f"reading the Facility records answered {status}", status=status)
-                self.saves.read_ok()
-                data = got.get("data") if isinstance(got.get("data"), dict) else {}
-                data = dict(data)
-                before = json.dumps(data, sort_keys=True, default=str)
-                result = change(data)
-                if json.dumps(data, sort_keys=True, default=str) == before:
-                    return result                    # nothing changed: no write (a write bumps the revision and
+                while True:
+                    got, rev, sent = given or await self._fm_read(fresh)
+                    given = None
+                    data = dict(got)
+                    before = json.dumps(data, sort_keys=True, default=str)
+                    result = change(data)
+                    if json.dumps(data, sort_keys=True, default=str) == before:
+                        return result                # nothing changed: no write (a write bumps the revision and
                                                      # can turn a person's save into "changed since you opened it")
+                    if not sent:
+                        break
+                    fresh = True                     # our own last write, without the Kiosk's stamps: read it first
                 try:
-                    status, res = await self._req("PUT", "/agent/v1/fm-data", {"data": data, "rev": got.get("rev")})
+                    status, res = await self._req("PUT", "/agent/v1/fm-data", {"data": data, "rev": rev})
                 except KioskError as e:
+                    self._forget_copy()
                     e.on_write = True                # the write itself: a read that works does not end it (kiosk_saves)
                     raise
                 if status == 200:
                     self.saves.saved()
+                    self._keep_copy(_as_stamped(got, data), res.get("rev"), sent=True)
                     return result
+                self._forget_copy()
                 if status == 409 and attempt == 1:
+                    fresh = True
+                    if isinstance(res.get("data"), dict) and res.get("rev") is not None:
+                        # the Kiosk's refusal carries the record as it is now: applied on it, no second read
+                        given = (res["data"], res["rev"], False)
+                        self._keep_copy(res["data"], res["rev"])
                     continue
                 if status == 413:
                     self._say_full(data)
@@ -709,26 +833,30 @@ class Kiosk:
         fault, deleted with it; a report's (kiosk_messages, ticket 20 of "One inbox") while a kept message names it.
         `did`: its id (a report's is its content's: kiosk_messages.page_id); a fault's is new."""
         did = did or secrets.token_hex(16)
+        start = time.monotonic()
         try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=limit(
+            async with self._session().post(f"{self.url}/agent/v1/fm-document?id={did}", data=html,
+                                            headers={"Content-Type": "text/html; charset=utf-8"},
+                                            timeout=aiohttp.ClientTimeout(total=limit(
                     "kiosk.document_timeout_s", 60, unit="seconds", group="run", lo=10, hi=600,
                     says="How long the agent waits for the VESTA UI to store a fault's page.",
-                    reached="The page is not kept with the fault; the fault itself is.", told="")), headers=self.headers) as http:
-                async with http.post(f"{self.url}/agent/v1/fm-document?id={did}", data=html,
-                                     headers={"Content-Type": "text/html; charset=utf-8"}) as r:
-                    if r.status == 200:
-                        return did
-                    log.warning("The Kiosk did not keep the document: it answered %s%s", r.status,
-                                " (a Kiosk older than 2.496.326 holds no documents)" if r.status == 404 else "")
-                    return None
+                    reached="The page is not kept with the fault; the fault itself is.", told=""))) as r:
+                if r.status == 200:
+                    return did
+                log.warning("The Kiosk did not keep the document: it answered %s%s", r.status,
+                            " (a Kiosk older than 2.496.326 holds no documents)" if r.status == 404 else "")
+                return None
         except (aiohttp.ClientError, asyncio.TimeoutError) as e:
             raise KioskError(f"POST /agent/v1/fm-document: {type(e).__name__}") from None
+        finally:
+            timings.slow("The VESTA UI", "POST /agent/v1/fm-document", time.monotonic() - start, log)
 
     async def keep_message(self, record: dict) -> bool:
         """One message as it stands now, kept for the tablet (/agent/v1/vesta-message: added, or replacing the record of
         its key; the Kiosk since 2.496.568). True when kept; False when this Kiosk holds none (an older one answers 404) or
         refused it. KioskError when it could not be reached. ⚠️ NEVER A REMOVAL: the door only adds or replaces."""
-        status, _ = await self._req("POST", "/agent/v1/vesta-message", record)
+        with timings.part(timings.CARD):
+            status, _ = await self._req("POST", "/agent/v1/vesta-message", record)
         if status == 200:
             return True
         log.warning("The Kiosk did not keep a message for the tablet: it answered %s%s", status,
@@ -829,14 +957,10 @@ class Kiosk:
         """{ticket id: fault_of(the record)} of the Facility records, as the Kiosk holds them now. A read refused (the
         VESTA UI not answering, refusing the key) is a save refused too (kiosk_saves): no save can follow it."""
         try:
-            status, got = await self._req("GET", "/agent/v1/fm-data")
-            if status != 200:
-                raise KioskError(f"reading the Facility records answered {status}", status=status)
+            data, _rev, _sent = await self._fm_read()          # the open one_read's copy, else read now
         except KioskError as e:
             self.saves.failed(e.status)
             raise
-        self.saves.read_ok()
-        data = got.get("data") if isinstance(got.get("data"), dict) else {}
         return {t["id"]: fault_of(t) for t in data.get("tickets") or [] if isinstance(t, dict) and isinstance(t.get("id"), str)}
 
     async def amend(self, tid: str, *amends: "Amend") -> int:

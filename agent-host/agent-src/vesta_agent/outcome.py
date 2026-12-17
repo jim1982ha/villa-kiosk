@@ -49,7 +49,8 @@ from vesta_shared import result as R
 from vesta_shared.result import FAULTS_CHANGED, QUIET_RULE, REDRAW, SHEET, TAKE_ON, TELL_VILLA
 from vesta_shared.ha_client import error_short_chars
 
-from . import background, layout
+from . import background, layout, timings
+from .kiosk import one_read
 from vesta_shared.status_words import pick
 from . import siren
 from .notice import stays
@@ -70,6 +71,11 @@ log = logging.getLogger("vesta.outcome")
 #: (architecture review, 0.12.38): the model's run_skill_script tool kept its own copy, so a key added here
 #: would be carried out on schedule and silently skipped when the model ran the same script.
 CARRIED_KEYS = ("send", "actions", "siren_gate", "settle", "ha_messages", "edits", "seen", R.FAULT_LOG)
+
+#: In carry_out's `later`: a repair is owed once the skill's turn is released (Outcome.finish)
+_REPAIR = "repair"
+#: ...and (_UNMADE, task ids): the tasks open with no fault when the result was carried out (Tickets.unmade)
+_UNMADE = "unmade"
 
 
 def has_work(res) -> bool:
@@ -193,18 +199,47 @@ class Outcome:
 
     # ------------------------------------------------------------------ carry out
     async def carry_out(self, res: dict, skill_name: str | None = None, origin: Origin | None = None,
-                        folder: str | None = None, skip: list[int] | tuple = ()) -> dict:
+                        folder: str | None = None, skip: list[int] | tuple = (), later: list | None = None) -> dict:
         """Do what the script decided. Returns what was done, for the caller's answer and the tests. `folder`: the run's
         own (config.Settings.in_folder), where its attachments are; the out folder itself without one. `skip`: chats
-        already told (the owner told of a refused key is not told twice in the chat that just read it).
+        already told (the owner told of a refused key is not told twice in the chat that just read it). `later`: the
+        result's fault saves (the repairs) are not awaited here but left in it, for `finish` once the skill's turn is
+        released (app.Vesta.run_code_job: a press never waits for the saves of the steps before it); without it, they
+        are done here, as before.
 
         One result for the thread (IncidentThread.one_result): a visit's card it put in a chat rang already, so the
-        siren's question it asks goes on that card quietly there (visit.Visits.offered asks the thread)."""
-        with self.thread.one_result() if self.thread is not None else nullcontext():
-            return await self._carry_out(res, skill_name, origin, folder, skip)
+        siren's question it asks goes on that card quietly there (visit.Visits.offered asks the thread). One read of
+        the Facility record for every save it makes (kiosk.one_read)."""
+        with timings.tally(f"carrying out {f'skill {skill_name}' if skill_name else 'a message'}'s result"), \
+                one_read(), self.thread.one_result() if self.thread is not None else nullcontext():
+            return await self._carry_out(res, skill_name, origin, folder, skip, later)
+
+    async def finish(self, later: list) -> None:
+        """A result's fault saves left by carry_out(`later`): the repair it started waited for, then one more for what
+        the result changed (tickets.repair reads the store as it stands whenever it runs: one does it for the result)."""
+        done = {"tickets": 0, "resolved": 0}
+        for job in [j for j in later if isinstance(j, asyncio.Future)]:
+            await asyncio.gather(job, return_exceptions=True)
+        if _REPAIR in later:
+            # the tasks open with no fault when the result was carried out: their fault made, closed if closed since
+            owed = sorted({i for j in later if isinstance(j, tuple) and j[0] == _UNMADE for i in j[1]})
+            await self._repair(done, owed)
+
+    def _owe_repair(self, later: list) -> None:
+        """A repair owed after the skill's turn (finish), with the tasks it owes a fault as they stand now."""
+        if _REPAIR not in later:
+            later.append(_REPAIR)
+        unmade = getattr(self.tickets, "unmade", None)
+        try:
+            ids = unmade() if unmade is not None else []
+        except Exception as e:  # noqa: BLE001 — the repair still runs; a task closed meanwhile may then lack its fault
+            log.warning("The tasks still without a Kiosk fault could not be read (%s)", type(e).__name__)
+            ids = []
+        if ids:
+            later.append((_UNMADE, tuple(ids)))
 
     async def _carry_out(self, res: dict, skill_name: str | None, origin: Origin | None, folder: str | None,
-                         skip: list[int] | tuple) -> dict:
+                         skip: list[int] | tuple, later: list | None = None) -> dict:
         done = {"sent": 0, "not_sent": 0, "tickets": 0, "resolved": 0, "unrouted": 0, "edited": 0}
         if not isinstance(res, dict) or not res:
             return done
@@ -278,8 +313,14 @@ class Outcome:
         # seconds in which the tablet's open issue said "Cleared on …" with its Done and Open Ticket buttons. A result
         # that settles an incident and moves its task's fault runs the repair first (the one hand: tickets.repair); the
         # one after the actions still runs, for what they changed
+        # ⚠️ LEFT FOR AFTER THE TURN (`later`, owner 2026-12-18, #333): the tablet's card is still pushed with its fault
+        # brought up to date first (kiosk_messages.KioskMessages._fault_first: tickets.follow closes the fault of a task
+        # the press closed), so the close still reaches the fault before the card, never later than the card's limit
         if res.get("settle") and _moves_faults(res):
-            await self._repair(done)
+            if later is None:
+                await self._repair(done)
+            else:
+                self._owe_repair(later)
         # ⚠️ SETTLED BEFORE THIS RESULT'S MESSAGES ARE POSTED (architecture review 12, 2026-10-09): "Need help" sends the
         # owner a new message with the buttons; settled after it, that message lost them the moment it arrived
         for s in res.get("settle") or []:
@@ -468,16 +509,24 @@ class Outcome:
             except Exception as e:  # noqa: BLE001
                 self.state.log("action_failed", {"action": kind, "error": f"{type(e).__name__}: {str(e)[:error_short_chars()]}"})
                 log.warning("action %s failed (%s: %s)", kind, type(e).__name__, e)
+        if later is not None:
+            # the fault saves after the skill's turn (finish): the repair started above, then the one for the actions
+            if early is not None:
+                later.append(early)
+            if faults_moved:
+                self._owe_repair(later)
+            return done
         if early is not None:
             await early
         if faults_moved:
             await self._repair(done)
         return done
 
-    async def _repair(self, done: dict) -> None:
+    async def _repair(self, done: dict, made_closed: list | tuple = ()) -> None:
         """The Kiosk's faults brought up to date from the tasks (tickets.repair), counted in `done`."""
         try:
-            moved = await self.tickets.repair()
+            with timings.part(timings.FAULTS):
+                moved = await (self.tickets.repair(made_closed) if made_closed else self.tickets.repair())
             done["tickets"] += moved.get("created", 0) + moved.get("reopened", 0)
             done["resolved"] += moved.get("resolved", 0)
         except Exception as e:  # noqa: BLE001 — the next repair (5 minutes) does it
