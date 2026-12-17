@@ -54,21 +54,22 @@ the conclusions are yours.
    month.json`). It prints `to_do`: THE ONE LIST of what needs doing, the playbook's clues and the
    open faults, merged by device and grouped by kind (one line per device; "4 monitoring devices
    offline" rather than four lines), each with its playbook guidance (what to look at, what it means,
-   what to check, what to ask), and `to_write`: every sentence the page needs, with its instruction.
+   what to ask), and `to_write`: every sentence the page needs, with its instruction.
 3. For each line of `to_do`, before you write: look at what its `look_at` says, in the villa's system
    (ha_get_history for statistics or history, ha_get_logs for the logbook, ha_get_automation_traces,
    ha_get_state). Confirm it, date it, explain it; tie lines together (a pump drawing less power AND
    running as long as before means less water moved, not less running; many devices stopping in the
    same minute is one cause, not many faults). Drop what the data does not support: say so in the
    reading rather than inventing a cause. Say each thing ONCE: the page repeats nothing.
-   For every line whose check asks to repair, replace or adjust something (a part, a battery,
+   For every line about something that may need repairing, replacing or adjusting (a part, a battery,
    a pump, a relay, a filter, a Wi-Fi link), run web_search once before you write it: look up
    that device's model, or the symptom, and add the most useful link to the sentence (the
    manual, the usual cause, a typical price). These searches are part of the report, not extra
    spending. Use the web to back what the villa's system shows, never instead of it. If no reliable
    source comes up, write "no reliable source found".
 4. Write every sentence of `to_write` in the reader's language: conclusions, not descriptions:
-   what it is, what it means, what to do, when, and the question to ask. Your numbers may be your
+   what it is, what it means, when, and the question to ask; never what to check or do on site
+   (the owner, 2026-12-18: useless information). Your numbers may be your
    own (what you read in the villa's system); write them as you would to the owner, rounded and dated.
    Save them with `save_file` as `notes.json`: `{"<id>": "<sentence>", ...}`.
 5. `reports` `compose.py fm-weekly --facts facts.json --notes notes.json --out fm_weekly.html` (or

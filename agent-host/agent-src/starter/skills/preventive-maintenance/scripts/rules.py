@@ -64,7 +64,6 @@ class Finding:
     severity: str
     summary: str
     detail: dict[str, Any] = field(default_factory=dict)
-    check: str = ""      # what the FM should do
     day: str = ""
     #: ISO: the latest moment this reading shows the problem itself — a drop's time; a finished day's verdict, the day's
     #: start (its figure holds every hour of it) — "" for a state read now. ⚠️ A CLOSE IS ANSWERED ONLY BY WHAT CAME
@@ -159,13 +158,9 @@ def power_rules(asset: dict, entity_id: str, series: dict[date, dict], today: da
                 direction = "lower" if change < 0 else "higher"
                 summary = (f"{asset['name']} draws {abs(change):.0f}% {direction} than {normal} "
                            f"({rec:.0f} W vs {base:.0f} W) at the same running hours, {how}.")
-                check = ("Lower draw at equal hours means less water moved: check water level and air in the pump, "
-                         "empty the basket, check the valves, photograph the filter gauge before any backwash."
-                         if change < 0 else
-                         "Higher draw means the pump works harder: check for a blocked outlet, a bearing noise, or a voltage change.")
                 out.append(Finding("PM-POWER-CHANGE", entity_id, slug, "power", P3, summary,
                                    {"kind": kind, "baseline_w": round(base, 1), "recent_w": round(rec, 1), "change_pct": round(change, 1),
-                                    "since": when.isoformat(), "profile": profile, "drift_threshold_pct": drift_pct}, check))
+                                    "since": when.isoformat(), "profile": profile, "drift_threshold_pct": drift_pct}))
 
     # 2. run hours versus the expected schedule (continuous and cycling assets)
     if expected_hours_by_weekday and profile in ("continuous",):
@@ -183,11 +178,9 @@ def power_rules(asset: dict, entity_id: str, series: dict[date, dict], today: da
                                f"{lasting(f['run_hours'] * 3600)} against {lasting(exp * 3600)} scheduled"
                                + (f", and {lasting(f['gap_hours'] * 3600)} without any data" if f.get("gap_hours") else "")
                                + ".")
-                    check = ("Check the timer or switch, the power supply of the pump, and whether someone stopped it by hand."
-                             if change < 0 else "Check the timer: it may have lost its programme and be running continuously.")
                     out.append(Finding("PM-RUNHOURS", entity_id, slug, "power", P3, summary,
                                        {"day": d.isoformat(), "run_hours": f["run_hours"], "expected_hours": exp,
-                                        "change_pct": round(change, 1), "gap_hours": f.get("gap_hours", 0)}, check))
+                                        "change_pct": round(change, 1), "gap_hours": f.get("gap_hours", 0)}))
 
     # 3. energy collapse or jump, for scheduled assets and motors (cycling pumps live here) — what the asset IS, never
     # whether the villa lists it critical (that list says who hears it offline, owner 2026-10-18)
@@ -217,18 +210,14 @@ def power_rules(asset: dict, entity_id: str, series: dict[date, dict], today: da
                     summary = (f"{asset['name']} used {med(rec):.2f} kWh/day over the last {confirm} days against a normal "
                                f"{base_med:.2f} kWh/day{f' when the villa is {n.state}' if n.state else ''} "
                                f"({change:+.0f}%).")
-                    check = ("A pressure pump that stops drawing power either has no demand (villa empty, tank full) or has lost its supply. "
-                             "Confirm which: open a tap and listen for the pump." if change < 0 else
-                             "A pump that suddenly uses much more may be cycling on a leak or a stuck float. Check for running water and the tank level.")
                     out.append(Finding("PM-ENERGY-CHANGE", asset["entities"].get("energy", entity_id), slug, "energy", P3, summary,
                                        {"kind": kind, "recent_kwh": round(med(rec), 3), "baseline_kwh": round(base_med, 3), "change_pct": round(change, 1),
-                                        "profile": profile, "occupancy": n.state}, check))
+                                        "profile": profile, "occupancy": n.state}))
             resets = [d for d in e_days[-confirm:] if energy_series[d].get("counter_reset")]
             if resets:
                 out.append(Finding(COUNTER_RESET, asset["entities"].get("energy", entity_id), slug, "energy", INFO,
                                    f"{asset['name']} energy counter went backwards on {', '.join(day_label(d) for d in resets)}: "
-                                   "the meter restarted, the day's kWh is unreliable.", {"days": [d.isoformat() for d in resets]},
-                                   "Nothing to do on site; noted for the reports."))
+                                   "the meter restarted, the day's kWh is unreliable.", {"days": [d.isoformat() for d in resets]}))
 
     # 4. within-run sag (from raw history, attached by the caller as series[today]['runs'])
     runs = series.get(today, {}).get("runs") or []
@@ -239,7 +228,7 @@ def power_rules(asset: dict, entity_id: str, series: dict[date, dict], today: da
         out.append(Finding("PM-RUN-SAG", entity_id, slug, "power", INFO,
                            f"{asset['name']} lost {r['sag_pct']:.0f}% of its draw during one run today "
                            f"({r['first_quarter_w']:.0f} W to {r['last_quarter_w']:.0f} W over {lasting(r['minutes'] * 60)}): a sign of air or a filling basket.",
-                           {"run": r}, "Watch the next days; if it repeats, check the water level and the skimmer basket."))
+                           {"run": r}))
 
     # 5. expected today but silent (intermittent assets, report only)
     if expected_hours_by_weekday and profile == "intermittent":
@@ -249,7 +238,7 @@ def power_rules(asset: dict, entity_id: str, series: dict[date, dict], today: da
                 not (follows and (occupied or {}).get(d) == occupancy.EMPTY):
             out.append(Finding("PM-EXPECTED-SILENT", entity_id, slug, "power", INFO,
                                f"{asset['name']} was scheduled {lasting(exp * 3600)} on {day_label(d, weekday=True)} and did not run.",
-                               {"day": d.isoformat(), "expected_hours": exp}, "Report only: usage driven assets are not chased."))
+                               {"day": d.isoformat(), "expected_hours": exp}))
     return out
 
 
@@ -268,10 +257,10 @@ def battery_rules(asset: dict, entity_id: str, unit: str | None, level: float | 
     if unit == "%" and level is not None:
         if level <= crit_at:
             out.append(Finding(battery.CRIT, entity_id, slug, "battery", P2 if asset.get("critical") else P3,
-                               f"{asset['name']} battery at {level:.0f}%: replace now.", {"level": level}, "Replace the battery."))
+                               f"{asset['name']} battery at {level:.0f}%: replace now.", {"level": level}))
         elif level <= warn_at:
             out.append(Finding(battery.LOW, entity_id, slug, "battery", P3,
-                               f"{asset['name']} battery at {level:.0f}%: replace within the week.", {"level": level}, "Replace the battery."))
+                               f"{asset['name']} battery at {level:.0f}%: replace within the week.", {"level": level}))
         # days to empty from the last days (settings.yaml battery_trend_*), to its crit level (vesta_shared.battery)
         pts = [(i, v) for i, (_, v) in enumerate(series[-int(params.behaviour("battery_trend_days")):])]
         if len(pts) >= params.behaviour("battery_trend_min_points"):
@@ -281,17 +270,17 @@ def battery_rules(asset: dict, entity_id: str, unit: str | None, level: float | 
                 if days_left < params.behaviour("battery_trend_warn_days"):
                     out.append(Finding(battery.TREND, entity_id, slug, "battery", INFO,
                                        f"{asset['name']} battery is falling {abs(slope):.1f} points a day, about {days_left:.0f} days left.",
-                                       {"slope_per_day": round(slope, 2), "days_left": round(days_left)}, "Plan the replacement."))
+                                       {"slope_per_day": round(slope, 2), "days_left": round(days_left)}))
     elif unit == "V":
         nominal = params.asset_optional_number(slug, "battery_nominal_v")
         if nominal is None:
             out.append(Finding(PARAM_MISSING, entity_id, slug, "battery", INFO,
                                f"{asset['name']} reports a battery voltage ({level} V) but no nominal voltage is set: "
-                               f"create input_number.{slug}_battery_nominal_v to get a percentage.", {"reading_v": level, "name": asset["name"]}, ""))
+                               f"create input_number.{slug}_battery_nominal_v to get a percentage.", {"reading_v": level, "name": asset["name"]}))
         elif level is not None and battery.charge(level, "V", nominal) < params.behaviour("battery_low_fraction_of_nominal") * 100 + low_at:
             out.append(Finding(battery.LOW, entity_id, slug, "battery", P3,
                                f"{asset['name']} battery at {level:.2f} V, below {params.behaviour('battery_low_fraction_of_nominal'):.0%} of its {nominal:.2f} V nominal.",
-                               {"level_v": level, "nominal_v": nominal}, "Replace the battery."))
+                               {"level_v": level, "nominal_v": nominal}))
     return out
 
 
@@ -312,8 +301,7 @@ def availability_rules(asset: dict, entity_id: str, state: str | None, last_chan
                                f"{asset['name']} has been offline for {'over ' if over else ''}"
                                f"{lasting(last_changed_hours * 3600)}.",
                                {"hours": round(last_changed_hours, 1), "critical": asset.get("critical", False),
-                                "entities": list(entities or [entity_id]), **since_of(last_changed_hours, now)},
-                               "Check power and radio range; for a battery device, change the battery and press its reset."))
+                                "entities": list(entities or [entity_id]), **since_of(last_changed_hours, now)}))
     return out
 
 
@@ -331,13 +319,10 @@ def missing_rules(name: str, entity_id: str, entities: list[str], since: str | N
     longer had it, None when neither is known — never the moment the check ran (villa, 2026-10-31); `since_read`: its
     history was read, never again for this fault."""
     sev = P2 if critical else P3
-    check = "Re-pair it, or press Done if it was removed on purpose."
-    if named_in:
-        check += f" Still named in {', '.join(named_in)}: remove it there."
     return [Finding(MISSING, entity_id, entity_id, "availability", sev,
                     f"{name} is missing from the villa's system{f' since {since_words}' if since_words else ''}.",
                     {"critical": critical, "entities": list(entities), "since": since, "name": name,
-                     "named_in": list(named_in), "since_read": since_read}, check)]
+                     "named_in": list(named_in), "since_read": since_read})]
 
 
 def silence_rules(asset: dict, entity_id: str, last_changed_hours: float | None, params: VillaParams,
@@ -345,8 +330,7 @@ def silence_rules(asset: dict, entity_id: str, last_changed_hours: float | None,
     if last_changed_hours is not None and last_changed_hours >= params.behaviour("silence_hours"):
         return [Finding("PM-SILENT", entity_id, asset["slug"], "level", P3,
                         f"{asset['name']} has not reported for {lasting(last_changed_hours * 3600)} although it is online.",
-                        {"hours": round(last_changed_hours, 1), **since_of(last_changed_hours, now)},
-                        "Check the sensor: battery, range, or a frozen device.")]
+                        {"hours": round(last_changed_hours, 1), **since_of(last_changed_hours, now)})]
     return []
 
 
@@ -371,12 +355,12 @@ def level_rules(asset: dict, entity_id: str, device_class: str | None, series: d
     if max_c is not None and f["max"] > max_c:
         out.append(Finding("PM-LEVEL-HIGH", entity_id, slug, "level", P3,
                            f"{asset['name']} reached {f['max']:.1f} °C today, above the {max_c:.0f} °C limit.",
-                           {"max": f["max"], "limit": max_c}, "Check ventilation and cooling."))
+                           {"max": f["max"], "limit": max_c}))
     max_pct = params.asset_optional_number(slug, "max_humidity_pct") if device_class == "humidity" else None
     if max_pct is not None and f["max"] > max_pct:
         out.append(Finding("PM-LEVEL-HIGH", entity_id, slug, "level", P3,
                            f"{asset['name']} humidity reached {f['max']:.0f}%, above the {max_pct:.0f}% limit.",
-                           {"max": f["max"], "limit": max_pct}, "Check the extractor fan and any water ingress."))
+                           {"max": f["max"], "limit": max_pct}))
     return out
 
 
@@ -395,13 +379,11 @@ def flap_rules(asset: dict, entity_id: str, flips_by_day: dict[date, int], today
         return []
     if restarted is False:
         cause = "a Wi-Fi problem on its side: it never restarted, so its power held"
-        check = "Check the access point it uses and its signal; move it or add a repeater."
     else:
         cause = "a Wi-Fi or power problem on its side" + (" (it restarted in that time)" if restarted else "")
-        check = "Check the access point it uses, its power supply, and move it or add a repeater."
     return [Finding("PM-RECONNECT-LOOP", entity_id, asset["slug"], "network", P3,
                     f"{asset['name']} dropped and reconnected {n} times in {window} days: {cause}.",
-                    {"flips_3d": n, "days": window, "restarted": restarted}, check)]
+                    {"flips_3d": n, "days": window, "restarted": restarted})]
 
 
 # -------------------------------------------------------- configuration family
@@ -459,9 +441,7 @@ def hidden_in_rule_rules(rules: list[dict], hidden, name_of, gone=()) -> list[Fi
                            # nothing for the owner — the fault reads as for any device that no longer answers
                            f"The {AW.words(alias, r['entity_id'], kind)} watches {n} device{'s' if n > 1 else ''} "
                            f"that no longer answer{'' if n > 1 else 's'}: {names}.",
-                           {"name": rule, "kind": r.get("kind"), "hidden": named, "count": n},
-                           f"Bring {'them' if n > 1 else 'it'} back online; if a copy replaced {'them' if n > 1 else 'it'}, "
-                           f"point the {kind} at the copy instead."))
+                           {"name": rule, "kind": r.get("kind"), "hidden": named, "count": n}))
     return out
 
 

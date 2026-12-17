@@ -500,8 +500,7 @@ def hidden_in_rule_findings(cli, pack, states: dict, store, at: datetime | None 
         rules = cli.rules_mentioning(hidden)
     except Exception as e:  # the villa's search or a rule's read failed: what was open stays open
         kept = [R.Finding(o["rule_id"], o["entity_id"], o["entity_id"], o["family"], o["severity"], o["summary"],
-                          {k: v for k, v in json.loads(o["detail"] or "{}").items() if k != "check"},
-                          json.loads(o["detail"] or "{}").get("check", ""))
+                          {k: v for k, v in json.loads(o["detail"] or "{}").items() if k != "check"})
                 for o in store.findings(status="open") if o["rule_id"] == R.HIDDEN_IN_RULE]
         return kept, [f"The villa's automations could not be read for hidden devices ({type(e).__name__}): nothing changed."]
     return R.hidden_in_rule_rules(rules, hidden, name_of, gone={e for e in hidden if standing[e] == ABSENT}), []
@@ -656,8 +655,7 @@ def missing_night(store, pack, cli, now: datetime, zone: str) -> tuple[list, lis
         return found, [], ended
     except Exception as e:  # noqa: BLE001 — the villa's system not readable now
         kept = [R.Finding(o["rule_id"], o["entity_id"], o["entity_id"], o["family"], o["severity"], o["summary"],
-                          {k: v for k, v in json.loads(o["detail"] or "{}").items() if k != "check"},
-                          json.loads(o["detail"] or "{}").get("check", ""))
+                          {k: v for k, v in json.loads(o["detail"] or "{}").items() if k != "check"})
                 for o in store.findings(status="open") if o["rule_id"] == R.MISSING]
         return kept, [f"The devices missing from the villa's system could not be read ({type(e).__name__}): "
                       "nothing changed."], []

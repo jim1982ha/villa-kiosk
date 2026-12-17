@@ -1788,5 +1788,14 @@ Gone: `desk.carry_check`, `Problems.check_of`, `Problems.card`'s `todo`, the fau
 the tasks' `check_text` writes. The repair takes the agent's old note off an open fault (`fault_card` row `old_note`:
 a note begun "What to do: " or "Check: "); a person's note stays. Kept for a skill edited on a villa (updates keep
 it): `Notes.CHECK`, `result.fault_note` (returns None), the ignored `check` of `open_task` / `reopen_task`, and
-`result.fault(check=)`, which titles a fault that has no title. A finding's own `detail.check` stays: the reports'
-playbook reads it. Tests: test_comes_back, test_fault_card, test_fault_steps, test_problems, test_p2_cleared.
+`result.fault(check=)`, which titles a fault that has no title. Tests: test_comes_back, test_fault_card,
+test_fault_steps, test_problems, test_p2_cleared.
+
+Then (owner, asked whether the weekly report's on-site advice goes too: "yes"): no report says what to check or do on
+site. The night check's `rules.Finding` has no `check` and stores none in a finding's detail; a detail stored before
+(`detail.check`) is dropped when the finding is written again and never read (`problems._without_check`: neither
+`open_problems` nor its figures carry it). The reports skill's playbook entries have no `check`, `playbook.py` carries
+none on a clue or a list line, reports.yaml's weekly `todo` asks no `check` sentence, and the page's "Do this week" line
+says only the reading and the question to ask (`.act`: the `ask` alone). A villa's own playbook entry still giving
+`check` is not read. Kept: the investigate skill's "to check" (an investigation's own account). Tests:
+test_night_and_reports, test_problems, test_missing_devices, test_hidden_in_rule.

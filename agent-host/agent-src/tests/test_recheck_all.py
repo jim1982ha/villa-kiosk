@@ -181,7 +181,7 @@ def test_a_finding_closed_in_the_day_and_seen_again_at_night_is_the_same_problem
     store = Store(str(tmp_path / "s.sqlite"))
     a, ta = _found(store, "PM-BATTERY-LOW", BAT_LOW, "Door A battery at 15%.")
     Problems(store).record_rechecked([a], [], "2026-10-19", NOW.isoformat(), note="Cleared: x.")
-    f = R.Finding("PM-BATTERY-LOW", BAT_LOW, "door_a", "battery", "P3", "Door A battery at 14%.", {}, "Replace it.")
+    f = R.Finding("PM-BATTERY-LOW", BAT_LOW, "door_a", "battery", "P3", "Door A battery at 14%.", {})
     night = Problems(store).record_night([f], "2026-10-19", state_rules={"PM-BATTERY-LOW"}, event_rules=set(),
                                          worsened_step=15)
     assert [d["id"] for d in night["again"]] == [a] and night["task_ids"] == [ta]

@@ -77,7 +77,7 @@ not_measured_yet:
 # ---------------------------------------------------------------- the playbook
 # The situations the agent can recognise in the villa's data. `when` is checked by facts.py: each match
 # is a CLUE handed to the AI with the entry. The other fields are for the AI's reading: what to look at
-# in Home Assistant to confirm and explain it, what it usually means, what to check on site, what to ask,
+# in Home Assistant to confirm and explain it, what it usually means, what to ask,
 # when to act and what ignoring it costs. Placeholders in {braces} come from the clue.
 # The villa adds its own entries (its pool, its onsen, its cabinet...) in villa.reports.yaml.
 # An entry without `when` is knowledge only: no clue, but the AI reads it with the clues (for what
@@ -101,7 +101,6 @@ playbook:
         min_hours: 2     # A "running time changed" is reported only when the pump ran at least this many hours a day before or after the change.
       look_at: "the pump's hours of running per day, its timer or schedule helper, the logbook for who changed it"
       means: "a timer changed, a float switch, or a pump stopping early (dry run, overheating)"
-      check: "the timer and its schedule, the supply and the breaker, signs of overheating"
       ask: "was the timer changed on purpose?"
       horizon: "Soon"
       cost_of_ignoring: "a pump that stops early leaves the water untreated; one that runs longer costs electricity"
@@ -112,7 +111,6 @@ playbook:
       when: {kind: offline, families: [security]}  # Which kinds of device count as safety devices for the report's line "a safety device offline".
       look_at: "its history over the last days, its battery, its last change"
       means: "a lock or a sensor no automation can see: often a battery or a radio drop"
-      check: "its battery, then a reset; if it stays offline, it needs re-pairing"
       ask: "does it still work by hand (key, keypad)?"
       horizon: "Now"
       cost_of_ignoring: "the unlocked-door and intrusion automations are blind for this door"
@@ -122,7 +120,6 @@ playbook:
       when: {kind: use_while_empty, days: 10}   # How many recent days are read to see how much electricity the villa used while it was empty (the Kiosk's "empty" sensor).
       look_at: "the main meter per hour on empty days, which circuits ran, lights and air conditioning left on"
       means: "something left on, or a load that should be off when nobody is there"
-      check: "what was left on, and whether a scene or automation should switch it off when the villa is empty"
       ask: "was anyone in the villa on those days?"
       horizon: "Soon"
       cost_of_ignoring: "paid every empty day until it is found"
@@ -133,7 +130,6 @@ playbook:
       when: {kind: offline, families: [power, energy, battery, level, network, runtime]}  # Which kinds of device count as monitoring devices for the report's line "a device of the monitoring offline".
       look_at: "when it stopped answering, its battery or power, the Wi-Fi of its area"
       means: "a reading the report and the automations no longer have"
-      check: "its power or battery, its network"
       horizon: "Soon"
       cost_of_ignoring: "the problems it would have shown go unseen"
 
@@ -228,7 +224,6 @@ reports:
           reading: >-
             What was seen, with your numbers and dates from the villa's records, and what it most likely means:
             one or two sentences. For a grouped line, the common cause if the data shows one.
-          check: "What to check or do on site, concrete, from the playbook entry."
           ask: "The question to the facility manager, if the entry has one, with the date filled in."
       - id: alerts
       - id: quiet

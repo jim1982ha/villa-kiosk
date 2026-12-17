@@ -55,8 +55,8 @@
     <div class="task {{ t.severity|lower }}"><span class="pill {{ t.severity }}">{{ t.severity }}</span><div>
       <b>{{ t.title }}</b>
       <div class="why">{{ r or sentence(t.why) or ("Since " ~ day(t.since) ~ ".") }}</div>
-      {% set chk = note(t.id ~ ".check") or t.check %}{% set ask = note(t.id ~ ".ask") or t.ask %}
-      {% if chk or ask %}<div class="act">{{ sentence(chk) }}{% if ask %} {{ sentence(ask, "?") }}{% endif %}</div>{% endif %}
+      {% set ask = note(t.id ~ ".ask") or t.ask %}
+      {% if ask %}<div class="act">{{ sentence(ask, "?") }}</div>{% endif %}
       {% if t.also %}<div class="s">Also: {{ t.also|join("; ") }}</div>{% endif %}
       {% if t.severity in ("P1", "P2") and t.task_ids %}<div class="answer">Answered <b>Done</b> in the chat, or closed in the VESTA Kiosk, it leaves this list.</div>{% endif %}
     </div></div>
