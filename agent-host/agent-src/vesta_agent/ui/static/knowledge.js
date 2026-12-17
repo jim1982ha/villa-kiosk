@@ -153,7 +153,7 @@ function devicesCard(v) {
 // ⚠️ THE KIOSK'S LIST, SHOWN HERE (owner, 2026-10-21): one list, kept in the VESTA Kiosk; the agent reads it
 // (vesta_shared.asleep) and never edits it, so it is shown, never offered as a field to change
 function asleepCard(rows) {
-  return card(place("asleep"), "Set in the VESTA UI (Advanced Settings › Devices › Asleep between reports). The agent never reports these devices offline and reads their last real state.",
+  return card(place("asleep"), "Set in VESTA (Advanced Settings › Devices › Asleep between reports). The agent never reports these devices offline and reads their last real state.",
     rows.length ? h("div", { class: "chips" }, rows.map((r) => chip(r.name, "", r.id))) : none("None"));
 }
 

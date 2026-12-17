@@ -20,7 +20,7 @@ import os
 from dataclasses import dataclass
 
 from vesta_shared import villa_recipients
-from vesta_shared.message_format import IN_APP, ROLE_SHORT, ROLE_WORDS
+from vesta_shared.message_format import ROLE_SHORT, ROLE_WORDS, in_app
 from vesta_shared.press_words import press_answer
 
 ROLES = tuple(ROLE_WORDS)
@@ -86,13 +86,13 @@ def tablet_profile(chat) -> str | None:
 
 def tablet_person(chat) -> Person | None:
     """Who writes in a tablet's conversation, from the profile the Kiosk stamped: its role's rights, named for the AI by
-    the role ("Owner in VESTA": message_format.IN_APP, never "at the tablet", owner 2026-12-18). English: the
+    the role ("Owner in VESTA": message_format.in_app, never "at the tablet", owner 2026-12-18). English: the
     conversation's one language (ticket 28 parked). None for any other chat."""
     profile = tablet_profile(chat)
     role = tablet_profiles().get(str(profile)) if profile else None
     if not role:
         return None
-    return Person(int(chat), f"{ROLE_WORDS.get(role, role.capitalize())} {IN_APP}", role, "en")
+    return Person(int(chat), in_app(role), role, "en")
 
 
 def chat_languages(lists, told: dict[str, str]) -> dict[int, str]:

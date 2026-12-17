@@ -96,7 +96,7 @@ def acted(what: str, when: str, who: str = "") -> str:
     ⚠️ THE ONE WRITER (architecture review, 2026-10-19): PRESSED, an approval's "Approved / Refused / Expired on …"
     (vesta_agent/approvals.STATES) and the desk's "Noted on …" each wrote the shape again by hand; a change of the
     owner's wording would have reached some of them."""
-    return said_now(f"{what} on {when}" + (f" ({who})" if who else ""))
+    return f"{what} on {when}" + (f" ({person(who, what)})" if who else "")
 
 
 #: What a person did in the VESTA Kiosk's Cockpit, as a line names it (vesta_shared.kiosk_words writes the line; each
@@ -138,13 +138,29 @@ SAID_BEFORE = (("on the tablet", IN_APP), ("at the tablet", IN_APP), ("in the VE
 
 
 def said_now(words: str) -> str:
-    """Words as a line says them now, kept before or new: "Not a problem in the VESTA UI (Owner at the tablet)" and
-    "Terminé dans VESTA UI" read "Not a problem in VESTA (Owner)" and "Terminé dans VESTA": the app named once, the
-    person in VESTA by the role alone where the line says the place."""
+    """Words a line kept before as said now: "Done on the tablet", "Terminé dans VESTA UI", "Owner at the tablet" read
+    "Done in VESTA", "Terminé dans VESTA", "Owner in VESTA"."""
     words = str(words)
     for before, now in SAID_BEFORE:
         words = words.replace(before, now)
-    return words.replace(f" {IN_APP})", ")") if words.count(IN_APP) > 1 else words
+    return words
+
+
+def in_app(role: str) -> str:
+    """The name of a person in VESTA by their role (roster.tablet_person): "Owner in VESTA"."""
+    return f"{ROLE_WORDS.get(role, role.capitalize())} {IN_APP}"
+
+
+def person(who: str, line: str = "", roles: dict | None = None, app: str = IN_APP, join: str = " ") -> str:
+    """A name as `line` says it (kept ones as said now): a person in VESTA (`in_app`) by the role's word in the line's
+    language (`roles`, `app`, `join`: status_words.person) and the app, the role alone where the line names the app
+    already ("Not a problem in VESTA (Owner)", never "… in VESTA (Owner in VESTA)"); anyone else as written."""
+    who = said_now(who)
+    role = next((r for r in (*ROLE_WORDS, "guest") if who == in_app(r)), None)
+    if role is None:
+        return who
+    word = (roles or {}).get(role) or ROLE_WORDS.get(role, role.capitalize())
+    return word if app.lower() in line.lower() else f"{word}{join}{app}"
 
 
 DONE_IN = {ON_TELEGRAM: f"Done {ON_PLACE[ON_TELEGRAM]}", ON_TABLET: f"Done {ON_PLACE[ON_TABLET]}",
@@ -171,7 +187,7 @@ def done_in(place: str, who: str | None = None, kind: Close = DONE) -> str:
     Telegram (JM)", "No action needed in the Cockpit (JM)"."""
     table, alone = CLOSE_IN[kind.words]
     what = table.get(place, alone)
-    return said_now(f"{what} ({who})") if who else what
+    return f"{what} ({person(who, what)})" if who else what
 
 
 def closing(tail: str = "") -> str:

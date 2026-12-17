@@ -181,7 +181,7 @@ def _said_on_its_line(lines: list, said: dict, said_with: str) -> tuple[list, st
     return lines, said_with
 
 
-#: The line of a visit's story only Telegram's copy needs: "+3 more photos in the VESTA UI" (its picture holds a few)
+#: The line of a visit's story only Telegram's copy needs: "+3 more photos in VESTA" (its picture holds a few)
 TELEGRAM_ONLY_LINES = {"seen:photos"}
 
 
