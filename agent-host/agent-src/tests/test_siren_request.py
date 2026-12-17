@@ -329,6 +329,32 @@ def test_the_engine_hands_the_gate_to_the_siren_and_nothing_else_asks_for_it(tmp
     assert v.state.siren_stop() is None                     # nothing sounded: no stop was ever set
 
 
+
+@pytest.mark.parametrize("asked", [
+    {"action": "service", "domain": "switch", "service": "turn_on", "entity_id": SIREN},
+    {"action": "call_service", "service": "switch.turn_on", "target": {"entity_id": SIREN}},
+    {"action": "siren", "on": True},
+    {"action": "turn_on", "entity_id": SIREN}])
+def test_whatever_a_script_hands_the_engine_it_never_sounds_the_siren_only_asks(tmp_path, asked):
+    # agent-host/CLAUDE.md: the siren needs a person's press, always. The engine carries a script's whole result — an
+    # armed gate, a message, and an action asking for the siren in any shape — and sounds nothing: it asks the owner
+    v = villa(tmp_path)
+    class Everything:
+        """Home Assistant as the engine reaches it: every call recorded, a service, an event or any other."""
+        calls: list = []
+
+        def states(self, ids):
+            return {i: {"state": "off"} for i in ids}
+
+        def __getattr__(self, name):
+            return lambda *a, **k: self.calls.append((name, a, k))
+    ha = Everything()                                   # every call to Home Assistant, whatever path made it
+    v.actions.writer_factory = lambda: ha
+    res = {"siren_gate": gate(), "actions": [asked], "send": [R.message("owner", "Intrusion suspected")]}
+    run(v.outcome.carry_out(res, "alert-desk"))
+    assert requests(v) and v.state.approvals_in("pending"), "the owner is asked"
+    assert ha.calls == [] and v.state.siren_stop() is None, "and nothing was switched before the press"
+
 # ---------------------------------------------------------------------- an intruder moves too (owner, 2026-11-01)
 PERSON = "person.example_owner"
 
