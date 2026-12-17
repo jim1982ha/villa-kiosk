@@ -1,3 +1,7 @@
+## 0.12.585
+
+- **No on-site advice in the weekly report.** Under each problem in the facility manager's "Do this week", the line saying what to check or do on site is gone; the reading and the question to ask stay. The night check no longer writes that advice either. The monthly report, the daily digest and your Monday message never showed it and look the same.
+
 ## 0.12.584
 
 - **A press is answered at once.** When you press Done, Not a problem or Need help on an alert, Telegram and the Cockpit card change within seconds, even while the alert's earlier steps are still being saved in the VESTA UI. Before, the press waited behind them: on 18 December, #333's card closed 77 seconds after the press. It still never opens a second alert, and an alert closed before its fault existed gets its fault, already closed.
