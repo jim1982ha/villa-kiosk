@@ -392,11 +392,15 @@
    the state (--tone: red someone there, grey lost contact — utils/stateColors STATUS_COLOR), and EMPTY in the rail's
    own icon colour, as every other rail button (owner, 2026-11-14: its status colour read as a signal). */
 .hud-left-col .hud-presence-btn {
-  width: 100%; height: auto; min-height: 44px; padding: 4px 0;
+  width: 100%; height: auto; min-height: 44px; padding: 4px 2px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   color: var(--tone, var(--text-primary));
 }
-.hud-presence-word { font-size: var(--text-2xs); font-weight: 700; line-height: 1; color: var(--text-primary); }
+/* ⚠️ THE WORD INSIDE ITS TILE (owner, 2026-12-17, a phone: "Empty" ran to the tile's rounded edges): at 11px it was
+   ~36px wide, wider than the phone's 32px button (05-layout.css: a 42px tile), so it reached the tile's corners. 10px,
+   one step under the scale's 2xs on purpose, and a hair tighter: ~30px, inside the button on every rail */
+.hud-presence-word { font-size: 10px; font-weight: 700; line-height: 1; letter-spacing: -0.02em; white-space: nowrap;
+  max-width: 100%; color: var(--text-primary); }
 
 /* The brand icon's "go home" button (see HUD.tsx's .hud-brand +
    useHomeAnchor) — same gesture the removed floor-stack anchor button used

@@ -438,8 +438,8 @@
      --hud-rail-w wide (02-hud.css .hud-stack), its buttons fill it and are as tall as they are wide, so Rooms, the view
      switch and the presence tile are each 42 - 2 x 4 - 2 x 1 = 32px, the top bar's own buttons, in a 42px square. They
      were 40px buttons in a 50px tile, taller than the pills beside the app icon. The presence tile's icon and word fit
-     the 32px: 18 + 2 + 11 = 31 (its word "Empty", ~33px wide at 11px, uses the tile's 4px sides, so no side padding
-     here). The 44px touch area is .icon-btn::before. */
+     the 32px: 18 + 2 + 10 = 30 (its word "Empty", ~30px wide at 10px: 02-hud.css .hud-presence-word, owner
+     2026-12-17, so no side padding here). The 44px touch area is .icon-btn::before. */
   .hud-left-col .hud-stack .icon-btn { height: auto; min-height: 0; aspect-ratio: 1; padding: 0; }
   .hud-presence-word { white-space: nowrap; }
   /* Rooms' floor pill ("1F") moves out by the 4px its button lost each side, onto the tile's edge, so it covers the
