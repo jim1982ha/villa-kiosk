@@ -157,11 +157,14 @@
 .photo-tile-strongest { --tile-w: 248px; max-width: 100%; }
 /* ⚠️ TWO ROWS BESIDE IT (owner, 2026-11-20, #199's card on a computer): the row wrapped after the large photo, its
    right a single row of tiles and a gap under them. On a grid of tile-wide columns it takes two columns and two rows,
-   the next tiles fill the two rows to its right, then full rows. Its picture fills those two rows: its height is
-   theirs (the tiles' captions), never its own. */
+   the next tiles fill the two rows to its right, then full rows. Its picture fills those two rows, and never less
+   than its own 4:3 (below: one row beside it left it flat, #334). */
 .photo-row-led { --cell: 120px; display: grid; grid-template-columns: repeat(auto-fill, var(--cell)); justify-content: center; align-items: start; }
 .photo-row-led > .photo-tile-strongest { grid-column: span 2; grid-row: span 2; align-self: stretch; width: auto; }
-.photo-row-led > .photo-tile-strongest > .photo-tile-open { position: relative; flex: 1 1 auto; height: auto; min-height: calc(var(--cell) * 3 / 4); }
+/* ⚠️ THE LARGE PHOTO KEEPS ITS OWN SHAPE (owner, 2026-12-18, #334: two photos, the large one wide and flat): its
+   height was the two rows beside it, and with one small photo there is one row; at least its own 4:3 at its width */
+.photo-row-led > .photo-tile-strongest > .photo-tile-open { position: relative; flex: 1 1 auto; height: auto;
+  min-height: calc((var(--cell) * 2 + 8px) * 3 / 4); }
 .photo-row-led > .photo-tile-strongest > .photo-tile-open img { position: absolute; inset: 0; }
 .photo-tile figcaption { font-size: var(--text-2xs); color: var(--text-secondary); text-align: center; overflow-wrap: anywhere; }
 /* in a notice: centred, under the words (owner, 2026-11-19: title and description at the top; they were over them,
