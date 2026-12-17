@@ -57,6 +57,10 @@ GATES: list[tuple[str, list[str], str, bool]] = [
     ("The app manifest agrees with what the Supervisor reads", [PY, "agent-host/tests/check_manifest.py"], ".", True),
     ("The code compiles and every name it uses is defined",
      [PY, "-m", "ruff", "check", "--no-cache", "--select", "E9,F", "vesta_agent", "vesta_shared", "starter"], SRC, True),
+    # a test checks what a person sees, never the code's text (CLAUDE.md): one read the words of run_code_job and
+    # failed 0.12.580 when they moved into a helper, with nothing wrong (retro, 2026-12-17)
+    ("No test reads the code's text",
+     ["bash", "-c", "! grep -rn --include=*.py -e 'getsource' -e '__code__' tests"], SRC, True),
     # tests/villa/ (real data, gitignored) is collected too wherever it exists; the host's tests ride along.
     ("The VESTA Agent's tests",
      [PY, "-m", "pytest", "tests", "../tests/test_kiosk_contract.py", "../tests/test_release.py",

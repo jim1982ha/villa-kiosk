@@ -85,8 +85,19 @@ def test_the_agent_wires_the_siren_to_its_actions_and_watches_it(tmp_path):
     agent = make_agent(tmp_path, {"siren_entity": "switch.example_siren"}, roster=Roster.of())
     agent.actions.on_executed("switch", "turn_on", ["switch.example_siren"])
     assert agent.state.siren_stop() is not None
-    import inspect
-    assert "self.siren.watch(stop)" in inspect.getsource(type(agent).main)      # and the agent runs its watch
+    # and the agent, running, runs its watch (it stops the siren on time, after a restart too)
+    watched = []
+
+    async def watch(stop):
+        watched.append(stop)
+        stop.set()                                  # seen: the run ends
+
+    async def nothing(*_a, **_k):
+        pass
+    agent.start, agent.tidy, agent.siren.watch = nothing, nothing, watch
+    stop = asyncio.Event()
+    asyncio.run(asyncio.wait_for(agent.main(stop), 10))
+    assert watched == [stop]
 
 
 def test_the_stop_is_kept_when_the_rules_cannot_be_read(tmp_path):

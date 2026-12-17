@@ -515,7 +515,7 @@ def test_the_skill_page_and_a_run_tell_each_tool_the_same_way(agent):
     assert without == {t for t, st in page.items() if st == "off"}
 
 
-def test_a_scripts_arguments_sent_as_text_run_as_the_list_they_are():
+def test_a_scripts_arguments_sent_as_text_run_as_the_list_they_are(agent, monkeypatch):
     # 2026-10-19 (the owner's Costs screenshot): the weekly report's first call sent its arguments as the JSON text of a
     # list; the run spread it letter by letter, refused it, and the model had to call again. One reading, for the run
     # and the page.
@@ -526,10 +526,20 @@ def test_a_scripts_arguments_sent_as_text_run_as_the_list_they_are():
     assert status.script_args("--period week --out week.json") == want
     assert status.script_args(None) == [] and status.script_args("") == []
     assert status.command_line("energy_period.py", '["--period","week"]') == "energy_period.py --period week"
-    import inspect
+    # and the AI's script tool runs that one reading: the text it sent reaches the script as the list
     from vesta_agent import tools
-    src = inspect.getsource(tools)
-    assert 'status.script_args(args.get("args")' in src and 'list(args.get("args")' not in src
+    seen = []
+
+    def validate(skill, sk, sc, final, out_dir):
+        seen.append(final)
+        raise ToolError("stop here")
+    monkeypatch.setattr(tools, "validate_script_args", validate)
+    owner = Person(OWNER, "Owner", "owner")
+    allowed = tool_access.allowed_for(agent.policy(), agent.server_tools, owner.role, OWNER)
+    script = next(t for t in agent.toolbox(allowed).tool_objects(owner, Origin(OWNER, CONVERSATION))
+                  if t.name == "run_skill_script")
+    run(script.handler({"skill": "villa-concierge", "script": "concierge.py", "args": '["--period","week"]'}))
+    assert seen == [["--period", "week"]]
 
 
 # ⚠️ A STEP'S LINE NEVER SHOWS CODE (owner, 2026-11-04, the Costs tab: "template={% for s in states.binary_sensor |
