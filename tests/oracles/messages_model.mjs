@@ -588,9 +588,10 @@ console.log("\n  VESTA's card, one per alert, as on Telegram:");
      && cardsOfIssue(card("e", { lines: [{ key: "x", text: "", icons: null, story: [], closing: null, actions: [] }] }), shown).length === 0);
   const { AnnouncementContent } = await import("@/components/messages/AnnouncementContent");
   const drawn = draw(h(AnnouncementContent, { announcement: later })).replace(/<[^>]+>/g, "|");
-  // owner, 2026-12-07: its "To:" inside its Status (folded), on the line of its room
-  ck("the card is drawn as Telegram shows it: the alert, then its Status: To:, each story line, then where it stands",
-     /🔓 Door unlocked.*Status.*To: Owner &amp; FM.*- Alert sent 19:42.*- Reminder sent 20:02.*✅ Cleared/s.test(drawn), drawn);
+  // owner, 2026-12-18: its Status opens on its story, no line of its room and "To:" first
+  ck("the card is drawn as Telegram shows it: the alert, then its Status: each story line, then where it stands (no \"To:\" line first, owner 2026-12-18)",
+     /🔓 Door unlocked\|+Status\|+- Alert sent 19:42.*- Reminder sent 20:02.*✅ Cleared/s.test(drawn)
+     && !/To: Owner/.test(drawn), drawn);
   const watchedCard = card("w90", { look: "watched", lines: [{ key: "fault:t9", text: "", icons: null, story: [], closing: null,
     actions: [], alertNumber: 90 }] });
   const withWatch = messagesView({ open: [], watched: [watchedCard], announcements: shown, filter: "notifications", selected: null });
@@ -897,8 +898,8 @@ ck("  ...a report under Reports, an open alert a notification, a closed one in C
   const at2 = { ...step2, since: step1.at };
   const openCard = villaAlertCards([at2]).open[0];
   const openHtml = draw(h(AttentionCard, { card: openCard, onOpenEntity: () => {} }));
-  ck("  ...the alert's icon, the room line, the visit's first send as its one time",
-     openCard.lead.sources.join() === "alert" && /card-status-head">Other · To: /.test(openHtml) && rowWhen(openCard) === momentText(step1.at)
+  ck("  ...the alert's icon, no \"Other · To:\" line (owner, 2026-12-18), the visit's first send as its one time",
+     openCard.lead.sources.join() === "alert" && !/Other · To: /.test(openHtml) && rowWhen(openCard) === momentText(step1.at)
      && openHtml.includes(momentText(step1.at)), [openCard.lead, rowWhen(openCard), openHtml]);
   ck("  ...its state \"New alert\" alone, \"monitoring until 07:40\" in the pill at its right, its lines under \"Status:\"",
      cardStrip(openCard).status.map((x) => x.text).join() === "New alert" && openCard.nextCheck?.pill === "monitoring until 07:40"
@@ -1045,7 +1046,7 @@ ck("  ...a report under Reports, an open alert a notification, a closed one in C
   // what the owner sees, drawn; the chip (the strip's alert name) taken out
   const face = (card) => draw(h(AttentionCard, { card: { ...card, lines: card.lines.map((l) => ({ ...l, alertLabel: undefined })) }, onOpenEntity: () => {} }));
   ck("the same visit told by the villa (its facts) and by VESTA: the same card drawn, apart from the chip and the buttons",
-     face(byVilla) === face(byVesta) && face(byVilla).includes("New alert") && face(byVilla).includes('card-status-head">Hall · To: Owner &amp; FM<')
+     face(byVilla) === face(byVesta) && face(byVilla).includes("New alert") && !face(byVilla).includes("Hall · To:")
      && face(byVilla).includes("Test door opened, 07:10") && face(byVilla).includes(title), [face(byVilla), face(byVesta)]);
   ck("  ...the chip VESTA's only; the buttons each its own (the villa's four, VESTA's for its record)",
      draw(h(AttentionCard, { card: byVesta, onOpenEntity: () => {} })).includes("#148-P1")

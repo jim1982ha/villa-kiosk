@@ -11,12 +11,19 @@ Keep this file short: add a rule only when the owner states one, and remove rule
 - Asked whether something makes sense: first say whether it did what its settings say, with its timeline; a change
   of behaviour comes after, as an offer.
 - The owner installs updates and checks the result with screenshots: say what to look at, on which screen.
+- A change to how a screen looks is drawn once at phone width before its release, with the app's own styles and
+  markup (`.scratch/ui-harness`, `shoot_static.py`), and looked at; a fault seen there is fixed before the release.
+  One picture of a 2D screen (a card, a notice, a panel): never rounds, never the 3D view (owner, 2026-12-18:
+  2.496.1055's notice came out too narrow and needed a second release).
 - A message that needs the owner ends with "Your part:", numbered actions (what to tap, paste or answer); the details
   come before it (owner, 2026-11-20: "what do you need from me and what should i do now?"). A message answering
   several asks, or sent while work goes on, opens with "Doing now:" (one job) and "Done:", one line each, then
   "Your part:" (owner, 2026-12-17: "You are confusing me... What are you really doing now?").
 - A fact about a villa device (which door, which sensor, how it was opened) is read from the villa's system before it
   is said, and names the entity it came from.
+- A size, a duration or a saving reaches the owner only measured, naming its measurement (a sensor, a timed log
+  field such as nginx's `rt=`, a test run). A gap between two log lines is no duration, and nginx's byte count is the
+  compressed size (owner, 2026-12-18: four numbers in one night corrected after he read them).
 - Talk in the screen's words, in plain English: no file names, function names or version ids unless the owner needs
   them to decide. At most three questions at a time, each standing on its own: what he sees today, what would change,
   and the pick recommended, so "yes" takes it (owner, 2026-12-06: 13 "what do you mean?" in four days). A helper's
@@ -29,6 +36,9 @@ Keep this file short: add a rule only when the owner states one, and remove rule
   Each "today" names its source: a log line, a real message or card, or a test that draws that screen as it is
   drawn now. A reviewer helper checks every "today" against its source before the page is published; an item it
   does not confirm is left off (owner, 2026-12-17: three of five items were wrong, one about a line no screen shows).
+  The same helper checks each "after" against the code it would change (locks, the order and timing of sends): an
+  item it cannot confirm reads "needs a design look first", never "Strong" (owner, 2026-12-18: "no difference on
+  screen" was promised for an item that would have changed when alerts are sent).
 - An audit or architecture review also reads the last 24 hours of the VESTA Agent's and the VESTA UI's logs: a
   warning or error repeated more than a few times an hour is a finding, whatever the code reading says (owner,
   2026-12-16: the Agent logged the VESTA UI refusing its saves every 18 s for hours, and no scan saw it). It also lists
@@ -63,10 +73,10 @@ Keep this file short: add a rule only when the owner states one, and remove rule
 - One case is one card under one Inbox filter: rings and visits under Visits alone, never also under Notifications or
   Issues (owner, 2026-12-14: "so we never see double reports or faults or cards, for a single case").
 - Every card has the same anatomy: the strip (icons, alert name, name, time), the state as its first line with its (?)
-  and the next check in its pills, the words (what it says now, never the device's name again), the Status folded
-  (its first line the room and "To:", then its history: VESTA's story, a record's step notes and last rename,
-  owner 2026-12-08), the buttons. No room line and no who line: the room, when there is no Status, and who moved it are
-  said in the (?) (owner, 2026-12-07).
+  and the next check in its pills, the words (what it says now, never the device's name again, never "What to do"),
+  the photos, the Status folded (its history: VESTA's story, a record's step notes and last rename, owner 2026-12-08;
+  no room and "To:" line first, owner 2026-12-18), the buttons. No room line and no who line: the room and who moved it
+  are said in the (?) (owner, 2026-12-07).
 - Status colours come from one table; amber means "needs attention", and pulsing means "act now" (owner, 2026-11-15:
   the alarm purple merged into amber). The app's own errors are amber, like anything that needs attention; red means
   only "in use" (owner, 2026-11-22).

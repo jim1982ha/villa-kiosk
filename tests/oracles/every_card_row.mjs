@@ -98,13 +98,13 @@ for (const [name, item] of Object.entries(table)) {
      && inside(row, "fm-record-meta") === inside(opened, "fm-record-meta"), opened);
   const state = inside(main, "fm-record-state"), said = text(state).replace(/\|/g, "");
   const meta = inside(row, "fm-record-meta");
-  // owner, 2026-12-07: "remove the line with the room name (for all cards)": no quiet line of its room; its room the first
-  // line of its Status where it has one, else in its (?)
-  const fold = inside(row, "card-status-head");
-  ck("  ...its state the card's first line (none in its strip), no room line (its room its Status's first words, or in its (?)), nothing of its state in the words",
+  // owner, 2026-12-07: "remove the line with the room name (for all cards)": no quiet line of its room; 2026-12-18: nor
+  // its Status's first line ("Other · To: …"): its room in its (?)
+  const fold = inside(row, "announcement-full-status");
+  ck("  ...its state the card's first line (none in its strip), no room line (its room in its (?), never its Status's first words), nothing of its state in the words",
      (said.length > 0) === ((item.card.status ?? []).length > 0 || STATED.includes(name))
      && (!said || main.startsWith(`<div class="fm-record-main"><div class="fm-record-state`)) && !strip.includes("fm-record-status")
-     && (item.card.status ?? []).every((s) => said.includes(s.text)) && meta === "" && (!fold || text(fold).startsWith(`|${item.card.room}`))
+     && (item.card.status ?? []).every((s) => said.includes(s.text)) && meta === "" && (!fold || !text(fold).startsWith(`|${item.card.room}`))
      && !/Missing|Unavailable|In progress|Never recorded/.test(text(meta) + text(inside(row, "cockpit-attention-sub-title") || "")), [said, meta, row]);
 }
 ck("each kind that has a state says it; a ticket's, its stage, who took it its who line (owner, 2026-11-02/05)", ["offline", "missing", "alarm"]
@@ -153,10 +153,10 @@ ck("each kind that has a state says it; a ticket's, its stage, who took it its w
      && statusMoment(began, null) === momentText(began), [statusMoment(began, began), statusMoment(began + 26 * HOUR, began)]);
   ck("a closed alert VESTA told is listed once, by its fault's card: never also VESTA's message as a card of its own",
      closedView.closed.length === 2 && closedView.closed.every((i) => i.kind === "issue"), closedView.closed);
-  ck("  ...its strip: its alert's chip, its device's name; its state its first line; its room its Status's first words, no line",
+  ck("  ...its strip: its alert's chip, its device's name; its state its first line; its room in its (?), no line, not in its Status",
      /<span class="fm-record-number">#133-P1<\/span><span class="fm-record-name">/.test(strip) && text(inside(strip, "fm-record-name")) === "|Asked|"
      && !/\(closed\)/.test(row) && inside(row, "fm-record-state") !== "" && inside(row, "fm-record-meta") === ""
-     && text(inside(row, "card-status-head")).startsWith("|Hall"), row);
+     && !/card-status-head/.test(row) && !text(inside(row, "announcement-full-status")).startsWith("|Hall"), row);
   ck("  ...its message's every photo in one row, each its camera and its own time, never one photo at the close",
      caps.length === 2 && caps[0] === `Parking · ${clockTime(began)}` && caps[1] === `Door · ${clockTime(began + 60_000)}`
      && /Status<\/button>/.test(row) && /✅ Cleared on 07\/11\/2026 03:45\./.test(row), caps);

@@ -46,7 +46,7 @@ import { RecordNotes } from "./RecordMeta";
 import FaultForm from "./FaultForm";
 import { useListEditor } from "./ListEditor";
 import type { DeviceOption } from "./DeviceSearchPicker";
-import { faultHistory, storyLines } from "@/fm/faultNotes";
+import { faultHistory, storyLines, ticketNote } from "@/fm/faultNotes";
 import { closedTold } from "@/fm/faultConfirm";
 import { SourceIcons } from "./sourceIcons";
 import WorkButtons, { WorkButton, useCardWork } from "./WorkButtons";
@@ -184,8 +184,8 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         // ⚠️ WHAT IT SAYS NOW, ITS HISTORY FOLDED (owner, 2026-12-08: "where are the last 2 lines coming from, knowing
         // that I can only see this when I edit the ticket?"): its words are its details, as its form holds them; its
         // steps' notes and its last rename are its Status, folded, as every Cockpit card's (faultNotes.faultHistory)
-        when={face.when} notes={[t.note]} photoIds={t.photoIds}
-        {...(told ? { body: <><RecordNotes notes={[t.note]} /><div className="messages-card-body"><AnnouncementContent announcement={told} /></div></> }
+        when={face.when} notes={[ticketNote(t)]} photoIds={t.photoIds}
+        {...(told ? { body: <><RecordNotes notes={[ticketNote(t)]} /><div className="messages-card-body"><AnnouncementContent announcement={told} /></div></> }
           : { story: storyLines(faultHistory(t), faultBegan(t)) })}
         pages={t.documentIds?.map((id, i, all) => (all.length > 1 ? { id, label: `Investigation report ${i + 1}`, short: `Report ${i + 1}` }
           : { id, label: "Investigation report", short: "Report" }))}

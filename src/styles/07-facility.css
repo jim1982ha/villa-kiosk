@@ -89,9 +89,9 @@
   padding: 2px 9px; font-weight: 500; line-height: 1.4; color: var(--text-secondary); white-space: nowrap; }
 /* what made it (CardTip), a (?) pill at the left of its next check: the two at the right of the line, together
    (owner, 2026-11-21); the check pill's own push to the right is the group's */
-:is(.fm-record-state, .fm-record-part-head) .fm-record-pills { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+:is(.fm-record-state, .fm-record-part-head, .fm-record-strip) .fm-record-pills { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
 .fm-record-pills .fm-record-check { margin-left: 0; }
-.fm-record-part-head .fm-record-pills + .fm-record-when { margin-left: 0; }
+:is(.fm-record-part-head, .fm-record-strip) .fm-record-pills + .fm-record-when { margin-left: 0; }
 .fm-record-pills .info-tip { margin-block: 0; }
 .fm-record-origin-pill { display: inline-flex; align-items: center; padding: 3px 6px; line-height: 1; color: var(--text-secondary); }
 .fm-origin-tip { display: flex; flex-direction: column; gap: 6px; }
