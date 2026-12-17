@@ -1,3 +1,12 @@
+## 2.496.1056
+
+- An alert's pop-up with one photo is as wide as before again. In 2.496.1055 it came out narrower, so its title ran close to the ✕.
+
+## 2.496.1055
+
+- **An alert's pop-up reads cleanly over an open window.** It now has a soft shadow, so it sits clearly on top of a device's window instead of blending into it. A single camera photo spans the pop-up's width, with no empty bands at its sides; very tall pictures are trimmed at the top and bottom, and a tap still opens the whole picture. Its buttons sit in even rows: four buttons (Done, Not a problem, Open Ticket, Need help) show as two by two, never one left alone under the others, and a lone button, such as the doorbell's Unlock, spans the pop-up. This applies to every pop-up over the villa.
+- **"Empty" fits inside its tile** on the left of the screen: the word is slightly smaller and no longer runs to the tile's rounded edges on a phone.
+
 ## 2.496.1054
 
 - The Readiness page has a new check, "VESTA's records have room": each record with its size next to its limit, amber from 75% full. It is not part of the saved snapshot or the monthly recap.
