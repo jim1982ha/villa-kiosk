@@ -11,6 +11,10 @@ Keep this file short: add a rule only when the owner states one, and remove rule
 - Asked whether something makes sense: first say whether it did what its settings say, with its timeline; a change
   of behaviour comes after, as an offer.
 - The owner installs updates and checks the result with screenshots: say what to look at, on which screen.
+- A change to how a screen looks is drawn once at phone width before its release, with the app's own styles and
+  markup (`.scratch/ui-harness`, `shoot_static.py`), and looked at; a fault seen there is fixed before the release.
+  One picture of a 2D screen (a card, a notice, a panel): never rounds, never the 3D view (owner, 2026-12-18:
+  2.496.1055's notice came out too narrow and needed a second release).
 - A message that needs the owner ends with "Your part:", numbered actions (what to tap, paste or answer); the details
   come before it (owner, 2026-11-20: "what do you need from me and what should i do now?"). A message answering
   several asks, or sent while work goes on, opens with "Doing now:" (one job) and "Done:", one line each, then
