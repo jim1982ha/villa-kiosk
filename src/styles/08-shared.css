@@ -105,6 +105,10 @@
      exception for a photo only (2026-10-28), so an alert's notice with Done / Need help kept the round pill. Never a
      shape per kind of notice: tests/oracles/notices.mjs fails on one. */
   border-radius: 12px;
+  /* ⚠️ A NOTICE FLOATS OVER WHAT IS OPEN (owner, 2026-12-17, #332's notice over a device's window: "badly rendered"):
+     flat, its edges ran into the window's under it, whose buttons and borders showed at its sides; lifted, it reads
+     as on top */
+  box-shadow: var(--elev-2);
   color: var(--text-primary);
   font: inherit; font-size: var(--text-sm);
   text-align: left;
@@ -161,14 +165,34 @@
 .photo-row-led > .photo-tile-strongest > .photo-tile-open img { position: absolute; inset: 0; }
 .photo-tile figcaption { font-size: var(--text-2xs); color: var(--text-secondary); text-align: center; overflow-wrap: anywhere; }
 /* in a notice: centred, under the words (owner, 2026-11-19: title and description at the top; they were over them,
-   2026-10-29), smaller; one photo alone as it was (240px by 160px) */
+   2026-10-29), smaller; one photo alone spans the notice (below) */
 .vesta-notice .photo-row { justify-content: center; margin-top: 6px; }
 .vesta-notice .photo-tile, .vesta-notice .photo-tile-strongest { --tile-w: 88px; }
-.vesta-notice .photo-tile:only-child { max-width: min(240px, 100%); }
-.vesta-notice .photo-tile:only-child .photo-tile-open img { max-height: 160px; object-fit: cover; }
+/* ⚠️ ONE PHOTO, THE NOTICE'S WIDTH (owner, 2026-12-17, #332: "badly rendered"): at 240px it stood in an empty band of
+   the notice's colour on each side; it now spans the notice, its height capped so the words and buttons stay in view */
+/* its width a length, never a share of the notice: a share of a notice sized by its content counts as nothing, and the
+   notice came out narrower than before, its title against the ✕; 560px asks for the column's whole width, then fits */
+.vesta-notice .photo-tile:only-child { width: 560px; max-width: 100%; }
+.vesta-notice .photo-tile:only-child .photo-tile-open img { width: 100%; max-height: 220px; object-fit: cover; }
 /* the buttons a ring offers (the doorbell's Unlock), under its words; they wrap on a narrow phone */
 .vesta-notice-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
 .vesta-notice-action { pointer-events: auto; }
+/* ⚠️ EVEN ROWS, NEVER ONE BUTTON ALONE (owner, 2026-12-17, #332: Done · Not a problem · Open Ticket, then Need help
+   alone under them): a notice's buttons share equal columns, as many as make full rows: one to three in one row, four
+   as two by two, five or more in threes. A word too long for its column wraps inside its button. Not a notice whose
+   buttons sit on its first line (.inline: a room's strip) */
+.vesta-notice:not(.inline) .vesta-notice-actions {
+  display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); justify-content: stretch;
+  align-items: stretch;          /* a label wrapped to two lines: its row's buttons stay one height */
+}
+.vesta-notice:not(.inline) .vesta-notice-actions:has(> .vesta-notice-action:nth-child(2)) { --cols: 2; }
+.vesta-notice:not(.inline) .vesta-notice-actions:has(> .vesta-notice-action:nth-child(3)) { --cols: 3; }
+.vesta-notice:not(.inline) .vesta-notice-actions:has(> .vesta-notice-action:nth-child(4)) { --cols: 2; }
+.vesta-notice:not(.inline) .vesta-notice-actions:has(> .vesta-notice-action:nth-child(5)) { --cols: 3; }
+.vesta-notice:not(.inline) .vesta-notice-actions > .vesta-notice-action {
+  min-width: 0; height: auto; padding-inline: 10px; white-space: normal; line-height: 1.15; text-align: center;
+}
+.vesta-notice:not(.inline) .vesta-notice-actions > .vesta-notice-said { grid-column: 1 / -1; text-align: center; }
 /* buttons that wrap together (hud/RoomStrip: Devices · Scenes), spaced as the row they sit in */
 .vesta-notice-action-group { display: flex; flex-wrap: wrap; justify-content: center; gap: inherit; }
 .vesta-notice-said { color: var(--text-secondary); }
