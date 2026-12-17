@@ -1,3 +1,9 @@
+## 2.496.1057
+
+- A fault card's history shows the title it had before without "Was:" in front: just the old title and when it changed.
+- Saving the facility record takes less work each time: VESTA's messages are no longer re-read on every save. Documents nothing uses any more are still removed after their hour's grace, now at most a minute later than before.
+- The test copy (VESTA dev2) reports its record sizes on its own sensor, "VESTA UI records (dev2)". Before, both copies wrote the same "VESTA UI records" sensor, so it sometimes showed the test copy's small numbers instead of the main app's.
+
 ## 2.496.1056
 
 - An alert's pop-up with one photo is as wide as before again. In 2.496.1055 it came out narrower, so its title ran close to the ✕.

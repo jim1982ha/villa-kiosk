@@ -2045,14 +2045,26 @@ def _fm_dated_expired(rec, now: float, days: int) -> bool:
     return days > 0 and at is not None and now - at > days * 86400
 
 
-def _fm_expire(doc, now: float | None = None):
-    """The Facility record without the closed faults, completions and costs past their window."""
+def _fm_expire(doc, now: float | None = None, judged=None):
+    """The Facility record without the closed faults, completions and costs past their window.
+
+    `judged`: a record this same `now` already expired (a PUT's stored copy). A fault equal to the one it kept under
+    the same id is kept without reading its steps again, so a save reads each fault's steps once, not twice (owner,
+    2026-12-18: "Each save to the VESTA UI is slow"). The answer is the same: a fault's expiry depends on it and `now`
+    alone."""
     if not isinstance(doc, dict):
         return doc
     now = time.time() if now is None else now
     out = dict(doc)
     if isinstance(doc.get("tickets"), list):
-        out["tickets"] = [t for t in doc["tickets"] if not _fm_ticket_expired(t, now)]
+        kept = _fm_by_id(judged, "tickets") if isinstance(judged, dict) else {}
+
+        def expired(t) -> bool:
+            if isinstance(t, dict) and (was := kept.get(str(t.get("id")))) is not None and (was is t or was == t):
+                return False
+            return _fm_ticket_expired(t, now)
+
+        out["tickets"] = [t for t in doc["tickets"] if not expired(t)]
     days = _evidence_retention_days()
     if isinstance(doc.get("completions"), list):
         held = {t.get("id") for t in out.get("tickets") or () if isinstance(t, dict)}
@@ -2449,6 +2461,11 @@ def _delete_evidence(photo_id: str, ext: str = ".jpg") -> bool:
         return False
 
 
+#: The sweep of documents nothing names runs at most this often (seconds; _fm_after_write), and when it last ran.
+FM_PAGE_SWEEP_EVERY_S = 60.0
+_FM_PAGE_SWEEP: dict = {"last": None}
+
+
 def _fm_after_write(old, new, baseline_readable: bool = True) -> None:
     """Collect evidence photos the maintenance record no longer points at.
 
@@ -2490,16 +2507,35 @@ def _fm_after_write(old, new, baseline_readable: bool = True) -> None:
         names = os.listdir(_data(FM_EVIDENCE_NAME))
     except OSError:
         names = []
+    # ⚠️ THE REPORTS' PAGES ARE READ ONLY WHEN A PAGE'S FATE HANGS ON THEM (owner, 2026-12-18: "Each save to the VESTA
+    # UI is slow"): a page a kept report names is referenced too, it no longer goes with a ticket (ticket 20 of "One
+    # inbox"), and naming them reads and tidies VESTA's messages and conversations (600 KB), under this record's lock,
+    # on every save. They are now read when this write dropped a document, and for the sweep of documents nothing names,
+    # which runs at most once every FM_PAGE_SWEEP_EVERY_S (such a page is already past the grace window: a
+    # minute more changes nothing).
+    pages: set | None = None
+    sweep_pages = (_FM_PAGE_SWEEP["last"] is None
+                   or time.monotonic() - _FM_PAGE_SWEEP["last"] >= FM_PAGE_SWEEP_EVERY_S)
+    if sweep_pages:
+        _FM_PAGE_SWEEP["last"] = time.monotonic()
     for field, ext in FM_EVIDENCE_KINDS:
-        # a page a kept report names is referenced too: it no longer goes with a ticket (ticket 20 of "One inbox")
-        referenced = _fm_referenced_evidence_ids(new, field) | (_report_pages() if ext == ".html" else set())
+        referenced = _fm_referenced_evidence_ids(new, field)
         # 1. Anything this write dropped a reference to goes immediately: it was
         #    referenced a moment ago, so there is no in-flight form to protect.
-        for photo_id in _fm_referenced_evidence_ids(old, field) - referenced:
+        dropped = _fm_referenced_evidence_ids(old, field) - referenced
+        if ext == ".html" and dropped:
+            pages = _report_pages() if pages is None else pages
+            dropped -= pages
+        for photo_id in dropped:
             _delete_evidence(photo_id, ext)
 
         # 2. Anything on disk that nothing has EVER referenced and is older than
         #    the grace window — the cancelled-form case.
+        if ext == ".html":
+            if not sweep_pages:
+                continue
+            pages = _report_pages() if pages is None else pages
+            referenced = referenced | pages
         for name in names:
             if not name.endswith(ext):
                 continue
@@ -3192,7 +3228,7 @@ def _store_put_handler(store: JsonStore, key: str, *, merge=None, guard=None,
     elevation before any record is DELETED); `after(stored, new)` runs once the
     write has landed (the evidence sweep); `landed(stored, new)`, awaited once
     the write has landed and the store's lock is let go (waking the VESTA Agent:
-    _fm_wake_agent). `tidy(document)` drops what the
+    _fm_wake_agent). `tidy(document, now, judged=None)` drops what the
     store no longer keeps — from the stored copy AND from what was sent, before
     merge and guard, so an expired record is never a removal a guard judges nor
     one a stale copy brings back (_fm_expire). `view` is applied to the 409 body
@@ -3247,7 +3283,9 @@ def _store_put_handler(store: JsonStore, key: str, *, merge=None, guard=None,
 
         def change(stored):
             if tidy is not None:
-                stored = tidy(stored)
+                # one clock for both tidies: what was sent is then judged against this copy (_fm_expire `judged`)
+                now = time.time()
+                stored = tidy(stored, now)
             if expected_rev is not None and expected_rev != (current := store.rev()):
                 # The fresher copy a caller rebases its retry onto — an
                 # intermediary caching THIS would be actively harmful, not
@@ -3258,7 +3296,7 @@ def _store_put_handler(store: JsonStore, key: str, *, merge=None, guard=None,
                     status=409, headers={"Cache-Control": "no-store"}))
             new = merge(request, stored, sent) if merge is not None else sent
             if tidy is not None:
-                new = tidy(new)
+                new = tidy(new, now, judged=stored)
             if guard is not None and (veto := guard(request, body, stored, new)) is not None:
                 raise Veto(veto)
             return new
@@ -6138,7 +6176,26 @@ RECORDS = (
     (MESSAGES, "VESTA's messages"),
     (TURNS, "The conversations with VESTA"),
 )
-RECORDS_SENSOR = "sensor.vesta_ui_records"
+#: The add-on's own slug (villa-kiosk/config.yaml `slug`). A test copy of it is published under a longer one (CI:
+#: villa_kiosk_dev2), and both may run on one villa.
+ADDON_SLUG = "villa_kiosk"
+
+
+def _records_sensor_for(hostname: str) -> tuple[str, str]:
+    """(entity id, friendly name) of THIS copy's records sensor, from the host name the Supervisor gives it
+    (<repository>-<slug>, "_" written "-"). ⚠️ ONE SENSOR PER COPY (owner, 2026-12-18: "I don't understand why it's
+    growing?"): the add-on and its test copy both set sensor.vesta_ui_records, so it showed whichever set it last (one
+    evening the test copy's 38 KB record, that night the add-on's 1 MB). The add-on keeps sensor.vesta_ui_records; a copy
+    adds what its slug adds to the add-on's ("…-villa-kiosk-dev2": sensor.vesta_ui_records_dev2, "VESTA UI records
+    (dev2)"). No host name, or one that is not an add-on's: the add-on's own. Pure."""
+    name = re.sub(r"[^a-z0-9]+", "_", (hostname or "").lower()).strip("_")
+    at = name.find(ADDON_SLUG)
+    extra = name[at + len(ADDON_SLUG):].strip("_") if at >= 0 else ""
+    return (f"sensor.vesta_ui_records_{extra}", f"VESTA UI records ({extra.replace('_', ' ')})") if extra else (
+        "sensor.vesta_ui_records", "VESTA UI records")
+
+
+RECORDS_SENSOR, RECORDS_SENSOR_NAME = _records_sensor_for(os.environ.get("HOSTNAME", ""))
 #: The sensor is set at start, then at most once in this many seconds: when a record was written meanwhile, or again
 #: this soon after a set that failed.
 RECORDS_SENSOR_EVERY_S = 60.0
@@ -6166,7 +6223,7 @@ def _records_sensor_state(records: list[dict]) -> dict:
     """RECORDS_SENSOR's state: the fullest record's percent (of those that refuse when full), each record beside it.
     Pure."""
     return {"state": max((r["percent"] for r in records if not r["rolls"]), default=0), "attributes": {
-        "friendly_name": "VESTA UI records", "icon": "mdi:database", "unit_of_measurement": "%",
+        "friendly_name": RECORDS_SENSOR_NAME, "icon": "mdi:database", "unit_of_measurement": "%",
         "records": [{"name": r["name"], "bytes": r["bytes"], "limit": r["limit"], "percent": r["percent"],
                      "drops_oldest": r["rolls"]} for r in records]}}
 
