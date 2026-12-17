@@ -170,7 +170,9 @@
 .vesta-notice .photo-tile, .vesta-notice .photo-tile-strongest { --tile-w: 88px; }
 /* ⚠️ ONE PHOTO, THE NOTICE'S WIDTH (owner, 2026-12-17, #332: "badly rendered"): at 240px it stood in an empty band of
    the notice's colour on each side; it now spans the notice, its height capped so the words and buttons stay in view */
-.vesta-notice .photo-tile:only-child { width: 100%; max-width: 100%; }
+/* its width a length, never a share of the notice: a share of a notice sized by its content counts as nothing, and the
+   notice came out narrower than before, its title against the ✕; 560px asks for the column's whole width, then fits */
+.vesta-notice .photo-tile:only-child { width: 560px; max-width: 100%; }
 .vesta-notice .photo-tile:only-child .photo-tile-open img { width: 100%; max-height: 220px; object-fit: cover; }
 /* the buttons a ring offers (the doorbell's Unlock), under its words; they wrap on a narrow phone */
 .vesta-notice-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; }
