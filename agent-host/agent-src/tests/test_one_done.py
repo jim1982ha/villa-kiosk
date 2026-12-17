@@ -188,7 +188,23 @@ def test_a_line_kept_before_is_drawn_with_the_words_said_now():
         "Not a problem in VESTA on 18/12/2026 00:34 (Owner)."
     assert status_words.moments("Need help on 18/12/2026 00:34 (Owner at the tablet).", None) == \
         "Need help on 18/12/2026 00:34 (Owner in VESTA)."
+    # …in the line's own language, its person too (a French chat's copy kept before)
+    assert status_words.moments("Pas un problème dans VESTA UI le 00:34 (Owner at the tablet).", None, "fr") == \
+        "Pas un problème dans VESTA le 00:34 (Propriétaire)."
+    assert status_words.moments("Besoin d’aide le 00:34 (Owner at the tablet).", None, "fr") == \
+        "Besoin d’aide le 00:34 (Propriétaire dans VESTA)."
     assert status_words.closed_where("Done on the tablet", "10:00", "Owner at the tablet", "fr") == \
         "Terminé dans VESTA le 10:00 (Propriétaire)"
     assert outcome("refused", "fr", "10:00", "Owner at the tablet").startswith("Refusé le 10:00 (Propriétaire dans VESTA).")
     assert P.done_where({"close_note": "Not a problem in the VESTA UI (Jim)."}) == "Not a problem in VESTA"
+
+
+def test_a_report_says_a_reply_kept_before_as_said_now(tmp_path):
+    from test_reports import _ctx
+    facts, c, st = _ctx(tmp_path)
+    c.cfg["incident_words"] = {"done": "Done"}
+    c.ha_alerts = lambda: []
+    iid, _ = alert(st, key="k1", at="2026-09-30T08:00:00+00:00")
+    desk.reply(st, iid, "done", "owner", datetime.now(timezone.utc), name="Jim", place="tablet")
+    st.update_incident(iid, reply="Done in the VESTA UI (Owner at the tablet)")      # as kept before 2026-12-18
+    assert [r["outcome"] for r in facts._alert_rows(c)] == ["Done in VESTA (Owner)"]

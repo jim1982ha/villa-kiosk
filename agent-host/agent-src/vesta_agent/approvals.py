@@ -16,7 +16,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable
 
-from vesta_shared.message_format import acted, audience, said_now
+from vesta_shared.message_format import acted, audience, person
 from vesta_shared.limits import limit
 from vesta_shared.press_words import outcomes, press_answer
 
@@ -86,7 +86,7 @@ def note(state: str, by: str = "", why: str = "", time: str = "{time}", who: str
     shown); `who` and `minutes`: a pending request's — who may approve it, how long it waits (the request's own words
     were written in actions.py beside this table until architecture review round 3, 2026-10-19). Its other languages:
     `note_in`; both together for a close: `closing`."""
-    return STATES[state][2].format(by=said_now(by) or "someone", why=why or "the agent's rules changed", time=time,
+    return STATES[state][2].format(by=person(by) or "someone", why=why or "the agent's rules changed", time=time,
                                    who=who or "someone", minutes=minutes)
 
 

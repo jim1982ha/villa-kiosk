@@ -318,20 +318,22 @@ def on_words(lang: str = "en") -> tuple[tuple[str, str], ...]:
 def moments(text: str, day, lang: str = "en") -> str:
     """A Status line of an alert whose day is `day` (a date; None: not known) with its moments as timeutil.status_moment
     writes them — "Alert sent 05:14", "Cleared at 05:23", "Reminder sent 08/11 09:20" — the words before a moment in
-    `lang` and in English (a line a skill wrote in English only), and the app named as now (message_format.said_now)."""
-    return status_moments(mf.said_now(text), day, on_words(lang))[0]
+    `lang` and in English (a line a skill wrote in English only), as said now (`said_now`)."""
+    return status_moments(said_now(text, lang), day, on_words(lang))[0]
 
 
-def person(name: str, lang: str = "en", where: str = "") -> str:
-    """A name as a line in `lang` says it (message_format.said_now): a person in VESTA ("Owner in VESTA", roster.
-    tablet_person) by the role's word and the language's `in_app`, the role alone when the line says it (`where`)."""
-    name, w = mf.said_now(name), _w(lang)
-    if not w:
-        return name
-    role = next((r for r in w["roles"] if name == f"{mf.ROLE_WORDS.get(r, r.capitalize())} {mf.IN_APP}"), None)
-    if role is None:
-        return name
-    return w["roles"][role] + ("" if w["in_app"] in where else w.get("with", " ") + w["in_app"])
+def person(name: str, lang: str = "en", line: str = "") -> str:
+    """A name as `line`, in `lang`, says it (message_format.person): "Propriétaire dans VESTA", "Propriétaire"."""
+    w = _w(lang)
+    return mf.person(name, line, *((w["roles"], w["in_app"], w.get("with", " ")) if w else ()))
+
+
+def said_now(text: str, lang: str = "en") -> str:
+    """A line kept before, in `lang`, as said now (message_format.said_now), each name in brackets as `person` says it:
+    "Pas un problème dans VESTA UI le 00:34 (Owner at the tablet)" reads "Pas un problème dans VESTA le 00:34
+    (Propriétaire)"."""
+    text = mf.said_now(text)
+    return re.sub(r"\(([^()]*)\)", lambda m: f"({person(m.group(1), lang, text[:m.start()])})", text)
 
 
 def acted(what: str, when: str, whom: str = "", lang: str = "en") -> str:
