@@ -66,7 +66,7 @@ def test_the_more_photos_line_is_the_last_status_line_whatever_comes_after(tmp_p
     play(v, send(vi.event()))
     shown = lines(v, OWNER)
     # the siren the lock asked for snapped a camera: its snapshot counted too (architecture review of 2026-11-10)
-    assert shown[-2] == f"- +{len(v.visits.every_photo(1)) - 9} more photos in the VESTA UI", shown
+    assert shown[-2] == f"- +{len(v.visits.every_photo(1)) - 9} more photos in VESTA", shown
     # the tablet shows every photo: the line is Telegram's alone (owner's screenshot, 2026-11-08, #154)
     tablet = kiosk.messages["incident:1"]["status"]
     assert not [ln for ln in tablet if "more photos" in ln] and tablet[-2] == shown[-3], tablet
@@ -105,4 +105,4 @@ def test_the_more_photos_line_counts_the_cameras_the_siren_snapped(tmp_path, kio
     assert len(every) == 10 + len(v.state.visit_snaps(1))
     for chat in (OWNER, FM):
         (line,) = [ln for ln in lines(v, chat) if "more photos" in ln]
-        assert line == f"- +{len(every) - 9} more photos in the VESTA UI", (chat, line)
+        assert line == f"- +{len(every) - 9} more photos in VESTA", (chat, line)

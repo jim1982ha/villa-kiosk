@@ -1,4 +1,4 @@
-"""What stops a question asked in the VESTA UI, known before someone asks (ask_health.py; owner, 2026-12-04): the
+"""What stops a question asked in VESTA, known before someone asks (ask_health.py; owner, 2026-12-04): the
 Kiosk's "Ask VESTA" button is told with the heartbeat, and told again when a link comes back."""
 from __future__ import annotations
 

@@ -1808,7 +1808,7 @@ def visit_intake(store: Store, ev: dict, now: datetime, params: VillaParams | No
     # at most 9: what the sheet's landscape grid holds (sheet.cells), Telegram cropping a taller picture
     shown = int(limit("visit.sheet_tiles", 9, unit="photos", group="text", lo=1, hi=9,
                       says="How many of a visit's photos its Telegram picture shows: the strongest step's, then the latest.",
-                      reached="The others are on the alert's card in the VESTA UI; the Status says how many.", told="person"))
+                      reached="The others are on the alert's card in VESTA; the Status says how many.", told="person"))
     # the visit's photos, in the one order and with the ones the picture shows marked (visit_state.ordered); how many
     # it leaves out is the engine's count, the siren's snapshots with them (result.sheet `more`)
     photos = VS.ordered(VS.photos_of(v), shown)

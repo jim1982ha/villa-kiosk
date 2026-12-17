@@ -195,7 +195,7 @@ def status(text: str) -> str:
 
 
 def story(v, chat, iid=1) -> list[str]:
-    """Incident `iid`'s story as a person reads it: every step, as the VESTA UI card tells it (the incident's ONE story,
+    """Incident `iid`'s story as a person reads it: every step, as VESTA card tells it (the incident's ONE story,
     notice.Notices.everyone), then where chat `chat`'s copy stands — its Telegram message's one bottom line (owner,
     2026-12-07); the repeats of a problem closed "Not a problem" under it, as the card shows them."""
     from vesta_agent import layout

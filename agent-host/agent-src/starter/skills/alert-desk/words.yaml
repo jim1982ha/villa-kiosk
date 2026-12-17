@@ -673,16 +673,16 @@ same_time_night:
 
 # the visit's photo sheet on Telegram holds the strongest and the latest; the tablet's card every one
 visit_more_photos:
-  en: "+{n} more photos in the VESTA UI"
-  fr: "+{n} autres photos dans VESTA UI"
-  id: "+{n} foto lainnya di VESTA UI"
-  de: "+{n} weitere Fotos in der VESTA UI"
-  es: "+{n} fotos más en VESTA UI"
-  it: "+{n} altre foto in VESTA UI"
-  nl: "+{n} foto's meer in de VESTA UI"
-  zh: "VESTA UI 中还有 {n} 张照片"
-  ja: "VESTA UI に他 {n} 枚の写真"
-  ko: "VESTA UI에 사진 {n}장 더"
+  en: "+{n} more photos in VESTA"
+  fr: "+{n} autres photos dans VESTA"
+  id: "+{n} foto lainnya di VESTA"
+  de: "+{n} weitere Fotos in VESTA"
+  es: "+{n} fotos más en VESTA"
+  it: "+{n} altre foto in VESTA"
+  nl: "+{n} foto's meer in VESTA"
+  zh: "VESTA 中还有 {n} 张照片"
+  ja: "VESTA に他 {n} 枚の写真"
+  ko: "VESTA에 사진 {n}장 더"
 
 # the button under a visit's Telegram card that sends every photo of the visit, whole, in that chat
 visit_all_photos:

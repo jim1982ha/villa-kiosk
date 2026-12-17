@@ -513,13 +513,13 @@ class Vesta:
         each other (#326/#327), but a press (alert_buttons, the on_reply hook) and the 5-minute tick still ran the same
         alert desk at the same moment as a handover, each reading the store before the other wrote it.
 
-        ⚠️ A PRESS NEVER WAITS FOR THE VESTA UI'S SAVES OF THE STEPS BEFORE IT (owner, 2026-12-18, #333: Not a problem
+        ⚠️ A PRESS NEVER WAITS FOR VESTA'S SAVES OF THE STEPS BEFORE IT (owner, 2026-12-18, #333: Not a problem
         pressed at 00:33:18 on the tablet, carried out at 00:34:14, the card closed at 00:34:35): the turn covers what
         must happen in order — the script and its store write, then the result's messages (a press's close must find
         the card the step before it posted) — and the result's fault saves (tickets.repair, reading and writing the
         whole Facility record) run once the turn is released (Outcome.carry_out `later`, Outcome.finish). A repair
         reads the store as it stands whenever it runs and already runs outside any turn (every 5 minutes, after a
-        press in the VESTA UI, at night), one at a time (Tickets._repairing): run later, it does the same work.
+        press in VESTA, at night), one at a time (Tickets._repairing): run later, it does the same work.
         Every read and save of the Facility record of this run starts from one read (kiosk.one_read)."""
         loop = asyncio.get_running_loop()
         if getattr(self, "_turns_loop", None) is not loop:          # a lock belongs to one loop (tests run several)
@@ -1276,7 +1276,7 @@ class Vesta:
 
     async def finish_running(self, also=()) -> int:
         """At a stop: every background job that must finish (background.py: the villa's messages, Home Assistant's
-        events, a tablet question, a scheduled job, the VESTA UI card's push, a visit's choice of photo; `also`) given
+        events, a tablet question, a scheduled job, VESTA card's push, a visit's choice of photo; `also`) given
         STOP_FINISH_S to finish, then cut, the rest cut after them. How many finished.
 
         ⚠️ WORK RUNNING IS GIVEN A FEW SECONDS (owner, 2026-11-20, #199): an update stopped the agent between Telegram
@@ -1308,7 +1308,7 @@ class Vesta:
                                                                    ask=lambda: self.ask_health.said)))
             tasks.append(asyncio.create_task(self.ask_health.watch(stop, self._ask_changed, ai_changed=self.ai_outage.changed)))
             if hasattr(self.kiosk, "origins"):
-                tasks.append(asyncio.create_task(self.kiosk.origins(stop)))     # the VESTA UI's public address
+                tasks.append(asyncio.create_task(self.kiosk.origins(stop)))     # VESTA's public address
             # the tablets' questions (tablet.py): collected from the Kiosk, which never calls the agent
             tasks.append(asyncio.create_task(self.tablet.listen(stop, self.on_tablet)))
             tasks.append(asyncio.create_task(self.saves_refused.watch(stop)))   # the owner told of refused saves

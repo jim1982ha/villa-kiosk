@@ -42,7 +42,7 @@ def speak_s() -> int:
     # its own clock, apart from a voice message's one (transcriber.timeout_s): saying an answer is a separate job
     return limit("speech.timeout_s", 60, unit="seconds", group="run", lo=10, hi=300,
                  says="How long the Agent waits for the villa's voice to say an answer to a question spoken in the "
-                      "VESTA UI (reading the voice settings, then making the sound).",
+                      "VESTA (reading the voice settings, then making the sound).",
                  reached="The answer stays in words; it says it could not be spoken.", told="person")
 
 
@@ -194,7 +194,7 @@ class Aloud:
                     timeline.mark("voice")              # its sound named on the answer: the tablet plays it now
                     log.info("%s", timeline.line())
                 return True
-            said = Silent(FAILED, "the sound not named on the answer (tablet.Tablet.speak logs why)")
+            said = Silent(FAILED, "the sound could not be given to VESTA (the line before says why)")
         self._record(cid, False, said.why, None, began)
         await self.tablet.note(cid, mid, said.say or (NO_VOICE if said.kind == NONE else NOT_SPOKEN))
         return False

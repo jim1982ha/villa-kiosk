@@ -48,7 +48,7 @@ OLD_NOTE_LABELS = ("What to do: ", "Check: ")
 
 def fault_note_chars() -> int:
     return limit("kiosk.fault_note_chars", 2000, unit="characters", group="text", lo=200, hi=20000,
-                 says="The longest note a fault keeps in the VESTA UI (what the Facility Manager reads).",
+                 says="The longest note a fault keeps in VESTA (what the Facility Manager reads).",
                  reached="The rest of the note is cut, with no mark.", told="")
 
 

@@ -28,7 +28,7 @@ T = r"(?:\d\d/\d\d(?:/\d{4})? (?:at |à |um |a las |alle |om |pukul )?)?\d\d:\d\
 
 
 def run(coro):
-    """`coro`, then the VESTA UI's pushes it started, in ONE loop (a loop closed under a push cancels it)."""
+    """`coro`, then VESTA's pushes it started, in ONE loop (a loop closed under a push cancels it)."""
     async def go():
         res = await coro
         await background.idle("kiosk push")

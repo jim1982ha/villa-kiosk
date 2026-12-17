@@ -270,17 +270,17 @@ def read_timeout_s() -> float:
 
 def slow_request_s() -> float:
     """⚠️ A SLOW ANSWER IS SAID (owner, 2026-12-18, #333: three 14-second gaps in an alert's first steps, their cause not
-    logged): a request to Home Assistant, the VESTA UI or Telegram slower than this is one warning line, and a run of a
+    logged): a request to Home Assistant, VESTA or Telegram slower than this is one warning line, and a run of a
     skill slower than this says where its time went (vesta_agent.timings)."""
     return limit("logs.slow_request_s", 5, unit="seconds", group="run", lo=1, hi=600,
-                 says="How long one request to Home Assistant, the VESTA UI or Telegram, or one run of a skill, may take "
+                 says="How long one request to Home Assistant, VESTA or Telegram, or one run of a skill, may take "
                       "before the Agent's log says how long it took.",
                  reached="One line in the Agent's log naming it and its time; nothing else changes.", told="")
 
 
 def slow(who: str, what: str, seconds: float, logger) -> None:
     """One request that took more than slow_request_s(), said: '<who> took 14.2 s to answer <what>' (Home Assistant
-    here, the VESTA UI and Telegram in the Agent: vesta_agent.timings)."""
+    here, VESTA and Telegram in the Agent: vesta_agent.timings)."""
     if seconds > slow_request_s():
         logger.warning("%s took %.1f s to answer %s", who, seconds, what)
 

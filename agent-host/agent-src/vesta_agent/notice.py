@@ -72,7 +72,7 @@ def history_kept() -> int:
     after 20 notices the first alert vanished without a word)."""
     return limit("alerts.history_lines", 20, unit="lines", group="text", lo=4, hi=500,
                  says="Lines of an alert's story kept (sent, reminded, escalated…): the first always, then the latest. "
-                      "The same on the VESTA UI card and on the fault in the Cockpit.",
+                      "The same on the VESTA card and on the fault in the Cockpit.",
                  reached="The ones between are counted in a \"… N earlier notices\" line.", told="person")
 
 
@@ -154,7 +154,7 @@ def note_step(state, incident: int, stage: str, note: str, note_in: dict | None 
 
 def _kept(history: list[dict]) -> list[dict]:
     """The history with its first notice always kept and the dropped ones counted ("- … 3 earlier notices"); a line kept
-    last (result.seen `last`: "+3 more photos in the VESTA UI") after every other, whatever was told after it (owner,
+    last (result.seen `last`: "+3 more photos in VESTA") after every other, whatever was told after it (owner,
     2026-11-07: it stood mid-list, in time order)."""
     history = [h for h in history if not h.get("last")] + [h for h in history if h.get("last")]
     most = history_kept()

@@ -43,11 +43,11 @@ def _ordinal_en(n: int) -> str:
 #: `units`: s, min, h, d as timeutil.lasting writes them (each joined to its number), `tight` when the parts go unspaced.
 #: `resent`: a visit's card sent again, on its step's line (message_format.RESENT); `on`: the words before a moment that
 #: is a day and one that is a time alone (message_format.ON; none where a moment takes no word before it).
-#: `in_vesta`: a person in the VESTA app named by their role ({who}), as message_format.in_vesta in English (`person`).
+#: `in_app`: message_format.IN_APP, "in VESTA" (`person`, and `places` "{in_app}").
 WORDS: dict[str, dict] = {
     "fr": {
         "resent": "alerte renvoyée", "on": ("le", "à"),
-        "in_vesta": "{who} dans VESTA", "status": "Statut", "to": " (à: {who})", "roles": {"owner": "Propriétaire", "fm": "FM"}, "nobody": "personne",
+        "in_app": "dans VESTA", "status": "Statut", "to": " (à: {who})", "roles": {"owner": "Propriétaire", "fm": "FM", "guest": "Invité"}, "nobody": "personne",
         "sent": "Envoyé", "line": "{sent} le {at}{to}",
         "steps": {"lasting": "Répétition « toujours là » publiée", "stronger": "Signal plus fort envoyé", "new": "Alerte envoyée", "reminder": "Rappel envoyé", "escalated": "Escalade envoyée",
                   "update": "Mise à jour envoyée", "back": "Retour: alerte envoyée",
@@ -59,13 +59,13 @@ WORDS: dict[str, dict] = {
         "colon": ": ", "stop": ".", "sep": ", ", "new_alert": "Nouvelle alerte", "still_open": "Toujours en cours",
         "earlier": ("… {n} notification précédente", "… {n} notifications précédentes"),
         "units": ("s", "min", "h", "j"),
-        "places": {"done": {"telegram": "Terminé sur Telegram", "tablet": "Terminé dans VESTA UI"}, "lasting": {"telegram": "Pas un problème sur Telegram", "tablet": "Pas un problème dans VESTA UI"}, "taken": {"telegram": "Ticket ouvert sur Telegram"}},
+        "places": {"done": {"telegram": "Terminé sur Telegram", "tablet": "Terminé {in_app}"}, "lasting": {"telegram": "Pas un problème sur Telegram", "tablet": "Pas un problème {in_app}"}, "taken": {"telegram": "Ticket ouvert sur Telegram"}},
         "cockpit": {"closed": "Terminé dans le Cockpit", "nothing": "Aucune action nécessaire dans le Cockpit", "lasting": "Pas un problème dans le Cockpit", "help": "Aide demandée dans le Cockpit", "taken": "Ticket ouvert dans le Cockpit", "reopened": "Rouvert dans le Cockpit",
                     "look_again": "Merci de vérifier à nouveau."},
     },
     "id": {
         "resent": "peringatan dikirim lagi", "on": ("pada", "pukul"),
-        "in_vesta": "{who} di VESTA", "status": "Status", "to": " (kepada: {who})", "roles": {"owner": "Pemilik", "fm": "FM"}, "nobody": "tidak ada",
+        "in_app": "di VESTA", "status": "Status", "to": " (kepada: {who})", "roles": {"owner": "Pemilik", "fm": "FM", "guest": "Tamu"}, "nobody": "tidak ada",
         "sent": "Terkirim", "line": "{sent} {at}{to}",
         "steps": {"lasting": "Pengulangan \"masih ada\" diposting", "stronger": "Sinyal lebih kuat terkirim", "new": "Peringatan terkirim", "reminder": "Pengingat terkirim", "escalated": "Eskalasi terkirim",
                   "update": "Pembaruan terkirim", "back": "Kembali: peringatan terkirim",
@@ -77,13 +77,13 @@ WORDS: dict[str, dict] = {
         "colon": ": ", "stop": ".", "sep": ", ", "new_alert": "Peringatan baru", "still_open": "Masih terbuka",
         "earlier": ("… {n} pemberitahuan sebelumnya", "… {n} pemberitahuan sebelumnya"),
         "units": ("dtk", "mnt", "jam", "hr"),
-        "places": {"done": {"telegram": "Selesai di Telegram", "tablet": "Selesai di VESTA UI"}, "lasting": {"telegram": "Bukan masalah di Telegram", "tablet": "Bukan masalah di VESTA UI"}, "taken": {"telegram": "Tiket dibuka di Telegram"}},
+        "places": {"done": {"telegram": "Selesai di Telegram", "tablet": "Selesai {in_app}"}, "lasting": {"telegram": "Bukan masalah di Telegram", "tablet": "Bukan masalah {in_app}"}, "taken": {"telegram": "Tiket dibuka di Telegram"}},
         "cockpit": {"closed": "Selesai di Cockpit", "nothing": "Tidak perlu tindakan di Cockpit", "lasting": "Bukan masalah di Cockpit", "help": "Bantuan diminta di Cockpit", "taken": "Tiket dibuka di Cockpit", "reopened": "Dibuka kembali di Cockpit",
                     "look_again": "Mohon periksa lagi."},
     },
     "de": {
         "resent": "Alarm erneut gesendet", "on": ("am", "um"),
-        "in_vesta": "{who} in VESTA", "status": "Status", "to": " (an: {who})", "roles": {"owner": "Eigentümer", "fm": "FM"}, "nobody": "niemand",
+        "in_app": "in VESTA", "status": "Status", "to": " (an: {who})", "roles": {"owner": "Eigentümer", "fm": "FM", "guest": "Gast"}, "nobody": "niemand",
         "sent": "Gesendet", "line": "{sent} am {at}{to}",
         "steps": {"lasting": "Wiederholung „noch da“ gepostet", "stronger": "Stärkeres Signal gesendet", "new": "Alarm gesendet", "reminder": "Erinnerung gesendet", "escalated": "Eskalation gesendet",
                   "update": "Aktualisierung gesendet", "back": "Zurück: Alarm gesendet",
@@ -95,13 +95,13 @@ WORDS: dict[str, dict] = {
         "colon": ": ", "stop": ".", "sep": ", ", "new_alert": "Neuer Alarm", "still_open": "Weiterhin offen",
         "earlier": ("… {n} frühere Meldung", "… {n} frühere Meldungen"),
         "units": ("s", "Min.", "Std.", "Tg."),
-        "places": {"done": {"telegram": "Auf Telegram erledigt", "tablet": "In der VESTA UI erledigt"}, "lasting": {"telegram": "Auf Telegram kein Problem", "tablet": "In der VESTA UI kein Problem"}, "taken": {"telegram": "Ticket auf Telegram eröffnet"}},
+        "places": {"done": {"telegram": "Auf Telegram erledigt", "tablet": "Erledigt {in_app}"}, "lasting": {"telegram": "Auf Telegram kein Problem", "tablet": "Kein Problem {in_app}"}, "taken": {"telegram": "Ticket auf Telegram eröffnet"}},
         "cockpit": {"closed": "Im Cockpit erledigt", "nothing": "Im Cockpit keine Maßnahme nötig", "lasting": "Im Cockpit kein Problem", "help": "Hilfe im Cockpit angefordert", "taken": "Ticket im Cockpit eröffnet", "reopened": "Im Cockpit wieder geöffnet",
                     "look_again": "Bitte noch einmal prüfen."},
     },
     "es": {
         "resent": "alerta enviada de nuevo", "on": ("el", "a las"),
-        "in_vesta": "{who} en VESTA", "status": "Estado", "to": " (para: {who})", "roles": {"owner": "Propietario", "fm": "FM"}, "nobody": "nadie",
+        "in_app": "en VESTA", "status": "Estado", "to": " (para: {who})", "roles": {"owner": "Propietario", "fm": "FM", "guest": "Invitado"}, "nobody": "nadie",
         "sent": "Enviado", "line": "{sent} el {at}{to}",
         "steps": {"lasting": "Repetición «sigue ahí» publicada", "stronger": "Señal más fuerte enviada", "new": "Alerta enviada", "reminder": "Recordatorio enviado", "escalated": "Escalado enviado",
                   "update": "Actualización enviada", "back": "De vuelta: alerta enviada",
@@ -113,13 +113,13 @@ WORDS: dict[str, dict] = {
         "colon": ": ", "stop": ".", "sep": ", ", "new_alert": "Nueva alerta", "still_open": "Sigue abierta",
         "earlier": ("… {n} aviso anterior", "… {n} avisos anteriores"),
         "units": ("s", "min", "h", "d"),
-        "places": {"done": {"telegram": "Hecho en Telegram", "tablet": "Hecho en VESTA UI"}, "lasting": {"telegram": "No es un problema en Telegram", "tablet": "No es un problema en VESTA UI"}, "taken": {"telegram": "Ticket abierto en Telegram"}},
+        "places": {"done": {"telegram": "Hecho en Telegram", "tablet": "Hecho {in_app}"}, "lasting": {"telegram": "No es un problema en Telegram", "tablet": "No es un problema {in_app}"}, "taken": {"telegram": "Ticket abierto en Telegram"}},
         "cockpit": {"closed": "Hecho en el Cockpit", "nothing": "No se necesita acción en el Cockpit", "lasting": "No es un problema en el Cockpit", "help": "Ayuda pedida en el Cockpit", "taken": "Ticket abierto en el Cockpit", "reopened": "Reabierto en el Cockpit",
                     "look_again": "Por favor, revíselo de nuevo."},
     },
     "it": {
         "resent": "avviso inviato di nuovo", "on": ("il", "alle"),
-        "in_vesta": "{who} in VESTA", "status": "Stato", "to": " (a: {who})", "roles": {"owner": "Proprietario", "fm": "FM"}, "nobody": "nessuno",
+        "in_app": "in VESTA", "status": "Stato", "to": " (a: {who})", "roles": {"owner": "Proprietario", "fm": "FM", "guest": "Ospite"}, "nobody": "nessuno",
         "sent": "Inviato", "line": "{sent} il {at}{to}",
         "steps": {"lasting": "Ripetizione «ancora presente» pubblicata", "stronger": "Segnale più forte inviato", "new": "Avviso inviato", "reminder": "Promemoria inviato", "escalated": "Escalation inviata",
                   "update": "Aggiornamento inviato", "back": "Di nuovo: avviso inviato",
@@ -131,13 +131,13 @@ WORDS: dict[str, dict] = {
         "colon": ": ", "stop": ".", "sep": ", ", "new_alert": "Nuovo avviso", "still_open": "Ancora aperto",
         "earlier": ("… {n} notifica precedente", "… {n} notifiche precedenti"),
         "units": ("s", "min", "h", "g"),
-        "places": {"done": {"telegram": "Fatto su Telegram", "tablet": "Fatto in VESTA UI"}, "lasting": {"telegram": "Non è un problema su Telegram", "tablet": "Non è un problema in VESTA UI"}, "taken": {"telegram": "Ticket aperto su Telegram"}},
+        "places": {"done": {"telegram": "Fatto su Telegram", "tablet": "Fatto {in_app}"}, "lasting": {"telegram": "Non è un problema su Telegram", "tablet": "Non è un problema {in_app}"}, "taken": {"telegram": "Ticket aperto su Telegram"}},
         "cockpit": {"closed": "Fatto nel Cockpit", "nothing": "Nessuna azione necessaria nel Cockpit", "lasting": "Non è un problema nel Cockpit", "help": "Aiuto chiesto nel Cockpit", "taken": "Ticket aperto nel Cockpit", "reopened": "Riaperto nel Cockpit",
                     "look_again": "Si prega di ricontrollare."},
     },
     "nl": {
         "resent": "melding opnieuw verzonden", "on": ("op", "om"),
-        "in_vesta": "{who} in VESTA", "status": "Status", "to": " (aan: {who})", "roles": {"owner": "Eigenaar", "fm": "FM"}, "nobody": "niemand",
+        "in_app": "in VESTA", "status": "Status", "to": " (aan: {who})", "roles": {"owner": "Eigenaar", "fm": "FM", "guest": "Gast"}, "nobody": "niemand",
         "sent": "Verzonden", "line": "{sent} op {at}{to}",
         "steps": {"lasting": "Herhaling 'nog steeds' geplaatst", "stronger": "Sterker signaal verzonden", "new": "Melding verzonden", "reminder": "Herinnering verzonden", "escalated": "Escalatie verzonden",
                   "update": "Update verzonden", "back": "Terug: melding verzonden",
@@ -149,13 +149,13 @@ WORDS: dict[str, dict] = {
         "colon": ": ", "stop": ".", "sep": ", ", "new_alert": "Nieuwe melding", "still_open": "Nog open",
         "earlier": ("… {n} eerdere melding", "… {n} eerdere meldingen"),
         "units": ("s", "min", "u", "d"),
-        "places": {"done": {"telegram": "Gedaan via Telegram", "tablet": "Gedaan in de VESTA UI"}, "lasting": {"telegram": "Geen probleem via Telegram", "tablet": "Geen probleem in de VESTA UI"}, "taken": {"telegram": "Ticket geopend via Telegram"}},
+        "places": {"done": {"telegram": "Gedaan via Telegram", "tablet": "Gedaan {in_app}"}, "lasting": {"telegram": "Geen probleem via Telegram", "tablet": "Geen probleem {in_app}"}, "taken": {"telegram": "Ticket geopend via Telegram"}},
         "cockpit": {"closed": "Gedaan in de Cockpit", "nothing": "Geen actie nodig in de Cockpit", "lasting": "Geen probleem in de Cockpit", "help": "Hulp gevraagd in de Cockpit", "taken": "Ticket geopend in de Cockpit", "reopened": "Heropend in de Cockpit",
                     "look_again": "Kijk er alstublieft opnieuw naar."},
     },
     "zh": {
         "resent": "已再次发送警报",
-        "in_vesta": "VESTA 中的{who}", "status": "状态", "to": " (发给: {who})", "roles": {"owner": "业主", "fm": "FM"}, "nobody": "无人",
+        "in_app": "在 VESTA 中", "with": "，", "status": "状态", "to": " (发给: {who})", "roles": {"owner": "业主", "fm": "FM", "guest": "访客"}, "nobody": "无人",
         "sent": "已发送", "line": "{at} {sent}{to}",
         "steps": {"lasting": "已发布“仍存在”重复提醒", "stronger": "已发送更强信号", "new": "已发送警报", "reminder": "已发送提醒", "escalated": "已发送升级通知", "update": "已发送更新",
                   "back": "再次出现：已发送警报", "still": "已发送“仍存在”警报", "reopened": "已发送重新打开请求",
@@ -166,13 +166,13 @@ WORDS: dict[str, dict] = {
         "colon": "：", "stop": "。", "sep": "，", "new_alert": "新警报", "still_open": "仍未解决",
         "earlier": ("… 之前 {n} 条通知", "… 之前 {n} 条通知"),
         "units": ("秒", "分钟", "小时", "天"), "tight": True,
-        "places": {"done": {"telegram": "已在 Telegram 中完成", "tablet": "已在 VESTA UI 中完成"}, "lasting": {"telegram": "已在 Telegram 中标记为不是问题", "tablet": "已在 VESTA UI 中标记为不是问题"}, "taken": {"telegram": "已在 Telegram 中开单"}},
+        "places": {"done": {"telegram": "已在 Telegram 中完成", "tablet": "已{in_app}完成"}, "lasting": {"telegram": "已在 Telegram 中标记为不是问题", "tablet": "已{in_app}标记为不是问题"}, "taken": {"telegram": "已在 Telegram 中开单"}},
         "cockpit": {"closed": "已在 Cockpit 中完成", "nothing": "已在 Cockpit 中标记为无需处理", "lasting": "已在 Cockpit 中标记为不是问题", "help": "已在 Cockpit 中请求协助", "taken": "已在 Cockpit 中开单", "reopened": "已在 Cockpit 中重新打开",
                     "look_again": "请再次检查。"},
     },
     "ja": {
         "resent": "アラートを再送信",
-        "in_vesta": "VESTA上の{who}", "status": "状況", "to": " (宛先: {who})", "roles": {"owner": "オーナー", "fm": "FM"}, "nobody": "なし",
+        "in_app": "VESTAで", "with": "、", "status": "状況", "to": " (宛先: {who})", "roles": {"owner": "オーナー", "fm": "FM", "guest": "ゲスト"}, "nobody": "なし",
         "sent": "送信済み", "line": "{at} {sent}{to}",
         "steps": {"lasting": "「継続中」の繰り返しを投稿", "stronger": "より強い信号を送信", "new": "アラート送信", "reminder": "リマインダー送信", "escalated": "エスカレーション送信",
                   "update": "更新送信", "back": "再発：アラート送信", "still": "「継続中」アラート送信",
@@ -183,13 +183,13 @@ WORDS: dict[str, dict] = {
         "colon": "：", "stop": "。", "sep": "、", "new_alert": "新しいアラート", "still_open": "未解決",
         "earlier": ("… 以前の通知 {n} 件", "… 以前の通知 {n} 件"),
         "units": ("秒", "分", "時間", "日"), "tight": True,
-        "places": {"done": {"telegram": "Telegramで完了", "tablet": "VESTA UIで完了"}, "lasting": {"telegram": "Telegramで問題なしに設定", "tablet": "VESTA UIで問題なしに設定"}, "taken": {"telegram": "Telegramでチケット作成"}},
+        "places": {"done": {"telegram": "Telegramで完了", "tablet": "{in_app}完了"}, "lasting": {"telegram": "Telegramで問題なしに設定", "tablet": "{in_app}問題なしに設定"}, "taken": {"telegram": "Telegramでチケット作成"}},
         "cockpit": {"closed": "Cockpitで完了", "nothing": "Cockpitで対応不要に設定", "lasting": "Cockpitで問題なしに設定", "help": "Cockpitで支援を依頼", "taken": "Cockpitでチケット作成", "reopened": "Cockpitで再オープン",
                     "look_again": "もう一度確認してください。"},
     },
     "ko": {
         "resent": "알림 다시 전송",
-        "in_vesta": "VESTA의 {who}", "status": "상태", "to": " (수신: {who})", "roles": {"owner": "소유자", "fm": "FM"}, "nobody": "없음",
+        "in_app": "VESTA에서", "with": ", ", "status": "상태", "to": " (수신: {who})", "roles": {"owner": "소유자", "fm": "FM", "guest": "게스트"}, "nobody": "없음",
         "sent": "전송됨", "line": "{at} {sent}{to}",
         "steps": {"lasting": "'계속됨' 반복 알림 게시", "stronger": "더 강한 신호 전송", "new": "알림 전송", "reminder": "리마인더 전송", "escalated": "에스컬레이션 전송", "update": "업데이트 전송",
                   "back": "재발: 알림 전송", "still": "'계속됨' 알림 전송", "reopened": "재개 요청 전송",
@@ -200,7 +200,7 @@ WORDS: dict[str, dict] = {
         "colon": ": ", "stop": ".", "sep": ", ", "new_alert": "새 알림", "still_open": "아직 열림",
         "earlier": ("… 이전 알림 {n}건", "… 이전 알림 {n}건"),
         "units": ("초", "분", "시간", "일"), "tight": True,
-        "places": {"done": {"telegram": "Telegram에서 완료됨", "tablet": "VESTA UI에서 완료됨"}, "lasting": {"telegram": "Telegram에서 문제 아님으로 표시됨", "tablet": "VESTA UI에서 문제 아님으로 표시됨"}, "taken": {"telegram": "Telegram에서 티켓 생성됨"}},
+        "places": {"done": {"telegram": "Telegram에서 완료됨", "tablet": "{in_app} 완료됨"}, "lasting": {"telegram": "Telegram에서 문제 아님으로 표시됨", "tablet": "{in_app} 문제 아님으로 표시됨"}, "taken": {"telegram": "Telegram에서 티켓 생성됨"}},
         "cockpit": {"closed": "Cockpit에서 완료됨", "nothing": "Cockpit에서 조치 불필요로 표시됨", "lasting": "Cockpit에서 문제 아님으로 표시됨", "help": "Cockpit에서 도움 요청됨", "taken": "Cockpit에서 티켓 생성됨", "reopened": "Cockpit에서 다시 열림",
                     "look_again": "다시 확인해 주세요."},
     },
@@ -318,21 +318,20 @@ def on_words(lang: str = "en") -> tuple[tuple[str, str], ...]:
 def moments(text: str, day, lang: str = "en") -> str:
     """A Status line of an alert whose day is `day` (a date; None: not known) with its moments as timeutil.status_moment
     writes them — "Alert sent 05:14", "Cleared at 05:23", "Reminder sent 08/11 09:20" — the words before a moment in
-    `lang` and in English (a line a skill wrote in English only)."""
-    return status_moments(text, day, on_words(lang))[0]
+    `lang` and in English (a line a skill wrote in English only), and the app named as now (message_format.said_now)."""
+    return status_moments(mf.said_now(text), day, on_words(lang))[0]
 
 
-def person(name: str, lang: str = "en") -> str:
-    """A person's name as a line in `lang` says it: a name is written as it is, but one in the VESTA app is said by
-    its role in each language (message_format.in_vesta: "Owner in VESTA", "Propriétaire dans VESTA"; a name kept as
-    "Owner at the tablet" too, message_format.person_now)."""
-    name, w = mf.person_now(name), _w(lang)
-    tail = " " + mf.IN_VESTA
-    if not w or not name.endswith(tail):
+def person(name: str, lang: str = "en", where: str = "") -> str:
+    """A name as a line in `lang` says it (message_format.said_now): a person in VESTA ("Owner in VESTA", roster.
+    tablet_person) by the role's word and the language's `in_app`, the role alone when the line says it (`where`)."""
+    name, w = mf.said_now(name), _w(lang)
+    if not w:
         return name
-    who = name[:-len(tail)]
-    role = next((r for r in mf.ROLES if who in (mf.ROLE_WORDS[r], mf.ROLE_SHORT[r])), None)
-    return w["in_vesta"].format(who=w["roles"][role] if role else who)
+    role = next((r for r in w["roles"] if name == f"{mf.ROLE_WORDS.get(r, r.capitalize())} {mf.IN_APP}"), None)
+    if role is None:
+        return name
+    return w["roles"][role] + ("" if w["in_app"] in where else w.get("with", " ") + w["in_app"])
 
 
 def acted(what: str, when: str, whom: str = "", lang: str = "en") -> str:
@@ -340,7 +339,7 @@ def acted(what: str, when: str, whom: str = "", lang: str = "en") -> str:
     w = _w(lang)
     if not w:
         return mf.acted(what, when, whom)
-    return w["acted"].format(what=what, when=when) + (f" ({person(whom, lang)})" if whom else "")
+    return w["acted"].format(what=what, when=when) + (f" ({person(whom, lang, what)})" if whom else "")
 
 
 def cockpit(act: str, when: str, whom: str = "", lang: str = "en") -> str:
@@ -357,14 +356,14 @@ def closed_where(where: str, when: str, whom: str = "", lang: str = "en") -> str
 
     ⚠️ EVERY PLACE, NOT ONLY THE COCKPIT (architecture review 24): the night check's French message said "Done on
     Telegram on … (JM)." in English: only the Cockpit's close had its words in each language."""
-    where = mf.place_now(where)
+    where = mf.said_now(where)
     for kind, table in (("done", mf.DONE_IN), ("lasting", mf.LASTING_IN), ("nothing", mf.NOTHING_IN), ("taken", mf.TAKEN_IN)):
         place = next((p for p, w in table.items() if w == where), None)
         if place == mf.IN_COCKPIT:
             return cockpit({"done": "closed"}.get(kind, kind), when, whom, lang)
         w = _w(lang)
         if place is not None and w:
-            return acted(w["places"][kind][place], when, whom, lang)
+            return acted(w["places"][kind][place].format(in_app=w["in_app"]), when, whom, lang)
     return mf.acted(where, when, whom)
 
 
@@ -395,7 +394,7 @@ def stop(lang: str = "en") -> str:
 def pressed(label_: str, name: str, time: str = "{time}", lang: str = "en") -> str:
     """A pressed button's line (message_format.PRESSED): "Done on {time} (JM).", the label in the chat's language."""
     if not _w(lang):
-        return mf.PRESSED.format(label=label_, name=mf.person_now(name), time=time)
+        return mf.PRESSED.format(label=label_, name=name, time=time)
     return acted(label_, time, name, lang) + stop(lang)
 
 

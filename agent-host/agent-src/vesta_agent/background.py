@@ -1,7 +1,7 @@
 """The Agent's background work: one owner, finished before a stop (architecture review, 2026-12-14, item 3).
 
 ⚠️ ONE OWNER OF EVERY BACKGROUND JOB. Nine parts of the Agent each kept their own set of tasks, and a stop waited for
-three of them (the villa's messages, a tablet question, a scheduled job, plus Home Assistant's events): the VESTA UI
+three of them (the villa's messages, a tablet question, a scheduled job, plus Home Assistant's events): VESTA
 card's latest change could be cut mid-push (a close then left the card as before it), and a visit's choice of photo
 cut between deleting a step's frames and putting the kept one in place. Now every part hands its task here:
 

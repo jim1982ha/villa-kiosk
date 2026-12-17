@@ -1,8 +1,8 @@
-"""A press is answered at once, whatever the VESTA UI's saves of the steps before it (owner, 2026-12-18, #333: Not a
+"""A press is answered at once, whatever VESTA's saves of the steps before it (owner, 2026-12-18, #333: Not a
 problem pressed at 00:33:18 on the tablet, carried out at 00:34:14 behind the alert's first steps, the card closed at
 00:34:35), and one alert step reads the Facility record once ("Every time it saves, the Agent reads the whole Facility
 record and writes it back ... one alert step does several reads"). Through the real path: Home Assistant's alert taken
-over, the alert desk's desk.py as the engine runs it, a VESTA UI whose Facility record answers slowly. Synthetic villa;
+over, the alert desk's desk.py as the engine runs it, a VESTA whose Facility record answers slowly. Synthetic villa;
 ids invented."""
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ IN_REPAIR = contextvars.ContextVar("in_repair", default=False)
 
 
 class SlowKiosk(FakeKiosk):
-    """The VESTA UI whose Facility record answers the requests of a repair only once `gate` opens (every request
+    """VESTA whose Facility record answers the requests of a repair only once `gate` opens (every request
     while `gate` is closed with `all_slow`), each request counted."""
 
     def __init__(self):
@@ -105,10 +105,10 @@ def shown(v, kiosk) -> tuple:
 
 
 def test_a_press_is_answered_at_once_while_the_steps_fault_save_hangs(agent, kiosk):
-    """The opening step's repair hangs in the VESTA UI; the facility manager presses Done meanwhile: well within the
+    """The opening step's repair hangs in VESTA; the facility manager presses Done meanwhile: well within the
     card's own limit (kiosk.message_timeout_s, untouched), the desk has carried the press out and its answer is in the
     Telegram copy and in the tablet's card, which keeps no button — while that save still hangs. The fault lands
-    closed once the VESTA UI answers: one alert, one fault."""
+    closed once VESTA answers: one alert, one fault."""
     hang_repairs(agent)
 
     async def go():

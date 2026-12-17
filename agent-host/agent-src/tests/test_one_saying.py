@@ -274,7 +274,7 @@ def test_the_history_names_roles_and_keeps_its_first_alert(tmp_path):
         # two kinds in turn: the same step in a row is ONE line, counted (owner, 2026-11-06)
         v.notices.record(5, ("reminder", "escalated")[i % 2], [(FM, "fm"), (555, "fm")])
     assert head_text(v.notices.heading(FM, 5, "fm")).split("\n")[1] == "To: FM"
-    lines = v.notices.history_lines(5)                  # the incident's story, as the VESTA UI card tells it
+    lines = v.notices.history_lines(5)                  # the incident's story, as VESTA card tells it
     assert lines[0].startswith("- Alert sent ") and lines[0].endswith(" (to: FM)")
     assert lines[1] == "- … 7 earlier notices" and len(lines) == 20
 

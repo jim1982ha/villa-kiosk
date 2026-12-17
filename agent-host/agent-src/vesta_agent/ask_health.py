@@ -1,4 +1,4 @@
-"""What stops a question asked in the VESTA UI from being heard, answered or said aloud, known BEFORE someone asks.
+"""What stops a question asked in VESTA from being heard, answered or said aloud, known BEFORE someone asks.
 
 ⚠️ THE BUTTON SAYS IT, NOT THE THIRD TRY (owner, 2026-12-04: "condition the appearance of the Ask VESTA button based on
 the availability of the end-to-end service … Whisper / Piper apps are not available or any other issue … and update it
