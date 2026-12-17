@@ -503,6 +503,19 @@ class Vesta:
 
     async def run_code_job(self, skill, command: str, timeout: int | None = None, values: dict | None = None,
                            origin: Origin | None = None) -> dict:
+        """One run of a skill's script and its result carried out, one at a time per skill, in the order they came.
+
+        ⚠️ EVERY WAY IN WAITS ITS TURN (architecture review, 2026-12-17): on_critical made the villa's handovers wait for
+        each other (#326/#327), but a press (alert_buttons, the on_reply hook) and the 5-minute tick still ran the same
+        alert desk at the same moment as a handover, each reading the store before the other wrote it."""
+        loop = asyncio.get_running_loop()
+        if getattr(self, "_turns_loop", None) is not loop:          # a lock belongs to one loop (tests run several)
+            self._turns_loop, self._turns = loop, {}
+        async with self._turns.setdefault(skill.name, asyncio.Lock()):
+            return await self._run_code_job(skill, command, timeout, values, origin)
+
+    async def _run_code_job(self, skill, command: str, timeout: int | None, values: dict | None,
+                            origin: Origin | None) -> dict:
         ans = await asyncio.to_thread(script_run.run_command, self.s, self.state, skill, command, values, timeout=timeout)
         if not ans.ok:
             # a scheduled run's end row says the script stopped (in_progress.InProgress.verdict): the Overview's

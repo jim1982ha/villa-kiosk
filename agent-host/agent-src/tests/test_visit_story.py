@@ -880,6 +880,43 @@ def test_two_steps_of_one_visit_arriving_together_make_one_alert(tmp_path, kiosk
     assert len(Store(v.s.store_path).incidents()) == 1
 
 
+def test_a_press_and_the_5_minute_check_during_a_visit_step_each_wait_their_turn(tmp_path, kiosk, media, monkeypatch):
+    # architecture review, 2026-12-17: the handovers waited for each other (#326/#327), a press and the 5-minute check
+    # did not: each could read the alert desk's store before the step had written it
+    import threading
+    import time
+    from vesta_agent import script_run
+    v = villa(tmp_path, kiosk)
+    vi = Visit(media=media)
+    vi.add("lock", LOCK, "18:01:57", how="lock")
+    play(v, send(vi.event("opened")))
+    vi.add("relock", LOCK, "18:02:02")
+    step = vi.event()
+    run, inside, overlapped, guard = script_run.run_command, [], [], threading.Lock()
+
+    def slow(*a, **k):
+        with guard:
+            overlapped.append(bool(inside))
+            inside.append(1)
+        time.sleep(0.2)                              # long enough for the others to arrive while it runs
+        try:
+            return run(*a, **k)
+        finally:
+            with guard:
+                inside.pop()
+    monkeypatch.setattr(script_run, "run_command", slow)
+
+    async def all_at_once(v):
+        sk = v.skills.get("alert-desk")
+        await asyncio.gather(
+            v.on_ha_event("vesta_critical_event", step),
+            v.run_code_job(sk, "desk.py reply --incident 1 --option done --from fm --name Wayan --place telegram", 60),
+            tick(v, 5))
+    play(v, all_at_once)
+    assert len(overlapped) == 3 and not any(overlapped), "one run of the alert desk at a time"
+    assert len(Store(v.s.store_path).incidents(open_only=False)) == 1, "the step and the Done are of one alert"
+
+
 def test_a_gate_opened_with_a_card_names_its_holder_and_a_plain_door_does_not(tmp_path, kiosk, media):
     # owner, 2026-12-16: the gate opened by card while the villa is empty says whose card
     v = villa(tmp_path, kiosk)

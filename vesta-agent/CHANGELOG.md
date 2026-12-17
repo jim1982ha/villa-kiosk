@@ -1,3 +1,12 @@
+## 0.12.580
+
+- A button press or the 5-minute check during a visit step now waits for that step to finish. Before, both could
+  act on the alert at the same moment and open a second alert for the same visit.
+- When the VESTA UI is slow at the start of an alert, the alert's card in the VESTA UI is still brought up to date as
+  soon as it can be. Before, that update was cut off after 10s and the card kept its old state until the next pass.
+- The same applies to every skill: the 5-minute device check waits while the night check runs (under a minute last
+  night), so the two never change the same fault at once.
+
 ## 0.12.579
 
 - A "Retune …: it fires too often" fault names its automation again. The VESTA Agent's look-up of those names failed every 5 minutes when one of them no longer existed in Home Assistant; now a missing one is simply left out, and a device Home Assistant cannot read still counts as unread.

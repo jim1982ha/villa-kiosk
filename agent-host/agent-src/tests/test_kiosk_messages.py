@@ -204,6 +204,30 @@ def test_a_slow_kiosk_never_delays_the_message_and_loses_only_its_copy(agent, ki
     assert "note:slow" not in agent.messages._last, "a push that timed out is tried again at the message's next change"
 
 
+def test_a_fault_slower_than_the_message_limit_still_lands_and_the_words_go_at_the_limit(agent, kiosk):
+    # architecture review, 2026-12-17 (#331 at 11:32:39): the fault's bringing up to date was cut at the message's 10s
+    # while it waited behind the repair; the card kept its old state until the next repair
+    gate, landed = asyncio.Event(), []
+
+    async def slow_fault(iid):
+        await gate.wait()
+        landed.append(iid)
+
+    async def go():
+        agent.messages.fault = slow_fault
+        agent.messages._timeout_s = lambda: 0.05
+        await alert(agent)
+        for _ in range(200):
+            if kiosk.messages:
+                break
+            await asyncio.sleep(0.01)
+        assert kiosk.messages and not landed, "the words went at the limit, the fault still on its way"
+        gate.set()
+        await asyncio.wait_for(background.idle("kiosk push"), 30)
+    asyncio.run(go())
+    assert landed and set(landed) == {1}, "the fault was never cut: it landed once its save could"
+
+
 def test_a_kiosk_that_cannot_be_reached_or_keeps_none_changes_nothing(agent, kiosk):
     kiosk.keeps_messages = False                    # an older Kiosk answers 404
     scenario(agent, alert, lambda v: tick(v, 20))
