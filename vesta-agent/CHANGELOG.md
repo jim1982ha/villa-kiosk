@@ -1,3 +1,11 @@
+## 0.12.584
+
+- **A press is answered at once.** When you press Done, Not a problem or Need help on an alert, Telegram and the Cockpit card change within seconds, even while the alert's earlier steps are still being saved in the VESTA UI. Before, the press waited behind them: on 18 December, #333's card closed 77 seconds after the press. It still never opens a second alert, and an alert closed before its fault existed gets its fault, already closed.
+- **Fewer reads of the facility record.** An alert's opening step reads it twice instead of five times or more.
+- **Slow steps say why in the log.** A step taking more than 5 seconds is logged with where its time went, and a slow answer from the VESTA UI, Home Assistant or Telegram is named with its time.
+- **No more "What to do: …" line** in the alert cards on Telegram, in the faults in the Cockpit, or in the night check's message. Open faults that had one lose it at the next check; a note a person wrote is kept.
+- **Smaller facility record.** At its first start, the VESTA Agent folds the old runs of its own title changes, which no card shows (about a quarter of the record). Every card reads the same; the old faults it touched show today's date as their last change.
+
 ## 0.12.583
 
 - Nothing changes on screen. A device's "missing" fault now ends by the same shared rules the night check and the 5-minute check use for every other fault (back in the villa's system, turned off, or closed by a person), with the same closing words as before. So a future change to how it ends cannot reach only one of the two checks.
