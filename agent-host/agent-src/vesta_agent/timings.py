@@ -19,7 +19,10 @@ import logging
 import time
 from contextlib import contextmanager
 
-from vesta_shared.ha_client import slow_request_s
+from vesta_shared import ha_client
+
+#: One request slower than logs.slow_request_s, said (the one definition, Home Assistant's too)
+slow = ha_client.slow
 
 log = logging.getLogger("vesta")
 
@@ -45,7 +48,7 @@ def tally(what: str):
     finally:
         _open.reset(token)
         total = time.monotonic() - start
-        if total > slow_request_s():
+        if total > ha_client.slow_request_s():
             names = [n for n in ORDER if n in parts] + sorted(n for n in parts if n not in ORDER)
             log.info("%s took %.1f s: %s", what[:1].upper() + what[1:], total,
                      ", ".join(f"{n} {parts[n]:.1f} s" for n in names) or "no part measured")
@@ -65,8 +68,3 @@ def part(name: str):
     finally:
         add(name, time.monotonic() - start)
 
-
-def slow(who: str, what: str, seconds: float, logger: logging.Logger) -> None:
-    """One request that took more than slow_request_s(), said: '<who> took 14.2 s to answer <what>'."""
-    if seconds > slow_request_s():
-        logger.warning("%s took %.1f s to answer %s", who, seconds, what)

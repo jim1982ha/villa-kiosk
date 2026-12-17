@@ -215,11 +215,9 @@ class McpSession:
         except Exception as e:  # never echo the URL: it holds the secret
             raise HAError(f"ha-mcp unreachable ({type(e).__name__})") from None
         finally:
-            took = time.monotonic() - start
-            if took > slow_request_s():
-                # the tool asked for (ha_call_service, ha_get_state…), never its arguments
-                what = (params or {}).get("name") if method == "tools/call" else None
-                log.warning("Home Assistant took %.1f s to answer %s", took, what or method)
+            # the tool asked for (ha_call_service, ha_get_state…), never its arguments
+            slow("Home Assistant", ((params or {}).get("name") if method == "tools/call" else None) or method,
+                 time.monotonic() - start, log)
         if status in (400, 404) and (self.sid or self.ready) and method != "initialize" and _retry:
             self.sid, self.ready = None, False   # the session expired: one new session, one retry, never a loop
             self.initialize()
@@ -278,6 +276,13 @@ def slow_request_s() -> float:
                  says="How long one request to Home Assistant, the VESTA UI or Telegram, or one run of a skill, may take "
                       "before the Agent's log says how long it took.",
                  reached="One line in the Agent's log naming it and its time; nothing else changes.", told="")
+
+
+def slow(who: str, what: str, seconds: float, logger) -> None:
+    """One request that took more than slow_request_s(), said: '<who> took 14.2 s to answer <what>' (Home Assistant
+    here, the VESTA UI and Telegram in the Agent: vesta_agent.timings)."""
+    if seconds > slow_request_s():
+        logger.warning("%s took %.1f s to answer %s", who, seconds, what)
 
 
 def history_page() -> int:

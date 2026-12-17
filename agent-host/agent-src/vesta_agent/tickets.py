@@ -20,7 +20,7 @@ from vesta_shared.timeutil import before, moment
 from vesta_shared.when import Spec
 
 from . import fault_card
-from .kiosk import ASK_HELP, CLOSE, MINE, REOPEN, TAKE, KioskError, noted, retitled
+from .kiosk import ASK_HELP, CLOSE, MINE, REOPEN, TAKE, KioskError, fault_of, noted, retitled
 from .kiosk import fault_title_chars
 from vesta_shared.messaging import headline, incident_tag
 from vesta_shared.message_format import IN_COCKPIT, ON_TELEGRAM, STEPS
@@ -86,7 +86,9 @@ class Tickets:
                                           **({"check": want["check"]} if want["check"] else {}),
                                           **({"pattern": fault_card.pattern(want)} if fault_card.pattern(want) else {}),
                                           **({"opened_at": want["began"]} if want.get("began") else {}),
-                                          **(self._closed_at_birth(task, want) if closed and task else {}))
+                                          **(self._closed_at_birth(task, want) if closed and task else
+                                             {"amends": (self._told_at_birth(task, want),)} if task and want["open"]
+                                             else {}))
         log.info("Kiosk fault %s created: %s", tid, headline(title)[:80])
         if task_id:
             self._store().set_task_uid(int(task_id), tid)
@@ -161,11 +163,22 @@ class Tickets:
             self._taken_on_telegram.discard(uid)
         return True
 
-    def unmade(self) -> list[int]:
-        """The open tasks with no Kiosk fault yet: the ones a repair run later owes a fault (repair `made_closed`)."""
-        return [int(t["id"]) for t in Problems(self._store()).open_tasks() if not t.get("todo_uid")]
+    def owe_unmade(self) -> list[int]:
+        """The open tasks with no Kiosk fault yet, kept in the skills' store as owed a fault (OWED) until a repair makes
+        it — open, or closed if their task closed meanwhile (repair). Returns them.
 
-    async def repair(self, made_closed: tuple | list = ()) -> dict[str, int]:
+        ⚠️ THE FAULT A STEP OWED IS MADE, CLOSED IF CLOSED SINCE (owner, 2026-12-18, #333): the result's repair runs
+        after the skill's turn (app.Vesta.run_code_job), so a press can close the alert before the step's fault is made;
+        kept in the store, a restart before that repair loses nothing: whichever repair comes next makes it."""
+        store = self._store()
+        ids = [int(t["id"]) for t in Problems(store).open_tasks() if not t.get("todo_uid")]
+        if ids:
+            owed = {int(i) for i in store.cache_get(OWED) or []}
+            if not set(ids) <= owed:
+                store.cache_put(OWED, sorted(owed | set(ids)))
+        return ids
+
+    async def repair(self) -> dict[str, int]:
         """The open tasks and the Kiosk's faults agree (at each start and each night, owner, 2026-10-01), in three steps:
           1. what people did in the Kiosk comes in: a fault a person closed closes its task (and the incident it came
              from: the alert's messages are settled); a fault a person reopened opens its task again, theirs;
@@ -178,21 +191,21 @@ class Tickets:
         close the Kiosk did not receive was redone as the agent's ("Closed: the problem is over.") — a Done pressed by
         Fabien lost his name and his repair. The card now comes from the task, whose close keeps who and why.
 
-        `made_closed`: tasks that were open with no fault when the result asking this repair was carried out
-        (unmade). ⚠️ THE FAULT A STEP OWED IS MADE, CLOSED IF CLOSED SINCE (owner, 2026-12-18, #333): its repair runs
-        after the skill's turn (app.Vesta.run_code_job), so a press can close the alert before the step's fault is
-        made; the fault is then made closed, in one write, as it would have been made then closed."""
+        A task owed a fault (owe_unmade) and closed before it was made gets it made closed, in one write.
+        ⚠️ ITS DECISIONS FROM THE RECORD AS IT IS NOW (release review, 2026-12-18): inside one_read the record could be a
+        copy read earlier in the run — another repair had made a task's fault since, and this one made it again. A
+        repair reads the record at its start; its own writes then keep that copy right."""
         async with self._repairing:
-            return await self._repair(made_closed)
+            return await self._repair()
 
-    async def _repair(self, made_closed: tuple | list = ()) -> dict[str, int]:
+    async def _repair(self) -> dict[str, int]:
         nothing = {"created": 0, "reopened": 0, "resolved": 0, "handed": 0}
         if not self.kiosk.enabled:
             return nothing
         store = self._store()
         problems = Problems(store)
         try:
-            held = await self.kiosk.held_tickets()
+            held = await self.kiosk.held_tickets(fresh=True)
         except Exception as e:  # noqa: BLE001 — the next start or night tries again
             log.warning("The Kiosk's faults could not be read (%s)", type(e).__name__)
             return nothing
@@ -230,12 +243,14 @@ class Tickets:
             except Exception as e:  # noqa: BLE001 — the next start or night tries again
                 log.warning("A missing Kiosk fault could not be created (%s)", type(e).__name__)
                 break
-        unmade = problems.closed_unmade()
-        for tid in made_closed:
+        unmade, owed, seen = problems.closed_unmade(), [], [int(i) for i in store.cache_get(OWED) or []]
+        for tid in seen:
             t = store.task(int(tid))
-            if t and t.get("status") != "open" and not t.get("todo_uid") and t.get("source") \
-                    and (store.last_task(t["source"]) or {}).get("id") == t["id"] \
-                    and all(u["id"] != t["id"] for u in unmade):
+            if not t or t.get("todo_uid") or not t.get("source") \
+                    or (store.last_task(t["source"]) or {}).get("id") != t["id"]:
+                continue                                    # made, or no longer its problem's task: owed no more
+            owed.append(int(tid))
+            if t.get("status") != "open" and all(u["id"] != t["id"] for u in unmade):
                 unmade.append(t)
         for t in unmade:
             # ⚠️ NEVER SHOWN OPEN (owner's drills, 2026-11-07, #141, #143): a visit the villa had closed while VESTA was
@@ -247,13 +262,17 @@ class Tickets:
             except Exception as e:  # noqa: BLE001 — the next repair tries again
                 log.warning("A closed Kiosk fault could not be created (%s)", type(e).__name__)
                 break
+        # what is still owed after this round, tried at the next; one owed meanwhile (owe_unmade) kept
+        paid = set(seen) - {i for i in owed if not (store.task(i) or {}).get("todo_uid")}
+        if paid:
+            store.cache_put(OWED, [i for i in store.cache_get(OWED) or [] if int(i) not in paid])
         if made:
             log.info("Kiosk faults created for %d task(s) that had none", made)
             # ⚠️ A NEW FAULT TELLS ITS STORY AT ONCE (owner's end-to-end test, 2026-10-30: alert #95's card on the tablet
             # had no step, and its row no time, until the next repair 4 minutes later): step 3 ran before it existed,
             # so it is brought up to date now, as every fault is (_converge: its number, its check, its short story)
             try:
-                held = await self.kiosk.held_tickets()
+                held = await self.kiosk.held_tickets()      # the record as this repair's own writes left it
                 for k, v in (await self._converge(problems, held)).items():
                     moved_cards[k] = moved_cards.get(k, 0) + v
             except Exception as e:  # noqa: BLE001 — the next repair (5 minutes) does it
@@ -399,14 +418,51 @@ class Tickets:
         wanted = {int(i) for i in incidents if str(i).isdigit()}
         if not wanted or not self.kiosk.enabled:
             return
-        async with self._repairing:
-            problems = Problems(self._store())
-            try:
-                held = await self.kiosk.held_tickets()
-            except Exception as e:  # noqa: BLE001 — the repair after the result does it
-                log.warning("The Kiosk's faults could not be read (%s)", type(e).__name__)
-                return
-            await self._converge(problems, held, only=wanted)
+        # ⚠️ NEVER BEHIND A WHOLE REPAIR (owner, 2026-12-18, #333: a press closes the Cockpit card at once): it waited for
+        # the repair of the step before (Tickets._repairing), its card with it. It makes no fault and decides nothing a
+        # repair decides: each of its writes is put right on the record as it is when written (a resolve or a reopening
+        # of a fault already so writes nothing, an amend is applied again after a person's save), so it runs beside one
+        problems = Problems(self._store())
+        try:
+            held = await self.kiosk.held_tickets()
+        except Exception as e:  # noqa: BLE001 — the repair after the result does it
+            log.warning("The Kiosk's faults could not be read (%s)", type(e).__name__)
+            return
+        await self._converge(problems, held, only=wanted)
+
+    def _brought_up(self, t: dict, want: dict, card: dict) -> list:
+        """What an open fault (`card`, kiosk.fault_of) must be told to say what its task `t` says (`want`,
+        Problems.card): its title, its fields, its short story — the amends of ONE write (Kiosk.amend), none when it
+        says it all already."""
+        amends = []
+        title = headline(want["title"])[:fault_title_chars()]
+        # the title the agent last gave it, not the one it has: a title a person wrote stays (kiosk.retitled)
+        if title and (card.get("agent_title") or card.get("title")) != title:
+            amends.append(retitled(title))
+        # its card's fields: the device, the alert's number, its "closes at", "monitoring until", what to do on site… —
+        # each as its problem says it NOW (fault_card.FIELDS)
+        if changed := fault_card.changes(want, card):
+            amends.append(fault_card.write(changed))
+        # what happened on Telegram, its whole short story (owner, 2026-10-14; ticket 19 of "One inbox", 2026-10-28) —
+        # from this task's run on (an earlier run's lines belong to the fault as it was then); a Kiosk that shows no
+        # such line gets none (its gate, Kiosk._gated)
+        if want["number"]:
+            story = self.story(want["number"])
+            since = _run_start(story, t)
+            # every line of this run: the fault keeps each by its id, writing only what changed (kiosk.noted)
+            lines = [x for x in story if since is None or (moment(x["at"]) or since) >= since]
+            if lines:
+                amends.append(noted(lines))
+        return amends
+
+    def _told_at_birth(self, task: dict, want: dict):
+        """A new open fault of `task` told everything _brought_up would tell it next, in its own write (add_ticket's
+        amends): the repair that made it does not read the record again to write a second time."""
+        def amend(t: dict) -> dict | None:
+            for a in self._brought_up(task, want, fault_of(t)):
+                t = a(t) or t
+            return t
+        return amend
 
     async def _converge(self, problems: Problems, held: dict[str, dict], only: set[int] | None = None) -> dict[str, int]:
         """Step 3: each fault says what its task says (Problems.card). A close is redone for two days (a resolve that did
@@ -431,27 +487,7 @@ class Tickets:
                     fixed += n; reopened += n
                 elif want["open"]:
                     # what the fault must say now, put right in ONE write (Kiosk.amend: retitled, its fields, noted)
-                    amends = []
-                    title = headline(want["title"])[:fault_title_chars()]
-                    # the title the agent last gave it, not the one it has: a title a person wrote stays (kiosk.retitled)
-                    if title and (card.get("agent_title") or card.get("title")) != title:
-                        amends.append(retitled(title))
-                    # its card's fields: the device, the alert's number, its "closes at", "monitoring until", what to
-                    # do on site… — each as its problem says it NOW (fault_card.FIELDS)
-                    if changed := fault_card.changes(want, card):
-                        amends.append(fault_card.write(changed))
-                    # what happened on Telegram, its whole short story (owner, 2026-10-14; ticket 19 of "One inbox",
-                    # 2026-10-28) — from this task's run on (an earlier run's lines belong to the fault as it was
-                    # then); a Kiosk that shows no such line gets none (its gate, Kiosk._gated)
-                    if want["number"]:
-                        story = self.story(want["number"])
-                        since = _run_start(story, t)
-                        # every line of this run: the fault keeps each by its id, writing only what changed
-                        # (kiosk.noted)
-                        lines = [x for x in story if since is None or (moment(x["at"]) or since) >= since]
-                        if lines:
-                            amends.append(noted(lines))
-                    fixed += await self.kiosk.amend(uid, *amends)
+                    fixed += await self.kiosk.amend(uid, *self._brought_up(t, want, card))
                 elif card["status"] != "resolved" and before(recent, t.get("done_at"), or_same=True):
                     # nothing watched after it (no watch, no read-again): Closed at once on the tablet
                     n = await self.kiosk.resolve_ticket(uid, note=want["note"], **({"who": want["who"]} if want["who"] else {}),
@@ -492,6 +528,8 @@ def _run_start(story: list[dict], task: dict) -> datetime | None:
 #: The skills' store's line of the last press taken in on each Kiosk fault ({fault id: [its `at`, how many presses of
 #: that moment were taken in]}): Tickets._take_in.
 PRESSES = "cockpit:presses"
+#: The skills' store's list of the tasks owed a Kiosk fault by a result whose repair runs after its turn (owe_unmade)
+OWED = "cockpit:owed-faults"
 
 
 def _last_moved(task: dict | None) -> datetime | None:

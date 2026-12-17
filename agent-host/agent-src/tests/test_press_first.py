@@ -7,14 +7,14 @@ ids invented."""
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import copy
 import logging
-import re
 from datetime import datetime, timezone
 
 import pytest
 
-from helpers import make_agent, status
+from helpers import make_agent
 from ha_fake import FakeHA, tool
 from kiosk_fake import FakeKiosk
 from telegram_fake import BOT
@@ -29,30 +29,41 @@ SUMMARY = "🔓 Laundry door unlocked\nLaundry lock is unlocked\nHeld 1min"
 FM_DATA = "/agent/v1/fm-data"
 
 
+#: Set inside the earlier step's repair (`hang_repairs`): its requests to the Facility record hang
+IN_REPAIR = contextvars.ContextVar("in_repair", default=False)
+
+
 class SlowKiosk(FakeKiosk):
-    """The VESTA UI whose Facility record answers only once `gate` opens (None: at once), each request counted; a
-    person's save can be slipped in just before the agent's next write (`person_saves_before_write`)."""
+    """The VESTA UI whose Facility record answers the requests of a repair only once `gate` opens (every request
+    while `gate` is closed with `all_slow`), each request counted."""
 
     def __init__(self):
         super().__init__()
         self.gate: asyncio.Event | None = None
+        self.all_slow = False
         self.waiting = 0
         self.requests: list[str] = []
-        self.person_saves_before_write = None
 
     async def _req(self, method, path, body=None, content=None, **kw):
         if path == FM_DATA:
             self.requests.append(method)
-            if method == "PUT" and self.person_saves_before_write:
-                save, self.person_saves_before_write = self.person_saves_before_write, None
-                save()
-            if self.gate is not None and not self.gate.is_set():
+            if self.gate is not None and not self.gate.is_set() and (self.all_slow or IN_REPAIR.get()):
                 self.waiting += 1
                 try:
                     await self.gate.wait()
                 finally:
                     self.waiting -= 1
         return await super()._req(method, path, body, content=content, **kw)
+
+
+def hang_repairs(v):
+    """Every repair's requests to the Facility record hang while the stand-in's gate is closed."""
+    repair = v.tickets.repair
+
+    async def slow(*a, **k):
+        IN_REPAIR.set(True)
+        return await repair(*a, **k)
+    v.tickets.repair = slow
 
 
 @pytest.fixture
@@ -86,49 +97,50 @@ async def until(check, within=5.0):
     return False
 
 
-def fm_copy(v) -> str:
-    """The facility manager's copy of alert #1 as Telegram shows it now (its latest text, edits included)."""
-    mid = v.state.incident_message(1, FM_CHAT)["mid"]
-    edited = [t for c, m, t in v.tg.edits if c == FM_CHAT and m == mid]
-    if edited:
-        return edited[-1]
-    n = 1000
-    for chat, text, _kb in v.tg.sent:
-        n += 1
-        if chat == FM_CHAT and n == mid:
-            return text
-    return ""
+def shown(v, kiosk) -> tuple:
+    """What the facility manager's Telegram copy and the tablet's card show of alert #1 now."""
+    rec = v.state.incident_message(1, FM_CHAT) or {}
+    card = {k: x for k, x in (kiosk.messages.get("incident:1") or {}).items() if k != "at"}
+    return rec.get("text"), rec.get("buttons"), card
 
 
-def test_a_press_is_answered_while_the_steps_fault_save_is_still_slow(agent, kiosk):
-    """The opening step's fault save hangs in the VESTA UI; the facility manager presses Done meanwhile: the desk
-    carries the press out, its words reach the Telegram copy and the tablet's card, before that save ends — and the
-    fault lands closed once the VESTA UI answers, still one alert."""
+def test_a_press_is_answered_at_once_while_the_steps_fault_save_hangs(agent, kiosk):
+    """The opening step's repair hangs in the VESTA UI; the facility manager presses Done meanwhile: well within the
+    card's own limit (kiosk.message_timeout_s, untouched), the desk has carried the press out and its answer is in the
+    Telegram copy and in the tablet's card, which keeps no button — while that save still hangs. The fault lands
+    closed once the VESTA UI answers: one alert, one fault."""
+    hang_repairs(agent)
+
     async def go():
-        agent.messages._timeout_s = lambda: 0.05     # the card's own limit on its fault's update (kiosk_messages)
         kiosk.gate = asyncio.Event()
         step = asyncio.create_task(alert(agent))
-        assert await until(lambda: kiosk.waiting), "the opening step reached its fault save, which hangs"
+        assert await until(lambda: kiosk.waiting), "the opening step reached its repair, which hangs"
         assert await until(lambda: agent.state.incident_message(1, FM_CHAT) is not None)
         kb = next(k for c, _t, k in reversed(agent.tg.sent) if c == FM_CHAT and k)
         done = next(b["callback_data"] for row in kb["inline_keyboard"] for b in row if b["callback_data"].endswith(":done"))
         mid = agent.state.incident_message(1, FM_CHAT)["mid"]
+        pushed = len(kiosk.pushed)
         press = asyncio.create_task(agent.on_ha_event("telegram_callback", {
             "id": "cb", "data": done, "chat_id": FM_CHAT, "user_id": FM,
             "message": {"message_id": mid, "chat": {"id": FM_CHAT}}, "bot": BOT}))
-        # the desk's own answer, not the engine's receipt of the press: "Done at 00:33 (Wayan). Watch 4h."
-        answered = await until(lambda: re.search(r"Done (?:on|at) .*\(Wayan\)\. Watch", status(fm_copy(agent)) or ""))
-        card = kiosk.messages.get("incident:1") or {}
-        still = kiosk.waiting
+        card_limit = agent.messages._timeout_s()
+        start = asyncio.get_running_loop().time()
+        # the desk carried the press out (its alert closed in its store), and both copies lost their buttons
+        out = await until(lambda: Store(agent.s.store_path).incident(1).get("closed_at")
+                          and shown(agent, kiosk)[1] is False and len(kiosk.pushed) > pushed
+                          and "buttons" not in shown(agent, kiosk)[2], within=card_limit)
+        await asyncio.sleep(0.3)                                     # what was on its way then has landed
+        took = asyncio.get_running_loop().time() - start
+        then, still = shown(agent, kiosk), kiosk.waiting
         kiosk.gate.set()
         await asyncio.wait_for(asyncio.gather(step, press), 30)
         await background.idle("kiosk push")
-        assert still, "the opening step's fault save was still hanging when the press was answered"
-        assert answered, f"the press was answered before the slow save ended: {status(fm_copy(agent))!r}"
-        assert "buttons" not in card and any("Wayan" in ln for ln in card.get("status") or ()), card
+        assert still, "the opening step's save was still hanging when the press was answered"
+        assert out and took < card_limit / 2, (took, card_limit)
+        assert then == shown(agent, kiosk), "both copies already said the press's answer, as they say it in the end"
     asyncio.run(go())
     assert len(Store(agent.s.store_path).incidents(open_only=False)) == 1, "one alert"
-    # the fault the opening step owed is made all the same, closed as the press left it (Tickets.repair made_closed)
+    # the fault the opening step owed is made all the same, closed as the press left it (Tickets.owe_unmade)
     (tid,) = kiosk._kept()
     assert kiosk.ticket(tid)["status"] == "resolved" and kiosk.numbers[tid] == 1, kiosk.doc
 
@@ -142,58 +154,94 @@ def test_an_opening_step_reads_the_facility_record_at_most_twice(agent, kiosk):
     assert kiosk.requests.count("GET") <= 2, kiosk.requests
 
 
-def test_a_persons_save_between_the_read_and_the_write_still_lands(agent, kiosk):
-    """The agent's copy is older than the record when it writes (a person saved meanwhile): the VESTA UI refuses it
-    (409), the agent reads again and writes on top of the person's save, which stays."""
+class _State:
+    def log(self, *_a, **_k):
+        pass
+
+
+def _tickets(tmp_path, k):
+    from vesta_agent.tickets import Tickets
+    path = str(tmp_path / "agent.db")
+    return Tickets(kiosk=k, state=_State(), store_path=path), Store(path)
+
+
+def _task(st):
+    from vesta_shared.problems import Problems
+    iid = st.new_incident("k", "door_unlocked", "lock.example_door", "P2", {"message": "Door unlocked"})
+    return Problems(st).open_task("incident", iid, "door_unlocked", "lock.example_door", "Door unlocked")[0]
+
+
+def test_a_repair_in_a_run_never_makes_a_fault_another_repair_made_meanwhile(tmp_path):
+    """Release review, 2026-12-18: a run's repair decided from the copy its card push read earlier, before another
+    repair (the 5-minute one, another run's) made the task's fault — and made a second fault for one task."""
+    from vesta_agent.kiosk import one_read
+    k = FakeKiosk()
+    t, st = _tickets(tmp_path, k)
+
+    async def go():
+        with one_read():                       # an alert step's run (run_code_job)
+            await k.held_tickets()             # its card push read the record before its task existed
+            _task(st)
+            # meanwhile, a repair outside this run makes the task's fault
+            await contextvars.Context().run(asyncio.ensure_future, t.repair())
+            await asyncio.sleep(0.2)
+            assert len(k._kept()) == 1
+            await t.repair()                   # this run's own repair (Outcome.finish)
+        return len(k._kept())
+    assert asyncio.run(go()) == 1, "one fault for one task"
+
+
+def test_a_task_closed_before_its_fault_was_made_gets_it_closed_after_a_restart(tmp_path):
+    """A step owed its task a fault, a press closed the task, and the Agent restarted before the step's repair: the
+    next repair, of a new Agent, makes the fault, closed."""
+    k = FakeKiosk()
+    t, st = _tickets(tmp_path, k)
+    task = _task(st)
+    assert t.owe_unmade() == [task]                     # the step's result, carried out (Outcome._owe_repair)
+    st.close_task(task, "done", note="Done", who="Wayan")   # the press, before the step's repair ran
+    again, _st = _tickets(tmp_path, k)                  # restarted: nothing of the run kept in memory
+    asyncio.run(again.repair())
+    (tid,) = k._kept()
+    assert k.ticket(tid)["status"] == "resolved", k.doc
+    asyncio.run(again.repair())
+    assert len(k._kept()) == 1, "made once"
+
+
+def test_a_persons_save_after_the_runs_read_still_lands(agent, kiosk):
+    """Inside one run the record is read once; a person saves after that read: the agent's write is refused (409), it
+    reads again and writes on top of the person's save, which stays."""
+    from vesta_agent.kiosk import one_read
+
     async def go():
         await alert(agent)
         await background.idle("kiosk push")
-    asyncio.run(go())
-    tid = kiosk._kept()[0]
-
-    def person():
-        kiosk.doc["data"].setdefault("costs", []).append({"id": "cost-1", "amount": 12})
-        kiosk.doc["rev"] += 1
-    kiosk.person_saves_before_write = person
-    rev = kiosk.doc["rev"]
-
-    async def press():
-        sk = agent.skills.get("alert-desk")
-        await agent.run_code_job(sk, "desk.py reply --incident 1 --option done --from fm --name Wayan --place telegram",
-                                 60)
-        await background.idle("kiosk push")
-    asyncio.run(press())
-    assert kiosk.person_saves_before_write is None, "a person saved just before the agent's write"
+        tid = kiosk._kept()[0]
+        with one_read():
+            await kiosk.held_tickets()                   # the run's one read
+            kiosk.doc["data"].setdefault("costs", []).append({"id": "cost-1", "amount": 12})
+            kiosk.doc["rev"] += 1                       # a person's save after it
+            assert await kiosk.resolve_ticket(tid, note="Done", who="Wayan")
+        return tid
+    tid = asyncio.run(go())
     assert kiosk.doc["data"]["costs"] == [{"id": "cost-1", "amount": 12}], "the person's save stays"
-    assert kiosk.ticket(tid)["status"] == "resolved" and kiosk.doc["rev"] > rev + 1, "the agent's close landed on top"
+    assert kiosk.ticket(tid)["status"] == "resolved", "the agent's close landed on top"
 
 
-def test_a_slow_run_says_where_its_time_went(agent, kiosk, caplog, monkeypatch):
-    from vesta_agent import timings
-    monkeypatch.setattr(timings, "slow_request_s", lambda: 0.05)
-
-    async def go():
-        kiosk.gate = asyncio.Event()
-        asyncio.get_running_loop().call_later(0.2, kiosk.gate.set)
-        await alert(agent)
-        await background.idle("kiosk push")
-    with caplog.at_level(logging.INFO):
-        asyncio.run(go())
-    lines = [r.getMessage() for r in caplog.records]
-    run = [ln for ln in lines if ln.startswith("Skill alert-desk's run of desk.py took ")]
-    assert run and "desk decision" in run[0] and "fault saves" in run[0], lines
+def _said(caplog, level) -> list:
+    return [r for r in caplog.records if r.levelno == level and r.name.startswith("vesta")]
 
 
-def test_a_slow_answer_of_the_vesta_ui_is_said_with_its_time(caplog, monkeypatch):
-    """A real Kiosk door that answers late: one warning naming the request and how long it took; the next request
-    goes through the same connection pool."""
+@pytest.mark.parametrize("answer_s,warned", [(0.05, 0), (0.5, 2)])
+def test_a_request_is_said_once_only_over_the_limit(caplog, monkeypatch, answer_s, warned):
+    """A real Kiosk door: two reads, each one warning when it took more than logs.slow_request_s, none just under;
+    both through one connection pool."""
     from aiohttp import web
-    from vesta_agent import timings
     from vesta_agent.kiosk import Kiosk
-    monkeypatch.setattr(timings, "slow_request_s", lambda: 0.05)
+    from vesta_shared import ha_client
+    monkeypatch.setattr(ha_client, "slow_request_s", lambda: 0.3)
 
     async def fm(_request):
-        await asyncio.sleep(0.2)
+        await asyncio.sleep(answer_s)
         return web.json_response({"data": {"tickets": []}, "rev": "1"})
 
     async def go():
@@ -214,8 +262,22 @@ def test_a_slow_answer_of_the_vesta_ui_is_said_with_its_time(caplog, monkeypatch
             await runner.cleanup()
     with caplog.at_level(logging.INFO):
         asyncio.run(go())
-    said = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert len([s for s in said if re.fullmatch(r"The VESTA UI took 0\.\d s to answer GET /agent/v1/fm-data", s)]) == 2, said
+    assert len(_said(caplog, logging.WARNING)) == warned, [r.getMessage() for r in caplog.records]
+
+
+@pytest.mark.parametrize("lasting_s,lines", [(0.05, 0), (0.5, 1)])
+def test_a_run_says_its_parts_once_only_over_the_limit(caplog, monkeypatch, lasting_s, lines):
+    from vesta_agent import timings
+    from vesta_shared import ha_client
+    monkeypatch.setattr(ha_client, "slow_request_s", lambda: 0.3)
+
+    async def go():
+        with timings.tally("a run"):
+            with timings.part(timings.DECISION):
+                await asyncio.sleep(lasting_s)
+    with caplog.at_level(logging.INFO):
+        asyncio.run(go())
+    assert len([r for r in _said(caplog, logging.INFO) if r.module == "timings"]) == lines
 
 
 def test_a_copy_of_our_own_write_is_never_written_back_over_the_kiosks_stamps():

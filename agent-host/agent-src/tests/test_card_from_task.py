@@ -103,9 +103,9 @@ class _SlowKiosk(FakeKiosk):
         from vesta_agent.kiosk import MINE
         return MINE + super()._ticket_id()
 
-    async def held_tickets(self):
+    async def held_tickets(self, fresh: bool = False):
         await asyncio.sleep(0)
-        return await super().held_tickets()
+        return await super().held_tickets(fresh)
 
     async def add_ticket(self, *a, **k):
         await asyncio.sleep(0)
