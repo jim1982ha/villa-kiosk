@@ -12,7 +12,9 @@ Keep this file short: add a rule only when the owner states one, and remove rule
   of behaviour comes after, as an offer.
 - The owner installs updates and checks the result with screenshots: say what to look at, on which screen.
 - A message that needs the owner ends with "Your part:", numbered actions (what to tap, paste or answer); the details
-  come before it (owner, 2026-11-20: "what do you need from me and what should i do now?").
+  come before it (owner, 2026-11-20: "what do you need from me and what should i do now?"). A message answering
+  several asks, or sent while work goes on, opens with "Doing now:" (one job) and "Done:", one line each, then
+  "Your part:" (owner, 2026-12-17: "You are confusing me... What are you really doing now?").
 - A fact about a villa device (which door, which sensor, how it was opened) is read from the villa's system before it
   is said, and names the entity it came from.
 - Talk in the screen's words, in plain English: no file names, function names or version ids unless the owner needs
@@ -24,6 +26,9 @@ Keep this file short: add a rule only when the owner states one, and remove rule
   (`.scratch/ui-harness`), or a mock-up in the app's own styles at real size, never a diagram (owner, 2026-12-06: "I
   want the after picture with what you propose rather than high level sketches"). A page with pictures is published
   with the pictures as separate files, never packed inside one file (that one did not open on his device).
+  Each "today" names its source: a log line, a real message or card, or a test that draws that screen as it is
+  drawn now. A reviewer helper checks every "today" against its source before the page is published; an item it
+  does not confirm is left off (owner, 2026-12-17: three of five items were wrong, one about a line no screen shows).
 - An audit or architecture review also reads the last 24 hours of the VESTA Agent's and the VESTA UI's logs: a
   warning or error repeated more than a few times an hour is a finding, whatever the code reading says (owner,
   2026-12-16: the Agent logged the VESTA UI refusing its saves every 18 s for hours, and no scan saw it). It also lists

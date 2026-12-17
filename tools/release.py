@@ -258,6 +258,10 @@ def backport(owner_asked: bool, dry_run: bool, wait_minutes: float, poll: float 
     print(f"backport {BRANCH} {want} ({head[:8]}, its CI: {state}) into main")
     if dry_run:
         return 0
+    already = subprocess.run(["git", "merge-base", "--is-ancestor", head, "origin/main"], cwd=ROOT, capture_output=True)
+    if already.returncode == 0:              # a second backport of the same dev2: say so, never a traceback
+        print(f"  main already has {BRANCH} {want}: nothing to backport")
+        return 0
     if state != "success":
         raise ReleaseError(f"{BRANCH}'s CI for {head[:8]} is {state}, not green: nothing merged")
     on = lambda ref: set(git("ls-tree", "--name-only", ref).split())
