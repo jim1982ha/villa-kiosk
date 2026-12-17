@@ -6,8 +6,8 @@
 //
 // ⚠️ ONE PREDICATE FOR EVERY SECTION (owner, 2026-10-25): the Watched list was built beside the open issues, in the page,
 // through a visibility of its own. Every section passes the one the profile's view owns for problems
-// (VillaAttention.raises: the profile may open it), and files a hidden device's fault as the open issues do: under
-// "Other", on no device card (architecture review item 5, 2026-11-13: hidden is no longer dropped).
+// (VillaAttention.raises: the profile may open it), and files a hidden device's fault as the open issues do:
+// on a card of its own, no device card (architecture review item 5, 2026-11-13: hidden is no longer dropped).
 
 import type { AgentCadence } from "@/agent/agentApi";
 import type { ConfirmingFault } from "@/fm/faultConfirm";
