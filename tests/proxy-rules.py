@@ -342,8 +342,26 @@ with tempfile.TemporaryDirectory() as tmp:
     with open(orphan, "wb") as fh:
         fh.write(b"x")
     os.utime(orphan, (1, _t.time() - proxy.FM_EVIDENCE_ORPHAN_GRACE_SECONDS - 60))
-    proxy._fm_after_write({"tickets": [other]}, {"tickets": [other]}, True)
-    ck("a document nothing ever pointed at goes after the grace window", not os.path.exists(orphan))
+    # the sweep of documents nothing names runs at most once a FM_PAGE_SWEEP_EVERY_S (each save read VESTA's
+    # messages for it: owner, 2026-12-18 "Each save to the VESTA UI is slow"), shortened here
+    was_every = proxy.FM_PAGE_SWEEP_EVERY_S
+    proxy.FM_PAGE_SWEEP_EVERY_S = 2.0      # wide margins: a slow CI runner never lands on the wrong side
+    try:
+        _t.sleep(2.2)
+        proxy._fm_after_write({"tickets": [other]}, {"tickets": [other]}, True)
+        ck("a document nothing ever pointed at goes after the grace window", not os.path.exists(orphan))
+        with open(orphan, "wb") as fh:
+            fh.write(b"x")
+        os.utime(orphan, (1, _t.time() - proxy.FM_EVIDENCE_ORPHAN_GRACE_SECONDS - 60))
+        _t.sleep(0.5)
+        proxy._fm_after_write({"tickets": [other]}, {"tickets": [other]}, True)
+        ck("  ...looked for at most once in that interval: a save just under it leaves the next one",
+           os.path.exists(orphan))
+        _t.sleep(1.9)
+        proxy._fm_after_write({"tickets": [other]}, {"tickets": [other]}, True)
+        ck("  ...and the first save just past it takes it", not os.path.exists(orphan))
+    finally:
+        proxy.FM_PAGE_SWEEP_EVERY_S = was_every
     ck("a referenced document stays", os.path.exists(files["keep"]))
     ck("the delete refuses any other kind of file", proxy._delete_evidence("k" * 32, ".py") is False
        and os.path.exists(files["keep"]))

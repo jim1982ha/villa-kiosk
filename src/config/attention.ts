@@ -121,7 +121,7 @@ export interface AttentionItem {
   /** `openedAt` is only as far back as the villa keeps: it began before that. */
   openedBefore?: true;
   /** Set on a fault: its history, its Status, in time order (faultNotes.faultHistory: "Escalation sent to Owner", a
-   *  person's note, the last rename's "Was: …"). */
+   *  person's note, the title the last rename replaced). */
   story?: { note: string; at: string }[];
   /** Set on a fault: who last moved it, when, and its stage (faultNotes.faultMove): the card's strip and who line. */
   move?: FaultMove | null;

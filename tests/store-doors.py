@@ -1121,6 +1121,26 @@ async def records_sensor_comes_back() -> None:
 asyncio.run(records_sensor_comes_back())
 
 
+def records_sensor_per_copy() -> None:
+    """Each copy of the add-on on one villa sets its own records sensor (owner, 2026-12-18: the add-on's and its test
+    copy's records took turns on one sensor). The host names are the Supervisor's: <repository>-<slug>, "_" as "-"."""
+    print("\n  each copy's own records sensor:")
+    slug = next((ln.split(":", 1)[1].strip() for ln in (ROOT / "villa-kiosk" / "config.yaml").read_text().splitlines()
+                 if ln.startswith("slug:")), "")
+    host = slug.replace("_", "-")
+    ck("the add-on itself keeps sensor.vesta_ui_records, installed from a repository or locally",
+       bool(slug) and proxy._records_sensor_for(f"0a1b2c3d-{host}") == proxy._records_sensor_for(f"local-{host}")
+       == ("sensor.vesta_ui_records", "VESTA UI records"), (slug, proxy._records_sensor_for(f"0a1b2c3d-{host}")))
+    ck("  ...its test copy (slug + _dev2) sets its own, named for it",
+       proxy._records_sensor_for(f"0a1b2c3d-{host}-dev2") == ("sensor.vesta_ui_records_dev2", "VESTA UI records (dev2)"),
+       proxy._records_sensor_for(f"0a1b2c3d-{host}-dev2"))
+    ck("  ...no host name (run outside the villa's system): the add-on's own",
+       proxy._records_sensor_for("") == ("sensor.vesta_ui_records", "VESTA UI records"), proxy._records_sensor_for(""))
+
+
+records_sensor_per_copy()
+
+
 if FAIL:
     print(f"\n❌ {FAIL} store-door check(s) failed")
     sys.exit(1)

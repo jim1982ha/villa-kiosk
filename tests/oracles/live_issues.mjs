@@ -473,7 +473,7 @@ ck("  ...and the card's history read in time order (the reminder before the take
     { at: "2026-09-30T19:00:00Z", status: "in_progress", kind: "retitled", title: "s offline for 9d 4h", was: "s offline for 9d 3h", by: "VESTA Agent", photoIds: [] }] };
   const hist = N2.faultHistory(renamed);
   ck("a record's history is its steps' notes and its LAST rename, newest last, each with its moment; never its own note",
-     hist.map((x) => x.note).join("|") === "Reminder sent to Facility Manager|On my way|Was: s offline for 9d 3h (renamed by VESTA Agent)"
+     hist.map((x) => x.note).join("|") === "Reminder sent to Facility Manager|On my way|s offline for 9d 3h (renamed by VESTA Agent)"
      && hist.at(-1).at === "2026-09-30T19:00:00Z" && !hist.some((x) => /What to do/.test(x.note)), hist);
   ck("  ...drawn as an alert's Status lines: \"<what> · <time>\", its day said only when it is another day than the first",
      N2.storyLines([{ note: "On my way", at: "2026-09-30T02:10:00Z" }], "2026-09-30T01:00:00Z")[0].startsWith("On my way · ")
