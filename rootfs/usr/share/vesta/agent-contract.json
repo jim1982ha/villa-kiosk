@@ -486,7 +486,7 @@
       "status": "in_progress",
       "openedAt": "2026-10-15T00:08:44Z",
       "entityId": "lock.example_door",
-      "note": "What to do: Power and network of the device named, until it is back.",
+      "note": "Power and network of the device named, until it is back.",
       "alertNumber": 33,
       "origin": "alert",
       "check": "minutes",

@@ -19,12 +19,11 @@
 //      looks again (`check`: the next-check pill, owner 2026-11-06); a card with neither has no such line;
 //   3. one quiet line: its device (`device`), its tags (`pills`), " · " between them;
 //   4. its words (`body` or `notes`: what it says now), photos, its history folded (`story`: fm/CardStatus StatusFold,
-//      its room its first line, owner 2026-12-08) and cost;
+//      owner 2026-12-08) and cost;
 //   5. its room (`room`) and who moved it (`who`) are no lines of their own (owner, 2026-12-07: "remove the line with
 //      the room name (for all cards)", the "By …" line "remove from the card itself, and move it in the (?) icon
-//      tooltip"): who moved it is said in its (?) pill (CardTip), with what made it; its room is the first line of its
-//      Status when it has one (its `story`, or a part's words holding one: `hasStatus`), else said in that pill too —
-//      decided here, once, for every kind of card (fm/CardStatus roomSaid);
+//      tooltip"): who moved it is said in its (?) pill (CardTip), with what made it, and its room too, on every card
+//      (owner, 2026-12-18: its Status's first line "Other · To: …" removed, "redundant");
 //   6. the bar along its bottom edge (ActionsRow): every button a segment, the main action first and green.
 // A card of several problems (an Inbox device with two) draws each as a part (`parts`): its header line (its icons, its
 // state, its time, its (?) pill with who moved it), its words, its own bar; the card's first line says how many. One part is the card itself.
@@ -47,7 +46,7 @@ import ErasableRow from "./ErasableRow";
 import EvidenceRow from "./EvidenceRow";
 import { RecordNotes } from "./RecordMeta";
 import { PageLink } from "@/components/messages/AnnouncementContent";
-import { CardStatusRoom, roomSaid, StatusFold } from "./CardStatus";
+import { StatusFold } from "./CardStatus";
 import Button from "@/components/common/Button";
 
 /** A Settings card's remove, a small round bin at the right of its strip (owner, 2026-11-06: ONE remove icon on every
@@ -77,9 +76,6 @@ export interface CardPart {
   /** What made it, its (?) pill before its check (CardTip). */
   origin?: readonly string[];
   text?: ReactNode;
-  /** Its words hold a Status (a StatusFold: VESTA's message of its alert, its story on Telegram): the card's room is
-   *  that Status's first line, never in its (?) (fm/CardStatus roomSaid). */
-  hasStatus?: boolean;
   who?: string | null;
   actions?: ReactNode;
 }
@@ -97,8 +93,8 @@ export interface RecordCardProps {
   number?: string;
   /** The device a record names, first on its quiet line: a link that opens it (DeviceChip). */
   device?: ReactNode;
-  /** Its room: the first line of its Status when it has one (`story`, a part's `hasStatus`), else said in its (?) pill
-   *  (CardTip); never a line of its own (owner, 2026-12-07: fm/CardStatus roomSaid). */
+  /** Its room: said in its (?) pill (CardTip); never a line of its own (owner, 2026-12-07), nor its Status's first
+   *  line (owner, 2026-12-18). */
   room?: string;
   /** Its next check: a pill at the right of its first line, under the strip's time, its words `pill` ("next check
    *  within 5min", "checked live"), `tip` on hover (CheckPill). */
@@ -112,7 +108,7 @@ export interface RecordCardProps {
   /** Its words: what it says now (a ticket's details), each its own line. */
   notes?: (string | undefined | null)[];
   /** Its history, line by line, newest last (faultNotes.faultHistory, storyLines): its Status, folded under its words
-   *  (StatusFold), its room its first line, as an alert's card (owner, 2026-12-08: "adjust the content based on the
+   *  (StatusFold), as an alert's card (owner, 2026-12-08: "adjust the content based on the
    *  modifications we did on Fault card content too"). */
   story?: readonly string[];
   /** Lines of its own, in place of the notes (an open issue's words, a notification's). */
@@ -298,14 +294,17 @@ function RemoveButton({ label, run }: CardRemove) {
 }
 
 /** A card's strip: its icons, its alert's name, the thing's name, its time, a Settings card's remove. */
-function CardStrip({ lead, number, name, when, tone, remove }: {
+function CardStrip({ lead, number, name, when, tone, remove, about }: {
   lead?: ReactNode; number?: string; name: ReactNode; when?: string; tone: StripTone; remove?: CardRemove;
+  /** Its (?) when its first line has nothing else to say (RecordCard `pillOnly`), before its time. */
+  about?: CardAbout;
 }) {
   return (
     <div className={`fm-record-strip strip-${tone}`}>
       {lead && <span className="fm-record-lead">{lead}</span>}
       {number && <span className="fm-record-number">{number}</span>}
       {name !== undefined && name !== null && name !== "" && <span className="fm-record-name">{name}</span>}
+      {about && <HeadPills about={about} />}
       {when && <span className="fm-record-when">{when}</span>}
       {remove && <RemoveButton {...remove} />}
     </div>
@@ -388,9 +387,11 @@ export default function RecordCard({ title, status, statusTip, lead, number, dev
   const several = parts && parts.length > 1 ? parts : [];
   const text = single ? single.text : body;
   const whoSaid = single ? single.who : who;
-  // its room: its Status's first line when it has a Status, else in its (?) (owner, 2026-12-07: fm/CardStatus)
   const storied = (story?.length ?? 0) > 0;
-  const roomAt = roomSaid(room, storied || (parts ?? []).some((p) => p.hasStatus));
+  // ⚠️ NO ROW WITHOUT WORDS (release review, 2026-12-18): a first line with no state and no check would be a row holding
+  // its (?) alone (its room, who moved it); the (?) goes in its strip before its time instead, on every kind of card
+  const about = { origin, room, who: whoSaid };
+  const pillOnly = !statuses.some((s) => s.text) && !check;
   const bar = (pages?.length ?? 0) > 0 || actions || single?.actions || bin;
   // the main action first (rule 6), the pages after the buttons (a bin, last: BinnedBar)
   const buttons = (
@@ -404,12 +405,11 @@ export default function RecordCard({ title, status, statusTip, lead, number, dev
   const toneWords = (tone ?? "").split(" ").filter(Boolean);
   const frame = toneWords.filter((w) => !w.startsWith("tone-")).join(" ");
   const strip = stripTone(statuses, toneWords.find((w) => w.startsWith("tone-")));
-  // every Status fold on it, its own and its parts' words', says its room first (fm/CardStatus)
   const inside = (
-    <CardStatusRoom room={roomAt.inStatus}>
-      <CardStrip lead={lead} number={number} name={title} when={when} tone={strip} remove={remove} />
+    <>
+      <CardStrip lead={lead} number={number} name={title} when={when} tone={strip} remove={remove} about={pillOnly ? about : undefined} />
       <div className="fm-record-main">
-        <StateLine status={statuses} tip={statusTip} check={check} about={{ origin, room: roomAt.inTip, who: whoSaid }} tone={strip} />
+        <StateLine status={statuses} tip={statusTip} check={check} about={pillOnly ? {} : about} tone={strip} />
         {/* its quiet line: " · " between its pieces (07-facility.css), nothing drawn when it has none */}
         {(device || pills) && (
           <div className="fm-record-meta">
@@ -431,7 +431,7 @@ export default function RecordCard({ title, status, statusTip, lead, number, dev
         </section>
       ))}
       {bar && (bin ? <BinnedBar bin={bin}>{buttons}</BinnedBar> : <ActionsRow>{buttons}</ActionsRow>)}
-    </CardStatusRoom>
+    </>
   );
   const record = erase ? (
     <ErasableRow className="fm-record" intent={{ title: erase.title, detail: erase.detail }}

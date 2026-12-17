@@ -9,7 +9,7 @@ import WorkButtons, { type CardWork } from "@/components/fm/WorkButtons";
 import type { RaisedFault } from "@/fm/workPress";
 import { useRecordPlace } from "@/components/fm/useRecordPlace";
 import type { RecordPlace } from "@/fm/recordPlace";
-import { cardFace, hasStatus, toldShown, type CardLine, type CardView } from "@/config/cockpitCard";
+import { cardFace, toldShown, type CardLine, type CardView } from "@/config/cockpitCard";
 import { cardLead, SourceIcons } from "@/components/fm/sourceIcons";
 import RecordCard, { type CardPart, type RecordCardProps } from "@/components/fm/RecordCard";
 import { useFmData } from "@/fm/FmDataContext";
@@ -99,8 +99,6 @@ export function AttentionCard({ card, onOpenEntity, buttons, focused, erase }: {
       ...head,
       lead: icons ? <SourceIcons {...icons} size={14} /> : undefined,
       text: <LineWords line={line} card={card} />,
-      // its room: its Status's first line where it has one, else in its (?) pill (RecordCard, fm/CardStatus roomSaid)
-      hasStatus: hasStatus(line),
       actions: buttons?.(line) ?? undefined,
     };
   });
@@ -139,11 +137,11 @@ function LineWords({ line, card }: { line: CardLine; card: CardView }) {
       {line.text && <span className="cockpit-attention-sub-title">{line.text}</span>}
       {/* ⚠️ AN ALERT'S ISSUE IS ONE CARD (owner, 2026-10-29: "no need to split the card into 2 distinct components"):
           VESTA's message of its alert, joined once (messagesModel issueAsTold), says it all here, as Telegram shows
-          it (its "To:", "What to do", its Status: the same story); else its history — the alert sent, a reminder,
+          it (its "To:", its words, its Status: the same story); else its history — the alert sent, a reminder,
           an escalation, a button pressed (owner, 2026-10-14; ticket 19 of "One inbox"), a person's note, its last
           rename (faultNotes.faultHistory, owner 2026-12-08) */}
       {/* its Status once: the state line says where it stands (cockpitCard.toldShown) */}
-      {/* folded, its card's room its first line (fm/CardStatus StatusFold) */}
+      {/* folded (fm/CardStatus StatusFold) */}
       {told ? <div className="messages-card-body"><AnnouncementContent announcement={told} /></div> : (line.story.length > 0 && (
         <StatusFold lines={storyLines(line.story, line.openedAt)} />
       ))}

@@ -70,8 +70,8 @@ console.log("  a device the villa's system no longer has:");
   // architecture review 29 (2026-11-06): where its alert stands, VESTA's Status, is its state line's, said once: never
   // again under its words, the stage's mark read as the line's colour
   ck("  ...where its alert stands (VESTA's Status, \"New alert\") is its state line, once: not again under its words",
-     // (its Status fold holds its room and its "To:" alone, owner 2026-12-07)
-     !/⚠️ New alert/.test(drawn) && text(inside(drawn, "announcement-full-status")) === "|Other · To: Owner|", drawn);
+     // (no Status fold left: its room and its "To:" line is gone, owner 2026-12-18)
+     !/⚠️ New alert/.test(drawn) && !/card-status-fold|Other · To:/.test(drawn), drawn);
   {
     const watched = draw(h(CockpitAttentionRow, { card: { ...issueAsTold(card, [alert]), look: "watched", nextCheck: { when: "Closes 15:06", tip: "t" } },
       onOpenEntity() {}, canManage: false, onEditTicket() {}, onRaiseTicket() {} }));

@@ -13,6 +13,8 @@ import { MOVING_PILL, QUIET_PILL, pillClass } from "./tone";
 import { STAGE_WORDS, type FmStage, isTicketResolved, helpIsLatest, recordLife, stageOf, standingHelp, statusChanges, stepsInTimeOrder } from "./fmEngine";
 import type { FmTicket, FmTicketUpdate } from "./fmTypes";
 import { authorWords } from "@/auth/roles";
+import { cardWords } from "@/messages/announcements";
+import { agentOwned } from "./issueSource";
 import { statusMoment } from "@/utils/dateText";
 
 /** A note written before steps had a kind (VESTA Agent before 0.12.151): its title change read "Now: <new title>".
@@ -114,6 +116,12 @@ export interface StoryStep { note: string; at: string }
  *  (StatusFold) draws them line by line, newest last, as an alert's Status. The record's own words (its `note`, what
  *  its form's Details hold) are the card's words. One answer for every card of a record: the Tickets tab's, an open
  *  issue's, a watched or closed one's. Pure. */
+/** A fault's note as its card says it: the VESTA Agent's without its "What to do" line (messages/announcements cardWords,
+ *  owner 2026-12-18); a person's whole, whatever it starts with. Pure. */
+export function ticketNote(t: Pick<FmTicket, "note" | "source">): string | undefined {
+  return t.note !== undefined && agentOwned(t) ? cardWords(t.note) : t.note;
+}
+
 export function faultHistory(t: Pick<FmTicket, "updates">): StoryStep[] {
   const ups = stepsInTimeOrder(t);
   const titled = ups.map(titleOf);
