@@ -313,14 +313,20 @@ def test_a_chat_listed_for_both_roles_hears_of_it_once():
     assert out["warned"] == {OWNER} and post[3]["roles"] == {"owner", "fm"}
 
 
-def test_the_engine_hands_the_gate_to_the_siren_and_nothing_else_asks_for_it():
-    # outcome.Outcome only hands the gate over: the decision's words live in siren.py alone
-    import inspect
-    from vesta_agent import outcome
-    src = inspect.getsource(outcome)
-    assert "self.siren.gate(" in src
-    for word in ("siren_entity", "occupied", "turn_on", "cannot be requested"):
-        assert word not in src, word
+def test_the_engine_hands_the_gate_to_the_siren_and_nothing_else_asks_for_it(tmp_path):
+    # outcome.Outcome only hands the gate over: the decision is the siren's alone (siren.Request.gate), and the engine
+    # neither asks nor sounds anything when the siren declines it
+    v = villa(tmp_path)
+    handed = []
+
+    async def declines(g, *a, **k):
+        handed.append(g)
+        return {"asked": False, "why": "declined", "warned": set()}
+    v.outcome.siren.gate = declines
+    run(v.outcome.carry_out({"siren_gate": gate()}, "alert-desk"))
+    assert handed == [gate()]
+    assert requests(v) == [] and not v.state.approvals_in("pending")
+    assert v.state.siren_stop() is None                     # nothing sounded: no stop was ever set
 
 
 # ---------------------------------------------------------------------- an intruder moves too (owner, 2026-11-01)

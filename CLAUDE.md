@@ -16,7 +16,7 @@ Python is `agent-host/.venv/bin/python` (3.13, gitignored; there is no `python` 
 
 ```bash
 PY=agent-host/.venv/bin/python
-$PY agent-host/tools/release.py gates               # the four gates CI runs before building the image (CI only)
+$PY agent-host/tools/release.py gates               # the gates CI runs before building the image (CI only)
 (cd agent-host/agent-src && ../.venv/bin/python -m pytest tests/test_x.py -q)   # one test file
 $PY agent-host/tools/release.py ship -F msg.txt     # release
 ```
@@ -31,7 +31,8 @@ refused. The tests run once, in CI: never run `gates` or the whole suite locally
 files that name a file you changed (`grep -l <name> agent-host/agent-src/tests/*.py`, seconds; owner, 2026-11-11).
 
 **The gates** (listed once, in `release.py`): the Kiosk is untouched (`check_isolation.sh`), the app manifest
-(`check_manifest.py`), ruff (compile + undefined names) on the agent's code, and pytest (`agent-src/tests`, plus the
+(`check_manifest.py`), ruff (compile + undefined names) on the agent's code, no test reading the code's text
+(`inspect.getsource`), and pytest (`agent-src/tests`, plus the
 host's Kiosk-agreement and release smoke tests). CI then starts each built image as the Supervisor would
 (`container_test.sh`). A new test checks behaviour a person sees, never wording or source text; no test of a fake.
 
