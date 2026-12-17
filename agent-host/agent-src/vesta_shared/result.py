@@ -4,7 +4,6 @@
 fifteen places), and two links went through the text: an alert reminder carried its buttons without its incident,
 and the engine found it by reading "#N" out of the sentence — a skill rewording its reminder would silently lose
 the buttons; the siren's prompt was put among the messages and the engine took it out again by comparing texts.
-A Kiosk fault's note was "what to check" in one script and "Check: …" in another.
 
 The engine's reader is vesta_agent/outcome.py (carry_out); its keys:
     send        [message(...)]            settle   [settle(...)]
@@ -152,16 +151,19 @@ def edit(key: str, text: str, title: str | None = None, *, fallback: str | None 
     return e
 
 
-def fault_note(check: str | None) -> str | None:
-    """A Kiosk fault's note: what to do on site, labelled as the alert says it on Telegram ("What to do: …"), or None
-    (review 29: "Check: Check the device named…" — the label repeated the check's own first word)."""
-    return f"What to do: {check}" if check else None
+def fault_note(check: str | None) -> None:
+    """Nothing: a fault's note no longer says what to do on site (owner, 2026-12-18: "remove the redundant line: What
+    to do … useless information"). Kept only for a skill edited on a villa before then (updates keep it), which still
+    calls it and adds the note when there is one: there is none."""
+    return None
 
 
 def fault(summary: str, *, check: str | None = None, entity_id: str | None = None, task_id: int | None = None) -> dict:
-    """A fault in the VESTA Kiosk about NO task (a chat's): its title says what is wrong, its note what to check.
-    (`task_id`: only a skill edited on a villa before 0.6.258 passes it — the engine reads that as faults_changed.)"""
-    return {"action": "ticket", "summary": summary, "note": fault_note(check),
+    """A fault in the VESTA Kiosk about NO task (a chat's): its title says what is wrong. It has no "What to do" note
+    (owner, 2026-12-18); `check`, still passed by a skill edited on a villa before then, only titles a fault that has
+    no title of its own, so that it still says something. (`task_id`: only a skill edited on a villa before 0.6.258
+    passes it — the engine reads that as faults_changed.)"""
+    return {"action": "ticket", "summary": summary or check or "",
             "entity_id": entity_id if entity_id and "," not in entity_id else None,
             **({"task_id": task_id} if task_id else {})}
 

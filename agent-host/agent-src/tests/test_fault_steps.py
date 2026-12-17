@@ -533,22 +533,23 @@ def test_what_a_person_did_to_a_fault_is_read_from_its_steps_alone():
     assert [g["kind"] for g in fault_of(t)["gestures"]] == ["reopen"]   # the agent's own step is never a person taking it on
 
 
-# ---------------------------------------------------------------------- 7 · what to do follows its problem's words
-def test_a_faults_note_follows_what_to_do_unless_a_person_wrote_it():
-    # architecture review, 2026-10-19: the note was written at the fault's making only; the route's check edited, or a
-    # finding's check rewritten by the night, never reached the Cockpit
+# ---------------------------------------------------------------------- 7 · no "What to do" note
+def test_the_agents_old_what_to_do_note_is_taken_away_unless_a_person_wrote_it():
+    # owner, 2026-12-18 ("in all cards: remove the redundant line: What to do"): the note the agent wrote goes from an
+    # open fault; a person's note stays theirs, a closed fault stays as it was
     k, doc = kiosk_holding(
-        {"id": "va-1", "title": "Pump offline", "status": "open", "note": "Check: the breaker", "updates": []},
+        {"id": "va-1", "title": "Pump offline", "status": "open", "note": "What to do: the breaker", "updates": []},
         {"id": "va-2", "title": "Pump offline", "status": "open", "note": "Part ordered, due Monday", "updates": []},
         {"id": "va-3", "title": "Pump offline", "status": "open", "updates": []},
         {"id": "va-4", "title": "Pump offline", "status": "resolved", "note": "What to do: the breaker", "updates": []})
-    amend = write({"note": "What to do: the breaker and the supply"})
-    assert run(k.amend("va-1", amend)) == 1 and ticket(doc, "va-1")["note"] == "What to do: the breaker and the supply"
-    assert run(k.amend("va-1", amend)) == 0                                             # says it: nothing written
+    assert run(k.held_tickets())["va-1"]["old_note"] == "What to do: the breaker"
+    amend = write({"note": None})
+    assert run(k.amend("va-1", amend)) == 1 and "note" not in ticket(doc, "va-1")
+    assert ticket(doc, "va-1")["title"] == "Pump offline"                               # still says what is wrong
+    assert run(k.amend("va-1", amend)) == 0                                             # gone: nothing written
     assert run(k.amend("va-2", amend)) == 0 and ticket(doc, "va-2")["note"] == "Part ordered, due Monday"   # theirs
-    assert run(k.amend("va-3", amend)) == 1 and ticket(doc, "va-3")["note"].startswith("What to do: ")
-    assert run(k.amend("va-4", amend)) == 0                                             # closed: as it was
-    assert run(k.held_tickets())["va-1"]["todo"] == "What to do: the breaker and the supply"
+    assert run(k.amend("va-3", amend)) == 0                                             # none: nothing written
+    assert run(k.amend("va-4", amend)) == 0 and ticket(doc, "va-4")["note"] == "What to do: the breaker"  # closed
 
 
 # ---------------------------------------------------------------------- 8 · the Kiosk-version gate, the only door
@@ -556,12 +557,12 @@ def _every_write(k: Kiosk) -> dict:
     """Every write the agent makes to a fault, on Kiosk `k`: a new fault with every field, then each amend, a resolve
     (the agent's clearing, then a person's Done) and a reopening. Returns the fault as the Kiosk holds it."""
     from vesta_agent.kiosk import noted, retitled
-    tid = run(k.add_ticket("Pump offline for 2h", entity_id="switch.pump", note="What to do: power", document_ids=["d1"],
+    tid = run(k.add_ticket("Pump offline for 2h", entity_id="switch.pump", note="Spare key with the gardener", document_ids=["d1"],
                            number=5, origin="alert", check="minutes", priority="P2",
                            pattern={"titlePattern": "Pump offline for {since}", "since": "2026-10-19T00:00:00Z"}))
     run(k.amend(tid, retitled("Pump offline for 3h"), write({"alertNumber": 6, "origin": "night", "check": "nightly",
                                                                   "titlePattern": "P {since}", "since": "2026-10-19T01:00:00Z"}),
-                noted([{"at": "2026-10-19T00:05:00Z", "note": "Reminder sent (to: FM)"}]), write({"note": "What to do: the plug", "closesAt": "2026-10-19T00:20:00Z"})))
+                noted([{"at": "2026-10-19T00:05:00Z", "note": "Reminder sent (to: FM)"}]), write({"closesAt": "2026-10-19T00:20:00Z"})))
     k.person_renames(tid, "Pump — Wayan on it")
     run(k.amend(tid, retitled("Pump offline for 4h")))                       # under a person's title: a reading step
     run(k.resolve_ticket(tid, note="Cleared: back online."))
@@ -611,7 +612,7 @@ def test_a_kiosk_that_lists_nothing_gets_only_the_agreements_base_sets():
     assert fields <= set(agreed["ticket"]["fieldsBeforeList"]) and fields, fields
     assert "titlePattern" not in t and "since" not in t
     assert not [u for u in t["updates"] if "Reminder sent" in str(u.get("note"))]   # never as a change of status
-    assert t["alertNumber"] == 6 and t["note"] == "What to do: the plug"          # what it reads still moves
+    assert t["alertNumber"] == 6 and t["note"] == "Spare key with the gardener"   # what it reads still moves
 
 
 def test_an_unlisted_kind_that_changes_the_status_is_written_as_before_kinds():

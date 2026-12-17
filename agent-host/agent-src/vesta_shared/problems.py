@@ -15,8 +15,8 @@ owner. The skills (alert-desk, preventive-maintenance, reports, villa-concierge)
 engine's reconcile all go through here; the engine itself only moves tickets to and from
 the Kiosk (vesta_agent/outcome.py).
 
-A task knows its SOURCE ("finding:12" / "incident:5") and its CHECK (what to check on site)
-as fields. (Tasks written before 0.6.16 had neither: the store rewrites them once, when it opens.)
+A task knows its SOURCE ("finding:12" / "incident:5") as a field. (Tasks written before 0.6.16 had
+none: the store rewrites them once, when it opens.)
 """
 from __future__ import annotations
 
@@ -242,17 +242,18 @@ class Problems:
     def open_task(self, source: str, source_id: int, rule_id: str, entity_id: str, summary: str,
                   check: str = "") -> tuple[int, bool]:
         """The facility manager's task about a finding or an incident: (task id, created). One open task
-        per rule and entity — a second call returns the open one."""
+        per rule and entity — a second call returns the open one. (`check`: what to do on site, no longer kept — owner,
+        2026-12-18 —, still passed by a skill edited on a villa before then.)"""
         cur = self.store.open_task(rule_id, entity_id)
         if cur:
             return cur["id"], False
-        return self.store.add_task(rule_id, entity_id, summary, source=f"{source}:{int(source_id)}",
-                                   check_text=check or None), True
+        return self.store.add_task(rule_id, entity_id, summary, source=f"{source}:{int(source_id)}"), True
 
     def reopen_task(self, source: str, source_id: int, rule_id: str, entity_id: str, summary: str,
                     check: str = "", note: str = "Back again.") -> tuple[int, str]:
         """The task of a problem that came back: (task id, "open" — it still is | "reopened" — its last one, closed, open
         again under `summary` (its Kiosk fault is to be reopened, saying `note`: card()) | "new" — it never had one).
+        (`check`: no longer kept, as open_task's.)
 
         ⚠️ ONE PROBLEM, ONE FAULT (architecture review 24): each return opened a new task and a new Kiosk fault — 24 a day
         for one access point, each opened and resolved, nothing saying they were the same."""
@@ -263,7 +264,7 @@ class Problems:
         if last:
             self.store.reopen_task(last["id"], summary, note=note)
             return last["id"], "reopened"
-        return self.open_task(source, source_id, rule_id, entity_id, summary, check)[0], "new"
+        return self.open_task(source, source_id, rule_id, entity_id, summary)[0], "new"
 
     # ---------------------------------------------------------------- closing
     def close(self, task_id: int, status: str, note: str = "", who: str | None = None, at: str | None = None) -> None:
@@ -806,16 +807,14 @@ class Problems:
             # ⚠️ ONE OPENER (architecture review, 2026-10-19): this reopened the last task itself, the alert desk through
             # reopen_task — a third way (open_task, for a raised priority) made a second task and a second Kiosk fault
             why = STILL_THERE if kind == "finding" and self.still_there_after_close(source) else note or "Back again."
-            tid, how = self.reopen_task(kind, sid, last["rule_id"], last["entity_id"], title,
-                                        self.check_of(last), note=why)
+            tid, how = self.reopen_task(kind, sid, last["rule_id"], last["entity_id"], title, note=why)
             if how == "reopened":
                 self._wrote(result.OPENED_AGAIN, last, title, why)
             return [tid] if how == "reopened" else []
         if kind != "finding":
             return []
         row = self.store.finding(sid)
-        check = json.loads(row.get("detail") or "{}").get("check") or ""
-        tid = self.store.add_task(row["rule_id"], row["entity_id"], title, source=source, check_text=check or None)
+        tid = self.store.add_task(row["rule_id"], row["entity_id"], title, source=source)
         self._wrote(result.OPENED, row, title)
         return [tid]
 
@@ -856,9 +855,7 @@ class Problems:
         reopen_note (what its reopening says — None: it was never reopened by its problem), confirms_by (until when its
         closed fault is watched — an ISO moment, or None: confirms_by; `next_night`: the night check's next run after a
         moment, the engine's schedule),
-        todo (what to do on site, as its problem's source says it NOW: check_of — the fault's note follows it; "" when
-        nothing says; not `check`, which is the recheck cadence), closes_at (when the alert desk closes it if what it
-        reported stays over — an ISO moment, or None)}.
+        closes_at (when the alert desk closes it if what it reported stays over — an ISO moment, or None)}.
 
         ⚠️ A REOPENING SAYS WHY, LIKE A CLOSE (architecture review, 2026-10-18): the desk wrote "Still there after the close."
         on an action nothing read, and the Kiosk wrote its own "Back again" — a door never locked after a Done read as if
@@ -911,7 +908,6 @@ class Problems:
                 # the device it is about NOW: a visit's alert is its strongest step's (owner's drills, 2026-11-06: the
                 # tablet's card kept "Test motion" while Telegram's title said the door, then the lock)
                 "entity_id": (self.store.incident(sid) or {}).get("entity_id") or None if kind == "incident" else None,
-                "todo": self.check_of(task),
                 # ⚠️ ITS FIRST MOMENT IS ITS ALERT'S (owner, 2026-11-07, #134-P1: the tablet's card said 04:12, when
                 # VESTA took the visit over after a restart, while the villa sent it at 04:10 and Telegram's Status says
                 # "Alert sent" then): when its incident opened, or opened again — the fault's openedAt at its making
@@ -1024,25 +1020,6 @@ class Problems:
         # a task with no source, or its problem over: its own words, named when it was written (never cut again)
         return headline(self.title_of(task))
 
-    def check_of(self, task: dict) -> str:
-        """What to do on site, as the problem's SOURCE says it now ("" when nothing says): an alert's route check, carried
-        on its incident by the alert desk (store.Notes.CHECK, the words in its rules.yaml); a finding's `check` in its
-        detail, which the night check rewrites; the task's own `check_text` only for a record from before either
-        (0.6.254 and earlier), or a task with no source.
-
-        ⚠️ ONE OWNER OF "WHAT TO DO" (architecture review, 2026-10-19): the task froze the check at its opening — the
-        Kiosk fault's note and the digest kept the first words while Telegram read the route live, and a finding's
-        check rewritten by the night (a pump's draw lower, then higher) never reached its card."""
-        kind, sid = self.source_of(task)
-        said = None
-        if kind == "incident":
-            inc = self.store.incident(sid)
-            said = notes_of(inc).get(Notes.CHECK) if inc else None
-        elif kind == "finding":
-            row = self.store.finding(sid)
-            said = json.loads(row.get("detail") or "{}").get("check") if row else None
-        return str(said) if said is not None else (task.get("check_text") or "")
-
     def open_problems(self) -> list[dict]:
         """THE answer to "what is still open", for every reader (the weekly list, the daily digest, the
         owner's lines, the concierge): the open findings and incidents, less a finding whose task a
@@ -1070,9 +1047,6 @@ class Problems:
                         # its latest run is when it opened, how often it came back is in its title (review 24: a
                         # reopened alert stayed "still open since the 1st", never new, never "again")
                         "title": named["headline"], "detail": named["detail"],
-                        # what to do, as the Kiosk fault's note says it (check_of): the digest's "Still open" line read a
-                        # key the desk never wrote, so an alert's line had no check where a finding's had one
-                        "check": self.check_of(self.store.last_task(src) or {"source": src}),
                         # the VILLA's day it opened (review 30: the UTC date dated an alert of 06:30 at UTC+8 the day
                         # before — under "Still open" where "Also noted" was due)
                         "since": villa_day_of(i.get("reopened_at") or i["opened_at"]), "incident": i["id"],

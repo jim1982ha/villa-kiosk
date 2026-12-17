@@ -977,13 +977,12 @@ WATCHING = f"{TOLD}watching"
 
 def told_now(res: dict, title: str | None = None, store=None, at: datetime | None = None) -> list[dict]:
     """The facility manager's message at 02:00: each P2 found new — or back again, with how often (architecture review
-    23: it came back in silence) — with what to do, in the one shape of every alert and report (vesta_shared.
-    message_format; review 30: it kept "For: … / -------" and its own "What to check:"). With the skill's `store`, the
+    23: it came back in silence) — in the one shape of every alert and report (vesta_shared.message_format; review 30:
+    it kept "For: … / -------"), with no "What to do" line (owner, 2026-12-18). With the skill's `store`, the
     message is kept under a key (result.message key=), so that each of its items moving on later rewrites it
     (told_cleared, told_watch_over, told_again)."""
     def item(d):
-        note = result.fault_note(d.get("check"))
-        return f"- {problem_name(d.get('summary', ''), d.get('again'))['headline']}" + (f"\n{note}" if note else "")
+        return f"- {problem_name(d.get('summary', ''), d.get('again'))['headline']}"
     sections = [(label, [[d.get("id"), item(d)] for d in ds if d.get("severity") == "P2"])
                 for label, ds in (("New", res["new_findings"]), ("Happened again", res["again"]))]
     if not any(items for _, items in sections):

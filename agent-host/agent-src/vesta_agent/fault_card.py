@@ -10,13 +10,16 @@ which are steps in the fault's history, not fields; the order of the repair (tic
 ⚠️ ONE TABLE (architecture review part three, 2026-11-20): each field was named three times — Problems.card's key,
 fault_of's camelCase copy, one Amend builder each (tagged, closing, holding, monitoring, confirming, unwatched,
 placed, todo) — and the repair compared each one by hand, so a new field meant four edits in three files.
+
+⚠️ NO "WHAT TO DO" NOTE (owner, 2026-12-18: "in all cards: remove the redundant line: What to do … useless
+information"): the agent writes no note of its own on a fault any more; one it wrote before ("What to do: …", or
+"Check: …" before review 29) is taken away at the next repair. Any other note is a person's and stays theirs.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Callable
 
-from vesta_shared import result
 from vesta_shared.limits import limit
 from vesta_shared.messaging import headline, problem_title_chars
 
@@ -38,9 +41,9 @@ class _Keep:
 #: A field's wanted value when the fault keeps what it has.
 KEEP = _Keep()
 
-#: How this agent labels a fault's note ("What to do: …"; "Check: …" until review 29): a note so labelled is the agent's
-#: to bring up to date; any other note on a fault is a person's and stays theirs, as a person's title does.
-TODO_LABELS = ("What to do: ", "Check: ")
+#: How this agent began the notes it wrote before 2026-12-18 ("What to do: …"; "Check: …" until review 29): a note so
+#: begun is the agent's, taken away; any other note on a fault is a person's and stays theirs, as a person's title does.
+OLD_NOTE_LABELS = ("What to do: ", "Check: ")
 
 
 def fault_note_chars() -> int:
@@ -66,11 +69,6 @@ def _pattern_part(key: str):
             return p[key]
         return None if held.get("pattern") else KEEP
     return value
-
-
-def _note(want: dict, _held: dict):
-    said = result.fault_note(want.get("todo"))
-    return said[:fault_note_chars()] if said else None
 
 
 @dataclass(frozen=True)
@@ -134,9 +132,9 @@ FIELDS: tuple[Field, ...] = (
     # what made it (its card's (?) pill, owner 2026-11-21): the villa automation of its alert, the skill's check of a
     # finding; on a closed fault too (the Watch and Closed cards say it)
     Field("raised_by", "raisedBy", ANY, KEPT),
-    # what to do on site, as its problem says it NOW (Problems.card todo) — only a note this agent wrote, or none
-    Field("todo", "note", OPEN, KEPT, value=_note, read=lambda v: str(v or ""),
-          theirs=lambda v: bool(v) and not str(v).startswith(TODO_LABELS)),
+    # the agent's own old "What to do" note, taken away (owner, 2026-12-18) — a person's note stays theirs
+    Field("old_note", "note", OPEN, REMOVED, value=lambda _w, _h: None, read=lambda v: str(v) if v else None,
+          theirs=lambda v: bool(v) and not str(v).startswith(OLD_NOTE_LABELS)),
 )
 _BY_CONTRACT = {f.contract: f for f in FIELDS}
 

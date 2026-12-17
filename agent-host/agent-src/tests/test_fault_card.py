@@ -11,15 +11,13 @@ def card(**k) -> dict:
     """What Problems.card says of an open alert's fault, nothing special about it."""
     return {"open": True, "title": "Pump did not run", "number": 5, "priority": "P2", "origin": "alert",
             "check": "minutes", "pattern": None, "since": None, "closes_at": None, "monitored_until": None,
-            "expected": None, "confirms_by": None, "not_watched": False, "entity_id": "switch.example_pump",
-            "todo": "Check the breaker.", **k}
+            "expected": None, "confirms_by": None, "not_watched": False, "entity_id": "switch.example_pump", **k}
 
 
 def fault(**k) -> dict:
     """An open fault as the Kiosk holds it, saying all `card()` says."""
     return {"id": "va-1", "title": "Pump did not run", "status": "open", "entityId": "switch.example_pump",
             "alertNumber": 5, "alertPriority": "P2", "origin": "alert", "check": "minutes",
-            "note": "What to do: Check the breaker.",
             "updates": [{"at": "2026-11-20T04:00:00Z", "status": "open", "photoIds": [], "title": "Pump did not run"}],
             **k}
 
@@ -36,18 +34,25 @@ def test_a_fault_that_says_what_is_wanted_gets_no_write():
 
 def test_each_field_follows_what_is_wanted_in_one_write():
     t = written(card(number=6, priority="P1", closes_at="2026-11-20T05:00:00+00:00", expected="Runs only when in.",
-                     monitored_until="2026-11-20T06:40:00+00:00", entity_id="lock.example", todo="Lock it."), fault())
-    assert (t["alertNumber"], t["alertPriority"], t["closesAt"], t["expected"], t["monitoredUntil"], t["entityId"],
-            t["note"]) == (6, "P1", "2026-11-20T05:00:00+00:00", "Runs only when in.", "2026-11-20T06:40:00+00:00",
-                           "lock.example", "What to do: Lock it.")
+                     monitored_until="2026-11-20T06:40:00+00:00", entity_id="lock.example"), fault())
+    assert (t["alertNumber"], t["alertPriority"], t["closesAt"], t["expected"], t["monitoredUntil"], t["entityId"]) == (
+        6, "P1", "2026-11-20T05:00:00+00:00", "Runs only when in.", "2026-11-20T06:40:00+00:00", "lock.example")
+    assert "note" not in t                                        # no "What to do" (owner, 2026-12-18)
     assert t["updates"] == fault()["updates"]                     # fields only: its story is not this table's
 
 
 def test_a_line_no_longer_wanted_is_taken_away_and_a_tag_no_longer_said_is_kept():
-    t = written(card(number=None, origin=None, check=None, closes_at=None, expected=None, todo=None),
+    t = written(card(number=None, origin=None, check=None, closes_at=None, expected=None),
                 fault(closesAt="2026-11-20T05:00:00+00:00", expected="Runs only when in."))
     assert "closesAt" not in t and "expected" not in t
-    assert (t["alertNumber"], t["origin"], t["check"], t["note"]) == (5, "alert", "minutes", "What to do: Check the breaker.")
+    assert (t["alertNumber"], t["origin"], t["check"]) == (5, "alert", "minutes")
+
+
+def test_a_what_to_do_note_the_agent_wrote_before_is_taken_away():
+    # owner, 2026-12-18 ("in all cards: remove the redundant line: What to do"): an open card keeps it no longer
+    for old in ("What to do: Look at the camera before anything else.", "Check: the breaker."):
+        t = written(card(), fault(note=old))
+        assert "note" not in t and t["title"] == "Pump did not run"            # its title still says what is wrong
 
 
 def test_an_open_fault_is_never_being_confirmed():
@@ -81,7 +86,7 @@ def test_a_closed_fault_says_only_its_watch():
 
 def test_the_write_reads_the_fault_again_as_it_stands():
     # read open, closed by a person before the write lands: an open fault's lines are left
-    ch = changes(card(closes_at="2026-11-20T05:00:00+00:00", todo="Lock it."), fault_of(fault()))
+    ch = changes(card(closes_at="2026-11-20T05:00:00+00:00"), fault_of(fault(note="What to do: Lock it.")))
     assert set(ch) == {"closesAt", "note"}
     assert write(ch)(fault(status="resolved")) is None
     # a person wrote the note meanwhile: theirs

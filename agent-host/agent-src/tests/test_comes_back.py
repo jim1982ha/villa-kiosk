@@ -125,37 +125,48 @@ def test_a_door_closed_in_the_kiosk_is_read_again_as_a_done_is(tmp_path):
     assert fm["status"] == "Done in the Cockpit, but Door still reads unlocked: still open. VESTA keeps watching it."
 
 
-# ---------------------------------------------------------------------- what to do: one owner, the rule's words now
-def test_the_check_follows_the_rules_words_on_telegram_the_digest_and_the_kiosk(tmp_path, monkeypatch):
-    # architecture review, 2026-10-19: Telegram read the route's check live, the Kiosk fault's note froze it at its
-    # making, the digest's "Still open" line read a key nobody wrote — three answers to "what to do"
+# ---------------------------------------------------------------------- no "What to do" line on any card
+def test_an_alert_card_says_the_villas_words_with_no_what_to_do_line(tmp_path, monkeypatch):
+    # owner, 2026-12-18 ("in all cards: remove the redundant line: What to do"): neither the Telegram card, its repeat,
+    # nor the Cockpit fault says what to do — even with a villa's own rules.yaml (kept by updates) still giving a check
     k = FakeKiosk()
     v = make_agent(tmp_path, {}, roster=Roster.of(fm=[(FM, "JM")]), kiosk=k)
     store = Store(v.s.store_path)
     route = next(r for r in desk.RULES["routes"] if r.get("blueprint") == "critical_watchdog")
     monkeypatch.setitem(route, "check", "Power and network of the device named.")
-    first = desk.intake(store, ev("automation.ap", "sensor.ap", 0, blueprint="critical_watchdog", state="disconnected",
-                                  bad_states=["disconnected"]), T0)
+    said = ev("automation.ap", "sensor.ap", 0, blueprint="critical_watchdog", state="disconnected",
+              bad_states=["disconnected"])
+    first = desk.intake(store, said, T0)
     iid = first["incident_id"]
-    assert first["send"][0]["text"].endswith("\nWhat to do: Power and network of the device named.")
+    assert [s["text"] for s in first["send"]] == [said["summary"]] * len(first["send"])   # the alert's own words
     run(v.tickets.repair())
-    assert k.notes == ["What to do: Power and network of the device named."]
-    # the route's words edited while the alert is open (a villa's own rules.yaml, kept by updates)
-    monkeypatch.setitem(route, "check", "Look at the switch in the rack first.")
+    assert k.notes == [None] and "What to do" not in str(k.ticket(k._kept()[0]))
     again = desk.intake(store, ev("automation.ap", "sensor.ap", 300, blueprint="critical_watchdog", state="disconnected",
                                   bad_states=["disconnected"]), T0 + timedelta(hours=5))      # a repeat, past the cooldown
     assert again["decision"] == "repeat" and again["incident_id"] == iid
-    assert again["send"][0]["text"].endswith("\nWhat to do: Look at the switch in the rack first.")
+    assert all("What to do" not in s["text"] for s in again["send"])
     (still,) = Problems(store).open_problems()
-    assert still["check"] == "Look at the switch in the rack first."                      # the digest's line
+    assert not still.get("check")                                                         # the digest's line
     run(v.tickets.repair())
-    assert k.notes == ["What to do: Look at the switch in the rack first."]              # the fault's note
-    # edited again, with no alert in between: a tick carries it (the words have ONE owner, the route)
-    monkeypatch.setitem(route, "check", "Call the network contractor.")
-    desk.tick(store, T0 + timedelta(hours=5, minutes=5))
-    assert Problems(store).open_problems()[0]["check"] == "Call the network contractor."
+    assert k.notes == [None]
+
+
+def test_a_what_to_do_note_the_agent_wrote_before_is_taken_off_its_fault(tmp_path):
+    # owner, 2026-12-18: a card opened before the change loses its "What to do" line at the next repair; a note a
+    # person wrote on another fault stays theirs
+    k = FakeKiosk()
+    v = make_agent(tmp_path, {}, roster=Roster.of(fm=[(FM, "JM")]), kiosk=k)
+    store = Store(v.s.store_path)
+    out = desk.intake(store, ev("automation.ap", "sensor.ap", 0, blueprint="critical_watchdog", state="disconnected",
+                                bad_states=["disconnected"]), T0)
     run(v.tickets.repair())
-    assert k.notes == ["What to do: Call the network contractor."]
+    (tid,) = k._kept()
+    k.ticket(tid)["note"] = "What to do: Look at the camera before anything else."       # as an older agent wrote it
+    run(v.tickets.repair())
+    assert "note" not in k.ticket(tid) and k.ticket(tid)["alertNumber"] == out["incident_id"]
+    k.ticket(tid)["note"] = "Spare key is with the gardener."                              # a person's own note
+    run(v.tickets.repair())
+    assert k.ticket(tid)["note"] == "Spare key is with the gardener."
 
 
 def test_lowered_then_raised_reopens_the_one_fault_in_the_kiosk(tmp_path):

@@ -66,7 +66,7 @@ The decision is one of:
 ## One message per incident per chat
 
 Every message about an incident is titled `#N-P2 (new)` (or `existing`, `closed`), then "To:" with the people it
-went to, the original alert and what to check, then "Status:" with what was sent and where it stands; the engine
+went to, the original alert as the villa wrote it, then "Status:" with what was sent and where it stands; the engine
 writes the title, "To:" and "Status:" (the skill gives the text and the status apart). A chat shows only an incident's
 latest message: the engine deletes the earlier ones when a new one lands, the villa system's own alert
 included (it is rewritten with the incident's number as soon as the desk knows it).

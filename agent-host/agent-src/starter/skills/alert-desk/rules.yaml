@@ -16,33 +16,26 @@ routes:
   - blueprint: critical_binary_trip
     severity: P1
     cooldown_min: 30  # How long after a tripped-sensor alert (a water leak, for one) a repeat on the same device is counted, not sent again.
-    check: "Go to the device named. If it is water, close the supply valve of that room and photograph the floor."
   - blueprint: critical_presence_guard
     severity: P1
     intrusion: true  # its visits may offer the siren (desk.visit_siren); a visit groups its own signals, so no cooldown
     # ⚠️ NO STAGE HERE (owner, 2026-11-20, #204): the villa was only waiting for indoor quiet, not empty; the alert's own
     # title says the stage, as the villa saw it at the step
-    check: "Look at the camera before anything else."
   - blueprint: critical_condition
     severity: P2
     cooldown_min: 120  # How long after an alert of a device in a wrong state a repeat on the same device is counted, not sent again.
-    check: "Check the device named and put it right."
   - blueprint: critical_watchdog
     severity: P1  # a critical device that stopped answering (a lock, an access point, a leak sensor): owner and FM (owner, 2026-11-26)
     cooldown_min: 240  # How long after an alert of a device that stopped answering a repeat on the same device is counted, not sent again.
-    check: "Power and network of the device named, until it is back."
   - blueprint: critical_schedule
     severity: P2
     cooldown_min: 720  # How long after an alert of equipment that did not run as scheduled a repeat on the same device is counted, not sent again.
-    check: "The equipment named did not run as scheduled: check its timer, breaker and supply."
   - blueprint: critical_system
     severity: P2
     cooldown_min: 720  # How long after an alert of a guarded automation found off or missing a repeat on the same device is counted, not sent again.
-    check: "A guarded automation is off or missing after a restart. Switch it back on in the villa's system."
   - prefix: critical_internet
     severity: P1
     cooldown_min: 30  # How long after the villa-silent alert (no contact with the villa's system) a repeat is counted, not sent again.
-    check: "Raised by the agent itself (villa silent). Check the power, the router and the internet link."
   - prefix: critical_
     severity: P2
   - prefix: maintenance_
