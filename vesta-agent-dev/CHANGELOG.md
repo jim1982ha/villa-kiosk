@@ -1,3 +1,7 @@
+## 0.12.582
+
+- An alert's fault in the Cockpit now keeps its Telegram lines the way the alert's own story does: the first line, "… N earlier notices", then the latest ones. Before, it kept every line forever, so one long alert could make the Facility record too big to save. One setting decides it for every copy: "Lines of an alert's story kept" (20). People's own steps, title changes and closes are always kept.
+
 ## 0.12.581
 
 - A button press or the 5-minute check during a visit step now waits for that step to finish. Before, both could
