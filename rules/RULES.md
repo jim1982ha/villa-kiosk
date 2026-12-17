@@ -73,10 +73,10 @@ Keep this file short: add a rule only when the owner states one, and remove rule
 - One case is one card under one Inbox filter: rings and visits under Visits alone, never also under Notifications or
   Issues (owner, 2026-12-14: "so we never see double reports or faults or cards, for a single case").
 - Every card has the same anatomy: the strip (icons, alert name, name, time), the state as its first line with its (?)
-  and the next check in its pills, the words (what it says now, never the device's name again), the Status folded
-  (its first line the room and "To:", then its history: VESTA's story, a record's step notes and last rename,
-  owner 2026-12-08), the buttons. No room line and no who line: the room, when there is no Status, and who moved it are
-  said in the (?) (owner, 2026-12-07).
+  and the next check in its pills, the words (what it says now, never the device's name again, never "What to do"),
+  the photos, the Status folded (its history: VESTA's story, a record's step notes and last rename, owner 2026-12-08;
+  no room and "To:" line first, owner 2026-12-18), the buttons. No room line and no who line: the room and who moved it
+  are said in the (?) (owner, 2026-12-07).
 - Status colours come from one table; amber means "needs attention", and pulsing means "act now" (owner, 2026-11-15:
   the alarm purple merged into amber). The app's own errors are amber, like anything that needs attention; red means
   only "in use" (owner, 2026-11-22).

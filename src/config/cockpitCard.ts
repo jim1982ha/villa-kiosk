@@ -328,13 +328,6 @@ export function toldShown(l: CardLine, card?: Pick<CardView, "look"> & Partial<P
   return text === l.told.text && status === l.told.status ? l.told : { ...l.told, text, status };
 }
 
-/** A problem's words hold a Status (VESTA's message of its alert, or its story on Telegram: cockpit/IssueCard LineWords),
- *  so its card's room is that Status's first line, never in its (?) (RecordCard CardPart `hasStatus`, fm/CardStatus
- *  roomSaid). Pure. */
-export function hasStatus(line: Pick<CardLine, "told" | "story">): boolean {
-  return line.told !== undefined || line.story.length > 0;
-}
-
 /** Is this the card of alert `n` (a link's `?issue=`, utils/issueLink): one of its problems carries that number. Pure. */
 export function cardOfIssue(card: Pick<CardView, "lines">, n: number): boolean {
   return card.lines.some((l) => l.alertNumber === n);

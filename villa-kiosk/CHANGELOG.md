@@ -1,3 +1,10 @@
+## 2.496.1058
+
+- **Cockpit cards read top to bottom:** the state ("Cleared.", "Done"), then the alert's words ("Activity while the villa is empty") on their own line, then the photo, then the folded Status. Before, the photo came first. This is the same on every card: Visits, Issues, Tickets and Notifications.
+- **No more "What to do: …" line** on any card, including old alerts that already had it. A note you or the facility manager wrote is always shown whole.
+- **An opened Status starts with its first event.** The line naming the room and who it was sent to ("Other · To: Owner & FM") is gone; each event still says who it went to, and the room is in the card's (?).
+- **No more row holding only the (?)**: on a card with nothing else on that row, the (?) now sits in the card's top strip, next to the time.
+
 ## 2.496.1057
 
 - A fault card's history shows the title it had before without "Was:" in front: just the old title and when it changed.

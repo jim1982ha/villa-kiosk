@@ -475,6 +475,13 @@ ck("  ...and the card's history read in time order (the reminder before the take
   ck("a record's history is its steps' notes and its LAST rename, newest last, each with its moment; never its own note",
      hist.map((x) => x.note).join("|") === "Reminder sent to Facility Manager|On my way|s offline for 9d 3h (renamed by VESTA Agent)"
      && hist.at(-1).at === "2026-09-30T19:00:00Z" && !hist.some((x) => /What to do/.test(x.note)), hist);
+  // owner, 2026-12-18: "remove the redundant line `What to do:...`" — the Agent's words only, never a person's
+  ck("a fault's note on its card: the VESTA Agent's without its \"What to do\" line; a person's whole, whatever it starts with",
+     N2.ticketNote({ source: "vesta_agent", note: "Door offline\nWhat to do: Check power." }) === "Door offline"
+     && N2.ticketNote({ source: "vesta_agent", note: "What to do: Check power." }) === ""
+     && N2.ticketNote({ note: "What to do: call the plumber" }) === "What to do: call the plumber"
+     && N2.ticketNote({ source: "vesta_agent" }) === undefined,
+     [N2.ticketNote({ source: "vesta_agent", note: "Door offline\nWhat to do: Check power." }), N2.ticketNote({ note: "What to do: call the plumber" })]);
   ck("  ...drawn as an alert's Status lines: \"<what> · <time>\", its day said only when it is another day than the first",
      N2.storyLines([{ note: "On my way", at: "2026-09-30T02:10:00Z" }], "2026-09-30T01:00:00Z")[0].startsWith("On my way · ")
      && !/\//.test(N2.storyLines([{ note: "On my way", at: "2026-09-30T02:10:00Z" }], "2026-09-30T01:00:00Z")[0]));
@@ -548,9 +555,12 @@ ck("  ...and no figures above them (in progress, mean resolution, closed with no
   const html = renderToStaticMarkup(await withinVilla(world, h(TicketsTab, { onOpenEntity() {}, deviceOptions: [] })));
   const group = inside(html, "fm-record-group");
   const states = [...group.matchAll(/class="fm-record-state/g)].length;
-  ck("a ticket's card says its state once: two records of one lock in one card, its stage on the first record alone",
+  // no row without words (release review, 2026-12-18): the second record's (?) (its room) sits in its strip, before its time
+  const strips = [...group.matchAll(/<div class="fm-record-strip[^"]*">([\s\S]*?)<\/div>/g)].map((m) => m[1]);
+  ck("a ticket's card says its state once: two records of one lock in one card, its stage on the first record alone, no row without words",
      /Gate lock jams when closing/.test(group) && /Gate lock squeaks/.test(group) && states === 1
-     && (text(group).match(/Ticket in progress/g) ?? []).length === 1, { states, group: text(group) });
+     && (text(group).match(/Ticket in progress/g) ?? []).length === 1
+     && /fm-record-origin-pill[\s\S]*fm-record-when/.test(strips.find((x) => /Gate lock squeaks/.test(x)) ?? ""), { states, group: text(group), strips });
 }
 // owner, 2026-11-02: "Move the Open Ticket button from the Inbox page to the Tickets page"
 {

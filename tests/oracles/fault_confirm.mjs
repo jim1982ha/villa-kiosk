@@ -127,10 +127,10 @@ ck("  ...only the faults whose device the profile may open (as the open issues)"
 const drawn = draw(h(AttentionCard, { card: cards[1], onOpenEntity: () => {} }));
 // ⚠️ THE SAME CARD AS AN OPEN ISSUE'S (owner, 2026-10-23: "the same piece of code … same style and same card layout"):
 // RecordCard's frame (marked), its title and room pill, the open issues' next-check pill, the check as its lead
-ck("  ...drawn by the open issues' own card: marked frame, a check, its device in its strip (who closed it in its (?), owner 2026-12-07; its room its Status's first line, above its history, owner 2026-12-08), its alert's name in its strip, its fault",
+ck("  ...drawn by the open issues' own card: marked frame, a check, its device in its strip (who closed it in its (?), owner 2026-12-07; its room in its (?) too, owner 2026-12-18), its alert's name in its strip, its fault",
    /^<div class="fm-record-card fault-watched">/.test(drawn) && /class="[^"]*fault-watched-icon/.test(drawn)
    && /<span class="fm-record-name"><button[^>]*>door<\/button><\/span><span class="fm-record-when">/.test(inside(drawn, "fm-record-strip")) && !/fm-record-meta/.test(drawn)
-   && /<span class="card-status-head">Hall<\/span><span class="announcement-story-line">Done on Telegram \(JM\)\. · /.test(drawn)
+   && /hidden=""><span class="announcement-story-line">Done on Telegram \(JM\)\. · /.test(drawn)
    // its alert's name the strip's chip, never its words again (architecture review, 2026-11-05)
    && /<span class="fm-record-number">#65<\/span>/.test(drawn) && /Door unlocked/.test(drawn) && !/#65 ·/.test(drawn) && !/fm-record-who/.test(drawn) && drawn.split("(JM)").length === 2 && /aria-label="About this card"/.test(drawn)
    && cardFace(cards[1]).parts[0].who === `Done${on(-2)} (JM)`, drawn.slice(0, 900));
