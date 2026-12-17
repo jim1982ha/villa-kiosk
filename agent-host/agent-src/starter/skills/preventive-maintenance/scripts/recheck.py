@@ -153,7 +153,8 @@ def gone_missing(store, pack, client, now: datetime, params, zone: str, settle_m
     missing ones back]}: the night's reading of what is missing (nightly.missing_findings) over the villa's critical
     devices and the devices of the open faults, every 5 minutes — a critical device gone from the villa's system gets
     its fault within minutes, and an open fault's device gone is missing before back_online reads it. A person's Done
-    on a missing fault first (nightly.forget_dismissed). One whose device answers again closes (BACK_NOTE)."""
+    on a missing fault first (nightly.forget_dismissed). One that ended closes as the one table says (endings.ENDS: back
+    in the villa's system, turned off)."""
     none = {"actions": [], "send": [], "found": [], "closed": []}
     at = now.astimezone(ZoneInfo(zone))
     day = at.date().isoformat()
@@ -164,13 +165,13 @@ def gone_missing(store, pack, client, now: datetime, params, zone: str, settle_m
     if not (near or (pack is not None and pack.critical) or store.cache_get(N.FORGOTTEN)) or client() is None:
         return none
     try:
-        found, back = N.missing_findings(store, pack, client(), now, zone, near=near, named_for_all=False)
+        found, ended = N.missing_findings(store, pack, client(), now, zone, near=near, named_for_all=False)
     except Exception as e:  # noqa: BLE001 — a read that failed finds nothing missing; the next tick reads again
         print(f"preventive-maintenance: what is missing could not be read ({type(e).__name__})", file=sys.stderr)
         return none
     moved, closed, new = [], [], []
-    for f in back:
-        moved += Problems(store).close_finding(f, day, f.get("ended") or N.BACK_NOTE)
+    for f, end in ended:
+        moved += Problems(store).close_finding(f, day, end.note)
         closed.append(f["id"])
     for f in found:
         row = store.open_finding(f.rule_id, f.entity_id)

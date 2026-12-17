@@ -268,8 +268,9 @@ def fault(notices, incident: int) -> list[dict]:
     out = []
     for x in lines(notices, incident, "en", bottom=False):
         if x.at is None or x.stage == TAKEN_STAGE:
-            # the count of the dropped lines (the fault keeps every line it was given); a ticket taken on in the
-            # Cockpit, the Kiosk's own step already ("in progress since … by …")
+            # the count of the dropped lines (the fault writes its own: its first line, "… N earlier notices" and the
+            # latest, under alerts.history_lines, kiosk.noted); a ticket taken on in the Cockpit, the Kiosk's own step
+            # already ("in progress since … by …")
             continue
         out.append({"id": x.id, "at": x.at.isoformat(), "note": status_words.moments(bare(x.words), d, "en"),
                     "stage": x.stage, **({"ats": list(x.ats)} if x.ats else {})})

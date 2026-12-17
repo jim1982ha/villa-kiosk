@@ -51,10 +51,13 @@ ANSWERS_NOTE = "Closed: the device answers; only some of its sensors are waiting
 ASLEEP_NOTE = ("Closed: this device sleeps between its reports "
                "(VESTA Kiosk › Advanced Settings › Asleep between reports).")
 BACK_ONLINE_NOTE = "Cleared: back online."
-#: A missing fault's own end: its device answers again (nightly.missing_findings' `back`, read by both checks).
+#: A missing fault's own end: its device answers again (the "back_in_system" ending, read by both checks).
 BACK_NOTE = "Cleared: back in the villa's system."
-#: A missing fault whose part is turned off in the villa's system on purpose (nightly.missing_findings, owner 2026-12-11)
+#: A missing fault whose part is turned off in the villa's system on purpose (the "turned_off" ending, owner 2026-12-11)
 OFF_NOTE = "Closed: this part is turned off in the villa's system, and turned-off parts are not watched."
+#: A missing fault a person closed (Done): the device was removed on purpose (the "forgotten" ending,
+#: nightly.forget_dismissed)
+FORGOTTEN_NOTE = "Closed: removed on purpose, no longer watched."
 #: What a fault closed because a check no longer sees its problem says, when no ending explains it — the night's and the
 #: 5-minute recheck's, one wording (owner, 2026-10-19: "refresh the open ones"): {check} is "nightly check", or "check
 #: at 12:05" for the recheck (cleared_note).
@@ -179,7 +182,10 @@ class Reading(NamedTuple):
     `states` of their entities and those the villa's system answers "not found" for (`gone`); `pack`; `now`; `minutes`
     (back_online_minutes: how long a device must be back). What follows a fault now, each (rule, entity) → its note:
     `missing` (missing_hands), `alerts` (handed_to_alerts), `battery` (vesta_shared.battery.judge), `offline`
-    (offline_hands) — all but `battery` read by `read` itself from the store."""
+    (offline_hands) — all but `battery` read by `read` itself from the store. What a missing device's fault ends by,
+    read by the reading of what is missing (missing_reading), empty in any other: `present`, the entities the villa's
+    system has a state for; `off`, those its registry lists turned off; `forgotten`, those a person said were removed
+    on purpose (nightly.FORGOTTEN); `dismissed`, the ids of the missing faults a person closed (Done)."""
     client: object | None
     states: dict
     gone: set
@@ -190,6 +196,18 @@ class Reading(NamedTuple):
     alerts: dict
     battery: dict
     offline: dict
+    present: frozenset = frozenset()
+    off: frozenset = frozenset()
+    forgotten: frozenset = frozenset()
+    dismissed: frozenset = frozenset()
+
+
+def missing_reading(*, present=(), off=(), forgotten=(), dismissed=()) -> Reading:
+    """The reading a missing device's fault is asked by (nightly.missing_findings, nightly.forget_dismissed): which of
+    its entities the villa's system has now (`present`), lists turned off (`off`), a person forgot (`forgotten`), and
+    which missing faults a person closed (`dismissed`, fault ids). Nothing else is read: no other ending holds by it."""
+    return Reading(None, {}, set(), None, None, None, {}, {}, {}, {}, frozenset(present), frozenset(off),
+                   frozenset(forgotten), frozenset(int(i) for i in dismissed))
 
 
 def _read_ids(f: dict) -> list[str]:
@@ -255,9 +273,13 @@ def _alerted(rule: str) -> bool:
 
 
 def _device(rule: str) -> bool:
-    """A fault about a device VESTA watches: every rule's but the missing one's (it ends by its own reading: back,
-    BACK_NOTE, or a Done) and the hidden-device one's (about an automation naming devices no check watches)."""
+    """A fault about a device VESTA watches: every rule's but the missing one's (it ends by the reading of what is
+    missing: _missing) and the hidden-device one's (about an automation naming devices no check watches)."""
     return rule not in (R.MISSING, R.HIDDEN_IN_RULE)
+
+
+def _missing(rule: str) -> bool:
+    return rule == R.MISSING
 
 
 def _asleep_skipped(rule: str) -> bool:
@@ -292,6 +314,16 @@ def _any(rule: str) -> bool:
 #: card 3): hidden, asleep and gone were asked for the offline fault alone, so a battery of a device hidden since read
 #: "Next check: within 5min" all day and closed "Cleared: the nightly check no longer sees it" at 02:00.
 ENDS = (
+    # a missing device's fault, by the reading of what is missing (missing_reading): a person's Done first — removed on
+    # purpose, forgotten (nightly.forget_dismissed) — then its device answering again
+    Ending("forgotten", _missing, lambda f, es, r: int(f["id"]) in r.dismissed, lambda f, es, r: FORGOTTEN_NOTE),
+    Ending("back_in_system", _missing, lambda f, es, r: any(e in r.present for e in es), lambda f, es, r: BACK_NOTE),
+    # ⚠️ TURNED OFF IS NOT MISSING (owner, 2026-12-11: "Why do I see this fault in Vesta? I think the camera is there"):
+    # a camera's Substream entity disabled in the villa's system has no state and reads "not found", so the camera was
+    # "missing from the villa's system" while it streamed. Every one of its parts is back, turned off or forgotten, and
+    # one at least is turned off: it closes saying so.
+    Ending("turned_off", _missing, lambda f, es, r: bool(es) and bool(set(es) & r.off)
+           and all(e in r.present or e in r.off or e in r.forgotten for e in es), lambda f, es, r: OFF_NOTE),
     # a hidden-device fault (its devices: entities_of): its automation deleted, or every device it names answers again
     Ending("rule_gone", _in_rule, lambda f, es, r: f["entity_id"] in r.gone, lambda f, es, r: _rule_gone(f)),
     Ending("answers_again", _in_rule, lambda f, es, r: _all_answer(es, r), lambda f, es, r: BACK_ONLINE_NOTE),

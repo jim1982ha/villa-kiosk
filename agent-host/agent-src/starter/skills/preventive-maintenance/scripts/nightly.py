@@ -229,11 +229,11 @@ def persist_night(ctx, findings: list, today: date, now_ref: datetime, notes: li
     """The night's findings written (Problems.record_night), the missing devices read first: Problems.record_night's
     answer. `notes` gets what a failed read says."""
     cli, store, pack, params = ctx.client, ctx.store, ctx.pack, ctx.params
-    found, said, back = missing_night(store, pack, cli, now_ref, ctx.zone)
+    found, said, ended = missing_night(store, pack, cli, now_ref, ctx.zone)
     findings = findings + found
     notes += said
-    for f in back:
-        Problems(store).close_finding(f, today.isoformat(), f.get("ended") or BACK_NOTE)
+    for f, end in ended:
+        Problems(store).close_finding(f, today.isoformat(), end.note)
     # a battery that moved a step ("within the week" → "replace now", or back) is handed to its new fault, never cleared
     moved = battery_moved(store.findings(status="open"), findings)
 
@@ -511,24 +511,26 @@ def hidden_in_rule_findings(cli, pack, states: dict, store, at: datetime | None 
 #: again while the villa's system has no state for them — a critical one stays named in its automation until someone
 #: takes it out. One that answers again is watched again.
 FORGOTTEN = "pm-missing-forgotten"
-FORGOTTEN_NOTE = "Closed: removed on purpose, no longer watched."
-BACK_NOTE = E.BACK_NOTE
-OFF_NOTE = E.OFF_NOTE
 
 
 def forget_dismissed(store, day: str) -> list[int]:
     """The open PM-MISSING faults a person closed (Done on Telegram, or in the Cockpit): the device was removed on
-    purpose. Forgotten — out of the devices seen (store.forget_seen) and kept in FORGOTTEN — and its finding closed, so
-    no check finds it again. Returns the ids of the findings closed. Runs before any reading of what is missing: read
-    first, a fault a person closed would be read still there and opened again."""
+    purpose — the "forgotten" ending of the one table (endings.ENDS). Forgotten — out of the devices seen
+    (store.forget_seen) and kept in FORGOTTEN — and its finding closed, so no check finds it again. Returns the ids of
+    the findings closed. Runs before any reading of what is missing: read first, a fault a person closed would be read
+    still there and opened again."""
     p, forgotten, done = Problems(store), store.cache_get(FORGOTTEN) or {}, []
-    for f in store.findings(status="open"):
-        if f["rule_id"] != R.MISSING or not p.closed_by_person(f"finding:{int(f['id'])}", f.get("reopened_at") or ""):
+    open_ = [f for f in store.findings(status="open") if f["rule_id"] == R.MISSING]
+    r = E.missing_reading(dismissed=[f["id"] for f in open_
+                                     if p.closed_by_person(f"finding:{int(f['id'])}", f.get("reopened_at") or "")])
+    for f in open_:
+        end = E.ending(f, r)
+        if end is None or end.name != "forgotten":
             continue
         es = E.entities_of(f)
         store.forget_seen(es)
         forgotten.update({e: store.now() for e in es})
-        p.close_finding(f, day, FORGOTTEN_NOTE)
+        p.close_finding(f, day, end.note)
         done.append(int(f["id"]))
     if done:
         store.cache_put(FORGOTTEN, forgotten)
@@ -537,9 +539,10 @@ def forget_dismissed(store, day: str) -> list[int]:
 
 
 def missing_findings(store, pack, cli, now: datetime, zone: str, near=None, named_for_all: bool = True):
-    """(PM-MISSING findings, the open PM-MISSING findings whose device answers again). Missing: a device of the
-    baseline — every device a pack had (store.pack_seen_rows) and the villa's critical list (pack.critical), never the
-    Kiosk's asleep list — for which the villa's system has no state AND answers its own "not found"
+    """(PM-MISSING findings, [(an open PM-MISSING finding, how it ended)]: each open one asked the one table
+    (endings.ending) by this reading — back, turned off). Missing: a device of the baseline — every device a pack had
+    (store.pack_seen_rows) and the villa's critical list (pack.critical), never the Kiosk's asleep list — for which the villa's system has no state
+    AND answers its own "not found"
     (client.not_found). ⚠️ A FAILED READ IS NEVER MISSING: a state not brought back that is not "not found" is nothing.
     One finding per device (pack_seen's `device`), kept under the entity of its open finding, else its critical
     entity, else its first. `near`: only the baseline's entities among these, their devices and the critical list (the
@@ -563,24 +566,22 @@ def missing_findings(store, pack, cli, now: datetime, zone: str, near=None, name
     if any(e in states for e in forgotten):          # answers again: watched again
         forgotten = {e: t for e, t in forgotten.items() if e not in states}
         store.cache_put(FORGOTTEN, forgotten)
-    back = [f for f in open_ if any(e in states for e in E.entities_of(f))]
     nostate = sorted(e for e in ids if e not in states and e not in forgotten and e in base)
     # (never read while the villa's system settles: both checks rest then, vesta_shared.restart)
     gone = cli.not_found(nostate) if nostate else set()
-    # ⚠️ TURNED OFF IS NOT MISSING (owner, 2026-12-11: "Why do I see this fault in Vesta? I think the camera is there"):
-    # a camera's Substream entity disabled in the villa's system has no state and reads "not found", so the camera was
-    # "missing from the villa's system" while it streamed. An entity the villa's registry still has, disabled on purpose,
-    # is not watched; its open fault, no longer found, clears at the next check.
+    # ⚠️ TURNED OFF IS NOT MISSING (owner, 2026-12-11; endings.ENDS "turned_off"): an entity the villa's registry still
+    # has, disabled on purpose, is not watched; its open fault ends saying so.
     off = {r["entity_id"] for r in cli.entity_entries(sorted(gone)) if r.get("disabled_by")} if gone else set()
     gone -= off
-    back += [{**f, "ended": OFF_NOTE} for f in open_ if f not in back and E.entities_of(f)
-             and all(e in states or e in off or e in forgotten for e in E.entities_of(f)) and set(E.entities_of(f)) & off]
+    r = E.missing_reading(present=states, off=off, forgotten=forgotten)
+    ended = [(f, end) for f in open_ if (end := E.ending(f, r)) is not None]
+    over = {int(f["id"]) for f, _ in ended}
     groups: dict[str, list[str]] = {}
     for e in sorted(gone):
         groups.setdefault((seen.get(e) or {}).get("device") or e, []).append(e)
     plan = []
     for es in groups.values():
-        mine = next((f for f in open_ if f not in back and set(E.entities_of(f)) & set(es)), None)
+        mine = next((f for f in open_ if int(f["id"]) not in over and set(E.entities_of(f)) & set(es)), None)
         crit = [e for e in es if e in critical or (pack is not None and pack.is_critical(e))]
         eid = mine["entity_id"] if mine else (crit or es)[0]
         plan.append((eid, es, bool(crit), mine))
@@ -611,7 +612,7 @@ def missing_findings(store, pack, cli, now: datetime, zone: str, near=None, name
                   else list(was.get("named_in") or []))
         out += R.missing_rules(name, eid, es, since, moment_label(datetime.fromisoformat(since), zone) if since else None,
                                crit, labels, since_read=read)
-    return out, back
+    return out, ended
 
 
 def left_at(cli, entities, seen_rows, now: datetime) -> tuple[str | None, bool]:
@@ -647,12 +648,12 @@ def left_at(cli, entities, seen_rows, now: datetime) -> tuple[str | None, bool]:
     return (max(found, key=datetime.fromisoformat) if found else None), True
 
 
-def missing_night(store, pack, cli, now: datetime, zone: str) -> tuple[list, list[str], list[dict]]:
-    """missing_findings over the whole baseline, for the night: (findings, notes, the open ones back). A reading that
-    fails keeps the open ones as they are — the night saw nothing, it must not say they are over."""
+def missing_night(store, pack, cli, now: datetime, zone: str) -> tuple[list, list[str], list[tuple]]:
+    """missing_findings over the whole baseline, for the night: (findings, notes, [(an open one ended, how)]). A reading
+    that fails keeps the open ones as they are — the night saw nothing, it must not say they are over."""
     try:
-        found, back = missing_findings(store, pack, cli, now, zone)
-        return found, [], back
+        found, ended = missing_findings(store, pack, cli, now, zone)
+        return found, [], ended
     except Exception as e:  # noqa: BLE001 — the villa's system not readable now
         kept = [R.Finding(o["rule_id"], o["entity_id"], o["entity_id"], o["family"], o["severity"], o["summary"],
                           {k: v for k, v in json.loads(o["detail"] or "{}").items() if k != "check"},
