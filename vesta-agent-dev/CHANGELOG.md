@@ -1,3 +1,7 @@
+## 0.12.583
+
+- Nothing changes on screen. A device's "missing" fault now ends by the same shared rules the night check and the 5-minute check use for every other fault (back in the villa's system, turned off, or closed by a person), with the same closing words as before. So a future change to how it ends cannot reach only one of the two checks.
+
 ## 0.12.582
 
 - An alert's fault in the Cockpit now keeps its Telegram lines the way the alert's own story does: the first line, "… N earlier notices", then the latest ones. Before, it kept every line forever, so one long alert could make the Facility record too big to save. One setting decides it for every copy: "Lines of an alert's story kept" (20). People's own steps, title changes and closes are always kept.
