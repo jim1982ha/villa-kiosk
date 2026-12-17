@@ -1,3 +1,7 @@
+## 0.12.586
+
+- **"in VESTA" instead of "at the tablet" or "in the VESTA UI".** A press or a question made in the VESTA app now reads, for example, "Not a problem at 00:34 (Owner in VESTA)" or "Not a problem in VESTA (Owner)", naming the app once per line, in every language the VESTA Agent writes (French "Pas un problème dans VESTA (Propriétaire)"). Older lines are rewritten the same way when they are shown again, in their own language. "Guest" is now translated too.
+
 ## 0.12.585
 
 - **No on-site advice in the weekly report.** Under each problem in the facility manager's "Do this week", the line saying what to check or do on site is gone; the reading and the question to ask stay. The night check no longer writes that advice either. The monthly report, the daily digest and your Monday message never showed it and look the same.
