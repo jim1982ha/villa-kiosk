@@ -81,5 +81,5 @@ class KioskOwed:
             if inspect.isawaitable(got):
                 await got
         if owed:
-            log.info("VESTA Kiosk: %s copy(ies) the tablet did not get sent again", len(owed))
+            log.info("VESTA Kiosk: %s copy(ies) VESTA did not get sent again", len(owed))
         return len(owed)

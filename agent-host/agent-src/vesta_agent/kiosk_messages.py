@@ -181,7 +181,7 @@ def _said_on_its_line(lines: list, said: dict, said_with: str) -> tuple[list, st
     return lines, said_with
 
 
-#: The line of a visit's story only Telegram's copy needs: "+3 more photos on the tablet" (its picture holds a few)
+#: The line of a visit's story only Telegram's copy needs: "+3 more photos in the VESTA UI" (its picture holds a few)
 TELEGRAM_ONLY_LINES = {"seen:photos"}
 
 
@@ -368,7 +368,7 @@ class KioskMessages:
                 html = await asyncio.to_thread(lambda: open(path, "rb").read())
                 return await self.kiosk.add_document(html, page_id(html))
             except Exception as e:  # noqa: BLE001 — a page not kept never costs the report its words
-                log.warning("A report's page could not be kept for the tablet (%s): its words are", type(e).__name__)
+                log.warning("A report's page could not be kept for VESTA (%s): its words are", type(e).__name__)
                 return None
 
         def named(part: dict, did) -> dict:
@@ -413,13 +413,13 @@ class KioskMessages:
                     # again (a retry, a run taken over) was skipped and the tablet kept an earlier step
                     self._owe(key, drawn)
                 if self._unreached and kept:
-                    log.info("The Kiosk keeps the agent's messages for the tablet again")
+                    log.info("The Kiosk keeps the agent's messages for VESTA again")
                 self._unreached = self._unreached and not kept
             except Exception as e:  # noqa: BLE001 — a push never harms what is being said
                 self._owe(key, drawn)
                 if not self._unreached:
                     self._unreached = True
-                    log.warning("A message could not be kept for the tablet (%s); it is sent again later",
+                    log.warning("A message could not be kept for VESTA (%s); it is sent again later",
                                 type(e).__name__)
 
     async def _fault_first(self, key: str) -> None:

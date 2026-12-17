@@ -43,10 +43,11 @@ def _ordinal_en(n: int) -> str:
 #: `units`: s, min, h, d as timeutil.lasting writes them (each joined to its number), `tight` when the parts go unspaced.
 #: `resent`: a visit's card sent again, on its step's line (message_format.RESENT); `on`: the words before a moment that
 #: is a day and one that is a time alone (message_format.ON; none where a moment takes no word before it).
+#: `in_vesta`: a person in the VESTA app named by their role ({who}), as message_format.in_vesta in English (`person`).
 WORDS: dict[str, dict] = {
     "fr": {
         "resent": "alerte renvoyée", "on": ("le", "à"),
-        "status": "Statut", "to": " (à: {who})", "roles": {"owner": "Propriétaire", "fm": "FM"}, "nobody": "personne",
+        "in_vesta": "{who} dans VESTA", "status": "Statut", "to": " (à: {who})", "roles": {"owner": "Propriétaire", "fm": "FM"}, "nobody": "personne",
         "sent": "Envoyé", "line": "{sent} le {at}{to}",
         "steps": {"lasting": "Répétition « toujours là » publiée", "stronger": "Signal plus fort envoyé", "new": "Alerte envoyée", "reminder": "Rappel envoyé", "escalated": "Escalade envoyée",
                   "update": "Mise à jour envoyée", "back": "Retour: alerte envoyée",
@@ -64,7 +65,7 @@ WORDS: dict[str, dict] = {
     },
     "id": {
         "resent": "peringatan dikirim lagi", "on": ("pada", "pukul"),
-        "status": "Status", "to": " (kepada: {who})", "roles": {"owner": "Pemilik", "fm": "FM"}, "nobody": "tidak ada",
+        "in_vesta": "{who} di VESTA", "status": "Status", "to": " (kepada: {who})", "roles": {"owner": "Pemilik", "fm": "FM"}, "nobody": "tidak ada",
         "sent": "Terkirim", "line": "{sent} {at}{to}",
         "steps": {"lasting": "Pengulangan \"masih ada\" diposting", "stronger": "Sinyal lebih kuat terkirim", "new": "Peringatan terkirim", "reminder": "Pengingat terkirim", "escalated": "Eskalasi terkirim",
                   "update": "Pembaruan terkirim", "back": "Kembali: peringatan terkirim",
@@ -82,7 +83,7 @@ WORDS: dict[str, dict] = {
     },
     "de": {
         "resent": "Alarm erneut gesendet", "on": ("am", "um"),
-        "status": "Status", "to": " (an: {who})", "roles": {"owner": "Eigentümer", "fm": "FM"}, "nobody": "niemand",
+        "in_vesta": "{who} in VESTA", "status": "Status", "to": " (an: {who})", "roles": {"owner": "Eigentümer", "fm": "FM"}, "nobody": "niemand",
         "sent": "Gesendet", "line": "{sent} am {at}{to}",
         "steps": {"lasting": "Wiederholung „noch da“ gepostet", "stronger": "Stärkeres Signal gesendet", "new": "Alarm gesendet", "reminder": "Erinnerung gesendet", "escalated": "Eskalation gesendet",
                   "update": "Aktualisierung gesendet", "back": "Zurück: Alarm gesendet",
@@ -100,7 +101,7 @@ WORDS: dict[str, dict] = {
     },
     "es": {
         "resent": "alerta enviada de nuevo", "on": ("el", "a las"),
-        "status": "Estado", "to": " (para: {who})", "roles": {"owner": "Propietario", "fm": "FM"}, "nobody": "nadie",
+        "in_vesta": "{who} en VESTA", "status": "Estado", "to": " (para: {who})", "roles": {"owner": "Propietario", "fm": "FM"}, "nobody": "nadie",
         "sent": "Enviado", "line": "{sent} el {at}{to}",
         "steps": {"lasting": "Repetición «sigue ahí» publicada", "stronger": "Señal más fuerte enviada", "new": "Alerta enviada", "reminder": "Recordatorio enviado", "escalated": "Escalado enviado",
                   "update": "Actualización enviada", "back": "De vuelta: alerta enviada",
@@ -118,7 +119,7 @@ WORDS: dict[str, dict] = {
     },
     "it": {
         "resent": "avviso inviato di nuovo", "on": ("il", "alle"),
-        "status": "Stato", "to": " (a: {who})", "roles": {"owner": "Proprietario", "fm": "FM"}, "nobody": "nessuno",
+        "in_vesta": "{who} in VESTA", "status": "Stato", "to": " (a: {who})", "roles": {"owner": "Proprietario", "fm": "FM"}, "nobody": "nessuno",
         "sent": "Inviato", "line": "{sent} il {at}{to}",
         "steps": {"lasting": "Ripetizione «ancora presente» pubblicata", "stronger": "Segnale più forte inviato", "new": "Avviso inviato", "reminder": "Promemoria inviato", "escalated": "Escalation inviata",
                   "update": "Aggiornamento inviato", "back": "Di nuovo: avviso inviato",
@@ -136,7 +137,7 @@ WORDS: dict[str, dict] = {
     },
     "nl": {
         "resent": "melding opnieuw verzonden", "on": ("op", "om"),
-        "status": "Status", "to": " (aan: {who})", "roles": {"owner": "Eigenaar", "fm": "FM"}, "nobody": "niemand",
+        "in_vesta": "{who} in VESTA", "status": "Status", "to": " (aan: {who})", "roles": {"owner": "Eigenaar", "fm": "FM"}, "nobody": "niemand",
         "sent": "Verzonden", "line": "{sent} op {at}{to}",
         "steps": {"lasting": "Herhaling 'nog steeds' geplaatst", "stronger": "Sterker signaal verzonden", "new": "Melding verzonden", "reminder": "Herinnering verzonden", "escalated": "Escalatie verzonden",
                   "update": "Update verzonden", "back": "Terug: melding verzonden",
@@ -154,7 +155,7 @@ WORDS: dict[str, dict] = {
     },
     "zh": {
         "resent": "已再次发送警报",
-        "status": "状态", "to": " (发给: {who})", "roles": {"owner": "业主", "fm": "FM"}, "nobody": "无人",
+        "in_vesta": "VESTA 中的{who}", "status": "状态", "to": " (发给: {who})", "roles": {"owner": "业主", "fm": "FM"}, "nobody": "无人",
         "sent": "已发送", "line": "{at} {sent}{to}",
         "steps": {"lasting": "已发布“仍存在”重复提醒", "stronger": "已发送更强信号", "new": "已发送警报", "reminder": "已发送提醒", "escalated": "已发送升级通知", "update": "已发送更新",
                   "back": "再次出现：已发送警报", "still": "已发送“仍存在”警报", "reopened": "已发送重新打开请求",
@@ -171,7 +172,7 @@ WORDS: dict[str, dict] = {
     },
     "ja": {
         "resent": "アラートを再送信",
-        "status": "状況", "to": " (宛先: {who})", "roles": {"owner": "オーナー", "fm": "FM"}, "nobody": "なし",
+        "in_vesta": "VESTA上の{who}", "status": "状況", "to": " (宛先: {who})", "roles": {"owner": "オーナー", "fm": "FM"}, "nobody": "なし",
         "sent": "送信済み", "line": "{at} {sent}{to}",
         "steps": {"lasting": "「継続中」の繰り返しを投稿", "stronger": "より強い信号を送信", "new": "アラート送信", "reminder": "リマインダー送信", "escalated": "エスカレーション送信",
                   "update": "更新送信", "back": "再発：アラート送信", "still": "「継続中」アラート送信",
@@ -188,7 +189,7 @@ WORDS: dict[str, dict] = {
     },
     "ko": {
         "resent": "알림 다시 전송",
-        "status": "상태", "to": " (수신: {who})", "roles": {"owner": "소유자", "fm": "FM"}, "nobody": "없음",
+        "in_vesta": "VESTA의 {who}", "status": "상태", "to": " (수신: {who})", "roles": {"owner": "소유자", "fm": "FM"}, "nobody": "없음",
         "sent": "전송됨", "line": "{at} {sent}{to}",
         "steps": {"lasting": "'계속됨' 반복 알림 게시", "stronger": "더 강한 신호 전송", "new": "알림 전송", "reminder": "리마인더 전송", "escalated": "에스컬레이션 전송", "update": "업데이트 전송",
                   "back": "재발: 알림 전송", "still": "'계속됨' 알림 전송", "reopened": "재개 요청 전송",
@@ -321,12 +322,25 @@ def moments(text: str, day, lang: str = "en") -> str:
     return status_moments(text, day, on_words(lang))[0]
 
 
+def person(name: str, lang: str = "en") -> str:
+    """A person's name as a line in `lang` says it: a name is written as it is, but one in the VESTA app is said by
+    its role in each language (message_format.in_vesta: "Owner in VESTA", "Propriétaire dans VESTA"; a name kept as
+    "Owner at the tablet" too, message_format.person_now)."""
+    name, w = mf.person_now(name), _w(lang)
+    tail = " " + mf.IN_VESTA
+    if not w or not name.endswith(tail):
+        return name
+    who = name[:-len(tail)]
+    role = next((r for r in mf.ROLES if who in (mf.ROLE_WORDS[r], mf.ROLE_SHORT[r])), None)
+    return w["in_vesta"].format(who=w["roles"][role] if role else who)
+
+
 def acted(what: str, when: str, whom: str = "", lang: str = "en") -> str:
     """A person's act: "Done on 19/10/2026 02:10 (JM)", "Terminé le 19/10/2026 02:10 (JM)" (message_format.acted)."""
     w = _w(lang)
     if not w:
         return mf.acted(what, when, whom)
-    return w["acted"].format(what=what, when=when) + (f" ({whom})" if whom else "")
+    return w["acted"].format(what=what, when=when) + (f" ({person(whom, lang)})" if whom else "")
 
 
 def cockpit(act: str, when: str, whom: str = "", lang: str = "en") -> str:
@@ -381,7 +395,7 @@ def stop(lang: str = "en") -> str:
 def pressed(label_: str, name: str, time: str = "{time}", lang: str = "en") -> str:
     """A pressed button's line (message_format.PRESSED): "Done on {time} (JM).", the label in the chat's language."""
     if not _w(lang):
-        return mf.PRESSED.format(label=label_, name=name, time=time)
+        return mf.PRESSED.format(label=label_, name=mf.person_now(name), time=time)
     return acted(label_, time, name, lang) + stop(lang)
 
 

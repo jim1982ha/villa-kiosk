@@ -63,7 +63,7 @@ def stands_in(p: dict, lang: str) -> tuple[str, dict | None] | None:
 
 def after(p: dict, words: str, words_in: dict | None, lang: str | None, now: datetime, zone: str) -> dict:
     """Card `p`, closed, saying `words` after its close ("{time}": the villa's time `now`; `words_in`: its other
-    languages), shown in `lang` (None: English): "Not a problem at 18:25 (Owner at the tablet). Cleared at 20:12."
+    languages), shown in `lang` (None: English): "Not a problem at 18:25 (Owner in VESTA). Cleared at 20:12."
     Kept as said in every language, the close it followed kept apart: a later word replaces this one."""
     base, base_in = _close_before(p)
     then = lambda b, e: f"{b} {e}".strip()         # noqa: E731

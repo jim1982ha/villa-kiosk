@@ -684,8 +684,8 @@ class IncidentThread:
     async def after_close(self, iid: int | str, words: str, words_in: dict | None = None, only=None) -> int:
         """Incident `iid`, closed already, said more on the villa's side (closed_already.py): every copy (`only`: those of
         these chats) keeps the close it shows, word for word in its chat's language, and says `words` after it
-        ("{time}": the villa's time now; `words_in`: its other languages) — "Not a problem at 18:25 (Owner at the
-        tablet). Cleared at 20:12." — edited in place, quietly (an edit rings nobody). The tablet's card with it: told
+        ("{time}": the villa's time now; `words_in`: its other languages) — "Not a problem at 18:25 (Owner in
+        VESTA). Cleared at 20:12." — edited in place, quietly (an edit rings nobody). The tablet's card with it: told
         by the copies, else (no copy changed) itself. Returns how many chats show it now."""
         from .closed_already import after
         async with self._lock(iid):

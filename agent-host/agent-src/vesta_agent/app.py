@@ -441,11 +441,11 @@ class Vesta:
             # and sent again (kiosk_messages.py)
             told = self.thread.tell_open(open_incidents(self.s.store_path))
             if told:
-                log.info("VESTA Kiosk: %s open alert card(s) kept for the tablet as they stand", told)
+                log.info("VESTA Kiosk: %s open alert card(s) kept in VESTA as they stand", told)
             # an answer pressed before 0.12.448 kept its Investigate buttons on the tablet: taken off now (tablet.py)
             settled = await self.tablet.settle_spent(self.command_offers.spent)
             if settled:
-                log.info("VESTA Kiosk: %s answer(s) of the tablet's conversations no longer offer buttons already pressed",
+                log.info("VESTA Kiosk: %s answer(s) of the conversations in VESTA no longer offer buttons already pressed",
                          settled)
         await self.refresh_server_tools()
         # a device still being followed when the agent stopped (an approved curtain): followed again (approvals.py)
@@ -835,7 +835,7 @@ class Vesta:
         profile = ask.get("profile")
         person, chat = tablet.person_of(profile), tablet.chat_of(profile)
         if person is None or chat is None:
-            log.warning("A question from the tablet names no profile this agent answers (%s): not answered", profile)
+            log.warning("A question from VESTA names no profile this agent answers (%s): not answered", profile)
             return
         if isinstance(ask.get("press"), dict):
             # one of VESTA's buttons pressed there: its short answer goes back to that tablet, under the button
@@ -898,7 +898,7 @@ class Vesta:
             # report is sent / read by the agent" until the report is shown): when the message reached the agent
             if tablet.profile_of(got.chat):
                 # a tablet's question is no Telegram event, whatever shape the gate reads it in
-                log.info("Message received in the tablet's conversation (%s)", tablet.profile_of(got.chat))
+                log.info("Message received in a conversation in VESTA (%s)", tablet.profile_of(got.chat))
             else:
                 log.info("Message received in chat %s (%s)", got.chat, event_type)
         if got.action == "drop":
@@ -984,7 +984,7 @@ class Vesta:
         by_command = ", ".join(f"{n} (/{sk.command})" for n, sk in everyone.items() if sk.command)
         return (self.s.instructions() + "\n\n" +
                 # ⚠️ BOTH PLACES (ticket 21 of "One inbox"): a tablet's conversation shows text as Telegram does
-                "Telegram and the villa's wall tablet show your text exactly as written: plain text only, no Markdown "
+                "Telegram and VESTA show your text exactly as written: plain text only, no Markdown "
                 "(no ** or #, no tables); "
                 "a list is lines starting with '- '.\n"
                 "Only the text you write after your LAST tool call reaches the person: write your whole answer there, "
