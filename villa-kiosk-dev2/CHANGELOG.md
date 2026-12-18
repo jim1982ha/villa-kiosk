@@ -1,3 +1,7 @@
+## 2.496.1065
+
+- Advanced Settings: the (i) beside Upload Model and Log Out All is gone. Each button now shows its own explanation when the mouse is over it: the 3D model details over Upload Model, what signing everyone out does over Log Out All.
+
 ## 2.496.1064
 
 - An LED strip laid at a slant (along a staircase) is no longer drawn when its light is off, like a flat one.
