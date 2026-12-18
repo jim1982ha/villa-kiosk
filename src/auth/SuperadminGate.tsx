@@ -55,12 +55,15 @@ export interface ElevationIntent {
   title: string;
   /** The specific record, so nobody erases the wrong row after a mis-tap. */
   detail?: string;
+  /** How many records this one hold removes (a card's tickets and its messages): the code is asked once for all of
+   *  them (owner, 2026-12-18: #333's card took its ticket, then its message was refused). Default 1. */
+  writes?: number;
 }
 
 interface SuperadminContextValue {
-  /** Ask for the code. Resolves with a single-use token, or null if the
-   *  operator backed out / the capability isn't configured. Each call
-   *  authorises exactly one write — never reuse the result. */
+  /** Ask for the code. Resolves with a token good for the intent's `writes`
+   *  (one by default), or null if the operator backed out / the capability
+   *  isn't configured. Never reuse the result for another hold. */
   authorize: (intent: ElevationIntent) => Promise<string | null>;
 }
 
@@ -92,12 +95,12 @@ export function SuperadminGate({ children }: { children: ReactNode }) {
   }, [settle]);
 
   const submit = useCallback(async (pin: string): Promise<PinOutcome> => {
-    const result = await requestElevation(pin);
+    const result = await requestElevation(pin, intent?.writes ?? 1);
     if (result.kind === "accepted") token.current = result.token ?? null;
     // No superadmin code configured: the prompt says so instead of the pad.
     if (result.kind === "closed") setUnconfigured(true);
     return result;
-  }, []);
+  }, [intent]);
 
   return (
     <Ctx.Provider value={{ authorize }}>

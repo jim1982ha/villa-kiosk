@@ -1559,11 +1559,15 @@ SUPERADMIN = "superadmin"
 SUPERADMIN_PIN_OPTION = "superadmin_pin"
 # SUPERADMIN_PIN_RE: see OPTIONS.
 # Short window purely to cover the round-trip between "PIN accepted" and "the
-# write arrives". A token is consumed by the FIRST write that uses it, so this
-# is a ceiling on an unused one, not a period of standing privilege.
+# writes arrive". A token is spent by the writes its one hold named (one by
+# default, a card's records at most ELEVATION_MAX_WRITES), so this is a ceiling
+# on what is left unspent, not a period of standing privilege.
 ELEVATION_TTL_SECONDS = 120
 ELEVATION_MAX_OUTSTANDING = 32
-_elevation_tokens: dict = {}     # token -> expiry (time.monotonic)
+_elevation_tokens: dict = {}     # token -> [expiry (time.monotonic), writes left]
+#: The most records one code entry may remove: one card holds its tickets and the messages telling it (owner,
+#: 2026-12-18: #333's card took its ticket and then refused its message, "The server refused this change").
+ELEVATION_MAX_WRITES = 16
 # Brute-force limiter. Two tiers, because one alone is wrong in a different way.
 #
 # PER-CLIENT (role + source IP) is the primary gate. The limiter used to be
@@ -1785,28 +1789,37 @@ def _configured_superadmin_pin() -> str:
     return opt(SUPERADMIN_PIN_OPTION)
 
 
-def _mint_elevation() -> str:
-    """One single-use token authorising one destructive write."""
+def _mint_elevation(writes: int = 1) -> str:
+    """One token authorising `writes` destructive writes (1 to ELEVATION_MAX_WRITES): the records ONE hold names,
+    a card's tickets and its messages. Each write spends one; the last one spends the token."""
     now = time.monotonic()
-    for tok in [t for t, exp in _elevation_tokens.items() if exp <= now]:
+    for tok in [t for t, (exp, _) in _elevation_tokens.items() if exp <= now]:
         _elevation_tokens.pop(tok, None)
     # Bound the dict: a caller who elevates repeatedly without spending the
     # tokens must not be able to grow it without limit.
     if len(_elevation_tokens) >= ELEVATION_MAX_OUTSTANDING:
-        for tok, _ in sorted(_elevation_tokens.items(), key=lambda kv: kv[1])[:8]:
+        for tok, _ in sorted(_elevation_tokens.items(), key=lambda kv: kv[1][0])[:8]:
             _elevation_tokens.pop(tok, None)
     token = secrets.token_urlsafe(24)
-    _elevation_tokens[token] = now + ELEVATION_TTL_SECONDS
+    _elevation_tokens[token] = [now + ELEVATION_TTL_SECONDS, max(1, min(ELEVATION_MAX_WRITES, writes))]
     return token
 
 
 def _consume_elevation(token) -> bool:
-    """Spend a token. Single use by construction — it is removed here, so a
-    replayed write is rejected exactly like one that never elevated."""
+    """Spend one of a token's writes. The last one removes it, so a replayed
+    write is rejected exactly like one that never elevated."""
     if not isinstance(token, str) or not token:
         return False
-    exp = _elevation_tokens.pop(token, None)
-    return exp is not None and exp > time.monotonic()
+    held = _elevation_tokens.get(token)
+    if held is None:
+        return False
+    if held[0] <= time.monotonic():
+        _elevation_tokens.pop(token, None)
+        return False
+    held[1] -= 1
+    if held[1] <= 0:
+        _elevation_tokens.pop(token, None)
+    return True
 
 
 def _lockout_remaining(role: str, ip: str) -> int:
@@ -1903,11 +1916,12 @@ async def auth_session_handler(request: web.Request) -> web.Response:
 
 
 async def auth_elevate_handler(request: web.Request) -> web.Response:
-    """Exchange the superadmin code for ONE single-use elevation token.
+    """Exchange the superadmin code for ONE elevation token.
 
     Deliberately not a login: no session is minted or changed, so there is no
     such thing as "being" superadmin and nothing to forget to sign out of. The
-    token authorises exactly one destructive write and is consumed by it.
+    token authorises the `writes` destructive writes of the one hold the code
+    was asked for (default 1, at most ELEVATION_MAX_WRITES), spent one by one.
 
     Rate-limited on the same two-tier limiter as the profile PINs (per client
     IP and globally), and requires an already-authorized session — the code is
@@ -1938,7 +1952,9 @@ async def auth_elevate_handler(request: web.Request) -> web.Response:
         _auth_failed(SUPERADMIN, ip)
         return web.json_response({"error": "incorrect code"}, status=401)
     _auth_succeeded(SUPERADMIN, ip)
-    return web.json_response({"token": _mint_elevation(),
+    writes = body.get("writes", 1)
+    writes = writes if isinstance(writes, int) and not isinstance(writes, bool) else 1
+    return web.json_response({"token": _mint_elevation(writes),
                               "expiresIn": ELEVATION_TTL_SECONDS})
 
 
@@ -5905,7 +5921,7 @@ async def agent_conversation_turn_handler(request: web.Request) -> web.Response:
 # ── A message erased (owner, 2026-10-29) ─────────────────────────────────────────────────────────────────────────────
 # A card left from an older format — the villa's message a VESTA card already stands for, a report kept as a
 # notification — is removed as a Facility record is: held on the tablet, then the superadmin code (ErasableRow). The
-# code is the gate, not the profile: one fresh elevation removes one record. Nothing else removes a message; the
+# code is the gate, not the profile: one fresh elevation removes the records one hold named. Nothing else removes a message; the
 # records-kept days still expire them all.
 #: The two feeds a page lists, by the name the page gives them (announcements.ts `feed`).
 ERASABLE_FEEDS = {"villa": ANNOUNCED, "vesta": MESSAGED}

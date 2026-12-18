@@ -546,6 +546,20 @@ async def main() -> None:
     status, _ = await call("POST", "/message-erase", owner, {"feed": "vesta", "seq": seq, "elevation": proxy._mint_elevation()})
     _, vm = await call("GET", "/vesta-messages", owner)
     ck("VESTA's messages are erased the same way", status == 200 and all(m["seq"] != seq for m in vm["messages"]), (status, vm))
+    # ⚠️ ONE CODE FOR ONE CARD'S RECORDS (owner, 2026-12-18: #333's card took its ticket, then its message was refused)
+    two = []
+    for n in (2, 3, 4):
+        await proxy.MESSAGED.add(lambda seq, n=n: {"seq": seq, "key": f"note:{n}", "at": proxy._now_iso(), "title": "Old",
+                                                   "body": "Kept"}, proxy._announcements_with)
+    _, vm = await call("GET", "/vesta-messages", owner)
+    seqs = [m["seq"] for m in vm["messages"]][-3:]
+    token = proxy._mint_elevation(2)
+    for s in seqs:
+        status, _ = await call("POST", "/message-erase", owner, {"feed": "vesta", "seq": s, "elevation": token})
+        two.append(status)
+    ck("a code asked for two records removes two, and the third with it is 403", two == [200, 200, 403], two)
+    ck("  ...at most 16 for one code (17 asked: 16), at least one (0 asked: 1)",
+       proxy._elevation_tokens[proxy._mint_elevation(17)][1] == 16 and proxy._elevation_tokens[proxy._mint_elevation(0)][1] == 1)
 
     # ── each store's own limit, from both sides (owner, 2026-12-16) ──────
     # Just under: it lands. Just over: the STORE answers ("<key> payload too large"), never a layer in front of it —

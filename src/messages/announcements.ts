@@ -570,6 +570,9 @@ export async function eraseMessage(
       method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ feed: a.feed === "vesta" ? "vesta" : "villa", seq: a.seq, elevation }),
     });
+    // ⚠️ ALREADY GONE IS DONE (owner, 2026-12-18: "the server could not be reached" while the card was deleted):
+    // its 404 says no such message is kept any more, which is what was asked
+    if (r.status === 404) return null;
     // read as every store write's answer is (utils/storeSave): the add-on's NO with its reason, else not reached
     const said = await storeSaveResult({ ok: r.ok, status: r.status, json: r.json ?? (async () => ({})) });
     if (said.ok) return null;
