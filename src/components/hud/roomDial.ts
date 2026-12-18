@@ -37,7 +37,8 @@ export interface RadialItem {
 /** The box a chip covers on screen (a room pill at its widest name), for "nothing overlaps". */
 export interface ChipBox { left: number; top: number; right: number; bottom: number }
 
-/** Where an open ring sits: its centre beside the Rooms button, and its floors, lowest first. `mid`, `top`: the Rooms
+/** Where an open ring sits: its centre beside the Rooms button, and its floors top to bottom, the highest first
+ *  (openRoomRing; the chips and the arrow keys follow this order). `mid`, `top`: the Rooms
  *  button's middle and top (a floor's rooms are centred on its middle, never above its top: under the top bar);
  *  `floorCy`: the floors' arc centre (the first level with the Rooms button). */
 export interface RoomRing { cx: number; mid: number; top: number; floorCy: number; floors: number[]; chip: number }
@@ -156,13 +157,16 @@ export function openRoomRing(
 ): RoomRing {
   const cx = anchor.right + ANCHOR_GAP;
   // ⚠️ THE FLOORS LEVEL WITH ROOMS (owner, 2026-12-06: "make sure the contextual 1F / 2F submenu appears at the same
-  // height as the Room button, rather than below it"): only the rooms' arc moves to fit the screen. The FIRST floor is
+  // height as the Room button, rather than below it"): only the rooms' arc moves to fit the screen. The TOP floor is
   // level with it and the others go down: centred on it, the bigger chips (owner, 2026-12-06) reached up into the top
   // bar, now that Rooms is the column's first button
   const mid = anchor.top + anchor.height / 2;
   const drop = FLOOR_R * Math.sin(floorHalfAngle(floors.length, chip));   // the arc's centre below its first chip
   const floorCy = Math.min(mid + drop, vp.height - drop - ROOM_VIEWPORT_PAD);
-  return { cx, mid, top: anchor.top, floorCy, floors: [...floors], chip };
+  // ⚠️ THE HIGHEST FLOOR ON TOP (owner, 2026-12-18: "`1F` button shall appear below `2F` button, to make it consistent
+  // with the pill positions in the `Room` button"): as the floors stack, and as Rooms' own pill sits (2F top right, 1F
+  // bottom right). Up and Down walk them in the same order.
+  return { cx, mid, top: anchor.top, floorCy, floors: [...floors].sort((a, b) => b - a), chip };
 }
 
 /** Half the floors' arc (radians): one chip and its gap per floor along it. */
