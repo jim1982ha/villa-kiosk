@@ -33,8 +33,9 @@ console.log("\n  where its chips go");
        Math.abs(ys[0] - mid) < 1 && ys.every((y) => y >= mid - 1), { ys, mid });
   }
   const floors = ringFloorItems(ring, null, null);
-  ck("the floors sit right of the Rooms button, 1F above 2F",
-     floors.every((f) => f.x > button.right) && floors[0].label === "1F" && floors[0].y < floors[1].y);
+  // owner, 2026-12-18: "`1F` button shall appear below `2F` button", as Rooms' own pill sits
+  ck("the floors sit right of the Rooms button, 2F above 1F",
+     floors.every((f) => f.x > button.right) && floors[0].label === "2F" && floors[0].y < floors[1].y);
   // owner, 2026-12-06: "Make the contextual 1F / 2F buttons appear bigger": a 50px chip (the Rooms button's), each
   // centre at least a chip and a gap from the next, and clear of the Rooms button
   ck("the floor chips are a finger's size apart and clear of the Rooms button",
@@ -194,7 +195,7 @@ ck("a villa with no room yet: the Rooms window (it says how to add one)",
 console.log("\n  what it opens on");
 ck("a tap: the floors alone, a floor's rooms on its hold", play(tapRooms).state.listed === null);
 ck("a key: the floor the villa shows, its rooms showing", play(tap("rooms", true), { shown: 2 }).state.listed === 2);
-ck("a key on the villa pictures (no floor shown): the first floor", play(tap("rooms", true), { shown: null }).state.listed === 1);
+ck("a key on the villa pictures (no floor shown): the top floor", play(tap("rooms", true), { shown: null }).state.listed === 2);
 ck("a villa of one floor: its rooms at once", play(tapRooms, { floors: [1] }).state.listed === 1);
 
 console.log("\n  a press on the ring");
@@ -248,9 +249,10 @@ const key = (k, at, state = open2) => {
   const next = ringStep(state, { type: "key", key: k, at }, { shown: 1, roomsOf, place: () => null });
   return next && (next.state.at === null ? "close" : { at: next.state.focus, open: next.state.listed });
 };
-ck("Down from the first floor: the next floor, its rooms showing",
-   JSON.stringify(key("ArrowDown", null)) === JSON.stringify({ at: { kind: "floor", floor: 2 }, open: 2 }));
-ck("Up on the first floor stays there", key("ArrowUp", { kind: "floor", floor: 1 }).at.floor === 1);
+// the floors top to bottom, 2F first (owner, 2026-12-18)
+ck("Down from the top floor: the floor under it, its rooms showing",
+   JSON.stringify(key("ArrowDown", null)) === JSON.stringify({ at: { kind: "floor", floor: 1 }, open: 1 }));
+ck("Up on the top floor stays there", key("ArrowUp", { kind: "floor", floor: 2 }).at.floor === 2);
 ck("Right: into that floor's first room",
    JSON.stringify(key("ArrowRight", { kind: "floor", floor: 1 }).at) === JSON.stringify({ kind: "room", floor: 1, name: "<a>" }));
 ck("Down among the rooms: the next room", key("ArrowDown", { kind: "room", floor: 1, name: "<a>" }).at.name === "<b>");
