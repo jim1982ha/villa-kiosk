@@ -1,3 +1,7 @@
+## 2.496.1064
+
+- An LED strip laid at a slant (along a staircase) is no longer drawn when its light is off, like a flat one.
+
 ## 2.496.1063
 
 - Deleting a closed visit card also removes the villa's own message behind it: the card no longer comes back right after.
