@@ -129,6 +129,8 @@ ck("  ...the notice sends each to the notice model and keeps no memory of its ow
   const no = await eraseMessage(a(5), "tok3", async () => ({ ok: false, status: 403, json: async () => ({ error: "Only the owner may delete." }) }));
   const off = await eraseMessage(a(5), "tok4", async () => { throw new TypeError("Failed to fetch"); });
   const down = await eraseMessage(a(5), "tok5", async () => ({ ok: false, status: 502 }));
+  const gone = await eraseMessage(a(5), "tok6", async () => ({ ok: false, status: 404, json: async () => ({ error: "This message is no longer kept." }) }));
+  ck("  ...one already gone is done, never \"could not be reached\" (owner, 2026-12-18)", gone === null, gone);
   ck("  ...one that did not happen answers with its line (it answered nobody): the server's no, or out of reach",
      no === "The server refused this change: Only the owner may delete."
      && off === "Not deleted: the server could not be reached, nothing was changed. Try again." && down === off, { no, off, down });

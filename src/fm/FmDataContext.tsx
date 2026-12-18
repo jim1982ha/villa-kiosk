@@ -390,7 +390,7 @@ export function FmDataProvider({ children, world }: { children: ReactNode; world
   const removeDocument = useCallback((id: string) => run({ type: "removeDocument", id }), [run]);
 
   // ── Superadmin erasures ────────────────────────────────────────────────
-  // These take a single-use elevation token and destroy evidence permanently (the server also purges the entry's
+  // These take an elevation token, spent one write each and destroy evidence permanently (the server also purges the entry's
   // evidence photos from /data). No ordinary code path can reach them by accident: a token exists only because
   // someone entered the superadmin code seconds earlier for this specific action.
   const removeCost = useCallback((id: string, elevation: string) => run({ type: "removeCost", id }, elevation), [run]);
