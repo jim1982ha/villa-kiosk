@@ -98,9 +98,9 @@ function IssueLink({ card, onOpen }: { card: CardView; onOpen?: () => void }) {
 }
 
 /** ⚠️ A VISIT'S WATCH LIVE (owner, 2026-12-06, option B1): the camera that took the visit's main photo, opened in the
- *  camera window as from any camera list; its tip names that camera. */
+ *  camera window as from any camera list; its words name that camera, "Watch Living Room live" (owner, 2026-12-18). */
 function WatchLive({ camera, onOpenEntity }: { camera: VisitCamera; onOpenEntity: (id: string) => void }) {
-  return <Button icon={<Video size={14} aria-hidden />} tip={camera.name} onClick={() => onOpenEntity(camera.id)}>Watch live</Button>;
+  return <Button icon={<Video size={14} aria-hidden />} onClick={() => onOpenEntity(camera.id)}>{`Watch ${camera.name} live`}</Button>;
 }
 
 /** The camera a Watch live opens: its id and the name a person reads. */
