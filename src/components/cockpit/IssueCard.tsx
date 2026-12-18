@@ -15,6 +15,8 @@ import RecordCard, { type CardPart, type RecordCardProps } from "@/components/fm
 import { useFmData } from "@/fm/FmDataContext";
 import { backendFetch } from "@/auth/sessionLost";
 import { eraseMessage, type Announcement } from "@/messages/announcements";
+import { messagesToErase } from "@/messages/messagesModel";
+import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import { AnnouncementContent } from "@/components/messages/AnnouncementContent";
 import { StatusFold } from "@/components/fm/CardStatus";
 
@@ -49,8 +51,9 @@ export function CockpitAttentionRow({ card, onOpenEntity, canManage, work, onEdi
     return mine && also ? <>{mine}{also}</> : mine ?? also ?? null;
   };
   const { removeTicket } = useFmData();
+  const { villa } = useAnnouncements();
   return <AttentionCard card={card} onOpenEntity={onOpenEntity} buttons={buttons} focused={focused}
-    erase={cardErase(card, removeTicket, (a, token) => eraseMessage(a, token, backendFetch))} />;
+    erase={cardErase(card, removeTicket, (a, token) => eraseMessage(a, token, backendFetch), villa)} />;
 }
 
 /** ⚠️ EVERY CLOSED RECORD IS ERASED THE SAME WAY (owner, 2026-11-07: a hold on #134-P1's card under Closed did nothing,
@@ -59,10 +62,11 @@ export function CockpitAttentionRow({ card, onOpenEntity, canManage, work, onEdi
  *  card did nothing on a hold) are erased, behind the superadmin code (RecordCard `erase`: ErasableRow), as a message's
  *  card and a ticket are. Only a closed card; none on a card nothing erases (an open issue, Watch). Pure: a check runs it. */
 export function cardErase(card: CardView, removeTicket: (id: string, token: string) => Promise<unknown>,
-  removeMessage: (a: Announcement, token: string) => Promise<unknown>): RecordCardProps["erase"] {
+  removeMessage: (a: Announcement, token: string) => Promise<unknown>, villa: readonly Announcement[] = []): RecordCardProps["erase"] {
   if (card.look !== "closed") return undefined;
   const ids = card.erases ?? [];
-  const told = card.lines.flatMap((l) => (l.told ? [l.told] : []));
+  // each message it tells, with the villa's own it took over: else the card comes back from them (messagesToErase)
+  const told = card.lines.flatMap((l) => (l.told ? messagesToErase(l.told, villa) : []));
   if (ids.length === 0 && told.length === 0) return undefined;
   return {
     title: "Erase this record", detail: [card.lines[0]?.alertLabel, card.title].filter(Boolean).join(" "),
