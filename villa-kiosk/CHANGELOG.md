@@ -1,3 +1,7 @@
+## 2.496.1067
+
+- Settings › Messages › On every device: each announcement's time on screen is now a slider from 5 to 60 seconds, in steps of 5, instead of a box to type in.
+
 ## 2.496.1066
 
 - The floor buttons beside Rooms now show 2F on top and 1F below it, the same way the floor pill sits on the Rooms button.

@@ -94,8 +94,13 @@ console.log("\n  the rows, drawn:");
   console.error = quiet;
   const fields = [...html.matchAll(/<input[^>]*aria-label="Seconds ([^"]+) fills the screen"[^>]*>/g)]
     .map((m) => [m[1], /value="(\d+)"/.exec(m[0])?.[1]]);
-  ck("one seconds field per picked announcement, named for it, holding its own time",
-     J(fields) === J([["🔔 Visitor", "15"], ["🔥 Overload", "300"]]), fields);
+  // owner, 2026-12-19: a slider from 5 to 60 seconds by steps of 5 (villa-settings.json fullScreenSeconds.slider), not a
+  // typed box; a time kept outside it (300) keeps its words, the thumb at the nearest end
+  ck("one seconds slider per picked announcement, named for it, at its own time (one kept beyond it at its end)",
+     J(fields) === J([["🔔 Visitor", "15"], ["🔥 Overload", "60"]])
+     && [...html.matchAll(/<input[^>]*aria-label="Seconds [^"]+ fills the screen"[^>]*>/g)]
+       .every((m) => /type="range"/.test(m[0]) && /min="5"/.test(m[0]) && /max="60"/.test(m[0]) && /step="5"/.test(m[0])),
+     fields);
   ck("  ...each with its bin to delete it", (html.match(/class="icon-quiet fm-record-remove" aria-label="Delete the announcement [^"]+"/g) ?? []).length === 2);
   // owner, 2026-11-04: the search box under the list became an add on the list's title line (common/AddOnLine);
   // owner, 2026-11-06: that line sits ABOVE the card, its add a "+ Add" button as Schedule's "Add a task", and the card's
@@ -109,7 +114,8 @@ console.log("\n  the rows, drawn:");
   const firstCard = inside(html, "fm-record-card");
   ck("  ...each announcement a card: its title in its strip, its bin at the strip's right, its time its one field, no bar",
      inside(firstCard, "fm-record-name").includes("🔔 Visitor") && !/settings-list"|settings-list-(head|row)|fs-row/.test(html)
-     && /<span class="eyebrow card-field-label">On screen<\/span><span class="unit-field"><input[^>]*value="15"[^>]*\/><span class="unit-field-unit" aria-hidden="true">s<\/span><\/span>/.test(firstCard)
+     && /<span class="eyebrow card-field-label">On screen<\/span><div class="card-slider"><input[^>]*value="15"[^>]*\/><span class="setting-row-value">15s<\/span><\/div>/.test(firstCard)
+     && /<span class="setting-row-value">300s<\/span>/.test(html)
      && /aria-label="Delete the announcement [^"]+"[^>]*><svg[^>]*lucide-trash-2[\s\S]*?<\/svg><\/button><\/div>/.test(inside(firstCard, "fm-record-strip"))
      && !/fm-record-actions/.test(firstCard), firstCard);
   ck("  ...no \"Ring shown for\" anywhere", !/Ring shown for/i.test(html));
