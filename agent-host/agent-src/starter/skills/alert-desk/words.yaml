@@ -91,6 +91,20 @@ back_to_normal:
   ja: "正常に戻りました"
   ko: "정상으로 돌아옴"
 
+# An alert about a device the villa's system no longer has and nothing uses (desk.unwatched; owner, 2026-12-19, #265:
+# "back to normal" was said of a siren switch that had been renamed)
+not_in_system:
+  en: "device gone, nothing uses it"
+  fr: "appareil retiré, rien ne l'utilise"
+  id: "perangkat dihapus, tidak dipakai lagi"
+  de: "Gerät entfernt, nichts nutzt es"
+  es: "dispositivo retirado, nada lo usa"
+  it: "dispositivo rimosso, nulla lo usa"
+  nl: "apparaat weg, niets gebruikt het"
+  zh: "设备已移除，无任何使用"
+  ja: "デバイスは削除済み、使用なし"
+  ko: "기기 제거됨, 사용하는 곳 없음"
+
 # ⚠️ ONE LINE ON A PHONE (owner, 2026-10-23): a closed alert stays on watch for rules.yaml `behaviour.reopen_hours`
 # (the villa's value first): back within it, it reopens under the same number. Every end that can reopen says so,
 # last ({watch}: that time, "1h", "30min"); a reopen_hours of 0 says nothing. "✅ Cleared on 22/10/2026 19:28: back
