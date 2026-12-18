@@ -373,6 +373,12 @@ export const supersedes = (newer: Announcement, older: Announcement): boolean =>
   && ((newer.key !== null && newer.key === older.key && newer.feed === older.feed && newer.seq > older.seq)
     || (older.feed !== "vesta" && (newer.takes ?? []).some((t) => t === older.run || (older.key !== null && t === older.key))));
 
+/** Every kept message a delete of `a` removes: `a`, and each of the villa's own it stands in place of (supersedes: a
+ *  VESTA card's `takes`). ⚠️ OWNER, 2026-12-18: #336's card was deleted, and came back at once from the villa's visit
+ *  message it had taken over. Pure. */
+export const messagesToErase = (a: Announcement, villa: readonly Announcement[]): Announcement[] =>
+  [a, ...villa.filter((v) => v.feed !== "vesta" && supersedes(a, v))];
+
 /** What the page holds after `incoming`: each one added once, a rewrite (same key, a newer number) in place of what
  *  it rewrites, an older copy never over a newer. Ordered by number, oldest first, as the add-on keeps them. */
 export function mergeAnnouncements(held: readonly Announcement[], incoming: readonly Announcement[]): Announcement[] {

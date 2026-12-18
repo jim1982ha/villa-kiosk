@@ -1,3 +1,7 @@
+## 2.496.1063
+
+- Deleting a closed visit card also removes the villa's own message behind it: the card no longer comes back right after.
+
 ## 2.496.1062
 
 - Deleting a closed card (hold it, then the superadmin code) removes all of it with one code: a card with a ticket and a message no longer says "The server refused this change".
