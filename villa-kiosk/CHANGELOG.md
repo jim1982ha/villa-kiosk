@@ -1,3 +1,7 @@
+## 2.496.1066
+
+- The floor buttons beside Rooms now show 2F on top and 1F below it, the same way the floor pill sits on the Rooms button.
+
 ## 2.496.1065
 
 - Advanced Settings: the (i) beside Upload Model and Log Out All is gone. Each button now shows its own explanation when the mouse is over it: the 3D model details over Upload Model, what signing everyone out does over Log Out All.
