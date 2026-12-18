@@ -8,6 +8,8 @@ Pool leak watches …" (the hidden-device finding) and the reports' own trimming
 """
 from __future__ import annotations
 
+import re
+
 #: what parts a blueprint's prefix from the automation's own name ("Critical --- Pool leak")
 PREFIX = "---"
 
@@ -40,3 +42,28 @@ def words(alias, entity_id: str | None = None, kind: str | None = None) -> str:
 def alias_in(states: dict, entity_id: str):
     """An automation's alias from the villa's states (its friendly name), None when it is not there."""
     return (((states or {}).get(entity_id) or {}).get("attributes") or {}).get("friendly_name")
+
+
+#: A rule's words about itself, never what it watches: an id mentioned in its description or a step's note is prose.
+_PROSE_KEYS = frozenset({"alias", "description", "note", "notes", "name"})
+
+
+def ids_named(config, ids) -> set[str]:
+    """The ids of `ids` a rule's configuration names WHOLE — in an input, a target, a template — and never inside a
+    longer id ("sensor.tank" is not named by "sensor.tank_copy") nor in its prose (_PROSE_KEYS)."""
+    texts: list[str] = []
+
+    def walk(v, key=None):
+        if key in _PROSE_KEYS:
+            return
+        if isinstance(v, dict):
+            for k, x in v.items():
+                walk(x, k)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+        elif isinstance(v, str):
+            texts.append(v)
+    walk(config)
+    text = "\n".join(texts)
+    return {i for i in ids if re.search(r"(?<![\w])" + re.escape(i) + r"(?![\w])", text)}

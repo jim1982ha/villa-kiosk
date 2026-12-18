@@ -695,6 +695,59 @@ def test_a_done_on_an_alert_whose_claim_still_holds_reopens_it(store):
         [m["status"] for m in res["send"]]
 
 
+class Renamed(Claims):
+    """The villa after a device's rename: its old id is gone ("not found") and `naming` is what still names it."""
+    def __init__(self, gone, naming, *a, **kw):
+        super().__init__(*a, **kw)
+        self.gone, self.naming = set(gone), list(naming)
+
+    def not_found(self, ids):
+        return set(ids) & self.gone
+
+    def rules_mentioning(self, texts):
+        return self.naming
+
+
+MISSING_CLAIM = "{%- if expand('switch.old_siren') | count == 0 -%}true{%- else -%}false{%- endif -%}"
+
+
+def _gone_siren(store):
+    """The device watchdog's "missing from the villa's system", its claim true while the old id is gone."""
+    return desk.intake(store, event(blueprint="critical_watchdog", rule="automation.devices_watchdog", phase="opened",
+                                    entities=("switch.old_siren",), state="missing", reason="went_missing",
+                                    claim=MISSING_CLAIM, priority="P1"), T0,
+                       occupancy_reader=lambda: "occupied")["incident_id"]
+
+
+def test_a_done_on_a_renamed_device_nothing_names_any_more_holds(store):
+    # owner, 2026-12-18, #265: the siren switch was renamed and its rule now watches the new name; the claim sent with
+    # the old one stays true while the old id is gone, so every Done reopened "Still there"
+    iid = _gone_siren(store)
+    desk.reply(store, iid, "done", "owner", T0 + timedelta(minutes=5), name="JM")
+    res = _tick(store, Renamed({"switch.old_siren"}, [], [(T0, "true")]), 20)
+    assert not res.get("not_quiet") and store.incident(iid)["closed_at"]
+
+
+def test_a_done_on_a_device_renamed_with_a_suffix_holds(store):
+    # the usual rename: "switch.old_siren" → "switch.old_siren_2"; the villa's search finds the old id inside the new
+    # one, but the rule names only the new device
+    iid = _gone_siren(store)
+    desk.reply(store, iid, "done", "owner", T0 + timedelta(minutes=5), name="JM")
+    rule = {"entity_id": "automation.watch", "kind": "automation",
+            "config": {"alias": "was switch.old_siren", "use_blueprint": {"input": {"critical": ["switch.old_siren_2"]}}}}
+    res = _tick(store, Renamed({"switch.old_siren"}, [rule], [(T0, "true")]), 20)
+    assert not res.get("not_quiet") and store.incident(iid)["closed_at"]
+
+
+def test_a_done_on_a_missing_device_a_rule_still_names_reopens(store):
+    # still named by an automation: really missing, the Done is answered "still there" as before
+    iid = _gone_siren(store)
+    desk.reply(store, iid, "done", "owner", T0 + timedelta(minutes=5), name="JM")
+    rule = {"entity_id": "automation.watch", "kind": "automation", "config": {"entity_id": "switch.old_siren"}}
+    res = _tick(store, Renamed({"switch.old_siren"}, [rule], [(T0, "true")]), 20)
+    assert res["not_quiet"] == [iid] and not store.incident(iid)["closed_at"]
+
+
 def test_the_priority_is_the_alerts_own_and_home_assistants_word_is_not_one(store):
     # "warning" was kept as the priority: it matched no people_roles — the overdue pump was never sent, never chased
     plain = _overdue(store)

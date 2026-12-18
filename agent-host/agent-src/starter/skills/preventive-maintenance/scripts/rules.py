@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, asdict
 from datetime import date, timedelta
-import re
 from typing import Any, NamedTuple
 
 from vesta_shared.params import VillaParams
@@ -388,29 +387,7 @@ def flap_rules(asset: dict, entity_id: str, flips_by_day: dict[date, int], today
 
 # -------------------------------------------------------- configuration family
 HIDDEN_IN_RULE = "PM-HIDDEN-IN-RULE"
-#: A rule's words about itself, never what it watches: an id mentioned in its description or a step's note is prose.
-_PROSE_KEYS = frozenset({"alias", "description", "note", "notes", "name"})
-
-
-def ids_named(config, ids) -> set[str]:
-    """The ids of `ids` a rule's configuration names WHOLE — in an input, a target, a template — and never inside a
-    longer id ("sensor.tank" is not named by "sensor.tank_copy") nor in its prose (_PROSE_KEYS)."""
-    texts: list[str] = []
-
-    def walk(v, key=None):
-        if key in _PROSE_KEYS:
-            return
-        if isinstance(v, dict):
-            for k, x in v.items():
-                walk(x, k)
-        elif isinstance(v, list):
-            for x in v:
-                walk(x)
-        elif isinstance(v, str):
-            texts.append(v)
-    walk(config)
-    text = "\n".join(texts)
-    return {i for i in ids if re.search(r"(?<![\w])" + re.escape(i) + r"(?![\w])", text)}
+ids_named = AW.ids_named          # a rule names an id WHOLE, never in its prose: one reading (vesta_shared)
 
 
 def hidden_in_rule_rules(rules: list[dict], hidden, name_of, gone=()) -> list[Finding]:
