@@ -13,8 +13,8 @@
 import { ingressPath } from "@/ha/ingress";
 import { askPin, type PinOutcome } from "./pinOutcome";
 
-/** Ask for a one-shot superadmin elevation. "accepted" carries the token;
- *  "closed" means no superadmin code is configured. Never throws. */
-export async function requestElevation(pin: string): Promise<PinOutcome> {
-  return askPin(ingressPath("auth/elevate"), { pin });
+/** Ask for a one-shot superadmin elevation, good for the `writes` records one hold removes (a card's tickets and
+ *  messages). "accepted" carries the token; "closed" means no superadmin code is configured. Never throws. */
+export async function requestElevation(pin: string, writes = 1): Promise<PinOutcome> {
+  return askPin(ingressPath("auth/elevate"), writes > 1 ? { pin, writes } : { pin });
 }

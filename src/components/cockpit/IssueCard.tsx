@@ -66,6 +66,8 @@ export function cardErase(card: CardView, removeTicket: (id: string, token: stri
   if (ids.length === 0 && told.length === 0) return undefined;
   return {
     title: "Erase this record", detail: [card.lines[0]?.alertLabel, card.title].filter(Boolean).join(" "),
+    // one code for every record it removes: its tickets, then its messages
+    writes: ids.length + told.length,
     // a message's erase that did not happen is its line (announcements eraseMessage), handed on to be said
     run: async (token) => {
       for (const id of ids) await removeTicket(id, token);
