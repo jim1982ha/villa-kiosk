@@ -117,7 +117,7 @@ import { CameraBeams, type BeamSource } from "./CameraBeams";
 import { blocksCameraBeam, isResolvedCeiling, isHelperMesh } from "./meshRoles";
 import { Storeys } from "./storeys";
 import { FloorProbe } from "./floorProbe";
-import { stripExtent } from "./meshUnits";
+import { isSlantedLine, stripExtent } from "./meshUnits";
 import type { LightReading } from "./lightPoolSet";
 import { OcclusionSweep, owesLayout } from "./occlusionSweep";
 import { BadgeFrame, drawnThisPass } from "./badgeFrame";
@@ -1757,7 +1757,11 @@ export class EntityVisuals {
         // ⚠️ NEVER A LAMP'S OWN PIECE (owner, 2026-12-05: the dining pendants'
         // 6 mm cords drew as tubes as wide as their canopy). A cord is thin
         // both ways like a strip's filament, and was fattened to 6 cm with it.
-        const filament = !isLampPiece(m) && this.inflateThinStrip(m);
+        // ...and a slanted strip (along a staircase) is one too, though thin on no axis of its box: off, it is not
+        // drawn, as every strip (owner, 2026-12-18)
+        // (measured before inflateThinStrip thickens its one thin axis)
+        const piece = isLampPiece(m), slanted = !piece && isSlantedLine(m, MIN_STRIP_THICKNESS);
+        const filament = !piece && (this.inflateThinStrip(m) || slanted);
         // Its PointLight and, on a baked villa, its floor pools: bulbSet.ts.
         this.bulbs.addFixture(m, this.lighting.pools, marker || filament);
       }
