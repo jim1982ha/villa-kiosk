@@ -16,7 +16,7 @@ import { villaBounds } from "@/config/villaSettings";
 import { Boxes, CalendarClock, Home, Image as ImageIcon, LogOut, Map as MapIcon, Wrench } from "lucide-react";
 import SettingRow, { SettingSlider, settingValue } from "@/components/common/SettingRow";
 import ToolGroup from "@/components/common/ToolGroup";
-import InfoTip, { TipTitle } from "@/components/common/InfoTip";
+import { HoverCard, TipTitle } from "@/components/common/InfoTip";
 import ModalTabs, { type ModalTab } from "@/components/common/ModalTabs";
 import { useConfig } from "@/config/ConfigContext";
 import { northOffsetFacing } from "@/babylon/skyMoment";
@@ -238,18 +238,20 @@ function LogoutAll({ onResult }: { onResult: (ok: boolean) => void }) {
   // sat in the pill track; the window shows it in its body, with the model upload's problem.
   return (
     <AskFirstButton on="tools" icon={<LogOut size={18} aria-hidden />} label="Log Out All"
-      tip="Log Out All" shortOnPhone
+      tip={null} shortOnPhone
       confirmLabel="Log out every device?" onConfirm={async () => onResult(await logoutAll())}>Log Out All</AskFirstButton>
   );
 }
 
-/** ⚠️ THE HEADER'S BUTTONS AND ONE (i) FOR THEM ALL (owner, 2026-10-25: "Move the Upload Model button and its (i)
- *  icon back to the top right … there should only be 1 (i) icon for both"). In the footer, "Upload model" moved left
- *  whenever Cancel / Save appeared; up here nothing comes and goes beside it. Each button is a `.btn` whose word hides
- *  on a phone (08-shared.css). */
+/** THE HEADER'S BUTTONS at the top right (owner, 2026-10-25): in the footer, "Upload model" moved left whenever
+ *  Cancel / Save appeared; up here nothing comes and goes beside it. Each button is a `.btn` whose word hides on a
+ *  phone (08-shared.css).
+ *  ⚠️ EACH BUTTON ITS OWN CARD, NO (i) (owner, 2026-12-18: "remove the (i) tooltip icon … move the part related to
+ *  each button in their own tooltip"): one (i) beside both said both; each card now shows over its own button
+ *  (common/InfoTip HoverCard), in place of the button's one-line tip. */
 export function HeaderActions({ glbUpload, logout }: {
   glbUpload: ReturnType<typeof useGlbUpload> | null;
-  /** The Log Out All button, for a profile that may use it; its words in the (i) come with it. */
+  /** The Log Out All button, for a profile that may use it; its card comes with it. */
   logout: ReactNode;
 }) {
   return (
@@ -257,18 +259,20 @@ export function HeaderActions({ glbUpload, logout }: {
       {/* ⚠️ ONE GROUP IN THE THEME CONTROL'S LOOK (owner, 2026-11-06: Advanced Settings' header buttons were filled
           squares beside Settings' pill): the one tool group (.tool-group), each word hidden on a phone */}
       <ToolGroup label="The model and the sessions">
-      {glbUpload && <UploadModelButton upload={glbUpload} tool />}
-      {logout}
+      {glbUpload && (
+        <HoverCard card={<CentralModelInfo addonCfg={glbUpload.addonCfg} loadedModel={glbUpload.loadedModel} />}>
+          <UploadModelButton upload={glbUpload} tool tip={null} />
+        </HoverCard>
+      )}
+      {logout && (
+        <HoverCard card={<>
+          <strong>Log Out All</strong> signs every device out at once, this one too. Use it if a device went missing or a
+          passcode was seen by someone who shouldn't have it.
+        </>}>
+          {logout}
+        </HoverCard>
+      )}
       </ToolGroup>
-      <InfoTip label="About these buttons">
-        {glbUpload && <CentralModelInfo addonCfg={glbUpload.addonCfg} loadedModel={glbUpload.loadedModel} />}
-        {logout && (
-          <div style={glbUpload ? { marginTop: 12 } : undefined}>
-            <strong>Log Out All</strong> signs every device out at once, this one too. Use it if a device went missing or
-            a passcode was seen by someone who shouldn't have it.
-          </div>
-        )}
-      </InfoTip>
     </>
   );
 }
