@@ -149,9 +149,11 @@ function ModelFileInput({ upload }: { upload: ReturnType<typeof useGlbUpload> })
  *  its words, and an upload's progress said on itself (uploadProgress). `tool`: a tool of Advanced Settings' header
  *  group (common/ToolGroup), its words hidden on a phone where the progress stays on its icon; otherwise the screen's
  *  main action, its words at every width. What went wrong is its one line, UploadProblem, where its place puts it. */
-export function UploadModelButton({ upload, tool = false, style }: {
+export function UploadModelButton({ upload, tool = false, tip = "Upload a GLB model", style }: {
   upload: ReturnType<typeof useGlbUpload>;
   tool?: boolean;
+  /** Its one-line hover text; null where a card over it says more (Advanced Settings' header, InfoTip HoverCard). */
+  tip?: string | null;
   /** Its place's layout (the no-model screen's full width), never its look. */
   style?: CSSProperties;
 }) {
@@ -160,7 +162,7 @@ export function UploadModelButton({ upload, tool = false, style }: {
     <>
       <ModelFileInput upload={upload} />
       <Button on={tool ? "tools" : undefined} look={tool ? undefined : "main"} icon={<Upload size={18} aria-hidden />}
-        label={words} tip="Upload a GLB model" shortOnPhone={tool} mark={tool ? upload.progress.mark : null}
+        label={words} tip={tip} shortOnPhone={tool} mark={tool ? upload.progress.mark : null}
         disabled={upload.uploadBusy !== null} onClick={upload.openPicker} style={style}>
         {words}
       </Button>
