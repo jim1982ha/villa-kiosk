@@ -1,8 +1,7 @@
 // src/components/settings/CentralModelInfo.tsx
 // The central model's details (path, size, mesh count, SHA-256, source, latest
-// plan), the "Upload Model" part of the one (i) in Advanced Settings' header
-// (ConfigEditorModal's HeaderActions, owner 2026-10-25), for the profile that
-// may upload a model only.
+// plan): the card over Advanced Settings' "Upload Model" button (ConfigEditorModal HeaderActions, own card since 2026-12-18),
+// for the profile that may upload a model only.
 
 import type { LoadedModelInfo } from "@/utils/modelInfo";
 import type { AddonConfig } from "@/utils/centralModel";
@@ -72,7 +71,7 @@ export default function CentralModelInfo({
               since the upload left the top bar (2.496.516); a second text for a profile that cannot upload was
               never drawn (this part is only shown with "Upload Model") */}
           <div style={{ marginTop: 8, color: "var(--text-dim)" }}>
-            Upload Model, beside this (i), replaces the villa's 3D model on every device. Upload its room file
+            Upload Model replaces the villa's 3D model on every device. Upload its room file
             (<code>.rooms.json</code>) with it.
           </div>
     </>
