@@ -88,8 +88,11 @@ export function keptEntityIds(raw: unknown): string[] | undefined {
   return [...new Set(raw.filter((v): v is string => typeof v === "string" && ENTITY_PATTERN.test(v)))];
 }
 
-/** How long a full-screen announcement holds the screen: whole seconds from `min` to `max`, `default` a new pick's. */
-export const FULL_SCREEN_SECONDS: { default: number; min: number; max: number } = TABLE.fullScreenSeconds;
+/** How long a full-screen announcement holds the screen: whole seconds from `min` to `max`, `default` a new pick's;
+ *  `slider`, what Settings › Messages' slider picks (a time kept outside it stays until the slider is moved). */
+export const FULL_SCREEN_SECONDS: {
+  default: number; min: number; max: number; slider: { min: number; max: number; step: number };
+} = TABLE.fullScreenSeconds;
 
 /** The villa's lists of devices (deviceConfig idList), each kept as keptEntityIds keeps it (villa-settings.json
  *  `lists`). */

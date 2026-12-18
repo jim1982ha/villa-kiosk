@@ -4,16 +4,15 @@
 // has announced, each with its own seconds (owner, 2026-11-03). Settings draws it under this tablet's own switch, for a
 // profile that may edit the villa's setup, and owns its writes (its one draft: Save keeps them, Cancel puts them back).
 
-import { typedNumber, useDialogSetting } from "@/hooks/useDialogSetting";
+import { useDialogSetting } from "@/hooks/useDialogSetting";
 import { FULL_SCREEN_S_DEFAULT, fullScreenSecondsOk, type AppConfig, type FullScreenAnnouncement } from "@/config/AppConfig";
 import { FULL_SCREEN_SECONDS } from "@/config/villaSettings";
 import { announcedTitles } from "@/messages/announcements";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import SearchPicker from "@/components/common/SearchPicker";
 import AddOnLine from "@/components/common/AddOnLine";
-import UnitField from "@/components/common/UnitField";
-import RecordCard from "@/components/fm/RecordCard";
 import CardField from "./CardField";
+import RecordCard from "@/components/fm/RecordCard";
 import { Maximize } from "lucide-react";
 import EmptyLine from "@/components/common/EmptyLine";
 
@@ -67,21 +66,27 @@ export function secondsWrite(title: string, text: string): ((c: AppConfig) => Pa
   return (c) => ({ fullScreen: c.fullScreen.map((f) => (f.title === title ? { ...f, seconds: n } : f)) });
 }
 
-/** One picked announcement: its title, how many seconds it fills the screen, its bin. The seconds commit on blur, Enter
- *  or the one pause (its setting's row, `fullScreenSeconds`: useDialogSetting). */
+/** One picked announcement: its title, how many seconds it fills the screen, its bin. ⚠️ A SLIDER, AS A CARD'S EVERY
+ *  SLIDER (owner, 2026-12-19: "Instead of showing a text field to enter the durations, show a consistent slider … by
+ *  steps of 5sec, between 5 and 60sec"): the card field's track and its value at its right, as a light's Intensity
+ *  (MappingFields .card-slider), its bounds the table's (FULL_SCREEN_SECONDS.slider). A time kept outside them reads as
+ *  it is ("300s") with the thumb at the nearest end, until the slider is moved. Written after the one pause, or at once
+ *  when the track is let go (its setting's row, `fullScreenSeconds`: useDialogSetting). */
 function FullScreenCard({ item, onRemove }: { item: FullScreenAnnouncement; onRemove: () => void }) {
   const field = useDialogSetting<"fullScreenSeconds", string>("fullScreenSeconds", item.title);
+  const { min, max, step } = FULL_SCREEN_SECONDS.slider;
+  const seconds = Number((field.value as string | undefined) ?? item.seconds);
   return (
     <RecordCard title={item.title} lead={<Maximize size={16} aria-hidden />}
       body={
         <CardField label="On screen">
-          {/* the seconds and their unit joined, "10s" (owner, 2026-11-06: a box and a separate "s"; rules: durations
-              are joined), in one field (common/UnitField) */}
-          <UnitField unit="s">
-            <input inputMode="numeric" aria-label={`Seconds ${item.title} fills the screen`}
-              {...typedNumber(field, String(item.seconds), (text) => secondsWrite(item.title, text), "On screen",
-                `a whole number of seconds from ${FULL_SCREEN_SECONDS.min} to ${FULL_SCREEN_SECONDS.max}`)} />
-          </UnitField>
+          <div className="card-slider">
+            <input type="range" min={min} max={max} step={step} value={Math.min(max, Math.max(min, seconds))}
+              aria-label={`Seconds ${item.title} fills the screen`}
+              onChange={(e) => field.set(e.target.value, secondsWrite(item.title, e.target.value))}
+              onPointerUp={field.flush} onKeyUp={field.flush} onBlur={field.flush} />
+            <span className="setting-row-value">{seconds}s</span>
+          </div>
         </CardField>
       }
       remove={{ label: `Delete the announcement ${item.title}`, run: onRemove }} />
