@@ -195,6 +195,16 @@ ck("each kind that has a state says it; a ticket's, its stage, who took it its w
   ck("  ...the villa's own closed visit: held, its stored message goes by its key, behind the code; open, nothing to hold",
      gone.join() === "message villa 9 visit:example-9 T" && villaErase.detail === "Test door"
      && cardErase({ ...table["closed villa visit"].card, look: undefined }, async () => {}, async () => {}) === undefined, gone);
+  // ⚠️ OWNER, 2026-12-18: #336's card was deleted and came back from the villa's visit message VESTA's had taken over
+  const told = table["closed alert"].card.lines.find((l) => l.told)?.told;
+  const takenRun = { ...told, feed: undefined, seq: 41, key: "visit:taken-41", run: "run-41", takes: undefined };
+  const other = { ...takenRun, seq: 42, key: "visit:other-42", run: "run-42" };
+  const withTaken = { ...table["closed alert"].card, lines: table["closed alert"].card.lines.map((l) => (l.told ? { ...l, told: { ...told, takes: ["run-41"] } } : l)) };
+  const both = [];
+  const bothErase = cardErase(withTaken, async (id) => both.push(`ticket ${id}`), async (a) => both.push(`message ${a.feed ?? "villa"} ${a.seq}`), [takenRun, other]);
+  await bothErase.run("T");
+  ck("  ...and the villa's own message VESTA's had taken over goes with it, one code for all; another visit's stays",
+     both.join() === `ticket c2,message vesta ${told.seq},message villa 41` && bothErase.writes === 3, [both, bothErase.writes]);
 }
 {
   // owner, 2026-11-05: "#91-P1" a small chip in the strip, before the name, from the record (fmEngine.alertLabel)
