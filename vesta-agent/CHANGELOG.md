@@ -1,3 +1,7 @@
+## 0.12.588
+
+- An alert about a device that was renamed or removed, and that nothing uses any more, now closes "Cleared on …: device gone, nothing uses it." instead of "back to normal".
+
 ## 0.12.587
 
 - An alert about a device that was renamed or removed, and that no automation or script uses any more, now stays

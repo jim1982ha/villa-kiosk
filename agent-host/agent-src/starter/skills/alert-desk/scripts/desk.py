@@ -1042,7 +1042,7 @@ def still_there(inc: dict, client, now: datetime | None = None) -> tuple[bool | 
             # forever — every Done reopened "Still there". Over when the villa's system no longer has its devices and
             # no automation or script names them.
             if unwatched(client, ents):
-                return False, []
+                return False, [say("not_in_system")]
             return True, [say("still_reported")]
         return (False, []) if said == "false" else (None, readings())
     if rs:
@@ -1123,10 +1123,14 @@ def seen_again(store: Store, now: datetime, client, clear_minutes: float, out: d
                                 **about(inc, say("answers_again", words=joined(words))))
         elif look.step == W.CLOSES:
             ents = rule_states(inc)[0] if seen else []
-            said = joined([say("is_now", name=(seen[e].get("attributes") or {}).get("friendly_name") or e,
-                               state=seen[e]["state"]) for e in ents]) if seen else say("back_to_normal")
+            # over and still_there said why (a device no longer in the villa's system: unwatched), its words; else
+            # what each device reads now, or "back to normal"
+            said = (words[0] if words else
+                    joined([say("is_now", name=(seen[e].get("attributes") or {}).get("friendly_name") or e,
+                                state=seen[e]["state"]) for e in ents]) if seen else say("back_to_normal"))
             _close(store, store.incident(inc["id"]), now, out, ended(said),
-                   note="Cleared: back to normal, read again by the VESTA Agent.", terms=t)
+                   note=(f"Closed: {words[0]}." if words else "Cleared: back to normal, read again by the VESTA Agent."),
+                   terms=t)
             store.audit("alert-desk", "seen_again", {"incident": inc["id"], "now": str(said)})
             closed.append(inc["id"])
         elif look.who is not None:

@@ -728,6 +728,18 @@ def test_a_done_on_a_renamed_device_nothing_names_any_more_holds(store):
     assert not res.get("not_quiet") and store.incident(iid)["closed_at"]
 
 
+def test_an_alert_about_a_device_nothing_uses_closes_saying_so(store):
+    # owner, 2026-12-19, #265: it closed "back to normal", said of a siren switch that had been renamed
+    iid = _gone_siren(store)
+    ha = Renamed({"switch.old_siren"}, [], [(T0, "true")])
+    _tick(store, ha, 5)
+    res = _tick(store, ha, 60)
+    assert res["cleared"] == [iid]
+    assert res["settle"][0]["note"].startswith(
+        "Cleared on {time}: device gone, nothing uses it.")
+    assert store.incident(iid)["closed_at"]
+
+
 def test_a_done_on_a_device_renamed_with_a_suffix_holds(store):
     # the usual rename: "switch.old_siren" → "switch.old_siren_2"; the villa's search finds the old id inside the new
     # one, but the rule names only the new device
