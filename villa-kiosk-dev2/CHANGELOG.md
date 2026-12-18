@@ -1,3 +1,7 @@
+## 2.496.1061
+
+- A visit's **Watch live** button now names its camera: **Watch Living Room live**.
+
 ## 2.496.1060
 
 - **A visit's large photo keeps its shape.** When a visit has only two or three photos, the large one came out wide and flat (alert #334); it now keeps its normal shape, like on a visit with many photos.
