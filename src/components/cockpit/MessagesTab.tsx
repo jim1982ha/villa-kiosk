@@ -28,7 +28,7 @@ import type { Landing } from "@/pages/screen";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import { backendFetch } from "@/auth/sessionLost";
 import { useInView } from "@/hooks/useInView";
-import { foldedLines, isReport, messagesView, followingFilter, openingFilter, unreadBadges, visitOf, type MessageItem,
+import { foldedLines, isReport, messagesToErase, messagesView, followingFilter, openingFilter, unreadBadges, visitOf, type MessageItem,
   type MessagesFilter } from "@/messages/messagesModel";
 import FaultTiming from "@/components/fm/FaultTiming";
 import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
@@ -346,13 +346,20 @@ export function NoteDetail({ announcement: a, canOpenPage = false, folded, onTog
   // the card"): the card's own button row (RecordCard `actions`) is drawn folded or opened, so a report's or a
   // notification's page is one tap away without opening it first
   const said = titleSentences(a.title);
+  // the message, with the villa's own it took over (messagesToErase): one code for all of them
+  const { villa } = useAnnouncements();
+  const erases = messagesToErase(a, villa);
   return (
     // its strip names it by its title's first sentence, its first line says the rest (titleSentences)
     <RecordCard title={said.name} status={said.rest ? { text: said.rest, tone: QUIET_PILL } : undefined}
       folded={folded} onOpen={onToggle}
       lead={isReport(a) ? <FileText size={18} aria-hidden="true" /> : <Bell size={18} aria-hidden="true" />}
       when={a.at ? momentText(a.at) : undefined}
-      erase={{ title: "Delete message", detail: a.title, run: (token) => eraseMessage(a, token, backendFetch) }}
+      erase={{ title: "Delete message", detail: a.title, writes: erases.length, run: async (token) => {
+        let line: string | null = null;
+        for (const m of erases) line = (await eraseMessage(m, token, backendFetch)) ?? line;
+        return line;
+      } }}
       body={<div className="messages-card-body"><AnnouncementContent announcement={a} /></div>}
       pages={a.page && canOpenPage ? [{ id: a.page, label: "Open the page", short: "Page" }] : undefined}
       actions={a.buttons.length > 0 || more ? <RecordButtons record={a} more={more} /> : undefined} />
