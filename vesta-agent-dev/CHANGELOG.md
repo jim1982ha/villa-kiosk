@@ -1,3 +1,9 @@
+## 0.12.587
+
+- An alert about a device that was renamed or removed, and that no automation or script uses any more, now stays
+  closed after Done (it closes by itself too). Before, #265 "Siren alarm switch is missing" came back "Still there"
+  after every Done, because the old switch name could never come back.
+
 ## 0.12.586
 
 - **"in VESTA" instead of "at the tablet" or "in the VESTA UI".** A press or a question made in the VESTA app now reads, for example, "Not a problem at 00:34 (Owner in VESTA)" or "Not a problem in VESTA (Owner)", naming the app once per line, in every language the VESTA Agent writes (French "Pas un problème dans VESTA (Propriétaire)"). Older lines are rewritten the same way when they are shown again, in their own language. "Guest" is now translated too.
