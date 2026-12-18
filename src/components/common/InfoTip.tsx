@@ -52,27 +52,11 @@ export default function InfoTip({ label, children, className, width = INFO_TIP_W
   width?: number;
 }) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<CSSProperties | null>(null);
   const ref = useRef<HTMLSpanElement>(null);
-  const pop = useRef<HTMLDivElement>(null);
   const leave = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hovering = useRef(false);
+  const { pop, card } = usePlacedCard(open, () => ref.current, width);
   useOutsideClose([ref, pop], open, () => setOpen(false));
-
-  const place = useCallback(() => {
-    const b = ref.current?.getBoundingClientRect();
-    if (!b) return;
-    const p = infoTipPlacement(b, { width: window.innerWidth, height: window.innerHeight }, pop.current?.scrollHeight ?? 0, width);
-    setPos({ left: p.left, width: p.width, maxHeight: p.maxHeight, ...(p.above ? { bottom: p.bottom } : { top: p.top }) });
-  }, [width]);
-  // placed once drawn (its height decides above or below), and again when the screen changes under it
-  useLayoutEffect(() => { if (open) place(); else setPos(null); }, [open, place]);
-  useEffect(() => {
-    if (!open) return;
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
-  }, [open, place]);
   useEffect(() => () => { if (leave.current) clearTimeout(leave.current); }, []);
 
   // a MOUSE opens it on hover and closes it when it leaves both the (i) and the card; a touch is a tap
@@ -99,13 +83,7 @@ export default function InfoTip({ label, children, className, width = INFO_TIP_W
         : trigger
         ? <button type="button" className="info-trigger" aria-label={label} aria-expanded={open} onClick={press}>{trigger}</button>
         : <IconButton small label={label} tip={null} aria-expanded={open} onClick={press}><Info size={16} /></IconButton>}
-      {open && createPortal(
-        <div ref={pop} className="info-pop" role="tooltip" style={pos ?? { visibility: "hidden", width: `min(${width}px, calc(100vw - 24px))` }}
-          onPointerEnter={hoverIn} onPointerLeave={hoverOut}>
-          {children}
-        </div>,
-        document.body,
-      )}
+      {card(children, { onPointerEnter: hoverIn, onPointerLeave: hoverOut })}
     </span>
   );
 }
@@ -127,6 +105,87 @@ export function TipTitle({ title, after, tip }: {
       {title}
       {/* the counts and the (i) one unit: on a narrow screen they go under the title together, never the (i) alone */}
       {after ? <span className="title-after">{after}{tip && info}</span> : tip && info}
+    </div>
+  );
+}
+
+/**
+ * THE CARD OF AN (i) OR OF A BUTTON, PLACED (one definition, 2026-12-18: InfoTip and HoverCard drew the same card):
+ * portalled to <body>, `fixed`, measured and placed under its anchor (above when there is no room: infoTipPlacement),
+ * placed again when the screen changes under it. `anchor` is what it is placed against.
+ */
+function usePlacedCard(open: boolean, anchor: () => Element | null | undefined, width: number) {
+  const [pos, setPos] = useState<CSSProperties | null>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef(anchor);
+  anchorRef.current = anchor;
+  const place = useCallback(() => {
+    const b = anchorRef.current()?.getBoundingClientRect();
+    if (!b) return;
+    const p = infoTipPlacement(b, { width: window.innerWidth, height: window.innerHeight }, pop.current?.scrollHeight ?? 0, width);
+    setPos({ left: p.left, width: p.width, maxHeight: p.maxHeight, ...(p.above ? { bottom: p.bottom } : { top: p.top }) });
+  }, [width]);
+  // placed once drawn (its height decides above or below), and again when the screen changes under it
+  useLayoutEffect(() => { if (open) place(); else setPos(null); }, [open, place]);
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [open, place]);
+  const card = (content: ReactNode, on?: Pick<React.HTMLAttributes<HTMLDivElement>, "onPointerEnter" | "onPointerLeave">) =>
+    open && createPortal(
+      <div ref={pop} className="info-pop" role="tooltip" style={pos ?? { visibility: "hidden", width: `min(${width}px, calc(100vw - 24px))` }} {...on}>
+        {content}
+      </div>,
+      document.body,
+    );
+  return { pop, card };
+}
+
+/**
+ * A BUTTON'S OWN CARD (owner, 2026-12-18: "remove the (i) … move the part related to each button in their own tooltip"):
+ * Advanced Settings' header had one (i) beside Upload Model and Log Out All, saying both. Each button now carries its
+ * own card, the (i)'s card (usePlacedCard), shown while a mouse is over the button or its card, or the keyboard's
+ * focus is on it. A press stays the button's: a finger's tap presses it and shows nothing, as the app's one tip.
+ * The wrapper draws no box (display: contents), so a tool group still lays the button out as its own; the card is
+ * placed under the button it wraps. The card is the wrapper's child in React's tree (a portal): the wrapper's
+ * enter/leave already covers it, so the card has no handlers of its own (two would start two closing timers).
+ */
+export function HoverCard({ card, children, width = INFO_TIP_WIDTH }: {
+  /** What the card says about the button. */
+  card: ReactNode;
+  /** The button. */
+  children: ReactNode;
+  width?: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const leave = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const placed = usePlacedCard(open, () => ref.current?.querySelector("button"), width);
+
+  useEffect(() => {
+    if (!open) return;
+    // a press or a key answers the button: its card is in the way (the app's tip does the same)
+    const close = () => setOpen(false);
+    document.addEventListener("pointerdown", close, true);
+    document.addEventListener("keydown", close, true);
+    return () => { document.removeEventListener("pointerdown", close, true); document.removeEventListener("keydown", close, true); };
+  }, [open]);
+  const stopTimer = () => { if (leave.current) { clearTimeout(leave.current); leave.current = null; } };
+  useEffect(() => stopTimer, []);
+
+  const show = () => { stopTimer(); setOpen(true); };
+  const hide = () => { stopTimer(); leave.current = setTimeout(() => setOpen(false), HOVER_GRACE_MS); };
+
+  return (
+    <div ref={ref} style={{ display: "contents" }}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse") show(); }}
+      onPointerLeave={(e) => { if (e.pointerType === "mouse") hide(); }}
+      onFocus={(e) => { if (e.target instanceof Element && e.target.matches(":focus-visible")) show(); }}
+      onBlur={() => setOpen(false)}>
+      {children}
+      {placed.card(card)}
     </div>
   );
 }
