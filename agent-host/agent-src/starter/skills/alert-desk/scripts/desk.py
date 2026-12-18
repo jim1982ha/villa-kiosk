@@ -1036,6 +1036,13 @@ def still_there(inc: dict, client, now: datetime | None = None) -> tuple[bool | 
     if p.get("claim") and not asleep:
         said = str(client.template(str(p["claim"]))).strip().lower()
         if said == "true":
+            # ⚠️ A CLAIM ABOUT A DEVICE NOTHING USES ANY MORE (owner, 2026-12-18, #265: "it feels like the agent is
+            # wrongly coded if there is such a hard coded dependency on device or configured entity name"): the siren
+            # switch was renamed, its rule now watches the new name, and the claim it sent with the old name stayed true
+            # forever — every Done reopened "Still there". Over when the villa's system no longer has its devices and
+            # no automation or script names them.
+            if unwatched(client, ents):
+                return False, []
             return True, [say("still_reported")]
         return (False, []) if said == "false" else (None, readings())
     if rs:
@@ -1048,6 +1055,20 @@ def still_there(inc: dict, client, now: datetime | None = None) -> tuple[bool | 
         quiet = [mute(e) for e in ents if silent(e)]
         return (None, quiet) if quiet else (False, [])
     return None, readings()
+
+
+def unwatched(client, ents: list[str]) -> bool:
+    """True when every one of `ents` is gone from the villa's system (its own "not found", client.not_found) and no
+    automation or script names it WHOLE any more (AW.ids_named: "switch.a" is not named by "switch.a_2", the usual
+    rename, nor by a rule's prose): renamed or removed on purpose, an alert about it can never hold. False when either
+    cannot be read — what was read before stands."""
+    if not ents:
+        return False
+    try:
+        return client.not_found(ents) >= set(ents) and not any(
+            AW.ids_named(r.get("config") or {}, ents) for r in client.rules_mentioning(sorted(ents)))
+    except Exception:  # noqa: BLE001 — not readable now (or a client that cannot search): the claim stands
+        return False
 
 
 def seen_again(store: Store, now: datetime, client, clear_minutes: float, out: dict,
