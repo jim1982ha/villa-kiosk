@@ -70,9 +70,9 @@ console.log("\n  B1: Visits, the villa's rings and visits alone, each with Watch
     const w = await world(role);
     return renderToStaticMarkup(await withinVilla(w, inbox(role, start)));
   };
-  /** Each Inbox card: its title words, and its Watch live's tip (the camera it opens), "" without one. */
+  /** Each Inbox card: its title words, and the camera its Watch … live names (the camera it opens), "" without one. */
   const cards = (html) => html.split('<div class="messages-card">').slice(1).map((c) => {
-    const live = /<button[^>]*data-tip="([^"]*)"[^>]*>(?:(?!<\/button>)[\s\S])*Watch live<\/button>/.exec(c);
+    const live = /<button[^>]*>(?:(?!<\/button>)[\s\S])*Watch ([^<]*) live<\/button>/.exec(c);
     return { card: text(c), camera: live ? live[1] : "" };
   });
 
