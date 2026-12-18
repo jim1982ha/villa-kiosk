@@ -132,7 +132,7 @@ export interface RecordCardProps {
   remove?: CardRemove;
   /** A Cockpit record removed by its own bin (a task, a saved document): the last button of its bar, asking first. */
   bin?: CardBin;
-  erase?: { title: string; detail: string; run: (token: string) => Promise<unknown> };
+  erase?: { title: string; detail: string; run: (token: string) => Promise<unknown>; writes?: number };
   onOpen?: () => void;
   framed?: boolean;
   tone?: string;
@@ -434,7 +434,7 @@ export default function RecordCard({ title, status, statusTip, lead, number, dev
     </>
   );
   const record = erase ? (
-    <ErasableRow className="fm-record" intent={{ title: erase.title, detail: erase.detail }}
+    <ErasableRow className="fm-record" intent={{ title: erase.title, detail: erase.detail, writes: erase.writes }}
       erase={(token) => erase.run(token)} onOpen={onOpen}>
       {inside}
     </ErasableRow>
