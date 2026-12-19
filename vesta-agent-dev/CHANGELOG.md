@@ -1,3 +1,9 @@
+## 0.12.589
+
+- An alert about a device you turned off on purpose in Home Assistant now closes "✅ Cleared on …: device turned off, not watched." It used to say "device gone".
+- An alert about a door or sensor that was renamed, and that no automation uses any more, now closes "device gone, nothing uses it". Before, it said "does not answer" for ever.
+- The Cockpit's note on a closed alert now uses the same words as the Telegram message, for example "Cleared: device gone, nothing uses it." or "Cleared: no further signal for 30min.".
+
 ## 0.12.588
 
 - An alert about a device that was renamed or removed, and that nothing uses any more, now closes "Cleared on …: device gone, nothing uses it." instead of "back to normal".
