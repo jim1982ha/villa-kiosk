@@ -45,6 +45,7 @@ from vesta_shared import restart  # noqa: E402  (is the villa's system restartin
 from vesta_shared.asleep import last_value, read_states, unheard  # noqa: E402  (a sleeping device reads its last real state)
 from vesta_shared.offline import device_answers, devices_offline, reported_since, watched_kinds  # noqa: E402  (offline now; when it last REALLY reported)
 from vesta_shared import automation_words as AW  # noqa: E402  (an automation in words: one writer)
+from vesta_shared import in_villa as IV  # noqa: E402  (where an id stands in the villa's system: one reading)
 from vesta_shared.limits import limit  # noqa: E402  (every limit, set on the Limits tab)
 from vesta_shared.problems import JUDGED_DAY, Problems, problem_name  # noqa: E402  (a problem's lifecycle: one owner)
 from vesta_shared import result  # noqa: E402  (what the engine is asked to do: its shape; R is rules.py)
@@ -567,11 +568,16 @@ def missing_findings(store, pack, cli, now: datetime, zone: str, near=None, name
         store.cache_put(FORGOTTEN, forgotten)
     nostate = sorted(e for e in ids if e not in states and e not in forgotten and e in base)
     # (never read while the villa's system settles: both checks rest then, vesta_shared.restart)
-    gone = cli.not_found(nostate) if nostate else set()
     # ⚠️ TURNED OFF IS NOT MISSING (owner, 2026-12-11; endings.ENDS "turned_off"): an entity the villa's registry still
-    # has, disabled on purpose, is not watched; its open fault ends saying so.
-    off = {r["entity_id"] for r in cli.entity_entries(sorted(gone)) if r.get("disabled_by")} if gone else set()
-    gone -= off
+    # has, disabled on purpose, is not watched; its open fault ends saying so. One reading with the alert desk's
+    # (in_villa.where); one not readable now is neither gone nor turned off.
+    stand = IV.where(cli, nostate)
+    if IV.UNKNOWN in stand.values():
+        # ⚠️ NOT READ IS NOT "NOT SEEN": the night sees everything, and a fault it does not see closes — a failed read
+        # keeps every missing fault as it is (missing_night: "could not be read … nothing changed")
+        raise HAError("which devices the villa's system no longer has could not be read")
+    gone = {e for e, s in stand.items() if s == IV.GONE}
+    off = {e for e, s in stand.items() if s == IV.TURNED_OFF}
     r = E.missing_reading(present=states, off=off, forgotten=forgotten)
     ended = [(f, end) for f in open_ if (end := E.ending(f, r)) is not None]
     over = {int(f["id"]) for f, _ in ended}
@@ -584,18 +590,15 @@ def missing_findings(store, pack, cli, now: datetime, zone: str, near=None, name
         crit = [e for e in es if e in critical or (pack is not None and pack.is_critical(e))]
         eid = mine["entity_id"] if mine else (crit or es)[0]
         plan.append((eid, es, bool(crit), mine))
-    # the automations and scripts still naming each one (rules.ids_named: a whole id, never its prose)
+    # the automations and scripts still naming each one (in_villa.named_by: a whole id, never its prose)
     ask = sorted({e for _, es, _, mine in plan if named_for_all or mine is None for e in es})
     named: dict[str, list[str]] = {}
     if ask:
-        try:
-            for r in cli.rules_mentioning(ask):
-                label = AW.words((r.get("config") or {}).get("alias"), r["entity_id"], r.get("kind"))
-                for e in R.ids_named(r.get("config") or {}, ask):
-                    named.setdefault(e, []).append(label)
-        except Exception as e:  # noqa: BLE001 — the villa's search failed: the fault is said without them
-            print(f"preventive-maintenance: the automations naming a missing device could not be read "
-                  f"({type(e).__name__})", file=sys.stderr)
+        rules = IV.named_by(cli, ask)
+        if rules is None:      # the villa's search failed: the fault is said without them
+            print("preventive-maintenance: the automations naming a missing device could not be read", file=sys.stderr)
+        for e, rs in (rules or {}).items():
+            named[e] = [AW.words((r.get("config") or {}).get("alias"), r["entity_id"], r.get("kind")) for r in rs]
     out = []
     for eid, es, crit, mine in plan:
         was = json.loads(mine.get("detail") or "{}") if mine else {}

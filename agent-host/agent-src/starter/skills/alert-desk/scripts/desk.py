@@ -31,6 +31,7 @@ import json
 import os
 import sys
 from datetime import datetime, timedelta, timezone
+from typing import NamedTuple
 
 import yaml
 
@@ -55,6 +56,7 @@ from vesta_shared.message_format import PRESSED, ROLE_SHORT, acted, closing  # n
 from vesta_shared import status_words as SW  # noqa: E402  (the same frames in every language a chat reads)
 from vesta_shared import kiosk_words  # noqa: E402
 from vesta_shared import automation_words as AW  # noqa: E402  (an automation in words: one writer)
+from vesta_shared import in_villa as IV  # noqa: E402  (where an id stands in the villa's system: one reading)
 from vesta_shared.timeutil import lasting  # noqa: E402
 from vesta_shared.device_state import NO_VALUE_NOW, has_value, out_since, reading  # noqa: E402  ("is it back": one answer)
 from vesta_shared.asleep import read_states, unheard  # noqa: E402  (unavailable by design: its last real state)
@@ -161,6 +163,21 @@ def ended(tail: Said | str = "") -> Said:
     language for a plain end, those of `tail` for an end that says more."""
     langs = SW.LANGS[1:] if not isinstance(tail, Said) or not tail else tuple(tail.langs)
     return Said(closing(str(tail)), {lang: SW.closing(_in(tail, lang), lang) for lang in langs})
+
+
+class End(NamedTuple):
+    """One way an alert ends, said once: `said` — "Cleared on {time}: <why>." in every chat, every language — and
+    `note`, the Cockpit fault's line, from the same words ("Cleared: <why>."; the VESTA UI has one language).
+
+    ⚠️ ONE CLOSING (architecture review, 2026-12-19, item 2): each close wrote its chat line and its Cockpit note apart;
+    0.12.587 found why #265 was over and the message still said "back to normal" — a second release followed."""
+    said: Said
+    note: str
+
+
+def end_of(why: Said | str = "") -> End:
+    """The End that says `why` ("" — a plain end: "back to normal" in the Cockpit)."""
+    return End(ended(why), f"Cleared: {why}." if str(why) else "Cleared: back to normal.")
 
 
 def watched(said: Said, minutes: float) -> Said:
@@ -821,7 +838,7 @@ def resolved(store: Store, ev: dict, now: datetime, params: VillaParams | None =
     v = visit_of(ev) or notes_of(inc).get(VISIT)
     away = VS.transition(v or {}, notes_of(inc), None, "resolved").away
     over = visit_close(store, inc, v, now, params, zone, out) if v else \
-        _close(store, inc, now, out, ended(), terms=watch_terms(inc, terms(params)))
+        _close(store, inc, now, out, end_of(), terms=watch_terms(inc, terms(params)))
     out["incident_id"], out["decision"] = inc["id"], "resolved"
     if away:
         # the villa's cards are final: its close said on the tablet's card alone (the settle above), no chat touched
@@ -871,7 +888,8 @@ def visit_close(store: Store, inc: dict, v: dict, now: datetime, params: VillaPa
         out["actions"].append(R.withdraw_siren(inc["id"]))
     else:
         # a visit's end says why ("Cleared on …: no further signal for 30min."), and nothing is watched after it
-        over = _close(store, inc, now, out, timed(ended(visit_quiet(v))), terms=watch_terms(inc, terms(params)))
+        over = _close(store, inc, now, out, (e := end_of(visit_quiet(v)))._replace(said=timed(e.said)),
+                      terms=watch_terms(inc, terms(params)))
     return over
 
 
@@ -939,8 +957,8 @@ def _still_there() -> Said:
                 {lang: SW.step(R.LATE_STEPS[R.LASTING], "{time}", "", "", lang) + SW.stop(lang) for lang in SW.LANGS[1:]})
 
 
-def _close(store: Store, inc: dict, now: datetime, out: dict, settled: str,
-           note: str = "Cleared: back to normal.", terms: dict | None = None) -> str:
+def _close(store: Store, inc: dict, now: datetime, out: dict, settled: "str | End",
+           note: str | None = None, terms: dict | None = None) -> str:
     """An incident that is over: closed with its task and its Kiosk fault (`note`: what the fault says), its messages in
     every chat lose their buttons and say `settled`; the facility manager, when still chased, is told the same — ONE
     wording per end (owner, 2026-10-11: the group read "Cleared in Home Assistant on …" and the
@@ -951,7 +969,11 @@ def _close(store: Store, inc: dict, now: datetime, out: dict, settled: str,
 
     `terms`: the desk's (terms()) — it is watched as its close says (alert_watch.close), and `settled` ends with that
     watch (watched); None — an end that cannot come back (its automation gone) — takes any watch away. Returns the
-    words said."""
+    words said. An End (end_of()) brings both its words and its note; a plain `settled` (a person's answer, a resident
+    home) gives its own `note`, else "Cleared: back to normal."."""
+    if isinstance(settled, End):
+        settled, note = settled.said, note or settled.note
+    note = note or "Cleared: back to normal."
     out["actions"] += Problems(store).close_incident(inc["id"], Incident.RESOLVED, now.isoformat(), note,
                                                      can_come_back=terms is not None, terms=terms)
     settled = watched(settled, W.minutes(store.incident(inc["id"])))
@@ -991,9 +1013,21 @@ def _pack():
 _PACK: dict = {}
 
 
-def still_there(inc: dict, client, now: datetime | None = None) -> tuple[bool | None, list[str]]:
+class Read(NamedTuple):
+    """An alert read again: `there` True (still so: `words`, what still says so) · False (over; `why`, when the reading
+    knows more than "back to normal") · None (cannot tell: `words`, what each device reads)."""
+    there: bool | None
+    words: list
+    why: Said | None = None
+
+
+#: an alert over because of where its devices stand in the villa's system (in_villa.over_for): its words
+OVER_WORDS = {IV.GONE: "not_in_system", IV.TURNED_OFF: "turned_off"}
+
+
+def still_there(inc: dict, client, now: datetime | None = None) -> Read:
     """Does what the incident's alert claims still hold, read from Home Assistant now? (True, what still says so) ·
-    (False, []) · (None, what each device reads) when the desk cannot tell — no claim, or a device does not answer.
+    (False, [], why) · (None, what each device reads) when the desk cannot tell — no claim, or a device does not answer.
 
     ⚠️ THE ALERT SAYS WHAT IT CLAIMS (owner, 2026-10-13: "when an alert is claiming something, it should be cleared if
     what it claims is no longer happening … the most universal way … never hardcode"): the house pump's "no run in over
@@ -1040,35 +1074,28 @@ def still_there(inc: dict, client, now: datetime | None = None) -> tuple[bool | 
             # wrongly coded if there is such a hard coded dependency on device or configured entity name"): the siren
             # switch was renamed, its rule now watches the new name, and the claim it sent with the old name stayed true
             # forever — every Done reopened "Still there". Over when the villa's system no longer has its devices and
-            # no automation or script names them.
-            if unwatched(client, ents):
-                return False, [say("not_in_system")]
-            return True, [say("still_reported")]
-        return (False, []) if said == "false" else (None, readings())
+            # no automation or script names them, or has them turned off on purpose (in_villa.over_for).
+            why = IV.over_for(client, ents)
+            if why:
+                return Read(False, [], say(OVER_WORDS[why]))
+            return Read(True, [say("still_reported")])
+        return Read(False, []) if said == "false" else Read(None, readings())
     if rs:
         bad = [say("still_reads", name=name(e), state=states[e]["state"])
                for e in ents if (states.get(e) or {}).get("state") in rs[1]]
         if bad:
-            return True, bad
+            return Read(True, bad)
         # ⚠️ A DEVICE THAT DOES NOT ANSWER IS NOT FIXED (architecture review 26): an offline lock after Done counted as
         # "not in a bad state" — closed without a word. Unless its rule calls that state bad, the desk cannot tell.
-        quiet = [mute(e) for e in ents if silent(e)]
-        return (None, quiet) if quiet else (False, [])
-    return None, readings()
-
-
-def unwatched(client, ents: list[str]) -> bool:
-    """True when every one of `ents` is gone from the villa's system (its own "not found", client.not_found) and no
-    automation or script names it WHOLE any more (AW.ids_named: "switch.a" is not named by "switch.a_2", the usual
-    rename, nor by a rule's prose): renamed or removed on purpose, an alert about it can never hold. False when either
-    cannot be read — what was read before stands."""
-    if not ents:
-        return False
-    try:
-        return client.not_found(ents) >= set(ents) and not any(
-            AW.ids_named(r.get("config") or {}, ents) for r in client.rules_mentioning(sorted(ents)))
-    except Exception:  # noqa: BLE001 — not readable now (or a client that cannot search): the claim stands
-        return False
+        quiet = [e for e in ents if silent(e)]
+        # ⚠️ RENAMED IS NOT "DOES NOT ANSWER" FOREVER (architecture review, 2026-12-19, item 1): a device with no state at
+        # all (renamed, removed, turned off) and nothing naming it any more can never come back to a bad state. Asked
+        # only of those with no state row: an offline device still has one ("unavailable").
+        absent = [e for e in quiet if e not in states]
+        if quiet and len(absent) == len(quiet) and (why := IV.over_for(client, absent)):
+            return Read(False, [], say(OVER_WORDS[why]))
+        return Read(None, [mute(e) for e in quiet]) if quiet else Read(False, [])
+    return Read(None, readings())
 
 
 def seen_again(store: Store, now: datetime, client, clear_minutes: float, out: dict,
@@ -1097,7 +1124,7 @@ def seen_again(store: Store, now: datetime, client, clear_minutes: float, out: d
         if reads_wait and stage == W.AWAITING_READ:
             continue
         try:
-            there, words = still_there(inc, client, now)
+            there, words, why = still_there(inc, client, now)
         except Exception:  # noqa: BLE001 — Home Assistant not readable now, or the claim not renderable: the next tick
             # a person's close not readable now: it and every one after it wait for the next tick (as they always did)
             reads_wait = reads_wait or stage == W.AWAITING_READ
@@ -1110,7 +1137,7 @@ def seen_again(store: Store, now: datetime, client, clear_minutes: float, out: d
             ents, bad = rule_states(inc)
             seen.update(read_states(client, _pack(), now, ents))
             return out_since(client, ents, seen, bad, now, clear_minutes, pack=_pack())
-        look = W.look(store, inc, now, there, clear_minutes, out_of)
+        look = W.look(store, inc, now, there, clear_minutes, out_of, verdict=why is not None)
         if look.closes_moved:
             # its Kiosk fault says when it closes — "closes at about 14:49 if it stays locked" (owner, 2026-10-21) — or
             # that line goes when it holds again
@@ -1123,14 +1150,12 @@ def seen_again(store: Store, now: datetime, client, clear_minutes: float, out: d
                                 **about(inc, say("answers_again", words=joined(words))))
         elif look.step == W.CLOSES:
             ents = rule_states(inc)[0] if seen else []
-            # over and still_there said why (a device no longer in the villa's system: unwatched), its words; else
-            # what each device reads now, or "back to normal"
-            said = (words[0] if words else
-                    joined([say("is_now", name=(seen[e].get("attributes") or {}).get("friendly_name") or e,
-                                state=seen[e]["state"]) for e in ents]) if seen else say("back_to_normal"))
-            _close(store, store.incident(inc["id"]), now, out, ended(said),
-                   note=(f"Closed: {words[0]}." if words else "Cleared: back to normal, read again by the VESTA Agent."),
-                   terms=t)
+            # over, and why when the reading knows (a device no longer in the villa's system, or turned off); else
+            # what each device reads now, or "back to normal" — one End: the chats' words and the Cockpit's note
+            said = why or (joined([say("is_now", name=(seen[e].get("attributes") or {}).get("friendly_name") or e,
+                                       state=seen[e]["state"]) for e in ents if e in seen])
+                           if seen else say("back_to_normal"))
+            _close(store, store.incident(inc["id"]), now, out, end_of(said), terms=t)
             store.audit("alert-desk", "seen_again", {"incident": inc["id"], "now": str(said)})
             closed.append(inc["id"])
         elif look.who is not None:
@@ -1234,9 +1259,7 @@ def rule_gone(store: Store, now: datetime, client, clear_minutes: float, out: di
             continue
         if now - datetime.fromisoformat(since) < timedelta(minutes=clear_minutes):
             continue
-        _close(store, store.incident(inc["id"]), now, out,
-               ended(say("rule_gone")),
-               note="Closed: the automation that sent it no longer exists (it was renamed or deleted in the villa's system).")
+        _close(store, store.incident(inc["id"]), now, out, end_of(say("rule_gone")))
         store.audit("alert-desk", "rule_gone", {"incident": inc["id"], "rule": inc["rule_id"]})
         closed.append(inc["id"])
     return closed
@@ -1295,7 +1318,7 @@ def abandoned(store: Store, ev: dict, now: datetime, params: VillaParams | None 
         return out
     out["incident_id"] = inc["id"]
     if h.verdict == W.CLEARS:
-        cleared = _close(store, inc, now, out, ended(say("stopped_watching")), terms=terms(params))
+        cleared = _close(store, inc, now, out, end_of(say("stopped_watching")), terms=terms(params))
         out["decision"] = "abandoned_cleared"
         # ⚠️ ITS OWN MESSAGE SAYS THE SAME END (architecture review 23): taken over with the rule's "🔶 no longer
         # tracked" as its status, Home Assistant's "✅ cleared just inside the limit" became an orange warning

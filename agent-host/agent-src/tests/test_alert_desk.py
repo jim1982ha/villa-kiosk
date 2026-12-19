@@ -696,13 +696,17 @@ def test_a_done_on_an_alert_whose_claim_still_holds_reopens_it(store):
 
 
 class Renamed(Claims):
-    """The villa after a device's rename: its old id is gone ("not found") and `naming` is what still names it."""
-    def __init__(self, gone, naming, *a, **kw):
+    """The villa after a device's rename: its old id is gone ("not found") and `naming` is what still names it; `off`:
+    those of them its registry keeps, turned off on purpose."""
+    def __init__(self, gone, naming, *a, off=(), **kw):
         super().__init__(*a, **kw)
-        self.gone, self.naming = set(gone), list(naming)
+        self.gone, self.naming, self.off = set(gone) | set(off), list(naming), set(off)
 
     def not_found(self, ids):
         return set(ids) & self.gone
+
+    def entity_entries(self, ids):
+        return [{"entity_id": e, "disabled_by": "user"} for e in ids if e in self.off]
 
     def rules_mentioning(self, texts):
         return self.naming
@@ -738,6 +742,39 @@ def test_an_alert_about_a_device_nothing_uses_closes_saying_so(store):
     assert res["settle"][0]["note"].startswith(
         "Cleared on {time}: device gone, nothing uses it.")
     assert store.incident(iid)["closed_at"]
+    # the Cockpit's fault says the same end (architecture review, 2026-12-19, item 2)
+    assert [t["close_note"] for t in store.tasks(None) if t["status"] != "open"] == \
+        ["Cleared: device gone, nothing uses it."]
+
+
+def test_an_alert_about_a_device_turned_off_on_purpose_closes_saying_so(store):
+    # the night check says turned-off parts are not watched; the desk said "device gone" of one
+    iid = _gone_siren(store)
+    ha = Renamed((), [], [(T0, "true")], off={"switch.old_siren"})
+    _tick(store, ha, 5)
+    res = _tick(store, ha, 60)
+    assert res["cleared"] == [iid]
+    assert res["settle"][0]["note"].startswith("Cleared on {time}: device turned off, not watched.")
+
+
+def test_a_door_alert_whose_lock_was_renamed_and_nothing_names_closes(store):
+    # judged by its states, a lock renamed after its alert read "does not answer" for ever: no state, never right
+    iid = desk.intake(store, event(entities=("lock.old_door",), mode="state", bad_states=BAD), T0,
+                      occupancy_reader=lambda: "occupied")["incident_id"]
+    ha = Renamed({"lock.old_door"}, [], [(T0, "true")])
+    _tick(store, ha, 5)
+    res = _tick(store, ha, 60)
+    assert res["cleared"] == [iid]
+    assert res["settle"][0]["note"].startswith("Cleared on {time}: device gone, nothing uses it.")
+
+
+def test_a_door_alert_whose_lock_is_gone_but_still_named_keeps_saying_it_does_not_answer(store):
+    iid = desk.intake(store, event(entities=("lock.old_door",), mode="state", bad_states=BAD), T0,
+                      occupancy_reader=lambda: "occupied")["incident_id"]
+    rule = {"entity_id": "automation.watch", "kind": "automation", "config": {"entity_id": "lock.old_door"}}
+    ha = Renamed({"lock.old_door"}, [rule], [(T0, "true")])
+    _tick(store, ha, 5)
+    assert not _tick(store, ha, 60).get("cleared") and not store.incident(iid)["closed_at"]
 
 
 def test_a_done_on_a_device_renamed_with_a_suffix_holds(store):

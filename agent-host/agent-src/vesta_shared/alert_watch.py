@@ -240,8 +240,9 @@ def clearing(store: Store, inc, now: datetime, minutes: float) -> tuple[str, boo
 def clears_at(store: Store, iid: int, closes: str | None) -> None:
     """Read again from its states, open alert `iid` closes at `closes` (out of its bad states since a moment the villa's
     history tells), or nobody can say when (None)."""
+    # an over read before by a verdict (look's `verdict`) is not this one's start: CLEAR_SINCE goes
     store.note(iid, {Notes.CLOSES_AT: closes} if closes else None,
-               drop=(SILENT_TOLD,) if closes else (SILENT_TOLD, Notes.CLOSES_AT))
+               drop=(SILENT_TOLD, CLEAR_SINCE) if closes else (SILENT_TOLD, CLEAR_SINCE, Notes.CLOSES_AT))
 
 
 # ---------------------------------------------------------------------------------------------------- the close, a watch
@@ -605,7 +606,8 @@ def to_read(store: Store, now: datetime, wait_minutes: float) -> list[tuple[dict
     return reads + [(i, AWAITING_READ) for i in awaiting(store) if read_due(i, now, wait_minutes)]
 
 
-def look(store: Store, inc, now: datetime, there: bool | None, wait_minutes: float, out_of=None) -> Look:
+def look(store: Store, inc, now: datetime, there: bool | None, wait_minutes: float, out_of=None,
+         verdict: bool = False) -> Look:
     """THE reading of alert `inc`'s devices at `now`, for every stage of its life — ONE place says what "still there"
     (`there` True), "over" (False) and "cannot tell" (None) mean for it, and writes the notes it leaves. `wait_minutes`:
     the desk's clear_minutes, how long what it claims must read over before it closes. `out_of`: for an alert judged by
@@ -623,8 +625,10 @@ def look(store: Store, inc, now: datetime, there: bool | None, wait_minutes: flo
         if there:
             # ⚠️ "DOES NOT ANSWER" ENDS OUT LOUD (owner, 2026-12-04, #221): answering again, still there, said once
             return Look(ANSWERS if holds(store, inc) else HOLDS, at, None, closes_at(inc) is not None)
-        if notes_of(inc).get("claim"):
-            # a claim is a verdict, not a state with its time: over since the first look that saw it so
+        if verdict or notes_of(inc).get("claim"):
+            # a claim is a verdict, not a state with its time: over since the first look that saw it so — and so is an
+            # over the reading knows a reason for (`verdict`: its devices gone or turned off, desk.still_there's why),
+            # which no history of states can time
             closes, due = clearing(store, inc, now, wait_minutes)
         else:
             # out of its bad states since a moment the villa's history tells: the time shown and the close one reading

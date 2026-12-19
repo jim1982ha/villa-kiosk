@@ -133,8 +133,8 @@ def test_the_alert_desk_judges_a_sleeping_door_by_its_last_report_never_by_unava
         return Cli()
     inc = {"entity_id": "binary_sensor.door", "payload": json.dumps(
         {"claim": "{{ is_state('binary_sensor.door', 'on') }}", "entities": ["binary_sensor.door"], "state": "on"})}
-    assert desk.still_there(inc, cli("on")) == (True, ["Door still reads on"])
-    assert desk.still_there(inc, cli("off")) == (False, [])
+    assert desk.still_there(inc, cli("on"))[:2] == (True, ["Door still reads on"])
+    assert desk.still_there(inc, cli("off"))[:2] == (False, [])
 
 
 def _night_of_a_sleeping_door(tmp, listed):
