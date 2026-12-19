@@ -27,7 +27,7 @@ def test_an_alert_about_two_devices_is_checked_on_both(monkeypatch):
             return "true"
     # its notes name no entities: the alert's own id, joined with a comma, is all there is
     inc = {"entity_id": "lock.front,lock.back", "payload": json.dumps({"claim": "{{ true }}", "state": "unlocked"})}
-    there, _ = desk.still_there(inc, Cli())
+    there = desk.still_there(inc, Cli()).there
     assert there is True
     assert {"lock.front", "lock.back"} <= set(read) and "lock.front,lock.back" not in read
 

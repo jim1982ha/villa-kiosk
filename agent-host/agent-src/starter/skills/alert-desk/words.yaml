@@ -91,7 +91,7 @@ back_to_normal:
   ja: "正常に戻りました"
   ko: "정상으로 돌아옴"
 
-# An alert about a device the villa's system no longer has and nothing uses (desk.unwatched; owner, 2026-12-19, #265:
+# An alert about a device the villa's system no longer has and nothing uses (in_villa.over_for; owner, 2026-12-19, #265:
 # "back to normal" was said of a siren switch that had been renamed)
 not_in_system:
   en: "device gone, nothing uses it"
@@ -104,6 +104,20 @@ not_in_system:
   zh: "设备已移除，无任何使用"
   ja: "デバイスは削除済み、使用なし"
   ko: "기기 제거됨, 사용하는 곳 없음"
+
+# An alert about a device turned off on purpose in the villa's system (in_villa.over_for; architecture review,
+# 2026-12-19, item 1: it closed "device gone" while the night check says turned-off parts are not watched)
+turned_off:
+  en: "device turned off, not watched"
+  fr: "appareil désactivé, non surveillé"
+  id: "perangkat dinonaktifkan, tidak dipantau"
+  de: "Gerät deaktiviert, nicht überwacht"
+  es: "dispositivo desactivado, no vigilado"
+  it: "dispositivo disattivato, non sorvegliato"
+  nl: "apparaat uitgeschakeld, niet bewaakt"
+  zh: "设备已停用，不再监视"
+  ja: "デバイスは無効化済み、監視対象外"
+  ko: "기기 비활성화됨, 감시 안 함"
 
 # ⚠️ ONE LINE ON A PHONE (owner, 2026-10-23): a closed alert stays on watch for rules.yaml `behaviour.reopen_hours`
 # (the villa's value first): back within it, it reopens under the same number. Every end that can reopen says so,
