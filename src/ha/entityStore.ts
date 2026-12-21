@@ -16,7 +16,7 @@ import { HAWebSocket, type ConnectionState } from "./HAWebSocket";
 import { devLog } from "@/utils/devLog";
 import { report as reportTelemetry } from "@/utils/telemetry";
 import { hasBootMark } from "@/utils/bootTimeline";
-import { placesAfterRefresh, entityRegistryFacts, deviceUnits, sameFact } from "./registryResolve";
+import { placesAfterRefresh, entityRegistryFacts, deviceUnits, deviceTwins, sameFact } from "./registryResolve";
 import { beginSpan } from "@/utils/perfSpans";
 import type { HassEntity, HassServiceTarget } from "@/types/ha.types";
 import { CommandRefused, type ServiceOutcome } from "./serviceOutcome";
@@ -95,6 +95,9 @@ export interface EntityStoreState {
   /** device_id -> the whole device it is a part of (registryResolve.deviceUnits); a device of its own is absent.
    *  Empty until the device registry answers. */
   deviceUnits: Record<string, string>;
+  /** device_id -> the device it is the same machine as, by a shared hardware address (registryResolve.deviceTwins); a
+   *  device with its own address is absent. Empty until the device registry answers. */
+  deviceTwins: Record<string, string>;
   connection: ConnectionState;
   /** The villa has been read whole once: every state, then the registries (or their refusal). Until then what the
    *  screen would count is half of it: read by the villa model alone (VillaModel.villaRead), which every count, list,
@@ -118,7 +121,7 @@ type EntityCallback = (entity: HassEntity) => void;
 
 /** What a registry refresh sets (refreshRegistry). */
 type RegistryKey = "suppressedEntityIds" | "hiddenInHaEntityIds" | "entityDeviceIds" | "deviceUnits"
-  | "entityAreaNames" | "entityFloorNumbers";
+  | "deviceTwins" | "entityAreaNames" | "entityFloorNumbers";
 
 /** A state read again that says what the app already holds: kept as the same object (hydrate). `last_updated`, not
  *  `last_changed`: the villa's system bumps it on an attributes-only change too (brightness, a track). */
@@ -157,7 +160,7 @@ export class EntityStore {
   readonly ws: HAWebSocket;
   private state: EntityStoreState = {
     entities: {}, suppressedEntityIds: new Set(), hiddenInHaEntityIds: new Set(), unavailableByDesign: new Set(),
-    entityAreaNames: {}, entityFloorNumbers: {}, entityDeviceIds: {}, deviceUnits: {},
+    entityAreaNames: {}, entityFloorNumbers: {}, entityDeviceIds: {}, deviceUnits: {}, deviceTwins: {},
     connection: "disconnected", villaRead: false, haConfig: null, lastError: null, serviceError: null,
   };
   private readonly listeners = new Set<() => void>();
@@ -463,7 +466,10 @@ export class EntityStore {
         take("suppressedEntityIds", facts.suppressed);
         take("hiddenInHaEntityIds", facts.hiddenInHa);
         take("entityDeviceIds", facts.deviceIds);
-        if (devices !== null) take("deviceUnits", deviceUnits(devices));
+        if (devices !== null) {
+          take("deviceUnits", deviceUnits(devices));
+          take("deviceTwins", deviceTwins(devices));
+        }
         take("entityAreaNames", places.areaNames);
         take("entityFloorNumbers", places.floorNumbers);
         if (Object.keys(patch).length > 0) this.set(patch);

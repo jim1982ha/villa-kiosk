@@ -1,3 +1,7 @@
+## 2.496.1069
+
+- A TV's remote: tap the logo in its "Now on" row. It shows the TV's apps in one row (slide it with a finger, or use its arrows with a mouse), the arrows with OK, the volume with + and −, and Back, Home and Mute. Only the keys the TV offers are shown.
+
 ## 2.496.1068
 
 - A TV's window shows Play only when there is something to play: on its home screen, "Now on" shows no button.
