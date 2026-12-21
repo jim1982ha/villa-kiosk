@@ -1,3 +1,8 @@
+## 2.496.1070
+
+- TV remote: the Web Browser shows its own logo (not a "B") in the window and the remote, and is ringed in the app row while it is on screen.
+- TV remote: the volume rocker sits at the right edge of the window.
+
 ## 2.496.1069
 
 - A TV's remote: tap the logo in its "Now on" row. It shows the TV's apps in one row (slide it with a finger, or use its arrows with a mouse), the arrows with OK, the volume with + and −, and Back, Home and Mute. Only the keys the TV offers are shown.
