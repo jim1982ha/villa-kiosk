@@ -1139,7 +1139,11 @@ button.energy-rank-row.energy-rank-group:focus-visible { outline: 2px solid var(
 .app-strip-frame > .app-strip-arrow { flex: none; margin-top: 15px; border-radius: 999px; }
 /* a finger slides the row: its arrows only where a mouse points */
 @media (hover: none), (pointer: coarse) { .app-strip-frame > .app-strip-arrow { display: none; } }
-.remote-pad-row { display: flex; align-items: center; justify-content: center; gap: 16px; }
+/* the ring in the middle of the room left, the rocker at the window's right edge (owner, 2026-12-21) */
+.remote-pad-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; }
+.remote-pad-row > .dpad { justify-self: center; }
+.remote-pad-row > .rocker:only-child { justify-self: end; grid-column: 2; }
+.remote-pad-row > .dpad:only-child { grid-column: 1 / -1; }
 .dpad { position: relative; width: 188px; height: 188px; flex: none; border-radius: 50%; background: var(--bg-input);
   box-shadow: inset 0 0 0 1px var(--hairline); }
 .dpad-arrow { position: absolute; width: 33%; height: 33%; display: flex; align-items: center; justify-content: center;
