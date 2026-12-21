@@ -15,6 +15,10 @@ import type { SwitchAsk } from "@/utils/devicePower";
 import { useDeviceCommand } from "@/hooks/useDeviceCommand";
 import DeviceAction from "./DeviceAction";
 
+/** The longest a power button waits for its device to say it moved: a TV starting up took 70 s to answer
+ *  (2026-12-21, its uptime sensor against its state). */
+export const POWER_WAIT_MS = 90_000;
+
 
 interface Props {
   on: boolean;
@@ -51,7 +55,11 @@ export function PowerSection({ beside, ...props }: Omit<Props, "compact"> & { be
 export default function PowerToggle({ on, leads, onClick, ask = null, compact = false }: Props) {
   // its command as every device button's (useDeviceCommand): asked first when it must be, felt, waiting until the
   // device says it moved
-  const command = useDeviceCommand({ ask, watch: on, send: onClick, where: "inline" });
+  // ⚠️ "TURNING ON…" UNTIL IT IS (owner, 2026-12-21: a TV answered 70 s after its Turn on, and the button had gone back
+  // to "Turn on" after 4 s, so the tap looked lost): the button says what it is doing until the device says it moved,
+  // for up to POWER_WAIT_MS. A device that answers at once ends it at once; a refused command ends it at once too.
+  const command = useDeviceCommand({ ask, watch: on, send: onClick, where: "inline", waitMs: POWER_WAIT_MS });
+  const label = command.pending ? (on ? "Turning off…" : "Turning on…") : (on ? "Turn off" : "Turn on");
   return <DeviceAction command={command} leads={leads} compact={compact}
-    icon={<Power size={compact ? 20 : 24} />} label={on ? "Turn off" : "Turn on"} />;
+    icon={<Power size={compact ? 20 : 24} />} label={label} />;
 }

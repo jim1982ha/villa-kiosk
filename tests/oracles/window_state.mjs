@@ -50,6 +50,10 @@ console.log("  a TV:");
   ck("a player that can pause has its Play / Pause as its Now on pill (owner, 2026-12-12); one that cannot, or another device that says a source, keeps its activity pill",
      yt.nowOn.player === true && paused.nowOn.player === true && box.nowOn?.player === false && mute.nowOn?.player === false && half.nowOn?.player === false,
      [box.nowOn, mute.nowOn]);
+  const home = win("power", tv("on", "home")), idle = win("power", tv("idle", "Netflix"));
+  ck("on its home screen, nothing to play: no Play and no pill (owner, 2026-12-21), its source with a capital (\"home\" as Home)",
+     home.nowOn?.source === "Home" && home.nowOn.player === false && home.nowOn.activity === undefined && home.nowOn.logo?.title === "LG"
+     && idle.nowOn?.player === false && idle.nowOn.activity === undefined, [home.nowOn, idle.nowOn]);
   const { HAServices } = await import("@/ha/HAServiceCalls");
   const sent = [];
   const ws = { callService: (d, s) => { sent.push(`${d}.${s}`); return Promise.resolve(); } };

@@ -186,7 +186,7 @@ const { deviceWindowState } = await import("@/config/windowState");
 // a window's pill as ControlFrame reads it: a switch's ("power") when it has a position, else its state's ("state")
 const controlPill = (id, entity, power, rule) => {
   const { pill, nowOn } = deviceWindowState(power ? "power" : "state", entity, { entityId: id }, rule);
-  return { text: pill.text, tone: pill.tone, ...(nowOn && { showing: { source: nowOn.source, activity: nowOn.activity.text, activityTone: nowOn.activity.tone } }) };
+  return { text: pill.text, tone: pill.tone, ...(nowOn && { showing: { source: nowOn.source, activity: nowOn.activity?.text, activityTone: nowOn.activity.tone } }) };
 };
 const { stateFill, leadsTo } = await import("@/utils/stateColors");
 const button = (on) => draw(h(PowerToggle, { on, leads: leadsTo("light.x", on ? "off" : "on", PLAIN_STATUS), onClick: () => {} }));

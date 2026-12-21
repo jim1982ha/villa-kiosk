@@ -32,7 +32,7 @@ export interface DeviceCommand extends AskFirst {
   pending: boolean;
 }
 
-export function useDeviceCommand({ ask = null, watch, send, where }: {
+export function useDeviceCommand({ ask = null, watch, send, where, waitMs }: {
   /** Ask before sending (the device's answer, devicePower.switchAsk); null sends at once. Its `firm` (an unlock) is
    *  felt differently from an ordinary tap. */
   ask?: SwitchAsk | null;
@@ -41,8 +41,10 @@ export function useDeviceCommand({ ask = null, watch, send, where }: {
   /** Send it, handing the command's outcome back: a refused one ends the waiting at once. */
   send: () => unknown;
   where: AskWhere;
+  /** How long the button waits for the device at most (usePendingAck's own cap when not given). */
+  waitMs?: number;
 }): DeviceCommand {
-  const { pending, markPending } = usePendingAck(watch);
+  const { pending, markPending } = usePendingAck(watch, waitMs);
   const asked = useAskFirst(ask, () => {
     (ask?.firm ? successFeedback : tapFeedback)();
     markPending(send());

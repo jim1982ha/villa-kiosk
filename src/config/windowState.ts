@@ -44,7 +44,9 @@ export interface NowShowing {
 /** The window's Now on row (panels/NowOn): what it shows, and what the device is doing with it ("Playing", "Paused"),
  *  in that state's own pill unless the device can be paused. */
 export interface NowOnRow extends NowShowing {
-  activity: WindowPill;
+  /** Undefined for a player that can play and pause but has nothing to play (a TV on its home screen): its power
+   *  button already says it is on, and a Play there would play nothing (owner, 2026-12-21). */
+  activity: WindowPill | undefined;
   /** A player that can play and pause (canPlayPause): its pill IS its Play / Pause button (owner, 2026-12-12: "allow
    *  user to directly play/pause in this pill"), named by what a tap does; any other device's says its activity. */
   player: boolean;
@@ -82,14 +84,29 @@ function sourceOf(entity: HassEntity | undefined): string | undefined {
   const raw = entity?.attributes.source;
   const name = typeof raw === "string" ? raw.trim() : "";
   if (!name) return undefined;
-  return /^youtube adfree$/i.test(name) ? "YouTube" : name;
+  if (/^youtube adfree$/i.test(name)) return "YouTube";
+  // a source reported all in small letters ("home", a TV's home screen) starts with a capital, as every name on screen
+  // (owner, 2026-12-21: "home")
+  return name === name.toLowerCase() ? name.charAt(0).toUpperCase() + name.slice(1) : name;
 }
 
-/** A player that says it can pause AND play (HA's media_player features PAUSE 1, PLAY 16384): its window offers
- *  Play / Pause (panels/PlayPause), which sends media_pause or media_play, each refused without its own bit. The bits are a player's: another domain's same bits mean something else. */
-export function canPlayPause(entity: HassEntity | undefined, entityId: string): boolean {
+/** A player that says it can pause AND play (HA's media_player features PAUSE 1, PLAY 16384), which sends media_pause
+ *  or media_play, each refused without its own bit. The bits are a player's: another domain's same bits mean
+ *  something else. */
+function pausable(entity: HassEntity | undefined, entityId: string): boolean {
   const f = Number(entity?.attributes.supported_features ?? 0);
   return entityId.startsWith("media_player.") && (f & 16385) === 16385;
+}
+
+/** What a player has in hand: playing, paused or loading something. "on" or "idle" is a player with nothing to play
+ *  (a TV on its home screen). */
+const HOLDS_MEDIA = new Set(["playing", "paused", "buffering"]);
+
+/** A pausable player with something to play: its window offers Play / Pause (panels/PlayPause). ⚠️ ONLY WITH SOMETHING
+ *  TO PLAY (owner, 2026-12-21: "show the Play button only when there is something to play"): a TV on its home screen
+ *  showed Play, and a tap played nothing. */
+export function canPlayPause(entity: HassEntity | undefined, entityId: string): boolean {
+  return pausable(entity, entityId) && HOLDS_MEDIA.has(entity?.state ?? "");
 }
 
 /** What a device shows while its switch is on (devicePower: a paused TV is on), undefined when it is not on or
@@ -154,7 +171,8 @@ export function deviceWindowState(
     if (shows && entity) {
       pill = { ...pill, text: shows.source };
       const activity = stateWords(id, entity.attributes.device_class as string | undefined)(entity.state);
-      nowOn = { ...shows, activity: pillOf(activity, stateStatus(id, entity.state, rule)), player: canPlayPause(entity, id) };
+      const idle = pausable(entity, id) && !HOLDS_MEDIA.has(entity.state);
+      nowOn = { ...shows, activity: idle ? undefined : pillOf(activity, stateStatus(id, entity.state, rule)), player: canPlayPause(entity, id) };
     }
   } else {
     const dc = entity?.attributes.device_class as string | undefined;

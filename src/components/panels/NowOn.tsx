@@ -21,7 +21,7 @@ export default function NowOn({ row, entity, entityId }: { row: NowOnRow; entity
       </div>
       {row.player
         ? <PlayPause entity={entity} entityId={entityId} />
-        : <StatusPill inline tone={row.activity.tone}>{row.activity.text}</StatusPill>}
+        : row.activity && <StatusPill inline tone={row.activity.tone}>{row.activity.text}</StatusPill>}
     </div>
   );
 }
