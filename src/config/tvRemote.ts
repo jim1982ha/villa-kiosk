@@ -118,9 +118,16 @@ export function remoteKeys(playerId: string, entities: Readonly<Record<string, H
   return { nav, volume, mute, apps };
 }
 
-/** Is `option` the app shown now (`current`, the player's source)? By its name, in any case. */
-export const isCurrentApp = (option: string, current: string | undefined): boolean =>
-  !!current && option.trim().toLowerCase() === current.trim().toLowerCase();
+/** Is `option` the app shown now (`current`)? By its name in any case, or, for a TV that names an app shorter while it
+ *  shows it ("browser" for "Web Browser", owner 2026-12-21), the one option of `options` that ends with that word. */
+export function isCurrentApp(option: string, current: string | undefined, options: readonly string[] = [option]): boolean {
+  if (!current) return false;
+  const want = current.trim().toLowerCase(), name = option.trim().toLowerCase();
+  if (name === want) return true;
+  if (options.some((o) => o.trim().toLowerCase() === want)) return false;
+  const ends = options.filter((o) => o.trim().toLowerCase().endsWith(` ${want}`));
+  return ends.length === 1 && ends[0] === option;
+}
 
 /**
  * The entity ids of `entityId`'s device, of the whole it is a part of (deviceUnits), and of the devices the villa's

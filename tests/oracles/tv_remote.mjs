@@ -64,6 +64,17 @@ console.log("  a player that offers it all itself:");
      setOnly.volume?.up?.data.volume_level === 1 && setOnly.volume.down?.data.volume_level === 0.99, setOnly.volume);
 }
 
+console.log("  an app the TV names shorter while it shows it:");
+{
+  const opts = ["Home Hub", "Web Browser", "Netflix"];
+  ck("\"browser\" rings Web Browser alone; \"home\" rings nothing (Home Hub only starts with it)",
+     isCurrentApp("Web Browser", "browser", opts) && !isCurrentApp("Netflix", "browser", opts)
+     && !opts.some((o) => isCurrentApp(o, "home", opts)) && isCurrentApp("Netflix", "netflix", opts));
+  const { appLogo } = await import("@/config/appLogos");
+  ck("its logo is the app's, both names", appLogo("browser")?.title === "Web Browser" && appLogo("Web Browser")?.title === "Web Browser"
+     && appLogo("Browser")?.title === "Web Browser");
+}
+
 console.log("  its limits, from both sides:");
 {
   const at = (lvl) => remoteKeys("media_player.s", byId(e("media_player.s", "on", { supported_features: 4, volume_level: lvl })), []).volume;

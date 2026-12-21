@@ -117,7 +117,7 @@ function AppStrip({ options, current, onOpen }: { options: string[]; current: st
           disabled={ends.start} onClick={() => slide(-1)} />}
         <div className="app-strip" ref={strip}>
           {options.map((name) => {
-            const on = isCurrentApp(name, current);
+            const on = isCurrentApp(name, current, options);
             return (
               <button type="button" key={name} className={`app-pick${on ? " on" : ""}`} aria-pressed={on} onClick={() => onOpen(name)}>
                 <AppMark source={name} size={52} className="app-pick-mark" decorative />
