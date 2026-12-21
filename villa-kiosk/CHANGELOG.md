@@ -1,3 +1,13 @@
+## 2.496.1069
+
+- A TV's remote: tap the logo in its "Now on" row. It shows the TV's apps in one row (slide it with a finger, or use its arrows with a mouse), the arrows with OK, the volume with + and −, and Back, Home and Mute. Only the keys the TV offers are shown.
+
+## 2.496.1068
+
+- A TV's window shows Play only when there is something to play: on its home screen, "Now on" shows no button.
+- A TV's source starts with a capital ("Home", not "home").
+- The power button says "Turning on…" until the device answers (up to 90 s), so a slow TV no longer looks as if the tap was lost.
+
 ## 2.496.1067
 
 - Settings › Messages › On every device: each announcement's time on screen is now a slider from 5 to 60 seconds, in steps of 5, instead of a box to type in.

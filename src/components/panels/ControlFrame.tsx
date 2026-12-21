@@ -19,6 +19,8 @@ import { HAServices } from "@/ha/HAServiceCalls";
 import { isOffline } from "@/utils/deviceHealth";
 import type { WindowState } from "@/config/windowState";
 import NowOn from "./NowOn";
+import RemoteWindow from "./RemoteWindow";
+import { useEffect, useState } from "react";
 import type { HassEntity } from "@/types/ha.types";
 import type { EntityMapping } from "@/types/scene.types";
 
@@ -39,12 +41,20 @@ interface Props {
 
 export default function ControlFrame({ entity, mapping, state, pillIcon, beside, children }: Props) {
   const { ws } = useHAActions();
+  // ⚠️ THE REMOTE IS HELD HERE, NOT IN THE NOW ON ROW (review, 2026-12-21): a TV changing app reports no source for a
+  // moment, the row goes, and the remote went with it under the finger. It stays open while the device is on; the
+  // header's tile keeps the app it showed last.
+  const [remoteOf, setRemoteOf] = useState<string | null>(null);
+  // closed, not hidden, when the device goes off or out of reach: it does not come back by itself at the next start
+  const live = !isOffline(entity) && state.power.on;
+  useEffect(() => { if (!live) setRemoteOf(null); }, [live]);
   // ⚠️ LOST CONTACT, NOT "UNKNOWN" (owner, 2026-10-18; architecture review 2026-10-19): a device whose state is
   // "unknown" is answering — it can be commanded (a toggle needs no value), so its controls stay, without the notice;
   // its power button then sits "off" until the device says (devicePower: no position). Only "unavailable" or a
   // missing entity is lost (deviceHealth.isOffline): no controls, and the window's frame says so (BasePanel's notice).
   if (isOffline(entity)) return null;
   const { pill, nowOn, power } = state;
+  const remoteSource = nowOn?.source ?? remoteOf;
   // what is chosen now (a mode, a speed, a light's colour) is filled in its pill's colour from here (`--state`,
   // windowState `fill`), so it cannot say another state than the pill above it; a button that acts wears where it
   // leads (leadsTo)
@@ -64,7 +74,12 @@ export default function ControlFrame({ entity, mapping, state, pillIcon, beside,
           beside={beside}
         />
       )}
-      {nowOn && <NowOn row={nowOn} entity={entity} entityId={mapping.entityId} />}
+      {nowOn && <NowOn row={nowOn} entity={entity} entityId={mapping.entityId} title={mapping.label ?? mapping.entityId}
+        onRemote={() => setRemoteOf(nowOn.source)} />}
+      {remoteOf !== null && remoteSource && (
+        <RemoteWindow title={mapping.label ?? mapping.entityId} entityId={mapping.entityId} source={remoteSource}
+          onClose={() => setRemoteOf(null)} />
+      )}
       {children}
     </div>
   );

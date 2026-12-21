@@ -5,23 +5,37 @@
 // 2026-12-12), whenever windowState gives a `nowOn`; it follows the device as it changes app.
 
 import AppMark from "./AppMark";
+import { useRemoteKeys } from "./RemoteWindow";
+import { hasRemote } from "@/config/tvRemote";
 import StatusPill from "./StatusPill";
 import PlayPause from "./PlayPause";
 import type { NowOnRow } from "@/config/windowState";
 import type { HassEntity } from "@/types/ha.types";
 
-export default function NowOn({ row, entity, entityId }: { row: NowOnRow; entity: HassEntity | undefined; entityId: string }) {
+export default function NowOn({ row, entity, entityId, title, onRemote }: {
+  row: NowOnRow; entity: HassEntity | undefined; entityId: string;
+  /** The device's window title. */
+  title: string;
+  /** Opens the device's remote (ControlFrame holds it), drawn only when the device offers a key. */
+  onRemote: () => void;
+}) {
+  const remote = hasRemote(useRemoteKeys(entityId));
+  // ⚠️ ITS LOGO OPENS ITS REMOTE (owner, 2026-12-21), when the device offers any key (config/tvRemote)
+  const mark = <AppMark source={row.source} size={56} className="now-on-mark" decorative />;
   // `mt`: apart from the power button above it, as the Play / Pause row it replaced (owner's screenshot, 2026-12-12)
   return (
     <div className="now-on mt">
-      <AppMark source={row.source} size={56} className="now-on-mark" decorative />
+      {remote
+        ? <button type="button" className="now-on-remote" aria-label={`Open the remote of ${title}`} data-tip="Remote"
+            onClick={onRemote}>{mark}</button>
+        : mark}
       <div className="now-on-text">
         <span className="now-on-label">Now on</span>
         <span className="now-on-name">{row.source}</span>
       </div>
       {row.player
         ? <PlayPause entity={entity} entityId={entityId} />
-        : <StatusPill inline tone={row.activity.tone}>{row.activity.text}</StatusPill>}
+        : row.activity && <StatusPill inline tone={row.activity.tone}>{row.activity.text}</StatusPill>}
     </div>
   );
 }

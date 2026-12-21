@@ -101,6 +101,9 @@ export interface HassDeviceRegistryEntry {
   via_device_id?: string | null;
   manufacturer?: string | null;
   model?: string | null;
+  /** Its hardware addresses ([["mac", "aa:bb:…"]]): two devices sharing one are the same machine seen by two
+   *  integrations (registryResolve.deviceTwins). */
+  connections?: ReadonlyArray<readonly [string, string]> | null;
 }
 
 /** Subset of `config/area_registry/list`'s rows — id → human-readable name,

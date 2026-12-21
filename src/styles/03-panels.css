@@ -1113,3 +1113,52 @@ button.energy-rank-row.energy-rank-group:focus-visible { outline: 2px solid var(
 /* a player's Play / Pause (panels/PlayPause): the whole row in its own row, a pill in the Now on row */
 .row-buttons > .play-pause { flex: 1; }
 .now-on > .play-pause { flex: none; border-radius: 999px; }
+/* the Now on row's logo opens the device's remote (panels/RemoteWindow) when it offers keys */
+.now-on-remote { padding: 0; border-radius: 14px; flex: none; display: flex; }
+.now-on-remote:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* A player's remote (panels/RemoteWindow, owner 2026-12-21: design 5 with design 6's volume rocker): the apps in one
+   row (slid by a finger, its arrows on a screen with a mouse), the arrows' ring and OK with the volume rocker at its
+   right, then Back, Home and Mute. The app's tokens only. */
+.remote-mark { width: 52px; height: 52px; border-radius: 14px; }
+.remote-body { display: flex; flex-direction: column; gap: 14px; }
+.remote-body > .field { margin: 0; }
+.remote-apps { display: flex; flex-direction: column; gap: 8px; }
+.app-strip-frame { display: flex; align-items: flex-start; gap: 6px; }
+.app-strip { flex: 1 1 auto; min-width: 0; display: flex; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity;
+  padding: 5px; margin: 0 -5px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.app-strip::-webkit-scrollbar { display: none; }
+.app-pick { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 0 0 auto; width: 64px; scroll-snap-align: start;
+  color: var(--text-secondary); font-size: var(--text-2xs); text-align: center; line-height: 1.2; }
+.app-pick > span { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.app-pick-mark { width: 52px; height: 52px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--hairline); }
+.app-pick.on { color: var(--text-primary); font-weight: 600; }
+.app-pick.on .app-pick-mark { box-shadow: 0 0 0 2px var(--bg-modal), 0 0 0 4px var(--accent); }
+.app-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 14px; }
+/* its arrows beside the row, at the logos' height; one with nothing more on its side keeps its place, dimmed */
+.app-strip-frame > .app-strip-arrow { flex: none; margin-top: 15px; border-radius: 999px; }
+/* a finger slides the row: its arrows only where a mouse points */
+@media (hover: none), (pointer: coarse) { .app-strip-frame > .app-strip-arrow { display: none; } }
+.remote-pad-row { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.dpad { position: relative; width: 188px; height: 188px; flex: none; border-radius: 50%; background: var(--bg-input);
+  box-shadow: inset 0 0 0 1px var(--hairline); }
+.dpad-arrow { position: absolute; width: 33%; height: 33%; display: flex; align-items: center; justify-content: center;
+  color: var(--text-primary); border-radius: 50%; }
+.dpad-arrow:active, .rocker-btn:active:not(:disabled) { background: var(--accent-soft); }
+.dpad-arrow.up { top: 0; left: 33.5%; } .dpad-arrow.down { bottom: 0; left: 33.5%; }
+.dpad-arrow.left { left: 0; top: 33.5%; } .dpad-arrow.right { right: 0; top: 33.5%; }
+.dpad-ok { position: absolute; inset: 31%; border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+  font-weight: 700; font-size: var(--text-lg); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.dpad-ok:active { filter: brightness(1.15); }
+.dpad-arrow:focus-visible, .dpad-ok:focus-visible, .rocker-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) { .dpad-arrow:hover, .rocker-btn:hover:not(:disabled) { background: var(--accent-soft); } }
+.rocker { display: flex; flex-direction: column; align-items: center; justify-content: space-between; flex: none; width: 72px;
+  height: 188px; padding: 4px 0; border-radius: 999px; background: var(--bg-input); box-shadow: inset 0 0 0 1px var(--hairline); }
+.rocker-btn { width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: var(--text-primary); }
+.rocker-btn:disabled { opacity: 0.35; }
+.rocker-level { display: flex; flex-direction: column; align-items: center; font-size: var(--text-2xs); color: var(--text-secondary);
+  text-transform: uppercase; letter-spacing: var(--tracking-label); }
+.rocker-level b { font-size: var(--text-xl); color: var(--text-primary); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.remote-keys { display: flex; flex-wrap: wrap; gap: 10px; }
+.remote-keys > .btn { flex: 1 1 0; }

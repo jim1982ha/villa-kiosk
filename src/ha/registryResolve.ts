@@ -100,6 +100,35 @@ export function deviceUnits(devices: readonly HassDeviceRegistryEntry[]): Record
   return out;
 }
 
+/**
+ * Each device that shares a hardware address (a MAC) with another, mapped to the first of them by id: one machine seen
+ * by two integrations, a TV whose player comes from one and whose remote's buttons from another (owner, 2026-12-21:
+ * the TV's remote). Devices with an address of their own are absent. Only the remote reads it (tvRemote): a device's
+ * cards and counts stay as they are.
+ */
+export function deviceTwins(devices: readonly HassDeviceRegistryEntry[]): Record<string, string> {
+  const byAddress = new Map<string, string[]>();
+  for (const d of devices) for (const c of d.connections ?? []) {
+    if (!Array.isArray(c) || c.length < 2 || !c[1]) continue;
+    const key = `${c[0]}|${String(c[1]).toLowerCase()}`;
+    byAddress.set(key, [...(byAddress.get(key) ?? []), d.id]);
+  }
+  // one machine may show several addresses: joined through any of them (each to the first of its whole set by id)
+  const root = new Map<string, string>();
+  const find = (id: string): string => { let r = id; while (root.get(r) && root.get(r) !== r) r = root.get(r)!; return r; };
+  for (const ids of byAddress.values()) {
+    if (ids.length < 2) continue;
+    for (const id of ids) if (!root.has(id)) root.set(id, id);
+    for (const id of ids.slice(1)) {
+      const a = find(ids[0]), b = find(id);
+      if (a !== b) root.set(a < b ? b : a, a < b ? a : b);
+    }
+  }
+  const out: Record<string, string> = {};
+  for (const id of root.keys()) out[id] = find(id);
+  return out;
+}
+
 /** Is `child` a PART of `parent` (a meter's phase, a relay's channel) rather than a device of its own that talks
  *  through it (a sensor behind its radio bridge)? A part is the same product: a device of its own has a model of its own
  *  (both given, and they differ). The VESTA Agent's rule, word for word (KnowledgePack.part_of): read from the
