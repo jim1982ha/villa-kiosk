@@ -12,7 +12,7 @@
 // ⚠️ THE WHITE FILL STAYS ON (review, 2026-12-22): the structure is more than its lightmapped walls — the ceilings shown
 // in their own colour, a mesh without bake UVs, the panes, the vertex-lit furniture — and the fill is their only light;
 // off by day, a ceiling's underside went black. It stays at 1 for all of them, and the day line takes its `albedo × 1`
-// back out on the lightmapped walls alone. The sun reaches those walls only.
+// back out on the lightmapped walls alone. The sun reaches those walls and the vertex-lit structure (the stones) only.
 //
 // ⚠️ NO NEW PICTURE, AND NOTHING IN THE GLB: the baked light is the day lightmap the structure already wears (one upload);
 // the one thing added is the sun's shadow map, 1024 px on a touch screen (about 4 MB), 2048 elsewhere, drawn again only
@@ -40,10 +40,11 @@ import { tapDebug } from "@/utils/tapDebug";
  *  group. ⚠️ A KEY OF ITS OWN: Babylon joins every plugin's code for one key and fills only the first `$0`, so the
  *  same key as lampGlow's would leave a bare `$0` in the shader; two keys are two passes, each wrapping the line. */
 const ANCHOR = "finalColor\\.rgb\\*=lightmapColor\\.rgb;()";
-/** The sky's soft light on a wall: its baked light times this (the other app's fill, about half of its sun). */
-export const RELIEF_FILL = 0.8;
-/** The sun on the structure: the scene sun's intensity times this (the other app's sun against its fill). */
-export const RELIEF_SUN = 0.55;
+/** The strengths, one place: the sun on the structure (times the scene sun's intensity), the sky's soft light on a
+ *  lightmapped wall (times its baked light), and on the vertex-lit structure (times its vertex light, which also
+ *  scales the sun there, as the other app does: the gaps between stones stay dark). A field so the render rig can
+ *  try others; the app never writes it. */
+export const RELIEF = { sun: 0.8, fill: 0.8, vertexFill: 0.4 };
 export const RELIEF_LIGHT = "structureSun";
 
 const GLSL = `
@@ -52,7 +53,18 @@ const GLSL = `
 #endif
 $0
 #ifdef DAYRELIEF
-  finalColor.rgb += dayRelief * (drPre * (vec3(1.0) - lightmapColor.rgb) - surfaceAlbedo + surfaceAlbedo * lightmapColor.rgb * ${RELIEF_FILL.toFixed(4)});
+  finalColor.rgb += dayRelief.x * (drPre * (vec3(1.0) - lightmapColor.rgb) - surfaceAlbedo + surfaceAlbedo * lightmapColor.rgb * dayRelief.y);
+#endif
+`;
+
+/** The VERTEX-LIT structure (ModelLoader: the baked light in each vertex's colour, the stones of a wall built as real
+ *  stones among them — owner, 2026-12-22, "the 3D wall structure"): the white fill made its diffuse
+ *  `albedo × vertexLight × 1`; by day it is `albedo × vertexLight × (sun + soft fill)` — the sun's part being the
+ *  diffuse light less the fill's 1 — so each stone is lit on the side that faces the sun and the gaps keep their
+ *  baked dark. */
+const GLSL_VLIT = `
+#if defined(DAYRELIEF_VLIT) && defined(VERTEXCOLOR)
+  finalDiffuse = mix(finalDiffuse, surfaceAlbedo * (max(diffuseBase - vec3(1.0), vec3(0.0)) + vec3(dayRelief.z)), dayRelief.x);
 #endif
 `;
 
@@ -60,19 +72,20 @@ $0
 class ReliefState { on = 0; }
 
 class DayReliefPlugin extends MaterialPluginBase {
-  constructor(material: Material, private readonly state: ReliefState) {
-    super(material, "DayRelief", 150, { DAYRELIEF: false });
+  constructor(material: Material, private readonly state: ReliefState, private readonly vertexLit: boolean) {
+    super(material, "DayRelief", 150, { DAYRELIEF: false, DAYRELIEF_VLIT: false });
     this._enable(true);
   }
   override getClassName(): string { return "DayReliefPlugin"; }
   override isCompatible(shaderLanguage: number): boolean { return shaderLanguage === 0; }
-  override prepareDefines(defines: MaterialDefines): void { defines.DAYRELIEF = true; }
+  override prepareDefines(defines: MaterialDefines): void { defines.DAYRELIEF = true; defines.DAYRELIEF_VLIT = this.vertexLit; }
   override getUniforms() {
-    return { ubo: [{ name: "dayRelief", size: 1, type: "float" }], fragment: "#ifdef DAYRELIEF\nuniform float dayRelief;\n#endif" };
+    return { ubo: [{ name: "dayRelief", size: 4, type: "vec4" }], fragment: "#ifdef DAYRELIEF\nuniform vec4 dayRelief;\n#endif" };
   }
-  override bindForSubMesh(ubo: UniformBuffer): void { ubo.updateFloat("dayRelief", this.state.on); }
+  override bindForSubMesh(ubo: UniformBuffer): void { ubo.updateFloat4("dayRelief", this.state.on, RELIEF.fill, RELIEF.vertexFill, 0); }
   override getCustomCode(shaderType: string): { [pointName: string]: string } | null {
-    return shaderType === "fragment" ? { [`!${ANCHOR}`]: GLSL } : null;
+    if (shaderType !== "fragment") return null;
+    return this.vertexLit ? { CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: GLSL_VLIT } : { [`!${ANCHOR}`]: GLSL };
   }
 }
 
@@ -95,14 +108,15 @@ export class DayRelief {
   private sunKey = "";
 
   constructor(private readonly scene: Scene, private readonly structure: AbstractMesh[],
-    materials: Set<Material>) {
+    materials: Set<Material>, vertexLit: Set<Material> = new Set()) {
     // a model reload: the previous model's sun, shadows and watch go first
     live.get(scene)?.dispose();
     live.set(scene, this);
     this.structureSet = new Set(structure);
-    for (const m of materials) new DayReliefPlugin(m, this.state);
-    // the sun on the lightmapped walls alone; everything of the structure casts
-    const lit = structure.filter((m) => !!m.material && materials.has(m.material));
+    for (const m of materials) new DayReliefPlugin(m, this.state, false);
+    for (const m of vertexLit) new DayReliefPlugin(m, this.state, true);
+    // the sun on the lightmapped walls and the vertex-lit structure alone; everything of the structure casts
+    const lit = structure.filter((m) => !!m.material && (materials.has(m.material) || vertexLit.has(m.material)));
     this.sun = new DirectionalLight(RELIEF_LIGHT, new Vector3(-0.4, -1, -0.6), scene);
     this.sun.specular = new Color3(0, 0, 0);
     this.sun.intensity = 0;
@@ -121,7 +135,7 @@ export class DayRelief {
       map.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
     }
     for (const m of lit) m.receiveShadows = true;
-    tapDebug(`day relief: the sun on ${lit.length} of ${structure.length} structure mesh(es) by day, shadow map ${touch ? 1024 : 2048} px, fill ${RELIEF_FILL}, sun x${RELIEF_SUN}`);
+    tapDebug(`day relief: the sun on ${lit.length} of ${structure.length} structure mesh(es) by day, shadow map ${touch ? 1024 : 2048} px, fill ${RELIEF.fill}/${RELIEF.vertexFill}, sun x${RELIEF.sun}`);
     // what casts changes with the floor shown and the ceilings (overview hides them): drawn again only then
     this.watch = scene.onBeforeRenderObservable.add(() => {
       if (!this.state.on) return;
@@ -138,7 +152,7 @@ export class DayRelief {
   update(nightT: number, sunDir: readonly [number, number, number], sunIntensity: number): void {
     const on = reliefOn(nightT);
     this.state.on = on ? 1 : 0;
-    this.sun.intensity = on ? sunIntensity * RELIEF_SUN : 0;
+    this.sun.intensity = on ? sunIntensity * RELIEF.sun : 0;
     const dir = new Vector3(...sunDir);
     this.sun.direction = dir;
     const key = `${on}|${sunDir.map((v) => v.toFixed(3)).join(",")}`;

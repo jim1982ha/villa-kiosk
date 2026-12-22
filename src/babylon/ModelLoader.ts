@@ -1122,7 +1122,7 @@ export async function loadModelInto(
         for (const m of structureMeshes) l.excludedMeshes.push(m);
       }
       // by day, the sun on these walls with its shadows, the baked light their soft fill (dayRelief.ts)
-      dayRelief = new DayRelief(scene, structureMeshes, lmMats as unknown as Set<Material>);
+      dayRelief = new DayRelief(scene, structureMeshes, lmMats as unknown as Set<Material>, new Set(vlitMats.values()));
       // Night lightmap: swap the atlas at solar midnight of the twilight ramp
       // (a hard swap — smoothly crossfading two lightmaps needs a shader
       // plugin; day-only bakes never get here and use exposure dimming).
