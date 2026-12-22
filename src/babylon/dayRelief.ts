@@ -46,7 +46,10 @@ const ANCHOR = "finalColor\\.rgb\\*=lightmapColor\\.rgb;()";
  *  lightmapped wall (times its baked light), and on the vertex-lit structure (times its vertex light, which also
  *  scales the sun there, as the other app does: the gaps between stones stay dark). A field so the render rig can
  *  try others; the app never writes it. */
-export const RELIEF = { sun: 0.8, fill: 0.8, vertexFill: 0.7, bias: 0.003, normalBias: 0.05 };
+// ⚠️ THE SHADOW OFFSET IS SMALL ON PURPOSE (owner, 2026-12-22): 0.0005/0.01 drew stripes on the white walls (the walls
+// shading themselves); 0.003/0.05 cured them but opened a gap where a wall meets its ceiling, and the sun drew a band
+// of light along the 2F walls. 0.001/0.02 was measured in the render rig with his GLB to do neither.
+export const RELIEF = { sun: 0.8, fill: 0.8, vertexFill: 0.7, bias: 0.001, normalBias: 0.02, backFaces: false };
 export const RELIEF_LIGHT = "structureSun";
 
 const GLSL = `
@@ -133,6 +136,7 @@ export class DayRelief {
     this.shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
     this.shadows.bias = RELIEF.bias;
     this.shadows.normalBias = RELIEF.normalBias;
+    this.shadows.forceBackFacesOnly = RELIEF.backFaces;
     // ⚠️ A ROOM UNDER ITS CEILING STAYS IN THE SHADE (owner, 2026-12-22: "i see shadow of the palm tree on the interior
     // wall … there should be a virtual (not-visible) ceiling"): the overview hides the ceilings to show the rooms, and a
     // hidden mesh casts nothing, so the sun reached every room. Each ceiling gets a twin that only the shadow draws —

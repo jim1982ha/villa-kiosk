@@ -1,3 +1,7 @@
+## 2.496.1079
+
+- Trial: no thin lines of sunlight along the top of the walls under a ceiling; the walls stay free of stripes.
+
 ## 2.496.1078
 
 - A VESTA window left in the background on a computer no longer logs an error every 30 seconds after it frees its 3D view.
