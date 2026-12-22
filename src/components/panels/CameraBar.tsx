@@ -3,13 +3,14 @@
 // online/offline day layered with its motion sensor's (cameraDayBar.ts), slim and aligned with the buttons. ⚠️ THE VIDEO
 // PLAYER'S LOOK (owner, 2026-12-07, the approved mock-up): a thin line in the status colours, what the camera SAW
 // (motion) standing on it as rectangles, the hours under it and LIVE at its right end; a tap opens the picture taken in
-// that slice (cameraMarks), and the picture shown stands where LIVE stood. On the side rail (a phone held sideways) it
-// is the history band every window draws, run top to bottom (StateTimeline `vertical`).
+// that slice (cameraMarks), and the picture shown stands where LIVE stood. ⚠️ THE SAME ON EVERY SCREEN (owner,
+// 2026-12-22: "make it appear horizontally the same way it appears on other form screen factor"): a phone held
+// sideways draws it along the bottom too, never the side rail it had.
 // What it draws and picks is cameraDayBar.ts, by value; the band's cells, look and tooltip are StateTimeline's.
 
 import { useMemo } from "react";
 import { useHistorySource } from "@/hooks/useHistorySource";
-import StateTimeline, { BandTip, useBandCells, useBandLook } from "./StateTimeline";
+import { BandTip, useBandCells, useBandLook } from "./StateTimeline";
 import { useChartPointer } from "./useChartPointer";
 import { useStatusRule } from "./PanelActionsContext";
 import { ChartEmpty } from "./LineChart";
@@ -17,19 +18,15 @@ import { cellAt, distinctStates, type Cell } from "@/utils/timelineCells";
 import type { StateHistoryPoint } from "@/types/ha.types";
 import type { HistoryStatus } from "@/utils/statisticsSeries";
 import {
-  CAMERA_BAR_BASELINE, CAMERA_BAR_HOURS, cameraBarColour, cameraBarHistory, cameraBarPx, cameraBarWords, momentFrac, momentWords,
+  CAMERA_BAR_BASELINE, CAMERA_BAR_HOURS, cameraBarColour, cameraBarHistory, cameraBarWords, momentFrac, momentWords,
   pickOnBar, playerHours, playerRuns,
 } from "./cameraDayBar";
 
-export default function CameraBar({ cameraId, motionId, withLinkedStrip, vertical, shownAt, onPick }: {
+export default function CameraBar({ cameraId, motionId, shownAt, onPick }: {
   cameraId: string;
   /** Its motion sensor (its linked entity when that detects presence: windowRows); a camera linked to anything else
    *  shows its reachability only. */
   motionId?: string;
-  /** A linked sensor's strip under it (the frame's, BasePanel): the two together keep the buttons' height. */
-  withLinkedStrip: boolean;
-  /** The side rail (useRailLayout): the band, run top to bottom. */
-  vertical: boolean;
   /** The moment of the picture shown, when one is (epoch ms). */
   shownAt?: number;
   /** A tap: [from, to) in epoch ms, the slice whose picture to open. */
@@ -42,18 +39,13 @@ export default function CameraBar({ cameraId, motionId, withLinkedStrip, vertica
     : [], [barStates, cameraId, motionId]);
   // its device's rule, for the bar's colours (a critical camera's lost contact amber, its motion part too)
   const colorFor = cameraBarColour(useStatusRule());
-  if (!vertical) return <PlayerLine data={history} status={status} colorFor={colorFor} shownAt={shownAt} onPick={onPick} />;
-  return (
-    // an overlay on the video, aligned with its buttons: no legend row (its colours are the map's)
-    <StateTimeline data={history} status={status} height={cameraBarPx(withLinkedStrip)} vertical hours={CAMERA_BAR_HOURS}
-      baselineStates={CAMERA_BAR_BASELINE} legend={false} labelFor={cameraBarWords} colorFor={colorFor} onPick={tapOnBar(onPick)} />
-  );
+  return <PlayerLine data={history} status={status} colorFor={colorFor} shownAt={shownAt} onPick={onPick} />;
 }
 
 /** How far beside a red rectangle a tap still opens it: half a finger's 44 px. */
 const FINGER_REACH_PX = 22;
 
-/** What a tap on either look of the bar opens: the red rectangle under it or within a fingertip of it (pickOnBar). */
+/** What a tap on the bar opens: the red rectangle under it or within a fingertip of it (pickOnBar). */
 const tapOnBar = (onPick: (from: number, to: number) => void) =>
   (cells: readonly Cell[], frac: number, lengthPx: number) => {
     const got = pickOnBar(cells, frac, lengthPx > 0 ? FINGER_REACH_PX / lengthPx : 0);

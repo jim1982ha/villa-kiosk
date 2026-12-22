@@ -1,3 +1,7 @@
+## 2.496.1072
+
+- Camera window on a phone or tablet held sideways: the time bar now runs along the bottom in the same look as on every other screen, instead of down the left edge.
+
 ## 2.496.1071
 
 - Camera window: the time bar is always on its own line above the buttons, the same width on every camera.
