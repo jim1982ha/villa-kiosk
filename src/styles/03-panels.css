@@ -292,9 +292,10 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
    an arbitrary (possibly bright) frame WITHOUT reading as a hard-edged bar
    glued across the picture. */
 .camera-fullscreen { --cam-scrim: rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.55) 55%, transparent 100%; }
-/* ⚠️ ONE ROW: THE TIMELINE, THEN THE BUTTONS (owner, 2026-12-07, the approved mock-up: "make sure the buttons on the side
-   are never overlapping with the timeline bar"): the timeline takes what the buttons leave, 14 px from them; when
-   that is under 160 px (a phone with a camera's own moves) it takes the line above, the buttons keeping the corner. */
+/* ⚠️ THE TIMELINE ALWAYS ON ITS OWN LINE ABOVE THE BUTTONS (owner, 2026-12-22: "Make sure the time line bar always
+   appears above the control button … Don't always appears with the same size … from a camera to another (with or
+   without control available)"): it was beside the buttons when they left it 160 px, so its width followed their count;
+   now it is the whole row's width on every camera, the buttons under it at the right (never overlapping it, 2026-12-07). */
 .camera-bottom-row {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: var(--z-above);
   width: 100%; box-sizing: border-box;
@@ -358,8 +359,8 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 .camera-mark-step.prev { left: calc(12px + env(safe-area-inset-left, 0px)); }
 .camera-mark-step.next { right: calc(12px + env(safe-area-inset-right, 0px)); }
 /* Status strip (online/offline/motion — see CameraPanel's statusHistory).
-   The outer .camera-status-bar claims the full flex:1 space left of the
-   controls, and the StateTimeline fills ALL of it (width: 100% — previously
+   The outer .camera-status-bar claims the whole row above the controls
+   (2026-12-22), and the StateTimeline fills ALL of it (width: 100% — previously
    capped at a fixed 75%, which made the bar's on-screen width track the
    CONTROLS cluster's width instead of the panel: a camera with fewer buttons
    in .camera-controls (no linked-entity toggle, no prev/next) left MORE
@@ -377,7 +378,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
    square rather than stretching — a real bug on mobile, not just a cosmetic
    one, since the tiny square is roughly the SAME footprint as the control
    buttons next to it and reads as a stray extra button. */
-.camera-status-bar { flex: 1 1 160px; min-width: 160px; }
+.camera-status-bar { flex: 1 1 100%; min-width: 160px; }
 .camera-status-bar .state-timeline,
 .camera-status-bar .state-timeline-skeleton {
   width: 100%; border-radius: 14px; background: rgba(255,255,255,0.12);

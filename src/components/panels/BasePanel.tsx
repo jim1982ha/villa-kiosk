@@ -113,6 +113,9 @@ export interface VideoLook {
   names?: ReactNode;
   /** The frame's element, for the window's own use (full screen, a swipe anywhere in it). */
   rootRef?: MutableRefObject<HTMLDivElement | null>;
+  /** What the cross does instead of closing the window, while the window shows something over its picture (the
+   *  camera's snapshot: back to live, owner 2026-12-22). Escape and Back keep their own way. */
+  closeTo?: { label: string; go: () => void };
 }
 
 export default function BasePanel({ title, entityId, icon, className, headerActions, footerLeading, history, belowHistory, video, onClose, children }: Props) {
@@ -388,7 +391,7 @@ function VideoFrame({ label, entityId, offline, look, onClose }: {
             {rows.filter(isSwitchRow).map((r) => <VideoSwitch key={`${r.role} ${r.entityId}`} row={r} style={vOrder(5)} />)}
             {look.controls}
             {back && <Button on="photo" icon={<ArrowLeft />} label={`Back to ${back.label}`} style={vOrder(1)} onClick={back.go} />}
-            <Button on="photo" icon={<X />} label="Close" style={vOrder(1)} onClick={onClose} />
+            <Button on="photo" icon={<X />} label={look.closeTo?.label ?? "Close"} style={vOrder(1)} onClick={look.closeTo?.go ?? onClose} />
           </div>
         </div>
       </div>
