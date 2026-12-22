@@ -431,7 +431,9 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
      this one. Anything that needs to know "is this rail layout" now asks the
      query rather than restating it. */
   :root { --cam-rail-layout: 1; }
-  .camera-fullscreen { flex-direction: row; align-items: stretch; }
+  /* --cam-cols: two button columns' room from the right edge, kept clear by the names, the time bar and a picture's
+     arrows (one definition, 2026-12-22) */
+  .camera-fullscreen { flex-direction: row; align-items: stretch; --cam-cols: calc(2 * var(--cam-btn) + 16px + var(--cam-edge)); }
   .camera-bottom-row { display: contents; }
 
   .camera-viewport { order: 0; flex: 1 1 auto; min-width: 0; }
@@ -458,7 +460,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
      a camera with its moves fits two columns at a phone's height) */
   .camera-header {
     padding-left: calc(14px + env(safe-area-inset-left, 0px));
-    padding-right: calc(2 * var(--cam-btn) + 16px + var(--cam-edge));
+    padding-right: var(--cam-cols);
   }
   /* svg sizing is the base (non-landscape) rule now — same 55% at every
      button size this cluster ever renders at, so it doesn't need repeating
@@ -470,7 +472,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
      room, as the names above, so it is the same width on every camera), the linked sensor's strip under it. */
   .camera-status-bar {
     position: absolute; left: 0; bottom: 0; z-index: var(--z-above);
-    right: calc(2 * var(--cam-btn) + 16px + var(--cam-edge));
+    right: var(--cam-cols);
     min-width: 0; box-sizing: border-box;
     padding: 28px 14px max(10px, var(--safe-bottom)) calc(14px + env(safe-area-inset-left, 0px));
     background: linear-gradient(to top, var(--cam-scrim));
@@ -488,11 +490,12 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
     background: linear-gradient(to left, rgba(0, 0, 0, 0.8) 0, transparent calc(2 * var(--cam-btn) + 40px));
   }
   .camera-viewport { width: 100%; }
-  /* ⚠️ A PICTURE'S ARROWS CLEAR OF THE BUTTON COLUMNS (owner, 2026-12-22: "the button to slide to the right of the
-     snapshot appears misplaced … displayed behind the control camera buttons"): the right one stands where the bar and
-     the names end, two columns' room from the edge, the left one where they start, on every camera. */
-  .camera-mark-step.prev { left: calc(14px + env(safe-area-inset-left, 0px)); }
-  .camera-mark-step.next { right: calc(2 * var(--cam-btn) + 16px + var(--cam-edge)); }
+  /* ⚠️ A PICTURE'S ARROWS CLEAR OF THE BUTTON COLUMNS AND BALANCED (owner, 2026-12-22: "the button to slide to the
+     right … displayed behind the control camera buttons", then "make sure the left and right buttons appear aligned
+     within the picture view … they seem unbalanced"): the same distance from both edges, two button columns' room, so
+     they stand as a pair over the centred picture, clear of the buttons, on every camera. */
+  .camera-mark-step.prev { left: var(--cam-cols); }
+  .camera-mark-step.next { right: var(--cam-cols); }
   /* Re-target the fade: .camera-bottom-row generates no box here (display:
      contents, see this query's opening comment), so the portrait rule that
      fades it has nothing to act on. */
