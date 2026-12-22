@@ -37,6 +37,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { tapDebug } from "@/utils/tapDebug";
 import { isCeilingMesh } from "./meshRoles";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 
 /** The line the day light is wrapped around (pbrBlockFinalColorComposition): lampGlow's anchor, spelt with an empty
  *  group. ⚠️ A KEY OF ITS OWN: Babylon joins every plugin's code for one key and fills only the first `$0`, so the
@@ -49,7 +50,7 @@ const ANCHOR = "finalColor\\.rgb\\*=lightmapColor\\.rgb;()";
 // ⚠️ THE SHADOW OFFSET IS SMALL ON PURPOSE (owner, 2026-12-22): 0.0005/0.01 drew stripes on the white walls (the walls
 // shading themselves); 0.003/0.05 cured them but opened a gap where a wall meets its ceiling, and the sun drew a band
 // of light along the 2F walls. 0.001/0.02 was measured in the render rig with his GLB to do neither.
-export const RELIEF = { sun: 0.8, fill: 0.8, vertexFill: 0.7, bias: 0.001, normalBias: 0.02, backFaces: false };
+export const RELIEF = { sun: 0.8, fill: 0.8, vertexFill: 0.7, bias: 0.001, normalBias: 0.02, backFaces: false, ceilingOverlap: 0.03 };
 export const RELIEF_LIGHT = "structureSun";
 
 const GLSL = `
@@ -92,6 +93,48 @@ class DayReliefPlugin extends MaterialPluginBase {
     if (shaderType !== "fragment") return null;
     return this.vertexLit ? { CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: GLSL_VLIT } : { [`!${ANCHOR}`]: GLSL };
   }
+}
+
+/** A ceiling's shadow twin made a little wider than its rooms, each piece (vertices joined by triangles: a room, or part of one) by `by` of its own size, at most a wall's thickness, away from its
+ *  middle in the ceiling's plane (owner, 2026-12-22: thin lines of light across the 2F walls — the sun through the
+ *  hair-thin crack the shadow map leaves where a ceiling's edge meets its wall). Its own geometry: the ceiling seen
+ *  keeps its own. The ceiling's flat axis is the one it spans least. */
+function widen(twin: Mesh, by: number): void {
+  const pos = twin.getVerticesData(VertexBuffer.PositionKind);
+  const idx = twin.getIndices();
+  if (!pos || !idx || by <= 0) return;
+  twin.makeGeometryUnique();
+  const n = pos.length / 3;
+  const span = [0, 1, 2].map((a) => { let lo = Infinity, hi = -Infinity; for (let i = a; i < pos.length; i += 3) { lo = Math.min(lo, pos[i]); hi = Math.max(hi, pos[i]); } return hi - lo; });
+  const flat = span.indexOf(Math.min(...span));
+  const [u, v] = [0, 1, 2].filter((a) => a !== flat);
+  // never more than a wall's thickness: 0.3% of the whole ceiling (6-12 cm on a 20-40 m villa), so a large piece does
+  // not stick out past the outer wall like an eave and shade its top (review, 2026-12-22)
+  const cap = 0.003 * Math.max(span[u], span[v]);
+  // the rooms' pieces: vertices joined by a triangle
+  const root = Array.from({ length: n }, (_, i) => i);
+  const find = (i: number): number => { while (root[i] !== i) { root[i] = root[root[i]]; i = root[i]; } return i; };
+  for (let t = 0; t + 2 < idx.length; t += 3) {
+    const a = find(idx[t]), b = find(idx[t + 1]), c = find(idx[t + 2]);
+    root[b] = a; root[c] = a;
+  }
+  const sum = new Map<number, [number, number, number, number, number, number, number]>();
+  for (let i = 0; i < n; i++) {
+    const r = find(i);
+    const s0 = sum.get(r) ?? [0, 0, 0, Infinity, -Infinity, Infinity, -Infinity];
+    const pu = pos[i * 3 + u], pv = pos[i * 3 + v];
+    sum.set(r, [s0[0] + pu, s0[1] + pv, s0[2] + 1, Math.min(s0[3], pu), Math.max(s0[4], pu), Math.min(s0[5], pv), Math.max(s0[6], pv)]);
+  }
+  const out = Float32Array.from(pos);
+  for (let i = 0; i < n; i++) {
+    const [su, sv, k, ulo, uhi, vlo, vhi] = sum.get(find(i))!;
+    const cu = su / k, cv = sv / k;
+    const grow = Math.min(by * Math.max(uhi - ulo, vhi - vlo), cap);
+    const du = pos[i * 3 + u] - cu, dv = pos[i * 3 + v] - cv, d = Math.hypot(du, dv);
+    if (d > 0) { out[i * 3 + u] += (du / d) * grow; out[i * 3 + v] += (dv / d) * grow; }
+  }
+  twin.setVerticesData(VertexBuffer.PositionKind, out, false);
+  twin.refreshBoundingInfo();
 }
 
 /** Take a scene's day light off (a model reload, whatever the new model is). */
@@ -146,6 +189,7 @@ export class DayRelief {
       if (!isCeilingMesh(m) || !(m as Mesh).clone) continue;
       const twin = (m as Mesh).clone(`${m.name}__shadow`, m.parent, true);
       if (!twin) continue;
+      widen(twin as Mesh, RELIEF.ceilingOverlap);
       twin.layerMask = 0;
       twin.isPickable = false;
       twin.setEnabled(true);

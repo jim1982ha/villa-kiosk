@@ -1,3 +1,7 @@
+## 2.496.1081
+
+- Trial: no thin lines of sunlight across the walls of a room under a ceiling, even with a low sun.
+
 ## 2.496.1080
 
 - Night: a villa with its own night look is shown as it was made, without a second darkening on top. Night dimming now only dims the devices' lights.
