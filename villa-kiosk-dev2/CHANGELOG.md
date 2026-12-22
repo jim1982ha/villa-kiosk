@@ -1,3 +1,8 @@
+## 2.496.1071
+
+- Camera window: the time bar is always on its own line above the buttons, the same width on every camera.
+- While a snapshot is shown, the cross at the bottom goes back to the live view instead of closing the window.
+
 ## 2.496.1070
 
 - TV remote: the Web Browser shows its own logo (not a "B") in the window and the remote, and is ringed in the app row while it is on screen.
