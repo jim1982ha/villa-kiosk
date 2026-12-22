@@ -54,11 +54,14 @@ export function resolveLook(i: LookInputs): Look {
   // (The same rule as the sun's lights — sunState.nightLerp.)
   const lerp = nightLerp(i.isDay ? 0 : i.nightDimming);
   // Baked structure ignores every light, so night reaches it only through
-  // exposure: a night atlas is already dark and only ADDS dimming (floor 0.5);
-  // a single daytime atlas needs the full day→0.45 range to read as night at
-  // all. A non-baked villa is lit by the sun pass and keeps Settings' value.
-  const exposure = i.baked && !i.isDay
-    ? i.exposure * (i.nightAtlas ? lerp(1, 0.5) : lerp(1, 0.45))
+  // exposure — when it has nothing else: a single daytime atlas needs the
+  // day→0.45 range to read as night at all. ⚠️ A NIGHT ATLAS IS THE NIGHT LOOK,
+  // NOTHING ON TOP (owner, 2026-12-22: "remove the additional dark effect that
+  // is added on top of the dark mode"): it is baked dark, and Night dimming
+  // darkened the whole view again (×0.75 at its default 0.5). A non-baked villa
+  // is lit by the sun pass and keeps Settings' value.
+  const exposure = i.baked && !i.isDay && !i.nightAtlas
+    ? i.exposure * lerp(1, 0.45)
     : i.exposure;
   // The IBL cube is a fixed DAYTIME sky; at full strength after dark it dumps
   // a cold blue-grey ambient on every wall, so it counts for less at night.

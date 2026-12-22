@@ -243,7 +243,7 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
           tip="The overall exposure of the 3D view. Updates live." min={0.6} max={2} step={0.05} at={v.render.exposure}
           onChange={(exposure) => applyRender({ exposure })} />
         <SettingSlider icon={<MoonStar size={16} />} label="Night dimming" value={settingValue.times(v.render.nightDimming)}
-          tip="How much extra dimming applies at night. Updates live." min={0} max={1} step={0.1} at={v.render.nightDimming}
+          tip="How much the lights on the devices dim at night; a villa with its own night look keeps it as made. Updates live." min={0} max={1} step={0.1} at={v.render.nightDimming}
           onChange={(nightDimming) => applyRender({ nightDimming })} />
         {/* Light effect strength scales a lit fixture's room illumination in BOTH villa flavours (2.31.0): the floor
             "light pool" decal in baked-lighting villas (babylon/LightPools.ts), the real PointLight's intensity in
