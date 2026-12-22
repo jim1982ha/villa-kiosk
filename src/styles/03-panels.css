@@ -488,6 +488,11 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
     background: linear-gradient(to left, rgba(0, 0, 0, 0.8) 0, transparent calc(2 * var(--cam-btn) + 40px));
   }
   .camera-viewport { width: 100%; }
+  /* ⚠️ A PICTURE'S ARROWS CLEAR OF THE BUTTON COLUMNS (owner, 2026-12-22: "the button to slide to the right of the
+     snapshot appears misplaced … displayed behind the control camera buttons"): the right one stands where the bar and
+     the names end, two columns' room from the edge, the left one where they start, on every camera. */
+  .camera-mark-step.prev { left: calc(14px + env(safe-area-inset-left, 0px)); }
+  .camera-mark-step.next { right: calc(2 * var(--cam-btn) + 16px + var(--cam-edge)); }
   /* Re-target the fade: .camera-bottom-row generates no box here (display:
      contents, see this query's opening comment), so the portrait rule that
      fades it has nothing to act on. */
