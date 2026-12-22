@@ -1,3 +1,7 @@
+## 2.496.1082
+
+- Interface theme: System now gives the same dark as Dark after sunset, without a second, dimmer night look.
+
 ## 2.496.1081
 
 - Trial: no thin lines of sunlight across the walls of a room under a ceiling, even with a low sun.

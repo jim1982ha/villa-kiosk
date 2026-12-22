@@ -69,8 +69,8 @@ export const STATUS_COLOR = {
 
 export type StatusKey = keyof typeof STATUS_COLOR;
 
-/** The resolved themes (<html data-theme>: ConfigContext, an "auto" kiosk's sun included). */
-export type ThemeName = "light" | "dark" | "night";
+/** The resolved themes (<html data-theme>: ConfigContext). */
+export type ThemeName = "light" | "dark";
 
 /**
  * THE table's colours as each theme's hexes — the ONE mirror of the status tokens (01-base.css, which define every
@@ -80,13 +80,12 @@ export type ThemeName = "light" | "dark" | "night";
  * colour_rules.mjs holds each value equal to its token. `noValue`: a mesh has no empty track, so the quiet
  * --status-off a resting object takes. ⚠️ EVERY THEME (owner, 2026-11-22, colour code rule 7: the same meaning in each
  * theme, in its own shade): it held the light theme's only, so the 3D villa and the room numbers kept the light
- * shades on a dark or night map. babylon/colors follows the theme in force (syncStatusTheme).
+ * shades on a dark map. babylon/colors follows the theme in force (syncStatusTheme).
  */
 export const STATUS_HEX_BY_THEME: Record<ThemeName, Record<StatusKey, string>> = {
   //            --status-usual --status-active --status-pending --status-warning --status-lost --status-off
   light: { usual: "#34845A", active: "#B24232", transitional: "#2B67C0", warn: "#B8801F", unavailable: "#9A9F98", noValue: "#D8D3C7" },
   dark: { usual: "#4FC07E", active: "#E2685A", transitional: "#6A9BEC", warn: "#E0A93A", unavailable: "#C9CCC6", noValue: "#333833" },
-  night: { usual: "#3E8F62", active: "#A4483C", transitional: "#4A72BC", warn: "#A87C2A", unavailable: "#A9ADA6", noValue: "#23261F" },
 };
 /** The light theme's: what reads before any theme is known (EntityCategories' fallbacks before the stylesheet). */
 export const STATUS_HEX: Record<StatusKey, string> = STATUS_HEX_BY_THEME.light;
@@ -94,7 +93,7 @@ export const STATUS_HEX: Record<StatusKey, string> = STATUS_HEX_BY_THEME.light;
 /** The theme in force: <html data-theme>, the light theme before it is written (or with no document). */
 export function themeInForce(): ThemeName {
   const t = typeof document === "undefined" ? null : document.documentElement.getAttribute("data-theme");
-  return t === "dark" || t === "night" ? t : "light";
+  return t === "dark" ? t : "light";
 }
 
 /** A stretch older than what the villa's system keeps (NOT_KEPT, NO_RECORD): nothing to show, the empty track — its

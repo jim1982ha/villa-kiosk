@@ -1,13 +1,12 @@
 // src/hooks/useResolvedTheme.ts
 // Subscribe to the RESOLVED theme — the `data-theme` attribute ConfigContext
-// writes on <html>, i.e. light/dark/night after "auto" has been resolved
-// against the real sun position (utils/themeTime).
+// writes on <html>, i.e. light or dark after "auto" (System) has been
+// resolved from the OS switch (utils/themeTime).
 //
 // Why a hook and not `config.theme`: they answer different questions. A
 // component that paints a theme-dependent colour needs to re-render whenever
-// the colour changes, and `config.theme` does not move at all for two of the
-// three ways that happens — an "auto" kiosk crossing into night at dusk, and
-// the OS light/dark switch. All three DO end at the same attribute write, so
+// the colour changes, and `config.theme` does not move at all for one of the
+// two ways that happens — the OS light/dark switch under "auto". Both DO end at the same attribute write, so
 // watching the attribute catches every path by construction.
 //
 // Why it matters even though the colours come from CSS custom properties:
@@ -33,7 +32,7 @@ function getSnapshot(): string {
 }
 
 /**
- * The active theme name ("light" | "dark" | "night", or "" before the first
+ * The active theme name ("light" | "dark", or "" before the first
  * resolve). Components that compute a colour in JS should USE the returned
  * value somewhere React can see — the simplest honest place is a `key`, since
  * a baked badge image genuinely IS a different image per theme.
