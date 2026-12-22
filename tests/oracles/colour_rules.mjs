@@ -117,7 +117,7 @@ ck("the pills have the same six keys, six distinct classes, each drawn by the st
 const css = src("styles/01-base.css");
 const block = (sel) => { const i = css.indexOf(`${sel} {`); return css.slice(i, css.indexOf("\n}", i)); };
 const val = (b, name) => (b.match(new RegExp(`--${name}:\\s*([^;]+);`)) ?? [])[1]?.trim();
-const BASE = block(":root"), THEMES = { light: BASE, dark: block(':root[data-theme="dark"]'), night: block(':root[data-theme="night"]') };
+const BASE = block(":root"), THEMES = { light: BASE, dark: block(':root[data-theme="dark"]') };
 const themeBad = [];
 for (const [name, b] of Object.entries(THEMES)) {
   const own = (t) => val(b, t) ?? val(BASE, t);

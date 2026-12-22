@@ -149,6 +149,8 @@ function VillaScene({
     // the next opening of this device shows the villa pictures (deviceVerdict), before any 3D work
     note3dOutcome({ kind: "slow" });
     managerRef.current?.dispose();
+    // forgotten with its scene, as on unmount: the villa's next state would otherwise reach a disposed manager
+    managerRef.current = null;
   }, [slow]);
   // Full copyable diagnostics report shown on the error / crash-loop screens.
   const [report, setReport] = useState("");
@@ -783,6 +785,10 @@ function VillaScene({
       handle.revoke();
       cbRef.current.onManager(null);
       manager.dispose();
+      // ⚠️ FORGOTTEN WITH ITS SCENE (2026-12-22: a parked window logged "Cannot read properties of null (reading
+      // 'apply')" every 30 s): the state pipe below kept the parked manager and handed it each state the villa sent,
+      // whose visuals were gone. Back on screen the page reopens (reopen), with a manager of its own.
+      if (managerRef.current === manager) managerRef.current = null;
     };
     const onVisibility = () => {
       if (document.hidden) {

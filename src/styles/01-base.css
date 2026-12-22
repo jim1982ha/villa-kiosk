@@ -1,11 +1,9 @@
 /* VESTA — brand theme. Plain CSS + custom properties only.
  *
  * Theming is fully variable-driven: the default `:root` is the LIGHT palette,
- * `:root[data-theme="dark"]` overrides for dark, `:root[data-theme="night"]`
- * is a further-dimmed, warmer dark for a bedroom-mounted tablet after hours.
- * "auto" is NOT a fourth CSS block — it can't be, because choosing night over
- * plain dark needs the real sun position (ConfigContext.tsx resolves it in JS
- * via utils/themeTime.ts and stamps the concrete data-theme value here reads).
+ * `:root[data-theme="dark"]` overrides for dark. "auto" (System) is resolved in
+ * JS (ConfigContext.tsx via utils/themeTime.ts) from the OS light/dark switch,
+ * which stamps the concrete data-theme value here reads.
  * Every colour below is a semantic variable so a whole theme swaps by
  * redefining one block; component CSS never hardcodes a colour.
  *
@@ -398,55 +396,6 @@
   --cat-network: #62B584;
   --cat-energy: #5AA3C9;
   --cat-access-control: #A48BE0;
-  --cat-others: #93A199;
-}
-
-/* ---- Night theme (explicit; also what "auto" resolves to overnight — see
-   utils/themeTime.ts) ---- Lower luminance than dark, warmer, no pure white
-   anywhere: a wall tablet mounted in a bedroom must not act as a lamp. */
-:root[data-theme="night"] {
-  --bg-base: #0A0C0A;
-  --bg-panel: rgba(10, 12, 10, 0.90);
-  --bg-overlay: rgba(10, 12, 10, 0.97);
-  --bg-modal: #0F120F;
-  --bg-card: rgba(18, 21, 18, 0.90);
-  --bg-input: rgba(201, 196, 182, 0.07);
-
-  --accent: #3E7F5C;
-  --accent-strong: #2F6B4F;
-  --accent-soft: rgba(62, 127, 92, 0.14);
-  --accent-warm: #A87C2A;
-  --accent-teal: #24997e;
-
-  --text-primary: #C9C4B6;
-  --text-secondary: #7E837B;
-  --text-dim: #565B55;
-  --text-on-accent: #0A0C0A;
-
-  --status-usual: #3E8F62;
-  --status-active: #A4483C;
-  --status-off: #23261F;
-  --status-pending: #4A72BC;
-  --status-warning: #A87C2A;
-  --status-lost: #A9ADA6;
-
-  --hairline: rgba(201, 196, 182, 0.10);
-  --hairline-strong: rgba(201, 196, 182, 0.18);
-  --chip-bg: rgba(10, 12, 10, 0.70);
-  --topbar-fade: rgba(10, 12, 10, 0.78);
-  /* Halo behind bare top-bar icons/type that no longer sit on a plate.
-     It is the THEME'S OWN GROUND, near-opaque — so it lifts a dark glyph off
-     a night render in light mode and a light glyph off a bright sky in dark
-     mode, which a single hardcoded shadow colour cannot do. */
-  --hud-icon-halo: rgba(10, 12, 10, 0.94);
-  --card-scrim: rgba(0, 0, 0, 0.85);
-  --shadow: rgba(0, 0, 0, 0.7);
-
-  --cat-comfort: #D98A5C;
-  --cat-light: #DFAB4D;
-  --cat-network: #62B584;
-  --cat-energy: #5AA3C9;
-  --cat-access-control: #8C76C8;
   --cat-others: #93A199;
 }
 

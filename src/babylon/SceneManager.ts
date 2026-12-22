@@ -1028,10 +1028,7 @@ export class SceneManager {
    *
    * Read from the RESOLVED theme on <html>, not from `config.theme`. Those are
    * different questions: config.theme can be "auto", and ConfigContext resolves
-   * that against the real sun position (utils/themeTime) into light/dark/NIGHT.
-   * Re-deriving it here from `prefers-color-scheme` gave a second, disagreeing
-   * answer that has no idea night exists — so an auto kiosk at dusk could sit
-   * on the night palette everywhere except this backdrop.
+   * that (utils/themeTime) into light or dark; the attribute is the one answer.
    */
   private overviewBackdropColor(): Color4 {
     const isLight = document.documentElement.getAttribute("data-theme") === "light";
@@ -1041,9 +1038,8 @@ export class SceneManager {
   }
 
   /**
-   * The theme actually changed on screen. ONE signal for all three ways that
-   * can happen — Settings, an "auto" kiosk crossing into night at dusk, and
-   * the OS light/dark switch — because all three end at the same place:
+   * The theme actually changed on screen. ONE signal for both ways that can
+   * happen — Settings and the OS light/dark switch — because both end at the same place:
    * ConfigContext writing `data-theme` on <html>. Watching the attribute
    * therefore catches every path by construction, where watching
    * `config.theme` catches only the first (it never changes for the other two,
@@ -1857,7 +1853,7 @@ export class SceneManager {
     this.visuals.setLightingMode(result.lighting);
     this.lightingModeNow = result.lighting;
     this.renderFx.setLightingMode(result.lighting);
-    this.sun.setLightingMode(result.lighting, result.nightBlend, result.glassDim);
+    this.sun.setLightingMode(result.lighting, result.nightBlend, result.glassDim, result.dayRelief);
     // How many materials an environment change can actually reach on this
     // model. 2.496.47 built sky reflections, released and reverted them because
     // the answer was "nearly none" — a question this line now asks every load.

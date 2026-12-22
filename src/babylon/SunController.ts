@@ -14,6 +14,7 @@ import { type AppConfig } from "@/config/AppConfig";
 import type { FrameRequests } from "./frameScheduler";
 import type { SceneLook } from "./sceneLook";
 import type { LightingMode } from "./lightingMode";
+import type { DayRelief } from "./dayRelief";
 import { sunLights } from "./sunState";
 import { guessedMoment, skyMoment, type SkyMoment } from "./skyMoment";
 import { clockTime } from "@/utils/dateText";
@@ -48,6 +49,8 @@ export class SunController {
   // the windows stay day-bright white panels all night). Driven with the
   // same twilight factor as nightBlend, in baked AND unbaked modes.
   private glassDim: ((t: number) => void) | null = null;
+  /** A lightmapped structure's daylight (dayRelief.ts): the sun on its walls by day. */
+  private relief: DayRelief | null = null;
 
   constructor(
     scene: Scene,
@@ -117,8 +120,10 @@ export class SunController {
     mode: LightingMode,
     nightBlend?: (t: number) => void,
     glassDim?: (t: number) => void,
+    relief?: DayRelief,
   ): void {
     this.structureUnlit = mode.structureUnlit;
+    this.relief = relief ?? null;
     this.nightBlend = nightBlend ?? null;
     this.glassDim = glassDim ?? null;
     this.look.setBaked(mode.structureUnlit, !!nightBlend);
@@ -280,14 +285,10 @@ export class SunController {
     // Baked mode, two flavours:
     // • Dual-atlas / lightmap GLB (pipeline ≥2.1.0): the structure crossfades
     //   (or hard-swaps) between its day and sun-free night bakes, so night is
-    //   ALREADY dark from the atlas. But that darkness is fixed — nothing the
-    //   "Night dimming" slider does reaches the baked structure, because its
-    //   IBL/hemi/sun are all zeroed or replaced by the flat lightmap fill. So
-    //   the slider only ever changed the ENTITY meshes (lamps), which read as
-    //   "night dimming only affects the bulbs/windows". Apply nightDimming to
-    //   the scene EXPOSURE here too so it dims the whole night scene, structure
-    //   included: nd=0 leaves the night atlas exactly as baked (the long-
-    //   standing look), higher nd deepens it toward `min`.
+    //   ALREADY dark from the atlas, and that is the night look: nothing is
+    //   added on top (owner, 2026-12-22: "remove the additional dark effect
+    //   that is added on top of the dark mode"; it was an exposure drop with
+    //   nightDimming). The slider dims the scene's lights, so the devices.
     // • Single-atlas GLB: the texture is a fixed daytime render, so the only
     //   way to sell "night" is post-processing — scale the user's exposure down
     //   after dark, deepening with nightDimming.
@@ -297,6 +298,8 @@ export class SunController {
     if (this.structureUnlit) {
       if (this.nightBlend) this.nightBlend(nightT);
     }
+    // the lightmapped walls by day: the sun on each face, its shadows, the bake their soft fill
+    this.relief?.update(nightT, m.light.dir, L.sunIntensity);
     // Window panes dim on the same twilight ramp (see the field's comment) —
     // in every mode, since no bake, lightmap or scene light drives them.
     this.glassDim?.(nightT);

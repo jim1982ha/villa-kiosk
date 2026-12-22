@@ -144,32 +144,18 @@ export function ConfigProvider({ children, world }: { children: ReactNode; world
     else if (!opening && !said) setStoreProblem(NOT_STORED_LINE);
   }, [config, stores]);
 
-  // Reflect the chosen theme onto the document root so the CSS variable
-  // blocks (:root[data-theme="dark"/"night"]) take effect. "auto" resolves
-  // HERE, not via a CSS media query alone — picking "night" over "dark" needs
-  // the real sun position (utils/themeTime.ts), which CSS has no way to
-  // express. Re-resolves every few minutes so a kiosk left running overnight
-  // crosses into night without anyone touching Settings, and reacts to the
-  // OS light/dark switch live — mirrors Dashboard.tsx's own hourly sun.sun
-  // fallback for the same "state changes with the clock, not with a render"
-  // reason.
+  // Reflect the chosen theme onto the document root so the CSS variable block (:root[data-theme="dark"]) takes effect.
+  // System ("auto") follows the OS light/dark switch, live (utils/themeTime.ts).
   useEffect(() => {
     const apply = () => {
-      document.documentElement.setAttribute(
-        "data-theme",
-        resolveEffectiveTheme(config.theme, config.latitude, config.longitude),
-      );
+      document.documentElement.setAttribute("data-theme", resolveEffectiveTheme(config.theme));
     };
     apply();
     if (config.theme !== "auto") return;
-    const id = window.setInterval(apply, 5 * 60 * 1000);
     const media = window.matchMedia?.("(prefers-color-scheme: dark)");
     media?.addEventListener("change", apply);
-    return () => {
-      window.clearInterval(id);
-      media?.removeEventListener("change", apply);
-    };
-  }, [config.theme, config.latitude, config.longitude]);
+    return () => media?.removeEventListener("change", apply);
+  }, [config.theme]);
 
   const value = useMemo(
     () => ({

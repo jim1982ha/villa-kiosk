@@ -1,3 +1,39 @@
+## 2.496.1083
+
+- Interface theme: System now gives the same dark as Dark after sunset, without a second, dimmer night look.
+
+## 2.496.1082
+
+- Interface theme: System now gives the same dark as Dark after sunset, without a second, dimmer night look.
+
+## 2.496.1081
+
+- Trial: no thin lines of sunlight across the walls of a room under a ceiling, even with a low sun.
+
+## 2.496.1080
+
+- Night: a villa with its own night look is shown as it was made, without a second darkening on top. Night dimming now only dims the devices' lights.
+
+## 2.496.1079
+
+- Trial: no thin lines of sunlight along the top of the walls under a ceiling; the walls stay free of stripes.
+
+## 2.496.1078
+
+- A VESTA window left in the background on a computer no longer logs an error every 30 seconds after it frees its 3D view.
+
+## 2.496.1077
+
+- Trial: by day the rooms under a ceiling stay in the shade (no palm shadow on an inside wall), the thin stripes on the walls are gone, and the rooms are as bright as before.
+
+## 2.496.1076
+
+- Trial: by day the sun now lights each stone of the stone walls, so each stone shows a lit side and a shaded side. Night looks as before.
+
+## 2.496.1075
+
+- Trial: by day the villa's walls are lit by the sun, each face as it turns to it, with soft shadows, the baked light kept for corners and shade. Night looks as before. Nothing changes in the model file.
+
 ## 2.496.1074
 
 - Camera window held sideways: a snapshot's left and right arrows now sit the same distance from each side, balanced over the picture.

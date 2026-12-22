@@ -25,7 +25,7 @@ export default function InterfaceTheme() {
       <SegmentedGroup ariaLabel="Interface theme" layout="natural" active={config.theme} onChange={(theme) => update({ theme })} options={[
         { key: "light", title: "Light interface theme", label: <Sun size={17} /> },
         { key: "dark", title: "Dark interface theme", label: <Moon size={17} /> },
-        { key: "auto", title: "Auto, follows the system, and dims to the night theme after dark", label: <Monitor size={17} /> },
+        { key: "auto", title: "Follows the system's light or dark setting", label: <Monitor size={17} /> },
       ]} />
     </>
   );
