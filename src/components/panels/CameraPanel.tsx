@@ -471,6 +471,9 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   return (
     <BasePanel title={mapping.label} entityId={mapping.entityId} icon={<Video size={22} />} onClose={onClose} video={{
       rootRef,
+      // ⚠️ THE CROSS OVER A PICTURE GOES BACK TO LIVE (owner, 2026-12-22: "clicking on the bottom … cross (close icon),
+      // shall not leave the camera modal fully, but just go back to the live stream view"), as "tap for live" does
+      closeTo: mark ? { label: "Back to live", go: () => setShown(null) } : undefined,
       // Exiting zoom used to add a button to .camera-controls, shifting every icon there the instant you zoomed in: a
       // pill under the names instead, out of the way of the cluster the user is about to reach for.
       underNames: (zoom.zoomed || mark) && (
