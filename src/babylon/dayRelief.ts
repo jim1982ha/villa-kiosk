@@ -1,0 +1,161 @@
+// src/babylon/dayRelief.ts
+// THE LIGHTMAPPED WALLS LIT BY THE SUN BY DAY (owner, 2026-12-22, comparing the same GLB in his other app: "the quality
+// is less good on VESTA (especially the 3D wall structure)"; the dev2 trial he asked for, "all in 1 release on DEV2 so
+// we can revert easily"). A lightmapped structure renders `albedo × baked light` under a uniform white fill
+// (ModelLoader): every face of a wall the same, no sun, no shadow, so the stone reads flat. By day this replaces that
+// with what the other app draws: the sun on each face as it turns to it, with soft shadows, and the baked light as the
+// soft light of the sky — darker in corners and under roofs, as baked:
+//
+//     day:   finalColor = albedo × sun × N·L × shadow  +  albedo × bakedLight × FILL
+//     night: finalColor = albedo × bakedLight            (unchanged: the night atlas, the lamp glow)
+//
+// ⚠️ THE WHITE FILL STAYS ON (review, 2026-12-22): the structure is more than its lightmapped walls — the ceilings shown
+// in their own colour, a mesh without bake UVs, the panes, the vertex-lit furniture — and the fill is their only light;
+// off by day, a ceiling's underside went black. It stays at 1 for all of them, and the day line takes its `albedo × 1`
+// back out on the lightmapped walls alone. The sun reaches those walls only.
+//
+// ⚠️ NO NEW PICTURE, AND NOTHING IN THE GLB: the baked light is the day lightmap the structure already wears (one upload);
+// the one thing added is the sun's shadow map, 1024 px on a touch screen (about 4 MB), 2048 elsewhere, drawn again only
+// when the sun moves or what casts changes (a floor shown or hidden, the ceilings), never per frame.
+//
+// ⚠️ THE HOOK IS THE LIGHTMAP LINE, KEPT (as lampGlow's): the snippet wraps `finalColor.rgb*=lightmapColor.rgb;` and adds
+// its difference after it, so the lamp glow, which appends to the same line, keeps adding in either order.
+
+import { MaterialPluginBase } from "@babylonjs/core/Materials/materialPluginBase";
+import type { Material } from "@babylonjs/core/Materials/material";
+import type { MaterialDefines } from "@babylonjs/core/Materials/materialDefines";
+import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
+import type { Scene } from "@babylonjs/core/scene";
+import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
+import type { Observer } from "@babylonjs/core/Misc/observable";
+import { DirectionalLight } from "@babylonjs/core/Lights/directionalLight";
+import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
+import "@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent";
+import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTargetTexture";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { tapDebug } from "@/utils/tapDebug";
+
+/** The line the day light is wrapped around (pbrBlockFinalColorComposition): lampGlow's anchor, spelt with an empty
+ *  group. ⚠️ A KEY OF ITS OWN: Babylon joins every plugin's code for one key and fills only the first `$0`, so the
+ *  same key as lampGlow's would leave a bare `$0` in the shader; two keys are two passes, each wrapping the line. */
+const ANCHOR = "finalColor\\.rgb\\*=lightmapColor\\.rgb;()";
+/** The sky's soft light on a wall: its baked light times this (the other app's fill, about half of its sun). */
+export const RELIEF_FILL = 0.8;
+/** The sun on the structure: the scene sun's intensity times this (the other app's sun against its fill). */
+export const RELIEF_SUN = 0.55;
+export const RELIEF_LIGHT = "structureSun";
+
+const GLSL = `
+#ifdef DAYRELIEF
+  vec3 drPre = finalColor.rgb;
+#endif
+$0
+#ifdef DAYRELIEF
+  finalColor.rgb += dayRelief * (drPre * (vec3(1.0) - lightmapColor.rgb) - surfaceAlbedo + surfaceAlbedo * lightmapColor.rgb * ${RELIEF_FILL.toFixed(4)});
+#endif
+`;
+
+/** What the plugin reads per draw: 1 by day, 0 at night. */
+class ReliefState { on = 0; }
+
+class DayReliefPlugin extends MaterialPluginBase {
+  constructor(material: Material, private readonly state: ReliefState) {
+    super(material, "DayRelief", 150, { DAYRELIEF: false });
+    this._enable(true);
+  }
+  override getClassName(): string { return "DayReliefPlugin"; }
+  override isCompatible(shaderLanguage: number): boolean { return shaderLanguage === 0; }
+  override prepareDefines(defines: MaterialDefines): void { defines.DAYRELIEF = true; }
+  override getUniforms() {
+    return { ubo: [{ name: "dayRelief", size: 1, type: "float" }], fragment: "#ifdef DAYRELIEF\nuniform float dayRelief;\n#endif" };
+  }
+  override bindForSubMesh(ubo: UniformBuffer): void { ubo.updateFloat("dayRelief", this.state.on); }
+  override getCustomCode(shaderType: string): { [pointName: string]: string } | null {
+    return shaderType === "fragment" ? { [`!${ANCHOR}`]: GLSL } : null;
+  }
+}
+
+/** Take a scene's day light off (a model reload, whatever the new model is). */
+export function disposeDayRelief(scene: Scene): void { live.get(scene)?.dispose(); }
+
+/** Whether a night value (0 day … 1 night) is lit by the sun: the same instant the night atlas swaps in (ModelLoader). */
+export const reliefOn = (nightT: number): boolean => nightT < 0.5;
+
+/** The scene's one DayRelief: a reload disposes the one before. */
+const live = new WeakMap<Scene, DayRelief>();
+
+export class DayRelief {
+  private readonly state = new ReliefState();
+  private readonly sun: DirectionalLight;
+  private readonly shadows: ShadowGenerator;
+  private readonly watch: Observer<Scene> | null;
+  private castKey = 0;
+  private readonly structureSet: Set<AbstractMesh>;
+  private sunKey = "";
+
+  constructor(private readonly scene: Scene, private readonly structure: AbstractMesh[],
+    materials: Set<Material>) {
+    // a model reload: the previous model's sun, shadows and watch go first
+    live.get(scene)?.dispose();
+    live.set(scene, this);
+    this.structureSet = new Set(structure);
+    for (const m of materials) new DayReliefPlugin(m, this.state);
+    // the sun on the lightmapped walls alone; everything of the structure casts
+    const lit = structure.filter((m) => !!m.material && materials.has(m.material));
+    this.sun = new DirectionalLight(RELIEF_LIGHT, new Vector3(-0.4, -1, -0.6), scene);
+    this.sun.specular = new Color3(0, 0, 0);
+    this.sun.intensity = 0;
+    this.sun.includedOnlyMeshes = lit;
+    this.sun.autoUpdateExtends = true;
+    this.sun.autoCalcShadowZBounds = true;
+    const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+    this.shadows = new ShadowGenerator(touch ? 1024 : 2048, this.sun);
+    this.shadows.usePercentageCloserFiltering = true;
+    this.shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
+    this.shadows.bias = 0.0005;
+    this.shadows.normalBias = 0.01;
+    const map = this.shadows.getShadowMap();
+    if (map) {
+      map.renderList = structure.slice();
+      map.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+    }
+    for (const m of lit) m.receiveShadows = true;
+    tapDebug(`day relief: the sun on ${lit.length} of ${structure.length} structure mesh(es) by day, shadow map ${touch ? 1024 : 2048} px, fill ${RELIEF_FILL}, sun x${RELIEF_SUN}`);
+    // what casts changes with the floor shown and the ceilings (overview hides them): drawn again only then
+    this.watch = scene.onBeforeRenderObservable.add(() => {
+      if (!this.state.on) return;
+      let key = 0;
+      for (let i = 0; i < this.structure.length; i++) {
+        const m = this.structure[i];
+        if (m.isEnabled() && m.isVisible) key = (key * 31 + i + 1) | 0;
+      }
+      if (key !== this.castKey) { this.castKey = key; this.redraw(); }
+    });
+  }
+
+  /** The sun and the time of day, from SunController's pass. */
+  update(nightT: number, sunDir: readonly [number, number, number], sunIntensity: number): void {
+    const on = reliefOn(nightT);
+    this.state.on = on ? 1 : 0;
+    this.sun.intensity = on ? sunIntensity * RELIEF_SUN : 0;
+    const dir = new Vector3(...sunDir);
+    this.sun.direction = dir;
+    const key = `${on}|${sunDir.map((v) => v.toFixed(3)).join(",")}`;
+    if (on && key !== this.sunKey) { this.sunKey = key; this.redraw(); }
+  }
+
+  private redraw(): void {
+    const box = this.scene.getWorldExtends((m) => this.structureSet.has(m as AbstractMesh) && m.isEnabled());
+    const centre = box.min.add(box.max).scale(0.5);
+    const radius = box.max.subtract(box.min).length() / 2 || 10;
+    this.sun.position = centre.subtract(this.sun.direction.normalizeToNew().scale(radius * 2));
+    this.shadows.getShadowMap()?.resetRefreshCounter();
+  }
+
+  dispose(): void {
+    if (live.get(this.scene) === this) live.delete(this.scene);
+    if (this.watch) this.scene.onBeforeRenderObservable.remove(this.watch);
+    this.sun.dispose();
+  }
+}

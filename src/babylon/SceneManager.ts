@@ -1857,7 +1857,7 @@ export class SceneManager {
     this.visuals.setLightingMode(result.lighting);
     this.lightingModeNow = result.lighting;
     this.renderFx.setLightingMode(result.lighting);
-    this.sun.setLightingMode(result.lighting, result.nightBlend, result.glassDim);
+    this.sun.setLightingMode(result.lighting, result.nightBlend, result.glassDim, result.dayRelief);
     // How many materials an environment change can actually reach on this
     // model. 2.496.47 built sky reflections, released and reverted them because
     // the answer was "nearly none" — a question this line now asks every load.

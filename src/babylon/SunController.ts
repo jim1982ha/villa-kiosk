@@ -14,6 +14,7 @@ import { type AppConfig } from "@/config/AppConfig";
 import type { FrameRequests } from "./frameScheduler";
 import type { SceneLook } from "./sceneLook";
 import type { LightingMode } from "./lightingMode";
+import type { DayRelief } from "./dayRelief";
 import { sunLights } from "./sunState";
 import { guessedMoment, skyMoment, type SkyMoment } from "./skyMoment";
 import { clockTime } from "@/utils/dateText";
@@ -48,6 +49,8 @@ export class SunController {
   // the windows stay day-bright white panels all night). Driven with the
   // same twilight factor as nightBlend, in baked AND unbaked modes.
   private glassDim: ((t: number) => void) | null = null;
+  /** A lightmapped structure's daylight (dayRelief.ts): the sun on its walls by day. */
+  private relief: DayRelief | null = null;
 
   constructor(
     scene: Scene,
@@ -117,8 +120,10 @@ export class SunController {
     mode: LightingMode,
     nightBlend?: (t: number) => void,
     glassDim?: (t: number) => void,
+    relief?: DayRelief,
   ): void {
     this.structureUnlit = mode.structureUnlit;
+    this.relief = relief ?? null;
     this.nightBlend = nightBlend ?? null;
     this.glassDim = glassDim ?? null;
     this.look.setBaked(mode.structureUnlit, !!nightBlend);
@@ -297,6 +302,8 @@ export class SunController {
     if (this.structureUnlit) {
       if (this.nightBlend) this.nightBlend(nightT);
     }
+    // the lightmapped walls by day: the sun on each face, its shadows, the bake their soft fill
+    this.relief?.update(nightT, m.light.dir, L.sunIntensity);
     // Window panes dim on the same twilight ramp (see the field's comment) —
     // in every mode, since no bake, lightmap or scene light drives them.
     this.glassDim?.(nightT);
