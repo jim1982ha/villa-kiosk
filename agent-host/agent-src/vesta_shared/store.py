@@ -288,6 +288,12 @@ class Store:
                         (day, entity_id, family, name, value, json.dumps(meta or {})))
         self.db.commit()
 
+    def put_features(self, day: str, entity_id: str, family: str, values: dict[str, float | None]):
+        """put_feature for each {name: value} of one device's day, in ONE write to disk."""
+        self.db.executemany("INSERT OR REPLACE INTO features VALUES (?,?,?,?,?,?)",
+                            [(day, entity_id, family, name, value, "{}") for name, value in values.items()])
+        self.db.commit()
+
     # findings ------------------------------------------------------------
     def open_finding(self, rule_id: str, entity_id: str) -> sqlite3.Row | None:
         return self.db.execute("SELECT * FROM findings WHERE rule_id=? AND entity_id=? AND status='open' ORDER BY id DESC LIMIT 1",
@@ -628,7 +634,12 @@ class Store:
         return json.loads(r["value"]) if r else None
 
     def cache_put(self, key: str, value: Any):
-        self.db.execute("INSERT OR REPLACE INTO cache VALUES (?,?,?)", (key, _now(), json.dumps(value)))
+        """`value` kept under `key`; the same value again writes nothing to disk."""
+        text = json.dumps(value)
+        r = self.db.execute("SELECT value FROM cache WHERE key=?", (key,)).fetchone()
+        if r and r["value"] == text:
+            return
+        self.db.execute("INSERT OR REPLACE INTO cache VALUES (?,?,?)", (key, _now(), text))
         self.db.commit()
 
     # pack diff -------------------------------------------------------------

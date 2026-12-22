@@ -105,14 +105,19 @@ class Tickets:
                 "resolved": {"note": want["note"], "who": want["who"], "confirms_by": want["confirms_by"],
                              "lasting": want["lasting"], "not_watched": not want["confirms_by"]}}
 
-    def _card(self, problems: Problems, task: dict) -> dict:
-        """Problems.card for `task`, with the skills' reading cadences, the night check's next run (how long a fault it
-        closed is watched) and the check words this Kiosk shows."""
-        return problems.card(task, self.rechecked(), self._next_night)
+    def _cadences(self) -> tuple[set[str], str | None]:
+        """What a card needs of the skills: the rules read again every few minutes, and when the night check runs."""
+        return self.rechecked(), self.nightly_at()
 
-    def _next_night(self, after: datetime) -> datetime | None:
-        """The night check's first run after `after`, in the villa's time; None without a night check."""
-        spec = self.nightly_at()
+    def _card(self, problems: Problems, task: dict, cadences: tuple[set[str], str | None] | None = None) -> dict:
+        """Problems.card for `task`, with the skills' reading cadences, the night check's next run (how long a fault it
+        closed is watched) and the check words this Kiosk shows. `cadences`: _cadences as a pass over many tasks read
+        them, once for all of them (each reading asks every skill, and nothing else runs meanwhile)."""
+        rechecked, nightly = cadences or self._cadences()
+        return problems.card(task, rechecked, lambda after: self._next_night(after, nightly))
+
+    def _next_night(self, after: datetime, spec: str | None) -> datetime | None:
+        """The night check's first run after `after`, in the villa's time; None without a night check (`spec`)."""
         if not spec:
             return None
         try:
@@ -469,6 +474,7 @@ class Tickets:
         these incidents alone (`follow`)."""
         recent = datetime.now(timezone.utc) - timedelta(days=2)
         fixed, reopened, resolved = 0, 0, 0
+        cadences = self._cadences()
         for t in problems.store.tasks(None):
             if only is not None and Problems.source_of(t) not in {("incident", i) for i in only}:
                 continue
@@ -476,7 +482,7 @@ class Tickets:
             card = held.get(uid) if uid else None
             if not card:
                 continue
-            want = self._card(problems, t)
+            want = self._card(problems, t, cadences)
             try:
                 if want["open"] and card["status"] == "resolved":
                     # its problem came back and the fault's reopening did not reach the Kiosk

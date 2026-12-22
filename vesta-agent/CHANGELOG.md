@@ -1,3 +1,8 @@
+## 0.12.590
+
+- **The VESTA Agent no longer stands still every 5 minutes.** At each 5-minute check it read all its skill files again for every fault it keeps, and did nothing else meanwhile: about 17s in the villa's log. It now reads them once. An update or a press that fell in that moment no longer waits for it. The words and the schedule of messages are unchanged.
+- **Less written to disk.** Nothing is saved when nothing changed, and the night check saves each device's figures together.
+
 ## 0.12.589
 
 - An alert about a device you turned off on purpose in Home Assistant now closes "✅ Cleared on …: device turned off, not watched." It used to say "device gone".

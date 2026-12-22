@@ -319,9 +319,10 @@ def asset_findings(cli, store, params, asset: dict, today: date, day_end: dateti
             follows = people_learned(store, params, asset, p_eid, rows, thr, people, today, Z, learned, write_features)
         if today in p_series:
             f = p_series[today]
-            for k in ("run_hours", "full_hours", "running_power", "peak_w", "gap_hours") if write_features else ():
-                store.put_feature(today.isoformat(), p_eid, "power", k, f.get(k))
-                features_written += 1
+            if write_features:
+                kept = {k: f.get(k) for k in ("run_hours", "full_hours", "running_power", "peak_w", "gap_hours")}
+                store.put_features(today.isoformat(), p_eid, "power", kept)
+                features_written += len(kept)
     if e_eid:
         e_series = F.energy_daily_features(day_stats.get(e_eid, []), zone)
         if p_eid:
@@ -409,8 +410,7 @@ def people_learned(store, params, asset: dict, p_eid: str, rows: list[dict], thr
         if first >= start and held and write:
             counts = demand.day_counts(held, ran, first, first + timedelta(days=1))
             if counts[demand.IN_H] or counts[demand.EMPTY_H]:
-                for name, value in counts.items():
-                    store.put_feature(d.isoformat(), p_eid, demand.FAMILY, name, float(value))
+                store.put_features(d.isoformat(), p_eid, demand.FAMILY, {n: float(v) for n, v in counts.items()})
         d += timedelta(days=1)
     since = (today - timedelta(days=int(params.behaviour("people_days")) - 1)).isoformat()
     totals = {name: sum(v or 0 for v in store.features_of(p_eid, demand.FAMILY, name, since).values())

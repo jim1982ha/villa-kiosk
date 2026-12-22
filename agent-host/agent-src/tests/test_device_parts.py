@@ -88,6 +88,8 @@ class _Store:
     def put_feature(self, *a):
         pass
 
+    put_features = put_feature
+
 
 class _Cli:
     def __init__(self, rows, whole=True):

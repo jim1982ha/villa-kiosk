@@ -357,3 +357,35 @@ def test_the_agent_keeps_its_last_good_rules_when_the_file_cannot_be_read(tmp_pa
     assert s.policy() is good                                                 # the last good rules, never a stop
 
 
+
+
+# ---------------------------------------------------------------------- read again only when changed (2026-12-23)
+def test_an_edited_skill_counts_at_the_next_reading(tmp_path):
+    skill = tmp_path / "skills" / "pool"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("Pool.")
+    (skill / "skill.yaml").write_text("description: Pool A\n")
+    sk = Skills(str(tmp_path / "skills"))
+    assert sk.all()["pool"].description == "Pool A"
+    (skill / "new.yaml").write_text("description: Pool B\n")           # the same size, saved whole as the page does
+    os.replace(skill / "new.yaml", skill / "skill.yaml")
+    assert sk.all()["pool"].description == "Pool B"
+    (skill / "skill.yaml").write_text("description: [broken\n")
+    assert sk.all() == {} and "refused" in sk.problems()["pool"]
+    (skill / "skill.yaml").write_text("description: Mended\n")
+    assert sk.all()["pool"].description == "Mended"
+
+
+def test_unchanged_skills_are_not_parsed_again(tmp_path, monkeypatch):
+    from vesta_agent import skills
+    skill = tmp_path / "skills" / "pool"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("Pool.")
+    (skill / "skill.yaml").write_text("description: Pool\n")
+    real, parsed = yaml.safe_load, []
+    monkeypatch.setattr(skills.yaml, "safe_load", lambda f: parsed.append(1) or real(f))
+    later = time.time() + 60
+    monkeypatch.setattr(skills.time, "time", lambda: later)               # saved a minute ago
+    sk = Skills(str(tmp_path / "skills"))
+    assert [sk.all()["pool"].description for _ in range(5)] == ["Pool"] * 5
+    assert len(parsed) == 1

@@ -69,11 +69,13 @@ import hashlib
 import json
 import logging
 import os
+import pickle
 import re
 import shlex
 import shutil
 import subprocess
 import sys
+import time
 from .places import where
 from .intake import OWN_COMMANDS  # noqa: E402  (the agent's own commands: one list)
 from typing import Any
@@ -366,9 +368,30 @@ def _script_file_ok(skill_path: str, script: str) -> bool:
         os.path.isfile(os.path.join(skill_path, "scripts", script))
 
 
+#: a skill file's path → (its stamp, what it held): read_yaml
+_READ: dict[str, tuple[tuple, bytes]] = {}
+
+
+def read_yaml(path: str):
+    """What the YAML file at `path` holds, parsed again only when the file changed; each caller gets its own copy.
+
+    ⚠️ THE AGENT STOOD STILL ~17 s EVERY 5 MINUTES (speed audit, 2026-12-23): the repair of the Kiosk's faults asks what
+    the skills say once per fault, each asking parsed every skill.yaml, and nothing else ran meanwhile. The file is
+    still looked at on every call (its times, size and inode), so an edited skill counts at once. One saved in the last
+    2 s is not kept: a second save within the same tick of the file system's clock would look the same."""
+    st = os.stat(path)
+    stamp = (st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_ino)
+    kept = _READ.get(path)
+    if kept is None or kept[0] != stamp:
+        with open(path, encoding="utf-8") as f:
+            kept = (stamp, pickle.dumps(yaml.safe_load(f)))
+        if time.time() - st.st_ctime > 2:
+            _READ[path] = kept
+    return pickle.loads(kept[1])
+
+
 def parse_skill(name: str, path: str) -> Skill:
-    with open(os.path.join(path, "skill.yaml"), encoding="utf-8") as f:
-        raw = yaml.safe_load(f) or {}
+    raw = read_yaml(os.path.join(path, "skill.yaml")) or {}
     if not isinstance(raw, dict):
         raise SkillError("skill.yaml is not a mapping")
     sk = Skill(name=name, path=path, description=str(raw.get("description") or "").strip())
@@ -510,8 +533,7 @@ def _villa_choices(sk: Skill) -> None:
     """villa.skill.yaml's switched-off commands, onto the scripts. LENIENT: a script or command this version of the
     skill no longer has is ignored (an update must never switch a skill off because of an old choice)."""
     try:
-        with open(os.path.join(sk.path, VILLA_CHOICES), encoding="utf-8") as f:
-            raw = yaml.safe_load(f) or {}
+        raw = read_yaml(os.path.join(sk.path, VILLA_CHOICES)) or {}
     except FileNotFoundError:
         return
     except (OSError, yaml.YAMLError) as e:

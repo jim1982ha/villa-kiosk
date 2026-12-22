@@ -138,3 +138,17 @@ def test_need_help_after_the_take_on_brings_back_no_button_that_no_longer_applie
     assert [b["text"] for b in asked["inline_keyboard"][0]] == ["Done", "Need help"]
 
 
+
+
+def test_a_repair_asks_the_skills_once_however_many_faults_it_keeps(agent):
+    """The agent stood still for as long as its faults were many: each one read every skill again (2026-12-23)."""
+    v = agent
+    store = Store(v.s.store_path)
+    for n in range(12):
+        store.add_task("RULE", f"sensor.thing_{n}", f"Thing {n} is off")
+    run(v.tickets.repair())                                  # makes the faults
+    asked = []
+    was = v.tickets.rechecked
+    v.tickets.rechecked = lambda: asked.append(1) or was()
+    run(v.tickets.repair())
+    assert len(v.kiosk._kept()) == 12 and len(asked) == 1
