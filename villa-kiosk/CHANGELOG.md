@@ -1,3 +1,7 @@
+## 2.496.1078
+
+- A VESTA window left in the background on a computer no longer logs an error every 30 seconds after it frees its 3D view.
+
 ## 2.496.1077
 
 - Trial: by day the rooms under a ceiling stay in the shade (no palm shadow on an inside wall), the thin stripes on the walls are gone, and the rooms are as bright as before.
