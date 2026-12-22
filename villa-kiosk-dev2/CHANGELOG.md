@@ -1,3 +1,7 @@
+## 2.496.1073
+
+- Camera window held sideways: a snapshot's left and right arrows now sit clear of the buttons, at the same place on every camera.
+
 ## 2.496.1072
 
 - Camera window on a phone or tablet held sideways: the time bar now runs along the bottom in the same look as on every other screen, instead of down the left edge.
