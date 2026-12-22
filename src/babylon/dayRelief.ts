@@ -35,6 +35,8 @@ import { RenderTargetTexture } from "@babylonjs/core/Materials/Textures/renderTa
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { tapDebug } from "@/utils/tapDebug";
+import { isCeilingMesh } from "./meshRoles";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 
 /** The line the day light is wrapped around (pbrBlockFinalColorComposition): lampGlow's anchor, spelt with an empty
  *  group. ⚠️ A KEY OF ITS OWN: Babylon joins every plugin's code for one key and fills only the first `$0`, so the
@@ -44,7 +46,7 @@ const ANCHOR = "finalColor\\.rgb\\*=lightmapColor\\.rgb;()";
  *  lightmapped wall (times its baked light), and on the vertex-lit structure (times its vertex light, which also
  *  scales the sun there, as the other app does: the gaps between stones stay dark). A field so the render rig can
  *  try others; the app never writes it. */
-export const RELIEF = { sun: 0.8, fill: 0.8, vertexFill: 0.4 };
+export const RELIEF = { sun: 0.8, fill: 0.8, vertexFill: 0.7, bias: 0.003, normalBias: 0.05 };
 export const RELIEF_LIGHT = "structureSun";
 
 const GLSL = `
@@ -104,6 +106,8 @@ export class DayRelief {
   private readonly shadows: ShadowGenerator;
   private readonly watch: Observer<Scene> | null;
   private castKey = 0;
+  /** The ceilings' shadow-only twins. */
+  private casters: AbstractMesh[];
   private readonly structureSet: Set<AbstractMesh>;
   private sunKey = "";
 
@@ -127,11 +131,26 @@ export class DayRelief {
     this.shadows = new ShadowGenerator(touch ? 1024 : 2048, this.sun);
     this.shadows.usePercentageCloserFiltering = true;
     this.shadows.filteringQuality = ShadowGenerator.QUALITY_MEDIUM;
-    this.shadows.bias = 0.0005;
-    this.shadows.normalBias = 0.01;
+    this.shadows.bias = RELIEF.bias;
+    this.shadows.normalBias = RELIEF.normalBias;
+    // ⚠️ A ROOM UNDER ITS CEILING STAYS IN THE SHADE (owner, 2026-12-22: "i see shadow of the palm tree on the interior
+    // wall … there should be a virtual (not-visible) ceiling"): the overview hides the ceilings to show the rooms, and a
+    // hidden mesh casts nothing, so the sun reached every room. Each ceiling gets a twin that only the shadow draws —
+    // the same geometry (a clone shares it), no layer the cameras draw, never picked — always casting.
+    this.casters = [];
+    for (const m of structure) {
+      if (!isCeilingMesh(m) || !(m as Mesh).clone) continue;
+      const twin = (m as Mesh).clone(`${m.name}__shadow`, m.parent, true);
+      if (!twin) continue;
+      twin.layerMask = 0;
+      twin.isPickable = false;
+      twin.setEnabled(true);
+      twin.isVisible = true;
+      this.casters.push(twin);
+    }
     const map = this.shadows.getShadowMap();
     if (map) {
-      map.renderList = structure.slice();
+      map.renderList = [...structure, ...this.casters];
       map.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
     }
     for (const m of lit) m.receiveShadows = true;
@@ -171,5 +190,6 @@ export class DayRelief {
     if (live.get(this.scene) === this) live.delete(this.scene);
     if (this.watch) this.scene.onBeforeRenderObservable.remove(this.watch);
     this.sun.dispose();
+    for (const c of this.casters) c.dispose(false, false);
   }
 }

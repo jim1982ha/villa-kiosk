@@ -1,3 +1,7 @@
+## 2.496.1077
+
+- Trial: by day the rooms under a ceiling stay in the shade (no palm shadow on an inside wall), the thin stripes on the walls are gone, and the rooms are as bright as before.
+
 ## 2.496.1076
 
 - Trial: by day the sun now lights each stone of the stone walls, so each stone shows a lit side and a shaded side. Night looks as before.
