@@ -1,3 +1,7 @@
+## 2.496.1075
+
+- Trial: by day the villa's walls are lit by the sun, each face as it turns to it, with soft shadows, the baked light kept for corners and shade. Night looks as before. Nothing changes in the model file.
+
 ## 2.496.1074
 
 - Camera window held sideways: a snapshot's left and right arrows now sit the same distance from each side, balanced over the picture.
