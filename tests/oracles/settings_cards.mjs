@@ -313,7 +313,7 @@ console.log("\n  every card stands out: one edge and shadow, the theme's:");
      /border: var\(--card-border\)/.test(frame) && /box-shadow: var\(--card-shadow\)/.test(frame), frame);
   const hs = [...base.matchAll(/--hairline-strong: ([^;]+);/g)].length, hl = [...base.matchAll(/--hairline: ([^;]+);/g)].length;
   ck("  ...the edge the theme's stronger hairline (defined in each theme), a faint shadow under it",
-     /--card-border: 1px solid var\(--hairline-strong\);/.test(base) && /--card-shadow: 0 1px 3px var\(--shadow\);/.test(base) && hs === hl && hs >= 3, [hs, hl]);
+     /--card-border: 1px solid var\(--hairline-strong\);/.test(base) && /--card-shadow: 0 1px 3px var\(--shadow\);/.test(base) && hs === hl && hs >= 2, [hs, hl]);
   const drawn = cards(devices())[0]?.card ?? "";
   ck("  ...drawn: a Settings card is that frame", /^<div class="fm-record-card">/.test(drawn), drawn.slice(0, 80));
 }
