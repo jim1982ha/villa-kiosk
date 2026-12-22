@@ -1,3 +1,7 @@
+## 2.496.1074
+
+- Camera window held sideways: a snapshot's left and right arrows now sit the same distance from each side, balanced over the picture.
+
 ## 2.496.1073
 
 - Camera window held sideways: a snapshot's left and right arrows now sit clear of the buttons, at the same place on every camera.
