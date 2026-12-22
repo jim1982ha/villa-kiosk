@@ -217,13 +217,10 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 /* --- Camera fullscreen --- */
 /* Read by utils/railLayout; set to 1 by the landscape/touch query below. */
 :root { --cam-rail-layout: 0; }
-/* --cam-rail: thickness of the side status rail in the phone-landscape
-   layout below. One declaration shared by the rail and the bar inside it, so
-   the two can't drift apart across separate edits. --cam-btn / --cam-edge: the
+/* --cam-btn / --cam-edge: the
    control column's button size and its inset from the right edge in that layout,
    shared by the header's buttons above it so both line up (owner, 2026-10-27). */
 .camera-fullscreen {
-  --cam-rail: 22px;
   --cam-btn: clamp(var(--touch-min), 12dvh, 56px);
   --cam-edge: calc(10px + env(safe-area-inset-right, 0px));
   position: absolute; inset: 0; z-index: var(--z-fullscreen); background: #000;
@@ -399,18 +396,17 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 /* ── Phone in LANDSCAPE ────────────────────────────────────────────────────
    A short, wide screen is the one case where stacking anything above/below
    the feed is wasteful: vertical pixels are the scarce resource and the feed
-   wants all of them. So the toolbar splits and rotates to the sides — status
-   rail down the LEFT edge, controls down the RIGHT — leaving the full height
-   for the video between them.
+   wants all of them. So the toolbar splits: the controls run down the RIGHT
+   edge, the time bar stays along the bottom (owner, 2026-12-22), both laid
+   over the video.
 
    Keyed on max-height, not max-width: what makes this layout necessary is the
    screen being SHORT, which is exactly the condition being solved for (a
    short landscape window on a tablet/desktop benefits identically).
 
    `display: contents` dissolves .camera-bottom-row's own box so its two
-   children become direct flex items of the panel row and can be ordered to
-   opposite edges — no DOM change, and no wrapper left in the middle of the
-   flex line.
+   children are placed on their own — no DOM change, and no wrapper left
+   in the middle of the flex line.
 
    That dissolved box is also why the auto-hide fade has to be RE-TARGETED at
    the two children inside this query (see the .chrome-hidden rule at the end
@@ -458,63 +454,32 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
   /* each button its own place in the columns (the vOrder of CameraPanel and BasePanel) */
   .camera-device-controls, .camera-window-controls { display: contents; }
   .camera-controls { --media-btn: var(--cam-btn); }
-  /* the names, the issue line and Reset zoom clear of the status rail at the left and of the control columns at the
-     right (two at most: every button of a camera with its moves fits two columns at a phone's height) */
+  /* the names, the issue line and Reset zoom clear of the control columns at the right (two at most: every button of
+     a camera with its moves fits two columns at a phone's height) */
   .camera-header {
-    padding-left: calc(var(--cam-rail) + 18px + env(safe-area-inset-left, 0px));
+    padding-left: calc(14px + env(safe-area-inset-left, 0px));
     padding-right: calc(2 * var(--cam-btn) + 16px + var(--cam-edge));
   }
   /* svg sizing is the base (non-landscape) rule now — same 55% at every
      button size this cluster ever renders at, so it doesn't need repeating
      here too. */
 
-  /* Status rail down the left edge — a genuinely vertical bar (StateTimeline's
-     `vertical` lays its segments on the Y axis), NOT the horizontal one
-     rotated. The rotated version is gone: it had to be sized from its
-     container's height using a property that means width, so the height had
-     to be supplied up front, and every way of doing that (a viewport unit,
-     then a measured one) was an assumption that could disagree with the real
-     box — which is exactly how it kept ending up misaligned. Laid out on the
-     right axis it just fills its container like any other block, with nothing
-     left to disagree about.
-
-     Padded to the same vertical bounds as the control column opposite it, so
-     the two rails read as a matched pair framing the feed. */
+  /* ⚠️ THE TIME BAR ALONG THE BOTTOM, AS ON EVERY OTHER SCREEN (owner, 2026-12-22: "make it appear horizontally the
+     same way it appears on other form screen factor, so it's consistent"): it was a rail down the left edge in its
+     own look; now the same player line under the picture, from the left edge to the button columns (two columns'
+     room, as the names above, so it is the same width on every camera), the linked sensor's strip under it. */
   .camera-status-bar {
-    order: -1;
-    flex: 0 0 auto; min-width: 0;
-    width: var(--cam-rail);
-    box-sizing: content-box;
-    /* Same base inset as .camera-controls' right-side padding (10px + the
-       matching safe-area), so the rail doesn't sit flush against the true
-       screen edge the way the controls column never does on its side. */
-    padding: 8px 0 8px calc(10px + env(safe-area-inset-left, 0px));
-    display: flex;
-    background: #000;
+    position: absolute; left: 0; bottom: 0; z-index: var(--z-above);
+    right: calc(2 * var(--cam-btn) + 16px + var(--cam-edge));
+    min-width: 0; box-sizing: border-box;
+    padding: 28px 14px max(10px, var(--safe-bottom)) calc(14px + env(safe-area-inset-left, 0px));
+    background: linear-gradient(to top, var(--cam-scrim));
   }
-  .camera-status-bar .spark-wrap { flex: 1 1 auto; display: flex; min-height: 0; }
-  .camera-status-bar .state-timeline,
-  .camera-status-bar .state-timeline-skeleton {
-    width: var(--cam-rail); height: auto; flex: 1 1 auto; min-height: 0;
-  }
-  /* the linked sensor's strip: a slim second rail beside the bar, the bar keeping its own width */
-  .camera-status-bar.has-linked { gap: 4px; width: calc(var(--cam-rail) + 18px); }
-  .camera-status-bar .camera-linked-strip { margin-top: 0; display: flex; flex: 0 0 auto; }
-  .camera-status-bar .camera-linked-strip .state-timeline,
-  .camera-status-bar .camera-linked-strip .state-timeline-skeleton { width: 14px; }
 
-  /* Both rails OVERLAY the feed rather than flanking it, for the same reason
-     the portrait bottom row does: the picture gets the whole screen and the
-     chrome is transient. Absolute here (not the portrait rule's, which the
-     dissolved .camera-bottom-row box can't pass down) and anchored to the two
-     side edges, matching the order:-1 / order:1 placement they had as flex
-     items. Scrims run sideways so they fade INTO the picture on the inner
-     edge, exactly like the top/bottom ones. */
-  .camera-status-bar, .camera-controls { position: absolute; top: 0; bottom: 0; z-index: var(--z-above); }
-  .camera-status-bar {
-    left: 0;
-    background: linear-gradient(to right, rgba(0, 0, 0, 0.8) 0%, transparent 100%);
-  }
+  /* The button columns OVERLAY the feed rather than flanking it, for the same reason the portrait bottom row does: the
+     picture gets the whole screen and the chrome is transient. Absolute here (not the portrait rule's, which the
+     dissolved .camera-bottom-row box can't pass down), anchored to the right edge, its scrim fading into the picture. */
+  .camera-controls { position: absolute; top: 0; bottom: 0; z-index: var(--z-above); }
   /* ⚠️ ITS BOX IS WIDER THAN ITS COLUMNS: a grid's own width counts its buttons as one row, so it reached far into the
      picture, over the cameras' names (camrow2, 2026-12-06). Its presses are its buttons' alone (.media-btn takes them
      back), and its scrim is two columns wide, measured from the edge. */

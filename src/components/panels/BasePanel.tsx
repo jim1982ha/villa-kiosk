@@ -374,7 +374,7 @@ function VideoFrame({ label, entityId, offline, look, onClose }: {
         <div className={`camera-status-bar${strips.length ? " has-linked" : ""}`}>
           {look.status}
           {/* the linked sensor's day under the bar: the band the card draws (LinkedSensorRow), named on hover */}
-          {strips.map((r) => <VideoLinkedStrip key={r.entityId} row={r} vertical={rail} />)}
+          {strips.map((r) => <VideoLinkedStrip key={r.entityId} row={r} />)}
         </div>
         {/* every button of the window, under the bar at the right: the device's own, then the window's; each group wraps
             whole onto the line above when the row cannot hold both */}
@@ -416,14 +416,14 @@ function readingsMenuPlace(root: DOMRectReadOnly, btn: DOMRectReadOnly, buttonsL
 }
 
 /** A band row's strip under the camera's bar: the band the card draws, thin, named with its role on hover. */
-function VideoLinkedStrip({ row: { entityId, label, role }, vertical }: { row: WindowRow; vertical: boolean }) {
+function VideoLinkedStrip({ row: { entityId, label, role } }: { row: WindowRow }) {
   const { entities } = useHA();
   // its colours and words, as every band's (config/reading.entityBand)
   const band = entityBand(entityId, entities[entityId], useStatusRule());
   const { data, status } = useHistorySource({ s: { kind: "states", ids: [entityId], hours: 24 } });
   return (
     <div className="camera-linked-strip" data-tip={`${label} (${role})`}>
-      <StateTimeline data={data?.s[entityId] ?? []} status={status} height={LINKED_STRIP_PX} vertical={vertical}
+      <StateTimeline data={data?.s[entityId] ?? []} status={status} height={LINKED_STRIP_PX}
         hours={24} legend={false} colorFor={band.colorFor} labelFor={band.labelFor} />
     </div>
   );

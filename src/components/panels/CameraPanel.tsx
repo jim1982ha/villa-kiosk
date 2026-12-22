@@ -56,7 +56,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   const entityLabel = useEntityLabel();
   // its rows over a video (windowRows): `motion`, its linked entity when that detects presence, in this window's own bar;
   // the strips under the bar (a linked sensor's), the switches, Back and the readings are the frame's (BasePanel `video`)
-  const { motion, strips } = cameraBarRows(usePanelActions().rows ?? []);
+  const { motion } = cameraBarRows(usePanelActions().rows ?? []);
   // ── The feed ─────────────────────────────────────────────────────────────
   // One player per camera, made in an EFFECT rather than a memo: StrictMode
   // runs effect cleanups once on mount, and a memoised player would be
@@ -157,19 +157,13 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // reserved height back above the video to re-centre it — the correct fix
   // while the row genuinely occupied flow space, and dead weight once it
   // stopped reserving any.
-  // Phone-landscape rail: the status bar runs vertically down the left edge.
-  // Detected here rather than in CSS alone because the timeline has to lay its
-  // segments out on the matching axis (StateTimeline's `vertical`) — a CSS
-  // rotation was tried first and abandoned; see that prop's docstring.
   // Live "is something moving right now" — the same sensor the status bar
   // summarises after the fact, read straight from the entity table so the feed
   // can signal a detection while it is happening.
   const motionActive = motion ? entities[motion.entityId]?.state === "on" : false;
-  // ⚠️ ASKED, NOT RESTATED. This was a second copy of the stylesheet's media
-  // query and it drifted: v2.81.1 changed the CSS to `(pointer: coarse)` and
-  // left `(max-height: 560px)` here, so an iPad in landscape got rail layout
-  // from the stylesheet and `vertical={false}` from this file — a history bar
-  // drawing its segments along X inside a ten-pixel-wide vertical strip.
+  // ⚠️ ASKED, NOT RESTATED: the stylesheet's media query says whether the buttons run in columns down the right edge
+  // (a touch screen held sideways); a second copy here drifted once (v2.81.1). The time bar stays along the bottom on
+  // every screen (owner, 2026-12-22).
   const railVertical = useRailLayout();
   // Reorders .camera-controls' vertical (phone-landscape) column ONLY — the
   // portrait row keeps its natural DOM order untouched. Close-top/fullscreen-
@@ -540,8 +534,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
       // the camera's day bar (CameraBar), a tap opening the picture taken in that slice (cameraMarks), the picture
       // shown standing where LIVE stood; a linked sensor's strip under it is the frame's (BasePanel)
       status: (
-        <CameraBar cameraId={mapping.entityId} motionId={motion?.entityId} withLinkedStrip={strips.length > 0}
-          vertical={railVertical} shownAt={mark?.at} onPick={openMark} />
+        <CameraBar cameraId={mapping.entityId} motionId={motion?.entityId} shownAt={mark?.at} onPick={openMark} />
       ),
       // ⚠️ THE CAMERA'S OWN BUTTONS ON THE SAME ROW AS FULL SCREEN AND CLOSE (owner, 2026-12-06: "can you move the
       // additional control buttons at the same row as the extend / close buttons?"), at the bottom with every other
