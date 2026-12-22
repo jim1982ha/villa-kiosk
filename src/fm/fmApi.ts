@@ -56,22 +56,79 @@ export function parseRetention(raw: unknown): FmRetention | null {
   return { clearedDays, repairedDays, recordsDays: day(r.recordsDays) ?? 0 };
 }
 
-export async function fetchFmData(signal?: AbortSignal): Promise<(StoreFetch<FmData> & { retention: FmRetention | null }) | null> {
+type FmFetch = StoreFetch<FmData> & { retention: FmRetention | null };
+
+/** The last answer read and the add-on's `tag` for it (supervisor-proxy _store_get_handler). ⚠️ THE WHOLE RECORD CAME
+ *  AGAIN AT EVERY REFRESH (audit, 2026-12-23: 850 KB, unpacked and read each time with nothing new in it): the tag sent
+ *  back, the add-on says "unchanged" while it would give this profile the same copy, and this one is it. */
+let last: { tag: string; got: FmFetch } | null = null;
+
+export async function fetchFmData(signal?: AbortSignal): Promise<FmFetch | null> {
+  const held = last;
   try {
-    const r = await backendFetch(ingressPath("fm-data"), { credentials: "same-origin", signal });
+    const r = await backendFetch(ingressPath("fm-data"),
+      { credentials: "same-origin", signal, headers: { "X-VK-Held": held?.tag ?? "" } });
     if (!r.ok) return null;
-    const d = (await r.json()) as { data?: unknown; rev?: unknown; retention?: unknown };
+    const d = (await r.json()) as { data?: unknown; rev?: unknown; retention?: unknown; tag?: unknown; unchanged?: unknown };
+    if (d.unchanged === true) return held && d.tag === held.tag ? { ...held.got } : null;
     const raw = d.data && typeof d.data === "object"
       ? (d.data as Record<string, unknown>) : {};
-    return {
+    const got: FmFetch = {
       doc: parseFmData(d.data),
       rev: typeof d.rev === "string" ? d.rev : "0",
       raw,
       retention: parseRetention(d.retention),
     };
+    last = typeof d.tag === "string" && d.tag ? { tag: d.tag, got } : null;      // an older add-on gives none
+    return { ...got };
   } catch {
     return null;
   }
+}
+
+/** A body smaller than this is sent as it is. */
+const PACK_FROM = 32_000;
+/** The next save goes unpacked: the one before, packed, was not understood or got no answer. */
+let plainNext = false;
+
+/** `text` gzipped, or null where it is not worth it or this browser cannot (iOS before 16.4). */
+async function packed(text: string): Promise<ArrayBuffer | null> {
+  if (plainNext || text.length < PACK_FROM || typeof CompressionStream === "undefined") return null;
+  try {
+    return await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+  } catch {
+    return null;
+  }
+}
+
+/** Whether an answer says the packed body could not be READ (a gateway on the way that spoiled it), as opposed to a
+ *  record refused: the add-on's one line for a body that is no JSON, or an answer that is not the add-on's own. */
+async function unreadable(r: Response): Promise<boolean> {
+  if (r.status !== 400 && r.status !== 415) return false;
+  const e = (await r.clone().json().catch(() => null)) as { error?: unknown } | null;
+  return typeof e?.error !== "string" || e.error === "invalid JSON body";
+}
+
+/** PUT the record, packed where the browser can: a save sends the whole of it, 850 KB for one word changed, and on a
+ *  slow connection that took longer than a push may (syncedDocument PUSH_DEADLINE_MS). Not understood: sent once more
+ *  as it is (nothing was written, nor a single-use code spent: the add-on reads the body before anything else). */
+async function putRecord(text: string, signal?: AbortSignal): Promise<Response> {
+  const send = (body: BodyInit, headers: Record<string, string> = {}) => backendFetch(ingressPath("fm-data"), {
+    method: "PUT", signal, credentials: "same-origin", headers: { "Content-Type": "application/json", ...headers }, body,
+  });
+  const small = await packed(text);
+  plainNext = false;
+  if (!small) return send(text);
+  let r: Response;
+  try {
+    r = await send(small, { "Content-Encoding": "gzip" });
+  } catch (e) {
+    plainNext = true;
+    throw e;
+  }
+  if (await unreadable(r)) return send(text);
+  if (r.status >= 500) plainNext = true;
+  return r;
 }
 
 /** Write the store. Owner and facility manager only (the server enforces it
@@ -99,17 +156,11 @@ export async function saveFmData(
 ): Promise<StoreSaveResult> {
   try {
     const merged = { ...carryOver, ...data };
-    const r = await backendFetch(ingressPath("fm-data"), {
-      method: "PUT",
-      signal,
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        data: merged,
-        ...(expectedRev === null ? {} : { rev: expectedRev }),
-        ...(elevation ? { elevation } : {}),
-      }),
-    });
+    const r = await putRecord(JSON.stringify({
+      data: merged,
+      ...(expectedRev === null ? {} : { rev: expectedRev }),
+      ...(elevation ? { elevation } : {}),
+    }), signal);
     // The server's NO is an answer, with its reason, not a blip to retry: one reading for both stores (utils/storeSave).
     return await storeSaveResult(r);
   } catch {

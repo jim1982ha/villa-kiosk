@@ -227,7 +227,7 @@ console.log("\n  one field per list (owner, 2026-11-06): it narrows the list and
   // typed `q`, the field's list open (as a tap opens it): what the section draws
   const typed = (q, el) => { globalThis.__q = q; globalThis.__open = true; try { return drawIn(el); } finally { globalThis.__q = undefined; globalThis.__open = false; } };
   const field = (html) => inside(html, "search-or-add");
-  const offers = (html) => [...field(html).matchAll(/<button class="row picker-option( strong)?">([\s\S]*?)<\/button>/g)]
+  const offers = (html) => [...field(html).matchAll(/<button [^>]*class="row picker-option( strong)?"[^>]*>([\s\S]*?)<\/button>/g)]
     .map((m) => (m[1] ? "! " : "") + text(m[2]).replace(/^\||\|$/g, "").replace(/\|/g, " / "));
   const groups = (q) => grouped("groups", q, true);
   const asleep = (q) => asleepList(q, true);
@@ -356,7 +356,7 @@ console.log("\n  a device's \"3D object\" field (owner, 2026-11-21): the model's
   ck("  ...its own object: the right empty, \"Edit entity…\" (owner, 2026-12-15), no ✕",
      hint(pump) === "Edit entity…" && !/config-search-chosen/.test(device(pump))
      && !/aria-label="Clear selection/.test(device(pump)), device(pump));
-  const rowsOf = (card) => [...field(card).matchAll(/<button class="row picker-option">([\s\S]*?)<\/button>/g)].map((m) => text(m[1].replace(/<wbr\/>/g, "")).replace(/^\||\|$/g, "").replace(/\|/g, " / "));
+  const rowsOf = (card) => [...field(card).matchAll(/<button [^>]*class="row picker-option"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => text(m[1].replace(/<wbr\/>/g, "")).replace(/^\||\|$/g, "").replace(/\|/g, " / "));
   globalThis.__open = true;
   const open = cards(devices("on", "terrace")).find((c) => c.name === "Terrace Lamp")?.card ?? "";
   const offOpen = cards(devices("off")).find((c) => c.name === "Ceiling Fan")?.card ?? "";

@@ -32,9 +32,14 @@ export interface ModalTab<Id extends string> {
   icon: LucideIcon;
 }
 
+/** What the window's body wears as the panel of its tabs. */
+export const tabPanel = (id: string, label: string | undefined) => ({ id, role: "tabpanel", "aria-label": label } as const);
+
 export default function ModalTabs<Id extends string>({
-  tabs, active, onSelect, label, counts,
+  tabs, active, onSelect, label, counts, panelId,
 }: {
+  /** The id of the window's body, their panel (tabPanel). */
+  panelId?: string;
   tabs: readonly ModalTab<Id>[];
   active: Id;
   onSelect: (id: Id) => void;
@@ -54,7 +59,7 @@ export default function ModalTabs<Id extends string>({
 
   return (
     <div className="modal-tabs" ref={band}>
-      <SegmentedGroup tabs layout="natural" ariaLabel={label} active={active} onChange={onSelect}
+      <SegmentedGroup tabs panelId={panelId} layout="natural" ariaLabel={label} active={active} onChange={onSelect}
         options={tabs.map((t) => {
           const Icon = t.icon;
           return { key: t.id, label: <><Icon size={16} /><span>{withCount(t.label, counts?.[t.id])}</span></> };

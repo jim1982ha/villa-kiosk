@@ -732,10 +732,11 @@ async def _json_body(request: web.Request) -> object:
     """The request's JSON, or the 400 to answer when it is not JSON — the caller returns a web.Response it is given.
 
     ⚠️ PARSED FIVE TIMES BEFORE (2026-10-22), with two except-tuples and two wordings ("invalid JSON", "invalid JSON
-    body"); one now. ValueError covers both a decode error and bytes that are not UTF-8 (each is a subclass)."""
+    body"); one now. ValueError covers both a decode error and bytes that are not UTF-8 (each is a subclass);
+    RequestPayloadError a packed body (Content-Encoding: gzip, fmApi putRecord) that does not unpack: a 500 otherwise."""
     try:
         return await request.json()
-    except ValueError:
+    except (ValueError, web.RequestPayloadError):
         return web.json_response({"error": "invalid JSON body"}, status=400)
 
 
@@ -3097,8 +3098,7 @@ class JsonStore:
     door could interleave with the other's. The lock now lives with the file.
 
     The route table's doors (_routes) decide WHO may reach a store, and its
-    handlers (_store_get_handler, _store_put_handler, the append for
-    telemetry) WHAT they may do; this decides nothing about callers.
+    handlers (_store_get_handler, _store_put_handler, TelemetryRing) WHAT they may do; this decides nothing about callers.
     """
 
     def __init__(self, name: str, empty, max_bytes: int, migrate=None):
@@ -3195,6 +3195,10 @@ def _store_unreadable_response(key: str) -> web.Response:
         status=409, headers={"Cache-Control": "no-store"})
 
 
+#: The tag of the answer a reader holds (_store_get_handler), as src/fm/fmApi.ts sends it.
+HELD_HEADER = "X-VK-Held"
+
+
 def _store_get_handler(store: JsonStore, key: str, *, view=None, tidy=None, published=None):
     """The GET door of one store: `{key: document, "rev": revision}`. Who may
     read it is its route's door (_routes), checked before this runs.
@@ -3204,7 +3208,14 @@ def _store_get_handler(store: JsonStore, key: str, *, view=None, tidy=None, publ
     closed faults past their window, _fm_expire) before anyone sees it.
     `published()` is what the store says ABOUT itself beside the document (the
     Facility record's retention windows, _fm_retention) — never inside it, so
-    a client writing its copy back never stores it."""
+    a client writing its copy back never stores it.
+
+    ⚠️ A READER THAT HOLDS THE ANSWER ALREADY IS TOLD SO (audit, 2026-12-23: the whole Facility record, 850 KB, was sent
+    again at every refresh with nothing new in it). A reader that asks with HELD_HEADER (the tag it holds, empty the first time) is given
+    a `tag` with its answer, and sending it back gets `{"unchanged": true, "rev", "tag"}` and no document while it
+    would be given the same one. The tag is of what
+    THIS caller is given (after `tidy`, `view` and `published`), never of the file alone: a record that expired by age,
+    another profile's view or a new retention is a change. A reader that does not ask gets the document and no tag, as ever."""
     async def get_handler(request: web.Request) -> web.Response:
         # This store changes on every edit from any device and every client
         # is expected to see the current value within one heartbeat (see
@@ -3217,13 +3228,21 @@ def _store_get_handler(store: JsonStore, key: str, *, view=None, tidy=None, publ
         # never stated. no-store is explicit rather than assumed — confirmed
         # in the field as the cause of one client's shared config silently
         # disagreeing with every other client's.
+        # ⚠️ THE REVISION FIRST: a write landing between the two then leaves this caller a new copy under an older
+        # revision (its next write is refused and rebased), never an old copy under the new one (written over blind).
+        beside = {"rev": store.rev(), **(published() if published else {})}
         stored = await asyncio.to_thread(store.read)
         if tidy is not None:
             stored = tidy(stored)
-        return web.json_response(
-            {key: view(request, stored) if view else stored, "rev": store.rev(), **(published() if published else {})},
-            headers={"Cache-Control": "no-store"},
-        )
+        doc = view(request, stored) if view else stored
+        if (held := request.headers.get(HELD_HEADER)) is None:
+            return web.json_response({key: doc, **beside}, headers={"Cache-Control": "no-store"})
+        text = json.dumps({key: doc, **beside})
+        tag = hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+        if held == tag:
+            return web.json_response({"unchanged": True, **beside, "tag": tag}, headers={"Cache-Control": "no-store"})
+        return web.Response(text=f'{text[:-1]}, "tag": "{tag}"}}', content_type="application/json",
+                            headers={"Cache-Control": "no-store"})
 
     return get_handler
 
@@ -3347,8 +3366,8 @@ TELEMETRY_MAX_BODY = 64_000
 TELEMETRY_MAX_RING_BYTES = 2_000_000
 # The ring trims itself to the byte cap, so the store's own cap (a refusal) is
 # only ever reached by one event over it — which TELEMETRY_MAX_BODY refuses
-# first. The store's lock is what keeps two POSTs from each appending to the
-# same old ring and one event being lost.
+# first. Read and changed through TELEMETRY_RING alone, never here: the ring
+# lives in memory and this file is its copy.
 TELEMETRY = JsonStore("telemetry.json", [], TELEMETRY_MAX_RING_BYTES + TELEMETRY_MAX_BODY)
 
 
@@ -3413,6 +3432,100 @@ def _with_csp_repeat(events: list, ev: dict) -> list:
     return events + [ev]
 
 
+#: The ring reaches the disk at most this often; a crash loses at most this much diagnostics (a stop writes it).
+TELEMETRY_WRITE_EVERY_S = 5.0
+
+
+class TelemetryRing:
+    """The devices' event ring, held in memory: read from its store once, changed here, written back at most every
+    TELEMETRY_WRITE_EVERY_S and when the add-on stops. Its readers read it here.
+
+    ⚠️ EACH EVENT REWROTE THE WHOLE FILE (audit, 2026-12-23): up to 2 MB read, parsed and written per event, one after
+    the other, so the dozens of reports a page sends as it opens waited seconds behind each other."""
+
+    def __init__(self, store: JsonStore):
+        self.store = store
+        self.lock = asyncio.Lock()
+        self.events: list = []
+        self.path: str | None = None          # the file `events` came from (DATA_DIR may move: build_app)
+        self.size = 0                         # serialised size, never under the true one; exact again at each trim
+        self.dirty = False
+        self.timer: asyncio.TimerHandle | None = None
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self.tasks: set = set()
+
+    async def _load(self) -> None:
+        if self.path == self.store.path:
+            return
+        path = self.store.path
+        # a corrupt ring is diagnostics, not a record: it reads as empty and a fresh one takes its place
+        self.events = await asyncio.to_thread(self.store.read)
+        self.size = len(json.dumps(self.events).encode("utf-8"))
+        self.path, self.dirty = path, False
+
+    async def append(self, ev: dict, max_events: int) -> int:
+        """Add one event (or count it on the one it repeats). Returns how many the ring holds."""
+        async with self.lock:
+            await self._load()
+            events = _with_csp_repeat(self.events, ev)
+            self.size += len(json.dumps(ev).encode("utf-8")) + 2      # a repeat adds less: over, never under
+            if self.size > TELEMETRY_MAX_RING_BYTES:
+                events = _telemetry_ring_after(events, max_events, TELEMETRY_MAX_RING_BYTES)
+                self.size = len(json.dumps(events).encode("utf-8"))
+            self.events = events[-max_events:]
+            self.dirty = True
+            self._write_soon()
+            return len(self.events)
+
+    async def read(self) -> list:
+        async with self.lock:
+            await self._load()
+            return list(self.events)
+
+    async def clear(self) -> list:
+        """Empty the ring, on the disk too, and return what it held."""
+        async with self.lock:
+            await self._load()
+            held, self.events, self.size, self.dirty = self.events, [], 2, True
+        await self.write()
+        return held
+
+    def _write_soon(self) -> None:
+        loop = asyncio.get_running_loop()
+        if self.timer is not None and self.loop is loop:
+            return
+        self.loop = loop
+        self.timer = loop.call_later(TELEMETRY_WRITE_EVERY_S, self._write_now)
+
+    def _write_now(self) -> None:
+        self.timer = None
+        task = asyncio.create_task(self.write())
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)
+
+    async def write(self) -> None:
+        """Write the ring if it changed since it was last written. A disk that fails is said; the ring stays here and
+        the next event tries again."""
+        async with self.lock:
+            if not self.dirty or self.path != self.store.path:
+                return
+            try:
+                await self.store.replace(self.events)
+                self.dirty = False
+            except OSError as err:
+                print(f"[supervisor-proxy] the devices' events could not be written ({type(err).__name__})", flush=True)
+
+    async def close(self) -> None:
+        """The add-on stops: what is not on the disk yet is written now."""
+        if self.timer is not None:
+            self.timer.cancel()
+            self.timer = None
+        await self.write()
+
+
+TELEMETRY_RING = TelemetryRing(TELEMETRY)
+
+
 async def telemetry_post_handler(request: web.Request) -> web.Response:
     """Append one client event. Open to ANY authorized session (a guest's
     iPhone failing is exactly the case worth capturing), unlike the owner-only
@@ -3431,18 +3544,10 @@ async def telemetry_post_handler(request: web.Request) -> web.Response:
     body["ua"] = request.headers.get("User-Agent", "")[:300]
     body["role"] = _role_for(request)
 
-    max_events = _telemetry_max_events()
-    try:
-        _, ring, _ = await TELEMETRY.update(lambda events: _telemetry_ring_after(
-            _with_csp_repeat(events, body), max_events, TELEMETRY_MAX_RING_BYTES))
-    except StoreUnreadable:
-        # A corrupt ring is diagnostics, not a record: start a fresh one
-        # rather than lose every event from here on.
-        ring = [body]
-        await TELEMETRY.replace(ring)
+    stored = await TELEMETRY_RING.append(body, _telemetry_max_events())
     if body.get("kind") in DEVICE_REPORTS:
         await _publish_render(request.app, body)
-    return web.json_response({"ok": True, "stored": len(ring)})
+    return web.json_response({"ok": True, "stored": stored})
 
 
 # ── Each device's `render` report, as one Home Assistant sensor ─────────────
@@ -3558,14 +3663,7 @@ async def _set_villa_sensor(app: web.Application, entity_id: str, state: dict) -
 async def telemetry_get_handler(request: web.Request) -> web.Response:
     """Read the ring back (owner only — it carries other people's user-agents
     and error text). `?clear=1` empties it after reading."""
-    if request.query.get("clear") == "1":
-        try:
-            events, _, _ = await TELEMETRY.update(lambda _events: [])
-        except StoreUnreadable:
-            events = []
-            await TELEMETRY.replace(events)
-    else:
-        events = await asyncio.to_thread(TELEMETRY.read)
+    events = await (TELEMETRY_RING.clear() if request.query.get("clear") == "1" else TELEMETRY_RING.read())
     return web.json_response(
         {"events": events, "count": len(events)}, headers={"Cache-Control": "no-store"})
 
@@ -4503,7 +4601,6 @@ ANNOUNCEMENT_PHOTO_TYPES = {".jpg": (".jpg", "image/jpeg", _JPEG_MAGIC), ".jpeg"
 ANNOUNCEMENT_PHOTO_MAX_BYTES = FM_EVIDENCE_MAX_BYTES
 #: every kept photo, a ring's, a VESTA message's, a conversation turn's: one folder, one sweep (KeptFiles)
 PHOTOS = KeptFiles(ANNOUNCEMENT_PHOTO_DIR, (".jpg", ".png"), grace_s=lambda: ANNOUNCEMENT_PHOTO_GRACE_S, by_content=True)
-ANNOUNCEMENT_PHOTO_RE = PHOTOS.re
 
 
 def _announcement_buttons(raw) -> list:
@@ -4835,7 +4932,8 @@ async def _record_announcement(_app: web.Application, event) -> dict | None:
 class VillaLink:
     """The add-on's one connection to the villa's system, serving `subscribers` (each with `name`, `async wanted()` —
     the subscribe messages it needs now, without ids — and `async on_event(event)`). `serve(ws)` runs one connection
-    already signed in; `run()` connects, signs in and serves for the add-on's whole life."""
+    already signed in; `run()` connects, signs in and serves for the add-on's whole life. A subscriber with a
+    `linked(up)` is told once the villa's system has taken all its subscriptions, and when it has them no more."""
 
     RECHECK_S = 60
 
@@ -4850,6 +4948,19 @@ class VillaLink:
         held: dict = {}                       # subscriber index → (what it wants, the ids it holds)
         stuck: set = set()                    # subscribers that could not say what to watch: said once
         owner: dict = {}                      # subscription id → subscriber index
+        waiting: dict = {}                    # subscriber index → its subscriptions not taken yet
+        try:
+            await self._serve(ws, n, held, stuck, owner, waiting)
+        finally:
+            for sub in self.subscribers:
+                self._tell(sub, False)
+
+    @staticmethod
+    def _tell(sub, up: bool) -> None:
+        if (linked := getattr(sub, "linked", None)) is not None:
+            linked(up)
+
+    async def _serve(self, ws, n: int, held: dict, stuck: set, owner: dict, waiting: dict) -> None:
         looked = -math.inf
         while True:
             if time.monotonic() - looked >= self.RECHECK_S:
@@ -4877,6 +4988,7 @@ class VillaLink:
                         owner[n] = i
                         await ws.send_json({**msg, "id": n})
                     held[i] = (want, ids)
+                    waiting[i] = set(ids)
             try:
                 msg = await ws.receive(timeout=self.RECHECK_S)
             except asyncio.TimeoutError:
@@ -4894,6 +5006,12 @@ class VillaLink:
             if obj.get("type") == "result" and not obj.get("success"):
                 print(f"[supervisor-proxy] {sub.name}: the villa's system refused it "
                       f"({(obj.get('error') or {}).get('message', '')})", flush=True)
+                self._tell(sub, False)        # refused: its id stays in `waiting`, so it is never told True
+            elif obj.get("type") == "result":
+                if obj["id"] in waiting.get(i, ()):
+                    waiting[i].discard(obj["id"])
+                    if not waiting[i]:
+                        self._tell(sub, True)
             elif obj.get("type") == "event":
                 try:
                     await sub.on_event(obj.get("event"))
@@ -5472,7 +5590,6 @@ VOICE: dict = dict(CONVERSATION.get("voice") or {})
 VOICE_DIR = "vesta-voice"
 #: the spoken questions' WAVs: no ending, each kept until the Agent reads it once, never past askKeptSeconds (KeptFiles)
 VOICES = KeptFiles(VOICE_DIR, ("",), max_age_s=lambda: ASK_KEPT_S)
-VOICE_NAME_RE = VOICES.re
 
 
 def _wav_refused(data: bytes) -> str | None:
@@ -6083,7 +6200,14 @@ async def visit_press_handler(request: web.Request) -> web.Response:
 # automation built from the agreement's blueprint, its input. Read HERE, with the
 # add-on's own access, so no browser is given automation configs (no new
 # passthrough type) — it gets the entity ids only, no more than get_states shows.
+#: How old an answer may be before it is read again: while the villa's system tells this add-on of every automation
+#: changed or removed (CriticalDevicesJob), only a safety net; when it does not, the page's own 5 minutes.
 CRITICAL_TTL_SECONDS = 300
+CRITICAL_TOLD_TTL_SECONDS = 1800
+#: One whole read, every automation included: under nginx's 60 s, so the last answer is given rather than a 504
+CRITICAL_READ_SECONDS = 45
+#: How many automations are asked for at once
+CRITICAL_AT_ONCE = 4
 _critical_cache: dict = {"at": 0.0, "body": None}
 
 
@@ -6118,31 +6242,115 @@ async def _critical_read(session: ClientSession) -> dict:
     async with session.get(f"{base}/states", headers=AUTH, timeout=t) as resp:
         resp.raise_for_status()
         states = await resp.json()
-    configs = []
-    for st in states:
-        eid = str(st.get("entity_id") or "")
-        aid = (st.get("attributes") or {}).get("id")
-        if not eid.startswith("automation.") or not aid:
-            continue
-        async with session.get(f"{base}/config/automation/config/{aid}", headers=AUTH, timeout=t) as resp:
-            if resp.status == 200:
-                configs.append((eid, await resp.json()))
+    turn = asyncio.Semaphore(CRITICAL_AT_ONCE)
+
+    async def config(eid: str, aid) -> tuple | None:
+        async with turn, session.get(f"{base}/config/automation/config/{aid}", headers=AUTH, timeout=t) as resp:
+            if resp.status == 404:                        # written by hand: the villa's system holds no form of it
+                return None
+            resp.raise_for_status()                       # no answer is not "watches nothing": the read is whole or none
+            return eid, await resp.json()
+
+    asked = [(eid, aid) for st in states if (eid := str(st.get("entity_id") or "")).startswith("automation.")
+             and (aid := (st.get("attributes") or {}).get("id"))]
+    async with asyncio.TaskGroup() as group:              # one that fails ends the others: the read is whole or none
+        tasks = [group.create_task(config(eid, aid)) for eid, aid in asked]
+    configs = [got for task in tasks if (got := task.result()) is not None]
     ents, used = _critical_from_configs(configs, AGENT_CONTRACT_TABLE.get("criticalDevices") or {})
     return {"entities": ents, "rules": used, "at": _now_iso()}
+
+
+class CriticalDevicesJob:
+    """The critical devices, read again as soon as an automation changes: the villa's system says so
+    (`automation_reloaded`; one removed is only an entity gone).
+
+    ⚠️ A PAGE WAITED FOR THE WHOLE READ (audit, 2026-12-23: 3 to 5.7 s, every automation asked in turn, at about every
+    other request of each open page). ONE read at a time, whoever asks; while the villa's system tells of changes
+    (`told`) the last answer is given at once and an old one is read again behind it. When it does not, a page waits
+    for a fresh read past CRITICAL_TTL_SECONDS, as before."""
+    name = "critical devices"
+
+    def __init__(self, app: web.Application):
+        self.app = app
+        self.told = False
+        self.why: str | None = None           # why the last read failed: its answer is older than what changed since
+        self.reading: asyncio.Task | None = None
+        self.again = False                    # a change came while a read was under way: that read may have missed it
+
+    async def wanted(self) -> list:
+        return [{"type": "subscribe_events", "event_type": "automation_reloaded"},
+                {"type": "subscribe_events", "event_type": "entity_registry_updated"}]
+
+    def linked(self, up: bool) -> None:
+        """The villa's system took the subscriptions, or the connection went. Taken: read, as a change may have been
+        missed since the last connection."""
+        self.told = up
+        if up:
+            self.changed()
+
+    async def on_event(self, event) -> None:
+        event = event if isinstance(event, dict) else {}
+        if event.get("event_type") == "entity_registry_updated":
+            data = event.get("data") if isinstance(event.get("data"), dict) else {}
+            if data.get("action") != "remove" or not str(data.get("entity_id") or "").startswith("automation."):
+                return
+        self.changed()
+
+    def changed(self) -> None:
+        self.again = self.reading is not None
+        self.read()
+
+    def read(self) -> asyncio.Task:
+        """The read under way, or a new one. It never raises: it returns why it failed, or None."""
+        if self.reading is None:
+            self.reading = asyncio.create_task(self._read())
+        return self.reading
+
+    async def _read(self) -> str | None:
+        try:
+            while True:
+                self.again = False
+                self.why = await _critical_refresh(self.app["session"])
+                if not self.again:
+                    return self.why
+        finally:
+            self.reading = None
+
+    def stop(self) -> None:
+        if self.reading is not None:
+            self.reading.cancel()
+
+
+async def _critical_refresh(session: ClientSession) -> str | None:
+    """Read the list now into the cache; why it could not be, or None. The last answer stays on a failure."""
+    at = time.monotonic()
+    try:
+        async with asyncio.timeout(CRITICAL_READ_SECONDS):
+            body = await _critical_read(session)
+    except Exception as err:  # noqa: BLE001 — Home Assistant unreachable: say so, keep the last answer
+        cause = err.exceptions[0] if isinstance(err, ExceptionGroup) else err
+        return f"could not read the villa's rules: {type(cause).__name__}"
+    _critical_cache.update(at=at, body=body)
+    return None
 
 
 async def critical_devices_handler(request: web.Request) -> web.Response:
     """GET /critical-devices: {entities, rules, at} (+ error when the read failed:
     the last good answer, else an empty list — never a 500)."""
-    now = time.monotonic()
+    job = request.app.get("critical")
     body = _critical_cache["body"]
-    if body is None or now - _critical_cache["at"] >= CRITICAL_TTL_SECONDS:
-        try:
-            body = await _critical_read(request.app["session"])
-            _critical_cache.update(at=now, body=body)
-        except Exception as err:  # noqa: BLE001 — Home Assistant unreachable: say so, keep the last answer
-            last = _critical_cache["body"] or {"entities": [], "rules": [], "at": None}
-            body = {**last, "error": f"could not read the villa's rules: {type(err).__name__}"}
+    age = time.monotonic() - _critical_cache["at"]
+    told = job is not None and job.told
+    if body is None or (not told and age >= CRITICAL_TTL_SECONDS):
+        # shielded: a page that leaves must not stop the read the others wait for
+        why = await (asyncio.shield(job.read()) if job is not None else _critical_refresh(request.app["session"]))
+        body = _critical_cache["body"] or {"entities": [], "rules": [], "at": None}
+        if why:
+            body = {**body, "error": why}
+    elif told and (job.why or age >= CRITICAL_TOLD_TTL_SECONDS):
+        if job.why:
+            body = {**body, "error": job.why}
+        job.read()
     return web.json_response(body, headers={"Cache-Control": "no-store"})
 
 
@@ -6604,8 +6812,10 @@ def build_app(data_dir: str | None = None) -> web.Application:
             print("[supervisor-proxy] the villa's settings were written in today's shape (older keys read and dropped)",
                   flush=True)
         await _learn_own_version(a["session"])
+        a["critical"] = CriticalDevicesJob(a)
         a["light_scenes"] = asyncio.create_task(_learn_light_scenes(a["session"]))
-        a["announcements"] = asyncio.create_task(VillaLink(lambda: a["session"], [AnnouncementJob(a), CameraMarksJob(a)]).run())
+        a["announcements"] = asyncio.create_task(VillaLink(
+            lambda: a["session"], [AnnouncementJob(a), CameraMarksJob(a), a["critical"]]).run())
         a["records_sensor"] = asyncio.create_task(_records_sensor_loop(a))
         if (warning := _agent_config_warning()) is not None:
             print(f"[supervisor-proxy] {warning}", flush=True)
@@ -6613,7 +6823,9 @@ def build_app(data_dir: str | None = None) -> web.Application:
     async def on_cleanup(a: web.Application) -> None:
         a["light_scenes"].cancel()
         a["announcements"].cancel()
+        a["critical"].stop()
         a["records_sensor"].cancel()
+        await TELEMETRY_RING.close()
         await a["session"].close()
 
     app.on_startup.append(on_start)

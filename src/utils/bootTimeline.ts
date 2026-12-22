@@ -26,7 +26,7 @@
 // of the JS the device actually executed.
 
 import { report } from "./telemetry";
-import { attributeFreeze, resetSpans, spanCensus, type FreezeAttribution } from "./perfSpans";
+import { attributeFreeze, resetSpans, type FreezeAttribution } from "./perfSpans";
 
 /** Milestones, in the order they happen. */
 type BootMark =
@@ -66,58 +66,6 @@ export function beginLoad(): number {
  *  grace period is counted in exactly this. */
 export function currentLoadSeq(): number {
   return loadSeq;
-}
-
-/** How long after the load record to take the span census.
- *
- *  Long enough to include the work that runs AFTER the reveal — the calibration
- *  pass fires on the next rendered frame, and its cosmetic tail then spends a
- *  frame per stair room and per camera beam, which lands inside two seconds.
- *
- *  Was 12s, which is well past that and turned out to have a practical cost:
- *  four separate field dumps in a row were exported before the row existed, so
- *  the census read as missing when it had simply not fired yet. An instrument
- *  nobody can capture answers nothing — the same lesson as reporting on every
- *  branch, one step earlier. 6s clears the tail with room to spare and lands
- *  before a normal reload-and-export cycle. */
-const CENSUS_DELAY_MS = 6_000;
-
-/**
- * Report, once, how many times each instrumented block ran during this load.
- *
- * Call right after the `load` record. See perfSpans' census notes for the
- * question this exists to settle and for the instruction to delete it — this
- * is temporary instrumentation, not a permanent event.
- *
- * Deliberately NOT reported inside the load record: the blocks worth counting
- * include ones that run after the villa is already visible, so a count taken
- * at reveal time would answer "once" no matter what the truth was.
- */
-export function scheduleSpanCensus(): void {
-  const seq = loadSeq;
-  setTimeout(() => {
-    // ⚠️ REPORTS UNCONDITIONALLY, and that is the whole lesson of 2.345.0.
-    //
-    // The first cut of this skipped on two conditions — the load sequence
-    // having moved on, and the census coming back empty. Four field dumps then
-    // arrived with no `spans` row at all, which could equally have meant the
-    // timer never fired, the seq guard tripped, the counters were reset under
-    // us, or the export was simply taken too early. A diagnostic with three
-    // silent failure modes answers nothing, and cost a whole measurement round
-    // to discover — the same trap `cover: 0` was written to avoid, where the
-    // NEGATIVE reading is the one that has to be reportable.
-    //
-    // So every branch now produces a record, and the two things a skip used to
-    // hide are fields instead: `nowSeq` differing from `seq` says another load
-    // began underneath this timer (so the counters describe that one), and an
-    // "(empty)" census says the counters were cleared rather than never filled.
-    report("spans", {
-      atMs: CENSUS_DELAY_MS,
-      seq,
-      nowSeq: loadSeq,
-      census: spanCensus() || "(empty)",
-    });
-  }, CENSUS_DELAY_MS);
 }
 
 // ── Main-thread stalls ─────────────────────────────────────────────────────

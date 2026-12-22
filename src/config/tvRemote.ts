@@ -13,7 +13,6 @@
 import type { HassEntity } from "@/types/ha.types";
 
 export type NavKey = "up" | "down" | "left" | "right" | "ok" | "back" | "home";
-export const NAV_KEYS: readonly NavKey[] = ["up", "down", "left", "right", "ok", "back", "home"];
 
 /** One command: the villa's service and its data, sent to `target`. */
 export interface RemoteCall {

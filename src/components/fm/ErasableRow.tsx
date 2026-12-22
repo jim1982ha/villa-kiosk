@@ -22,10 +22,18 @@ interface Props {
   /** Tapping the row opens it for editing. Optional — a row with no editor
    *  stays a plain, non-clickable record. */
   onOpen?: () => void;
+  /** Its name is the button that opens it (RecordCard, data-opens-card): the row itself is none. */
+  named?: boolean;
   children: ReactNode;
 }
 
-export default function ErasableRow({ intent, erase, className, onOpen, children }: Props) {
+/** Whether a tap here is the card's own: its surface or its name, never another control in it. */
+export function opensCard(target: EventTarget): boolean {
+  const control = (target as HTMLElement).closest("button,a,input,select,textarea");
+  return !control || control.hasAttribute("data-opens-card");
+}
+
+export default function ErasableRow({ intent, erase, className, onOpen, named, children }: Props) {
   const hold = useSuperadminDelete(intent, erase);
   const { consumeClick, ...pointerHandlers } = hold;
   return (
@@ -34,14 +42,14 @@ export default function ErasableRow({ intent, erase, className, onOpen, children
       // Focusable so the hold gesture has a keyboard equivalent (hold
       // Enter/Space) rather than being touch-and-mouse only.
       tabIndex={0}
-      role={onOpen ? "button" : undefined}
+      role={onOpen ? (named ? "group" : "button") : undefined}
       onClick={(e) => {
         // A completed hold is followed by a click. Opening the editor
         // underneath the authorisation prompt would be exactly wrong.
         if (consumeClick() || !onOpen) return;
         // Controls inside the row (status buttons, the device chip) are their
         // own actions; only a tap on the row's own surface opens it.
-        if ((e.target as HTMLElement).closest("button,a,input,select,textarea")) return;
+        if (!opensCard(e.target)) return;
         onOpen();
       }}
       {...pointerHandlers}

@@ -89,7 +89,7 @@ console.log("\n  the wiring:");
   const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
   const src = (p) => strip(readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8"));
   const cockpit = src("components/cockpit/CockpitModal.tsx"), sections = src("components/fm/FacilitySections.tsx");
-  const body = cockpit.slice(cockpit.indexOf('<div className="modal-body">'));
+  const body = cockpit.slice(cockpit.indexOf('<div className="modal-body"'));
   ck("the Cockpit window says it over every tab, Messages' too, before either draws",
      /const recordLine = fmRecordLine\(\{ ready, unreachable \}\);/.test(cockpit)
      && body.indexOf("{recordLine && <p") >= 0 && body.indexOf("{recordLine && <p") < body.indexOf("<FacilitySections")

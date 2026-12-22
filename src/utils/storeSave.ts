@@ -65,7 +65,7 @@ export const UNSAVED_LINE = "Couldn't save to the server, the change is only on 
 
 /** What a screen says when this device could not store its own settings (its storage is full, or turned off: a private
  *  window, a kiosk profile): they hold until the page is loaded again. It was a line in the console only. */
-export const NOT_STORED_LINE = "This device's own settings could not be stored (its storage is full or turned off): they are lost when the VESTA UI is reloaded.";
+export const NOT_STORED_LINE = "This device's own settings could not be stored (its storage is full or turned off): they are lost when VESTA is reloaded.";
 
 /** What a screen says when a write that cannot be sent again (a delete under its single-use superadmin code) did not
  *  land and was taken back: its true cause, never "refused" (architecture review O, 2026-10-27: a Wi-Fi drop said "The

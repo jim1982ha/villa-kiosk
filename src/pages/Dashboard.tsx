@@ -35,10 +35,11 @@ import { openDevice } from "@/components/panels/openDevice";
 import PanelRouter from "@/components/panels/PanelRouter";
 import { PanelActionsProvider, NO_PANEL_ACTIONS } from "@/components/panels/PanelActionsContext";
 import { useOpenPanelActions } from "@/components/panels/useOpenPanelActions";
-import DialogLayer from "@/components/common/DialogLayer";
+import Opening from "@/components/common/Opening";
 import { useConfig } from "@/config/ConfigContext";
 import { loadSyncBaseline, locationToAdopt } from "@/config/deviceConfig";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
+import { useSameFields, useSameList, useStableHandler } from "@/hooks/useStableHandler";
 import RoomChoiceSheet, { type RoomChoice } from "@/components/hud/RoomChoiceSheet";
 import { useProfile } from "@/auth/ProfileContext";
 import { profileView, roleCan } from "@/auth/permissions";
@@ -60,7 +61,7 @@ import { isQuickToggle } from "@/utils/quickAction";
 import { HAServices } from "@/ha/HAServiceCalls";
 import { useDailyReload } from "@/hooks/useDailyReload";
 import type { ActivePanel } from "@/types/panel.types";
-import type { TeleportPoint } from "@/types/scene.types";
+import type { Category, TeleportPoint } from "@/types/scene.types";
 import { VillaModelProvider, useVillaModel, useVillaModelValue, useVillaSets, useDeviceIdentity } from "@/config/VillaModel";
 import { groupMemberIds } from "@/config/deviceGroups";
 import { categoryMembers, occupiedCategories, roomMembers, type ListSource } from "@/config/villaVisibility";
@@ -80,11 +81,7 @@ const CockpitModal = lazyReloading(() => import("@/components/cockpit/CockpitMod
 const BabylonCanvas = lazyReloading(() => import("@/components/canvas/BabylonCanvas"));
 // The pictures likewise: a 3D device never reads them, and a pictures device starts their fetch in main.tsx.
 const PictureView = lazyReloading(() => import("@/components/canvas/PictureView"));
-const OPENING = (
-  <DialogLayer className="modal-backdrop">
-    <div className="spinner" role="status" aria-label="Opening…" style={{ margin: "auto" }} />
-  </DialogLayer>
-);
+const OPENING = <Opening />;
 
 /**
  * THE VILLA PAGE: what every piece of the villa view shares, set up BEFORE the view, the view drawn inside it.
@@ -139,7 +136,7 @@ function VillaView({ setSceneEntityIds, notices }: {
 }) {
   const { config, update, resolvedRooms } = useConfig();
   const { role } = useProfile();
-  const { inboxStart, waitingCards, homeOf, loaded } = useAnnouncements();
+  const { inboxStart, waitingCards, homeOf, loaded, unread, cockpit } = useAnnouncements();
   // the Facility records read, or found unreachable (a link then opens on what is known, never waits for ever)
   const { ready: recordsReady, unreachable: recordsUnreachable } = useFmData();
   const recordsRead = recordsReady || recordsUnreachable;
@@ -477,9 +474,10 @@ function VillaView({ setSceneEntityIds, notices }: {
     [config.onlyOn, placedIds, access, entities, config.entityMap]);
   // the Map keys tab (hud/MapKeys) in Advanced Settings, or Settings for a profile without it: the top bar's families to
   // list (a list opens over the settings), the view's keys, the tips again
+  const listable = useSameList(shownFamilies(role, access, families));
   const mapKeys: MapKeysProps = {
     has3d: view === "3d",
-    listable: shownFamilies(role, access, families),
+    listable,
     onListCategory: (category) => go({ type: "openList", list: { kind: "category", category } }),
     onShowTips: () => setShowFirstRunTips(true),
   };
@@ -576,6 +574,23 @@ function VillaView({ setSceneEntityIds, notices }: {
     [chooseRoom],
   );
 
+  // What the 3D view and the top bar are handed: the same functions for the page's life, so a push of the villa's
+  // states draws neither again (useStableHandler).
+  const onMapPicked = useStableHandler(onEntityPicked);
+  const onMapHeld = useStableHandler(onEntityLongPressed);
+  const onChipHeld = useStableHandler(handleClusterHeld);
+  const onChipTapped = useStableHandler(handleClusterTapped);
+  const onNeedModel = useStableHandler(() => openSurface("configEditor"));
+  const onOpenRooms = useStableHandler(() => openSurface("rooms"));
+  const onRingRoom = useStableHandler((p: TeleportPoint) => handleTeleport("ring", p));
+  const onOpenSettings = useStableHandler(() => openSurface("settings"));
+  const onOpenCockpit = useStableHandler(() => go({ type: "land", home: { tab: "messages", filter: inboxStart } }));
+  const onAskVesta = useStableHandler(() => openSurface("vesta"));
+  const onOpenCategory = useStableHandler((category: Category) => go({ type: "openList", list: { kind: "category", category } }));
+  const onOpenSearch = useStableHandler(() => setSearchOpen(true));
+  const cockpitSaid = useSameFields(cockpit);
+  const onOpenPresence = useStableHandler(() => openSurface("presence"));
+
   // The badge under the mouse (pages/useBadgeHover), named by the one place the app decides what a device is called
   // (useEntityLabel).
   const entityLabel = useEntityLabel();
@@ -595,14 +610,14 @@ function VillaView({ setSceneEntityIds, notices }: {
         ) : (
           <BabylonCanvas
             onManager={scene.canvas.onManager}
-            onEntityPicked={onEntityPicked}
-            onEntityLongPressed={onEntityLongPressed}
-            onClusterPicked={handleClusterHeld}
-            onClusterTapped={handleClusterTapped}
+            onEntityPicked={onMapPicked}
+            onEntityLongPressed={onMapHeld}
+            onClusterPicked={onChipHeld}
+            onClusterTapped={onChipTapped}
             onFloorChange={scene.canvas.onFloorChange}
             onRoomChange={scene.canvas.onRoomChange}
             // straight to where the upload button is (it opened Settings on General, which has none: UI scan, 2026-11-10)
-            onNeedModel={() => openSurface("configEditor")}
+            onNeedModel={onNeedModel}
           />
         )}
       </Suspense>
@@ -644,10 +659,10 @@ function VillaView({ setSceneEntityIds, notices }: {
         currentFloor={currentFloor}
         floorsAvailable={scene.floorsAvailable}
         onShowFloor={scene.showFloor}
-        onOpenTeleport={() => openSurface("rooms")}
-        onNavigateRoom={(p) => handleTeleport("ring", p)}
+        onOpenTeleport={onOpenRooms}
+        onNavigateRoom={onRingRoom}
         doors={doors}
-        onOpenSettings={() => openSurface("settings")}
+        onOpenSettings={onOpenSettings}
         onMove={scene.move}
         viewMode={viewMode}
         onToggleViewMode={scene.toggleView}
@@ -655,12 +670,14 @@ function VillaView({ setSceneEntityIds, notices }: {
         onSaveOverviewDefault={scene.saveHome}
         // the top bar's Cockpit: Inbox › Issues (owner, 2026-11-14), never the sub-tab its unread would pick; Visits when
         // only visits wait, which its count then says (owner, 2026-12-14: a visit is listed there alone)
-        onOpenCockpit={() => go({ type: "land", home: { tab: "messages", filter: inboxStart } })}
-        onAskVesta={() => openSurface("vesta")}
-        onOpenCategory={(category) => go({ type: "openList", list: { kind: "category", category } })}
-        onOpenSearch={() => setSearchOpen(true)}
-        families={families}
-        onOpenPresence={() => openSurface("presence")}
+        onOpenCockpit={onOpenCockpit}
+        onAskVesta={onAskVesta}
+        onOpenCategory={onOpenCategory}
+        onOpenSearch={onOpenSearch}
+        families={listable}
+        unread={unread}
+        cockpit={cockpitSaid}
+        onOpenPresence={onOpenPresence}
         has3d={view === "3d"}
       />
 

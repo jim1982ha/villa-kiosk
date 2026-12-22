@@ -169,7 +169,7 @@
      every theme (owner, 2026-10-01): var(--accent) / var(--text-on-accent),
      the pair .hud-group .icon-btn.active paints. */
   background: var(--accent); color: var(--text-on-accent);
-  font-family: var(--font-ui); font-size: 11px; font-weight: 700; letter-spacing: 0.01em;
+  font-family: var(--font-ui); font-size: var(--text-2xs); font-weight: 700; letter-spacing: 0.01em;
   line-height: 1; text-box: trim-both cap alphabetic;
 }
 .role-glyph.two { font-size: 9px; letter-spacing: 0; }
@@ -180,8 +180,8 @@
 .hud-role-badge.active .role-glyph { box-shadow: 0 0 0 2px var(--bg-modal), 0 0 0 4px var(--accent); }
 /* The phone menu's "Log out" row wears the same badge, at its 18px icons'
    optical size (owner, 2.496.246). */
-.hud-menu-item .role-glyph { flex: 0 0 auto; width: 22px; height: 22px; font-size: 10px; }
-.hud-menu-item .role-glyph.two { font-size: 8px; }
+.menu-item .role-glyph { flex: 0 0 auto; width: 22px; height: 22px; font-size: 10px; }
+.menu-item .role-glyph.two { font-size: 8px; }
 
 /* Overflow menu: on phones the right-side controls (view mode, Settings,
    switch profile) collapse into this single button + dropdown. Hidden on
@@ -195,30 +195,28 @@
   position: absolute; top: calc(100% + 8px); right: 0;
   min-width: 210px;
   display: flex; flex-direction: column; gap: 2px;
-  border: 1px solid var(--hairline); border-radius: 14px;
+  border: 1px solid var(--hairline); border-radius: var(--radius-squircle);
   padding: 6px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
-.hud-menu-header {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  font-size: var(--text-xs); color: var(--text-secondary);
-  padding: 8px 10px 6px;
-  border-bottom: 1px solid var(--hairline); margin-bottom: 4px;
-  white-space: nowrap;
-}
-.hud-menu-item {
-  display: flex; align-items: center; gap: 10px;
-  width: 100%; min-height: var(--touch-min); padding: 11px 10px;
-  background: transparent; border: none; border-radius: 10px;
-  color: var(--text-primary); font-size: var(--text-base); text-align: left;
+.menu-item {
+  /* ⚠️ A MENU'S ROW, EVERY MENU'S (common/Menu; owner, 2026-12-23): the top bar's rows were 14px and 44px tall, the
+     bottom bar's 15px bold and 40px. */
+  display: flex; align-items: center; gap: 10px; flex: 0 0 auto;
+  width: 100%; min-height: var(--touch-min); padding: 10px 12px;
+  background: transparent; border: none; border-radius: var(--field-radius);
+  color: var(--text-primary); font-size: var(--text-md); font-weight: 500; text-align: left; white-space: nowrap;
   cursor: pointer;
 }
-.hud-menu-item svg { flex: 0 0 auto; color: var(--text-secondary); }
-.hud-menu-item:active { background: var(--bg-input); }
+.menu-item svg { flex: 0 0 auto; color: var(--text-secondary); }
+.menu-item > span:not(.status-pill, .hud-menu-stepper-name, .hud-menu-glyph, .unread-mark) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.menu-item:active { background: var(--bg-input); }
 @media (hover: hover) {
-  .hud-menu-item:hover { background: var(--bg-input); }
+  .menu-item:hover { background: var(--bg-input); }
 }
-/* Label-size row: same padding/row shape as a normal .hud-menu-item, but it
+/* Its word that needs attention (a camera that lost contact): the state pill at the row's end, at its one size. */
+.menu-item > .status-pill { margin-left: auto; }
+/* Label-size row: same padding/row shape as a normal .menu-item, but it
    isn't itself a button (its two child icon-btns are) — space-between
    instead of the icon+text left-aligned layout, and no hover fill (nothing
    to click on the row itself). */
@@ -228,12 +226,12 @@
   .hud-menu-stepper:hover { background: transparent; }
 }
 .hud-menu-stepper .icon-btn { width: 32px; height: 32px; }
-/* "Label size": the row's name, its icon in the icon column and the 10px gap of every other row, so its words start
+/* "Badge size": the row's name, its icon in the icon column and the 10px gap of every other row, so its words start
    where theirs do (the (?) that opened the map's colours from here went to Settings › Map keys, owner 2026-12-06). */
 .hud-menu-stepper-name { display: inline-flex; align-items: center; gap: 10px; }
 /* A menu's row that is the current choice (Button on="menu" lit). */
-.hud-menu-item.active { background: var(--accent); color: var(--text-on-accent); }
-.hud-menu-item.active svg { color: inherit; }
+.menu-item.active, .menu-item.active:hover { background: var(--accent); color: var(--text-on-accent); }
+.menu-item.active svg { color: inherit; }
 
 /* The layer under a menu over the camera's picture ("Also on this device"): a press on it closes the menu. */
 .camera-picker-backdrop { position: absolute; inset: 0; z-index: var(--z-picker-backdrop); }
@@ -321,7 +319,7 @@
 .radial-item {
   position: fixed; transform: translate(-50%, -50%);
   display: flex; align-items: center; justify-content: center;
-  padding: 7px 13px; border-radius: 999px; white-space: nowrap; cursor: pointer;
+  padding: 7px 13px; border-radius: var(--radius-pill); white-space: nowrap; cursor: pointer;
   font-size: var(--text-xs); font-weight: 600; color: var(--text-primary);
   background: var(--bg-overlay); border: 1px solid var(--hairline-strong);
   box-shadow: 0 6px 20px var(--shadow); backdrop-filter: blur(8px);
@@ -443,7 +441,6 @@
 @media (hover: hover) {
   .hud-home-btn:hover { background: var(--bg-input); }
 }
-.hud-home-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* The pictures' plain mark (HUD.tsx): the same box, nothing to press, so no pointer and no hover cue. */
 .hud-home-mark { cursor: default; }
 @media (hover: hover) {
@@ -465,7 +462,7 @@
      a Dynamic Island (a taller inset than a plain notch) let it render
      partially under/behind the island cutout instead of clear of it. */
   position: absolute; top: calc(var(--hud-bar-h) + 12px + var(--safe-top)); left: 50%; transform: translateX(-50%);
-  padding: 8px 22px; border-radius: 999px; z-index: var(--z-room-label);
+  padding: 8px 22px; border-radius: var(--radius-pill); z-index: var(--z-room-label);
   animation: fadeSlide 0.4s ease-out;
   text-align: center; max-width: 86vw;
   border: 1px solid var(--hairline);
@@ -511,7 +508,7 @@
 .overview-hint {
   max-width: min(60vw, 460px);
   background: var(--bg-overlay); color: var(--text-secondary);
-  padding: 10px 14px; border-radius: 14px; font-size: var(--text-xs); line-height: 1.4;
+  padding: 10px 14px; border-radius: var(--radius-squircle); font-size: var(--text-xs); line-height: 1.4;
   backdrop-filter: blur(10px);
   border: 1px solid var(--hairline);
   box-shadow: 0 6px 24px var(--shadow);
@@ -586,7 +583,7 @@
   flex: 0 0 auto;
   display: flex; align-items: center; gap: var(--chip-gap);
   min-width: 116px; max-width: 260px;
-  padding: 6px 16px 6px 10px; border-radius: 10px;
+  padding: 6px 16px 6px 10px; border-radius: var(--field-radius);
   background: transparent; border: none;
   color: var(--text-primary); text-align: left; cursor: pointer;
   transition: background 0.15s ease;
@@ -645,29 +642,11 @@
   z-index: var(--z-scene-menu); pointer-events: auto;
   display: flex; flex-direction: column; gap: 2px;
   min-width: 190px; max-width: 300px; max-height: 46vh; overflow-y: auto;
-  padding: 6px; border-radius: 16px;
+  padding: 6px; border-radius: var(--radius-squircle);
   background: var(--bg-overlay); backdrop-filter: blur(12px);
   border: 1px solid var(--hairline); box-shadow: 0 10px 30px var(--shadow);
   animation: fadeIn 0.1s ease;
 }
-.summary-menu-item {
-  display: flex; align-items: center; gap: 10px;
-  padding: 11px 12px; border-radius: 11px;
-  background: transparent; border: none; cursor: pointer;
-  color: var(--text-primary); font-size: var(--text-md); font-weight: 600;
-  text-align: left; white-space: nowrap;
-}
-@media (hover: hover) {
-  .summary-menu-item:hover { background: var(--bg-input); }
-}
-.summary-menu-item svg { color: var(--text-secondary); flex: 0 0 auto; }
-.summary-menu-item > span:not(.status-pill) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* The row this device chose last (the camera watched last): filled and ticked, as .hud-menu-item.active marks the
-   camera on screen in the camera window's list. */
-.summary-menu-item.active, .summary-menu-item.active:hover { background: var(--accent); color: var(--text-on-accent); }
-.summary-menu-item.active svg { color: inherit; }
-/* Its word that needs attention (a camera that lost contact): the state pill at the row's end, at its one size. */
-.summary-menu-item > .status-pill { margin-left: auto; }
 
 /* --- SummaryGroupPanel: the modal a bottom-bar tile opens (entity list) --- */
 /* The group modal matches the SETTINGS/Advanced-Settings width (780px), not
@@ -707,7 +686,7 @@
    horizontal padding (the base .btn's 18px is tuned for a full-width dialog,
    not a 285px column) buys 24px across the pair, which clears it with room
    to spare. Wrapping remains the fallback for genuinely long scene names. */
-@media (max-width: 720px) {
+@media (max-width: 640px) {
   .summary-room-scenes-row .btn { padding: 0 12px; }
 }
 /* HA-only devices (no geometry in this villa model) — listed after the mapped
@@ -728,7 +707,7 @@
 .summary-entity-row.is-notinha .summary-entity-state { color: var(--status-lost-ink); }
 .summary-entity-row {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  border-radius: 14px; background: var(--bg-input);
+  border-radius: var(--radius-squircle); background: var(--bg-input);
 }
 /* A device the villa's system has lost contact with wears the WHOLE tile in "no contact" (owner, 2026-10-19: only
    the icon square said so): a dashed edge, a tint, its reading — GREY, the badge's grey "?" (owner, 2026-10-22: badge
@@ -745,7 +724,7 @@
   border: 2px solid var(--status-warning);
   background: color-mix(in srgb, var(--status-warning) 12%, var(--bg-input));
 }
-.summary-entity-row.is-lost.is-critical .summary-entity-state { color: var(--status-warning); }
+.summary-entity-row.is-lost.is-critical .summary-entity-state { color: var(--status-warning-ink); }
 /* ⚠️ BASIS 0, NOT auto (owner, 2026-10-12: on a phone "Outdoor Terrace Light
    Terrace" pushed its switch onto a second line, alone at the left). The row
    wraps — only so the switch's "Unlock …?" can open on its own line — and a
@@ -755,7 +734,7 @@
 .summary-entity-main {
   flex: 1 1 0; min-width: 0;
   display: flex; align-items: center; gap: 12px;
-  padding: 10px 12px; border-radius: 14px;
+  padding: 10px 12px; border-radius: var(--radius-squircle);
   background: transparent; border: none; cursor: pointer;
   color: var(--text-primary); text-align: left;
 }
@@ -784,7 +763,7 @@
 /* Inline on/off switch (a compact version of the panels' PowerToggle). */
 .summary-entity-toggle {
   flex: 0 0 auto; width: var(--row-switch-w); height: 28px; margin-right: 10px;
-  border-radius: 999px; border: none; cursor: pointer; position: relative;
+  border-radius: var(--radius-pill); border: none; cursor: pointer; position: relative;
   /* ⚠️ GREY WHEN OFF, RED WHEN ON (owner, 2026-12-09; colour code rule 3): the fill the drawn switch carries
      (SwitchFace.switchFill), the only one: never recoloured per place. The knob white, its position saying off or on. */
   background: var(--switch-fill); transition: background 0.15s ease;
@@ -804,7 +783,7 @@
 .summary-entity-lock {
   flex: 0 0 auto; width: 48px; height: 28px; margin-right: 10px;
   display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 999px; border: none; cursor: pointer; position: relative;
+  border-radius: var(--radius-pill); border: none; cursor: pointer; position: relative;
   background: var(--switch-fill); color: #fff; transition: background 0.15s ease;
 }
 .summary-entity-lock:disabled { cursor: default; opacity: 0.5; }
@@ -890,7 +869,8 @@
    phone screen, so it all fit within this width", a 402px iPhone): no gap between the tiles, 3px each side of a
    tile's word and 4px round the bar; a tile is a finger's width (--touch-min) unless its word is wider. Seven tiles
    ("30.4°C", "Off", "All Off", "15.3 kW", "Locked", "Online", "Scenes") come to about 6 x 44 + 48 + 2 x 4 + 2 = 322px:
-   inside 402 - 28 = 374 on that iPhone and 360 - 28 = 332 on a small Android. They were 7 x 52 + 6 x 2 + 2 x 7 + 2 =
+   inside 402 - 28 = 374 on that iPhone and 360 - 28 = 332 on a small Android (each tile is an eighth of the screen
+   since 2026-12-23, below). They were 7 x 52 + 6 x 2 + 2 x 7 + 2 =
    392, and Scenes was cut. More tiles still slide.
 
    Width-and-orientation driven, not overflow-driven, because CSS has no "if
@@ -899,7 +879,12 @@
 @media (max-width: 640px) and (orientation: portrait) {
   .summary-bar { flex-wrap: nowrap; column-gap: 0; padding: 4px; touch-action: pan-x; overscroll-behavior-x: contain; }
   .summary-bar > * { flex-shrink: 0; }
-  .summary-tile { flex-direction: column; justify-content: center; min-width: var(--touch-min); padding: 6px 3px 5px; gap: 2px; }
+  .summary-tile { flex-direction: column; justify-content: center; gap: 2px; padding: 6px 3px 5px;
+    /* ⚠️ A WIDER TILE, SO A WIDER BAR (owner, 2026-12-23: "increase the padding between the icons in the bottom bar …
+       so that it takes a bit more space (but don't make it take the full width of the screen), so it's easier to click
+       on the icons"): an eighth of the screen each, so seven tiles take about nine tenths of it (362px of 402, 325px
+       of 360) with a margin on both sides; the room added is the tile's own, no dead gap. More tiles still slide. */
+    min-width: clamp(var(--touch-min), 12.5vw, 64px); }
   .summary-tile-label { display: none; }
   .summary-tile-text { align-items: center; }
   .summary-tile-value { font-family: var(--font-ui); font-size: var(--text-2xs); font-weight: 600; line-height: 1.15; }
@@ -952,15 +937,15 @@
   background: var(--text-primary);
   box-shadow: 0 0 0 1.5px var(--bg-overlay);
 }
-.hud-menu-item > .unread-mark { position: static; margin-left: auto; flex: 0 0 auto; }
+.menu-item > .unread-mark { position: static; margin-left: auto; flex: 0 0 auto; }
 
 /* The villa's maintenance mode, while it is on (owner, 2026-10-29: "so nobody forgets it"): a warning-coloured pill
    beside the robot; on a phone the word goes, the wrench stays (05-layout). */
 .maintenance-mark {
   display: inline-flex; align-items: center; gap: 6px;
-  padding: 4px 10px; border-radius: 999px;
-  border: 1.5px solid var(--status-warning); color: var(--status-warning);
-  background: var(--bg-overlay); font-size: 13px; font-weight: 600; white-space: nowrap;
+  padding: 4px 10px; border-radius: var(--radius-pill);
+  border: 1.5px solid var(--status-warning); color: var(--status-warning-ink);
+  background: var(--bg-overlay); font-size: var(--text-sm); font-weight: 600; white-space: nowrap;
 }
 
 /* The left column's Rooms button (HUD): its icon alone, the view switch's size under it (.hud-stack .icon-btn; owner,

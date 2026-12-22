@@ -11,8 +11,8 @@
 // maintain for what the platform already gives. A white-only light (colour temperature, no colour) has its
 // temperature slider here instead, passed in by the panel that owns it.
 
+import { OtherColour, Swatch } from "@/components/common/Swatch";
 import type { ReactNode } from "react";
-import { Palette } from "lucide-react";
 import Dropdown from "@/components/common/Dropdown";
 import { hexToHs, hsToRgb, rgbToHex } from "@/utils/colorUtils";
 import type { LightChoices as Choices } from "@/utils/panelRules";
@@ -80,32 +80,14 @@ export default function LightChoices({ choices, attrs, temperature, onColour, on
   return (
     <div className="light-choices">
       {choices.colour && (
-        <div className="light-swatches" role="group" aria-label="Colour">
+        <div className="swatches" role="group" aria-label="Colour">
           {LIGHT_PRESETS.map((p) => (
-            <button
-              key={p.name}
-              type="button"
-              className={`light-swatch${presetIsCurrent(p, cur) ? " on" : ""}`}
-              style={{ background: css(p.hue, p.sat) }}
-              data-tip={p.name}
-              aria-label={p.name}
-              aria-pressed={presetIsCurrent(p, cur)}
-              onClick={() => onColour(p.hue, p.sat)}
-            />
+            <Swatch key={p.name} colour={css(p.hue, p.sat)} name={p.name} on={presetIsCurrent(p, cur)}
+              onPick={() => onColour(p.hue, p.sat)} />
           ))}
-          <label
-            className="light-swatch light-swatch-custom"
-            style={{ background: cur ? css(cur.hue, cur.sat) : undefined }}
-            data-tip="Another colour"
-          >
-            <Palette size={16} aria-hidden />
-            <input
-              type="color"
-              aria-label="Another colour"
-              value={cur ? rgbToHex(hsToRgb(cur.hue, cur.sat)) : "#ffffff"}
-              onChange={(e) => { const hs = hexToHs(e.target.value); if (hs) onColour(hs.hue, hs.sat); }}
-            />
-          </label>
+          <OtherColour colour={cur ? css(cur.hue, cur.sat) : undefined}
+            value={cur ? rgbToHex(hsToRgb(cur.hue, cur.sat)) : "#ffffff"}
+            onPick={(hex) => { const hs = hexToHs(hex); if (hs) onColour(hs.hue, hs.sat); }} />
         </div>
       )}
       {choices.temperatureInRow && temperature}

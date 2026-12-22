@@ -20,7 +20,7 @@
 
 import Window, { WindowHeader } from "@/components/common/Window";
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from "react";
-import { ArrowLeft, ListTree, X } from "lucide-react";
+import { ChevronLeft, ListTree, X } from "lucide-react";
 import { linkedSwitchProps, usePanelActions, useStatusRule } from "./PanelActionsContext";
 import { cameraBarRows, isSwitchRow, rowStateWords, type SwitchRow, type WindowRow } from "./windowRows";
 import SwitchFace, { switchIcon } from "./SwitchFace";
@@ -390,7 +390,7 @@ function VideoFrame({ label, entityId, offline, look, onClose }: {
             {/* the card's switch rows over a video, in their order (the linked switch, then the automation): lit while on */}
             {rows.filter(isSwitchRow).map((r) => <VideoSwitch key={`${r.role} ${r.entityId}`} row={r} style={vOrder(5)} />)}
             {look.controls}
-            {back && <Button on="photo" icon={<ArrowLeft />} label={`Back to ${back.label}`} style={vOrder(1)} onClick={back.go} />}
+            {back && <Button on="photo" icon={<ChevronLeft />} label={`Back to ${back.label}`} style={vOrder(1)} onClick={back.go} />}
             <Button on="photo" icon={<X />} label={look.closeTo?.label ?? "Close"} style={vOrder(1)} onClick={look.closeTo?.go ?? onClose} />
           </div>
         </div>

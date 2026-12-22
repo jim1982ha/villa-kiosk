@@ -30,6 +30,10 @@
 export interface FrameRequests {
   /** Something changed: render at the display's rate for `ms`. */
   repaint(ms?: number): void;
+  /** Something already painted changed by itself (a badge's face, its reading): draw it, FRAMES_PER_CHANGE frames and
+   *  no more. ⚠️ A COUNT, NOT A WINDOW: a window short enough to hold two frames can close before a slow device's next
+   *  one comes, and the change would never be drawn. */
+  once(): void;
   /** A continuous animation stepped: keep drawing, rate-capped, for `ms`. */
   animate(ms?: number): void;
 }
@@ -55,6 +59,9 @@ interface FrameDecision {
   flush: boolean;
 }
 
+/** What `once` buys: the frame that draws the change, and one more for a control sized from what that one measured. */
+const FRAMES_PER_CHANGE = 2;
+
 const NOTHING: FrameDecision = { render: false, sample: false, flush: false };
 
 /** Does this pointer event move the view (a drag, a pinch, a wheel, a tap)? A
@@ -72,6 +79,8 @@ export function movesTheView(isMove: boolean, buttons: number): boolean {
 export class FrameScheduler implements FrameRequests {
   private repaintUntil = 0;
   private animateUntil = 0;
+  /** Frames `once` still owes; any frame drawn meanwhile pays one. */
+  private owed = 0;
   private pins = 0;
   private lastCappedAt = 0;
   private motionPending = false;
@@ -96,9 +105,14 @@ export class FrameScheduler implements FrameRequests {
     this.now = opts.now ?? (() => performance.now());
   }
 
+  /** ⚠️ ONE FRAME IS OWED, HOWEVER LATE THE NEXT TICK (review, 2026-12-23): a device busy for longer than the window
+   *  drew nothing of the change, and an update that changes nothing drawn no longer asks for the frame that hid it. */
   repaint(ms = 350): void {
+    this.owed = Math.max(this.owed, 1);
     this.repaintUntil = Math.max(this.repaintUntil, this.now() + ms);
   }
+
+  once(): void { this.owed = FRAMES_PER_CHANGE; }
 
   animate(ms = 350): void {
     this.animateUntil = Math.max(this.animateUntil, this.now() + ms);
@@ -126,6 +140,12 @@ export class FrameScheduler implements FrameRequests {
   get pinned(): boolean { return this.pins > 0; }
 
   tick(now: number, res: ResolutionPort): FrameDecision {
+    const d = this.decide(now, res);
+    if (d.render && this.owed > 0) this.owed--;
+    return d;
+  }
+
+  private decide(now: number, res: ResolutionPort): FrameDecision {
     if (this.motionPending) {
       this.motionPending = false;
       this.lastMotionAt = now;
@@ -145,7 +165,8 @@ export class FrameScheduler implements FrameRequests {
       this.lastCappedAt = now;
       return { render: true, sample: true, flush: false };
     }
-    if (now < this.animateUntil) {
+    // a frame owed to one change is drawn as an animation's is: capped, sharp once still, never sampled
+    if (this.owed > 0 || now < this.animateUntil) {
       if (still) res.sharpen();
       return { render: capped(), sample: false, flush: true };
     }

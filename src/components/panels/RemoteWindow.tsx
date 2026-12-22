@@ -5,6 +5,7 @@
 // window; its Close (and Escape, Back, a tap outside) goes back to it. What it draws is what the device offers
 // (config/tvRemote): a key it does not offer is not drawn.
 
+import { scrollBehaviour } from "@/hooks/useInView";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, House, Minus, Plus, Undo2, Volume2, VolumeX } from "lucide-react";
 import Window, { WindowHeader } from "@/components/common/Window";
@@ -108,7 +109,7 @@ function AppStrip({ options, current, onOpen }: { options: string[]; current: st
   useEffect(() => {
     strip.current?.querySelector<HTMLElement>(".app-pick.on")?.scrollIntoView({ block: "nearest", inline: "center" });
   }, []);
-  const slide = (dir: 1 | -1) => strip.current?.scrollBy({ left: dir * strip.current.clientWidth * 0.8, behavior: "smooth" });
+  const slide = (dir: 1 | -1) => strip.current?.scrollBy({ left: dir * strip.current.clientWidth * 0.8, behavior: scrollBehaviour() });
   return (
     <div className="field remote-apps">
       <span className="eyebrow">Open an app</span>

@@ -605,7 +605,7 @@ function useFitGrows(media: HTMLVideoElement | HTMLImageElement | null, viewport
 
 function Unavailable({ label, onRetry }: { label: string; onRetry?: () => void }) {
   return (
-    <div className="center" style={{ color: "var(--text-secondary)" }}>
+    <div className="center" style={{ color: "#fff" }}>
       <VideoOff size={48} />
       <p>{label}</p>
       {onRetry && (

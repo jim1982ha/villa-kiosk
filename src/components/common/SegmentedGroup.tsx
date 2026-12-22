@@ -8,7 +8,7 @@
 // ranges, every setting's choice. Its look is `.segmented` (04-modals.css) and nothing else: a caller's `className`
 // places the group in its line, it never restyles a segment.
 
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { formatCountBadge } from "@/utils/countBadge";
 
 interface SegmentedOption<K extends string> {
@@ -32,7 +32,7 @@ interface SegmentedOption<K extends string> {
 export type SegmentedLayout = "fill" | "natural" | "compact";
 
 export default function SegmentedGroup<K extends string>({
-  options, active, onChange, ariaLabel, layout = "fill", tabs = false, device = false, pending = null, shares = false, className = "",
+  options, active, onChange, ariaLabel, layout = "fill", tabs = false, device = false, pending = null, shares = false, className = "", panelId,
 }: {
   options: readonly SegmentedOption<K>[];
   /** The pressed option, or null for none (a toggle that is off). */
@@ -51,20 +51,34 @@ export default function SegmentedGroup<K extends string>({
    *  2026-12-13: "all appear on 1 single line, consistently with the inbox, tickets, scheduled, etc bar"; on
    *  2026-12-06 the Inbox's four filters wrapped two a line). */
   shares?: boolean;
+  /** `tabs`: the id of the panel they change (role tabpanel). */
+  panelId?: string;
   /** Where the group sits in its line (a margin, a width). Never a segment's look. */
   className?: string;
 }) {
   // more than four choices wrap on a phone: a grid of equal cells, not a pill over several lines (owner, 2026-11-03)
   const shape = layout === "fill" ? (options.length > 4 ? " segmented-grid" : "") : ` segmented-${layout}`;
+  // a tab list is one Tab stop; its arrows, Home and End choose (a group of buttons keeps a stop for each)
+  const stop = options.some((o) => o.key === active) ? active : options[0]?.key;
+  const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const free = options.filter((o) => !o.disabled);
+    const at = free.findIndex((o) => o.key === stop);
+    const to: Record<string, number> = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: free.length - 1 };
+    if (!(e.key in to) || !free.length) return;
+    e.preventDefault();
+    const next = free[(to[e.key] + free.length) % free.length];
+    e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[options.indexOf(next)]?.focus();
+    onChange(next.key);
+  };
   return (
     <div className={`segmented${shape}${shares && layout === "natural" ? " segmented-shares" : ""}${device ? " segmented-device" : ""}${className ? ` ${className}` : ""}`}
-      role={tabs ? "tablist" : "group"} aria-label={ariaLabel}>
+      role={tabs ? "tablist" : "group"} aria-label={ariaLabel} onKeyDown={tabs ? onTabKey : undefined}>
       {options.map((o) => {
         const on = o.key === active;
         return (
           <button key={o.key} type="button" className={on ? "active" : ""} disabled={o.disabled}
             aria-disabled={o.disabled || undefined} role={tabs ? "tab" : undefined}
-            {...(tabs ? { "aria-selected": on } : { "aria-pressed": on })} aria-busy={o.key === pending || undefined}
+            {...(tabs ? { "aria-selected": on, "aria-controls": panelId, tabIndex: o.key === stop ? 0 : -1 } : { "aria-pressed": on })} aria-busy={o.key === pending || undefined}
             onClick={() => { if (!o.disabled) onChange(o.key); }} data-tip={o.title} aria-label={o.title}>
             {o.label}
             {!!o.count && <span className="icon-btn-count">{formatCountBadge(o.count)}</span>}

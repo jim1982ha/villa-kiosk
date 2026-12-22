@@ -305,7 +305,7 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
       {pictures.kind === "none" && (
         <div className="picture-view-empty" role="status">
           <div className="body-text">The pictures of the villa are not ready yet.</div>
-          <div className="muted body-text">They are made the next time {MAKERS} opens VESTA UI on a computer or phone.</div>
+          <div className="muted body-text">They are made the next time {MAKERS} opens VESTA on a computer or phone.</div>
         </div>
       )}
       {pictures.kind === "loading" && (

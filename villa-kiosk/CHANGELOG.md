@@ -1,3 +1,19 @@
+## 2.496.1084
+
+- **Opens faster after an update.** From the next version on, a release no longer makes your phone download the whole 3D engine again. This one does, one last time. The engine is also smaller, and the first opening shows its percentage.
+- **The map works less.** A device that sends the same state again no longer redraws the map, and the top bar is redrawn only when something it shows changes.
+- **Lighter saves.** Saving a ticket sends about a fifth of what it did, and a Facility record that has not changed is not sent again. The critical devices are known at once instead of after a few seconds.
+- **Bottom bar, phone held upright:** the icons are wider to tap, the bar takes about 90% of the screen.
+- **One device behind a tile:** a tap opens it straight away. Two or more: the list, as before.
+- **Schedule tab:** tap the open faults, the tickets or the month's spend to open their list. On a phone the four figures sit two by two.
+- **Photo** offers your gallery as well as the camera.
+- **Easier to read:** the amber, green, red, blue and grey words are darker in the light theme and clearer in the dark one; the number on the Cockpit's badge is dark.
+- **Easier to tap:** sliders, photo removal, colour circles, menu rows and other small controls have a finger-sized area.
+- **Rooms window:** drawn like the other windows, its bin bigger and no longer inside the room's own button. In Search, the whole line of a room is tappable.
+- **One look, one name:** the same corners, menus and colour circles everywhere; "Badge size" (was also "Label size"), "2F" (was also "F2"), "in VESTA" everywhere; fan speeds start with a capital.
+- **Keyboard:** the camera view, menus, tabs and search lists all work with the keys, and the selected control always shows a ring.
+- Code nothing used any more is removed.
+
 ## 2.496.1083
 
 - Interface theme: System now gives the same dark as Dark after sunset, without a second, dimmer night look.

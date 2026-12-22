@@ -10,6 +10,7 @@ import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperti
 import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
 import { useOutsideClose } from "@/hooks/useOutsideClose";
+import Menu from "@/components/common/Menu";
 import StatusPill from "@/components/panels/StatusPill";
 
 export interface TileMenuItem {
@@ -26,16 +27,17 @@ export interface TileMenuItem {
 }
 
 /** The list itself: its rows, in the order given. Drawn by TileMenu above its tile. */
-export function TileMenuList({ label, items, onPick, menuRef, style }: {
+export function TileMenuList({ label, items, onPick, onClose, menuRef, style }: {
   label: string;
   items: TileMenuItem[];
   onPick: (id: string) => void;
+  onClose: () => void;
   menuRef?: RefObject<HTMLDivElement>;
   style?: CSSProperties;
 }) {
   const marks = items.some((i) => i.current);
   return (
-    <div ref={menuRef} className="summary-menu" role="menu" aria-label={label} style={style}>
+    <Menu menuRef={menuRef} className="summary-menu" label={label} onClose={onClose} style={style}>
       {items.map((it) => {
         const Icon = it.current ? Check : it.icon;
         return (
@@ -44,7 +46,7 @@ export function TileMenuList({ label, items, onPick, menuRef, style }: {
             type="button"
             role={marks ? "menuitemradio" : "menuitem"}
             aria-checked={marks ? !!it.current : undefined}
-            className={`summary-menu-item${it.current ? " active" : ""}`}
+            className={`menu-item${it.current ? " active" : ""}`}
             data-tip={it.tip}
             onClick={() => onPick(it.id)}
           >
@@ -53,13 +55,13 @@ export function TileMenuList({ label, items, onPick, menuRef, style }: {
           </button>
         );
       })}
-    </div>
+    </Menu>
   );
 }
 
 /** A tile (`children`, drawn with the anchor's ref, open state and toggle) and its list. `items` is read when the list
  *  is drawn, so a mark kept on this device (the camera watched last) is current each time it opens. Tapping the tile
- *  never runs a row, even when there is one: the bar's rule is that a tile opens a chooser, never changes a thing. */
+ *  never runs a row, even when there is one: a tile opens something, it never changes a thing. */
 export default function TileMenu({ label, items, onPick, children }: {
   label: string;
   items: () => TileMenuItem[];
@@ -99,7 +101,7 @@ export default function TileMenu({ label, items, onPick, children }: {
     <div className="summary-menu-anchor">
       {children({ ref: btnRef, open, toggle })}
       {open && pos && createPortal(
-        <TileMenuList label={label} items={items()} menuRef={menuRef}
+        <TileMenuList label={label} items={items()} menuRef={menuRef} onClose={() => setOpen(false)}
           onPick={(id) => { setOpen(false); onPick(id); }}
           style={{ position: "fixed", right: pos.right, bottom: pos.bottom, maxWidth: "min(300px, calc(100vw - 16px))" }} />,
         document.body,

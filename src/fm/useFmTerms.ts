@@ -5,11 +5,11 @@
 
 import { useMemo } from "react";
 import { useConfig } from "@/config/ConfigContext";
-import { useHA } from "@/ha/HAStateStore";
+import { useHAConfig } from "@/ha/HAStateStore";
 import { fmTerms, type FmTerms } from "./fmTypes";
 
 export function useFmTerms(): FmTerms {
   const { config } = useConfig();
-  const { haConfig } = useHA();
+  const haConfig = useHAConfig();
   return useMemo(() => fmTerms(config.fmContract, haConfig?.currency), [config.fmContract, haConfig?.currency]);
 }

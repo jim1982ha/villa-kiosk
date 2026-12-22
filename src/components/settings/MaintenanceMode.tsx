@@ -20,7 +20,7 @@ export function MaintenanceModeExplained() {
         <li>urgent (P1) alerts still reach the {ROLE_LABELS.owner} and the {ROLE_LABELS.ops} through VESTA, numbered and
           chased as usual;</li>
         <li>any other new alert is not taken up by VESTA: no number, no reminder, no fault. The villa's own message
-          still appears in its chat and in the VESTA UI;</li>
+          still appears in its chat and in VESTA;</li>
         <li>alerts already open carry on as before.</li>
       </ul>
       It takes effect within a few minutes. Every device shows "Maintenance" in its top bar while it is on. Turn it off

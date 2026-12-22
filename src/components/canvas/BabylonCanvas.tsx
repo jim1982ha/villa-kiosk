@@ -2,7 +2,7 @@
 // Owns the <canvas> + SceneManager lifecycle and wires HA state -> 3D visuals.
 
 import Notice from "@/components/hud/Notice";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { SceneManager } from "@/babylon/SceneManager";
 import { importSoFar } from "@/babylon/ModelLoader";
@@ -21,7 +21,7 @@ import { releaseDrawOnlyData, sceneMemory } from "@/babylon/sceneMemory";
 
 /** How long after the villa is drawn its memory is read: its room map and lamp rooms are built by then. */
 const MEMORY_AFTER_MS = 15_000;
-import { markBoot, beginLoad, endLoad, bootTimeline, hiddenMsTotal, scheduleSpanCensus } from "@/utils/bootTimeline";
+import { markBoot, beginLoad, endLoad, bootTimeline, hiddenMsTotal } from "@/utils/bootTimeline";
 import { saveMeshCatalog } from "@/utils/meshCatalog";
 import { debugFlagEnabled } from "@/utils/devLog";
 import { watchDisposed, staleDisposed } from "@/utils/leakWatch";
@@ -58,10 +58,12 @@ interface Props {
  *  replaced model raises the generation, and the key builds a fresh scene for
  *  it: SceneManager has no "unload", so a second model cannot go into the old
  *  one, and the old one's memory is freed with it. */
-export default function BabylonCanvas(props: Props) {
+function BabylonCanvas(props: Props) {
   const { generation } = useModel();
   return <VillaScene key={generation} {...props} />;
 }
+/** Not drawn again at every push of the villa's states: the page hands it handlers that stay (useStableHandler). */
+export default memo(BabylonCanvas);
 
 function VillaScene({
   onManager, onEntityPicked, onEntityLongPressed, onClusterPicked, onClusterTapped, onFloorChange, onRoomChange, onNeedModel,
@@ -725,13 +727,6 @@ function VillaScene({
               visibleMs: loadSeq === 1 ? Math.round(tPaint) : undefined,
               paintTimedOut: painted ? 0 : 1,
             });
-            // TEMPORARY (2.345.0) — a second, later record saying how many
-            // times each instrumented block RAN. It cannot be a field on the
-            // load record above: the two blocks in question (the deferred
-            // calibration, and the re-index a mid-load config sync triggers)
-            // both run after this point, so counting them here would report
-            // "once" whatever the truth is. See perfSpans' census notes.
-            scheduleSpanCensus();
           };
           const timer = window.setTimeout(() => finish(false), 15000);
           manager.scene.onAfterRenderObservable.addOnce(() => {

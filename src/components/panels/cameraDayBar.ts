@@ -23,14 +23,8 @@ type CameraBarState = "offline" | "online" | "motion" | "motion-unavailable";
 /** The hours the bar spans: its history, and the red marks' pictures a tap can open. */
 export const CAMERA_BAR_HOURS = 24;
 
-/** The bar's height (px) and the strip's under it: ⚠️ ONE SUM (it was two files tied by a comment). The buttons beside
- *  the bar are 56 px; a linked sensor's strip (the frame's, BasePanel) takes 16 of them and the gap above it 4 (its
- *  margin, `.camera-status-bar .camera-linked-strip` in 03-panels.css), the bar the rest. */
-const CONTROLS_PX = 56;
+/** The height (px) of a linked sensor's strip under the bar (the frame's, BasePanel). */
 export const LINKED_STRIP_PX = 16;
-export const LINKED_STRIP_GAP_PX = 4;
-export const cameraBarPx = (withLinkedStrip: boolean): number =>
-  (withLinkedStrip ? CONTROLS_PX - LINKED_STRIP_PX - LINKED_STRIP_GAP_PX : CONTROLS_PX);
 
 /** `online` is the resting state: the camera being fine is not news, so it is neither painted nor listed. */
 export const CAMERA_BAR_BASELINE = ["online"];

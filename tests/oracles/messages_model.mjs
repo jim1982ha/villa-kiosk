@@ -159,7 +159,7 @@ ck("an open issue: its device in its strip; no room line; then its first problem
 const noteLine = listed({ kind: "notification", key: "n1", announcement: ann(1, { title: "🔔 Visitor",
   text: "Someone is at the door.\nGate A", at: "2026-10-28T10:00:00+08:00" }) });
 ck("  ...a notification, folded: the same card: its title and when it came in its strip, its first lines (foldedLines)",
-   /class="fm-record-card/.test(noteLine) && nameOf(noteLine) === '<span class="fm-record-name">🔔 Visitor</span>' && !noteLine.includes("fm-record-state") && !noteLine.includes("fm-record-meta") && noteLine.includes('<span class="fm-card-folded">Someone is at the door.</span><span class="fm-card-folded">Gate A</span>') && /fm-record-when">28\/10\/2026 \d\d:00</.test(inside(noteLine, "fm-record-strip")), noteLine);
+   /class="fm-record-card/.test(noteLine) && /^<span class="fm-record-name"><button[^>]*data-opens-card[^>]*>🔔 Visitor<\/button><\/span>$/.test(nameOf(noteLine)) && !noteLine.includes("fm-record-state") && !noteLine.includes("fm-record-meta") && noteLine.includes('<span class="fm-card-folded">Someone is at the door.</span><span class="fm-card-folded">Gate A</span>') && /fm-record-when">28\/10\/2026 \d\d:00</.test(inside(noteLine, "fm-record-strip")), noteLine);
 
 {
   // owner, 2026-11-01: "show their number between () in the tab Ticket label"
@@ -279,7 +279,9 @@ const hud = parseTsx("components/hud/HUD.tsx");
 const mark = elements(hud, "span").find((e) => propText(e, "className") === '"unread-mark"');
 ck("the light mark is drawn only while something is unread, the count read from the page's announcements",
    !!mark && guardsOf(mark).some((g) => /^unread > 0$/.test(g))
-   && /const \{ unread\b[^}]*\} = useAnnouncements\(\);/.test(hud.getText()), mark && guardsOf(mark));
+   // handed in by the page, which reads them (audit, 2026-12-23: the bar is not drawn again at every push)
+   && /const \{[^}]*\bunread\b[^}]*\} = useAnnouncements\(\);/.test(parseTsx("pages/Dashboard.tsx").getText())
+   && /unread=\{unread\}/.test(parseTsx("pages/Dashboard.tsx").getText()), mark && guardsOf(mark));
 // the top bar's buttons, a <button> or the one Button (common/Button): its name is `label` there
 const buttons = [...elements(hud, "button"), ...elements(hud, "Button")];
 const buttonName = (b) => propText(b, "aria-label") ?? propText(b, "label") ?? "";

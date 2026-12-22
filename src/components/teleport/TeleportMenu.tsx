@@ -11,9 +11,8 @@
 // Deleting it removed the hold-vs-scroll touch arbitration this grid needed
 // purely to host the gesture.
 
-import { X, MapPin, Plus, Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { useModalA11y } from "@/hooks/useModalA11y";
+import { MapPin, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
 import { useConfig } from "@/config/ConfigContext";
 import { useProfile } from "@/auth/ProfileContext";
 import { roleCan } from "@/auth/permissions";
@@ -21,7 +20,9 @@ import AskDialog from "@/components/common/AskDialog";
 import { addRoom, removeRoom as roomRemoved } from "@/config/mappingEdits";
 import type { TeleportPoint, Vec3 } from "@/types/scene.types";
 import type { SceneManager } from "@/babylon/SceneManager";
-import Button, { buttonClass } from "@/components/common/Button";
+import Button from "@/components/common/Button";
+import ModalFooter from "@/components/common/ModalFooter";
+import Window, { WindowHeader } from "@/components/common/Window";
 import { roomsInOrder } from "@/components/hud/roomDial";
 
 interface Props {
@@ -32,19 +33,6 @@ interface Props {
    *  ⚠️ NO LIST BUTTON ON A ROOM ANY MORE (owner, 2026-12-06): its corner list icon was a second way to the room's
    *  list; the room's strip has it ("Devices"), whatever way the room was chosen. */
   onTeleport: (point: TeleportPoint) => void;
-}
-
-/** A room card's corner button (the small button over a photo, common/Button's drawing; a span, as a card is a button
- *  and a button holds no other): a press on it is not a press on the card. */
-function CornerButton({ label, onPress, children }: {
-  label: string; onPress: () => void; children: ReactNode;
-}) {
-  return (
-    <span role="button" tabIndex={-1} className={buttonClass({ on: "photo", small: true, wordless: true, })}
-      onClick={(e) => { e.stopPropagation(); onPress(); }} data-tip={label} aria-label={label}>
-      {children}
-    </span>
-  );
 }
 
 export default function TeleportMenu({ manager, currentFloor, onClose, onTeleport }: Props) {
@@ -59,8 +47,6 @@ export default function TeleportMenu({ manager, currentFloor, onClose, onTelepor
   // Anyone else's "Add room here" stayed on that one device and was replaced at the next sync with no word, so the two
   // buttons are not drawn for them.
   const mayEdit = roleCan(useProfile().role, "editConfig");
-  // a dialog as every other: Escape and Back close it, the keyboard stays inside it (it answered Back alone)
-  const dialog = useModalA11y(onClose);
 
   /**
    * "Where am I standing" — captured from whichever camera is ACTUALLY
@@ -149,54 +135,37 @@ export default function TeleportMenu({ manager, currentFloor, onClose, onTelepor
         onCancel={() => setAsk(null)}
       />
     )}
-    // ⚠️ A CLICK BESIDE THE ROOMS CLOSES THEM (owner, 2026-12-06: "the same way other modals close when clicking
-    // outside the window"): this window fills the screen, so "outside" is anywhere that is not a room or a button
-    <div className="teleport-grid" ref={dialog} role="dialog" aria-modal="true" aria-label="Rooms"
-      onClick={(e) => {
-        if (ask) return;
-        const t = e.target as Element;
-        if (!t.closest("button, [role=button], a, input, select, textarea, label")) onClose();
-      }}>
-      <Button on="map" icon={<X size={22} />} label="Close rooms menu" onClick={onClose}
-        style={{
-          position: "absolute",
-          top: "calc(16px + env(safe-area-inset-top, 0px))",
-          right: "calc(20px + env(safe-area-inset-right, 0px))",
-        }} />
-      <h2>Rooms</h2>
-      <div className="tp-cards">
-        {points.map((p) => (
-          <button
-            key={p.name}
-            className="tp-card"
-            style={p.thumbnail ? { backgroundImage: `url(${p.thumbnail})` } : undefined}
-            onClick={() => onTeleport(p)}
-            data-tip={`Go to ${p.name}`}
-          >
-            <div className="scrim" />
-            {p.floor !== currentFloor && <span className="floor-tag">F{p.floor}</span>}
-            <span className="tp-card-tools">
+    <Window kind="content" label="Rooms" onClose={onClose} className="settings-modal">
+      <WindowHeader focus title="Rooms" icon={<MapPin size={22} />} />
+      {/* ⚠️ A CLICK BESIDE THE ROOMS CLOSES THEM (owner, 2026-12-06: "the same way other modals close when clicking
+          outside the window"): on a phone this window fills the screen, so beside a room counts as outside too */}
+      <div className="modal-body" onClick={(e) => { if (!(e.target as Element).closest("button")) onClose(); }}>
+        <div className="tp-cards">
+          {points.map((p) => (
+            <div key={p.name} className="tp-cell">
+              <button type="button" className="tp-card" onClick={() => onTeleport(p)} data-tip={`Go to ${p.name}`}
+                style={p.thumbnail ? { backgroundImage: `url(${p.thumbnail})` } : undefined}>
+                <div className="scrim" />
+                {p.floor !== currentFloor && <span className="floor-tag">{p.floor}F</span>}
+                <span>{p.name}</span>
+              </button>
+              {/* beside the card's button, never in it: a miss flew the camera to the room, and no key reached it */}
               {mayEdit && (
-                <CornerButton label={`Remove room ${p.name}`} onPress={() => setAsk({ kind: "remove", name: p.name })}>
-                  <Trash2 size={16} />
-                </CornerButton>
+                <Button on="photo" className="tp-card-bin" icon={<Trash2 />} label={`Remove room ${p.name}`}
+                  onClick={() => setAsk({ kind: "remove", name: p.name })} />
               )}
-            </span>
-            <span>{p.name}</span>
-          </button>
-        ))}
-
-        {mayEdit && (
-        <button className="tp-card tp-add" onClick={() => setAsk({ kind: "add" })} data-tip="Add current viewpoint as a room">
-          <Plus size={26} />
-          <span>Add room here</span>
-        </button>
-        )}
+            </div>
+          ))}
+          {mayEdit && (
+            <button type="button" className="tp-card tp-add" onClick={() => setAsk({ kind: "add" })} data-tip="Add current viewpoint as a room">
+              <Plus size={26} />
+              <span>Add room here</span>
+            </button>
+          )}
+        </div>
       </div>
-      <p className="muted center mt body-text">
-        <MapPin size={16} /> Tap a room to go there and show its controls.
-      </p>
-    </div>
+      <ModalFooter note="Tap a room to go there and show its controls." onClose={onClose} />
+    </Window>
     </>
   );
 }

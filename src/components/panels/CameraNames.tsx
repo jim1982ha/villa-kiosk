@@ -7,6 +7,7 @@
 // 2026-12-06: "scrolling right or left makes the video stream switch to the next / previous camera"; CameraPanel's
 // guard on `.camera-names-bar`).
 
+import { scrollBehaviour } from "@/hooks/useInView";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Video } from "lucide-react";
 import Button from "@/components/common/Button";
@@ -46,7 +47,7 @@ export default function CameraNames({ ids, current, labelOf, onPick }: {
     const row = rowRef.current;
     const cur = row?.querySelector<HTMLElement>("[aria-current]");
     if (!row || !cur) return;
-    row.scrollTo({ left: cur.offsetLeft + cur.offsetWidth / 2 - row.clientWidth / 2, behavior: opened.current ? "smooth" : "auto" });
+    row.scrollTo({ left: cur.offsetLeft + cur.offsetWidth / 2 - row.clientWidth / 2, behavior: opened.current ? scrollBehaviour() : "auto" });
     opened.current = true;
   }, [current, ids, place.overflows]);
 
@@ -64,7 +65,7 @@ export default function CameraNames({ ids, current, labelOf, onPick }: {
       const cut = chips.find((c) => c.offsetLeft + c.offsetWidth > from + 1);
       if (cut && cut.offsetLeft + cut.offsetWidth < to - 1) left = cut.offsetLeft + cut.offsetWidth - row.clientWidth;
     }
-    row.scrollTo({ left: left ?? from + dir * row.clientWidth * 0.8, behavior: "smooth" });
+    row.scrollTo({ left: left ?? from + dir * row.clientWidth * 0.8, behavior: scrollBehaviour() });
   };
 
   // a trackpad's sideways scroll moves the row by itself (it scrolls); a mouse wheel's up / down is turned sideways

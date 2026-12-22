@@ -1,4 +1,5 @@
 // src/components/panels/FanPanel.tsx
+import { prettyState } from "@/utils/entityValue";
 import { Fan } from "lucide-react";
 import BasePanel from "./BasePanel";
 import ControlFrame from "./ControlFrame";
@@ -49,7 +50,7 @@ export default function FanPanel({ entity, mapping, onClose }: PanelProps) {
           <label className="eyebrow">Preset</label>
           <DeviceChoice label="Preset" active={currentPreset ?? null}
             send={(p) => HAServices.setFanPreset(ws, mapping.entityId, p)}
-            options={presets.map((p) => ({ key: p, label: p }))} />
+            options={presets.map((p) => ({ key: p, label: prettyState(p) }))} />
         </div>
       )}
       </ControlFrame>

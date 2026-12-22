@@ -12,7 +12,7 @@ import { pretendDevice, pretendVilla } from "../consistency/villa.mjs";
 pretendDevice();
 const { deviceAccess, accessSubject, admits } = await import("@/auth/deviceAccess");
 const { filterConfigForRole } = await import("@/auth/permissions");
-const { deriveTiles } = await import("@/config/summaryTiles");
+const { deriveTiles, loneDevice } = await import("@/config/summaryTiles");
 const { camerasToWatch } = await import("@/utils/panelRules");
 const { quickSearch } = await import("@/config/quickSearch");
 const { picturedBadges } = await import("@/components/canvas/pictureLayout");
@@ -76,6 +76,15 @@ for (const role of Object.keys(roles)) {
      && cameras.length === (p.deniedTypes.includes("camera") ? 0 : 3), cameras);
   ck("  ...a tile's switches only where it may switch every device it counts",
      tiles.every((t) => t.canControl === (t.entityIds.length > 0 && t.entityIds.every(access.controls)) || !["locks", "lights", "climate"].includes(t.kind)));
+
+  // owner, 2026-12-23: a tile of one device opens it at once, two or more keep their list; weather and energy their window
+  const lone = tiles.map((t) => ({ t, id: loneDevice(t) }));
+  const one = loneDevice({ kind: "locks", entityIds: ["lock.a"] }), two = loneDevice({ kind: "locks", entityIds: ["lock.a", "lock.b"] });
+  ck("  ...a tile of one device opens that device, one of several its list, and what it opens this profile may see",
+     one === "lock.a" && two === null && loneDevice({ kind: "cameras", entityIds: ["camera.a"] }) === "camera.a"
+     && loneDevice({ kind: "energy", entityIds: ["sensor.a"] }) === null && loneDevice({ kind: "weather", entityIds: ["sensor.a"] }) === null
+     && lone.every(({ t, id }) => (id === null ? t.entityIds.length !== 1 || ["weather", "energy"].includes(t.kind) : access.panel(id, { control: false }))),
+     lone.map(({ t, id }) => [t.kind, t.entityIds.length, id]));
 
   // ── the villa pictures' badges and the 3D map's ──
   const manifest = devices.map((id) => ({ id }));

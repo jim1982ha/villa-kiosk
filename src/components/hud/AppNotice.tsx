@@ -4,7 +4,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Activity, Info } from "lucide-react";
-import { useHA } from "@/ha/HAStateStore";
+import { useHASelect } from "@/ha/HAStateStore";
 import { failedCommandLine } from "@/ha/serviceOutcome";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { NoticeView, type NoticeTone } from "./Notice";
@@ -47,7 +47,7 @@ export function useRaisedNotices() {
  *  no device. Every control fires its command without waiting for it, so this is the one place a failed press is
  *  said, wherever it was made. */
 export function useFailedCommandNotice(raise: (message: AppNoticeMessage) => void) {
-  const { serviceError } = useHA();
+  const serviceError = useHASelect((s) => s.serviceError);
   const label = useEntityLabel();
   useEffect(() => {
     if (serviceError) raise({ text: failedCommandLine(serviceError.error, serviceError.entityIds.map(label)), tone: "alert" });

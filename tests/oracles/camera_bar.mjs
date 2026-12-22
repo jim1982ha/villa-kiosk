@@ -54,7 +54,5 @@ const cells = timelineCells(history, end, B.CAMERA_BAR_HOURS, 5 * MIN, B.CAMERA_
 {
   ck("a motion sensor that lost contact is said as lost, never as the camera's all-clear",
     B.cameraBarHistory(camera, [{ t: start, state: "unavailable" }]).some((p) => p.state === "motion-unavailable"));
-  ck("the bar, a linked sensor's strip and the gap between them keep the height of the bar alone",
-    B.cameraBarPx(true) + B.LINKED_STRIP_GAP_PX + B.LINKED_STRIP_PX === B.cameraBarPx(false) && B.cameraBarPx(true) === 36);
 }
 done("✅ the camera's day bar, by value");

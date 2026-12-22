@@ -34,6 +34,7 @@
   --tracking-tight: -0.01em;
 
   --radius-pill: 999px;
+  --radius-sm: 8px;      /* a small box inside a card: a list's option, a thumbnail, a tip */
   --elev-1: 0 1px 2px var(--shadow);
   --elev-2: 0 4px 16px var(--shadow);
   --elev-3: 0 18px 48px var(--shadow);
@@ -57,7 +58,6 @@
   --z-bottom-bar: 23;
   --z-center-overlay: 30;
   --z-scene-menu: 40;
-  --z-teleport: 50;
   --z-fullscreen: 60;        /* the fullscreen camera, the radial room menu */
   --z-modal: 70;
   --z-notice: 75;
@@ -281,6 +281,7 @@
 
   --text-primary: #17191A;
   --text-secondary: #5A5F5B;
+  --text-placeholder: #696F6A;  /* a field's hint, never real information */
   --text-dim: #9AA09B;
   --text-on-accent: #FFFDF9;
   /* A switch that is OFF, and a "Turn all on" over devices all off: a plain grey, drawn from each theme's own ink, so
@@ -315,6 +316,15 @@
   /* its WORDS: the light grey drawn toward the text's ink, so "Unavailable" reads on the light theme too (the grey
      alone is 2.6:1 there). One rule for every theme, each theme's own grey and ink. */
   --status-lost-ink: color-mix(in srgb, var(--status-lost) 70%, var(--text-primary));
+  /* ⚠️ THE OTHER MEANINGS' WORDS, THE SAME WAY (owner, 2026-12-23: words easier to read): a status colour is a fill, a
+     dot or an edge; written as WORDS it was 2.7 to 4.1:1 on its own tint in the light theme. Drawn toward the text's
+     ink they are 4.9:1 or better in both themes. The meaning is unchanged. */
+  --status-usual-ink: color-mix(in srgb, var(--status-usual) 70%, var(--text-primary));
+  --status-active-ink: color-mix(in srgb, var(--status-active) 70%, var(--text-primary));
+  --status-pending-ink: color-mix(in srgb, var(--status-pending) 70%, var(--text-primary));
+  --status-warning-ink: color-mix(in srgb, var(--status-warning) 62%, var(--text-primary));
+  /* a number ON the amber (the count badge), dark in both themes: white was 2.1 to 3.4:1 */
+  --on-warning: #1F2420;
   /* A badge picture keeps a margin round its square for its pills (babylon/badgeLook PILL_MARGIN) and is drawn this
      much larger than its box, so the square keeps the box's size and the pills stand outside it, unclipped — the
      map's render scale, PICTURE_SCALE (9/7; tests/oracles/badge_mark.mjs holds the two equal). No border-radius on
@@ -369,6 +379,7 @@
 
   --text-primary: #F1EFE8;
   --text-secondary: #A5AAA3;
+  --text-placeholder: #949A93;
   --text-dim: #6C726B;
   --text-on-accent: #0B1710;
 
@@ -445,6 +456,15 @@ svg.lucide { stroke-width: var(--stroke-icon); }
    !important is deliberate, and this is the case that justifies it: it is not
    a style being forced, it is the meaning of an attribute being restored. */
 [hidden] { display: none !important; }
+
+/* ⚠️ THE KEYBOARD'S PLACE, ONE RING (owner, 2026-12-23): about twenty controls each wrote this rule, and the map's
+   buttons, the tiles, the menus and the room cards had none. Drawn for the keyboard only. A row that slides or a list
+   that scrolls would cut a ring drawn outside its button: inside it there. White over a photo (.media-btn). What takes
+   the focus without being a control (tabindex -1: a window, its title) draws none. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:is(.hud-group, .hud-stack) .icon-btn:focus-visible, .summary-tile:focus-visible, .menu-item:focus-visible,
+.picker-option:focus-visible, .slide-row > button:focus-visible { outline-offset: -2px; }
+[tabindex="-1"]:not([role]):focus-visible, [role="dialog"]:focus-visible { outline: none; }
 
 /* Form controls (button/input/select/textarea) do NOT inherit font-family
    from the page by default — every browser's UA stylesheet gives them their
@@ -619,15 +639,14 @@ button {
    the choices and tabs were 40px tall, a chart's range pills 26, the map's buttons 40 on a tablet, a row's switch 28,
    a chart's thumbs and fit mark 20). One body for all of them: a control big enough already is untouched (100%).
    ::before on the map's buttons (.icon-btn) and the home icon. */
-:is(.segmented button, .tool-group > button, .tool-group > div > button, .chart-fit-mark) { position: relative; }
+:is(.segmented button, .tool-group > button, .tool-group > div > button, .chart-fit-mark, .chart-range-chip, button.fm-entity-chip) { position: relative; }
 :is(.segmented button, .tool-group > button, .tool-group > div > button, .summary-entity-toggle, .summary-entity-lock,
-  .chart-fit-mark, .chart-range-thumb, .radial-item.radial-floor)::after,
+  .chart-fit-mark, .chart-range-thumb, .chart-range-chip, .swatch, button.fm-entity-chip, .radial-item.radial-floor)::after,
 .icon-btn::before, .hud-home-btn::before {
   content: ""; position: absolute; top: 50%; left: 50%;
   width: max(100%, var(--touch-min)); height: max(100%, var(--touch-min));
   transform: translate(-50%, -50%);
 }
-.icon-quiet:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (hover: hover) {
   .icon-quiet:hover:not(:disabled) { background: color-mix(in srgb, var(--text-primary) 10%, transparent); color: var(--text-primary); }
 }
@@ -664,7 +683,6 @@ button {
     background: var(--accent); color: var(--text-on-accent); filter: brightness(1.06);
   }
 }
-.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* A device's own command (a player's Play / Pause: common/Button look "device") speaks the DEVICE's colour, as its On
    button and its chosen mode do (.segmented-device): one vocabulary for "this belongs to this device"; its window sets
    the colour. A command that moves a device or leads to no state (a blind's Stop) is plain: a category colour is the device's identity, never what a
@@ -702,7 +720,7 @@ button {
    The same picture at rest is unchanged. A new blurred box over the view joins this list. */
 :root[data-camera-moving] :is(.icon-btn, .hud-group, .hud-stack, .hud-menu, .room-label, .joystick-base, .summary-bar,
   .summary-menu, .overview-hint, .badge-tooltip, .spark-tip, .radial-room-menu, .radial-item,
-  .teleport-grid, .modal-backdrop, .talk-orb-overlay) {
+  .modal-backdrop, .talk-orb-overlay) {
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 
@@ -755,7 +773,7 @@ button {
 .icon-btn-count {
   position: absolute; top: 1px; right: 1px; min-width: 16px; height: 16px;
   padding: 0 3px; border-radius: var(--radius-pill);
-  background: var(--status-warning); color: #fff;
+  background: var(--status-warning); color: var(--on-warning);
   font-size: var(--text-2xs); font-weight: 700; line-height: 16px; text-align: center;
   box-shadow: 0 0 0 1.5px var(--bg-overlay);
 }
@@ -785,7 +803,7 @@ button {
 /* Both groups reset the shared .icon-btn glass chrome to a flat, borderless
    button — only their own size differs (hud-stack's rows are full-width). */
 .hud-group .icon-btn, .hud-stack .icon-btn {
-  border-radius: 10px;
+  border-radius: var(--field-radius);
   /* ⚠️ box-shadow BELONGS IN THIS RESET and was missing until 2.312.0.
      .icon-btn's shared glass chrome is four properties — background, blur,
      border and --elev-2 — and this rule reset three. Inside a group that was

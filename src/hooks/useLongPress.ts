@@ -20,7 +20,7 @@
 //   * keyboard parity via Enter/Space held down, so the capability is not
 //     mouse-and-finger only.
 
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { HOLD_MS_DESTRUCTIVE, HOLD_SCROLL_TOL_PX } from "@/utils/tapThresholds";
 
 // Every hold's timing is in utils/tapThresholds.ts, one table (2.496.252).
@@ -57,6 +57,8 @@ export function useLongPress(
     timer.current = null;
     origin.current = null;
   }, []);
+  // a press that takes its row away (its form opens in its place) is over: no key or finger lifts on it any more
+  useEffect(() => cancel, [cancel]);
 
   const start = useCallback((x: number, y: number) => {
     cancel();
@@ -89,6 +91,7 @@ export function useLongPress(
     // first press start the same timer a finger would.
     onKeyDown: (e) => {
       if (e.repeat) return;
+      if (e.target !== e.currentTarget) return;     // a button inside the row: its own press, never the row's hold
       if (e.key !== " " && e.key !== "Enter") return;
       start(0, 0);
     },

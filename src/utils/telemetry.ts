@@ -65,12 +65,6 @@ export type TelemetryKind =
   // — the device that matters, and the hardest to attach devtools to — is
   // readable afterwards instead of needing a console at the moment it ran.
   | "probe"
-  // TEMPORARY (2.345.0): how many times each instrumented block ran during a
-  // load, and for how long in total. `freeze`/`stallMax*` say what was running
-  // across one block; they cannot say whether that block ran twice, which is
-  // the open question about `calibrateRooms`. See perfSpans' census notes —
-  // this kind goes away with them.
-  | "spans"
   // `?debug=place`: a layout pass that broke a placement rule, as its whole report (babylon/placementReport),
   // throttled by PlacementTelemetry. Read from Settings › Advanced › Device telemetry, replayed by
   // tools/placement-probe.mjs.
@@ -100,12 +94,10 @@ export type TelemetryKind =
  *
  * ⚠️ ONE SCHEMA, NOT TWO LAYERS GUESSING (round 11, 2.496.167). An event's own
  * data was spread over these, and the server's stamps over that, with nothing
- * saying which names were taken — so two events lost a field silently: the
- * `spans` census's `at` (ms into the load) became the server's clock and the
- * panel read "? into load"; the lost-session report's `role` (the profile
+ * saying which names were taken — so two events lost a field silently, one its
+ * own `at` to the server's clock; the lost-session report's `role` (the profile
  * that WAS signed in) became the role that signed in afterwards. The type
- * below makes a reserved name a compile error at the caller;
- * tests/oracles/telemetry_schema.mjs pins the server's three to this list.
+ * below makes a reserved name a compile error at the caller.
  */
 export const RESERVED_TELEMETRY_FIELDS = [
   "kind", "at", "ua", "role",

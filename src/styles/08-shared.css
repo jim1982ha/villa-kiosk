@@ -104,7 +104,7 @@
      centrally"): the doorbell's squared corners, for a one-line notice as for one with a photo or buttons. They were an
      exception for a photo only (2026-10-28), so an alert's notice with Done / Need help kept the round pill. Never a
      shape per kind of notice: tests/oracles/notices.mjs fails on one. */
-  border-radius: 12px;
+  border-radius: var(--card-radius);
   /* ⚠️ A NOTICE FLOATS OVER WHAT IS OPEN (owner, 2026-12-17, #332's notice over a device's window: "badly rendered"):
      flat, its edges ran into the window's under it, whose buttons and borders showed at its sides; lifted, it reads
      as on top */
@@ -146,7 +146,7 @@
 .photo-tile { --tile-w: 120px; margin: 0; display: flex; flex-direction: column; gap: 2px; width: var(--tile-w); min-width: 0; }
 .photo-tile-open {
   display: block; width: 100%; height: calc(var(--tile-w) * 3 / 4); padding: 0; border: 0; background: var(--hairline);
-  border-radius: 8px; overflow: hidden; cursor: pointer; pointer-events: auto;
+  border-radius: var(--radius-sm); overflow: hidden; cursor: pointer; pointer-events: auto;
 }
 .photo-tile-open img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .photo-tile:only-child { width: auto; max-width: min(320px, 100%); }
@@ -206,7 +206,6 @@
 .announcement-full-title { overflow-wrap: anywhere; }
 .announcement-full-text { margin: 0; font-size: var(--text-xl); white-space: pre-line; overflow-wrap: anywhere; }
 .announcement-full-status { margin: 0; color: var(--text-secondary); display: flex; flex-direction: column; gap: 2px; }
-.announcement-full-to { margin: 0; color: var(--text-secondary); }
 .announcement-status-label { color: var(--text-primary); }
 .announcement-story-line { font-style: italic; }
 @media (max-width: 640px) { .announcement-full-text { font-size: var(--text-lg); } }
@@ -232,7 +231,7 @@
 /* its main photo as large as the screen allows, the others in a row under it (PhotoRow `lead`) */
 .photo-row-lead { flex: 1 1 auto; min-height: 0; width: 100%; flex-direction: column; flex-wrap: nowrap; gap: 12px; }
 .photo-row-lead > .photo-tile, .photo-row-lead > .photo-tile:only-child { flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; }
-.photo-row-lead > .photo-tile > .photo-tile-open { flex: 1 1 auto; min-height: 0; height: auto; border-radius: 18px; }
+.photo-row-lead > .photo-tile > .photo-tile-open { flex: 1 1 auto; min-height: 0; height: auto; border-radius: var(--panel-radius); }
 .photo-row-lead > .photo-tile > .photo-tile-open img { height: 100%; max-height: none; object-fit: contain; }
 .photo-row-rest { display: flex; gap: 8px; overflow-x: auto; flex: 0 0 auto; }
 .announcement-night .photo-tile-open { background: var(--night-photo); }
@@ -243,7 +242,7 @@
 }
 .announcement-night-actions .vesta-notice-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
 .announcement-night-actions .vesta-notice-action {
-  min-height: 64px; padding: 0 36px; border-radius: 999px; font-size: var(--text-lg); font-weight: 600;
+  min-height: 64px; padding: 0 36px; border-radius: var(--radius-pill); font-size: var(--text-lg); font-weight: 600;
   background: transparent; color: var(--night-ink); border: 2px solid var(--night-muted);
 }
 /* the first of its buttons is the answer it waits for (the doorbell's Unlock, Approve): filled in the accent */
@@ -316,8 +315,7 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
    lines, its "To:" and Status as an issue's story; the full-screen ring keeps its large text (.announcement-full-text) */
 .messages-card-body { display: flex; flex-direction: column; gap: 6px; }
 .messages-card-body .announcement-full-text { font-size: var(--text-sm); color: var(--text-secondary); }
-.messages-card-body .announcement-full-to, .messages-card-body .announcement-full-status {
-  font-size: var(--text-2xs); color: var(--text-dim); }
+.messages-card-body .announcement-full-status { font-size: var(--text-2xs); color: var(--text-secondary); }
 /* a card's Status, folded (AnnouncementContent StatusFold, owner 2026-12-07): the app's "this opens more", its lines
    under it once opened, the first (its room and its "To:") in the words' colour */
 .card-status-fold { display: flex; flex-direction: column; min-width: 0; }
@@ -326,7 +324,7 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
    by a transparent margin around it that takes no room */
 .fold-toggle.card-status-toggle { align-self: flex-start; font-size: var(--text-xs); min-height: 0; line-height: 1.4; position: relative; }
 .fold-toggle.card-status-toggle::after { content: ""; position: absolute; inset: -12px -8px; }
-.card-status-fold .announcement-full-status { font-size: var(--text-2xs); color: var(--text-dim); padding-left: 20px; }
+.card-status-fold .announcement-full-status { font-size: var(--text-2xs); color: var(--text-secondary); padding-left: 20px; }
 .card-status-fold .announcement-full-status[hidden] { display: none; }
 .messages-card-body .photo-row { justify-content: center; }
 /* ⚠️ THE WORDS AND THE PHOTOS APART (owner, 2026-12-18: "add a padding between the subtext … and the pictures"): the
@@ -433,7 +431,7 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
   max-height: 320px;
   overflow: auto;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--card-radius);
   background: var(--bg-input);
   border: 1px solid var(--hairline);
   color: var(--text-secondary);
@@ -462,7 +460,7 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
 .room-choice-row {
   display: flex; align-items: center; gap: 10px;
   min-height: var(--touch-min); padding: 0 12px;
-  border-radius: 12px; background: var(--bg-input);
+  border-radius: var(--card-radius); background: var(--bg-input);
   /* Always 2px so a framed row and a plain one are the same size; the colour
      (set inline from the room's chip frame) is transparent when it rests. */
   border: 2px solid transparent;
@@ -480,7 +478,7 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
    count-pill treatment the chip itself carries on the map. */
 .room-choice-count {
   flex: 0 0 auto; min-width: 24px; padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: var(--text-xs); font-weight: 600; font-variant-numeric: tabular-nums;
   /* Background and ink set inline (colors.healthPill): amber = needs attention (an alarm, a critical device silent,
      a fault), grey = no contact, green = all right — the map chip's count pill. */
@@ -496,7 +494,7 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
   position: fixed; z-index: var(--z-panel-modal); pointer-events: none;
   transform: translate(14px, -50%);
   max-width: 240px; padding: 5px 9px;
-  border-radius: 10px;
+  border-radius: var(--field-radius);
   background: var(--bg-overlay);
   backdrop-filter: blur(10px);
   border: 1px solid var(--hairline);
@@ -534,10 +532,10 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
 .btn-mark { display: none; }
 
 /* ⚠️ THE ONE LINE THAT SAYS SOMETHING WENT WRONG (common/ProblemLine; owner, 2026-11-10: one definition). It was red
-   at three sizes, amber in two places and a paragraph with its own margins in a fourth. Red: it did not happen.
-   Amber (.warn): it happened, with a reservation. Where it stands is its place's business, never its look. */
+   at three sizes, amber in two places and a paragraph with its own margins in a fourth. It did not happen,
+   or it happened with a reservation. Where it stands is its place's business, never its look. */
 /* every problem amber, a failed action's too (owner, 2026-11-22, colour code rule 2: red means only "in use") */
-.problem-line { font-size: var(--text-base); line-height: 1.4; color: var(--status-warning); min-width: 0; overflow-wrap: anywhere; }
+.problem-line { font-size: var(--text-base); line-height: 1.4; color: var(--status-warning-ink); min-width: 0; overflow-wrap: anywhere; }
 
 @media (max-width: 640px) {
   /* ⚠️ ICON-ONLY AT THE PHONE TIER, where two labelled buttons plus a hint do
@@ -559,7 +557,7 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
 .picker-dropdown {
   position: absolute; z-index: var(--z-hud-low); left: 0; right: 0; margin-top: 6px;
   max-height: 260px; overflow-y: auto; background: var(--bg-modal); box-shadow: var(--card-shadow);
-  border: 1px solid var(--hairline-strong); border-radius: 10px;
+  border: 1px solid var(--hairline-strong); border-radius: var(--card-radius);
 }
 /* The picker itself (the dropdown hangs off it) and its search field, flush with what follows. */
 .picker { position: relative; }
@@ -567,9 +565,10 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
 /* One result row — after .row (05-layout.css), whose gap and alignment it keeps. `.strong`: the "Use …" row above
    the matches (EntityPicker's allowCustom), set apart by a stronger rule. */
 .picker-option {
-  width: 100%; padding: 10px 12px; justify-content: flex-start; gap: 10px;
+  width: 100%; min-height: var(--touch-min); padding: 10px 12px; justify-content: flex-start; gap: 10px;
   border-bottom: 1px solid var(--hairline);
 }
+.picker-option.is-active { background: var(--bg-input); }
 .picker-option.strong { border-bottom-color: var(--hairline-strong); }
 
 /* The small grey line under a field — what it is linked to, what will happen, what the setting does. Same
@@ -591,12 +590,12 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
 .dropdown-list {
   z-index: var(--z-popup); overflow-y: auto; overscroll-behavior: contain; padding: 4px;
   background: var(--bg-modal); color: var(--text-primary);
-  border: 1px solid var(--hairline-strong); border-radius: 12px; box-shadow: var(--elev-3);
+  border: 1px solid var(--hairline-strong); border-radius: var(--card-radius); box-shadow: var(--elev-3);
   outline: none; animation: modal-backdrop-in 0.12s ease-out;
 }
 .dropdown-option {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  min-height: 44px; box-sizing: border-box; padding: 10px 12px; border-radius: 8px;
+  min-height: 44px; box-sizing: border-box; padding: 10px 12px; border-radius: var(--radius-sm);
   font-size: var(--text-md); cursor: pointer;
 }
 .dropdown-option.is-active { background: var(--bg-input); }
@@ -621,7 +620,7 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
 .vesta-modal .modal-body.vesta-thread { display: flex; flex-direction: column; gap: 10px; overflow: hidden; min-height: 0; }
 .vesta-thread-lines { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; overflow-y: auto;
   overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-.vesta-turn { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px;
+.vesta-turn { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--card-radius);
   background: var(--bg-input); max-width: 92%; align-self: flex-start; }
 .vesta-turn.asked { background: var(--accent-soft); align-self: flex-end; }
 .vesta-turn-head { display: flex; align-items: baseline; gap: 10px; font-size: var(--text-xs); }

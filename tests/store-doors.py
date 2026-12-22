@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import gzip
 import importlib.util
 import json
 import os
@@ -20,6 +21,7 @@ import shutil
 import sys
 import tempfile
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 try:
@@ -1153,6 +1155,303 @@ def records_sensor_per_copy() -> None:
 
 
 records_sensor_per_copy()
+
+
+async def held_and_packed() -> None:
+    """A reader that holds the record is told it is unchanged; a page's packed save obeys the limit of the UNPACKED one."""
+    print("\n  a record held already, and a packed save:")
+    data = Path(tempfile.mkdtemp(prefix="vk-held-"))
+    (data / "options.json").write_text(json.dumps({"owner_pin": "1234"}))
+    now = datetime.now(timezone.utc)
+    old = (now - timedelta(days=proxy.FM_CLEARED_FAULT_RETENTION_DAYS) + timedelta(seconds=2)).isoformat()
+    closing = {"id": "t1", "title": "Pump", "status": "resolved", "openedAt": old, "resolvedAt": old, "photoIds": [],
+               "updates": [{"at": old, "status": "resolved", "kind": "cleared", "by": "Owner"}]}
+    (data / "fm-data.json").write_text(json.dumps({"tickets": [closing], "costs": [{"id": "c1"}]}))
+    client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
+    await client.start_server()
+
+    async def get(role, held=None):
+        r = await client.get("/fm-data", headers=cookie(role) | ({} if held is None else {proxy.HELD_HEADER: held}))
+        return await r.json()
+
+    async def put(raw: bytes, **headers):
+        r = await client.put("/fm-data", data=raw, headers=cookie("owner") | {
+            "Content-Type": "application/json", "Connection": "close"} | headers)   # one connection each, as nginx makes
+        return r.status
+
+    packed = {"Content-Encoding": "gzip"}
+    try:
+        plain, first = await get("owner"), await get("owner", "")
+        ck("a reader that does not ask is given the document and no tag", "tag" not in plain and "data" in plain, plain)
+        ck("  ...one that asks, the same document and its tag",
+           {k: v for k, v in first.items() if k != "tag"} == plain and bool(first.get("tag")), first)
+        again = await get("owner", first["tag"])
+        ck("sent back: unchanged, at that rev, and no document",
+           again.get("unchanged") is True and again.get("rev") == first["rev"] and "data" not in again, again)
+        guest = await get("guest", first["tag"])
+        ck("another profile sending the owner's tag is given its own view", "data" in guest
+           and guest["data"] == (await get("guest"))["data"] != first["data"], guest)
+        await asyncio.sleep(2.2)
+        late = await get("owner", first["tag"])
+        ck("a fault past its window since: a change, though nothing was written",
+           late.get("rev") == first["rev"] and late.get("data", {}).get("tickets") == [], late)
+        held = late["tag"]
+        await proxy.FM_DATA.replace({"tickets": [], "costs": []})
+        ck("a write since: the new document", "data" in await get("owner", held))
+
+        doc = json.dumps({"data": {"n": "é" * 1000}}).encode()
+        ck("a packed save lands, as it was", await put(gzip.compress(doc), **packed) == 200
+           and json.loads((data / "fm-data.json").read_text()) == {"n": "é" * 1000})
+        room = proxy.FM_DATA_MAX_BYTES - len(json.dumps({"n": ""}))
+        body = lambda n: gzip.compress(json.dumps({"data": {"n": "x" * n}}).encode())  # noqa: E731
+        ck("a packed save exactly at the record's limit, unpacked: lands", await put(body(room), **packed) == 200)
+        kept = (data / "fm-data.json").stat().st_size
+        ck("  ...one byte over, a few KB on the way: 413, nothing written",
+           await put(body(room + 1), **packed) == 413 and (data / "fm-data.json").stat().st_size == kept)
+        ck("  ...one that unpacks past the web library's own cap: 413, nothing written",
+           await put(body(proxy.JSON_BODY_MAX_BYTES + 1), **packed) == 413 and (data / "fm-data.json").stat().st_size == kept)
+        good = gzip.compress(doc)
+        for name, raw in (("not gzip at all", doc), ("cut short", good[:len(good) // 2]),
+                          ("damaged", good[:20] + b"\x00\xff\x00" + good[23:])):
+            try:
+                status = await asyncio.wait_for(put(raw, **packed), 10)
+            except Exception as err:  # noqa: BLE001
+                status = type(err).__name__
+            ck(f"a packed body {name}: refused as unreadable (400), nothing written",
+               status == 400 and (data / "fm-data.json").stat().st_size == kept, status)
+        ck("  ...and the add-on goes on answering", "data" in await get("owner"))
+    finally:
+        await client.close()
+        shutil.rmtree(data, ignore_errors=True)
+
+
+asyncio.run(held_and_packed())
+
+
+async def event_ring() -> None:
+    """The devices' events: held in memory, on the disk within seconds and at a stop."""
+    print("\n  the devices' event ring:")
+    data = Path(tempfile.mkdtemp(prefix="vk-ring-"))
+    (data / "options.json").write_text(json.dumps({"owner_pin": "1234", "telemetry_max_events": 50}))
+    (data / "telemetry.json").write_text(json.dumps([{"kind": "t", "n": -1}]))
+    was = proxy.TELEMETRY_WRITE_EVERY_S
+    proxy.TELEMETRY_WRITE_EVERY_S = 0.6
+    writes = []
+    real = proxy._write_json_store
+    proxy._write_json_store = lambda path, text: (writes.append(path), real(path, text))[1]
+    client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
+    await client.start_server()
+
+    def disk():
+        return [e.get("n") for e in json.loads((data / "telemetry.json").read_text())]
+
+    async def ring(query=""):
+        return [e.get("n") for e in (await (await client.get(f"/telemetry{query}", headers=cookie("owner"))).json())["events"]]
+    try:
+        await asyncio.gather(*(client.post("/telemetry", headers=cookie("guest"), json={"kind": "t", "n": i})
+                               for i in range(40)))
+        ck("forty events at once: the owner reads them all at once, with the one kept before",
+           sorted(await ring()) == list(range(-1, 40)))
+        ck("  ...none written yet", disk() == [-1] and not writes, writes)
+        await asyncio.sleep(1.2)
+        ck("  ...then one write holds them all", sorted(disk()) == list(range(-1, 40)) and len(writes) == 1, len(writes))
+        for i in range(40, 60):
+            await client.post("/telemetry", headers=cookie("guest"), json={"kind": "t", "n": i})
+        ck("past the ring's count the oldest go", await ring() == list(range(10, 60)), await ring())
+        r = await client.get("/telemetry", headers=cookie("ops"))
+        ck("only the owner reads them", r.status == 403, r.status)
+        ck("cleared: what it held is given, and it is empty on the disk too",
+           await ring("?clear=1") == list(range(10, 60)) and await ring() == [] and disk() == [])
+        await client.post("/telemetry", headers=cookie("guest"), json={"kind": "t", "n": 99})
+        ck("an event just before a stop is not on the disk yet", disk() == [])
+    finally:
+        await client.close()
+        proxy._write_json_store, proxy.TELEMETRY_WRITE_EVERY_S = real, was
+    ck("  ...and is, once the add-on has stopped", disk() == [99], disk())
+    (data / "telemetry.json").write_text("{not json")
+    client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
+    proxy.TELEMETRY_RING.path = None           # a new start: nothing in memory
+    await client.start_server()
+    r = await client.post("/telemetry", headers=cookie("guest"), json={"kind": "t", "n": 1})
+    ck("a corrupt ring: the event is taken and a fresh one starts", r.status == 200 and await ring() == [1])
+    big = [{"kind": "t", "n": i, "x": "y" * 60_000} for i in range(45)]
+    for e in big:
+        await client.post("/telemetry", headers=cookie("guest"), json=e)
+    got = await ring()
+    await client.close()
+    size = (data / "telemetry.json").stat().st_size
+    ck("past the ring's size the oldest go, the newest stay", got[-1] == 44 and len(got) < 45
+       and size <= proxy.TELEMETRY_MAX_RING_BYTES, (size, len(got)))
+    shutil.rmtree(data, ignore_errors=True)
+
+
+asyncio.run(event_ring())
+
+
+async def critical_devices() -> None:
+    """The villa's critical devices: the last answer at once, read again as soon as an automation changes."""
+    print("\n  the critical devices:")
+    from aiohttp import WSMsgType, web as _web
+    rule = proxy.AGENT_CONTRACT_TABLE["criticalDevices"]
+    world = {"locks": ["lock.front"], "automations": 12, "delay": 0.0, "reads": 0, "now": 0, "most": 0, "link": True,
+             "down": False}
+    sockets: dict = {}
+
+    async def states(_request):
+        world["reads"] += 1
+        if world["down"]:
+            return _web.Response(status=500)
+        return _web.json_response([{"entity_id": f"automation.a{i}", "attributes": {"id": str(i)}}
+                                   for i in range(world["automations"])])
+
+    async def config(request):
+        world["now"] += 1
+        world["most"] = max(world["most"], world["now"])
+        await asyncio.sleep(world["delay"])
+        world["now"] -= 1
+        if request.match_info["id"] != "3":
+            return _web.json_response({})
+        if world.get("bad"):
+            return _web.Response(status=502)
+        return _web.json_response({"use_blueprint": {"path": f"x/{rule['blueprint']}.yaml",
+                                                     "input": {rule["input"]: list(world["locks"])}}})
+
+    async def socket(request):
+        ws = _web.WebSocketResponse()
+        await ws.prepare(request)
+        await ws.send_json({"type": "auth_required"})
+        await ws.receive_json()
+        if not world["link"]:
+            await ws.close()
+            return ws
+        await ws.send_json({"type": "auth_ok"})
+        async for msg in ws:
+            if msg.type != WSMsgType.TEXT:
+                break
+            m = json.loads(msg.data)
+            if m.get("event_type"):
+                sockets[m["event_type"]] = (ws, m["id"])
+            await ws.send_json({"id": m["id"], "type": "result", "success": True})
+        return ws
+
+    async def tell(kind, data=None):
+        ws, n = sockets[kind]
+        await ws.send_json({"id": n, "type": "event", "event": {"event_type": kind, "data": data or {}}})
+
+    fake = _web.Application()
+    fake.router.add_get("/core/api/states", states)
+    fake.router.add_get("/core/api/config/automation/config/{id}", config)
+    fake.router.add_get("/core/websocket", socket)
+    ha = TestServer(fake)
+    await ha.start_server()
+    was = proxy.SUPERVISOR
+    proxy.SUPERVISOR = f"{ha.host}:{ha.port}"
+    data = Path(tempfile.mkdtemp(prefix="vk-critical-"))
+    (data / "options.json").write_text(json.dumps({"owner_pin": "1234"}))
+
+    async def start():
+        proxy._critical_cache.update(at=0.0, body=None)
+        client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
+        await client.start_server()
+        return client
+
+    async def ask(client):
+        t = time.monotonic()
+        body = await (await client.get("/critical-devices", headers=cookie("guest"))).json()
+        return body, time.monotonic() - t
+
+    async def until(what, seconds=5.0):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if await what():
+                return True
+            await asyncio.sleep(0.05)
+        return False
+
+    client = await start()
+    try:
+        await until(lambda: asyncio.sleep(0, client.app["critical"].told and client.app["critical"].reading is None))
+        body, _ = await ask(client)
+        ck("the list the villa's rule watches", body.get("entities") == ["lock.front"], body)
+        ck("  ...its automations asked several at once, never more than the limit",
+           1 < world["most"] <= proxy.CRITICAL_AT_ONCE, world["most"])
+        world["locks"], reads = ["lock.front", "lock.gate"], world["reads"]
+        await tell("automation_reloaded")
+
+        async def two():
+            return (await ask(client))[0]["entities"] == ["lock.front", "lock.gate"]
+        ck("an automation changed: the new list shows at once, with no page waiting its turn", await until(two))
+        ck("  ...one read for it", world["reads"] == reads + 1, world["reads"] - reads)
+        world["locks"], reads = [], world["reads"]
+        await tell("entity_registry_updated", {"action": "update", "entity_id": "automation.a3"})
+        await tell("entity_registry_updated", {"action": "remove", "entity_id": "light.a"})
+        await asyncio.sleep(0.3)
+        ck("another change of the villa's names reads nothing", world["reads"] == reads)
+        await tell("entity_registry_updated", {"action": "remove", "entity_id": "automation.a3"})
+        ck("  ...an automation removed does", await until(lambda: asyncio.sleep(0, world["reads"] == reads + 1)))
+        await asyncio.sleep(0.2)
+
+        world["locks"], world["delay"], reads = ["lock.new"], 0.3, world["reads"]
+        proxy._critical_cache["at"] = time.monotonic() - proxy.CRITICAL_TOLD_TTL_SECONDS - 1
+        answers = await asyncio.gather(*(ask(client) for _ in range(6)))
+        ck("an old answer is given at once to six pages, and read again behind them, once",
+           all(b["entities"] == [] and t < 0.3 for b, t in answers) and await until(
+               lambda: asyncio.sleep(0, proxy._critical_cache["body"]["entities"] == ["lock.new"]))
+           and world["reads"] == reads + 1, (answers, world["reads"] - reads))
+        await asyncio.sleep(0.1)
+        world["delay"], reads = 0.2, world["reads"]
+        await tell("automation_reloaded")
+        await until(lambda: asyncio.sleep(0, world["reads"] == reads + 1))
+        world["locks"] = ["lock.latest"]
+        await tell("automation_reloaded")
+
+        async def latest():
+            return proxy._critical_cache["body"]["entities"] == ["lock.latest"]
+        ck("a change during a read is not missed", await until(latest))
+        await until(lambda: asyncio.sleep(0, client.app["critical"].reading is None))
+        world.update(delay=0.0, bad=True, locks=["lock.after"])
+        await tell("automation_reloaded")
+        await until(lambda: asyncio.sleep(0, client.app["critical"].why is not None))
+        world["bad"] = False
+        body, _ = await ask(client)
+        ck("one automation not answered: the last whole list, and why, never a shorter one",
+           body["entities"] == ["lock.latest"] and "error" in body, body)
+
+        async def mended():
+            got = (await ask(client))[0]
+            return got["entities"] == ["lock.after"] and "error" not in got
+        ck("  ...read again at the next request, not half an hour later", await until(mended))
+    finally:
+        await client.close()
+
+    world.update(link=False, delay=0.0, locks=["lock.front"])
+    client = await start()
+    try:
+        await ask(client)
+        world["locks"] = ["lock.gate"]
+        body, _ = await ask(client)
+        ck("the villa's system tells of no change: a fresh answer is kept", body["entities"] == ["lock.front"], body)
+        proxy._critical_cache["at"] = time.monotonic() - proxy.CRITICAL_TTL_SECONDS - 1
+        body, _ = await ask(client)
+        ck("  ...and past 5 minutes a page waits for a new one, as before", body["entities"] == ["lock.gate"], body)
+        world["down"] = True
+        proxy._critical_cache["at"] = time.monotonic() - proxy.CRITICAL_TTL_SECONDS - 1
+        body, _ = await ask(client)
+        ck("  ...which fails: the last answer, and why", body["entities"] == ["lock.gate"] and "error" in body, body)
+        world.update(down=False, delay=30)
+        limit, proxy.CRITICAL_READ_SECONDS = proxy.CRITICAL_READ_SECONDS, 0.5
+        body, took = await ask(client)
+        proxy.CRITICAL_READ_SECONDS = limit
+        ck("  ...or never ends: cut at its limit, the last answer given", body["entities"] == ["lock.gate"]
+           and "error" in body and took < 2, (body, took))
+    finally:
+        await client.close()
+        proxy.SUPERVISOR = was
+        await ha.close()
+        shutil.rmtree(data, ignore_errors=True)
+
+
+asyncio.run(critical_devices())
 
 
 if FAIL:
