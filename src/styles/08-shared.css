@@ -323,7 +323,10 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
    the toggle's 44 px finger target was its drawn height, an empty band above and under the word; the target is kept
    by a transparent margin around it that takes no room */
 .fold-toggle.card-status-toggle { align-self: flex-start; font-size: var(--text-xs); min-height: 0; line-height: 1.4; position: relative; }
-.fold-toggle.card-status-toggle::after { content: ""; position: absolute; inset: -12px -8px; }
+.fold-toggle.card-status-toggle::after { content: ""; position: absolute; left: -8px; right: -8px; top: 50%; height: var(--touch-min);
+  transform: translateY(-50%); }
+/* under a device's name that is itself pressed (07-facility.css): from its own line down, the name's line stays the name's */
+.fm-record-meta:has(button.fm-entity-chip) + .card-status-fold .card-status-toggle::after { top: -2px; bottom: -14px; height: auto; transform: none; }
 .card-status-fold .announcement-full-status { font-size: var(--text-2xs); color: var(--text-secondary); padding-left: 20px; }
 .card-status-fold .announcement-full-status[hidden] { display: none; }
 .messages-card-body .photo-row { justify-content: center; }
