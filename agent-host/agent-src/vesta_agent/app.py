@@ -268,7 +268,8 @@ class Vesta:
                              photo=lambda cam: camera_photo(self.reader, cam), out_dir=settings.out_dir,
                              timezone_name=settings.timezone, tell=self.actions.tell_villa, name=self.name_of,
                              withdraw=lambda aid: self.approvals.withdraw(aid), album=self.delivery.album,
-                             keyboard=lambda iid, chat: self.buttons.still(iid, chat), pick=self.photo_pick.choose)
+                             keyboard=lambda iid, chat: self.buttons.still(iid, chat), pick=self.photo_pick.choose,
+                             record=self.intake.visit_record)
         # an approval request from start to end (approvals.py); the siren's gate asks through it too
         self.approvals = Approvals(state=self.state, policy=self.policy, actions=self.actions, thread=self.thread,
                                    post=self.poster.post, timezone_name=settings.timezone, safe=self._safe,

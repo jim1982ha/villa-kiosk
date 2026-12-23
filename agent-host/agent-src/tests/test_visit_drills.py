@@ -445,6 +445,57 @@ def copy_of(t: dict) -> dict:
     return {k: t.get(k) for k in ("id", "status", "alertNumber")}
 
 
+# --------------------------------------------------------------------------------- the villa's reminder, at the close
+async def _done(v):
+    await v.run_code_job(v.skills.get("alert-desk"),
+                         "desk.py reply --incident 1 --option done --from fm --name Wayan --place telegram", 60)
+
+
+@pytest.mark.parametrize("how", ["quiet", "press", "tick", "slow", "late"])
+def test_the_villas_reminder_goes_when_the_visit_closes(tmp_path, kiosk, media, how):
+    # owner, 2026-12-23, #348: "No answer after 15min. … Was this visit expected?", sent by the villa after the visit's
+    # last step (recorded with no event to VESTA), stayed under the closed alert
+    v = villa(tmp_path, kiosk)
+    vi = Visit(media=media)
+    vi.add("motion", PARKING, "18:39:23", photo=True)
+    play(v, send(vi.event("opened")))
+    rec = _record_of(vi)
+    _replay(rec, told(v))
+    asked = [{"entity_id": f"notify.example_{c}", "chat_id": c, "message_id": m, "role": "reply"}
+             for c, m in ((OWNER, 600), (FM, 601))]
+    closed = {} if how == "press" else {"state": "closed", "closed": {"why": "quiet", "at": at("18:53:00")}}
+    record.fire(rec, {"record": record.RECORD, "visit": vi.id, "token": "r", "set": {
+        "messages": rec.attributes["messages"] + asked, **closed}})
+    _read_now(v, rec)
+    n = len(told(v))
+    cards = {c: copy(v, c)["mid"] for c in (OWNER, FM)}
+
+    async def over_at_the_tick(v):                 # no event said the close: the tick reads it on the record
+        from datetime import datetime, timedelta, timezone
+        from test_alert_desk import desk
+        res = desk.tick(Store(v.s.store_path), datetime.now(timezone.utc) + timedelta(minutes=5), client=v.reader,
+                        zone=v.notices.tz)
+        await v.outcome.carry_out(res, "alert-desk")
+    if how == "slow":                              # the villa's system answers after the second an alert is held for
+        import time
+        real = v.reader.states
+        v.reader.states = lambda ids=None: (time.sleep(1.3), real(ids))[1]
+    if how == "late":                              # closed here first; the villa asked, then closed, afterwards
+        rec.attributes["messages"] = [m for m in rec.attributes["messages"] if m["role"] == "card"]
+        _read_now(v, rec)
+        play(v, _done)
+        rec.attributes["messages"] = rec.attributes["messages"] + asked
+        _read_now(v, rec)
+    play(v, {"quiet": send(vi.event("resolved")), "slow": send(vi.event("resolved")), "late": send(vi.event("resolved")),
+             "press": _done, "tick": over_at_the_tick}[how])
+    (inc,) = Store(v.s.store_path).incidents(open_only=False)
+    assert inc["closed_at"], inc
+    assert sorted(v.tg.deleted) == sorted([(OWNER, 600), (FM, 601)]), "the question gone from both chats, nothing else"
+    assert {c: copy(v, c)["mid"] for c in (OWNER, FM)} == cards, "the visit's one message kept"
+    _replay(rec, told(v)[n:])
+    assert [m for m in rec.attributes["messages"] if m["role"] == "reply"] == [], "the villa's record drops them too"
+
+
 # ------------------------------------------------------------------- a visit's state: record x events x VESTA
 # The owner's drills of 2026-11-07, one table (visit_state: the one decision of where a visit stands):
 # #138 VESTA stopped; the villa opened the visit, rang its door, reminded and closed it after its quiet; VESTA back

@@ -47,18 +47,22 @@ class AlertIntake:
         rec = v.get("record") if isinstance(v, dict) else None
         if not (isinstance(rec, str) and rec.startswith("sensor.") and event.get("incident_id")):
             return
-        try:
-            got = await asyncio.wait_for(asyncio.to_thread(self.reader().states, [rec]), timeout=names_seconds())
-        except Exception as e:  # noqa: BLE001 — a timeout too: the event as it was
-            log.info("The visit's record could not be read (%s): its event is taken as it was", type(e).__name__)
-            return
-        row = ((got or {}).get(rec) or {}) if isinstance(got, dict) else {}
         # ⚠️ ENDED WHILE VESTA WAS AWAY (owner's drill, 2026-11-07, #138): the catch-up replayed a visit the villa had
         # closed, VESTA opened it again, told the villa and rewrote its record — what the record says now, as the tick
         # reads it too (visit_state.now_of: one decision)
-        now = visit_state.now_of(row, event["incident_id"])
+        now = await self.visit_record(rec, event["incident_id"], names_seconds())
         if now is not None:
             v["now"] = now
+
+    async def visit_record(self, rec: str, visit: str, wait: float | None = None) -> dict | None:
+        """What the villa's record `rec` holds of visit `visit` now (visit_state.now_of); None when it cannot be read.
+        `wait`: at most so many seconds (an alert coming in is never held up); None: as long as the reader itself does."""
+        try:
+            got = await asyncio.wait_for(asyncio.to_thread(self.reader().states, [rec]), timeout=wait)
+        except Exception as e:  # noqa: BLE001 — a timeout too: what VESTA knows already stands
+            log.info("The visit's record could not be read (%s)", type(e).__name__)
+            return None
+        return visit_state.now_of(((got or {}).get(rec) or {}) if isinstance(got, dict) else {}, visit)
 
     async def _names(self, event: dict) -> None:
         """The alert's devices as the villa's system names them now, kept for its card's translation (translation.py:

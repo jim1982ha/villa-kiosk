@@ -834,6 +834,7 @@ def resolved(store: Store, ev: dict, now: datetime, params: VillaParams | None =
             # ⚠️ ITS CARD STAYS, ITS END ADDED (owner, 2026-12-12, #308): the all-clear made a new message of the card,
             # a fresh notification with the old close and nothing saying the door was locked
             _after_close(late, ev, out, "resolved_late", R.ENDED, ended())
+            visit_replies_gone(late, out)          # what the villa sent of the visit after a person closed it here
         return out
     v = visit_of(ev) or notes_of(inc).get(VISIT)
     away = VS.transition(v or {}, notes_of(inc), None, "resolved").away
@@ -985,6 +986,7 @@ def _close(store: Store, inc: dict, now: datetime, out: dict, settled: "str | En
         # ⚠️ A VISIT ENDS ON ITS ONE CARD (owner's drills #127-#129: the close was a NEW message in the chats chased,
         # without its photo): its settle above edits every chat's card in place, its sheet and story kept
         out["send"] += tell(inc["severity"], "closed", incident=inc["id"], chased=True, **about(inc, settled))
+    visit_replies_gone(inc, out)
     return settled
 
 
@@ -1397,13 +1399,6 @@ def villa_told(store: Store, iid: int, ev) -> int:
     return int(was)
 
 
-def _replies(v: dict) -> list[list[int]]:
-    """The villa's replies under the visit's cards ([chat, message id]: its photos and lines while it held the visit)."""
-    return [[int(m["chat_id"]), int(m["message_id"])] for m in v.get("messages") or []
-            if isinstance(m, dict) and m.get("role") == "reply" and str(m.get("chat_id", "")).lstrip("-").isdigit()
-            and str(m.get("message_id", "")).isdigit()]
-
-
 def visit_steps(v: dict) -> list[dict]:
     """The visit's steps, oldest first: its list, and the step this event is about when the list (capped by the villa)
     no longer holds it."""
@@ -1685,12 +1680,24 @@ def visit_told(inc: dict | None, out: dict, **fields) -> None:
     out.setdefault("actions", []).append(R.tell_villa(inc["id"], v["tell_script"], data))
 
 
+def visit_replies_gone(inc: dict, out: dict) -> None:
+    """Incident `inc`'s visit is over: the villa's replies still under its cards go (result.clear_replies), the one card
+    tells it all. ⚠️ AT ITS CLOSE TOO (owner, 2026-12-23, #348): they went only at the visit's next step, so "No answer
+    after 15min. … Was this visit expected?", sent after its last one, stayed under the closed alert. A visit that ended
+    while VESTA was away keeps the villa's messages: they are its only ones."""
+    v = notes_of(inc).get(VISIT)
+    if isinstance(v, dict) and not VS.away(notes_of(inc)) and v.get("record") and str(v.get("tell_script") or "").startswith("script."):
+        out.setdefault("actions", []).append(
+            R.clear_replies(inc["id"], v["tell_script"], v["record"], str(notes_of(inc).get("ha_incident") or "")))
+
+
 def visit_answered(inc: dict | None, option: str, by: str, out: dict, now: datetime | None = None) -> None:
     """A person closed incident `inc` (Done, Not a problem — on Telegram, the tablet or the Cockpit): its visit ends
     on the villa at once, so a later signal is a new visit (the villa's record closes on `answered`)."""
     if inc and notes_of(inc).get(VISIT):
         visit_told(inc, out, answered={"option": option, "by": by,
                                        "at": (now or datetime.now(timezone.utc)).isoformat(), "where": "vesta"})
+        visit_replies_gone(inc, out)
 
 
 def visit_reminder(asked: Said, p: dict, zone: str | None) -> Said:
@@ -1777,6 +1784,7 @@ def visit_intake(store: Store, ev: dict, now: datetime, params: VillaParams | No
         out["decision"] = "visit_closed"
         if seen.tell:
             visit_told(late, out, ack_seq=_seq(v))
+        visit_replies_gone(late, out)
         return out
     if route.get("intrusion") and not ev.get("occupancy"):
         ev["occupancy"] = occupancy_reader()
@@ -1901,7 +1909,7 @@ def visit_intake(store: Store, ev: dict, now: datetime, params: VillaParams | No
     # ⚠️ EVERY STEP TOLD AS TAKEN, AN EDIT AS A RING (owner's drill #127: the relock, an edit, was never told; a
     # minute later the villa took the visit back and wrote its own words over VESTA's cards); the villa's replies go,
     # VESTA's one card tells it all (#129)
-    visit_told(store.incident(iid), out, ack_seq=_seq(v), drop=_replies(v) or None)
+    visit_told(store.incident(iid), out, ack_seq=_seq(v), drop=VS.replies(v) or None)
     store.audit("alert-desk", out["decision"], {"incident": iid, "visit": vid, "rings": ring})
     return out
 

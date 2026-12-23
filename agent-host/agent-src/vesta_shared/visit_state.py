@@ -75,6 +75,13 @@ def seen(v, now: dict | None = None) -> dict:
     return {**base, **{k: now[k] for k in TAKEN_WHILE_OPEN if k in now}}
 
 
+def replies(v) -> list[list[int]]:
+    """The villa's replies under the visit's cards ([chat, message id]: its photos and lines while it held the visit)."""
+    return [[int(m["chat_id"]), int(m["message_id"])] for m in (v or {}).get("messages") or []
+            if isinstance(m, dict) and m.get("role") == "reply" and str(m.get("chat_id", "")).lstrip("-").isdigit()
+            and str(m.get("message_id", "")).isdigit()]
+
+
 def over(v) -> bool:
     """Has the villa ended this visit (its `closed`)?"""
     return isinstance((v or {}).get("closed"), dict)

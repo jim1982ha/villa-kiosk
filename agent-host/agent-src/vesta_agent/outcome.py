@@ -46,7 +46,7 @@ from typing import Awaitable, Callable
 
 from vesta_shared.message_format import KIOSK_UNREACHED
 from vesta_shared import result as R
-from vesta_shared.result import FAULTS_CHANGED, QUIET_RULE, REDRAW, SHEET, TAKE_ON, TELL_VILLA
+from vesta_shared.result import CLEAR_REPLIES, FAULTS_CHANGED, QUIET_RULE, REDRAW, SHEET, TAKE_ON, TELL_VILLA
 from vesta_shared.ha_client import error_short_chars
 
 from . import background, layout, timings
@@ -438,7 +438,7 @@ class Outcome:
         # ⚠️ THE TABLET'S FAULT AS SOON AS TELEGRAM'S COPIES ARE (owner's screenshots, 2026-11-07, #142): the step's lines
         # ("alert sent again (to: …)") reached the tablet's card 10s to 12s after Telegram, the repair waiting on the
         # siren's request, the sheet's pictures and the villa told; brought up to date now, beside them
-        slow = res.get("siren_gate") or any(isinstance(a, dict) and a.get("action") in (REDRAW, SHEET, TELL_VILLA)
+        slow = res.get("siren_gate") or any(isinstance(a, dict) and a.get("action") in (REDRAW, SHEET, TELL_VILLA, CLEAR_REPLIES)
                                             for a in res.get("actions") or [])
         early = background.run(self._repair(done), "fault repair", finish=True) \
             if self.tickets is not None and noticed and slow and _moves_faults(res) else None

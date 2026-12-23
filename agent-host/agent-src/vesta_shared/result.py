@@ -343,12 +343,20 @@ def seen(incident: int, key: str, note: str, note_in: dict | None = None, at: st
 
 #: The actions of a visit (desk.py visit_intake), as the engine reads them.
 REDRAW, SHEET, TELL_VILLA, WITHDRAW_SIREN = "incident.redraw", "visit.sheet", "visit.tell", "visit.withdraw_siren"
+CLEAR_REPLIES = "visit.clear_replies"
 
 
 def withdraw_siren(incident: int) -> dict:
     """The siren's question asked within visit `incident`, still waiting, withdrawn: the visit was expected (a resident
     came home) — every copy says so and loses its buttons."""
     return {"action": WITHDRAW_SIREN, "incident_id": int(incident)}
+
+
+def clear_replies(incident: int, script: str, record: str, visit: str) -> dict:
+    """Visit `visit` (incident `incident`) is over: the villa's replies its `record` still lists when this is carried
+    out are deleted, and the villa told which went through its `script`."""
+    return {"action": CLEAR_REPLIES, "incident_id": int(incident), "script": str(script), "record": str(record),
+            "visit": str(visit)}
 
 
 def redraw(incident: int, body: str | None = None) -> dict:

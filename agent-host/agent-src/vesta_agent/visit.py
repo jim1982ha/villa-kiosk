@@ -40,7 +40,7 @@ from vesta_shared import agreement, visit_state
 from vesta_shared.limits import limit
 from vesta_shared.press_words import press_answer
 from vesta_shared.status_words import sep
-from vesta_shared.result import SHEET, TELL_VILLA, WITHDRAW_SIREN
+from vesta_shared.result import CLEAR_REPLIES, SHEET, TELL_VILLA, WITHDRAW_SIREN
 from vesta_shared.timeutil import clock, moment, moment_label
 
 from . import background, sheet
@@ -167,8 +167,8 @@ def photos(state, iid) -> list[dict]:
 
 
 def _visit_of(a) -> int | None:
-    """The incident of a visit's action (result.SHEET, TELL_VILLA, WITHDRAW_SIREN), None for another action."""
-    if isinstance(a, dict) and a.get("action") in (SHEET, TELL_VILLA, WITHDRAW_SIREN) \
+    """The incident of a visit's action (result.SHEET, TELL_VILLA, CLEAR_REPLIES, WITHDRAW_SIREN), None for another action."""
+    if isinstance(a, dict) and a.get("action") in (SHEET, TELL_VILLA, CLEAR_REPLIES, WITHDRAW_SIREN) \
             and str(a.get("incident_id") or "").isdigit():
         return int(a["incident_id"])
     return None
@@ -210,6 +210,9 @@ class Run:
         elif a["action"] == TELL_VILLA:
             if n in self._tells:
                 await self._tells[n]()
+        elif a["action"] == CLEAR_REPLIES:
+            await self.visits.clear_replies(iid, str(a.get("script") or ""), str(a.get("record") or ""),
+                                            str(a.get("visit") or ""))
         else:
             await self.visits.withdraw(iid)
         return True
@@ -221,11 +224,14 @@ class Visits:
                  keyboard: Callable[[int, int], dict | None] | None = None, name: Callable[[str], str] = str,
                  withdraw: Callable[[str], Awaitable[bool]] | None = None,
                  album: Callable[[int, list, int | None], Awaitable[list[int]]] | None = None,
-                 pick: Callable[[list[str], str], Awaitable[int]] | None = None):
+                 pick: Callable[[list[str], str], Awaitable[int]] | None = None,
+                 record: Callable[[str, str], Awaitable[dict | None]] | None = None):
         """`photo(camera)`: what a camera shows now ((base64, mime) or None, outcome.camera_photo); `tell(script, data)`:
         the villa's script run with `data` (actions.Actions.tell_villa), None: the villa is never told; `keyboard(iid,
         chat)`: the buttons a copy keeps (alert_buttons.AlertButtons); `name(camera)`: its name as the villa gives it;
-        `pick(paths, how)`: the frame of a step's burst kept (photo_pick.Picker.choose), None: its last."""
+        `pick(paths, how)`: the frame of a step's burst kept (photo_pick.Picker.choose), None: its last;
+        `record(record, visit)`: what the villa's record holds of that visit now (alert_intake.AlertIntake.visit_record)."""
+        self._record = record
         self.name = name
         self._album = album               # delivery.Delivery.album: photos as Telegram albums, a reply to a message
         self._withdraw = withdraw         # approvals.Approvals.withdraw: a waiting request withdrawn, every copy told
@@ -584,6 +590,14 @@ class Visits:
         async def cards() -> bool:
             return await self._told(iid, script, fields, name)
         return cards
+
+    async def clear_replies(self, iid: int, script: str, record: str, visit: str) -> None:
+        """Visit `iid` is over: the villa's replies its record lists NOW deleted, the villa told which went. ⚠️ THE RECORD
+        READ NOW (owner, 2026-12-23, #348): the villa's reminder is recorded with no event to VESTA, so what the last
+        step said never names it. Unread, or none left: nothing is touched, the villa told nothing."""
+        held = await self._record(record, visit) if self._record is not None else None
+        if drop := visit_state.replies(held):
+            await self._told(iid, script, {"record": record, "visit": visit, "drop": drop})
 
     async def _told(self, iid: int, script: str, fields: dict, name: str = "", cards: bool = True) -> bool:
         """The villa's `script` run with `fields`, the cards each chat shows of incident `iid` now (`messages`) and the
