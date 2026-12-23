@@ -78,6 +78,14 @@ export function clearingFault(t: FmTicket, at: number, holds: NonNullable<Confir
  *  strip (faultNotes.faultMove); `reopen`: it may be taken back, exactly when nothing will check it again: closed as
  *  "Not a problem while it lasts" (owner, 2026-11-04), or a record a person raised, which VESTA has no check of. */
 export function closedTold(t: FmTicket): ClosedFault & { reopen: boolean } {
+  // told once per record (records are never changed in place): where every closed record stands is asked at every
+  // device report (faultStanding), 500 of them
+  let told = TOLD.get(t);
+  if (!told) TOLD.set(t, told = Object.freeze(closeOf(t)));
+  return told;
+}
+const TOLD = new WeakMap<FmTicket, ClosedFault & { reopen: boolean }>();
+function closeOf(t: FmTicket): ClosedFault & { reopen: boolean } {
   const close = lastResolution(t);
   const cleared = !!close && isClearedStep(close);
   const agents = cleared && !close.who && close.by === AGENT_STAMP;

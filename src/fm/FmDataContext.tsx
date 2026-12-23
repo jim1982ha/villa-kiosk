@@ -19,7 +19,7 @@ import { applyFmCommand, type FmCommand } from "./fmCommands";
 /** The real clock and id maker the record changes are stamped with (fmEngine). */
 const stamp = (): FmStamp => ({ now: new Date().toISOString(), id: fmId });
 import {
-  fetchFmData, saveFmData, fmId, diffFmData, fmDiffIsEmpty, applyFmDiff, foldOthers, fmUnsentKeeper,
+  fetchFmData, saveFmData, fmId, diffFmData, fmDiffIsEmpty, applyFmDiff, foldOthers, fmUnsentKeeper, keepSameRecords,
 } from "./fmApi";
 import { landPush, SyncedDocument } from "@/utils/syncedDocument";
 import { useProfile } from "@/auth/ProfileContext";
@@ -163,9 +163,23 @@ export function FmDataProvider({ children, world }: { children: ReactNode; world
    *  KEPT across a reload (fmApi fmUnsentKeeper, architecture review i_k3,
    *  2026-10-23): it starts from what was kept, and the first refresh sends it.
    *  Made ONCE (a lazy state): it reads the kept copy as it starts. */
+  // (the screen's record, declared before the store's reader below, which reads it; set at each render further down)
+  const ref = useRef<FmData>(EMPTY_FM_DATA);
+  /** Each answer of the add-on's, as it was handed on (its records that said the same being the screen's). */
+  const readAs = useRef(new WeakMap<FmData, FmData>());
   const [doc] = useState(() => new SyncedDocument({
     // the record's retention windows ride along with it (fmApi.fetchFmData), kept for the Tickets figures
-    fetch: async (signal?: AbortSignal) => { const got = await (world ? readyWorld(world).fetch() : fetchFmData(signal)); if (got) setRetention(got.retention); return got; },
+    // ...and each record that says what the screen's says is the screen's own object (fmApi.keepSameRecords): the cards
+    // of the records a read did not change are not made again
+    fetch: async (signal?: AbortSignal) => {
+      const got = await (world ? readyWorld(world).fetch() : fetchFmData(signal));
+      if (!got) return got;
+      setRetention(got.retention);
+      // (once per answer: a read that brings nothing gives the answer held, and its records were compared already)
+      let doc = readAs.current.get(got.doc);
+      if (!doc) readAs.current.set(got.doc, doc = keepSameRecords(ref.current, got.doc));
+      return { ...got, doc };
+    },
     save: (next: FmData, rev: string, carryOver: Record<string, unknown>, signal?: AbortSignal) =>
       (world ? readyWorld(world).save(next) : saveFmData(next, rev, carryOver, undefined, signal)),
     diff: diffFmData,
@@ -191,7 +205,6 @@ export function FmDataProvider({ children, world }: { children: ReactNode; world
   const heldFor = doc.heldAuthors().map((a) => ROLE_LABELS[a as Role] ?? a);
   // Read the latest data inside a mutator without making every mutator depend
   // on it (which would re-create them all on every keystroke elsewhere).
-  const ref = useRef(data);
   ref.current = data;
   /** Retries a failed write. Assigned below, because `mutate` and `reload`
    *  refer to each other: a refresh that finds unsent work re-pushes it. */

@@ -24,7 +24,7 @@ import { clockTime, docDate, momentText } from "@/utils/dateText";
 import { sinceText } from "./presence";
 import { closedTold, confirmParts, type ConfirmingFault } from "@/fm/faultConfirm";
 import { closedFaults } from "@/fm/faultStanding";
-import { STAGE_WORDS, alertNumberOf, faultAlertLabel, faultBegan, faultName } from "@/fm/fmEngine";
+import { STAGE_WORDS, alertNumberOf, faultAlertLabel, faultBegan, faultName, namedByClock } from "@/fm/fmEngine";
 import { faultHistory, faultMove, moveState, moveWho, type FaultMove } from "@/fm/faultNotes";
 import type { FmData, FmTicket } from "@/fm/fmTypes";
 import type { HassEntity } from "@/types/ha.types";
@@ -591,10 +591,23 @@ function oneCardPerDevice(cards: readonly CardView[]): CardView[] {
  *  faultConfirm.closedTold): such a close had no way back. ⚠️ TOLD AS TICKETS › CLOSED TELLS IT (review 23): its strip
  *  and who line, who closed it, how and when (faultNotes.faultMove), never words of its own. */
 export function closedCards(fmData: FmData, cadence: AgentCadence | null, now: Date, opts: CardsOpts): CardView[] {
-  return closedFaults(fmData, cadence, now.getTime()).flatMap((c) => clearedCard(c.ticket, "", opts,
+  const kept = opts.kept ?? ((_t, _said, make) => make());
+  // each made once and kept while its record and its device say the same (CardsOpts.kept): hundreds of them, at every push
+  return closedFaults(fmData, cadence, now.getTime()).flatMap((c) => kept(c.ticket, nameSaid(c.ticket, c.closedAt), () => clearedCard(c.ticket, "", opts,
     { key: `closed:${c.ticket.id}`, look: "closed", nextCheck: null, erases: [c.ticket.id],
-      ...(Number.isNaN(c.closedAt) ? {} : { closedAt: new Date(c.closedAt).toISOString() }) }));
+      ...(Number.isNaN(c.closedAt) ? {} : { closedAt: new Date(c.closedAt).toISOString() }) })));
 }
+
+/** ⚠️ A NAME THAT SAYS A DURATION IS SAID BESIDE ITS RECORD (review, 2026-12-24: a ticket titled "… offline for
+ *  {since}" read "offline for 3d 4h" until its record changed; made anew at every report, it was worded at each): what
+ *  a kept card of `t` is kept by, `beside` and, for a fault named by the clock (fmEngine.namedByClock), its name as it
+ *  reads now. A card is kept only while that name reads the same, to the second. */
+export const nameSaid = (t: FmTicket, beside: unknown): unknown => (namedByClock(t) ? [beside, faultName(t)] : beside);
+
+/** A card as it was made last for `of` (a record; an open issue's group by its key), while what is said beside it
+ *  (`said`) is the same and no device it was made from reported; else `make`'s, kept in turn
+ *  (config/cockpitIssues.cardsKept). */
+export type KeptCard = <T>(of: FmTicket | string, said: unknown, make: () => T) => T;
 
 /** What a ticket's card says beside its record (config/cockpitIssues, the one caller): its device's live lines while it
  *  is in progress (attention.ticketCases `live`: lost contact, an alarm), its Watch once its device reads right again or
@@ -654,6 +667,8 @@ interface CardsOpts {
   entityMap: Parameters<typeof labelOf>[1];
   resolvedRooms: Record<string, string>;
   may: (entityId: string) => boolean;
+  /** The cards made before, when a reader keeps them (cardsKept); absent: each is made anew. */
+  kept?: KeptCard;
 }
 
 /** The card of a fault no longer open: titled by its device and its room as an open issue's is, its fault's title as

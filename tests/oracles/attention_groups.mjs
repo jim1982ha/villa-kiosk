@@ -269,7 +269,7 @@ ck("the villa model hands attentionOf its device list (the fold and the critical
      /messagesView\(\{\s*open, watched, /.test(cockpit) && /usePaged\(view\.issues, PAGE_CARDS\)/.test(cockpit)
      && /issuesPaged\.page\.map\(card\)/.test(cockpit)
      && /<CockpitAttentionRow card=\{item\.card\}/.test(cockpit)
-     && !/cockpitCard\(/.test(cockpit) && /cockpitIssues\(view, /.test(src("components/cockpit/useVillaAttention.ts"))
+     && !/cockpitCard\(/.test(cockpit) && /cardsKept\(memory\.current, view, /.test(src("components/cockpit/useVillaAttention.ts"))
      && !/(cardActions|itemActions|attentionLineIn|lineIcon|lineSources|nextCheck)\(/.test(cockpit)
      && /actions=\{line\.actions\}/.test(src("components/cockpit/IssueCard.tsx")));
 }

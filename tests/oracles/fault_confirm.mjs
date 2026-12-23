@@ -247,7 +247,7 @@ console.log("\n  a hidden device: no device card in any section, its faults file
   ck("  ...and Messages draws exactly these, its open issues and its Watched rows from useCockpitIssues (the profile's view)",
      /const \{ open, watched, closed(, ticketAlerts)?(, inProgress)? \} = issues;/.test(readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8"))
      && /const issues = useCockpitIssues\(\);[\s\S]*cardOf, issues \}/.test(readFileSync(new URL("../../src/messages/AnnouncementsContext.tsx", import.meta.url), "utf8"))
-     && /const view = useVillaAttention\(\);[\s\S]*cockpitIssues\(view, /.test(readFileSync(new URL("../../src/components/cockpit/useVillaAttention.ts", import.meta.url), "utf8")));
+     && /const view = useVillaAttention\(\);[\s\S]*cardsKept\(memory\.current, view, /.test(readFileSync(new URL("../../src/components/cockpit/useVillaAttention.ts", import.meta.url), "utf8")));
 }
 
 {

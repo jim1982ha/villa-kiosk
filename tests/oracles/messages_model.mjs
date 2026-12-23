@@ -553,6 +553,65 @@ console.log("\n  VESTA's card, one per alert, as on Telegram:");
   ck("  ...never a VESTA card by another's key (one feed's key is not the other's)",
      !supersedes({ ...visitCard, takes: ["incident:90"] }, card90) && supersedes(visitCard, step4) && supersedes(visitCard, step1)
      && !supersedes(visitCard, otherVisit));
+  // ⚠️ THE SAME LIST AS ASKING EVERY PAIR (2026-12-24: shownTogether answers from two tables read once): on made-up
+  // feeds with every case at once (the same number twice, a key rewritten in either feed, a card taking a run or a key,
+  // one taking itself, a card present in both lists, no key, no run), each list is the one the rule gives pair by pair
+  {
+    const { byTime } = await import("@/messages/feed");
+    let seed = 7;
+    const rnd = (n) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
+    const pick = (l) => l[rnd(l.length)];
+    const make = (n, feed) => Array.from({ length: n }, () => ({
+      seq: rnd(n * 2) + 1, at: `2026-11-0${rnd(9) + 1}T1${rnd(9)}:00:00+08:00`, title: "t", text: "", status: "", photos: [], buttons: [],
+      key: pick([null, null, `visit:v${rnd(8)}`, `incident:${rnd(8)}`, `note:${rnd(8)}`]),
+      ...(rnd(3) ? { run: `RUN-${rnd(10)}` } : {}),
+      ...(feed ? { feed } : {}),
+      ...(rnd(4) === 0 ? { takes: [pick([`RUN-${rnd(10)}`, `visit:v${rnd(8)}`, `incident:${rnd(8)}`]), ...(rnd(2) ? [`RUN-${rnd(10)}`] : [])] } : {}),
+    }));
+    const pairs = (villa, vesta) => [...villa.filter((a) => !vesta.some((c) => supersedes(c, a))), ...vesta].sort(byTime);
+    const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+    let differ = 0, dropped = 0, runs = 0;
+    for (const size of [0, 1, 2, 5, 12, 40, 120]) for (let i = 0; i < 60; i++) {
+      const villa = [...make(size, undefined), ...(rnd(3) === 0 ? make(3, "vesta") : [])];
+      const own = make(rnd(size + 2), "vesta");
+      // a card also among the villa's (one list handed twice), a villa's message taking its own run, and one among the cards
+      const vesta = [...own, ...(villa.length && rnd(2) ? [villa[0]] : []), ...(rnd(4) === 0 ? make(2, undefined) : [])];
+      if (villa.length && rnd(3) === 0) villa[villa.length - 1] = { ...villa[villa.length - 1], takes: [villa[villa.length - 1].run ?? "RUN-0", villa[villa.length - 1].key ?? "x"] };
+      for (const [a, b] of [[villa, vesta], [villa, villa], [vesta, villa], [villa, []]]) {
+        const want = pairs(a, b);
+        if (!sameList(shownTogether(a, b), want)) differ++;
+        dropped += a.length + b.length - want.length; runs++;
+      }
+    }
+    ck(`shownTogether lists what the rule gives pair by pair, on ${runs} made-up pairs of feeds (${dropped} messages given way)`,
+       differ === 0 && dropped > 500, { differ, dropped });
+    // ...and which of them tell a ring or a visit (tellsVisit: VESTA's card that took one over is asked of two tables,
+    // the visits' runs and keys): the same answer as asking the card of every visit
+    const { tellsVisit, isVisit } = await import("@/messages/messagesModel");
+    let other = 0, telling = 0, asked = 0, taking = 0, notTaking = 0;
+    for (const size of [0, 1, 3, 12, 60]) for (let i = 0; i < 40; i++) {
+      const villa = [...make(size, undefined).map((a) => (rnd(3) === 0 ? { ...a, buttons: [{ label: "Unlock" }] } : rnd(5) === 0 ? { ...a, asked: true } : a)),
+        ...(rnd(3) === 0 ? make(2, "vesta") : [])];
+      const cards = [...make(size + 3, "vesta"), ...villa.slice(0, 2), ...make(2, undefined)];
+      for (const a of cards) {
+        const want = isVisit(a) || (a.feed === "vesta" && villa.filter(isVisit).some((v) => supersedes(a, v)));
+        if (tellsVisit(a, villa) !== want) other++;
+        if (want) telling++;
+        if (a.feed === "vesta") { if (want) taking++; else notTaking++; }
+        asked++;
+      }
+    }
+    ck(`  ...tellsVisit answers as asking every visit does, on ${asked} messages (${telling} telling one, ${taking} of them a card of VESTA's that took one over)`,
+       other === 0 && taking > 100 && notTaking > 100, { other, telling, asked, taking, notTaking });
+    // ...and its time grows with the lists, not with their product: 4,000 of each under a time set far above what it measures
+    const big = make(4000, undefined), cards = make(4000, "vesta");
+    // a limit we chose, loose on purpose (it measures about 50 ms here, the order by time most of it; asking every pair
+    // measures 270 to 400 ms): the best of three, so a busy machine does not fail it
+    let ms = Infinity, out = [];
+    for (let i = 0; i < 3; i++) { const t = performance.now(); out = shownTogether(big, cards); ms = Math.min(ms, performance.now() - t); }
+    const t0 = performance.now(); const want = pairs(big, cards); const pairMs = performance.now() - t0;
+    ck(`  ...4,000 of the villa's and 4,000 cards in under 400 ms (measured ${ms.toFixed(1)} ms; pair by pair ${pairMs.toFixed(0)} ms)`, ms < 400 && sameList(out, want), ms);
+  }
   const view = messagesView({ open: [], watched: [], announcements: shown, filter: "notifications", selected: null });
   ck("  ...listed newest first by time, VESTA's card keyed by its thread (one line as it is rewritten)",
      J(view.notifications.map((i) => i.key)) === J(["n3", "v:incident:90"]), view.notifications.map((i) => i.key));
