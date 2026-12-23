@@ -29,7 +29,7 @@ import { deviceAccess, type DeviceAccess } from "@/auth/deviceAccess";
 import type { Role } from "@/auth/roles";
 import type { HassEntity } from "@/types/ha.types";
 import { useAgent } from "@/agent/AgentContext";
-import { attentionOf, deviceIssues, recordRoom, faultsFor, groupAttention, sinceEntities, type DeviceIssues, type VillaProblems } from "./attention";
+import { alarmsOnce, attentionOf, deviceIssues, recordRoom, faultsFor, groupAttention, sinceEntities, type DeviceIssues, type VillaProblems } from "./attention";
 import { deviceRows, type DeviceRow } from "./deviceRecord";
 import { dismissedEntitySet, inventoryGaps } from "./dismissedEntities";
 import { beginSpan } from "@/utils/perfSpans";
@@ -157,12 +157,16 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
     [entityMap, deviceGroups, dismissedIds, hidden, suppressed, batteries, map, visibleEntities, villaRead, entityDeviceIds, folding, critical, deviceUnits, facts],
   );
   // since when a device on a card reads as it does: its history, never its last_changed (useStateSince)
-  const sinceIds = useMemo(() => sinceEntities({ fmData, devices, entities, entityMap }), [fmData, devices, entities, entityMap]);
+  // the red devices, listed once for this reading, for the two below (attention.alarmsOnce: never kept past it)
+  const alarms = alarmsOnce(devices, entities, entityMap);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sinceIds = useMemo(() => sinceEntities({ fmData, devices, entities, entityMap, alarms }), [fmData, devices, entities, entityMap]);
   const sinceOf = useStateSince(sinceIds);
   const attention = useMemo((): VillaProblems => {
     // NOT grouped here: grouping is per profile (attentionFor), and a
     // role-blind grouping had no reader (until 2.496.268 it ran anyway).
-    return { devices, ...attentionOf({ devices, entities, entityMap, resolvedRooms, fmData, sinceOf, cadence }) };
+    return { devices, ...attentionOf({ devices, entities, entityMap, resolvedRooms, fmData, sinceOf, cadence, alarms }) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [devices, entities, entityMap, resolvedRooms, fmData, sinceOf, cadence]);
 
   // what is wrong with each device, from the cards themselves (role-blind: the map's badges; a profile's window reads its

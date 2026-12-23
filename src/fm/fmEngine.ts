@@ -951,6 +951,13 @@ export function completionSource(
   return { kind: "schedule", title: d.schedules.find((s) => s.id === c.scheduleId)?.title };
 }
 
+
+/** Every record not closed (fmAttention's `unresolved`), for a reader that asks nothing of the schedule: the board is
+ *  not laid out for it (the runtime scan, 2026-12-24: "since when" listed its devices at every device report through
+ *  fmAttention, and the schedule's board was laid out twice per report). Pure. */
+export function unresolvedRecords(d: FmData): FmTicket[] {
+  return d.tickets.filter((t) => stageOf(t) !== "closed");
+}
 /**
  * What NEEDS ATTENTION in the Facility record — ONE rule for the HUD badge,
  * the Cockpit and the Today tab: open faults, and tasks overdue or never
@@ -962,7 +969,7 @@ export function fmAttention(d: FmData, now = Date.now()): {
   /** Every record not closed — the faults and the tickets both stand on the Overview's list. */
   unresolved: FmTicket[]; lateTasks: ReturnType<typeof scheduleBoard>; total: number;
 } {
-  const unresolved = d.tickets.filter((t) => stageOf(t) !== "closed");
+  const unresolved = unresolvedRecords(d);
   const lateTasks = scheduleBoard(d, now).filter((s) => s.state === "overdue" || s.state === "never");
   return { unresolved, lateTasks, total: unresolved.length + lateTasks.length };
 }
