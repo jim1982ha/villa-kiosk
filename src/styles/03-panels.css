@@ -103,15 +103,20 @@ input[type="range"]::-moz-range-thumb {
    its icon showing that end. ⚠️ OWNER, 2026-11-22: "I expect to see the Lock Door button in green because that's the
    colour of Locked state", drawn as before, never filled (a fill is the state now: a list's switch, the chosen mode). */
 .big-toggle { color: var(--text-primary); }
+/* ⚠️ ITS WORDS IN THAT COLOUR'S INK (UI scan, 2026-12-23): the colour itself, written as words on its own tint, was
+   3.6:1 (the green "Turn off") and 4.3:1 (the red "Unlock door…") in the light theme, 4.2:1 in the dark one. Drawn
+   toward the text's ink, as the status words are (01-base.css --status-*-ink), they pass 4.5:1 in both; the tint and
+   the outline stay the state's own colour. */
 .big-toggle.action,
 .btn.action {
   background: color-mix(in srgb, var(--leads) 18%, transparent);
-  color: var(--leads);
+  color: var(--leads-ink);
   box-shadow: inset 0 0 0 1.5px var(--leads);
+  --leads-ink: color-mix(in srgb, var(--leads) 70%, var(--text-primary));
 }
 @media (hover: hover) {
   .big-toggle.action:hover:not(:disabled),
-  .btn.action:hover:not(:disabled) { background: color-mix(in srgb, var(--leads) 18%, transparent); color: var(--leads); filter: brightness(1.12); }
+  .btn.action:hover:not(:disabled) { background: color-mix(in srgb, var(--leads) 18%, transparent); color: var(--leads-ink); filter: brightness(1.12); }
 }
 .big-toggle:active { transform: scale(0.97); }
 /* THE WAITING SIGN, ONE RULE (UI scan, 2026-11-10): a button whose command is on its way to a device says it is busy
@@ -1104,7 +1109,7 @@ button.energy-rank-row.energy-rank-group { width: 100%; min-height: var(--touch-
 .dpad-arrow:active, .rocker-btn:active:not(:disabled) { background: var(--accent-soft); }
 .dpad-arrow.up { top: 0; left: 33.5%; } .dpad-arrow.down { bottom: 0; left: 33.5%; }
 .dpad-arrow.left { left: 0; top: 33.5%; } .dpad-arrow.right { right: 0; top: 33.5%; }
-.dpad-ok { position: absolute; inset: 31%; border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+.dpad-ok { position: absolute; inset: 31%; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink);
   font-weight: 700; font-size: var(--text-lg); box-shadow: inset 0 0 0 1.5px var(--accent); }
 .dpad-ok:active { filter: brightness(1.15); }
 .dpad-arrow:focus-visible, .dpad-ok:focus-visible, .rocker-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

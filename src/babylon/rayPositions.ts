@@ -48,6 +48,66 @@ function corner(positions: ArrayLike<number>, i: number, out: Vector3): boolean 
   return true;
 }
 
+// ── A LARGE SHAPE IS READ RUN BY RUN (speed pass, 2026-12-23): a ray that met the box around a wall or a floor tested
+// every one of its triangles, tens of thousands for one ray (each shape is one piece: Babylon's own octree sorts
+// pieces, so it had nothing to sort). Each run of RUN_TRIANGLES triangles, in the shape's own order, now has the box
+// around its corners; a ray that misses the box skips the run. The answer is the same triangle at the same distance: nothing is tested in another
+// order, and a box is only ever a reason NOT to look. Kept per piece, for the corners it was built from: a shape whose
+// corners are replaced gets new boxes, and one whose corners may be rewritten in place (an "updatable" buffer) has none.
+const RUN_TRIANGLES = 256;
+/** A piece smaller than this many triangles is read whole, as before. */
+const RUN_MIN_TRIANGLES = 1024;
+type RunBoxes = { buffer: unknown; indices: Indices; start: number; count: number; boxes: Float64Array | null };
+const runBoxesOf = new WeakMap<object, RunBoxes>();
+
+function runBoxes(sub: SubMeshInternals, p: ArrayLike<number>, ix: Indices): Float64Array | null {
+  if (sub.indexCount < RUN_MIN_TRIANGLES * 3) return null;
+  const mesh = (sub as unknown as SubMesh).getMesh() as AbstractMesh & { geometry?: Geometry | null };
+  const buffer = mesh.geometry?.getVertexBuffer(VertexBuffer.PositionKind) ?? null;
+  const held = runBoxesOf.get(sub);
+  if (held && held.buffer === buffer && held.indices === ix && held.start === sub.indexStart && held.count === sub.indexCount) return held.boxes;
+  let boxes: Float64Array | null = null;
+  if (buffer && !buffer.isUpdatable()) {
+    const runs = Math.ceil(sub.indexCount / (RUN_TRIANGLES * 3));
+    boxes = new Float64Array(runs * 6);
+    const end = sub.indexStart + sub.indexCount;
+    for (let run = 0, from = sub.indexStart; from < end; run++, from += RUN_TRIANGLES * 3) {
+      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+      const to = Math.min(end, from + RUN_TRIANGLES * 3);
+      for (let index = from; index < to; index++) {
+        const k = ix[index] * 3;
+        if (!(k >= 0 && k + 2 < p.length)) continue;
+        const x = p[k], y = p[k + 1], z = p[k + 2];
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (z < z0) z0 = z; if (z > z1) z1 = z;
+      }
+      // a hair wider than the corners: the box test and the triangle test round differently
+      const pad = 1e-6 * (1 + Math.max(Math.abs(x0), Math.abs(x1), Math.abs(y0), Math.abs(y1), Math.abs(z0), Math.abs(z1)));
+      boxes.set([x0 - pad, y0 - pad, z0 - pad, x1 + pad, y1 + pad, z1 + pad], run * 6);
+    }
+  }
+  runBoxesOf.set(sub, { buffer, indices: ix, start: sub.indexStart, count: sub.indexCount, boxes });
+  return boxes;
+}
+
+/** Whether the ray (from its origin onward, however far) passes through the box at `k`. */
+function rayMeetsBox(ray: Ray, b: Float64Array, k: number): boolean {
+  const o = ray.origin, d = ray.direction;
+  let near = 0, far = Infinity;
+  for (let axis = 0; axis < 3; axis++) {
+    const from = axis === 0 ? o.x : axis === 1 ? o.y : o.z, dir = axis === 0 ? d.x : axis === 1 ? d.y : d.z;
+    const lo = b[k + axis], hi = b[k + 3 + axis];
+    if (dir === 0) { if (from < lo || from > hi) return false; continue; }
+    let t0 = (lo - from) / dir, t1 = (hi - from) / dir;
+    if (t0 > t1) { const t = t0; t0 = t1; t1 = t; }
+    if (t0 > near) near = t0;
+    if (t1 < far) far = t1;
+    if (near > far) return false;
+  }
+  return true;
+}
+
 type SubMeshInternals = {
   indexStart: number; indexCount: number; verticesStart: number; verticesCount: number;
   _lastColliderWorldVertices: Vector3[] | null; _lastColliderTransformMatrix: Matrix | null; _trianglePlanes: unknown[];
@@ -93,6 +153,24 @@ export function installTypedRayPositions(): void {
     const pred = trianglePredicate as Predicate | undefined;
     let best: IntersectionInfo | null = null;
     let faceId = -1;
+    const boxes = s === 3 && !checkStopper ? runBoxes(this, p, ix) : null;
+    if (boxes) {
+      // the same triangles in the same order, a whole run skipped when the ray misses the box around it
+      const end = this.indexStart + this.indexCount;
+      for (let run = 0, from = this.indexStart; from < end; run++, from += RUN_TRIANGLES * 3) {
+        const to = Math.min(end, from + RUN_TRIANGLES * 3);
+        if (!rayMeetsBox(r, boxes, run * 6)) { faceId += Math.floor((to - from) / 3); continue; }
+        for (let index = from; index + 2 < to; index += 3) {
+          faceId++;
+          const a = ix[index], b = ix[index + 1], c = ix[index + 2];
+          if (!corner(p, a, P0) || !corner(p, b, P1) || !corner(p, c, P2)) continue;
+          if (pred && !pred(P0, P1, P2, r, a, b, c)) continue;
+          const next = keep(best, r.intersectsTriangle(P0, P1, P2), faceId);
+          if (next !== best) { best = next; if (fastCheck) return best; }
+        }
+      }
+      return best;
+    }
     for (let index = this.indexStart; index < this.indexStart + this.indexCount - (3 - s); index += s) {
       faceId++;
       const a = ix[index], b = ix[index + 1], c = ix[index + 2];

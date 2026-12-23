@@ -44,13 +44,16 @@ export default function ContractTermsEditor() {
 
   if (!open) {
     return (
-      <Button icon={<Settings2 size={16} />} onClick={start} style={{ alignSelf: "flex-start" }}> Spend settings
-        <span className="muted" style={{ marginLeft: 6 }}>
+      // ⚠️ THE BUTTON SAYS ITS NAME, THE CAP STANDS BESIDE IT (UI scan, 2026-12-23): both were inside the one pill, and
+      // on a phone each broke over two lines, side by side, in a pill twice the height of every other button.
+      <div className="fm-terms-line">
+        <Button icon={<Settings2 size={16} />} onClick={start}>Spend settings</Button>
+        <span className="muted">
           {terms.monthlyCap > 0
             ? `minor spend capped at ${formatMoney(terms.monthlyCap, terms.currency)} a month`
             : "no monthly cap"}
         </span>
-      </Button>
+      </div>
     );
   }
   return (

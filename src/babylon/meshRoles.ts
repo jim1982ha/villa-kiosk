@@ -37,6 +37,10 @@ import { normaliseMeshName, inferTypeFromEntityId } from "../config/EntityMap";
 const ROLE_KEY = "vk_role";
 const LEVEL_KEY = "vk_level";
 const EXTERIOR_KEY = "vk_exterior";
+/** The pipeline's word that this file's materials carry physical shine values: a real roughness and reflection
+ *  strength, written from the author's own settings (pipeline 2.60.0). A file without it carries an importer's
+ *  leftovers there, and the app draws no reflection from them (surfaceShine.ts). */
+const MATERIALS_KEY = "vk_materials";
 /** How the bake LIT this ceiling — see StructureRole.ceilingLight. */
 const CEILING_LIGHT_KEY = "vk_ceiling_light";
 /** Colour of a vertex-lit mesh's NIGHT light, which COLOR_0's fourth channel
@@ -150,6 +154,11 @@ function gltfExtras(mesh: AbstractMesh): Record<string, unknown> | null {
  *  each had their own and they had drifted — escalera/steps in one,
  *  step/marche in the other (2.496.200). */
 export const STAIR_NAME_RE = /stair|steps?\b|escalier|escalera|marche|scala|treppe|stufe|trap\b/i;
+
+/** Whether the pipeline stamped this structure mesh's materials as carrying physical shine values. */
+export function hasPhysicalMaterials(mesh: AbstractMesh): boolean {
+  return gltfExtras(mesh)?.[MATERIALS_KEY] === "physical";
+}
 
 export function structureRole(mesh: AbstractMesh): StructureRole {
   const extras = gltfExtras(mesh);

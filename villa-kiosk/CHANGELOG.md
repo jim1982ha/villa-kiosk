@@ -1,3 +1,16 @@
+## 2.496.1085
+
+- **VESTA's server no longer stands still when the villa is busy.** In a test burst of saves, messages and Inbox reads, its longest stand-still went from 9.3 seconds to 0.3. On 23 December the VESTA Agent had waited about 18 seconds for it, four times.
+- **Taps and walking in the villa answer faster,** and the model is ready sooner: finding what is under a tap took 12 seconds in all while the model loaded on a test computer, now about 2.
+- **Phone: one window at a time.** A device or a form opened from a list no longer shows that list and its second green Close underneath. Closing brings the list back.
+- **Phone: a device's settings** put each name above its field, so the fields are no longer cut.
+- **Spend:** "Spend settings" is a normal button again; the cap is a quiet line beside it.
+- **Schedule:** Pause and Edit have their icon and word, like Log.
+- **Easier to read:** the words under the bar's icons, the words on "Turn off" and "Unlock door…", and the chosen tab, filter and On | Off are darker or stronger.
+- **A floor's name** is no longer written twice while its picture is coming.
+- **Cameras:** the video part every device downloads is a third smaller. Open one camera once to check it plays.
+- **Ready for a model with real surfaces:** a model file baked with pipeline 2.60 shows grain and sheen on the surfaces marked shiny in Sweet Home 3D, with a "Surface shine" switch in Settings. Today's model file is drawn exactly as before.
+
 ## 2.496.1084
 
 - **Opens faster after an update.** From the next version on, a release no longer makes your phone download the whole 3D engine again. This one does, one last time. The engine is also smaller, and the first opening shows its percentage.

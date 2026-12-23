@@ -91,6 +91,9 @@ export interface RenderConfig {
    *  crossfade worth previewing/overriding on demand), but honoured
    *  everywhere. Optional, and never reset alongside the rest of the look. */
   dayNightPreview?: "day" | "auto" | "night";
+  /** A baked villa's surfaces reflect the sun and the built-in sky, each by the shine its file gives it
+   *  (babylon/surfaceShine.ts). Off: the look before it, kept to compare the two on one device. */
+  surfaceShine: boolean;
 }
 
 /** The fixed render look every install starts from — was the "high" tier of
@@ -125,6 +128,7 @@ export const DEFAULT_RENDER: RenderConfig = {
   ibl: true, environmentIntensity: 0.6,
   ssao: true, ssaoRadius: 6, ssaoStrength: 0.25, ssaoSamples: 16,
   nightDimming: 0.5, lightPoolIntensity: 1.0,
+  surfaceShine: true,
 };
 
 export interface AppConfig {

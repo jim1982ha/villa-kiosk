@@ -19,6 +19,9 @@ Keep this file short: add a rule only when the owner states one, and remove rule
   come before it (owner, 2026-11-20: "what do you need from me and what should i do now?"). A message answering
   several asks, or sent while work goes on, opens with "Doing now:" (one job) and "Done:", one line each, then
   "Your part:" (owner, 2026-12-17: "You are confusing me... What are you really doing now?").
+- Before "Your part:" is written, each action the villa can show (a version installed, a model loaded, a setting) is
+  read from the villa, never from a note: one already done is said as done (owner, 2026-12-23: "you should directly see
+  it from the connection you have").
 - A fact about a villa device (which door, which sensor, how it was opened) is read from the villa's system before it
   is said, and names the entity it came from.
 - A size, a duration or a saving reaches the owner only measured, naming its measurement (a sensor, a timed log

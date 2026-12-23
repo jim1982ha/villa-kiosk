@@ -10,7 +10,6 @@
 //   3. SSAO2                             — darkens corners/contacts (depth).
 //   4. IBL (procedural gradient cube)    — soft sky/ground ambient for PBR.
 
-import { lerp } from "@/utils/geometry";
 import { ImageProcessingConfiguration } from "@babylonjs/core/Materials/imageProcessingConfiguration";
 import { SSAO2RenderingPipeline } from "@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline";
 import { RawCubeTexture } from "@babylonjs/core/Materials/Textures/rawCubeTexture";
@@ -20,6 +19,7 @@ import type { RenderConfig } from "@/config/AppConfig";
 import { devLog } from "@/utils/devLog";
 import type { SceneLook } from "./sceneLook";
 import { lightingModeFor, type LightingMode } from "./lightingMode";
+import { skyAt } from "./builtInSky";
 
 const TONE_MAP: Record<string, number> = {
   standard: ImageProcessingConfiguration.TONEMAPPING_STANDARD,
@@ -164,10 +164,6 @@ export class RenderEnhancements {
    */
   private buildGradientEnv(): RawCubeTexture {
     const size = 128;
-    const sky: [number, number, number] = [120, 158, 210];
-    const horizon: [number, number, number] = [178, 178, 182];
-    const ground: [number, number, number] = [120, 110, 98];
-
     // Direction for a given cube face + uv (Babylon face order: +X,-X,+Y,-Y,+Z,-Z).
     const dirFor = (face: number, u: number, v: number): number => {
       // u,v in [-1,1]; we only need the (normalised) Y component for the gradient.
@@ -191,14 +187,7 @@ export class RenderEnhancements {
           const u = (i / (size - 1)) * 2 - 1;
           const v = (j / (size - 1)) * 2 - 1;
           const y = dirFor(face, u, v);
-          let c: [number, number, number];
-          if (y >= 0) {
-            const t = Math.pow(y, 0.6);
-            c = [lerp(horizon[0], sky[0], t), lerp(horizon[1], sky[1], t), lerp(horizon[2], sky[2], t)];
-          } else {
-            const t = Math.pow(-y, 0.6);
-            c = [lerp(horizon[0], ground[0], t), lerp(horizon[1], ground[1], t), lerp(horizon[2], ground[2], t)];
-          }
+          const c = skyAt(y);   // builtInSky.ts: the same sky a shiny surface reflects
           const o = (j * size + i) * 4;
           data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = 255;
         }

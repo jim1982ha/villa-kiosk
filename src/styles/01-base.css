@@ -323,6 +323,9 @@
   --status-active-ink: color-mix(in srgb, var(--status-active) 70%, var(--text-primary));
   --status-pending-ink: color-mix(in srgb, var(--status-pending) 70%, var(--text-primary));
   --status-warning-ink: color-mix(in srgb, var(--status-warning) 62%, var(--text-primary));
+  /* ⚠️ THE ACCENT'S WORDS ON ITS OWN TINT, THE SAME WAY (UI scan, 2026-12-23): the chosen tab, filter, range or On/Off
+     was the accent written on --accent-soft, 4.35:1 in the light theme and 4.1:1 in the dark one. */
+  --accent-ink: color-mix(in srgb, var(--accent) 75%, var(--text-primary));
   /* a number ON the amber (the count badge), dark in both themes: white was 2.1 to 3.4:1 */
   --on-warning: #1F2420;
   /* A badge picture keeps a margin round its square for its pills (babylon/badgeLook PILL_MARGIN) and is drawn this
@@ -824,7 +827,11 @@ button {
 .hud-group .icon-btn.captioned {
   flex-direction: column; gap: 2px; width: auto; min-width: 46px; height: 48px; padding: 4px 4px 3px;
 }
-.btn-caption { display: block; white-space: nowrap; font-size: 10.5px; line-height: 1.1; font-weight: 600; pointer-events: none; }
+.btn-caption { display: block; white-space: nowrap; font-size: var(--text-2xs); line-height: 1.1; font-weight: 600; pointer-events: none; }
+/* ⚠️ A FAMILY'S WORD IN ITS COLOUR'S INK (UI scan, 2026-12-23): "Comfort" and "Lights" were written in the family's own
+   colour on its tint, 3.6:1 and 2.6:1 in the light theme, at 10.5px, a size the type scale does not have. The icon
+   keeps the family's colour; its word is that colour drawn toward the text's ink. */
+.hud-cat-btn .btn-caption { color: color-mix(in srgb, currentColor 45%, var(--text-primary)); }
 .hud-stack .icon-btn { width: 40px; height: 38px; }
 @media (hover: hover) {
   .hud-group .icon-btn:hover, .hud-stack .icon-btn:hover { background: var(--bg-input); }

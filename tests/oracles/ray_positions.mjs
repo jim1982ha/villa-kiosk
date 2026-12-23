@@ -67,6 +67,42 @@ function answers() {
   w.walker.position.set(-4, 0.5, 1); w.walker.computeWorldMatrix(true);
   w.walker.moveWithCollisions(new Vector3(3, 0, 0));
   out.walkTable = +w.walker.position.x.toFixed(4);
+  // a large shape (a knot of 16,000 triangles, the kind read run by run): 400 rays from every side, each one's nearest
+  // hit, its face, and whether anything is in the way at all
+  const knot = MeshBuilder.CreateTorusKnot("knot", { radius: 2, tube: 0.5, radialSegments: 256, tubularSegments: 32 }, w.scene);
+  knot.position.set(0, 6, 0); knot.rotation.set(0.3, 0.7, 0.1); knot.scaling.set(1.5, 1, 0.8); knot.computeWorldMatrix(true);
+  let seed = 12345;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2 - 1;
+  const many = () => {
+    const list = [];
+    for (let i = 0; i < 400; i++) {
+      const from = new Vector3(rnd() * 8, 6 + rnd() * 8, rnd() * 8);
+      const axis = i % 4 === 0 ? new Vector3(0, -1, 0) : i % 4 === 1 ? new Vector3(1, 0, 0) : null;   // straight down, straight along, or towards the knot
+      const dir = axis ?? new Vector3(rnd() * 2, 6 + rnd() * 2, rnd() * 2).subtract(from);
+      const ray = new Ray(from, dir.normalize(), 40);
+      const near = ray.intersectsMesh(knot, false), any = ray.intersectsMesh(knot, true);
+      list.push([near.hit ? near.faceId : -1, near.hit ? +near.distance.toFixed(6) : null, any.hit, any.hit ? any.faceId : -1]);
+    }
+    return list;
+  };
+  out.knot = many();
+  out.knotHits = out.knot.filter((k) => k[0] >= 0).length;
+  // its corners replaced (a new list, moved 3 m up): the rays answer for the new corners
+  const moved = knot.getVerticesData("position").map((v, i) => (i % 3 === 1 ? v + 3 : v));
+  knot.setVerticesData("position", moved, false);
+  knot.refreshBoundingInfo();
+  seed = 12345;
+  out.knotMoved = many();
+  // ...and a shape whose corners are rewritten in place (the light strips): the next ray reads the new ones
+  const sheet = MeshBuilder.CreateGround("sheet", { width: 4, height: 4, subdivisions: 30, updatable: true }, w.scene);
+  sheet.position.y = 20; sheet.computeWorldMatrix(true);
+  const down = () => { const h = new Ray(new Vector3(0.3, 30, 0.2), new Vector3(0, -1, 0), 100).intersectsMesh(sheet, false); return h.hit ? +h.distance.toFixed(5) : null; };
+  const before = down();
+  const corners = sheet.getVerticesData("position");
+  for (let i = 1; i < corners.length; i += 3) corners[i] += 2;
+  sheet.updateVerticesData("position", corners);
+  sheet.refreshBoundingInfo();
+  out.sheet = [before, down()];
   const kept = w.scene.geometries.reduce((a, g) => a + (g._positionsCache?.length ?? 0), 0);
   const vectorLists = w.scene.geometries.filter((g) => Array.isArray(g._positions) && g._positions[0] instanceof Vector3).length;
   return { out, kept, vectorLists, corners: w.scene.geometries.reduce((a, g) => a + g.getTotalVertices(), 0) };
@@ -83,6 +119,13 @@ for (const [name] of RAYS) {
 }
 ck("a ray actually hit the floor, the wall and the rail (the comparison is not of misses)",
   typed.out[RAYS[0][0]].mesh === "floor" && typed.out[RAYS[2][0]].wall !== null && typed.out[RAYS[5][0]].line !== null, typed.out);
+ck("400 rays at a shape of 16,000 triangles: each one the same face at the same distance as Babylon's own test, and the same 'something is in the way'",
+  JSON.stringify(typed.out.knot) === JSON.stringify(stock.out.knot), typed.out.knot.findIndex((k, i) => JSON.stringify(k) !== JSON.stringify(stock.out.knot[i])));
+ck("  ...some of them hits, some misses (the comparison is of both)", typed.out.knotHits > 100 && typed.out.knotHits < 380, typed.out.knotHits);
+ck("  ...and the same again once its corners are replaced, never the answers of the old ones",
+  JSON.stringify(typed.out.knotMoved) === JSON.stringify(stock.out.knotMoved) && JSON.stringify(typed.out.knotMoved) !== JSON.stringify(typed.out.knot));
+ck("a shape rewritten in place is read as it now stands (2 m nearer)", JSON.stringify(typed.out.sheet) === JSON.stringify(stock.out.sheet)
+  && typed.out.sheet[0] === 10 && typed.out.sheet[1] === 8, typed.out.sheet);
 ck("the walker stops at the wall, where it stopped before", typed.out.walk === stock.out.walk && typed.out.walk < 3,
   { stock: stock.out.walk, typed: typed.out.walk });
 ck("  ...and at the table", typed.out.walkTable === stock.out.walkTable && typed.out.walkTable < -2,

@@ -277,13 +277,13 @@
    (the guidelines' "light chip on a neutral track") failed in dark and night: --bg-modal on a --bg-input track of
    nearly the same luminance left the shadow as the only cue, reported as unreadable. */
 .segmented button.active {
-  background: var(--accent-soft); color: var(--accent); font-weight: 600;
+  background: var(--accent-soft); color: var(--accent-ink); font-weight: 600;
   box-shadow: var(--elev-1);
 }
 /* In a device's window the chosen mode or speed says THAT DEVICE's state, filled in its state's colour (--state,
    ControlFrame), as its power button does (owner, 2026-11-22, colour code rule 3, option B; it was the device's
    family colour). */
-.segmented-device button.active { background: var(--state, var(--accent-soft)); color: var(--state-ink, var(--accent)); }
+.segmented-device button.active { background: var(--state, var(--accent-soft)); color: var(--state-ink, var(--accent-ink)); }
 /* A choice the view has nothing to draw for: still there, greyed (SegmentedGroup `disabled`). */
 /* A segment's count (SegmentedGroup `count`): the app's count badge (.icon-btn-count) set in the line after its words,
    not on a corner (owner, 2026-12-06, option A2). */
@@ -646,6 +646,10 @@
    whole with its (i) (⚠️ UX review, 2026-12-06: its "…" read as a cut name); its room read only, the line saying where
    it is changed under it */
 .device-settings-window { --card-field-label: 190px; }
+/* ⚠️ ON A PHONE ITS NAMES GO ABOVE THEIR FIELDS TOO (UI scan, 2026-12-23): the rule below measures a card (work-row),
+   and this window's fields stand in no card, so at 390px the names kept their 190px column and each field the 150px
+   left, its words cut ("Kitchen spot, from", "Pick a device to"). The window's body is measured the same way. */
+.device-settings-window > .modal-body { container: work-row / inline-size; }
 .device-settings-room { display: flex; flex-direction: column; gap: 2px; }
 /* a name with its (i) (.with-tip): the (i)'s finger area and focus ring are not cut by the name's column */
 .card-field-label.with-tip { overflow: visible; }

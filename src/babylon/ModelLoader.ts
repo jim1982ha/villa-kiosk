@@ -38,6 +38,7 @@ import { tapDebug } from "@/utils/tapDebug";
 import { isCeilingMesh, isStructureMesh, looksLikePane, structureRole, vertexLitNightTint } from "./meshRoles";
 // Babylon prototype patches this module depends on — see babylonSideEffects.
 import { DayRelief, disposeDayRelief } from "./dayRelief";
+import { shineFor, type SurfaceShine } from "./surfaceShine";
 import { attachLampGlow } from "./lampGlow";
 import { flavourOf, lightingModeFor, type LightingMode } from "./lightingMode";
 import "./babylonSideEffects";
@@ -188,6 +189,9 @@ export interface LoadResult {
   glassDim?: (t: number) => void;
   /** A lightmapped structure's daylight: the sun on its walls by day (dayRelief.ts), driven by SunController. */
   dayRelief?: DayRelief;
+  /** A lightmapped structure's reflections: the sun and the built-in sky in its shiny surfaces (surfaceShine.ts),
+   *  driven by SunController. */
+  shine?: SurfaceShine;
   /**
    * Time SceneLoader.ImportMeshAsync itself took (ms) — Babylon parsing the
    * glTF, decompressing Draco geometry, decoding every texture and uploading
@@ -768,6 +772,7 @@ export async function loadModelInto(
     // Wire the day↔night crossfade when the GLB carries a night atlas.
     let nightBlend: ((t: number) => void) | undefined;
     let dayRelief: DayRelief | undefined;
+    let shine: SurfaceShine | undefined;
     const nightTex = nightMat?.albedoTexture;
     if (baked && nightTex && bakedDayMats.size > 0) {
       for (const dm of bakedDayMats) {
@@ -1132,6 +1137,10 @@ export async function loadModelInto(
       }
       // by day, the sun on these walls with its shadows, the baked light their soft fill (dayRelief.ts)
       dayRelief = new DayRelief(scene, structureMeshes, lmMats as unknown as Set<Material>, new Set(vlitMats.values()));
+      // what the bake cannot hold: the sun and the sky reflected in the surfaces the file marks shiny (surfaceShine.ts)
+      // ⚠️ ONLY A FILE THAT SAYS ITS SHINE VALUES ARE REAL (the pipeline's stamp, meshRoles.hasPhysicalMaterials): on a
+      // file without it nothing is attached, and the villa is drawn exactly as before, whatever the setting says
+      shine = shineFor(structureMeshes, new Set<Material>([...(lmMats as unknown as Set<Material>), ...vlitMats.values()]));
       // Night lightmap: swap the atlas at solar midnight of the twilight ramp
       // (a hard swap — smoothly crossfading two lightmaps needs a shader
       // plugin; day-only bakes never get here and use exposure dimming).
@@ -1309,7 +1318,7 @@ export async function loadModelInto(
       : undefined;
     const lighting = lightingModeFor(flavourOf({ baked, lightmapped }));
     tapDebug(`lighting mode: ${lighting.describe}`);
-    return { meshes: result.meshes, baked, lightmapped, lighting, nightBlend, glassDim, dayRelief, importMs, importPhases: gl, importNotes: notes };
+    return { meshes: result.meshes, baked, lightmapped, lighting, nightBlend, glassDim, dayRelief, shine, importMs, importPhases: gl, importNotes: notes };
   } finally {
     URL.revokeObjectURL(url);
   }
