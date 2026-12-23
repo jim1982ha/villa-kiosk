@@ -10,7 +10,7 @@
 // light, never the sky's blue. A surface's own picture gives it its grain (owner: "Keep the table grain"): streaks in
 // the picture bend the reflection, a flat colour or a far surface stays smooth.
 import { ck, done } from "../consistency/check.mjs";
-const { SHINE_TERM, GRAIN_TERM, SHINE, SurfaceShine, shineFor } = await import("@/babylon/surfaceShine");
+const { SHINE_TERM, GRAIN_TERM, GRAIN_STEP, GRAIN_ROUGH, SHINE, SurfaceShine, shineFor } = await import("@/babylon/surfaceShine");
 const { BUILT_IN_SKY, skyAt, skyLinear } = await import("@/babylon/builtInSky");
 const { NullEngine } = await import("@babylonjs/core/Engines/nullEngine.js");
 const { Scene } = await import("@babylonjs/core/scene.js");
@@ -21,11 +21,11 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const exp2 = (v) => 2 ** v;
 const { max, min, sqrt, pow, abs, sign } = Math;
 // THE grain's own arithmetic (GRAIN_TERM): the normal a reflection is computed with.
-const grain = new Function("clamp", "sqrt", "abs", "sign", "gX", "gY", "gZ", "aX", "aY", "aZ", "bX", "bY", "bZ", "hA", "hB",
-  GRAIN_TERM.map(([n, e]) => `const ${n} = ${e};`).join("\n") + "\nreturn [nX, nY, nZ];");
+const grain = new Function("clamp", "sqrt", "abs", "sign", "max", "min", "fileRough", "gX", "gY", "gZ", "aX", "aY", "aZ", "bX", "bY", "bZ", "hA", "hB",
+  [...GRAIN_STEP, ...GRAIN_TERM].map(([n, e]) => `const ${n} = ${e};`).join("\n") + `\nreturn Object.assign([nX, nY, nZ], { tilt: grTilt, rough: ${GRAIN_ROUGH}, apart: [grSa * grLa, grSb * grLb] });`);
 /** The normal of a floor seen from above, one screen pixel covering `px` metres of it, its picture's brightness
- *  changing by `hA` from a pixel to the next across (+x) and `hB` down the screen (+z). */
-const floorNormal = (px, hA, hB) => grain(clamp, sqrt, abs, sign, 0, 1, 0, px, 0, 0, 0, 0, px, hA, hB);
+ *  changing by `hA` between the grain's two readings across (+x) and `hB` down the screen (+z). */
+const floorNormal = (px, hA, hB, fileRough = 0.35) => grain(clamp, sqrt, abs, sign, Math.max, Math.min, fileRough, 0, 1, 0, px, 0, 0, 0, 0, px, hA, hB);
 const term = new Function("clamp", "exp2", "max", "min", "sqrt", "pow", "abs",
   "nX", "nY", "nZ", "vX", "vY", "vZ", "lX", "lY", "lZ", "rough",
   SHINE_TERM.map(([n, e]) => `const ${n} = ${e};`).join("\n") + "\nreturn { shR, shRy, shT, shA, shB, shDV, shFc };");
@@ -99,17 +99,43 @@ ck("a dark room reflects nothing", floorAdds({ ...POLISHED, eye: GRAZING, baked:
 
 // ── the grain: the surface's own picture as its relief ──
 const flat = floorNormal(0.002, 0, 0);
-ck("a flat colour has no grain: the surface stays smooth", flat[0] === 0 && flat[1] === 1 && flat[2] === 0, flat);
-const streak = floorNormal(0.002, 0.02, 0);       // brighter towards +x, from one pixel to the next
-ck("a streak in the picture tilts the surface away from its brighter side", streak[0] < -0.1 && streak[1] > 0.7 && Math.abs(streak[2]) < 1e-9, streak);
-ck("the other way for a streak the other way", floorNormal(0.002, -0.02, 0)[0] > 0.1);
-ck("a stronger streak, a stronger tilt, never past 45 degrees", floorNormal(0.002, 0.04, 0)[0] < streak[0] && floorNormal(0.002, 50, 0)[1] > 0.7071,
-  [floorNormal(0.002, 0.04, 0), floorNormal(0.002, 50, 0)]);
-const justNear = floorNormal(SHINE.grainNear - 0.0005, 0.02, 0), justFar = floorNormal(SHINE.grainFar + 0.0005, 0.02, 0);
+ck("a flat colour has no grain: the surface stays smooth", flat[0] === 0 && flat[1] === 1 && flat[2] === 0 && flat.rough === 0.35, flat);
+const streak = floorNormal(0.002, 0.1, 0);       // brighter towards +x, between the two readings
+ck("a streak in the picture tilts the surface away from its brighter side", streak[0] < -0.05 && streak[1] > 0.97 && Math.abs(streak[2]) < 1e-9, streak);
+ck("the other way for a streak the other way", floorNormal(0.002, -0.1, 0)[0] > 0.05);
+ck("a stronger streak, a stronger tilt", floorNormal(0.002, 0.15, 0)[0] < streak[0], floorNormal(0.002, 0.15, 0));
+const justNear = floorNormal(SHINE.grainNear - 0.0005, 0.1, 0), justFar = floorNormal(SHINE.grainFar + 0.0005, 0.1, 0);
 ck("near, the grain is whole; far, where a pixel covers too much, it is gone", justNear[0] < -0.01 && justFar[0] === 0 && justFar[1] === 1, [justNear, justFar]);
 const smooth = floorAdds({ ...POLISHED, eye: MIRROR_EYE, sun: LOW_SUN, sunLit: 0.4 }), grained = floorAdds({ ...POLISHED, eye: MIRROR_EYE, sun: LOW_SUN, sunLit: 0.4, normal: streak });
 ck("the grain changes what a shiny surface reflects", Math.abs(grained.all - smooth.all) > 0.01, [smooth.all, grained.all]);
 ck("and changes nothing on a matt one", floorAdds({ ...MATT, eye: MIRROR_EYE, sun: LOW_SUN, sunLit: 0.4, normal: streak }).all === 0);
+
+// ── the same grain on every screen (owner's phone, 2449 pixels wide: "it doesn't look very good", pale specks all
+//    over a table that a 1000 pixel screen drew with fine streaks) ──
+const SCREENS = [0.0004, 0.0008, 0.002, 0.004, 0.006]; // metres of table under one pixel: a dense phone … a coarse screen
+ck("the picture is read over the same length of the surface whatever the screen's pixels",
+  SCREENS.every((px) => floorNormal(px, 0, 0).apart.every((d) => Math.abs(d - SHINE.grainStep) < 1e-9)), SCREENS.map((px) => floorNormal(px, 0, 0).apart));
+const onMid = floorNormal(0.002, 0.1, 0.05);
+ck("so the same streak tilts the surface the same on a dense phone and on a coarse screen",
+  SCREENS.every((px) => floorNormal(px, 0.1, 0.05).every((c, i) => Math.abs(c - onMid[i]) < 1e-9)), SCREENS.map((px) => [...floorNormal(px, 0.1, 0.05)]));
+// whatever the picture's contrast: black next to white (1), and noise far past what a picture can hold
+const HARSH = [0.3, 1, -1, 50, -1e6];
+const maxTilt = Math.max(...SCREENS.flatMap((px) => HARSH.flatMap((h) => [floorNormal(px, h, 0), floorNormal(px, 0, h), floorNormal(px, h, -h)])).map((n) => Math.hypot(n[0], n[2]) / n[1]));
+ck("the grain never tilts the surface past its limit, whatever the picture's contrast and the screen", maxTilt <= SHINE.grainMax + 1e-9 && SHINE.grainMax <= 0.25, maxTilt);
+// what the harshest picture adds to a pixel, against the same surface without a picture: every screen, eye and sun
+let worst = 0, worstAt = null, worstSun = 0;
+for (const px of SCREENS) for (const h of HARSH) for (const [hA, hB] of [[h, 0], [0, h], [h, h], [h, -h]]) {
+  const n = floorNormal(px, hA, hB);
+  for (const eye of [HEAD_ON, [0, 1, 1], MIRROR_EYE, [1, 0.5, 1], [0.35, 0.5, 1], GRAZING]) for (const room of [true, false]) {
+    const plain = floorAdds({ ...POLISHED, eye, sun: LOW_SUN, sunLit: 0.4, room });
+    const rough = floorAdds({ ...POLISHED, rough: n.rough, eye, sun: LOW_SUN, sunLit: 0.4, room, normal: [...n] });
+    if (rough.sky - plain.sky > worst) { worst = rough.sky - plain.sky; worstAt = { px, hA, hB, eye, room }; }
+    worstSun = Math.max(worstSun, rough.sun);
+  }
+}
+ck("the harshest picture adds little of the room or sky to a pixel: no pale specks", worst < 0.06, [worst, worstAt]);
+ck("and its sun highlight is never brighter than the smooth surface's own at the mirror angle (no flare)", worstSun <= smooth.sun, [worstSun, smooth.sun]);
+ck("where the grain tilts the surface the highlight is wider, never sharper", streak.rough > 0.35 && floorNormal(0.0004, 1, 0).rough > streak.rough && floorNormal(0.0004, 1, 0).rough <= 1, [streak.rough, floorNormal(0.0004, 1, 0).rough]);
 
 // ── the setting: off is the shader and the materials of before ──
 const engineOf = (version) => { const e = new NullEngine(); Object.defineProperty(e, "webGLVersion", { get: () => version }); return e; };
