@@ -1,3 +1,7 @@
+## 2.496.1086
+
+- **Surface shine: no more bright speckle on wood.** On a very sharp screen the grain came out as a sand-like speckle over tables and chairs. It is now the same fine grain on every screen, and it can no longer flare.
+
 ## 2.496.1085
 
 - **VESTA's server no longer stands still when the villa is busy.** In a test burst of saves, messages and Inbox reads, its longest stand-still went from 9.3 seconds to 0.3. On 23 December the VESTA Agent had waited about 18 seconds for it, four times.

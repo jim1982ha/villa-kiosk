@@ -58,36 +58,59 @@ const f = (v: number) => v.toFixed(4);
  *  built-in sky is a daytime sky; at night what a surface reflects is the room, which the baked night light stands
  *  for). */
 export const SHINE = { night: 0.4,
-  /** The grain: the relief between a picture's black and its white, metres; and how much of the surface one screen
-   *  pixel may cover (metres) for the grain to be whole, and to be gone. */
   /** Indoors, how bright the room is in a reflection, as a part of the baked light at the surface: towards its
    *  walls, and straight up or down. */
   roomSide: 0.6, roomAway: 0.35,
-  grainDepth: 0.02, grainNear: 0.006, grainFar: 0.025 };
+  /** The grain: the relief between a picture's black and its white, metres; the length on the surface its slope is
+   *  read over, metres (never the screen's pixel: see GRAIN_STEP); the steepest tilt it may give (a tangent); and how
+   *  much of the surface one screen pixel may cover (metres) for the grain to be whole, and to be gone. */
+  grainDepth: 0.006, grainStep: 0.006, grainMax: 0.2, grainNear: 0.006, grainFar: 0.025 };
+
+/**
+ * ⚠️ THE GRAIN IS READ OVER A LENGTH ON THE SURFACE, NEVER OVER A SCREEN PIXEL (owner's phone, 2026-12-23: "it doesn't
+ * look very good": a table covered in pale specks). The slope was the picture's change from one screen pixel to the
+ * next: on a dense screen (2449 pixels wide) a pixel is smaller than the picture's own dot, so the slope was the
+ * picture's compression noise, at its steepest, and every dot flared; a 1000 pixel screen showed streaks. Now the
+ * picture is read at two points `grainStep` apart on the surface (or one pixel apart where a pixel covers more), from
+ * the picture's copy whose dots are that size, so every screen reads the same relief.
+ * In: how the point on the surface moves from one screen pixel to the next, across `aX,aY,aZ` and down `bX,bY,bZ`.
+ * Out: `grSa`, `grSb`: how many pixels across and down the two readings are apart.
+ */
+export const GRAIN_STEP: ReadonlyArray<readonly [string, string]> = [
+  ["grLa", "max(sqrt(aX * aX + aY * aY + aZ * aZ), 0.000001)"], ["grLb", "max(sqrt(bX * bX + bY * bY + bZ * bZ), 0.000001)"],
+  ["grSa", `clamp(${f(SHINE.grainStep)} / grLa, 1.0, 64.0)`], ["grSb", `clamp(${f(SHINE.grainStep)} / grLb, 1.0, 64.0)`],
+];
 
 /**
  * The grain: the normal a reflection is computed with, from the brightness of the surface's own picture (as SHINE_TERM:
- * each line valid as GLSL and as JavaScript).
- * In: the surface's normal on the viewer's side `gX,gY,gZ`; how the point on the surface moves from one screen pixel
- * to the next, across `aX,aY,aZ` and down `bX,bY,bZ` (metres); how the picture's brightness changes over the same two
- * steps, `hA`, `hB`.
+ * each line valid as GLSL and as JavaScript; after GRAIN_STEP).
+ * In: the surface's normal on the viewer's side `gX,gY,gZ`; the pixel's moves `a`, `b` and GRAIN_STEP's `grSa`,
+ * `grSb`; how the picture's brightness changes between the two readings across, `hA`, and down, `hB`.
  * Out: `nX,nY,nZ`, of length 1: the same normal where the picture is flat or far, tilted away from the brighter side
- * elsewhere, never past 45 degrees.
+ * elsewhere, never past `grainMax` whatever the picture's contrast; `grTilt`, that tilt (a tangent), which widens the
+ * highlight (SHINE_TERM's `rough`) so that no single pixel flares.
  */
 export const GRAIN_TERM: ReadonlyArray<readonly [string, string]> = [
-  ["grPx", "bY * gZ - bZ * gY"], ["grPy", "bZ * gX - bX * gZ"], ["grPz", "bX * gY - bY * gX"],
-  ["grQx", "gY * aZ - gZ * aY"], ["grQy", "gZ * aX - gX * aZ"], ["grQz", "gX * aY - gY * aX"],
-  ["grDet", "aX * grPx + aY * grPy + aZ * grPz"],
+  ["sX", "aX * grSa"], ["sY", "aY * grSa"], ["sZ", "aZ * grSa"], ["tX", "bX * grSb"], ["tY", "bY * grSb"], ["tZ", "bZ * grSb"],
+  ["grPx", "tY * gZ - tZ * gY"], ["grPy", "tZ * gX - tX * gZ"], ["grPz", "tX * gY - tY * gX"],
+  ["grQx", "gY * sZ - gZ * sY"], ["grQy", "gZ * sX - gX * sZ"], ["grQz", "gX * sY - gY * sX"],
+  ["grDet", "sX * grPx + sY * grPy + sZ * grPz"],
   ["grSx", "hA * grPx + hB * grQx"], ["grSy", "hA * grPy + hB * grQy"], ["grSz", "hA * grPz + hB * grQz"],
-  ["grFoot", "0.5 * (sqrt(aX * aX + aY * aY + aZ * aZ) + sqrt(bX * bX + bY * bY + bZ * bZ))"],
+  ["grFoot", "0.5 * (grLa + grLb)"],
   ["grFade", `1.0 - clamp((grFoot - ${f(SHINE.grainNear)}) / ${f(SHINE.grainFar - SHINE.grainNear)}, 0.0, 1.0)`],
   ["grK", `${f(SHINE.grainDepth)} * grFade * sign(grDet)`],
   ["grLen", "abs(grK) * sqrt(grSx * grSx + grSy * grSy + grSz * grSz)"],
-  ["grLim", "grLen > abs(grDet) ? abs(grDet) / grLen : 1.0"],
+  ["grCap", `${f(SHINE.grainMax)} * abs(grDet)`],
+  ["grLim", "grLen > grCap ? grCap / grLen : 1.0"],
+  ["grTilt", "abs(grDet) > 0.0 ? grLen * grLim / abs(grDet) : 0.0"],
   ["grMx", "abs(grDet) * gX - grK * grLim * grSx"], ["grMy", "abs(grDet) * gY - grK * grLim * grSy"], ["grMz", "abs(grDet) * gZ - grK * grLim * grSz"],
   ["grMl", "sqrt(grMx * grMx + grMy * grMy + grMz * grMz)"],
   ["nX", "grMl > 0.0 ? grMx / grMl : gX"], ["nY", "grMl > 0.0 ? grMy / grMl : gY"], ["nZ", "grMl > 0.0 ? grMz / grMl : gZ"],
 ];
+
+/** The roughness a grained point reflects with: the file's, wider where the grain tilts the surface (a tilt inside
+ *  one pixel is a rougher surface, not a brighter dot). In: the file's `fileRough`, GRAIN_TERM's `grTilt`. */
+export const GRAIN_ROUGH = "min(sqrt(fileRough * fileRough + grTilt), 1.0)";
 
 /**
  * How a surface reflects, as plain arithmetic the shader and the tests both run (each line `name = expression`, valid
@@ -129,10 +152,7 @@ const GLSL = `
 // file gives the surface any reflection at all: a matt wall or floor costs one comparison
 vec3 shDa = dFdx(vPositionW); vec3 shDb = dFdy(vPositionW);
 #ifdef ALBEDO
-float shH = dot(albedoTexture.rgb, vec3(0.2126, 0.7152, 0.0722));
-float hA = dFdx(shH); float hB = dFdy(shH);
-#else
-float hA = 0.0; float hB = 0.0;
+vec2 shUv = vAlbedoUV + uvOffset; vec2 shUa = dFdx(shUv); vec2 shUb = dFdy(shUv);
 #endif
 if (max(max(specularEnvironmentR90.r, specularEnvironmentR90.g), specularEnvironmentR90.b) + max(max(specularEnvironmentR0.r, specularEnvironmentR0.g), specularEnvironmentR0.b) > 0.0) {
   // the side the viewer sees is the side that reflects (a thin slab can carry its normal the other way)
@@ -141,10 +161,22 @@ if (max(max(specularEnvironmentR90.r, specularEnvironmentR90.g), specularEnviron
   // the grain: the relief read from the surface's own colour picture (none on a flat colour)
   float aX = shDa.x; float aY = shDa.y; float aZ = shDa.z;
   float bX = shDb.x; float bY = shDb.y; float bZ = shDb.z;
+${GRAIN_STEP.map(([name, expr]) => `  float ${name} = ${expr};`).join("\n")}
+#ifdef ALBEDO
+  // two readings of the picture a fixed length apart on the surface, from its copy whose dots are that length
+  vec2 shHa = 0.5 * grSa * shUa; vec2 shHb = 0.5 * grSb * shUb;
+  highp vec2 shDots = vec2(textureSize(albedoSampler, 0));
+  float shLod = max(log2(max(max(length(shHa * shDots), length(shHb * shDots)) * 2.0, 1.0)), 0.0);
+  float hA = dot(textureLod(albedoSampler, shUv + shHa, shLod).rgb - textureLod(albedoSampler, shUv - shHa, shLod).rgb, vec3(0.2126, 0.7152, 0.0722));
+  float hB = dot(textureLod(albedoSampler, shUv + shHb, shLod).rgb - textureLod(albedoSampler, shUv - shHb, shLod).rgb, vec3(0.2126, 0.7152, 0.0722));
+#else
+  float hA = 0.0; float hB = 0.0;
+#endif
 ${GRAIN_TERM.map(([name, expr]) => `  float ${name} = ${expr};`).join("\n")}
   float vX = viewDirectionW.x; float vY = viewDirectionW.y; float vZ = viewDirectionW.z;
   float lX = surfaceShineSun.x; float lY = surfaceShineSun.y; float lZ = surfaceShineSun.z;
-  float rough = roughness;
+  float fileRough = roughness;
+  float rough = ${GRAIN_ROUGH};
 ${SHINE_TERM.map(([name, expr]) => `  float ${name} = ${expr};`).join("\n")}
 #ifdef SURFACESHINE_ROOM
   // indoors a surface reflects its room, not the sky above the ceiling: the room's own light (the baked light, below),
@@ -189,7 +221,7 @@ class SurfaceShinePlugin extends MaterialPluginBase {
   override getClassName(): string { return "SurfaceShinePlugin"; }
   override isCompatible(shaderLanguage: number): boolean { return shaderLanguage === 0; }
   override prepareDefines(defines: MaterialDefines, scene: Scene, mesh: AbstractMesh): void {
-    // the grain reads the picture's slope (dFdx/dFdy): a WebGL1 device keeps today's look instead of a shader that does not build
+    // the grain reads the picture's slope (dFdx/dFdy, textureLod): a WebGL1 device keeps today's look instead of a shader that does not build
     const on = this.state.on && ((scene.getEngine() as { webGLVersion?: number }).webGLVersion ?? 1) >= 2;
     defines.SURFACESHINE = on;
     // per mesh, not per material: the same material indoors and outdoors is two shaders, never two materials
