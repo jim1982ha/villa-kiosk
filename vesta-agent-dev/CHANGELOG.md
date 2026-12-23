@@ -1,3 +1,9 @@
+## 0.12.592
+
+- **You are told when the VESTA Agent is slow.** When it keeps standing still for 10 seconds or more during half an hour,
+  the owner gets one Telegram message, and one more when it runs normally again. Until now only its log said so.
+- Its limits (10 seconds, 30 minutes, 15 quiet minutes) are listed with the Agent's other limits.
+
 ## 0.12.591
 
 - **A closed visit leaves only its one message.** When the villa's system sent "No answer after 15min. … Was this visit expected?" or its own photos under a visit, they stayed in the chat if nothing moved afterwards. The VESTA Agent now removes them when the visit closes: by itself, or with Done or "Not a problem". Messages left under visits closed before this version stay; you can delete them by hand.
