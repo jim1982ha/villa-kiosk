@@ -72,6 +72,10 @@ interface FrameBurst {
   gaps: number[];
   /** Cost of scene.render() itself, ms, ascending. */
   renders: number[];
+  /** Which kept gap was the longest (0-based, in the order drawn): the first of a move, or one in mid-walk. */
+  worstAt: number;
+  /** How many kept gaps ran over 50 ms: one long frame, or several. */
+  gaps50: number;
 }
 
 /** The starting scaling level: up to 2x CSS (see HW_START_CAP). */
@@ -99,6 +103,10 @@ export class ResolutionGovernor implements ResolutionPort {
   private readonly port: ScalingPort;
   private gaps: number[] = [];
   private renders: number[] = [];
+  // The longest gap of the burst and where it fell, kept as the gaps arrive: flush() sorts them.
+  private worstGap = 0;
+  private worstAt = 0;
+  private gaps50 = 0;
   private lastFrameAt = 0;
   private resolutionRaised = false;
   private sharpMotionHw = 0;
@@ -173,6 +181,8 @@ export class ResolutionGovernor implements ResolutionPort {
     if (prev === 0) return;
     const dt = now - prev;
     if (dt > FRAME_GAP_MAX_MS) return;
+    if (dt > this.worstGap) { this.worstGap = dt; this.worstAt = this.gaps.length; }
+    if (dt > 50) this.gaps50 += 1;
     this.gaps.push(dt);
   }
 
@@ -204,6 +214,8 @@ export class ResolutionGovernor implements ResolutionPort {
     const r = this.renders;
     this.renders = [];
     this.lastFrameAt = 0;
+    const worstAt = this.worstAt, gaps50 = this.gaps50;
+    this.worstGap = 0; this.worstAt = 0; this.gaps50 = 0;
     s.sort((a, b) => a - b);
     r.sort((a, b) => a - b);
 
@@ -242,7 +254,7 @@ export class ResolutionGovernor implements ResolutionPort {
       // thing that scales with pixel count.
       if (r.length >= VALVE_SAMPLE_MIN) this.raiseResolution(r[Math.floor(r.length * 0.5)]);
     }
-    return { gaps: s, renders: r };
+    return { gaps: s, renders: r, worstAt, gaps50 };
   }
 
   /**
@@ -445,7 +457,11 @@ export class ResolutionGovernor implements ResolutionPort {
   }
 
   /** Forget the burst in progress (teardown). */
-  reset(): void { this.gaps = []; this.renders = []; this.lastFrameAt = 0; this.moving(false); }
+  reset(): void {
+    this.gaps = []; this.renders = []; this.lastFrameAt = 0;
+    this.worstGap = 0; this.worstAt = 0; this.gaps50 = 0;
+    this.moving(false);
+  }
 
   private native(): number { return 1 / Math.max(1, this.port.dpr() || 1); }
 }

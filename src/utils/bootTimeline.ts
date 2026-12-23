@@ -114,6 +114,10 @@ let loadReportedAt = 0;
 /** Whether the Long Tasks API took the observe() call; false on Safari/iOS,
  *  which is what installFreezeWatchdog exists for. */
 let longtaskAvailable = false;
+/** The long tasks (over 50 ms, as the browser reports them) since the `frames` record last read them: SceneManager
+ *  reads and zeroes it where a frames window ends. A task is reported when it ENDS, so one that closes a window can
+ *  land in the next. `supported` is false where the browser has no Long Tasks API (Safari, Firefox). */
+export const longTaskWindow = { ms: 0, max: 0, supported: false };
 
 /**
  * Is this long block a FREEZE worth a record? Pure (tests/oracles/boot_record.mjs).
@@ -208,11 +212,14 @@ export function installStallObserver(): void {
           // the load record is built.
           stalls.maxWhat = attributeFreeze(e.startTime, e.duration);
         }
+        longTaskWindow.ms += e.duration;
+        if (e.duration > longTaskWindow.max) longTaskWindow.max = e.duration;
         reportPostLoadFreeze(e.duration, "longtask", e.startTime);
       }
     });
     obs.observe({ type: "longtask", buffered: true });
     longtaskAvailable = true;
+    longTaskWindow.supported = true;
   } catch {
     // Not supported (Safari/Firefox) — the rest of the timeline still works,
     // and installFreezeWatchdog below covers the freeze reporting instead.

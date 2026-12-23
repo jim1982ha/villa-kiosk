@@ -1,3 +1,7 @@
+## 2.496.1088
+
+- Nothing changes on screen. Your devices' reports now say where a stutter falls while you move in the villa (at the start of a move or in the middle) and how long the check of the floor under your feet takes, to find the cause of the stutter when walking.
+
 ## 2.496.1087
 
 - **Trial: smoother walking and looking around.** VESTA no longer works out what is under the pointer at every press, release and drag of the villa, only when you tap. With a mouse, the cursor keeps its shape while you drag. Your devices now also report how long their longest look-up and longest drawing took, to confirm this was the cause of the stutter.

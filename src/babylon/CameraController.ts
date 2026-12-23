@@ -87,6 +87,9 @@ export class CameraController {
    * `floorRays=0` reads as "cheap" when it means "not asked".
    */
   readonly floorProbeCost = { rays: 0, ms: 0, still: 0, flat: false, cand: 0 };
+  /** The floor probes of the `frames` window in progress: how many, and the longest one (both rays), ms. SceneManager
+   *  reads and zeroes it where the window ends. */
+  readonly floorProbeWindow = { probes: 0, worstMs: 0 };
   private animating = false;
   private eyeHeight: number;
   private walkSpeed: number;
@@ -611,7 +614,10 @@ export class CameraController {
         }
         // Both rays, including the fallback — which is the expensive one: 200 m
         // that hits nothing has to be tested against everything.
-        this.floorProbeCost.ms += performance.now() - probeT0;
+        const probeMs = performance.now() - probeT0;
+        this.floorProbeCost.ms += probeMs;
+        this.floorProbeWindow.probes += 1;
+        if (probeMs > this.floorProbeWindow.worstMs) this.floorProbeWindow.worstMs = probeMs;
         // A miss keeps the previous lastFloorHit rather than clearing it, so one
         // unlucky probe (e.g. a momentary gap) doesn't stall the follower for a
         // whole throttle interval — it just tries again next time.

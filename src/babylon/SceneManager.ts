@@ -28,6 +28,7 @@ import { NightSky } from "./NightSky";
 import { FloorManager } from "./FloorManager";
 import { PickHandler } from "./PickHandler";
 import { PickTimer } from "./pickTimer";
+import { longTaskWindow } from "@/utils/bootTimeline";
 import { EntityVisuals } from "./EntityVisuals";
 import { resolveHit, type HitPickers } from "./hitResolution";
 import { FrameScheduler, movesTheView } from "./frameScheduler";
@@ -232,6 +233,10 @@ export class SceneManager {
   private frameReportsSent = 0;
   /** The scene's picks, timed for the `frames` record (pickTimer.ts). */
   private pickTimer!: PickTimer;
+  /** When the page was last marked as moving (0 = no move waiting for its first frame), and what that first frame
+   *  took from there, ms (-1 = none in this frames window). */
+  private motionSetAt = 0;
+  private motionStartMs = -1;
   /** performance.now() of the last WebGL context loss, 0 when not lost — used
    *  to report how long the view was actually dead. */
   private contextLostAt = 0;
@@ -381,7 +386,11 @@ export class SceneManager {
         if (loud) this.requestRender();
       },
       dpr: () => window.devicePixelRatio,
-      moving: (on) => document.documentElement.toggleAttribute("data-camera-moving", on),
+      moving: (on) => {
+        document.documentElement.toggleAttribute("data-camera-moving", on);
+        // The clock of `startMs` in the frames record: from here to the end of the move's first drawn frame.
+        this.motionSetAt = on ? performance.now() : 0;
+      },
     });
 
     // Every ray and collision reads the shapes' typed corners, never a kept Vector3 per corner (owner, 2026-12-07).
@@ -830,14 +839,16 @@ export class SceneManager {
       const d = this.frames.tick(now, this.governor);
       if (d.flush) this.flushFrameSamples();
       if (!d.render) return;
-      if (!d.sample) { this.scene.render(); return; }
+      if (!d.sample) { this.motionSetAt = 0; this.scene.render(); return; }
       this.governor.sample(now);
       if (this.governor.full) this.flushFrameSamples();
       // Timed, because the split between "the frame cost is inside this call"
       // and "the frame cost is somewhere else entirely" is the open question.
       const t0 = performance.now();
       this.scene.render();
-      this.governor.sampleRender(performance.now() - t0);
+      const t1 = performance.now();
+      this.governor.sampleRender(t1 - t0);
+      if (this.motionSetAt > 0) { this.motionStartMs = t1 - this.motionSetAt; this.motionSetAt = 0; }
     });
   }
 
@@ -852,6 +863,14 @@ export class SceneManager {
     // pick made by the press that starts a burst is counted in that burst.
     const picks = this.pickTimer.picks, pickMs = this.pickTimer.worstMs;
     this.pickTimer.reset();
+    // The same for the browser's long tasks, the walking floor probes and the start of the move: read, then zeroed.
+    const longMs = longTaskWindow.ms, longMax = longTaskWindow.max;
+    longTaskWindow.ms = 0; longTaskWindow.max = 0;
+    const probeWindow = this.camera.floorProbeWindow;
+    const probes = probeWindow.probes, probeMs = probeWindow.worstMs;
+    probeWindow.probes = 0; probeWindow.worstMs = 0;
+    const startMs = this.motionStartMs;
+    this.motionStartMs = -1;
     const burst = this.governor.flush();
     if (!burst) return;
     const s = burst.gaps, r = burst.renders;
@@ -879,6 +898,20 @@ export class SceneManager {
       worstRenderMs: r.length > 0 ? ms(r[r.length - 1]) : undefined,
       pickMs: ms(pickMs),
       picks,
+      // Which of the window's long frames it is, and what ran in it (owner, 2026-12-24: a stutter while walking, one
+      // gap of 107-124 ms a window with no pick). `worstAt` is the place of the longest gap among the kept ones (0 =
+      // the first of the move) and `gaps50` how many ran over 50 ms; `longMs` / `longMax` are the browser's own long
+      // tasks in the window (absent where it reports none); `probeMs` is the longest walking floor probe, which
+      // runs inside scene.render() on a ray of its own that `picks` does not count, and `probes` how many;
+      // `startMs` is the main thread's time from marking the page as moving to the end of the move's first frame
+      // (absent when the window did not start a move).
+      worstAt: burst.worstAt,
+      gaps50: burst.gaps50,
+      longMs: longTaskWindow.supported ? ms(longMs) : undefined,
+      longMax: longTaskWindow.supported ? ms(longMax) : undefined,
+      probeMs: ms(probeMs),
+      probes,
+      startMs: startMs >= 0 ? ms(startMs) : undefined,
       // Submissions for the last rendered frame. 108 lights against
       // MAX_SIMULTANEOUS_LIGHTS means a mesh lit by more than 8 costs several
       // passes, so this can be many times the active mesh count — and if it
