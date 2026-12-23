@@ -41,12 +41,20 @@ export class PickHandler {
    *  of their own — see EntityVisuals.pickBadgeAt's docstring). */
   private badgeHitTest: ((clientX: number, clientY: number) => boolean) | null = null;
 
+  /** Where the mouse last hovered (client coords), and whether a hover look is already waiting for the next frame. */
+  private hoverX = 0;
+  private hoverY = 0;
+  private hoverQueued = false;
+  private nextFrame: (run: () => void) => void;
+
   constructor(
     scene: Scene,
     onPicked: (entityId: string, clientX: number, clientY: number) => void,
     targets: TapTargets,
     onLongPicked?: (entityId: string, clientX: number, clientY: number) => void,
     badgeHitTest?: (clientX: number, clientY: number) => boolean,
+    /** Runs `run` before the next frame is drawn (the browser's own clock; a test passes its own). */
+    nextFrame: (run: () => void) => void = (run) => { requestAnimationFrame(run); },
   ) {
     this.scene = scene;
     this.onPicked = onPicked;
@@ -54,6 +62,23 @@ export class PickHandler {
     this.onLongPicked = onLongPicked ?? onPicked;
     this.targets = targets;
     this.badgeHitTest = badgeHitTest ?? null;
+    this.nextFrame = nextFrame;
+
+    // ⚠️ BABYLON PICKED TOO, ON EVERY PRESS AND RELEASE, AND NOBODY READ IT (owner, 2026-12-23: "I feel the
+    // navigation is pretty laggy in FPS mode"). A scene with a listener on onPointerObservable gets Babylon's own
+    // scene.pick at each pointer down and each pointer up (scene.inputManager: _onPointerDown, _initActionManager),
+    // to fill `pointerInfo.pickInfo`: a ray against the whole villa, on the main thread, between two frames of a
+    // look-drag. VESTA's listeners (this one, SceneManager's motion wake) read the event's type and buttons only;
+    // there is no ActionManager, no scene.onPointerDown/Up/Pick, no mesh-attached GUI (the badge layer is a
+    // fullscreen one, with its own 2D test and no pointer blockers), and both cameras take their input from the
+    // canvas (canvasInput). A tap is picked here, once, by pickAtScreen. A move was never picked by Babylon (it is
+    // lazy unless an action is registered), so its flag stays as it is.
+    scene.skipPointerDownPicking = true;
+    scene.skipPointerUpPicking = true;
+    // The cursor has one writer, the hover look below. Babylon put the arrow back at every pointer move (it and its
+    // GUI layer do, for meshes and controls with a cursor of their own: VESTA has none), which the look undid in
+    // the same event; now that the look waits for the frame, that would flicker.
+    scene.doNotHandleCursors = true;
 
     scene.onPointerObservable.add((info) => this.handlePointer(info));
   }
@@ -77,13 +102,27 @@ export class PickHandler {
     if (info.type !== PointerEventTypes.POINTERMOVE) return;
     const evt = info.event as PointerEvent;
     if (evt.pointerType === "touch") return;
+    // A move with a button held is a drag (looking around, panning), not a hover: it ran a pick of the whole villa
+    // at every mouse event of the drag, several per frame. The cursor keeps what it showed when the button went down.
+    if (evt.buttons) return;
+    // One look per drawn frame, at the newest place: a mouse reports faster than the screen draws.
+    this.hoverX = evt.clientX;
+    this.hoverY = evt.clientY;
+    if (this.hoverQueued) return;
+    this.hoverQueued = true;
+    this.nextFrame(this.hover);
+  }
+
+  private hover = (): void => {
+    this.hoverQueued = false;
+    if (this.scene.isDisposed) return;
     const canvas = this.scene.getEngine().getRenderingCanvas();
     if (!canvas) return;
-    const overBadge = !!this.badgeHitTest?.(evt.clientX, evt.clientY);
-    const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY);
+    const overBadge = !!this.badgeHitTest?.(this.hoverX, this.hoverY);
+    const pick = overBadge ? null : this.scene.pick(this.scene.pointerX, this.scene.pointerY);
     const interactive = overBadge || (!!pick?.hit && !!pick.pickedMesh && !!this.resolveMesh(pick.pickedMesh));
     canvas.style.cursor = interactive ? "pointer" : "";
-  }
+  };
 
   /** The scene pick under these CSS client coordinates (canvas-relative).
    *  One conversion for the asking and the acting pick (2.496.263). */

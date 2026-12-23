@@ -1,3 +1,7 @@
+## 2.496.1087
+
+- **Trial: smoother walking and looking around.** VESTA no longer works out what is under the pointer at every press, release and drag of the villa, only when you tap. With a mouse, the cursor keeps its shape while you drag. Your devices now also report how long their longest look-up and longest drawing took, to confirm this was the cause of the stutter.
+
 ## 2.496.1086
 
 - **Surface shine: no more bright speckle on wood.** On a very sharp screen the grain came out as a sand-like speckle over tables and chairs. It is now the same fine grain on every screen, and it can no longer flare.
