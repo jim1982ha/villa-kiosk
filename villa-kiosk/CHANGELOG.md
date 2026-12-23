@@ -1,3 +1,7 @@
+## 2.496.1089
+
+- **Less stutter when the Cockpit holds many cards.** Each time a device reported, VESTA rebuilt every Inbox card and every ticket card, even with the Cockpit closed. With 484 tickets and 344 Inbox cards that took about a tenth of a second, several times a second: the stutter while walking in the villa. It now takes about a third of that (99 ms down to 35 ms on a test computer). What you see is unchanged.
+
 ## 2.496.1088
 
 - Nothing changes on screen. Your devices' reports now say where a stutter falls while you move in the villa (at the start of a move or in the middle) and how long the check of the floor under your feet takes, to find the cause of the stutter when walking.
