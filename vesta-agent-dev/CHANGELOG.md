@@ -1,3 +1,7 @@
+## 0.12.591
+
+- **A closed visit leaves only its one message.** When the villa's system sent "No answer after 15min. … Was this visit expected?" or its own photos under a visit, they stayed in the chat if nothing moved afterwards. The VESTA Agent now removes them when the visit closes: by itself, or with Done or "Not a problem". Messages left under visits closed before this version stay; you can delete them by hand.
+
 ## 0.12.590
 
 - **The VESTA Agent no longer stands still every 5 minutes.** At each 5-minute check it read all its skill files again for every fault it keeps, and did nothing else meanwhile: about 17s in the villa's log. It now reads them once. An update or a press that fell in that moment no longer waits for it. The words and the schedule of messages are unchanged.
