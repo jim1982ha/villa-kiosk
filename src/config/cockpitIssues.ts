@@ -25,6 +25,7 @@ import { pushedChange, type PushedChange } from "@/ha/entityStore";
 import { sameData } from "@/utils/sameData";
 import { busy } from "@/utils/busyMark";
 import type { labelOf } from "./EntityMap";
+import type { AppConfig } from "./AppConfig";
 
 export interface CockpitIssues {
   /** The open issues, one card per device, in the list's order: what the title counts. */
@@ -170,6 +171,16 @@ function sameCards(a: CockpitIssues, b: CockpitIssues): boolean {
   const same = <T>(x: readonly T[], y: readonly T[]) => x.length === y.length && x.every((c, i) => c === y[i]);
   return same(a.open, b.open) && same(a.watched, b.watched) && same(a.closed, b.closed) && same(a.tickets, b.tickets)
     && same(a.ticketAlerts, b.ticketAlerts) && a.inProgress === b.inProgress;
+}
+
+/** The settings the cards stand on (cardsKept's `standing`): the three the villa's devices and a profile's rights to a
+ *  problem are built from (config/VillaModel: the devices' rows, the devices shown as one, the ones removed).
+ *  ⚠️ THE WHOLE SETTINGS STOOD HERE (the runtime scan, 2026-12-24: any setting saved, the villa's name or "Only on",
+ *  made every card again, 104 ms at 485 records): a card is made from the problems, the records and the devices, and
+ *  no other setting reaches it (cockpitIssues is handed none; what a profile is told of asks deviceAccess `has`, which
+ *  reads neither the map's filter nor "Only on"). tests/oracles/cards_kept_differential.mjs changes every setting. */
+export function cardSettings(config: Pick<AppConfig, "entityMap" | "deviceGroups" | "dismissedEntityIds">): readonly unknown[] {
+  return [config.entityMap, config.deviceGroups, config.dismissedEntityIds];
 }
 
 /** What a profile's cards were last made from (cardsKept): one per reader, for as long as it reads. */

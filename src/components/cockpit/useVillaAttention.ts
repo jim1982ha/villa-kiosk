@@ -15,7 +15,7 @@ import { useVillaModel } from "@/config/VillaModel";
 import { useProfile } from "@/auth/ProfileContext";
 import { doorsFor } from "@/auth/doors";
 import { attentionFor, type VillaAttention } from "@/config/attention";
-import { cardsKept, cardsMemory, type CardsMemory, type CockpitIssues } from "@/config/cockpitIssues";
+import { cardSettings, cardsKept, cardsMemory, type CardsMemory, type CockpitIssues } from "@/config/cockpitIssues";
 import { useCriticalDevices } from "@/ha/criticalDevices";
 import { useFmData } from "@/fm/FmDataContext";
 import { useAgent } from "@/agent/AgentContext";
@@ -57,7 +57,7 @@ export function useCockpitIssues(): CockpitIssues {
   // own device (cockpitIssues.cardsKept); what the villa's devices and this profile's rights stand on, states aside
   const memory = useRef<CardsMemory | null>(null);
   memory.current ??= cardsMemory();
-  const standing = [config, role, model.onTheMap, model.sceneEntityIds, model.villaRead, model.identity.folding, model.identity.batteries,
+  const standing = [...cardSettings(config), role, model.onTheMap, model.sceneEntityIds, model.villaRead, model.identity.folding, model.identity.batteries,
     entityDeviceIds, deviceUnits, hiddenInHaEntityIds, suppressedEntityIds, critical,
     // ...and the villa's time zone (utils/villaClock: set once the villa's configuration is read): every moment a card
     // says ("closes at about 14:49", "Done on 25/10/2026 14:10") is written in it

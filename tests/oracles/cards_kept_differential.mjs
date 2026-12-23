@@ -17,7 +17,8 @@ const { dismissedEntitySet } = await import("@/config/dismissedEntities");
 const { batteryTracker } = await import("@/config/batteryIds");
 const { deviceAccess } = await import("@/auth/deviceAccess");
 const { attentionOf, attentionFor } = await import("@/config/attention");
-const { cockpitIssues, cardsKept, cardsMemory } = await import("@/config/cockpitIssues");
+const { cockpitIssues, cardsKept, cardsMemory, cardSettings } = await import("@/config/cockpitIssues");
+const { DEFAULT_CONFIG } = await import("@/config/AppConfig");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
 const { keepSameRecords } = await import("@/fm/fmApi");
 const { messagePlaces } = await import("@/messages/messagesModel");
@@ -58,7 +59,13 @@ for (let i = 0; i < N; i++) { const id = `${DOMAINS[i % DOMAINS.length]}.room${i
 const GHOSTS = ["switch.room1_ghost_a", "sensor.room2_ghost_b", "lock.room3_ghost_c", "light.room4_ghost_d"];
 let extra = 0;
 
-let config = { entityMap: {}, deviceGroups: [], dismissedEntityIds: [], hiddenCategories: [], onlyOn: false, tabletLanguage: "en" };
+// every setting the app has, at its default (config/AppConfig), so a step can change each of them
+let config = { ...DEFAULT_CONFIG, entityMap: {}, deviceGroups: [], dismissedEntityIds: [], hiddenCategories: [], onlyOn: false, tabletLanguage: "en" };
+const SETTINGS = Object.keys(config);
+// (the lists the villa model reads have steps of their own: here each is only read again, saying the same)
+const OWN_STEP = ["entityMap", "deviceGroups", "dismissedEntityIds", "hiddenCategories"];
+let settingTurn = SEED * 9;   // each run starts its round elsewhere
+const settingsChanged = new Set();
 for (let i = 0; i < N; i += 2) config.entityMap[ids[i]] = { entityId: ids[i], type: ["light", "switch", "sensor", "binary_sensor", "lock", "switch", "camera", "cover", "climate"][i % DOMAINS.length], label: `Label ${i}` };
 let resolvedRooms = Object.fromEntries(ids.filter((_, i) => i % 3).map((id, i) => [id, `Room ${i % 5}`]));
 let sceneEntityIds = new Set(ids.filter((_, i) => i % 5 === 0));
@@ -157,7 +164,7 @@ function check(label) {
     const tickets = role !== "guest";
     const opts = { fmData, cadence, now: new Date(MINUTE), entities, entityMap: config.entityMap, resolvedRooms, tickets };
     // as the page hands it (cockpit/useVillaAttention useCockpitIssues)
-    const standing = [config, role, map, sceneEntityIds, villaRead, folding, batteries, entityDeviceIds, deviceUnits, hidden, suppressed, critical, villaTimeZone()];
+    const standing = [...cardSettings(config), role, map, sceneEntityIds, villaRead, folding, batteries, entityDeviceIds, deviceUnits, hidden, suppressed, critical, villaTimeZone()];
     const kept = cardsKept(memory, view, opts, standing, pushed);
     if (kept === lastIssues) fast++; else slow++;
     lastIssues = kept;
@@ -239,6 +246,12 @@ const STEPS_OF = [
   [1, "config: disabled / linked / category", () => { const id = pick(Object.keys(config.entityMap)); const m = config.entityMap[id]; const k = rnd(3);
     newConfig({ entityMap: { ...config.entityMap, [id]: k === 0 ? { ...m, disabled: !m.disabled } : k === 1 ? { ...m, linkedEntityId: pick(ids) } : { ...m, category: pick(["lights", "security", "climate", "others"]), categoryPicked: true } } }); }],
   [1, "config: same content, new object", () => { config = { ...config }; }],
+  // EVERY setting in turn (the cards stand on three of them: cockpitIssues.cardSettings): another value, or for a list
+  // or a record another object, with another entry when it is one of plain values
+  [8, "config: every setting, each in its turn", () => { const k = SETTINGS[settingTurn++ % SETTINGS.length]; const v = config[k]; settingsChanged.add(k);
+    newConfig({ [k]: typeof v === "boolean" ? !v : typeof v === "number" ? v + 1 : typeof v === "string" ? `${v}x`
+      : Array.isArray(v) ? (v.length && v.every((x) => typeof x === "string") && !OWN_STEP.includes(k) && chance(2) ? v.slice(1) : structuredClone(v))
+      : v && typeof v === "object" ? structuredClone(v) : v === null ? null : "set" }); }],
   [1, "config: map filter / only on", () => { newConfig(chance(2) ? { onlyOn: !config.onlyOn } : { hiddenCategories: chance(2) ? [] : ["lights"] }); }],
   [1, "config: a group", () => { newConfig({ deviceGroups: chance(3) ? [] : [...config.deviceGroups, { id: `g${rnd(999)}`, name: "G", primaryEntityId: pick(ids), memberEntityIds: [pick(ids), pick(ids)] }] }); }],
   [1, "config: dismissed", () => { newConfig({ dismissedEntityIds: chance(2) ? [] : [pick(GHOSTS), pick(ids)] }); }],
@@ -269,7 +282,7 @@ for (let s = 0; s < STEPS; s++) {
   counts[name] = (counts[name] ?? 0) + 1;
   check(name);
 }
-return { mismatches, inbox, fast, slow, said, taken: Object.keys(counts), kinds: STEPS_OF.map(([, name]) => name) };
+return { mismatches, inbox, fast, slow, said, taken: Object.keys(counts), kinds: STEPS_OF.map(([, name]) => name), settings: SETTINGS, settingsChanged };
 }
 
 const ZONES = ["Asia/Makassar", "Europe/Paris", "America/New_York", "UTC"];
@@ -277,6 +290,7 @@ const RUNS = [[1, 550], [103, 550], [122, 550], [7, 550]];
 const t0 = performance.now();
 let steps = 0, readings = 0, kinds = [];
 const taken = new Set();
+const settingsSeen = new Set(); let settings = [];
 for (const [SEED, STEPS] of RUNS) {
   setVillaTimeZone("Asia/Makassar");
   let r;
@@ -287,7 +301,9 @@ for (const [SEED, STEPS] of RUNS) {
     r.mismatches === 0 && r.fast > STEPS / 10, { differ: r.mismatches });
   ck("  ...and the Inbox placed on them is the one placed on the cards made anew", r.inbox === 0, { differ: r.inbox });
   r.taken.forEach((k) => taken.add(k)); kinds = r.kinds;
+  r.settingsChanged.forEach((k) => settingsSeen.add(k)); settings = r.settings;
 }
+ck(`every setting was changed (${settings.length}): the cards stand on cardSettings' alone`, settings.length > 20 && settings.every((k) => settingsSeen.has(k)), settings.filter((k) => !settingsSeen.has(k)));
 ck(`every kind of step was taken (${kinds.length})`, kinds.every((k) => taken.has(k)), kinds.filter((k) => !taken.has(k)));
 const s = (performance.now() - t0) / 1000;
 // a limit we chose, loose: it measures about 18 s here
