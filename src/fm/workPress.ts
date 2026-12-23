@@ -36,7 +36,7 @@ export type PressOutcome =
   /** its question, in place of the card's buttons; its yes is the same press `confirmed` */
   | { does: "ask"; kind: WorkActionKind; question: string; confirmLabel: string }
   | { does: "write"; write: WorkWrite }
-  /** the stage form (FaultStageModal) on the records, to `to` */
+  /** the stage form (StageForm, under its card) on the records, to `to` */
   | { does: "stage"; ids: readonly string[]; to: FmTicketStatus }
   | { does: "go"; go: WorkGo }
   /** nothing to do: a raise with no fault to raise (the card names no device) */

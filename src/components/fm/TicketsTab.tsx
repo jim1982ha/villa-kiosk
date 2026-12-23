@@ -49,7 +49,7 @@ import type { DeviceOption } from "./DeviceSearchPicker";
 import { faultHistory, storyLines, ticketNote } from "@/fm/faultNotes";
 import { closedTold } from "@/fm/faultConfirm";
 import { SourceIcons } from "./sourceIcons";
-import WorkButtons, { WorkButton, useCardWork } from "./WorkButtons";
+import WorkButtons, { CardStage, WorkButton, useCardWork } from "./WorkButtons";
 import type { WorkGo } from "@/fm/workPress";
 import FoldedList from "@/components/common/FoldedList";
 import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
@@ -223,7 +223,8 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         {g.records.map((t, i) => record(t, undefined, false, i === 0))}
       </RecordGroup>
     );
-    return <InView key={g.key} active={isShown(g.records)}>{drawn}</InView>;
+    // its Close form under it (WorkButtons CardStage)
+    return <InView key={g.key} active={isShown(g.records)}>{drawn}<CardStage work={work} holds={(key) => key === g.key} /></InView>;
   };
 
   return (
@@ -253,6 +254,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         <InView key={c.ticket.id} active={isShown([c.ticket])}>
           {record(c.ticket, <WorkButtons actions={closedActions(workRecord(c.ticket), closedTold(c.ticket).reopen)}
             cardKey={`confirming:${c.ticket.id}`} work={work} onOpen={open} />)}
+          <CardStage work={work} holds={(key) => key === `confirming:${c.ticket.id}`} />
         </InView>
       ))}</div>}
 
@@ -262,6 +264,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
           // reopened, it is a fault again: back in Open issues (the VESTA Agent reads it, never guesses)
           <InView key={t.id} active={isShown([t])}>
             {record(t, <WorkButtons actions={closedActions(workRecord(t), closedTold(t).reopen)} cardKey={`closed:${t.id}`} work={work} onOpen={open} />)}
+            <CardStage work={work} holds={(key) => key === `closed:${t.id}`} />
           </InView>
         )}
       </FoldedList>

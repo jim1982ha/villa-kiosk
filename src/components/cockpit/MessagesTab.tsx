@@ -36,6 +36,7 @@ import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
 import { PAGE_ROWS } from "@/components/common/paging";
 import FoldedList, { ListSection } from "@/components/common/FoldedList";
 import SegmentedGroup from "@/components/common/SegmentedGroup";
+import { useWindowLeave } from "@/components/common/Window";
 import { AnnouncementContent, RecordButtons } from "@/components/messages/AnnouncementContent";
 import RecordCard, { type RecordCardProps } from "@/components/fm/RecordCard";
 import { eraseMessage, photoOrder, titleSentences, type Announcement } from "@/messages/announcements";
@@ -174,7 +175,11 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   const [chosen, setChosen] = useState(!!startFilter);
   // a filter chosen drops a landing's mark (`look`, below): the landing sets its own after choosing its filter; it is
   // the Inbox's filter while the Cockpit stays open
-  const pickFilter = (f: MessagesFilter) => { setChosen(true); setFilter(f); setLook(null); onFilter?.(f); };
+  // ⚠️ A FILTER PICKED WHILE A FORM HOLDS SOMETHING TYPED ASKS FIRST (owner, 2026-12-23: Open Ticket's form is under its
+  // card now, and another filter takes the card away): the window's one question (common/Window), then the form is closed
+  const leave = useWindowLeave();
+  const showFilter = (f: MessagesFilter) => { work.endStaging(); setChosen(true); setFilter(f); setLook(null); onFilter?.(f); };
+  const pickFilter = (f: MessagesFilter) => leave(() => showFilter(f))();
   useEffect(() => {
     if (!chosen) setFilter((f) => followingFilter(f, unread, {}, unreadReports, unreadVisits));
   }, [chosen, unread, unreadReports, unreadVisits]);
@@ -211,7 +216,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   useEffect(() => {
     if (!landing) return;
     setSelected(null);
-    if (landing.filter) pickFilter(landing.filter);
+    if (landing.filter) showFilter(landing.filter);
     setLook(landing.target?.kind === "cards" ? { keys: landing.target.keys, filter: landing.filter ?? filter, asked: landing.asked } : null);
     onLanded();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per landing

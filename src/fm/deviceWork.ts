@@ -84,7 +84,7 @@ export function deviceTickets(records: readonly FmTicket[], cardOf: CardOf, isDe
 export type WorkActionKind = "done" | "needHelp" | "notAProblem" | "doneNew" | "helpNew" | "openTicket" | "raiseTicket"
   | "editTicket" | "ticketDone" | "closeTicket" | "reopen";
 
-/** What a button does once pressed (carried out as fm/workPress.pressOutcome says): record a stage change (FaultStageModal, to `to`), open the record's form, open
+/** What a button does once pressed (carried out as fm/workPress.pressOutcome says): record a stage change (StageForm, to `to`), open the record's form, open
  *  the ticket form pointed at a device, ask for help on the records (a "help" step: the VESTA Agent asks the owner to
  *  act), raise a fault for the device and close it or ask for help on it in the same write (`then`), or close the
  *  records (after its question, when it has one). */

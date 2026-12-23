@@ -462,6 +462,13 @@
   background: var(--bg-card); border: 1px solid var(--hairline-strong);
 }
 .fm-form h3 { margin: 0; font-size: var(--text-md); }
+/* a card's stage form (Open Ticket, a ticket's Close, Reopen), under the card whose button opened it: the list's own
+   space between them, and the card brought into view with it stops clear of the top (under the Inbox's filters, which
+   stay in view: 08-shared.css .messages-toolbar) */
+.fm-form-under { margin-top: 8px; }
+.panel-issues > .fm-form-under { margin-top: 0; }
+.fm-record-card:has(+ .fm-form-under) { scroll-margin-top: 12px; }
+.messages-card > .fm-record-card:has(+ .fm-form-under) { scroll-margin-top: 72px; }
 /* a form's opening words sit close to its fields: the form's own gap is the only space (owner, 2026-10-14) */
 
 /* A ticket's Close form: its first button closes at once, the whole width, the words leading into the fields under it
