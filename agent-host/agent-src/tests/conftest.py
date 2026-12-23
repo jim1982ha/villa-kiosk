@@ -65,6 +65,19 @@ def _wording_of_every_message(monkeypatch, request):
     assert not bad, f"a message shown on Telegram breaks the wording rules (tests/wording.py): {bad}"
 
 
+# No test reaches Anthropic, and none inherits another test's AI link: runner.LINK is the last built app's, and a run
+# asks Anthropic again about a key it was refused (runner.key_refused) — here that question finds no network, so the
+# run goes on to the test's stand-in AI program. A test about the refused key gives its link its own answers.
+@pytest.fixture(autouse=True)
+def _no_anthropic_from_a_test(monkeypatch):
+    from vesta_agent import ai_link, runner
+
+    def no_network(*a, **k):
+        raise OSError("a test does not reach Anthropic")
+    monkeypatch.setattr(ai_link, "_ask", no_network)
+    monkeypatch.setattr(runner, "LINK", None)
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "wording_unchecked(why): a test whose messages are not held to tests/wording.py "
                                        "(it feeds a broken wording on purpose, to see it rewritten or refused)")

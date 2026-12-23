@@ -54,13 +54,15 @@ def _ask(key: str, path: str, body: dict | None = None, timeout: float = 10) -> 
         return e.code, e.read(4000).decode("utf-8", "replace") if e.fp else ""
 
 
-def probe(key: str) -> str | None:
+def probe(key: str, seen: Callable[[int], None] | None = None) -> str | None:
     """Anthropic's list of models, read with `key`: a lasting problem (KEY, OFFLINE), or None (it answers; a busy or
-    rate-limited minute is not an outage). No token spent."""
+    rate-limited minute is not an outage). No token spent. `seen`: told the answer's HTTP status."""
     try:
         status, text = _ask(key, "/v1/models")
     except OSError:
         return OFFLINE
+    if seen is not None:
+        seen(status)
     if status == 200:
         return None
     found = classify(status=status, text=text)
@@ -92,11 +94,17 @@ def probe_credit(key: str) -> str | None:
 
 
 class AiLink:
-    def __init__(self, key: str, *, probe_ai: Callable[[str], str | None] = probe,
+    def __init__(self, key: str, *, probe_ai: Callable[[str], str | None] | None = None,
                  probe_paid: Callable[[str], str | None] = probe_credit, clock: Callable[[], float] = time.monotonic):
-        self.key, self.probe_ai, self.probe_paid, self.clock = key, probe_ai, probe_paid, clock
+        self.key, self.probe_paid, self.clock = key, probe_paid, clock
+        self.probe_ai = probe_ai or (lambda k: probe(k, self._seen))
+        # the HTTP status of Anthropic's last answer to a look: what a refused run's record says (runner.key_refused)
+        self.status: int | None = None
         self.problem: str | None = NO_KEY if not key else None
         self._asked: float | None = None       # when Anthropic was last asked by a look
+
+    def _seen(self, status: int) -> None:
+        self.status = status
 
     def ran(self, problem: str | None) -> None:
         """A run of the AI ended: on `problem`, or well (None). Anything else (busy, too long) changes nothing."""

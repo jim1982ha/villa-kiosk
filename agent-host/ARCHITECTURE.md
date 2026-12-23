@@ -1803,3 +1803,24 @@ none on a clue or a list line, reports.yaml's weekly `todo` asks no `check` sent
 says only the reading and the question to ask (`.act`: the `ask` alone). A villa's own playbook entry still giving
 `check` is not read. Kept: the investigate skill's "to check" (an investigation's own account). Tests:
 test_night_and_reports, test_problems, test_missing_devices, test_hidden_in_rule.
+
+## What holds the app's memory, and what a start costs (measured 2026-12-23)
+
+Measured with the image run as the Supervisor runs it (host network, `tests/fake_remote.py` as the villa, a key
+Anthropic refuses), 75 s after the start: `docker stats`, and each process's private memory from
+`/proc/<pid>/smaps_rollup`. Six Python processes: the HA MCP sidecar 108 MB (ha-mcp's own framework: one tool module
+instead of 42 frees 8 MB, the allocator's settings nothing), the engine 85 MB, the UI 36 MB, and the three host
+programs that keep them running (the slot 14 MB with its self-test, the UI's 9 MB, the sidecar's 6 MB). 255 MiB in all.
+
+- **The AI's library is loaded at the first AI run** (`runner._sdk`), never at start: it was 42 MB of the engine and
+  1.5 s of its start. A run's tools are plain records (`tools.Tool`) handed to the library in `runner.build_options`,
+  the one place a run's MCP server is made, so building tools loads nothing. Engine 85 → 37 MB, the app 255 → 214 MiB.
+- **A key Anthropic refuses starts no AI program** (`runner.key_refused`): the run asks Anthropic's list of models
+  again (`AiLink.look`, no token) and, refused again, is recorded and answered as that refusal: the row the program's
+  own refused run left (no token, no cost, one turn, "api error 401" from `AiLink.status`). Each such run used to
+  start the AI program for nothing (182 MB for 190 s against a stand-in answering 401) and loaded the library for good.
+  Only a key refused before AND now: no key at all, or Anthropic not reached, starts the program as ever. The library's
+  first load runs in a thread (`asyncio.to_thread(_sdk)`: the loop stood still 2.5 s, now under 30 ms).
+- **The image carries the compiled Python of what a start loads** (the Dockerfile's note): the sidecar answers after
+  6 s instead of 12.6 s, the UI after 2 s instead of 5.4 s, the engine starts at 8 s instead of 15.4 s; 214 → 198 MiB.
+  The image is 39 MB larger (605 MB).

@@ -28,6 +28,19 @@ ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base-debian:trixie
 # the venv's Python is the one that runs it. `--only-binary`: a dependency that
 # would need a compiler fails the build here instead of pulling a toolchain
 # into the image (SPEC 4.4).
+#
+# ⚠️ THE IMAGE CARRIES THE COMPILED PYTHON OF WHAT A START LOADS (measured
+# 2026-12-23, the image run as the Supervisor runs it). Every __pycache__ was
+# removed from the image, so each start of the app compiled every module it
+# loads from source and wrote it into the container, which is new at each
+# start: the sidecar answered after 12.6 s, the UI after 5.4 s, the engine
+# started at 15.4 s, and the compiling left 12 MB more in the processes
+# (19 MiB on the app's memory figure). With the compiled files in the image:
+# 6 s, 2 s, 8 s, for 39 MB more image (566 to 605 MB). Here: the compiled
+# files of everything pip installed are dropped (52 MB, most never loaded),
+# then ha-mcp's own package is compiled and one import of its entry point
+# writes those of the libraries that import loads (18 MB). What the server
+# loads later (5 MB of compiled files) is still compiled at each start.
 FROM ${BUILD_FROM} AS ha-mcp
 ARG HA_MCP_VERSION
 RUN test -n "${HA_MCP_VERSION}" || { echo "HA_MCP_VERSION is required (agent-host/versions.json)"; exit 1; } \
@@ -36,8 +49,9 @@ RUN test -n "${HA_MCP_VERSION}" || { echo "HA_MCP_VERSION is required (agent-hos
  && rm -rf /var/lib/apt/lists/* \
  && python3 -m venv /opt/vesta/ha-mcp \
  && /opt/vesta/ha-mcp/bin/pip install --no-cache-dir --only-binary=:all: "ha-mcp==${HA_MCP_VERSION}" \
- && /opt/vesta/ha-mcp/bin/python -c "import ha_mcp" \
- && find /opt/vesta/ha-mcp -name __pycache__ -prune -exec rm -rf {} +
+ && find /opt/vesta/ha-mcp -name __pycache__ -prune -exec rm -rf {} + \
+ && /opt/vesta/ha-mcp/bin/python -m compileall -q /opt/vesta/ha-mcp/lib/python3*/site-packages/ha_mcp \
+ && /opt/vesta/ha-mcp/bin/python -c "import ha_mcp.__main__"
 
 # ---- the VESTA Agent's build inputs (SPEC 8) --------------------------------
 # ⚠️ THE ORDER OF THIS FILE IS WHAT AN UPDATE COSTS THE YELLOW. Home Assistant
@@ -51,6 +65,11 @@ RUN test -n "${HA_MCP_VERSION}" || { echo "HA_MCP_VERSION is required (agent-hos
 # `install_files`), /inputs/packages.txt, and /src (the code). Docker compares
 # COPY sources by content, so an unchanged install input or package list keeps
 # the layers built from it, whatever else changed.
+# It also compiles the agent's own packages (see the note on compiled Python
+# above): the compiled files travel in the same layer as their source, under
+# the paths the image runs them from. `unchecked-hash`: never compared with
+# the source's date, which a COPY may change. Skills are not packages and are
+# left alone.
 FROM ${BUILD_FROM} AS agent-inputs
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 python3-yaml \
@@ -61,13 +80,18 @@ RUN set -e; mkdir -p /inputs/install; : > /inputs/packages.txt; \
     if [ -f /src/vesta-agent.yaml ]; then \
       PYTHONPATH=/opt/vesta/host python3 -m vesta_host.manifest build-inputs /src/vesta-agent.yaml /src /inputs; \
     fi; \
-    rm -rf /src/README.md /src/tests; find /src -name __pycache__ -prune -exec rm -rf {} +
+    rm -rf /src/README.md /src/tests; find /src -name __pycache__ -prune -exec rm -rf {} +; \
+    for pkg in /src/*/__init__.py; do \
+      if [ -f "$pkg" ]; then python3 -m compileall -q --invalidation-mode unchecked-hash \
+        -s /src -p /opt/vesta/agent "$(dirname "$pkg")"; fi; \
+    done
 
 # ---- the VESTA Agent's libraries --------------------------------------------
 # Its manifest's `install` runs HERE, in a virtualenv inside its folder, on the
 # same base as the final image — so anything it builds is built once, in CI,
 # and nothing is installed on the Yellow. The slot puts that virtualenv first
-# on the agent's PATH (vesta-agent-slot).
+# on the agent's PATH (vesta-agent-slot). The compiled files pip writes stay
+# (6 MB, in a layer that changes only with the agent's requirements).
 FROM ${BUILD_FROM} AS agent
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 python3-venv ca-certificates \
@@ -75,8 +99,7 @@ RUN apt-get update \
 COPY --from=agent-inputs /inputs/install /opt/vesta/agent
 WORKDIR /opt/vesta/agent
 RUN set -e; python3 -m venv .venv; \
-    if [ -s install.sh ]; then PATH="/opt/vesta/agent/.venv/bin:$PATH" sh install.sh; fi; \
-    find .venv -name __pycache__ -prune -exec rm -rf {} +
+    if [ -s install.sh ]; then PATH="/opt/vesta/agent/.venv/bin:$PATH" sh install.sh; fi
 
 FROM ${BUILD_FROM}
 
@@ -110,7 +133,8 @@ COPY rootfs /
 # stores rootfs files as 0644, and an s6 `run` script that is not executable
 # builds green and fails only on the device.
 RUN find /etc/s6-overlay/s6-rc.d -name run -exec chmod a+x {} + \
- && chmod a+x /usr/bin/vesta-entrypoint /usr/bin/vesta-agent-slot /usr/bin/vesta-agent-ui /usr/bin/vesta-selftest /usr/bin/vesta-sidecar
+ && chmod a+x /usr/bin/vesta-entrypoint /usr/bin/vesta-agent-slot /usr/bin/vesta-agent-ui /usr/bin/vesta-selftest /usr/bin/vesta-sidecar \
+ && python3 -m compileall -q --invalidation-mode unchecked-hash /opt/vesta/host
 
 # The VESTA Agent's own code, LAST: the one layer most releases change.
 COPY --from=agent-inputs /src /opt/vesta/agent

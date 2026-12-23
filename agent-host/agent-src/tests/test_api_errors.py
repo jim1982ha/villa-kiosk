@@ -79,6 +79,59 @@ def test_the_raw_api_error_text_is_never_the_answer(monkeypatch, tmp_path):
     assert res.text == "" and res.problem == "credit"
 
 
+def test_a_key_anthropic_refuses_starts_no_ai_program_until_it_is_accepted_again(monkeypatch, tmp_path):
+    # the villa since 2026-12-07: the key is refused. Each question, translation and report started the AI program to
+    # be refused again (182 MB for minutes); now it is answered as the refusal at once, with its row on the Costs tab,
+    # and the first run after Anthropic accepts the key is asked as before
+    from vesta_agent import status
+    from vesta_agent.ai_link import AiLink
+    anthropic_says = ["key"]
+    link = AiLink("sk-ant-TEST-000000000000", probe_ai=lambda key: anthropic_says[0])
+    link.look()
+    monkeypatch.setattr(runner, "LINK", link)
+    answer = [AssistantMessage(content=[TextBlock(text="All quiet.")], model="m"),
+              ResultMessage(subtype="success", duration_ms=10, duration_api_ms=5, is_error=False, num_turns=1,
+                            session_id="s1", total_cost_usd=0.01, result="All quiet.")]
+    started = []
+    program = fake_client(answer)
+
+    class Counted(program):
+        def __init__(self, options):
+            started.append(1)
+            super().__init__(options)
+    monkeypatch.setattr(runner, "ClaudeSDKClient", Counted)
+    s = settings(str(tmp_path))
+    st = State(s.state_path)
+
+    def ask():
+        return asyncio.run(runner.run(s, "sys", "prompt", run_kit(), run_terms(who="Owner@1"), st, asked="all ok?"))
+
+    refused = ask()
+    assert refused.problem == "key" and refused.text == "" and not started
+    (row,) = status.costs(st)["runs"]
+    # the row the program's own refused run left: what was asked, no token, no cost, the cause behind its (!)
+    assert row["asked"] == "all ok?" and row["error"] and row["cause"] == api_errors.cause("key")
+    assert (row["tokens_in"], row["tokens_out"], row["cost"], row["turns"]) == (0, 0, 0.0, 1)
+    anthropic_says[0] = None                                       # the key is accepted again
+    assert ask().text == "All quiet." and started == [1] and link.problem is None
+
+
+@pytest.mark.parametrize("key, anthropic_says", [
+    ("sk-ant-TEST-000000000000", "offline"),      # refused before, and now Anthropic is not reached: nothing is known
+    ("", None),                                   # no key at all: that run ends as it always did
+])
+def test_the_ai_program_is_started_as_ever_when_the_key_is_not_refused_now(monkeypatch, tmp_path, key, anthropic_says):
+    from vesta_agent.ai_link import AiLink
+    link = AiLink(key, probe_ai=lambda k: anthropic_says)
+    if key:
+        link.ran("key")                                            # an earlier run was refused
+    monkeypatch.setattr(runner, "LINK", link)
+    answer = [AssistantMessage(content=[TextBlock(text="All quiet.")], model="m"),
+              ResultMessage(subtype="success", duration_ms=10, duration_api_ms=5, is_error=False, num_turns=1,
+                            session_id="s1", total_cost_usd=0.01, result="All quiet.")]
+    assert run_with(monkeypatch, tmp_path, answer).text == "All quiet."
+
+
 OWNER_CHAT, FM = -100777, 222
 
 

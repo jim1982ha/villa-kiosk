@@ -32,24 +32,22 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, NamedTuple
 
-from claude_agent_sdk import create_sdk_mcp_server, tool
 from vesta_shared import read_guard, retention
 from vesta_shared.limits import limit
 from vesta_shared.messaging import no_platform_name
 from vesta_shared.offline import held_since
 from vesta_shared.timeutil import villa_time
 
-from . import __version__, script_run, status, tool_access
+from . import script_run, status, tool_access
 from .policy import ROLE_WORDS, Policy
 from .roster import Person
 from .kiosk import KioskError, fault_note_chars, fault_title_chars
 from .redact import scrub  # noqa: F401 — callers import it from here too
 from .routing import Origin, Routing
 from .outcome import has_work
-from .runner import WEB_SEARCH, step
+from .runner import SERVER, WEB_SEARCH, step
 from .skills import FILE_NAME, Skills, ToolError, validate_script_args
 
-SERVER = "vesta"
 #: An entity id's shape: what a read's subject may keep of the AI's arguments (Toolbox._read_about)
 ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 
@@ -291,9 +289,23 @@ def _err(text: str) -> dict:
     return {"content": [{"type": "text", "text": text}], "is_error": True}
 
 
+class Tool(NamedTuple):
+    """One tool of a run as built here; the AI's library gets it when the run starts (runner.build_options), so
+    building a run's tools never loads that library."""
+    name: str
+    description: str
+    input_schema: dict
+    handler: Callable[[dict], Awaitable[dict]]
+
+
+def tool(name: str, description: str, schema: dict):
+    return lambda handler: Tool(name, description, schema, handler)
+
+
 class Kit(NamedTuple):
-    """One run's tools as built: the SDK server, the names the guard allows, the tool objects themselves (a test's
-    stand-in AI calls those, so it can only use what the run was really given — architecture review 14)."""
+    """One run's tools as built: the SDK server (None: runner.build_options makes it from `tools`), the names the
+    guard allows, the tool objects themselves (a test's stand-in AI calls those, so it can only use what the run was
+    really given — architecture review 14)."""
     server: Any
     names: set[str]
     tools: list
@@ -412,7 +424,7 @@ class Toolbox:
         """This run's tools: the SDK server, the names it may call and the built tools — all read off the same list."""
         tools = self.tool_objects(person, origin)
         names = {f"mcp__{SERVER}__{t.name}" for t in tools} | ({WEB_SEARCH} if self.include_web else set())
-        return Kit(create_sdk_mcp_server(name=SERVER, version=__version__, tools=tools), names, tools, self.searched)
+        return Kit(None, names, tools, self.searched)
 
     def _proxy(self, name: str):
         t = self.server_tools[name]

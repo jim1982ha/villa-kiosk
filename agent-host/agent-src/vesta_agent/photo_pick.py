@@ -220,10 +220,8 @@ class Picker:
             if not small:
                 return None
             images.append((base64.b64encode(small).decode(), "image/jpeg"))
-        from claude_agent_sdk import create_sdk_mcp_server
-        from . import __version__
-        from .tools import SERVER, Kit
-        kit = Kit(create_sdk_mcp_server(name=SERVER, version=__version__, tools=[]), set(), [], None)
+        from .tools import Kit
+        kit = Kit(None, set(), [], None)
         skill, instructions, frame = said
         terms = Terms(frozenset(), profile, chat_brain(self.s)[1], agent_records.PHOTO_PICK, skill, think=False)
         res = await runner.run(self.s.in_folder("photo_pick"), instructions, asked(len(images), where=bool(frame)), kit,

@@ -23,17 +23,26 @@ from zoneinfo import ZoneInfo
 
 import json
 
-from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKClient, HookMatcher,
-                              PermissionResultAllow, PermissionResultDeny, ResultMessage, TextBlock, ToolUseBlock)
-
-from .api_errors import NO_RETRY, classify
+from . import __version__
+from .api_errors import KEY, NO_RETRY, classify
 from .redact import scrub
 from vesta_shared.limits import limit
 from vesta_shared.agent_records import RUN, RUN_CUT, run_cost, session_before, turn_cost
 
 log = logging.getLogger("vesta.runner")
 
+# ⚠️ THE AI'S LIBRARY IS LOADED AT THE FIRST RUN, NEVER AT START (measured 2026-12-23: 42 MB of the engine's 86 MB
+# after its imports, and 1.3 s of its 2.0 s start, for a villa whose AI may never run). `ClaudeSDKClient` here is a
+# test's stand-in for the AI program; None = the library's own.
+ClaudeSDKClient = None
+
+
+def _sdk():
+    import claude_agent_sdk
+    return claude_agent_sdk
+
 WEB_SEARCH = "WebSearch"
+SERVER = "vesta"                # the name of each run's MCP server: its tools are mcp__vesta__<name>
 
 
 def max_steps() -> int:
@@ -101,6 +110,9 @@ class Collector:
         self.by_message: dict[str, dict] = {}
 
     def feed(self, msg) -> None:
+        sdk = _sdk()
+        AssistantMessage, ResultMessage, TextBlock, ToolUseBlock = (
+            sdk.AssistantMessage, sdk.ResultMessage, sdk.TextBlock, sdk.ToolUseBlock)
         if isinstance(msg, AssistantMessage):
             if isinstance(getattr(msg, "usage", None), dict):
                 self.by_message[getattr(msg, "message_id", None) or str(len(self.by_message))] = msg.usage
@@ -216,10 +228,10 @@ def make_guard(allowed: set[str], state, who: str, searched: list | None = None)
 
     async def can_use_tool(tool_name, tool_input, context):
         if tool_name in allowed:
-            return PermissionResultAllow()
+            return _sdk().PermissionResultAllow()
         denied.append(tool_name)
         state.log("tool_denied", {"tool": tool_name, "who": who})
-        return PermissionResultDeny(message=f"{tool_name} does not exist for VESTA.", interrupt=False)
+        return _sdk().PermissionResultDeny(message=f"{tool_name} does not exist for VESTA.", interrupt=False)
 
     async def pre_tool_use(input_data, tool_use_id, context):
         name = (input_data or {}).get("tool_name", "")
@@ -240,21 +252,26 @@ def make_guard(allowed: set[str], state, who: str, searched: list | None = None)
 
 
 def build_options(settings, system_prompt: str, kit, terms, state,
-                  resume: str | None) -> tuple[ClaudeAgentOptions, list[str]]:
+                  resume: str | None) -> tuple[object, list[str]]:
     """The SDK's options for one run: `kit` the tools it was built (tools.Kit), `terms` what it may do (turn.Terms) —
     the brain and the limit are the terms', never chosen here (architecture review 14)."""
-    server, allowed = kit.server, kit.names
+    sdk = _sdk()
+    # the run's own MCP server, made here from its built tools (a test may hand one in)
+    server = kit.server or sdk.create_sdk_mcp_server(
+        name=SERVER, version=__version__,
+        tools=[sdk.tool(t.name, t.description, t.input_schema)(t.handler) for t in kit.tools])
+    allowed = kit.names
     can_use_tool, pre_hook, denied = make_guard(allowed, state, terms.who, getattr(kit, "searched", None))
     # WebSearch exists for the CLI only when this run allows it; every other built-in stays off and denied.
     web = WEB_SEARCH in allowed
-    opts = ClaudeAgentOptions(
+    opts = sdk.ClaudeAgentOptions(
         tools=[WEB_SEARCH] if web else [],
         allowed_tools=[],
         disallowed_tools=[t for t in BUILTIN_DENY if not (web and t == WEB_SEARCH)],
-        mcp_servers={"vesta": server},
+        mcp_servers={SERVER: server},
         strict_mcp_config=True,
         can_use_tool=can_use_tool,
-        hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[pre_hook])]},
+        hooks={"PreToolUse": [sdk.HookMatcher(matcher=None, hooks=[pre_hook])]},
         system_prompt=system_prompt,
         setting_sources=[],
         cwd=settings.work_dir,
@@ -352,11 +369,42 @@ def message(prompt: str, image: tuple[str, str] | list[tuple[str, str]] | None =
 LINK = None
 
 
+async def key_refused() -> tuple[int | None, int] | None:
+    """Anthropic's refusal of the key, asked again now: its list of models read with the key (ai_link.look: no token
+    spent), so a key that works again is found by the run that needs it. (The HTTP status of the refusal, the
+    milliseconds the question took), or None when the AI program is to be started as ever: the key was not refused
+    before, is not refused now, Anthropic is not reached, or no key is set at all (that run ends as it always did)."""
+    if LINK is None or LINK.problem != KEY:
+        return None
+    began = time.monotonic()
+    if await asyncio.to_thread(LINK.look) != KEY:
+        return None
+    return getattr(LINK, "status", None), int((time.monotonic() - began) * 1000)
+
+
 async def run(settings, system_prompt: str, prompt: str, kit, terms, state, resume: str | None = None,
               asked: str | None = None, image: tuple[str, str] | list[tuple[str, str]] | None = None) -> RunResult:
     """One run: `kit` its built tools (tools.Toolbox.for_run), `terms` its brain, limit and record (turn.Terms);
     `image` a photo the person sent with the message (base64, mime), or several (message)."""
+    refused = await key_refused()
+    if refused:
+        # ⚠️ NO AI PROGRAM IS STARTED FOR A KEY ANTHROPIC REFUSES (measured 2026-12-23 against a stand-in answering
+        # 401: the program held 182 MB for 190 s, retrying, to end on the same word). The run is recorded and answered
+        # as that refusal, at once: the same words to the person and the same row on the Costs tab as the program's
+        # own refused run gave (no token, no cost, one turn, "api error 401"), its time the question's.
+        status, ms = refused
+        err = f"api error {status}" if status else "api error"
+        log.warning("Anthropic: %s (asked again before starting the AI%s)", KEY, f", HTTP {status}" if status else "")
+        none = {k: 0 for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
+        state.log(RUN, {"who": terms.who, "cost_usd": 0.0, "stopped_at_limit": False, "denied": [], "error": err,
+                        "profile": terms.profile, "model": terms.model, "tokens": none, "turns": 1, "ms": ms,
+                        "asked": kept_asked(asked, _secrets(settings)), "problem": KEY, "steps": [],
+                        "skills": skills_of(terms.skill, []), "session": resume, "session_total_usd": None})
+        return RunResult("", resume, False, 0.0, [], err, KEY)
     clean_environ()
+    # the library's first load takes over a second (longer on the villa's small computer): in a thread, so the
+    # Agent's other work goes on meanwhile and nothing stands still (standstill.py)
+    await asyncio.to_thread(_sdk)
     opts, denied = build_options(settings, system_prompt, kit, terms, state, resume)
     c = Collector(resume)
     # ⚠️ THE AI'S OWN START, TIMED (owner, 2026-10-30: about 5 s passed before a spoken question's first step): the AI
@@ -364,7 +412,7 @@ async def run(settings, system_prompt: str, prompt: str, kit, terms, state, resu
     began = time.monotonic()
     ready = first = None
     try:
-        async with ClaudeSDKClient(options=opts) as client:
+        async with (ClaudeSDKClient or _sdk().ClaudeSDKClient)(options=opts) as client:
             ready = time.monotonic()
             await client.query(message(with_time(settings, prompt), image))
             async for msg in client.receive_response():

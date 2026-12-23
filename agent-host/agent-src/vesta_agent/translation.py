@@ -432,11 +432,9 @@ class Translations:
         """The AI's answer for `skeletons` into `lang` — one tiny run, no tool, the Chat answers' brain and limit: (its
         text, None), or (None, why it could not answer)."""
         sk, terms = agreed
-        from claude_agent_sdk import create_sdk_mcp_server
-        from . import __version__
         from .policy import Language
-        from .tools import SERVER, Kit
-        kit = Kit(create_sdk_mcp_server(name=SERVER, version=__version__, tools=[]), set(), [], None)
+        from .tools import Kit
+        kit = Kit(None, set(), [], None)
         instructions = str(sk.translate.get("instructions") or "")
         name = Language.of(lang).name
         res = await runner.run(self.s.in_folder("translations"), instructions, prompt(name, skeletons, again),
