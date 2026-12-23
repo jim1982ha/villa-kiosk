@@ -55,8 +55,8 @@ ck("a chat's and a guest's say where they came from",
 const liveSaid = attentionOf({ devices: { ...devices, unavailable: ["lock.room"] }, entities, entityMap: {}, resolvedRooms: {},
   fmData: { schedules: [], completions: [], costs: [], tickets: [], savedDocuments: [] } }).attentionItems
   .find((i) => i.id === "unavailable:lock.room")?.origin;
-ck("a device offline right now names its maker, the VESTA UI's own check, and nothing more",
-   liveSaid === "Created by the VESTA UI's own live device check.", liveSaid);
+ck("a device offline right now names its maker, VESTA's own check, and nothing more",
+   liveSaid === "Created by VESTA's own live device check.", liveSaid);
 
 console.log("\n  the pill, drawn:");
 const [group] = groupAttention([{ id: "fault:a", kind: "fault", title: "Room unlocked", entityId: "lock.room", ticketId: "a",

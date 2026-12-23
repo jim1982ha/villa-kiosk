@@ -22,6 +22,6 @@ export default function ViewControls({ viewMode, onToggleViewMode, className }: 
   // both modes.
   return (
     <Button on="map" icon={overviewActive ? <PersonStanding size={19} /> : <Map size={18} />} className={className}
-      label={overviewActive ? "Switch to first-person view" : "Switch to overview (bird's-eye) view"} onClick={onToggleViewMode} />
+      label={overviewActive ? "Switch to first-person view" : "Switch to the bird's-eye view"} onClick={onToggleViewMode} />
   );
 }

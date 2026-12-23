@@ -100,7 +100,7 @@ export function tooHeavyLine(state: Extract<ModelState, { kind: "too-heavy" }>):
     return `It was still unpacking the villa's model${size ? ` (${size})` : ""} after ${fmtDuration(MODEL_UNPACK_LIMIT_MS)}. `
       + "It opens on a faster device.";
   }
-  return `It is ${size ?? "too big"}. The VESTA UI loads models up to ${fmtBytes(MODEL_TOO_HEAVY_BYTES)}.`;
+  return `It is ${size ?? "too big"}. VESTA loads models up to ${fmtBytes(MODEL_TOO_HEAVY_BYTES)}.`;
 }
 
 export interface ModelSnapshot {
@@ -122,9 +122,10 @@ export interface ModelLifecycleDeps {
   urlFor(cfg: AddonConfig): string;
   /** The bytes at `url`: this device's kept copy, else a download with its own
    *  retries (throws after a sustained outage). `onSize` reports the length the
-   *  download announced, as soon as it is known. */
+   *  download announced, as soon as it is known; `expected` is the size the
+   *  add-on's stamp says, for a download that announces none (compressed). */
   getBytes(url: string, hooks: {
-    onProgress(f: number): void; onRetrying(): void; onSize(bytes: number): void;
+    onProgress(f: number): void; onRetrying(): void; onSize(bytes: number): void; expected?: number | null;
   }): Promise<Bytes>;
   /** Deletes a model an older version kept in this browser, if any. */
   forgetBrowserModel(): Promise<void>;
@@ -237,6 +238,7 @@ export function createModelLifecycle(deps: ModelLifecycleDeps): ModelLifecycle {
         onProgress: (f) => { e.progress = f; e.listeners.forEach((l) => l(f)); },
         onRetrying: () => e.retryListeners.forEach((l) => l()),
         onSize: (n) => { e.size = n; },
+        expected: sizeFromVersion(got.cfg.model_version),
       });
       // A failed background download must never block a later try, nor
       // surface as an unhandled rejection when nobody claims it.
@@ -307,7 +309,7 @@ export function createModelLifecycle(deps: ModelLifecycleDeps): ModelLifecycle {
           claimed.retryListeners.delete(onRetrying);
         }
       }
-      if (heavy === null && !bytes) bytes = await deps.getBytes(url, { onProgress, onRetrying, onSize });
+      if (heavy === null && !bytes) bytes = await deps.getBytes(url, { onProgress, onRetrying, onSize, expected: stamped });
       if (stale()) return { ok: false, reason: "cancelled" };
       if (heavy !== null) return { ok: false, reason: "too-heavy" };
       if (!bytes!.ok) {
@@ -396,7 +398,7 @@ async function getBytes(url: string, hooks: Parameters<ModelLifecycleDeps["getBy
     hooks.onProgress(1);
     return { ok: true, data: kept, kept: true };
   }
-  const { resp, data } = await fetchModelWithRetry(url, hooks.onProgress, () => hooks.onRetrying(), hooks.onSize);
+  const { resp, data } = await fetchModelWithRetry(url, hooks.onProgress, () => hooks.onRetrying(), hooks.onSize, hooks.expected);
   if (!resp.ok) return { ok: false, status: resp.status };
   // Kept at once, not after a delay: a phone opened for a few seconds and put
   // away would otherwise never keep it.

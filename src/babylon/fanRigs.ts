@@ -140,6 +140,7 @@ export class FanRigs {
         this.rigs.set(id, rig);
         this.detachLabelAnchor(id, rig);
       }
+      if (this.spinning.get(id) === speed) return; // already turning: animate keeps the loop awake
       this.spinning.set(id, speed);
       this.wake(); // wake the loop so animate starts turning it
     } else {

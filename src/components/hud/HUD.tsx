@@ -26,18 +26,17 @@ import { useBackToClose } from "@/hooks/useBackToClose";
 import { useOutsideClose } from "@/hooks/useOutsideClose";
 import { useNow } from "@/hooks/useInterval";
 import { clockTime } from "@/utils/dateText";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   // MapIcon, not Map: the bare name shadows the global Map constructor,
   // which this file also uses.
   Settings, Map as MapIcon, PersonStanding,
   Minus, Plus, Scaling, ToggleRight, TriangleAlert, Bot, Wrench, LayoutGrid, Power, Search } from "lucide-react";
-import { useHA } from "@/ha/HAStateStore";
+import { useHAConfig, useHASelect } from "@/ha/HAStateStore";
 import { useConfig } from "@/config/ConfigContext";
 import InfoTip from "@/components/common/InfoTip";
 import { MaintenanceModeExplained } from "@/components/settings/MaintenanceMode";
 import { useProfile } from "@/auth/ProfileContext";
-import { useVillaModel } from "@/config/VillaModel";
 import { ROLE_LABELS, ROLE_INITIALS } from "@/auth/roles";
 import { resolveSiteTitle } from "@/config/AppConfig";
 import { VestaAppIcon } from "@/components/VestaMark";
@@ -54,14 +53,15 @@ import { openRoomRing, ringFloorItems, ringFloors, ringRoomItems, roomsOnFloor }
 import { RING_CLOSED, ringStep, type RingEvent, type RingState, type RingVilla } from "./roomRing";
 import { useTapOrHold } from "@/hooks/useTapOrHold";
 import { ASK_VESTA, HOME, ROOMS, family, holdHint, holdTip } from "@/config/holdActions";
-import { shownFamilies, useBadgeSize } from "./MapKeys";
+import { useBadgeSize } from "./MapKeys";
 import type { Doors } from "@/auth/doors";
 import type { VillaHealthLevel } from "@/config/attention";
 import { formatCountBadge } from "@/utils/countBadge";
 import { useConversation } from "@/messages/ConversationContext";
-import { useAnnouncements } from "@/messages/AnnouncementsContext";
+import type { CockpitButton } from "@/messages/messagesModel";
 import { countOf } from "@/utils/countOf";
 import Button from "@/components/common/Button";
+import Menu from "@/components/common/Menu";
 import { simpleTopBar } from "@/auth/permissions";
 
 interface Props {
@@ -100,10 +100,14 @@ interface Props {
    *  device in that category, the same group-modal every SummaryBar tile
    *  already opens. A plain tap toggles that category's visibility, for every profile. */
   onOpenCategory: (category: Category) => void;
-  /** The families with at least one device (villaVisibility.occupiedCategories): only these have a button, in order,
-   *  no gaps (owner, 2026-11-14). Null until the villa has been read whole: none (owner, 2026-12-11: every family
-   *  while loading showed an empty one). */
-  families: ReadonlySet<Category> | null;
+  /** The families with a button, in order, no gaps: those this profile may see with at least one device
+   *  (MapKeys.shownFamilies; the scene enforces the same set, filterConfigForRole). None until the villa has been read
+   *  whole (owner, 2026-12-11: every family while loading showed an empty one). */
+  families: readonly Category[];
+  /** What the messages say here: the unread ones, and the Cockpit button's number, colour and tip
+   *  (AnnouncementsContext; handed in, as that context changes with every push). */
+  unread: number;
+  cockpit: CockpitButton;
   /** Asks the Dashboard to open the villa's presence window (why it counts as empty or occupied). */
   onOpenPresence: () => void;
   /** False on a device shown the villa pictures (deviceVerdict): no floor to switch (both are on screen), no
@@ -126,14 +130,20 @@ function useHudMenu() {
   return { open, setOpen, ref };
 }
 
-export default function HUD({
+/** ⚠️ NOT DRAWN AGAIN AT EVERY PUSH OF THE VILLA'S STATES (audit, 2026-12-23: up to four times a second, whatever it
+ *  showed): it reads one piece of the store at a time, and every prop the page hands it stays the same object while it
+ *  says the same thing (useStableHandler, useSameList, useSameFields). */
+export default memo(HUD);
+
+function HUD({
   currentFloor, floorsAvailable, onShowFloor, onOpenTeleport, onNavigateRoom,
   doors, onOpenSettings, onMove,
   viewMode, onToggleViewMode,
   onApplyOverviewDefault, onSaveOverviewDefault,
-  onOpenCockpit, onAskVesta, onOpenCategory, onOpenPresence, onOpenSearch, families, has3d = true,
+  onOpenCockpit, onAskVesta, onOpenCategory, onOpenPresence, onOpenSearch, families: visibleCategories, unread, cockpit, has3d = true,
 }: Props) {
-  const { connection, haConfig } = useHA();
+  const connection = useHASelect((s) => s.connection);
+  const haConfig = useHAConfig();
   const { config, update } = useConfig();
   const { role, beginSwitch } = useProfile();
   // ⚠️ THE SIMPLE TOP BAR, A GUEST'S (permissions.simpleTopBar: roles.json `topBar`, never the profile's name):
@@ -179,7 +189,6 @@ export default function HUD({
   // ticket in progress on a device reading right turned it amber, "1 thing needs attention", over an Inbox saying
   // "Nothing else needs attention" (the drift once fixed for the count). Number, colour and tip are one reading of the
   // Inbox's lists now (messagesModel.cockpitButtonOf).
-  const { unread, cockpit } = useAnnouncements();
   const unreadSaid = unread > 0 ? `, ${countOf(unread, "unread message")}` : "";
   const unreadMark = unread > 0 && <span className="unread-mark" aria-hidden="true" />;
   // ⚠️ ONE COCKPIT BUTTON, ON THE PHONE'S BAR TOO (owner, 2026-12-06): a phone showed the open-issues count only inside
@@ -279,14 +288,9 @@ export default function HUD({
   const ringRooms = ring.at && ring.listed != null
     ? ringRoomItems(config.teleportPoints, ring.listed, ring.at, viewport(), rowLabelWidth) : { items: [], rows: null };
 
-  // Only the categories this profile may see get a filter button (its one answer, auth/deviceAccess: family); the
-  // scene enforces the same set (see filterConfigForRole), so the HUD never offers a toggle that could reveal a
-  // denied category.
-  const access = useVillaModel().accessFor(role);
   // The category buttons' colours are composited from the theme's tokens
   // (common/categoryChip): re-render when the theme changes.
   useResolvedTheme();
-  const visibleCategories = shownFamilies(role, access, families);
 
   // The category pill still scrolls horizontally when its (variable) button
   // count exceeds the width its grid track got — it just no longer announces
@@ -336,7 +340,7 @@ export default function HUD({
       {doors.settings && (
         <button
           role="menuitem"
-          className="hud-menu-item"
+          className="menu-item"
           onClick={() => { close(); onOpenSettings(); }}
         >
           <Settings size={18} />
@@ -352,7 +356,7 @@ export default function HUD({
       {role && (
         <button
           role="menuitem"
-          className="hud-menu-item"
+          className="menu-item"
           onClick={() => { close(); beginSwitch(); }}
           data-tip={`Signed in as ${ROLE_LABELS[role]} · Connection: ${connection}`}
           aria-label={`Signed in as ${ROLE_LABELS[role]}, connection ${connection}, log out`}
@@ -459,7 +463,7 @@ export default function HUD({
               : homeFlash === "saved"
                 ? "Default view updated for this device, it'll open here every reload."
                 : homeFlash === "unavailable"
-                  ? "Switch to overview (bird's-eye) view first to set a default."
+                  ? "Switch to the bird's-eye view first to set a default."
                   : "No default view saved yet, long-press (or right-click) to set one."}
           </div>
         )}
@@ -513,7 +517,7 @@ export default function HUD({
               aria-pressed={config.onlyOn} />
           </div>
 
-          {/* Label size: steps the in-scene badge scale by 0.25 per click,
+          {/* Badge size: steps the in-scene badge scale by 0.25 per click,
               down to 0 (hidden). Replaces the old Settings slider. Hidden on
               a phone (.hud-labelsize-btn, the compact bar's breakpoint) —
               a scrollable category row plus this pill was more than a narrow
@@ -526,10 +530,10 @@ export default function HUD({
               its own chip chrome (padding/border/background), which read as
               a stray blank rounded box sitting between the category row and
               the overflow button. */}
-          {!simple && <div className="hud-group hud-labelsize-group" role="toolbar" aria-label="Label size">
-            <Button on="map" icon={<Minus size={24} />} className="hud-labelsize-btn" label="Decrease label size"
+          {!simple && <div className="hud-group hud-labelsize-group" role="toolbar" aria-label="Badge size">
+            <Button on="map" icon={<Minus size={24} />} className="hud-labelsize-btn" label="Smaller badges"
               onClick={() => size.step(false)} disabled={!size.canSmaller} />
-            <Button on="map" icon={<Plus size={24} />} className="hud-labelsize-btn" label="Increase label size"
+            <Button on="map" icon={<Plus size={24} />} className="hud-labelsize-btn" label="Bigger badges"
               onClick={() => size.step(true)} disabled={!size.canBigger} />
           </div>}
         </div>
@@ -591,9 +595,9 @@ export default function HUD({
                   aria-haspopup="menu" aria-expanded={account.open} caption={caption("Account")}
                   icon={<span aria-hidden="true" className={`role-glyph${ROLE_INITIALS[role].length > 1 ? " two" : ""}`}>{ROLE_INITIALS[role]}</span>} />
                 {account.open && (
-                  <div className="hud-menu" role="menu" aria-label="Settings and profile">
+                  <Menu className="hud-menu" label="Settings and profile" onClose={() => account.setOpen(false)}>
                     {accountRows(() => account.setOpen(false))}
-                  </div>
+                  </Menu>
                 )}
               </div>
             )}
@@ -623,13 +627,13 @@ export default function HUD({
               tip="Menu" label="Menu" aria-haspopup="menu" aria-expanded={menuOpen}
               icon={<Settings size={24} />} caption={caption("Menu")} />
             {menuOpen && (
-              <div className="hud-menu" role="menu" aria-label="Settings and profile">
+              <Menu className="hud-menu" label="Settings and profile" onClose={() => setMenuOpen(false)}>
                 {/* Settings first on the phone's menu (owner, 2026-11-21: "move the Settings line right above Cockpit");
                     the roomy screen's account menu keeps Settings, Rooms, Logout */}
                 {settingsRow(() => setMenuOpen(false))}
                 {/* Search, the roomy screen's top-bar magnifier: on a phone its place on the bar went to the Cockpit
                     (owner, 2026-12-06) */}
-                <button role="menuitem" className="hud-menu-item" onClick={() => { setMenuOpen(false); onOpenSearch(); }}>
+                <button role="menuitem" className="menu-item" onClick={() => { setMenuOpen(false); onOpenSearch(); }}>
                   <Search size={18} />
                   <span>Search</span>
                 </button>
@@ -651,17 +655,17 @@ export default function HUD({
                     re-opening the dropdown after every click would be far
                     more annoying than leaving it open. */}
                 {/* the simple top bar (a guest's) has no Smaller and Bigger: its badges' size is in Settings › Map keys */}
-                {!simple && <div className="hud-menu-item hud-menu-stepper" role="none">
+                {!simple && <div className="menu-item hud-menu-stepper" role="none">
                   {/* ⚠️ NO (?) HERE ANY MORE (owner, 2026-12-06): the row's title opened the map's colours, which are
                       Map keys, a tab of the settings, now; the title is the row's name only */}
                   <span className="hud-menu-stepper-name">
                     <Scaling size={18} aria-hidden="true" />
-                    <span>Label size</span>
+                    <span>Badge size</span>
                   </span>
                   <div className="row" style={{ gap: 6 }}>
-                    <Button on="map" icon={<Minus size={16} />} label="Decrease label size"
+                    <Button on="map" icon={<Minus size={16} />} label="Smaller badges"
                       onClick={() => size.step(false)} disabled={!size.canSmaller} />
-                    <Button on="map" icon={<Plus size={16} />} label="Increase label size"
+                    <Button on="map" icon={<Plus size={16} />} label="Bigger badges"
                       onClick={() => size.step(true)} disabled={!size.canBigger} />
                   </div>
                 </div>}
@@ -669,7 +673,7 @@ export default function HUD({
                     Settings so the pairing matches the desktop layout. */}
                 {has3d && <button
                   role="menuitem"
-                  className="hud-menu-item"
+                  className="menu-item"
                   onClick={() => { setMenuOpen(false); onToggleViewMode(); }}
                 >
                   {viewMode === "overview" ? <PersonStanding size={18} /> : <MapIcon size={18} />}
@@ -678,7 +682,7 @@ export default function HUD({
                 {/* Settings, then Logout — the rows the desktop's account
                     menu holds too (accountRows). */}
                 {accountRows(() => setMenuOpen(false), false)}
-              </div>
+              </Menu>
             )}
           </div>
         </div>

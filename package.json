@@ -1,7 +1,7 @@
 {
   "name": "villa-kiosk",
   "private": true,
-  "version": "2.496.1083",
+  "version": "2.496.1084",
   "description": "VESTA \u2014 a 3D interactive villa dashboard for Home Assistant",
   "license": "UNLICENSED",
   "type": "module",
@@ -10,7 +10,7 @@
     "predev": "npm run clean",
     "dev": "vite",
     "prebuild": "npm run clean",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node tests/consistency/check-bundle.mjs",
     "prepreview": "npm run build",
     "preview": "vite preview --host",
     "typecheck": "tsc -b --noEmit",

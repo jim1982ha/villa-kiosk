@@ -66,9 +66,9 @@ export function faultOrigin(t: Pick<FmTicket, "source" | "origin" | "alertNumber
 }
 
 /** A device's live state with no record behind it (offline, no longer in the villa's system, parts not answering, an
- *  alarm reading): the VESTA UI's own check makes it (config/attention attentionOf). Its maker only: never what did
+ *  alarm reading): VESTA's own check makes it (config/attention attentionOf). Its maker only: never what did
  *  NOT make it (owner, 2026-11-21: "don't say what is NOT creating a fault card"), nor that the app shows it. */
-export const LIVE_ORIGIN = "Created by the VESTA UI's own live device check.";
+export const LIVE_ORIGIN = "Created by VESTA's own live device check.";
 
 /** The villa's own alert card that VESTA has not taken over (messagesModel.villaAlertCards): sent by the villa's
  *  system itself. Pure. */

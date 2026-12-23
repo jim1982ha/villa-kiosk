@@ -28,7 +28,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { WifiOff } from "lucide-react";
-import { useHA } from "@/ha/HAStateStore";
+import { useHASelect } from "@/ha/HAStateStore";
 import { useVillaModel } from "@/config/VillaModel";
 import { NoticeView } from "./Notice";
 
@@ -42,7 +42,7 @@ const GRACE_MS = 2500;
 const OPENING_GRACE_MS = 10_000;
 
 export default function ConnectionBanner() {
-  const { connection } = useHA();
+  const connection = useHASelect((s) => s.connection);
   const { villaRead } = useVillaModel();
   // the page's opening wait over (OPENING_GRACE_MS), for the notice below
   const [late, setLate] = useState(false);

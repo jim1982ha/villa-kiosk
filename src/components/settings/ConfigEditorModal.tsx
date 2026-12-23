@@ -17,7 +17,7 @@ import { Boxes, CalendarClock, Home, Image as ImageIcon, LogOut, Map as MapIcon,
 import SettingRow, { SettingSlider, settingValue } from "@/components/common/SettingRow";
 import ToolGroup from "@/components/common/ToolGroup";
 import { HoverCard, TipTitle } from "@/components/common/InfoTip";
-import ModalTabs, { type ModalTab } from "@/components/common/ModalTabs";
+import ModalTabs, { tabPanel, type ModalTab } from "@/components/common/ModalTabs";
 import { useConfig } from "@/config/ConfigContext";
 import { northOffsetFacing } from "@/babylon/skyMoment";
 import { useProfile } from "@/auth/ProfileContext";
@@ -342,9 +342,10 @@ function AdvancedSettings({ onBack, viewHeadingDeg, mapKeys }: Props) {
         active={tab}
         onSelect={setTab}
         label="Settings sections"
+        panelId="advanced-panel"
       />
 
-      <div className="modal-body">
+      <div className="modal-body" {...tabPanel("advanced-panel", TABS.find((t) => t.id === tab)?.label)}>
         <UploadProblem upload={glbUpload} />
         {logoutFailed && <ProblemLine>Could not reach the server, no session was signed out.</ProblemLine>}
 
@@ -415,7 +416,7 @@ function AdvancedSettings({ onBack, viewHeadingDeg, mapKeys }: Props) {
             {administers && (
               <>
                 <TipTitle title="Device telemetry" tip={<>
-                  What every device that opens the VESTA UI has reported, newest first: load times, errors and pauses.
+                  What every device that opens VESTA has reported, newest first: load times, errors and pauses.
                   Copy and Download give every detail; Clear empties the list.
                 </>} />
                 <TelemetryPanel />

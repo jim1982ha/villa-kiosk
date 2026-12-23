@@ -26,7 +26,7 @@ export interface ButtonShape {
   /** No words: the icon alone. */
   wordless?: boolean;
   /** Where it is drawn: in a window (unless said), over the map, over a photo or a video, in a tool group, as a row of
-   *  a menu (the top bar's menu draws its rows: .hud-menu-item). */
+   *  a menu (the top bar's menu draws its rows: .menu-item). */
   on?: "map" | "photo" | "tools" | "menu";
   /** The lone icon of a window (a card's remove, a field's clear, the (i)): no plate, a soft disc under the mouse. */
   quiet?: boolean;
@@ -42,7 +42,7 @@ export interface ButtonShape {
 export function buttonClass({ look, wordless, on, quiet, small, lit, captioned }: ButtonShape, place?: string): string | undefined {
   const c: string[] = captioned ? ["captioned"] : [];
   if (on === "tools") c.push(lit ? "active" : "");
-  else if (on === "menu") c.push("hud-menu-item", lit ? "active" : "");
+  else if (on === "menu") c.push("menu-item", lit ? "active" : "");
   else if (on === "map") c.push("icon-btn", lit ? "active" : "");
   else if (on === "photo") {
     c.push("media-btn", small ? "small" : "", wordless ? "" : "worded", lit ? "on" : "");

@@ -1,4 +1,5 @@
 // src/components/panels/ACPanel.tsx
+import { prettyState } from "@/utils/entityValue";
 import { Snowflake, Minus, Plus } from "lucide-react";
 import BasePanel from "./BasePanel";
 import type { PanelProps } from "@/types/panel.types";
@@ -71,7 +72,7 @@ export default function ACPanel({ entity, mapping, onClose }: PanelProps) {
           <label className="eyebrow">Fan speed</label>
           <DeviceChoice label="Fan speed" active={typeof a?.fan_mode === "string" ? a.fan_mode : null}
             send={(f) => HAServices.setFanMode(ws, mapping.entityId, f)}
-            options={fanModes.map((f) => ({ key: f, label: f }))} />
+            options={fanModes.map((f) => ({ key: f, label: prettyState(f) }))} />
         </div>
       )}
       </ControlFrame>

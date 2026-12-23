@@ -28,6 +28,7 @@ import { refusalOf } from "@/utils/storeSave";
 import { useOutsideClose } from "@/hooks/useOutsideClose";
 import { STATUS_COLOR } from "@/utils/stateColors";
 import Button from "@/components/common/Button";
+import Menu from "@/components/common/Menu";
 import ProblemLine from "@/components/common/ProblemLine";
 
 /** Condense a User-Agent to something readable in a narrow column. The full
@@ -241,17 +242,17 @@ export default function TelemetryPanel() {
             {probing ? "Measuring…" : "Diagnose"}
           </Button>
           {diagOpen && (
-            <div className="hud-menu telemetry-diag-menu" role="menu">
-              <button role="menuitem" className="hud-menu-item" onClick={runDevice}
+            <Menu className="hud-menu telemetry-diag-menu" label="Diagnose" onClose={closeDiag}>
+              <button role="menuitem" className="menu-item" onClick={runDevice}
                 data-tip="This device right now, screen, viewport, WebGL caps, loaded model">
                 <Stethoscope size={18} /> <span>This device</span>
               </button>
-              <button role="menuitem" className="hud-menu-item" onClick={() => void runProbe()}
+              <button role="menuitem" className="menu-item" onClick={() => void runProbe()}
                 disabled={!probeAvailable()}
                 data-tip="Re-times the frame with the badges, lights, image-based lighting and geometry removed one at a time. About 15 seconds, during which the villa will look wrong.">
                 <Activity size={18} /> <span>Frame-cost probe</span>
               </button>
-            </div>
+            </Menu>
           )}
         </div>
       </ToolGroup>

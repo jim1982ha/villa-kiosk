@@ -11,7 +11,7 @@
 // ⚠️ IT WAS ENTITYPICKER'S OWN (to 2.496.560): a second list to pick from (an announcement's title, ticket 16 of "One
 // inbox") would have copied its box, its outside-tap close and its rows. The shell is here, once.
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useOutsideClose } from "@/hooks/useOutsideClose";
 import { Link2, Search, X } from "lucide-react";
 import IconButton from "./IconButton";
@@ -68,12 +68,20 @@ export default function SearchPicker({
   const [open, setOpenState] = useState(!!startOpen);
   const setOpen = (o: boolean) => { setOpenState(o); onOpenChange?.(o); };
   const containerRef = useRef<HTMLDivElement>(null);
-  const close = () => { setOpen(false); if (!text) setOwn(""); };
+  // the row the arrows are on (-1: none, the words typed decide), as common/Dropdown's; back to none as the words change
+  const [active, setActive] = useState(-1);
+  const listId = useId();
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); }, [active]);
+  const close = () => { setActive(-1); setOpen(false); if (!text) setOwn(""); };
 
   // Outside tap or Escape closes the list and clears the query.
   useOutsideClose([containerRef], open, close);
   const listed = (q: string) => [before?.(q), ...rows(q).slice(0, SEARCH_ROWS)].filter((r): r is SearchRow => !!r);
   const pick = (key: string) => { onPick(key); close(); };
+
+  const all = open ? listed(query) : [];
+  const shown = all.length > 0;
 
   return (
     <div ref={containerRef} className="picker">
@@ -82,6 +90,9 @@ export default function SearchPicker({
         <input
           placeholder={placeholder}
           aria-label={placeholder}
+          // a list under it: said as one (a box that only filters another list, Search's, is a plain box)
+          {...(shown ? { role: "combobox", "aria-expanded": true, "aria-controls": listId, "aria-autocomplete": "list" as const,
+            "aria-activedescendant": active >= 0 ? `${listId}-${active}` : undefined } : {})}
           autoFocus={startOpen}
           value={query}
           // ⚠️ A TAP OPENS IT, NEVER THE FOCUS ALONE (owner, 2026-11-02: "Open a ticket" showed Who's handling it's list
@@ -89,13 +100,19 @@ export default function SearchPicker({
           // A tap, typing, or the down arrow opens it
           onClick={() => setOpen(true)}
           onKeyDown={(e) => {
-            if (e.key === "ArrowDown") setOpen(true);
+            if (e.key === "ArrowDown" && !open) { setOpen(true); return; }
+            if ((e.key === "ArrowDown" || e.key === "ArrowUp") && shown) {
+              e.preventDefault();
+              setActive(Math.min(all.length - 1, Math.max(0, active + (e.key === "ArrowDown" ? 1 : -1))));
+            }
+            if (e.key === "Tab" && open) close();
+            if (e.key === "Enter" && all[active]) { e.preventDefault(); pick(all[active].key); return; }
             if (e.key === "Enter" && enterPicks) {
               const all = listed(query), only = all[0]?.strong || all.length === 1 ? all[0] : undefined;
               if (only) { e.preventDefault(); pick(only.key); }
             }
           }}
-          onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+          onChange={(e) => { setQuery(e.target.value); setActive(-1); setOpen(true); }}
         />
         {!open && clear && (
           <IconButton small label={clear.label} onClick={(e) => { e.stopPropagation(); clear.run(); }}><X size={16} /></IconButton>
@@ -103,15 +120,16 @@ export default function SearchPicker({
       </div>
 
       {open && (() => {
-        const all = listed(query);
         const said = empty ?? (all.length === 0 && query.trim() && none ? none(query.trim()) : null);
         // nothing to pick and nothing to say: no empty box under the field (a list's filter-only field)
         if (!said && all.length === 0) return null;
         return (
         <div className="picker-dropdown">
           {said && <div className="muted body-text" style={{ padding: 12 }}>{said}</div>}
-          {all.map((r) => (
-            <button key={r.key} className={`row picker-option${r.strong ? " strong" : ""}`} onClick={() => pick(r.key)}>
+          {shown && <div ref={listRef} id={listId} role="listbox" aria-label={placeholder}>
+          {all.map((r, i) => (
+            <button key={r.key} id={`${listId}-${i}`} type="button" role="option" aria-selected={i === active} tabIndex={-1}
+              className={`row picker-option${r.strong ? " strong" : ""}${i === active ? " is-active" : ""}`} onClick={() => pick(r.key)}>
               <span style={{ flex: 1, textAlign: "left" }}>
                 {r.label}
                 {r.sub !== undefined && <div className="fine-print">{r.sub}</div>}
@@ -119,6 +137,7 @@ export default function SearchPicker({
               {r.side !== undefined && <span className="fine-print">{r.side}</span>}
             </button>
           ))}
+          </div>}
         </div>
         );
       })()}

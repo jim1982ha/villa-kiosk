@@ -61,17 +61,6 @@ interface Props {
    *  "HA has no history" and "the request failed" are three different facts,
    *  and this used to take a `loading` flag that could say only the first. */
   status: HistoryStatus;
-  /** Run top-to-bottom instead of left-to-right (the camera panel's side rail
-   *  on a phone in landscape). Segments are laid out on the other axis and the
-   *  pointer read switches axis with them, so this is a genuinely vertical
-   *  bar — NOT the horizontal one rotated with a CSS transform, which was the
-   *  first attempt: a rotated box has to be sized from its container's height
-   *  in a property that means width, which needs that height known up front,
-   *  and every way of supplying it (a viewport unit, then a measured one) was
-   *  an assumption that could disagree with the real box. Laying the segments
-   *  out on the correct axis in the first place has no such coupling — the bar
-   *  simply fills its container like any other block. */
-  vertical?: boolean;
   /* ⚠️ `bucketMinutes` IS GONE (2.496.179). Every timeline is drawn in the
    ONE five-minute interval (utils/trendInterval) — it was 1, 5, 10 or 60
    minutes by range, and a binary sensor drew per-change segments floored to
@@ -131,15 +120,14 @@ export function useBandCells(data: StateHistoryPoint[], hours: number, end: numb
   return { cells, bucketMs, windowEnd: end ?? timeKey };
 }
 
-/** The app's tooltip (ChartTip) over a band's slice: beside a vertical rail, under a horizontal bar — never over the
- *  cells being pointed at. Shared with the camera's bar (CameraBar). */
-export function BandTip({ hover, vertical, bucketMs, hours, colorFor, wordsFor }: {
-  hover: { frac: number; cell: Cell }; vertical?: boolean; bucketMs: number; hours: number;
+/** The app's tooltip (ChartTip) over a band's slice: under the bar, never over the cells being pointed at. Shared with the camera's bar (CameraBar). */
+export function BandTip({ hover, bucketMs, hours, colorFor, wordsFor }: {
+  hover: { frac: number; cell: Cell }; bucketMs: number; hours: number;
   colorFor: (s: string) => string; wordsFor: (s: string) => string;
 }) {
   const dot = (st: string) => <span style={{ color: colorFor(st), marginRight: 4 }}>●</span>;
   return (
-    <ChartTip x={vertical ? 1 : hover.frac} y={vertical ? hover.frac : 1}
+    <ChartTip x={hover.frac} y={1}
       rows={[
               { key: "_range", text: fmtCellSpan(hover.cell.from, hover.cell.to, bucketMs, hours) },
               // ⚠️ A DAY OR A WEEK IS SAID AS TIME PER STATE (owner, 2026-10-20): a week's slice listed its every
@@ -160,13 +148,13 @@ export function BandTip({ hover, vertical, bucketMs, hours, colorFor, wordsFor }
 }
 
 export default function StateTimeline({
-  data, hours, end, colorFor: ownColour, labelFor, height, legend, status, vertical,
+  data, hours, end, colorFor: ownColour, labelFor, height, legend, status,
   baselineStates, grainMs, onPick,
 }: Props) {
   const { colorFor, wordsFor } = useBandLook(ownColour, labelFor);
   // Where the pointer is along the bar, as a fraction (the app's one rule:
-  // useChartPointer) — along whichever axis the bar runs.
-  const { frac, fracOf, touchAction, handlers } = useChartPointer<HTMLDivElement>(vertical ? "y" : "x");
+  // useChartPointer).
+  const { frac, fracOf, touchAction, handlers } = useChartPointer<HTMLDivElement>("x");
   const { cells, bucketMs } = useBandCells(data, hours, end, grainMs, baselineStates);
 
   // ⚠️ KEYED ON THE COLOURS IT PAINTS, NOT ON colorFor'S IDENTITY: callers pass a new function each render, so every
@@ -185,15 +173,15 @@ export default function StateTimeline({
   // with the bar's length; what it picks is the caller's (CameraBar: cameraDayBar.pickOnBar)
   const pick = onPick && ((e: Parameters<typeof fracOf>[0]) => {
     const box = e.currentTarget.getBoundingClientRect();
-    onPick(cells, fracOf(e), vertical ? box.height : box.width);
+    onPick(cells, fracOf(e), box.width);
   });
 
   return (
     <>
       <div className="spark-wrap state-band">
         <div
-          className={`state-timeline${vertical ? " state-timeline-vertical" : ""}`}
-          style={{ ...(height && !vertical ? { height } : undefined), touchAction }}
+          className="state-timeline"
+          style={{ ...(height ? { height } : undefined), touchAction }}
           {...handlers}
           onClick={pick}
         >
@@ -210,19 +198,17 @@ export default function StateTimeline({
               // mid-pixel showed the track through as a hairline ("white lines
               // between two green values"). One pixel of overlap cannot leave a
               // gap; the track's overflow clips the last strip's.
-              style={vertical
-                ? { top: `${r.left}%`, height: `calc(${r.width}% + 1px)`, background: r.bg }
-                : { left: `${r.left}%`, width: `calc(${r.width}% + 1px)`, background: r.bg }}
+              style={{ left: `${r.left}%`, width: `calc(${r.width}% + 1px)`, background: r.bg }}
             />
           ))}
           {hover && (
             <div
               className="state-timeline-cursor"
-              style={vertical ? { top: `${hover.frac * 100}%` } : { left: `${hover.frac * 100}%` }}
+              style={{ left: `${hover.frac * 100}%` }}
             />
           )}
         </div>
-        {hover && <BandTip hover={hover} vertical={vertical} bucketMs={bucketMs} hours={hours} colorFor={colorFor} wordsFor={wordsFor} />}
+        {hover && <BandTip hover={hover} bucketMs={bucketMs} hours={hours} colorFor={colorFor} wordsFor={wordsFor} />}
       </div>
       {key.length > 0 && (
         <div className="fine-print chart-key under state-timeline-legend">

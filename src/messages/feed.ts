@@ -112,16 +112,3 @@ export async function watchFeed<T>(
     last = got.last;
   }
 }
-
-/** Waits `ms`, or less when `stop` comes first. */
-export function pauseFor(ms: number, stop: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const t = setTimeout(done, ms);
-    function done() {
-      clearTimeout(t);
-      stop.removeEventListener("abort", done);
-      resolve();
-    }
-    stop.addEventListener("abort", done);
-  });
-}

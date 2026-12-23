@@ -13,12 +13,12 @@
 // maintenance-standard clause exists to prevent, whatever that clause is.
 
 import InfoTip from "@/components/common/InfoTip";
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { CalendarClock, Pencil } from "lucide-react";
 import { useFmData } from "@/fm/FmDataContext";
 import { useCardRoom, useVillaModel } from "@/config/VillaModel";
 import { openCounts } from "@/fm/deviceWork";
-import { budgetStatus, scheduleCards, fmAttention } from "@/fm/fmEngine";
+import { budgetStatus, scheduleCards, fmAttention, isTicketOpen, stageOf } from "@/fm/fmEngine";
 import { COST_CATEGORY_NAMES } from "@/fm/fmTypes";
 import { useFmTerms } from "@/fm/useFmTerms";
 import RecentWorkList from "./RecentWorkList";
@@ -32,13 +32,25 @@ import ScheduleEditor, { useScheduleForm, type ScheduleForm } from "./ScheduleEd
 import { ListSection } from "@/components/common/FoldedList";
 import Button from "@/components/common/Button";
 
-export default function TodayTab() {
+/** A figure at the top of the board; with `onGo` it opens the list it counts (owner, 2026-12-23), as a readiness check's
+ *  words do. */
+function Stat({ n, label, tone, onGo }: { n: ReactNode; label: string; tone?: "good" | "warn" | "bad"; onGo?: () => void }) {
+  const inside = <><span className="n">{n}</span><span className="l">{label}</span></>;
+  const cls = `fm-stat${tone ? ` ${tone}` : ""}`;
+  return onGo ? <button type="button" className={`${cls} opens`} onClick={onGo}>{inside}</button> : <div className={cls}>{inside}</div>;
+}
+
+export default function TodayTab({ onOpenFaults, onOpenTab }: {
+  /** Inbox › Open issues on these devices' faults. */
+  onOpenFaults: (devices: string[]) => void;
+  onOpenTab: (tab: "tickets" | "spend") => void;
+}) {
   // the task form, one for Add a task and a card's Edit (useScheduleForm), and the folded section holding Add a task
   const form = useScheduleForm();
   const [scheduleOpen, setScheduleOpen] = useState(false);
   return (
     <>
-      <TaskBoard form={form} />
+      <TaskBoard form={form} onOpenFaults={onOpenFaults} onOpenTab={onOpenTab} />
       {/* folded at first, as Recent work (owner, 2026-11-05): Add a task behind its name */}
       <ListSection title="Maintenance schedule" open={scheduleOpen} onToggle={() => setScheduleOpen((v) => !v)}>
         <ScheduleEditor form={form} />
@@ -47,7 +59,7 @@ export default function TodayTab() {
   );
 }
 
-function TaskBoard({ form }: { form: ScheduleForm }) {
+function TaskBoard({ form, onOpenFaults, onOpenTab }: { form: ScheduleForm } & Parameters<typeof TodayTab>[0]) {
   const { data, removeSchedule, updateSchedule } = useFmData();
   const roomOf = useCardRoom();
   const { cardOfRecord } = useVillaModel().devices;
@@ -81,30 +93,22 @@ function TaskBoard({ form }: { form: ScheduleForm }) {
   // a fault waits on the Overview until someone takes it on; then it is a ticket (owner, 2026-10-14)
   // counted per device, as the Overview and Tickets draw them (openCounts)
   const open = openCounts(data.tickets, cardOfRecord);
+  const faultDevices = [...new Set(data.tickets.filter((t) => isTicketOpen(t) && stageOf(t) === "fault" && t.entityId)
+    .flatMap((t) => cardOfRecord(t.entityId!) ?? []))];
 
   return (
     <div className="fm-stack">
       <div className="fm-summary">
-        <div className={`fm-stat ${attention.length ? "bad" : "good"}`}>
-          <span className="n">{attention.length}</span>
-          <span className="l">tasks need attention</span>
-        </div>
-        <div className={`fm-stat ${open.faults ? "warn" : "good"}`}>
-          <span className="n">{open.faults}</span>
-          <span className="l">open faults</span>
-        </div>
-        <div className="fm-stat">
-          <span className="n">{open.tickets}</span>
-          <span className="l">tickets in progress</span>
-        </div>
-        <div className="fm-stat">
-          {/* The month's money as the Spend tab and the statement say it: the capped category's spend, in the
+        <Stat n={attention.length} label={attention.length === 1 ? "task needs attention" : "tasks need attention"} tone={attention.length ? "bad" : "good"} />
+        <Stat n={open.faults} label={open.faults === 1 ? "open fault" : "open faults"} tone={open.faults ? "warn" : "good"}
+          onGo={open.faults ? () => onOpenFaults(faultDevices) : undefined} />
+        <Stat n={open.tickets} label={open.tickets === 1 ? "ticket in progress" : "tickets in progress"} onGo={open.tickets ? () => onOpenTab("tickets") : undefined} />
+        {/* The month's money as the Spend tab and the statement say it: the capped category's spend, in the
               villa's currency (useFmTerms), under the category's name. ⚠️ It read "spent this month" over a bare
               Minor figure with no currency (architecture review, 2026-10-19) — the Spend tab's three totals, a step
               away, said more and said it differently. */}
-          <span className="n">{formatMoney(budgetStatus(data.costs, undefined, terms).minorSpend, terms.currency)}</span>
-          <span className="l">{COST_CATEGORY_NAMES.minor} spend this month</span>
-        </div>
+        <Stat n={formatMoney(budgetStatus(data.costs, undefined, terms).minorSpend, terms.currency)}
+          label={`${COST_CATEGORY_NAMES.minor} spend this month`} onGo={() => onOpenTab("spend")} />
       </div>
 
       <div className="fm-list">

@@ -15,8 +15,8 @@
 //   * a new worker finishes installing while the app is OPEN — the update
 //     notice offers it (components/hud/UpdateBanner), and switches on a tap.
 //
-// The worker parts are passed in, so tests/oracles/sw_update.mjs drives this
-// with fakes; the browser's are the default.
+// The worker parts are passed in, so a check can drive this with
+// fakes; the browser's are the default.
 
 import { reopen } from "./reopen";
 
@@ -121,8 +121,12 @@ export function applyUpdate(): void {
  * Wire the installed app to its service worker: register it, switch at once
  * to an update that is already waiting, and report one that arrives later.
  * Called by main.tsx (never under Home Assistant, where no worker is used).
+ *
+ * ⚠️ ON A FIRST VISIT, AFTER THE VILLA IS SHOWN (`villaShown`; audit, 2026-12-23): a new worker saves every file of
+ * the app (about 2 MB on the wire), and it did so while the same link was still bringing the model. Nothing is lost
+ * by waiting: a first worker does not serve the page that installs it. A device that already has one registers at once.
  */
-export function startServiceWorker(url: string): void {
+export function startServiceWorker(url: string, villaShown: Promise<unknown> = Promise.resolve()): void {
   const sw = navigator.serviceWorker;
   const controlled = () => !!sw.controller;
   // As early as possible: a waiting worker means the app is about to restart
@@ -130,7 +134,7 @@ export function startServiceWorker(url: string): void {
   void sw.getRegistration().then((reg) => {
     if (reg && reg.waiting && controlled()) void switchToWaiting(reg, reopen);
   }).catch(() => {});
-  window.addEventListener("load", () => {
+  const register = () => {
     sw.register(url).then((reg) => {
       whenUpdateReady(reg, controlled, () => {
         readyReg = reg;
@@ -149,5 +153,20 @@ export function startServiceWorker(url: string): void {
     }).catch((err) => {
       console.warn("[SW] registration failed", err);
     });
+  };
+  window.addEventListener("load", () => { void whenToRegister(controlled(), villaShown).then(register); });
+}
+
+/** The longest a first visit waits for its villa: a page left on the passcode still gets its worker. */
+export const FIRST_VISIT_WAIT_MS = 60_000;
+
+/** Resolves when the worker may be registered: at once on a device that has one, else once the villa is shown, or
+ *  after `limitMs` whatever happens. */
+export function whenToRegister(controlled: boolean, villaShown: Promise<unknown>, limitMs = FIRST_VISIT_WAIT_MS): Promise<void> {
+  if (controlled) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, limitMs);
+    const go = () => { clearTimeout(timer); resolve(); };
+    villaShown.then(go, go);
   });
 }

@@ -146,7 +146,7 @@
   /* This comes AFTER `.modal { max-width: 560px }` at equal specificity, so it
      wins — without it the desktop rule above clamped the (wider) Settings family back to 560. */
   .settings-modal { max-width: var(--settings-width); }
-  .teleport-grid .tp-cards { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .tp-cards { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
   :root { --hud-side-pad: 24px; }
   .hud-topbar { padding-right: calc(var(--hud-side-pad) + env(safe-area-inset-right, 0px)); }
 }
@@ -521,7 +521,7 @@
     max-height: 80dvh;
     /* one height for every device window on a phone too (owner, 2026-10-20) */
     height: 80dvh;
-    border-radius: 20px;
+    border-radius: var(--panel-radius);
     border: 1px solid var(--hairline-strong);
     /* No card padding: the header/body/footer carry it (the modal shell). */
     padding: 0;

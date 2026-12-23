@@ -32,7 +32,10 @@ function focusableWithin(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))
     // offsetParent is null for display:none subtrees — a hidden tab's fields
     // must not be in the tab ring even though they're in the DOM.
-    .filter((el) => el.offsetParent !== null || el === document.activeElement);
+    // Nor may one that is invisible (the camera view's controls until something moves: focusing one does nothing, and
+    // the focus stayed behind the view, so no key ever reached it), nor one out of the Tab order (a tab not chosen).
+    .filter((el) => (el.offsetParent !== null && getComputedStyle(el).visibility !== "hidden" && el.tabIndex >= 0)
+      || el === document.activeElement);
 }
 
 /**

@@ -68,7 +68,7 @@ export default function FacilitySections({
 }: {
   tab: FacilityTab;
   /** Another Cockpit tab (a readiness check's "tickets"). */
-  onTab: (tab: "tickets" | "messages") => void;
+  onTab: (tab: "tickets" | "messages" | "spend") => void;
   /** Inbox › Open issues on these devices' faults (a readiness check's "faults"). */
   onOpenFaults: (ids: string[]) => void;
   /** Jump to a device's panel — a failing check or a fault opens the actual
@@ -122,7 +122,7 @@ export default function FacilitySections({
       {/* the record's save line and "Loading…" / "Can't reach…" are the Cockpit window's, over every tab */}
       {ready && tab === "schedule" && (
         // the board, each task's one card, and the folded "Maintenance schedule" (Add a task)
-        <TodayTab />
+        <TodayTab onOpenTab={onTab} onOpenFaults={onOpenFaults} />
       )}
       {/* ⚠️ NO "VILLA OCCUPIED SINCE …" HERE (owner, 2026-11-05: removed from this tab) */}
       {ready && tab === "readiness" && (

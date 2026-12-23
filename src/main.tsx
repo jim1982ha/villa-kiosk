@@ -86,7 +86,10 @@ else void import("./components/canvas/PictureView");
 // Registration, and how a new build reaches the page (switch at once if one is
 // already waiting; offer it when one arrives later), is utils/swUpdate's.
 const insideHa = underIngress();
-if ("serviceWorker" in navigator && !insideHa) startServiceWorker("./sw.js");
+// A first visit's registration waits for the villa (swUpdate); a device shown the pictures downloads no model to wait for.
+if ("serviceWorker" in navigator && !insideHa) {
+  startServiceWorker("./sw.js", deviceView() === "3d" ? modelLifecycle.shownAfter(-1) : undefined);
+}
 
 // Under Ingress, this page is ALWAYS embedded below HA's own chrome — the
 // sidebar's top bar on desktop, or the Companion App's own toolbar (quick

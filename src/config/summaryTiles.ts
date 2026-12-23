@@ -42,6 +42,13 @@ export interface SummaryTile {
   canControl: boolean;
 }
 
+/** The device a tap on this tile opens at once: its only one. Null: the tile opens its list, its menu (cameras) or its
+ *  own window (weather, energy). ⚠️ A LIST OF ONE WAS A TAP FOR NOTHING (owner, 2026-12-23: "do this when there is only 1
+ *  devices, but keep the dropdown list as soon as there is more than 1 device"). Opening a device never switches it. */
+export function loneDevice(t: Pick<SummaryTile, "kind" | "entityIds">): string | null {
+  return t.kind !== "weather" && t.kind !== "energy" && t.entityIds.length === 1 ? t.entityIds[0] : null;
+}
+
 /** Build the ordered tile list from the live entity snapshot. Pure (no side
  *  effects) so it's cheap to recompute on every state push via useMemo. */
 export function deriveTiles(

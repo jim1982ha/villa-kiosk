@@ -133,6 +133,15 @@ KhronosTextureContainer2.URLConfig = {
   wasmZSTDDecoder: null,
 };
 
+// ⚠️ ASKED FOR WITH THE 3D CODE, NOT AFTER THE MODEL (audit, 2026-12-23). Babylon fetches the decoders when it meets the
+// first compressed piece, so on a first visit the unpack stood waiting for them once the whole model was in. Read here
+// into the browser's own cache (their names carry their content), where Babylon then finds them.
+if (typeof window !== "undefined") {
+  for (const url of [dracoWrapperUrl, dracoWasmUrl, ktx2DecoderUrl, mscTranscoderJsUrl, mscTranscoderWasmUrl]) {
+    void fetch(url).then((r) => r.arrayBuffer()).catch(() => { /* Babylon asks again, and reports it */ });
+  }
+}
+
 // How many helpers decode the compressed pictures (KTX2) at once. Babylon gives
 // half the cores, at most 4: on a Mac Brave reports 4 cores (it blurs the true
 // count), so 2 helpers. Unlike Draco (see `numWorkers` above, whose cost is on

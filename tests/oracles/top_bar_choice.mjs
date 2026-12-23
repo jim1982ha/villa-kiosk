@@ -54,14 +54,14 @@ ck("a guest's family buttons each show or hide the family on the map (pressed wh
    guest.families.length > 0 && guest.families.every((f) => / devices on the map$/.test(f.name) && f.pressed === "true")
    && guest.families.some((f) => f.name === "Light devices on the map"), guest.families);
 ck("  ...no Smaller or Bigger in the guest's bar, and no (?): neither \"Map\" nor the colours' window",
-   !guest.names.some((n) => /label size/i.test(n)) && !guest.names.includes("Map")
+   !guest.names.some((n) => /badge size|(smaller|bigger) badges/i.test(n)) && !guest.names.includes("Map")
    && !guest.names.some((n) => /colours/i.test(n)), guest.names);
 for (const role of ["owner", "ops"]) {
   const bar = await topBar(role);
   ck(`${role === "owner" ? "the owner's" : "the facility manager's"} family buttons show or hide the family on the map (pressed while shown), as before`,
      bar.families.length > 0 && bar.families.every((f) => / devices on the map$/.test(f.name) && f.pressed === "true"), bar.families);
   ck("  ...Smaller and Bigger still in the bar, and no (?) any more (\"Map colours and keyboard keys\")",
-     bar.names.includes("Decrease label size") && bar.names.includes("Increase label size")
+     bar.names.includes("Smaller badges") && bar.names.includes("Bigger badges")
      && !bar.names.some((n) => /colours/i.test(n)) && !bar.names.includes("Map"), bar.names);
 }
 

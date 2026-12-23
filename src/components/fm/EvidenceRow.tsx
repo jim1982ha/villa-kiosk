@@ -2,9 +2,8 @@
 // Photo evidence capture + thumbnails, shared by every place that records work
 // (a maintenance completion, a resolved fault).
 //
-// `capture="environment"` on the file input opens the rear camera directly on a
-// phone while still allowing a normal file pick on desktop — one control, both
-// contexts, no platform branching.
+// ⚠️ NO `capture` ON THE FILE INPUT (owner, 2026-12-23: "Photo" also offers the gallery): with it a phone opened its
+// camera at once and a photo already taken could not be attached. Without it the phone offers both.
 //
 // Photos are downscaled client-side before upload (see fmApi.downscaleToJpeg):
 // a raw phone photo would blow past the Supervisor's ingress body cap, and the
@@ -78,7 +77,6 @@ export default function EvidenceRow({
         ref={inputRef}
         type="file"
         accept="image/*"
-        capture="environment"
         multiple
         hidden
         onChange={(e) => void pick(e.target.files)}

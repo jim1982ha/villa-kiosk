@@ -86,14 +86,14 @@ export default function SearchWindow({ scenes, onClose, onGoToRoom, onOpenEntity
           <div className="summary-section">
             <div className="summary-section-heading"><span>Rooms</span></div>
             <div className="summary-entity-grid">
+              {/* ⚠️ THE WHOLE ROW GOES THERE, as a device's row opens it and "Which room?" does (owner, 2026-12-23): only a
+                  small "Go" at its end took the tap */}
               {rooms.page.map((r) => (
-                <div key={r.name} className="summary-entity-row search-room-row">
-                  <span className="summary-entity-main">
-                    <MapPin size={20} aria-hidden />
-                    <span className="summary-entity-text"><span className="summary-entity-name">{r.name}</span></span>
-                  </span>
-                  <Button small onClick={() => { onClose(); onGoToRoom(r); }} label={`Go to ${r.name}`}>Go</Button>
-                </div>
+                <button key={r.name} type="button" className="room-choice-row" data-tip={`Go to ${r.name}`}
+                  onClick={() => { onClose(); onGoToRoom(r); }}>
+                  <MapPin size={16} className="room-choice-icon" aria-hidden />
+                  <span className="room-choice-name">{r.name}</span>
+                </button>
               ))}
             </div>
             <Pager paged={rooms} />

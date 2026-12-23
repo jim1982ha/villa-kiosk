@@ -91,6 +91,16 @@ console.log("\n  animation:");
   eq("  ...never sampled", a.sampled, 0);
 }
 
+console.log("\n  a busy device:");
+{
+  const r = rig();
+  r.wait(STILL); r.tick(); r.run(500);      // settled, idle
+  r.f.repaint();                            // a lock turned...
+  r.wait(1200);                             // ...and the page was busy for longer than the window
+  eq("a change is drawn however late the next frame comes", r.run(500).renders >= 1, true);
+  eq("  ...then the villa rests again", r.run(1000).renders, 0);
+}
+
 console.log("\n  pins and settings:");
 {
   const r = rig();

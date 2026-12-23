@@ -42,7 +42,7 @@ import InfoTip from "@/components/common/InfoTip";
 import BinButton from "@/components/common/BinButton";
 import IconButton from "@/components/common/IconButton";
 import { useAskFirst } from "@/hooks/useAskFirst";
-import ErasableRow from "./ErasableRow";
+import ErasableRow, { opensCard } from "./ErasableRow";
 import EvidenceRow from "./EvidenceRow";
 import { RecordNotes } from "./RecordMeta";
 import { PageLink } from "@/components/messages/AnnouncementContent";
@@ -405,9 +405,14 @@ export default function RecordCard({ title, status, statusTip, lead, number, dev
   const toneWords = (tone ?? "").split(" ").filter(Boolean);
   const frame = toneWords.filter((w) => !w.startsWith("tone-")).join(" ");
   const strip = stripTone(statuses, toneWords.find((w) => w.startsWith("tone-")));
+  // ⚠️ THE NAME IS THE BUTTON (owner, 2026-12-23): a card a tap opens was itself one big button holding its other
+  // buttons, which a screen reader reads as a single one. A tap anywhere still opens it; its click goes up to the card
+  // (data-opens-card), so a press held to erase never opens it too. A name that already holds a control keeps the card's.
+  const named = !!onOpen && typeof title === "string";
+  const name = named ? <button type="button" className="fm-title-link" data-opens-card>{title}</button> : title;
   const inside = (
     <>
-      <CardStrip lead={lead} number={number} name={title} when={when} tone={strip} remove={remove} about={pillOnly ? about : undefined} />
+      <CardStrip lead={lead} number={number} name={name} when={when} tone={strip} remove={remove} about={pillOnly ? about : undefined} />
       <div className="fm-record-main">
         <StateLine status={statuses} tip={statusTip} check={check} about={pillOnly ? {} : about} tone={strip} />
         {/* its quiet line: " · " between its pieces (07-facility.css), nothing drawn when it has none */}
@@ -435,14 +440,14 @@ export default function RecordCard({ title, status, statusTip, lead, number, dev
   );
   const record = erase ? (
     <ErasableRow className="fm-record" intent={{ title: erase.title, detail: erase.detail, writes: erase.writes }}
-      erase={(token) => erase.run(token)} onOpen={onOpen}>
+      erase={(token) => erase.run(token)} onOpen={onOpen} named={named}>
       {inside}
     </ErasableRow>
   ) : (
     // nothing to erase by holding it: the same card, tapped to open (a button for the keyboard and screen readers)
-    <div className={`fm-row fm-record${onOpen ? " fm-openable" : ""}`} tabIndex={onOpen ? 0 : undefined}
-      role={onOpen ? "button" : undefined}
-      onClick={onOpen ? (e) => { if (!(e.target as HTMLElement).closest("button,a,input,select,textarea")) onOpen(); } : undefined}
+    <div className={`fm-row fm-record${onOpen ? " fm-openable" : ""}`} tabIndex={onOpen && !named ? 0 : undefined}
+      role={onOpen && !named ? "button" : undefined}
+      onClick={onOpen ? (e) => { if (opensCard(e.target)) onOpen(); } : undefined}
       onKeyDown={onOpen ? (e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onOpen(); } } : undefined}>
       {inside}
     </div>

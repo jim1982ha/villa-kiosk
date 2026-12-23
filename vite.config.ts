@@ -105,6 +105,19 @@ function sharedTableNotesPlugin(): Plugin {
   };
 }
 
+// ⚠️ THE WebGPU SHADERS ARE LEFT OUT (audit, 2026-12-23): 308 KB of the 3D engine's shaders written for WebGPU (WGSL).
+// Each is reached by an import() inside a branch the engine takes only on WebGPU, and the scene is always drawn by the
+// WebGL Engine (SceneManager), so none of them ever ran. Emptied, not removed: the imports still resolve.
+const WGSL = /node_modules[\\/]@babylonjs[\\/]core[\\/]ShadersWGSL[\\/].*\.js$/;
+function noWebGpuShadersPlugin(): Plugin {
+  return {
+    name: "villa-kiosk-no-webgpu-shaders",
+    apply: "build",
+    enforce: "pre",
+    load(id) { return WGSL.test(id.split("?")[0]) ? { code: "export {};", moduleSideEffects: false } : null; },
+  };
+}
+
 // PWA install + service-worker registration require a SECURE CONTEXT (https:// or
 // localhost). Opening the dev server from another device by its LAN IP over plain
 // http hides the install button and skips the SW, so `npm run dev` is served over
@@ -158,6 +171,7 @@ export default defineConfig(({ command }) => {
     plugins: [
       react(),
       sharedTableNotesPlugin(),
+      noWebGpuShadersPlugin(),
       assetManifestPlugin(pkgVersion),
       // Only fall back to a self-signed cert when no trusted cert is provided.
       ...(serving && !haveTrustedCert ? [basicSsl()] : []),
@@ -179,7 +193,15 @@ export default defineConfig(({ command }) => {
           // this chunk and every page imported the 2.7 MB 3D engine to open any lazy file. A device shown the villa
           // pictures (deviceVerdict) must never download it.
           codeSplitting: {
-            groups: [{ name: "babylon", test: /node_modules[\\/]@babylonjs[\\/]/, includeDependenciesRecursively: false }],
+            // ⚠️ THE BUNDLER'S OWN HELPER AND REACT EACH IN A FILE OF THEIR OWN (audit, 2026-12-23). It sat
+            // in the app's files, so the engine's file imported those by name, and their names change at every
+            // release: every release renamed the 3D engine too, and each device downloaded it again (0.6 MB on the
+            // wire) for nothing. tests/consistency/check-bundle.mjs (part of `npm run build`) fails a build where it could return.
+            groups: [
+              { name: "preload", test: /preload-helper/, includeDependenciesRecursively: false, priority: 30 },
+              { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, includeDependenciesRecursively: false, priority: 20 },
+              { name: "babylon", test: /node_modules[\\/]@babylonjs[\\/]/, includeDependenciesRecursively: false, priority: 10 },
+            ],
           },
         },
       },
@@ -207,8 +229,7 @@ export default defineConfig(({ command }) => {
               // a real add-on silently 404'd the shared device configuration
               // and the entire Facility workspace, which is the one thing a
               // developer would assume was wired. Kept in the same order as
-              // nginx's own locations; `tests/routes.py` fails the build if
-              // this list and the proxy's routes disagree.
+              // nginx's own locations.
               ["/core", "/auth", "/addon-config", "/model", "/model-upload", "/model-views",
                "/device-config", "/fm-data", "/fm-evidence", "/fm-document", "/telemetry",
                "/agent-status", "/announcements", "/announcement-photo", "/announcement-press", "/message-erase", "/vesta-messages", "/vesta-ask", "/vesta-conversation", "/vesta-speech", "/vesta-press", "/kiosk-rooms", "/critical-devices", "/agent"].map((p) => [

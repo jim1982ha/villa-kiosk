@@ -1,28 +1,18 @@
-/* --- Teleport menu --- */
-.teleport-grid {
-  position: absolute; inset: 0; z-index: var(--z-teleport);
-  background: var(--bg-overlay); backdrop-filter: blur(14px);
-  padding:
-    calc(60px + var(--safe-top))
-    calc(32px + env(safe-area-inset-right, 0px))
-    max(32px, var(--safe-bottom))
-    calc(32px + env(safe-area-inset-left, 0px));
-  overflow-y: auto;
-  animation: fadeIn 0.2s ease-out;
-}
-.teleport-grid h2 { font-family: var(--font-display); font-weight: 300; font-size: var(--text-display-sm); text-align: center; margin: 0 0 28px; }
-.tp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px; max-width: 900px; margin: 0 auto; }
+/* --- The Rooms window (teleport/TeleportMenu) --- */
+.tp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.tp-cell { position: relative; }
 .tp-card {
-  height: 120px; border-radius: 16px; background: var(--bg-card);
-  border: var(--card-border); overflow: hidden; position: relative;
+  width: 100%; height: 120px; border-radius: var(--radius-squircle); background: var(--bg-card);
+  border: var(--card-border); overflow: hidden; position: relative; cursor: pointer;
   display: flex; align-items: flex-end; padding: 14px; text-align: left;
   background-size: cover; background-position: center;
 }
 .tp-card .scrim { position: absolute; inset: 0; background: linear-gradient(180deg, transparent, var(--card-scrim)); }
 .tp-card span { position: relative; font-family: var(--font-display); font-size: var(--text-xl); font-weight: 400; color: #fff; }
-.tp-card .floor-tag { position: absolute; top: 10px; right: 12px; font-size: var(--text-2xs); color: #fff; background: rgba(0,0,0,0.4); padding: 3px 8px; border-radius: 6px; }
-/* a room card's own buttons (.media-btn small: its device list, its bin), in its corner */
-.tp-card .tp-card-tools { position: absolute; top: 8px; left: 10px; display: flex; gap: 8px; }
+.tp-card .floor-tag { position: absolute; top: 10px; left: 12px; font-size: var(--text-2xs); color: #fff; background: rgba(0,0,0,0.4); padding: 3px 8px; border-radius: 6px; }
+/* a room's bin (.media-btn), in its card's corner; a finger's reach round it */
+.tp-card-bin { --media-btn: 32px; position: absolute; top: 8px; right: 8px; }
+.tp-card-bin::after { content: ""; position: absolute; inset: -7px; }
 .tp-card.tp-add { align-items: center; justify-content: center; flex-direction: column; gap: 8px; color: var(--accent); border-style: dashed; background: transparent; }
 .tp-card.tp-add span { font-family: var(--font-ui); font-size: var(--text-base); color: var(--accent); }
 /* --- Modals / wizard --- */
@@ -89,8 +79,10 @@
 }
 /* the one sign a field is being typed or set in: its edge in the accent (a slider's and a tick box's too) */
 .modal :where(input, textarea):focus, .dropdown:focus-visible, .dropdown.is-open,
-:is(.config-search, .unit-field):focus-within { border-color: var(--accent); outline: none; }
-.modal :where(input, textarea)::placeholder { color: var(--text-dim); }
+:is(.config-search, .unit-field):focus-within { border-color: var(--accent); outline: 1px solid var(--accent); outline-offset: 0; }
+/* the field inside such a box is bare: the box wears the edge */
+.modal :is(.config-search, .unit-field) input:focus { outline: none; }
+.modal :where(input, textarea)::placeholder { color: var(--text-placeholder); }
 /* a box that holds its field with something beside it (a search's glass, a number's unit): the box is the look, the
    field inside it is bare */
 .modal :is(.config-search, .unit-field) input { width: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
@@ -310,7 +302,7 @@
 /* More than four choices sharing a line (the languages, a schedule's "How often", a device's modes): a grid of equal
    cells in a rounded box, never a pill stretched over several lines. */
 .segmented-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); border-radius: var(--radius-squircle); }
-.segmented-grid button { border-radius: 10px; min-width: 0; }
+.segmented-grid button { border-radius: var(--field-radius); min-width: 0; }
 
 /* THE TOOL GROUP (owner, 2026-11-06: "the header's icon buttons the same style as the Settings header's theme
    control"): Advanced Settings' header buttons and the telemetry's toolbar are one .segmented track, each tool a
@@ -408,7 +400,7 @@
    Brightness, Night dimming and Villa lighting; Map look and Summary bar; Eye height and Walk speed): a .setting-line
    shares its width equally, each setting its name over its control (a third leaves no room for both side by side).
    On a phone a .setting-line is nothing of its own: each setting keeps its own line. */
-@media (min-width: 721px) {
+@media (min-width: 641px) {
   .setting-line { display: flex; gap: 24px; align-items: flex-start; margin-top: 12px; }
   .setting-line > .setting-row { flex: 1 1 0; flex-direction: column; align-items: stretch; gap: 8px; margin-top: 0; min-width: 0; }
   .setting-line > .setting-row > .setting-row-name { flex: none; }
@@ -447,14 +439,13 @@
 .info-tip > .info-trigger::before {
   content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%);
 }
-.info-tip > .info-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (hover: hover) {
   .info-tip > .info-trigger:hover { filter: brightness(1.15); }
 }
 /* One icon's tip: its icon and name, then What it is, Appears, Goes, each a short labelled line. */
 .source-tip { display: flex; flex-direction: column; gap: 6px; }
 .source-tip-lines { margin: 0; display: flex; flex-direction: column; gap: 4px; }
-.source-tip-lines dt { display: inline; font-weight: 600; color: var(--text-dim); }
+.source-tip-lines dt { display: inline; font-weight: 600; color: var(--text-secondary); }
 .source-tip-lines dt::after { content: ": "; }
 .source-tip-lines dd { display: inline; margin: 0; color: var(--text-primary); }
 
@@ -470,7 +461,7 @@
   position: fixed; z-index: var(--z-popup); width: min(510px, calc(100vw - 24px)); overflow-y: auto; overscroll-behavior: contain;
   padding: 12px 14px;
   background: var(--bg-modal);
-  border: 1px solid var(--hairline-strong); border-radius: 12px;
+  border: 1px solid var(--hairline-strong); border-radius: var(--card-radius);
   box-shadow: var(--elev-3);
   font-size: var(--text-xs); line-height: 1.5; color: var(--text-secondary);
   text-align: left; white-space: normal;
@@ -479,17 +470,17 @@
 /* A card that explains with a table (FaultTiming): a title, the table, a note. */
 .info-pop-title { display: block; color: var(--text-primary); margin-bottom: 6px; }
 .info-pop-table { width: 100%; border-collapse: collapse; }
-.info-pop-table th { text-align: left; font-weight: 600; color: var(--text-dim); padding: 4px 8px 4px 0; border-bottom: 1px solid var(--hairline); }
+.info-pop-table th { text-align: left; font-weight: 600; color: var(--text-secondary); padding: 4px 8px 4px 0; border-bottom: 1px solid var(--hairline); }
 .info-pop-table td { vertical-align: top; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--hairline); }
 .info-pop-table td:first-child { color: var(--text-primary); }
 .info-pop-table .info-pop-group th { padding-top: 10px; color: var(--text-primary); text-transform: uppercase;
   letter-spacing: 0.06em; font-size: var(--text-2xs); }
-.info-pop-note { margin: 8px 0 0; color: var(--text-dim); }
+.info-pop-note { margin: 8px 0 0; color: var(--text-secondary); }
 /* the (i)'s table of sources (FaultTiming): the icon and its word, what it is under them */
 .info-pop-source { display: inline-flex; align-items: center; gap: 6px; color: var(--text-primary); white-space: nowrap; }
 .info-pop-source > b { font-weight: 600; }
 /* The sources' table (FaultTiming): four columns, a few words each, smaller type — one line or two per source. */
-.info-pop-table td.info-pop-what { color: var(--text-dim); }
+.info-pop-table td.info-pop-what { color: var(--text-secondary); }
 .info-pop-table td.info-pop-when { color: var(--text-primary); }
 .info-pop-table td, .info-pop-table th { font-size: var(--text-xs, 0.85em); line-height: 1.35; }
 /* ⚠️ THE COLUMNS' WIDTHS ARE THE WIDE LAYOUT'S ONLY (owner, 2026-10-31, phone: the text squeezed into a third of the
@@ -508,7 +499,7 @@
   .info-pop-table td.info-pop-when::before { content: attr(data-label); font-weight: 600; margin-right: 4px; }
 }
 .info-pop .row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
-.info-pop .row span:first-child { color: var(--text-dim); flex: 0 0 auto; }
+.info-pop .row span:first-child { color: var(--text-secondary); flex: 0 0 auto; }
 .info-pop .row span:last-child { color: var(--text-primary); word-break: break-all; text-align: right; }
 .info-pop code { font-family: ui-monospace, monospace; font-size: var(--text-2xs); word-break: break-all; }
 
@@ -570,43 +561,6 @@
   .entity-id-display .entity-id-confirm .setting-row-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
 }
 
-/* The shown box on a device's card — match the toggle style */
-.device-card input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-  width: 20px;
-  height: 20px;
-  min-width: 20px;
-  aspect-ratio: 1 / 1;
-  border-radius: 5px;
-  background: var(--bg-input);
-  border: 1.5px solid var(--hairline-strong);
-  position: relative;
-  cursor: pointer;
-  vertical-align: middle;
-  flex-shrink: 0;
-  transition: background 0.15s, border-color 0.15s;
-}
-.device-card input[type="checkbox"]:checked {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.device-card input[type="checkbox"]:checked::after {
-  content: "";
-  position: absolute;
-  left: 5px;
-  top: 1px;
-  width: 7px;
-  height: 12px;
-  border: 2.5px solid var(--text-on-accent);
-  border-top: none;
-  border-left: none;
-  transform: rotate(42deg);
-}
-
 /* The legend's keyboard list: the keys in a column of their own. */
 .legend-keys { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 10px; }
 .legend-keys .legend-row { display: grid; grid-template-columns: minmax(0, 15em) 1fr; gap: 12px; align-items: baseline; }
@@ -624,10 +578,10 @@
 /* ⚠️ FOLDED SECTIONS ONE AFTER THE OTHER ARE ONE GROUP (owner, 2026-12-06: "Also on this device … with no separator
    before/after the existing Unlocked today"): no hairline between two folded lines, the group's one above them */
 .panel-readings.folded + .panel-readings.folded { border-top: none; margin-top: 0; }
-.panel-reading-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--touch-min); padding: 6px 4px; border: none; background: none; color: var(--text-primary); text-align: left; cursor: pointer; border-radius: 10px; }
+.panel-reading-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--touch-min); padding: 6px 4px; border: none; background: none; color: var(--text-primary); text-align: left; cursor: pointer; border-radius: var(--field-radius); }
 .panel-reading-row + .panel-reading-row { border-top: 1px solid var(--hairline); border-radius: 0; }
 /* the app's own error said in a list's place: amber, as every error (ReadingsSection's emptyTone) */
-.panel-reading-label.warn { color: var(--status-warning); }
+.panel-reading-label.warn { color: var(--status-warning-ink); }
 /* "Show all (n)" — the rest of a busy device's readings, on request (DeviceReadings). */
 @media (hover: hover) {
   .panel-reading-row:hover:not(:disabled) { background: var(--bg-input); }
@@ -636,28 +590,27 @@
 .panel-reading-value { flex: 0 0 auto; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 /* A binary reading in its own window's colour (config/readingRows): the .status-pill tones (utils/stateColors
    STATUS_PILL_CLASS), as text; no value keeps the secondary grey, lost contact's words in --status-lost-ink. */
-.panel-reading-value.usual { color: var(--status-usual); }
-.panel-reading-value.active { color: var(--status-active); }
-.panel-reading-value.transitional { color: var(--status-pending); }
-.panel-reading-value.warn { color: var(--status-warning); }
-.panel-reading-value.danger { color: var(--status-warning); font-weight: 600; }
+.panel-reading-value.usual { color: var(--status-usual-ink); }
+.panel-reading-value.active { color: var(--status-active-ink); }
+.panel-reading-value.transitional { color: var(--status-pending-ink); }
+.panel-reading-value.warn { color: var(--status-warning-ink); }
+.panel-reading-value.danger { color: var(--status-warning-ink); font-weight: 600; }
 .panel-reading-value.unavailable { color: var(--status-lost-ink); }
 
 /* Villa presence (PresenceTile's panel): the state in its colour, then rows that open what they name. */
-.presence-now { display: flex; align-items: baseline; gap: 4px; padding: 10px 14px; border-radius: 12px;
+.presence-now { display: flex; align-items: baseline; gap: 4px; padding: 10px 14px; border-radius: var(--card-radius);
   background: color-mix(in srgb, var(--tone) 14%, var(--bg-modal)); border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent); }
 .presence-now strong { color: var(--text-primary); }
 .presence-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.presence-row { width: 100%; display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 10px;
+.presence-row { width: 100%; min-height: var(--touch-min); box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: var(--field-radius);
   background: var(--bg-input); border: none; color: var(--text-primary); font: inherit; text-align: left; }
 /* only a row that opens something looks and acts like it (owner, 2026-10-18) */
 .presence-row.opens { cursor: pointer; }
 .presence-row > :last-child { text-align: right; min-width: 0; overflow-wrap: anywhere; }
 @media (hover: hover) { .presence-row.opens:hover { background: color-mix(in srgb, var(--accent) 14%, var(--bg-input)); } }
-.presence-row.opens:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* a row with an (i): its name opens the device, the (i) explains it (PresenceTile Row `tip`) */
 .presence-name.opens { all: unset; cursor: pointer; text-align: left; }
-.presence-name.opens:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.presence-name.opens:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }  /* `all: unset` took the shared ring */
 
 /* A chart's step and aggregation beside its title ("LAST MONTH · daily avg", historyRange ChartStep, owner
    2026-10-20): smaller, muted, never upper-cased with the title. */
@@ -721,7 +674,7 @@
      words dim: fixed. Its height, corners and text size are the shared field's (owner, 2026-12-04). */
   display: flex; align-items: center; gap: 6px; min-width: 0; box-sizing: border-box; min-height: var(--touch-min);
   padding: 4px var(--field-pad); border-radius: var(--field-radius); border: 1px dashed var(--hairline); background: transparent;
-  color: var(--text-dim); font-size: var(--field-text); cursor: default; flex-wrap: wrap; column-gap: 6px;
+  color: var(--text-secondary); font-size: var(--field-text); cursor: default; flex-wrap: wrap; column-gap: 6px;
 }
 .object-model > :first-child { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .object-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
@@ -733,7 +686,7 @@
   background: none; font-family: inherit; color: var(--text-secondary); cursor: pointer; text-align: left; }
 .fold-toggle:not(.section-title) { font-size: var(--text-sm); font-weight: 500; }
 @media (hover: hover) { .fold-toggle:hover { color: var(--text-primary); } }
-.fold-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.fold-toggle:focus-visible { border-radius: 6px; }
 .fold-toggle > svg { flex: 0 0 auto; }
 /* a section's title never wraps; what it holds may go under it */
 .messages-section-toggle { flex-wrap: wrap; row-gap: 0; }

@@ -221,7 +221,7 @@ export default function MapKeys({ listable, onListCategory, onShowTips, has3d }:
         {has3d ? (<>
         <div className="section-title">Moving around with a keyboard</div>
         <p className="muted body-text" style={{ marginTop: 4 }}>
-          Bird's-eye view, hold a key to keep moving{config.naturalScrolling ? " (Natural Scroll is on)" : " (Natural Scroll is off)"}:
+          Bird's-eye view, hold a key to keep moving{config.naturalScrolling ? " (Natural scroll is on)" : " (Natural scroll is off)"}:
         </p>
         <div className="legend-keys">
           {overviewKeyHelp(config.naturalScrolling).map((k) => (

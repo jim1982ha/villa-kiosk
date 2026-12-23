@@ -138,7 +138,7 @@ export default function GuestReportModal({
                 {/* a button, as the operator's strip's (EvidenceRow): a label around a hidden input took no key */}
                 <Button icon={<Camera size={16} aria-hidden />} disabled={photos.busy}
                   onClick={() => photoInput.current?.click()}> {photos.busy ? "Adding…" : photoIds.length ? "Add another" : "Add a photo"}</Button>
-                <input ref={photoInput} type="file" accept="image/*" capture="environment" multiple hidden
+                <input ref={photoInput} type="file" accept="image/*" multiple hidden
                   onChange={(e) => { const el = e.target; void photos.add(el.files).then(() => { el.value = ""; }); }} />
                 {photoIds.length > 0 && (
                   <Button onClick={() => setPhotoIds([])}>

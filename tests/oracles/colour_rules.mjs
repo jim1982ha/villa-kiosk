@@ -364,7 +364,7 @@ ck("no .ts/.tsx outside the table names a status or category token as a colour: 
   const css = readFileSync(new URL("../../src/styles/08-shared.css", import.meta.url), "utf8");
   const line = draw(h(ProblemLine, { children: "Could not save" }));
   ck("  ...and so does an error line (ProblemLine)",
-     /class="problem-line"/.test(line) && /\.problem-line \{[^}]*color: var\(--status-warning\)/.test(css), line);
+     /class="problem-line"/.test(line) && /\.problem-line \{[^}]*color: var\(--status-warning-ink\)/.test(css), line);
 }
 
 console.log("\n  one amber for every problem, urgency by a pulse (owner, 2026-11-15):");

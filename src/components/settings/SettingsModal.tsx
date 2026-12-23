@@ -20,7 +20,7 @@ import {
   Sliders, Sunrise, Moon, SunMoon, MousePointerClick, Move, Circle, CreditCard, PanelBottom, Radar,
   Settings2, MessageSquare, Maximize, SunDim, MoonStar, CloudSun, Lightbulb, Map as MapIcon, Eye, Footprints, Languages,
 } from "lucide-react";
-import ModalTabs, { type ModalTab } from "@/components/common/ModalTabs";
+import ModalTabs, { tabPanel, type ModalTab } from "@/components/common/ModalTabs";
 import { TipTitle } from "@/components/common/InfoTip";
 import { useConfig } from "@/config/ConfigContext";
 import { useProfile } from "@/auth/ProfileContext";
@@ -133,9 +133,9 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
           modal"): a profile that opens Advanced Settings has it there, one that does not (a guest, the facility
           manager) here — one tab, never both */}
       <ModalTabs tabs={can("editConfig") ? TABS.filter((t) => t.id !== "map") : TABS} active={tab} onSelect={onTab}
-        label="Settings sections" />
+        label="Settings sections" panelId="settings-panel" />
 
-      <div className="modal-body">
+      <div className="modal-body" {...tabPanel("settings-panel", TABS.find((t) => t.id === tab)?.label)}>
 
       {tab === "map" && <MapKeys {...mapKeys} />}
 
@@ -222,7 +222,7 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
       <div className="setting-line">
         <OnOffToggle ariaLabel="Blue glow for clickable devices" title="Blue glow around clickable devices"
           on={v.highlightInteractive} onChange={(highlightInteractive) => slice.set({ highlightInteractive })}
-          icon={<MousePointerClick size={16} />} label="Clickable Glow" />
+          icon={<MousePointerClick size={16} />} label="Clickable glow" />
         {can("editConfig") && (
           <OnOffToggle ariaLabel="Room glow and camera cones" title="Room glow and camera cones, on every device"
             on={v.roomGlowAndCones} onChange={(roomGlowAndCones) => slice.set({ roomGlowAndCones })}
@@ -233,7 +233,7 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
         )}
         <OnOffToggle ariaLabel="Natural scrolling" title="Natural scrolling in the bird's-eye view"
           on={v.naturalScrolling} onChange={(naturalScrolling) => slice.set({ naturalScrolling })}
-          icon={<Move size={16} />} label="Natural Scroll" />
+          icon={<Move size={16} />} label="Natural scroll" />
       </div>
 
       {/* Brightness/Night dimming apply to every villa. ⚠️ A SLIDER'S VALUE AT THE END OF ITS NAME'S LINE, ITS TRACK UNDER

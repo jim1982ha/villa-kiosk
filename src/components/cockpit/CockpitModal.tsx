@@ -20,7 +20,7 @@ import type { Doors } from "@/auth/doors";
 import { updatesWaiting } from "@/config/updatesWaiting";
 import { formatCountBadge } from "@/utils/countBadge";
 import ModalFooter from "@/components/common/ModalFooter";
-import ModalTabs, { type ModalTab } from "@/components/common/ModalTabs";
+import ModalTabs, { tabPanel, type ModalTab } from "@/components/common/ModalTabs";
 import FacilitySections, { FACILITY_TABS, type FacilityTab } from "@/components/fm/FacilitySections";
 import { useFacilityLiveView, useFmData } from "@/fm/FmDataContext";
 import { fmRecordLine, heldLine } from "@/fm/fmSave";
@@ -110,10 +110,10 @@ export default function CockpitModal({
         <InterfaceTheme />
         <UpdatesWaiting doors={doors} />
       </WindowHeader>
-      {tabs.length > 1 && <ModalTabs tabs={tabs} active={shownTab} onSelect={onTab} label="Cockpit sections"
+      {tabs.length > 1 && <ModalTabs tabs={tabs} active={shownTab} onSelect={onTab} label="Cockpit sections" panelId="cockpit-panel"
         counts={{ tickets: ticketsOpen }} />}
 
-      <div className="modal-body">
+      <div className="modal-body" {...(tabs.length > 1 ? tabPanel("cockpit-panel", tabs.find((t) => t.id === shownTab)?.label) : {})}>
         {recordLine && <p className="muted body-text">{recordLine}</p>}
         {held && <p className="muted body-text">{held}</p>}
         {shownTab !== "messages" ? (

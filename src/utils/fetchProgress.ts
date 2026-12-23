@@ -3,9 +3,13 @@ import { devLog } from "./devLog";
 import { backendFetch } from "@/auth/sessionLost";
 // Read a fetch Response to an ArrayBuffer while reporting download progress
 // (0..1) — the one read of the model, foreground or background (modelLifecycle),
-// so both report progress identically. Falls back to a
-// plain arrayBuffer() read when the stream or Content-Length isn't available
-// (e.g. a service-worker cache hit with no length header).
+// so both report progress identically.
+//
+// ⚠️ THE EXPECTED SIZE FIRST, NOT Content-Length (audit, 2026-12-23): a file compressed on its way has no
+// Content-Length, or the compressed one, while the bytes read here are unpacked. Without it this read fell back to
+// arrayBuffer(): no percentage on a first visit, and no stall watchdog, so a transfer that stopped moving hung for
+// good. The add-on's version stamp says the file's size (modelLifecycle.sizeFromVersion). With no size at all the
+// percentage stays still, and the watchdog runs all the same.
 export async function readWithProgress(
   resp: Response,
   onProgress: (frac: number) => void,
@@ -13,12 +17,16 @@ export async function readWithProgress(
   stallMs = 0,
   /** The length the response announced, before its body is read (modelLifecycle's "too heavy"). */
   onSize?: (bytes: number) => void,
+  /** The unpacked size already known, if any. */
+  expected?: number | null,
 ): Promise<ArrayBuffer> {
-  const total = Number(resp.headers.get("Content-Length")) || 0;
+  const total = expected || Number(resp.headers.get("Content-Length")) || 0;
   if (total) onSize?.(total);
-  if (!resp.body || !total) return resp.arrayBuffer();
+  if (!resp.body) return resp.arrayBuffer();
   const reader = resp.body.getReader();
-  const chunks: Uint8Array[] = [];
+  // written straight into one buffer of the size expected, so the model is not held twice at the end; grown if the
+  // size was wrong
+  let out = new Uint8Array(total || FIRST_BUFFER_BYTES);
   let received = 0;
   for (;;) {
     // A STALL watchdog, deliberately not a total-duration timeout: a big model
@@ -32,15 +40,20 @@ export async function readWithProgress(
       ? await withStallTimeout(reader.read(), stallMs, () => void reader.cancel().catch(() => {}))
       : await reader.read();
     if (done) break;
-    chunks.push(value);
+    if (received + value.length > out.length) {
+      const bigger = new Uint8Array(Math.max(out.length * 2, received + value.length));
+      bigger.set(out.subarray(0, received));
+      out = bigger;
+    }
+    out.set(value, received);
     received += value.length;
-    onProgress(Math.min(1, received / total));
+    if (total) onProgress(Math.min(1, received / total));
   }
-  const out = new Uint8Array(received);
-  let off = 0;
-  for (const c of chunks) { out.set(c, off); off += c.length; }
-  return out.buffer;
+  return received === out.length ? out.buffer : out.buffer.slice(0, received);
 }
+
+/** The first buffer when nothing says the size: a common small file whole, doubled as a larger one comes. */
+const FIRST_BUFFER_BYTES = 1 << 20;
 
 /** Reject if `p` hasn't settled within `ms`, running `onTimeout` to release the
  *  underlying resource. The rejection is what puts the caller into its existing
@@ -145,6 +158,7 @@ export async function fetchModelWithRetry(
   onProgress: (frac: number) => void,
   onRetrying?: (attempt: number, waitMs: number) => void,
   onSize?: (bytes: number) => void,
+  expected?: number | null,
 ): Promise<{ resp: Response; data: ArrayBuffer }> {
   const started = Date.now();
   let attempt = 0;
@@ -170,7 +184,7 @@ export async function fetchModelWithRetry(
       const resp = await backendFetch(attemptUrl, { signal: ctrl.signal });
       clearTimeout(headerTimer);
       if (!resp.ok) return { resp, data: new ArrayBuffer(0) }; // caller classifies + reports the status; no retry
-      const data = await readWithProgress(resp, onProgress, MODEL_FETCH_STALL_MS, onSize);
+      const data = await readWithProgress(resp, onProgress, MODEL_FETCH_STALL_MS, onSize, expected);
       return { resp, data };
     } catch (err) {
       clearTimeout(headerTimer);

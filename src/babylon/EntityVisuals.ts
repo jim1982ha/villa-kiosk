@@ -132,7 +132,7 @@ import { RoomFocus } from "./roomFocus";
 import { PlacementCheck } from "./placementCheck";
 import { PlacementTelemetry, passSnapshot, placementReport, type PlacementReport } from "./placementReport";
 import { fanAxle, FanRigs } from "./fanRigs";
-import { isCeilingFan } from "./fanSpin";
+import { fanTurnSpeed, isCeilingFan } from "./fanSpin";
 import { LIGHT_POOL_RADIUS } from "./lightPlacement";
 import {
   PlacementPass, GROUP_OVERLAP_ALLOW_WIDTHS, BADGE_PLACEMENT, cardOf as passCardOf, cellMax, drawnCells,
@@ -142,6 +142,7 @@ import {
 } from "./placementPass";
 import { glyphDrawPx, glyphBakePx, glyphScaleFor, type GlassClearance } from "./badgeLayout";
 import type { FrameRequests } from "./frameScheduler";
+import { askFrames, badgeChange, ObjectLooks, type BadgePaint } from "./drawnChange";
 import { badgeImage, PICTURE_SCALE } from "./badgeIcons";
 import { applyBadgeFrame, badgeRing, badgeBakePx, BADGE_INSET_CARD, BADGE_CORNER_FRACTION, NO_RING } from "./badgeLook";
 import { DashableRectangle } from "./dashableRectangle";
@@ -724,6 +725,9 @@ interface EntityGroupControls {
 export class EntityVisuals {
   private scene: Scene;
   private config: AppConfig;
+  private readonly frames: FrameRequests;
+  /** What each device's object last showed: a state that changes none of it asks for no frame (drawnChange.ts). */
+  private readonly objectLooks = new ObjectLooks();
   private requestRender: () => void;
   private requestAnimationRender: () => void;
   /** performance.now() of the last animation step — see registerBeforeRender. */
@@ -1075,6 +1079,7 @@ export class EntityVisuals {
       debugCopyButton("Copy placement report",
         () => this.lastPlacementReport && JSON.stringify(this.lastPlacementReport));
     }
+    this.frames = frames;
     this.requestRender = () => frames.repaint();
     this.requestAnimationRender = () => frames.animate();
     this.probe = new FloorProbe(scene);
@@ -1632,6 +1637,7 @@ export class EntityVisuals {
     // Fan meshes back out of their pivots, pivots disposed — fanRigs.ts.
     this.fans.clear();
     this.byEntity.clear();
+    this.objectLooks.clear();
     this.mapping.clear();
     this.meshVariants.clear();
     this.shadowCasters = [];
@@ -2574,10 +2580,7 @@ export class EntityVisuals {
     if (owningGroup && this.labels.has(owningGroup.primaryEntityId)) {
       const pst = this.lastState.get(owningGroup.primaryEntityId);
       const pmap = this.mapping.get(owningGroup.primaryEntityId);
-      if (pst && pmap) {
-        this.updateLabel(owningGroup.primaryEntityId, pmap.type, pst);
-        this.requestRender();
-      }
+      if (pst && pmap) this.updateLabel(owningGroup.primaryEntityId, pmap.type, pst);
     }
 
     const meshes = this.byEntity.get(entity.entity_id);
@@ -2609,10 +2612,18 @@ export class EntityVisuals {
     // changes which mesh (and so which anchor) a badge reads its position and
     // enabled state from; a colour change does not.
     const poseChanged = this.applyStateNamedVariant(entity.entity_id, entity);
-    this.updateLabel(entity.entity_id, map.type, entity);
+    this.updateLabel(entity.entity_id, map.type, entity); // asks for its own frames
     if (poseChanged) this.markLayoutDirty();
-    // Unconditional: a badge that only changed COLOUR still needs a frame.
-    this.requestRender();
+    askFrames(this.frames, { object: this.objectLooks.changed(entity.entity_id, this.objectLook(entity, map)) || poseChanged, badge: false });
+  }
+
+  /** Everything a device's own object is painted from in apply(), as one key. Its pose is applyStateNamedVariant's. */
+  private objectLook(entity: HassEntity, map: EntityMapping): string {
+    return JSON.stringify([
+      map.type, meshLookFor(entity.entity_id, this.lookSource),
+      map.type === "light" ? lampLook(entity, map.lightIntensityRatio) : null,
+      map.type === "fan" ? fanTurnSpeed(entity) : null,
+    ]);
   }
 
   /** Show exactly one "visual variant" mesh for an entity and hide the rest
@@ -3233,11 +3244,12 @@ export class EntityVisuals {
         }));
 
 
+      // its picture is decoded after the frame that asked for it: it asks for the frame that shows it
+      glyph.onImageLoadedObservable.add(() => this.frames.once());
+
       // Tap/long-press handling is NOT wired here — see pickBadgeAt()'s
       // docstring for why. The badge is a purely visual control now.
-      // CARD: built by badgeControls.buildCardBadge — the SAME builder
-      // tests/oracles/badge_drawn.mjs lays out on a NullEngine, so the test
-      // measures what ships. CLASSIC: the glyph fills a round badge and the
+      // CARD: built by badgeControls.buildCardBadge. CLASSIC: the glyph fills a round badge and the
       // value is a dark pill below it.
       let badge: DashableRectangle;
       let barePad: Rectangle | null = null;
@@ -3378,8 +3390,9 @@ export class EntityVisuals {
   }
 
   /**
-   * Repaint one badge from a state, and report whether anything that AFFECTS
-   * LAYOUT changed.
+   * Repaint one badge from a state, run the layout again when anything that
+   * AFFECTS IT changed, and ask for the frames its own change needs
+   * (drawnChange.ts): none when it looks the same.
    *
    * The distinction earns its keep: `apply()` runs on every HA state event, a
    * villa pushes them constantly, and this used to end with an unconditional
@@ -3409,9 +3422,10 @@ export class EntityVisuals {
     }
   }
 
-  private updateLabel(entityId: string, type: EntityType, entity: HassEntity): boolean {
+  private updateLabel(entityId: string, type: EntityType, entity: HassEntity): void {
     const lbl = this.labels.get(entityId);
-    if (!lbl) return false;
+    if (!lbl) return;
+    const before = this.badgePaint(lbl);
     const prevCategory = lbl.category;
     const prevText = lbl.valueText.text;
     const prevVisible = lbl.valueWrap.isVisible;
@@ -3527,8 +3541,19 @@ export class EntityVisuals {
       || value.length !== prevText.length
       || valueAdvanceEm(value) > valueAdvanceEm(prevText)
       || lbl.valueWrap.isVisible !== prevVisible;
-    if (dirty) this.markLayoutDirty();
-    return dirty;
+    const change = badgeChange(before, this.badgePaint(lbl));
+    if (dirty || change === "layout") this.markLayoutDirty();
+    else askFrames(this.frames, { object: false, badge: change === "frame" });
+  }
+
+  /** One badge as it is drawn now (drawnChange.ts). */
+  private badgePaint(lbl: LabelControls): BadgePaint {
+    const { badge, glyph, valueText, valueWrap, container } = lbl;
+    return {
+      face: [glyph.source, badge.background, badge.color, badge.thickness, badge.dash?.join() ?? "", badge.alpha, valueText.color].join("|"),
+      reading: valueWrap.isVisible ? valueText.text : "",
+      shown: container.isVisible,
+    };
   }
 
   /**
@@ -5014,8 +5039,7 @@ export class EntityVisuals {
         // card drawn at the ordinary cap would be a different object.
         const lay = this.cardOf(drawn, cellMax(g), this.cardBudget());
         growGroupCard(c, drawn, lay.cards.length);
-        // Sizes and positions: badgeControls.placeGroupCard — the same layout
-        // tests/oracles/badge_drawn.mjs runs on a NullEngine.
+        // Sizes and positions: badgeControls.placeGroupCard.
         placeGroupCard(c, lay, drawn);
         // ── The visible card(s) ──────────────────────────────────────────
         // Every property written every pass, on every pooled control: `m` can

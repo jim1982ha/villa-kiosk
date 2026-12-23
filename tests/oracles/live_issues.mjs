@@ -905,7 +905,7 @@ console.log("\n  one line per problem (owner, 2026-10-17: \"#49 · One mains pha
   ck("the screens say each record's stage as stageOf does: Tickets lists the ticket in progress only (never the open fault nor the "
      + "reopened ex-ticket), Closed the closed ticket alone (never a fault closed untaken); Today counts 2 open faults, 1 ticket",
      tickets.includes("|Gate lock jams when closing|") && !/Pool pump not running|Kitchen counter light dead/.test(tickets)
-     && tickets.includes("|Closed (1)|") && today.includes("|2|open faults|1|tickets in progress|"), [tickets, today]);
+     && tickets.includes("|Closed (1)|") && today.includes("|2|open faults|1|ticket in progress|"), [tickets, today]);
   // owner, 2026-11-01: a record is called a ticket only while it is one, or closed as one; a reopened ex-ticket is a fault
   const heading = async (editing) => /^\|([^|]*)\|/.exec(await shown(h(FaultForm, { editing, deviceOptions: [], onDone() {} })))?.[1];
   const byId = (id) => world.fm.data.tickets.find((t) => t.id === id);

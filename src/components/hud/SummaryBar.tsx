@@ -18,6 +18,7 @@
 // scrollable centre strip so it never fights the corner controls
 // (view toggle / joystick) in the bottom bar.
 
+import Opening from "@/components/common/Opening";
 import { Suspense, useMemo, useState, type RefObject } from "react";
 import { Sparkles } from "lucide-react";
 import TileMenu, { type TileMenuItem } from "./TileMenu";
@@ -34,7 +35,7 @@ import SummaryGroupPanel from "@/components/panels/SummaryGroupPanel";
 import { lazyReloading } from "@/utils/lazyReloading";
 import { useSceneConfirm } from "@/hooks/useSceneConfirm";
 import { useVillaModel } from "@/config/VillaModel";
-import { deriveTiles, type SummaryTile } from "@/config/summaryTiles";
+import { deriveTiles, loneDevice, type SummaryTile } from "@/config/summaryTiles";
 import { countOf } from "@/utils/countOf";
 import { camerasToWatch, cameraMenu } from "@/utils/panelRules";
 import { lastCamera } from "@/utils/viewPrefs";
@@ -80,8 +81,10 @@ interface Props {
 }
 
 /** A device tile. `menu`: it opens a TileMenu (the Cameras tile), whose anchor it is. */
-function Tile({ t, onOpen, menu }: {
+function Tile({ t, onOpen, menu, lone = false }: {
   t: SummaryTile;
+  /** It opens its one device, not a list. */
+  lone?: boolean;
   onOpen: () => void;
   menu?: { ref: RefObject<HTMLButtonElement>; open: boolean };
 }) {
@@ -118,7 +121,7 @@ function Tile({ t, onOpen, menu }: {
       onClick={onOpen}
       aria-haspopup={menu ? "menu" : undefined}
       aria-expanded={menu ? menu.open : undefined}
-      data-tip={`${t.label}: ${t.value}, ${menu ? "tap to choose one" : "tap to see & control everything it includes"}`}
+      data-tip={`${t.label}: ${t.value}, ${menu ? "tap to choose one" : lone ? "tap to open it" : "tap to see & control everything it includes"}`}
     >
       <span className="summary-tile-icon">
         <Icon size={20} />
@@ -294,9 +297,13 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
   return (
     <>
       <div className="summary-bar" ref={trackSummaryBar} role="toolbar" aria-label="Quick controls and summaries">
-        {deviceTiles.map((t) => t.kind === "cameras"
-          ? <CameraMenu key={t.id} t={t} onOpenEntity={onOpenEntity} />
-          : <Tile key={t.id} t={t} onOpen={() => setOpenGroup(t)} />)}
+        {deviceTiles.map((t) => {
+          const lone = loneDevice(t);
+          if (lone) return <Tile key={t.id} t={t} lone onOpen={() => onOpenEntity(lone)} />;
+          return t.kind === "cameras"
+            ? <CameraMenu key={t.id} t={t} onOpenEntity={onOpenEntity} />
+            : <Tile key={t.id} t={t} onOpen={() => setOpenGroup(t)} />;
+        })}
         {scenes.length > 0 && (
           <SceneMenu
             scenes={scenes}
@@ -315,7 +322,7 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
       {/* Energy: Home Assistant's Energy dashboard, laid out (EnergyPanel) — or,
           on an install with none, the list of power sensors as before. */}
       {openGroup?.kind === "energy" && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<Opening />}>
           <EnergyPanel onClose={() => setOpenGroup(null)} fallback={() => groupList(openGroup)} />
         </Suspense>
       )}
