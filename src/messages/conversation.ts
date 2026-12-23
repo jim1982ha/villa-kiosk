@@ -73,8 +73,8 @@ export async function fetchSpeech(name: string): Promise<ArrayBuffer | null> {
 }
 
 /** This profile's conversation, a read of the add-on's feed (messages/feed); the read also says whether VESTA runs. */
-export const fetchConversation = (after: number | null, stop: AbortSignal): Promise<FeedRead<Turn> | null> =>
-  fetchFeed("vesta-conversation", "turns", parseTurn, after, stop);
+export const fetchConversation = (after: number | null, stop: AbortSignal, atOnce?: boolean): Promise<FeedRead<Turn> | null> =>
+  fetchFeed("vesta-conversation", "turns", parseTurn, after, stop, atOnce);
 
 /** Whether a read says VESTA runs (the add-on reads its heartbeat: every profile is told, a guest too). */
 export const vestaRuns = (read: FeedRead<Turn>): boolean => read.said.vesta === "online";

@@ -467,8 +467,8 @@ export function languageName(code: string): string {
 }
 
 /** VESTA's cards, a read of the add-on's feed (messages/feed), as the announcements are read. */
-export const fetchVestaMessages = (after: number | null, stop: AbortSignal): Promise<FeedRead<Announcement> | null> =>
-  fetchFeed("vesta-messages", "messages", parseVestaMessage, after, stop);
+export const fetchVestaMessages = (after: number | null, stop: AbortSignal, atOnce?: boolean): Promise<FeedRead<Announcement> | null> =>
+  fetchFeed("vesta-messages", "messages", parseVestaMessage, after, stop, atOnce);
 
 /** Where the add-on serves one of an announcement's photos (its id). */
 export const announcementPhotoUrl = (id: string): string => ingressPath(`announcement-photo/${id}`);
@@ -584,5 +584,5 @@ export async function eraseMessage(
 
 /** The kept announcements, a read of the add-on's feed (messages/feed); with `after`, only newer ones, the add-on
  *  waiting for one to come. null = not reached. */
-export const fetchAnnouncements = (after: number | null, stop: AbortSignal): Promise<FeedRead<Announcement> | null> =>
-  fetchFeed("announcements", "announcements", parseAnnouncement, after, stop);
+export const fetchAnnouncements = (after: number | null, stop: AbortSignal, atOnce?: boolean): Promise<FeedRead<Announcement> | null> =>
+  fetchFeed("announcements", "announcements", parseAnnouncement, after, stop, atOnce);

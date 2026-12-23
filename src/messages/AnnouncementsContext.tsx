@@ -70,23 +70,26 @@ interface AnnouncementsAndUnread extends Announcements {
 }
 
 /** One feed's records on the page and the latest read's arrivals (messagesModel.afterRead). */
-interface FeedState { kept: Announcement[]; loaded: boolean; fresh: Announcements["fresh"] }
-const NO_FEED: FeedState = { kept: [], loaded: false, fresh: null };
+export interface FeedState { kept: Announcement[]; loaded: boolean; fresh: Announcements["fresh"] }
+export const NO_FEED: FeedState = { kept: [], loaded: false, fresh: null };
 
-/** What one read changes on the page (messagesModel.afterRead): what it holds, and what arrived with it. */
-function feedAfter(s: FeedState, items: Announcement[], full: boolean, first: number, kept: number[] | null): FeedState {
+/** What one read changes on the page (messagesModel.afterRead): what it holds, and what arrived with it. `missed`: the
+ *  read of a page that came back (messages/feed watchFeed): what came while it was away is held, never announced (a
+ *  ring from an hour ago is no notice). */
+export function feedAfter(s: FeedState, items: Announcement[], full: boolean, first: number, kept: number[] | null,
+  missed = false): FeedState {
   const { kept: held, arrived } = afterRead(s.kept, items, full, first, kept);
-  return { kept: held, loaded: true, fresh: arrived.length ? { arrived, n: (s.fresh?.n ?? 0) + 1 } : s.fresh };
+  return { kept: held, loaded: true, fresh: arrived.length && !missed ? { arrived, n: (s.fresh?.n ?? 0) + 1 } : s.fresh };
 }
 
 /** The page's one watch on one of the add-on's feeds; a ready-made `world`'s answer (a check's) is held instead. */
-function useFeed(read: (after: number | null, stop: AbortSignal) => Promise<FeedRead<Announcement> | null>,
+function useFeed(read: (after: number | null, stop: AbortSignal, atOnce?: boolean) => Promise<FeedRead<Announcement> | null>,
   world?: FeedRead<Announcement>): FeedState {
   const [state, setState] = useState<FeedState>(() => (world ? feedAfter(NO_FEED, world.items, true, world.first, world.kept) : NO_FEED));
   useEffect(() => {
     if (world) return;
     const stop = new AbortController();
-    void watchFeed(read, (items, full, first, kept) => setState((s) => feedAfter(s, items, full, first, kept)),
+    void watchFeed(read, (items, full, first, kept, _got, missed) => setState((s) => feedAfter(s, items, full, first, kept, missed)),
       stop.signal, wakeablePause);
     return () => stop.abort();
   }, [read, world]);

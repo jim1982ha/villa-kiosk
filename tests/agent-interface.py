@@ -14,6 +14,7 @@ Run: python3 tests/agent-interface.py   (also part of `npm run test:proxy`)
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import importlib.util
 import json
 import os
@@ -1128,6 +1129,47 @@ async def main() -> None:
        and not proxy._fm_wakes_agent({"tickets": []}, {"tickets": [fault]})
        and proxy._fm_wakes_agent({"tickets": []}, {"tickets": [{**fault, "updates": [*fault["updates"],
                                                                                     {"status": "open", "kind": "help"}]}]}))
+    # the Agent's read of the records: the file read once per change, each answer the text written from the file alone
+    settled_s, proxy.STORE_SETTLED_S = proxy.STORE_SETTLED_S, 0.2
+    read_was, reads = proxy.FM_DATA.read_status, []
+    proxy.FM_DATA.read_status = lambda: (reads.append(1), read_was())[1]
+    await asyncio.sleep(0.3)
+
+    async def agent_reads(**headers):
+        r = await client.get("/agent/v1/fm-data", headers=bearer() | headers)
+        return await r.text()
+    fm_file = TMP / "data" / "fm-data.json"
+    whole = json.dumps({"data": proxy._fm_expire(json.loads(fm_file.read_text())), "rev": str(fm_file.stat().st_mtime_ns)})
+    tag = hashlib.sha256(whole.encode()).hexdigest()[:32]
+    texts = [await agent_reads(), await agent_reads(), await agent_reads(**{proxy.HELD_HEADER: ""}),
+             await agent_reads(**{proxy.HELD_HEADER: tag}), await client.get("/fm-data", headers=cookie("owner")),
+             await agent_reads(**{proxy.HELD_HEADER: tag})]
+    unchanged = json.dumps({"unchanged": True, "rev": str(fm_file.stat().st_mtime_ns), "tag": tag})
+    ck("the Agent's reads of the records, once the file is settled: the file read once, the same text as written from it",
+       len(reads) == 1 and texts[:2] == [whole, whole] and texts[2] == f'{whole[:-1]}, "tag": "{tag}"}}', (len(reads), texts[0][:80]))
+    ck("  ...and unchanged for the tag it holds, word for word, a page's read in between or not",
+       texts[3] == unchanged and texts[5] == unchanged, texts[3])
+    r = await put("/agent/v1/fm-data", headers=bearer(), json={"data": json.loads(whole)["data"], "rev": json.loads(whole)["rev"]})
+    after_save = json.loads(await agent_reads(**{proxy.HELD_HEADER: tag}))
+    ck("  ...its own save since: the very next read is the record at the new revision",
+       r.status == 200 and after_save.get("rev") == (await r.json())["rev"] != json.loads(whole)["rev"], after_save.get("rev"))
+    proxy.STORE_SETTLED_S, proxy.FM_DATA.read_status = settled_s, read_was
+    step = lambda n, **more: {"at": f"2026-10-30T09:{n:02d}:00Z", "status": "open", "note": f"n{n}", **more}  # noqa: E731
+    many = {"tickets": [{"id": f"f{i}", "updates": [step(1), step(2), step(2)]} for i in range(40)] + [{"id": "bare"}]}
+    def saved(**changed):
+        return {"tickets": [{**t, **({"updates": changed[t["id"]]} if t["id"] in changed else {})} for t in many["tickets"]]}
+    added = proxy._fm_steps_added
+    ck("the steps a save added, among faults it left as they were: none for a save that changed nothing",
+       added(many, saved()) == [] and added(many, json.loads(json.dumps(many))) == [])
+    ck("  ...the one step added to one fault, and to a fault that had none",
+       added(many, saved(f7=[step(1), step(2), step(2), step(3, kind="help")])) == [step(3, kind="help")]
+       and added(many, saved(bare=[step(5)])) == [step(5)])
+    ck("  ...a step written a second time is one added; the same steps in another order, or fewer, are none",
+       added(many, saved(f3=[step(1), step(2), step(2), step(2)])) == [step(2)]
+       and added(many, saved(f3=[step(2), step(1), step(2)])) == [] and added(many, saved(f3=[step(1)])) == [])
+    ck("  ...a step changed is one added, and a new fault's steps are all added",
+       added(many, saved(f9=[step(1), step(2), step(2, note="edited")])) == [step(2, note="edited")]
+       and added(many, {"tickets": [*many["tickets"], {"id": "new", "updates": [step(8), step(9)]}]}) == [step(8), step(9)])
 
     # ── the address people reach VESTA UI at (owner, 2026-12-07: the Agent's "#288-P1" link) ──
     print("\n  the public address, learnt from a signed-in browser through Cloudflare:")

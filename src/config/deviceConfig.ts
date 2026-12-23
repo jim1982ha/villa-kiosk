@@ -60,6 +60,7 @@ import type { FmContract } from "@/fm/fmTypes";
 import type { EntityMapping, TeleportPoint } from "@/types/scene.types";
 import { backendFetch } from "@/auth/sessionLost";
 import { storeSaveResult } from "@/utils/storeSave";
+import { heldReader } from "@/utils/storeRead";
 import {
   keyBy, diffKeyed, applyKeyed, applyKeyedMerging, keyedDiffIsEmpty, mineWins,
   type Keyed, type KeyedDiff, type StoreSaveResult,
@@ -504,23 +505,13 @@ interface SharedConfigFetch {
 
 /** Fetch the shared device config. Returns null on a transport/parse failure so
  *  the caller can distinguish "server has nothing yet" ({}) from "couldn't
- *  reach it" (null) — the latter must NOT overwrite what this device has. */
-export async function fetchSharedConfig(signal?: AbortSignal): Promise<SharedConfigFetch | null> {
-  try {
-    const resp = await backendFetch(ingressPath("device-config"), { credentials: "same-origin", signal });
-    if (!resp.ok) return null;
-    const data = (await resp.json()) as { config?: unknown; rev?: unknown };
-    const raw = data.config && typeof data.config === "object"
-      ? (data.config as Record<string, unknown>) : {};
-    return {
-      config: parseSharedConfig(data.config),
-      rev: typeof data.rev === "string" ? data.rev : "0",
-      raw,
-    };
-  } catch {
-    return null;
-  }
-}
+ *  reach it" (null) — the latter must NOT overwrite what this device has. A refresh with nothing new gives the copy
+ *  held (utils/storeRead heldReader, the one read the Facility record uses too). */
+export const fetchSharedConfig: (signal?: AbortSignal) => Promise<SharedConfigFetch | null> = heldReader("device-config", (d) => ({
+  config: parseSharedConfig(d.config),
+  rev: typeof d.rev === "string" ? d.rev : "0",
+  raw: d.config && typeof d.config === "object" ? (d.config as Record<string, unknown>) : {},
+}));
 
 /** Write the shared device config (owner only — the server 403s other roles).
  *  `expectedRev` is the revision this write was computed against; pass null

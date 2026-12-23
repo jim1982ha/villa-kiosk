@@ -11,16 +11,17 @@ const ASK_KEPT_MS = AGENT_CONTRACT.conversation.askKeptSeconds * 1000;
 /** How long VESTA's "I am answering" is believed after it last said it (it says it again every minute while it works). */
 const TYPING_MS = AGENT_CONTRACT.conversation.typingSeconds * 1000;
 
-/** What the page holds after a read: each key once (a rewrite, a newer number, in place of what it rewrites), what the
- *  add-on no longer keeps dropped (below `first`, or not among `kept`), oldest first. `full`: the read is everything the
- *  add-on keeps, so nothing held before stays. */
+/** What the page holds after a read: each key once (a rewrite, a newer number, in place of what it rewrites; the same
+ *  number given again, in place of the copy held: what a return's read says of it now, supervisor-proxy
+ *  _feed_handler), what the add-on no longer keeps dropped (below `first`, or not among `kept`), oldest first. `full`:
+ *  the read is everything the add-on keeps, so nothing held before stays. */
 export function mergeTurns(held: readonly Turn[], incoming: readonly Turn[], full: boolean, first = 0,
   kept: readonly number[] | null = null): Turn[] {
 
   const byKey = new Map<string, Turn>();
   for (const t of [...(full ? [] : stillKept(held, first, kept)), ...incoming]) {
     const was = byKey.get(t.key);
-    if (!was || was.seq < t.seq) byKey.set(t.key, t);
+    if (!was || was.seq <= t.seq) byKey.set(t.key, t);
   }
   return [...byKey.values()].sort(byTime);
 }
