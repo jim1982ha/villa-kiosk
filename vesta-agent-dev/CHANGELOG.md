@@ -1,3 +1,10 @@
+## 0.12.593
+
+- **The VESTA Agent uses less memory.** On a test copy started the way the villa starts it, it holds 198 MB instead of 254 MB one minute after its start.
+- **No more jumps without a key.** With a key Anthropic refuses, a question, a translation or a report used to hold about 180 MB more for about three minutes before giving up. It now gives the same answer at once.
+- **It starts faster after an update:** its page answers after about 2 seconds instead of 5 on the test copy.
+- Nothing changes in what the Agent does or says.
+
 ## 0.12.592
 
 - **You are told when the VESTA Agent is slow.** When it keeps standing still for 10 seconds or more during half an hour,
