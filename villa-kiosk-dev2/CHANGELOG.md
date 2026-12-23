@@ -1,3 +1,10 @@
+## 2.496.1090
+
+- **VESTA's server answers about 20 times faster when nothing changed.** It kept re-reading its whole files of tickets, Inbox cards and announcements at every question from a page or from the VESTA Agent. It now keeps them ready and reads a file again only when it changed. With 484 tickets, "have the tickets changed?" took 35 to 46 ms of work and now takes under 2. A save takes about half the work.
+- **Coming back to VESTA no longer downloads every Inbox card again.** A page that was in the background fetched all cards and announcements in full each time you returned to it (about 268 KB). It now fetches only what is new (about 1 KB). What you see, and when, is unchanged.
+- **Adding a card to a long Inbox is quicker,** and stays quick as the Inbox grows.
+- The server keeps about 10 MB more in memory for this.
+
 ## 2.496.1089
 
 - **Less stutter when the Cockpit holds many cards.** Each time a device reported, VESTA rebuilt every Inbox card and every ticket card, even with the Cockpit closed. With 484 tickets and 344 Inbox cards that took about a tenth of a second, several times a second: the stutter while walking in the villa. It now takes about a third of that (99 ms down to 35 ms on a test computer). What you see is unchanged.
