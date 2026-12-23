@@ -139,8 +139,8 @@ ck("  ...the notice sends each to the notice model and keeps no memory of its ow
      /erase=\{\{ title: "Delete message", detail: a\.title, writes: erases\.length, run:/.test(tab) && /eraseMessage\(m, token, backendFetch\)/.test(tab)
      && !/useSuperadminDelete/.test(tab));
   const ctx = src("messages/AnnouncementsContext.tsx");
-  ck("  ...and the page's watch hands what is kept to the merge", /\(items, full, first, kept\) =>/.test(ctx)
-     && /afterRead\(s\.kept, items, full, first, kept\)/.test(ctx));
+  ck("  ...and the page's watch hands what is kept to the merge", /\(items, full, first, kept, _got, missed\) =>/.test(ctx)
+     && /feedAfter\(s, items, full, first, kept, missed\)/.test(ctx) && /afterRead\(s\.kept, items, full, first, kept\)/.test(ctx));
 }
 const settingsSrc = src("components/settings/MessagesSettings.tsx");
 ck("\"Full-screen announcements\" offers the titles of the villa's own announcements the page holds (never VESTA's cards), never a read of its own",

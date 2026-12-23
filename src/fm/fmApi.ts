@@ -10,6 +10,7 @@ import {
   type FmCollection, type FmData, type FmSavedDocument, type FmTicket, type FmTicketUpdate, recapKind,
 } from "./fmTypes";
 import { backendFetch } from "@/auth/sessionLost";
+import { heldReader } from "@/utils/storeRead";
 import { refusalOf, storeSaveResult } from "@/utils/storeSave";
 import type { FmRetention } from "./fmEngine";
 import {
@@ -58,33 +59,14 @@ export function parseRetention(raw: unknown): FmRetention | null {
 
 type FmFetch = StoreFetch<FmData> & { retention: FmRetention | null };
 
-/** The last answer read and the add-on's `tag` for it (supervisor-proxy _store_get_handler). ⚠️ THE WHOLE RECORD CAME
- *  AGAIN AT EVERY REFRESH (audit, 2026-12-23: 850 KB, unpacked and read each time with nothing new in it): the tag sent
- *  back, the add-on says "unchanged" while it would give this profile the same copy, and this one is it. */
-let last: { tag: string; got: FmFetch } | null = null;
-
-export async function fetchFmData(signal?: AbortSignal): Promise<FmFetch | null> {
-  const held = last;
-  try {
-    const r = await backendFetch(ingressPath("fm-data"),
-      { credentials: "same-origin", signal, headers: { "X-VK-Held": held?.tag ?? "" } });
-    if (!r.ok) return null;
-    const d = (await r.json()) as { data?: unknown; rev?: unknown; retention?: unknown; tag?: unknown; unchanged?: unknown };
-    if (d.unchanged === true) return held && d.tag === held.tag ? { ...held.got } : null;
-    const raw = d.data && typeof d.data === "object"
-      ? (d.data as Record<string, unknown>) : {};
-    const got: FmFetch = {
-      doc: parseFmData(d.data),
-      rev: typeof d.rev === "string" ? d.rev : "0",
-      raw,
-      retention: parseRetention(d.retention),
-    };
-    last = typeof d.tag === "string" && d.tag ? { tag: d.tag, got } : null;      // an older add-on gives none
-    return { ...got };
-  } catch {
-    return null;
-  }
-}
+/** The Facility record as the add-on gives it to this profile; a refresh with nothing new gives the copy held
+ *  (utils/storeRead heldReader, the one read the villa's settings use too). */
+export const fetchFmData: (signal?: AbortSignal) => Promise<FmFetch | null> = heldReader("fm-data", (d) => ({
+  doc: parseFmData(d.data),
+  rev: typeof d.rev === "string" ? d.rev : "0",
+  raw: d.data && typeof d.data === "object" ? (d.data as Record<string, unknown>) : {},
+  retention: parseRetention(d.retention),
+}));
 
 /** A body smaller than this is sent as it is. */
 const PACK_FROM = 32_000;

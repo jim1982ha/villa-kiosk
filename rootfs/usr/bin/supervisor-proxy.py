@@ -2002,18 +2002,24 @@ FM_PROTECTED_COLLECTIONS = ("completions", "costs", "tickets")
 FM_CLEARED_FAULT_RETENTION_DAYS = 90
 
 
-def _fm_ticket_expired(ticket, now: float) -> bool:
-    """True when this closed fault is past its retention window."""
+def _fm_ticket_window(ticket) -> tuple[float, int] | None:
+    """(when this fault was closed, the days it is kept after: 0 for ever), or None for one that is not closed or
+    whose closing cannot be dated: THE reading of a fault's window, for whether it expired and for when it will."""
     if not isinstance(ticket, dict) or ticket.get("status") != "resolved":
-        return False
+        return None
     last = _fm_last_resolution(ticket)
     resolved_at = _iso_epoch(last.get("at")) if last else None
     if resolved_at is None:
         resolved_at = _iso_epoch(ticket.get("resolvedAt"))
     if resolved_at is None:
-        return False                      # cannot tell when: kept
-    days = FM_CLEARED_FAULT_RETENTION_DAYS if last and _fm_cleared_step(last) else _evidence_retention_days()
-    return days > 0 and now - resolved_at > days * 86400
+        return None                       # cannot tell when: kept
+    return resolved_at, FM_CLEARED_FAULT_RETENTION_DAYS if last and _fm_cleared_step(last) else _evidence_retention_days()
+
+
+def _fm_ticket_expired(ticket, now: float) -> bool:
+    """True when this closed fault is past its retention window."""
+    window = _fm_ticket_window(ticket)
+    return window is not None and window[1] > 0 and now - window[0] > window[1] * 86400
 
 
 # ⚠️ HOW A FAULT WAS CLOSED: THE APP'S ANSWER, NOT A COPY (architecture review, 2026-10-15). This took the last step
@@ -2099,6 +2105,22 @@ def _fm_expire(doc, now: float | None = None, judged=None):
         out["costs"] = [k for k in doc["costs"] if not _fm_dated_expired(k, now, days)]
     changed = any(isinstance(doc.get(k), list) and len(out[k]) != len(doc[k]) for k in ("tickets", "completions", "costs"))
     return out if changed else doc
+
+
+def _fm_kept_until(kept, now: float) -> float:
+    """The moment the next record of `kept` (what _fm_expire kept at `now`) passes its window: until then the same
+    file and the same records-kept days give the same record (_store_get_handler `stands`). A fault's is its closing
+    plus its days, a completion's and a cost's their date plus the days. A date already passed is not one: that record
+    is kept for another reason (a task's latest completion, a fault's work), which only a fault's going or a write
+    changes. Nothing dated: never."""
+    if not isinstance(kept, dict):
+        return math.inf
+    days = _evidence_retention_days()
+    windows = [_fm_ticket_window(t) for t in kept.get("tickets") or () if isinstance(kept.get("tickets"), list)]
+    windows += [(_iso_epoch(r.get("at")), days) for name in ("completions", "costs") if isinstance(kept.get(name), list)
+                for r in kept[name] if isinstance(r, dict)]
+    return min((at + d * 86400 for at, d in filter(None, windows)
+                if at is not None and d > 0 and at + d * 86400 >= now - HELD_MARGIN_S), default=math.inf)
 
 
 # A guest may append at most this many reports in one write. One is the normal
@@ -3086,6 +3108,39 @@ def _stores_written(store: "JsonStore") -> None:
             print(f"[supervisor-proxy] after a save of {store.name}: {type(err).__name__}: {err}", flush=True)
 
 
+#: A file changed less than this long ago is read again each time: two writes inside one tick of the disk's clock
+#: would look like one file (JsonStore.held).
+STORE_SETTLED_S = 2.0
+#: How long before a held answer's next change by age it stops being held (Reading.derived): the clock that judged it
+#: and the one that asks are read a moment apart.
+HELD_MARGIN_S = 1.0
+
+
+class Reading:
+    """One reading of a store's file (JsonStore.held): its document, whether the file could be read, and what was
+    worked out from THIS reading (`derived`), which goes when the file is read again. ⚠️ NEVER CHANGED IN PLACE: every
+    reader of the same file is handed this one object."""
+    __slots__ = ("value", "readable", "kept", "memo")
+
+    def __init__(self, value, readable: bool, kept: bool):
+        self.value, self.readable, self.kept, self.memo = value, readable, kept, {}
+
+    def derived(self, name: str, make, until=None, key=None):
+        """`make()`, worked out once per reading: the same answer while `key` (what else it depends on: a setting) is
+        the same and the clock is between the moment it was worked out and `until(answer, now)`, the moment its age
+        changes it (None: it depends on this reading and `key` alone; a clock set back is worked out again). A reading
+        that is not kept (JsonStore.held) works it out each time."""
+        hit = self.memo.get(name)
+        now = time.time()
+        if hit is not None and hit[0] == key and hit[2] <= now < hit[3]:
+            return hit[1]
+        value = make()
+        if self.kept:
+            self.memo[name] = (key, value, -math.inf, math.inf) if until is None else \
+                (key, value, now, until(value, now) - HELD_MARGIN_S)
+        return value
+
+
 class JsonStore:
     """ONE JSON document in the data directory, and everything that makes
     writing it safe: its path (resolved at call time, see DATA_DIR), its lock,
@@ -3112,6 +3167,9 @@ class JsonStore:
         # today's shape. Every read hands that over, every write stores it (an older page cached on a tablet may still
         # send the old shape), and `settle` writes it back once at start. Its readers read today's shape only.
         self.migrate = migrate
+        #: (the file it was read from, that Reading), replaced whole: a read on a worker thread and one on the loop
+        #: never see one half of each (`held`)
+        self._held: tuple = (None, None)
 
     @property
     def path(self) -> str:
@@ -3125,6 +3183,28 @@ class JsonStore:
         """(value, readable) — see _read_json_store_status; in today's shape (`migrate`)."""
         value, readable = _read_json_store_status(self.path, self.empty)
         return (self.migrate(value) if readable and self.migrate else value), readable
+
+    def held(self) -> Reading:
+        """What `read_status` gives, READ ONCE PER CHANGE OF THE FILE, NOT ONCE PER ASK (2026-12-23: the Agent waited
+        18 s while every ask read the whole settings file; 2026-12-24: each read of the Facility record, 857 KB, cost
+        35 ms and each idle wait of a page read its feeds whole, with nothing new in them). The same file (its place,
+        its number, its size and its two dates, all unchanged and settled: STORE_SETTLED_S) gives the Reading made from
+        it; anything else is read, so a save by this process or a file put in its place by another is the very next
+        answer. No file: read each time (empty, as ever). ⚠️ ONE COPY PER STORE, FOR READERS THAT CHANGE NOTHING: a
+        save (`update`) reads the file itself, and so does every door that lets someone in or acts on the villa."""
+        path = self.path
+        try:
+            st = os.stat(path)
+            file = (path, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+            settled = time.time() - max(st.st_mtime, st.st_ctime) >= STORE_SETTLED_S
+        except OSError:
+            file, settled = None, False
+        held_file, reading = self._held
+        if settled and file == held_file:
+            return reading
+        reading = Reading(*self.read_status(), kept=settled)
+        self._held = (file, reading) if settled else (None, None)
+        return reading
 
     async def settle(self) -> bool:
         """Write the stored document back in today's shape, once, when it is not (at start). True when it wrote."""
@@ -3199,7 +3279,7 @@ def _store_unreadable_response(key: str) -> web.Response:
 HELD_HEADER = "X-VK-Held"
 
 
-def _store_get_handler(store: JsonStore, key: str, *, view=None, tidy=None, published=None):
+def _store_get_handler(store: JsonStore, key: str, *, view=None, tidy=None, published=None, stands=None):
     """The GET door of one store: `{key: document, "rev": revision}`. Who may
     read it is its route's door (_routes), checked before this runs.
 
@@ -3210,12 +3290,22 @@ def _store_get_handler(store: JsonStore, key: str, *, view=None, tidy=None, publ
     Facility record's retention windows, _fm_retention) — never inside it, so
     a client writing its copy back never stores it.
 
+    ⚠️ THE FILE IS READ, TIDIED AND WRITTEN OUT ONCE PER CHANGE (JsonStore.held; 2026-12-24: 35 ms a read of the
+    Facility record at 857 KB, 17 of them on the loop that answers every page, even to say "unchanged"). `stands`:
+    `(until(tidied, now), by())`, how long a tidied document stays the answer for the same file: until the moment the
+    next record passes its window, while `by()` (the setting the windows come from) is the same. Without it the tidy
+    runs at every read. The text and its tag are kept for the document everyone with the whole view is given, one per
+    door (the pages' and the Agent's say different things beside it); another view (a guest's) is written out each
+    time.
+
     ⚠️ A READER THAT HOLDS THE ANSWER ALREADY IS TOLD SO (audit, 2026-12-23: the whole Facility record, 850 KB, was sent
     again at every refresh with nothing new in it). A reader that asks with HELD_HEADER (the tag it holds, empty the first time) is given
     a `tag` with its answer, and sending it back gets `{"unchanged": true, "rev", "tag"}` and no document while it
     would be given the same one. The tag is of what
     THIS caller is given (after `tidy`, `view` and `published`), never of the file alone: a record that expired by age,
     another profile's view or a new retention is a change. A reader that does not ask gets the document and no tag, as ever."""
+    text_of = f"text {key} {id(view)} {id(published)}"      # this door's own place in the reading (Reading.memo)
+
     async def get_handler(request: web.Request) -> web.Response:
         # This store changes on every edit from any device and every client
         # is expected to see the current value within one heartbeat (see
@@ -3231,14 +3321,32 @@ def _store_get_handler(store: JsonStore, key: str, *, view=None, tidy=None, publ
         # ⚠️ THE REVISION FIRST: a write landing between the two then leaves this caller a new copy under an older
         # revision (its next write is refused and rebased), never an old copy under the new one (written over blind).
         beside = {"rev": store.rev(), **(published() if published else {})}
-        stored = await asyncio.to_thread(store.read)
-        if tidy is not None:
-            stored = tidy(stored)
+
+        def read() -> tuple[Reading, object]:
+            reading = store.held()
+            if tidy is None:
+                return reading, reading.value
+            if stands is None:
+                return reading, tidy(reading.value)
+            return reading, reading.derived("tidied", lambda: tidy(reading.value), stands[0], stands[1]())
+
+        reading, stored = await asyncio.to_thread(read)
         doc = view(request, stored) if view else stored
+        # the text of this very document beside these very values, or it is written out (and kept: the whole view)
+        hit = reading.memo.get(text_of)
+        if hit is not None and hit[0] is doc and hit[1] == beside:
+            text = hit[2]
+        else:
+            text = json.dumps({key: doc, **beside})
+            if doc is stored and reading.kept:
+                reading.memo[text_of] = (doc, beside, text, [])
         if (held := request.headers.get(HELD_HEADER)) is None:
-            return web.json_response({key: doc, **beside}, headers={"Cache-Control": "no-store"})
-        text = json.dumps({key: doc, **beside})
-        tag = hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+            return web.Response(text=text, content_type="application/json", headers={"Cache-Control": "no-store"})
+        hit = reading.memo.get(text_of)
+        tagged = hit[3] if hit is not None and hit[2] is text else []
+        if not tagged:
+            tagged.append(hashlib.sha256(text.encode("utf-8")).hexdigest()[:32])
+        tag = tagged[0]
         if held == tag:
             return web.json_response({"unchanged": True, **beside, "tag": tag}, headers={"Cache-Control": "no-store"})
         return web.Response(text=f'{text[:-1]}, "tag": "{tag}"}}', content_type="application/json",
@@ -3834,7 +3942,8 @@ device_config_put_handler = _store_put_handler(DEVICE_CONFIG, "config")
 # difference is who may write it. /agent/v1/fm-data opens the SAME store.
 FM_DATA = JsonStore("fm-data.json", {}, FM_DATA_MAX_BYTES)
 fm_data_get_handler = _store_get_handler(
-    FM_DATA, "data", view=_fm_reader_view, tidy=_fm_expire, published=_fm_retention)
+    FM_DATA, "data", view=_fm_reader_view, tidy=_fm_expire, published=_fm_retention,
+    stands=(_fm_kept_until, lambda: _evidence_retention_days()))
 fm_data_put_handler = _store_put_handler(
     FM_DATA, "data",
     # "guest" is admitted at the ROLE gate (its door asks reportFault) but
@@ -4042,7 +4151,8 @@ def _fm_agent_write_guard(request: web.Request, body, old, new):
     return None
 
 
-agent_fm_get_handler = _store_get_handler(FM_DATA, "data", tidy=_fm_expire)
+agent_fm_get_handler = _store_get_handler(FM_DATA, "data", tidy=_fm_expire,
+                                          stands=(_fm_kept_until, lambda: _evidence_retention_days()))
 agent_fm_put_handler = _store_put_handler(
     FM_DATA, "data", merge=_fm_agent_merge, guard=_fm_agent_write_guard, after=_fm_after_write,
     require_rev=True, tidy=_fm_expire)
@@ -4284,35 +4394,17 @@ VILLA_SETTINGS: dict[str, VillaSetting] = {
 }
 
 
-#: (the file they were read from, the settings as last read from it), replaced whole: a read on a worker thread and one
-#: on the loop never see one half of each (_villa_settings_stored).
-_VILLA_SETTINGS_READ: dict = {"held": (None, None)}
-#: A file changed less than this long ago is read again each time: two writes inside one tick of the disk's clock
-#: would look like one file.
-VILLA_SETTINGS_SETTLED_S = 2.0
-
-
 def _villa_settings_stored() -> dict | None:
     """Each of VILLA_SETTINGS as the villa's file stores it (NOT_STORED when it does not), or None when the file cannot
     be read. ⚠️ THE FILE IS READ ONCE PER CHANGE, NOT ONCE PER ASK (2026-12-23: the Agent waited 18 s for an answer):
     every repaired fault of the Facility record asked for `recordsKeptDays` at every read and save of the record, each
-    ask read and parsed the whole settings file, on the loop that answers every page. The same file (its place, its
-    number, its size and its two dates, all unchanged and settled) gives what was read from it; anything else is read."""
-    path = DEVICE_CONFIG.path
-    try:
-        st = os.stat(path)
-        file = (path, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
-        settled = time.time() - max(st.st_mtime, st.st_ctime) >= VILLA_SETTINGS_SETTLED_S
-    except OSError:
-        file, settled = None, False
-    held_file, held = _VILLA_SETTINGS_READ["held"]
-    if settled and file == held_file:
-        return held
-    doc, readable = DEVICE_CONFIG.read_status()
-    stored = ({name: doc.get(name, NOT_STORED) if isinstance(doc, dict) else NOT_STORED for name in VILLA_SETTINGS}
-              if readable else None)
-    _VILLA_SETTINGS_READ["held"] = (file, stored) if settled else (None, None)
-    return stored
+    ask read and parsed the whole settings file, on the loop that answers every page. The store's own holding
+    (JsonStore.held): the same file, unchanged and settled, gives what was read from it; anything else is read."""
+    reading = DEVICE_CONFIG.held()
+    doc = reading.value
+    return reading.derived("settings", lambda: (
+        {name: doc.get(name, NOT_STORED) if isinstance(doc, dict) else NOT_STORED for name in VILLA_SETTINGS}
+        if reading.readable else None))
 
 
 def _villa_setting(name: str):
@@ -4450,8 +4542,11 @@ class Feed:
     first kind; the reports and VESTA's conversation (tickets 20-21 of "One inbox") bring only their record, their
     merge and their tidy."""
 
-    def __init__(self, store: "JsonStore", tidy, after=None):
+    def __init__(self, store: "JsonStore", tidy, after=None, stands=None):
         self.store, self.tidy, self.after = store, tidy, after
+        # `(until(kept, now), by())`: how long what `tidy` kept of one file stays what it keeps (`seen`); None: tidied
+        # at every read
+        self.stands = stands
         store.rolls = True
         # ⚠️ THE LAST NUMBER GIVEN, KEPT APART (review Q round 2): numbered from what is stored, a store tidied empty
         # (every record past the records-kept days) started again at 1, and an open page took the next one for a store
@@ -4469,6 +4564,21 @@ class Feed:
     def items(self) -> list:
         """What is kept now (tidied, records with a number only). Blocking: called on a worker thread."""
         return self.tidy(self.store.read())
+
+    def seen(self) -> tuple[object, list]:
+        """(what the file holds, what is kept of it now), for a page's wait and its list of what is still kept: FROM THE
+        STORE'S ONE READING (JsonStore.held), the file read and tidied once per change and not at every wait
+        (2026-12-24: an open page with nothing new read each feed whole three times every 25 s, five for a profile
+        without cameras, 9 ms a pass at 637 KB). ⚠️ FOR READS THAT CHANGE NOTHING: a page's read, and which photos are
+        the current notification's (_current_photos: the ones a read names to a profile without cameras, and the ones
+        a photo's door, announcement_photo_handler, serves it; the same file gives the same reading, so the same
+        answer as the file itself). A press, a conversation's file's door (_turn_only) and a sweep read the file itself
+        (`items`). Blocking on a change: called on a worker thread."""
+        reading = self.store.held()
+        if self.stands is None:
+            return reading.value, self.tidy(reading.value)
+        return reading.value, list(reading.derived("tidied", lambda: self.tidy(reading.value),
+                                                   self.stands[0], self.stands[1]()))
 
     async def add(self, make, merge=lambda stored, rec: stored + [rec]) -> dict:
         """Keep the record `make(seq)` makes, numbered one above the last, `merge`d into what is kept (one line per
@@ -4512,12 +4622,11 @@ class Feed:
     async def read(self, after: int | None, wait_s: float) -> tuple[list, int, int]:
         """(the records after `after` — all with None —, the last number given, and the FIRST still kept: a page drops
         what it holds below it, so a tablet left on lists exactly what the add-on keeps, never a record tidied away
-        long ago — review Q round 2). With `after`, an answer with nothing waits up to `wait_s` for the next one. A
-        last number below the page's own means the store started again (a reinstall): answered at once, so the page
-        reads it whole."""
+        long ago — review Q round 2). With `after`, an answer with nothing waits up to `wait_s` for the next one (0:
+        answered at once, a page that came back asking what it missed). A last number below the page's own means the
+        store started again (a reinstall): answered at once, so the page reads it whole."""
         def answer() -> tuple[list, int, int, bool]:
-            stored = self.store.read()
-            items = self.tidy(stored)
+            stored, items = self.seen()
             last = self._last(items)
             first = min((a["seq"] for a in items), default=last + 1)
             pruned = isinstance(stored, list) and len(items) < len(stored)
@@ -4533,7 +4642,7 @@ class Feed:
                 await self.store.update(self.tidy, after=self.after)
             except (StoreUnreadable, StoreTooLarge, OSError):
                 pass
-        if after is not None and not items and last >= after:
+        if after is not None and not items and last >= after and wait_s > 0:
             try:
                 await asyncio.wait_for(kept.wait(), wait_s)
             except asyncio.TimeoutError:
@@ -4926,6 +5035,18 @@ def _announcements_kept(items: list, now: float, days: int, max_bytes: int) -> l
     return _telemetry_ring_after(kept, len(kept), max_bytes)
 
 
+def _records_kept_until(kept: list, now: float) -> float:
+    """The moment the oldest of `kept` (what _announcements_kept kept at `now`) passes the records-kept days: until
+    then the same file and the same days keep the same records (Feed `stands`). Kept for ever, or none dated: never."""
+    days = _evidence_retention_days()
+    ends = [at + days * 86400 for a in kept if (at := _iso_epoch(a.get("at"))) is not None] if days > 0 else []
+    return min((end for end in ends if end >= now - HELD_MARGIN_S), default=math.inf)
+
+
+#: What a feed kept by the records-kept days hands its Feed as `stands`.
+RECORDS_KEPT_STANDS = (_records_kept_until, lambda: _evidence_retention_days())
+
+
 def _announcements_tidy(items) -> list:
     return _announcements_kept(items if isinstance(items, list) else [], time.time(),
                                _evidence_retention_days(), ANNOUNCEMENTS_MAX_BYTES)
@@ -4933,7 +5054,7 @@ def _announcements_tidy(items) -> list:
 
 #: The villa's announcements, the feed's first kind: one line per key, kept the records-kept days, a photo swept with
 #: the announcement that named it.
-ANNOUNCED = Feed(ANNOUNCEMENTS, _announcements_tidy, after=_sweep_announcement_photos)
+ANNOUNCED = Feed(ANNOUNCEMENTS, _announcements_tidy, after=_sweep_announcement_photos, stands=RECORDS_KEPT_STANDS)
 
 
 async def _record_announcement(_app: web.Application, event) -> dict | None:
@@ -5313,7 +5434,7 @@ async def _current_photos() -> set:
     so each gives its newest and the later of the two decides."""
     newest = []
     for feed in (ANNOUNCED, MESSAGED):
-        items = [a for a in await asyncio.to_thread(feed.items) if isinstance(a, dict)]
+        items = [a for a in (await asyncio.to_thread(feed.seen))[1] if isinstance(a, dict)]
         newest += [max(items, key=lambda a: a["seq"])] if items else []
     newest.sort(key=lambda a: _iso_epoch(a.get("at")) or 0)
     return _current_photo_names(newest[-1:], time.time(), await asyncio.to_thread(_ring_current_s))
@@ -5329,22 +5450,37 @@ def _after_of(request: web.Request) -> int | None | web.Response:
 
 def _feed_handler(feed: "Feed", field: str, own=None, said=None):
     """A page's read of one feed — `{field: [...], "last": seq, "first": seq}`, every profile. With `?after=<seq>`, only
-    the newer ones, the answer waiting up to ANNOUNCEMENT_WAIT_S for one to arrive. ⚠️ ONE READ FOR EVERY FEED (owner,
+    the newer ones, the answer waiting up to ANNOUNCEMENT_WAIT_S for one to arrive; with `&wait=0` it never waits: a
+    page that came back (a phone woken, a tab returned to) asks what it missed and which numbers are still kept, where
+    it read the whole feed again (audit, 2026-12-24: 220 KB packed at every return). ⚠️ ONE READ FOR EVERY FEED (owner,
     2026-10-28: "the same code … consistently used"): the villa's announcements and VESTA's messages are answered by
     this one, the guest's photo rule included — a profile that may not view cameras is told only the current
     notification's photos (_current_photos; announcement_photo_handler refuses it the others too), and never a
-    conversation's pictures (none is ever the current notification's). `own(record, profile)`: the records this session's profile reads, when a feed holds several
+    conversation's pictures (none is ever the current notification's).
+    ⚠️ AFTER A RETURN'S READ THE PAGE HOLDS WHAT A WHOLE READ GIVES THIS CALLER NOW (review, 2026-12-24: a guest kept a
+    ring's photos after coming back, where the whole read it made before took them away at that moment). A record
+    never changes under its number (a rewrite takes a new one, Feed.add), so what a page holds is what a whole read
+    gives, except what this door makes of a record by the clock: the photos named to a profile without cameras
+    (current, then not; or current again when a newer notice is erased). To that profile a `wait=0` answer therefore
+    carries again every kept record that names photos, as it is told them now: the page puts each in place of its own
+    copy (messagesModel.mergeAnnouncements, conversationModel.mergeTurns) and announces none (feed.ts `missed`).
+    `own(record, profile)`: the records this session's profile reads, when a feed holds several
     profiles' (VESTA's conversation: each its own, never another's); `said()`: what else the read answers."""
     async def handler(request: web.Request) -> web.Response:
         if isinstance(after := _after_of(request), web.Response):
             return after
         profile = _role_for(request)
         mine = (lambda a: own(a, profile)) if own else (lambda a: True)
-        items, last, first = await feed.read(after, ANNOUNCEMENT_WAIT_S)
+        came_back = after is not None and request.query.get("wait") == "0"
+        items, last, first = await feed.read(after, 0 if came_back else ANNOUNCEMENT_WAIT_S)
         items = [a for a in items if mine(a)]
         # every number still kept: a page drops what it holds that is not (one erased: message_erase_handler)
-        kept = [a["seq"] for a in await asyncio.to_thread(feed.items) if mine(a)]
+        seen = [a for a in (await asyncio.to_thread(feed.seen))[1] if mine(a)]
+        kept = [a["seq"] for a in seen]
         if not _may(profile, "viewCameras"):
+            if came_back:
+                given = {a["seq"] for a in items}
+                items += [a for a in seen if a["seq"] <= after and a["seq"] not in given and a.get("photos")]
             current = await _current_photos()
             items = [_photos_seen(a, current) for a in items]
         return web.json_response({field: items, "last": last, "first": first, "kept": kept, **(said() if said else {})},
@@ -5561,7 +5697,7 @@ def _vesta_messages_tidy(items) -> list:
 
 #: VESTA's messages, the feed's second kind: one line per key (a rewrite REPLACES, keeping the first one's photos), a
 #: photo swept with the record that named it.
-MESSAGED = Feed(MESSAGES, _vesta_messages_tidy, after=_sweep_announcement_photos)
+MESSAGED = Feed(MESSAGES, _vesta_messages_tidy, after=_sweep_announcement_photos, stands=RECORDS_KEPT_STANDS)
 
 
 async def agent_vesta_message_handler(request: web.Request) -> web.Response:
@@ -5815,7 +5951,7 @@ ASKED = Feed(ASKS, lambda items: _asks_kept(items, time.time()))
 #: records-kept days, a picture swept with the turn that named it.
 CONVERSED = Feed(TURNS, lambda items: _announcements_kept(items if isinstance(items, list) else [], time.time(),
                                                           _evidence_retention_days(), CONVERSATION_MAX_BYTES),
-                 after=_after_conversation)
+                 after=_after_conversation, stands=RECORDS_KEPT_STANDS)
 
 
 def _vesta_online() -> bool:
@@ -5932,7 +6068,9 @@ FM_WAKING_STATUSES = frozenset({"in_progress", "resolved"})
 
 def _fm_steps_added(old, new) -> list:
     """The steps a write added to the faults, each record's against what it held before (a new record: all of its own).
-    Pure — tests/agent-interface.py drives it."""
+    A fault whose steps are the ones it held added none and is not looked into (2026-12-24: 484 faults were each
+    written out step by step at every save, to find the one step a person added). Pure — tests/agent-interface.py
+    drives it."""
     def steps(doc) -> dict:
         tickets = doc.get("tickets") if isinstance(doc, dict) else None
         return {t["id"]: [u for u in (t.get("updates") or []) if isinstance(u, dict)]
@@ -5940,6 +6078,8 @@ def _fm_steps_added(old, new) -> list:
     before = steps(old)
     added = []
     for tid, ups in steps(new).items():
+        if ups == before.get(tid):
+            continue
         had = [json.dumps(u, sort_keys=True) for u in before.get(tid, [])]
         for u in ups:
             seen = json.dumps(u, sort_keys=True)

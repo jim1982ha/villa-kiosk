@@ -386,7 +386,24 @@ export const messagesToErase = (a: Announcement, villa: readonly Announcement[])
 export function mergeAnnouncements(held: readonly Announcement[], incoming: readonly Announcement[]): Announcement[] {
   // each record once (a re-read brings the same number again), then none another stands in place of (supersedes)
   const all = [...new Map([...held, ...incoming].map((a) => [idOf(a), a] as const)).values()];
-  return all.filter((a) => !all.some((b) => supersedes(b, a))).sort((x, y) => x.seq - y.seq);
+  // ⚠️ EVERY RECORD WAS ASKED OF EVERY OTHER (audit, 2026-12-24: 47 ms at 1,500 messages, at every arriving one). What
+  // `supersedes` asks, answered from two tables read once: the newest number under each key of a feed, and who takes
+  // each run or key (two takers at most are kept: enough to tell "another than itself").
+  const newest = new Map<string, number>();
+  const takers = new Map<string, Announcement[]>();
+  const keyOf = (a: Announcement) => `${a.feed ?? ""}\n${a.key}`;
+  for (const a of all) {
+    if (a.key !== null && !((newest.get(keyOf(a)) ?? -Infinity) >= a.seq)) newest.set(keyOf(a), a.seq);
+    for (const t of a.takes ?? []) {
+      const by = takers.get(t);
+      if (!by) takers.set(t, [a]);
+      else if (by.length < 2 && by[0] !== a) by.push(a);
+    }
+  }
+  const taken = (a: Announcement, t: string | null | undefined) => (takers.get(t as string) ?? []).some((b) => b !== a);
+  const replaced = (a: Announcement) => (a.key !== null && (newest.get(keyOf(a)) as number) > a.seq)
+    || (a.feed !== "vesta" && (taken(a, a.run) || (a.key !== null && taken(a, a.key))));
+  return all.filter((a) => !replaced(a)).sort((x, y) => x.seq - y.seq);
 }
 
 /** What a read of the add-on's feed (messages/feed watchFeed) changes on the page: what it holds now, and what just

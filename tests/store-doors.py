@@ -249,6 +249,16 @@ async def main() -> None:
     waited = asyncio.get_running_loop().time() - t0
     ck("  ...but at once when the page holds more than the store (it started again)", body["announcements"] == []
        and body["last"] == 2 and waited < 2, (body, round(waited, 2)))
+    # a page that came back asks what it missed (audit, 2026-12-24): answered at once, the numbers still kept named
+    t0 = asyncio.get_running_loop().time()
+    status, body = await call("GET", "/announcements?after=2&wait=0", guest)
+    waited = asyncio.get_running_loop().time() - t0
+    ck("a page that came back and missed nothing is told so at once, with every number still kept",
+       status == 200 and body == {"announcements": [], "last": 2, "first": 1, "kept": [1, 2]} and waited < 2,
+       (body, round(waited, 2)))
+    status, body = await call("GET", "/announcements?after=1&wait=0", guest)
+    ck("  ...and one that missed an announcement is given it alone",
+       [a["message"] for a in body["announcements"]] == ["<b>Two</b>"] and body["kept"] == [1, 2], body)
     proxy.ANNOUNCEMENT_WAIT_S = 0.2
     status, _ = await call("GET", "/announcements?after=x", guest)
     ck("  ...and refuses an after that is no number", status == 400, status)
@@ -282,6 +292,9 @@ async def main() -> None:
     status, body = await call("GET", "/announcements", guest)
     ck("  ...nor when every one was tidied away", [a["seq"] for a in body["announcements"]] == [7] and body["last"] == 7, body)
     ck("each answer says the first number still kept: a page drops what it holds below it", body["first"] == 7, body)
+    status, body = await call("GET", "/announcements?after=2&wait=0", guest)
+    ck("  ...a page that came back holding only numbers tidied away since is given all that is kept, and its first",
+       [a["seq"] for a in body["announcements"]] == [7] and body["first"] == 7 and body["kept"] == [7], body)
 
     # ── one line per key, with its photos (2.496.558, 2026-10-28; a list of them: "One visit, one story", 2.496.731) ──
     print("  /announcements, one line per key, with its photos:")
@@ -352,7 +365,7 @@ async def main() -> None:
         reads.append(1)
         return was()
     proxy.DEVICE_CONFIG.read_status = counted
-    settled_s, proxy.VILLA_SETTINGS_SETTLED_S = proxy.VILLA_SETTINGS_SETTLED_S, 0.2
+    settled_s, proxy.STORE_SETTLED_S = proxy.STORE_SETTLED_S, 0.2
     cfg_file.write_text(json.dumps({"recordsKeptDays": 30}))
     first = [proxy._evidence_retention_days() for _ in range(3)]
     ck("a settings file changed a moment ago is read at every ask (just under the settling time)",
@@ -374,7 +387,7 @@ async def main() -> None:
     ck("  ...no file: the default, never the last file's answer",
        proxy._evidence_retention_days() == proxy.RECORDS_KEPT_DAYS.default, proxy._evidence_retention_days())
     cfg_file.write_text("{}")
-    proxy.VILLA_SETTINGS_SETTLED_S = settled_s
+    proxy.STORE_SETTLED_S = settled_s
     proxy.DEVICE_CONFIG.read_status = was
     if kept_cfg is None:
         cfg_file.unlink()
@@ -816,6 +829,7 @@ asyncio.run(migrated_on_load_and_put())
 print("  the close the server judges a fault by (the agreement's histories):")
 H = json.loads((ROOT / "rootfs" / "usr" / "share" / "vesta" / "agent-contract.json").read_text())["ticketUpdate"]["histories"]
 now = proxy._iso_epoch(H["now"])
+RECORDS_DAYS_AS_STORED = proxy._evidence_retention_days
 proxy._evidence_retention_days = lambda: H["evidenceDays"]
 ck("the agreement holds the histories both sides read", len(H["cases"]) >= 10, len(H["cases"]))
 for c in H["cases"]:
@@ -1483,6 +1497,531 @@ async def critical_devices() -> None:
 
 
 asyncio.run(critical_devices())
+
+
+async def held_stores() -> None:
+    """A store's file is read once per change, never once per ask, and every answer is the one a fresh read gives."""
+    print("\n  a store read once per change of its file:")
+    import hashlib
+    data = Path(tempfile.mkdtemp(prefix="vk-once-"))
+    (data / "options.json").write_text(json.dumps({"owner_pin": "1234"}))
+    (data / "device-config.json").write_text(json.dumps({"recordsKeptDays": 60}))
+    fm = data / "fm-data.json"
+    real_now, day = time.time, 86400
+    iso = lambda ago: datetime.fromtimestamp(real_now() - ago, timezone.utc).isoformat()  # noqa: E731
+    # a cleared fault one hour short of its window, a cost 40 days old (kept 60), a fault still open
+    closed = iso(proxy.FM_CLEARED_FAULT_RETENTION_DAYS * day - 3600)
+    doc = {"tickets": [{"id": "t1", "title": "Pump", "status": "resolved", "resolvedAt": closed, "photoIds": [],
+                        "updates": [{"at": closed, "status": "resolved", "kind": "cleared", "by": "Owner"}]},
+                       {"id": "t2", "title": "Gate", "status": "open", "photoIds": [], "updates": []}],
+           "costs": [{"id": "c1", "at": iso(40 * day), "amount": 1}], "completions": [], "schedules": []}
+    fm.write_text(json.dumps(doc))
+    client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
+    await client.start_server()
+    settled_s, proxy.STORE_SETTLED_S = proxy.STORE_SETTLED_S, 0.2
+    was, reads = proxy.FM_DATA.read_status, []
+    proxy.FM_DATA.read_status = lambda: (reads.append(1), was())[1]
+    days_was, proxy._evidence_retention_days = proxy._evidence_retention_days, RECORDS_DAYS_AS_STORED   # the villa's own
+
+    async def get(role="owner", held=None, path="/fm-data"):
+        r = await client.get(path, headers=cookie(role) | ({} if held is None else {proxy.HELD_HEADER: held}))
+        return r.status, await r.text()
+
+    def fresh(stored, **beside) -> str:
+        """The answer as it is written from the file alone: the text a reader was given before anything was held."""
+        return json.dumps({"data": stored, "rev": str(fm.stat().st_mtime_ns), **proxy._fm_retention(), **beside})
+
+    def tag_of(text: str) -> str:
+        return hashlib.sha256(text.encode()).hexdigest()[:32]
+
+    def other_process_writes(text: str, same_dates: bool = False) -> None:
+        """Another program puts a file in the record's place (a temporary file renamed over it), as a restore does."""
+        st = fm.stat()
+        (data / "other.tmp").write_text(text)
+        if same_dates:
+            os.utime(data / "other.tmp", ns=(st.st_atime_ns, st.st_mtime_ns))
+        os.replace(data / "other.tmp", fm)
+
+    try:
+        first = [await get() for _ in range(3)]
+        ck("a file written a moment ago is read at every ask (just under the settling time)",
+           len(reads) == 3 and all(t == fresh(doc) for _, t in first), len(reads))
+        await asyncio.sleep(0.3)
+        del reads[:]
+        plain = [await get() for _ in range(5)]
+        ck("once settled, five reads of the record read the file once, each given the text a fresh read gives",
+           len(reads) == 1 and all((s, t) == (200, fresh(doc)) for s, t in plain), (len(reads), plain[0][1][:80]))
+        _, asked = await get(held="")
+        tag = tag_of(fresh(doc))
+        ck("  ...a reader that asks for a tag: the same text with the tag of that text, the file not read again",
+           asked == f'{fresh(doc)[:-1]}, "tag": "{tag}"}}' and len(reads) == 1, asked[-80:])
+        same = [await get(held=tag) for _ in range(5)]
+        ck("  ...sent back: unchanged, word for word as before, the file not read again", len(reads) == 1 and all(
+            t == json.dumps({"unchanged": True, "rev": str(fm.stat().st_mtime_ns), **proxy._fm_retention(), "tag": tag})
+            for _, t in same), same[0])
+        ck("  ...a guest sending that tag is given its own empty view, never the kept text",
+           json.loads((await get("guest", tag))[1]).get("data") == {n: [] for n in proxy.FM_RECORD_COLLECTIONS})
+        ck("  ...one copy is kept for the store, whoever asks", proxy.FM_DATA.held() is proxy.FM_DATA.held()
+           and len(proxy.FM_DATA.held().memo) <= 3, set(proxy.FM_DATA.held().memo))   # tidied; the pages' text, the Agent's
+
+        # the record's age: the clock moves, the file does not
+        expiry = proxy._iso_epoch(closed) + proxy.FM_CLEARED_FAULT_RETENTION_DAYS * day
+        del reads[:]
+        proxy.time.time = lambda: expiry - 5
+        _, before = await get(held=tag)
+        proxy.time.time = lambda: expiry + 5
+        _, after = await get(held=tag)
+        proxy.time.time = real_now
+        gone = dict(doc, tickets=doc["tickets"][1:])
+        ck("five seconds before a closed fault's window ends it is still in the record (unchanged for who holds it)",
+           json.loads(before).get("unchanged") is True and json.loads(before)["tag"] == tag, before[:120])
+        ck("  ...five seconds after, it is gone and the tag is a new one, though the file was not read again",
+           after == f'{fresh(gone)[:-1]}, "tag": "{tag_of(fresh(gone))}"}}' and not reads, (after[:120], len(reads)))
+        _, back = await get(held=tag)
+        ck("  ...and with the clock back before it, it is in the record again",
+           json.loads(back).get("unchanged") is True and json.loads(back)["tag"] == tag, back[:120])
+        (data / "device-config.json").write_text(json.dumps({"recordsKeptDays": 30}))
+        _, shorter = await get()
+        ck("the records-kept days set shorter: the cost past them is gone at the very next read",
+           json.loads(shorter)["data"]["costs"] == [] and json.loads(shorter)["retention"]["recordsDays"] == 30, shorter[-120:])
+        (data / "device-config.json").write_text(json.dumps({"recordsKeptDays": 60}))
+        ck("  ...set back: it is in the record again", (await get())[1] == fresh(doc))
+
+        # writes: this add-on's own, and another program's
+        await asyncio.sleep(0.3)
+        await get()
+        r = await client.put("/fm-data", headers=cookie("owner"), json={"data": dict(doc, schedules=[{"id": "s1"}])})
+        ck("a save through the add-on is what the very next read gives", r.status == 200
+           and json.loads((await get())[1])["data"]["schedules"] == [{"id": "s1"}])
+        await asyncio.sleep(0.3)
+        await get()
+        text = fm.read_text()
+        swapped = text.replace('"s1"', '"s2"')
+        other_process_writes(swapped)
+        ck("a file of the same size put in its place by another program is the very next read",
+           len(swapped) == len(text) and json.loads((await get())[1])["data"]["schedules"] == [{"id": "s2"}])
+        await asyncio.sleep(0.3)
+        await get()
+        other_process_writes(text.replace('"s1"', '"s3"'), same_dates=True)
+        ck("  ...and so is one carrying the same size and the same date as the file it replaced",
+           json.loads((await get())[1])["data"]["schedules"] == [{"id": "s3"}])
+        await asyncio.sleep(0.3)
+        _, held_text = await get()
+        ck("  ...which is then read once again and kept", json.loads(held_text)["data"]["schedules"] == [{"id": "s3"}])
+
+        # a file that cannot be read, and none
+        fm.write_text("{not json")
+        await asyncio.sleep(0.3)
+        answers = [json.loads((await get())[1]) for _ in range(2)]
+        r = await client.put("/fm-data", headers=cookie("owner"), json={"data": doc})
+        ck("a file that cannot be read: an empty record to render, held or not, and a save is refused (409)",
+           all(a["data"] == {} for a in answers) and r.status == 409 and fm.read_text() == "{not json", (answers, r.status))
+        fm.unlink()
+        _, none = await get()
+        ck("no file: an empty record at rev 0, never the last file's", json.loads(none)["data"] == {}
+           and json.loads(none)["rev"] == "0", none)
+        fm.write_text(json.dumps(doc))
+        ck("  ...and a file written since is the very next read", (await get())[1] == fresh(doc))
+    finally:
+        proxy.time.time = real_now
+        proxy.STORE_SETTLED_S = settled_s
+        proxy.FM_DATA.read_status = was
+        proxy._evidence_retention_days = days_was
+        await client.close()
+        shutil.rmtree(data, ignore_errors=True)
+
+
+asyncio.run(held_stores())
+
+
+async def held_feeds() -> None:
+    """A page waiting with nothing new reads its feed's file once per change; a press reads the file itself."""
+    print("\n  a feed read once per change of its file:")
+    data = Path(tempfile.mkdtemp(prefix="vk-feed-"))
+    (data / "options.json").write_text(json.dumps({"owner_pin": "1234"}))
+    (data / "device-config.json").write_text(json.dumps({"recordsKeptDays": 60}))
+    feed_file, real_now, day = data / "announcements.json", time.time, 86400
+    iso = lambda ago: datetime.fromtimestamp(real_now() - ago, timezone.utc).isoformat()  # noqa: E731
+    oldest = iso(60 * day - 3600)                     # one hour short of the records-kept days
+    recs = [{"seq": 1, "at": oldest, "message": "<b>One</b>"}, {"seq": 2, "at": iso(60), "message": "<b>Two</b>"}]
+    feed_file.write_text(json.dumps(recs))
+    (data / "announcements-last.json").write_text("2")
+    client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
+    await client.start_server()
+    settled_s, proxy.STORE_SETTLED_S = proxy.STORE_SETTLED_S, 0.2
+    wait_s, proxy.ANNOUNCEMENT_WAIT_S = proxy.ANNOUNCEMENT_WAIT_S, 0.05
+    days_was, proxy._evidence_retention_days = proxy._evidence_retention_days, RECORDS_DAYS_AS_STORED
+    was, reads = proxy.ANNOUNCEMENTS.read_status, []
+    proxy.ANNOUNCEMENTS.read_status = lambda: (reads.append(1), was())[1]
+
+    async def get(role="owner", after=None):
+        r = await client.get("/announcements" + ("" if after is None else f"?after={after}"), headers=cookie(role))
+        return await r.json()
+
+    def other_process_writes(items: list) -> None:
+        (data / "other.tmp").write_text(json.dumps(items))
+        os.replace(data / "other.tmp", feed_file)
+
+    nothing = {"announcements": [], "last": 2, "first": 1, "kept": [1, 2]}
+    try:
+        ck("a file written a moment ago is read at every wait (just under the settling time)",
+           await get(after=2) == nothing and len(reads) >= 3, len(reads))
+        await asyncio.sleep(0.3)
+        del reads[:]
+        idle = [await get(role, after=2) for role in ("owner", "guest", "ops", "guest", "owner")]
+        ck("once settled, five waits with nothing new (a profile without cameras among them) read the file once",
+           len(reads) == 1 and all(a == nothing for a in idle), (len(reads), idle[0]))
+        ck("  ...and a whole read is given the records as the file holds them", (await get())["announcements"] == recs
+           and len(reads) == 1, len(reads))
+        proxy.ANNOUNCED.items(), proxy.ANNOUNCED.items()
+        ck("  ...while a press and a sweep read the file itself, each time", len(reads) == 3, len(reads))
+        ck("  ...one copy is kept for the store", proxy.ANNOUNCEMENTS.held() is proxy.ANNOUNCEMENTS.held()
+           and set(proxy.ANNOUNCEMENTS.held().memo) <= {"tidied"}, set(proxy.ANNOUNCEMENTS.held().memo))
+
+        # the records' age: the clock moves, the file does not
+        ends = proxy._iso_epoch(oldest) + 60 * day
+        del reads[:]
+        margin, tidied = proxy.HELD_MARGIN_S, []
+        tidy_was = proxy.ANNOUNCED.tidy
+        proxy.ANNOUNCED.tidy = lambda items: (tidied.append(1), tidy_was(items))[1]
+        try:
+            proxy.time.time = lambda: ends - margin - 0.05
+            before = await get(after=2)
+            ck("just before the held list's last moment (the oldest's end less the margin) it is the answer as held: "
+               "the file not read, nothing worked out again", before == nothing and not reads and not tidied,
+               (before, len(reads), len(tidied)))
+            proxy.time.time = lambda: ends - margin + 0.05
+            inside = await get(after=2)
+            ck("  ...just after it, what is kept is worked out again (the file still not read), the oldest still kept",
+               inside == nothing and not reads and len(tidied) >= 1, (inside, len(reads), len(tidied)))
+            proxy.time.time = lambda: ends - 0.05
+            ck("  ...a moment before the oldest passes the records-kept days it is still kept",
+               await get(after=2) == nothing and not reads, len(reads))
+            proxy.time.time = lambda: ends + 0.05
+            after = await get(after=2)
+        finally:
+            proxy.ANNOUNCED.tidy = tidy_was
+        proxy.time.time = real_now
+        ck("  ...a moment after, it is no longer kept, and it is taken out of the file",
+           after == {"announcements": [], "last": 2, "first": 2, "kept": [2]} and on_disk_in(data, "announcements.json") == recs[1:],
+           after)
+
+        # writes: this add-on's own, and another program's
+        await asyncio.sleep(0.3)
+        await get(after=2)
+
+        async def later():
+            await asyncio.sleep(0.1)
+            await proxy.ANNOUNCED.add(lambda seq: {"seq": seq, "at": iso(0), "message": "<b>Three</b>"})
+        proxy.ANNOUNCEMENT_WAIT_S = 5
+        t0 = asyncio.get_running_loop().time()
+        woken, _ = await asyncio.gather(get(after=2), later())
+        proxy.ANNOUNCEMENT_WAIT_S = 0.05
+        ck("an announcement kept while a page waits is its answer at once",
+           [a["message"] for a in woken["announcements"]] == ["<b>Three</b>"] and woken["kept"] == [2, 3]
+           and asyncio.get_running_loop().time() - t0 < 2, woken)
+        await asyncio.sleep(0.3)
+        await get(after=3)
+        now_kept = on_disk_in(data, "announcements.json")
+        other_process_writes([dict(a, message="<b>Thr33</b>") if a["seq"] == 3 else a for a in now_kept])
+        ck("a file of the same size put in its place by another program is the very next read",
+           [a["message"] for a in (await get(after=2))["announcements"]] == ["<b>Thr33</b>"])
+        await asyncio.sleep(0.3)
+        await get(after=3)
+        other_process_writes(now_kept[:1])
+        ck("  ...and one with a record taken out: the page is told what is still kept", (await get(after=3))["kept"] == [2])
+
+        # a file that cannot be read, and none
+        feed_file.write_text("{not json")
+        await asyncio.sleep(0.3)
+        ck("a file that cannot be read: no announcement, the last number given still told, held or not",
+           [await get() for _ in range(2)] == [{"announcements": [], "last": 3, "first": 4, "kept": []}] * 2, await get())
+        feed_file.unlink()
+        ck("no file: none, never the last file's", await get() == {"announcements": [], "last": 3, "first": 4, "kept": []})
+    finally:
+        proxy.time.time = real_now
+        proxy.STORE_SETTLED_S, proxy.ANNOUNCEMENT_WAIT_S = settled_s, wait_s
+        proxy.ANNOUNCEMENTS.read_status = was
+        proxy._evidence_retention_days = days_was
+        await client.close()
+        shutil.rmtree(data, ignore_errors=True)
+
+
+asyncio.run(held_feeds())
+
+
+def held_until_the_margin() -> None:
+    """What is worked out from one reading of a store (Reading.derived: the Facility record tidied, a feed's kept list)
+    is held until HELD_MARGIN_S before the moment its age changes it: both sides of that moment, and of a clock set
+    back."""
+    print("\n  what is worked out from a reading is held until the margin before it changes:")
+    real_now, made, changes_at = time.time, [], time.time() + 3600
+    margin = proxy.HELD_MARGIN_S
+    reading = proxy.Reading({"a": 1}, True, kept=True)
+    ask = lambda: reading.derived("x", lambda: (made.append(1), len(made))[1], lambda _value, _now: changes_at)  # noqa: E731
+    try:
+        proxy.time.time = lambda: changes_at - 600
+        first = ask()
+        proxy.time.time = lambda: changes_at - margin - 0.01
+        ck("just before the margin: the answer worked out first, not worked out again", ask() == first and len(made) == 1, len(made))
+        proxy.time.time = lambda: changes_at - margin + 0.01
+        ck("just inside the margin: worked out again", ask() == 2 and len(made) == 2, len(made))
+        proxy.time.time = lambda: changes_at + 0.01
+        ck("  ...and after the moment itself, at every ask until a new moment is named", ask() == 3 and ask() == 4, len(made))
+        del made[:]
+        changes_at += 7200
+        proxy.time.time = lambda: changes_at - 600
+        ask()
+        proxy.time.time = lambda: changes_at - 600 - 0.01
+        ck("a clock set back before the moment it was worked out: worked out again", ask() == 2, len(made))
+    finally:
+        proxy.time.time = real_now
+
+
+held_until_the_margin()
+
+
+async def came_back_after_a_write() -> None:
+    """A page that comes back (`?after=<last>&wait=0`) is answered from the feed's held reading: what was written or
+    erased a moment before it asked is in its answer, on both sides of the settling time (STORE_SETTLED_S, the real
+    one: nothing here shortens it)."""
+    print("\n  a page that comes back right after a write (the feed's held reading, both sides of the settling time):")
+    data = Path(tempfile.mkdtemp(prefix="vk-wake-"))
+    (data / "options.json").write_text(json.dumps({"owner_pin": "1234"}))
+    (data / "device-config.json").write_text(json.dumps({"recordsKeptDays": 60}))
+    feed_file, settled = data / "announcements.json", proxy.STORE_SETTLED_S
+    iso = lambda ago: datetime.fromtimestamp(time.time() - ago, timezone.utc).isoformat()  # noqa: E731
+    feed_file.write_text(json.dumps([{"seq": 1, "at": iso(120), "message": "<b>One</b>"},
+                                     {"seq": 2, "at": iso(60), "message": "<b>Two</b>"}]))
+    (data / "announcements-last.json").write_text("2")
+    client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
+    await client.start_server()
+    days_was, proxy._evidence_retention_days = proxy._evidence_retention_days, RECORDS_DAYS_AS_STORED
+    pin_was, proxy._configured_superadmin_pin = proxy._configured_superadmin_pin, lambda: "123456"
+    was, reads = proxy.ANNOUNCEMENTS.read_status, []
+    proxy.ANNOUNCEMENTS.read_status = lambda: (reads.append(1), was())[1]
+    loop = asyncio.get_running_loop()
+
+    async def back(after: int, role: str = "owner") -> tuple[dict, float]:
+        """What a page holding up to `after` is told when it comes back, and how long the answer took."""
+        t0 = loop.time()
+        r = await client.get(f"/announcements?after={after}&wait=0", headers=cookie(role))
+        return await r.json(), loop.time() - t0
+
+    def told(body: dict) -> dict:
+        return {**body, "announcements": [a["message"] for a in body["announcements"]]}
+
+    async def add(message: str) -> None:
+        await proxy.ANNOUNCED.add(lambda seq: {"seq": seq, "at": iso(0), "message": message})
+
+    async def erase(seq: int) -> int:
+        r = await client.post("/message-erase", headers=cookie("owner"),
+                              json={"feed": "villa", "seq": seq, "elevation": proxy._mint_elevation()})
+        return r.status
+
+    async def until_held(after: int) -> bool:
+        """Wait out the settling time, then whether five returns read the file once (the reading is held)."""
+        await asyncio.sleep(settled + 0.15)
+        del reads[:]
+        for role in ("owner", "guest", "ops", "guest", "owner"):
+            await back(after, role)
+        return len(reads) == 1
+
+    try:
+        ck("the feed settled: five pages that come back read the file once", await until_held(2), len(reads))
+
+        # a message kept, the page back at once: inside the settling time, the held reading is of the file before it
+        await add("<b>Three</b>")
+        written = time.time()
+        body, took = await back(2)
+        ck("a message kept a moment before the page came back is in its answer, at once, with every number kept",
+           told(body) == {"announcements": ["<b>Three</b>"], "last": 3, "first": 1, "kept": [1, 2, 3]} and took < 1,
+           (told(body), round(took, 2)))
+        body, took = await back(2, "guest")
+        ck("  ...to a profile without cameras too",
+           told(body) == {"announcements": ["<b>Three</b>"], "last": 3, "first": 1, "kept": [1, 2, 3]} and took < 1,
+           (told(body), round(took, 2)))
+        await asyncio.sleep(max(0, written + settled - 0.3 - time.time()))
+        del reads[:]
+        body, took = await back(3)
+        ck("  ...just under the settling time the file is still read at each return, and nothing new is said at once",
+           told(body) == {"announcements": [], "last": 3, "first": 1, "kept": [1, 2, 3]} and took < 1 and bool(reads),
+           (told(body), round(took, 2), len(reads)))
+        held = await until_held(3)
+        body, took = await back(2)
+        ck("  ...just over it the reading is held, and it is the one with the message",
+           held and told(body) == {"announcements": ["<b>Three</b>"], "last": 3, "first": 1, "kept": [1, 2, 3]}
+           and took < 1, (held, told(body), round(took, 2)))
+
+        # a message erased, the page back at once: the held reading still has it
+        status = await erase(1)
+        body, took = await back(3)
+        ck("a message erased a moment before the page came back is no longer among the kept, and the first moved",
+           status == 200 and told(body) == {"announcements": [], "last": 3, "first": 2, "kept": [2, 3]} and took < 1,
+           (status, told(body), round(took, 2)))
+        held = await until_held(3)
+        body, _ = await back(3)
+        ck("  ...and once settled the held reading is without it",
+           held and told(body) == {"announcements": [], "last": 3, "first": 2, "kept": [2, 3]}, (held, told(body)))
+
+        # a message kept and one erased while no page asked; the first return is just over the settling time, and the
+        # reading held is the one from before both
+        await add("<b>Four</b>")
+        status = await erase(2)
+        await asyncio.sleep(settled + 0.15)
+        del reads[:]
+        body, took = await back(3)
+        ck("kept and erased while no page asked: the first to come back, just over the settling time, is given the "
+           "new message and told the erased one is gone",
+           status == 200 and told(body) == {"announcements": ["<b>Four</b>"], "last": 4, "first": 3, "kept": [3, 4]}
+           and took < 1 and len(reads) == 1, (status, told(body), round(took, 2), len(reads)))
+        body, _ = await back(4, "guest")
+        ck("  ...and the next, holding it all, is told so from that one reading",
+           told(body) == {"announcements": [], "last": 4, "first": 3, "kept": [3, 4]} and len(reads) == 1,
+           (told(body), len(reads)))
+    finally:
+        proxy.ANNOUNCEMENTS.read_status = was
+        proxy._evidence_retention_days, proxy._configured_superadmin_pin = days_was, pin_was
+        await client.close()
+        shutil.rmtree(data, ignore_errors=True)
+
+
+asyncio.run(came_back_after_a_write())
+
+
+async def came_back_same_as_whole() -> None:
+    """After a return's read (`?after=<last>&wait=0`) a page holds exactly what a whole read at that moment gives its
+    profile, an owner's and a profile's without cameras alike (review, 2026-12-24: a guest kept a ring's photos after
+    coming back), in every feed the one door answers: the villa's announcements, VESTA's messages, VESTA's
+    conversation. The add-on's real answers, read and held by the page's own code (tests/consistency/page_reads.mjs)."""
+    print("\n  a page that came back holds what a whole read gives its profile now, in every feed:")
+    import subprocess
+    data = Path(tempfile.mkdtemp(prefix="vk-same-"))
+    (data / "options.json").write_text(json.dumps({"owner_pin": "1234"}))
+    (data / "device-config.json").write_text(json.dumps({"recordsKeptDays": 60}))
+    real_now, ahead = time.time, [0.0]
+    iso = lambda ago=0.0: datetime.fromtimestamp(proxy.time.time() - ago, timezone.utc).isoformat()  # noqa: E731
+    name = lambda n: f"{n:032x}.jpg"  # noqa: E731
+    photo = lambda n: [{"id": name(n), "label": "Gate", "at": iso()}]  # noqa: E731
+    roles = ("owner", "guest")
+    (data / "announcements.json").write_text(json.dumps([
+        {"seq": 1, "at": iso(3600), "message": "<b>One</b>\nwords"},
+        {"seq": 2, "at": iso(1800), "message": "<b>An older ring</b>\nwords", "photos": photo(2)}]))
+    (data / "announcements-last.json").write_text("2")
+    (data / proxy.MESSAGES.name).write_text(json.dumps([
+        {"seq": 1, "at": iso(3600), "key": "old", "title": "An old card", "to": "Owner", "roles": ["owner"]},
+        {"seq": 2, "at": iso(1800), "key": "older-photo", "title": "An older card", "to": "Owner & FM", "photos": photo(12)}]))
+    (data / proxy.MESSAGED.mark.name).write_text("2")
+    (data / proxy.TURNS.name).write_text(json.dumps([
+        {"seq": n, "at": iso(3600), "key": f"q-{role}", "profile": role, "from": "person", "text": "A question"}
+        for n, role in enumerate(roles, 1)]))
+    (data / proxy.CONVERSED.mark.name).write_text("2")
+    client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
+    await client.start_server()
+    days_was, proxy._evidence_retention_days = proxy._evidence_retention_days, RECORDS_DAYS_AS_STORED
+    pin_was, proxy._configured_superadmin_pin = proxy._configured_superadmin_pin, lambda: "123456"
+    proxy.time.time = lambda: real_now() + ahead[0]
+    doors = {"announcements": "/announcements", "messages": "/vesta-messages", "turns": "/vesta-conversation"}
+    pages = {(feed, role): {"feed": feed, "steps": [], "last": None} for feed in doors for role in roles}
+    moments: list[str] = []
+
+    async def ask(feed: str, role: str, query: str = "") -> dict:
+        return await (await client.get(doors[feed] + query, headers=cookie(role))).json()
+
+    async def each_reads(moment: str) -> None:
+        """Each page's next read (the first: whole; then a return's), and a whole read at the same moment."""
+        moments.append(moment)
+        for (feed, role), page in pages.items():
+            first = page["last"] is None
+            body = await ask(feed, role, "" if first else f"?after={page['last']}&wait=0")
+            page["steps"].append({"body": body, "full": first, "missed": not first, "whole": await ask(feed, role)})
+            page["last"] = body["last"]
+
+    async def ring(n: int, **more) -> None:
+        await proxy.ANNOUNCED.add(lambda seq: {"seq": seq, "at": iso(), "message": f"<b>Ring {n}</b>\nwords",
+                                               "photos": photo(n), **more}, proxy._announcements_with)
+
+    async def card(key: str, **more) -> dict:
+        return await proxy.MESSAGED.add(lambda seq: {"seq": seq, "at": iso(), "key": key, "title": f"Card {key}",
+                                                     "to": "Owner", "roles": ["owner"], **more}, proxy._announcements_with)
+
+    async def line(key: str, text: str, photos: list) -> None:
+        """VESTA's answer `key` in each profile's conversation, naming `photos` (a notification's, by its name)."""
+        for role in roles:
+            await proxy.CONVERSED.add(lambda seq: {"seq": seq, "at": iso(), "key": f"{key}-{role}", "profile": role,
+                                                   "from": "vesta", "text": text, "photos": photos}, proxy._turns_with)
+
+    async def erase(feed: str, seq: int) -> None:
+        await client.post("/message-erase", headers=cookie("owner"),
+                          json={"feed": feed, "seq": seq, "elevation": proxy._mint_elevation()})
+
+    try:
+        await ring(3, key="ring-a")
+        await line("answer-1", "The gate, as the ring shows it", [name(3)])
+        await each_reads("opened")
+        await each_reads("nothing changed")
+        ahead[0] += 600
+        await each_reads("a notification that stopped being the current one")
+        await ring(4)
+        newest = await card("c", photos=photo(13))
+        await line("answer-2", "What the card shows", [name(13)])
+        await each_reads("a new one")
+        replaced = {(feed, role): next(a for a in pages[(feed, role)]["steps"][-1]["whole"][feed]
+                                       if str(a.get("key")).startswith(start))
+                    for feed, start in (("announcements", "ring-a"), ("messages", "c"), ("turns", "answer-1"))
+                    for role in roles}
+        await ring(5, key="ring-a")
+        await line("answer-1", "The gate, said again", [name(5)])
+        newest = await card("c", status=["Reminder sent"])
+        await each_reads("one replaced")
+        # an older copy of a replaced record, arriving late (an answer that was on its way): never over the newer one
+        moments.append("an older copy of the replaced one arriving late")
+        for key, old in replaced.items():
+            now = pages[key]["steps"][-1]["whole"]
+            pages[key]["steps"].append({"body": {**now, key[0]: [old]}, "full": False, "missed": True, "whole": now})
+        await erase("villa", 1)
+        await erase("vesta", 1)
+        for seq in (1, 2):
+            await proxy.CONVERSED.remove(seq)
+        await each_reads("one erased")
+        await erase("vesta", newest["seq"])
+        await each_reads("the newest notice erased: the one before it is the current one again")
+        await card("d")
+        await each_reads("a newer notice took the current place")
+
+        done = subprocess.run(["node", "--no-warnings", "--import", "./tests/consistency/register.mjs",
+                               "tests/consistency/page_reads.mjs"], cwd=ROOT, capture_output=True, text=True,
+                              input=json.dumps(list(pages.values())))
+        told = dict(zip(pages, json.loads(done.stdout))) if done.returncode == 0 and done.stdout else None
+        ck("the page's own code read the add-on's answers", told is not None
+           and all(len(t) == len(pages[key]["steps"]) for key, t in told.items()), (done.returncode, done.stderr[-400:]))
+        said = {"announcements": "the villa's messages", "messages": "VESTA's messages", "turns": "VESTA's conversation"}
+        photos = lambda t: {a["seq"]: len(a["photos"]) for a in t["held"]}  # noqa: E731
+        for (feed, role), page_told in (told or {}).items():
+            who = f"{said[feed]}, {'the owner' if role == 'owner' else 'a profile without cameras'}"
+            for moment, t in zip(moments, page_told):
+                ck(f"{who}, {moment}: the page holds what a whole read gives now", t["same"] and t["announced"] == 0,
+                   (photos(t), {a["seq"]: len(a["photos"]) for a in t["whole"]}, t["announced"]))
+        if told:
+            ck("  ...those were returns' reads, not whole ones: nothing sent to the owner when nothing changed",
+               all(pages[(feed, "owner")]["steps"][1]["body"][feed] == [] for feed in doors)
+               and not proxy._may("guest", "viewCameras") and proxy._may("owner", "viewCameras"))
+            seen = {feed: [sum(photos(t).values()) for t in told[(feed, "guest")]] for feed in doors}
+            # the photos a profile without cameras is told, moment by moment: the current notification's only
+            ck("  ...and to the profile without cameras the photos came and went with the current notification, in each feed",
+               seen == {"announcements": [1, 1, 0, 0, 0, 0, 0, 1, 0], "messages": [0, 0, 0, 1, 1, 1, 1, 0, 0],
+                        "turns": [1, 1, 0, 1, 1, 1, 1, 1, 0]}, seen)
+            ck("  ...while the owner is told every photo, whenever",
+               [sum(photos(t).values()) for t in told[("turns", "owner")]][:3] == [1, 1, 1]
+               and [sum(photos(t).values()) for t in told[("announcements", "owner")]][:3] == [2, 2, 2])
+    finally:
+        proxy.time.time = real_now
+        proxy._evidence_retention_days, proxy._configured_superadmin_pin = days_was, pin_was
+        await client.close()
+        shutil.rmtree(data, ignore_errors=True)
+
+
+asyncio.run(came_back_same_as_whole())
 
 
 if FAIL:
