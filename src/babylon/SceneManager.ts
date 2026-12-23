@@ -27,6 +27,7 @@ import { SkyDome } from "./SkyDome";
 import { NightSky } from "./NightSky";
 import { FloorManager } from "./FloorManager";
 import { PickHandler } from "./PickHandler";
+import { PickTimer } from "./pickTimer";
 import { EntityVisuals } from "./EntityVisuals";
 import { resolveHit, type HitPickers } from "./hitResolution";
 import { FrameScheduler, movesTheView } from "./frameScheduler";
@@ -229,6 +230,8 @@ export class SceneManager {
    *  the scheduler's ResolutionPort. Built in the constructor, on the engine. */
   private readonly governor: ResolutionGovernor;
   private frameReportsSent = 0;
+  /** The scene's picks, timed for the `frames` record (pickTimer.ts). */
+  private pickTimer!: PickTimer;
   /** performance.now() of the last WebGL context loss, 0 when not lost — used
    *  to report how long the view was actually dead. */
   private contextLostAt = 0;
@@ -384,6 +387,7 @@ export class SceneManager {
     // Every ray and collision reads the shapes' typed corners, never a kept Vector3 per corner (owner, 2026-12-07).
     installTypedRayPositions();
     this.scene = new Scene(this.engine);
+    this.pickTimer = new PickTimer(this.scene);
     // Two clock reads and a counter reset per frame, against frames measured at
     // 35ms — the cost is not observable, and without it engine._drawCalls is
     // never reset per frame (nothing else calls fetchNewFrame on it), so the
@@ -844,6 +848,10 @@ export class SceneManager {
    * few bursts of a session are reported as a `frames` telemetry record.
    */
   private flushFrameSamples(): void {
+    // The picks of the window that ends here, read before anything returns: this runs on every idle tick too, so a
+    // pick made by the press that starts a burst is counted in that burst.
+    const picks = this.pickTimer.picks, pickMs = this.pickTimer.worstMs;
+    this.pickTimer.reset();
     const burst = this.governor.flush();
     if (!burst) return;
     const s = burst.gaps, r = burst.renders;
@@ -865,6 +873,12 @@ export class SceneManager {
       // backed-up GPU); far below p50 means the time is somewhere else
       // entirely — rAF scheduling, compositing, another main-thread task.
       renderMs: r.length > 0 ? ms(r[Math.floor(r.length * 0.5)]) : undefined,
+      // Where the one long frame of a window went (owner, 2026-12-23: walking felt laggy at a reported 60 fps):
+      // inside the longest scene.render(), inside a ray pick made between two frames (the longest one, and how
+      // many were made), or in neither, which leaves the browser's own work (the glass blur, compositing).
+      worstRenderMs: r.length > 0 ? ms(r[r.length - 1]) : undefined,
+      pickMs: ms(pickMs),
+      picks,
       // Submissions for the last rendered frame. 108 lights against
       // MAX_SIMULTANEOUS_LIGHTS means a mesh lit by more than 8 costs several
       // passes, so this can be many times the active mesh count — and if it
