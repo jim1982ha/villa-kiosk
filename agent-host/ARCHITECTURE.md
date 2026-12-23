@@ -369,6 +369,9 @@ Decisions of 2026-09-30 (owner):
   `run_code_job`): reads and no-change saves use that copy; a save that changes something writes with its revision
   and the next save reads again (the Kiosk stamps the agent's writes); a 409 re-reads once. One aiohttp session.
   A request slower than `logs.slow_request_s` is one warning; a slower run says its parts (`timings.py`).
+- `vesta_agent/standstill.py` measures how late a one-second wake comes: the Agent itself standing still, never a slow
+  answer from elsewhere. Standstills that keep coming for `agent.standstill_minutes` are told to the owner once, and
+  their end once (retro, 2026-12-23: about 18 s at each check for days, known only to the log).
 - What the Agent reads again every few minutes is the skill's `rechecks` (skill.yaml), read by recheck.py itself and
   carried to the Kiosk as each fault's `check`; the Kiosk's card and (i) say what the fault says, never a copy.
 - A duration in a fault's title is worded by the Kiosk when shown (`titlePattern` + `since`), only to a Kiosk whose

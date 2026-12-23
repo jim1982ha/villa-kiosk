@@ -2,6 +2,7 @@
 """The VESTA Agent's release: `gates` and `ship`.
 
     python3 agent-host/tools/release.py gates              # every gate, even after a red one, then a summary (CI runs this)
+    python3 agent-host/tools/release.py tests              # before a ship: only the test files naming a changed file
     python3 agent-host/tools/release.py ship -F msg.txt    # version → quick checks → commit → push → follow CI until published
     python3 agent-host/tools/release.py ship --dry-run     # what ship would do, changing nothing
     python3 agent-host/tools/release.py ship -F msg.txt --entry note.md   # the changelog entry written for you:
@@ -94,6 +95,42 @@ def run_gates(quick: bool = False) -> bool:
     failed = sum(not ok for _, ok, _ in results)
     print(f"── {failed} failed of {len(results)}" if failed else "── all gates pass")
     return not failed
+
+
+# ── The tests before a ship ──────────────────────────────────────────────────
+
+def tests_naming(changed: list[str], tests: dict[str, str]) -> list[str]:
+    """The test files to run for these changed files: the changed ones themselves, and those whose text names a changed
+    file (`desk.py`, `words.yaml`) or, for a Python file, its module: in an import, or dotted (`vesta_agent.app`).
+    `tests`: path → its text. The app's own prose (its CHANGELOG, ARCHITECTURE.md) is not code: it picks nothing."""
+    picked = set(changed) & set(tests)
+    for f in changed:
+        p = Path(f)
+        if not f.startswith("agent-host/") or (p.suffix == ".md" and not f.startswith(STARTER)):
+            continue
+        names = rf"(?<![\w-]){re.escape(p.name)}\b"
+        if p.suffix == ".py" and p.stem != "__init__":
+            s = re.escape(p.stem)
+            names += (rf"|^[ \t]*(?:from[ \t]+[\w.]+[ \t]+)?import[ \t]+(?:\([^)]*|[^\n(]*)\b{s}\b"
+                      rf"|^[ \t]*from[ \t]+(?:[\w.]*\.)?{s}[ \t]+import\b|\bvesta_(?:agent|shared)\.(?:\w+\.)*{s}\b")
+        named = re.compile(names, re.M)
+        picked |= {name for name, text in tests.items() if named.search(text)}
+    return sorted(picked)
+
+
+def run_tests() -> int:
+    """Only what the owner's rule asks (2026-11-11), picked here and not by a search typed by hand (retro, 2026-12-23:
+    684 tests, 5min 20s, for a change CI tested whole again)."""
+    changed = (git("diff", "--name-only", f"origin/{BRANCH}").split()
+               + git("ls-files", "--others", "--exclude-standard", "agent-host").split())
+    files = tests_naming(changed, {str(p.relative_to(ROOT)): p.read_text(encoding="utf-8")
+                                   for d in (SRC + "/tests", "agent-host/tests") for p in (ROOT / d).glob("test_*.py")})
+    if not files:
+        print("no test file names a changed file: CI runs them all")
+        return 0
+    print(f"{len(files)} test files name a changed file: {' '.join(Path(f).name for f in files)}", flush=True)
+    return subprocess.run([PY, "-m", "pytest", *(str(ROOT / f) for f in files), "-q", "-p", "no:cacheprovider",
+                           "-n", "4"], cwd=ROOT / SRC).returncode
 
 
 # ── Versions ─────────────────────────────────────────────────────────────────
@@ -286,6 +323,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="release.py", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("gates", help="run every gate (what CI runs)")
+    sub.add_parser("tests", help="before a ship: only the test files naming a changed file")
     s = sub.add_parser("ship", help="version → quick checks → commit → push → follow CI until published")
     s.add_argument("-m", "--message")
     s.add_argument("-F", "--file", help="read the commit message from a file")
@@ -296,6 +334,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.cmd == "gates":
             return 0 if run_gates() else 1
+        if a.cmd == "tests":
+            return run_tests()
         return ship(Path(a.file).read_text() if a.file else a.message, a.dry_run, a.wait,
                     entry=Path(a.entry).read_text() if a.entry else None)
     except ReleaseError as e:

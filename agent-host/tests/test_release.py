@@ -37,6 +37,28 @@ class Smoke(unittest.TestCase):
         self.assertIn("python3 agent-host/tools/release.py gates", (root / ".github/workflows/agent-host.yaml").read_text())
 
 
+class TestsBeforeAShip(unittest.TestCase):
+    """retro, 2026-12-23: a search typed by hand ran 684 tests for one change; the rule is the files naming it."""
+
+    def test_the_files_naming_a_changed_file_and_the_changed_tests(self):
+        src, here = release.SRC, release.SRC + "/tests/"
+        texts = {"a": "from vesta_agent.visit import Visits", "b": "a visit closes", "c": "from vesta_agent import (app,\n visit)",
+                 "d": "runs desk.py", "e": "    import desk", "f": "reads words.yaml", "g": "from vesta_agent.ui.server import x",
+                 "h": "from vesta_agent.ui import server", "i": "from helpers import make_agent",
+                 "j": 'patch("vesta_agent.visit.LIMIT", 1)', "k": "my-desk.py and import desktop"}
+        tests = {f"{here}test_{k}.py": v for k, v in texts.items()} | {"agent-host/tests/test_release.py": ""}
+
+        def picks(*changed):
+            return "".join(Path(f).stem.removeprefix("test_") for f in release.tests_naming(list(changed), tests))
+        self.assertEqual(picks(f"{src}/vesta_agent/visit.py"), "acj")
+        self.assertEqual(picks(f"{src}/starter/skills/x/scripts/desk.py"), "de")
+        self.assertEqual(picks(f"{src}/starter/skills/x/words.yaml"), "f")
+        self.assertEqual(picks(f"{src}/vesta_agent/ui/server.py"), "gh")
+        self.assertEqual(picks(f"{here}helpers.py"), "i")
+        self.assertEqual(picks(f"{here}test_b.py", "agent-host/tests/test_release.py"), "brelease")
+        self.assertEqual(picks("vesta-agent/CHANGELOG.md", "agent-host/ARCHITECTURE.md"), "")
+
+
 class CommittedWorkShips(unittest.TestCase):
     """retro, 2026-12-18: ship counted the changed files from the index alone, so a starter skill changed in a commit
     (a helper's) shipped without its fingerprint unless the commit was undone first."""

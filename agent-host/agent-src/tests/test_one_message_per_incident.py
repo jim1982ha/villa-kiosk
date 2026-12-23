@@ -10,15 +10,19 @@ from vesta_shared.timeutil import villa_time
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
+import yaml
 
 from helpers import bottom, make_agent, body, status, story
 from ha_fake import FakeHA, tool
 from telegram_fake import BOT
+from vesta_agent import app
 from vesta_agent.ha_events import CONTEXT_KEY
 from vesta_agent.roster import Roster
 
+SHIPPED_STOP_FINISH_S = app.STOP_FINISH_S
 OWNER, FM = 111, 222
 GROUP, FM_CHAT = -100123, 222
 SUMMARY = "🔓 Laundry door unlocked\nLaundry lock is unlocked\nHeld 1min"
@@ -550,8 +554,11 @@ def test_a_stray_copy_of_an_alert_already_answered_goes_at_its_press(agent):
     assert (FM_CHAT, unknown) in agent.tg.deleted and len(shown(agent, FM_CHAT)) == 1
 
 
-def test_a_stop_lets_an_alert_being_carried_out_finish(agent):
+def test_a_stop_lets_an_alert_being_carried_out_finish(agent, monkeypatch):
     # owner, 2026-11-20, #199: an update stopped the agent between Telegram taking a copy and its record
+    monkeypatch.setattr("vesta_agent.app.STOP_FINISH_S", 60)         # a busy test machine is not a stuck job
+    grace = yaml.safe_load((Path(app.__file__).parents[1] / "vesta-agent.yaml").read_text())["stop_grace_seconds"]
+    assert 1 <= SHIPPED_STOP_FINISH_S < grace, "time for a slow Telegram answer, within what the host gives"
     sent = agent.tg.send
 
     async def slow(*a, **k):

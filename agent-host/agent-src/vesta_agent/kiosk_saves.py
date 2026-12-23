@@ -55,6 +55,13 @@ def advice(status: int | None) -> str:
     return "If it lasts, restart the VESTA app (Settings › Apps) and report it."
 
 
+def since_words(first: datetime, now: datetime, zone: str) -> str:
+    """When something began, in the villa's time: the hour, with its day when that is not today."""
+    z = ZoneInfo(zone)
+    a, b = first.astimezone(z), now.astimezone(z)
+    return a.strftime("%H:%M") if a.date() == b.date() else a.strftime("%d/%m at %H:%M")
+
+
 class SaveRun:
     """The run of refusals that stop every save (Kiosk._edit, Kiosk.held_tickets): its first and last, and the last
     one's status; ended by a write that lands, or by a read that works when no write was refused (VESTA answers
@@ -95,11 +102,6 @@ class SavesRefused:
         self.carry_out = carry_out      # outcome.Outcome.carry_out: the message, as every other the agent sends
         self.zone = zone
 
-    def _since(self, first: datetime, now: datetime) -> str:
-        z = ZoneInfo(self.zone)
-        a, b = first.astimezone(z), now.astimezone(z)
-        return a.strftime("%H:%M") if a.date() == b.date() else a.strftime("%d/%m at %H:%M")
-
     async def check(self, now: datetime | None = None) -> None:
         """Still refused `kiosk.refused_minutes` after the first refusal: told once; working again after it: told
         once. Nothing in a villa with no owner chat."""
@@ -117,7 +119,7 @@ class SavesRefused:
                         r.status)
             await self.carry_out({"send": [{"to": "owner", "title": "VESTA refuses the VESTA Agent's saves",
                                             "text": (
-                f"Since {self._since(r.first, now)}, VESTA has refused every save the VESTA Agent makes: "
+                f"Since {since_words(r.first, now, self.zone)}, VESTA has refused every save the VESTA Agent makes: "
                 f"{reason(r.status)}. Faults and alerts in VESTA are not brought up to date; Telegram alerts "
                 f"are not affected. {advice(r.status)}")}]})
         elif told and not r.first and r.landed and r.landed >= datetime.fromisoformat(told):
