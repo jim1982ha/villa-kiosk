@@ -368,6 +368,9 @@ Decisions of 2026-09-30 (owner):
 - `vesta_agent/kiosk.py` reads the Facility record once per result (`one_read`, opened by `carry_out` and
   `run_code_job`): reads and no-change saves use that copy; a save that changes something writes with its revision
   and the next save reads again (the Kiosk stamps the agent's writes); a 409 re-reads once. One aiohttp session.
+  Each read names the record held (`X-VK-Held`, its tag, kept in memory only): a Kiosk that would give the same
+  record answers "unchanged" and the one held, with its faults already read, is used; any other answer, or a write,
+  replaces it. A Kiosk that knows no tag gives the record at every read (`tests/test_kiosk_held.py`).
   A request slower than `logs.slow_request_s` is one warning; a slower run says its parts (`timings.py`).
 - `vesta_agent/standstill.py` measures how late a one-second wake comes: the Agent itself standing still, never a slow
   answer from elsewhere. Standstills that keep coming for `agent.standstill_minutes` are told to the owner once, and

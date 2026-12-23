@@ -1,3 +1,7 @@
+## 0.12.594
+
+- **The VESTA Agent no longer fetches every ticket every 5 minutes.** It asked VESTA for the whole Facility record each time (about 860 KB with 484 tickets) and worked every fault out again. It now asks "has it changed?" and gets a few bytes back when it has not. On a test record of that size one check went from 96 ms to about 21 to 28 ms. Nothing changes in what the Agent does or says.
+
 ## 0.12.593
 
 - **The VESTA Agent uses less memory.** On a test copy started the way the villa starts it, it holds 198 MB instead of 254 MB one minute after its start.

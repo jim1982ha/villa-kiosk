@@ -557,6 +557,11 @@ def _resolved(data: dict, t: dict, *, note: str | None = None, who: str | None =
 _one_read: contextvars.ContextVar[dict | None] = contextvars.ContextVar("vesta_kiosk_one_read", default=None)
 _OPEN = "open"
 
+#: The tag of the Facility record this agent holds, sent with each read of it (the Kiosk's _store_get_handler, as its
+#: own pages send it): the Kiosk answers {"unchanged": true, "tag"} and no record while it would give the same one.
+HELD_HEADER = "X-VK-Held"
+FM_DATA = "/agent/v1/fm-data"
+
 
 @contextmanager
 def one_read():
@@ -573,6 +578,16 @@ def one_read():
     finally:
         held.clear()
         _one_read.reset(token)
+
+
+def _own(v):
+    """A reader's own copy of `v` (the faults of a record held, Kiosk.held_tickets): every dict and list in it is new,
+    so nothing a reader does to its copy reaches the record held or the next reader."""
+    if isinstance(v, dict):
+        return {k: _own(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_own(x) for x in v]
+    return v
 
 
 def _as_stamped(was: dict, data: dict) -> dict:
@@ -614,6 +629,10 @@ class Kiosk:
         self._http: aiohttp.ClientSession | None = None     # the one connection pool (_session), of loop _http_loop
         self._http_loop = None
         self.saves = SaveRun()                         # the run of failed writes to the Facility record
+        # the Facility record as last read whole, with the Kiosk's tag for it: {"tag", "data", "rev"} (_fm_read). In
+        # memory only: the first read after a start is whole. None: none held, or a Kiosk that gives no tag
+        self._last: dict | None = None
+        self._faults: tuple[dict, dict] | None = None   # (a record read, its faults as fault_of reads them): held_tickets
 
     def _session(self) -> aiohttp.ClientSession:
         """The one connection pool to the Kiosk, kept for every request of this loop.
@@ -638,6 +657,9 @@ class Kiosk:
         of bytes and its type instead of JSON (an answer's sound)."""
         timeout = aiohttp.ClientTimeout(total=timeout_s or kiosk_timeout_s())
         sent = {"data": content[0], "headers": {"Content-Type": content[1]}} if content else {"json": body}
+        if method == "GET" and path == FM_DATA:
+            # the tag of the record held, empty when none: a Kiosk that knows it answers "unchanged" or gives a tag
+            sent["headers"] = {HELD_HEADER: (getattr(self, "_last", None) or {}).get("tag") or ""}
         start = time.monotonic()
         try:
             async with self._session().request(method, f"{self.url}{path}", timeout=timeout, **sent) as r:
@@ -795,11 +817,27 @@ class Kiosk:
         mine = held.get(id(self)) if held is not None else None
         if mine is not None and not fresh:
             return mine["data"], mine["rev"], mine["sent"]
-        status, got = await self._req("GET", "/agent/v1/fm-data")
+        # ⚠️ THE WHOLE RECORD CAME AGAIN AT EVERY READ (audit, 2026-12-23: 857,604 bytes, 95,935 packed, every 5 minutes
+        # day and night, parsed and every fault read again with nothing new in it). The tag of the record held goes
+        # with the read (_req); a Kiosk that would give the same record says "unchanged" and the one held is it. Any
+        # other answer is the record now and takes its place; a Kiosk that knows no tag gives the record, as ever.
+        last = self._last
+        status, got = await self._req("GET", FM_DATA)
+        if status == 200 and got.get("unchanged") is True:
+            if last is not None and last is self._last and got.get("tag") == last["tag"]:
+                self.saves.read_ok()
+                self._keep_copy(last["data"], last["rev"])
+                return last["data"], last["rev"], False
+            self._last = None                        # "unchanged" of a record no longer held: read whole, with no tag
+            status, got = await self._req("GET", FM_DATA)
+            if status == 200 and got.get("unchanged") is True:
+                raise KioskError("reading the Facility records answered \"unchanged\" to a reader that holds none")
         if status != 200:
             raise KioskError(f"reading the Facility records answered {status}", status=status)
         self.saves.read_ok()
         data = got.get("data") if isinstance(got.get("data"), dict) else {}
+        tag = got.get("tag")
+        self._last = {"tag": tag, "data": data, "rev": got.get("rev")} if isinstance(tag, str) and tag else None
         self._keep_copy(data, got.get("rev"))
         return data, got.get("rev"), False
 
@@ -829,8 +867,9 @@ class Kiosk:
                     if not sent:
                         break
                     fresh = True                     # our own last write, without the Kiosk's stamps: read it first
+                self._last = None                    # a write: the record held is no longer the Kiosk's
                 try:
-                    status, res = await self._req("PUT", "/agent/v1/fm-data", {"data": data, "rev": rev})
+                    status, res = await self._req("PUT", FM_DATA, {"data": data, "rev": rev})
                 except KioskError as e:
                     self._forget_copy()
                     e.on_write = True                # the write itself: a read that works does not end it (kiosk_saves)
@@ -1022,7 +1061,20 @@ class Kiosk:
         except KioskError as e:
             self.saves.failed(e.status)
             raise
-        return {t["id"]: fault_of(t) for t in data.get("tickets") or [] if isinstance(t, dict) and isinstance(t.get("id"), str)}
+        # the faults of a record read are read from it once (fault_of is pure: the record and the agreement alone);
+        # each reader is given its own copy, as when they were read for it
+        if self._faults is None or self._faults[0] is not data:
+            faults = {t["id"]: fault_of(t) for t in data.get("tickets") or []
+                      if isinstance(t, dict) and isinstance(t.get("id"), str)}
+            # with each fault, the fields holding a list or a dict: all a reader's copy has to make anew (_own)
+            self._faults = (data, {tid: (f, [k for k, v in f.items() if isinstance(v, (dict, list))])
+                                   for tid, f in faults.items()})
+        out = {}
+        for tid, (f, deep) in self._faults[1].items():
+            mine = out[tid] = dict(f)
+            for k in deep:
+                mine[k] = _own(f[k])
+        return out
 
     async def amend(self, tid: str, *amends: "Amend") -> int:
         """Ticket `tid` changed by each of `amends` in turn (retitled, fault_card.write, noted: what the agent puts right on
