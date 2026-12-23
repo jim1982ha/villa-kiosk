@@ -270,7 +270,9 @@ export function messageOfLine(line: CardView["lines"][number], kept: readonly An
 /** VESTA's card of alert `n` (its thread `incident:<n>`), or null: what an issue's line draws (messageOfLine), and a
  *  ticket's card in the Tickets tab (the ticket's alert is listed nowhere else: messagePlaces "ticket"). Pure. */
 export function messageOfAlert(n: number | undefined, kept: readonly Announcement[]): Announcement | null {
-  return n === undefined ? null : kept.find((a) => a.feed === "vesta" && a.key === incidentKey(n)) ?? null;
+  if (n === undefined) return null;
+  const key = incidentKey(n);   // once, not per message looked at: each card's each line asks, at every push of the villa's states
+  return kept.find((a) => a.feed === "vesta" && a.key === key) ?? null;
 }
 
 /** A message's title split as its line draws it: its alert's name as Telegram writes it ("#100-P1": the strip's chip,
@@ -538,13 +540,17 @@ export function messagePlaces({ open, watched, closed = [], announcements, villa
   // its message's words, photos and Status inside it as on Open issues and Watch
   const listed = listedIssues({ open, watched, closed }, announcements);
   const cards = [...listed.open, ...listed.watched, ...listed.closed];
+  // every record a card's line tells, looked up by itself or by its key in its feed (once for the page's messages, not
+  // once per message per card: this is read again at every push of the villa's states)
+  const toldRecords = new Set(cards.flatMap((c) => c.lines.flatMap((l) => (l.told !== undefined ? [l.told] : []))));
+  const inFeed = (a: Pick<Announcement, "feed" | "key">) => `${a.feed ?? ""}\n${a.key}`;
+  const toldKeys = new Set([...toldRecords].flatMap((t) => (t.key !== null ? [inFeed(t)] : [])));
   const withIssue = new Set([...cards.flatMap((c) => cardsOfIssue(c, announcements)),
     // the villa's own alert by its card's key: the card draws a copy of it (its lines as its Status)
     ...announcements.filter((a) => a.feed === undefined && cards.some((c) => c.key === `villa:${a.key}`)),
     // ...and any record a card's line tells (issueAsTold `told`, or a copy of it: the same key in the same feed), so a
     // record drawn inside a card is never listed again beside it
-    ...announcements.filter((a) => cards.some((c) => c.lines.some((l) => l.told !== undefined
-      && (l.told === a || (a.key !== null && l.told.key === a.key && l.told.feed === a.feed)))))]);
+    ...announcements.filter((a) => toldRecords.has(a) || (a.key !== null && toldKeys.has(inFeed(a))))]);
   // ⚠️ A TICKET'S ALERT IS THE TICKET'S (owner, 2026-12-14: a ticket lives in the Tickets tab alone): its card left the
   // Inbox, and VESTA's message of it fell back to Notifications, a second card of the same case
   const tickets = new Set(ticketAlerts.map(incidentKey));

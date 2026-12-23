@@ -413,10 +413,22 @@ export function lastResolution(t: Pick<FmTicket, "updates">): FmTicketUpdate | u
 /** A fault's steps in time order (stable: steps at the same moment keep their order) — a line from Telegram is
  *  written minutes after its moment, at the end of the list. A step whose time cannot be read sorts FIRST, as the
  *  proxy's _fm_last_resolution reads it (agent-contract.json `ticketUpdate.histories`): its NaN compared as "same
- *  moment" and fell back to list position, an order that is no order at all (a before b before c before a). */
-export function stepsInTimeOrder(t: Pick<FmTicket, "updates">): FmTicketUpdate[] {
-  return (t.updates ?? []).map((u, i) => ({ u, i, at: Date.parse(u.at) || 0 }))
-    .sort((a, b) => (a.at - b.at) || (a.i - b.i)).map(({ u }) => u);
+ *  moment" and fell back to list position, an order that is no order at all (a before b before c before a).
+ *  ⚠️ ORDERED ONCE PER HISTORY, NOT AT EVERY READING (owner, 2026-12-23: "find the hitch"): each card of each record asks
+ *  this several times, and the cards are read again at every push of the villa's states; with some 500 records kept,
+ *  parsing and sorting every history again took most of a 90 ms stall every push. The answer is kept by the history
+ *  list itself (a record's `updates` is replaced, never changed in place), so it lasts exactly as long as that list. */
+const IN_TIME_ORDER = new WeakMap<readonly FmTicketUpdate[], readonly FmTicketUpdate[]>();
+export function stepsInTimeOrder(t: Pick<FmTicket, "updates">): readonly FmTicketUpdate[] {
+  const updates = t.updates;
+  if (!updates) return [];
+  let ordered = IN_TIME_ORDER.get(updates);
+  if (!ordered) {
+    ordered = updates.map((u, i) => ({ u, i, at: Date.parse(u.at) || 0 }))
+      .sort((a, b) => (a.at - b.at) || (a.i - b.i)).map(({ u }) => u);
+    IN_TIME_ORDER.set(updates, ordered);
+  }
+  return ordered;
 }
 
 /**
@@ -467,7 +479,18 @@ interface RecordLife {
   ticketMs: number | null;
 }
 
+/** A record's life as it stands now, read once per record: every card and list asks it of every record, at every push
+ *  of the villa's states. Kept by the record itself (a saved change replaces the record, never edits it in place), so
+ *  it lasts exactly as long as that record. */
+const LIFE_NOW = new WeakMap<FmTicket, RecordLife>();
 export function recordLife(t: FmTicket, upTo?: number): RecordLife {
+  if (upTo !== undefined) return lifeOf(t, upTo);
+  let life = LIFE_NOW.get(t);
+  if (!life) LIFE_NOW.set(t, life = lifeOf(t));
+  return life;
+}
+
+function lifeOf(t: FmTicket, upTo?: number): RecordLife {
   const all = statusChanges(t);
   const steps = upTo === undefined ? all : all.filter((u) => Date.parse(u.at) <= upTo);
   // its status then: stored (no history at all, or now), else the last step's; nothing by then, open
