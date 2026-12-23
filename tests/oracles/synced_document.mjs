@@ -108,4 +108,56 @@ console.log("\n  the rest of the decision:");
   ck("every baseline move is reported (the config store persists it)", seen.length === 1 && seen[0].a === 1);
 }
 
+console.log("\n  a refresh with nothing unsent (diffKeyed, asked at every poll of a store to learn nothing here is unsent):");
+{
+  // 1,500 records, the screen holding the store's own objects but three: one changed, one new, one a copy saying the same
+  let written = 0;
+  const rec = (i) => ({ id: `r${i}`, steps: Array.from({ length: 20 }, (_, n) => `step ${n}`), toJSON() { written++; return { id: this.id, steps: this.steps }; } });
+  const base = Object.fromEntries(Array.from({ length: 1500 }, (_, i) => [`r${i}`, rec(i)]));
+  const next = { ...base, r7: { ...base.r7, steps: ["other"] }, r9: { ...base.r9 }, r2000: rec(2000) };
+  delete next.r11;
+  const copies = (k) => Object.fromEntries(Object.entries(k).map(([id, r]) => [id, { ...r }]));
+  const J = (d) => JSON.stringify(d);
+  const want = J(diffKeyed(copies(base), copies(next), true));
+  written = 0;
+  const got = diffKeyed(base, next, true);
+  const asked = written;
+  ck("the same answer as comparing every record's text: one changed (with what it was), one new, one removed",
+    J(got) === want && J(Object.keys(got.set)) === J(["r7", "r2000"]) && J(got.del) === J(["r11"]) && J(Object.keys(got.was)) === J(["r7"]), got.del);
+  ck("  ...and only the records that are other objects are written out (3 of 1,501: the changed, the copy, the new)", asked === 5, asked);
+  written = 0;
+  ck("  ...the store's copy against itself: nothing changed, no record written out",
+    keyedDiffIsEmpty(diffKeyed(base, { ...base }, true)) && written === 0, written);
+}
+
+console.log("\n  a poll that brings nothing, after a save left the screen other objects than the store's copy:");
+{
+  const s = store({ a: { n: 1 }, b: { n: 2 } });
+  let diffs = 0;
+  const d = new SyncedDocument(spec(s, { diff: (base, local) => { diffs++; return { doc: diffKeyed(base, local) }; } }), null);
+  let screen = {};
+  const first = await d.pull(() => screen, () => true);
+  screen = { a: { n: 1 }, b: { n: 2 } };          // the same words, other objects (a save's merge, a form's copy)
+  const same = (f) => JSON.stringify(f.doc) !== JSON.stringify(screen);
+  diffs = 0;
+  const one = await d.pull(() => screen, same);
+  const after1 = diffs;
+  const two = await d.pull(() => screen, same), three = await d.pull(() => screen, same);
+  ck("each poll is 'noop', and the two documents are compared once, not at every poll",
+    first.action === "apply" && one.action === "noop" && two.action === "noop" && three.action === "noop" && after1 === 1 && diffs === 1, { after1, diffs });
+  // an edit is a new document: it is compared, found unsent, and the pull stands back
+  screen = { ...screen, b: { n: 3 } };
+  const edited = await d.pull(() => screen, same);
+  ck("an edit made since (a new document) is still seen: the pull stands back for it ('repush'), the store's copy not laid over it",
+    edited.action === "repush" && d.isAhead(screen) && diffs >= 2, edited.action);
+  ck("  ...and at every poll while it is unsent (an unsent document is never remembered as level)",
+    (await d.pull(() => screen, same)).action === "repush");
+  const sent = await d.push(screen);
+  ck("  ...sent, the next polls are 'noop' again", sent.ok && s.doc.b.n === 3 && (await d.pull(() => screen, same)).action === "noop" && !d.isAhead(screen));
+  // the store moves under the same screen: the baseline is another one, so the screen is compared again
+  s.doc = { ...s.doc, a: { n: 9 } }; s.rev++;
+  const moved = await d.pull(() => screen, same);
+  ck("another device's change still arrives over a screen found level before", moved.action === "apply" && d.baseline.a.n === 9, moved.action);
+}
+
 done("✅ one sync machine for every shared store");

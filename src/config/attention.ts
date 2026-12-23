@@ -520,6 +520,15 @@ export interface CardDevice {
   names: string[];
 }
 
+/** The ids of these states, listed once per object (the states are never changed in place: entityStore): every card
+ *  asks them for its device's parts (deviceNames). */
+const IDS = new WeakMap<object, string[]>();
+function idsOf(entities: Record<string, HassEntity>): string[] {
+  let ids = IDS.get(entities);
+  if (!ids) IDS.set(entities, ids = Object.keys(entities));
+  return ids;
+}
+
 /** ⚠️ THE NAMES OF THE CARD'S DEVICE (owner, 2026-12-07: "Motion6 Battery" under "🪫 Low battery", on a card the strip
  *  names "Motion6 Occupancy"): by identity, never by matching one case: every entity that folds onto the device
  *  (`deviceOf`, the one fold every count uses) and the record's own entity, each by its name on every screen (labelOf)
@@ -528,7 +537,7 @@ export function deviceNames(opens: string, entityId: string | undefined, ctx: {
   entityMap: Parameters<typeof labelOf>[1]; entities: Record<string, HassEntity>; deviceOf?: (id: string) => string;
 }): string[] {
   const { deviceOf } = ctx;
-  const parts = deviceOf ? Object.keys(ctx.entities).filter((id) => id !== opens && deviceOf(id) === opens) : [];
+  const parts = deviceOf ? idsOf(ctx.entities).filter((id) => id !== opens && deviceOf(id) === opens) : [];
   const ids = [opens, ...(entityId && entityId !== opens ? [entityId] : []), ...parts];
   const names = ids.flatMap((id) => [labelOf(id, ctx.entityMap, ctx.entities), ctx.entities[id]?.attributes?.friendly_name]);
   return [...new Set(names.filter((n): n is string => typeof n === "string" && n.trim() !== ""))];

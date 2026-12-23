@@ -63,6 +63,7 @@ import { useDailyReload } from "@/hooks/useDailyReload";
 import type { ActivePanel } from "@/types/panel.types";
 import type { Category, TeleportPoint } from "@/types/scene.types";
 import { VillaModelProvider, useVillaModel, useVillaModelValue, useVillaSets, useDeviceIdentity } from "@/config/VillaModel";
+import { sameSet } from "@/utils/sameData";
 import { groupMemberIds } from "@/config/deviceGroups";
 import { categoryMembers, occupiedCategories, roomMembers, type ListSource } from "@/config/villaVisibility";
 import { shownFamilies, type MapKeysProps } from "@/components/hud/MapKeys";
@@ -105,7 +106,11 @@ export default function Dashboard({ world, piece }: {
   piece?: ReactNode;
 }) {
   // what the map reports it draws (the 3D scene's objects, or the pictures' devices): the villa model is built on it
-  const [sceneEntityIds, setSceneEntityIds] = useState<Set<string>>(() => new Set());
+  // ⚠️ THE SAME DEVICES ARE THE SET HELD (the runtime scan, 2026-12-24: the pictures are read again at every return of
+  // the page and reported a new set saying the same, and the villa model's sets and every card were made again, 29 ms
+  // at 485 records): what is built on this set is built again only when a device joins or leaves it
+  const [sceneEntityIds, setScene] = useState<Set<string>>(() => new Set());
+  const setSceneEntityIds = useCallback((ids: Set<string>) => setScene((held) => sameSet(held, ids)), []);
   const villa = useVillaModelValue(useVillaSets(sceneEntityIds));
   // General app notices (e.g. "this floor isn't modelled yet") — themed,
   // replaces a native alert() that used to break out of the kiosk's own

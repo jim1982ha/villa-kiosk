@@ -9,6 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
   type ReactNode } from "react";
 import { backendFetch } from "@/auth/sessionLost";
 import { readJson, writeJson } from "@/utils/storedJson";
+import { sameData } from "@/utils/sameData";
 import { fetchAnnouncements, fetchVestaMessages, inLanguage, pressOf, type Announcement, type Pressable } from "./announcements";
 import { useConfig } from "@/config/ConfigContext";
 import { wakeablePause } from "@/utils/deviceWake";
@@ -78,8 +79,17 @@ export const NO_FEED: FeedState = { kept: [], loaded: false, fresh: null };
  *  ring from an hour ago is no notice). */
 export function feedAfter(s: FeedState, items: Announcement[], full: boolean, first: number, kept: number[] | null,
   missed = false): FeedState {
-  const { kept: held, arrived } = afterRead(s.kept, items, full, first, kept);
-  return { kept: held, loaded: true, fresh: arrived.length && !missed ? { arrived, n: (s.fresh?.n ?? 0) + 1 } : s.fresh };
+  const { kept: read, arrived } = afterRead(s.kept, items, full, first, kept);
+  // ⚠️ A READ THAT CHANGES NOTHING CHANGES NOTHING ON THE PAGE (the runtime scan, 2026-12-24: a held read answering
+  // empty, every 25 s, made a new list, and every card of the Inbox was told and listed again, a stall on an idle
+  // screen): a record read again that says the same is the record held, and with the same records and nothing to
+  // announce the page keeps what it has
+  const was = new Map(s.kept.map((a) => [a.seq, a]));
+  const held = read.map((a) => { const h = was.get(a.seq); return h && sameData(h, a) ? h : a; });
+  const same = held.length === s.kept.length && held.every((a, i) => a === s.kept[i]);
+  const announced = arrived.length > 0 && !missed;
+  if (same && s.loaded && !announced) return s;
+  return { kept: same ? s.kept : held, loaded: true, fresh: announced ? { arrived, n: (s.fresh?.n ?? 0) + 1 } : s.fresh };
 }
 
 /** The page's one watch on one of the add-on's feeds; a ready-made `world`'s answer (a check's) is held instead. */
@@ -111,10 +121,18 @@ export function AnnouncementsProvider({ children, world }: { children: ReactNode
   // (the notice, the Inbox's cards, Notifications, Reports), so none picks a version of its own
   const { config } = useConfig();
   const lang = config.tabletLanguage;
-  const vesta = useMemo<FeedState>(() => ({
-    ...vestaRead, kept: vestaRead.kept.map((a) => inLanguage(a, lang)),
-    fresh: vestaRead.fresh ? { ...vestaRead.fresh, arrived: vestaRead.fresh.arrived.map((x) => ({ ...x, announcement: inLanguage(x.announcement, lang) })) } : null,
-  }), [vestaRead, lang]);
+  // ...each record's version made once (a record is never changed in place): a new message leaves the others the
+  // objects they were, so only its own card is told again
+  const said = useRef<{ lang: string; of: WeakMap<Announcement, Announcement> } | null>(null);
+  const vesta = useMemo<FeedState>(() => {
+    if (said.current?.lang !== lang) said.current = { lang, of: new WeakMap() };
+    const versions = said.current.of;
+    const inLang = (a: Announcement) => { let v = versions.get(a); if (!v) versions.set(a, v = inLanguage(a, lang)); return v; };
+    return {
+      ...vestaRead, kept: vestaRead.kept.map(inLang),
+      fresh: vestaRead.fresh ? { ...vestaRead.fresh, arrived: vestaRead.fresh.arrived.map((x) => ({ ...x, announcement: inLang(x.announcement) })) } : null,
+    };
+  }, [vestaRead, lang]);
   // what just came: the arrivals of the feed whose read is new only — the other feed's last read was shown already
   const seen = useRef({ villa: 0, vesta: 0, fresh: null as Announcements["fresh"] });
   const state = useMemo<Announcements>(() => {

@@ -17,6 +17,7 @@
 import type { AgentCadence } from "@/agent/agentApi";
 import { sinceText, type Since } from "@/config/presence";
 import { clockTime, docDate } from "@/utils/dateText";
+import { villaTimeZone } from "@/utils/villaClock";
 import { clearingFault, closedTold, type ClosedFault, type ConfirmingFault } from "./faultConfirm";
 import { nextAt } from "./faultTiming";
 import { agentOwned } from "./issueSource";
@@ -50,6 +51,17 @@ export function shownUntil(at: number, cadence: AgentCadence | null): number {
  *  one a person raised has no task of its, so nothing wrote it and it left at once. Its watch is a night-check finding's,
  *  until the nightly check after its close, the time being the Agent's own: with no Agent, nothing watches. */
 function watchedUntil(t: FmTicket, cadence: AgentCadence | null): number {
+  // read once per record and timing (records are never changed in place): asked of every closed record at every
+  // device report
+  // ...and the villa's time zone: the nightly check's moment is a time on the villa's clock (faultTiming.nextAt)
+  const had = UNTIL.get(t), zone = villaTimeZone();
+  if (had && had.cadence === cadence && had.zone === zone) return had.at;
+  const at = watchEnd(t, cadence);
+  UNTIL.set(t, { cadence, zone, at });
+  return at;
+}
+const UNTIL = new WeakMap<FmTicket, { cadence: AgentCadence | null; zone: string | undefined; at: number }>();
+function watchEnd(t: FmTicket, cadence: AgentCadence | null): number {
   // "Not a problem while it lasts": nothing is watched, it is closed (FmTicketUpdate.lasting)
   if (closedAsLasting(t)) return NaN;
   if (t.confirmsBy) return Date.parse(t.confirmsBy);

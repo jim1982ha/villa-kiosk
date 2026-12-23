@@ -188,6 +188,8 @@ export class SyncedDocument<D, Diff extends KeyedParts, F extends StoreFetch<D> 
   private readonly unconfirmed = new Set<Unconfirmed<Diff>>();
   /** `promised` while no push is out, kept for as long as the baseline and the failed pushes stay the same. */
   private held: { baseline: D; failed: number; doc: D } | null = null;
+  /** The local document last found to hold nothing unsent, and the baseline it was compared with (isAhead). */
+  private level: { baseline: D; local: D } | null = null;
   private failedVersion = 0;
   private read = false;
   /** The revision the baseline was last READ at (pull), so the baseline is exactly the copy a fetch of it gives; a
@@ -335,7 +337,17 @@ export class SyncedDocument<D, Diff extends KeyedParts, F extends StoreFetch<D> 
   /** This device holds work the server has not got: a failed write, or a
    *  local document that differs from the confirmed baseline. */
   isAhead(local: D): boolean {
-    return this.unsaved || (this.baseline !== null && !this.spec.isEmpty(this.spec.diff(this.baseline, local)));
+    if (this.unsaved) return true;
+    const baseline = this.baseline;
+    if (baseline === null) return false;
+    // ⚠️ ASKED AT EVERY REFRESH, ANSWERED ONCE PER DOCUMENT (the runtime scan, 2026-12-24: after a save the screen holds
+    // other objects than the store's copy, saying the same, and every poll that brought nothing compared the two whole
+    // documents again, 13 ms at 485 records): the same local document against the same baseline, found with nothing
+    // unsent before, has nothing unsent now (a document is never changed in place: an edit is a new one)
+    if (this.level?.baseline === baseline && this.level.local === local) return false;
+    const ahead = !this.spec.isEmpty(this.spec.diff(baseline, local));
+    this.level = ahead ? null : { baseline, local };
+    return ahead;
   }
 
   private commit(next: D, rev: string): void {

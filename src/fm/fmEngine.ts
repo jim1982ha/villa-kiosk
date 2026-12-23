@@ -362,9 +362,14 @@ export function faultAlertLabel(t: Pick<FmTicket, "alertNumber" | "alertPriority
  *  (chartUtils.fmtDuration): the title the Agent wrote at 02:00 said "129 h" all day (architecture review, 2026-10-15).
  *  ⚠️ NEVER ITS ALERT'S NAME (architecture review, 2026-11-05: "#91-P1 · …" under the strip's "#91-P1" chip). */
 export function faultName(t: Pick<FmTicket, "title" | "titlePattern" | "since">, now: number = Date.now()): string {
-  const from = t.since ? Date.parse(t.since) : NaN;
-  return t.titlePattern?.includes("{since}") && Number.isFinite(from)
-    ? t.titlePattern.replace("{since}", fmtDuration(now - from)) : t.title;
+  return namedByClock(t) ? t.titlePattern!.replace("{since}", fmtDuration(now - Date.parse(t.since!))) : t.title;
+}
+
+/** Whether a fault's name says a duration (faultName): it reads another way as the clock moves, with no change of its
+ *  record. Whoever keeps a card made from it asks its name again at every reading (config/cockpitIssues.cardsKept);
+ *  any other fault's name is its stored title, the same at any moment. */
+export function namedByClock(t: Pick<FmTicket, "titlePattern" | "since">): boolean {
+  return !!t.titlePattern?.includes("{since}") && Number.isFinite(t.since ? Date.parse(t.since) : NaN);
 }
 
 /** A fault's title where no strip carries its alert's name (a form's banner, a picker): "#5-P2 · House Pump Power …"

@@ -15,7 +15,7 @@ import { WORK_ACTIONS, type WorkAction, type WorkActionKind } from "@/fm/deviceW
 import { STAGE_WORDS } from "@/fm/fmEngine";
 import { QUIET_PILL } from "@/fm/tone";
 import { byTime, stillKept } from "./feed";
-import { villaTime, wallClock } from "@/utils/villaClock";
+import { villaTime, villaTimeZone, wallClock } from "@/utils/villaClock";
 
 export type MessagesFilter = "issues" | "notifications" | "reports" | "visits";
 
@@ -119,8 +119,22 @@ export function isVisit(a: Announcement): boolean {
  *  (supersedes: the visit's key or run among its `takes`), so a visit VESTA tells is still one. `villa`: the villa's own
  *  announcements, before VESTA's cards took any over (AnnouncementsContext `villa`). Pure. */
 export function tellsVisit(a: Announcement, villa: readonly Announcement[]): boolean {
-  return isVisit(a) || (a.feed === "vesta" && villa.some((v) => isVisit(v) && supersedes(a, v)));
+  if (isVisit(a)) return true;
+  if (a.feed !== "vesta") return false;
+  // the villa's rings and visits, picked out once per list (a list is never changed in place): every card of the
+  // Inbox asks, for each of its lines
+  // ...as what `supersedes` asks of them: a card of VESTA's stands in place of one of the villa's by its `takes` alone
+  // (a run or a key of that one; never by its own key: two feeds), so the runs and the keys of the visits are two
+  // tables, and a card is asked of them, not of every visit (the runtime scan, 2026-12-24: every card of every visit)
+  let visits = VISITS.get(villa);
+  if (!visits) {
+    const all = villa.filter(isVisit);
+    VISITS.set(villa, visits = { runs: new Set(all.map((v) => v.run)), keys: new Set(all.map((v) => v.key)) });
+  }
+  const { runs, keys } = visits;
+  return (a.takes ?? []).some((t) => runs.has(t) || keys.has(t));
 }
+const VISITS = new WeakMap<readonly Announcement[], { runs: Set<string | undefined>; keys: Set<string | null> }>();
 
 /** The record an Inbox item tells a ring or a visit by (tellsVisit): a notification's own, an issue's line's message (the
  *  villa's visit card, or VESTA's card of it); null for any other item. Its photos are the visit's. Pure. */
@@ -178,11 +192,18 @@ export function villaAlertCards(kept: readonly Announcement[]): { open: CardView
   for (const a of kept) {
     const f = a.feed === undefined && a.key !== null && !isReport(a) ? villaFields(a) : null;
     if (!f) continue;
-    const card = villaCard(a, f);
+    // made once per record (a record is never changed in place, and its card says nothing of the clock: the villa's
+    // alert has no check of VESTA's, its "monitoring until" is the record's own)
+    // ...in the villa's time zone: its moments ("monitoring until 06:40") are written in it
+    const had = VILLA_CARD.get(a), zone = villaTimeZone();
+    const card = had && had.zone === zone ? had.card : villaCard(a, f);
+    if (card !== had?.card) VILLA_CARD.set(a, { zone, card });
     (card.look === "closed" ? closed : open).push(card);
   }
   return { open, closed };
 }
+
+const VILLA_CARD = new WeakMap<Announcement, { zone: string | undefined; card: CardView }>();
 
 /** A villa alert's facts, the card's one input: its own (the blueprint's `card`), else read from its text, for a card
  *  kept before or a blueprint not sending them: its lines split, its state cut before ", monitoring until …", its first
@@ -271,9 +292,19 @@ export function messageOfLine(line: CardView["lines"][number], kept: readonly An
  *  ticket's card in the Tickets tab (the ticket's alert is listed nowhere else: messagePlaces "ticket"). Pure. */
 export function messageOfAlert(n: number | undefined, kept: readonly Announcement[]): Announcement | null {
   if (n === undefined) return null;
-  const key = incidentKey(n);   // once, not per message looked at: each card's each line asks, at every push of the villa's states
-  return kept.find((a) => a.feed === "vesta" && a.key === key) ?? null;
+  const key = incidentKey(n);
+  // a short list is looked through (a notice asks about one message); the page's is indexed once per list: each line of
+  // each card asks, hundreds of times per reading
+  if (kept.length < 8) return kept.find((a) => a.feed === "vesta" && a.key === key) ?? null;
+  let byKey = VESTA_BY_KEY.get(kept);
+  if (!byKey) {
+    VESTA_BY_KEY.set(kept, byKey = new Map());
+    for (const a of kept) if (a.feed === "vesta" && a.key !== null && !byKey.has(a.key)) byKey.set(a.key, a);
+  }
+  return byKey.get(key) ?? null;
 }
+/** VESTA's messages of one kept list by their key, the first of each (messageOfAlert); a list is never changed in place. */
+const VESTA_BY_KEY = new WeakMap<readonly Announcement[], Map<string, Announcement>>();
 
 /** A message's title split as its line draws it: its alert's name as Telegram writes it ("#100-P1": the strip's chip,
  *  the record's own name when the record knows no priority), and its other words (Telegram's step word, "(existing)",
@@ -300,8 +331,19 @@ export function toldTitle(title: string, n: number): { name?: string; words: str
  * (othersFirst, owner 2026-10-30). The card and the Watch card read THIS card. Pure.
  */
 export function issueAsTold(card: CardView, kept: readonly Announcement[]): CardView {
-  const lines = card.lines.map((l) => {
-    const a = messageOfLine(l, kept);
+  // told once per card and the messages its lines hold (cards and messages are never changed in place): a new
+  // message tells one card again, not the Inbox's every card
+  const messages = card.lines.map((l) => messageOfLine(l, kept));
+  const had = AS_TOLD.get(card);
+  if (had && had.messages.length === messages.length && had.messages.every((a, i) => a === messages[i])) return had.told;
+  const told = toldBy(card, messages);
+  AS_TOLD.set(card, { messages, told });
+  return told;
+}
+const AS_TOLD = new WeakMap<CardView, { messages: (Announcement | null)[]; told: CardView }>();
+function toldBy(card: CardView, messages: readonly (Announcement | null)[]): CardView {
+  const lines = card.lines.map((l, i) => {
+    const a = messages[i];
     if (!a) return l;
     const { name, words } = toldTitle(a.title, l.alertNumber!);
     return { ...l, text: words, ...(name ? { alertLabel: name } : {}), closing: card.look === "watched" ? null : l.closing, told: a };
@@ -361,7 +403,28 @@ export function cardWords(card: Pick<CardView, "lines" | "look">, opts: { step?:
  * goes blank. Oldest first. Pure: tests/oracles/messages_model.mjs.
  */
 export function shownTogether(villa: readonly Announcement[], vesta: readonly Announcement[]): Announcement[] {
-  return [...villa.filter((a) => !vesta.some((c) => supersedes(c, a))), ...vesta].sort(byTime);
+  // ⚠️ EVERY ONE OF THE VILLA'S WAS ASKED OF EVERY CARD (the runtime scan, 2026-12-24: at every arriving message, growing
+  // with the two lists multiplied). What `supersedes` asks of the cards, answered from two tables read once: the newest
+  // number under each key of each feed, and who takes each run or key (two takers at most are kept: enough to tell
+  // "another than itself").
+  const newest = new Map<Announcement["feed"], Map<string, number>>();
+  const takers = new Map<string, Announcement[]>();
+  for (const c of vesta) {
+    if (c.key !== null) {
+      let of = newest.get(c.feed);
+      if (!of) newest.set(c.feed, of = new Map());
+      if (c.seq > (of.get(c.key) ?? -Infinity)) of.set(c.key, c.seq);
+    }
+    for (const t of c.takes ?? []) {
+      const by = takers.get(t);
+      if (!by) takers.set(t, [c]);
+      else if (by.length < 2 && by[0] !== c) by.push(c);
+    }
+  }
+  const taken = (a: Announcement, t: string | null | undefined) => (takers.get(t as string) ?? []).some((c) => c !== a);
+  const replaced = (a: Announcement) => (a.key !== null && (newest.get(a.feed)?.get(a.key) ?? -Infinity) > a.seq)
+    || (a.feed !== "vesta" && (taken(a, a.run) || (a.key !== null && taken(a, a.key))));
+  return [...villa.filter((a) => !replaced(a)), ...vesta].sort(byTime);
 }
 
 /**
@@ -488,14 +551,14 @@ export type MessagePlace = Place | "issue" | "visit" | "ticket";
 
 /** A card's line that tells a ring or a visit (issueAsTold's `told`: VESTA's message of the visit, or the villa's own
  *  visit card's). Pure. */
-const tellsVisitLine = (l: CardLine, villa: readonly Announcement[]): boolean => l.told !== undefined && tellsVisit(l.told, villa);
+const tellsVisitLine = (l: CardLine, tells: (a: Announcement) => boolean): boolean => l.told !== undefined && tells(l.told);
 
 /** ⚠️ A DEVICE'S VISIT IS ITS OWN CARD (review of 2026-12-14): a device's problems are one card (attention
  *  groupByDevice), so a gate left open, offline or with a ticket, and a visit at that gate, were one card; moved whole
  *  to Visits, its other problems left Open issues and its count. The visit's lines become their own card (cardOfLine,
  *  one per visit), what is left stays the device's issue (cardOfLines). Pure. */
-function splitVisits(card: CardView, villa: readonly Announcement[]): { issue: CardView | null; visits: CardView[] } {
-  const told = card.lines.filter((l) => tellsVisitLine(l, villa));
+function splitVisits(card: CardView, tells: (a: Announcement) => boolean): { issue: CardView | null; visits: CardView[] } {
+  const told = card.lines.filter((l) => tellsVisitLine(l, tells));
   if (told.length === 0) return { issue: card, visits: [] };
   const rest = card.lines.filter((l) => !told.includes(l));
   if (rest.length === 0 && told.length === 1) return { issue: null, visits: [card] };
@@ -550,6 +613,35 @@ export function messagePlaces({ open, watched, closed = [], announcements, villa
   /** What this tablet has read (readAtOpening); none: everything unread. */
   read?: readonly string[];
 }): InboxPlaces {
+  const { of, waits, issues, visits, waitingVisits, start } = placedOf(open, watched, closed, announcements, villa, ticketAlerts);
+  const seen = new Set(read);
+  // ⚠️ LISTED WITH ITS ISSUE, NO UNREAD (architecture review 2026-10-29 #2): counted, the mark opened Messages on an
+  // empty Notifications and stayed lit until someone opened that issue's line. What Notifications, Reports and Visits
+  // list, not yet shown: an alert that is over is parked in Watch or Closed, folded (owner, 2026-10-28); counted, it
+  // would keep the mark lit with nothing to read there
+  const unseen = announcements.filter((a) => !seen.has(readId(a)));
+  // ...a ring or a visit while it waits for a press, as when it was a notification (one an issue holds, or over, never)
+  const counted = unseen.filter((a) => { const p = of(a); return p === "notification" || p === "report" || (p === "visit" && waits(a)); });
+  return {
+    of, issues, visits, waitingVisits, start,
+    unread: counted.length,
+    unreadReports: counted.filter((a) => of(a) === "report").length,
+    unreadVisits: counted.filter((a) => of(a) === "visit").length,
+  };
+}
+
+/** Where everything is listed, what this device has read aside (messagePlaces). */
+type Placed = Omit<InboxPlaces, "unread" | "unreadReports" | "unreadVisits"> & { waits: (a: Announcement) => boolean };
+/** The last placing and what it was made of: the page's provider and the open Inbox ask with the same cards and the
+ *  same messages (AnnouncementsContext, messagesView), and what is read changes none of it. */
+let LAST_PLACED: { given: readonly unknown[]; placed: Placed } | null = null;
+
+function placedOf(open: readonly CardView[], watched: readonly CardView[], closed: readonly CardView[],
+  announcements: readonly Announcement[], villa: readonly Announcement[], ticketAlerts: readonly number[]): Placed {
+  // (...and the villa's time zone: the villa's own alerts' cards say their moments in it)
+  const given = [open, watched, closed, announcements, villa, ticketAlerts, villaTimeZone()];
+  if (LAST_PLACED && LAST_PLACED.given.every((g, i) => g === given[i])) return LAST_PLACED.placed;
+
   // ⚠️ A WATCHED ALERT IS LISTED ONCE, IN WATCH (owner, 2026-10-28), AN ALERT WITH A TICKET ONCE, WITH ITS ISSUE (owner,
   // 2026-10-29, as Telegram shows one message): its card opens on its Open issues or Watch line, never also a notification
   // ⚠️ ...AND A CLOSED ALERT ONCE, BY ITS FAULT'S CARD (owner, 2026-11-07: #133-P1 under Closed was VESTA's message drawn
@@ -562,9 +654,10 @@ export function messagePlaces({ open, watched, closed = [], announcements, villa
   const toldRecords = new Set(cards.flatMap((c) => c.lines.flatMap((l) => (l.told !== undefined ? [l.told] : []))));
   const inFeed = (a: Pick<Announcement, "feed" | "key">) => `${a.feed ?? ""}\n${a.key}`;
   const toldKeys = new Set([...toldRecords].flatMap((t) => (t.key !== null ? [inFeed(t)] : [])));
+  const cardKeys = new Set(cards.map((c) => c.key));
   const withIssue = new Set([...cards.flatMap((c) => cardsOfIssue(c, announcements)),
     // the villa's own alert by its card's key: the card draws a copy of it (its lines as its Status)
-    ...announcements.filter((a) => a.feed === undefined && cards.some((c) => c.key === `villa:${a.key}`)),
+    ...announcements.filter((a) => a.feed === undefined && cardKeys.has(`villa:${a.key}`)),
     // ...and any record a card's line tells (issueAsTold `told`, or a copy of it: the same key in the same feed), so a
     // record drawn inside a card is never listed again beside it
     ...announcements.filter((a) => toldRecords.has(a) || (a.key !== null && toldKeys.has(inFeed(a))))]);
@@ -572,11 +665,22 @@ export function messagePlaces({ open, watched, closed = [], announcements, villa
   // Inbox, and VESTA's message of it fell back to Notifications, a second card of the same case
   const tickets = new Set(ticketAlerts.map(incidentKey));
   const ofTicket = (a: Announcement) => a.feed === "vesta" && a.key !== null && tickets.has(a.key);
-  const of = (a: Announcement): MessagePlace => (tellsVisit(a, villa) ? "visit" : withIssue.has(a) ? "issue"
-    : ofTicket(a) ? "ticket" : placeOf(a));
+  // each record asked once (its place is asked by every list and every count)
+  const told = new Map<Announcement, boolean>();
+  const tells = (a: Announcement): boolean => {
+    let t = told.get(a);
+    if (t === undefined) told.set(a, t = tellsVisit(a, villa));
+    return t;
+  };
+  const places = new Map<Announcement, MessagePlace>();
+  const of = (a: Announcement): MessagePlace => {
+    let p = places.get(a);
+    if (p === undefined) places.set(a, p = tells(a) ? "visit" : withIssue.has(a) ? "issue" : ofTicket(a) ? "ticket" : placeOf(a));
+    return p;
+  };
   // a ring or a visit waiting for a press: its record no issue holds, not over (placeOf "notification")
   const waits = (a: Announcement) => !withIssue.has(a) && !ofTicket(a) && placeOf(a) === "notification";
-  const split = (cs: CardView[]) => cs.map((c) => splitVisits(c, villa));
+  const split = (cs: CardView[]) => cs.map((c) => splitVisits(c, tells));
   const parts = { open: split(listed.open), watched: split(listed.watched), closed: split(listed.closed) };
   const left = (ps: { issue: CardView | null }[]) => ps.flatMap((p) => (p.issue ? [p.issue] : []));
   const issues = { open: left(parts.open), watched: left(parts.watched), closed: left(parts.closed) };
@@ -590,22 +694,10 @@ export function messagePlaces({ open, watched, closed = [], announcements, villa
   ].map((v) => { const a = visitOf(v.item, villa); return { ...v, at: a ? visitAt(v.item, a) : 0 }; })
     .sort((x, y) => Number(y.waiting) - Number(x.waiting) || y.at - x.at)
     .map(({ item, waiting }) => ({ item, waiting }));
-  const seen = new Set(read);
-  // ⚠️ LISTED WITH ITS ISSUE, NO UNREAD (architecture review 2026-10-29 #2): counted, the mark opened Messages on an
-  // empty Notifications and stayed lit until someone opened that issue's line. What Notifications, Reports and Visits
-  // list, not yet shown: an alert that is over is parked in Watch or Closed, folded (owner, 2026-10-28); counted, it
-  // would keep the mark lit with nothing to read there
-  const unseen = announcements.filter((a) => !seen.has(readId(a)));
-  // ...a ring or a visit while it waits for a press, as when it was a notification (one an issue holds, or over, never)
-  const counted = unseen.filter((a) => { const p = of(a); return p === "notification" || p === "report" || (p === "visit" && waits(a)); });
   const waitingVisits = visits.filter((v) => v.waiting).length;
-  return {
-    of, issues, visits, waitingVisits,
-    start: issues.open.length === 0 && waitingVisits > 0 ? "visits" : "issues",
-    unread: counted.length,
-    unreadReports: counted.filter((a) => of(a) === "report").length,
-    unreadVisits: counted.filter((a) => of(a) === "visit").length,
-  };
+  const placed: Placed = { of, waits, issues, visits, waitingVisits, start: issues.open.length === 0 && waitingVisits > 0 ? "visits" : "issues" };
+  LAST_PLACED = { given, placed };
+  return placed;
 }
 
 /** A case a move asks for: one alert (a link's `?issue=288`), one message (a notice's Open), one ticket (a link to it),

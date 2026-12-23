@@ -1,3 +1,10 @@
+## 2.496.1091
+
+- **The stutter while moving in the villa: its cause is removed.** Each time a device reported, VESTA rebuilt every Inbox card and every ticket card, even with the Cockpit closed. With 484 tickets and 344 Inbox cards that held the page for about a tenth of a second, several times a second. A card is now rebuilt only when something it shows has changed. On a test computer running VESTA with stores of that size, the page's work after a device report no longer grows with the number of cards: 37 ms at that size and 60 ms at three times that size, in a test build about four times slower than a laptop.
+- **The Cockpit opens faster and a new Inbox card no longer slows a long Inbox** (same test: opening 128 ms, a new card 19 ms).
+- **No more rebuild every few seconds on an idle screen.**
+- What you see is unchanged: every card says the same words at the same moment, including a fault's "for 3d 4h" and every alarm.
+
 ## 2.496.1090
 
 - **VESTA's server answers about 20 times faster when nothing changed.** It kept re-reading its whole files of tickets, Inbox cards and announcements at every question from a page or from the VESTA Agent. It now keeps them ready and reads a file again only when it changed. With 484 tickets, "have the tickets changed?" took 35 to 46 ms of work and now takes under 2. A save takes about half the work.

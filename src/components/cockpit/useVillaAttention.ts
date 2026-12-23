@@ -10,17 +10,19 @@
 // lists cover (VillaModel.accessFor: `has`) — the villa model is role-blind, and
 // a guest's badge counted devices their list would not show (2.496.191).
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useVillaModel } from "@/config/VillaModel";
 import { useProfile } from "@/auth/ProfileContext";
 import { doorsFor } from "@/auth/doors";
 import { attentionFor, type VillaAttention } from "@/config/attention";
-import { cockpitIssues, type CockpitIssues } from "@/config/cockpitIssues";
+import { cardsKept, cardsMemory, type CardsMemory, type CockpitIssues } from "@/config/cockpitIssues";
+import { useCriticalDevices } from "@/ha/criticalDevices";
 import { useFmData } from "@/fm/FmDataContext";
 import { useAgent } from "@/agent/AgentContext";
 import { useHA } from "@/ha/HAStateStore";
 import { useConfig } from "@/config/ConfigContext";
 import { useNow } from "@/hooks/useInterval";
+import { villaTimeZone } from "@/utils/villaClock";
 
 export type { VillaAttention };
 
@@ -40,15 +42,26 @@ export function useVillaAttention(): VillaAttention {
  *  "closes at about" turns to "at the next check", even when nothing else changes. */
 export function useCockpitIssues(): CockpitIssues {
   const view = useVillaAttention();
+  const model = useVillaModel();
   const { data } = useFmData();
   const { status } = useAgent();
-  const { entities } = useHA();
+  const { entities, entityDeviceIds, deviceUnits, hiddenInHaEntityIds, suppressedEntityIds } = useHA();
   const { config, resolvedRooms } = useConfig();
+  const critical = useCriticalDevices();
   const now = useNow(60_000);
   const cadence = status?.cadence ?? null;
   // the Tickets door (auth/doors `facility`): a profile without the Tickets tab is shown no ticket
   const { role } = useProfile();
   const tickets = doorsFor(role, false).facility;
-  return useMemo(() => cockpitIssues(view, { fmData: data, cadence, now: new Date(now), entities,
-    entityMap: config.entityMap, resolvedRooms, tickets }), [view, data, cadence, now, entities, config.entityMap, resolvedRooms, tickets]);
+  // the cards made last, kept while nothing they say changed: a device report makes none again unless it is a card's
+  // own device (cockpitIssues.cardsKept); what the villa's devices and this profile's rights stand on, states aside
+  const memory = useRef<CardsMemory | null>(null);
+  memory.current ??= cardsMemory();
+  const standing = [config, role, model.onTheMap, model.sceneEntityIds, model.villaRead, model.identity.folding, model.identity.batteries,
+    entityDeviceIds, deviceUnits, hiddenInHaEntityIds, suppressedEntityIds, critical,
+    // ...and the villa's time zone (utils/villaClock: set once the villa's configuration is read): every moment a card
+    // says ("closes at about 14:49", "Done on 25/10/2026 14:10") is written in it
+    villaTimeZone()];
+  return cardsKept(memory.current, view, { fmData: data, cadence, now: new Date(now), entities,
+    entityMap: config.entityMap, resolvedRooms, tickets }, standing);
 }

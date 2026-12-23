@@ -11,6 +11,7 @@ import {
 } from "./fmTypes";
 import { backendFetch } from "@/auth/sessionLost";
 import { heldReader } from "@/utils/storeRead";
+import { sameData } from "@/utils/sameData";
 import { refusalOf, storeSaveResult } from "@/utils/storeSave";
 import type { FmRetention } from "./fmEngine";
 import {
@@ -185,6 +186,20 @@ export function diffFmData(base: FmData, next: FmData): FmDataDiff {
   const out = {} as FmDataDiff;
   for (const k of FM_COLLECTIONS) out[k] = diffKeyed(keyFm(base, k), keyFm(next, k), true);
   return out;
+}
+
+/** ⚠️ A RECORD READ AGAIN THAT SAYS THE SAME IS THE RECORD HELD (the runtime scan, 2026-12-24: the Agent's save of one
+ *  fault brought the whole record as new objects, and every card of every record was made again, 190 ms at 485 records
+ *  for one step added). `fresh` as the add-on gave it, each of its records that says what `held`'s record of that id
+ *  says being that one, the same object: what is built per record (its card: config/cockpitIssues.cardsKept) is built
+ *  again only for a record that changed. The lists and their order are `fresh`'s. Pure. */
+export function keepSameRecords(held: FmData, fresh: FmData): FmData {
+  const out = { ...fresh } as Record<string, unknown>;
+  for (const k of FM_COLLECTIONS) {
+    const was = new Map((held[k] as { id: string }[]).map((r) => [r.id, r]));
+    out[k] = (fresh[k] as { id: string }[]).map((r) => { const h = was.get(r.id); return h !== undefined && sameData(h, r) ? h : r; });
+  }
+  return out as unknown as FmData;
 }
 
 export function fmDiffIsEmpty(diff: FmDataDiff): boolean {

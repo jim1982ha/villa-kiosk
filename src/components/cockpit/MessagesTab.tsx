@@ -13,7 +13,8 @@
 // Ticket for a device with no record opens the Tickets tab's form pointed at it.
 
 import { momentText } from "@/utils/dateText";
-import { useEffect, useState, type ReactNode } from "react";
+import { villaTimeZone } from "@/utils/villaClock";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Bell, FileText, Plus, Video } from "lucide-react";
 import { useHA } from "@/ha/HAStateStore";
 import { useProfile } from "@/auth/ProfileContext";
@@ -189,7 +190,11 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   const [folds, setFolds] = useState({ issues: true, notes: true, reports: true, visits: true, watch: false, closed: false });
   const fold = (k: keyof typeof folds) => setFolds((f) => ({ ...f, [k]: !f[k] }));
 
-  const view = messagesView({ open, watched, closed, announcements: kept, villa, ticketAlerts, filter, selected });
+  // made again only when the cards, the messages, the filter or the item asked for are others (it was made at every
+  // draw of the Inbox, twice on opening it)
+  const view = useMemo(() => messagesView({ open, watched, closed, announcements: kept, villa, ticketAlerts, filter, selected }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the villa's time zone: its alerts' moments are written in it
+    [open, watched, closed, kept, villa, ticketAlerts, filter, selected, villaTimeZone()]);
   // ⚠️ OPEN ISSUES IN PAGES OF TEN, AS THE OTHERS (owner, 2026-12-06: "long lists are pages of ten")
   const issuesPaged = usePaged(view.issues, PAGE_CARDS);
   // ⚠️ THE VILLA'S RINGS AND VISITS, PAGES OF TEN (owner, 2026-12-06, option B1)

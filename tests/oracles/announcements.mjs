@@ -629,8 +629,8 @@ console.log("\n  VESTA's words in this tablet's language (ticket 28 of \"One inb
   ck("  ...English by default on every tablet", DEFAULT_CONFIG.tabletLanguage === "en");
   const provider = readFileSync(new URL("../../src/messages/AnnouncementsContext.tsx", import.meta.url), "utf8");
   ck("ONE pick: the provider every screen reads applies it to VESTA's records and to what just came, with this tablet's language",
-     /kept: vestaRead\.kept\.map\(\(a\) => inLanguage\(a, lang\)\)/.test(provider)
-     && /announcement: inLanguage\(x\.announcement, lang\)/.test(provider) && /const lang = config\.tabletLanguage;/.test(provider));
+     /v = inLanguage\(a, lang\)/.test(provider) && /kept: vestaRead\.kept\.map\(inLang\)/.test(provider)
+     && /announcement: inLang\(x\.announcement\)/.test(provider) && /const lang = config\.tabletLanguage;/.test(provider));
   const { readdirSync, statSync } = await import("node:fs");
   const walk = (d) => readdirSync(d).flatMap((f) => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? walk(p) : [p]; });
   const root = new URL("../../src", import.meta.url).pathname;

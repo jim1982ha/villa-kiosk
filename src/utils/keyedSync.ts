@@ -55,7 +55,9 @@ export function diffKeyed<T>(base: Keyed<T>, next: Keyed<T>, keepWas = false): K
   const set: Keyed<T> = {};
   const was: Keyed<T> = {};
   for (const [id, item] of Object.entries(next)) {
-    if (JSON.stringify(base[id]) !== JSON.stringify(item)) {
+    // the same object says the same (a record nobody touched since the store's copy was laid on the screen): every
+    // record was written out twice at each refresh, to learn that nothing here is unsent
+    if (base[id] !== item && JSON.stringify(base[id]) !== JSON.stringify(item)) {
       set[id] = item;
       if (keepWas && owns(base, id)) was[id] = base[id];
     }
