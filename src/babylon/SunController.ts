@@ -15,6 +15,7 @@ import type { FrameRequests } from "./frameScheduler";
 import type { SceneLook } from "./sceneLook";
 import type { LightingMode } from "./lightingMode";
 import type { DayRelief } from "./dayRelief";
+import type { SurfaceShine } from "./surfaceShine";
 import { sunLights } from "./sunState";
 import { guessedMoment, skyMoment, type SkyMoment } from "./skyMoment";
 import { clockTime } from "@/utils/dateText";
@@ -51,6 +52,8 @@ export class SunController {
   private glassDim: ((t: number) => void) | null = null;
   /** A lightmapped structure's daylight (dayRelief.ts): the sun on its walls by day. */
   private relief: DayRelief | null = null;
+  /** A lightmapped structure's reflections (surfaceShine.ts): the sun and the built-in sky in its shiny surfaces. */
+  private shine: SurfaceShine | null = null;
 
   constructor(
     scene: Scene,
@@ -121,9 +124,11 @@ export class SunController {
     nightBlend?: (t: number) => void,
     glassDim?: (t: number) => void,
     relief?: DayRelief,
+    shine?: SurfaceShine,
   ): void {
     this.structureUnlit = mode.structureUnlit;
     this.relief = relief ?? null;
+    this.shine = shine ?? null;
     this.nightBlend = nightBlend ?? null;
     this.glassDim = glassDim ?? null;
     this.look.setBaked(mode.structureUnlit, !!nightBlend);
@@ -300,6 +305,8 @@ export class SunController {
     }
     // the lightmapped walls by day: the sun on each face, its shadows, the bake their soft fill
     this.relief?.update(nightT, m.light.dir, L.sunIntensity);
+    // what those surfaces reflect: the sun and the built-in sky, by the file's own shine (Settings, "Surface shine")
+    this.shine?.update(this.config.render?.surfaceShine !== false, nightT, m.light.dir);
     // Window panes dim on the same twilight ramp (see the field's comment) —
     // in every mode, since no bake, lightmap or scene light drives them.
     this.glassDim?.(nightT);

@@ -18,3 +18,9 @@ interface ImportMeta {
 
 /** The running app version (package.json, baked in at build time — see vite.config.ts). */
 declare const __APP_VERSION__: string;
+
+// hls.js ships its light build without types of its own: the same API as the full one (cameraTiers.ts).
+declare module "hls.js/light" {
+  export { default } from "hls.js";
+  export * from "hls.js";
+}

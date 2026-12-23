@@ -55,7 +55,7 @@
 /* a line's two source icons side by side in a strip (they stack beside a list's line: 08-shared.css) */
 :is(.fm-record-strip, .fm-record-part-head) .cockpit-source-icons { flex-direction: row; gap: 4px; }
 .fm-record-number { font-size: var(--text-xs); line-height: 1.4; min-height: 0; margin-top: 2px; padding: 1px 7px;
-  border-radius: var(--radius-pill); background: color-mix(in srgb, var(--strip) 22%, transparent); }
+  border-radius: var(--radius-pill); background: color-mix(in srgb, var(--strip) 15%, transparent); }
 .fm-record-name { flex: 0 1 auto; min-width: 0; color: var(--text-primary); overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 /* a name's id after it in the strip (common/IdText NamedId, a chat of Who gets the messages): the strip's quiet words, as
@@ -481,6 +481,10 @@
   display: flex; flex-direction: column; gap: 8px;
   padding: var(--card-pad); border-radius: var(--card-radius); background: var(--bg-card); border: var(--card-border);
 }
+/* Spend settings' button and, beside it, what is set now (ContractTermsEditor): one line, the words under the button
+   when the line is too narrow for both */
+.fm-terms-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; font-size: var(--text-sm); }
+.fm-terms-line > .btn { flex: 0 0 auto; }
 .fm-cap-bar { height: 8px; border-radius: var(--radius-pill); background: var(--bg-input); overflow: hidden; }
 .fm-cap-bar > span { display: block; height: 100%; background: var(--status-usual); }
 :is(.tone-warn, .tone-danger) .fm-cap-bar > span { background: var(--tone); }

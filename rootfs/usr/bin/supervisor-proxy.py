@@ -4284,14 +4284,42 @@ VILLA_SETTINGS: dict[str, VillaSetting] = {
 }
 
 
+#: (the file they were read from, the settings as last read from it), replaced whole: a read on a worker thread and one
+#: on the loop never see one half of each (_villa_settings_stored).
+_VILLA_SETTINGS_READ: dict = {"held": (None, None)}
+#: A file changed less than this long ago is read again each time: two writes inside one tick of the disk's clock
+#: would look like one file.
+VILLA_SETTINGS_SETTLED_S = 2.0
+
+
+def _villa_settings_stored() -> dict | None:
+    """Each of VILLA_SETTINGS as the villa's file stores it (NOT_STORED when it does not), or None when the file cannot
+    be read. ⚠️ THE FILE IS READ ONCE PER CHANGE, NOT ONCE PER ASK (2026-12-23: the Agent waited 18 s for an answer):
+    every repaired fault of the Facility record asked for `recordsKeptDays` at every read and save of the record, each
+    ask read and parsed the whole settings file, on the loop that answers every page. The same file (its place, its
+    number, its size and its two dates, all unchanged and settled) gives what was read from it; anything else is read."""
+    path = DEVICE_CONFIG.path
+    try:
+        st = os.stat(path)
+        file = (path, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+        settled = time.time() - max(st.st_mtime, st.st_ctime) >= VILLA_SETTINGS_SETTLED_S
+    except OSError:
+        file, settled = None, False
+    held_file, held = _VILLA_SETTINGS_READ["held"]
+    if settled and file == held_file:
+        return held
+    doc, readable = DEVICE_CONFIG.read_status()
+    stored = ({name: doc.get(name, NOT_STORED) if isinstance(doc, dict) else NOT_STORED for name in VILLA_SETTINGS}
+              if readable else None)
+    _VILLA_SETTINGS_READ["held"] = (file, stored) if settled else (None, None)
+    return stored
+
+
 def _villa_setting(name: str):
     """The villa's setting `name` (VILLA_SETTINGS) as stored now, or what its row says an unreadable file means."""
     row = VILLA_SETTINGS[name]
-    stored, readable = DEVICE_CONFIG.read_status()
-    if not readable:
-        return row.unreadable
-    raw = stored.get(name, NOT_STORED) if isinstance(stored, dict) else NOT_STORED
-    return row.read(raw)
+    stored = _villa_settings_stored()
+    return row.unreadable if stored is None else row.read(stored[name])
 
 
 #: The villa's settings every heartbeat's answer carries (agent-contract.json `heartbeat.answer`): stored name → the

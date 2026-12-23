@@ -198,6 +198,9 @@ export class SceneManager {
    *  loads. Settings reads its `structureUnlit` for the day/night control. */
   private lightingModeNow: LightingMode = lightingModeFor("unbaked");
   lightingMode(): LightingMode { return this.lightingModeNow; }
+  /** Whether the loaded villa's surfaces can reflect (surfaceShine.ts): its file says its shine values are real. */
+  hasSurfaceShine(): boolean { return this.surfaceShineNow; }
+  private surfaceShineNow = false;
   /** Exposure, IBL strength and background — see sceneLook.ts. */
   private readonly look: SceneLook;
   private nightSky: NightSky;
@@ -1852,8 +1855,9 @@ export class SceneManager {
     }
     this.visuals.setLightingMode(result.lighting);
     this.lightingModeNow = result.lighting;
+    this.surfaceShineNow = !!result.shine;
     this.renderFx.setLightingMode(result.lighting);
-    this.sun.setLightingMode(result.lighting, result.nightBlend, result.glassDim, result.dayRelief);
+    this.sun.setLightingMode(result.lighting, result.nightBlend, result.glassDim, result.dayRelief, result.shine);
     // How many materials an environment change can actually reach on this
     // model. 2.496.47 built sky reflections, released and reverted them because
     // the answer was "nearly none" — a question this line now asks every load.

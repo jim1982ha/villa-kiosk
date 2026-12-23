@@ -142,8 +142,11 @@ const feedTiers = (ws: HAWebSocket, entityId: string) => (steps: Steps, since: (
         (async () => {
           try {
             // Loaded on demand — most kiosks never open a camera panel at all,
-            // so hls.js (~165 KB gzipped) never reaches the main bundle.
-            const { default: HlsJs } = await import("hls.js");
+            // so hls.js never reaches the main bundle.
+            // ⚠️ THE LIBRARY'S LIGHT BUILD (speed pass, 2026-12-23): the villa's system sends one picture with its sound
+            // in it; the full build's other parts (a separate sound track, subtitles, protected video) were never
+            // used and every device kept them (a third of the file).
+            const { default: HlsJs } = await import("hls.js/light");
             if (cancelled) return;
             const canHlsJs = HlsJs.isSupported();
             // canPlayType("application/vnd.apple.mpegurl") is NOT a reliable

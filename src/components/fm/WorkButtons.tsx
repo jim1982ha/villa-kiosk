@@ -12,7 +12,7 @@
 // every press now goes through fm/workPress.pressOutcome, carried out in one place (useCardWork.press).
 
 import { useState, type ReactNode } from "react";
-import { Ban, BellOff, Check, ClipboardCheck, LifeBuoy, Pencil, RotateCcw, Wrench } from "lucide-react";
+import { Ban, BellOff, Check, ClipboardCheck, LifeBuoy, Pause, Pencil, Play, RotateCcw, Wrench } from "lucide-react";
 import { useFmData } from "@/fm/FmDataContext";
 import { WORK_ACTIONS, helpLine, type WorkAction, type WorkActionKind } from "@/fm/deviceWork";
 import type { HelpAsked } from "@/fm/fmEngine";
@@ -92,14 +92,23 @@ const ICON: Record<ButtonKind, ReactNode> = {
   closeTicket: <Ban size={14} aria-hidden />,
   reopen: <RotateCcw size={14} aria-hidden />,
   logTask: <ClipboardCheck size={14} aria-hidden />,
+  pauseTask: <Pause size={14} aria-hidden />,
+  resumeTask: <Play size={14} aria-hidden />,
+  editTask: <Pencil size={14} aria-hidden />,
 };
 
 /** What a work button does: a card's step on a fault or a ticket (fm/deviceWork), or a task's Log on its one card (owner,
  *  2026-12-14: one card per task, on the Schedule tab's board, with Log, Pause and Edit together), its completion form. */
-type ButtonKind = WorkActionKind | "logTask";
+type TaskButtonKind = "logTask" | "pauseTask" | "resumeTask" | "editTask";
+type ButtonKind = WorkActionKind | TaskButtonKind;
 
-/** A button's words: the one wording per action (fm/deviceWork), a task's Log's. */
-const wordsOf = (kind: ButtonKind): string => (kind === "logTask" ? "Log" : WORK_ACTIONS[kind].label);
+/** ⚠️ A TASK'S BUTTONS ARE ITS CARD'S BUTTONS (UI scan, 2026-12-23): on the Schedule tab's card Log was a work button,
+ *  its icon over its word on a phone, while Pause was a bare word in a larger size and Edit a pencil with no word, three
+ *  drawings in one bar. Each is this one button now, with its icon and its word, as on every other card. */
+const TASK_WORDS: Record<TaskButtonKind, string> = { logTask: "Log", pauseTask: "Pause", resumeTask: "Resume", editTask: "Edit" };
+
+/** A button's words: the one wording per action (fm/deviceWork), a task's own. */
+const wordsOf = (kind: ButtonKind): string => (kind in TASK_WORDS ? TASK_WORDS[kind as TaskButtonKind] : WORK_ACTIONS[kind as WorkActionKind].label);
 
 /** What a work button says: its icon, then its words (fm/deviceWork's ONE wording per action) — a card's buttons and
  *  the Tickets tab's own and a device window's "Open Ticket" alike (WorkButton). ⚠️ THE SAME WORDS ON EVERY SCREEN (owner,

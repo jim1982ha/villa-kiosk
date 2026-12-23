@@ -14,7 +14,7 @@
 
 import InfoTip from "@/components/common/InfoTip";
 import { Fragment, useState, type ReactNode } from "react";
-import { CalendarClock, Pencil } from "lucide-react";
+import { CalendarClock } from "lucide-react";
 import { useFmData } from "@/fm/FmDataContext";
 import { useCardRoom, useVillaModel } from "@/config/VillaModel";
 import { openCounts } from "@/fm/deviceWork";
@@ -30,7 +30,6 @@ import LogCompletion from "./LogCompletion";
 import { WorkButton } from "./WorkButtons";
 import ScheduleEditor, { useScheduleForm, type ScheduleForm } from "./ScheduleEditor";
 import { ListSection } from "@/components/common/FoldedList";
-import Button from "@/components/common/Button";
 
 /** A figure at the top of the board; with `onGo` it opens the list it counts (owner, 2026-12-23), as a readiness check's
  *  words do. */
@@ -121,10 +120,9 @@ function TaskBoard({ form, onOpenFaults, onOpenTab }: { form: ScheduleForm } & P
               {s.schedule.enabled && (
                 <WorkButton kind="logTask" main onClick={() => (log.editing === s.schedule.id ? log.close() : log.edit(s.schedule.id))} />
               )}
-              <Button onClick={() => void updateSchedule(s.schedule.id, { enabled: !s.schedule.enabled })}>
-                {s.schedule.enabled ? "Pause" : "Resume"}
-              </Button>
-              <Button icon={<Pencil size={16} />} onClick={() => form.startEdit(s.schedule)} label={`Edit ${s.schedule.title}`} />
+              <WorkButton kind={s.schedule.enabled ? "pauseTask" : "resumeTask"}
+                onClick={() => void updateSchedule(s.schedule.id, { enabled: !s.schedule.enabled })} />
+              <WorkButton kind="editTask" onClick={() => form.startEdit(s.schedule)} ariaLabel={`Edit ${s.schedule.title}`} />
             </>} />
           {/* ⚠️ ITS LOG UNDER ITS CARD (owner, 2026-11-01: a form opened away from what it was asked on): it was drawn
               under Recent work, below every task */}

@@ -60,9 +60,13 @@
   gap: 10px; text-align: center; padding: calc(var(--hud-bar-h) + var(--safe-top) + 24px) 24px 24px;
 }
 .picture-floor { position: absolute; }
+/* ⚠️ ITS NAME IS ITS PILL'S, NEVER WRITTEN TWICE (UI scan, 2026-12-23): while a floor's picture has not arrived, or when
+   it does not, the browser writes its name ("Floor 2F") in its place, under the "2F" pill and through it. The name
+   stays for a screen reader; it is not drawn. */
 .picture-floor-image {
   position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: fill;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  color: transparent; font-size: 0;
 }
 .picture-rooms { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 /* a lit room glows as the 3D floor glow does: the status colour, breathing (RoomHighlight's pulse) */
@@ -531,6 +535,14 @@
      and the colour picker keep their size (components/common/Window: each says its kind) */
   .modal.window-content:not(.panel-modal) { height: 100dvh; }
   .modal.panel-modal.window-device, .modal.panel-modal.window-question { height: auto; }
+  /* ⚠️ ONE WINDOW AT A TIME ON A PHONE (UI scan, 2026-12-23): a device opened from a list, or from Search or the
+     Cockpit, stood over that window with no veil between them (one veil, 04-modals.css), so the window under it showed
+     round it with its own green Close a thumb under the device's, at times half covered by it. A form opened from a
+     card ("Open a ticket", "Close") was a sheet at the top, the Cockpit and its Close still bright under it.
+     While a window or a device is open over another, the one under is not drawn (it is back when the upper one
+     closes). The form keeps the height of what it holds (owner, 2026-10-22). A question keeps what it asks about in
+     view. */
+  .modal-backdrop:has(~ .modal-backdrop > .modal:is(.window-device, .window-content)) > .modal { visibility: hidden; }
 
   /* (Config table is card-styled at all widths now — see the base rules.) */
 

@@ -18,7 +18,7 @@ import OnOffToggle from "@/components/common/OnOffToggle";
 import SettingRow, { SettingSlider, settingValue } from "@/components/common/SettingRow";
 import {
   Sliders, Sunrise, Moon, SunMoon, MousePointerClick, Move, Circle, CreditCard, PanelBottom, Radar,
-  Settings2, MessageSquare, Maximize, SunDim, MoonStar, CloudSun, Lightbulb, Map as MapIcon, Eye, Footprints, Languages,
+  Settings2, MessageSquare, Maximize, SunDim, MoonStar, CloudSun, Lightbulb, Map as MapIcon, Eye, Footprints, Languages, Sparkles,
 } from "lucide-react";
 import ModalTabs, { tabPanel, type ModalTab } from "@/components/common/ModalTabs";
 import { TipTitle } from "@/components/common/InfoTip";
@@ -289,6 +289,17 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
               { key: "auto", title: "Automatic, the villa follows the real day/night cycle", label: <SunMoon size={17} /> },
             ]} />
           </SettingRow>
+        )}
+        {/* what a villa's surfaces reflect (babylon/surfaceShine.ts), shown only for a model file that carries real
+            shine values: on any other the setting would do nothing. Off is the look before it, kept so the two can be
+            compared on one device (owner, 2026-12-23) */}
+        {(manager?.hasSurfaceShine() ?? false) && (
+          <OnOffToggle ariaLabel="Surface shine" title="Shiny surfaces of the villa reflect the sun and the sky"
+            on={v.render.surfaceShine !== false} onChange={(surfaceShine) => applyRender({ surfaceShine })}
+            icon={<Sparkles size={16} />} label="Surface shine" tip={<>
+              Polished and metal surfaces of the 3D model catch the sun and reflect the sky; matt surfaces stay
+              matt. Off shows the villa as it was before, to compare. Updates live.
+            </>} />
         )}
       </div>
 

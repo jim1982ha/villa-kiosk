@@ -345,6 +345,37 @@ async def main() -> None:
     ck("  ...its reader reads today's shape only: the old keys, unmigrated, name no time",
        proxy._villa_setting("fullScreen") == 0, proxy._villa_setting("fullScreen"))
     proxy.DEVICE_CONFIG.read_status = was
+    # the settings file is read once per change, not once per ask (2026-12-23: every repaired fault asked for the
+    # records' days, each ask read the whole file, and the Agent waited 18 s for an answer)
+    reads = []
+    def counted():
+        reads.append(1)
+        return was()
+    proxy.DEVICE_CONFIG.read_status = counted
+    settled_s, proxy.VILLA_SETTINGS_SETTLED_S = proxy.VILLA_SETTINGS_SETTLED_S, 0.2
+    cfg_file.write_text(json.dumps({"recordsKeptDays": 30}))
+    first = [proxy._evidence_retention_days() for _ in range(3)]
+    ck("a settings file changed a moment ago is read at every ask (just under the settling time)",
+       first == [30, 30, 30] and len(reads) == 3, (first, len(reads)))
+    await asyncio.sleep(0.3)
+    del reads[:]
+    asked = [proxy._evidence_retention_days() for _ in range(50)] + [proxy._ring_current_s()]
+    ck("  ...once settled, fifty asks and another setting's read the file once, with the same answers",
+       asked == [30] * 50 + [60] and len(reads) == 1, (asked[:3], len(reads)))
+    cfg_file.write_text(json.dumps({"recordsKeptDays": 60}))
+    ck("  ...a setting saved since (the same size) is the answer at the very next ask",
+       proxy._evidence_retention_days() == 60, proxy._evidence_retention_days())
+    await asyncio.sleep(0.3)
+    cfg_file.write_text("{not json")
+    await asyncio.sleep(0.3)
+    ck("  ...and a file that can no longer be read keeps everything, held or not",
+       [proxy._evidence_retention_days() for _ in range(3)] == [0, 0, 0], proxy._evidence_retention_days())
+    cfg_file.unlink()
+    ck("  ...no file: the default, never the last file's answer",
+       proxy._evidence_retention_days() == proxy.RECORDS_KEPT_DAYS.default, proxy._evidence_retention_days())
+    cfg_file.write_text("{}")
+    proxy.VILLA_SETTINGS_SETTLED_S = settled_s
+    proxy.DEVICE_CONFIG.read_status = was
     if kept_cfg is None:
         cfg_file.unlink()
     else:
