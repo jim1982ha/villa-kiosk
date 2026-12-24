@@ -1,3 +1,7 @@
+## 0.12.595
+
+- **A close made by a person is kept as what happened, not as a sentence.** When you press Done, Not a problem or No action needed, the Agent now keeps which button you pressed, where you pressed it and who you are. It writes the words only when the close is shown: in the reports, in the "still there after the close" message, in the night check and in the close note on the Cockpit card. Closes saved before this version are turned into the same form once, when the Agent first starts. Nothing changes on screen today. The next time a place gets a new name, older closes will follow it. The bottom line of a Telegram card still works as before.
+
 ## 0.12.594
 
 - **The VESTA Agent no longer fetches every ticket every 5 minutes.** It asked VESTA for the whole Facility record each time (about 860 KB with 484 tickets) and worked every fault out again. It now asks "has it changed?" and gets a few bytes back when it has not. On a test record of that size one check went from 96 ms to about 21 to 28 ms. Nothing changes in what the Agent does or says.

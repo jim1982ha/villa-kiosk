@@ -65,7 +65,6 @@ from vesta_shared.retention import days_words  # noqa: E402  (how long the villa
 from vesta_shared.past import automation_run, unread  # noqa: E402  (one reading of "a rule ran"; the one "could not be read whole")
 from vesta_shared.critical import run_when  # noqa: E402  (a rule's "When this rule runs": one reading)
 from vesta_shared.store import Notes, notes_of  # noqa: E402  (an alert's notes: one reader)
-from vesta_shared.status_words import said_now  # noqa: E402  (a line kept before, as said now)
 from playbook import (  # noqa: E402  (the clues and the one list of what needs doing)
     MissingParameter, _num, battery_pct, clues, todo)
 
@@ -431,7 +430,7 @@ def _alert_rows(c: Ctx) -> list[dict]:
             # a state with no words is named, not shown raw to the reader
             c.problems.append(f"reports.yaml: incident_words has no words for the state {state!r}")
         outcome = words.get(state, state)
-        reply = said_now(str(i.get("reply") or ""))   # a reply kept before, as said now ("in VESTA (Owner)")
+        reply = Problems.reply_said(i)   # a close worded from what was kept of it ("Done in VESTA (Owner)")
         # ⚠️ A REPLY THAT SAYS THE OUTCOME IS THE OUTCOME (architecture review, 2026-10-30 evening: "Done (Closed in the
         # Cockpit)", "Done (Done in the Cockpit)"): a person's Done names its place itself ("Done on Telegram (JM)")
         if reply and reply.lower().startswith(outcome.lower()):

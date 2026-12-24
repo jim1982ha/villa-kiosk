@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import NamedTuple
 
 from . import agreement, profiles
-from .close_kind import DONE, Close
+from .close_kind import DONE, KINDS, Close
 
 TO = "To: "
 #: The roles as every "To:" line, history line and page names them, in this order (owner, 2026-10-13: "To: Owner",
@@ -188,6 +188,38 @@ def done_in(place: str, who: str | None = None, kind: Close = DONE) -> str:
     table, alone = CLOSE_IN[kind.words]
     what = table.get(place, alone)
     return f"{what} ({person(who, what)})" if who else what
+
+
+def close_fact(place: str, who: str | None = None, kind: Close = DONE) -> dict:
+    """A person's close as it is kept: which button (`kind`, close_kind), where (`place`), who — a person in VESTA by
+    their role (`role`), anyone else by name (`who`). Never its words: `close_said` writes them when it is shown."""
+    role = next((r for r in (*ROLE_WORDS, "guest") if who and said_now(who) == in_app(r)), None)
+    return {"kind": kind.name, "place": place, **({"role": role} if role else {"who": who} if who else {})}
+
+
+def close_said(fact: dict) -> str:
+    """A close kept as what happened (`close_fact`), as it is said now (`done_in`): "Done in VESTA (Owner)"."""
+    kind = next((k for k in KINDS if k.name == fact.get("kind")), DONE)
+    who = in_app(fact["role"]) if fact.get("role") else fact.get("who")
+    return done_in(str(fact.get("place") or ""), who, kind)
+
+
+def close_fact_of(words: str) -> dict | None:
+    """A person's close kept as a sentence (before 0.12.595: "Done in the VESTA UI (Owner at the tablet)."), as what
+    happened (`close_fact`) — None for words that are no person's close. Read once, when the store is converted."""
+    words = said_now(str(words or "")).strip().rstrip(".")
+    for kind in KINDS:
+        table = CLOSE_IN[kind.words][0]
+        # a close that named no place stays a sentence: read as before, "in the Cockpit" (Problems.done_where)
+        for place, what in table.items():
+            if words == what:
+                return close_fact(place, None, kind)
+            if words.startswith(f"{what} (") and words.endswith(")"):
+                who = words[len(what) + 2:-1]
+                # a person in VESTA named by their role alone, the line naming the app already: "Done in VESTA (Owner)"
+                role = next((r for r, w in ROLE_WORDS.items() if who == w and IN_APP in what), None)
+                return close_fact(place, in_app(role) if role else who, kind)
+    return None
 
 
 def closing(tail: str = "") -> str:

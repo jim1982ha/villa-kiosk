@@ -91,7 +91,7 @@ class HelpLink:
         row = self.store.find_open_incident(self.key(subject))
         return int(row["id"]) if row else None
 
-    def closed(self, iid: int, note: str, who: str | None) -> list[int]:
+    def closed(self, iid: int, note: str, who: str | None, fact: dict | None = None) -> list[int]:
         """Alert `iid` closed: when it stands for a fault, that fault closes with it — a task as a person's Done, a
         person's ticket left for the engine to resolve (`resolves`). The tasks moved ([0]: a ticket's, the engine's
         repair resolves it); [] when it stands for nothing."""
@@ -101,7 +101,7 @@ class HelpLink:
             task = self.store.task(int(ref))
             if task and task.get("status") == "open":
                 from .problems import DONE
-                self.problems.close(int(ref), DONE, note, who)
+                self.problems.close(int(ref), DONE, note, who, fact=fact)
                 return [int(ref)]
         elif kind == "kiosk" and ref:
             waiting = self.store.cache_get(_RESOLVE) or {}

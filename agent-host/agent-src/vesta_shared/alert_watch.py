@@ -47,7 +47,7 @@ ABANDONED = "abandoned"
 #: What a run's end takes with it, whichever way it reopens (came back, still there, reopened in the Cockpit).
 #: ⚠️ A RUN'S "CLEAR SINCE" ENDS WITH IT (villa's #54, 2026-10-18): main power back at 11:30:15 was closed at 11:30:17 —
 #: the "back to normal since 10:40" of the run closed at 10:50 was still on the incident
-RUN_NOTES = (CLEAR_SINCE, SILENT_TOLD, Notes.LASTING, CHECK)
+RUN_NOTES = (CLEAR_SINCE, SILENT_TOLD, Notes.LASTING, CHECK, Notes.CLOSED_BY)
 #: What an alert back brings to its new run: Home Assistant's latest words, states and run
 BACK_FIELDS = ("mode", "bad_states", "state", "ha_incident", "message", "summary", "entities")
 

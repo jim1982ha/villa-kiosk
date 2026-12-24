@@ -28,7 +28,7 @@ from . import agreement, restart, result
 from .limits import limit
 from .messaging import headline, incident_tag, problem_title_chars
 from .store import Incident, Notes, Store, notes_of
-from . import alert_watch, kiosk_words, maintenance, skill_words, visit_state
+from . import alert_watch, kiosk_words, maintenance, skill_words, status_words, visit_state
 from . import message_format as mf
 from . import close_kind as CK
 from .help_link import HelpLink
@@ -273,13 +273,14 @@ class Problems:
         return self.open_task(source, source_id, rule_id, entity_id, summary)[0], "new"
 
     # ---------------------------------------------------------------- closing
-    def close(self, task_id: int, status: str, note: str = "", who: str | None = None, at: str | None = None) -> None:
+    def close(self, task_id: int, status: str, note: str = "", who: str | None = None, at: str | None = None,
+              fact: dict | None = None) -> None:
         """`note`, `who`: what its fault's close says and the person who closed it, kept with the task (card()); `at`:
-        when (now when not said)."""
+        when (now when not said); `fact`: a person's close as what happened (message_format.close_fact, done_where)."""
         if status not in STATUSES:
             raise ValueError(f"a task closes as one of {', '.join(STATUSES)}, not {status!r}")
         when = moment(at)                              # the store's own way of writing a moment
-        self.store.close_task(task_id, status, note, who, when.isoformat() if when else None)
+        self.store.close_task(task_id, status, note, who, when.isoformat() if when else None, fact)
 
     # ⚠️ CLOSING A SOURCE CLOSES WHAT IT OWES (architecture review 6, 2026-10-07). The alert desk and the night check
     # each closed an incident or a finding, then had to remember to clear its task and resolve its Kiosk fault —
@@ -287,25 +288,26 @@ class Problems:
     # back the fault actions to carry out.
     def close_incident(self, iid: int, state: str, now_iso: str, note: str = "", who: str | None = None, *,
                        by: CK.Close | None = None, person: str | None = None, can_come_back: bool = True,
-                       terms: dict | None = None, **fields) -> list[dict]:
+                       terms: dict | None = None, fact: dict | None = None, **fields) -> list[dict]:
         """The incident ends in `state` (closed now), with the watch that follows (alert_watch.close: `by` — the kind of
         a person's close, `person` the words its read-again says; `can_come_back`; `terms` — the desk's, else those it
         carries). When that state ends its Problem (Incident.ANSWERED_OR_CLEARED) its open task closes too — done by a
         person, or cleared — its close saying `note`, by `who` when a person did it (review 29: a Telegram Done showed
         "resolved … by VESTA Agent" on the card). Returns a script's `actions` for it: [result.faults_changed()] when a
-        task moved (result.moved)."""
+        task moved (result.moved). `fact`: a person's close as what happened (message_format.close_fact), kept with
+        each task it closes."""
         alert_watch.close(self.store, iid, state, now_iso, by=by, person=person, can_come_back=can_come_back, t=terms,
                           **fields)
         last = self.store.last_task(f"incident:{int(iid)}") if by and by.holds else None
         if last and last["status"] == "open":
             # a close that holds while the problem lasts (Not a problem) pressed on Telegram or the VESTA UI: its task
             # closes as the Cockpit's does (NOT_A_PROBLEM), never read again while the problem lasts
-            self.close(last["id"], NOT_A_PROBLEM, note, who)
+            self.close(last["id"], NOT_A_PROBLEM, note, who, fact=fact)
             moved = [last["id"]]
         else:
-            moved = self.settle(f"incident:{int(iid)}", note=note, who=who)
+            moved = self.settle(f"incident:{int(iid)}", note=note, who=who, fact=fact)
         # an alert standing for a fault's Need help: its close closes that fault too (a Done on Telegram, the desk's)
-        moved = [*moved, *self.help.closed(iid, note, who)]
+        moved = [*moved, *self.help.closed(iid, note, who, fact)]
         return result.moved(moved)
 
     @property
@@ -330,14 +332,27 @@ class Problems:
         words = mf.done_in(place, who, kind)
         when = moment(at)
         now_iso = when.isoformat() if when else self.store.now()
+        # kept as what happened, worded when shown (reply_said, done_where): Notes.CLOSED_BY, the task's close_fact
+        closed_by = mf.close_fact(place, who, kind)
+        fact = {Notes.CLOSED_BY: closed_by}
         if place == mf.IN_COCKPIT:
             alert_watch.close(self.store, iid, Incident.DONE, now_iso, t=terms, by=kind,
                               person=kiosk_words.stored(said or words), reply=words)
             # told by the desk, with the watch this close wrote (Notes.KIOSK_CLOSED: architecture review 23, card 1)
-            self.store.note(iid, {Notes.KIOSK_CLOSED: kiosk_words.stored(said or words)})
+            self.store.note(iid, {Notes.KIOSK_CLOSED: kiosk_words.stored(said or words), **fact})
             return []
-        return self.close_incident(iid, Incident.DONE, now_iso, f"{words}.", who=who, reply=words, by=kind,
-                                   person=person or words, terms=terms)
+        moved = self.close_incident(iid, Incident.DONE, now_iso, f"{words}.", who=who, reply=words, by=kind,
+                                    person=person or words, terms=terms, fact=closed_by)
+        self.store.note(iid, fact)
+        return moved
+
+    @staticmethod
+    def reply_said(inc) -> str:
+        """What a person answered alert `inc` with, as a line says it now: their close from what was kept of it
+        (Notes.CLOSED_BY: "Done in VESTA (Owner)"), any other answer, and a close kept before 0.12.595, as written."""
+        reply = str(dict(inc).get("reply") or "")
+        fact = notes_of(inc).get(Notes.CLOSED_BY)
+        return mf.close_said(fact) if reply and isinstance(fact, dict) else status_words.said_now(reply)
 
     def close_finding(self, finding: dict, day: str, note: str = "") -> list[dict]:
         """The night check no longer sees a finding: it closes, its task is cleared (its Kiosk fault follows: the
@@ -439,7 +454,7 @@ class Problems:
             resolve += self.settle(f"finding:{int(o['id'])}", note=note or resolved_note)
         # `resolve_actions`: kept for a skill edited before 0.12.267 (its nightly.py reads each one's task_id)
         return {**out, "closed": closed, "handed_over": handed, "resolved": resolve, "notes": notes,
-                "resolve_actions": [result.resolved(tid, (self.store.task(tid) or {}).get("close_note")) for tid in resolve]}
+                "resolve_actions": [result.resolved(tid, self.note_said(self.store.task(tid) or {}) or None) for tid in resolve]}
 
     # ⚠️ A RECHECK OF THE VERY FINDINGS IT READ MAY CLOSE THEM (owner, 2026-10-19: "refresh the open ones … by closing
     # the ones that are not active anymore"; 2026-10-20: every 5 minutes). "A partial reading records, only the whole
@@ -746,14 +761,25 @@ class Problems:
 
     @staticmethod
     def done_where(task: dict) -> str:
-        """Where the person's close of `task` was given, as a line says it (message_format.DONE_IN): its close note's
+        """Where the person's close of `task` was given, as a line says it (message_format.DONE_IN): from what was kept
+        of it (close_fact, worded now), else its close note's
         place ("Done on Telegram" — a Done on the alert standing for it, "Done in the Cockpit on …"), else the
         Cockpit's (a close in the Kiosk kept no note before 0.12.456). ⚠️ A TELEGRAM DONE WAS "CLOSED IN THE COCKPIT" (architecture review, 2026-10-30 evening): the facility
         manager read "Closed in the Cockpit on …, but still there" of a fault done on Telegram."""
+        fact = json.loads(task.get("close_fact") or "null")
+        if isinstance(fact, dict):
+            return mf.close_said({**fact, "role": None, "who": None})    # kept as what happened: worded now
         note = mf.said_now(str(task.get("close_note") or ""))
         return next((w for w in [*mf.LASTING_IN.values(), *mf.NOTHING_IN.values(), *mf.DONE_IN.values()]
                      if note.startswith(w)),
                     mf.DONE_IN[mf.IN_COCKPIT])
+
+    @staticmethod
+    def note_said(task: dict) -> str:
+        """What `task`'s close says on its fault's card: a person's close from what was kept of it (close_fact: "Done
+        in VESTA (Owner)."), any other close's note as written."""
+        fact = json.loads(task.get("close_fact") or "null")
+        return f"{mf.close_said(fact)}." if isinstance(fact, dict) else str(task.get("close_note") or "")
 
     @staticmethod
     def close_said(task: dict, zone: str) -> str:
@@ -781,7 +807,7 @@ class Problems:
         except ValueError:
             return False
 
-    def settle(self, source: str, note: str = "", who: str | None = None) -> list[int]:
+    def settle(self, source: str, note: str = "", who: str | None = None, fact: dict | None = None) -> list[int]:
         """The task about `source` made what wants_open says; returns the ids of the tasks that moved (opened, opened
         again, closed) — what each fault then says is card()'s, tickets.repair writes it. Over — closed (DONE when its
         incident was answered Done, by `who`; else CLEARED), its close saying `note`; still there and its last task
@@ -801,7 +827,7 @@ class Problems:
             status = DONE if inc and inc.get("state") == Incident.DONE else CLEARED
             if status == CLEARED and self.in_persons_hands(last):
                 return []                                # a person's reopening: only a person closes it (their Done does)
-            self.close(last["id"], status, note, who if status == DONE else None)
+            self.close(last["id"], status, note, who if status == DONE else None, fact=fact if status == DONE else None)
             self._wrote(result.CLOSED, last, self._card_words(source), note)
             return [last["id"]]
         if last and last["status"] == "open":
@@ -905,7 +931,7 @@ class Problems:
                 "check": agreed("checks", _check_word(kind, task.get("rule_id"), rechecked,
                                                       json.loads((row or {}).get("detail") or "{}").get(JUDGED_DAY)))
                 if kind in ("incident", "finding") else None,
-                "note": task.get("close_note") or "Closed: the problem is over.", "who": task.get("closed_who") or None,
+                "note": self.note_said(task) or "Closed: the problem is over.", "who": task.get("closed_who") or None,
                 # closed as "Not a problem while it lasts" (on Telegram or the tablet): its fault says so too
                 "lasting": task.get("status") == NOT_A_PROBLEM,
                 "reopen_note": task.get("reopen_note") or None,

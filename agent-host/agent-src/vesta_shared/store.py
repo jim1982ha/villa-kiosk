@@ -155,6 +155,11 @@ class Notes:
     # it in every chat with the watch its close wrote, as it tells a Telegram Done. The engine told it itself, without
     # the watch: "(closed)" and no "Watch 4h", and a return within minutes opened a new number
     KIOSK_CLOSED = "kiosk_closed"
+    # ⚠️ A PERSON'S CLOSE IS KEPT AS WHAT HAPPENED (architecture review 2026-12-19, item 3): which button, where, who
+    # (message_format.close_fact), worded when it is shown (Problems.reply_said) — its sentence was kept (`reply`), and
+    # each change of words searched and replaced the old ones at every showing. Written by Problems.person_done, gone
+    # when the alert opens again (alert_watch.RUN_NOTES)
+    CLOSED_BY = "closed_by"
     # the alert's claim, on an alert the desk opened for a Need help on a fault that had none (a night-check finding, a
     # person's ticket): what it stands for, "task:<id>" or "kiosk:<ticket id>" — its close closes that too
     HELP_OF = "help_of"
@@ -230,6 +235,12 @@ class Store:
                     "last_closed_at"):
             if col not in cols:
                 self.db.execute(f"ALTER TABLE tasks ADD COLUMN {col} TEXT")
+        # close_fact: a person's close kept as what happened (message_format.close_fact: which button, where, who), worded
+        # when shown (Problems.done_where, note_said), kept when it opens again as close_note is (architecture review
+        # 2026-12-19, item 3: "Done in the VESTA UI" read "Done in the Cockpit" once the place had a new name)
+        if "close_fact" not in cols:
+            self.db.execute("ALTER TABLE tasks ADD COLUMN close_fact TEXT")
+            self._closes_as_facts()
         # reopen_told_at: when someone was told of a PERSON's reopening of the task's fault in the Kiosk — NULL until a
         # skill tells them (the preventive-maintenance recheck, every 5 minutes; an alert's: the desk, marked at once).
         # A row from before the column was told at the time (the engine itself sent it): marked as told, never again.
@@ -574,6 +585,22 @@ class Store:
         self.db.execute("UPDATE tasks SET reopen_told_at=? WHERE id=?", (_now(), task_id))
         self.db.commit()
 
+    def _closes_as_facts(self) -> None:
+        """Once, with the column that keeps them: every person's close kept before as a sentence (a task's close_note,
+        a closed alert's reply) kept as what happened too. Words that are no person's close stay as they are."""
+        from .message_format import close_fact_of
+        for tid, note in self.db.execute("SELECT id, close_note FROM tasks WHERE close_note IS NOT NULL").fetchall():
+            if fact := close_fact_of(note):
+                self.db.execute("UPDATE tasks SET close_fact=? WHERE id=?", (json.dumps(fact), tid))
+        for iid, reply, payload in self.db.execute(
+                "SELECT id, reply, payload FROM incidents WHERE state=? AND reply IS NOT NULL", (Incident.DONE,)).fetchall():
+            try:
+                p = json.loads(payload or "{}")
+            except ValueError:
+                continue                                  # notes that cannot be read are left as they are
+            if isinstance(p, dict) and Notes.CLOSED_BY not in p and (fact := close_fact_of(reply)):
+                self.db.execute("UPDATE incidents SET payload=? WHERE id=?", (json.dumps({**p, Notes.CLOSED_BY: fact}), iid))
+
     def tasks(self, status: str | None = "open") -> list[dict]:
         q, args = "SELECT * FROM tasks", []
         if status:
@@ -581,11 +608,13 @@ class Store:
         return [dict(r) for r in self.db.execute(q + " ORDER BY created_at", args)]
 
     def close_task(self, task_id: int, status: str = "done", note: str | None = None, who: str | None = None,
-                   at: str | None = None):
-        """Closed as `status` at `at` (now when not said: a person's close the Kiosk recorded earlier says its own)."""
+                   at: str | None = None, fact: dict | None = None):
+        """Closed as `status` at `at` (now when not said: a person's close the Kiosk recorded earlier says its own);
+        `fact`: a person's close as what happened (message_format.close_fact), none for any other close."""
         at = at or _now()
-        self.db.execute("UPDATE tasks SET status=?, done_at=?, last_closed_at=?, close_note=?, closed_who=? WHERE id=?",
-                        (status, at, at, note or None, who or None, task_id))
+        self.db.execute("UPDATE tasks SET status=?, done_at=?, last_closed_at=?, close_note=?, closed_who=?, close_fact=? "
+                        "WHERE id=?", (status, at, at, note or None, who or None,
+                                       json.dumps(fact) if fact else None, task_id))
         self.db.commit()
 
     # proposals -------------------------------------------------------------

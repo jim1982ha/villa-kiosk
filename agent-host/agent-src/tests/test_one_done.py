@@ -206,5 +206,6 @@ def test_a_report_says_a_reply_kept_before_as_said_now(tmp_path):
     c.ha_alerts = lambda: []
     iid, _ = alert(st, key="k1", at="2026-09-30T08:00:00+00:00")
     desk.reply(st, iid, "done", "owner", datetime.now(timezone.utc), name="Jim", place="tablet")
-    st.update_incident(iid, reply="Done in the VESTA UI (Owner at the tablet)")      # as kept before 2026-12-18
+    # as kept before 2026-12-18: its sentence alone, nothing of what happened
+    st.note(iid, drop=("closed_by",), reply="Done in the VESTA UI (Owner at the tablet)")
     assert [r["outcome"] for r in facts._alert_rows(c)] == ["Done in VESTA (Owner)"]
