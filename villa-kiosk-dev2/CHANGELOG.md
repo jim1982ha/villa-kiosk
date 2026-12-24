@@ -1,3 +1,12 @@
+## 2.496.1092
+
+- Nothing on any screen changes. VESTA's own performance readings now say how many tickets, Inbox messages and
+  announcements the page holds, and which part of the page was busy during the longest stall, so one reading names the
+  cause of a stutter. On iPhone, iPad and Firefox only VESTA's own marks speak (those browsers report no cause).
+- For the builders: every build now checks that the cards made again by a device report, the clock or an unchanged store
+  are as many at three times the stores as at one (counted, not timed); the scan at real size is kept as `npm run scan`;
+  and the reviewer has a rule on speed claims.
+
 ## 2.496.1091
 
 - **The stutter while moving in the villa: its cause is removed.** Each time a device reported, VESTA rebuilt every Inbox card and every ticket card, even with the Cockpit closed. With 484 tickets and 344 Inbox cards that held the page for about a tenth of a second, several times a second. A card is now rebuilt only when something it shows has changed. On a test computer running VESTA with stores of that size, the page's work after a device report no longer grows with the number of cards: 37 ms at that size and 60 ms at three times that size, in a test build about four times slower than a laptop.
