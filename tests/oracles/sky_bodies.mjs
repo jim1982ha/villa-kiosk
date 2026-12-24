@@ -3,8 +3,9 @@
 // camera on NullEngine, and through skyBodies.placeBodies alone.
 //
 // The owner's rules (2026-12-24):
-//   · the moon is far too far for the camera to move it: turning, tilting,
-//     zooming and panning keep a body among the same stars;
+//   · the moon is far too far for the camera to move it: turning, tilting and
+//     zooming keep a body in one place of the sky, always among the same stars;
+//   · sliding the overview slides the villa, and the whole sky with it;
 //   · out of view it leaves the screen, it never sticks to its edge;
 //   · in the overview the sky is lowered (his choice), so a body shows above the
 //     villa when facing its side; true compass side, higher as it really climbs.
@@ -40,6 +41,7 @@ function rig() {
   const sky = new SkyDome(scene);
   sky.setMoon(new NightSky(scene));
   sky.setHorizonDrop(DROP);
+  sky.setVilla({ x: -20, y: 0, z: -12 }, { x: 20, y: 6, z: 12 });   // a made-up villa, centred on the origin
   return { scene, cam, sky, sun: scene.getMeshByName("sunDisc"), moon: scene.getMeshByName("moon"), stars: scene.getMeshByName("starsBright") };
 }
 const moonLook = (dir) => ({ dir, fraction: 0.6, angle: -1, parallacticAngle: 0 });
@@ -65,8 +67,8 @@ function screen(r, mesh) {
   const fromEye = (m) => m.computeWorldMatrix(true).getTranslation().subtract(r.cam.globalPosition);
   const first = new Map([r.sun, r.moon].map((m) => [m, fromEye(m)]));
   let poses = 0, seen = 0, low = 0, near = 0, stuck = 0, moved = 0;
-  for (let a = 0; a < 360; a += 7.5) for (let i = 0; i <= 12; i++) for (const radius of [4, 60, 200]) for (const [x, z] of [[0, 0], [18, -10]]) {
-    pose(r, deg(a), BETA_MIN + ((BETA_MAX - BETA_MIN) * i) / 12, radius, x, z);
+  for (let a = 0; a < 360; a += 7.5) for (let i = 0; i <= 12; i++) for (const radius of [4, 60, 200]) {
+    pose(r, deg(a), BETA_MIN + ((BETA_MAX - BETA_MIN) * i) / 12, radius);
     poses++;
     for (const m of [r.sun, r.moon]) {
       if (Vector3.Distance(fromEye(m), first.get(m)) > 1e-3) moved++;
@@ -76,10 +78,81 @@ function screen(r, mesh) {
       if (fromEye(m).length() < radius * 1.5) near++;
     }
   }
-  ck(`turn, tilt, zoom, pan (${poses} poses): the sun and the moon keep one place in the sky, as the stars do`, moved === 0 && r.stars.infiniteDistance, moved);
+  ck(`the villa centred, turn, tilt, zoom (${poses} poses): the sun and the moon keep one place in the sky, as the stars do`, moved === 0 && r.stars.infiniteDistance, moved);
   ck(`  ...seen above the middle of the view (${seen} times), never under the villa`, low === 0 && seen > 100, { seen, low });
   ck(`  ...and out of view they are really off the screen (${stuck} times), not brought back to its edge`, stuck > 100, stuck);
   ck("  ...drawn beyond the villa at every zoom, so the house hides them", near === 0, near);
+}
+
+// ── 1b. THE VILLA SLID: THE WHOLE SKY SLIDES WITH IT (owner's two pictures,
+// 23:10: from the bedrooms to the pool, the moon stayed on the same spot of
+// the screen).
+{
+  const r = rig();
+  const away = (m) => m.computeWorldMatrix(true).getTranslation().subtract(r.cam.globalPosition).normalize();
+  const angle = (a, c) => Math.acos(Math.min(1, Vector3.Dot(a, c)));
+  // a star, as drawn: a fixed direction carried by its mesh's own turn
+  const star = () => Vector3.TransformNormal(new Vector3(0.6, -0.48, 0.64), r.stars.computeWorldMatrix(true)).normalize();
+  r.sky.update(moment(toward(deg(25), deg(20)), toward(deg(45), deg(5))));
+  const off = [], apart = [], wrong = [], under = [], early = [], late = [];
+  let kept = 0, gone = 0;
+  /** How far the villa's centre is from the middle of the view: 1 at its edge. */
+  const reach = () => {
+    const v = Vector3.TransformCoordinates(new Vector3(0, 1, 0), r.cam.getViewMatrix()), t = Math.tan(0.4);
+    return v.z > 0 ? Math.max(Math.abs(v.x) / (v.z * t * (1376 / 640)), Math.abs(v.y) / (v.z * t)) : Infinity;
+  };
+  let n = 0;
+  for (const a of [0, 70, 200, 290]) for (const tilt of [12, 28, 45, 80]) for (const radius of [15, 45, 110]) {
+    pose(r, deg(a), deg(90 - tilt), radius);
+    const was = [r.sun, r.moon].map((m) => ({ m, star: angle(away(m), star()), alpha: m.material.alpha }));
+    for (const [x, z] of [[20, 0], [-20, 0], [0, 14], [0, -14], [18, -10]]) {
+      pose(r, deg(a), deg(90 - tilt), radius, x, z);
+      n++;
+      for (const w of was) {
+        if (Math.abs(angle(away(w.m), star()) - w.star) > 1e-4) apart.push({ a, tilt, radius, x, z });
+        // while the villa's centre is in view a slide changes nothing else; past the edge, the body leaves with it
+        const e = reach();
+        if (e < 0.99 && away(w.m).y > Math.sin(deg(-36))) { kept++; if (Math.abs(w.m.material.alpha - w.alpha) > 1e-6) early.push({ a, tilt, radius, x, z, e }); }
+        if (e > 1.26) { gone++; if (shown(w.m)) late.push({ a, tilt, radius, x, z, e }); }
+      }
+    }
+  }
+  // ...and on screen: slid left or right, the moon goes the villa's way by about as much; nearer the villa too.
+  for (const x of [-12, -6, 6, 12]) {
+    pose(r, FACE(0), deg(62), 45);
+    const at = (p) => Vector3.Project(p, Matrix.Identity(), r.cam.getViewMatrix().multiply(r.cam.getProjectionMatrix()), r.cam.viewport.toGlobal(1376, 640)).x / 1376;
+    const moon0 = screen(r, r.moon).x, villa0 = at(new Vector3(0, 1, 0));
+    pose(r, FACE(0), deg(62), 45, x, 0);
+    const moon = screen(r, r.moon).x - moon0, villa = at(new Vector3(0, 1, 0)) - villa0;
+    if (!(moon * villa > 0) || Math.abs(moon / villa - 1) > 0.35) off.push({ x, moon, villa });
+  }
+  ck("sliding the villa left or right carries the moon the same way, by about as much", off.length === 0, off);
+  ck(`  ...the sun, the moon and the stars together (${n} slides): none crosses the others`, apart.length === 0, apart.slice(0, 3));
+  ck(`  ...as bright while the villa's centre is in view (${kept})`, early.length === 0 && kept > 30, early.slice(0, 3));
+  ck(`  ...gone once the centre is a little past the edge (${gone})`, late.length === 0 && gone > 30, late.slice(0, 3));
+  // Every room zoom, slid any way, turned and tilted: a body shown is in the upper half of the view or above the villa's centre,
+  // never turned down into the ground, and off its
+  // compass side by no more than the villa's centre is off the middle of the view.
+  let seen = 0;
+  const flat = (v) => Math.atan2(v.x, v.z), wrap = (d) => Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
+  for (const radius of [6, 10, 20, 45]) for (const [x, z] of [[15, 0], [-15, 0], [0, 10], [0, -10], [6, 4]]) for (let a = 0; a < 360; a += 15) for (const tilt of [10, 20, 30, 45, 60, 87]) {
+    pose(r, deg(a), deg(90 - tilt), radius, x, z);
+    for (const [m, az] of [[r.sun, 20], [r.moon, 5]]) {
+      const s = screen(r, m);
+      if (!shown(m) || !(s.z > 0 && s.z < 1 && s.x > 0 && s.x < 1 && s.y > 0 && s.y < 1)) continue;
+      seen++;
+      const c = Vector3.Project(new Vector3(0, 1, 0), Matrix.Identity(), r.cam.getViewMatrix().multiply(r.cam.getProjectionMatrix()), r.cam.viewport.toGlobal(1376, 640));
+      if (!(s.y < Math.max(0.5, c.y / 640)) || away(m).y < Math.sin(deg(-45))) under.push({ m: m.name, radius, x, z, a, tilt });
+      if (wrap(flat(away(m)) - deg(az)) > deg(50)) wrong.push({ m: m.name, radius, x, z, a, tilt, by: Math.round(wrap(flat(away(m)) - deg(az)) / deg(1)) });
+    }
+  }
+  ck(`  ...zoomed in on any room, turned and tilted (${seen} seen): never under the villa`, under.length === 0 && seen > 50, under.slice(0, 3));
+  ck("  ...nor far off its compass side", wrong.length === 0, wrong.slice(0, 5));
+  pose(r, FACE(0), deg(62), 45, -40, 0);
+  const s = screen(r, r.moon);
+  ck("  ...slid far, the moon leaves the screen with the villa", !(s.z > 0 && s.z < 1 && s.x > 0 && s.x < 1), s);
+  pose(r, FACE(0), deg(62), 45);
+  ck("  ...and back at the villa's centre it is back", Math.abs(screen(r, r.moon).x - 0.5) < 0.1 && shown(r.moon));
 }
 
 // ── 2. SEEN WHEN FACING ITS SIDE, HIGHER AS IT CLIMBS ──────────────────────
@@ -155,6 +228,7 @@ const VILLA_AT = { latitude: -8.6, longitude: 115.2, northOffsetDeg: 0 };
      shown(r.moon) && r.moon.infiniteDistance && Vector3.Distance(r.moon.position.clone().normalize(), to) < 1e-9);
   ck("  ...and the sun's disc and both glows are off (the sky material draws the real sun)",
      !["sunDisc", "sunGlow", "moonGlow"].some((n) => r.scene.getMeshByName(n).isEnabled()));
+  ck("  ...the stars unturned, as in the real sky", Math.abs(r.stars.rotationQuaternion.w - 1) < 1e-12);
   r.sky.setHorizonDrop(DROP);
   ck("back to the overview: the lowered place again", shown(r.moon) && Vector3.Distance(r.moon.position.clone().normalize(), lowered) < 1e-9);
 }

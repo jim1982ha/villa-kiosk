@@ -28,6 +28,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
+import { Quaternion } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 
 const STAR_RADIUS = 470;
@@ -177,14 +178,19 @@ export class NightSky {
     }
   }
 
+  /** Turn the stars with the rest of the sky (skyDisc.skyTurn). */
+  turnStars(turn: Quaternion): void {
+    for (const l of this.starLayers) (l.mesh.rotationQuaternion ??= Quaternion.Identity()).copyFrom(turn);
+  }
+
   /**
    * Paint the moon where skyBodies.placeBodies put it (null: not drawn), lit
    * as `look` says; in the overview bigger, with its glow.
    */
-  paintMoon(p: InSky | null, look: MoonNow, overview: boolean): void {
+  paintMoon(p: InSky | null, look: MoonNow, overview: boolean, turn: Quaternion): void {
     this.overview = overview;
     const alpha = p ? p.alpha : 0;
-    if (p) { drawInSky(this.moon, p.dir, overview ? OVERVIEW_MOON : 1); drawInSky(this.moonGlow.mesh, p.dir); }
+    if (p) { drawInSky(this.moon, p.dir, turn, overview ? OVERVIEW_MOON : 1); drawInSky(this.moonGlow.mesh, p.dir, turn); }
     this.moonMat.alpha = alpha;
     this.moonGlow.mat.alpha = overview ? alpha * MOON_GLOW : 0;
     this.moon.setEnabled(alpha > 0);

@@ -7,8 +7,11 @@
 // ── THE ONE RULE (owner, 2026-12-24): FIXED AMONG THE STARS ────────────────
 // "The moon is too far in the sky for the camera angle to move it": a body is a
 // fixed DIRECTION of the sky, the hour's, drawn at sky distance like the stars.
-// Turning, tilting, zooming or panning only changes which piece of sky is seen.
-// Out of view it is out of view: it never waits at the screen's edge.
+// Turning, tilting or zooming only changes which piece of sky is seen. Out of
+// view it is out of view: it never waits at the screen's edge. SLIDING the
+// overview moves the villa under the hand, so the whole sky slides with it, a
+// body keeping its place over the villa and among the stars (skyDisc.skyTurn,
+// after the direction decided here).
 //
 // The overview looks DOWN on the villa and sees at most ~13° above the true
 // horizon, where the sun is for an hour a day. So there the sky from horizon to
@@ -54,8 +57,8 @@ function smooth(t: number): number {
   return c * c * (3 - 2 * c);
 }
 
-/** 1 when `dir` is in the upper half of the view, 0 in the lower half, smooth
- *  between. `up` is the camera's own up direction (unit). */
+/** 1 when `dir` is in the upper half of the view (as with the villa centred,
+ *  before the sky slides), 0 in the lower half, smooth between. `up` is the camera's own up direction (unit). */
 function beyondFade(dir: Vec3, up: Vec3): number {
   return smooth((dir.x * up.x + dir.y * up.y + dir.z * up.z) / Math.sin(BEYOND_BAND));
 }
