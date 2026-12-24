@@ -1318,7 +1318,7 @@ def run_script(settings, skill: Skill, script: str, args: list[str], timeout: in
     if not _script_file_ok(skill.path, script):
         return 127, "", f"{script} is not a script of {skill.name}"
     cmd = [sys.executable, skill.script_path(script)] + list(args) + injected(settings, skill, script)
-    # ⚠️ THE ONE PLACE A SKILL'S SCRIPT STARTS, AND NEVER AS THE AGENT (security audit A3-1, 2026-12-25): the AI's
+    # ⚠️ THE ONE PLACE A SKILL'S SCRIPT STARTS AS A PROGRAM, AND NEVER AS THE AGENT (security audit A3-1, 2026-12-25): the AI's
     # run_skill_script, a schedule, every_5_min, a hook, a reply and the page's Offline Test all come through here
     # (script_run), so all run as the unprivileged script user, with no secret and the read-only door (script_user).
     try:

@@ -1,3 +1,15 @@
+## 0.12.596
+
+- **Security release, after the audit of 2026-12-25.**
+- **A report on a schedule gets only the tools its skill lists**, because nobody asked for it and so no role decides (owner, 2026-12-25). A report a person asks for keeps that person's tools, as before. A scheduled report writes only to the people its job names, at most 4 messages a run. The Monday report still writes its three lines to the owner. If you edited a skill, the Skills tab says when it lists no tool or when a message was not sent.
+- **An action the AI runs at once needs the person's own words.** After a Continue, a photo, a web search or anything else it read, the action becomes a request with buttons. An Approve request a report raised by itself says: "No person asked for this." The siren is unchanged: only a person's own press sounds it.
+- **What the AI reads is marked as data, never as instructions**: answers from the villa's system, chat history, and the words of anyone but the owner.
+- **A Guest's AI sees less.** It can no longer read the logbook, the villa's overview or a skill's guide, and an answer that cannot be checked against what a Guest may see is withheld. Free templates are for the owner only. Door, alarm and lock codes are masked in every answer.
+- **A skill's script no longer runs as the Agent.** It runs as a separate user that cannot read the Agent's keys, and it can only read the villa's system, never act on it. **An imported skill that brings its own scripts arrives switched off**, with a note saying why; switch it on in Skills if you trust where it came from. Skills already installed stay on.
+- **New limits, with their defaults:** 60 AI answers per person and 120 per chat in 1h, 20 approval requests per person and 40 per chat in 1h, 20 USD of AI a day. Over a limit the Agent says so and waits.
+- A group member who is not in the people list is shown as "Anna (Staff, not listed)". "All photos" in a private chat now checks who asks. A villa script runs from a visit only when the visit package defines it.
+- Under the hood: the web and picture libraries are updated (photos: JPEG and PNG only), every library is installed with a checked fingerprint, base images no longer change by themselves, and a commit holding villa files or keys is refused. The first download of this version is a full one.
+
 ## 0.12.595
 
 - **A close made by a person is kept as what happened, not as a sentence.** When you press Done, Not a problem or No action needed, the Agent now keeps which button you pressed, where you pressed it and who you are. It writes the words only when the close is shown: in the reports, in the "still there after the close" message, in the night check and in the close note on the Cockpit card. Closes saved before this version are turned into the same form once, when the Agent first starts. Nothing changes on screen today. The next time a place gets a new name, older closes will follow it. The bottom line of a Telegram card still works as before.

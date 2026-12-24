@@ -62,10 +62,14 @@ def for_run(settings) -> dict:
     if who is None:
         raise NoScriptUser(f"No skill script runs: this image has no \"{USER}\" user to run it as.")
     uid, gid = who
+    data = getattr(settings, "data_dir", None)
     for folder in (getattr(settings, "config_dir", None), getattr(settings, "skills_dir", None)):
         if folder:
             readable_not_writable(folder)
-    data = getattr(settings, "data_dir", None)
+    # the folder each of them sits in may be passed through (never listed): closed to others, no script would start
+    for folder in (getattr(settings, "config_dir", None), getattr(settings, "skills_dir", None), data):
+        if folder:
+            _mode(os.path.dirname(os.path.abspath(folder)), add=0o001, drop=0)
     if data:
         _mode(data, add=0o005, drop=0o002)
         claude = getattr(settings, "claude_dir", None)

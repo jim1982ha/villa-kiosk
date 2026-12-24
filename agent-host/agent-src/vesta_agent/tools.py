@@ -936,7 +936,13 @@ class Toolbox:
             if os.path.exists(path) and not self.state.saved_by_model(key):
                 return _err(f"{name} was made by a script: choose another name.")
             os.makedirs(self.s.out_dir, exist_ok=True)
-            with open(path, "w", encoding="utf-8") as f:
+            # never through a link: a skill's script (an unprivileged user) can write this folder, and a link
+            # planted there would have the agent write wherever it points (security audit, 2026-12-25)
+            try:
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
+            except OSError:
+                return _err(f"{name} cannot be written here: choose another name.")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(content)
             self.state.mark_saved_by_model(key)
             self.state.log("saved_file", {"name": name, "bytes": len(content)})

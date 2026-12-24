@@ -48,7 +48,9 @@ def _answer(v, monkeypatch, who: int, words: str) -> list:
     run(v.on_ha_event("telegram_command", {"id": next(_IDS), "chat_id": who, "user_id": who, "from_first": "X", "bot": BOT,
                                            "command": "/proposal", "args": words.split()}))
     assert seen, "the /proposal command did not reach the AI"
-    return [(r.get("is_error", False), r["content"][0]["text"]) for r in said]
+    from vesta_agent import frame                                   # a script's answer reaches the AI marked as data
+    return [(r.get("is_error", False), (frame.found(r["content"][0]["text"]) or [r["content"][0]["text"]])[0])
+            for r in said]
 
 
 def test_the_owner_answers_a_proposal_by_its_number_and_can_change_it(tmp_path, monkeypatch):

@@ -183,6 +183,10 @@ def test_the_model_saves_its_sentences_but_never_over_a_scripts_file(agent):
     assert run(tool.handler({"name": "../policy.yaml", "content": "x"})).get("is_error")
     assert run(tool.handler({"name": "page.html", "content": "x"})).get("is_error")
     assert run(tool.handler({"name": "bad.json", "content": "{nope"})).get("is_error")
+    # a link left in the folder (a skill's script can write there) is never written through
+    elsewhere = os.path.join(os.path.dirname(v.s.out_dir), "elsewhere.txt")
+    os.symlink(elsewhere, os.path.join(v.s.out_dir, "link.txt"))
+    assert run(tool.handler({"name": "link.txt", "content": "x"})).get("is_error") and not os.path.exists(elsewhere)
 
 
 def test_an_open_fault_in_the_kiosk_says_what_is_wrong_now(agent):

@@ -139,6 +139,26 @@ def test_the_door_passes_a_read_and_answers_only_at_its_own_address(server):
         door.close()
 
 
+def test_the_door_reads_a_request_up_to_its_size_and_none_over_it(server):
+    door = ha_read_door.Door(server.url)
+    try:
+        def post(size):
+            read = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                    "params": {"name": "ha_get_state", "arguments": {"entity_id": "light.pool"}}, "pad": ""}
+            read["pad"] = "x" * (size - len(json.dumps(read).encode()))
+            body = json.dumps(read).encode()
+            assert len(body) == size
+            try:
+                return urllib.request.urlopen(urllib.request.Request(
+                    door.url, body, {"Content-Type": "application/json"}), timeout=10).status
+            except urllib.error.HTTPError as e:
+                return e.code
+        assert post(ha_read_door.MAX_BODY) == 200 and len(server.asked) == 1         # exactly the most: passed on
+        assert post(ha_read_door.MAX_BODY + 1) == 404 and len(server.asked) == 1     # one byte over: asked nothing
+    finally:
+        door.close()
+
+
 def test_the_store_is_written_by_a_script_that_cannot_touch_its_folder(tmp_path):
     """The script user owns the store and its journal, never their folder: a write must change the two files only."""
     if os.geteuid() == 0:
