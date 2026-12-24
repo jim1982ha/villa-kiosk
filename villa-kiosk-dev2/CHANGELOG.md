@@ -1,3 +1,7 @@
+## 2.496.1097
+
+- **You no longer land on beds when entering a room in walking mode.** The villa's 3D model holds its furniture inside the building's own shapes, so the landing took a bed top for a raised floor. It now uses each room's own floor height from the villa plan and lands you beside the furniture, at that height.
+
 ## 2.496.1096
 
 - **Clicking a room while walking now lands you on its floor too.** On the Outdoor Terrace you no longer end up on the bamboo roof, and in a bedroom you no longer land on the bed: you stand on the floor, beside the furniture. Switching from overview to walking follows the same rule.
