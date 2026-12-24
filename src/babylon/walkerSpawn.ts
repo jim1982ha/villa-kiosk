@@ -129,6 +129,26 @@ export function standAt(w: SpawnWorld, x: number, z: number, floor: number): Sta
   return { ok: true, y: standY };
 }
 
+/**
+ * The floor a walker whose eye is at `eyeY` stands on: the first surface below the feet (plus one step), asked of each
+ * `firstBelow` in turn (the building, then any surface); only when nothing is under the feet, the first surface found
+ * from high above (an eye not yet near any floor). null: none.
+ *
+ * ⚠️ NEVER A ROOF OVER THE WALKER (owner, 2026-12-24: "when i click to enter the Outdoor Terrace room, the persona
+ * still land on the bamboo roof"): every landing's last step cast from 20 m above and stood the walker on the first
+ * surface of the building it met, the terrace's pergola, whatever the landing had found under the feet.
+ */
+export function groundUnder(eyeY: number, eyeHeight: number,
+  ...firstBelow: ReadonlyArray<(fromY: number) => number | null>): number | null {
+  for (const fromY of [eyeY - eyeHeight + STAND_STEP_MAX, eyeY + 20]) {
+    for (const below of firstBelow) {
+      const y = below(fromY);
+      if (y !== null) return y;
+    }
+  }
+  return null;
+}
+
 /** The piece of furniture standing in a body's room at (x, standY, z), from the feet to the eyes, by name; null: clear. */
 function assetIn(w: SpawnWorld, x: number, z: number, standY: number): string | null {
   if (!w.assetUp) return null;

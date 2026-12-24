@@ -8,7 +8,7 @@
 // walkerSpawn's own functions over a small room handed in through its ports (SpawnWorld): the villa's rays are the
 // app's; here a room 10 m x 1.6 m with a sofa in its middle. Nothing here is a real villa's.
 import { ck, done } from "../consistency/check.mjs";
-const { roomSpawn, pickSpawn } = await import("@/babylon/walkerSpawn");
+const { roomSpawn, pickSpawn, groundUnder } = await import("@/babylon/walkerSpawn");
 
 const EYE = 1.6;
 const room = { name: "Living", pts: [[-5, -0.8], [5, -0.8], [5, 0.8], [-5, 0.8]] };
@@ -79,5 +79,16 @@ const A = { name: "Bedroom" }, B = { name: "Bedroom" };
 twins.roomAt = (x, f, z) => (inside(x, z) ? (x < 1.5 ? A : B) : null);
 s = roomSpawn(twins, picked);
 ck("two rooms with one name: the visitor stays in the asked one", s.position.x < 1.5, s.position);
+
+// ⚠️ UNDER A ROOF THAT IS PART OF THE BUILDING (owner, 2026-12-24: "when i click to enter the Outdoor Terrace room,
+// the persona still land on the bamboo roof"): the last step of every landing stood the walker on the first surface
+// of the building found from 20 m ABOVE, the terrace's pergola. Now from the feet down; from above only when nothing
+// is under the feet (an eye that is not yet near any floor).
+const pergola = (fromY) => (fromY > 2.6 ? 2.6 : fromY >= 0 ? 0 : null);   // the first surface below fromY
+ck("on the terrace, eye 1.6 m over the ground: stands on the ground, not on the pergola at 2.6 m",
+  groundUnder(1.6, EYE, pergola) === 0, groundUnder(1.6, EYE, pergola));
+ck("an eye far below every floor (not placed yet): the floor found from above, as before",
+  groundUnder(-5, EYE, pergola) === 2.6, groundUnder(-5, EYE, pergola));
+ck("nothing anywhere: none", groundUnder(1.6, EYE, () => null) === null);
 
 done("✅ the visitor lands on the room's floor, clear of its furniture");
