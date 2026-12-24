@@ -1,3 +1,7 @@
+## 2.496.1101
+
+- A camera picture you open from the day bar now fills the camera window, as large as the live feed, instead of standing small in the middle of the screen.
+
 ## 2.496.1100
 
 - Nothing changes in VESTA. Before each release, the reviewer now also checks every way into what was changed (for example both ways of entering a room in walking mode), so a fix cannot hold on one path and miss another.
