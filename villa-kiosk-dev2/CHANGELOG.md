@@ -1,3 +1,7 @@
+## 2.496.1098
+
+- **Each time VESTA puts you down in walking mode, it now notes where and why** in Settings › Advanced › Device telemetry: the room, how far it moved you from the spot asked and why (something standing there), the floor height and how long it took. Nothing else changes on screen.
+
 ## 2.496.1097
 
 - **You no longer land on beds when entering a room in walking mode.** The villa's 3D model holds its furniture inside the building's own shapes, so the landing took a bed top for a raised floor. It now uses each room's own floor height from the villa plan and lands you beside the furniture, at that height.
