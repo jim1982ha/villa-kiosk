@@ -1381,14 +1381,17 @@ export class SceneManager {
   private toldSpawn(asked: TeleportPoint | null, make: (log: (line: string) => void) => TeleportPoint): TeleportPoint {
     const lines: string[] = [];
     const t0 = performance.now();
-    const spawn = make((l) => { lines.push(l); tapDebug(l); });
+    // ⚠️ ONE LINE PER LANDING ON THE DEBUG CHANNEL (owner, 2026-12-24: "make sure the new logs ... is not cluttering
+    // it"): the search's steps go to the report only; a candidate refused keeps its own line, as before
+    const spawn = make((l) => { lines.push(l); if (/REJECTED|NO standable/.test(l)) tapDebug(l); });
     const ms = Math.round(performance.now() - t0);
     const from = asked?.position;
     const movedM = from ? Math.round(Math.hypot(spawn.position.x - from.x, spawn.position.z - from.z) * 10) / 10 : 0;
     const why = lines.find((l) => /not clear/.test(l))?.replace(/^spawn: /, "").replace(/^\([^)]*\) /, "");
     reportTelemetry("spawn", { room: spawn.name, asked: !!asked, movedM, ...(why ? { why } : {}),
       floorY: Math.round((spawn.position.y - this.eyeHeight()) * 100) / 100, ms });
-    tapDebug(`spawn: found in ${ms} ms`);
+    tapDebug(`spawn: ${spawn.name} ${movedM > 0 ? `moved ${movedM} m${why ? ` (${why})` : ""}` : asked ? "where asked" : "default"}`
+      + ` · floor ${Math.round((spawn.position.y - this.eyeHeight()) * 100) / 100} m · ${ms} ms`);
     return spawn;
   }
 
