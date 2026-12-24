@@ -1320,6 +1320,7 @@ export class SceneManager {
     const structure = rayTargets({ visible: false, structural: true });
     const shown = rayTargets();
     const furniture = (m: AbstractMesh) => shown(m) && (m.metadata as { isStructure?: boolean } | null)?.isStructure !== true;
+    const measured = new Map<number, { y: number; key: number | null }>();
     return {
       eyeHeight: this.eyeHeight(),
       floorAt: (x, z, floor) => this.estimateFloorY(x, z, floor),
@@ -1336,7 +1337,29 @@ export class SceneManager {
         const hit = this.scene.pickWithRay(new Ray(new Vector3(x, y, z), new Vector3(0, 1, 0), len), furniture, true);
         return hit?.hit && hit.pickedPoint ? { y: hit.pickedPoint.y, mesh: hit.pickedMesh?.name ?? "?" } : null;
       },
-      roomAt: (x, floorY, z) => this.plan.roomStandingOn(x, floorY, z),
+      // the plan's room of that storey holding the spot (the smallest, never a stairwell): where it is and its floor
+      // ⚠️ THE STOREY MEASURED, NOT ITS NUMBER: a plan that numbers no storey groups its rooms by height (Storeys), so a
+      // point's `floor` is not a key there; the floor under the ASKED spot (one cached probe) says which storey it is,
+      // and a plan floor far from it (a storey with nothing measured reads 0) is not trusted
+      planRoom: (x, z, floor) => {
+        let m = measured.get(floor);
+        if (!m) { const y = this.estimateFloorY(x, z, floor); m = { y, key: this.plan.storeyStandingOn(y) }; measured.set(floor, m); }
+        if (m.key === null) return null;
+        let best: { floorY: number } | null = null, size = Infinity;
+        for (const r of this.plan.roomsOn(m.key)) {
+          if (isStairwell(r.name) || !pointInPolygon(x, z, r.pts)) continue;
+          const xs = r.pts.map((p) => p.x), zs = r.pts.map((p) => p.z);
+          const a = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...zs) - Math.min(...zs));
+          if (a < size) { size = a; best = r; }
+        }
+        return best && Math.abs(best.floorY - m.y) <= 0.7 ? best : null;
+      },
+      // one ray onto anything over a body's spot: the building (its furniture is fused into it) and every piece
+      bodyUp: (x, y, z, len) => {
+        const hit = this.scene.pickWithRay(new Ray(new Vector3(x, y, z), new Vector3(0, 1, 0), len),
+          (m) => structure(m) || furniture(m), true);
+        return hit?.hit && hit.pickedPoint ? { y: hit.pickedPoint.y, mesh: hit.pickedMesh?.name ?? "?" } : null;
+      },
       castDownStair: (x, fromY, z, len) => {
         const hit = this.scene.pickWithRay(new Ray(new Vector3(x, fromY, z), new Vector3(0, -1, 0), len),
           (mm) => mm.metadata?.isStair === true);
