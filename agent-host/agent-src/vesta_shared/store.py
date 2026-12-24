@@ -213,6 +213,11 @@ class Store:
         #: the check's run writing the faults (problems.Session: its restart guard and its fault log), None outside one
         self.fault_session = None
         self.db = sqlite3.connect(self.path)
+        # ⚠️ THE JOURNAL STAYS IN PLACE, EMPTIED (security audit A3-1, 2026-12-25): a skill's script runs as a user that
+        # owns this file and its journal, never their folder (vesta_agent.script_user.prepare_store). SQLite's default
+        # deletes the journal after each write and makes it again at the next: two changes to the folder, refused.
+        # Every opener asks the same, the agent too: one that deleted the journal would stop the scripts' next write.
+        self.db.execute("PRAGMA journal_mode=TRUNCATE")
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
         # ⚠️ A FORMAT CHANGE CARRIES ITS MIGRATION: a store written before 0.6.16 has tasks without

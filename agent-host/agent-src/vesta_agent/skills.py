@@ -77,6 +77,7 @@ import shutil
 import subprocess
 import sys
 import time
+from . import script_user
 from .places import where
 from .intake import OWN_COMMANDS  # noqa: E402  (the agent's own commands: one list)
 from typing import Any
@@ -362,6 +363,15 @@ def when_it_runs(sk: Skill) -> list[dict]:
                                        if sk.usage else f"only when a person writes /{sk.command}{pressed}") if sk.command
                     else "when a person asks about it"))
     return acts
+
+
+def _words(node) -> set[str]:
+    """Every key and every word of every text in a parsed YAML document (Skills.own_scripts)."""
+    if isinstance(node, dict):
+        return set().union(*(_words(k) | _words(v) for k, v in node.items())) if node else set()
+    if isinstance(node, (list, tuple)):
+        return set().union(*map(_words, node)) if node else set()
+    return set(node.split()) if isinstance(node, str) else set()
 
 
 def _script_file_ok(skill_path: str, script: str) -> bool:
@@ -986,6 +996,31 @@ class Skills:
             return SAME
         return UPDATE if have in self._shipped().get(name, []) else EDITED
 
+    def own_scripts(self, name: str, folder: str | None = None) -> list[str]:
+        """The scripts skill `name` can start (`folder`: a copy of it not yet in place) that no release of the agent
+        shipped: [] for a skill whose skill.yaml names none of its scripts/ files (they are kept, never run), and for
+        a starter skill exactly as a release shipped it. What makes an imported skill start switched off
+        (ui.setup_copy.hold; security audit A3-1, 2026-12-25).
+
+        ⚠️ NAMED ANYWHERE IN skill.yaml, NOT FIELD BY FIELD: a script runs because `scripts:` declares it or because a
+        command names it (a schedule's `run`, `every_5_min`, a hook, `on_reply`, `before_answer`…). A list of those
+        fields here would miss the next one added; a skill.yaml that cannot be read counts every script."""
+        folder = folder or os.path.join(self.dir, name)
+        scripts = {p[len("scripts/"):] for p in skill_paths(folder) if p.startswith("scripts/")}
+        if not scripts:
+            return []
+        try:
+            with open(os.path.join(folder, "skill.yaml"), encoding="utf-8") as f:
+                named = _words(yaml.safe_load(f))
+        except (OSError, yaml.YAMLError, UnicodeDecodeError):
+            named = scripts
+        scripts &= set(named)
+        if scripts and self.starter_dir:
+            have, src = fingerprint(folder), os.path.join(self.starter_dir, name)
+            if have in self._shipped().get(name, []) or (os.path.isdir(src) and have == fingerprint(src)):
+                return []
+        return sorted(scripts)
+
     def recover(self, name: str) -> None:
         """A replacement cut short (_replace stopped between its two renames): the skill comes back as it was, the
         half-made copy goes. The agent alone calls it, at start, before anything reads the skills."""
@@ -1122,14 +1157,16 @@ def validate_script_args(skill: Skill | None, skill_name: str, script: str, args
 
 
 def script_env(settings, skill: "Skill | None" = None) -> dict:
-    """What a skill script gets: the read-only HA MCP client's address, the store, the zone — and, run for a skill, the
-    times of its jobs the Kiosk names (kiosk_jobs). Nothing else."""
+    """What a skill script gets: the address of the agent's read-only door to Home Assistant (ha_read_door: never
+    the HA MCP server's own, a secret), the store, the zone — and, run for a skill, the times of its jobs the Kiosk
+    names (kiosk_jobs). Nothing else."""
+    from .ha_read_door import url_for
     return {
         "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
         "HOME": settings.work_dir,
         "LANG": "C.UTF-8",
         "PYTHONPATH": settings.shared_dir,
-        "VESTA_HA_MCP_URL": settings.ha_mcp_url,
+        "VESTA_HA_MCP_URL": url_for(getattr(settings, "ha_mcp_url", "") or ""),
         "VESTA_HA_READ_ONLY": "1",
         "VESTA_STORE": settings.store_path,
         "VESTA_PACK": settings.pack_path,
@@ -1281,11 +1318,22 @@ def run_script(settings, skill: Skill, script: str, args: list[str], timeout: in
     if not _script_file_ok(skill.path, script):
         return 127, "", f"{script} is not a script of {skill.name}"
     cmd = [sys.executable, skill.script_path(script)] + list(args) + injected(settings, skill, script)
+    # ⚠️ THE ONE PLACE A SKILL'S SCRIPT STARTS, AND NEVER AS THE AGENT (security audit A3-1, 2026-12-25): the AI's
+    # run_skill_script, a schedule, every_5_min, a hook, a reply and the page's Offline Test all come through here
+    # (script_run), so all run as the unprivileged script user, with no secret and the read-only door (script_user).
+    try:
+        who = script_user.for_run(settings)
+    except script_user.NoScriptUser as e:
+        return 126, "", str(e)
     try:
         p = subprocess.run(cmd, cwd=settings.out_dir, env=script_env(settings, skill), capture_output=True, text=True,
-                           timeout=timeout or script_timeout_s())
+                           timeout=timeout or script_timeout_s(), **who)
     except subprocess.TimeoutExpired:
         return 124, "", "The script took too long and was stopped."
+    except (OSError, subprocess.SubprocessError) as e:
+        return 126, "", f"The script could not be started as the \"{script_user.USER}\" user ({type(e).__name__})."
+    finally:
+        script_user.after_run(settings)
     lines = limit("errors.script_stderr_lines", 5, unit="lines", group="ai", lo=1, hi=200,
                   says="Lines of a failed script's own error output kept with its answer (what the AI and the page "
                        "read).",

@@ -204,6 +204,30 @@ def install_skill(pf, name: str, files: dict[str, bytes], why: str, place: str =
     return old
 
 
+# ⚠️ AN IMPORTED SKILL'S SCRIPTS DO NOT START BY THEMSELVES (security audit A3-1, 2026-12-25): an imported skill
+# landed switched on, and one whose skill.yaml named `every_5_min` had its script started by the agent within five
+# minutes, with no further press. A skill that brings scripts no release shipped (Skills.own_scripts) now lands
+# switched off (policy.yaml skills_off, the page's own switch): the owner switches it on, on the Skills tab.
+def held_note(name: str, scripts: list[str]) -> str:
+    """What the page says of an imported skill that starts switched off."""
+    return (f"{name} is switched off: it brings its own scripts ({', '.join(scripts)}), and a script is a program "
+            f"that runs inside the agent. None of them runs until you switch the skill on, with the switch beside "
+            f"its name. Switch it on only if you trust where the file came from.")
+
+
+#: the same, in a setup's list of changes (one row a skill)
+HELD_DETAIL = "switched off until you switch it on in Skills: it brings its own scripts ({scripts})"
+
+
+def hold(pf, names: list[str], place: str) -> None:
+    """Skills `names` switched off as the page's switch does it (policy.yaml skills_off), one row of the history."""
+    from .policy_doc import to_form
+    off = to_form(pf.policy_now()[0])["skills_off"]
+    new = sorted(set(off) | set(names))
+    if new != sorted(off):
+        pf.edit_policy({"skills_off": new}, f"{', '.join(sorted(names))} switched off: imported with scripts", place)
+
+
 # ---------------------------------------------------------------------- out
 def export(settings, skills, parts: set[str]) -> bytes:
     have = skills.all(include_off=True)
@@ -355,7 +379,12 @@ def preview(settings, skills, setup: dict, server_tools: list[dict] | None) -> d
                 change, detail = "replaced", f"{len(differ)} file{'s' if len(differ) > 1 else ''} differ" + (
                     "; this villa's own villa.* files are kept" if name in have and any(
                         os.path.basename(k).startswith(VILLA_PREFIX) for k in skill_files(have[name].path)) else "")
-            rows.append({"what": name, "kind": "skill", "change": change, "detail": detail})
+            # scripts this villa does not run yet: a new skill's, or a replaced one's changed code
+            held = skills.own_scripts(name, folder) if change == "added" or (change == "replaced" and any(
+                k == "skill.yaml" or k.startswith("scripts/") for k in differ)) else []
+            if held:
+                detail += "; " + HELD_DETAIL.format(scripts=", ".join(held))
+            rows.append({"what": name, "kind": "skill", "change": change, "detail": detail, "held": held})
             try:
                 parsed[name] = parse_skill(name, folder)
             except (SkillError, yaml.YAMLError, OSError) as e:
@@ -450,6 +479,10 @@ def apply(pf, setup: dict, prev: dict) -> None:
         ok, _ = tab.fitting(setup["limits"])
         new = {k: b for k, (_a, b) in tab.changes(ok).items()}
         tab.write(new, "Import", "The Limits tab's values from a setup: " + ", ".join(f"{k} → {v}" for k, v in sorted(new.items())))
+    # last, after the setup's own rules (their skills_off would put a held skill back on)
+    held = sorted(r["what"] for r in prev["rows"] if r["kind"] == "skill" and r.get("held") and r["what"] in changed)
+    if held:
+        hold(pf, held, "Import")
     if setup["instructions"] is not None and "instructions.md" in changed:
         # undoable like any text (Overview › Page changes): it was recorded as a kind Undo did not know
         pf.text_change("Import", "instructions.md from a setup", {"kind": "instructions"}, setup["instructions"])

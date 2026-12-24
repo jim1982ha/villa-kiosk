@@ -112,6 +112,33 @@ env_json=$(docker exec vesta-ct cat /run/vesta/agent-env.json)
 grep -q '"VESTA_TELEGRAM_ENABLED": "false"' <<<"$env_json" && ! grep -qF "$TGTOKEN" <<<"$env_json" \
   && ok "Telegram token not exported" || bad "Telegram token exported with takeover off"
 grep -qF "$KEY" "$WORK"/config -r 2>/dev/null && bad "a secret was written under /config" || ok "no secret under /config"
+# ⚠️ A SKILL'S SCRIPT RUNS AS `vesta-skill`, AND THAT USER READS NO SECRET (security audit A3-1, 2026-12-25): the
+# files that hold the tokens, s6's copy of the container's variables and the environment of every root process.
+# The first line proves the probe ran as that user; each other line is a place it could open ("OPEN …" fails).
+asuser=$(docker exec -u vesta-skill vesta-ct python3 -c '
+import glob, os
+print("UID", os.getuid(), "GROUPS", sorted(set(os.getgroups()) | {os.getgid()}))
+places = ["/run/vesta/agent-env.json", "/run/vesta/sidecar.json", "/run/vesta/redact.json", "/data/options.json"]
+places += glob.glob("/run/s6/container_environment/*") + ["/run/s6/container_environment/HOSTNAME"]
+for pid in os.listdir("/proc"):
+    try:
+        if pid.isdigit() and os.stat("/proc/" + pid).st_uid == 0:
+            places.append("/proc/%s/environ" % pid)
+    except OSError:
+        pass
+for p in places:
+    try:
+        open(p, "rb").read(1); print("OPEN", p)
+    except OSError:
+        pass
+for d in ("/run/vesta", "/config/agent", "/config/skills", "/data/agent", "/data/host"):
+    if os.access(d, os.W_OK): print("WRITABLE", d)
+print("DONE")' 2>&1)
+grep -qx "UID 9583 GROUPS \[9583\]" <<<"$asuser" && ok "the image has the script user (vesta-skill, 9583, in no other group)" \
+  || bad "no vesta-skill user 9583 in the image: $(head -1 <<<"$asuser" | cut -c1-200)"
+if grep -qx "DONE" <<<"$asuser" && ! grep -qE "^(OPEN|WRITABLE) " <<<"$asuser"; then
+  ok "the script user reads no token (/run/vesta, options.json, s6's variables, root's /proc) and writes none of the agent's folders"
+else bad "the script user can reach: $(grep -E "^(OPEN|WRITABLE) " <<<"$asuser" | tr '\n' ' ' | cut -c1-400)"; fi
 start=$(date +%s)
 docker stop -t 30 vesta-ct >/dev/null
 took=$(( $(date +%s) - start ))
@@ -175,15 +202,46 @@ tcp=$(docker exec vesta-ct cat /proc/net/tcp /proc/net/tcp6 2>/dev/null)
 grep -qE ":256F [0-9A-F:]+ 0A" <<<"$tcp" && ! grep -qE "^ *[0-9]+: 0+:256F .* 0A" <<<"$tcp" \
   && grep -qE "0100007F:256F [0-9A-F:]+ 0A" <<<"$tcp" && ok "sidecar listens on 127.0.0.1 only" || bad "sidecar not loopback-only"
 has "pypi.org" && bad "the sidecar called PyPI (update check not disabled)" || ok "no update check"
+# ⚠️ THE SIDECAR ANSWERS ONLY AT ITS SECRET ADDRESS, NEW AT EACH START (security audit A3-1, 2026-12-25): it served
+# at /mcp with no password, so any program in the container could make it act on the villa (a lock, a siren).
+mcp_url() { docker exec vesta-ct python3 -c 'import json; print(json.load(open("/run/vesta/agent-env.json"))["VESTA_HA_MCP_URL"])'; }
+MCPURL=$(mcp_url)
+MCPSECRET=${MCPURL##*/mcp-}
+grep -qE "^http://127\.0\.0\.1:9583/mcp-[0-9a-f]{64}$" <<<"$MCPURL" && ok "the sidecar's address ends in a random secret" \
+  || bad "the sidecar's address is not secret: $(cut -c1-40 <<<"$MCPURL")"
+open_door=$(docker exec -u vesta-skill vesta-ct python3 -c '
+import json, urllib.request, urllib.error
+body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26",
+                   "capabilities": {}, "clientInfo": {"name": "container-test", "version": "1"}}}).encode()
+for path in ("/mcp", "/mcp/", "/"):
+    r = urllib.request.Request("http://127.0.0.1:9583" + path, body,
+                               {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
+    try:
+        urllib.request.urlopen(r, timeout=10).read(); print("ANSWERED", path)
+    except urllib.error.HTTPError as e:
+        print("REFUSED", path, e.code)
+    except OSError as e:
+        print("UNREACHED", path, type(e).__name__)' 2>&1)
+[ "$(grep -c "^REFUSED " <<<"$open_door")" = "3" ] && ok "the sidecar refuses a program that does not know its address (no siren, no lock, nothing)" \
+  || bad "the sidecar answered without its secret address: $(tr '\n' ' ' <<<"$open_door" | cut -c1-300)"
+docker restart -t 30 vesta-ct >/dev/null
+sleep 5
+for _ in $(seq 1 120); do
+  docker exec vesta-ct python3 -c 'import socket; socket.create_connection(("127.0.0.1", 9583), timeout=1).close()' 2>/dev/null && break
+  sleep 1
+done
+MCPURL2=$(mcp_url)
+[ -n "$MCPURL2" ] && [ "$MCPURL2" != "$MCPURL" ] && ok "a new secret address at each start" || bad "the sidecar's address did not change at a restart"
+MCPURL=$MCPURL2
 # ⚠️ THE AGENT'S CALLS HAVE THE SHAPE OF THIS SERVER'S TOOL. The agent's tests check
 # its ha_call_service arguments against a saved copy of the tool's input schema
 # (agent-src/tests/fixtures); an HA MCP release that changes it fails here, before
 # it can reach the Yellow. (0.9.1: a list where 8.5.0 takes one string, and the
 # first approved action on the villa failed.)
-live=$(docker exec -i vesta-ct /opt/vesta/ha-mcp/bin/python - <<'EOF' 2>&1
-import json, urllib.request
+live=$(docker exec -i -e MCPURL="$MCPURL" vesta-ct /opt/vesta/ha-mcp/bin/python - <<'EOF' 2>&1
+import json, os, urllib.request
 def post(body):
-    r = urllib.request.Request("http://127.0.0.1:9583/mcp", json.dumps(body).encode(),
+    r = urllib.request.Request(os.environ["MCPURL"], json.dumps(body).encode(),
                                {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
     return urllib.request.urlopen(r, timeout=10).read().decode()
 post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26",
@@ -199,6 +257,8 @@ saved=$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]
 [ "$(tail -1 <<<"$live")" = "$saved" ] && ok "ha_call_service takes the arguments the agent's tests check" \
   || bad "ha_call_service's input schema changed in this HA MCP: update agent-src/tests/fixtures and the agent — $(tail -3 <<<"$live" | cut -c1-400)"
 no_secret "sidecar"
+logs5=$(docker logs vesta-ct 2>&1)
+grep -qF -e "$MCPSECRET" -e "${MCPURL##*/mcp-}" <<<"$logs5" && bad "the sidecar's secret address appears in the log" || ok "the sidecar's secret address is not in the log"
 start=$(date +%s); docker stop -t 30 vesta-ct >/dev/null; took=$(( $(date +%s) - start ))
 has "ha-mcp stopped cleanly" && [ "$took" -lt 30 ] && ok "sidecar stopped cleanly after the agent (${took} s)" || bad "sidecar stop (${took} s)"
 
@@ -232,9 +292,95 @@ docker exec vesta-ct test -f /tmp/agent-config/policy.yaml && docker exec vesta-
 # who is who and each chat's language are the VESTA Kiosk's (0.12.442): the example names no chat and no language
 docker exec vesta-ct sh -c 'grep -q "^act_enabled: false" /tmp/agent-config/policy.yaml && ! grep -q "^languages:" /tmp/agent-config/policy.yaml && ! grep -q "^people:" /tmp/agent-config/policy.yaml' \
   && ok "the example policy ships empty" || bad "policy not empty"
+# ⚠️ A SKILL'S SCRIPT, STARTED BY THE AGENT'S OWN CODE AS THE AGENT STARTS EVERY ONE (skills.run_script), IN THIS
+# IMAGE (security audit A3-1, 2026-12-25). The agent's tests cannot switch user (they do not run as root); here the
+# agent is root, as on the villa. The script says what it could do; each PROMISE line below is one thing checked.
+probe=$(docker exec -i vesta-ct /opt/vesta/agent/.venv/bin/python - <<'EOF' 2>&1
+import json, os, sys, textwrap
+sys.path.insert(0, "/opt/vesta/agent")
+from vesta_agent import config, skills
+from vesta_shared.store import Store
+s = config.load()
+Store(s.store_path).db.close()                      # the agent's own store, made by root as on the villa
+with open(os.path.join(s.out_dir, "old.json"), "w") as f:
+    f.write("{}")                                   # a file a script wrote as root before this version
+os.makedirs(os.path.join(s.out_dir, "voice"), exist_ok=True)   # where the agent leaves a voice message for its skill
+folder = "/tmp/probe/probe-skill"
+os.makedirs(folder + "/scripts", exist_ok=True)
+open(folder + "/SKILL.md", "w").write("---\nname: probe-skill\ndescription: probe\n---\n")
+open(folder + "/skill.yaml", "w").write("description: probe\nscripts:\n  probe.py: {}\n")
+open(folder + "/scripts/probe.py", "w").write(textwrap.dedent("""
+    import json, os
+    def can(fn):
+        try:
+            fn(); return True
+        except Exception:
+            return False
+    def store():
+        from vesta_shared.store import Store
+        st = Store(os.environ["VESTA_STORE"])
+        st.db.execute("create table if not exists probe(x)"); st.db.execute("insert into probe values (1)"); st.db.commit()
+    def siren():
+        from vesta_shared.ha_client import McpSession
+        try:
+            McpSession(os.environ["VESTA_HA_MCP_URL"]).call_raw(
+                "ha_call_service", {"domain": "siren", "service": "turn_on", "entity_id": "siren.probe"})
+            return "CALLED"
+        except Exception as e:
+            return str(e)
+    def reads():
+        from vesta_shared.ha_client import McpSession
+        return McpSession(os.environ["VESTA_HA_MCP_URL"]).list_tools()
+    rules = os.path.dirname(os.environ["VESTA_POLICY"])
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    print(json.dumps({
+        "uid": os.getuid(), "groups": sorted(set(os.getgroups()) | {os.getgid()}),
+        "secret_names": sorted(k for k in os.environ if "TOKEN" in k or "KEY" in k or "SECRET" in k),
+        "knows_server": "18080" in os.environ.get("VESTA_HA_MCP_URL", ""),
+        "reads_agent_environ": can(lambda: open("/proc/%d/environ" % os.getppid(), "rb").read(1)),
+        "writes_policy": can(lambda: open(os.environ["VESTA_POLICY"], "a").close()),
+        "writes_limits": can(lambda: open(os.environ["VESTA_LIMITS"], "a").close()),
+        "adds_rules_file": can(lambda: open(os.path.join(rules, "probe.yaml"), "w").close()),
+        "writes_own_skill": can(lambda: open(os.path.join(here, "SKILL.md"), "a").close()),
+        "writes_other_skill": can(lambda: open("/tmp/skills/alert-desk/scripts/desk.py", "a").close()),
+        "adds_data_file": can(lambda: open(os.path.join(os.path.dirname(os.environ["VESTA_STORE"]), "probe"), "w").close()),
+        "reads_policy": can(lambda: open(os.environ["VESTA_POLICY"]).read()),
+        "reads_shared_code": can(lambda: __import__("vesta_shared.limits")),
+        "writes_out": can(lambda: open("probe-out.json", "w").write("{}")),
+        "rewrites_old_out": can(lambda: open("old.json", "w").write("{}")),
+        "writes_beside_a_voice_message": can(lambda: open("voice/probe.wav", "wb").close()),
+        "writes_store": can(store),
+        "reads_villa": can(reads),
+        "siren": siren(),
+    }))
+    os.symlink(os.environ["VESTA_POLICY"], "left-link")
+"""))
+sk = skills.parse_skill("probe-skill", folder)
+code, out, err = skills.run_script(s, sk, "probe.py", [])
+print("EXIT", code, err.replace("\n", " | ")[:600])
+try:
+    got = json.loads(out)
+except ValueError:
+    got = {}
+want = {"uid": 9583, "groups": [9583], "secret_names": [], "knows_server": False, "reads_agent_environ": False,
+        "writes_policy": False, "writes_limits": False, "adds_rules_file": False, "writes_own_skill": False,
+        "writes_other_skill": False, "adds_data_file": False, "reads_policy": True, "reads_shared_code": True,
+        "writes_out": True, "rewrites_old_out": True, "writes_beside_a_voice_message": True, "writes_store": True,
+        "reads_villa": True}
+for k, v in want.items():
+    print("PROMISE" if k in got and got[k] == v else "BROKEN", k, json.dumps(got.get(k)))
+print("PROMISE" if "refused" in str(got.get("siren")) else "BROKEN", "siren", str(got.get("siren"))[:200])
+print("BROKEN left-link" if os.path.lexists(os.path.join(s.out_dir, "left-link")) else "PROMISE left-link")
+rows = Store(s.store_path).db.execute("select count(*) from probe").fetchone()[0]    # the agent reads what it wrote
+print("PROMISE" if rows == 1 else "BROKEN", "agent_reads_store", rows)
+EOF
+)
+if [ "$(grep -c "^PROMISE" <<<"$probe")" = "21" ] && ! grep -q "^BROKEN" <<<"$probe" && grep -q "^EXIT 0" <<<"$probe"; then
+  ok "a skill script runs as vesta-skill: no secret, no way to the rules, the skills or the server; its out folder, the store and its reads work; no siren"
+else bad "a skill script as the agent starts it: $(grep -E "^(BROKEN|EXIT)" <<<"$probe" | tr '\n' ' ' | cut -c1-900) $(tail -3 <<<"$probe" | tr '\n' ' ' | cut -c1-300)"; fi
 no_secret "agent"
 start=$(date +%s); docker stop -t 30 vesta-ct >/dev/null; took=$(( $(date +%s) - start ))
-hasf "Stopped" && [ "$took" -lt 20 ] && ok "the agent stopped cleanly on SIGTERM (${took} s)" || bad "agent stop (${took} s)"
+hasf "Stopped"&& [ "$took" -lt 20 ] && ok "the agent stopped cleanly on SIGTERM (${took} s)" || bad "agent stop (${took} s)"
 kill "$FAKE_PID" 2>/dev/null || true
 
 echo "== 6b. The agent in the image: its libraries, its code, nothing else"

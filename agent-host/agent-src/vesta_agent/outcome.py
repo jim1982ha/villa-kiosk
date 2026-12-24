@@ -341,10 +341,12 @@ class Outcome:
             doc = None
             att = item.get("attachment")
             if att:
+                from .script_user import plain_file
                 from .skills import FILE_NAME
                 where = folder or self.out_dir
                 path = os.path.join(where, str(att))
-                if FILE_NAME.match(str(att)) and where and os.path.isfile(path):
+                # plain_file: never a link a script left there (the agent, root, would send the file it points to)
+                if FILE_NAME.match(str(att)) and where and plain_file(path):
                     doc = path
                 else:
                     log.warning("Skill %s attached %r, which is not a file of the out folder: sent without it", skill_name, att)

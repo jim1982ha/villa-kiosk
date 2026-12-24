@@ -8,6 +8,7 @@ mean the same thing in every deployment (HA app, standalone, Paperclip).
 from __future__ import annotations
 
 import os
+import secrets
 
 from . import paths
 from .options import Options
@@ -16,7 +17,18 @@ from .options import Options
 #: container can reach it (SPEC 12).
 SIDECAR_HOST = "127.0.0.1"
 SIDECAR_PORT = 9583
-SIDECAR_PATH = "/mcp"
+#: ⚠️ THE SIDECAR'S ADDRESS IS A SECRET, NEW AT EACH START (security audit A3-1, 2026-12-25): it served on the fixed
+#: path "/mcp" with no password, so any program inside the container (a skill's script) could ask it to do anything
+#: in the villa. The path now ends in a random value made by `sidecar_path` at each start of the app; only the
+#: sidecar and the agent are told it (/run/vesta, root only), and every log line has it removed.
+SIDECAR_PATH_PREFIX = "/mcp-"
+
+
+def sidecar_path() -> tuple[str, str]:
+    """(the sidecar's path for this start, its secret part alone, for the redaction list)."""
+    secret = secrets.token_hex(32)
+    return SIDECAR_PATH_PREFIX + secret, secret
+
 
 NAMES = (
     "ANTHROPIC_API_KEY",
@@ -37,7 +49,8 @@ def instance() -> str:
     return os.environ.get("VESTA_INSTANCE") or os.environ.get("VESTA_BUILD_INSTANCE", "dev")
 
 
-def build(o: Options) -> dict[str, str]:
+def build(o: Options, sidecar_path: str) -> dict[str, str]:
+    """`sidecar_path`: where the HA MCP sidecar answers at this start (`sidecar_path()`)."""
     def opt(name: str) -> str:
         v = o.get(name)
         return "" if v is None else str(v)
@@ -47,7 +60,7 @@ def build(o: Options) -> dict[str, str]:
         "ANTHROPIC_API_KEY": opt("anthropic_api_key"),
         "VESTA_HA_URL": opt("ha_url"),
         "VESTA_HA_TOKEN": opt("ha_token"),
-        "VESTA_HA_MCP_URL": f"http://{SIDECAR_HOST}:{SIDECAR_PORT}{SIDECAR_PATH}",
+        "VESTA_HA_MCP_URL": f"http://{SIDECAR_HOST}:{SIDECAR_PORT}{sidecar_path}",
         "VESTA_KIOSK_URL": opt("kiosk_url"),
         "VESTA_KIOSK_TOKEN": opt("kiosk_agent_token"),
         # Empty on the Yellow; a remote deployment sets them in its environment.

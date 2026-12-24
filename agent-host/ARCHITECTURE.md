@@ -1853,3 +1853,35 @@ programs that keep them running (the slot 14 MB with its self-test, the UI's 9 M
 - **The image carries the compiled Python of what a start loads** (the Dockerfile's note): the sidecar answers after
   6 s instead of 12.6 s, the UI after 2 s instead of 5.4 s, the engine starts at 8 s instead of 15.4 s; 214 → 198 MiB.
   The image is 39 MB larger (605 MB).
+
+## A skill's script is not the agent (security audit A3-1, 2026-12-25)
+
+A skill's script ran as root inside the app, like the agent: it could read every token, ask the HA MCP sidecar for
+anything, and rewrite the rules that bind it; an imported skill naming `every_5_min` started within five minutes.
+
+- **One place a script starts**: `skills.run_script` (the AI's `run_skill_script`, a schedule, `every_5_min`, a hook, a
+  reply, `before_answer`, the page's Offline Test: all through `script_run`). It starts the script as the image's
+  unprivileged user `vesta-skill` (uid and gid 9583, fixed in the Dockerfile; `vesta_agent/script_user.py`). The agent
+  not root (tests, a developer's machine): no switch. Root and no such user: no script runs (exit 126, said).
+- **What that user has**: read of the agent's code, the skills, `/config/agent`, the pack and the agent's records;
+  write of the folder it runs in (the out folder or the run's own, with the files and folders directly in it), and of
+  two files, the skill store and its journal. The store's folder stays root's: `vesta_shared.store` opens with
+  `journal_mode=TRUNCATE` so the journal is emptied, never deleted and made again. EVERY opener of the store goes
+  through `Store`; one that deleted the journal would stop the scripts' next write.
+- **What it has not**: `/run/vesta` (0700), `/data/options.json` (0600) and s6's copy of the container's variables
+  (0700), closed by `vesta-entrypoint` at each start; root's `/proc/<pid>/environ` (the kernel's rule).
+- **The sidecar's address is a secret, new at each start** (`contract.sidecar_path`, `/mcp-<64 hex>`): in
+  `/run/vesta` only, in the redaction list, never told to a script. A script is given the agent's read-only door
+  (`vesta_agent/ha_read_door.py`: a local server in the agent's process, its own random path), which passes on a
+  request only when `read_guard.read_only_refusal` allows it, the rule `McpClient` applies to itself; a tool whose
+  answer the client must cut (`RESULT_KEEP`) is refused there. `VESTA_HA_READ_ONLY` stays, as the client's manners.
+- **An imported skill with scripts starts switched off** (`ui/setup_copy.hold`, policy.yaml `skills_off`, the page's
+  own switch): `Skills.own_scripts` says which scripts no release shipped. A starter skill as released, and every
+  skill already installed, stay as they are.
+- **What a script leaves is not trusted**: a link in its folder is removed when it ends (`script_user.after_run`), and
+  an attachment is sent only if it is a plain file (`script_user.plain_file`).
+- **Known limits.** The AI's `save_file` (tools.py) opens its file by name in the out folder: a link planted by a
+  script still running in the background would be followed (open it with O_NOFOLLOW). A standalone deployment's page
+  answers local programs (`UI.allowed`), so a script there can use the page; the Home Assistant app accepts the
+  Ingress gateway alone. A skill file changed through another Home Assistant app runs with the same limits, not
+  switched off. The real separation is checked in the built image only (`tests/container_test.sh`, sections 1, 5, 6).

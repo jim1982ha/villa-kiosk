@@ -46,6 +46,7 @@ def main() -> int:
 
     env = cfg["env"]
     os.makedirs(env["HOME"], exist_ok=True)
+    os.chmod(env["HOME"], 0o700)        # whatever the server keeps there is root's alone (never a skill script's)
     log("info", f"starting HA MCP sidecar {cfg.get('version', '')} on "
                 f"{env['MCP_HOST']}:{env['MCP_PORT']}".replace("  ", " "))
     supervise.keep_running(
