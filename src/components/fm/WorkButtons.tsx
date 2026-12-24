@@ -65,16 +65,20 @@ export function useCardWork(): CardWork {
         leave(() => setStaging(open ? null : { key, to: o.to, tickets }))();
         return;
       }
-      if (o.does === "go") { opts.onOpen?.(o.go); return; }
+      // ⚠️ THE CARD'S OTHER BUTTONS ASK BEFORE ITS FORM IS LOST (owner, 2026-12-23: the stage form is under its card):
+      // Edit Ticket opened its form in the card's place and a Done took the card away, with what was typed in the form
+      // under it. The window's one question first (common/Window), then the form goes and the button acts
+      const losing = (act: () => void) => (staging?.key === key ? leave(() => { setStaging(null); act(); })() : act());
+      if (o.does === "go") { losing(() => opts.onOpen?.(o.go)); return; }
       if (o.does !== "write") return;
       // a write, and why it did not land on its card; on success the records say it: the card leaves its list, or
       // shows its Need help. A close ends its card's question.
-      void (async () => {
+      losing(() => void (async () => {
         setProblem(null);
         const { done, note: why } = await carryOut(o.write, { ...fm, send: backendFetch });
         if (o.write.kind === "close") setAsking(null);
         if (!done && why) setProblem({ key, text: why });
-      })();
+      })());
     },
     cancel: () => setAsking(null),
     staging,
