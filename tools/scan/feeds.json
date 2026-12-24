@@ -1,0 +1,155 @@
+{
+ "_about": "The scan's small feeds, laid over the generated ones (vite.config.ts): 'at' and 'since' are hours from now ('-26h'). photos: id -> still in views/.",
+ "photos": {
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg": "cam-gate.jpg",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg": "cam-parking.jpg",
+  "cccccccccccccccccccccccccccccccc.jpg": "cam-gate.jpg",
+  "dddddddddddddddddddddddddddddddd.jpg": "cam-gate.jpg",
+  "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.jpg": "cam-gate.jpg",
+  "ffffffffffffffffffffffffffffffff.jpg": "cam-parking.jpg"
+ },
+ "announcements": [
+  {
+   "seq": 1,
+   "at": "-74h",
+   "message": "<b>Someone rang at the gate</b>\nTo: Owner & FM\n<blockquote>The gate bell rang.</blockquote>\n\nStatus:\n<blockquote><i>Opened by Owner at 09:12</i></blockquote>",
+   "key": "ring:r1",
+   "asked": true,
+   "buttons": [],
+   "photos": [
+    {
+     "id": "dddddddddddddddddddddddddddddddd.jpg",
+     "label": "Gate camera",
+     "at": "-74h"
+    }
+   ],
+   "device": "Gate",
+   "entity_id": "camera.gate"
+  },
+  {
+   "seq": 2,
+   "at": "-50h",
+   "message": "<b>Someone rang at the gate</b>\nTo: Owner & FM\n<blockquote>The gate bell rang.</blockquote>\n\nStatus:\n<blockquote><i>Nobody answered</i></blockquote>",
+   "key": "ring:r2",
+   "asked": true,
+   "buttons": [],
+   "photos": [
+    {
+     "id": "cccccccccccccccccccccccccccccccc.jpg",
+     "label": "Gate camera",
+     "at": "-50h"
+    }
+   ],
+   "device": "Gate",
+   "entity_id": "camera.gate"
+  },
+  {
+   "seq": 3,
+   "at": "-30h",
+   "message": "<b>Weekly siren test</b>\nTo: Owner & FM\n<blockquote>The siren test ran. Both sirens answered.</blockquote>\n\nStatus:\n<blockquote><i>Done</i></blockquote>"
+  },
+  {
+   "seq": 4,
+   "at": "-26h",
+   "since": "-26.2h",
+   "message": "<b>Visit at the gate while the villa is empty</b>\nTo: Owner & FM\n<blockquote>Gate opened\nMotion at the entrance</blockquote>\n\nStatus:\n<blockquote><i>✅ Done on Telegram at 07:12 (Owner)</i></blockquote>",
+   "key": "visit:v1",
+   "asked": true,
+   "buttons": [],
+   "device": "Gate",
+   "entity_id": "lock.gate",
+   "record": "input_text.visit_v1",
+   "photos": [
+    {
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg",
+     "label": "Gate camera",
+     "at": "-26.2h",
+     "strongest": true
+    },
+    {
+     "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.jpg",
+     "label": "Parking camera",
+     "at": "-26.1h"
+    }
+   ],
+   "card": {
+    "title": "Visit at the gate while the villa is empty",
+    "stage": "closed",
+    "status": "✅ Done on Telegram at 07:12 (Owner)",
+    "since": "-26.2h",
+    "until": "",
+    "lines": [
+     "Gate opened",
+     "Motion at the entrance"
+    ],
+    "room": "Entrance"
+   }
+  },
+  {
+   "seq": 5,
+   "at": "-6h",
+   "message": "<b>Power cut</b>\nTo: Owner & FM\n<blockquote>The power was cut for 3 minutes and came back. Everything restarted.</blockquote>\n\nStatus:\n<blockquote><i>Back at 05:41</i></blockquote>"
+  }
+ ],
+ "vesta": [
+  {
+   "seq": 1,
+   "key": "report:weekly:1",
+   "at": "-60h",
+   "title": "Weekly report",
+   "to": "Owner",
+   "lead": "",
+   "body": "4 problems this week, 3 closed. Spend 1,170,000 of the 5,000,000 cap.",
+   "status": [
+    "Sent"
+   ],
+   "report": "weekly"
+  },
+  {
+   "seq": 2,
+   "key": "report:daily:2",
+   "at": "-9h",
+   "title": "Morning digest",
+   "to": "Owner & FM",
+   "lead": "",
+   "body": "2 open problems: the Pool pump and the Gate lock (technician booked). The Study temperature sensor stopped answering.",
+   "status": [
+    "Sent"
+   ],
+   "report": "daily"
+  }
+ ],
+ "notice": {
+  "seq": 6,
+  "message": "<b>Gate opened while the villa is empty</b>\nTo: Owner & FM\n<blockquote>Gate opened\nMotion at the parking</blockquote>\n\nStatus:\n<blockquote><i>⚠️ New alert</i></blockquote>",
+  "key": "visit:v2",
+  "device": "Gate",
+  "entity_id": "lock.gate",
+  "since": "-0h",
+  "photos": [
+   {
+    "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.jpg",
+    "label": "Gate camera",
+    "at": "-0h",
+    "strongest": true
+   },
+   {
+    "id": "ffffffffffffffffffffffffffffffff.jpg",
+    "label": "Parking camera",
+    "at": "-0h"
+   }
+  ],
+  "card": {
+   "title": "Gate opened while the villa is empty",
+   "stage": "new",
+   "status": "⚠️ New alert",
+   "since": "-0h",
+   "until": "",
+   "lines": [
+    "Gate opened",
+    "Motion at the parking"
+   ],
+   "room": "Entrance"
+  }
+ }
+}

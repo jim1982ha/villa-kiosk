@@ -27,6 +27,8 @@
 
 import { report } from "./telemetry";
 import { attributeFreeze, resetSpans, type FreezeAttribution } from "./perfSpans";
+import { busySoFar, noteLongFrame, noteLongTask, type LongFrameEntry } from "./busyMark";
+import { heldCounts } from "./heldCounts";
 
 /** Milestones, in the order they happen. */
 type BootMark =
@@ -114,6 +116,8 @@ let loadReportedAt = 0;
 /** Whether the Long Tasks API took the observe() call; false on Safari/iOS,
  *  which is what installFreezeWatchdog exists for. */
 let longtaskAvailable = false;
+/** Whether the browser reports long animation frames (Chromium 123 and later). */
+let longFramesAvailable = false;
 /** The long tasks (over 50 ms, as the browser reports them) since the `frames` record last read them: SceneManager
  *  reads and zeroes it where a frames window ends. A task is reported when it ENDS, so one that closes a window can
  *  land in the next. `supported` is false where the browser has no Long Tasks API (Safari, Firefox). */
@@ -156,6 +160,9 @@ function reportPostLoadFreeze(
   // the time it runs the ring may already have evicted the spans that explain
   // this freeze. Attribution is a walk over at most 64 entries.
   const attribution = attributeFreeze(startedAt, durationMs);
+  // ...and the window's longest marked work and how many records the page holds (utils/busyMark, utils/heldCounts):
+  // read now for the same reason
+  const marked = { ...busySoFar(), ...heldCounts() };
   // Deferred: reporting from inside the observer callback would add this
   // work to the very stall being measured.
   setTimeout(() => {
@@ -167,6 +174,7 @@ function reportPostLoadFreeze(
       // months later. `cover: 0` is a real answer, not a missing one: it says
       // the block is not in any code the app instruments.
       ...attribution,
+      ...marked,
       // Which detector saw it. `longtask` attributes the block to ONE task and
       // is the better signal; `watchdog` is the Safari/iOS fallback and
       // measures total event-loop lag, so it can span several tasks.
@@ -187,6 +195,17 @@ let stallObserverInstalled = false;
 export function installStallObserver(): void {
   if (stallObserverInstalled || typeof PerformanceObserver === "undefined") return;
   stallObserverInstalled = true;
+  // The long animation frames, where the browser reports them (Chromium): the longest of a reading window names the
+  // script that ran in it (utils/busyMark, read by the `frames` reading). Asked first, as an unknown type is not
+  // refused by every browser's observe().
+  if (PerformanceObserver.supportedEntryTypes?.includes("long-animation-frame")) {
+    try {
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) noteLongFrame(e as unknown as LongFrameEntry);
+      }).observe({ type: "long-animation-frame" });
+      longFramesAvailable = true;
+    } catch { /* the reading then carries the long task's attribution, or the page's own marks alone */ }
+  }
   try {
     const obs = new PerformanceObserver((list) => {
       for (const e of list.getEntries()) {
@@ -214,6 +233,11 @@ export function installStallObserver(): void {
         }
         longTaskWindow.ms += e.duration;
         if (e.duration > longTaskWindow.max) longTaskWindow.max = e.duration;
+        // who the browser lays the task on, for the reading of a browser with no long animation frames (busyMark)
+        if (!longFramesAvailable) {
+          const by = (e as PerformanceEntry & { attribution?: ReadonlyArray<{ name?: string }> }).attribution?.[0]?.name;
+          noteLongTask(e.duration, by && by !== "unknown" ? by : e.name);
+        }
         reportPostLoadFreeze(e.duration, "longtask", e.startTime);
       }
     });

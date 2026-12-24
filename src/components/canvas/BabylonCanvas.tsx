@@ -16,6 +16,7 @@ import { centralRoomsUrl, roomsPathFor } from "@/utils/centralModel";
 import { modelLifecycle, useModel, tooHeavyLine, tooHeavyTitle } from "@/utils/modelLifecycle";
 import { sha256Hex } from "@/utils/modelInfo";
 import { fetchRoomData, roomDataPatch, type RoomDataFetch } from "@/config/roomData";
+import { heldCounts } from "@/utils/heldCounts";
 import { report as reportTelemetry } from "@/utils/telemetry";
 import { releaseDrawOnlyData, sceneMemory } from "@/babylon/sceneMemory";
 
@@ -676,7 +677,7 @@ function VillaScene({
               setTimeout(() => {
                 if (scene.isDisposed) return;
                 const releasedMb = Math.round(releaseDrawOnlyData(scene) / 1048576 * 10) / 10;
-                reportTelemetry("memory", { ...sceneMemory(scene), releasedMb });
+                reportTelemetry("memory", { ...sceneMemory(scene), releasedMb, ...heldCounts() });
               }, MEMORY_AFTER_MS);
             }
             sendLoadTelemetry(tReady - tParseDone, tReady, {

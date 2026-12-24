@@ -29,6 +29,8 @@ import { FloorManager } from "./FloorManager";
 import { PickHandler } from "./PickHandler";
 import { PickTimer } from "./pickTimer";
 import { longTaskWindow } from "@/utils/bootTimeline";
+import { takeBusy } from "@/utils/busyMark";
+import { heldCounts } from "@/utils/heldCounts";
 import { EntityVisuals } from "./EntityVisuals";
 import { resolveHit, type HitPickers } from "./hitResolution";
 import { FrameScheduler, movesTheView } from "./frameScheduler";
@@ -866,6 +868,7 @@ export class SceneManager {
     // The same for the browser's long tasks, the walking floor probes and the start of the move: read, then zeroed.
     const longMs = longTaskWindow.ms, longMax = longTaskWindow.max;
     longTaskWindow.ms = 0; longTaskWindow.max = 0;
+    const busyOf = takeBusy();
     const probeWindow = this.camera.floorProbeWindow;
     const probes = probeWindow.probes, probeMs = probeWindow.worstMs;
     probeWindow.probes = 0; probeWindow.worstMs = 0;
@@ -912,6 +915,13 @@ export class SceneManager {
       probeMs: ms(probeMs),
       probes,
       startMs: startMs >= 0 ? ms(startMs) : undefined,
+      // What was busy in the window, so the reading names its stall's cause (owner, 2026-12-24; utils/busyMark):
+      // `busyName` / `busyMs`, the longest piece of the page's own marked work (the villa model, the cards, the Inbox,
+      // the ticket record); `laf*`, the browser's longest long animation frame and its top script (who started it, the
+      // function, the file), or `longBy` where it reports long tasks only; each absent when nothing spoke. Then how
+      // many records the page holds (utils/heldCounts): `tickets`, `messages` (the Inbox's), `announcements`.
+      ...busyOf,
+      ...heldCounts(),
       // Submissions for the last rendered frame. 108 lights against
       // MAX_SIMULTANEOUS_LIGHTS means a mesh lit by more than 8 costs several
       // passes, so this can be many times the active mesh count — and if it

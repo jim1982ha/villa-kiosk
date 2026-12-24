@@ -29,4 +29,9 @@ fixes what it reports, then ships.
 - **A new test fails without the change.** Run each new test with the change set aside: it must fail, then pass
   with it. A test only ever seen passing is a finding (owner, 2026-12-16: a test of two alerts arriving together passed
   before any fix, because they never really arrived together).
+- **A speed claim is measured where it is felt.** A change whose reason is speed or memory carries its before and
+  after, taken in a browser on stores of the main villa's size (counts read from the villa that day) once they have
+  loaded, and says so in its note. Flag: a figure timed outside the browser or on a small copy; a cause only read from
+  code. A cause not yet measured ships as the measuring fields alone, never as a fix (owner, 2026-12-24: a pointer
+  "fix" released on a guess, then "99 ms to 35 ms" from a test outside the browser; his laptop: "still hanging").
 - **Words a person reads.** New on-screen or Telegram text follows "Words a person reads" in `rules/RULES.md`.

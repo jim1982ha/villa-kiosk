@@ -33,6 +33,8 @@
 // a near-zero cover redirects the whole investigation. Which is the point:
 // the current state is that we cannot even tell whether the block is ours.
 
+import { noteBusy } from "./busyMark";
+
 /** Only spans at least this long are kept. A span is meant to be coarse — a
  *  mesh re-index, a state burst, a calibration — but some of the call sites
  *  sit in per-frame code, and recording those would fill the ring with sub-
@@ -75,6 +77,8 @@ export function beginSpan(name: string): () => void {
     if (ended) return;
     ended = true;
     const t1 = performance.now();
+    // the reading window's longest piece of work, whatever its length (utils/busyMark): one timing, both readers
+    noteBusy(name, t1 - t0);
     if (t1 - t0 < SPAN_MIN_MS) return;
     if (ring.length >= RING) ring.shift();
     ring.push({ name, t0, t1 });

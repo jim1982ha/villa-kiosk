@@ -27,6 +27,8 @@ import { ROLE_LABELS, isRole, type Role } from "@/auth/roles";
 import { CAPABILITIES, hasCapability } from "@/auth/permissions";
 import { useStoreRefresh, STORE_ACTIVE_MS, STORE_HEARTBEAT_MS } from "@/hooks/useStoreRefresh";
 import { useSyncReporter } from "@/utils/syncTelemetry";
+import { busy } from "@/utils/busyMark";
+import { setHeld } from "@/utils/heldCounts";
 import {
   EMPTY_FM_DATA,
   type FmCompletion, type FmCost, type FmData, type FmSavedDocument, type FmSchedule,
@@ -177,14 +179,15 @@ export function FmDataProvider({ children, world }: { children: ReactNode; world
       setRetention(got.retention);
       // (once per answer: a read that brings nothing gives the answer held, and its records were compared already)
       let doc = readAs.current.get(got.doc);
-      if (!doc) readAs.current.set(got.doc, doc = keepSameRecords(ref.current, got.doc));
+      if (!doc) readAs.current.set(got.doc, doc = busy("ticketsRead", () => keepSameRecords(ref.current, got.doc)));
       return { ...got, doc };
     },
     save: (next: FmData, rev: string, carryOver: Record<string, unknown>, signal?: AbortSignal) =>
       (world ? readyWorld(world).save(next) : saveFmData(next, rev, carryOver, undefined, signal)),
     diff: diffFmData,
     isEmpty: fmDiffIsEmpty,
-    apply: applyFmDiff,
+    // (timed: the reading window's longest piece of work is named in the `frames` reading, utils/busyMark)
+    apply: (d: FmData, diff: Parameters<typeof applyFmDiff>[1]) => busy("ticketsApply", () => applyFmDiff(d, diff)),
     rebase: (_base: FmData, fresh: FmData) => fresh,
     empty: EMPTY_FM_DATA,
     keep: world ? undefined : fmUnsentKeeper,
@@ -206,6 +209,8 @@ export function FmDataProvider({ children, world }: { children: ReactNode; world
   // Read the latest data inside a mutator without making every mutator depend
   // on it (which would re-create them all on every keystroke elsewhere).
   ref.current = data;
+  // how many tickets the page holds, for the readings (utils/heldCounts)
+  setHeld("tickets", data.tickets.length);
   /** Retries a failed write. Assigned below, because `mutate` and `reload`
    *  refer to each other: a refresh that finds unsent work re-pushes it. */
   const retryRef = useRef<(() => Promise<unknown>) | null>(null);

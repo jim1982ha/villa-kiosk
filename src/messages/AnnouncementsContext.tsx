@@ -10,6 +10,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { backendFetch } from "@/auth/sessionLost";
 import { readJson, writeJson } from "@/utils/storedJson";
 import { sameData } from "@/utils/sameData";
+import { busy } from "@/utils/busyMark";
+import { setHeld } from "@/utils/heldCounts";
 import { fetchAnnouncements, fetchVestaMessages, inLanguage, pressOf, type Announcement, type Pressable } from "./announcements";
 import { useConfig } from "@/config/ConfigContext";
 import { wakeablePause } from "@/utils/deviceWake";
@@ -141,8 +143,11 @@ export function AnnouncementsProvider({ children, world }: { children: ReactNode
     const arrived = [...(nv > was.villa ? villa.fresh?.arrived ?? [] : []), ...(nm > was.vesta ? vesta.fresh?.arrived ?? [] : [])];
     const fresh = arrived.length ? { arrived, n: (was.fresh?.n ?? 0) + 1 } : was.fresh;
     seen.current = { villa: nv, vesta: nm, fresh };
-    return { kept: shownTogether(villa.kept, vesta.kept), villa: villa.kept, loaded: villa.loaded, fresh };
+    // (timed: the reading window's longest piece of work is named in the `frames` reading, utils/busyMark)
+    return { kept: busy("feedMerge", () => shownTogether(villa.kept, vesta.kept)), villa: villa.kept, loaded: villa.loaded, fresh };
   }, [villa, vesta]);
+  // how many of each the page holds, for the readings (utils/heldCounts)
+  setHeld("announcements", villa.kept.length); setHeld("messages", vestaRead.kept.length);
   const [read, setRead] = useState<string[]>(() => readJson(READ_KEY, isIds) ?? []);
   const { kept } = state;
   const opened = useCallback(() => setRead((r) => {
@@ -160,7 +165,7 @@ export function AnnouncementsProvider({ children, world }: { children: ReactNode
   const facility = doorsFor(role, false).facility;
   const value = useMemo(() => {
     const doors = { facility };
-    const places = messagePlaces({ ...issues, announcements: kept, villa: state.villa, read });
+    const places = busy("inboxPlaces", () => messagePlaces({ ...issues, announcements: kept, villa: state.villa, read }));
     const { unread, unreadReports, unreadVisits } = places;
     const cardOf = (a: Announcement) => cardOfMessage(a, { ...issues, announcements: kept });
     const cockpit = cockpitButtonOf(places, issues.inProgress);

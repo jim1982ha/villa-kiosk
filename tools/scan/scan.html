@@ -1,0 +1,64 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Runtime scan</title></head><body><script>
+// The runtime scan's instruments (README.md). All in the page, nothing in src/.
+window.__errs=[];addEventListener("error",e=>__errs.push(String(e.error&&e.error.stack||e.message)));addEventListener("unhandledrejection",e=>__errs.push("rej: "+String(e.reason)));
+(() => {
+  const S = window.__scan = { on: false, fns: {}, commits: [], timers: [] };
+  // 1. derivations: every exported function of src/**/*.ts goes through here (vite.config.ts "scan-wrap")
+  let depth = 0;
+  window.__scanCall = (k, f, self, a) => {
+    if (!S.on) return f.apply(self, a);
+    const s = S.fns[k] ??= { n: 0, ms: 0, same: 0, last: null };
+    s.n++;
+    const l = s.last;
+    if (l && a.length && l.length === a.length && a.every((x, i) => x === l[i]) && a.some((x) => x && typeof x === "object")) s.same++;
+    s.last = a;
+    const t = performance.now(); depth++;
+    try { return f.apply(self, a); } finally { depth--; s.ms += performance.now() - t; }
+  };
+  // 2. React commits: a stand-in for the DevTools hook (its presence also turns React's per-fiber timers on)
+  const nameOf = (f) => { const t = f.type; if (!t) return null; if (typeof t === "function") return t.displayName || t.name || null;
+    if (typeof t === "object") { const i = t.type || t.render; return t.displayName || (i && (i.displayName || i.name || (i.render && i.render.name) || (i.type && i.type.name))) || null; } return null; };
+  const walk = (f, mount, c) => {
+    for (; f; f = f.sibling) {
+      const prev = f.alternate, isMount = mount || !prev, n = nameOf(f);
+      if (n && (isMount || (f.flags & 1))) { c.comps[n] = (c.comps[n] || 0) + 1; c.self[n] = (c.self[n] || 0) + (f.selfBaseDuration || 0); }
+      if (f.tag === 5 && isMount) c.dom++;
+      if (isMount || f.child !== prev.child) walk(f.child, isMount, c);
+    }
+  };
+  window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = { supportsFiber: true, renderers: new Map(), inject() { return 1; }, checkDCE() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {},
+    onScheduleFiberRoot() {}, setStrictMode() {},
+    onCommitFiberRoot(id, root) { if (!S.on) return; try { const c = { ms: root.current.actualDuration || 0, comps: {}, self: {}, dom: 0 }; walk(root.current.child, false, c); S.commits.push(c); } catch (e) { __errs.push("hook " + e); } } };
+  // 3. the clocks: every setInterval kept, so a tick is fired by hand (__scan.tick(60000))
+  const si = window.setInterval.bind(window), ci = window.clearInterval.bind(window);
+  window.setInterval = (fn, ms, ...r) => { const id = si(fn, ms, ...r); S.timers.push({ id, fn, ms }); return id; };
+  window.clearInterval = (id) => { S.timers = S.timers.filter((t) => t.id !== id); ci(id); };
+  S.tick = (ms) => { const l = S.timers.filter((t) => t.ms === ms); l.forEach((t) => t.fn()); return l.length; };
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  // 4. main-thread ms after a trigger: the sum of a message loop's gaps over 8 ms (idle headless Firefox shows 2-8 ms
+  //    gaps at each frame; Firefox has no `longtask`); Chromium's observer when there
+  S.longtasks = [];
+  try { new PerformanceObserver((l) => l.getEntries().forEach((e) => S.longtasks.push(e.duration))).observe({ entryTypes: ["longtask"] }); } catch {}
+  S.measure = async (fn, windowMs = 700) => {
+    let busy = 0, max = 0, last = 0, run = true;
+    const ch = new MessageChannel();
+    ch.port1.onmessage = () => { const n = performance.now(), g = n - last; if (g > 8) { busy += g; if (g > max) max = g; } last = n; if (run) ch.port2.postMessage(0); };
+    last = performance.now(); ch.port2.postMessage(0);
+    await sleep(60);
+    S.fns = {}; S.commits = []; S.longtasks = []; busy = 0; max = 0; S.on = true;
+    const t0 = performance.now();
+    let sync = 0;
+    try { const r = fn(); sync = performance.now() - t0; await r; } catch (e) { __errs.push("trigger " + e); }
+    await sleep(windowMs);
+    S.on = false; run = false;
+    const comps = {}, self = {}; let render = 0, dom = 0;
+    for (const c of S.commits) { render += c.ms; dom += c.dom; for (const k in c.comps) { comps[k] = (comps[k] || 0) + c.comps[k]; self[k] = (self[k] || 0) + c.self[k]; } }
+    const fns = Object.entries(S.fns).map(([k, s]) => ({ k, n: s.n, ms: +s.ms.toFixed(1), same: s.same })).filter((f) => f.ms >= 0.5 || f.n >= 20 || f.same > 0)
+      .sort((a, b) => b.ms - a.ms).slice(0, 14);
+    for (const k in S.fns) S.fns[k].last = null;
+    return { busy: +busy.toFixed(1), max: +max.toFixed(1), sync: +sync.toFixed(1), commits: S.commits.length, render: +render.toFixed(1), dom,
+      comps: Object.entries(comps).sort((a, b) => self[b[0]] - self[a[0]]).slice(0, 40).map(([k, n]) => [k, n, +self[k].toFixed(1)]), ncomps: Object.values(comps).reduce((a, b) => a + b, 0), fns,
+      longtasks: S.longtasks.slice() };
+  };
+})();
+</script><div id="root"></div><script type="module" src="./scan.tsx"></script></body></html>
