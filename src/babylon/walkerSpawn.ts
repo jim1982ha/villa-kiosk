@@ -61,6 +61,12 @@ export interface SpawnWorld {
    *  treads `isStair`) from (x, fromY, z), `len` long: the tread's height, or
    *  null. Only the stair candidate asks. */
   castDownStair?(x: number, fromY: number, z: number, len: number): number | null;
+  /** A ray straight UP from (x, y, z), `len` long, onto anything that is NOT the building (furniture, a floor lamp):
+   *  the first piece's height and name, or null. Furniture does not collide, so the building's rays never see it. */
+  assetUp?(x: number, y: number, z: number, len: number): { y: number; mesh: string } | null;
+  /** The plan's room a person standing at (x, floorY, z) is in (Storeys.roomStandingOn), as ITSELF (two rooms of one
+   *  name are two rooms); null: none. */
+  roomAt?(x: number, floorY: number, z: number): unknown;
 }
 
 type Stand = { ok: true; y: number } | { ok: false; why: string };
@@ -91,16 +97,23 @@ type Stand = { ok: true; y: number } | { ok: false; why: string };
  *
  * A refusal NAMES ITS BLOCKER: "not standable" is not a diagnosis.
  */
-export function standAt(w: SpawnWorld, x: number, z: number, floor: number): Stand {
-  const floorY = w.floorAt(x, z, floor);
-  const well = w.stairwellAt(x, z);
-  if (well) return { ok: false, why: `inside stairwell "${well.name}"` };
-  let standY = floorY;
+/** The surface a person at (x, z) walks on: the probed floor, walked UP onto any surface within one step (standAt's
+ *  split-level rule), bounded. */
+function surfaceAt(w: SpawnWorld, x: number, z: number, floor: number): number {
+  let standY = w.floorAt(x, z, floor);
   for (let i = 0; i < 4; i++) {
     const step = w.castUp(x, standY + 0.02, z, STAND_STEP_MAX);
     if (!step) break;
     standY = step.y;
   }
+  return standY;
+}
+
+export function standAt(w: SpawnWorld, x: number, z: number, floor: number): Stand {
+  const floorY = w.floorAt(x, z, floor);
+  const well = w.stairwellAt(x, z);
+  if (well) return { ok: false, why: `inside stairwell "${well.name}"` };
+  const standY = surfaceAt(w, x, z, floor);
   const need = w.eyeHeight + 0.15;
   const R = BODY_RADIUS;
   for (const [dx, dz] of [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]] as const) {
@@ -114,6 +127,58 @@ export function standAt(w: SpawnWorld, x: number, z: number, floor: number): Sta
     }
   }
   return { ok: true, y: standY };
+}
+
+/** The piece of furniture standing in a body's room at (x, standY, z), from the feet to the eyes, by name; null: clear. */
+function assetIn(w: SpawnWorld, x: number, z: number, standY: number): string | null {
+  if (!w.assetUp) return null;
+  const R = BODY_RADIUS;
+  for (const [dx, dz] of [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]] as const) {
+    const hit = w.assetUp(x + dx, standY + 0.05, z + dz, w.eyeHeight);
+    if (hit) return hit.mesh;
+  }
+  return null;
+}
+
+/** How far around the asked spot a clear one is looked for, and how finely. */
+const CLEAR_RINGS_M = [0.6, 1.2, 1.8, 2.4, 3];
+const CLEAR_DIRECTIONS = 8;
+
+/**
+ * Where a person lands for the spot (x, z) asked: there when they can stand there clear of every piece of furniture,
+ * else the nearest spot that is, in rings outward — on the SAME floor (within one step of the asked spot's) and in
+ * the SAME room. null: none within reach.
+ *
+ * ⚠️ NEVER IN A PIECE OF FURNITURE (owner, 2026-12-24: "make sure the virtual visitor always lands at ground floor of
+ * the room floor, so that it doesn't pop up on a 3D asset that could be in the middle point of the room"): the
+ * landing tested the building alone (standAt); furniture does not collide, so a room whose middle held a sofa put the
+ * visitor in it, and the floor follower stood them on its seat.
+ */
+export function clearStand(w: SpawnWorld, x: number, z: number, floor: number,
+  log: (line: string) => void = () => {}): { x: number; z: number; y: number } | null {
+  const here = standAt(w, x, z, floor);
+  // the asked spot's walking surface, walked up as standAt does (a raised room's own floor, not the slab under it)
+  const at = here.ok ? here.y : surfaceAt(w, x, z, floor);
+  const blocker = here.ok ? assetIn(w, x, z, here.y) : null;
+  if (here.ok && !blocker) return { x, z, y: here.y };
+  const room = w.roomAt?.(x, at, z) ?? null;
+  // in no room of the plan (outside, a terrace it does not name): never searched, a ring could step out of an opening
+  if (w.roomAt && room === null) return null;
+  log(`spawn: (${x.toFixed(1)}, ${z.toFixed(1)}) not clear — ${blocker ? `in "${blocker}"` : (here as { why: string }).why}`);
+  for (const r of CLEAR_RINGS_M) {
+    for (let i = 0; i < CLEAR_DIRECTIONS; i++) {
+      const a = (i / CLEAR_DIRECTIONS) * Math.PI * 2;
+      const cx = x + Math.cos(a) * r, cz = z + Math.sin(a) * r;
+      // one ray first, the cheapest refusal: a piece right over the spot (each ray crosses the whole villa)
+      if (w.assetUp?.(cx, at + 0.05, cz, w.eyeHeight)) continue;
+      const s = standAt(w, cx, cz, floor);
+      if (!s.ok || Math.abs(s.y - at) > STAND_STEP_MAX || assetIn(w, cx, cz, s.y)) continue;
+      if (w.roomAt && w.roomAt(cx, s.y, cz) !== room) continue;
+      log(`spawn: moved ${r} m to (${cx.toFixed(1)}, ${cz.toFixed(1)}), clear`);
+      return { x: cx, z: cz, y: s.y };
+    }
+  }
+  return null;
 }
 
 /**
@@ -235,10 +300,12 @@ export function pickSpawn(
   for (const [why, get] of candidates) {
     const p = get();
     if (!p) continue;
-    const s = standAt(w, p.position.x, p.position.z, p.floor);
-    if (!s.ok) { log(`spawn: REJECTED ${why} "${p.name}" — ${s.why}`); continue; }
-    log(`spawn: ${why} "${p.name}" floor=${p.floor} at=${p.position.x.toFixed(1)},${p.position.z.toFixed(1)} standY=${s.y.toFixed(2)}`);
-    return { ...p, position: { ...p.position, y: s.y + w.eyeHeight } };
+    // clear of furniture when a clear spot is near (clearStand); else, as before, the point itself if one can stand there
+    const s = clearStand(w, p.position.x, p.position.z, p.floor, log)
+      ?? ((t) => (t.ok ? { x: p.position.x, z: p.position.z, y: t.y } : null))(standAt(w, p.position.x, p.position.z, p.floor));
+    if (!s) { log(`spawn: REJECTED ${why} "${p.name}" — no spot to stand on near it`); continue; }
+    log(`spawn: ${why} "${p.name}" floor=${p.floor} at=${s.x.toFixed(1)},${s.z.toFixed(1)} standY=${s.y.toFixed(2)}`);
+    return { ...p, position: { x: s.x, y: s.y + w.eyeHeight, z: s.z } };
   }
   // Nothing validated. Say so — silently falling back to the origin is how a
   // spawn bug reads as "the villa loaded somewhere strange".
@@ -255,9 +322,11 @@ export function pickSpawn(
  * level the eye goes on the room's real surface, not the slab probed beneath
  * it (it used to skip this check), and it faces open space.
  */
-export function roomSpawn(w: SpawnWorld, room: TeleportPoint): TeleportPoint {
-  const { x, z } = room.position;
-  const s = standAt(w, x, z, room.floor);
-  const y = (s.ok ? s.y : w.floorAt(x, z, room.floor)) + w.eyeHeight;
+export function roomSpawn(w: SpawnWorld, room: TeleportPoint, log: (line: string) => void = () => {}): TeleportPoint {
+  // clear of the room's furniture when a clear spot is near (clearStand); else, as before, the asked spot itself
+  const c = clearStand(w, room.position.x, room.position.z, room.floor, log);
+  const x = c?.x ?? room.position.x, z = c?.z ?? room.position.z;
+  const s = c ? null : standAt(w, x, z, room.floor);
+  const y = (c ? c.y : s && s.ok ? s.y : w.floorAt(x, z, room.floor)) + w.eyeHeight;
   return { name: room.name, floor: room.floor, position: { x, y, z }, target: w.openestFacing(x, y - 0.1, z) };
 }
