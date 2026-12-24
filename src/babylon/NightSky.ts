@@ -20,28 +20,25 @@
 
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
-import { MOON_SPANS, type InSky, type OnArc, type VillaBox } from "./skyBodies";
-import { disposeGlow, drawOnArc, makeGlow, type Glow } from "./skyArc";
+import type { InSky } from "./skyBodies";
+import { disposeGlow, drawInSky, makeGlow, type Glow } from "./skyDisc";
 import type { MoonNow } from "./skyMoment";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import type { Scene } from "@babylonjs/core/scene";
 
-/** Walking: distance from the camera, in world units. Inside the sky dome's
- *  500 radius so it always reads as "in the sky", and far inside the 10000
- *  default far plane so ordinary depth testing lets the villa occlude it. In
- *  the overview the moon is a point on the sphere round the villa instead
- *  (skyBodies.placeBodies), placed with the sun. */
-const MOON_DIST = 380;
 const STAR_RADIUS = 470;
-/** Moon disc size in world units at MOON_DIST — about 1.7°, a little larger
+/** Moon disc size in world units at sky distance — about 1.7°, a little larger
  *  than the real 0.5° because a physically-sized moon is a barely visible dot
  *  on a phone and reads as a rendering artifact rather than as the moon. */
 const MOON_SIZE = 11;
+/** In the overview, seen from much further, the moon is drawn this much bigger. */
+const OVERVIEW_MOON = 1.6;
+/** The peak of the light round the moon in the overview, added to the sky. */
+const MOON_GLOW = 0.25;
 const MOON_TEX = 256;
 // Two layers instead of per-star brightness: a large faint field plus a small
 // bright one. Cheaper and more legible than modulating one field, and it is
@@ -49,13 +46,63 @@ const MOON_TEX = 256;
 const STAR_DIM_COUNT = 1600;
 const STAR_BRIGHT_COUNT = 220;
 
+/** The face as seen from the north: the dark seas ([across, down, half width,
+ *  half height], in moon radii) and the two bright young craters. A likeness
+ *  at the size it is seen, not a map. */
+const SEAS: readonly (readonly [number, number, number, number])[] = [
+  [-0.28, -0.46, 0.34, 0.31],   // Imbrium
+  [-0.66, -0.12, 0.26, 0.48],   // Procellarum
+  [0.27, -0.42, 0.21, 0.2],     // Serenitatis
+  [0.46, -0.12, 0.27, 0.23],    // Tranquillitatis
+  [0.8, -0.28, 0.1, 0.14],      // Crisium
+  [0.74, 0.12, 0.14, 0.22],     // Fecunditatis
+  [0.53, 0.28, 0.12, 0.12],     // Nectaris
+  [-0.22, 0.34, 0.26, 0.2],     // Nubium
+  [-0.6, 0.42, 0.14, 0.14],     // Humorum
+  [0, -0.82, 0.42, 0.06],       // Frigoris
+];
+const CRATERS: readonly (readonly [number, number, number])[] = [
+  [-0.14, 0.68, 0.2],           // Tycho
+  [-0.33, -0.16, 0.1],          // Copernicus
+];
+
+/** The bright ground between the seas. */
+const MOON_GROUND = "#c9c6be";
+
+/** Paint the moon's face, `R` pixels in radius, centred on the origin. Drawn
+ *  here, not an image: the wall may have no internet. */
+function paintFace(ctx: CanvasRenderingContext2D, R: number): void {
+  const spot = (x: number, y: number, rx: number, ry: number, rgb: string, a: number, core: number) => {
+    ctx.save();
+    ctx.translate(x * R, y * R);
+    ctx.scale(rx * R, ry * R);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, `rgba(${rgb},${a})`);
+    g.addColorStop(core, `rgba(${rgb},${a * 0.85})`);
+    g.addColorStop(1, `rgba(${rgb},0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  };
+  ctx.fillStyle = MOON_GROUND;
+  ctx.fillRect(-R, -R, 2 * R, 2 * R);
+  for (const [x, y, rx, ry] of SEAS) spot(x, y, rx * 1.4, ry * 1.4, "78,82,94", 0.72, 0.4);
+  for (const [x, y, r] of CRATERS) spot(x, y, r, r, "250,248,240", 0.8, 0.25);
+  // A ball, not a disc: a little darker toward its edge.
+  const edge = ctx.createRadialGradient(0, 0, R * 0.55, 0, 0, R);
+  edge.addColorStop(0, "rgba(40,42,52,0)");
+  edge.addColorStop(1, "rgba(40,42,52,0.42)");
+  ctx.fillStyle = edge;
+  ctx.fillRect(-R, -R, 2 * R, 2 * R);
+}
+
 export class NightSky {
   private moon: Mesh;
   private moonMat: StandardMaterial;
   private moonTex: DynamicTexture;
-  /** Whether the moon was last painted on the overview's arc (its glow shows
-   *  there only). */
-  private onArc = false;
+  /** Whether the moon was last painted for the overview (its glow shows there
+   *  only). */
+  private overview = false;
   private moonGlow: Glow;
   private starLayers: { mesh: Mesh; mat: StandardMaterial; peak: number }[] = [];
   /** Last phase the texture was drawn for, so a per-minute update does not
@@ -106,7 +153,7 @@ export class NightSky {
     // orient the crescent. The parallactic tilt is therefore baked into the
     // TEXTURE instead (see drawMoon), which sidesteps the conflict entirely.
     moon.billboardMode = Mesh.BILLBOARDMODE_ALL;
-    moon.infiniteDistance = true;      // walking: position is read as a camera offset (see update)
+    moon.infiniteDistance = true;      // at sky distance, like the stars (skyDisc.drawInSky)
     moon.isPickable = false;
     moon.applyFog = false;
     moon.checkCollisions = false;
@@ -132,26 +179,16 @@ export class NightSky {
 
   /**
    * Paint the moon where skyBodies.placeBodies put it (null: not drawn), lit
-   * as `look` says. In the overview it is a point on the sphere round the
-   * villa — up, over the villa; set, under it — with its glow; walking, the
-   * true direction at sky distance.
+   * as `look` says; in the overview bigger, with its glow.
    */
-  paintMoon(p: OnArc | InSky | null, look: MoonNow, villa: VillaBox | null): void {
-    this.onArc = p !== null && p.onArc;
-    let alpha = 0;
-    if (p && p.onArc) {
-      alpha = p.alpha;
-      drawOnArc(this.moon, this.moonGlow, p, villa as VillaBox, MOON_SIZE, MOON_SPANS, alpha, 0.25);
-    } else if (p) {
-      this.moon.infiniteDistance = true;   // position is read as a camera offset
-      this.moon.scaling.setAll(1);
-      this.moon.position = new Vector3(p.dir.x, p.dir.y, p.dir.z).scale(MOON_DIST);
-      alpha = p.alpha;
-      this.moonGlow.mat.alpha = 0;
-    }
+  paintMoon(p: InSky | null, look: MoonNow, overview: boolean): void {
+    this.overview = overview;
+    const alpha = p ? p.alpha : 0;
+    if (p) { drawInSky(this.moon, p.dir, overview ? OVERVIEW_MOON : 1); drawInSky(this.moonGlow.mesh, p.dir); }
     this.moonMat.alpha = alpha;
+    this.moonGlow.mat.alpha = overview ? alpha * MOON_GLOW : 0;
     this.moon.setEnabled(alpha > 0);
-    this.moonGlow.mesh.setEnabled(this.onArc && alpha > 0);
+    this.moonGlow.mesh.setEnabled(overview && alpha > 0);
     if (!(alpha > 0)) return;
 
     // Redraw only when the disc would actually look different.
@@ -181,7 +218,7 @@ export class NightSky {
     const ctx = this.moonTex.getContext() as CanvasRenderingContext2D;
     const S = MOON_TEX;
     const c = S / 2;
-    const R = S * 0.42;                 // margin so the glow below has room
+    const R = S * 0.4;                  // margin so the halo below has room
     const lit = Math.max(0, Math.min(1, fraction));
 
     ctx.clearRect(0, 0, S, S);
@@ -190,16 +227,6 @@ export class NightSky {
     ctx.rotate(parallacticAngle);
     if (!waxing) ctx.scale(-1, 1);      // mirror: lit limb faces the other way
 
-    // A soft halo, so the moon sits in the sky instead of being pasted onto it.
-    const glow = ctx.createRadialGradient(0, 0, R * 0.9, 0, 0, R * 1.35);
-    glow.addColorStop(0, "rgba(214,226,255,0.28)");
-    glow.addColorStop(1, "rgba(214,226,255,0)");
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, 0, R * 1.35, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#eef2ff";
     ctx.beginPath();
     // Lit limb: the right semicircle, top to bottom.
     ctx.arc(0, 0, R, -Math.PI / 2, Math.PI / 2, false);
@@ -222,7 +249,17 @@ export class NightSky {
     ctx.ellipse(0, 0, R * Math.abs(1 - 2 * lit), R, 0,
       Math.PI / 2, -Math.PI / 2, lit < 0.5);
     ctx.closePath();
+    // A soft halo round the LIT shape, so it sits in the sky instead of being
+    // pasted onto it, and the dark side stays dark.
+    ctx.shadowColor = "rgba(214,226,255,0.55)";
+    ctx.shadowBlur = S * 0.09;
+    ctx.fillStyle = MOON_GROUND;
     ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.clip();
+    // The same face at every phase: only the lit part is mirrored, never the seas.
+    if (!waxing) ctx.scale(-1, 1);
+    paintFace(ctx, R);
     ctx.restore();
 
     this.moonTex.update();
@@ -298,7 +335,7 @@ export class NightSky {
 
   setEnabled(on: boolean): void {
     this.moon.setEnabled(on && this.moonMat.alpha > 0);
-    this.moonGlow.mesh.setEnabled(on && this.onArc && this.moonMat.alpha > 0);
+    this.moonGlow.mesh.setEnabled(on && this.overview && this.moonMat.alpha > 0);
     for (const l of this.starLayers) l.mesh.setEnabled(on && l.mat.alpha > 0);
   }
 
