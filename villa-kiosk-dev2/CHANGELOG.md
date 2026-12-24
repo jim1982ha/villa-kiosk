@@ -1,3 +1,7 @@
+## 2.496.1096
+
+- **Clicking a room while walking now lands you on its floor too.** On the Outdoor Terrace you no longer end up on the bamboo roof, and in a bedroom you no longer land on the bed: you stand on the floor, beside the furniture. Switching from overview to walking follows the same rule.
+
 ## 2.496.1095
 
 - **When you switch to walking, you land on the room's floor, never inside or on top of furniture.** If a sofa, bed or table stands in the middle of the room, you are put down at the nearest clear spot of the same room (within 3 m), on its floor. If the middle is clear, nothing changes.
