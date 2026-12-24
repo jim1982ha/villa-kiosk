@@ -1,3 +1,9 @@
+## 2.496.1094
+
+- **Open Ticket and Close now open under their card in the Cockpit,** like the other Cockpit forms, not in a separate window (your "yes" to the mock-up on 23 December).
+- **What you type in that form is not lost by accident.** Edit Ticket, Done, folding a list, another page, another tab or a link first ask "Discard what you typed?". Keep leaves your text where it was.
+- **Small controls on the cards are easier to tap on a phone:** the (i) icons and the links ("1 maintenance task late") take a whole finger. On a ticket card, the "?" and "next check" pills stay pressable even under a long device name.
+
 ## 2.496.1093
 
 - **Saving a setting no longer rebuilds every card in the Cockpit.** Saving the villa's name, "Only on" or a switch in Settings used to make every Inbox card again. On the test page, a saved setting now takes about 17 ms of drawing instead of 40.
