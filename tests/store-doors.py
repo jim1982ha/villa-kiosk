@@ -27,7 +27,7 @@ from pathlib import Path
 try:
     from aiohttp.test_utils import TestClient, TestServer
 except ModuleNotFoundError:
-    print("  FAIL  aiohttp is not installed — `python3 -m pip install aiohttp`")
+    print("  FAIL  aiohttp is not installed — `python3 -m pip install -r proxy-requirements.txt`")
     sys.exit(1)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -162,11 +162,12 @@ async def main() -> None:
 
     # owner, 2026-12-16: the record stopped saving at 1.05 MB (aiohttp's own 1 MiB body cap), its own cap 4 MB
     _, body = await call("GET", "/agent/v1/fm-data", agent)
-    big = {"id": "a2", "status": "open", "reportedBy": "owner", "description": "x" * 2_000_000}
+    # ...made of faults each under one record's own cap (FM_RECORD_MAX_BYTES)
+    big = [{"id": f"a2-{i}", "status": "open", "reportedBy": "owner", "description": "x" * 100_000} for i in range(20)]
     status, _ = await call("PUT", "/agent/v1/fm-data", agent,
-                           {"data": {**body["data"], "tickets": body["data"]["tickets"] + [big]}, "rev": body["rev"]})
+                           {"data": {**body["data"], "tickets": body["data"]["tickets"] + big}, "rev": body["rev"]})
     ck("a 2 MB record, under its 4 MB cap, is saved", status == 200
-       and any(t["id"] == "a2" for t in on_disk("fm-data.json")["tickets"]), status)
+       and sum(t["id"].startswith("a2-") for t in on_disk("fm-data.json")["tickets"]) == 20, status)
 
     # ── retention: a closed fault leaves by itself (owner, 2026-10-14) ───
     print("\n  closed-fault retention:")
@@ -635,14 +636,16 @@ async def main() -> None:
     record = body["data"]
 
     def with_note(f):
-        return {**record, "tickets": record["tickets"] + [{"id": "a3", "status": "open", "reportedBy": "owner",
-                                                          "description": f, "source": "agent", "updatedAt": "x" * 40}]}
+        # the filler over as many faults as it takes, each under one record's own cap (FM_RECORD_MAX_BYTES)
+        return {**record, "tickets": record["tickets"] + [
+            {"id": f"a3-{i}", "status": "open", "reportedBy": "owner", "description": f[at:at + 150_000],
+             "source": "agent", "updatedAt": "x" * 40} for i, at in enumerate(range(0, max(len(f), 1), 150_000))]}
     status, said = await call("PUT", "/agent/v1/fm-data", agent, {"data": with_note(fill(cap, with_note)),
                                                                  "rev": body["rev"]})
     ck(f"the Facility record just under {cap} bytes lands", status == 200, (status, said))
     _, body = await call("GET", "/agent/v1/fm-data", agent)
     status, said = await call("PUT", "/agent/v1/fm-data", agent, {"data": {**body["data"], "tickets": body["data"][
-        "tickets"] + [{"id": "a4", "status": "open", "reportedBy": "owner", "description": "y" * cap}]},
+        "tickets"] + [{"id": "a4", "status": "open", "reportedBy": "owner", "description": "y" * 150_000}]},
         "rev": body["rev"]})
     ck("  ...and just over is refused by the store itself", status == 413
        and (said or {}).get("error") == "data payload too large", (status, said))
@@ -854,32 +857,32 @@ async def camera_marks() -> None:
     (data / "options.json").write_text(json.dumps({"owner_pin": "1234"}))
     cams = TMP / "media" / "vesta" / "cameras"
     proxy.CAMERA_MARKS_DIR = str(cams)
-    (cams / "living_room").mkdir(parents=True)
+    (cams / "example_living").mkdir(parents=True)
     from datetime import datetime as _dt, timedelta as _td, timezone as _tz
     zone = _tz(_td(hours=8))
     proxy._villa_zone["zone"] = zone          # the villa's time zone, as its system would say it
     now = _dt.now(zone).replace(microsecond=0)
     names = {k: (now - _td(hours=h)).strftime(MARKS["stamp"]) + ".jpg" for k, h in (("new", 1), ("older", 3), ("old", 30))}
     for n in names.values():
-        (cams / "living_room" / n).write_bytes(b"\xff\xd8" + n.encode())
-    (cams / "living_room" / "notes.txt").write_text("not a picture")
+        (cams / "example_living" / n).write_bytes(b"\xff\xd8" + n.encode())
+    (cams / "example_living" / "notes.txt").write_text("not a picture")
     (TMP / "media" / "secret.jpg").write_bytes(b"\xff\xd8secret")
     client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
     await client.start_server()
     try:
         # the pairing: each camera whose linked entity detects presence (ha-commands.json `detection`, the page's rule)
         entity_map = {
-            "camera.living_room": {"type": "camera", "linkedEntityId": "binary_sensor.living_room_motion"},
-            "camera.living_room_wide": {"type": "camera", "linkedEntityId": "binary_sensor.living_room_motion"},
-            "camera.parking": {"type": "camera", "linkedEntityId": "binary_sensor.parking_pir"},
+            "camera.example_living": {"type": "camera", "linkedEntityId": "binary_sensor.example_living_motion"},
+            "camera.example_living_wide": {"type": "camera", "linkedEntityId": "binary_sensor.example_living_motion"},
+            "camera.example_parking": {"type": "camera", "linkedEntityId": "binary_sensor.parking_pir"},
             "camera.terrace": {"type": "camera", "linkedEntityId": "binary_sensor.terrace_door"},
             "camera.gate": {"type": "camera", "linkedEntityId": "switch.gate_relay"},
             "light.hall": {"type": "light", "linkedEntityId": "binary_sensor.hall_motion"}}
-        pairs = proxy.camera_motion_pairs(entity_map, {"binary_sensor.living_room_motion": "occupancy",
+        pairs = proxy.camera_motion_pairs(entity_map, {"binary_sensor.example_living_motion": "occupancy",
                                                        "binary_sensor.terrace_door": "door"})
         ck("the add-on pairs each camera with its linked sensor when that detects presence (by its class, with none its id)",
-           pairs == {"binary_sensor.living_room_motion": ["camera.living_room", "camera.living_room_wide"],
-                     "binary_sensor.parking_pir": ["camera.parking"]}, pairs)
+           pairs == {"binary_sensor.example_living_motion": ["camera.example_living", "camera.example_living_wide"],
+                     "binary_sensor.parking_pir": ["camera.example_parking"]}, pairs)
 
         asked = []
 
@@ -901,7 +904,7 @@ async def camera_marks() -> None:
 
         proxy.CAMERA_MARK_TURN_S = 0
         moment = (now - _td(minutes=5)).astimezone(_tz.utc).isoformat()
-        event = {"variables": {"trigger": {"entity_id": "binary_sensor.living_room_motion",
+        event = {"variables": {"trigger": {"entity_id": "binary_sensor.example_living_motion",
                                            "to_state": {"last_changed": moment}}}}
         copies = [proxy.CameraMarksJob({"session": _Villa()}) for _ in range(2)]
         for job in copies:                    # VESTA and VESTA (dev2), both watching the same villa
@@ -910,10 +913,10 @@ async def camera_marks() -> None:
                 await job.on_event(event)
             await asyncio.gather(*list(job.tasks))
         ck("a sensor turning on asks ONE picture of each of its cameras: a flicker none more, a second copy none once it is written",
-           sorted(a["entity_id"] for a in asked) == ["camera.living_room", "camera.living_room_wide"], asked)
+           sorted(a["entity_id"] for a in asked) == ["camera.example_living", "camera.example_living_wide"], asked)
         ck("  ...named by the sensor's own moment, in the camera's own folder",
            asked and moment in asked[0]["filename"] and asked[0]["filename"].startswith(str(cams) + "/"), asked[:1])
-        for n in list((cams / "living_room").iterdir()):
+        for n in list((cams / "example_living").iterdir()):
             if n.name not in names.values() and n.suffix == ".jpg":
                 n.unlink()                     # the listing below reads the pictures made above only
 
@@ -954,24 +957,24 @@ async def camera_marks() -> None:
            [m["type"] for m in ws.sent[2:]] == ["unsubscribe_events", "subscribe_trigger"] and ws.sent[2]["subscription"] == 2
            and ("served", "after") in heard and ("served", "late") not in heard, (ws.sent, heard))
 
-        r = await client.request("GET", "/camera-marks?camera=camera.living_room", headers=cookie("owner"))
+        r = await client.request("GET", "/camera-marks?camera=camera.example_living", headers=cookie("owner"))
         body = await r.json()
         ck("the tablet lists a camera's pictures of the last day, oldest first, each with the moment its name says",
            r.status == 200 and [m["name"] for m in body["marks"]] == [names["older"], names["new"]]
            and body["marks"][1]["at"] == (now - _td(hours=1)).isoformat(), body)
-        r = await client.request("GET", "/camera-marks?camera=camera.living_room&hours=48", headers=cookie("owner"))
+        r = await client.request("GET", "/camera-marks?camera=camera.example_living&hours=48", headers=cookie("owner"))
         ck("  ...a longer window lists the older one too", len((await r.json())["marks"]) == 3)
         r = await client.request("GET", "/camera-marks?camera=camera.nowhere", headers=cookie("owner"))
         ck("  ...a camera with no folder: none", r.status == 200 and (await r.json())["marks"] == [])
         r = await client.request("GET", "/camera-marks?camera=light.hall", headers=cookie("owner"))
         ck("  ...not a camera: 400", r.status == 400)
-        r = await client.request("GET", "/camera-marks?camera=camera.living_room", headers=cookie("guest"))
+        r = await client.request("GET", "/camera-marks?camera=camera.example_living", headers=cookie("guest"))
         ck("  ...a profile not shown cameras: 403", r.status == 403, r.status)
-        r = await client.request("GET", f"/camera-mark/living_room/{names['new']}", headers=cookie("owner"))
+        r = await client.request("GET", f"/camera-mark/example_living/{names['new']}", headers=cookie("owner"))
         ck("the tablet shows one picture", r.status == 200 and await r.read() == b"\xff\xd8" + names["new"].encode())
-        r = await client.request("GET", f"/camera-mark/living_room/{names['new']}", headers=cookie("guest"))
+        r = await client.request("GET", f"/camera-mark/example_living/{names['new']}", headers=cookie("guest"))
         ck("  ...never to a profile not shown cameras", r.status == 403, r.status)
-        for bad in ("living_room/notes.txt", "..%2F..%2Fsecret.jpg", f"..%2Fliving_room/{names['new']}"):
+        for bad in ("example_living/notes.txt", "..%2F..%2Fsecret.jpg", f"..%2Fexample_living/{names['new']}"):
             r = await client.request("GET", f"/camera-mark/{bad}", headers=cookie("owner"))
             ck(f"  ...nothing outside the cameras' pictures ({bad}): 404", r.status == 404, r.status)
     finally:
@@ -2022,6 +2025,245 @@ async def came_back_same_as_whole() -> None:
 
 
 asyncio.run(came_back_same_as_whole())
+
+
+async def villa_bridge() -> None:
+    """The bridge to the villa's system as a guest's own script meets it (security audit, 2026-12-25): what it sends
+    is judged before anything reaches the villa's system, and what it is answered is narrowed. The villa's system is
+    a stand-in that keeps every frame and call it receives."""
+    from aiohttp import WSMsgType, web as _web
+    print("\n  the bridge to the villa's system, over the wire (security audit 2026-12-25):")
+    data = Path(tempfile.mkdtemp(prefix="vk-bridge-"))
+    (data / "options.json").write_text(json.dumps({"owner_pin": "1234"}))
+    received: list = []          # every websocket frame the villa's system got (text or bytes)
+    called: list = []            # every REST service call it got
+    config = {"latitude": 1.5, "longitude": 2.5, "location_name": "Villa Test", "time_zone": "Asia/Makassar",
+              "unit_system": {"temperature": "°C"}, "currency": "EUR", "internal_url": "http://127.0.0.1:8123"}
+    devices = [{"id": "d1", "name": "Hub", "area_id": "hall", "manufacturer": "Acme", "model": "P1",
+                "connections": [["mac", "aa:bb:cc:00:11:22"]], "configuration_url": "http://127.0.0.1:81/"}]
+    states = [{"entity_id": e, "state": "on", "attributes": {}} for e in (
+        "light.pool", "binary_sensor.hall_pir", "binary_sensor.front_door", "binary_sensor.villa_occupied", "siren.gate")]
+
+    async def core(request):
+        ws = _web.WebSocketResponse()
+        await ws.prepare(request)
+        async for msg in ws:
+            received.append(msg.data)
+            if msg.type != WSMsgType.TEXT:
+                continue
+            try:
+                frame = json.loads(msg.data)
+            except ValueError:
+                continue
+            if not isinstance(frame, dict):
+                continue
+            result = {"get_config": config, "config/device_registry/list": devices, "get_states": states}.get(frame.get("type"))
+            await ws.send_json({"id": frame.get("id"), "type": "result", "success": True, "result": result})
+        return ws
+
+    async def service(request):
+        called.append((request.match_info["domain"], request.match_info["service"], await request.json()))
+        return _web.json_response([])
+
+    async def template(request):
+        return _web.json_response([])
+    fake = _web.Application()
+    fake.router.add_get("/core/websocket", core)
+    fake.router.add_post("/core/api/services/{domain}/{service}", service)
+    fake.router.add_post("/core/api/template", template)
+    core_server = TestServer(fake)
+    await core_server.start_server()
+    was = proxy.SUPERVISOR
+    proxy.SUPERVISOR = f"{core_server.host}:{core_server.port}"
+    client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
+    await client.start_server()
+    classes_was = proxy._SENSOR_CLASSES
+    try:
+        async def said(ws, frame, binary=False):
+            """Send one frame; the answer the page gets, and what the villa's system received for it."""
+            before = len(received)
+            await (ws.send_bytes(frame) if binary else ws.send_str(frame if isinstance(frame, str) else json.dumps(frame)))
+            try:
+                answer = (await ws.receive(timeout=0.5 if binary else 5)).data
+                answer = json.loads(answer) if isinstance(answer, str) else answer
+            except asyncio.TimeoutError:
+                answer = None
+            await asyncio.sleep(0.05)
+            return answer, received[before:]
+
+        for role in ("guest", "ops"):
+            ws = await client.ws_connect("/core/websocket", headers=cookie(role))
+            answer, got = await said(ws, {"id": 1, "type": "get_states"})
+            ck(f"{role}: a command of the allow-list reaches the villa's system and is answered",
+               len(got) == 1 and (answer or {}).get("success") is True, (answer, got))
+            through = []
+            for text in ("not json", '[{"id": 2, "type": "call_service", "domain": "script", "service": "turn_on"}]',
+                         '"get_states"', "﻿" + json.dumps({"id": 2, "type": "get_states"})):
+                answer, got = await said(ws, text)
+                if got or (answer or {}).get("success") is not False or not (answer.get("error") or {}).get("message"):
+                    through.append((text[:30], answer, got))
+            ck(f"{role}: a frame the server cannot read is refused with a reason, and never reaches the villa's system "
+               "(not JSON, a list of commands, a bare value, a mark before the text)", not through, through)
+            answer, got = await said(ws, b"\x00\x01binary", binary=True)
+            ck(f"{role}: a binary frame is dropped", got == [] and answer is None, (answer, got))
+            reached = []
+            for n, (d, sv, extra) in enumerate((
+                    ("scene", "apply", {"service_data": {"entities": {"siren.gate": "on", "alarm_control_panel.villa": "disarmed"}}}),
+                    ("scene", "create", {"service_data": {"scene_id": "x", "entities": {"automation.guard": "off"}}}),
+                    ("homeassistant", "toggle", {"target": {"entity_id": "siren.gate"}}),
+                    ("homeassistant", "toggle", {"target": {"entity_id": "script.anything"}}),
+                    ("homeassistant", "toggle", {"target": {"entity_id": ["light.pool", "automation.guard"]}}),
+                    ("light", "turn_on", {"target": {"entity_id": "light.pool, siren.gate"}}),
+                    ("light", "turn_off", {}), ("light", "turn_off", {"target": {"area_id": "hall"}}),
+                    ("siren", "turn_on", {"target": {"entity_id": "siren.gate"}}))):
+                answer, got = await said(ws, {"id": 10 + n, "type": "call_service", "domain": d, "service": sv, **extra})
+                if got or (answer or {}).get("success") is not False:
+                    reached.append((d, sv, extra))
+            ck(f"{role}: no call reaches a siren, an automation, a script or the alarm panel; none without its devices "
+               "named one by one", not reached, reached)
+            answer, got = await said(ws, {"id": 30, "type": "call_service", "domain": "light", "service": "turn_on",
+                                          "target": {"entity_id": "light.pool"}})
+            ck(f"{role}: a light named by its id is switched", len(got) == 1 and (answer or {}).get("success") is True, (answer, got))
+
+            answer, _ = await said(ws, {"id": 31, "type": "get_config"})
+            ck(f"{role}: the villa's configuration is answered with its name, clock, units and currency only",
+               (answer or {}).get("result") == {k: config[k] for k in ("location_name", "time_zone", "unit_system", "currency")},
+               answer)
+            answer, _ = await said(ws, {"id": 32, "type": "config/device_registry/list"})
+            row = ((answer or {}).get("result") or [{}])[0]
+            ck(f"{role}: the device list is answered with each device's name and room, no maker, model, address or page",
+               (row.get("id"), row.get("name"), row.get("area_id")) == ("d1", "Hub", "hall")
+               and not any(w in json.dumps(answer) for w in ("Acme", "P1", "aa:bb", "127.0.0.1:81")), answer)
+            await ws.close()
+
+            refused, before = [], len(called)
+            for d, sv, body in (("scene", "apply", {"entities": {"siren.gate": "on"}}),
+                                ("homeassistant", "toggle", {"entity_id": "siren.gate"}),
+                                ("homeassistant", "toggle", {"entity_id": "automation.guard"}),
+                                ("light", "turn_on", {}), ("light", "turn_on", {"area_id": "hall"})):
+                r = await client.post(f"/core/api/services/{d}/{sv}", headers=cookie(role), json=body)
+                refused.append(r.status)
+            r = await client.post("/core/api/services/light/turn_on", headers=cookie(role), data=b"not json")
+            refused.append(r.status)
+            ck(f"{role}: the same calls over REST answer 403 and never reach the villa's system",
+               refused == [403] * 6 and len(called) == before, (refused, called[before:]))
+            r = await client.post("/core/api/services/light/turn_on", headers=cookie(role), json={"entity_id": "light.pool"})
+            ck(f"{role}:   ...a light named by its id is switched, its body passed on as sent",
+               r.status == 200 and called[before:] == [("light", "turn_on", {"entity_id": "light.pool"})], (r.status, called[before:]))
+
+        ws = await client.ws_connect("/core/websocket", headers=cookie("owner"))
+        answer, got = await said(ws, {"id": 1, "type": "get_config"})
+        ck("the owner is answered the villa's configuration whole", (answer or {}).get("result") == config, answer)
+        answer, got = await said(ws, "not json")
+        ck("  ...and the owner's frames are passed on as before", got == ["not json"], got)
+        await ws.close()
+
+        # who is home: the sensors a guest's screens show, by the villa's own settings
+        proxy._SENSOR_CLASSES = {"binary_sensor.hall_pir": "motion", "binary_sensor.front_door": "door",
+                                 "binary_sensor.villa_occupied": "occupancy"}
+
+        async def seen(role):
+            ws = await client.ws_connect("/core/websocket", headers=cookie(role))
+            answer, _ = await said(ws, {"id": 1, "type": "get_states"})
+            await ws.close()
+            return [e["entity_id"] for e in (answer or {}).get("result") or []]
+        ck("a guest is relayed the light and the door sensor, not the motion sensor, the presence sensor or the siren",
+           await seen("guest") == ["light.pool", "binary_sensor.front_door"], await seen("guest"))
+        ck("  ...the facility manager every sensor (never the siren, the owner's)",
+           await seen("ops") == [s["entity_id"] for s in states if not s["entity_id"].startswith("siren.")], await seen("ops"))
+        r = await client.put("/device-config", headers=cookie("owner"), json={"config": {
+            "presenceSensor": "binary_sensor.villa_occupied",
+            "entityMap": {"lock.front": {"entityId": "lock.front", "type": "lock", "linkedEntityId": "binary_sensor.hall_pir"}}}})
+        ck("once the owner's settings name the presence sensor, and link the motion sensor to a door the guest sees, "
+           "the guest is relayed both",
+           r.status == 200 and await seen("guest") == ["light.pool", "binary_sensor.hall_pir", "binary_sensor.front_door",
+                                                       "binary_sensor.villa_occupied"], (r.status, await seen("guest")))
+    finally:
+        proxy.SUPERVISOR = was
+        proxy._SENSOR_CLASSES = classes_was
+        await client.close()
+        await core_server.close()
+        shutil.rmtree(data, ignore_errors=True)
+
+
+asyncio.run(villa_bridge())
+
+
+async def photos_and_reports() -> None:
+    """A guest's photos and reports over HTTP (security audit K1-M2 / K2-6 / K1-6): what is refused is refused by the
+    add-on with its reason, and what is under each limit lands."""
+    print("\n  a guest's photos and reports, over HTTP:")
+    data = Path(tempfile.mkdtemp(prefix="vk-photos-"))
+    (data / "options.json").write_text(json.dumps({"owner_pin": "1234"}))
+    client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
+    await client.start_server()
+    jpeg = b"\xff\xd8\xff" + b"0" * 100
+    folder = data / proxy.FM_EVIDENCE_NAME
+
+    async def upload(role, photo_id, body=jpeg):
+        r = await client.post(f"/fm-evidence?id={photo_id}", headers=cookie(role), data=body)
+        return r.status, (await r.json()).get("error")
+
+    async def report(role, ticket):
+        r = await client.get("/fm-data", headers=cookie(role))
+        got = await r.json()
+        r = await client.put("/fm-data", headers=cookie(role), json={
+            "data": {**got["data"], "tickets": got["data"]["tickets"] + [ticket]}, "rev": got["rev"]})
+        return r.status, (await r.json()).get("error")
+    try:
+        ck("a guest's photo is kept", await upload("guest", "guest-photo-1") == (200, None)
+           and (folder / "guest-photo-1.jpg").read_bytes() == jpeg)
+        other = b"\xff\xd8\xff" + b"1" * 50
+        status, why = await upload("guest", "guest-photo-1", other)
+        ck("the same id sent again by a guest is refused with its reason, and the stored photo is untouched",
+           (status, why) == (409, "A photo with this id is already stored: it was not replaced.")
+           and (folder / "guest-photo-1.jpg").read_bytes() == jpeg, (status, why))
+        ck("  ...sent by the facility manager it replaces the photo",
+           await upload("ops", "guest-photo-1", other) == (200, None) and (folder / "guest-photo-1.jpg").read_bytes() == other)
+
+        limit = proxy.FM_EVIDENCE_WAITING_MAX_FILES
+        sent = [await upload("guest", f"guest-photo-{i}") for i in range(2, limit + 1)]
+        ck(f"a guest's photos up to {limit} waiting for a report are kept", sent == [(200, None)] * (limit - 1), sent[-3:])
+        status, why = await upload("guest", "guest-photo-over")
+        ck("  ...the next is refused with its reason, and nothing is written",
+           (status, why) == (429, "Too many photos are waiting to be added to a report: try again later.")
+           and not (folder / "guest-photo-over.jpg").exists() and len(list(folder.iterdir())) == limit, (status, why))
+        ck("  ...while the facility manager's and the owner's are still kept",
+           await upload("ops", "ops-photo-1") == (200, None) and await upload("owner", "owner-photo-1") == (200, None))
+        base = {"status": "open", "reportedBy": "guest", "resolvedAt": None, "title": "Tap drips"}
+        status, why = await report("guest", {**base, "id": "g1", "photoIds": [f"guest-photo-{i}" for i in range(1, 6)]})
+        ck("  ...and once the guest's report names five of them, the guest's next photo is kept",
+           (status, why) == (200, None) and await upload("guest", "guest-photo-next") == (200, None), (status, why))
+
+        def sized(ticket, size):
+            out = {**ticket, "description": ""}
+            return {**out, "description": "d" * (size - proxy._fm_record_bytes(out))}
+        cap = proxy.FM_GUEST_REPORT_MAX_BYTES
+        status, why = await report("guest", sized({**base, "id": "g2"}, cap + 1))
+        ck(f"a guest's report one byte over {cap} is refused, and the guest is told why",
+           (status, why) == (403, "This report is too long: shorten its text and send it again."), (status, why))
+        ck(f"  ...one of exactly {cap} bytes lands", await report("guest", sized({**base, "id": "g2"}, cap)) == (200, None))
+        waiting = proxy.FM_GUEST_MAX_OPEN_REPORTS
+        sent = [await report("guest", {**base, "id": f"g{i}"}) for i in range(3, waiting + 1)]
+        ck(f"  ...and reports up to {waiting} waiting open land", sent == [(200, None)] * (waiting - 2), sent[-2:])
+        status, why = await report("guest", {**base, "id": "g-over"})
+        ck("  ...the next is refused, and the guest is told why",
+           (status, why) == (403, f"{waiting} reports are already waiting to be handled: no more can be added for now."),
+           (status, why))
+        cap = proxy.FM_RECORD_MAX_BYTES
+        own = {"id": "o1", "status": "open", "reportedBy": "owner"}
+        status, why = await report("ops", sized(own, cap + 1))
+        ck(f"the facility manager's fault one byte over {cap} is refused with its reason",
+           status == 400 and f"tickets o1 holds too much text (more than {cap // 1000} kB)" in (why or ""), (status, why))
+        ck(f"  ...one of exactly {cap} bytes lands, and the next save too",
+           await report("ops", sized(own, cap)) == (200, None)
+           and await report("ops", {"id": "o2", "status": "open", "reportedBy": "owner"}) == (200, None))
+    finally:
+        await client.close()
+        shutil.rmtree(data, ignore_errors=True)
+
+
+asyncio.run(photos_and_reports())
 
 
 if FAIL:

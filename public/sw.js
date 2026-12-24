@@ -21,6 +21,12 @@
  *    refresh. The manifest: network-first (swRoute's "fresh").
  *  - Everything else (HA WebSocket is not HTTP; camera proxy, REST history):
  *    network-only — we never want to serve a stale camera frame or sensor value.
+ *  - ONLY WHAT THE BUILD SHIPS IS KEPT (BUILD_FOLDERS, BUILD_FILES, the page).
+ *    Anything else of ours is an answer the server gives one signed-in profile
+ *    (a camera's picture, a repair photo, the villa's floor pictures): it goes
+ *    to the network every time and is never stored, so no copy outlives the
+ *    session and no other profile is handed one. The one exception is the
+ *    model, in its own cache, deleted whenever a session ends (modelCache.ts).
  */
 // ⚠️ THE CACHE NAME IS THE BUILD, AND IT USED TO BE A LITERAL NOBODY BUMPED.
 // `villa-kiosk-v10` was hand-edited, so no release changed it — which made
@@ -73,6 +79,8 @@ const SW_BYPASS_PARAM = "vk-sw-bypass";
 // also 403 the installed PWA at launch. The manifest start_url points at
 // ./index.html for the same reason.
 const SHELL = ["./index.html", "./manifest.json"];
+// The worker's own folder ("/" on the app's own hostname): what the build ships sits under it.
+const SCOPE = new URL("./", self.location.href).pathname;
 
 // Warm the big content-hashed chunks (Babylon engine, Draco decoder, HLS,
 // app JS/CSS) into the cache DURING install — while the OLD service worker is
@@ -163,7 +171,18 @@ function cachesToEvict(keys, current) {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(cachesToEvict(keys, CACHE).map((k) => caches.delete(k)));
+    const evicted = cachesToEvict(keys, CACHE);
+    await Promise.all(evicted.map((k) => caches.delete(k)));
+    // What a worker older than the "only what the build ships" rule stored in the builds' caches that stay (a
+    // camera's pictures, repair photos, the floor pictures): deleted now, so an update is enough to clear a device.
+    // Never fails the activate: a cache that cannot be read costs only the space.
+    await Promise.all(keys.filter((k) => k !== MODEL_CACHE && !evicted.includes(k)).map(async (k) => {
+      try {
+        const cache = await caches.open(k);
+        const stale = staleEntries((await cache.keys()).map((r) => r.url), self.location.origin, SCOPE);
+        await Promise.all(stale.map((u) => cache.delete(u, { ignoreVary: true })));
+      } catch { /* storage unavailable */ }
+    }));
     // ⚠️ NO clients.claim(). This worker activates only once every page the
     // previous one controlled has gone, so there is nothing left to claim —
     // and claiming is precisely how a running page would be handed a cache
@@ -191,7 +210,17 @@ self.addEventListener("activate", (event) => {
 //              served there kept the old ones (2.496.384–386: a white band
 //              and no full screen after re-adding the app);
 //   page     — a navigation: network first, the cached shell when offline;
-//   asset    — everything else of ours: cache first, refreshed behind.
+//   asset    — a file the build ships (BUILD_FOLDERS, BUILD_FILES): cache first,
+//              refreshed behind;
+//   network  — and everything else of ours. ⚠️ IT USED TO BE "asset" (security
+//              audit, 2026-12-25): a path nobody had added to the lists below
+//              was kept and served from the copy FIRST, before the server was
+//              asked. So a camera's pictures (/camera-mark/), a repair's photos
+//              (/fm-evidence/) and the villa's floor pictures (/model/views/)
+//              stayed in the browser after sign-out, and the next profile on
+//              that browser would have been handed them without the server's
+//              word. A new address is now the server's unless the build ships
+//              it: forgetting to list one costs a round trip, never a leak.
 const NEVER_CACHE = [
   "/device-config", "/fm-data", "/telemetry", "/addon-config", "/model-upload",
   "/agent-status", "/kiosk-rooms", "/critical-devices", "/healthz", "/announcements", "/announcement-press",
@@ -208,15 +237,45 @@ const NEVER_CACHE = [
 const NEVER_CACHE_FRAGMENTS = ["/api/", "/auth/", "/agent/v1/", "camera_proxy", "/fm-document/", "/announcement-photo/",
   "/vesta-speech/", "/cdn-cgi/"];
 
-function swRoute(url, mode, destination, origin) {
+// What the build ships, as paths under the worker's own folder (dist/: vite's assets/ and public/'s folders and
+// files). Read from the START of the path under that folder, never found anywhere in it: a camera named "icons"
+// has its pictures at /camera-mark/icons/..., which is the server's answer, not a file of ours.
+const BUILD_FOLDERS = ["assets/", "fonts/", "icons/", "screenshots/"];
+const BUILD_FILES = ["favicon.svg", "favicon-dark.svg"];
+// The page itself: the only navigation whose answer is kept.
+const SHELL_FILES = ["", "index.html"];
+
+/** `path` under the worker's folder (`scope`, "/" on the app's own hostname), or null when it is outside it. */
+function underScope(path, scope) {
+  return path.startsWith(scope) ? path.slice(scope.length) : null;
+}
+
+/** Whether the answer to `url` may be stored in a build's cache: a file the build ships, the manifest, or the page.
+ *  ONE rule for the two places that touch that cache: what is written (the fetch handler's cacheCopy) and what an
+ *  older worker left there (staleEntries, at activate). */
+function mayKeep(url, origin, scope) {
+  const route = swRoute(url, "cors", "", origin, scope);
+  if (route === "asset" || route === "fresh") return true;
+  return route === "page" && SHELL_FILES.includes(underScope(url.pathname, scope));
+}
+
+/** The addresses in a build's cache that must go: everything mayKeep refuses. Pure: addresses in, addresses out. */
+function staleEntries(urls, origin, scope) {
+  return urls.filter((u) => !mayKeep(new URL(u), origin, scope));
+}
+
+function swRoute(url, mode, destination, origin, scope) {
   if (url.searchParams.has(SW_BYPASS_PARAM)) return "bypass";
   const path = url.pathname;
   if ((path.endsWith(".glb") || path.endsWith(".rooms.json")) && !path.includes("camera_proxy")) return "model";
   if (NEVER_CACHE_FRAGMENTS.some((f) => path.includes(f)) || NEVER_CACHE.some((p) => path.endsWith(p))) return "network";
   if (url.origin !== origin) return "foreign";
-  if (path.endsWith("/manifest.json")) return "fresh";
+  const file = underScope(path, scope);
+  // The app's own manifest, beside the worker: the villa pictures' list has the same file name (/model/views/).
+  if (file === "manifest.json") return "fresh";
   if (mode === "navigate" || destination === "document" || path.endsWith("/") || path.endsWith(".html")) return "page";
-  return "asset";
+  if (file !== null && (BUILD_FOLDERS.some((f) => file.startsWith(f)) || BUILD_FILES.includes(file))) return "asset";
+  return "network";
 }
 
 self.addEventListener("fetch", (event) => {
@@ -224,7 +283,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
-  const route = swRoute(url, req.mode, req.destination, self.location.origin);
+  const route = swRoute(url, req.mode, req.destination, self.location.origin, SCOPE);
   if (route === "bypass" || route === "network" || route === "foreign") return; // default network handling
 
   if (route === "model") {
@@ -232,8 +291,10 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // A navigation to any address of ours is a "page" and is answered with the saved page; only the page's own
+  // address is ever stored (mayKeep), so the server's answer to another address typed in the bar is not.
   const cacheCopy = (res) => {
-    if (res && res.status === 200) {
+    if (res && res.status === 200 && mayKeep(url, self.location.origin, SCOPE)) {
       const copy = res.clone();
       caches.open(CACHE).then((cache) => cache.put(req, copy));
     }

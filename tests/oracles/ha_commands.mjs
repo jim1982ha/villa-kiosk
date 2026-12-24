@@ -14,7 +14,8 @@ import { ck, done, tsFiles } from "../consistency/check.mjs";
 
 const table = JSON.parse(readFileSync(new URL("../../rootfs/usr/share/vesta/ha-commands.json", import.meta.url), "utf8"));
 const types = new Set([...table.websocket, ...table.camera]);
-const domains = new Set(table.serviceDomains);
+// each domain a non-owner may call, with the only services its screens send (the proxy refuses any other)
+const domains = new Set(Object.keys(table.serviceDomains));
 // a light's scene choice: its domain is called by every profile, on such a select only (the proxy judges the entity)
 // ...and the owner's own domains: a camera's moves and siren, who gets the messages, a device's automation
 const ownerDomains = new Set([table.sceneSelect.domain, ...table.cameraControls.domains, ...table.villaLists.domains,
@@ -88,9 +89,35 @@ console.log(`  services the app calls by name: ${[...calls.keys()].sort().join("
 ck("found the service calls (the power flips are devicePower's — held to this table by device_power.mjs)", calls.has("light.turn_on") && calls.has("scene.turn_on"), [...calls.keys()]);
 const badCalls = [...calls].filter(([c]) => {
   const [d, s] = c.split(".");
-  return d === "homeassistant" ? !table.homeassistantServices.includes(s) : !domains.has(d) && !ownerDomains.has(d);
+  return d === "homeassistant" ? !table.homeassistantServices.includes(s)
+    : domains.has(d) ? !table.serviceDomains[d].includes(s) : !ownerDomains.has(d);
 }).map(([c, f]) => `${c} (${f})`);
-ck("every service domain is in the table (homeassistant.* by service)", badCalls.length === 0, badCalls);
+ck("every service the app calls by name is in the table, under its domain (homeassistant.* by service)", badCalls.length === 0, badCalls);
+// the services the app computes: the TV remote's keys (config/tvRemote), pause or play (HAServiceCalls)
+{
+  const { remoteKeys } = await import("@/config/tvRemote");
+  const player = { entity_id: "media_player.tv", state: "playing",
+    attributes: { supported_features: 4 | 8 | 1024 | 2048, volume_level: 0.4, is_volume_muted: false, source: "A", source_list: ["A", "B"] } };
+  const mute = { entity_id: "switch.tv_mute", state: "off", attributes: {} };
+  const own = remoteKeys("media_player.tv", { "media_player.tv": player }, ["media_player.tv"]);
+  const linked = remoteKeys("media_player.tv", { "media_player.tv": { ...player, attributes: { supported_features: 0 } }, "switch.tv_mute": mute },
+    ["media_player.tv", "switch.tv_mute"]);
+  const keys = [own.volume?.up, own.volume?.down, own.mute?.set(true), own.apps?.open("B"), linked.mute?.set(true), linked.mute?.set(false)];
+  // every wrapper of HAServiceCalls, called on a socket that only keeps what it is asked to send
+  const { HAServices } = await import("@/ha/HAServiceCalls");
+  const wrapped = [];
+  const socket = { callService: (domain, service) => { wrapped.push({ domain, service }); return Promise.resolve(); } };
+  for (const [name, send] of Object.entries(HAServices)) {
+    if (name === "power") continue;                  // devicePower's flips: device_power.mjs
+    for (const flag of [true, false]) send(socket, "lock.a", flag);
+  }
+  const ownersOnly = (c) => ownerDomains.has(c.domain) && (c.domain !== table.sceneSelect.domain || table.sceneSelect.services.includes(c.service));
+  const outside = [...keys, ...wrapped].filter((c) => !c || (!ownersOnly(c) && !table.serviceDomains[c.domain]?.includes(c.service)))
+    .map((c) => (c ? `${c.domain}.${c.service}` : "a key was not built"));
+  ck("every service the app's wrappers and a TV's remote build (volume, mute, app, pause and play) is in the table, under its domain",
+     keys.length === 6 && wrapped.some((c) => c.service === "media_pause") && wrapped.some((c) => c.service === "media_play")
+     && wrapped.length > 20 && outside.length === 0, outside);
+}
 ck("the scene choice's domain is never a whole domain another profile may call or read (the proxy judges each select)",
    [...ownerDomains].every((d) => !domains.has(d) && !table.readDomains.includes(d)) && ownerDomains.has("select"), [...ownerDomains]);
 const { SWITCHED_DOMAINS } = await import("@/utils/domainRules");

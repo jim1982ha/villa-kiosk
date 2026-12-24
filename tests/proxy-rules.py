@@ -38,7 +38,7 @@ try:
 except ModuleNotFoundError:
     print("  FAIL  aiohttp is not installed — supervisor-proxy.py imports it at "
           "module scope, so none of the rules below can be checked. "
-          "`python3 -m pip install aiohttp` (the image ships py3-aiohttp).")
+          "`python3 -m pip install -r proxy-requirements.txt` (the version the image ships).")
     sys.exit(1)
 
 proxy = importlib.util.module_from_spec(spec)
@@ -60,79 +60,146 @@ def ck(name: str, ok: bool, detail: object = "") -> None:
 print(f"  loaded {PROXY.relative_to(ROOT)} "
       f"({len(PROXY.read_text().splitlines())} lines)\n")
 
-# ── the brute-force backstop is a RATE, not a lifetime counter ────────────
-# It counted wrong PINs per role from process start with nothing ageing it, so
-# the 50th CUMULATIVE mistake — across every guest and every tablet, over weeks
-# of uptime — locked that role out for everyone including the owner.
-print("  the global lockout:")
+# ── the lock of a profile for everyone: a week's count, a wait that grows ──
+# It was a rate (50 wrong tries in the 900 s of the wait itself): 49 every quarter of an hour never locked, 4,700 a
+# day, every 4-digit passcode in two days (security audit, 2026-12-25). Before that it was a bare count, aged by
+# nothing, which locked the villa on the fiftieth mistyped passcode of its uptime.
+print("  the lock of a profile, for every caller:")
 role = proxy.AUTH_ROLES[0]
-window = proxy.AUTH_GLOBAL_LOCKOUT_SECONDS
+window = proxy.AUTH_GLOBAL_WINDOW_SECONDS
 limit = proxy.AUTH_GLOBAL_MAX_FAILURES
+first, longest, quiet = (proxy.AUTH_GLOBAL_LOCKOUT_SECONDS, proxy.AUTH_GLOBAL_LOCKOUT_MAX_SECONDS,
+                         proxy.AUTH_GLOBAL_QUIET_SECONDS)
+watch = proxy.AUTH_MAX_FAILURES
+note, locked = proxy._note_global_failure, proxy._global_locked_for
+proxy._lock_started = lambda *_a: None      # the telling is driven over HTTP, at the end of this file
 
 
 def reset() -> None:
     for hits in proxy._auth_failures_global.values():
         hits[:] = []
+    proxy._auth_locks.clear()
+
+
+def tries(n: int, start: float, step: float = 1.0) -> float:
+    """`n` wrong tries from `start`, `step` apart; the moment of the last."""
+    for i in range(n):
+        note(role, now=start + i * step)
+    return start + (n - 1) * step
 
 
 reset()
-for i in range(limit):
-    proxy._note_global_failure(role, now=1000.0 + i)
-locked_at_limit = proxy._global_locked_for(role, now=1000.0 + limit)
+at = tries(limit - 1, 1000.0)
+ck(f"{limit - 1} wrong tries inside the week lock nobody", locked(role, now=at + 1) == 0)
+started = note(role, now=at + 1)
+ck(f"the {limit}th locks the profile for everyone, for the first wait ({proxy._joined_duration(first)})",
+   started == first and 0 < locked(role, now=at + 2) <= first, (started, locked(role, now=at + 2)))
+ck("  ...still locked a second before its end, free a second after",
+   locked(role, now=at + first) > 0 and locked(role, now=at + first + 2) == 0)
+ck("  ...and another profile is not", all(locked(r, now=at + 2) == 0 for r in proxy.AUTH_ROLES[1:]))
 
 reset()
-for i in range(limit - 1):
-    proxy._note_global_failure(role, now=1000.0 + i)
-quiet_below_limit = proxy._global_locked_for(role, now=1000.0 + limit)
-
-# The trickle that shipped the defect: one mistake per window, forever.
+note(role, now=1000.0)
+at = tries(limit - 2, 1000.0 + window - limit)
+ck("a try just inside the week still counts: the 50th locks", note(role, now=1000.0 + window - 1) == first)
 reset()
-trickle_locked = 0
-for i in range(limit * 4):
-    t = 1000.0 + i * (window + 1)
-    proxy._note_global_failure(role, now=t)
-    if proxy._global_locked_for(role, now=t) > 0:
-        trickle_locked += 1
-
-# ...and a guesser who stops is released when the OLDEST failure ages out.
+note(role, now=1000.0)
+tries(limit - 2, 1000.0 + window - limit)
+ck("  ...one just past the week does not", note(role, now=1000.0 + window + 1) == 0
+   and locked(role, now=1000.0 + window + 2) == 0)
 reset()
-for i in range(limit):
-    proxy._note_global_failure(role, now=1000.0 + i)
-released = proxy._global_locked_for(role, now=1000.0 + window + 1)
+trickle = sum(1 for i in range(limit * 4) if note(role, now=1000.0 + i * (window / (limit - 1) + 1)))
+ck("a slow trickle NEVER locks the villa out (under 50 a week, for ever)", trickle == 0, trickle)
+ck("the count cannot grow without bound", all(len(h) <= limit for h in proxy._auth_failures_global.values()))
 
-print(f"      {limit} inside the window   -> locked for {locked_at_limit}s")
-print(f"      {limit - 1} inside the window   -> locked for {quiet_below_limit}s")
-print(f"      {limit * 4} spread one per window -> locked {trickle_locked} time(s)")
-print(f"      after the window passes -> locked for {released}s")
-
-ck("the limit inside one window locks the role", locked_at_limit > 0)
-ck("one short of the limit does not", quiet_below_limit == 0)
-ck("a slow trickle NEVER locks the villa out", trickle_locked == 0)
-ck("and a guesser who stops is released", released == 0)
-ck("the bucket cannot grow without bound",
-   all(len(h) <= limit for h in proxy._auth_failures_global.values()))
-
-# ⚠️ THE TWO AGEING SITES ARE PINNED SEPARATELY, AND THEY HAVE TO BE. `_note…`
-# applies the window when recording and `_global_locked_for` applies it when
-# reading — so with only end-to-end assertions, breaking EITHER one leaves the
-# other covering for it and the suite stays green. Mutation-testing this file
-# caught exactly that: two of three lockout mutations passed.
+# once locked, a profile is on watch: every five further wrong tries lock it again, twice as long
 reset()
-for i in range(limit * 3):
-    proxy._note_global_failure(role, now=1000.0 + i * (window + 1))
-ck("  ...because RECORDING drops what has aged out",
-   len(proxy._auth_failures_global[role]) == 1)
+at = tries(limit, 1000.0) + first + 2
+ck(f"after its lock, {watch - 1} more wrong tries lock nobody",
+   [note(role, now=at + i) for i in range(watch - 1)] == [0] * (watch - 1) and locked(role, now=at + watch) == 0)
+ck(f"  ...the {watch}th locks it again, twice as long", note(role, now=at + watch) == first * 2)
+waits = [first, first * 2]
+at += watch + waits[-1] + 2
+while len(waits) < proxy._lock_max_strikes() + 2:
+    made = [note(role, now=at + i) for i in range(watch)]
+    waits.append(made[-1])
+    at += watch + made[-1] + 2
+ck(f"each further lock doubles, up to {proxy._joined_duration(longest)} and never past it",
+   waits[:-3] == [first * 2 ** i for i in range(len(waits) - 3)] and waits[-4] < longest
+   and waits[-3:] == [longest] * 3, waits)
+note(role, now=at)
+before = locked(role, now=at + 1)
+ck("a wrong try let through during a lock (the sidebar's) starts none and moves no end",
+   note(role, now=at - longest / 2) == 0 and locked(role, now=at + 1) == before)
 
+# ...and it comes back down: one step for each quiet day
+def relock(after_quiet: float) -> int:
+    reset()
+    end = tries(limit, 1000.0) + first + 2                    # the first lock over
+    end = tries(watch, end) + first * 2 + 2                   # the second (twice as long) over
+    return [note(role, now=end + after_quiet + i) for i in range(watch)][-1]
+
+
+ck("a wrong try just under a quiet day after a lock keeps the wait growing (the third lock)",
+   relock(quiet - 60) == first * 4, relock(quiet - 60))
+ck("  ...just over a quiet day, the wait is one step shorter (the second lock again)",
+   relock(quiet + 60) == first * 2, relock(quiet + 60))
 reset()
-# A stale list planted directly: only the read side can age this.
-# ⚠️ THE ASSERTION IS ON THE TRIM, NOT ON THE RETURN VALUE. Checking only that
-# it answers "not locked" passed even with the read-side ageing removed — the
-# `remaining <= 0` branch returns 0 for a stale bucket either way. What that
-# line actually does is empty the list, so that is what this looks at.
-proxy._auth_failures_global[role][:] = [500.0] * limit
-answer = proxy._global_locked_for(role, now=500.0 + window + 1)
-ck("  ...and READING ages a stale bucket too",
-   answer == 0 and len(proxy._auth_failures_global[role]) == 0)
+end = tries(limit, 1000.0) + first + 2
+ck("  ...back at no lock, the profile stays on watch while the week still holds the tries of its lock",
+   proxy._lock_strikes(role, end + quiet + 60) == 0 and role in proxy._auth_locks)
+again = [note(role, now=end + quiet + 60 + i) for i in range(watch)]
+ck(f"  ...so one mistyped passcode locks nobody out, and the {watch}th wrong try locks again (the first wait)",
+   again == [0] * (watch - 1) + [first], again)
+reset()
+end = tries(limit, 1000.0) + first + 2
+ck("  ...and once the week has emptied, the profile is forgotten: its next tries count as anyone's",
+   proxy._lock_strikes(role, end + proxy.AUTH_GLOBAL_WINDOW_SECONDS + 60) == 0 and role not in proxy._auth_locks
+   and note(role, now=end + proxy.AUTH_GLOBAL_WINDOW_SECONDS + 60) == 0)
+
+# what a guesser gets, whatever the pace: every 4-digit passcode takes years
+def days_to_try(pace, codes: int = 10_000) -> float:
+    reset()
+    now, tried, state = 0.0, 0, {}
+    while tried < codes:
+        if wait := locked(role, now=now):
+            now += wait
+            continue
+        started = note(role, now=now)
+        tried += 1
+        now += pace(now, started, state)
+    return now / 86400
+
+
+def under(_now, _started, state):
+    state["n"] = state.get("n", 0) + 1
+    return 1 if state["n"] % (limit - 1) else window + 1
+
+
+def ramp(locks: int):
+    def pace(now, started, state):
+        state.setdefault("from", now)
+        if not started:
+            return 1
+        state["locks"] = state.get("locks", 0) + 1
+        if state["locks"] < locks:
+            return 1
+        rest = max(started + locks * quiet, window - (now - state["from"])) + 2
+        state["locks"], state["from"] = 0, now + rest
+        return rest
+    return pace
+
+
+paces = {"a try whenever it is not locked": lambda *_a: 1, "49 a week, never locked": under,
+         "a quiet day after each lock": lambda _n, started, _s: started + quiet + 1 if started else 1}
+paces.update({f"{k} locks, then quiet until it is forgotten": ramp(k) for k in range(1, proxy._lock_max_strikes() + 2)})
+took = {name: days_to_try(pace) for name, pace in paces.items()}
+worst = min(took, key=took.get)
+for name, days in took.items():
+    print(f"      {name:48} {days:6.0f} days ({10_000 / days:.1f} a day)")
+ck(f"every pace takes over two years to try 10,000 passcodes (the fastest: {took[worst]:.0f} days, {worst})",
+   took[worst] > 2 * 365, took)
+reset()
 
 # The superadmin code is its own bucket: this handler is reached by an owner or
 # a facility manager, so charging their role would blame the wrong one.
@@ -188,14 +255,32 @@ ck("a new bucket needs no registration",
    len(proxy._auth_failures_global["agent-" + role]) == 1)
 proxy._auth_failures.clear()
 reset()
+# The table of callers was one for every door: a flood of wrong Agent tokens from many addresses pushed a
+# passcode's lock out early. Each bucket now holds its own cap.
+cap = proxy.AUTH_TRACK_MAX_CLIENTS
+_now = proxy.time.monotonic()
+for _ in range(proxy.AUTH_MAX_FAILURES):
+    proxy._auth_failed(role, A)
+for i in range(cap):
+    proxy._auth_failures[("flood", f"f{i}")] = {"count": 1, "last": _now + i / cap}
+proxy._lockout_remaining(role, B)
+ck(f"{cap} callers of one bucket are all kept", sum(1 for b, _ in proxy._auth_failures if b == "flood") == cap)
+proxy._auth_failures[("flood", "one-more")] = {"count": 1, "last": _now + 2}
+proxy._lockout_remaining(role, B)
+ck("  ...one more drops that bucket's oldest, and only it",
+   sum(1 for b, _ in proxy._auth_failures if b == "flood") == cap and ("flood", "f0") not in proxy._auth_failures
+   and ("flood", "one-more") in proxy._auth_failures)
+ck("  ...and a passcode's lock, older than the whole flood, still stands", proxy._lockout_remaining(role, A) > 0)
+proxy._auth_failures.clear()
+reset()
 # ...and nothing else touches its state: a fourth door copying the write side
 # is exactly what this interface exists to stop.
-_LIMITER = {"_prune_auth_failures", "_lockout_remaining", "_auth_failed",
-            "_auth_succeeded", "_note_global_failure", "_global_locked_for"}
+_LIMITER = {"_prune_auth_failures", "_lockout_remaining", "_caller_locked_for", "_auth_failed",
+            "_auth_succeeded", "_note_global_failure", "_global_locked_for", "_lock_strikes"}
 _touching = sorted(
     name for name, fn in inspect.getmembers(proxy, inspect.isfunction)
     if fn.__module__ == proxy.__name__ and name not in _LIMITER
-    and re.search(r"\b_auth_failures(_global)?\b",
+    and re.search(r"\b_auth_(failures(_global)?|locks)\b",
                   re.sub(r"#.*", "", inspect.getsource(fn)).split('"""')[-1]))
 ck(f"only the limiter touches the limiter's state {_touching or ''}", not _touching)
 
@@ -407,24 +492,26 @@ ck("the proxy's lists ARE the table's (websocket + camera, domains, homeassistan
    proxy.ALLOWED_WS_TYPES == frozenset(_table["websocket"]) | frozenset(_table["camera"])
    and proxy.CAMERA_WS_TYPES == frozenset(_table["camera"])
    and proxy.ALLOWED_SERVICE_DOMAINS == frozenset(_table["serviceDomains"])
+   and proxy.ALLOWED_SERVICES == {d: frozenset(v) for d, v in _table["serviceDomains"].items()}
    and proxy.ALLOWED_HOMEASSISTANT_SERVICES == frozenset(_table["homeassistantServices"])
    and proxy.ALLOWED_EVENT_TYPES == frozenset(_table["events"]))
 ck("a guest's Energy window may read its cost (energy/info)", refuse("guest", "energy/info") is None)
 ck("a guest may run a scene and toggle an input_boolean (the app offers both)",
-   refuse("guest", "call_service", domain="scene", service="turn_on") is None
-   and refuse("guest", "call_service", domain="input_boolean", service="toggle") is None)
+   refuse("guest", "call_service", domain="scene", service="turn_on", target={"entity_id": "scene.evening"}) is None
+   and refuse("guest", "call_service", domain="input_boolean", service="toggle",
+              target={"entity_id": "input_boolean.guest_mode"}) is None)
 # architecture review #5 (2026-10-20): and only one ON A LIGHT'S DEVICE, as Core answers it — none before it has
 ck("before Core has said which selects sit on a light's device, no scene choice is open to a guest",
    proxy._LIGHT_SCENE_SELECTS == frozenset()
    and refuse("guest", "call_service", domain="select", service="select_option",
-               target={"entity_id": "select.led_strip_scene"}) is not None
-   and not proxy._read_allowed("guest", "select.led_strip_scene"))
+               target={"entity_id": "select.example_strip_scene"}) is not None
+   and not proxy._read_allowed("guest", "select.example_strip_scene"))
 ck("  ...Core's answer keeps only the selects named as a scene choice; an unreadable one changes nothing",
-   proxy._light_scenes_from('["select.led_strip_scene", "select.hall_light_power_on_behavior"]') == frozenset({"select.led_strip_scene"})
-   and proxy._light_scenes_from(["select.led_strip_scene"]) == frozenset({"select.led_strip_scene"})
+   proxy._light_scenes_from('["select.example_strip_scene", "select.hall_light_power_on_behavior"]') == frozenset({"select.example_strip_scene"})
+   and proxy._light_scenes_from(["select.example_strip_scene"]) == frozenset({"select.example_strip_scene"})
    and proxy._light_scenes_from("not json") is None and proxy._light_scenes_from({"a": 1}) is None
    and proxy._light_scenes_from([1]) is None)
-proxy._LIGHT_SCENE_SELECTS = frozenset({"select.led_strip_scene"})
+proxy._LIGHT_SCENE_SELECTS = frozenset({"select.example_strip_scene"})
 ck("  ...and a select NAMED as a scene but on no light's device stays closed",
    refuse("guest", "call_service", domain="select", service="select_option",
           target={"entity_id": "select.boiler_scene"}) is not None
@@ -435,23 +522,23 @@ ck("  ...Core is asked through the add-on's own token, at start and every few mi
 # owner, 2026-10-20: "Guest should be able to change this setting" — a light's scene choice, and that select only
 ck("a light's scene choice: a guest and ops may pick in it, named by its id",
    refuse("guest", "call_service", domain="select", service="select_option",
-          target={"entity_id": "select.led_strip_scene"}, service_data={"option": "Ocean"}) is None
+          target={"entity_id": "select.example_strip_scene"}, service_data={"option": "Ocean"}) is None
    and refuse("ops", "call_service", domain="select", service="select_option",
-              target={"entity_id": ["select.led_strip_scene"]}) is None)
+              target={"entity_id": ["select.example_strip_scene"]}) is None)
 ck("  ...never another select, never one unnamed, never an area or a device, never another service",
    refuse("guest", "call_service", domain="select", service="select_option",
           target={"entity_id": "select.boiler_mode"}) is not None
    and refuse("guest", "call_service", domain="select", service="select_option",
-              target={"entity_id": ["select.led_strip_scene", "select.boiler_mode"]}) is not None
+              target={"entity_id": ["select.example_strip_scene", "select.boiler_mode"]}) is not None
    and refuse("guest", "call_service", domain="select", service="select_option") is not None
    and refuse("guest", "call_service", domain="select", service="select_option", target={"area_id": "kitchen"}) is not None
    and refuse("guest", "call_service", domain="select", service="select_option",
-              target={"entity_id": "select.led_strip_scene", "device_id": "d1"}) is not None
+              target={"entity_id": "select.example_strip_scene", "device_id": "d1"}) is not None
    and refuse("guest", "call_service", domain="select", service="select_next",
-              target={"entity_id": "select.led_strip_scene"}) is not None
+              target={"entity_id": "select.example_strip_scene"}) is not None
    and "select" not in proxy.ALLOWED_SERVICE_DOMAINS | proxy.READ_DOMAINS)
 ck("  ...read by every profile, and no other select",
-   proxy._read_allowed("guest", "select.led_strip_scene") and not proxy._read_allowed("guest", "select.boiler_mode")
+   proxy._read_allowed("guest", "select.example_strip_scene") and not proxy._read_allowed("guest", "select.boiler_mode")
    and not proxy._read_allowed("ops", "select.scenery"))
 ck("  ...still never a system service or a write frame",
    refuse("guest", "call_service", domain="homeassistant", service="restart") is not None
@@ -477,7 +564,7 @@ ck("guest keeps what is not a camera",
 # The call_service decision used to live inline in the relay loop, reachable
 # only by searching the source text. It is the frame that operates the doors.
 ck("a guest may unlock a door over the websocket (by design)",
-   refuse("guest", "call_service", domain="lock", service="unlock") is None)
+   refuse("guest", "call_service", domain="lock", service="unlock", target={"entity_id": "lock.front_door"}) is None)
 ck("a guest may NOT restart Home Assistant over the websocket",
    refuse("guest", "call_service", domain="homeassistant", service="restart") is not None)
 ck("  ...nor run a script",
@@ -491,6 +578,7 @@ print("\n  the two doors agree:")
 SERVICE_CASES = [("lock", "unlock"), ("light", "turn_on"), ("homeassistant", "toggle"),
                  ("homeassistant", "restart"), ("script", "turn_on"), ("hassio", "addon_stop")]
 disagree = []
+answers = {}
 for role in proxy.AUTH_ROLES:
     rest_cam = proxy._rest_call_allowed(role, "camera_proxy/camera.any")
     rest_mjpeg = proxy._rest_call_allowed(role, "camera_proxy_stream/camera.any")
@@ -498,14 +586,22 @@ for role in proxy.AUTH_ROLES:
     if not (rest_cam == rest_mjpeg == ws_cam):
         disagree.append(f"{role}: cameras rest={rest_cam}/{rest_mjpeg} ws={ws_cam}")
     for d, sv in SERVICE_CASES:
-        rest = proxy._rest_call_allowed(role, f"services/{d}/{sv}")
-        ws = refuse(role, "call_service", domain=d, service=sv) is None
+        # each call names one device of its own domain (the generic toggle: a light), as the page's calls do
+        named = {"entity_id": f"{'light' if d == 'homeassistant' else d}.any"}
+        rest = proxy._rest_call_allowed(role, f"services/{d}/{sv}", _json.dumps(named).encode())
+        ws = refuse(role, "call_service", domain=d, service=sv, target=named) is None
         if rest != ws:
             disagree.append(f"{role}: {d}.{sv} rest={rest} ws={ws}")
+        answers[(role, d, sv)] = ws
     print(f"      {role:>5}: cameras {'yes' if ws_cam else 'no ':>3} · services "
-          + " ".join(f"{d}.{sv}={'y' if proxy._rest_call_allowed(role, f'services/{d}/{sv}') else 'n'}"
-                     for d, sv in SERVICE_CASES))
+          + " ".join(f"{d}.{sv}={'y' if answers[(role, d, sv)] else 'n'}" for d, sv in SERVICE_CASES))
 ck("every role gets the same answer through both doors", not disagree)
+ck("  ...and the answers are the table's: a door and a light for every profile, the generic toggle of a light too, "
+   "never a restart, a script or the add-ons",
+   all(answers[(r, "lock", "unlock")] and answers[(r, "light", "turn_on")] and answers[(r, "homeassistant", "toggle")]
+       for r in proxy.AUTH_ROLES)
+   and not any(answers[(r, d, sv)] for r in ("guest", "ops")
+               for d, sv in (("homeassistant", "restart"), ("script", "turn_on"), ("hassio", "addon_stop"))), answers)
 for line in disagree:
     print(f"          {line}")
 ck("guest cannot fetch a camera image over REST",
@@ -557,10 +653,13 @@ ck("  ...signed with the guest's id it passes; with another profile's id it is r
 # (the app half, deniedTypes/categories/people/words, is tests/oracles/agent_profiles.mjs)
 _CONTRACT_PROFILES = proxy.AGENT_CONTRACT_TABLE.get("profiles") or {}
 _probe_domains = sorted(set(proxy.READ_DOMAINS) | {"person", "device_tracker", "alarm_control_panel", "calendar", "update"})
+# ...with the sensors' classes known (a sensor that detects someone is narrowed further: its own checks, below)
+proxy._SENSOR_CLASSES = {f"{d}.any": None for d in _probe_domains}
 _domain_wrong = [f"{r}.{d}" for r in proxy.AUTH_ROLES for d in _probe_domains
                  if proxy._read_allowed(r, f"{d}.any") != (
                      (_CONTRACT_PROFILES.get(r) or {}).get("reads", {}).get("domains") == "all"
                      or d in ((_CONTRACT_PROFILES.get(r) or {}).get("reads", {}).get("domains") or ()))]
+proxy._SENSOR_CLASSES = None
 ck("the agreement's profiles name every sign-in profile", set(_CONTRACT_PROFILES) == set(proxy.AUTH_ROLES))
 ck("  ...and each one's readable domains are exactly what this proxy relays to it (_read_allowed)", not _domain_wrong)
 if _domain_wrong:
@@ -855,11 +954,10 @@ ck("the ceiling the options allow is under the byte cap by construction",
 # change, off the event loop and inside its lock").
 
 # ── the lockout bucket is keyed by what the caller CANNOT write ───────────
-# _client_ip used to take the FIRST X-Forwarded-For hop — the one address in
-# the request the caller writes — so five wrong passcodes "from" the owner's
-# address locked the owner out, and a fresh address per attempt minted a fresh
-# bucket (2.496.206). The key is now nginx's X-VK-Peer plus the LAST hop, which
-# the gateway in front of us appends.
+# _client_ip took the FIRST X-Forwarded-For hop (five wrong passcodes "from" the owner's address locked the owner
+# out, 2.496.206), then nginx's X-VK-Peer plus the LAST hop for every caller: on the direct port that hop is the
+# caller's own words too, so a new value at each try was a new bucket (security audit, 2026-12-25). The header now
+# counts only behind an app of this host (the Ingress gateway, a tunnel), which appends the address it accepted.
 print("\n  the lockout key:")
 
 
@@ -869,16 +967,30 @@ class _HReq:
 
 
 key = proxy._client_ip
+net = proxy.SUPERVISOR_NETWORK
+app_peer, host_side, last_app = str(net.network_address + 2), str(net.network_address + 1), str(net.broadcast_address - 1)
 ck("the peer nginx accepted is the key", key(_HReq({"X-VK-Peer": "10.0.0.5"})) == "10.0.0.5")
 ck("  ...falling back to the socket peer without it", key(_HReq({}, remote="10.0.0.9")) == "10.0.0.9")
-ck("a forwarded chain contributes its LAST hop, the one the gateway appended",
-   key(_HReq({"X-VK-Peer": "10.0.0.5", "X-Forwarded-For": "1.2.3.4, 5.6.7.8"})) == "10.0.0.5|5.6.7.8")
-victim = key(_HReq({"X-VK-Peer": "10.0.0.7"}))
-forged = [key(_HReq({"X-VK-Peer": "10.0.0.5", "X-Forwarded-For": h})) for h in ("10.0.0.7", "10.0.0.7, 10.0.0.7", "")]
-ck("no header a LAN forger writes reaches another peer's bucket", victim not in forged and len(set(forged)) <= 2)
-ck("  ...and through a gateway the appended hop, not the forged one, names them",
-   key(_HReq({"X-VK-Peer": "172.30.32.2", "X-Forwarded-For": "10.0.0.7, 10.0.0.5"}))
-   != key(_HReq({"X-VK-Peer": "172.30.32.2", "X-Forwarded-For": "10.0.0.7"})))
+forged = {key(_HReq({"X-VK-Peer": "10.0.0.5", "X-Forwarded-For": h})) for h in ("10.0.0.7", "1.2.3.4, 5.6.7.8", "", "x")}
+ck("a direct caller is ONE bucket whatever X-Forwarded-For it writes", forged == {"10.0.0.5"}, forged)
+ck("  ...the host's side of the apps' network too (what the published port may look like)",
+   key(_HReq({"X-VK-Peer": host_side, "X-Forwarded-For": "10.0.0.7"})) == host_side)
+ck("  ...and an address just outside the apps' network",
+   key(_HReq({"X-VK-Peer": str(net.broadcast_address + 1), "X-Forwarded-For": "10.0.0.7"})) == str(net.broadcast_address + 1)
+   and key(_HReq({"X-VK-Peer": str(net.network_address - 1), "X-Forwarded-For": "10.0.0.7"})) == str(net.network_address - 1))
+ck("behind an app of this host, the LAST hop (the one it appended) names the caller",
+   key(_HReq({"X-VK-Peer": app_peer, "X-Forwarded-For": "1.2.3.4, 5.6.7.8"})) == f"{app_peer}|5.6.7.8"
+   and key(_HReq({"X-VK-Peer": last_app, "X-Forwarded-For": "5.6.7.8"})) == f"{last_app}|5.6.7.8")
+ck("  ...so the hop a caller forged in front of it changes nothing",
+   key(_HReq({"X-VK-Peer": app_peer, "X-Forwarded-For": "10.0.0.7, 10.0.0.5"}))
+   == key(_HReq({"X-VK-Peer": app_peer, "X-Forwarded-For": "10.0.0.5"})))
+ck("  ...a last hop that is no address names no bucket of its own",
+   key(_HReq({"X-VK-Peer": app_peer, "X-Forwarded-For": "y" * 500})) == app_peer
+   and key(_HReq({"X-VK-Peer": app_peer})) == app_peer)
+ck("  ...and an IPv6 caller is its /64: the same line is one bucket, the next line another",
+   key(_HReq({"X-VK-Peer": app_peer, "X-Forwarded-For": "2001:db8:1:2::1"}))
+   == key(_HReq({"X-VK-Peer": app_peer, "X-Forwarded-For": "2001:db8:1:2:ffff:ffff:ffff:ffff"})) == f"{app_peer}|2001:db8:1:2::"
+   and key(_HReq({"X-VK-Peer": app_peer, "X-Forwarded-For": "2001:db8:1:3::1"})) == f"{app_peer}|2001:db8:1:3::")
 ck("a monstrous header cannot bloat the table", len(key(_HReq({"X-VK-Peer": "x" * 500, "X-Forwarded-For": "y" * 500}))) <= 91)
 snippet = (ROOT / "rootfs" / "etc" / "nginx" / "snippets" / "backend-proxy.conf").read_text()
 ck("nginx writes X-VK-Peer from the socket, in the snippet every location includes",
@@ -927,6 +1039,9 @@ ingress_roles = _json.loads(asyncio.run(proxy.auth_roles_handler(_HReq({"X-VK-In
 ck("/auth/roles says which profiles are ENABLED from here, not just which ask for a passcode",
    roles["guest"] == {"pinRequired": False, "enabled": False} and ingress_roles["guest"]["enabled"] is True
    and roles["owner"]["enabled"] is False)
+# A sign-out empties the browser's own store of fetched files, on this device and on "sign every device out" alike.
+ck("a sign-out tells the browser to drop the files it kept",
+      asyncio.run(proxy.auth_logout_handler(_HReq({}, method="POST"))).headers.get("Clear-Site-Data") == '"cache"')
 direct = asyncio.run(proxy.auth_verify_handler(_JReq({"role": "guest"})))
 via_ha = asyncio.run(proxy.auth_verify_handler(_JReq({"role": "guest"}, {"X-VK-Ingress": "1"})))
 ck("a passcode-less guest is refused on the direct port (403, and it says why)",
@@ -982,6 +1097,33 @@ with tempfile.TemporaryDirectory() as d:
        proxy._session_role(token) is None and open(secret_file, "rb").read() != before
        and (os.stat(secret_file).st_mode & 0o777) == 0o600)
     ck("  ...and a token issued afterwards does", proxy._session_role(proxy._make_session_token("ops")) == "ops")
+
+    # A session used to outlive the passcode it was opened with: a guest who had left kept a working session for
+    # up to session_days after the owner changed the Guest passcode.
+    print("\n  a passcode change ends that profile's sessions:")
+    _read_was = proxy._read_options
+    _set = {"guest_pin": "1234", "owner_pin": "5678"}
+    proxy._read_options = lambda: dict(_set)
+    held = {r: proxy._make_session_token(r) for r in proxy.AUTH_ROLES}
+    signed_in = lambda: [r for r in proxy.AUTH_ROLES if proxy._session_role(held[r]) == r]
+    ck("with the passcodes as they were, every profile's session holds", signed_in() == list(proxy.AUTH_ROLES), signed_in())
+    _set["guest_pin"] = "4321"
+    ck("the Guest passcode changed: Guest's sessions are over, Owner's and Facility Manager's are not",
+       signed_in() == ["owner", "ops"], signed_in())
+    ck("  ...a session opened with the new passcode holds",
+       proxy._session_role(proxy._make_session_token("guest")) == "guest")
+    _set["guest_pin"] = "1234"
+    ck("  ...and the old passcode set again brings the old session back (it names the passcode, not the change)",
+       signed_in() == list(proxy.AUTH_ROLES), signed_in())
+    _set["owner_pin"] = ""
+    ck("a passcode emptied ends that profile's sessions", signed_in() == ["guest", "ops"], signed_in())
+    _set["owner_pin"] = "5678"
+    _set["ops_pin"] = "2468"
+    ck("a passcode set where there was none ends that profile's sessions", signed_in() == ["guest", "owner"], signed_in())
+    ck("the passcode itself is nowhere in the cookie, nor in what is signed with it",
+       not any(code in tok for code in ("1234", "5678") for tok in held.values())
+       and not any(code in proxy._passcode_fingerprint(r) for code in ("1234", "5678", "2468") for r in proxy.AUTH_ROLES))
+    proxy._read_options = _read_was
 ck("sign-every-device-out rotates the key after bumping the epoch",
    "    epoch = _bump_session_epoch()\n    try:\n        _rotate_session_secret()" in PROXY.read_text())
 
@@ -1006,6 +1148,11 @@ ck("a state_changed for a person is dropped, for a light forwarded",
 reg = _json.dumps({"type": "event", "event": {"event_type": "entity_registry_updated", "data": {"action": "update", "entity_id": "device_tracker.phone"}}})
 ck("  ...and so is a registry event naming one", relay("guest", reg) is None)
 registry = _json.dumps({"id": 4, "type": "result", "result": [{"entity_id": "person.owner", "name": "Owner"}, {"entity_id": "climate.ac", "name": "AC"}]})
+_row = _json.dumps({"id": 5, "type": "result", "result": [
+    {"entity_id": "climate.ac", "name": "AC", "device_id": "d1", "unique_id": "00:11:22:33", "config_entry_id": "c1"}]})
+ck("an entity's registry row reaches a guest without what names its hardware; the owner's is untouched",
+   _json.loads(relay("guest", _row))["result"] == [{"entity_id": "climate.ac", "name": "AC", "device_id": "d1"}]
+   and relay("owner", _row) is _row)
 ck("the entity registry listing is narrowed the same way", ids(relay("guest", registry)) == ["climate.ac"])
 # the logbook was read for the Cockpit's Recent activity alone; removed with it (owner, 2026-10-20) — no profile but the
 # owner may ask for it any more
@@ -1013,7 +1160,8 @@ ck("the logbook is not read by any profile but the owner (Recent activity is gon
    "logbook/get_events" not in proxy.ALLOWED_WS_TYPES
    and refuse("guest", "logbook/get_events") is not None and refuse("ops", "logbook/get_events") is not None)
 devices = _json.dumps({"id": 6, "type": "result", "result": [{"id": "d1", "name": "Hub"}, {"id": "d2"}]})
-ck("a list that names no entity (device registry) passes whole", relay("guest", devices) is devices)
+ck("a list that names no entity, of a command the table narrows no field of (areas, floors), passes whole",
+   relay("guest", devices) is devices)
 ck("a frame Core did not write as JSON is dropped, not passed on trust",
    relay("guest", "not json") is None and relay("guest", "[1,2]") is None)
 q = proxy._rest_query_allowed
@@ -1025,6 +1173,343 @@ table = _json.loads((ROOT / "rootfs" / "usr" / "share" / "vesta" / "ha-commands.
 ck("readDomains comes from the shared table, and holds the drawn domains plus sun/scene/weather",
    proxy.READ_DOMAINS == frozenset(table["readDomains"]) and {"light", "sensor", "sun", "scene", "weather"} <= proxy.READ_DOMAINS
    and not {"person", "device_tracker", "alarm_control_panel", "update", "calendar"} & proxy.READ_DOMAINS)
+
+# ── security audit, 2026-12-25 ─────────────────────────────────────────────
+# K1-2 / K2-2: the allow-list named DOMAINS, so scene.apply (any device to any state) and homeassistant.toggle (any
+# device named) went through for a guest. It names each domain's services now, and every call names its devices.
+print("\n  a call names its service and its devices (audit K1-2 / K2-2):")
+NON_OWNERS = [r for r in proxy.AUTH_ROLES if not proxy._may(r, "administer")]
+
+
+def sent(role, d, sv, data=None, target=None):
+    """Whether this call is let through, asked on the websocket AND on REST: the one answer, or "disagree"."""
+    kw = {k: v for k, v in (("service_data", data), ("target", target)) if v is not None}
+    ws = refuse(role, "call_service", domain=d, service=sv, **kw) is None
+    # REST: the body is the call's data, the devices it names among it
+    rest = proxy._rest_call_allowed(role, f"services/{d}/{sv}", _json.dumps({**(data or {}), **(target or {})}).encode())
+    return ws if ws == rest else "disagree"
+
+
+one = lambda d: {"entity_id": f"{d}.any"}
+ck("a guest and the facility manager are the profiles held to the table (the owner is exempt)",
+   sorted(NON_OWNERS) == ["guest", "ops"] and sent("owner", "scene", "apply", {"entities": {"siren.any": "on"}}) is True)
+# every call a Guest or Facility Manager screen sends (HAServiceCalls, domainRules.flipService, BulkToggle, tvRemote,
+# useSceneConfirm), each naming one device of its own domain
+_app_calls = [(d, sv) for d, svs in table["serviceDomains"].items() for sv in svs]
+_refused = [f"{r} {d}.{sv}" for r in NON_OWNERS for d, sv in _app_calls if sent(r, d, sv, target=one(d)) is not True]
+ck(f"every service the screens send goes through, on both doors ({len(_app_calls)} services, each naming its device)",
+   len(_app_calls) > 25 and not _refused, _refused)
+ck("  ...the generic toggle too, aimed at a device of any domain the table names (a thermostat)",
+   all(sent(r, "homeassistant", "toggle", target=one(d)) is True for r in NON_OWNERS for d in table["serviceDomains"]))
+ck("  ...and several devices named at once (Turn all off)",
+   all(sent(r, "light", "turn_off", target={"entity_id": ["light.a", "light.b"]}) is True for r in NON_OWNERS))
+ck("a service the table does not name under its domain is refused: scene.apply and scene.create, whatever they name",
+   all(sent(r, "scene", sv, data, target) is False for r in NON_OWNERS for sv in ("apply", "create", "reload", "delete")
+       for data, target in (({"entities": {"light.a": "on"}}, None), ({"entities": {"light.a": "on"}}, one("scene")),
+                            ({"scene_id": "x", "entities": {"light.a": "on"}}, None), (None, one("scene")))))
+ck("  ...and so is any service of an allowed domain the screens never send",
+   all(sent(r, d, sv, target=one(d)) is False for r in NON_OWNERS
+       for d, sv in (("lock", "open"), ("media_player", "play_media"), ("cover", "toggle"), ("input_boolean", "reload"),
+                     ("climate", "set_preset_mode"), ("light", "anything"))))
+ck("a call that names no device is refused, and so is the word for all of them",
+   all(sent(r, d, sv) is False and sent(r, d, sv, target={"entity_id": "all"}) is False
+       and sent(r, d, sv, target={"entity_id": []}) is False
+       for r in NON_OWNERS for d, sv in (("light", "turn_off"), ("lock", "unlock"), ("homeassistant", "toggle"),
+                                         ("scene", "turn_on"))))
+ck("  ...a call aimed at an area, a device, a floor or a label too, alone or beside a device",
+   all(sent(r, "light", "turn_on", target={k: "x"}) is False
+       and sent(r, "light", "turn_on", target={k: "x", "entity_id": "light.a"}) is False
+       and sent(r, "homeassistant", "toggle", target={k: "x", "entity_id": "light.a"}) is False
+       for r in NON_OWNERS for k in ("area_id", "device_id", "floor_id", "label_id")))
+ck("  ...and one whose device is not ONE plain id (two in one text, capitals, a space): the villa's system would "
+   "split or fold it",
+   all(sent(r, "light", "turn_on", target={"entity_id": e}) is False
+       for r in NON_OWNERS for e in ("light.a, siren.b", "light.a,siren.b", "Light.a", " light.a", "light.a ", "light", 7)))
+ck("a call reaches only devices of its own domain: light.turn_on naming a switch is refused",
+   all(sent(r, "light", "turn_on", target={"entity_id": ["light.a", "switch.b"]}) is False for r in NON_OWNERS))
+ck("a REST call whose body cannot be read names no device: refused",
+   all(not proxy._rest_call_allowed(r, "services/light/turn_on", b) for r in NON_OWNERS
+       for b in (None, b"", b"not json", b"[1]", b'"light.a"', b'{"entity_id": "light.a"'))
+   and proxy._rest_call_allowed("guest", "services/light/turn_on/", b'{"entity_id": "light.a"}'))
+
+# ⚠️ THE SIREN NEEDS A PERSON (CLAUDE.md), and the owner's alone are a siren, an automation, a script and the alarm
+# panel: no call a guest or the facility manager can send reaches one, by any of the ways the audit found or any
+# service of its own.
+print("\n  no non-owner call reaches a siren, an automation, a script or the alarm panel:")
+OWNERS_ONLY = ["siren", "automation", "script", "alarm_control_panel"]
+_reached = []
+for r in NON_OWNERS:
+    for d in OWNERS_ONLY:
+        it = f"{d}.any"
+        ways = {
+            # its own services
+            **{f"{d}.{sv}": sent(r, d, sv, target={"entity_id": it})
+               for sv in ("turn_on", "turn_off", "toggle", "trigger", "alarm_disarm", "alarm_trigger", "alarm_arm_away")},
+            # the general services, aimed at it alone or beside a light
+            **{f"homeassistant.{sv} → it": sent(r, "homeassistant", sv, target={"entity_id": it})
+               for sv in ("toggle", "turn_on", "turn_off")},
+            "homeassistant.toggle → a light and it": sent(r, "homeassistant", "toggle", target={"entity_id": ["light.a", it]}),
+            "homeassistant.toggle → it, in the data": sent(r, "homeassistant", "toggle", {"entity_id": it}),
+            # a scene made on the spot
+            "scene.apply": sent(r, "scene", "apply", {"entities": {it: "on"}}),
+            "scene.apply (triggered)": sent(r, "scene", "apply", {"entities": {it: {"state": "triggered"}}}),
+            "scene.apply beside a scene": sent(r, "scene", "apply", {"entities": {it: "off"}}, {"entity_id": "scene.any"}),
+            "scene.create": sent(r, "scene", "create", {"scene_id": "x", "entities": {it: "on"}}),
+            "scene.create (snapshot)": sent(r, "scene", "create", {"scene_id": "x", "snapshot_entities": [it]}),
+            # an allowed service, naming it
+            "scene.turn_on → it": sent(r, "scene", "turn_on", target={"entity_id": it}),
+            "light.turn_on → it": sent(r, "light", "turn_on", target={"entity_id": it}),
+            "switch.turn_on → a switch and it": sent(r, "switch", "turn_on", target={"entity_id": ["switch.a", it]}),
+            "light.turn_on → a light, it": sent(r, "light", "turn_on", target={"entity_id": f"light.a, {it}"}),
+        }
+        _reached += [f"{r}: {d} by {way} ({got})" for way, got in ways.items() if got is not False]
+ck(f"every way is refused on both doors ({len(NON_OWNERS)} profiles, {len(OWNERS_ONLY)} kinds of device, 20 ways each)",
+   not _reached, _reached[:8])
+ck("  ...because none of them is a domain of the table, and the only general service is the toggle",
+   not set(OWNERS_ONLY) & set(table["serviceDomains"]) and table["homeassistantServices"] == ["toggle"]
+   and table["serviceDomains"]["scene"] == ["turn_on"])
+ck("  ...while the owner's own press still reaches its siren",
+   sent("owner", "siren", "turn_on", target={"entity_id": "siren.any"}) is True)
+
+# K1-7: a frame this process cannot read
+print("\n  a websocket frame the server cannot read (audit K1-7):")
+unreadable = proxy._ws_unreadable_refusal
+ck("for a guest and the facility manager it is refused: not JSON, a list of commands, a bare value",
+   all(unreadable(r, t) for r in NON_OWNERS
+       for t in ("not json", "", '[{"type": "call_service"}]', '"call_service"', "7", "null", "﻿{}", "[" * 100_000, None)))
+ck("  ...one JSON object is read on (and judged by the allow-list)",
+   all(unreadable(r, '{"type": "get_states", "id": 1}') is None for r in proxy.AUTH_ROLES))
+ck("  ...the owner's are passed on as before", unreadable("owner", "not json") is None)
+
+# K2-4: what a non-owner is answered
+print("\n  what a non-owner is answered, field by field (audit K2-4):")
+_cfg = {"latitude": 1.5, "longitude": 2.5, "elevation": 30, "radius": 100, "location_name": "Villa Test",
+        "time_zone": "Asia/Makassar", "unit_system": {"temperature": "°C"}, "currency": "EUR", "country": "XX",
+        "internal_url": "http://127.0.0.1:8123", "external_url": "http://localhost/villa", "config_dir": "/config",
+        "allowlist_external_dirs": ["/media"], "allowlist_external_urls": ["http://localhost/x"], "version": "2026.1.0",
+        "components": ["hassio"], "state": "RUNNING"}
+_cfg_frame = _json.dumps({"id": 7, "type": "result", "success": True, "result": _cfg})
+_got = _json.loads(relay("guest", _cfg_frame, {7: "get_config"}))
+ck("the villa's configuration: its name, clock, units and currency, and nothing else (no coordinates, no address)",
+   _got["result"] == {"location_name": "Villa Test", "time_zone": "Asia/Makassar",
+                      "unit_system": {"temperature": "°C"}, "currency": "EUR"} and _got["id"] == 7 and _got["success"] is True,
+   _got)
+ck("  ...the facility manager's too; the owner's whole",
+   _json.loads(relay("ops", _cfg_frame, {7: "get_config"}))["result"] == _got["result"]
+   and relay("owner", _cfg_frame, {7: "get_config"}) is _cfg_frame)
+_asked = {7: "get_config"}
+relay("guest", _cfg_frame, _asked)
+ck("  ...an answer is narrowed once, under the id its command was sent with",
+   _asked == {} and relay("guest", _json.dumps({"id": 8, "type": "result", "success": False, "error": {"code": "x"}}),
+                          {8: "get_config"}) is not None)
+ck("  ...and a command whose id cannot be followed is not sent at all",
+   all(refuse(r, t, id=i) is not None for r in NON_OWNERS for t in proxy.RESULT_FIELDS for i in (None, "7", 7.5, True, [7]))
+   and all(refuse(r, t, id=7) is None for r in NON_OWNERS for t in proxy.RESULT_FIELDS)
+   and set(proxy.RESULT_FIELDS) == {"get_config", "config/device_registry/list"})
+_dev = lambda i, **kw: {"id": i, "name": f"Device {i}", "name_by_user": None, "area_id": "kitchen", "via_device_id": None,
+                        "manufacturer": "Acme", "model": "P1", "model_id": "P1-EU", "serial_number": "SN-0001",
+                        "sw_version": "1.2.3", "hw_version": "B", "configuration_url": "http://127.0.0.1:81/",
+                        "connections": [["mac", "aa:bb:cc:00:11:22"]], "identifiers": [["hub", "0xfeed"]],
+                        "config_entries": ["e1"], "primary_config_entry": "e1", "labels": [], **kw}
+_devs = [_dev("d1"), _dev("d2", via_device_id="d1", connections=[["mac", "AA:BB:CC:00:11:22"]]),
+         _dev("d3", manufacturer="Other", model="Q9", connections=[["mac", "aa:bb:cc:00:11:33"]], area_id=None),
+         _dev("d4", manufacturer=None, model=None, connections=[])]
+_out_text = relay("guest", _json.dumps({"id": 9, "type": "result", "success": True, "result": _devs}),
+                  {9: "config/device_registry/list"})
+_rows = {r["id"]: r for r in _json.loads(_out_text)["result"]}
+ck("the device list: each device's name and room, and what it hangs under",
+   [(r["name"], r["area_id"], r["via_device_id"]) for r in _rows.values()]
+   == [("Device d1", "kitchen", None), ("Device d2", "kitchen", "d1"), ("Device d3", None, None), ("Device d4", "kitchen", None)])
+ck("  ...no maker, model, hardware address, serial number, version or configuration page is in the answer",
+   not any(w.lower() in _out_text.lower() for w in ("Acme", "P1", "Other", "Q9", "aa:bb", "SN-0001", "1.2.3", "127.0.0.1:81",
+                                                     "0xfeed", "e1\""))
+   and all(set(r) <= {"id", "name", "name_by_user", "area_id", "via_device_id", "manufacturer", "model", "connections"}
+           for r in _rows.values()), _out_text[:300])
+ck("  ...yet two devices of one product still compare equal, two of different products differ, one with none has none "
+   "(what the page folds a device's parts by)",
+   _rows["d1"]["manufacturer"] == _rows["d2"]["manufacturer"] and _rows["d1"]["model"] == _rows["d2"]["model"]
+   and _rows["d1"]["model"] != _rows["d3"]["model"] and _rows["d1"]["manufacturer"] != _rows["d3"]["manufacturer"]
+   and _rows["d4"]["model"] is None and _rows["d4"]["manufacturer"] is None and _rows["d4"]["connections"] == [])
+ck("  ...and two devices sharing a hardware address still share its mark, whatever the letters' case",
+   _rows["d1"]["connections"] == _rows["d2"]["connections"] != _rows["d3"]["connections"]
+   and _rows["d1"]["connections"][0][1] == _rows["d1"]["connections"][0][1].lower())
+
+# K2-4: who is home is not a guest's to watch
+print("\n  motion and presence sensors, for a profile whose screens show none (audit K2-4):")
+ck("the profile that is shown no sensor of its own is the guest (roles.json deniedTypes)",
+   "binary_sensor" in proxy.ROLE_DENIED_TYPES["guest"] and "binary_sensor" not in proxy.ROLE_DENIED_TYPES["ops"])
+proxy._SENSOR_CLASSES = None
+ck("before the villa's system has said each sensor's class, a guest is relayed none (fail closed); the others all",
+   not proxy._read_allowed("guest", "binary_sensor.front_door") and proxy._read_allowed("ops", "binary_sensor.front_door")
+   and proxy._read_allowed("guest", "sensor.power") and proxy._read_allowed("guest", "light.pool"))
+ck("  ...its answer is read as {sensor: class}; an unreadable one changes nothing",
+   proxy._sensor_classes_from('[["binary_sensor.a", "motion"], ["binary_sensor.b", null]]')
+   == {"binary_sensor.a": "motion", "binary_sensor.b": None}
+   and proxy._sensor_classes_from("not json") is None and proxy._sensor_classes_from([["a"]]) is None
+   and proxy._sensor_classes_from({"a": "b"}) is None and proxy._sensor_classes_from([["a", 1]]) is None)
+proxy._SENSOR_CLASSES = {"binary_sensor.front_door": "door", "binary_sensor.hall_pir": "motion",
+                         "binary_sensor.villa_occupied": "occupancy", "binary_sensor.desk": "presence",
+                         "binary_sensor.garden_motion": None, "binary_sensor.pump_running": None,
+                         "binary_sensor.smoke": "smoke"}
+_seen = lambda role: sorted(e for e in proxy._SENSOR_CLASSES if proxy._read_allowed(role, e))
+ck("a guest is relayed the sensors that detect no one (a door, a pump, smoke), never one that detects someone: by its "
+   "class, or with none by its name",
+   _seen("guest") == ["binary_sensor.front_door", "binary_sensor.pump_running", "binary_sensor.smoke"], _seen("guest"))
+ck("  ...nor a sensor the villa's system has not listed yet", not proxy._read_allowed("guest", "binary_sensor.new_one"))
+ck("  ...the facility manager and the owner are relayed every one", _seen("ops") == _seen("owner") == sorted(proxy._SENSOR_CLASSES))
+_st = lambda e: {"entity_id": e, "state": "on", "attributes": {}}
+_frame = _json.dumps({"id": 3, "type": "result", "success": True, "result": [_st(e) for e in sorted(proxy._SENSOR_CLASSES)]})
+ck("  ...in the states read at start, in each change pushed, and in the history asked",
+   ids(relay("guest", _frame)) == _seen("guest")
+   and relay("guest", ev("binary_sensor.hall_pir")) is None and relay("guest", ev("binary_sensor.front_door")) is not None
+   and not q("guest", "history/period/x", {"filter_entity_id": "binary_sensor.villa_occupied"})
+   and q("guest", "history/period/x", {"filter_entity_id": "binary_sensor.front_door"})
+   and q("ops", "history/period/x", {"filter_entity_id": "binary_sensor.villa_occupied"}))
+_settings = {"presenceSensor": "binary_sensor.villa_occupied", "entityMap": {
+    "lock.front": {"type": "lock", "linkedEntityId": "binary_sensor.hall_pir"},
+    "camera.gate": {"type": "camera", "linkedEntityId": "binary_sensor.garden_motion"},
+    "binary_sensor.desk": {"type": "binary_sensor"}, "binary_sensor.bed": {"type": "sensor"}, "light.x": "junk"}}
+ck("what the villa's settings give a guest to show: the empty / occupied sensor, the linked entity of a device it "
+   "sees, a sensor drawn as another type; never a camera's sensor nor one drawn as a sensor of its own",
+   proxy._shown_by_settings(_settings, proxy.ROLE_DENIED_TYPES["guest"])
+   == {"binary_sensor.villa_occupied", "lock.front", "binary_sensor.hall_pir", "binary_sensor.bed"}
+   and proxy._shown_by_settings(None, frozenset()) == frozenset() and proxy._shown_by_settings({"entityMap": []}, frozenset()) == frozenset())
+proxy._SENSOR_CLASSES = None
+
+# K1-6: one report's size, and how many wait
+print("\n  a report's size (audit K1-6):")
+_rb = proxy._fm_record_bytes
+
+
+def _sized(record: dict, size: int) -> dict:
+    """`record` with a description that makes it exactly `size` bytes as stored."""
+    out = {**record, "description": ""}
+    return {**out, "description": "d" * (size - _rb(out))}
+
+
+_greport = lambda i: {"id": i, "status": "open", "reportedBy": "guest", "resolvedAt": None, "title": "Tap drips"}
+_base = {"tickets": [{"id": "t0", "status": "open", "reportedBy": "owner"}]}
+_with = lambda *ts: {"tickets": _base["tickets"] + list(ts)}
+_at, _over = _sized(_greport("g1"), proxy.FM_GUEST_REPORT_MAX_BYTES), _sized(_greport("g1"), proxy.FM_GUEST_REPORT_MAX_BYTES + 1)
+ck(f"a guest's report of exactly {proxy.FM_GUEST_REPORT_MAX_BYTES} bytes is accepted, one byte more refused",
+   (_rb(_at), _rb(_over)) == (proxy.FM_GUEST_REPORT_MAX_BYTES, proxy.FM_GUEST_REPORT_MAX_BYTES + 1)
+   and proxy._fm_guest_write_ok(_base, _with(_at)) and not proxy._fm_guest_write_ok(_base, _with(_over)))
+ck("  ...and the guest is told why, in words",
+   proxy._fm_guest_limit_reason(_base, _with(_over)) == "This report is too long: shorten its text and send it again."
+   and proxy._fm_guest_limit_reason(_base, _with(_at)) is None)
+_n = proxy.FM_GUEST_MAX_OPEN_REPORTS
+_pile = lambda n: {"tickets": _base["tickets"] + [_greport(f"w{i}") for i in range(n)]
+                   + [{**_greport("seen"), "status": "in_progress"}]}
+_plus = lambda doc: {"tickets": doc["tickets"] + [_greport("new")]}
+ck(f"with {_n - 1} guest reports waiting open one more is accepted (the {_n}th); with {_n} it is refused, and said so",
+   proxy._fm_guest_write_ok(_pile(_n - 1), _plus(_pile(_n - 1))) and not proxy._fm_guest_write_ok(_pile(_n), _plus(_pile(_n)))
+   and proxy._fm_guest_limit_reason(_pile(_n), _plus(_pile(_n)))
+   == f"{_n} reports are already waiting to be handled: no more can be added for now.",
+   proxy._fm_guest_limit_reason(_pile(_n), _plus(_pile(_n))))
+_pid = lambda i: f"{i:032x}"
+_most = proxy.FM_EVIDENCE_WAITING_MAX_FILES
+_shot = lambda n: {**_greport("g2"), "photoIds": [_pid(i) for i in range(n)]}
+_real_stored, proxy._evidence_stored = proxy._evidence_stored, lambda i, ext: True
+ck(f"a guest's report with {_most} photos is accepted, with {_most + 1} refused, and said so",
+   proxy._fm_guest_limit_reason(_base, _with(_shot(_most))) is None
+   and proxy._fm_guest_limit_reason(_base, _with(_shot(_most + 1)))
+   == f"A report holds at most {_most} photos: remove some and send it again.")
+proxy._evidence_stored = lambda i, ext: i != _pid(1)
+ck("  ...and a report naming a photo that was never received is refused: its later upload would wait for no report",
+   proxy._fm_guest_limit_reason(_base, _with(_shot(1))) is None
+   and proxy._fm_guest_limit_reason(_base, _with(_shot(2)))
+   == "A photo of this report was not received: add it again, then send the report.")
+proxy._evidence_stored = _real_stored
+ck("  ...a report the facility manager has taken up no longer counts (the pile above holds one)",
+   any(t["status"] != "open" and t["reportedBy"] == "guest" for t in _pile(_n - 1)["tickets"]))
+_tick = {"id": "t9", "status": "open", "reportedBy": "owner"}
+ck(f"any record of exactly {proxy.FM_RECORD_MAX_BYTES} bytes is valid, one byte more is not: for every writer",
+   not proxy._fm_record_errors("tickets", _sized(_tick, proxy.FM_RECORD_MAX_BYTES))
+   and proxy._fm_record_errors("tickets", _sized(_tick, proxy.FM_RECORD_MAX_BYTES + 1))
+   == {f"holds too much text (more than {proxy.FM_RECORD_MAX_BYTES // 1000} kB): shorten its notes"})
+_big_old = {"tickets": [_sized(_tick, proxy.FM_RECORD_MAX_BYTES + 500)]}
+ck("  ...a write that makes one too large is named invalid; one already stored too large is not held against a write",
+   [(n, i) for n, i, _ in proxy._fm_classify({"tickets": []}, _big_old).invalid] == [("tickets", "t9")]
+   and not proxy._fm_classify(_big_old, {"tickets": [{**_big_old["tickets"][0], "status": "in_progress"}]}).invalid)
+
+# K1-M2 / K2-6: the photos kept
+print("\n  the photos kept (audit K1-M2 / K2-6):")
+_photos = lambda n, start=0: [f"photo-{i:05d}" for i in range(start, start + n)]
+ck(f"a record naming {proxy.FM_RECORD_MAX_FILES} photos is valid, one more is not (its steps' photos counted with its own)",
+   not proxy._fm_record_errors("tickets", {**_tick, "photoIds": _photos(proxy.FM_RECORD_MAX_FILES)})
+   and proxy._fm_record_errors("tickets", {**_tick, "photoIds": _photos(proxy.FM_RECORD_MAX_FILES),
+                                           "updates": [{"status": "open", "photoIds": _photos(1, 90_000)}]})
+   == {f"has more than {proxy.FM_RECORD_MAX_FILES} photos: remove some, or open a new one"})
+with tempfile.TemporaryDirectory() as d:
+    _saved_data = proxy._data
+    proxy._data = lambda name="": os.path.join(d, name)
+    try:
+        folder = os.path.join(d, proxy.FM_EVIDENCE_NAME)
+        os.makedirs(folder)
+
+        def _file(name: str, size: int) -> str:
+            path = os.path.join(folder, name)
+            with open(path, "wb") as f:
+                f.truncate(size)             # its size on the books; nothing written
+            return path
+
+        _file("photo-00000.jpg", proxy.FM_RECORD_MAX_FILE_BYTES - 1000)
+        _file("photo-00001.jpg", 1000)
+        _two = {**_tick, "photoIds": _photos(2)}
+        ck(f"a record whose photos weigh exactly {proxy.FM_RECORD_MAX_FILE_BYTES} bytes together is valid",
+           not proxy._fm_record_errors("tickets", _two), proxy._fm_record_errors("tickets", _two))
+        _file("photo-00001.jpg", 1001)
+        ck("  ...one byte more is not",
+           proxy._fm_record_errors("tickets", _two)
+           == {f"has photos larger than {proxy.FM_RECORD_MAX_FILE_BYTES // 1_000_000} MB together: remove some, or open a new one"})
+        for name in os.listdir(folder):
+            os.unlink(os.path.join(folder, name))
+
+        refusal = proxy._evidence_refusal
+        new = os.path.join(folder, "new-photo-1.jpg")
+        _n = proxy.FM_EVIDENCE_WAITING_MAX_FILES
+        for i in range(_n - 1):
+            _file(f"waiting-{i:03d}.jpg", 10)
+        for i in range(5):
+            _file(f"named-{i:03d}.jpg", 10)          # a record names these: they wait for nothing
+        named = {f"named-{i:03d}" for i in range(5)}
+        ck(f"a guest's photo is kept while {_n - 1} wait for a report (it is the {_n}th)", refusal(new, 10, False, named) is None)
+        _file(f"waiting-{_n:03d}.jpg", 10)
+        ck(f"  ...with {_n} waiting it is refused, in words; the photos a record names do not count",
+           refusal(new, 10, False, named) == (429, "Too many photos are waiting to be added to a report: try again later.")
+           and refusal(new, 10, False, named | {f"waiting-{_n:03d}"}) is None, refusal(new, 10, False, named))
+        ck("  ...the owner's, the facility manager's and the VESTA Agent's are kept all the same", refusal(new, 10, True, set()) is None)
+        for name in os.listdir(folder):
+            os.unlink(os.path.join(folder, name))
+        _file("waiting-a.jpg", proxy.FM_EVIDENCE_WAITING_MAX_BYTES - 500)
+        ck(f"a guest's photo that brings the waiting ones to exactly {proxy.FM_EVIDENCE_WAITING_MAX_BYTES} bytes is kept, "
+           "one byte more refused",
+           refusal(new, 500, False, set()) is None and (refusal(new, 501, False, set()) or (0,))[0] == 429)
+
+        existing = _file("new-photo-1.jpg", 10)
+        ck("a photo stored under an id is not replaced by a guest's upload of that id; those who work in the record may",
+           refusal(existing, 10, False, set()) == (409, "A photo with this id is already stored: it was not replaced.")
+           and refusal(existing, 10, True, set()) is None)
+        for name in os.listdir(folder):
+            os.unlink(os.path.join(folder, name))
+
+        _file("all-the-rest.jpg", proxy.FM_EVIDENCE_STORE_MAX_BYTES - 3_000_000)
+        full = (507, "The villa's photo storage is full: nothing more can be kept until older photos are removed.")
+        ck(f"the whole folder: a photo that brings it to exactly {proxy.FM_EVIDENCE_STORE_MAX_BYTES} bytes is kept, "
+           "one byte more refused, for every caller",
+           refusal(new, 3_000_000, True, set()) is None and refusal(new, 3_000_001, True, set()) == full
+           and refusal(new, 3_000_001, False, {"all-the-rest"}) == full, refusal(new, 3_000_001, True, set()))
+        ck("  ...a photo stored again under its id (the facility manager's) weighs what it weighs now, not twice",
+           refusal(os.path.join(folder, "all-the-rest.jpg"), proxy.FM_EVIDENCE_STORE_MAX_BYTES, True, set()) is None)
+        os.unlink(os.path.join(folder, "all-the-rest.jpg"))
+        for i in range(proxy.FM_EVIDENCE_STORE_MAX_FILES - 1):
+            open(os.path.join(folder, f"kept-{i:05d}.jpg"), "wb").close()
+        ck(f"  ...and it holds {proxy.FM_EVIDENCE_STORE_MAX_FILES} files: the last one is kept",
+           refusal(new, 10, True, set()) is None)
+        open(os.path.join(folder, "kept-one-more.html"), "wb").close()
+        ck("  ...one more is refused (photos and documents counted together)", refusal(new, 10, True, set()) == full)
+    finally:
+        proxy._data = _saved_data
 
 # THE FACILITY VOCABULARY IS ONE TABLE (2.496.245): fm-records.json, read by
 # the proxy and by the app (tests/oracles/fm_records.mjs holds the app side).
@@ -1328,6 +1813,7 @@ def _forget_failures() -> None:
     http._auth_failures.clear()
     for hits in http._auth_failures_global.values():
         hits[:] = []
+    http._auth_locks.clear()
 
 
 async def _over_http() -> None:
@@ -1447,6 +1933,82 @@ async def _over_http() -> None:
     ck("  ...and a new room-data upload removes the pictures made from the old one",
        status == 200 and gone.get("views_version") == "" and not any(views.iterdir()), status)
 
+    print("\n  a passcode changed in the add-on's settings, over HTTP:")
+    guest, ops = cookie("guest"), cookie("ops")
+    before = [(await ask("GET", "/auth/check", c))[0] for c in (guest, ops)]
+    (data / "options.json").write_text(_hjson.dumps({**options, "guest_pin": "9876"}))
+    after = [(await ask("GET", "/auth/check", c))[0] for c in (guest, ops)]
+    _, said = await ask("GET", "/auth/session", guest)
+    ck("a device signed in as Guest is asked for the passcode again (401, no profile), the Facility Manager's is not",
+       (before, after, said) == ([200, 200], [401, 200], {"role": None}), (before, after, said))
+    r = await client.post("/auth/verify", json={"role": "guest", "pin": "9876"})
+    fresh = {"Cookie": f"{http.SESSION_COOKIE}={r.cookies[http.SESSION_COOKIE].value}"}
+    ck("  ...and the new passcode signs it in again", (await ask("GET", "/auth/check", fresh))[0] == 200)
+    (data / "options.json").write_text(_hjson.dumps(options))
+
+    print("\n  guessing a passcode, over HTTP:")
+    _forget_failures()
+
+    async def sign_in(pin: str, headers: dict | None = None, role: str = "guest") -> int:
+        r = await client.post("/auth/verify", json={"role": role, "pin": pin}, headers=headers or {})
+        return r.status
+
+    wrong = [await sign_in("0000", {"X-Forwarded-For": f"10.1.1.{n}"}) for n in range(http.AUTH_MAX_FAILURES + 1)]
+    ck("a caller writing a new X-Forwarded-For at each try is still one device: five wrong tries, then it waits (429)",
+       wrong == [200] * http.AUTH_MAX_FAILURES + [429], wrong)
+    _forget_failures()
+    seen_before = len((await (await client.get("/announcements", headers=cookie("owner"))).json())["announcements"])
+    signed_in = cookie("guest")
+    for n in range(http.AUTH_GLOBAL_MAX_FAILURES - 1):
+        await sign_in("0000", {"X-VK-Peer": f"10.2.{n // 200}.{n % 200 + 1}"})
+    ck(f"{http.AUTH_GLOBAL_MAX_FAILURES - 1} wrong Guest passcodes from many addresses: the right one still signs in",
+       await sign_in("2345", {"X-VK-Peer": "10.3.0.1"}) == 200)
+    await sign_in("0000", {"X-VK-Peer": "10.3.0.2"})
+    r = await client.post("/auth/verify", json={"role": "guest", "pin": "2345"}, headers={"X-VK-Peer": "10.3.0.3"})
+    body = await r.json()
+    ck(f"the {http.AUTH_GLOBAL_MAX_FAILURES}th locks the Guest profile: the right passcode is refused too, with the wait",
+       r.status == 429 and 0 < body.get("retryAfter", 0) <= http.AUTH_GLOBAL_LOCKOUT_SECONDS + 1, (r.status, body))
+    ck("  ...a device already signed in as Guest keeps working",
+       (await client.get("/auth/check", headers=signed_in)).status == 200)
+    ck("  ...the Owner profile is not locked", await sign_in("1234", {"X-VK-Peer": "10.3.0.3"}, role="owner") == 200)
+    ck("  ...and the villa's sidebar still signs in as Guest",
+       await sign_in("2345", {"X-VK-Peer": "10.3.0.4", "X-VK-Ingress": "1"}) == 200)
+    for n in range(3):
+        await sign_in("0000", {"X-VK-Peer": f"10.4.0.{n + 1}"})
+    await asyncio.sleep(0.2)
+    notices = [a for a in (await (await client.get("/announcements", headers=cookie("owner"))).json())["announcements"]]
+    told = [a for a in notices if a.get("key") == "sign-in-lock:guest"]
+    events = [e for e in (await (await client.get("/telemetry", headers=cookie("owner"))).json())["events"]
+              if e.get("kind") == "lock"]
+    ck("the lock is told ONCE, whatever is tried during it: one notice in VESTA's Inbox, one line in the diagnostics",
+       len(notices) == seen_before + 1 and len(told) == 1 and len(events) == 1
+       and events[0].get("bucket") == "guest" and events[0].get("seconds") == http.AUTH_GLOBAL_LOCKOUT_SECONDS,
+       (len(notices), told, events))
+    ck("  ...in the announcements' layout, with the profile's name and the wait as a person reads it",
+       bool(told) and told[0]["message"].startswith("<b>Guest profile locked for 15min. Too many wrong passcodes.</b>")
+       and "up to 24h" in told[0]["message"] and "Home Assistant" not in told[0]["message"]
+       and " \u2014 " not in told[0]["message"], told)
+    async def notices_of(headers: dict) -> list:
+        got = (await (await client.get("/announcements", headers=headers)).json())
+        return [x["seq"] for x in got["announcements"] if x.get("key") == "sign-in-lock:guest"], got["kept"]
+
+    theirs = {who: await notices_of(h) for who, h in (("owner", cookie("owner")), ("guest", cookie("guest")),
+                                                      ("ops", cookie("ops")), ("sidebar", {"X-VK-Ingress": "1"}))}
+    lock_seq = told[0]["seq"] if told else None
+    ck("  ...to the Owner alone (and the villa's sidebar): a Guest's and a Facility Manager's Inbox are not given it, "
+       "nor its number among the kept ones",
+       all(theirs[w][0] == [lock_seq] and lock_seq in theirs[w][1] for w in ("owner", "sidebar"))
+       and all(theirs[w][0] == [] and lock_seq not in theirs[w][1] for w in ("guest", "ops")), theirs)
+    ck("  ...a duration is joined", [http._joined_duration(n) for n in (30, 900, 5400, 86400)] == ["30s", "15min", "1h 30min", "24h"])
+    ck("  ...the Agent's door, where the right token is never refused, has no notice to show", http._lock_notice(http.AGENT, 900) is None)
+    await http.ANNOUNCED.add(lambda seq: {"seq": seq, "at": "2026-01-01T00:00:00+00:00", "message": "<b>Doorbell</b>",
+                                          "key": "ring-for-all"}, http._announcements_with)
+    everyone = [[x.get("key") for x in (await (await client.get("/announcements", headers=cookie(r))).json())["announcements"]]
+                for r in http.AUTH_ROLES]
+    ck("  ...while a villa announcement, which names no profile, is still read by every profile",
+       all("ring-for-all" in keys for keys in everyone), everyone)
+    _forget_failures()
+
     print("\n  which bucket a wrong secret charges:")
 
     async def charged(method: str, path: str, headers: dict, body: dict) -> set:
@@ -1458,6 +2020,14 @@ async def _over_http() -> None:
        await charged("POST", "/auth/verify", {}, {"role": "guest", "pin": "0000"}) == {"guest"})
     ck("a wrong superadmin code, entered by an owner, charges the superadmin bucket and not the owner's",
        await charged("POST", "/auth/elevate", cookie("owner"), {"pin": "000000"}) == {http.SUPERADMIN})
+    _forget_failures()
+    for i in range(http.AUTH_GLOBAL_MAX_FAILURES):
+        http._auth_failed(http.SUPERADMIN, f"198.51.100.{i}")
+    locked = [(await client.post("/auth/elevate", headers=h, data=_hjson.dumps({"pin": "000000"}))).status
+              for h in (cookie("owner"), {"X-VK-Ingress": "1"})]
+    ck("a locked Superadmin code refuses a signed-in Owner (429), and the villa's sidebar is still asked its code (401)",
+       locked == [429, 401], locked)
+    _forget_failures()
     ck("a wrong Agent token charges the Agent's own bucket",
        await charged("GET", "/agent/v1/info", {"Authorization": "Bearer wrong"}, {}) == {http.AGENT})
 

@@ -471,8 +471,8 @@ function resolveMeshUnchecked(
   // 2) Spec alias "[type]_[room]".
   if (MESH_ALIASES[base] && map[MESH_ALIASES[base]]) return map[MESH_ALIASES[base]];
 
-  // 3) Sanitised form: some exporters turn "camera.livingroom_cam" into
-  //    "camera_livingroom_cam". Re-insert the first underscore as a dot.
+  // 3) Sanitised form: some exporters turn "camera.<room>_cam" into
+  //    "camera_<room>_cam". Re-insert the first underscore as a dot.
   const firstUnderscore = base.indexOf("_");
   if (firstUnderscore > 0) {
     const candidate = base.slice(0, firstUnderscore) + "." + base.slice(firstUnderscore + 1);

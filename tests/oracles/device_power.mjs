@@ -19,8 +19,8 @@ ck("  ...a jammed lock is not secured (on → lock it); one in motion is unknown
 ck("a cover: open (or partly) is on, closed off, moving unknown; open/close_cover",
    flip(p("cover.a", "open")) === "cover.close_cover" && flip(p("cover.a", "closed")) === "cover.open_cover" && p("cover.a", "opening").position === "unknown");
 ck("a TV's POWER: paused and idle are ON (its badge's activity is another question)",
-   p("media_player.tv", "paused").position === "on" && p("media_player.tv", "idle").position === "on" && p("media_player.tv", "standby").position === "off"
-   && flip(p("media_player.tv", "paused")) === "media_player.toggle");
+   p("media_player.example_tv", "paused").position === "on" && p("media_player.example_tv", "idle").position === "on" && p("media_player.example_tv", "standby").position === "off"
+   && flip(p("media_player.example_tv", "paused")) === "media_player.toggle");
 ck("unavailable, or never reported: unknown, and nothing is sent", p("switch.a", "unavailable").flip === null && devicePower(undefined, "switch.a").position === "unknown");
 ck("a domain with no toggle of its own: homeassistant.toggle", flip(p("climate.a", "heat")) === "homeassistant.toggle");
 // A SIREN placed on the map (owner, 2026-12-04): on while it sounds, sounded and stopped by its own services;
@@ -37,11 +37,23 @@ const table = JSON.parse(readFileSync(new URL("../../rootfs/usr/share/vesta/ha-c
 // a siren (cameraControls) and a device's automation (automations) are the owner's: sent by no other profile's page,
 // refused to them by the add-on
 const outside = POWER_DOMAINS.filter((d) => d === "homeassistant" ? !table.homeassistantServices.includes("toggle")
-  : !table.serviceDomains.includes(d) && !table.cameraControls.domains.includes(d) && !table.automations.domains.includes(d));
+  : !(d in table.serviceDomains) && !table.cameraControls.domains.includes(d) && !table.automations.domains.includes(d));
 ck("a device's automation: on while enabled, switched by automation.turn_off / turn_on",
    p("automation.example_schedule", "on").position === "on" && flip(p("automation.example_schedule", "on")) === "automation.turn_off"
    && flip(p("automation.example_schedule", "off")) === "automation.turn_on" && p("automation.example_schedule", "unavailable").flip === null);
 ck("every domain a flip can reach is in the one table of what the kiosk may send", outside.length === 0, outside);
+// ...and, for a profile that is not the owner's, the very SERVICE each switch sends (a tap, a row's switch, Turn all
+// on / off, a lock's two buttons): the add-on refuses a service the table does not name under its domain
+const { flipService, hasRowSwitch } = await import("@/utils/domainRules");
+const controlled = Object.keys(table.serviceDomains);
+const flips = controlled.flatMap((d) => [true, false].flatMap((on) => [
+  flipService(`${d}.a`, on),                                        // a tap, a window's switch
+  ...(hasRowSwitch(`${d}.a`) ? [flipService(`${d}.a`, on, true)] : []),   // a row's switch, Turn all on / off, a lock's buttons
+]));
+const unlisted = [...new Set(flips.filter((f) => f.domain === "homeassistant" ? !table.homeassistantServices.includes(f.service)
+  : !table.serviceDomains[f.domain]?.includes(f.service)).map((f) => `${f.domain}.${f.service}`))];
+ck("every service a switch sends for a guest or the facility manager is in the table, under its domain",
+   flips.length > controlled.length * 2 && unlisted.length === 0, unlisted);
 
 const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
 {
@@ -49,7 +61,7 @@ const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf
   // devicePower's: a paused TV on, one in standby off, a lost one with no switch
   const { deviceWindowState } = await import("@/config/windowState");
   const { PLAIN_STATUS } = await import("@/utils/stateColors");
-  const cases = [["light.a", "on"], ["fan.a", "off"], ["switch.a", "on"], ["media_player.tv", "paused"], ["media_player.tv", "standby"], ["switch.a", "unavailable"]];
+  const cases = [["light.a", "on"], ["fan.a", "off"], ["switch.a", "on"], ["media_player.example_tv", "paused"], ["media_player.example_tv", "standby"], ["switch.a", "unavailable"]];
   const odd = cases.filter(([id, state]) => {
     const w = deviceWindowState("power", e(id, state), { entityId: id }, PLAIN_STATUS).power, d = p(id, state);
     return w.position !== d.position || flip(w) !== flip(d) || w.on !== (d.position === "on");

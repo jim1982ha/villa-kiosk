@@ -17,21 +17,24 @@ configuration:
       bounded A/C range. Leave EMPTY to let people who are already signed in
       to Home Assistant open the Guest profile with no prompt; on the direct
       port or a tunnel the Guest profile then stays unavailable — since a
-      guest can unlock doors, a hostname alone must never be enough.
+      guest can unlock doors, a hostname alone must never be enough. Changing this
+      passcode signs out every device signed in with this profile.
   owner_pin:
     name: Owner passcode (4 digits)
     description: >-
       Unlocks the Owner profile: full control, plus configuration, the 3D
       model and the Facility workspace. Leave empty to make the profile
       unavailable — an empty owner passcode is not an open door, it removes
-      the profile from the picker.
+      the profile from the picker. Changing this
+      passcode signs out every device signed in with this profile.
   ops_pin:
     name: Facility manager passcode (4 digits)
     description: >-
       Unlocks the Facility manager profile: full device control and the
       maintenance workspace (schedule, faults, spend, evidence), but not
       configuration or the 3D model. Leave empty to make the profile
-      unavailable.
+      unavailable. Changing this
+      passcode signs out every device signed in with this profile.
   superadmin_pin:
     name: Superadmin code (6 digits)
     description: >-
@@ -82,7 +85,11 @@ configuration:
     description: >-
       How long a device must wait after five wrong passcodes. The lockout
       applies per device address, so raising it slows down someone guessing
-      without locking the household out of their own villa.
+      without locking the household out of their own villa. Separately, many
+      wrong passcodes for one profile, from any devices, lock new sign-ins to
+      that profile for everyone: 15 minutes at first, twice as long each
+      time it happens again, up to 24 hours. Devices already signed in keep
+      working, and VESTA's Inbox says when a profile is locked.
   agent_enabled:
     name: Connect the VESTA Agent
     description: >-

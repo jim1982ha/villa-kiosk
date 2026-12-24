@@ -121,24 +121,120 @@ console.log("\n  what happens to each request (swRoute, the real function):");
 // every proxy route; this pins the ORDER of its answers.
 const routeSrc = [
   /const SW_BYPASS_PARAM = [^;]+;/, /const NEVER_CACHE = \[[\s\S]*?\];/,
-  /const NEVER_CACHE_FRAGMENTS = \[[\s\S]*?\];/, /function swRoute\(url, mode, destination, origin\) \{[\s\S]*?\n\}/,
+  /const NEVER_CACHE_FRAGMENTS = \[[\s\S]*?\];/, /const BUILD_FOLDERS = [^;]+;/, /const BUILD_FILES = [^;]+;/,
+  /function underScope\(path, scope\) \{[\s\S]*?\n\}/, /function swRoute\(url, mode, destination, origin, scope\) \{[\s\S]*?\n\}/,
 ].map((re) => re.exec(code)?.[0] ?? "").join("\n");
 eq("swRoute and its lists were found in the source", /function swRoute/.test(routeSrc) && /NEVER_CACHE_FRAGMENTS/.test(routeSrc), true);
 const swRoute = new Function(`${routeSrc}; return swRoute;`)();
 const O = "http://localhost";
-const r = (path, mode = "cors", dest = "") => swRoute(new URL(O + path), mode, dest, O);
+const r = (path, mode = "cors", dest = "") => swRoute(new URL(O + path), mode, dest, O, "/");
 eq("the escape hatch wins over everything", r("/model/villa.glb?vk-sw-bypass=1"), "bypass");
 eq("a model file is the model — even behind Ingress's /api/ prefix", r("/api/hassio_ingress/tok/model/villa.glb"), "model");
 eq("  ...and its room sidecar", r("/model/villa.rooms.json"), "model");
 eq("a camera snapshot ending in .glb is NOT a model", r("/api/camera_proxy/x.glb"), "network");
 eq("the add-on's live endpoints go to the network, bare (the standalone hostname)", r("/device-config"), "network");
 eq("  ...and behind Ingress", r("/api/hassio_ingress/tok/fm-data"), "network");
-eq("another origin is not ours", swRoute(new URL("http://127.0.0.1:9/x.js"), "cors", "", O), "foreign");
+eq("another origin is not ours", swRoute(new URL("http://127.0.0.1:9/x.js"), "cors", "", O, "/"), "foreign");
 eq("a navigation is a page (this worker's own saved shell first)", r("/index.html", "navigate", "document"), "page");
 eq("the access gate's way back from its sign-in is the gate's, never the saved page",
   r("/cdn-cgi/access/authorized?nonce=x", "navigate", "document"), "network");
 eq("a hashed asset is cache-first", r("/assets/index-abc.js"), "asset");
 eq("the web app manifest is read fresh (Android installs from it)", r("/manifest.json"), "fresh");
+
+eq("  ...and the villa pictures' list, which has the same file name, is the server's", r("/model/views/manifest.json?v=3"), "network");
+// Only what the build ships is kept (security audit, 2026-12-25): every other address of ours is the server's answer
+// to one signed-in profile.
+for (const [what, path] of [
+  ["a font", "/fonts/public-sans-var.woff2"], ["an icon", "/icons/icon-192.png"], ["the favicon", "/favicon.svg"],
+  ["an install screenshot", "/screenshots/wide.png"],
+]) eq(`${what} is a file of the build: kept`, r(path), "asset");
+for (const [what, path] of [
+  ["a camera's marked picture", "/camera-mark/front_gate/2026-12-25_10-00-00.jpg"],
+  ["a camera's list of marks", "/camera-marks?camera=camera.front_gate&hours=24"],
+  ["a repair's photo", "/fm-evidence/abc123"], ["the records' sizes", "/record-sizes"],
+  ["a floor picture of the villa", "/model/views/f1-day.webp?v=3"],
+  ["an address nobody listed", "/something-new/x.png"],
+  ["a camera named like a folder of the build", "/camera-mark/icons/x.jpg"],
+  ["  ...or like the build's hashed files", "/camera-mark/assets/x.jpg"],
+]) eq(`${what} is the server's, every time`, r(path), "network");
+
+console.log("\n  the whole worker, run with a browser's stores standing in:");
+{
+  // public/sw.js itself, every line, in a sandbox: `self`, Cache Storage and fetch are stand-ins, the rules are its own.
+  const vm = await import("node:vm");
+  const boot = (stores, served) => {
+    const handlers = {};
+    const cacheOf = (name) => {
+      if (!stores.has(name)) stores.set(name, new Map());
+      const m = stores.get(name);
+      const key = (q) => new URL(typeof q === "string" ? q : q.url, O + "/").href;
+      return {
+        match: async (q) => m.get(key(q)), put: async (q, res) => { m.set(key(q), res); },
+        delete: async (q) => m.delete(key(q)), keys: async () => [...m.keys()].map((url) => ({ url })),
+        addAll: async (list) => { for (const u of list) m.set(key(u), { status: 200, body: "precached" }); },
+      };
+    };
+    const caches = {
+      open: async (n) => cacheOf(n), keys: async () => [...stores.keys()], delete: async (n) => stores.delete(n),
+      match: async (q) => { for (const n of stores.keys()) { const hit = await cacheOf(n).match(q); if (hit) return hit; } },
+    };
+    const fetch = async (q) => {
+      const url = typeof q === "string" ? new URL(q, O + "/").href : q.url;
+      served.push(new URL(url).pathname);
+      if (url.endsWith("asset-manifest.json")) return { ok: true, status: 200, json: async () => ({ assets: ["assets/index-abc.js"] }) };
+      const res = { ok: true, status: 200, body: `server:${new URL(url).pathname}` };
+      res.clone = () => res;
+      return res;
+    };
+    const self = { location: new URL(O + "/sw.js"), addEventListener: (type, fn) => { handlers[type] = fn; }, skipWaiting() {} };
+    vm.runInNewContext(SW.split("__SW_BUILD__").join("2.496.40"), { self, caches, fetch, URL, Promise, console });
+    const life = async (type) => { let done; handlers[type]({ waitUntil: (p) => { done = p; } }); await done; };
+    /** A page's GET: what the worker answered with, or "network" when it left the request to the browser. */
+    const get = async (path, mode = "cors", destination = "") => {
+      let answer;
+      handlers.fetch({ request: { method: "GET", url: O + path, mode, destination }, respondWith: (p) => { answer = p; }, waitUntil() {} });
+      if (answer === undefined) return "network";
+      const res = await answer;
+      await new Promise((ok) => setTimeout(ok, 0));   // the copy is stored behind the answer
+      return res.body;
+    };
+    return { life, get };
+  };
+
+  const OWNER_PICTURE = "/camera-mark/front_gate/2026-12-25_10-00-00.jpg";
+  // What a worker before this rule left on a shared browser after the Owner looked at a camera and a repair.
+  const left = (build) => [build, new Map([OWNER_PICTURE, "/fm-evidence/abc123", "/model/views/f1-day.webp?v=3",
+    "/model/views/manifest.json?v=3", "/record-sizes", "/fonts/public-sans-var.woff2", "/index.html", "/manifest.json",
+    "/assets/index-old.js"].map((path) => [O + path, { status: 200, body: `kept:${path}` }]))];
+  const stores = new Map([left("villa-kiosk-2.496.38"), left("villa-kiosk-2.496.39"),
+    [MODEL, new Map([[O + "/model/villa.glb?v=1", { status: 200, body: "the model" }]])]]);
+  const served = [];
+  const sw = boot(stores, served);
+
+  eq("the next profile asking for the Owner's camera picture gets the server's answer, never a stored copy",
+     await sw.get(OWNER_PICTURE), "network");
+  eq("  ...a repair's photo likewise", await sw.get("/fm-evidence/abc123"), "network");
+  eq("  ...and a floor picture of the villa", await sw.get("/model/views/f1-day.webp?v=3"), "network");
+  eq("a file of the build still comes from the stored copy", await sw.get("/fonts/public-sans-var.woff2"), "kept:/fonts/public-sans-var.woff2");
+
+  await sw.life("install");
+  await sw.life("activate");
+  eq("the page still opens from this build's stored copy", await sw.get("/index.html", "navigate", "document"), "precached");
+  const stillKept = [...stores].filter(([name]) => name !== MODEL)
+    .flatMap(([, m]) => [...m.keys()]).map((u) => new URL(u).pathname).filter((p, i, all) => all.indexOf(p) === i).sort();
+  eq("after the update, the builds' stores hold the build's files and nothing of a profile's",
+     stillKept, ["/assets/index-abc.js", "/assets/index-old.js", "/fonts/public-sans-var.woff2", "/index.html", "/manifest.json"]);
+  eq("  ...and the model keeps its own store (cleared when a session ends, profile_session)", stores.get(MODEL).size, 1);
+
+  // An address typed in the bar is a navigation: with no saved page to answer with, the server's answer is passed on
+  // and not stored.
+  const bare = new Map();
+  const fresh = boot(bare, []);
+  eq("a gated address opened as a page, on a browser with nothing saved, gets the server's answer",
+     await fresh.get(OWNER_PICTURE, "navigate", "document"), `server:${OWNER_PICTURE}`);
+  eq("  ...which is not stored", [...bare.values()].flatMap((m) => [...m.keys()]), []);
+  eq("the page itself is stored when it had to be fetched", (await fresh.get("/index.html", "navigate", "document"), [...bare.values()].flatMap((m) => [...m.keys()])), [O + "/index.html"]);
+}
 
 console.log("\n  a saved copy comes from THIS build's cache first:");
 {

@@ -19,7 +19,7 @@ import { SHOWS_NOTHING } from "./EntityMap";
 // Assistant does not have its entity, every surface says so ("Not in Home Assistant"); what changes it is the model
 // (rename or delete the object) or a re-mapping (Devices' "Point it there", a device's "3D object" field). Until 2.496.348 a dismissal
 // applied to such an object too: the map kept its badge while Needs attention and Settings' banner forgot it —
-// "media_player.tv" was Unavailable on the map and nowhere else.
+// "media_player.example_tv" was Unavailable on the map and nowhere else.
 
 export function dismissedEntitySet(
   dismissedEntityIds: readonly string[],

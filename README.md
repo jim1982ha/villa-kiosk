@@ -231,8 +231,7 @@ To run without published images — e.g. a quick local test — build the image
 yourself and skip the store:
 
 ```bash
-docker build --build-arg BUILD_FROM=ghcr.io/home-assistant/amd64-base:latest \
-  -t villa-kiosk-addon .
+docker build -t villa-kiosk-addon .
 ```
 
 This is only for testing; the image-pull store install above is the normal path.
@@ -356,7 +355,7 @@ detail: **[MODEL_PIPELINE.md](./MODEL_PIPELINE.md)**.
 ### 1. Name a piece with its HA `entity_id` → it auto-maps
 
 Set a furniture piece's **Name** (SweetHome Properties panel) to the exact HA
-entity_id (`light.kitchen_ceiling`, `climate.living_room_ac`, `camera.patio_cam`,
+entity_id (`light.kitchen_ceiling`, `climate.study_ac`, `camera.patio_cam`,
 `lock.front_door`, `cover.living_room_curtain`, `fan.bedroom_ceiling`, …). On
 import the mesh binds to that entity automatically — no tapping needed. The
 pipeline matches by **3D position**, not the internal OBJ part names, so it works

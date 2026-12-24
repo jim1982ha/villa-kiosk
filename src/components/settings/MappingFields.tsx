@@ -173,7 +173,7 @@ export interface ObjectsFieldProps {
  * model's own device; the hiding edit went with its pill. The search lists the model's
  * objects, those showing nothing first, each saying what it shows; picking one shows this device on it (bindMesh).
  * It replaced Villa's "Bound 3D objects" lists and Devices' "· 3D object: …" with its pencil.
- * ⚠️ SAID FOR WHAT IT IS, ON ITS ONE LINE (owner, 2026-11-12: "camera.storage_room" pointed at another camera read as
+ * ⚠️ SAID FOR WHAT IT IS, ON ITS ONE LINE (owner, 2026-11-12: "camera.<room>" pointed at another camera read as
  * a second device): each object by its cube (ObjectName, the same in the search's rows), its hover saying it is the
  * model's object and whom it shows; the search says what it moves, and when an object was re-mapped to this device
  * ("Re-mapped to this device · search to point it at another entity…", owner, 2026-11-12: it did not say so).
@@ -184,7 +184,7 @@ export interface ObjectsFieldProps {
  */
 export function ObjectsField({ entityId, objects, links, onAdd, onMoveTo, onGiveBack }: ObjectsFieldProps) {
   const nameOf = useEntityLabel();
-  // ⚠️ TWO FIELDS, WHAT THE MODEL HAS AND WHAT DRIVES IT (owner, 2026-11-21: "camera.server_room" beside "Re-mapped to
+  // ⚠️ TWO FIELDS, WHAT THE MODEL HAS AND WHAT DRIVES IT (owner, 2026-11-21: "camera.<room>" beside "Re-mapped to
   // this device · search to point it…" read as the old camera still linked): at the left the object's own name in the
   // model, greyed and fixed, its hover saying which device it showed originally; at the right which device drives it:
   // this one, a chosen value with its ✕ (back to the model's own device), when it was re-mapped here; empty, with its

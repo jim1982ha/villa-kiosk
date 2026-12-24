@@ -22,6 +22,7 @@ on:
       - "vite.config.ts"
       - "tsconfig.json"
       - "Dockerfile"
+      - "proxy-requirements.txt"
       - "rootfs/**"
       - "villa-kiosk/config.yaml"
       - ".github/workflows/build.yaml"
@@ -32,16 +33,54 @@ permissions:
   packages: write
 
 jobs:
-  # Every check runs first and the image waits for it. A backport merge on main skips them: its tree equals dev2's
-  # apart from main's own channel folders, and the backport refuses unless dev2's CI was green on that tree
-  # (tools/release.py names the commit "Backport dev2 ...").
+  # Every check runs first and the image waits for it. A backport merge on main skips them, but only a PROVEN one
+  # (security audit 2026-12-25: the skip used to follow the commit's name alone, so any push to main whose message
+  # began "Backport dev2 " published the stable image untested). `backport-proof` says yes only when the pushed
+  # commit is what tools/release.py backport makes: a merge whose second parent is a dev2 commit, whose tree equals
+  # that commit's outside main's own channel folders, and whose dev2 CI finished without a failure. Anything else
+  # is tested like any other push.
+  backport-proof:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      proven: ${{ steps.proof.outputs.proven }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          no() { echo "not a proven backport: $1"; echo "proven=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          [ "$REF_NAME" = main ] || no "not on main"
+          git log -1 --format=%s | grep -q '^Backport dev2 ' || no "not named a backport"
+          dev=$(git rev-parse -q --verify 'HEAD^2') || no "not a merge"
+          git rev-parse -q --verify 'HEAD^3' >/dev/null && no "more than two parents"
+          git merge-base --is-ancestor "$dev" origin/dev2 || no "its second parent is not on dev2"
+          # main's own folders, written by CI alone: named here, never read from the pushed commit (a new
+          # top-level file on its first parent, say a build tool's config, would otherwise pass as "main's own")
+          stray=$(git diff --name-only "$dev" HEAD | cut -d/ -f1 | sort -u | grep -vxF -e villa-kiosk-dev2 -e vesta-agent-dev || true)
+          [ -z "$stray" ] || no "its tree differs from dev2 in: $(echo $stray)"
+          runs=$(gh api "repos/$REPO/actions/runs?head_sha=$dev&per_page=50") || no "dev2's CI could not be read"
+          echo "$runs" | jq -e '(.workflow_runs | length) > 0
+            and all(.workflow_runs[]; .status == "completed")
+            and all(.workflow_runs[]; .conclusion == "success" or .conclusion == "skipped")' >/dev/null \
+            || no "dev2's CI for $dev is not green"
+          echo "a proven backport of dev2 $dev"; echo "proven=true" >> "$GITHUB_OUTPUT"
+
   checks:
-    if: ${{ !(github.ref_name == 'main' && startsWith(github.event.head_commit.message, 'Backport dev2 ')) }}
+    needs: [backport-proof]
+    if: ${{ needs.backport-proof.outputs.proven != 'true' }}
     uses: ./.github/workflows/ci.yaml
 
   build:
-    needs: [checks]
-    if: ${{ !cancelled() && (needs.checks.result == 'success' || needs.checks.result == 'skipped') }}
+    needs: [backport-proof, checks]
+    if: ${{ !cancelled() && needs.backport-proof.result == 'success' && (needs.checks.result == 'success' || needs.checks.result == 'skipped') }}
     # ⚠️ EACH ARCH ON ITS OWN HARDWARE (2026-10-05): aarch64 built on an amd64 runner, its nginx/apk
     # stage under QEMU. GitHub's arm64 runner (free for a public repository) builds it natively; the
     # npm stage runs on the runner's own platform either way (BUILDPLATFORM), and the lockfile carries
@@ -105,13 +144,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # ⚠️ START THE IMAGE BEFORE PUBLISHING IT (2.496.303). The base image and
-      # its packages float on purpose (the Dockerfile's BUILD_FROM comment):
-      # every build takes the newest, so a base change that breaks nginx or the
-      # proxy would build green and reach the wall. Pinning was weighed and not
-      # taken; instead the image is started here, on its own hardware, and
-      # published only once its Docker HEALTHCHECK says healthy and it serves
-      # the app. The build below reuses this one's layers (same cache).
+      # ⚠️ START THE IMAGE BEFORE PUBLISHING IT (2.496.303). The base images are
+      # named by digest in the Dockerfile (2026-12-25), but the packages added
+      # on top (nginx, python3) are Alpine's newest at each build, so a package
+      # change that breaks nginx or the proxy would build green and reach the
+      # wall. The image is started here, on its own hardware, and published
+      # only once its Docker HEALTHCHECK says healthy and it serves the app.
+      # The build below reuses this one's layers (same cache).
       - name: Build for the start-up test
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
@@ -121,8 +160,6 @@ jobs:
           load: true
           push: false
           provenance: false
-          build-args: |
-            BUILD_FROM=ghcr.io/home-assistant/${{ matrix.arch }}-base:latest
           tags: vesta-startup-test:ci
           cache-from: type=gha,scope=${{ matrix.arch }}
 
@@ -157,11 +194,8 @@ jobs:
           platforms: ${{ matrix.platform }}
           push: true
           provenance: false
-          # Floating tag, not a pinned digest — deliberate, see Dockerfile's
-          # BUILD_FROM comment: automatic HA base-image security patches over
-          # byte-for-byte reproducible builds.
-          build-args: |
-            BUILD_FROM=ghcr.io/home-assistant/${{ matrix.arch }}-base:latest
+          # The base image is the Dockerfile's, by digest, picked by the
+          # platform built: nothing about it is passed from here.
           # Computed in `meta`: the version tag always, `:latest` only on main.
           tags: ${{ steps.meta.outputs.tags }}
           labels: |

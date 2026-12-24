@@ -211,7 +211,7 @@ which works just as well.
 ### Name a piece with its HA `entity_id`
 
 Set a furniture piece's **Name** to the exact entity ID (`light.kitchen_ceiling`,
-`climate.living_room_ac`, `camera.patio_cam`, …) and the mesh binds to that
+`climate.study_ac`, `camera.patio_cam`, …) and the mesh binds to that
 entity on import. The pipeline matches by **3D position**, not by the internal
 OBJ part names, so this works even though SweetHome renames parts to things like
 `Sphere_1_1017`.
@@ -306,9 +306,9 @@ meshes survived as separate objects:
 ```
 Done!  14 mesh(es) in the GLB:
   • Structure                                         212,847 tris
-  • camera.livingroom_cam                               1,204 tris  ← entity (clickable)
-  • climate.living_room_air_conditioner                   892 tris  ← entity (clickable)
-  • cover.curtain_living_room_big                         180 tris  ← entity (clickable)
+  • camera.example_living                               1,204 tris  ← entity (clickable)
+  • climate.example_living_ac                             892 tris  ← entity (clickable)
+  • cover.example_curtain                                 180 tris  ← entity (clickable)
   ...
 ```
 

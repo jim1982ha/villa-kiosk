@@ -86,13 +86,17 @@ Access control (why this proxy authenticates at all):
   the mapping the browser holds, and the guest surfaces scan whole domains
   (power sensors, the weather station), so a per-entity mirror would either
   duplicate that rule or break those surfaces. Domain is the line this
-  process can hold on its own.
+  process can hold on its own. Two things are narrowed further (security
+  audit, 2026-12-25): a sensor that detects someone, for a profile denied
+  the sensor type (_read_allowed), and the answers that name no entity
+  (the device list, the system's configuration), relayed field by field
+  (ha-commands.json `results`, _narrow_result).
 
 Security notes:
   * Request smuggling (aiohttp CVE-2025-53643) affects only aiohttp's *pure
-    Python* HTTP parser; the Alpine `py3-aiohttp` package ships the compiled
-    (llhttp) C extension, so that path is not in use. Keep the HA base image
-    current so aiohttp stays patched.
+    Python* HTTP parser; the wheel installed from `proxy-requirements.txt` ships
+    the compiled (llhttp) C extension, so that path is not in use. Raise the
+    pin there (with its hashes) to stay patched.
   * `rest_handler` strips the client's `Transfer-Encoding`/`Content-Length`
     (see HOP_BY_HOP) and lets aiohttp re-frame the forwarded body, so a client
     cannot desync nginx and Core via conflicting framing headers.
@@ -103,6 +107,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import math
 import os
@@ -280,10 +285,23 @@ def _bump_session_epoch() -> int:
     return nxt
 
 
+def _passcode_fingerprint(role: str) -> str:
+    """A keyed hash of the profile's passcode as it is set NOW, mixed into every
+    signature of that profile: changing, setting or emptying a profile's
+    passcode ends every session of that profile, on every device, and leaves
+    the other profiles' sessions alone. A session used to outlive the passcode
+    it was opened with, for up to session_days (a guest who had left kept the
+    doors). Never the passcode itself: only this hash enters the signed text,
+    and the cookie carries the signature alone. Read fresh, like every option:
+    a new passcode needs no restart to end the old sessions."""
+    return hmac.new(_session_secret(), f"passcode.{role}.{_configured_pin(role)}".encode(),
+                    hashlib.sha256).hexdigest()
+
+
 def _sign_session(role: str, exp: int) -> str:
     return hmac.new(
         _session_secret(),
-        f"{role}.{exp}.{_session_epoch()}".encode(),
+        f"{role}.{exp}.{_session_epoch()}.{_passcode_fingerprint(role)}".encode(),
         hashlib.sha256,
     ).hexdigest()
 
@@ -425,7 +443,12 @@ def _load_ha_commands() -> dict:
 HA_COMMANDS = _load_ha_commands()
 # Anything outside these reaching call_service/services/* from a non-owner
 # session did not come from a kiosk button.
-ALLOWED_SERVICE_DOMAINS = frozenset(HA_COMMANDS.get("serviceDomains", ()))
+# ⚠️ EACH DOMAIN WITH ITS SERVICES, NEVER THE DOMAIN ALONE (security audit K1-2, 2026-12-25): `scene` in a list of
+# domains let a guest send scene.apply, which sets any device to any state (an alarm panel, an automation).
+# FAIL CLOSED: a table that is not {domain: [services]} allows no service at all.
+_SERVICES = HA_COMMANDS.get("serviceDomains") if isinstance(HA_COMMANDS.get("serviceDomains"), dict) else {}
+ALLOWED_SERVICES = {str(d): frozenset(str(x) for x in v) for d, v in _SERVICES.items() if isinstance(v, list)}
+ALLOWED_SERVICE_DOMAINS = frozenset(ALLOWED_SERVICES)
 # homeassistant.* also holds system-level services (restart, stop,
 # reload_core_config, set_location, ...) — only the generic toggle.
 ALLOWED_HOMEASSISTANT_SERVICES = frozenset(HA_COMMANDS.get("homeassistantServices", ()))
@@ -483,7 +506,7 @@ def _light_scenes_from(answer: object) -> frozenset[str] | None:
 async def _learn_light_scenes(session: ClientSession) -> None:
     """Ask Core which scene choices sit on a light's device, every LIGHT_SCENES_REFRESH_S. Best-effort: a failed
     ask keeps the last answer (none before the first)."""
-    global _LIGHT_SCENE_SELECTS
+    global _LIGHT_SCENE_SELECTS, _SENSOR_CLASSES
     while True:
         try:
             async with session.post(f"http://{SUPERVISOR}/core/api/template", headers=AUTH,
@@ -491,14 +514,25 @@ async def _learn_light_scenes(session: ClientSession) -> None:
                                     timeout=ClientTimeout(total=20)) as resp:
                 if resp.status == 200 and (found := _light_scenes_from(await resp.text())) is not None:
                     _LIGHT_SCENE_SELECTS = found
+            async with session.post(f"http://{SUPERVISOR}/core/api/template", headers=AUTH,
+                                    json={"template": SENSOR_CLASSES_TEMPLATE},
+                                    timeout=ClientTimeout(total=20)) as resp:
+                if resp.status == 200 and (classes := _sensor_classes_from(await resp.text())) is not None:
+                    _SENSOR_CLASSES = classes
         except (ClientError, OSError, asyncio.TimeoutError, ValueError) as e:
-            print(f"[supervisor-proxy] light scenes: {type(e).__name__}", flush=True)
+            print(f"[supervisor-proxy] light scenes and sensor classes: {type(e).__name__}", flush=True)
         await asyncio.sleep(LIGHT_SCENES_REFRESH_S)
+
+
+#: One entity, as this process is willing to judge it: `<domain>.<object>` in plain characters. Anything else (the
+#: word for every entity, capitals, a comma: the villa's system splits "a.b, c.d" into two) is not judged, so refused.
+_CALL_ENTITY_RE = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 
 
 def _call_targets(obj: dict) -> list[str] | None:
     """The entity ids a call_service frame names (its target and its service_data), or None when it names none or
-    aims at an area, a device, a floor or a label — a target this process cannot judge entity by entity."""
+    aims at an area, a device, a floor or a label — a target this process cannot judge entity by entity. None too
+    when it names anything that is not one plain entity id (_CALL_ENTITY_RE)."""
     ids: list[str] = []
     for part in (obj.get("target"), obj.get("service_data")):
         if part is None:
@@ -511,10 +545,20 @@ def _call_targets(obj: dict) -> list[str] | None:
         if e is None:
             continue
         for x in (e if isinstance(e, list) else [e]):
-            if not isinstance(x, str):
+            if not isinstance(x, str) or not _CALL_ENTITY_RE.fullmatch(x):
                 return None
             ids.append(x)
     return ids or None
+
+
+def _rest_call_targets(body: bytes | None) -> list[str] | None:
+    """The same answer for the REST twin (POST services/<domain>/<service>), whose body is the call's data: the
+    entities it names, or None for a body that names none or cannot be read."""
+    try:
+        data = json.loads(body) if body else None
+    except (ValueError, RecursionError):
+        return None
+    return _call_targets({"service_data": data, "target": data.get("target")}) if isinstance(data, dict) else None
 
 
 # The entity domains a non-owner session may read — see the docstring's
@@ -523,20 +567,132 @@ READ_DOMAINS = frozenset(HA_COMMANDS.get("readDomains", ()))
 # Read only by a profile that may view cameras: a camera, and a picture (an `image.` entity, shown as a camera).
 _CAMERA_DOMAINS = frozenset({"camera", "image"})
 
+# ⚠️ WHO IS HOME IS NOT A GUEST'S TO WATCH (security audit K2-4, 2026-12-25). The page shows a profile denied the
+# sensor type no motion and no presence detector (permissions.profileView: no toast, no beam, no "Latest movement"),
+# yet every such sensor's state and history were relayed to it. A sensor that DETECTS someone (ha-commands.json
+# `detection`, the page's own rule) now reaches such a profile only when the villa's settings give it one to show:
+# a device drawn as a type the profile may see, the linked entity of one, or the villa's empty / occupied sensor.
+# Each sensor's class comes from the villa's system (one template, every LIGHT_SCENES_REFRESH_S); until it has
+# answered, and for a sensor it did not list, a sensor counts as one that detects: FAIL CLOSED.
+#: What each profile's screens never draw (roles.json deniedTypes); a profile the table does not know is denied all.
+ROLE_DENIED_TYPES = {str(r): frozenset(row.get("deniedTypes") or ()) for r, row in (ROLES_TABLE.get("profiles") or {}).items()
+                     if isinstance(row, dict)}
+_SENSOR_CLASSES: dict[str, str | None] | None = None
+SENSOR_CLASSES_TEMPLATE = (
+    "{% set ns = namespace(out=[]) %}{% for s in states.binary_sensor %}"
+    "{% set ns.out = ns.out + [[s.entity_id, s.attributes.device_class | default(none)]] %}{% endfor %}"
+    "{{ ns.out | tojson }}"
+)
+
+
+def _sensor_classes_from(answer: object) -> dict | None:
+    """{sensor: its device_class or None} in Core's answer to SENSOR_CLASSES_TEMPLATE, or None when it is not one: an
+    unreadable answer keeps the last good one."""
+    if isinstance(answer, str):
+        try:
+            answer = json.loads(answer)
+        except ValueError:
+            return None
+    if not isinstance(answer, list) or not all(
+            isinstance(e, list) and len(e) == 2 and isinstance(e[0], str) and (e[1] is None or isinstance(e[1], str))
+            for e in answer):
+        return None
+    return {e[0]: e[1] for e in answer}
+
+
+def _detects(entity_id: str) -> bool:
+    """Whether this entity is a sensor that detects someone, as far as this process knows (the note above)."""
+    domain = entity_id.partition(".")[0]
+    if not any(domain in types for types in ROLE_DENIED_TYPES.values()):
+        return False                     # no profile is denied its type: nothing to withhold
+    if _SENSOR_CLASSES is None or entity_id not in _SENSOR_CLASSES:
+        return True
+    return detects_presence(entity_id, _SENSOR_CLASSES[entity_id])
+
+
+def _shown_by_settings(doc, denied: frozenset) -> frozenset:
+    """The entities the villa's settings give a profile to show, whatever their own type: a device drawn as a type
+    the profile is not denied, the linked entity of one, and the villa's empty / occupied sensor."""
+    doc = doc if isinstance(doc, dict) else {}
+    shown = {doc.get("presenceSensor")}
+    for entity_id, m in (doc.get("entityMap") if isinstance(doc.get("entityMap"), dict) else {}).items():
+        if isinstance(m, dict) and isinstance(m.get("type"), str) and m["type"] not in denied:
+            shown.update((entity_id, m.get("linkedEntityId")))
+    return frozenset(e for e in shown if isinstance(e, str) and e)
+
+
+#: Fields of an entity's registry row no profile but the owner is given
+ENTITY_ROW_WITHHELD = frozenset({"unique_id", "config_entry_id", "config_subentry_id"})
+
+
+def _settings_show(role: str, entity_id: str) -> bool:
+    """Whether the villa's settings give this profile this entity to show (_shown_by_settings), worked out once per
+    change of the settings."""
+    denied = ROLE_DENIED_TYPES.get(role)
+    if denied is None:
+        return False
+    reading = DEVICE_CONFIG.held()
+    return entity_id in reading.derived(f"shown to {role}", lambda: _shown_by_settings(reading.value, denied))
+
+
 def _read_allowed(role: str, entity_id: str) -> bool:
     """Whether this role may see this entity at all. Owner is exempt; everyone
-    else is held to READ_DOMAINS, and to `viewCameras` for a camera or a picture."""
+    else is held to READ_DOMAINS, to `viewCameras` for a camera or a picture, and, for a profile denied the type of
+    a sensor that detects someone, to the sensors the villa's settings give it to show."""
     if _may(role, "administer"):
         return True
+    entity_id = str(entity_id)
     if _scene_select(entity_id):
         return True                      # a light's scene choice: read by every profile (ha-commands.json)
-    domain = str(entity_id).partition(".")[0]
+    domain = entity_id.partition(".")[0]
     if domain not in READ_DOMAINS:
         return False
-    return domain not in _CAMERA_DOMAINS or _may(role, "viewCameras")
+    if domain in _CAMERA_DOMAINS:
+        return _may(role, "viewCameras")
+    if domain in ROLE_DENIED_TYPES.get(role, (domain,)) and _detects(entity_id):
+        return _settings_show(role, entity_id)
+    return True
 
 
-def _relay_to_client(role: str, text: str) -> str | None:
+# ⚠️ AN ANSWER THAT NAMES NO ENTITY PASSED WHOLE (security audit K2-4): a guest read every device's maker, model,
+# hardware address and configuration page, and the villa's coordinates and addresses. ha-commands.json `results`
+# says, command by command, the only fields a profile that is not the owner's is answered. FAIL CLOSED: a command
+# named there with no readable field list answers no field.
+RESULT_FIELDS: dict[str, tuple[frozenset, frozenset]] = {
+    str(command): (frozenset(str(f) for f in (row.get("keep") or ()) if isinstance(row, dict)),
+                   frozenset(str(f) for f in (row.get("compare") or ()) if isinstance(row, dict)))
+    for command, row in (HA_COMMANDS.get("results") if isinstance(HA_COMMANDS.get("results"), dict) else {}).items()
+    if isinstance(row, dict)}
+#: This run's own key for the marks: a mark says "the same value" and nothing else, and is no use after a restart.
+_MARK_KEY = secrets.token_bytes(16)
+
+
+def _mark(value, folded: bool = False):
+    """A value the page only compares, as a mark equal exactly when the values are: nothing or empty stays so (the
+    page asks whether a device has one), a list is marked item by item (hardware addresses compare whatever their
+    letters' case: `folded`), anything else becomes a short keyed digest."""
+    if value is None or value == "":
+        return value
+    if isinstance(value, (list, tuple)):
+        return [_mark(v, True) for v in value]
+    text = str(value).lower() if folded else str(value)
+    return "~" + hmac.new(_MARK_KEY, text.encode("utf-8"), hashlib.sha256).hexdigest()[:20]
+
+
+def _narrow_result(command: str, result):
+    """One answer (an object, or a list of them) with only the fields RESULT_FIELDS names for its command."""
+    keep, compare = RESULT_FIELDS[command]
+
+    def row(r):
+        return {k: (v if k in keep else _mark(v)) for k, v in r.items() if k in keep or k in compare}
+    if isinstance(result, dict):
+        return row(result)
+    if isinstance(result, list):
+        return [row(r) for r in result if isinstance(r, dict)]
+    return None
+
+
+def _relay_to_client(role: str, text: str, asked: dict | None = None) -> str | None:
     """The one place a Core→browser websocket frame is judged for a non-owner
     session: the text to forward — narrowed when it lists entities — or None
     to drop it.
@@ -545,7 +701,8 @@ def _relay_to_client(role: str, text: str) -> str | None:
     is a state_changed event (or any event naming an entity) for an entity the
     role may not read. A result that is a list of entities
     keeps only what the role may read. Anything unreadable as JSON is dropped: Core speaks
-    JSON, and a frame this process cannot judge must not pass on its say-so."""
+    JSON, and a frame this process cannot judge must not pass on its say-so.
+    `asked`: this socket's commands whose answer is narrowed field by field (id → command: RESULT_FIELDS)."""
     if _may(role, "administer"):
         return text
     try:
@@ -572,9 +729,19 @@ def _relay_to_client(role: str, text: str) -> str | None:
         return text
     if kind == "result":
         res = obj.get("result")
+        try:
+            command = asked.pop(obj.get("id"), None) if asked else None
+        except TypeError:
+            return None                  # an id nothing was asked under
+        if command is not None:
+            if "result" in obj:
+                obj["result"] = _narrow_result(command, res)
+            return json.dumps(obj, separators=(",", ":"))
         if isinstance(res, list) and any(isinstance(e, dict) and "entity_id" in e for e in res):
             obj["result"] = [
-                e for e in res
+                # without what names the hardware behind it (a serial or an address), which no screen reads
+                {k: v for k, v in e.items() if k not in ENTITY_ROW_WITHHELD} if isinstance(e, dict) else e
+                for e in res
                 if not isinstance(e, dict) or "entity_id" not in e or _read_allowed(role, str(e["entity_id"]))
             ]
             return json.dumps(obj, separators=(",", ":"))
@@ -603,12 +770,20 @@ def _service_call_allowed(role: str, domain: str, service: str, targets: list[st
     permissions.ts's category/type matrix would otherwise show them."""
     if _may(role, "administer"):
         return True
+    # ⚠️ ONE RULE FOR EVERY CALL (security audit K1-2 / K2-2, 2026-12-25): the service is one the table names, and the
+    # call names its devices one by one (`targets`: _call_targets; none, or an area, a device, a label: refused), each
+    # of a domain this profile may control. The domain alone used to pass: scene.apply set any device to any state,
+    # and homeassistant.toggle reached a siren, a script or an automation by naming it.
+    if not targets:
+        return False
     if domain == "homeassistant":
-        return service in ALLOWED_HOMEASSISTANT_SERVICES
+        # a general service acts on whatever it is aimed at: every device it names is in a domain of the table
+        return service in ALLOWED_HOMEASSISTANT_SERVICES and all(
+            t.partition(".")[0] in ALLOWED_SERVICE_DOMAINS for t in targets)
     if SCENE_SELECT_DOMAIN and domain == SCENE_SELECT_DOMAIN and domain not in ALLOWED_SERVICE_DOMAINS:
-        # a light's scene choice only, named entity by entity (`targets`; the REST twin names none: refused)
-        return service in SCENE_SELECT_SERVICES and bool(targets) and all(_scene_select(t) for t in targets)
-    return domain in ALLOWED_SERVICE_DOMAINS
+        # a light's scene choice only, named entity by entity
+        return service in SCENE_SELECT_SERVICES and all(_scene_select(t) for t in targets)
+    return service in ALLOWED_SERVICES.get(domain, ()) and all(t.partition(".")[0] == domain for t in targets)
 
 
 def _public_model_access() -> bool:
@@ -841,10 +1016,19 @@ async def ws_handler(request: web.Request):
         f"ws://{SUPERVISOR}/core/websocket", headers=AUTH, heartbeat=30, max_msg_size=WS_MAX_MSG_BYTES,
     ) as upstream:
 
+        asked: dict = {}      # id → command, for the answers narrowed field by field (_relay_to_client, RESULT_FIELDS)
+
         async def to_upstream() -> None:
             async for msg in client:
                 if msg.type == WSMsgType.TEXT:
                     data = msg.data
+                    # ⚠️ A FRAME THIS PROCESS CANNOT READ IS NEVER PASSED ON ITS SAY-SO (security audit K1-7,
+                    # 2026-12-25): it went to the villa's system unjudged, past every rule below, on the hope that
+                    # both programs refuse the same text. The rule _relay_to_client already follows the other way.
+                    if (unreadable := _ws_unreadable_refusal(role, data)):
+                        await client.send_json({"id": None, "type": "result", "success": False,
+                                                "error": {"code": "unauthorized", "message": unreadable}})
+                        continue
                     # The browser has no token, so rewrite the auth handshake.
                     try:
                         obj = json.loads(data)
@@ -873,11 +1057,16 @@ async def ws_handler(request: web.Request):
                                 "error": {"code": "unauthorized", "message": refusal},
                             })
                             continue
+                        elif obj.get("type") in RESULT_FIELDS and not _may(role, "administer"):
+                            asked[obj["id"]] = obj["type"]      # its id is a whole number: _ws_frame_refusal
                     except (ValueError, TypeError):
-                        pass
+                        if not _may(role, "administer"):
+                            continue                    # not judged, so not passed on (K1-7)
                     await upstream.send_str(data)
                 elif msg.type == WSMsgType.BINARY:
-                    await upstream.send_bytes(msg.data)
+                    # the page sends none; one that is not the owner's is dropped unjudged (K1-7)
+                    if _may(role, "administer"):
+                        await upstream.send_bytes(msg.data)
                 else:
                     break
             await upstream.close()
@@ -885,7 +1074,7 @@ async def ws_handler(request: web.Request):
         async def to_client() -> None:
             async for msg in upstream:
                 if msg.type == WSMsgType.TEXT:
-                    if (out := _relay_to_client(role, msg.data)) is not None:
+                    if (out := _relay_to_client(role, msg.data, asked)) is not None:
                         await client.send_str(out)
                 elif msg.type == WSMsgType.BINARY:
                     await client.send_bytes(msg.data)
@@ -1010,11 +1199,28 @@ def _ws_frame_refusal(role: str, obj: dict) -> str | None:
         role, str(obj.get("domain", "")), str(obj.get("service", "")), _call_targets(obj),
     ):
         return "This profile may not call this service."
+    if msg_type in RESULT_FIELDS and (isinstance(obj.get("id"), bool) or not isinstance(obj.get("id"), int)):
+        # its answer is narrowed by the id it comes back under: one this process cannot follow is not asked
+        return "This profile may not send this command."
     return None
 
 
-def _rest_call_allowed(role: str, tail: str) -> bool:
-    """Whether a non-owner session's REST call may reach Core. Owner is exempt.
+def _ws_unreadable_refusal(role: str, data) -> str | None:
+    """Why a websocket text frame is refused before anything reads its fields, or None: for a profile that is not the
+    owner's, text that is not ONE JSON object (not JSON at all, a list of commands, a bare value). The owner's frames
+    are passed on as before."""
+    if _may(role, "administer"):
+        return None
+    try:
+        obj = json.loads(data)
+    except (ValueError, TypeError, RecursionError):
+        return "This profile may not send this command."
+    return None if isinstance(obj, dict) else "This profile may not send this command."
+
+
+def _rest_call_allowed(role: str, tail: str, body: bytes | None = None) -> bool:
+    """Whether a non-owner session's REST call may reach Core. Owner is exempt. `body`: what the call carries (a
+    service call names its devices there: _rest_call_targets).
 
     DEFAULT DENY. This function used to end in `return True`, so it only
     blocked the paths someone had thought to name — and a path that merely
@@ -1044,7 +1250,7 @@ def _rest_call_allowed(role: str, tail: str) -> bool:
     if m:
         # HA's REST API accepts POST /api/services/<domain>/<service> as an
         # exact equivalent of the websocket's call_service — same allowlist.
-        return _service_call_allowed(role, m.group(1), m.group(2))
+        return _service_call_allowed(role, m.group(1), m.group(2), _rest_call_targets(body))
     if t.startswith(_CAMERA_REST_PREFIXES) and not _may(role, "viewCameras"):
         # The same capability the websocket's camera commands ask for — see
         # _ws_frame_refusal. permissions.ts hides cameras from such a role,
@@ -1057,7 +1263,8 @@ async def rest_handler(request: web.Request) -> web.StreamResponse:
     """Relay a REST call to Core, adding the Supervisor Bearer token."""
     role = _role_for(request)
     tail = request.match_info.get("path", "")
-    if not _rest_call_allowed(role, tail):
+    body = await request.read()
+    if not _rest_call_allowed(role, tail, body):
         return _forbidden("This profile may not access this endpoint.")
     if not _rest_query_allowed(role, tail, request.query):
         return _forbidden("This profile may not read these entities.")
@@ -1066,7 +1273,6 @@ async def rest_handler(request: web.Request) -> web.StreamResponse:
     headers = {k: v for k, v in request.headers.items() if k.lower() not in HOP_BY_HOP}
     headers["Authorization"] = f"Bearer {TOKEN}"
 
-    body = await request.read()
     async with session.request(
         request.method, url, params=request.query, data=body or None,
         headers=headers, allow_redirects=False,
@@ -1577,9 +1783,11 @@ ELEVATION_MAX_WRITES = 16
 # villa for five minutes, repeatedly and indefinitely. A lockout must punish
 # the guesser, not the victim.
 #
-# PER-ROLE (global) is kept as a much looser backstop, because per-client
-# limiting alone is defeated by rotating source IPs. A 4-digit PIN is only
-# 10,000 possibilities, so the global tier is what bounds a distributed guess.
+# PER-ROLE (global) is the backstop, because per-client limiting alone is
+# defeated by rotating source IPs. A 4-digit PIN is only 10,000 possibilities,
+# so the global tier is what bounds a distributed guess: its lock grows at each
+# round (_auth_locks). Sessions already signed in never meet it, nor does the
+# villa's sidebar (auth_verify_handler).
 #
 # Both dicts are pruned (see _prune_auth_failures) so an attacker cycling
 # source addresses cannot grow them without limit — the fixed-size-by-
@@ -1590,59 +1798,105 @@ ELEVATION_MAX_WRITES = 16
 #: tablet; long enough that an idle socket is not doing work.
 WS_RECHECK_SECONDS = 30
 
-AUTH_MAX_FAILURES = 5            # per client IP, per role
-AUTH_GLOBAL_MAX_FAILURES = 50    # per role, all clients combined
-AUTH_GLOBAL_LOCKOUT_SECONDS = 900
-AUTH_TRACK_MAX_CLIENTS = 2048    # hard cap on tracked (role, ip) pairs
-_auth_failures: dict = {}                                    # (role, ip) -> state
+AUTH_MAX_FAILURES = 5            # per client address, per bucket
+AUTH_GLOBAL_MAX_FAILURES = 50    # per bucket, all callers combined, inside the window below
+#: The stretch the bucket's wrong tries are counted over. It was the 900 s of the wait itself, a RATE anyone could
+#: stay under: 49 wrong passcodes every quarter of an hour, 4,700 a day, every 4-digit passcode in two days, with no
+#: lock ever (security audit, 2026-12-25). A week holds the same count to about 7 a day.
+AUTH_GLOBAL_WINDOW_SECONDS = 7 * 86400
+AUTH_GLOBAL_LOCKOUT_SECONDS = 900          # a bucket's FIRST lock, for every caller
+AUTH_GLOBAL_LOCKOUT_MAX_SECONDS = 86400    # ...doubled at each further lock, up to this
+#: With no wrong try at all for this long, the next lock is one step shorter again.
+AUTH_GLOBAL_QUIET_SECONDS = 86400
+AUTH_TRACK_MAX_CLIENTS = 2048    # hard cap on tracked callers, PER BUCKET
+_auth_failures: dict = {}                                    # (bucket, ip) -> state
 
-#: ⚠️ TIMESTAMPS, NOT A COUNT, AND THE DIFFERENCE IS A LOCKED-OUT VILLA. This
-#: was `{"count": 0, "last": 0.0}` per role, written in exactly two places —
-#: incremented on a wrong PIN, and reset inside `_lockout_remaining` only AFTER
-#: it had already fired. Nothing aged it while it was still below the limit, so
-#: it was monotonic from process start to 50: the fiftieth CUMULATIVE mistyped
-#: PIN for a role, across every guest and every tablet, on an add-on that runs
-#: for weeks, locked that role out from every source address for 900 s — the
-#: owner included.
+#: A bucket's wrong tries from every address, newest last: TIMESTAMPS, NOT A COUNT. A bare count, aged by nothing,
+#: once locked a villa out on the fiftieth mistyped passcode of its whole uptime; `_note_global_failure` drops what
+#: left the window and keeps only the newest `AUTH_GLOBAL_MAX_FAILURES`, all the question "are there N inside the
+#: window" can need.
 #:
-#: That is the outcome this limiter was rewritten to prevent, in the note eight
-#: lines above: "A lockout must punish the guesser, not the victim." A backstop
-#: against a distributed guess has to be a RATE, and a rate needs the window
-#: applied while the count is still below the limit.
-#:
-#: Bounded by construction: `_note_global_failure` drops what has aged out and
-#: keeps only the newest `AUTH_GLOBAL_MAX_FAILURES`, which is all the question
-#: "are there N inside the window" can need.
-#:
-#: Keyed by BUCKET — a profile, SUPERADMIN or AGENT — and created on first use,
-#: so a new door needs no entry here (the agent's used to be a bare "agent"
-#: literal, 1,500 lines before the AGENT constant it had to equal).
+#: Keyed by BUCKET (a profile, SUPERADMIN or AGENT) and created on first use, so a new door needs no entry here.
 _auth_failures_global: dict = defaultdict(list)
 
+#: A bucket that has been locked: {"strikes": locks in a row, "until": when the lock ends, "since": wrong tries since
+#: it ended, "quiet": the moment its quiet time is counted from (the lock's end, or the last wrong try after it)}.
+#:
+#: ⚠️ THE WAIT GROWS, AND A LOCKED BUCKET IS ON WATCH. The first lock comes at AUTH_GLOBAL_MAX_FAILURES wrong tries
+#: inside the window and lasts AUTH_GLOBAL_LOCKOUT_SECONDS; from then on every AUTH_MAX_FAILURES further wrong tries
+#: lock it again, twice as long each time, up to AUTH_GLOBAL_LOCKOUT_MAX_SECONDS. Each AUTH_GLOBAL_QUIET_SECONDS with
+#: no wrong try takes one step back. The tries that caused a lock stay counted in the window (a lock does not empty
+#: it), or "fifty, a short lock, a quiet day, fifty more" would be fifty a day. The most a guesser gets, whatever the
+#: pace and however many addresses: about 10 tries a day, so every 4-digit passcode takes close to three years
+#: (tests/proxy-rules.py plays the three paces). ⚠️ IN MEMORY: a restart of the add-on forgets it, which no caller
+#: can cause.
+_auth_locks: dict = {}
 
-def _note_global_failure(role: str, now: float = None) -> None:
-    """Record one wrong PIN against a role, from any source address."""
+
+def _lock_max_strikes() -> int:
+    """The number of locks in a row at which the wait reaches its ceiling: counted no further, so the way back
+    down is never longer than that many quiet stretches."""
+    n = 1
+    while AUTH_GLOBAL_LOCKOUT_SECONDS * 2 ** (n - 1) < AUTH_GLOBAL_LOCKOUT_MAX_SECONDS:
+        n += 1
+    return n
+
+
+def _lock_seconds(strikes: int) -> int:
+    """How long a bucket's `strikes`-th lock in a row lasts."""
+    return min(AUTH_GLOBAL_LOCKOUT_SECONDS * 2 ** (max(1, strikes) - 1), AUTH_GLOBAL_LOCKOUT_MAX_SECONDS)
+
+
+def _lock_strikes(bucket: str, now: float) -> int:
+    """The locks in a row this bucket stands at now: one fewer for each quiet stretch since its last lock ended
+    or its last wrong try after it. A bucket back at none is forgotten once its window has emptied."""
+    st = _auth_locks.get(bucket)
+    if st is None:
+        return 0
+    if now < st["until"]:
+        return st["strikes"]
+    left = max(0, st["strikes"] - int((now - st["quiet"]) // AUTH_GLOBAL_QUIET_SECONDS))
+    # ⚠️ FORGOTTEN ONLY ONCE THE WINDOW NO LONGER HOLDS A LOCK'S WORTH OF TRIES (review, 2026-12-25): forgotten
+    # after one quiet day, with the fifty tries still counted for the week, the next single mistyped passcode locked
+    # the profile for everyone. Back at no strike it stays on watch: AUTH_MAX_FAILURES wrong tries lock it again.
+    if left == 0 and sum(1 for t in _auth_failures_global[bucket]
+                         if now - t < AUTH_GLOBAL_WINDOW_SECONDS) < AUTH_GLOBAL_MAX_FAILURES:
+        _auth_locks.pop(bucket, None)
+    return left
+
+
+def _note_global_failure(role: str, now: float = None) -> int:
+    """Record one wrong try against a bucket, from any source address. Answers the seconds of the lock this try
+    STARTED, 0 when it started none (the caller tells the owner: _auth_failed)."""
     moment = time.monotonic() if now is None else now
     hits = _auth_failures_global[role]
     hits.append(moment)
-    fresh = [t for t in hits if moment - t < AUTH_GLOBAL_LOCKOUT_SECONDS]
+    fresh = [t for t in hits if moment - t < AUTH_GLOBAL_WINDOW_SECONDS]
     hits[:] = fresh[-AUTH_GLOBAL_MAX_FAILURES:]
+    st = _auth_locks.get(role)
+    if st is not None and moment < st["until"]:
+        return 0                                  # already locked: a try let through (the sidebar's) starts nothing
+    strikes = _lock_strikes(role, moment)
+    st = _auth_locks.get(role)
+    if st is not None:                            # on watch: this try ends its quiet time
+        st.update(strikes=strikes, quiet=moment, since=st["since"] + 1)
+        due = st["since"] >= AUTH_MAX_FAILURES
+    else:
+        due = len(hits) >= AUTH_GLOBAL_MAX_FAILURES
+    if not due:
+        return 0
+    strikes = min(strikes + 1, _lock_max_strikes())
+    wait = _lock_seconds(strikes)
+    _auth_locks[role] = {"strikes": strikes, "until": moment + wait, "since": 0, "quiet": moment + wait}
+    return wait
 
 
 def _global_locked_for(role: str, now: float = None) -> int:
-    """Seconds this ROLE is locked out for, from every address, or 0.
-
-    ⚠️ A RATE: `AUTH_GLOBAL_MAX_FAILURES` failures inside one window. The wait
-    ends when the OLDEST of them ages out, so a guesser who stops is released on
-    the window and one who continues is not.
-    """
+    """Seconds this BUCKET is locked for, from every address, or 0. ⚠️ A SET END, not a rate: the wait is the
+    one the lock started with, and wrong tries let through meanwhile (the sidebar's) do not move it."""
     moment = time.monotonic() if now is None else now
-    hits = [t for t in _auth_failures_global[role]
-            if moment - t < AUTH_GLOBAL_LOCKOUT_SECONDS]
-    _auth_failures_global[role][:] = hits
-    if len(hits) < AUTH_GLOBAL_MAX_FAILURES:
-        return 0
-    remaining = AUTH_GLOBAL_LOCKOUT_SECONDS - (moment - hits[0])
+    st = _auth_locks.get(role)
+    remaining = st["until"] - moment if st is not None else 0
     return int(remaining) + 1 if remaining > 0 else 0
 
 
@@ -1719,28 +1973,49 @@ def _auth_lockout_seconds() -> int:
     return opt("pin_lockout_minutes") * 60
 
 
+#: The Supervisor's own network, the same on every install: the apps of this host and its Ingress gateway (nginx's
+#: `geo $vk_ingress` names that one address). Its first address is the host's side of it.
+SUPERVISOR_NETWORK = ipaddress.ip_network("172.30.32.0/23")
+
+
+def _forwards_for_others(peer: str) -> bool:
+    """Whether `peer` (X-VK-Peer) is an app of this host: the Ingress gateway, a tunnel or a reverse proxy
+    installed beside us, which each APPEND the address they accepted to X-Forwarded-For. ⚠️ NOT THE NETWORK'S FIRST
+    ADDRESS: that is how everything arriving through the host's published port may look, a phone on the Wi-Fi
+    calling it directly included, and that caller writes the header itself."""
+    try:
+        ip = ipaddress.ip_address(peer)
+    except ValueError:
+        return False
+    return ip in SUPERVISOR_NETWORK and ip != SUPERVISOR_NETWORK.network_address + 1
+
+
 def _client_ip(request: web.Request) -> str:
-    """The key of a caller's lockout bucket: `<peer>` or `<peer>|<last hop>`.
+    """The key of a caller's lockout bucket: `<peer>`, or `<peer>|<last hop>` behind an app of this host.
 
-    The peer is X-VK-Peer, which nginx sets from the socket it accepted (and
-    overwrites, like X-VK-Ingress — see snippets/backend-proxy.conf); the last
-    hop is the LAST address in X-Forwarded-For, which the gateway in front of
-    us APPENDS: Home Assistant's Ingress appends the browser it authed,
-    Cloudflare's edge appends the true client. Both parts are written by
-    something the caller is not.
+    The peer is X-VK-Peer, which nginx sets from the socket it accepted (and overwrites, like X-VK-Ingress: see
+    snippets/backend-proxy.conf). The last hop is the LAST address in X-Forwarded-For, the one the gateway in
+    front of us appended: Home Assistant's Ingress appends the browser it authed, a tunnel's edge the true client.
 
-    ⚠️ IT USED TO BE THE FIRST FORWARDED HOP — the one address in the request
-    that the caller writes. The docstring reasoned that a forged header "at
-    worst gives the forger their own bucket"; it missed that the forger could
-    pick someone ELSE's: five wrong passcodes with the owner's address in the
-    header locked the owner's device out, repeatably, and a fresh address per
-    attempt minted a fresh bucket, leaving only the global tier to bound
-    guessing (2.496.206). Now a forged header can only fill buckets under the
-    forger's OWN peer — which is the property the old text claimed."""
+    ⚠️ THE HEADER COUNTS ONLY BEHIND SUCH A GATEWAY (_forwards_for_others). nginx passes X-Forwarded-For through
+    as sent, so on the direct port it is the caller's own words: a new value at each try was a new bucket, and the
+    five-wrong-tries rule never fired (security audit, 2026-12-25). Everyone else is told apart by the peer alone.
+    Before that it was the FIRST hop, with which five wrong passcodes "from" the owner's address locked the
+    owner out (2.496.206).
+
+    ⚠️ AN ADDRESS, OR NOTHING: a last hop that is no address names no bucket, and an IPv6 one is its /64 (one
+    line holds 2^64 addresses, each a fresh bucket otherwise)."""
     peer = (request.headers.get("X-VK-Peer") or str(request.remote or "?")).strip()[:45]
+    if not _forwards_for_others(peer):
+        return peer
     fwd = request.headers.get("X-Forwarded-For", "")
-    last = fwd.rsplit(",", 1)[-1].strip()[:45] if fwd else ""
-    return f"{peer}|{last}" if last else peer
+    try:
+        hop = ipaddress.ip_address(fwd.rsplit(",", 1)[-1].strip())
+    except ValueError:
+        return peer
+    if hop.version == 6:
+        hop = ipaddress.ip_network((hop, 64), strict=False).network_address
+    return f"{peer}|{hop}"
 
 
 def _prune_auth_failures(now: float) -> None:
@@ -1762,14 +2037,18 @@ def _prune_auth_failures(now: float) -> None:
                 if now - st["last"] > window]:
         _auth_failures.pop(key, None)
     for hits in _auth_failures_global.values():
-        hits[:] = [t for t in hits if now - t < AUTH_GLOBAL_LOCKOUT_SECONDS]
+        hits[:] = [t for t in hits if now - t < AUTH_GLOBAL_WINDOW_SECONDS]
     if len(_auth_failures) > AUTH_TRACK_MAX_CLIENTS:
-        # Oldest-first eviction. Evicting a still-locked attacker is acceptable:
-        # the global tier remains, and the alternative (unbounded growth) is a
-        # memory-exhaustion vector that is strictly worse.
-        for key, _ in sorted(_auth_failures.items(), key=lambda kv: kv[1]["last"])[
-                :len(_auth_failures) - AUTH_TRACK_MAX_CLIENTS]:
-            _auth_failures.pop(key, None)
+        # Oldest-first eviction, EACH BUCKET WITHIN ITS OWN CAP: the table was one for every door, so a flood of
+        # wrong Agent tokens from many addresses pushed a passcode's lock out early. Evicting a still-locked
+        # caller of the flooded bucket is acceptable: the bucket's own lock remains, and the alternative
+        # (unbounded growth) is a memory-exhaustion vector that is strictly worse.
+        per_bucket = defaultdict(list)
+        for key, st in _auth_failures.items():
+            per_bucket[key[0]].append((st["last"], key))
+        for held in per_bucket.values():
+            for _, key in sorted(held)[:max(0, len(held) - AUTH_TRACK_MAX_CLIENTS)]:
+                _auth_failures.pop(key, None)
 
 
 def _configured_pin(role: str) -> str:
@@ -1823,32 +2102,100 @@ def _consume_elevation(token) -> bool:
     return True
 
 
-def _lockout_remaining(role: str, ip: str) -> int:
-    """Seconds this caller must wait, from whichever tier is stricter."""
+def _caller_locked_for(role: str, ip: str) -> int:
+    """Seconds THIS caller must wait for its own wrong tries, whatever the bucket's lock says."""
     now = time.monotonic()
     _prune_auth_failures(now)
-    worst = 0
     st = _auth_failures.get((role, ip))
-    window = _auth_lockout_seconds()
     if st and st["count"] >= AUTH_MAX_FAILURES:
-        remaining = window - (now - st["last"])
-        if remaining <= 0:
-            st["count"] = 0
-        else:
-            worst = int(remaining) + 1
-    return max(worst, _global_locked_for(role, now))
+        remaining = _auth_lockout_seconds() - (now - st["last"])
+        if remaining > 0:
+            return int(remaining) + 1
+        st["count"] = 0
+    return 0
+
+
+def _lockout_remaining(role: str, ip: str) -> int:
+    """Seconds this caller must wait, from whichever tier is stricter."""
+    return max(_caller_locked_for(role, ip), _global_locked_for(role))
 
 
 def _auth_failed(bucket: str, ip: str, now: float = None) -> None:
     """Charge one wrong secret to this caller's bucket AND the bucket's global
-    rate. The one write side of the limiter: `_lockout_remaining` asks, this
+    count. The one write side of the limiter: `_lockout_remaining` asks, this
     and `_auth_succeeded` answer. Every door that takes a secret (passcode,
-    superadmin code, agent token) calls exactly these three."""
+    superadmin code, agent token) calls exactly these three. A try that locks
+    the bucket for everyone is said once, here (_lock_started)."""
     moment = time.monotonic() if now is None else now
     st = _auth_failures.setdefault((bucket, ip), {"count": 0, "last": 0.0})
     st["count"] += 1
     st["last"] = moment
-    _note_global_failure(bucket, moment)
+    wait = _note_global_failure(bucket, moment)
+    if wait:
+        _lock_started(bucket, wait)
+
+
+def _joined_duration(seconds: int) -> str:
+    """A duration as a person reads it: "30s", "15min", "1h 30min", "24h"."""
+    hours, rest = divmod(int(seconds), 3600)
+    minutes, secs = divmod(rest, 60)
+    parts = [f"{n}{unit}" for n, unit in ((hours, "h"), (minutes, "min"), (secs, "s")) if n]
+    return " ".join(parts) or "0s"
+
+
+def _lock_words(bucket: str) -> tuple | None:
+    """What a locked bucket is called on screen and what its secret is called, or None for a door no person
+    types at (the Agent's: its right token is never refused, so nothing is locked for anyone)."""
+    if bucket == SUPERADMIN:
+        return "Superadmin code", "code"
+    label = ((ROLES_TABLE.get("profiles") or {}).get(bucket) or {}).get("label")
+    return (f"{label} profile", "passcode") if bucket in AUTH_ROLES and label else None
+
+
+def _lock_notice(bucket: str, wait: int) -> str | None:
+    """The notice VESTA shows when a bucket is locked for everyone, in the announcements' own layout. Pure."""
+    words = _lock_words(bucket)
+    if words is None:
+        return None
+    door, secret = words
+    return (f"<b>{door} locked for {_joined_duration(wait)}. Too many wrong {secret}s.</b>\n"
+            f"<blockquote>The right {secret} is refused too until the lock ends. Devices already signed in keep "
+            f"working, and so does the sidebar of the villa's system. A further lock lasts twice as long, up to "
+            f"{_joined_duration(AUTH_GLOBAL_LOCKOUT_MAX_SECONDS)}. Restarting VESTA ends the lock.</blockquote>")
+
+
+_lock_tellings: set = set()
+
+
+def _lock_started(bucket: str, wait: int) -> None:
+    """A bucket was just locked for every caller: said ONCE per lock. A line in the add-on's log, an event in the
+    diagnostics ring, and (for a door a person types at) a notice in VESTA's Inbox, one card per door, rewritten
+    at each further lock. Never from the tries refused during the lock: they start none."""
+    print(f"[supervisor-proxy] WARNING: too many wrong tries, {bucket} is locked for every caller "
+          f"for {_joined_duration(wait)}", flush=True)
+    try:
+        task = asyncio.get_running_loop().create_task(_tell_lock(bucket, wait))
+    except RuntimeError:        # no loop: the limiter driven by value (tests), nothing to store into
+        return
+    _lock_tellings.add(task)
+    task.add_done_callback(_lock_tellings.discard)
+
+
+async def _tell_lock(bucket: str, wait: int) -> None:
+    try:
+        await TELEMETRY_RING.append({"kind": "lock", "bucket": bucket, "seconds": wait, "role": "server",
+                                     "at": datetime.now(timezone.utc).isoformat(timespec="seconds")},
+                                    _telemetry_max_events())
+        if notice := _lock_notice(bucket, wait):
+            event = {"event_type": ANNOUNCEMENT_EVENT, "data": {"message": notice, "key": f"sign-in-lock:{bucket}"}}
+            # ⚠️ THE ADMINISTERING PROFILE'S ALONE (`profile`, announcements_handler): it would tell a guesser signed
+            # in as Guest that the lock worked and how it grows.
+            for reader in (r for r in AUTH_ROLES if _may(r, "administer")):
+                if _announcement_record(event, 0) is not None:
+                    await ANNOUNCED.add(lambda seq, reader=reader: {**_announcement_record(event, seq), "profile": reader},
+                                        _announcements_with)
+    except Exception as exc:  # noqa: BLE001  (telling must never break the door that locked)
+        print(f"[supervisor-proxy] the lock of {bucket} was not told ({type(exc).__name__})", flush=True)
 
 
 def _auth_succeeded(bucket: str, ip: str) -> None:
@@ -1937,7 +2284,9 @@ async def auth_elevate_handler(request: web.Request) -> web.Response:
             status=403)
 
     ip = _client_ip(request)
-    wait = _lockout_remaining(SUPERADMIN, ip)
+    # the villa's sidebar is outside this door's lock too, as on /auth/verify: the owner's way in while a stranger
+    # keeps the code locked (its own five wrong tries still make it wait)
+    wait = _caller_locked_for(SUPERADMIN, ip) if _is_ingress(request) else _lockout_remaining(SUPERADMIN, ip)
     if wait > 0:
         return web.json_response({"error": "too many attempts", "retryAfter": wait},
                                  status=429)
@@ -2126,6 +2475,26 @@ def _fm_kept_until(kept, now: float) -> float:
 # A guest may append at most this many reports in one write. One is the normal
 # case; the cap only exists so a scripted session cannot bulk-fill the store.
 FM_GUEST_MAX_NEW_TICKETS = 3
+# ⚠️ AND A REPORT HAS A SIZE, AND THE PILE OF THEM AN END (security audit K1-6, 2026-12-25): three reports per write,
+# of any length and as many writes as wanted, let one scripted guest session bring the record to its cap
+# (FM_DATA_MAX_BYTES), after which nobody's save was accepted. One guest report, stored, is at most this many bytes
+# (the app's own, with its text and photo ids, is a few hundred), and at most this many guest reports wait open at once.
+FM_GUEST_REPORT_MAX_BYTES = 20_000
+FM_GUEST_MAX_OPEN_REPORTS = 20
+# The same question for every writer: ONE record (a fault with its whole history, a cost, a completion) is at most
+# this many bytes, so a single entry can never fill the record by itself. Judged like every other rule of a record
+# (_fm_record_errors): only a write that MAKES a record too large is refused, one already stored is not held against it.
+FM_RECORD_MAX_BYTES = 200_000
+# ...and names at most this many files of one kind (its photos, its documents), their sizes together at most this.
+FM_RECORD_MAX_FILES = 100
+#: what a person calls each kind of file a record names
+FM_EVIDENCE_WORDS = {"photoIds": "photos", "documentIds": "documents"}
+FM_RECORD_MAX_FILE_BYTES = 100_000_000
+
+
+def _fm_record_bytes(record) -> int:
+    """One record's size as the store writes it."""
+    return len(json.dumps(record, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 
 
 # ── THE FACILITY RECORD'S CHANGE MODULE ─────────────────────────────────────
@@ -2249,6 +2618,15 @@ def _fm_record_errors(name: str, record) -> set:
     if "documentIds" in record and not (isinstance(record["documentIds"], list)
                                         and all(isinstance(p, str) for p in record["documentIds"])):
         errors.add("documentIds is not a list of document ids")
+    if _fm_record_bytes(record) > FM_RECORD_MAX_BYTES:
+        errors.add(f"holds too much text (more than {FM_RECORD_MAX_BYTES // 1000} kB): shorten its notes")
+    for field, ext in FM_EVIDENCE_KINDS:
+        ids = _fm_record_evidence_ids(record, field)
+        if len(ids) > FM_RECORD_MAX_FILES:
+            errors.add(f"has more than {FM_RECORD_MAX_FILES} {FM_EVIDENCE_WORDS[field]}: remove some, or open a new one")
+        elif _evidence_bytes(ids, ext) > FM_RECORD_MAX_FILE_BYTES:
+            errors.add(f"has {FM_EVIDENCE_WORDS[field]} larger than {FM_RECORD_MAX_FILE_BYTES // 1_000_000} MB together: "
+                       f"remove some, or open a new one")
     if name == "tickets":
         if record.get("status") not in FM_TICKET_STATUSES:
             errors.add(f"status is not one of {', '.join(FM_TICKET_STATUSES)}")
@@ -2389,6 +2767,8 @@ def _fm_guest_write_ok(old, new) -> bool:
     if not added or len(added) > FM_GUEST_MAX_NEW_TICKETS \
             or len(ch.added["tickets"]) != len(added):
         return False
+    if _fm_guest_limit_reason(old, new) is not None:
+        return False
     # A guest files an OPEN report and cannot pre-resolve it, backdate it, or
     # attach a cost to the villa's accounts. Its one history step is the raising
     # (the app stamps it since 2.496.350): open, and signed as a guest's or not
@@ -2396,6 +2776,31 @@ def _fm_guest_write_ok(old, new) -> bool:
     return all(t.get("status") == "open" and t.get("resolvedAt") is None
                and t.get("costId") is None and t.get("reportedBy") == "guest"
                and _fm_guest_steps_ok(t.get("updates")) for t in added)
+
+
+def _fm_guest_limit_reason(old, new) -> str | None:
+    """Why a guest's write is over a guest's limits, in words the guest reads, or None: a new report larger than
+    FM_GUEST_REPORT_MAX_BYTES, or more than FM_GUEST_MAX_OPEN_REPORTS guest reports waiting open once it is added."""
+    tickets = new.get("tickets") if isinstance(new, dict) and isinstance(new.get("tickets"), list) else []
+    have = _fm_by_id(old, "tickets")
+    added = [t for t in tickets if isinstance(t, dict) and str(t.get("id")) not in have]
+    if any(_fm_record_bytes(t) > FM_GUEST_REPORT_MAX_BYTES for t in added):
+        return "This report is too long: shorten its text and send it again."
+    # ⚠️ ONLY PHOTOS ALREADY RECEIVED, AND NO MORE THAN MAY WAIT (review, 2026-12-25): a report naming ids not stored
+    # yet made every later upload under them "already in a report", outside the waiting limit.
+    for t in added:
+        for field, ext in FM_EVIDENCE_KINDS:
+            ids = _fm_record_evidence_ids(t, field)
+            if len(ids) > FM_EVIDENCE_WAITING_MAX_FILES:
+                return (f"A report holds at most {FM_EVIDENCE_WAITING_MAX_FILES} {FM_EVIDENCE_WORDS[field]}: "
+                        "remove some and send it again.")
+            if not all(_evidence_stored(i, ext) for i in ids):
+                return "A photo of this report was not received: add it again, then send the report."
+    waiting = sum(1 for t in tickets if isinstance(t, dict) and t.get("reportedBy") == "guest" and t.get("status") == "open")
+    if added and waiting > FM_GUEST_MAX_OPEN_REPORTS:
+        return (f"{FM_GUEST_MAX_OPEN_REPORTS} reports are already waiting to be handled: "
+                "no more can be added for now.")
+    return None
 
 
 def _fm_guest_steps_ok(updates) -> bool:
@@ -2467,7 +2872,7 @@ def _fm_write_guard(request: web.Request, body, old, new):
     # may only reportFault is a writer of the store, but not of this.
     if not _may(_role_for(request), "manageFacility"):
         if not _fm_guest_write_ok(old, new):
-            return _forbidden("A guest may only add a fault report.")
+            return _forbidden(_fm_guest_limit_reason(old, new) or "A guest may only add a fault report.")
         return None
 
     ch = _fm_classify(old, new)
@@ -2633,8 +3038,11 @@ async def auth_verify_handler(request: web.Request) -> web.Response:
     if not isinstance(pin, str) or not PIN_RE.fullmatch(pin):
         return web.json_response({"error": "pin must be 4 digits"}, status=400)
 
+    # ⚠️ THE VILLA'S SIDEBAR IS OUTSIDE THE PROFILE'S LOCK: its caller is already let in as the owner (_role_for),
+    # so a passcode guards nothing from them, and it is the owner's way in while a stranger keeps a profile locked.
+    # Its own five wrong tries still make it wait, like anyone's.
     ip = _client_ip(request)
-    retry_after = _lockout_remaining(role, ip)
+    retry_after = _caller_locked_for(role, ip) if _is_ingress(request) else _lockout_remaining(role, ip)
     if retry_after > 0:
         return web.json_response(
             {"ok": False, "locked": True, "retryAfter": retry_after}, status=429,
@@ -2651,6 +3059,11 @@ async def auth_verify_handler(request: web.Request) -> web.Response:
     return resp
 
 
+# A sign-out also empties this browser's own store of fetched files (the villa's model, camera pictures), so the
+# next person at the device cannot read them back without a session (security audit, 2026-12-25).
+SIGNED_OUT_HEADERS = {"Clear-Site-Data": '"cache"'}
+
+
 async def auth_logout_handler(request: web.Request) -> web.Response:
     """End THIS browser's session by clearing its cookie.
 
@@ -2660,6 +3073,7 @@ async def auth_logout_handler(request: web.Request) -> web.Response:
     /auth/logout-all, which invalidates every session everywhere."""
     resp = web.json_response({"ok": True})
     resp.del_cookie(SESSION_COOKIE, path="/")
+    resp.headers.update(SIGNED_OUT_HEADERS)
     return resp
 
 
@@ -2678,6 +3092,7 @@ async def auth_logout_all_handler(request: web.Request) -> web.Response:
         print(f"[supervisor-proxy] could not rotate the session secret: {err}", flush=True)
     resp = web.json_response({"ok": True, "epoch": epoch})
     resp.del_cookie(SESSION_COOKIE, path="/")
+    resp.headers.update(SIGNED_OUT_HEADERS)
     return resp
 
 
@@ -3795,6 +4210,16 @@ FM_DATA_MAX_BYTES = 4_000_000
 # complexity for no benefit.
 FM_EVIDENCE_NAME = "fm-evidence"
 FM_EVIDENCE_MAX_BYTES = 3_000_000     # generous headroom over a downscaled JPEG
+# ⚠️ EACH FILE HAD A CAP, THE FOLDER NONE (security audit K1-M2 / K2-6, 2026-12-25): a scripted guest session could
+# store photo after photo under new ids until the disk of the villa's system was full. The whole folder (photos and
+# documents) holds at most this many files and bytes: a year of a villa's real evidence is a small part of it.
+FM_EVIDENCE_STORE_MAX_FILES = 20_000
+FM_EVIDENCE_STORE_MAX_BYTES = 4_000_000_000
+# ...and a profile that may only report a fault (no `manageFacility`) is refused a new photo while this many, or this
+# many bytes of them, wait for a record to name them (the gap FM_EVIDENCE_ORPHAN_GRACE_SECONDS covers): a guest's
+# own report carries a few, and a script cannot use up the folder for the people who work in it.
+FM_EVIDENCE_WAITING_MAX_FILES = 20
+FM_EVIDENCE_WAITING_MAX_BYTES = 30_000_000
 # Evidence age limit: the owner's setting in Advanced Settings, 365 days by
 # default (one year of history). See _evidence_retention_days().
 FM_EVIDENCE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
@@ -3839,6 +4264,56 @@ def _prune_fm_evidence() -> int:
     return removed
 
 
+def _evidence_stored(evidence_id, ext: str) -> bool:
+    """Whether a file is stored under this id."""
+    return (isinstance(evidence_id, str) and bool(FM_EVIDENCE_ID_RE.fullmatch(evidence_id))
+            and os.path.isfile(os.path.join(_data(FM_EVIDENCE_NAME), f"{evidence_id}{ext}")))
+
+
+def _evidence_bytes(ids, ext: str) -> int:
+    """The sizes together of the stored files these ids name (one not stored counts nothing)."""
+    total = 0
+    for i in ids:
+        if isinstance(i, str) and FM_EVIDENCE_ID_RE.fullmatch(i):
+            try:
+                total += os.path.getsize(os.path.join(_data(FM_EVIDENCE_NAME), f"{i}{ext}"))
+            except OSError:
+                pass
+    return total
+
+
+def _evidence_refusal(dest: str, size: int, facility: bool, referenced: set) -> tuple[int, str] | None:
+    """Why one more file of `size` bytes is not stored at `dest`, as (status, the words the app shows), or None.
+    `facility`: the caller works in the Facility record (the owner, the facility manager, the VESTA Agent);
+    `referenced`: the ids of this kind a record names. Blocking (it lists the folder): called on a worker thread."""
+    folder, name = os.path.split(dest)
+    ext = os.path.splitext(name)[1]
+    # ⚠️ AN UPLOAD UNDER AN ID ALREADY STORED REPLACED THAT FILE (second reader of K2-6): a session that knew a
+    # photo's id could swap the picture a record shows. Only those who work in the record may store one again.
+    if os.path.lexists(dest) and not facility:
+        return 409, "A photo with this id is already stored: it was not replaced."
+    files = stored = waiting = waiting_bytes = 0
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                try:
+                    if entry.name == name or not entry.is_file(follow_symlinks=False):
+                        continue
+                    weight = entry.stat(follow_symlinks=False).st_size
+                except OSError:
+                    continue
+                files, stored = files + 1, stored + weight
+                if entry.name.endswith(ext) and entry.name[:-len(ext)] not in referenced:
+                    waiting, waiting_bytes = waiting + 1, waiting_bytes + weight
+    except OSError:
+        pass
+    if files + 1 > FM_EVIDENCE_STORE_MAX_FILES or stored + size > FM_EVIDENCE_STORE_MAX_BYTES:
+        return 507, "The villa's photo storage is full: nothing more can be kept until older photos are removed."
+    if not facility and (waiting + 1 > FM_EVIDENCE_WAITING_MAX_FILES or waiting_bytes + size > FM_EVIDENCE_WAITING_MAX_BYTES):
+        return 429, "Too many photos are waiting to be added to a report: try again later."
+    return None
+
+
 async def fm_evidence_post_handler(request: web.Request) -> web.Response:
     """Store one evidence photo, for every profile that may report a fault
     (`reportFault`), guests included: a photo of the cracked panel is the most
@@ -3846,14 +4321,16 @@ async def fm_evidence_post_handler(request: web.Request) -> web.Response:
     it. What a guest may then DO with it stays narrow — see _fm_guest_write_ok.
     A refusal says why in its `error` (the app shows it: utils/storeSave
     refusalOf)."""
-    return await _store_evidence(request)
+    return await _store_evidence(request, facility=_may(_role_for(request), "manageFacility"))
 
 
-async def _store_evidence(request: web.Request, ext: str = ".jpg") -> web.Response:
+async def _store_evidence(request: web.Request, ext: str = ".jpg", *, facility: bool) -> web.Response:
     """The upload itself, for whichever door let the caller in: the app's
     (/fm-evidence) or the VESTA Agent's (/agent/v1/fm-evidence, /agent/v1/fm-document). Same id rule,
     size cap, type check and atomic write for every kind — one copy of the checks. `ext`: .jpg a photo, .html a
-    document (FM_EVIDENCE_KINDS)."""
+    document (FM_EVIDENCE_KINDS). `facility`: the caller works in the Facility record (the VESTA Agent; a profile
+    holding manageFacility): one that does not is held to the photos waiting for a report, and replaces none
+    (_evidence_refusal)."""
     photo_id = request.query.get("id", "")
     if not FM_EVIDENCE_ID_RE.fullmatch(photo_id) or ext not in {e for _, e in FM_EVIDENCE_KINDS}:
         return web.json_response({"error": "bad photo id"}, status=400)
@@ -3883,6 +4360,10 @@ async def _store_evidence(request: web.Request, ext: str = ".jpg") -> web.Respon
     # orphaned the .part in /data permanently. atomic_write has none of those
     # (fresh mkstemp name, cleanup on every failure path) and is the same
     # primitive the model upload and the JSON stores use.
+    field = next(f for f, e in FM_EVIDENCE_KINDS if e == ext)
+    referenced = set() if facility else _fm_referenced_evidence_ids(FM_DATA.held().value, field)
+    if (refusal := await asyncio.to_thread(_evidence_refusal, dest, len(body), facility, referenced)) is not None:
+        return web.json_response({"error": refusal[1]}, status=refusal[0])
     await asyncio.to_thread(atomic_write, dest, lambda out: out.write(body))
     pruned = _prune_fm_evidence()
     return web.json_response({"ok": True, "id": photo_id, "bytes": len(body), "pruned": pruned})
@@ -4055,6 +4536,12 @@ def _agent_refuse(request: web.Request, capability: str | None = None,
     PASSCODE (PLAN A3): per source address, with the global rate as the
     backstop, in the agent's own bucket so it can never lock a profile out.
 
+    ⚠️ THE TOKEN IS COMPARED FIRST, AND THE RIGHT ONE ALWAYS PASSES. The
+    lockout used to be asked before the token was read, so fifty wrong tokens
+    from anyone cut the real Agent off for as long as the sender went on. A
+    token is 16 random characters at least: the lockout slows no guess of it,
+    it only answers the wrong ones, and it never stands in the Agent's way.
+
     ⚠️ NEVER A COOKIE, NEVER INGRESS. A signed-in browser, or Home Assistant's
     own Ingress, gets no further here than anyone else without the token —
     this door is the agent's alone, and _authorized() (the kiosk's door) in
@@ -4064,12 +4551,12 @@ def _agent_refuse(request: web.Request, capability: str | None = None,
     if not configured:
         return web.json_response({"error": "not found"}, status=404)
     ip = _client_ip(request)
-    retry_after = _lockout_remaining(AGENT, ip)
-    if retry_after > 0:
-        return web.json_response({"error": "locked", "retryAfter": retry_after}, status=429)
     header = request.headers.get("Authorization", "")
     sent = header[7:].strip() if header[:7].lower() == "bearer " else ""
     if not sent or not hmac.compare_digest(sent.encode(), configured.encode()):
+        retry_after = _lockout_remaining(AGENT, ip)
+        if retry_after > 0:
+            return web.json_response({"error": "locked", "retryAfter": retry_after}, status=429)
         _auth_failed(AGENT, ip)
         return _unauthorized()
     _auth_succeeded(AGENT, ip)
@@ -4160,14 +4647,14 @@ agent_fm_put_handler = _store_put_handler(
 
 async def agent_fm_evidence_handler(request: web.Request) -> web.Response:
     """Attach a photo: the same checks and limits as the app's upload."""
-    return await _store_evidence(request)
+    return await _store_evidence(request, facility=True)
 
 
 async def agent_fm_document_handler(request: web.Request) -> web.Response:
     """Store one HTML page: a fault's (the investigation report a person asked to keep with it: owner, 2026-10-11),
     referenced by its documentIds and deleted with it (_fm_after_write); or a report's (ticket 20 of "One inbox"), named
     by a kept VESTA message's `page` and kept while that message is (_report_pages), then the records-kept days."""
-    return await _store_evidence(request, ".html")
+    return await _store_evidence(request, ".html", facility=True)
 
 
 # ── Presence (PLAN A7) ───────────────────────────────────────────────────────
@@ -5434,7 +5921,9 @@ async def _current_photos() -> set:
     so each gives its newest and the later of the two decides."""
     newest = []
     for feed in (ANNOUNCED, MESSAGED):
-        items = [a for a in (await asyncio.to_thread(feed.seen))[1] if isinstance(a, dict)]
+        # a notice for one profile alone (a lock's, for the Owner) takes nobody's current place: it would take a
+        # ring's photo from the guest looking at it
+        items = [a for a in (await asyncio.to_thread(feed.seen))[1] if isinstance(a, dict) and not a.get("profile")]
         newest += [max(items, key=lambda a: a["seq"])] if items else []
     newest.sort(key=lambda a: _iso_epoch(a.get("at")) or 0)
     return _current_photo_names(newest[-1:], time.time(), await asyncio.to_thread(_ring_current_s))
@@ -5496,7 +5985,16 @@ def _photos_seen(record: dict, current: set) -> dict:
     return {**out, "photos": seen} if seen else out
 
 
-announcements_handler = _feed_handler(ANNOUNCED, "announcements")
+def _own_record(record: dict, profile: str) -> bool:
+    """Whether `profile` reads `record`, in a feed holding several profiles': one naming a `profile` is that
+    profile's alone. Pure."""
+    return record.get("profile") == profile
+
+
+#: Every profile reads the villa's announcements, which name no profile; one that names a `profile` (the add-on's own
+#: notice of a locked sign-in, _tell_lock) is read by that profile alone, as a conversation's turns are.
+announcements_handler = _feed_handler(
+    ANNOUNCED, "announcements", own=lambda a, profile: "profile" not in a or _own_record(a, profile))
 
 
 async def announcement_photo_handler(request: web.Request) -> web.StreamResponse:
@@ -6010,7 +6508,7 @@ async def vesta_ask_handler(request: web.Request) -> web.Response:
 #: "vesta": "online"|"offline", "ask": [what stops a question now]}`, every profile, ⚠️ ONLY ITS OWN (a guest never reads what the owner asked), no picture for
 #: a profile that may not view cameras — and whether VESTA runs, which every profile is told (the top bar's VESTA button).
 vesta_conversation_handler = _feed_handler(
-    CONVERSED, "turns", own=lambda t, profile: t.get("profile") == profile,
+    CONVERSED, "turns", own=_own_record,
     said=lambda: {"vesta": "online" if _vesta_online() else "offline", "ask": _vesta_ask()})
 
 
@@ -6671,7 +7169,7 @@ async def _learn_own_version(session: ClientSession) -> None:
 # ── The address people reach VESTA UI at (owner, 2026-12-07) ─────────────────
 # A Telegram message's "#288-P1" opens VESTA UI on that card (`<origin>/?issue=288`),
 # and the Agent knows only the add-on's inside address. The address a person's
-# browser used through Cloudflare is learnt here, from that browser's own signed-in
+# browser used through Cloudflare is learnt here, from the Owner profile's own signed-in
 # requests, and kept across restarts: no setting for the owner to fill in.
 PUBLIC_ORIGIN = JsonStore("public-origin.json", {}, 2_000)
 _public_origin_known: str | None = None          # what is stored, read once: a write only when it changes
@@ -6704,14 +7202,17 @@ def _public_origin_of(headers) -> str | None:
 
 @web.middleware
 async def _note_public_origin(request: web.Request, handler):
-    """Every request a signed-in browser makes through Cloudflare says the address
-    it reached us at: the latest is kept (PUBLIC_ORIGIN). ⚠️ SIGNED IN ONLY: the
-    headers are the caller's own words, so a request anyone could send names no
-    address the Agent will hand to people."""
+    """Every request the Owner profile's browser makes through Cloudflare says the
+    address it reached us at: the latest is kept (PUBLIC_ORIGIN). ⚠️ THE OWNER'S
+    SESSION ONLY (the profile that administers): the headers are the caller's own
+    words, and this address goes into the links VESTA sends on Telegram, so a
+    Guest or a Facility Manager session, which could name any site there, names
+    none. The villa's sidebar never names one either (_public_origin_of)."""
     response = await handler(request)
     global _public_origin_known
     origin = _public_origin_of(request.headers)
-    if origin and response.status < 400 and _session_role(request.cookies.get(SESSION_COOKIE)) is not None:
+    role = _session_role(request.cookies.get(SESSION_COOKIE)) if origin and response.status < 400 else None
+    if role is not None and _may(role, "administer"):
         if _public_origin_known is None:
             _public_origin_known = str((PUBLIC_ORIGIN.read() or {}).get("origin") or "")
         if origin != _public_origin_known:
@@ -6721,7 +7222,7 @@ async def _note_public_origin(request: web.Request, handler):
 
 
 async def agent_public_origin_handler(request: web.Request) -> web.Response:
-    """The address people reach VESTA UI at, as their browsers last said it
+    """The address people reach VESTA UI at, as the Owner profile's browser last said it
     through Cloudflare (`_note_public_origin`); null until one has."""
     stored = PUBLIC_ORIGIN.read() or {}
     origin = stored.get("origin") if isinstance(stored, dict) else None

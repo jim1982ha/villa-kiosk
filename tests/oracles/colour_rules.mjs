@@ -208,22 +208,22 @@ ck("  ...and every window's pill says the state the same way: On active, Off usu
    && JSON.stringify(controlPill("fan.x", light("off"), "off", PLAIN_STATUS)) === JSON.stringify({ text: "Off", tone: STATUS_PILL_CLASS.usual })
    && controlPill("climate.x", { entity_id: "climate.x", state: "cool", attributes: {} }, null, PLAIN_STATUS).tone === STATUS_PILL_CLASS.active);
 {
-  const tv = (state, source) => ({ entity_id: "media_player.tv", state, attributes: source === undefined ? {} : { source } });
+  const tv = (state, source) => ({ entity_id: "media_player.example_tv", state, attributes: source === undefined ? {} : { source } });
   ck("a TV that is on says its source in its pill (YouTube AdFree as YouTube), On when it reports none, Off when off",
-     controlPill("media_player.tv", tv("playing", "YouTube AdFree"), "on", PLAIN_STATUS).text === "YouTube"
-     && controlPill("media_player.tv", tv("on", "HDMI 1"), "on", PLAIN_STATUS).text === "HDMI 1"
-     && controlPill("media_player.tv", tv("on"), "on", PLAIN_STATUS).text === "On"
-     && controlPill("media_player.tv", tv("on", "  "), "on", PLAIN_STATUS).text === "On"
-     && controlPill("media_player.tv", tv("off", "HDMI 1"), "off", PLAIN_STATUS).text === "Off"
+     controlPill("media_player.example_tv", tv("playing", "YouTube AdFree"), "on", PLAIN_STATUS).text === "YouTube"
+     && controlPill("media_player.example_tv", tv("on", "HDMI 1"), "on", PLAIN_STATUS).text === "HDMI 1"
+     && controlPill("media_player.example_tv", tv("on"), "on", PLAIN_STATUS).text === "On"
+     && controlPill("media_player.example_tv", tv("on", "  "), "on", PLAIN_STATUS).text === "On"
+     && controlPill("media_player.example_tv", tv("off", "HDMI 1"), "off", PLAIN_STATUS).text === "Off"
      && controlPill("switch.tv", { entity_id: "switch.tv", state: "on", attributes: {} }, "on", PLAIN_STATUS).text === "On");
 }
 {
   const { appLogo } = await import("@/config/appLogos");
-  const tvOn = (state) => controlPill("media_player.tv", { entity_id: "media_player.tv", state, attributes: { source: "YouTube AdFree" } }, "on", PLAIN_STATUS);
+  const tvOn = (state) => controlPill("media_player.example_tv", { entity_id: "media_player.example_tv", state, attributes: { source: "YouTube AdFree" } }, "on", PLAIN_STATUS);
   ck("a TV that is on says what it is doing with its source (its Now on row), in that state's own colour: Paused the blue of Playing (owner, 2026-12-12)",
      tvOn("playing").showing?.source === "YouTube" && tvOn("playing").showing?.activity === "Playing"
      && tvOn("paused").showing?.activity === "Paused" && tvOn("paused").showing?.activityTone === tvOn("playing").showing?.activityTone
-     && controlPill("media_player.tv", { entity_id: "media_player.tv", state: "on", attributes: {} }, "on", PLAIN_STATUS).showing === undefined);
+     && controlPill("media_player.example_tv", { entity_id: "media_player.example_tv", state: "on", attributes: {} }, "on", PLAIN_STATUS).showing === undefined);
 
   ck("what a TV shows gets its app's logo by the brand's name (YouTube AdFree: YouTube's); no source, no logo",
      appLogo("YouTube AdFree")?.title === "YouTube" && appLogo("Netflix")?.title === "Netflix"
@@ -267,7 +267,7 @@ ck("  ...and every window's pill says the state the same way: On active, Off usu
 
   // one icon for every surface (owner, 2026-12-12): the map's badge, the window's header, the device lists
   const { iconKeyFor, appOfKey } = await import("@/babylon/badgeIconKeys");
-  const tv = (state, source) => ({ entity_id: "media_player.tv", state, attributes: source ? { source } : {} });
+  const tv = (state, source) => ({ entity_id: "media_player.example_tv", state, attributes: source ? { source } : {} });
   const logoOf = (state, source) => appOfKey(iconKeyFor("media_player", tv(state, source)))?.title;
   ck("a TV's badge wears the logo of what it shows while it is on (paused too, an input or an unknown app as well), its own glyph when it is off or shows nothing",
      logoOf("playing", "YouTube AdFree") === "YouTube" && logoOf("paused", "Netflix") === "Netflix"

@@ -19,21 +19,21 @@ console.log("  a TV whose remote's buttons come from a second integration:");
   ]);
   ck("two devices with one address are one machine (in any case); a device with its own address is absent",
      twins.dev_player === twins.dev_buttons && twins.dev_other === undefined, twins);
-  const devs = { "media_player.tv": "dev_player", "button.tv_remote_up": "dev_buttons", "button.tv_remote_ok": "dev_buttons",
+  const devs = { "media_player.example_tv": "dev_player", "button.tv_remote_up": "dev_buttons", "button.tv_remote_ok": "dev_buttons",
     "button.tv_remote_back": "dev_buttons", "button.tv_volume_up": "dev_buttons", "button.tv_volume_down": "dev_buttons",
     "number.tv_volume": "dev_buttons", "switch.tv_mute": "dev_buttons", "select.tv_app": "dev_buttons",
     "button.lamp_remote_down": "dev_other" };
-  const linked = linkedEntityIds("media_player.tv", devs, {}, twins);
+  const linked = linkedEntityIds("media_player.example_tv", devs, {}, twins);
   ck("its remote reads its own device and the linked one, never another device's", linked.includes("button.tv_remote_up")
      && linked.includes("select.tv_app") && !linked.includes("button.lamp_remote_down"), linked);
   const states = byId(
-    e("media_player.tv", "on", { source: "Netflix", supported_features: 384 }),
+    e("media_player.example_tv", "on", { source: "Netflix", supported_features: 384 }),
     e("button.tv_remote_up", "unknown"), e("button.tv_remote_ok", "unknown"), e("button.tv_remote_back", "unavailable"),
     e("button.tv_volume_up", "unknown"), e("button.tv_volume_down", "unknown"),
     e("number.tv_volume", "47", { min: 0, max: 100 }), e("switch.tv_mute", "off"),
     e("select.tv_app", "unknown", { options: ["Netflix", "YouTube", "Settings"] }),
     e("button.lamp_remote_down", "unknown"));
-  const k = remoteKeys("media_player.tv", states, linked);
+  const k = remoteKeys("media_player.example_tv", states, linked);
   ck("its keys: Up and OK pressed on their buttons; no Down (another device's), no Back (not answering), no arrow from a volume button",
      k.nav.up?.target === "button.tv_remote_up" && k.nav.up.service === "press" && k.nav.ok?.target === "button.tv_remote_ok"
      && !k.nav.down && !k.nav.back && !k.nav.home, k.nav);
@@ -44,7 +44,7 @@ console.log("  a TV whose remote's buttons come from a second integration:");
      k.apps?.options.join() === "Netflix,YouTube,Settings" && k.apps.open("YouTube").data.option === "YouTube"
      && isCurrentApp("Netflix", k.apps.current) && isCurrentApp("netflix ", "Netflix") && !isCurrentApp("YouTube", k.apps.current), k.apps);
   ck("a remote with any key opens; one with none does not", hasRemote(k)
-     && !hasRemote(remoteKeys("media_player.tv", byId(e("media_player.tv", "on", { supported_features: 384 })), [])), k);
+     && !hasRemote(remoteKeys("media_player.example_tv", byId(e("media_player.example_tv", "on", { supported_features: 384 })), [])), k);
 }
 
 console.log("  a player that offers it all itself:");
