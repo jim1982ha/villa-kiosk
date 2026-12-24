@@ -17,15 +17,14 @@ const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
 const { feedAfter } = await import("@/messages/AnnouncementsContext");
 const { setVillaTimeZone, villaTimeZone } = await import("@/utils/villaClock");
 
-const NOW = new Date(2026, 11, 24, 20, 0).getTime();
-const at = (min) => new Date(NOW + min * 60_000).toISOString();
+const { storesOf, STORES_NOW: NOW, WITH_RECORDS } = await import("../consistency/stores.mjs");
 const CADENCE = { checkMinutes: 5, nightlyAt: "02:00" };
-const TICKETS = 500, MESSAGES = 350, WITH_RECORDS = 300, DEVICES = 400;
+const TICKETS = 500, MESSAGES = 350;
 
-// the villa: 400 devices, the first 300 named by records, the rest by none
-const ids = Array.from({ length: DEVICES }, (_, i) => `${["light", "switch", "sensor", "lock"][i % 4]}.room${i % 20}_thing${i}`);
-let entities = Object.fromEntries(ids.map((id, i) => [id, { entity_id: id, state: i % 2 ? "on" : "off",
-  attributes: { friendly_name: `Thing ${i}` }, last_changed: at(-300), last_updated: at(-300), context: { id: "" } }]));
+// the villa and its stores (consistency/stores.mjs): 400 devices, the first 300 named by records, the rest by none
+const stores = storesOf({ tickets: TICKETS, messages: MESSAGES });
+const { at, ids, ticket } = stores;
+let entities = stores.entities;
 let unavailable = [];
 // what can go red (attention's alarm lines: deviceLook `alert`, and a critical device lost), at rest; no record names them
 const ALARMS = { smoke: "binary_sensor.room1_smoke", leak: "binary_sensor.room2_leak", door: "lock.room3_gate", word: "sensor.room4_panel", pump: "switch.room5_pump" };
@@ -37,20 +36,8 @@ rest(ALARMS.word, "ok", { friendly_name: "Panel" });
 rest(ALARMS.pump, "on", { friendly_name: "Pump" });
 // the villa's critical list (VillaDevices.isCritical): the gate's lock, the pump
 const critical = new Set([ALARMS.door, ALARMS.pump]);
-const ticket = (i) => {
-  const age = (TICKETS - i) * 90, open = i >= TICKETS - 6, taken = i % 9 === 0 && !open;
-  const updates = [{ at: at(-age), status: "open", photoIds: [], by: "VESTA", note: `Problem ${i} began` },
-    { at: at(-age + 5), status: "open", photoIds: [], by: "VESTA", kind: "noted", note: "read again" },
-    ...(taken ? [{ at: at(-age + 10), status: "in_progress", photoIds: [], by: "Owner", who: "Owner" }] : []),
-    ...(!open && !taken ? [{ at: at(-age + 15), status: "resolved", photoIds: [], by: "Owner", note: "done" }] : [])];
-  const last = updates[updates.length - 1];
-  return { id: `t${i}`, title: `Problem ${i}`, openedAt: at(-age), entityId: ids[(i * 7) % WITH_RECORDS], photoIds: [], source: "vesta_agent",
-    origin: "alert", check: "minutes", alertNumber: 1000 + i, alertPriority: "P2", room: `Room ${i % 20}`,
-    status: last.status, ...(last.status === "resolved" ? { resolvedAt: last.at, confirmsBy: at(-age + 45) } : {}), updates };
-};
-let fmData = { ...EMPTY_FM_DATA, tickets: Array.from({ length: TICKETS }, (_, i) => ticket(i)) };
-let messages = Array.from({ length: MESSAGES }, (_, i) => ({ seq: i + 1, at: at(-(MESSAGES - i) * 40), title: `#${1000 + i}-P2 problem`, to: "Owner",
-  text: `words of message ${i}`, status: "Closed", photos: [], key: `incident:${1000 + i}`, buttons: [], feed: "vesta", story: [], record: `t${i}` }));
+let fmData = { ...EMPTY_FM_DATA, tickets: stores.tickets };
+let messages = stores.messages;
 
 const memory = cardsMemory();
 // the settings: the same objects from one reading to the next, as the page's are

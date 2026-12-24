@@ -23,6 +23,7 @@ import { faultName, namedByClock } from "@/fm/fmEngine";
 import { entityReads, reported } from "@/ha/entityReads";
 import { pushedChange, type PushedChange } from "@/ha/entityStore";
 import { sameData } from "@/utils/sameData";
+import { busy } from "@/utils/busyMark";
 import type { labelOf } from "./EntityMap";
 
 export interface CockpitIssues {
@@ -193,6 +194,12 @@ export const cardsMemory = (): CardsMemory => ({ cards: new Map() });
  *  and who may see it. `pushed`: the batch of reports that made `opts.entities`, when one did (entityStore.pushedChange). */
 export function cardsKept(memory: CardsMemory, view: Parameters<typeof cockpitIssues>[0], opts: Omit<Parameters<typeof cockpitIssues>[1], "kept">,
   standing: readonly unknown[], pushed: PushedChange | undefined = pushedChange(opts.entities)): CockpitIssues {
+  // (timed: the reading window's longest piece of work is named in the `frames` reading, utils/busyMark)
+  return busy("cards", () => cardsNow(memory, view, opts, standing, pushed));
+}
+
+function cardsNow(memory: CardsMemory, view: Parameters<typeof cockpitIssues>[0], opts: Omit<Parameters<typeof cockpitIssues>[1], "kept">,
+  standing: readonly unknown[], pushed: PushedChange | undefined): CockpitIssues {
   const { last } = memory;
   // what the cards read of the view: its problems by value, the rest (the devices, the rights) through `standing`
   // ...and the Agent's timing by value too: its status is read again when the Cockpit opens, closes or changes tab, and

@@ -1,0 +1,287 @@
+{
+ "v": 1,
+ "model_version": "m1",
+ "rooms_version": "r1",
+ "config_key": "k",
+ "made_at": "2026-11-24T12:00:00Z",
+ "frame": {
+  "minX": -10,
+  "maxX": 10,
+  "minZ": -6,
+  "maxZ": 6.5
+ },
+ "floors": [
+  {
+   "floor": 1,
+   "label": "1F",
+   "day": "f1-day.webp",
+   "night": "f1-night.webp",
+   "width": 1600,
+   "height": 1000
+  },
+  {
+   "floor": 2,
+   "label": "2F",
+   "day": "f2-day.webp",
+   "night": "f2-night.webp",
+   "width": 1600,
+   "height": 1000
+  }
+ ],
+ "badges": [
+  {
+   "id": "light.living_ceiling",
+   "floor": 1,
+   "u": 0.16,
+   "v": 0.2
+  },
+  {
+   "id": "light.living_lamp",
+   "floor": 1,
+   "u": 0.3,
+   "v": 0.38
+  },
+  {
+   "id": "media_player.living_speaker",
+   "floor": 1,
+   "u": 0.4,
+   "v": 0.18
+  },
+  {
+   "id": "climate.living_ac",
+   "floor": 1,
+   "u": 0.1,
+   "v": 0.45
+  },
+  {
+   "id": "light.kitchen_spot",
+   "floor": 1,
+   "u": 0.6,
+   "v": 0.2
+  },
+  {
+   "id": "light.kitchen_counter",
+   "floor": 1,
+   "u": 0.78,
+   "v": 0.4
+  },
+  {
+   "id": "fan.kitchen_hood",
+   "floor": 1,
+   "u": 0.9,
+   "v": 0.16
+  },
+  {
+   "id": "lock.gate",
+   "floor": 1,
+   "u": 0.08,
+   "v": 0.76
+  },
+  {
+   "id": "lock.front_door",
+   "floor": 1,
+   "u": 0.3,
+   "v": 0.68
+  },
+  {
+   "id": "light.entrance_porch",
+   "floor": 1,
+   "u": 0.45,
+   "v": 0.8
+  },
+  {
+   "id": "camera.gate",
+   "floor": 1,
+   "u": 0.14,
+   "v": 0.86
+  },
+  {
+   "id": "switch.pool_pump",
+   "floor": 1,
+   "u": 0.86,
+   "v": 0.7
+  },
+  {
+   "id": "climate.master_bedroom_ac",
+   "floor": 2,
+   "u": 0.1,
+   "v": 0.3
+  },
+  {
+   "id": "light.master_bedroom_ceiling",
+   "floor": 2,
+   "u": 0.2,
+   "v": 0.18
+  },
+  {
+   "id": "light.master_bedroom_reading",
+   "floor": 2,
+   "u": 0.35,
+   "v": 0.55
+  },
+  {
+   "id": "cover.master_bedroom_blind",
+   "floor": 2,
+   "u": 0.1,
+   "v": 0.8
+  },
+  {
+   "id": "light.bath_mirror",
+   "floor": 2,
+   "u": 0.88,
+   "v": 0.18
+  },
+  {
+   "id": "binary_sensor.bath_leak",
+   "floor": 2,
+   "u": 0.66,
+   "v": 0.4
+  },
+  {
+   "id": "light.study_desk",
+   "floor": 2,
+   "u": 0.75,
+   "v": 0.72
+  },
+  {
+   "id": "sensor.study_temperature",
+   "floor": 2,
+   "u": 0.88,
+   "v": 0.84
+  }
+ ],
+ "rooms": [
+  {
+   "name": "Living",
+   "floor": 1,
+   "pts": [
+    [
+     0.05,
+     0.08
+    ],
+    [
+     0.52,
+     0.08
+    ],
+    [
+     0.52,
+     0.62
+    ],
+    [
+     0.05,
+     0.62
+    ]
+   ]
+  },
+  {
+   "name": "Kitchen",
+   "floor": 1,
+   "pts": [
+    [
+     0.52,
+     0.08
+    ],
+    [
+     0.95,
+     0.08
+    ],
+    [
+     0.95,
+     0.62
+    ],
+    [
+     0.52,
+     0.62
+    ]
+   ]
+  },
+  {
+   "name": "Entrance",
+   "floor": 1,
+   "pts": [
+    [
+     0.05,
+     0.62
+    ],
+    [
+     0.95,
+     0.62
+    ],
+    [
+     0.95,
+     0.92
+    ],
+    [
+     0.05,
+     0.92
+    ]
+   ]
+  },
+  {
+   "name": "Master Bedroom",
+   "floor": 2,
+   "pts": [
+    [
+     0.05,
+     0.08
+    ],
+    [
+     0.55,
+     0.08
+    ],
+    [
+     0.55,
+     0.92
+    ],
+    [
+     0.05,
+     0.92
+    ]
+   ]
+  },
+  {
+   "name": "Bath",
+   "floor": 2,
+   "pts": [
+    [
+     0.55,
+     0.08
+    ],
+    [
+     0.95,
+     0.08
+    ],
+    [
+     0.95,
+     0.5
+    ],
+    [
+     0.55,
+     0.5
+    ]
+   ]
+  },
+  {
+   "name": "Study",
+   "floor": 2,
+   "pts": [
+    [
+     0.55,
+     0.5
+    ],
+    [
+     0.95,
+     0.5
+    ],
+    [
+     0.95,
+     0.92
+    ],
+    [
+     0.55,
+     0.92
+    ]
+   ]
+  }
+ ]
+}
