@@ -5,7 +5,7 @@
 # no-compile operation. The {arch} placeholder + version resolve to e.g.
 # ghcr.io/jim1982ha/villa-kiosk-amd64:2.0.0 — published by .github/workflows/build.yaml.
 name: VESTA (dev2)
-version: "2.496.1105"
+version: "2.496.1107"
 slug: villa_kiosk_dev2
 description: Interactive 3D map of your property — live devices, energy, security and maintenance at a glance
 url: https://github.com/jim1982ha/villa-kiosk
@@ -126,7 +126,14 @@ panel_title: VESTA dev2
 #
 # pin_lockout_minutes (default 5). How long a device that has entered five
 #   wrong passcodes must wait. The lockout is per source address, so raising
-#   it punishes a guesser rather than locking the household out.
+#   it punishes a guesser rather than locking the household out. Devices
+#   arriving through one address (a tunnel pointed at the host's port) wait
+#   together. Apart from it, and not a setting: 50 wrong passcodes for one
+#   profile within a week, from any addresses, lock that profile's sign-in
+#   for everyone for 15 minutes; then every 5 more lock it again, twice as
+#   long each time, up to 24 hours, one step back per day with no wrong try.
+#   Devices already signed in and the sidebar are never locked, and VESTA's
+#   Inbox says each lock once.
 #
 # ── The VESTA Agent (PLAN workstream A) ────────────────────────────────────
 # agent_enabled — THE switch, a top-level field so it is visible with the group

@@ -1,3 +1,17 @@
+## 2.496.1107
+
+- This is the security release described under 2.496.1106, which was never built: its checks could not start because of a mistake in their own file. Nothing else changes.
+
+## 2.496.1106
+
+- **Security release, after the audit of 2026-12-25. After this update every device asks for its passcode once.** A changed passcode now ends the sessions opened with the old one.
+- **Guessing a passcode is slowed for good.** After 50 wrong passcodes in a week a profile is locked for 15min, and each 5 more double the lock, up to 24h. A quiet day takes one step back. When a profile is locked, the Owner gets a notice in the Inbox. VESTA opened from the sidebar of the villa's system is never locked, and restarting VESTA ends a lock. A caller can no longer reset the count by changing what it says about itself.
+- **A Guest or Facility Manager passcode now reaches only what their screens use.** Each command must name its devices one by one, and only the commands the screens send are accepted. Nothing changes on screen, except that a Guest no longer sees a motion sensor listed under "Also on this device" unless it is that device's linked sensor.
+- **A Guest no longer receives the makers, models and hardware addresses of the villa's devices, nor the villa's coordinates** in the system's configuration.
+- **Photos and reports have limits.** A profile that may only report a fault can keep 20 photos waiting for a report, and 20 reports waiting to be handled; a fault holds at most 100 photos. A Guest can no longer replace a photo already stored.
+- **Signing out empties what the browser kept** of the villa's model and pictures, and VESTA no longer keeps camera pictures or report photos for offline use.
+- Under the hood: the web library and the build tool are updated, every library is installed with a checked fingerprint, the base image no longer changes by itself, and a backport to main skips its checks only when it is proven to be the very code already checked on dev2. Real device names are gone from the code's examples.
+
 ## 2.496.1105
 
 - **The ring round the villa, its N mark and the dashed line to the sun or the moon are gone.** The sun and the moon themselves do not change: they stay on their side of the villa when you turn, tilt, slide or zoom.
@@ -2213,9 +2227,9 @@
 - **FPS mode opens looking straight ahead.** Switching to FPS, arriving in a room or starting the walk no longer
   tilts the view slightly down at the floor; it faces the same way as before, level. Dragging still tilts it as you like.
 - **Advanced Settings › Devices, "3D object": says what it is, on the same line.** Each object of the 3D model now
-  shows a small cube before its name, so `camera.storage_room` no longer reads as a second device: hovering it says
-  "3D object of the model, named camera.storage_room: it shows Tapo Storage Room HD Stream (camera.tapo_…) here."
-  The search next to it says what it moves: "Point camera.storage_room at another entity…". The "Add a 3D object…"
+  shows a small cube before its name, so `camera.example_room` no longer reads as a second device: hovering it says
+  "3D object of the model, named camera.example_room: it shows Tapo Storage Room HD Stream (camera.tapo_…) here."
+  The search next to it says what it moves: "Point camera.example_room at another entity…". The "Add a 3D object…"
   search shows the same cube before each object.
 
 ## 2.496.782
@@ -2250,7 +2264,7 @@ What you will see, in Advanced Settings › Devices:
   category, label, linked entity) to that entity, and the list shows it under its new name. For a device renamed in
   the villa's system.
 - **A device not on the map finds the model's objects**: its 3D object search lists the objects that already show a
-  device first (for example "camera.storage_room", "shows Storage Room, moves it here"), then the objects that show
+  device first (for example "camera.example_room", "shows Storage Room, moves it here"), then the objects that show
   nothing.
 - A device on the map with no 3D object yet keeps the object search, so it can still be given one.
 
@@ -2677,7 +2691,7 @@ What to check: after the next visit drill ends ("Cleared on …: no further sign
 ## 2.496.732
 
 What you will see:
-- Settings › Messages › Who gets the messages: each chat's card now shows its id after its name, in grey: "Fabien (notify.fabien)". On a phone the id may go to the next line after the name; it is never cut inside a word.
+- Settings › Messages › Who gets the messages: each chat's card now shows its id after its name, in grey: "Alex (notify.alex)". On a phone the id may go to the next line after the name; it is never cut inside a word.
 - Taking a chat off a list, or adding one, now waits for Save like every other setting. The card goes (or comes) at once and Save turns green; Save writes the list to the villa, Cancel puts it back as it was. Before, the list was written at once and Save stayed grey, so you could not tell it was saved.
 - A chat's language waits for Save too, and Cancel puts it back. A chat taken off every list still loses its language, and Cancel brings both back.
 - If the villa cannot take the list, Settings stays open and says so above Save ("The Owner's list could not be saved: try again."); press Save again, or Cancel.
