@@ -340,7 +340,10 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 /* A red mark's picture over the live view (CameraPanel, cameraMarks): the picture fitted, an arrow on each side (its time
    and the way back to live are under the cameras' names). */
 .camera-mark-view { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #000; }
-.camera-mark-view > img { max-width: 100%; max-height: 100%; object-fit: contain; }
+/* ⚠️ THE PICTURE AS LARGE AS THE LIVE VIEW (owner, 2026-12-24: "I see the picture in small, whereas the feed is taking
+   the wall screen size"): a stored picture is a small JPEG, and `max-*` only shrinks it, so it stood at its own few
+   hundred pixels in the middle of a large screen. It fills the view, its shape kept (contain letterboxes it). */
+.camera-mark-view > img { width: 100%; height: 100%; object-fit: contain; }
 /* centred by `translate`, never `transform`: a pressed .media-btn shrinks by `transform`, which used to replace the
    centring, so the arrow dropped half its height under the finger and a press on its top half ended off it (owner,
    2026-12-13: "the button height quickly changed … sometimes the image is not changing") */
