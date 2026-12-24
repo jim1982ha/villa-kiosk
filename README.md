@@ -231,8 +231,7 @@ To run without published images — e.g. a quick local test — build the image
 yourself and skip the store:
 
 ```bash
-docker build --build-arg BUILD_FROM=ghcr.io/home-assistant/amd64-base:latest \
-  -t villa-kiosk-addon .
+docker build -t villa-kiosk-addon .
 ```
 
 This is only for testing; the image-pull store install above is the normal path.

@@ -106,13 +106,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # ⚠️ START THE IMAGE BEFORE PUBLISHING IT (2.496.303). The base image and
-      # its packages float on purpose (the Dockerfile's BUILD_FROM comment):
-      # every build takes the newest, so a base change that breaks nginx or the
-      # proxy would build green and reach the wall. Pinning was weighed and not
-      # taken; instead the image is started here, on its own hardware, and
-      # published only once its Docker HEALTHCHECK says healthy and it serves
-      # the app. The build below reuses this one's layers (same cache).
+      # ⚠️ START THE IMAGE BEFORE PUBLISHING IT (2.496.303). The base images are
+      # named by digest in the Dockerfile (2026-12-25), but the packages added
+      # on top (nginx, python3) are Alpine's newest at each build, so a package
+      # change that breaks nginx or the proxy would build green and reach the
+      # wall. The image is started here, on its own hardware, and published
+      # only once its Docker HEALTHCHECK says healthy and it serves the app.
+      # The build below reuses this one's layers (same cache).
       - name: Build for the start-up test
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
@@ -122,8 +122,6 @@ jobs:
           load: true
           push: false
           provenance: false
-          build-args: |
-            BUILD_FROM=ghcr.io/home-assistant/${{ matrix.arch }}-base:latest
           tags: vesta-startup-test:ci
           cache-from: type=gha,scope=${{ matrix.arch }}
 
@@ -158,11 +156,8 @@ jobs:
           platforms: ${{ matrix.platform }}
           push: true
           provenance: false
-          # Floating tag, not a pinned digest — deliberate, see Dockerfile's
-          # BUILD_FROM comment: automatic HA base-image security patches over
-          # byte-for-byte reproducible builds.
-          build-args: |
-            BUILD_FROM=ghcr.io/home-assistant/${{ matrix.arch }}-base:latest
+          # The base image is the Dockerfile's, by digest, picked by the
+          # platform built: nothing about it is passed from here.
           # Computed in `meta`: the version tag always, `:latest` only on main.
           tags: ${{ steps.meta.outputs.tags }}
           labels: |
