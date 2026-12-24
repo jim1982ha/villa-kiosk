@@ -64,9 +64,12 @@ export interface SpawnWorld {
   /** A ray straight UP from (x, y, z), `len` long, onto anything that is NOT the building (furniture, a floor lamp):
    *  the first piece's height and name, or null. Furniture does not collide, so the building's rays never see it. */
   assetUp?(x: number, y: number, z: number, len: number): { y: number; mesh: string } | null;
-  /** The plan's room a person standing at (x, floorY, z) is in (Storeys.roomStandingOn), as ITSELF (two rooms of one
-   *  name are two rooms); null: none. */
-  roomAt?(x: number, floorY: number, z: number): unknown;
+  /** The plan's room of storey `floor` whose outline holds (x, z), as ITSELF (two rooms of one name are two rooms),
+   *  with its floor height; null: none. Polygon arithmetic, no ray. Absent: no plan yet. */
+  planRoom?(x: number, z: number, floor: number): { floorY: number } | null;
+  /** A ray straight UP from (x, y, z), `len` long, onto ANYTHING (the building and every piece in it): the first
+   *  surface's height and name, or null. One pick where assetUp + castUp would be two. */
+  bodyUp?(x: number, y: number, z: number, len: number): { y: number; mesh: string } | null;
 }
 
 type Stand = { ok: true; y: number } | { ok: false; why: string };
@@ -149,53 +152,70 @@ export function groundUnder(eyeY: number, eyeHeight: number,
   return null;
 }
 
-/** The piece of furniture standing in a body's room at (x, standY, z), from the feet to the eyes, by name; null: clear. */
-function assetIn(w: SpawnWorld, x: number, z: number, standY: number): string | null {
-  if (!w.assetUp) return null;
-  const R = BODY_RADIUS;
-  for (const [dx, dz] of [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]] as const) {
-    const hit = w.assetUp(x + dx, standY + 0.05, z + dz, w.eyeHeight);
+/** The rays that look for something standing where a body would be: the middle first (most spots fail there, one
+ *  ray), then the body's edge. Each ray crosses the whole villa (~21 ms on a device: floorProbe). */
+const BODY_POINTS = [[0, 0], [BODY_RADIUS, 0], [-BODY_RADIUS, 0], [0, BODY_RADIUS], [0, -BODY_RADIUS]] as const;
+
+/** Anything in a body's room at (x, floorY, z), from the feet to the eyes, by name; null: clear. Furniture and the
+ *  building alike: this villa's model fuses its furniture into its structure meshes (a bed is "building"). */
+function bodyIn(w: SpawnWorld, x: number, z: number, floorY: number, budget: { rays: number }): string | null {
+  for (const [dx, dz] of BODY_POINTS) {
+    if (budget.rays-- <= 0) return "(no rays left)";
+    const hit = w.bodyUp
+      ? w.bodyUp(x + dx, floorY + 0.05, z + dz, w.eyeHeight)
+      : (w.assetUp?.(x + dx, floorY + 0.05, z + dz, w.eyeHeight) ?? w.castUp(x + dx, floorY + 0.05, z + dz, w.eyeHeight));
     if (hit) return hit.mesh;
   }
   return null;
 }
 
-/** How far around the asked spot a clear one is looked for, and how finely. */
-const CLEAR_RINGS_M = [0.6, 1.2, 1.8, 2.4, 3];
+/** The rays one landing may cast looking for a clear spot (~21 ms each on a device): past them, it lands as before. */
+const BODY_RAY_BUDGET = 40;
+
+/** How far around the asked spot a clear one is looked for, and in how many directions: 1 + 24 spots at most. */
+const CLEAR_RINGS_M = [0.6, 1.2, 1.8];
 const CLEAR_DIRECTIONS = 8;
 
 /**
- * Where a person lands for the spot (x, z) asked: there when they can stand there clear of every piece of furniture,
- * else the nearest spot that is, in rings outward — on the SAME floor (within one step of the asked spot's) and in
- * the SAME room. null: none within reach.
+ * Where a person lands for the spot (x, z) asked on storey `floor`: ON THE FLOOR OF ITS ROOM IN THE PLAN, there when
+ * a body there is clear of everything, else at the nearest clear spot of the same room, in rings outward. null: the
+ * spot is in no room of the plan (outside, a terrace it does not name: never moved, a ring could step out of an
+ * opening), or nothing clear within reach — the caller lands as before.
  *
- * ⚠️ NEVER IN A PIECE OF FURNITURE (owner, 2026-12-24: "make sure the virtual visitor always lands at ground floor of
- * the room floor, so that it doesn't pop up on a 3D asset that could be in the middle point of the room"): the
- * landing tested the building alone (standAt); furniture does not collide, so a room whose middle held a sofa put the
- * visitor in it, and the floor follower stood them on its seat.
+ * ⚠️ NEVER ON A BED (owner, 2026-12-24: "make sure the virtual visitor always lands at ground floor of the room floor,
+ * so that it doesn't pop up on a 3D asset that could be in the middle point of the room"; then, on 2.496.1096, "i am
+ * still landing on some 3D assets (ie: bedroom 3, i land on the bed)"). The landing walked UP onto any surface within
+ * a step of the floor (standAt: a raised room's floor), and the model fuses its furniture into its structure, so a bed
+ * top WAS a floor to it. The plan knows each room's floor (villaPlan: a vote over the room, what lies on it left out):
+ * that is where a person stands, and the body's height above it must be empty.
+ *
+ * ⚠️ FEW RAYS: a pick costs ~21 ms on a device. The room, the stairwell and the floor are the plan's (no ray); a spot
+ * costs one ray when something is in its middle, up to five otherwise, and a landing never casts more than
+ * BODY_RAY_BUDGET (40: under a second) — past them it lands as before.
  */
 export function clearStand(w: SpawnWorld, x: number, z: number, floor: number,
   log: (line: string) => void = () => {}): { x: number; z: number; y: number } | null {
-  const here = standAt(w, x, z, floor);
-  // the asked spot's walking surface, walked up as standAt does (a raised room's own floor, not the slab under it)
-  const at = here.ok ? here.y : surfaceAt(w, x, z, floor);
-  const blocker = here.ok ? assetIn(w, x, z, here.y) : null;
-  if (here.ok && !blocker) return { x, z, y: here.y };
-  const room = w.roomAt?.(x, at, z) ?? null;
-  // in no room of the plan (outside, a terrace it does not name): never searched, a ring could step out of an opening
-  if (w.roomAt && room === null) return null;
-  log(`spawn: (${x.toFixed(1)}, ${z.toFixed(1)}) not clear — ${blocker ? `in "${blocker}"` : (here as { why: string }).why}`);
+  if (!w.planRoom) {
+    // no plan yet (calibration not run): the building's own answer, as before
+    const s = standAt(w, x, z, floor);
+    return s.ok ? { x, z, y: s.y } : null;
+  }
+  const room = w.planRoom(x, z, floor);
+  if (!room) return null;
+  const y = room.floorY;
+  const budget = { rays: BODY_RAY_BUDGET };
+  const clear = (cx: number, cz: number) => !w.stairwellAt(cx, cz) && w.planRoom!(cx, cz, floor) === room
+    && !bodyIn(w, cx, cz, y, budget);
+  if (clear(x, z)) return { x, z, y };
+  log(`spawn: (${x.toFixed(1)}, ${z.toFixed(1)}) not clear above the room's floor ${y.toFixed(2)}`);
   for (const r of CLEAR_RINGS_M) {
     for (let i = 0; i < CLEAR_DIRECTIONS; i++) {
       const a = (i / CLEAR_DIRECTIONS) * Math.PI * 2;
       const cx = x + Math.cos(a) * r, cz = z + Math.sin(a) * r;
-      // one ray first, the cheapest refusal: a piece right over the spot (each ray crosses the whole villa)
-      if (w.assetUp?.(cx, at + 0.05, cz, w.eyeHeight)) continue;
-      const s = standAt(w, cx, cz, floor);
-      if (!s.ok || Math.abs(s.y - at) > STAND_STEP_MAX || assetIn(w, cx, cz, s.y)) continue;
-      if (w.roomAt && w.roomAt(cx, s.y, cz) !== room) continue;
+      if (budget.rays <= 0) { log("spawn: no clear spot within the ray budget"); return null; }
+      if (!clear(cx, cz)) continue;
       log(`spawn: moved ${r} m to (${cx.toFixed(1)}, ${cz.toFixed(1)}), clear`);
-      return { x: cx, z: cz, y: s.y };
+      return { x: cx, z: cz, y };
     }
   }
   return null;
