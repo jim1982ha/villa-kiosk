@@ -316,6 +316,37 @@ def test_the_photo_sheet_is_never_taller_than_wide_each_photo_whole_its_label_on
             assert _near(im.getpixel((px0 + 1, y + th - 2)), colour), (n, i, "the label's box inset from the photo's edge")
 
 
+def test_a_file_that_is_not_a_jpeg_or_png_picture_is_never_decoded_whatever_its_name(tmp_path, media):
+    # security audit, 2026-12-25: Pillow chose the decoder from the file's first bytes, so a file named .jpg in the
+    # media folder could reach any of its decoders (TIFF, PSD...), where its published flaws are
+    import io as _io
+
+    from PIL import Image
+    from vesta_agent import photo_pick, sheet
+    red, green, blue = COLOURS[:3]
+    jpeg, png, tiff, bmp = (media / f"cam{i}.jpg" for i in range(4))
+    Image.new("RGB", (640, 360), red).save(jpeg, "JPEG")
+    Image.new("RGB", (640, 360), green).save(png, "PNG")
+    Image.new("RGB", (640, 360), blue).save(tiff, "TIFF")
+    Image.new("RGB", (640, 360), blue).save(bmp, "BMP")
+    photos = [{"path": str(p), "label": f"Camera {i}", "at": at(f"03:2{i}:00")} for i, p in enumerate((tiff, jpeg, bmp, png))]
+    im = Image.open(_io.BytesIO(sheet.build(photos, 9, "UTC"))).convert("RGB")
+    w = sheet.tile_px()
+    h = w * 9 // 16
+    assert im.size == (3 * w, 2 * h), "two photos on the sheet: the JPEG and the PNG"
+    assert _near(im.getpixel((w, h)), red) and _near(im.getpixel((2 * w + w // 2, h // 2)), green)
+    assert sheet.small(str(tiff)) is None and sheet.small(str(bmp)) is None
+    assert sheet.small(str(jpeg)) and sheet.small(str(png))
+    # a burst: the frame in another format is never the one kept, and no rectangle is drawn on it
+    dark, near = media / "f1.jpg", media / "f3.jpg"
+    Image.new("RGB", (64, 48), (20, 20, 20)).save(dark, "JPEG")
+    Image.new("RGB", (64, 48), (60, 60, 60)).save(near, "JPEG")
+    assert photo_pick.changed_most([str(dark), str(tiff), str(near)]) == 2
+    before = tiff.read_bytes()
+    assert photo_pick.framed(str(tiff), (0.2, 0.2, 0.6, 0.6), "red") is False and tiff.read_bytes() == before
+    assert photo_pick.framed(str(png), (0.2, 0.2, 0.6, 0.6), "red") is True
+
+
 def test_the_most_photos_the_setting_allows_still_make_a_wide_sheet():
     # the Limits page offers visit.sheet_tiles up to its `hi`: every value it accepts lays out landscape
     import os as _os

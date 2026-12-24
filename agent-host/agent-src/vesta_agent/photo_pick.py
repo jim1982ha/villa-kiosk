@@ -59,7 +59,7 @@ def _grey(p):
     """Frame `p` in grey at _GREY, None when it cannot be read."""
     from PIL import Image
     try:
-        with Image.open(p) as im:
+        with Image.open(p, formats=sheet.PHOTO_FORMATS) as im:
             return im.convert("L").resize(_GREY)
     except Exception as e:  # noqa: BLE001 — a broken frame is never chosen
         log.info("A burst frame could not be read (%s)", type(e).__name__)
@@ -153,7 +153,7 @@ def framed(path: str, box: tuple[float, float, float, float], colour: str) -> bo
     """A rectangle of `colour` drawn around `box` on the photo at `path`, saved in its place. False when it could not."""
     from PIL import Image, ImageDraw
     try:
-        with Image.open(path) as im:
+        with Image.open(path, formats=sheet.PHOTO_FORMATS) as im:
             img = im.convert("RGB")
         w, h = img.size
         line = max(3, round(min(w, h) / 120))

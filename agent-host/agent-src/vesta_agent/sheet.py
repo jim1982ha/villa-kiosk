@@ -51,6 +51,12 @@ def photo_bytes() -> int:
                  reached="That photo is left out of the picture; VESTA still shows it.", told="")
 
 
+#: The only picture formats ever decoded (the cameras' frames are JPEG; a camera's still may be PNG). ⚠️ ALWAYS PASSED
+#: TO Image.open: without it Pillow picks the decoder from the file's first bytes, so a file named .jpg could reach
+#: any of its forty decoders (TIFF, PSD, JPEG 2000...), where most of its published flaws are (audit, 2026-12-25).
+PHOTO_FORMATS = ("JPEG", "PNG")
+
+
 def _inside(path: str, roots) -> str | None:
     """`path` when it is a file inside one of `roots` (its real place: no link leads out), else None."""
     real = os.path.realpath(str(path or ""))
@@ -71,7 +77,7 @@ def small(path: str) -> bytes | None:
 def _small(path: str, _mtime: float, w: int) -> bytes | None:
     from PIL import Image, ImageOps
     try:
-        with Image.open(path) as im:
+        with Image.open(path, formats=PHOTO_FORMATS) as im:
             fit = ImageOps.contain(im.convert("RGB"), (2 * w, 2 * w * 9 // 16))
     except Exception as e:  # noqa: BLE001 — a broken file is left out, never the card
         log.info("A visit photo could not be read (%s)", type(e).__name__)
@@ -114,7 +120,7 @@ def build(photos: list[dict], shown: int, zone: str) -> bytes | None:
             log.info("A visit photo was left out of its sheet: %s", "too large" if path else "not in the media folder")
             continue
         try:
-            with Image.open(path) as im:
+            with Image.open(path, formats=PHOTO_FORMATS) as im:
                 tiles.append((im.convert("RGB"), p))
         except Exception as e:  # noqa: BLE001 — a broken file leaves its tile out, never the sheet
             log.info("A visit photo could not be read (%s)", type(e).__name__)
