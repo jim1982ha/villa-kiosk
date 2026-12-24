@@ -1,3 +1,8 @@
+## 2.496.1109
+
+- Nothing changes in VESTA. Under the hood, after the architecture review: the counting of wrong passcodes is one piece of code that keeps its own state, and what a Guest's or a Facility Manager's screen may send and receive is judged in one place. Replayed against the previous version, 264,000 sign-in steps and 4,275 messages gave the same answers.
+- If the villa's system fails to answer the question about light scenes, VESTA now still asks it which sensors detect a person, instead of skipping that question until the next round.
+
 ## 2.496.1108
 
 - **After a lock has ended, one mistyped passcode no longer locks the profile again.** For a week after a lock, 5 wrong passcodes lock it again; before this fix a single one did.
