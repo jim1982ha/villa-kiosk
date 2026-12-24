@@ -31,8 +31,11 @@ jobs:
           fetch-depth: 0
 
       - name: What the gates import
+        # ⚠️ FROM THE LOCK, WITH CHECKSUMS (security audit, 2026-12-25): pytest, ruff and the rest came at whatever
+        # version existed that minute, in the run that builds the image. The lock names each with the checksums of its
+        # files (agent-host/tools/check_updates.py --lock); nothing else installs, and nothing runs a build script.
         run: |
-          python3 -m pip install --quiet pyyaml pytest pytest-xdist ruff -r agent-host/agent-src/requirements.txt
+          python3 -m pip install --quiet --require-hashes --only-binary=:all: -r agent-host/tests/requirements-dev.lock
 
       # ⚠️ THE TWO STEPS BELOW ONLY REPORT: THEY NEVER STOP A RELEASE (continue-on-error, a time limit). They are how
       # anyone is told that a library has a known flaw or that something is behind: GitHub runs a schedule from the
@@ -176,9 +179,12 @@ jobs:
             io.hass.version=${{ steps.meta.outputs.version }}
             io.hass.arch=${{ matrix.arch }}
             io.hass.type=addon
-          # Own cache scope: sharing the VESTA Kiosk's would evict its layers.
-          cache-from: type=gha,scope=agent-host-${{ matrix.arch }}
-          cache-to: type=gha,scope=agent-host-${{ matrix.arch }},mode=max
+          # ⚠️ THE BUILD'S CACHE IS IN GHCR, NOT IN GITHUB'S ACTIONS CACHE (security audit, 2026-12-25). Any job of
+          # a run can write the Actions cache of its branch, so the tests job (which runs downloaded tools) could
+          # plant a layer this build would reuse. Writing `:buildcache` needs `packages: write`, which only this job
+          # has. Per image, so per channel and per architecture. A cache that cannot be written never fails a build.
+          cache-from: type=registry,ref=${{ steps.meta.outputs.image }}:buildcache
+          cache-to: type=registry,ref=${{ steps.meta.outputs.image }}:buildcache,mode=max,ignore-error=true
 
       - name: Image size
         # SPEC 12: keep the image lean and report it — disk on the Yellow is
