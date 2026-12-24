@@ -77,10 +77,7 @@ def cookie(role: str) -> dict:
 
 
 def reset_lockout() -> None:
-    proxy._auth_failures.clear()
-    for hits in proxy._auth_failures_global.values():
-        hits[:] = []
-    proxy._auth_locks.clear()
+    proxy.SIGN_IN = proxy.SignInLimiter(on_lock=proxy._lock_started)
 
 
 async def fake_supervisor() -> TestServer:
@@ -223,7 +220,7 @@ async def main() -> None:
     ck(f"{proxy.AUTH_GLOBAL_MAX_FAILURES} wrong tokens from strangers lock every wrong token out (429), and the Agent "
        "with the right token still gets in", (status, status_right) == (429, 200), (status, status_right))
     ck("  ...in the agent's own bucket: no profile's lockout moved",
-       all(not proxy._auth_failures_global[r] for r in proxy.AUTH_ROLES), proxy._auth_failures_global)
+       all(not proxy.SIGN_IN.tries[r] for r in proxy.AUTH_ROLES), proxy.SIGN_IN.tries)
     reset_lockout()
 
     # ── Facility records (PLAN A4, A5) ───────────────────────────────────

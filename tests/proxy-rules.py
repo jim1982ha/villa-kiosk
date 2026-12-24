@@ -71,14 +71,40 @@ limit = proxy.AUTH_GLOBAL_MAX_FAILURES
 first, longest, quiet = (proxy.AUTH_GLOBAL_LOCKOUT_SECONDS, proxy.AUTH_GLOBAL_LOCKOUT_MAX_SECONDS,
                          proxy.AUTH_GLOBAL_QUIET_SECONDS)
 watch = proxy.AUTH_MAX_FAILURES
-note, locked = proxy._note_global_failure, proxy._global_locked_for
-proxy._lock_started = lambda *_a: None      # the telling is driven over HTTP, at the end of this file
+
+
+class Clock:
+    """The limiter's clock, moved by the test."""
+    t = 0.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+clock = Clock()
+lim = proxy.SignInLimiter(clock=clock)      # told nobody: the telling is driven over HTTP, at the end of this file
 
 
 def reset() -> None:
-    for hits in proxy._auth_failures_global.values():
-        hits[:] = []
-    proxy._auth_locks.clear()
+    """A fresh limiter: each case starts with no try counted."""
+    global lim
+    lim = proxy.SignInLimiter(clock=clock)
+
+
+def note(bucket: str, now: float) -> int:
+    """One wrong try at `now`, from one address: the seconds of the lock it started for everyone, or 0."""
+    clock.t = now
+    return lim.wrong(bucket, "192.0.2.1")
+
+
+def locked(bucket: str, now: float) -> int:
+    clock.t = now
+    return lim.bucket_wait(bucket)
+
+
+def strikes(bucket: str, now: float) -> int:
+    clock.t = now
+    return lim.strikes(bucket)
 
 
 def tries(n: int, start: float, step: float = 1.0) -> float:
@@ -110,7 +136,7 @@ ck("  ...one just past the week does not", note(role, now=1000.0 + window + 1) =
 reset()
 trickle = sum(1 for i in range(limit * 4) if note(role, now=1000.0 + i * (window / (limit - 1) + 1)))
 ck("a slow trickle NEVER locks the villa out (under 50 a week, for ever)", trickle == 0, trickle)
-ck("the count cannot grow without bound", all(len(h) <= limit for h in proxy._auth_failures_global.values()))
+ck("the count cannot grow without bound", all(len(h) <= limit for h in lim.tries.values()))
 
 # once locked, a profile is on watch: every five further wrong tries lock it again, twice as long
 reset()
@@ -147,14 +173,14 @@ ck("  ...just over a quiet day, the wait is one step shorter (the second lock ag
 reset()
 end = tries(limit, 1000.0) + first + 2
 ck("  ...back at no lock, the profile stays on watch while the week still holds the tries of its lock",
-   proxy._lock_strikes(role, end + quiet + 60) == 0 and role in proxy._auth_locks)
+   strikes(role, end + quiet + 60) == 0 and role in lim.locks)
 again = [note(role, now=end + quiet + 60 + i) for i in range(watch)]
 ck(f"  ...so one mistyped passcode locks nobody out, and the {watch}th wrong try locks again (the first wait)",
    again == [0] * (watch - 1) + [first], again)
 reset()
 end = tries(limit, 1000.0) + first + 2
 ck("  ...and once the week has emptied, the profile is forgotten: its next tries count as anyone's",
-   proxy._lock_strikes(role, end + proxy.AUTH_GLOBAL_WINDOW_SECONDS + 60) == 0 and role not in proxy._auth_locks
+   strikes(role, end + proxy.AUTH_GLOBAL_WINDOW_SECONDS + 60) == 0 and role not in lim.locks
    and note(role, now=end + proxy.AUTH_GLOBAL_WINDOW_SECONDS + 60) == 0)
 
 # what a guesser gets, whatever the pace: every 4-digit passcode takes years
@@ -204,10 +230,10 @@ reset()
 # The superadmin code is its own bucket: this handler is reached by an owner or
 # a facility manager, so charging their role would blame the wrong one.
 reset()
-proxy._note_global_failure(proxy.SUPERADMIN, now=2000.0)
+note(proxy.SUPERADMIN, now=2000.0)
 ck("a superadmin failure lands in the superadmin bucket",
-   len(proxy._auth_failures_global[proxy.SUPERADMIN]) == 1
-   and all(len(proxy._auth_failures_global[r]) == 0 for r in proxy.AUTH_ROLES))
+   len(lim.tries[proxy.SUPERADMIN]) == 1
+   and all(len(lim.tries[r]) == 0 for r in proxy.AUTH_ROLES))
 
 # ⚠️ AND THE CALL SITE, NOT JUST THE HELPER. The helper being right says nothing
 # about which bucket the handler charges: the superadmin code is entered by an
@@ -218,71 +244,60 @@ ck("a superadmin failure lands in the superadmin bucket",
 # (architecture review, 2026-11-20).
 
 # ── the limiter's interface: ask, fail, succeed ───────────────────────────
-# Every door that takes a secret goes through `_lockout_remaining`,
-# `_auth_failed` and `_auth_succeeded`; the write side used to be copied into
+# Every door that takes a secret goes through the one limiter's `wait` (or
+# `own_wait`), `wrong` and `right`; the write side used to be copied into
 # three handlers. Driven here by value, per bucket and per caller.
 print("\n  the limiter (ask · fail · succeed):")
-proxy._auth_failures.clear()
 reset()
+clock.t = 5000.0
 A, B = "203.0.113.9", "198.51.100.7"
 for _ in range(proxy.AUTH_MAX_FAILURES - 1):
-    proxy._auth_failed(role, A)
+    lim.wrong(role, A)
 ck("one short of the per-caller limit is not locked",
-   proxy._lockout_remaining(role, A) == 0)
-proxy._auth_failed(role, A)
-ck("the limit locks that caller", proxy._lockout_remaining(role, A) > 0)
-ck("...not another caller", proxy._lockout_remaining(role, B) == 0)
+   lim.wait(role, A) == 0)
+lim.wrong(role, A)
+ck("the limit locks that caller", lim.wait(role, A) > 0)
+ck("...not another caller", lim.wait(role, B) == 0)
 ck("...nor the same caller in another bucket",
-   proxy._lockout_remaining(proxy.SUPERADMIN, A) == 0)
+   lim.wait(proxy.SUPERADMIN, A) == 0)
 ck("each failure also counts toward the bucket's global rate",
-   len(proxy._auth_failures_global[role]) == proxy.AUTH_MAX_FAILURES)
-proxy._auth_failures.clear()
+   len(lim.tries[role]) == proxy.AUTH_MAX_FAILURES)
 reset()
 for _ in range(proxy.AUTH_MAX_FAILURES - 1):
-    proxy._auth_failed(role, A)
-proxy._auth_succeeded(role, A)
-proxy._auth_failed(role, A)
+    lim.wrong(role, A)
+lim.right(role, A)
+lim.wrong(role, A)
 ck("a success clears that caller's count",
-   proxy._lockout_remaining(role, A) == 0
-   and proxy._auth_failures[(role, A)]["count"] == 1)
+   lim.wait(role, A) == 0
+   and lim.callers[(role, A)]["count"] == 1)
 ck("...and leaves the global rate alone (one right PIN cannot reset a campaign)",
-   len(proxy._auth_failures_global[role]) == proxy.AUTH_MAX_FAILURES)
-proxy._auth_succeeded(role, "192.0.2.77")
+   len(lim.tries[role]) == proxy.AUTH_MAX_FAILURES)
+lim.right(role, "192.0.2.77")
 ck("a success from an unknown caller tracks nothing",
-   (role, "192.0.2.77") not in proxy._auth_failures)
-proxy._auth_failed("agent-" + role, A)
+   (role, "192.0.2.77") not in lim.callers)
+lim.wrong("agent-" + role, A)
 ck("a new bucket needs no registration",
-   len(proxy._auth_failures_global["agent-" + role]) == 1)
-proxy._auth_failures.clear()
+   len(lim.tries["agent-" + role]) == 1)
 reset()
 # The table of callers was one for every door: a flood of wrong Agent tokens from many addresses pushed a
 # passcode's lock out early. Each bucket now holds its own cap.
 cap = proxy.AUTH_TRACK_MAX_CLIENTS
-_now = proxy.time.monotonic()
+_now = clock.t
 for _ in range(proxy.AUTH_MAX_FAILURES):
-    proxy._auth_failed(role, A)
+    lim.wrong(role, A)
 for i in range(cap):
-    proxy._auth_failures[("flood", f"f{i}")] = {"count": 1, "last": _now + i / cap}
-proxy._lockout_remaining(role, B)
-ck(f"{cap} callers of one bucket are all kept", sum(1 for b, _ in proxy._auth_failures if b == "flood") == cap)
-proxy._auth_failures[("flood", "one-more")] = {"count": 1, "last": _now + 2}
-proxy._lockout_remaining(role, B)
+    clock.t = _now + i / cap
+    lim.wrong("flood", f"f{i}")
+lim.wait(role, B)
+ck(f"{cap} callers of one bucket are all kept", sum(1 for b, _ in lim.callers if b == "flood") == cap)
+clock.t = _now + 2
+lim.wrong("flood", "one-more")
+lim.wait(role, B)
 ck("  ...one more drops that bucket's oldest, and only it",
-   sum(1 for b, _ in proxy._auth_failures if b == "flood") == cap and ("flood", "f0") not in proxy._auth_failures
-   and ("flood", "one-more") in proxy._auth_failures)
-ck("  ...and a passcode's lock, older than the whole flood, still stands", proxy._lockout_remaining(role, A) > 0)
-proxy._auth_failures.clear()
+   sum(1 for b, _ in lim.callers if b == "flood") == cap and ("flood", "f0") not in lim.callers
+   and ("flood", "one-more") in lim.callers)
+ck("  ...and a passcode's lock, older than the whole flood, still stands", lim.wait(role, A) > 0)
 reset()
-# ...and nothing else touches its state: a fourth door copying the write side
-# is exactly what this interface exists to stop.
-_LIMITER = {"_prune_auth_failures", "_lockout_remaining", "_caller_locked_for", "_auth_failed",
-            "_auth_succeeded", "_note_global_failure", "_global_locked_for", "_lock_strikes"}
-_touching = sorted(
-    name for name, fn in inspect.getmembers(proxy, inspect.isfunction)
-    if fn.__module__ == proxy.__name__ and name not in _LIMITER
-    and re.search(r"\b_auth_(failures(_global)?|locks)\b",
-                  re.sub(r"#.*", "", inspect.getsource(fn)).split('"""')[-1]))
-ck(f"only the limiter touches the limiter's state {_touching or ''}", not _touching)
 
 # ── the REST allow-list fails CLOSED ──────────────────────────────────────
 # Every string below reached Core from a guest session before the rule became a
@@ -1132,7 +1147,21 @@ ck("sign-every-device-out rotates the key after bumping the epoch",
 # to a guest (persons, trackers, the alarm panel); the docstring called the
 # per-entity mirror impossible, and it is — the DOMAIN line is not (2.496.208).
 print("\n  reads narrowed by domain:")
-relay = proxy._relay_to_client
+
+
+def channel(asked: dict | None = None):
+    """One socket's channel, on which a guest has sent the commands of `asked` ({id: command})."""
+    ch = proxy.GuestChannel()
+    for i, command in (asked or {}).items():
+        ch.judge("guest", {"id": i, "type": command}, "")
+    return ch
+
+
+def relay(role: str, text: str, asked: dict | None = None):
+    """What a frame from the villa's system becomes for this profile, on a socket that sent `asked`."""
+    return channel(asked).relay(role, text)
+
+
 states = _json.dumps({"id": 3, "type": "result", "success": True, "result": [
     {"entity_id": "light.pool", "state": "on"}, {"entity_id": "person.owner", "state": "home"},
     {"entity_id": "camera.gate", "state": "idle"}, {"entity_id": "sun.sun", "state": "above_horizon"},
@@ -1273,7 +1302,14 @@ ck("  ...while the owner's own press still reaches its siren",
 
 # K1-7: a frame this process cannot read
 print("\n  a websocket frame the server cannot read (audit K1-7):")
-unreadable = proxy._ws_unreadable_refusal
+
+
+def unreadable(role: str, text):
+    """What a frame is answered before anything reads its fields, or None (read on, or the owner's passed on)."""
+    _obj, decision = proxy.GuestChannel().read(role, text)
+    return decision[1]["error"]["message"] if decision and decision[0] == proxy.WS_ANSWER else None
+
+
 ck("for a guest and the facility manager it is refused: not JSON, a list of commands, a bare value",
    all(unreadable(r, t) for r in NON_OWNERS
        for t in ("not json", "", '[{"type": "call_service"}]', '"call_service"', "7", "null", "﻿{}", "[" * 100_000, None)))
@@ -1297,10 +1333,10 @@ ck("the villa's configuration: its name, clock, units and currency, and nothing 
 ck("  ...the facility manager's too; the owner's whole",
    _json.loads(relay("ops", _cfg_frame, {7: "get_config"}))["result"] == _got["result"]
    and relay("owner", _cfg_frame, {7: "get_config"}) is _cfg_frame)
-_asked = {7: "get_config"}
-relay("guest", _cfg_frame, _asked)
+_asking = channel({7: "get_config"})
+_asking.relay("guest", _cfg_frame)
 ck("  ...an answer is narrowed once, under the id its command was sent with",
-   _asked == {} and relay("guest", _json.dumps({"id": 8, "type": "result", "success": False, "error": {"code": "x"}}),
+   _asking.asked == {} and relay("guest", _json.dumps({"id": 8, "type": "result", "success": False, "error": {"code": "x"}}),
                           {8: "get_config"}) is not None)
 ck("  ...and a command whose id cannot be followed is not sent at all",
    all(refuse(r, t, id=i) is not None for r in NON_OWNERS for t in proxy.RESULT_FIELDS for i in (None, "7", 7.5, True, [7]))
@@ -1810,10 +1846,7 @@ DOORS = {
 
 def _forget_failures() -> None:
     """A wrong or missing secret charges the lockout; each check starts clean."""
-    http._auth_failures.clear()
-    for hits in http._auth_failures_global.values():
-        hits[:] = []
-    http._auth_locks.clear()
+    http.SIGN_IN = http.SignInLimiter(on_lock=http._lock_started)
 
 
 async def _over_http() -> None:
@@ -2014,7 +2047,7 @@ async def _over_http() -> None:
     async def charged(method: str, path: str, headers: dict, body: dict) -> set:
         _forget_failures()
         await client.request(method, path, headers=headers, data=_hjson.dumps(body))
-        return {bucket for bucket, _ip in http._auth_failures}
+        return {bucket for bucket, _ip in http.SIGN_IN.callers}
 
     ck("a wrong passcode charges that profile's bucket",
        await charged("POST", "/auth/verify", {}, {"role": "guest", "pin": "0000"}) == {"guest"})
@@ -2022,7 +2055,7 @@ async def _over_http() -> None:
        await charged("POST", "/auth/elevate", cookie("owner"), {"pin": "000000"}) == {http.SUPERADMIN})
     _forget_failures()
     for i in range(http.AUTH_GLOBAL_MAX_FAILURES):
-        http._auth_failed(http.SUPERADMIN, f"198.51.100.{i}")
+        http.SIGN_IN.wrong(http.SUPERADMIN, f"198.51.100.{i}")
     locked = [(await client.post("/auth/elevate", headers=h, data=_hjson.dumps({"pin": "000000"}))).status
               for h in (cookie("owner"), {"X-VK-Ingress": "1"})]
     ck("a locked Superadmin code refuses a signed-in Owner (429), and the villa's sidebar is still asked its code (401)",
@@ -2067,6 +2100,46 @@ async def _over_http() -> None:
 
 
 asyncio.run(_over_http())
+
+
+async def _each_ask_on_its_own() -> None:
+    """The two things asked of the villa's system in the background: the first ask failing used to skip the second,
+    the sensor classes, which decide what a Guest is refused."""
+    from aiohttp import ClientSession, web as _web
+    print("\n  what is asked of the villa's system in the background:")
+    asks: list = []
+
+    async def template(request):
+        asks.append((await request.json()).get("template"))
+        if asks[-1] == http.LIGHT_SCENES_TEMPLATE:
+            request.transport.close()                 # the villa's system hangs up on the first ask
+            return _web.Response()
+        return _web.json_response([["binary_sensor.example_door", "door"]])
+    fake = _web.Application()
+    fake.router.add_post("/core/api/template", template)
+    server = TestServer(fake)
+    await server.start_server()
+    was = http.SUPERVISOR, http._SENSOR_CLASSES, http._LIGHT_SCENE_SELECTS
+    http.SUPERVISOR, http._SENSOR_CLASSES = f"{server.host}:{server.port}", None
+    try:
+        async with ClientSession() as session:
+            task = asyncio.create_task(http._learn_light_scenes(session))
+            for _ in range(100):
+                if len(asks) >= 2 and http._SENSOR_CLASSES is not None:
+                    break
+                await asyncio.sleep(0.05)
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        ck("the light scenes' ask failing does not stop the sensor classes being asked and learned",
+           asks == [http.LIGHT_SCENES_TEMPLATE, http.SENSOR_CLASSES_TEMPLATE]
+           and http._SENSOR_CLASSES == {"binary_sensor.example_door": "door"}, (len(asks), http._SENSOR_CLASSES))
+        ck("  ...and the failed ask keeps its last answer", http._LIGHT_SCENE_SELECTS == was[2])
+    finally:
+        http.SUPERVISOR, http._SENSOR_CLASSES, http._LIGHT_SCENE_SELECTS = was
+        await server.close()
+
+
+asyncio.run(_each_ask_on_its_own())
 
 
 print("✅ the proxy's pure rules hold" if FAIL == 0

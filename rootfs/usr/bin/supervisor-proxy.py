@@ -77,7 +77,7 @@ Access control (why this proxy authenticates at all):
   What a non-owner session can READ is narrowed by DOMAIN (2.496.208):
   get_states, state_changed events, the entity registry and
   REST history are filtered to ha-commands.json's `readDomains` — the
-  domains the kiosk draws or scans — by _read_allowed / _relay_to_client /
+  domains the kiosk draws or scans — by _read_allowed / GuestChannel.relay /
   _rest_query_allowed. A person, a tracker, an alarm panel or a calendar
   never leaves this process for a guest or ops session, and camera states
   go only to a profile that may view cameras. The kiosk's finer
@@ -503,24 +503,39 @@ def _light_scenes_from(answer: object) -> frozenset[str] | None:
     return frozenset(e for e in answer if _scene_named(e))
 
 
+def _keep_light_scenes(found: frozenset) -> None:
+    global _LIGHT_SCENE_SELECTS
+    _LIGHT_SCENE_SELECTS = found
+
+
+def _keep_sensor_classes(classes: dict) -> None:
+    global _SENSOR_CLASSES
+    _SENSOR_CLASSES = classes
+
+
+async def _ask_template(session: ClientSession, name: str, template: str, parse, keep) -> None:
+    """One ask of Core's template door, ON ITS OWN: `keep` gets what `parse` reads in the answer; a failed or
+    unreadable one keeps the last answer and stops no other ask."""
+    try:
+        async with session.post(f"http://{SUPERVISOR}/core/api/template", headers=AUTH,
+                                json={"template": template},
+                                timeout=ClientTimeout(total=20)) as resp:
+            if resp.status == 200 and (answer := parse(await resp.text())) is not None:
+                keep(answer)
+    except (ClientError, OSError, asyncio.TimeoutError, ValueError) as e:
+        print(f"[supervisor-proxy] {name}: {type(e).__name__}", flush=True)
+
+
 async def _learn_light_scenes(session: ClientSession) -> None:
-    """Ask Core which scene choices sit on a light's device, every LIGHT_SCENES_REFRESH_S. Best-effort: a failed
-    ask keeps the last answer (none before the first)."""
-    global _LIGHT_SCENE_SELECTS, _SENSOR_CLASSES
+    """Ask Core which scene choices sit on a light's device and what each sensor measures, every
+    LIGHT_SCENES_REFRESH_S. Best-effort: a failed ask keeps the last answer (none before the first), and the sensor
+    classes, which decide what a Guest is refused, are asked whether or not the first ask failed."""
     while True:
-        try:
-            async with session.post(f"http://{SUPERVISOR}/core/api/template", headers=AUTH,
-                                    json={"template": LIGHT_SCENES_TEMPLATE},
-                                    timeout=ClientTimeout(total=20)) as resp:
-                if resp.status == 200 and (found := _light_scenes_from(await resp.text())) is not None:
-                    _LIGHT_SCENE_SELECTS = found
-            async with session.post(f"http://{SUPERVISOR}/core/api/template", headers=AUTH,
-                                    json={"template": SENSOR_CLASSES_TEMPLATE},
-                                    timeout=ClientTimeout(total=20)) as resp:
-                if resp.status == 200 and (classes := _sensor_classes_from(await resp.text())) is not None:
-                    _SENSOR_CLASSES = classes
-        except (ClientError, OSError, asyncio.TimeoutError, ValueError) as e:
-            print(f"[supervisor-proxy] light scenes and sensor classes: {type(e).__name__}", flush=True)
+        for name, template, parse, keep in (
+            ("light scenes", LIGHT_SCENES_TEMPLATE, _light_scenes_from, _keep_light_scenes),
+            ("sensor classes", SENSOR_CLASSES_TEMPLATE, _sensor_classes_from, _keep_sensor_classes),
+        ):
+            await _ask_template(session, name, template, parse, keep)
         await asyncio.sleep(LIGHT_SCENES_REFRESH_S)
 
 
@@ -692,65 +707,133 @@ def _narrow_result(command: str, result):
     return None
 
 
-def _relay_to_client(role: str, text: str, asked: dict | None = None) -> str | None:
-    """The one place a Core→browser websocket frame is judged for a non-owner
-    session: the text to forward — narrowed when it lists entities — or None
-    to drop it.
+#: What a profile that is not the owner's is answered for a websocket frame it may not send, or one this process
+#: cannot read or follow. Said once: the allow-list (_ws_frame_refusal) and the channel below answer the same words.
+WS_REFUSED = "This profile may not send this command."
 
-    A bus event of a type not in ALLOWED_EVENT_TYPES is dropped whole, and so
-    is a state_changed event (or any event naming an entity) for an entity the
-    role may not read. A result that is a list of entities
-    keeps only what the role may read. Anything unreadable as JSON is dropped: Core speaks
-    JSON, and a frame this process cannot judge must not pass on its say-so.
-    `asked`: this socket's commands whose answer is narrowed field by field (id → command: RESULT_FIELDS)."""
-    if _may(role, "administer"):
-        return text
-    try:
-        obj = json.loads(text)
-    except ValueError:
-        return None
-    if not isinstance(obj, dict):
-        return None
-    kind = obj.get("type")
-    if kind == "event":
-        event = obj.get("event")
-        if not isinstance(event, dict):
-            return None
-        # A bus event (it has an event_type or data) only of a type the gate lets
-        # a non-owner subscribe to — the second lock behind _ws_frame_refusal. A
-        # command's own stream (a camera's WebRTC answer) carries neither.
-        et = event.get("event_type")
-        if ("event_type" in event or "data" in event) and not (isinstance(et, str) and et in ALLOWED_EVENT_TYPES):
-            return None
-        data = event.get("data")
-        eid = data.get("entity_id") if isinstance(data, dict) else None
-        if eid is not None and not _read_allowed(role, str(eid)):
-            return None
-        return text
-    if kind == "result":
-        res = obj.get("result")
+#: What GuestChannel decides for a frame from the browser: pass this text to the villa's system, answer the browser
+#: with this object, or let the frame fall.
+WS_FORWARD, WS_ANSWER, WS_DROP = "forward", "answer", "drop"
+
+
+def _ws_refusal_answer(frame_id, message: str) -> tuple:
+    """The decision that answers a refused frame HERE, never relayed. Mirrors the villa system's own websocket error
+    shape (id + success:false) so the kiosk's pending promise rejects instead of hanging."""
+    return WS_ANSWER, {"id": frame_id, "type": "result", "success": False,
+                       "error": {"code": "unauthorized", "message": message}}
+
+
+class GuestChannel:
+    """One browser websocket, judged both ways in one place: what the browser sends (`read`, then `judge`) and what
+    the villa's system sends back (`relay`). The handler's loops only read and send what it decides.
+
+    A frame from the browser is parsed ONCE, by `read`: it answers `(obj, None)` for a frame to judge, or
+    `(None, decision)` when the frame is settled unread. The handler re-checks the session between the two (the
+    order it always had), then `judge` answers the decision: `(WS_FORWARD, text)`, `(WS_ANSWER, object)` or
+    `(WS_DROP, None)`. The role is given at each call: a socket's role can change while it is open.
+
+    `asked` is this socket's commands whose answer is narrowed field by field (id → command: RESULT_FIELDS),
+    written by `judge` and spent by `relay`, nowhere else."""
+
+    def __init__(self) -> None:
+        self.asked: dict = {}
+
+    def read(self, role: str, data) -> tuple:
+        """Parse one text frame from the browser.
+
+        ⚠️ A FRAME THIS PROCESS CANNOT READ IS NEVER PASSED ON ITS SAY-SO (security audit K1-7, 2026-12-25): it
+        went to the villa's system unjudged, past every rule, on the hope that both programs refuse the same text.
+        For a profile that is not the owner's, text that is not ONE JSON object (not JSON at all, a list of
+        commands, a bare value) is refused before anything reads its fields. The owner's frames are passed on as
+        before."""
+        owner = _may(role, "administer")
         try:
-            command = asked.pop(obj.get("id"), None) if asked else None
-        except TypeError:
-            return None                  # an id nothing was asked under
-        if command is not None:
-            if "result" in obj:
-                obj["result"] = _narrow_result(command, res)
-            return json.dumps(obj, separators=(",", ":"))
-        if isinstance(res, list) and any(isinstance(e, dict) and "entity_id" in e for e in res):
-            obj["result"] = [
-                # without what names the hardware behind it (a serial or an address), which no screen reads
-                {k: v for k, v in e.items() if k not in ENTITY_ROW_WITHHELD} if isinstance(e, dict) else e
-                for e in res
-                if not isinstance(e, dict) or "entity_id" not in e or _read_allowed(role, str(e["entity_id"]))
-            ]
-            return json.dumps(obj, separators=(",", ":"))
+            obj = json.loads(data)
+        except (ValueError, TypeError):
+            return None, ((WS_FORWARD, data) if owner else _ws_refusal_answer(None, WS_REFUSED))
+        except RecursionError:
+            if owner:
+                raise
+            return None, _ws_refusal_answer(None, WS_REFUSED)
+        if not owner and not isinstance(obj, dict):
+            return None, _ws_refusal_answer(None, WS_REFUSED)
+        return obj, None
+
+    def judge(self, role: str, obj: dict, data: str) -> tuple:
+        """The decision for a frame `read` parsed (`data`: its text as received)."""
+        try:
+            kind = obj.get("type")
+            if kind == "auth":
+                obj["access_token"] = TOKEN      # the browser has no token, so rewrite the auth handshake
+                return WS_FORWARD, json.dumps(obj)
+            if (refusal := _ws_frame_refusal(role, obj)):
+                return _ws_refusal_answer(obj.get("id"), refusal)
+            if kind in RESULT_FIELDS and not _may(role, "administer"):
+                self.asked[obj["id"]] = kind     # its id is a whole number: _ws_frame_refusal
+        except (ValueError, TypeError):
+            # not judged, so not passed on (K1-7); the owner's is passed on as received
+            return (WS_FORWARD, data) if _may(role, "administer") else (WS_DROP, None)
+        return WS_FORWARD, data
+
+    def relay(self, role: str, text: str) -> str | None:
+        """The one place a Core→browser websocket frame is judged for a non-owner
+        session: the text to forward — narrowed when it lists entities — or None
+        to drop it.
+
+        A bus event of a type not in ALLOWED_EVENT_TYPES is dropped whole, and so
+        is a state_changed event (or any event naming an entity) for an entity the
+        role may not read. A result that is a list of entities
+        keeps only what the role may read. Anything unreadable as JSON is dropped: Core speaks
+        JSON, and a frame this process cannot judge must not pass on its say-so.
+        An answer to a command in `asked` is narrowed field by field, once."""
+        if _may(role, "administer"):
+            return text
+        try:
+            obj = json.loads(text)
+        except ValueError:
+            return None
+        if not isinstance(obj, dict):
+            return None
+        kind = obj.get("type")
+        if kind == "event":
+            event = obj.get("event")
+            if not isinstance(event, dict):
+                return None
+            # A bus event (it has an event_type or data) only of a type the gate lets
+            # a non-owner subscribe to — the second lock behind _ws_frame_refusal. A
+            # command's own stream (a camera's WebRTC answer) carries neither.
+            et = event.get("event_type")
+            if ("event_type" in event or "data" in event) and not (isinstance(et, str) and et in ALLOWED_EVENT_TYPES):
+                return None
+            data = event.get("data")
+            eid = data.get("entity_id") if isinstance(data, dict) else None
+            if eid is not None and not _read_allowed(role, str(eid)):
+                return None
+            return text
+        if kind == "result":
+            res = obj.get("result")
+            try:
+                command = self.asked.pop(obj.get("id"), None) if self.asked else None
+            except TypeError:
+                return None                  # an id nothing was asked under
+            if command is not None:
+                if "result" in obj:
+                    obj["result"] = _narrow_result(command, res)
+                return json.dumps(obj, separators=(",", ":"))
+            if isinstance(res, list) and any(isinstance(e, dict) and "entity_id" in e for e in res):
+                obj["result"] = [
+                    # without what names the hardware behind it (a serial or an address), which no screen reads
+                    {k: v for k, v in e.items() if k not in ENTITY_ROW_WITHHELD} if isinstance(e, dict) else e
+                    for e in res
+                    if not isinstance(e, dict) or "entity_id" not in e or _read_allowed(role, str(e["entity_id"]))
+                ]
+                return json.dumps(obj, separators=(",", ":"))
+            return text
         return text
-    return text
 
 
 def _rest_query_allowed(role: str, tail: str, query) -> bool:
-    """The REST twin of _relay_to_client, for the one relayed read that names
+    """The REST twin of GuestChannel.relay, for the one relayed read that names
     entities in its QUERY: history/period without `filter_entity_id` returns
     every entity's history, so a non-owner must name what it asks for, and
     every id named must be one it may read."""
@@ -1016,22 +1099,13 @@ async def ws_handler(request: web.Request):
         f"ws://{SUPERVISOR}/core/websocket", headers=AUTH, heartbeat=30, max_msg_size=WS_MAX_MSG_BYTES,
     ) as upstream:
 
-        asked: dict = {}      # id → command, for the answers narrowed field by field (_relay_to_client, RESULT_FIELDS)
+        channel = GuestChannel()      # this socket's judge, both ways; the two loops below only read and send
 
         async def to_upstream() -> None:
             async for msg in client:
                 if msg.type == WSMsgType.TEXT:
-                    data = msg.data
-                    # ⚠️ A FRAME THIS PROCESS CANNOT READ IS NEVER PASSED ON ITS SAY-SO (security audit K1-7,
-                    # 2026-12-25): it went to the villa's system unjudged, past every rule below, on the hope that
-                    # both programs refuse the same text. The rule _relay_to_client already follows the other way.
-                    if (unreadable := _ws_unreadable_refusal(role, data)):
-                        await client.send_json({"id": None, "type": "result", "success": False,
-                                                "error": {"code": "unauthorized", "message": unreadable}})
-                        continue
-                    # The browser has no token, so rewrite the auth handshake.
-                    try:
-                        obj = json.loads(data)
+                    obj, decision = channel.read(role, msg.data)
+                    if decision is None:
                         # ⚠️ BEFORE ANYTHING IS RELAYED. A `call_service` is
                         # re-validated unconditionally — it is the frame that
                         # operates the villa's doors — and every other frame at
@@ -1042,27 +1116,12 @@ async def ws_handler(request: web.Request):
                         if not _still_valid(force=obj.get("type") == "call_service"):
                             await client.close(code=4401, message=b"session ended")
                             return
-                        if obj.get("type") == "auth":
-                            obj["access_token"] = TOKEN
-                            data = json.dumps(obj)
-                        elif (refusal := _ws_frame_refusal(role, obj)):
-                            # Answered HERE, never relayed — see
-                            # _ws_frame_refusal. Mirrors HA's own websocket
-                            # error shape (id + success:false) so the kiosk's
-                            # pending promise rejects instead of hanging.
-                            await client.send_json({
-                                "id": obj.get("id"),
-                                "type": "result",
-                                "success": False,
-                                "error": {"code": "unauthorized", "message": refusal},
-                            })
-                            continue
-                        elif obj.get("type") in RESULT_FIELDS and not _may(role, "administer"):
-                            asked[obj["id"]] = obj["type"]      # its id is a whole number: _ws_frame_refusal
-                    except (ValueError, TypeError):
-                        if not _may(role, "administer"):
-                            continue                    # not judged, so not passed on (K1-7)
-                    await upstream.send_str(data)
+                        decision = channel.judge(role, obj, msg.data)
+                    verdict, payload = decision
+                    if verdict == WS_FORWARD:
+                        await upstream.send_str(payload)
+                    elif verdict == WS_ANSWER:
+                        await client.send_json(payload)
                 elif msg.type == WSMsgType.BINARY:
                     # the page sends none; one that is not the owner's is dropped unjudged (K1-7)
                     if _may(role, "administer"):
@@ -1074,7 +1133,7 @@ async def ws_handler(request: web.Request):
         async def to_client() -> None:
             async for msg in upstream:
                 if msg.type == WSMsgType.TEXT:
-                    if (out := _relay_to_client(role, msg.data, asked)) is not None:
+                    if (out := channel.relay(role, msg.data)) is not None:
                         await client.send_str(out)
                 elif msg.type == WSMsgType.BINARY:
                     await client.send_bytes(msg.data)
@@ -1177,8 +1236,9 @@ ALLOWED_EVENT_TYPES = frozenset(HA_COMMANDS.get("events", ()))
 def _ws_frame_refusal(role: str, obj: dict) -> str | None:
     """Why this websocket frame is refused for this role, or None to relay it.
 
-    The websocket twin of _rest_call_allowed, and the WHOLE decision: the
-    relay loop only forwards or answers with this text. `administer` is exempt.
+    The websocket twin of _rest_call_allowed, and the WHOLE decision on a frame
+    that is one JSON object: GuestChannel.judge only forwards or answers with
+    this text. `administer` is exempt.
     Everyone else is DEFAULT DENY against ALLOWED_WS_TYPES; a camera command
     needs `viewCameras`; a call_service is judged per domain/service by
     _service_call_allowed — which used to be decided inline in the relay loop,
@@ -1187,7 +1247,7 @@ def _ws_frame_refusal(role: str, obj: dict) -> str | None:
         return None
     msg_type = str(obj.get("type", ""))
     if msg_type not in ALLOWED_WS_TYPES:
-        return "This profile may not send this command."
+        return WS_REFUSED
     if msg_type in CAMERA_WS_TYPES and not _may(role, "viewCameras"):
         return "This profile may not view cameras."
     if msg_type == "subscribe_events" and not (
@@ -1200,22 +1260,10 @@ def _ws_frame_refusal(role: str, obj: dict) -> str | None:
     ):
         return "This profile may not call this service."
     if msg_type in RESULT_FIELDS and (isinstance(obj.get("id"), bool) or not isinstance(obj.get("id"), int)):
-        # its answer is narrowed by the id it comes back under: one this process cannot follow is not asked
-        return "This profile may not send this command."
+        # its answer is narrowed by the id it comes back under (GuestChannel.asked): one this process cannot follow
+        # is not asked
+        return WS_REFUSED
     return None
-
-
-def _ws_unreadable_refusal(role: str, data) -> str | None:
-    """Why a websocket text frame is refused before anything reads its fields, or None: for a profile that is not the
-    owner's, text that is not ONE JSON object (not JSON at all, a list of commands, a bare value). The owner's frames
-    are passed on as before."""
-    if _may(role, "administer"):
-        return None
-    try:
-        obj = json.loads(data)
-    except (ValueError, TypeError, RecursionError):
-        return "This profile may not send this command."
-    return None if isinstance(obj, dict) else "This profile may not send this command."
 
 
 def _rest_call_allowed(role: str, tail: str, body: bytes | None = None) -> bool:
@@ -1786,10 +1834,10 @@ ELEVATION_MAX_WRITES = 16
 # PER-ROLE (global) is the backstop, because per-client limiting alone is
 # defeated by rotating source IPs. A 4-digit PIN is only 10,000 possibilities,
 # so the global tier is what bounds a distributed guess: its lock grows at each
-# round (_auth_locks). Sessions already signed in never meet it, nor does the
-# villa's sidebar (auth_verify_handler).
+# round (SignInLimiter.locks). Sessions already signed in never meet it, nor
+# does the villa's sidebar (auth_verify_handler).
 #
-# Both dicts are pruned (see _prune_auth_failures) so an attacker cycling
+# Both dicts are pruned (see SignInLimiter._prune) so an attacker cycling
 # source addresses cannot grow them without limit — the fixed-size-by-
 # construction property of the old role-keyed dict had to be replaced with an
 # explicit bound, not dropped.
@@ -1809,28 +1857,6 @@ AUTH_GLOBAL_LOCKOUT_MAX_SECONDS = 86400    # ...doubled at each further lock, up
 #: With no wrong try at all for this long, the next lock is one step shorter again.
 AUTH_GLOBAL_QUIET_SECONDS = 86400
 AUTH_TRACK_MAX_CLIENTS = 2048    # hard cap on tracked callers, PER BUCKET
-_auth_failures: dict = {}                                    # (bucket, ip) -> state
-
-#: A bucket's wrong tries from every address, newest last: TIMESTAMPS, NOT A COUNT. A bare count, aged by nothing,
-#: once locked a villa out on the fiftieth mistyped passcode of its whole uptime; `_note_global_failure` drops what
-#: left the window and keeps only the newest `AUTH_GLOBAL_MAX_FAILURES`, all the question "are there N inside the
-#: window" can need.
-#:
-#: Keyed by BUCKET (a profile, SUPERADMIN or AGENT) and created on first use, so a new door needs no entry here.
-_auth_failures_global: dict = defaultdict(list)
-
-#: A bucket that has been locked: {"strikes": locks in a row, "until": when the lock ends, "since": wrong tries since
-#: it ended, "quiet": the moment its quiet time is counted from (the lock's end, or the last wrong try after it)}.
-#:
-#: ⚠️ THE WAIT GROWS, AND A LOCKED BUCKET IS ON WATCH. The first lock comes at AUTH_GLOBAL_MAX_FAILURES wrong tries
-#: inside the window and lasts AUTH_GLOBAL_LOCKOUT_SECONDS; from then on every AUTH_MAX_FAILURES further wrong tries
-#: lock it again, twice as long each time, up to AUTH_GLOBAL_LOCKOUT_MAX_SECONDS. Each AUTH_GLOBAL_QUIET_SECONDS with
-#: no wrong try takes one step back. The tries that caused a lock stay counted in the window (a lock does not empty
-#: it), or "fifty, a short lock, a quiet day, fifty more" would be fifty a day. The most a guesser gets, whatever the
-#: pace and however many addresses: about 10 tries a day, so every 4-digit passcode takes close to three years
-#: (tests/proxy-rules.py plays the three paces). ⚠️ IN MEMORY: a restart of the add-on forgets it, which no caller
-#: can cause.
-_auth_locks: dict = {}
 
 
 def _lock_max_strikes() -> int:
@@ -1847,57 +1873,172 @@ def _lock_seconds(strikes: int) -> int:
     return min(AUTH_GLOBAL_LOCKOUT_SECONDS * 2 ** (max(1, strikes) - 1), AUTH_GLOBAL_LOCKOUT_MAX_SECONDS)
 
 
-def _lock_strikes(bucket: str, now: float) -> int:
-    """The locks in a row this bucket stands at now: one fewer for each quiet stretch since its last lock ended
-    or its last wrong try after it. A bucket back at none is forgotten once its window has emptied."""
-    st = _auth_locks.get(bucket)
-    if st is None:
+class SignInLimiter:
+    """The brute-force limiter of every door that takes a secret, and the only holder of its counts.
+
+    The interface: `wrong(bucket, ip)` charges one wrong secret (and answers the seconds of the lock it started
+    for everyone, 0 for none), `right(bucket, ip)` clears that caller's count, `own_wait(bucket, ip)` is how long
+    this caller waits for its own wrong tries, `bucket_wait(bucket)` how long the bucket is locked for everyone,
+    `wait(bucket, ip)` the stricter of the two. A bucket is a profile, SUPERADMIN or AGENT, created on first use.
+
+    `clock`: the seconds every rule is counted in (a test moves its own). `on_lock(bucket, seconds)`: called ONCE
+    for each lock that starts for everyone, never from the tries refused during it (the module's instance tells
+    the owner there: _lock_started).
+
+    The numbers are the module's AUTH_* above; `callers`, `tries` and `locks` are its state, written here alone."""
+
+    def __init__(self, clock=time.monotonic, on_lock=None) -> None:
+        self._clock = clock
+        self._on_lock = on_lock
+        self.callers: dict = {}                                  # (bucket, ip) -> {"count", "last"}
+        # A bucket's wrong tries from every address, newest last: TIMESTAMPS, NOT A COUNT. A bare count, aged by
+        # nothing, once locked a villa out on the fiftieth mistyped passcode of its whole uptime; `_note` drops what
+        # left the window and keeps only the newest `AUTH_GLOBAL_MAX_FAILURES`, all the question "are there N inside
+        # the window" can need.
+        #
+        # Keyed by BUCKET (a profile, SUPERADMIN or AGENT) and created on first use, so a new door needs no entry
+        # here.
+        self.tries: dict = defaultdict(list)
+        # A bucket that has been locked: {"strikes": locks in a row, "until": when the lock ends, "since": wrong
+        # tries since it ended, "quiet": the moment its quiet time is counted from (the lock's end, or the last wrong
+        # try after it)}.
+        #
+        # ⚠️ THE WAIT GROWS, AND A LOCKED BUCKET IS ON WATCH. The first lock comes at AUTH_GLOBAL_MAX_FAILURES wrong
+        # tries inside the window and lasts AUTH_GLOBAL_LOCKOUT_SECONDS; from then on every AUTH_MAX_FAILURES further
+        # wrong tries lock it again, twice as long each time, up to AUTH_GLOBAL_LOCKOUT_MAX_SECONDS. Each
+        # AUTH_GLOBAL_QUIET_SECONDS with no wrong try takes one step back. The tries that caused a lock stay counted
+        # in the window (a lock does not empty it), or "fifty, a short lock, a quiet day, fifty more" would be fifty
+        # a day. The most a guesser gets, whatever the pace and however many addresses: about 10 tries a day, so
+        # every 4-digit passcode takes close to three years (tests/proxy-rules.py plays the three paces). ⚠️ IN
+        # MEMORY: a restart of the add-on forgets it, which no caller can cause.
+        self.locks: dict = {}
+
+    def wrong(self, bucket: str, ip: str) -> int:
+        """Charge one wrong secret to this caller AND to the bucket's count from every address. The one write
+        side: every door that takes a secret (passcode, superadmin code, agent token) calls this, `right` and the
+        waits, nothing else. Answers the seconds of the lock this try STARTED for everyone, 0 when it started
+        none; that lock is said once, here (on_lock)."""
+        moment = self._clock()
+        st = self.callers.setdefault((bucket, ip), {"count": 0, "last": 0.0})
+        st["count"] += 1
+        st["last"] = moment
+        wait = self._note(bucket, moment)
+        if wait and self._on_lock is not None:
+            self._on_lock(bucket, wait)
+        return wait
+
+    def right(self, bucket: str, ip: str) -> None:
+        """Clear only THIS caller's counter. The bucket's count is left to decay on
+        its own window, so one correct entry cannot reset a distributed guess."""
+        st = self.callers.get((bucket, ip))
+        if st:
+            st["count"] = 0
+
+    def own_wait(self, bucket: str, ip: str) -> int:
+        """Seconds THIS caller must wait for its own wrong tries, whatever the bucket's lock says."""
+        return self._own_wait(bucket, ip, self._clock())
+
+    def bucket_wait(self, bucket: str) -> int:
+        """Seconds this BUCKET is locked for, from every address, or 0. ⚠️ A SET END, not a rate: the wait is the
+        one the lock started with, and wrong tries let through meanwhile (the sidebar's) do not move it."""
+        return self._bucket_wait(bucket, self._clock())
+
+    def wait(self, bucket: str, ip: str) -> int:
+        """Seconds this caller must wait, from whichever tier is stricter."""
+        now = self._clock()
+        return max(self._own_wait(bucket, ip, now), self._bucket_wait(bucket, now))
+
+    def strikes(self, bucket: str) -> int:
+        """The locks in a row this bucket stands at now: one fewer for each quiet stretch since its last lock ended
+        or its last wrong try after it. A bucket back at none is forgotten once its window has emptied."""
+        return self._strikes(bucket, self._clock())
+
+    def _own_wait(self, bucket: str, ip: str, now: float) -> int:
+        self._prune(now)
+        st = self.callers.get((bucket, ip))
+        if st and st["count"] >= AUTH_MAX_FAILURES:
+            remaining = _auth_lockout_seconds() - (now - st["last"])
+            if remaining > 0:
+                return int(remaining) + 1
+            st["count"] = 0
         return 0
-    if now < st["until"]:
-        return st["strikes"]
-    left = max(0, st["strikes"] - int((now - st["quiet"]) // AUTH_GLOBAL_QUIET_SECONDS))
-    # ⚠️ FORGOTTEN ONLY ONCE THE WINDOW NO LONGER HOLDS A LOCK'S WORTH OF TRIES (review, 2026-12-25): forgotten
-    # after one quiet day, with the fifty tries still counted for the week, the next single mistyped passcode locked
-    # the profile for everyone. Back at no strike it stays on watch: AUTH_MAX_FAILURES wrong tries lock it again.
-    if left == 0 and sum(1 for t in _auth_failures_global[bucket]
-                         if now - t < AUTH_GLOBAL_WINDOW_SECONDS) < AUTH_GLOBAL_MAX_FAILURES:
-        _auth_locks.pop(bucket, None)
-    return left
 
+    def _bucket_wait(self, bucket: str, now: float) -> int:
+        st = self.locks.get(bucket)
+        remaining = st["until"] - now if st is not None else 0
+        return int(remaining) + 1 if remaining > 0 else 0
 
-def _note_global_failure(role: str, now: float = None) -> int:
-    """Record one wrong try against a bucket, from any source address. Answers the seconds of the lock this try
-    STARTED, 0 when it started none (the caller tells the owner: _auth_failed)."""
-    moment = time.monotonic() if now is None else now
-    hits = _auth_failures_global[role]
-    hits.append(moment)
-    fresh = [t for t in hits if moment - t < AUTH_GLOBAL_WINDOW_SECONDS]
-    hits[:] = fresh[-AUTH_GLOBAL_MAX_FAILURES:]
-    st = _auth_locks.get(role)
-    if st is not None and moment < st["until"]:
-        return 0                                  # already locked: a try let through (the sidebar's) starts nothing
-    strikes = _lock_strikes(role, moment)
-    st = _auth_locks.get(role)
-    if st is not None:                            # on watch: this try ends its quiet time
-        st.update(strikes=strikes, quiet=moment, since=st["since"] + 1)
-        due = st["since"] >= AUTH_MAX_FAILURES
-    else:
-        due = len(hits) >= AUTH_GLOBAL_MAX_FAILURES
-    if not due:
-        return 0
-    strikes = min(strikes + 1, _lock_max_strikes())
-    wait = _lock_seconds(strikes)
-    _auth_locks[role] = {"strikes": strikes, "until": moment + wait, "since": 0, "quiet": moment + wait}
-    return wait
+    def _strikes(self, bucket: str, now: float) -> int:
+        st = self.locks.get(bucket)
+        if st is None:
+            return 0
+        if now < st["until"]:
+            return st["strikes"]
+        left = max(0, st["strikes"] - int((now - st["quiet"]) // AUTH_GLOBAL_QUIET_SECONDS))
+        # ⚠️ FORGOTTEN ONLY ONCE THE WINDOW NO LONGER HOLDS A LOCK'S WORTH OF TRIES (review, 2026-12-25): forgotten
+        # after one quiet day, with the fifty tries still counted for the week, the next single mistyped passcode
+        # locked the profile for everyone. Back at no strike it stays on watch: AUTH_MAX_FAILURES wrong tries lock
+        # it again.
+        if left == 0 and sum(1 for t in self.tries[bucket]
+                             if now - t < AUTH_GLOBAL_WINDOW_SECONDS) < AUTH_GLOBAL_MAX_FAILURES:
+            self.locks.pop(bucket, None)
+        return left
 
+    def _note(self, bucket: str, moment: float) -> int:
+        """Record one wrong try against a bucket, from any source address. Answers the seconds of the lock this try
+        STARTED, 0 when it started none."""
+        hits = self.tries[bucket]
+        hits.append(moment)
+        fresh = [t for t in hits if moment - t < AUTH_GLOBAL_WINDOW_SECONDS]
+        hits[:] = fresh[-AUTH_GLOBAL_MAX_FAILURES:]
+        st = self.locks.get(bucket)
+        if st is not None and moment < st["until"]:
+            return 0                                  # already locked: a try let through (the sidebar's) starts nothing
+        strikes = self._strikes(bucket, moment)
+        st = self.locks.get(bucket)
+        if st is not None:                            # on watch: this try ends its quiet time
+            st.update(strikes=strikes, quiet=moment, since=st["since"] + 1)
+            due = st["since"] >= AUTH_MAX_FAILURES
+        else:
+            due = len(hits) >= AUTH_GLOBAL_MAX_FAILURES
+        if not due:
+            return 0
+        strikes = min(strikes + 1, _lock_max_strikes())
+        wait = _lock_seconds(strikes)
+        self.locks[bucket] = {"strikes": strikes, "until": moment + wait, "since": 0, "quiet": moment + wait}
+        return wait
 
-def _global_locked_for(role: str, now: float = None) -> int:
-    """Seconds this BUCKET is locked for, from every address, or 0. ⚠️ A SET END, not a rate: the wait is the
-    one the lock started with, and wrong tries let through meanwhile (the sidebar's) do not move it."""
-    moment = time.monotonic() if now is None else now
-    st = _auth_locks.get(role)
-    remaining = st["until"] - moment if st is not None else 0
-    return int(remaining) + 1 if remaining > 0 else 0
+    def _prune(self, now: float) -> None:
+        """Drop expired per-client entries, age the bucket counts, and hard-trim if
+        still oversized.
+
+        ⚠️ THE GLOBAL TIER HAD NO DECAY AT ALL — see `tries`. This
+        is the one place that can age it while it is still below the limit, which is
+        what makes it a rate rather than a lifetime accumulator.
+
+        ⚠️ AND THE WINDOW IS READ ONCE. `_auth_lockout_seconds()` was called inside
+        the comprehension's condition, i.e. once per tracked client, and each call
+        opens and parses `/data/options.json` — up to 2,048 blocking file reads, on
+        the auth path, on the same event loop as every camera stream, driven by the
+        one request an attacker controls.
+        """
+        window = _auth_lockout_seconds()
+        for key in [k for k, st in self.callers.items()
+                    if now - st["last"] > window]:
+            self.callers.pop(key, None)
+        for hits in self.tries.values():
+            hits[:] = [t for t in hits if now - t < AUTH_GLOBAL_WINDOW_SECONDS]
+        if len(self.callers) > AUTH_TRACK_MAX_CLIENTS:
+            # Oldest-first eviction, EACH BUCKET WITHIN ITS OWN CAP: the table was one for every door, so a flood of
+            # wrong Agent tokens from many addresses pushed a passcode's lock out early. Evicting a still-locked
+            # caller of the flooded bucket is acceptable: the bucket's own lock remains, and the alternative
+            # (unbounded growth) is a memory-exhaustion vector that is strictly worse.
+            per_bucket = defaultdict(list)
+            for key, st in self.callers.items():
+                per_bucket[key[0]].append((st["last"], key))
+            for held in per_bucket.values():
+                for _, key in sorted(held)[:max(0, len(held) - AUTH_TRACK_MAX_CLIENTS)]:
+                    self.callers.pop(key, None)
 
 
 def _session_ttl() -> int:
@@ -2018,39 +2159,6 @@ def _client_ip(request: web.Request) -> str:
     return f"{peer}|{hop}"
 
 
-def _prune_auth_failures(now: float) -> None:
-    """Drop expired per-client entries, age the global tier, and hard-trim if
-    still oversized.
-
-    ⚠️ THE GLOBAL TIER HAD NO DECAY AT ALL — see `_auth_failures_global`. This
-    is the one place that can age it while it is still below the limit, which is
-    what makes it a rate rather than a lifetime accumulator.
-
-    ⚠️ AND THE WINDOW IS READ ONCE. `_auth_lockout_seconds()` was called inside
-    the comprehension's condition, i.e. once per tracked client, and each call
-    opens and parses `/data/options.json` — up to 2,048 blocking file reads, on
-    the auth path, on the same event loop as every camera stream, driven by the
-    one request an attacker controls.
-    """
-    window = _auth_lockout_seconds()
-    for key in [k for k, st in _auth_failures.items()
-                if now - st["last"] > window]:
-        _auth_failures.pop(key, None)
-    for hits in _auth_failures_global.values():
-        hits[:] = [t for t in hits if now - t < AUTH_GLOBAL_WINDOW_SECONDS]
-    if len(_auth_failures) > AUTH_TRACK_MAX_CLIENTS:
-        # Oldest-first eviction, EACH BUCKET WITHIN ITS OWN CAP: the table was one for every door, so a flood of
-        # wrong Agent tokens from many addresses pushed a passcode's lock out early. Evicting a still-locked
-        # caller of the flooded bucket is acceptable: the bucket's own lock remains, and the alternative
-        # (unbounded growth) is a memory-exhaustion vector that is strictly worse.
-        per_bucket = defaultdict(list)
-        for key, st in _auth_failures.items():
-            per_bucket[key[0]].append((st["last"], key))
-        for held in per_bucket.values():
-            for _, key in sorted(held)[:max(0, len(held) - AUTH_TRACK_MAX_CLIENTS)]:
-                _auth_failures.pop(key, None)
-
-
 def _configured_pin(role: str) -> str:
     """The valid configured PIN for a role, or "" when unset/malformed.
 
@@ -2100,39 +2208,6 @@ def _consume_elevation(token) -> bool:
     if held[1] <= 0:
         _elevation_tokens.pop(token, None)
     return True
-
-
-def _caller_locked_for(role: str, ip: str) -> int:
-    """Seconds THIS caller must wait for its own wrong tries, whatever the bucket's lock says."""
-    now = time.monotonic()
-    _prune_auth_failures(now)
-    st = _auth_failures.get((role, ip))
-    if st and st["count"] >= AUTH_MAX_FAILURES:
-        remaining = _auth_lockout_seconds() - (now - st["last"])
-        if remaining > 0:
-            return int(remaining) + 1
-        st["count"] = 0
-    return 0
-
-
-def _lockout_remaining(role: str, ip: str) -> int:
-    """Seconds this caller must wait, from whichever tier is stricter."""
-    return max(_caller_locked_for(role, ip), _global_locked_for(role))
-
-
-def _auth_failed(bucket: str, ip: str, now: float = None) -> None:
-    """Charge one wrong secret to this caller's bucket AND the bucket's global
-    count. The one write side of the limiter: `_lockout_remaining` asks, this
-    and `_auth_succeeded` answer. Every door that takes a secret (passcode,
-    superadmin code, agent token) calls exactly these three. A try that locks
-    the bucket for everyone is said once, here (_lock_started)."""
-    moment = time.monotonic() if now is None else now
-    st = _auth_failures.setdefault((bucket, ip), {"count": 0, "last": 0.0})
-    st["count"] += 1
-    st["last"] = moment
-    wait = _note_global_failure(bucket, moment)
-    if wait:
-        _lock_started(bucket, wait)
 
 
 def _joined_duration(seconds: int) -> str:
@@ -2198,12 +2273,9 @@ async def _tell_lock(bucket: str, wait: int) -> None:
         print(f"[supervisor-proxy] the lock of {bucket} was not told ({type(exc).__name__})", flush=True)
 
 
-def _auth_succeeded(bucket: str, ip: str) -> None:
-    """Clear only THIS caller's counter. The global tier is left to decay on
-    its own window, so one correct entry cannot reset a distributed guess."""
-    st = _auth_failures.get((bucket, ip))
-    if st:
-        st["count"] = 0
+#: THE sign-in limiter of this process: every door that takes a secret (a passcode, the superadmin code, the Agent's
+#: token) asks it and tells it, and nothing else holds a count.
+SIGN_IN = SignInLimiter(on_lock=_lock_started)
 
 
 def _profile_enabled(role: str, ingress: bool) -> bool:
@@ -2286,7 +2358,7 @@ async def auth_elevate_handler(request: web.Request) -> web.Response:
     ip = _client_ip(request)
     # the villa's sidebar is outside this door's lock too, as on /auth/verify: the owner's way in while a stranger
     # keeps the code locked (its own five wrong tries still make it wait)
-    wait = _caller_locked_for(SUPERADMIN, ip) if _is_ingress(request) else _lockout_remaining(SUPERADMIN, ip)
+    wait = SIGN_IN.own_wait(SUPERADMIN, ip) if _is_ingress(request) else SIGN_IN.wait(SUPERADMIN, ip)
     if wait > 0:
         return web.json_response({"error": "too many attempts", "retryAfter": wait},
                                  status=429)
@@ -2299,9 +2371,9 @@ async def auth_elevate_handler(request: web.Request) -> web.Response:
         # owner or a facility manager, so `role` here is theirs — recording a
         # wrong SUPERADMIN code against it would both blame the wrong bucket
         # and leave the superadmin tier never accumulating at all.
-        _auth_failed(SUPERADMIN, ip)
+        SIGN_IN.wrong(SUPERADMIN, ip)
         return web.json_response({"error": "incorrect code"}, status=401)
-    _auth_succeeded(SUPERADMIN, ip)
+    SIGN_IN.right(SUPERADMIN, ip)
     writes = body.get("writes", 1)
     writes = writes if isinstance(writes, int) and not isinstance(writes, bool) else 1
     return web.json_response({"token": _mint_elevation(writes),
@@ -3042,7 +3114,7 @@ async def auth_verify_handler(request: web.Request) -> web.Response:
     # so a passcode guards nothing from them, and it is the owner's way in while a stranger keeps a profile locked.
     # Its own five wrong tries still make it wait, like anyone's.
     ip = _client_ip(request)
-    retry_after = _caller_locked_for(role, ip) if _is_ingress(request) else _lockout_remaining(role, ip)
+    retry_after = SIGN_IN.own_wait(role, ip) if _is_ingress(request) else SIGN_IN.wait(role, ip)
     if retry_after > 0:
         return web.json_response(
             {"ok": False, "locked": True, "retryAfter": retry_after}, status=429,
@@ -3050,9 +3122,9 @@ async def auth_verify_handler(request: web.Request) -> web.Response:
 
     ok = hmac.compare_digest(pin, configured)
     if ok:
-        _auth_succeeded(role, ip)
+        SIGN_IN.right(role, ip)
     else:
-        _auth_failed(role, ip)
+        SIGN_IN.wrong(role, ip)
     resp = web.json_response({"ok": ok})
     if ok:
         _set_session_cookie(resp, role)
@@ -4554,12 +4626,12 @@ def _agent_refuse(request: web.Request, capability: str | None = None,
     header = request.headers.get("Authorization", "")
     sent = header[7:].strip() if header[:7].lower() == "bearer " else ""
     if not sent or not hmac.compare_digest(sent.encode(), configured.encode()):
-        retry_after = _lockout_remaining(AGENT, ip)
+        retry_after = SIGN_IN.wait(AGENT, ip)
         if retry_after > 0:
             return web.json_response({"error": "locked", "retryAfter": retry_after}, status=429)
-        _auth_failed(AGENT, ip)
+        SIGN_IN.wrong(AGENT, ip)
         return _unauthorized()
-    _auth_succeeded(AGENT, ip)
+    SIGN_IN.right(AGENT, ip)
     if capability is not None and not _may(AGENT, capability):
         return _forbidden(message)
     return None
