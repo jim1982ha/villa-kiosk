@@ -44,7 +44,7 @@ function rig() {
   return { scene, cam, sky, sun: scene.getMeshByName("sunDisc"), moon: scene.getMeshByName("moon") };
 }
 const moonLook = (dir) => ({ dir, fraction: 0.6, angle: -1, parallacticAngle: 0 });
-const moment = (sun, moon) => ({ light: { isDay: sun.y > 0, nightT: 1, dir: [0, -1, 0] }, skySun: sun, sun, moon: moonLook(moon), moonT: 1, north: 0, realAltitude: 0, altitude: 0, azimuth: 0 });
+const moment = (sun, moon) => ({ light: { isDay: sun.y > 0, nightT: 1, dir: [0, -1, 0] }, skySun: sun, sun, moon: moonLook(moon), moonT: 1, realAltitude: 0, altitude: 0, azimuth: 0 });
 function pose(r, alpha, beta, radius = 60, x = 0, z = 0) {
   r.cam.target = new Vector3(x, 1, z);
   r.cam.alpha = alpha; r.cam.beta = beta; r.cam.radius = radius;
@@ -112,7 +112,7 @@ function crossing(a, c) {
   ck("the villa turned by 65°, the moon stays by the gate", beside.every((d) => Math.abs(d) < 0.12), beside);
 }
 
-// ── 2. HEIGHT, THE USUAL VIEWS, THE RING ───────────────────────────────────
+// ── 2. HEIGHT, THE USUAL VIEWS ───────────────────────────────────
 {
   const r = rig();
   const order = [], missing = [];
@@ -135,35 +135,10 @@ function crossing(a, c) {
   const part = (n) => r.scene.getMeshByName(n);
   r.sky.update(moment(toward(deg(-40), deg(200)), toward(deg(45), deg(25))));
   pose(r, FACE(deg(10)), deg(60), 45);
-  const line = part("skyRay"), end = (z) => Vector3.TransformCoordinates(new Vector3(0, 0, z), line.computeWorldMatrix(true));
-  const tip = flat(r, end(1)), moon = screen(r, r.moon);
-  ck("the dashed line runs from the moon to the villa's centre", line.isEnabled() && Math.hypot(tip.x / 1376 - moon.x, tip.y / 640 - moon.y) < 1e-3 && Vector3.Distance(end(0), Vector3.Zero()) < 1e-6, { tip, moon });
-  ck("the ring goes round the garden, north marked on the model's true north", part("skyRing").isEnabled() && part("skyRing").scaling.x > Math.hypot(20, 12)
-     && part("skyNorth").isEnabled() && Math.abs(part("skyNorth").position.x) < 1e-6 && part("skyNorth").position.z > 12);
-  // Zoomed in on any room, from straight above or tilted: the line and the ring are fine or gone, never a band.
-  const a = end(0).clone(), way = end(1).subtract(a);
-  const thick = [], px = (width, away) => (width / away) * (320 / Math.tan(0.4));
-  let fine = 0;
-  for (const radius of [4, 6, 8, 12, 20, 30, 45, 80]) for (const x of [-15, -6, 0, 6, 15]) for (const z of [-9, 0, 9]) for (const tilt of [20, 45, 87]) {
-    pose(r, FACE(deg(25)), deg(90 - tilt), radius, x, z);
-    const eye = r.cam.globalPosition;
-    // Where they stand is known here: the line from the villa's centre to the moon, the ring's circle.
-    const t = Math.max(0, Math.min(1, Vector3.Dot(eye.subtract(a), way) / way.lengthSquared()));
-    const toLine = Vector3.Distance(eye, a.add(way.scale(t))), toRing = Math.hypot(Math.hypot(eye.x, eye.z) - part("skyRing").scaling.x, eye.y);
-    if (line.isEnabled()) { if (px(line.scaling.x, toLine) > 4) thick.push({ px: px(line.scaling.x, toLine), radius, x, z, tilt }); else fine++; }
-    // both limits, in the made-up villa's metres (reach 23.3): the line gone at 11.6, whole at 21; the ring gone at 7, whole at 14
-    if (line.isEnabled() !== toLine > 11.8 && Math.abs(toLine - 11.7) > 0.3) thick.push({ toLine, radius, x, z, tilt });
-    if (toLine > 21.1 && line.material.alpha < 0.44) thick.push({ faint: toLine, radius, x, z, tilt });
-    if (part("skyRing").isEnabled() !== toRing > 7.1 && Math.abs(toRing - 7.1) > 0.3) thick.push({ toRing, radius, x, z, tilt });
-  }
-  ck(`zoomed in on a room, no band across it: the dashed line is under 4 px wide wherever it shows (${fine})`, thick.length === 0 && fine > 50, thick.slice(0, 4));
   pose(r, FACE(deg(205)), deg(60), 45);
-  ck("the moon on the viewer's side: neither it nor its line in front of the house", !shown(r.moon) && !line.isEnabled());
-  r.sky.update({ ...moment(toward(deg(45), deg(10)), toward(deg(45), deg(10))), north: null });
-  ck("no location known: no ring, north or line round a made-up sun", !["skyRing", "skyNorth", "skyRay"].some((n) => part(n).isEnabled()));
-  pose(r, FACE(deg(10)), deg(60), 45);
+  ck("the moon on the viewer's side: not in front of the house", !shown(r.moon));
   r.sky.update(moment(toward(deg(-5), deg(270)), toward(deg(-5), deg(90))));
-  ck("once set they are gone, glow and line, the ring stays", !["sunDisc", "sunGlow", "moon", "moonGlow", "skyRay"].some((n) => part(n).isEnabled()) && part("skyRing").isEnabled());
+  ck("once set they are gone, glow and all", !["sunDisc", "sunGlow", "moon", "moonGlow"].some((n) => part(n).isEnabled()));
 }
 
 // ── 3. THE REAL CLOCK, NEVER SETTINGS' PREVIEW (owner, 2026-10-17) ─────────
@@ -189,8 +164,7 @@ const VILLA_AT = { latitude: -8.6, longitude: 115.2, northOffsetDeg: 0 };
     const d = new Date(t), m = skyMoment(d, { ...VILLA_AT, northOffsetDeg: northOffsetFacing(hN) });
     const bearing = (getSunPosition(d, VILLA_AT.latitude, VILLA_AT.longitude).azimuth * 180) / Math.PI + 180;   // compass: 0 = north, clockwise
     const err = Math.abs((((heading(m.sun) - (hN + bearing)) % 360) + 540) % 360 - 180);
-    const errN = Math.abs((((m.north * 180) / Math.PI - hN) % 360 + 540) % 360 - 180);   // the ring's N
-    if (err > 0.6 || errN > 0.6) off.push({ hN, t, err: +err.toFixed(1), errN });
+    if (err > 0.6) off.push({ hN, t, err: +err.toFixed(1) });
   }
   ck("Set North, facing a model's real north whichever way it points: the sun is drawn on its true side (06:30 east, 17:30 west)", off.length === 0, off.slice(0, 3));
   // The near-conjunction of 2026-10-10: 3.7° apart in the real sky.
@@ -211,7 +185,6 @@ const VILLA_AT = { latitude: -8.6, longitude: 115.2, northOffsetDeg: 0 };
      shown(r.moon) && r.moon.infiniteDistance && Vector3.Distance(r.moon.position.clone().normalize(), to) < 1e-9);
   ck("  ...and the sun's disc and both glows are off (the sky material draws the real sun)",
      !["sunDisc", "sunGlow", "moonGlow"].some((n) => r.scene.getMeshByName(n).isEnabled()));
-  ck("  ...no ring, no north, no dashed line", !["skyRing", "skyNorth", "skyRay"].some((n) => r.scene.getMeshByName(n).isEnabled()));
   r.sky.setHorizonDrop(DROP);
   ck("back to the overview: by the villa again", shown(r.moon) && Vector3.Distance(r.moon.position.clone().normalize(), lowered) < 1e-9);
 }
