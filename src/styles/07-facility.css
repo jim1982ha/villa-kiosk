@@ -93,6 +93,12 @@
 .fm-record-pills .fm-record-check { margin-left: 0; }
 :is(.fm-record-part-head, .fm-record-strip) .fm-record-pills + .fm-record-when { margin-left: 0; }
 .fm-record-pills .info-tip { margin-block: 0; }
+/* ⚠️ THE PILLS ARE THEIRS, A LONG DEVICE NAME UNDER THEM IS ITS OWN (UI scan, 2026-12-24): the device name's finger box
+   reaches up to the pills' row (button.fm-entity-chip::after, below), so under a long name a press on a pill's lower
+   half opened the device; and a pill's own box reached down over the name. The pills are drawn over the name's box,
+   their own boxes their row's height */
+.fm-record-pills { position: relative; z-index: 1; }
+.fm-record-pills .info-tip > .info-trigger::before { top: 0; height: 100%; transform: translateX(-50%); }
 .fm-record-origin-pill { display: inline-flex; align-items: center; padding: 3px 6px; line-height: 1; color: var(--text-secondary); }
 .fm-origin-tip { display: flex; flex-direction: column; gap: 6px; }
 .fm-origin-tip p { margin: 0; }
@@ -113,8 +119,11 @@
 .fm-text-link { position: relative; background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline;
   text-underline-offset: 2px; cursor: pointer; }
 /* a finger's reach above and under its line of words, taking no room */
-.fm-text-link::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: var(--touch-min); min-width: var(--touch-min);
-  transform: translateY(-50%); }
+.fm-text-link::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, var(--touch-min)); height: var(--touch-min);
+  transform: translate(-50%, -50%); }
+/* ⚠️ AN ICON RIGHT BEFORE A LINK (Readiness, "Check the ⚠ faults in Inbox", UI scan 2026-12-24): the icon's 44 px box and
+   the word's overlapped, the word taking the icon's right half. The icon keeps its own width; the word, its box */
+.info-tip:has(+ .fm-text-link) > .info-trigger::before { width: 100%; }
 /* 3. ITS QUIET LINE (rule 3): the device, the room, its tags (the next check is a pill on its first line), " · " between them, no chips */
 .fm-record-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0;
   font-size: var(--text-xs); line-height: 1.5; color: var(--text-secondary); }
