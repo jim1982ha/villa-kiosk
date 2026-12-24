@@ -239,6 +239,11 @@ export function summarise(e: TelemetryEvent): string {
         + ` ${e.glMeshes ?? "?"} meshes, ${e.glTextures ?? "?"} textures`
         + `${typeof e.importMs === "number" ? `, import done in ${ms(e.importMs)}` : ""} · ${e.gpu || "GPU unknown"}`
         + ` · ${e.cores ?? "?"} cores, ${e.devMemGb || "?"} GB`;
+    case "spawn":
+      return `landed in ${e.room || "?"}: ${typeof e.movedM === "number" && e.movedM > 0
+        ? `moved ${e.movedM} m${e.why ? ` (${e.why})` : ""}`
+        : `${e.asked === false ? "the default landing" : "where asked"}${e.why ? `, no clear spot near (${e.why})` : ""}`}`
+        + ` · floor ${typeof e.floorY === "number" ? `${e.floorY} m` : "?"} · ${ms(e.ms)}`;
     case "device-view":
       return `${e.view === "pictures" ? "villa pictures" : "3D villa"} (${e.reason ?? "?"})`
         + ` · ${e.gpu || "GPU unknown"} · ${e.webgl ?? "?"}${e.tv ? " · TV browser" : ""}`

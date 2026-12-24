@@ -167,6 +167,20 @@ a future model is genuinely texture-bound; today it is not.
 
 ---
 
+## What the finished model holds (for the 3D code)
+
+- **Furniture is part of the building.** Only pieces named by a device id (and their pose copies) stay separate
+  meshes; every other piece (beds, sofas, tables, plants) is fused into the `Structure*` meshes, whose metadata says
+  `isStructure: true`. A ray kept to the building (`rayTargets({ structural: true })`) therefore stops on a bed top,
+  and a surface a step above the floor may be a bed, not a raised floor. Tell a floor from what stands on it by the
+  plan room's `floorY` (villaPlan), as the walking landing does (`walkerSpawn.clearStand`). Measured on the
+  2026-12-24 model: 281 nodes, none of them a piece of furniture; it cost three releases (2.496.1095 to 1097).
+- **A part goes to the device whose box holds it.** A curtain's box holds the window behind it, so since pipeline
+  2.60.1 a part held by a door's or window's box too goes to whichever it lies closer to in depth (`_opening_owns`);
+  before, the sliding doors' white frames went with the closed curtain's pose.
+- **A ray is expensive.** One pick on the fused structure costs about 21 ms on a device (the measure `floorProbe.ts`
+  records): budget them (the walking landing's `BODY_RAY_BUDGET`).
+
 ## Uploading the result
 
 **Advanced Settings → 3D model source → Upload** (Owner profile). Since pipeline
