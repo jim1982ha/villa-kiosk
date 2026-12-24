@@ -1,3 +1,7 @@
+## 2.496.1105
+
+- **The ring round the villa, its N mark and the dashed line to the sun or the moon are gone.** The sun and the moon themselves do not change: they stay on their side of the villa when you turn, tilt, slide or zoom.
+
 ## 2.496.1104
 
 - **In the overview, the sun and the moon now belong to the villa, as on an architect's model.** They stand just outside the garden on their true compass side and stay there when you turn, tilt, slide or zoom the villa. They are drawn lower than in reality so that you can see them, and are hidden when they would stand in front of the house.
