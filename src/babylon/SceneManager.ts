@@ -1254,9 +1254,11 @@ export class SceneManager {
       // else the default ground-floor spawn (walkerSpawn.pickSpawn). Either way switch to that floor FIRST
       // so grounding settles on the right storey, and face open space (not a wall).
       if (this.loadedMeshes.length) {
+        const t0 = performance.now();
         const spawn = this.lastNavigatedRoom
           ? this.roomSpawn(this.lastNavigatedRoom)
           : this.firstPersonSpawn();
+        tapDebug(`spawn: found in ${Math.round(performance.now() - t0)} ms`);
         this.floors.switchToFloor(spawn.floor);
         this.camera.teleport(spawn, true);
       }
@@ -1316,6 +1318,8 @@ export class SceneManager {
     // `visible: false` on purpose — `applyStructure` hides structure per view,
     // and a wall you cannot see still stops you standing there.
     const structure = rayTargets({ visible: false, structural: true });
+    const shown = rayTargets();
+    const furniture = (m: AbstractMesh) => shown(m) && (m.metadata as { isStructure?: boolean } | null)?.isStructure !== true;
     return {
       eyeHeight: this.eyeHeight(),
       floorAt: (x, z, floor) => this.estimateFloorY(x, z, floor),
@@ -1326,6 +1330,13 @@ export class SceneManager {
       stairwellAt: (x, z) => this.plan.stairwellAt(x, z),
       groundRooms: () => this.plan.groundRooms(),
       openestFacing: (x, y, z) => this.bestFacing(x, z, y),
+      // anything in the room that is not the building (furniture, a floor lamp): where nobody is put down
+      assetUp: (x, y, z, len) => {
+        // the first piece found is enough (fastCheck): only whether one is there matters, and its name for the log
+        const hit = this.scene.pickWithRay(new Ray(new Vector3(x, y, z), new Vector3(0, 1, 0), len), furniture, true);
+        return hit?.hit && hit.pickedPoint ? { y: hit.pickedPoint.y, mesh: hit.pickedMesh?.name ?? "?" } : null;
+      },
+      roomAt: (x, floorY, z) => this.plan.roomStandingOn(x, floorY, z),
       castDownStair: (x, fromY, z, len) => {
         const hit = this.scene.pickWithRay(new Ray(new Vector3(x, fromY, z), new Vector3(0, -1, 0), len),
           (mm) => mm.metadata?.isStair === true);
@@ -1342,7 +1353,7 @@ export class SceneManager {
 
   /** Into the room picked in overview — walkerSpawn.roomSpawn. */
   private roomSpawn(room: TeleportPoint): TeleportPoint {
-    return roomSpawn(this.spawnWorld(), room);
+    return roomSpawn(this.spawnWorld(), room, (l) => tapDebug(l));
   }
 
   /** A horizontal look-target facing the MOST OPEN direction from (x,z): probe

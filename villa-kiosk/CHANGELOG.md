@@ -1,3 +1,7 @@
+## 2.496.1095
+
+- **When you switch to walking, you land on the room's floor, never inside or on top of furniture.** If a sofa, bed or table stands in the middle of the room, you are put down at the nearest clear spot of the same room (within 3 m), on its floor. If the middle is clear, nothing changes.
+
 ## 2.496.1094
 
 - **Open Ticket and Close now open under their card in the Cockpit,** like the other Cockpit forms, not in a separate window (your "yes" to the mock-up on 23 December).
