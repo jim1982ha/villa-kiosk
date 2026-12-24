@@ -94,9 +94,9 @@ Access control (why this proxy authenticates at all):
 
 Security notes:
   * Request smuggling (aiohttp CVE-2025-53643) affects only aiohttp's *pure
-    Python* HTTP parser; the Alpine `py3-aiohttp` package ships the compiled
-    (llhttp) C extension, so that path is not in use. Keep the HA base image
-    current so aiohttp stays patched.
+    Python* HTTP parser; the wheel installed from `proxy-requirements.txt` ships
+    the compiled (llhttp) C extension, so that path is not in use. Raise the
+    pin there (with its hashes) to stay patched.
   * `rest_handler` strips the client's `Transfer-Encoding`/`Content-Length`
     (see HOP_BY_HOP) and lets aiohttp re-frame the forwarded body, so a client
     cannot desync nginx and Core via conflicting framing headers.
@@ -520,7 +520,7 @@ async def _learn_light_scenes(session: ClientSession) -> None:
                 if resp.status == 200 and (classes := _sensor_classes_from(await resp.text())) is not None:
                     _SENSOR_CLASSES = classes
         except (ClientError, OSError, asyncio.TimeoutError, ValueError) as e:
-            print(f"[supervisor-proxy] light scenes: {type(e).__name__}", flush=True)
+            print(f"[supervisor-proxy] light scenes and sensor classes: {type(e).__name__}", flush=True)
         await asyncio.sleep(LIGHT_SCENES_REFRESH_S)
 
 
@@ -2151,8 +2151,9 @@ def _lock_notice(bucket: str, wait: int) -> str | None:
     door, secret = words
     return (f"<b>{door} locked for {_joined_duration(wait)}. Too many wrong {secret}s.</b>\n"
             f"<blockquote>The right {secret} is refused too until the lock ends. Devices already signed in keep "
-            f"working. A further lock lasts twice as long, up to "
-            f"{_joined_duration(AUTH_GLOBAL_LOCKOUT_MAX_SECONDS)}.</blockquote>")
+            f"working, and VESTA opened from the villa system's sidebar is not locked. A further lock lasts twice "
+            f"as long, up to {_joined_duration(AUTH_GLOBAL_LOCKOUT_MAX_SECONDS)}. Restarting VESTA ends the "
+            f"lock.</blockquote>")
 
 
 _lock_tellings: set = set()
@@ -2275,7 +2276,9 @@ async def auth_elevate_handler(request: web.Request) -> web.Response:
             status=403)
 
     ip = _client_ip(request)
-    wait = _lockout_remaining(SUPERADMIN, ip)
+    # the villa's sidebar is outside this door's lock too, as on /auth/verify: the owner's way in while a stranger
+    # keeps the code locked (its own five wrong tries still make it wait)
+    wait = _caller_locked_for(SUPERADMIN, ip) if _is_ingress(request) else _lockout_remaining(SUPERADMIN, ip)
     if wait > 0:
         return web.json_response({"error": "too many attempts", "retryAfter": wait},
                                  status=429)
@@ -2475,8 +2478,10 @@ FM_GUEST_MAX_OPEN_REPORTS = 20
 # (_fm_record_errors): only a write that MAKES a record too large is refused, one already stored is not held against it.
 FM_RECORD_MAX_BYTES = 200_000
 # ...and names at most this many files of one kind (its photos, its documents), their sizes together at most this.
-FM_RECORD_MAX_FILES = 40
-FM_RECORD_MAX_FILE_BYTES = 60_000_000
+FM_RECORD_MAX_FILES = 100
+#: what a person calls each kind of file a record names
+FM_EVIDENCE_WORDS = {"photoIds": "photos", "documentIds": "documents"}
+FM_RECORD_MAX_FILE_BYTES = 100_000_000
 
 
 def _fm_record_bytes(record) -> int:
@@ -2606,13 +2611,14 @@ def _fm_record_errors(name: str, record) -> set:
                                         and all(isinstance(p, str) for p in record["documentIds"])):
         errors.add("documentIds is not a list of document ids")
     if _fm_record_bytes(record) > FM_RECORD_MAX_BYTES:
-        errors.add(f"is larger than {FM_RECORD_MAX_BYTES} bytes")
+        errors.add(f"holds too much text (more than {FM_RECORD_MAX_BYTES // 1000} kB): shorten its notes")
     for field, ext in FM_EVIDENCE_KINDS:
         ids = _fm_record_evidence_ids(record, field)
         if len(ids) > FM_RECORD_MAX_FILES:
-            errors.add(f"names more than {FM_RECORD_MAX_FILES} files ({field})")
+            errors.add(f"has more than {FM_RECORD_MAX_FILES} {FM_EVIDENCE_WORDS[field]}: remove some, or open a new one")
         elif _evidence_bytes(ids, ext) > FM_RECORD_MAX_FILE_BYTES:
-            errors.add(f"names files larger than {FM_RECORD_MAX_FILE_BYTES} bytes together ({field})")
+            errors.add(f"has {FM_EVIDENCE_WORDS[field]} larger than {FM_RECORD_MAX_FILE_BYTES // 1_000_000} MB together: "
+                       f"remove some, or open a new one")
     if name == "tickets":
         if record.get("status") not in FM_TICKET_STATUSES:
             errors.add(f"status is not one of {', '.join(FM_TICKET_STATUSES)}")
@@ -3035,6 +3041,11 @@ async def auth_verify_handler(request: web.Request) -> web.Response:
     return resp
 
 
+# A sign-out also empties this browser's own store of fetched files (the villa's model, camera pictures), so the
+# next person at the device cannot read them back without a session (security audit, 2026-12-25).
+SIGNED_OUT_HEADERS = {"Clear-Site-Data": '"cache"'}
+
+
 async def auth_logout_handler(request: web.Request) -> web.Response:
     """End THIS browser's session by clearing its cookie.
 
@@ -3044,6 +3055,7 @@ async def auth_logout_handler(request: web.Request) -> web.Response:
     /auth/logout-all, which invalidates every session everywhere."""
     resp = web.json_response({"ok": True})
     resp.del_cookie(SESSION_COOKIE, path="/")
+    resp.headers.update(SIGNED_OUT_HEADERS)
     return resp
 
 
@@ -3062,6 +3074,7 @@ async def auth_logout_all_handler(request: web.Request) -> web.Response:
         print(f"[supervisor-proxy] could not rotate the session secret: {err}", flush=True)
     resp = web.json_response({"ok": True, "epoch": epoch})
     resp.del_cookie(SESSION_COOKIE, path="/")
+    resp.headers.update(SIGNED_OUT_HEADERS)
     return resp
 
 
@@ -4273,7 +4286,7 @@ def _evidence_refusal(dest: str, size: int, facility: bool, referenced: set) -> 
     if files + 1 > FM_EVIDENCE_STORE_MAX_FILES or stored + size > FM_EVIDENCE_STORE_MAX_BYTES:
         return 507, "The villa's photo storage is full: nothing more can be kept until older photos are removed."
     if not facility and (waiting + 1 > FM_EVIDENCE_WAITING_MAX_FILES or waiting_bytes + size > FM_EVIDENCE_WAITING_MAX_BYTES):
-        return 429, "Too many photos are waiting for a report: send the report, then add more."
+        return 429, "Too many photos are waiting to be added to a report: try again later."
     return None
 
 
@@ -5884,7 +5897,9 @@ async def _current_photos() -> set:
     so each gives its newest and the later of the two decides."""
     newest = []
     for feed in (ANNOUNCED, MESSAGED):
-        items = [a for a in (await asyncio.to_thread(feed.seen))[1] if isinstance(a, dict)]
+        # a notice for one profile alone (a lock's, for the Owner) takes nobody's current place: it would take a
+        # ring's photo from the guest looking at it
+        items = [a for a in (await asyncio.to_thread(feed.seen))[1] if isinstance(a, dict) and not a.get("profile")]
         newest += [max(items, key=lambda a: a["seq"])] if items else []
     newest.sort(key=lambda a: _iso_epoch(a.get("at")) or 0)
     return _current_photo_names(newest[-1:], time.time(), await asyncio.to_thread(_ring_current_s))

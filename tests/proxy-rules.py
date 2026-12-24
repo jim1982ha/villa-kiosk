@@ -1033,6 +1033,9 @@ ingress_roles = _json.loads(asyncio.run(proxy.auth_roles_handler(_HReq({"X-VK-In
 ck("/auth/roles says which profiles are ENABLED from here, not just which ask for a passcode",
    roles["guest"] == {"pinRequired": False, "enabled": False} and ingress_roles["guest"]["enabled"] is True
    and roles["owner"]["enabled"] is False)
+# A sign-out empties the browser's own store of fetched files, on this device and on "sign every device out" alike.
+ck("a sign-out tells the browser to drop the files it kept",
+      asyncio.run(proxy.auth_logout_handler(_HReq({}, method="POST"))).headers.get("Clear-Site-Data") == '"cache"')
 direct = asyncio.run(proxy.auth_verify_handler(_JReq({"role": "guest"})))
 via_ha = asyncio.run(proxy.auth_verify_handler(_JReq({"role": "guest"}, {"X-VK-Ingress": "1"})))
 ck("a passcode-less guest is refused on the direct port (403, and it says why)",
@@ -1398,7 +1401,7 @@ _tick = {"id": "t9", "status": "open", "reportedBy": "owner"}
 ck(f"any record of exactly {proxy.FM_RECORD_MAX_BYTES} bytes is valid, one byte more is not: for every writer",
    not proxy._fm_record_errors("tickets", _sized(_tick, proxy.FM_RECORD_MAX_BYTES))
    and proxy._fm_record_errors("tickets", _sized(_tick, proxy.FM_RECORD_MAX_BYTES + 1))
-   == {f"is larger than {proxy.FM_RECORD_MAX_BYTES} bytes"})
+   == {f"holds too much text (more than {proxy.FM_RECORD_MAX_BYTES // 1000} kB): shorten its notes"})
 _big_old = {"tickets": [_sized(_tick, proxy.FM_RECORD_MAX_BYTES + 500)]}
 ck("  ...a write that makes one too large is named invalid; one already stored too large is not held against a write",
    [(n, i) for n, i, _ in proxy._fm_classify({"tickets": []}, _big_old).invalid] == [("tickets", "t9")]
@@ -1411,7 +1414,7 @@ ck(f"a record naming {proxy.FM_RECORD_MAX_FILES} photos is valid, one more is no
    not proxy._fm_record_errors("tickets", {**_tick, "photoIds": _photos(proxy.FM_RECORD_MAX_FILES)})
    and proxy._fm_record_errors("tickets", {**_tick, "photoIds": _photos(proxy.FM_RECORD_MAX_FILES),
                                            "updates": [{"status": "open", "photoIds": _photos(1, 90_000)}]})
-   == {f"names more than {proxy.FM_RECORD_MAX_FILES} files (photoIds)"})
+   == {f"has more than {proxy.FM_RECORD_MAX_FILES} photos: remove some, or open a new one"})
 with tempfile.TemporaryDirectory() as d:
     _saved_data = proxy._data
     proxy._data = lambda name="": os.path.join(d, name)
@@ -1433,7 +1436,7 @@ with tempfile.TemporaryDirectory() as d:
         _file("photo-00001.jpg", 1001)
         ck("  ...one byte more is not",
            proxy._fm_record_errors("tickets", _two)
-           == {f"names files larger than {proxy.FM_RECORD_MAX_FILE_BYTES} bytes together (photoIds)"})
+           == {f"has photos larger than {proxy.FM_RECORD_MAX_FILE_BYTES // 1_000_000} MB together: remove some, or open a new one"})
         for name in os.listdir(folder):
             os.unlink(os.path.join(folder, name))
 
@@ -1448,7 +1451,7 @@ with tempfile.TemporaryDirectory() as d:
         ck(f"a guest's photo is kept while {_n - 1} wait for a report (it is the {_n}th)", refusal(new, 10, False, named) is None)
         _file(f"waiting-{_n:03d}.jpg", 10)
         ck(f"  ...with {_n} waiting it is refused, in words; the photos a record names do not count",
-           refusal(new, 10, False, named) == (429, "Too many photos are waiting for a report: send the report, then add more.")
+           refusal(new, 10, False, named) == (429, "Too many photos are waiting to be added to a report: try again later.")
            and refusal(new, 10, False, named | {f"waiting-{_n:03d}"}) is None, refusal(new, 10, False, named))
         ck("  ...the owner's, the facility manager's and the VESTA Agent's are kept all the same", refusal(new, 10, True, set()) is None)
         for name in os.listdir(folder):
@@ -1992,6 +1995,14 @@ async def _over_http() -> None:
        await charged("POST", "/auth/verify", {}, {"role": "guest", "pin": "0000"}) == {"guest"})
     ck("a wrong superadmin code, entered by an owner, charges the superadmin bucket and not the owner's",
        await charged("POST", "/auth/elevate", cookie("owner"), {"pin": "000000"}) == {http.SUPERADMIN})
+    _forget_failures()
+    for i in range(http.AUTH_GLOBAL_MAX_FAILURES):
+        http._auth_failed(http.SUPERADMIN, f"198.51.100.{i}")
+    locked = [(await client.post("/auth/elevate", headers=h, data=_hjson.dumps({"pin": "000000"}))).status
+              for h in (cookie("owner"), {"X-VK-Ingress": "1"})]
+    ck("a locked Superadmin code refuses a signed-in Owner (429), and the villa's sidebar is still asked its code (401)",
+       locked == [429, 401], locked)
+    _forget_failures()
     ck("a wrong Agent token charges the Agent's own bucket",
        await charged("GET", "/agent/v1/info", {"Authorization": "Bearer wrong"}, {}) == {http.AGENT})
 

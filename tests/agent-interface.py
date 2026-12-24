@@ -92,6 +92,8 @@ async def fake_supervisor() -> TestServer:
         tpl = (await request.json())["template"]
         if tpl == proxy.LIGHT_SCENES_TEMPLATE:            # the scene-choice ask at start (2.496.440): none here
             return web.Response(text="[]")
+        if tpl == proxy.SENSOR_CLASSES_TEMPLATE:          # the sensors' classes, asked at start: none here
+            return web.Response(text="[]")
         start = tpl.index("for e in ") + len("for e in ")
         ids = json.loads(tpl[start:tpl.index(" %}", start)])
         areas = {"light.living_ceiling": ["Living", "Ground", "Ceiling"],

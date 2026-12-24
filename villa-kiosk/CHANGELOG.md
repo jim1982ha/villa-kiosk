@@ -1,3 +1,13 @@
+## 2.496.1106
+
+- **Security release, after the audit of 2026-12-25. After this update every device asks for its passcode once.** A changed passcode now ends the sessions opened with the old one.
+- **Guessing a passcode is slowed for good.** After 50 wrong passcodes in a week a profile is locked for 15min, and each 5 more double the lock, up to 24h. A quiet day takes one step back. When a profile is locked, the Owner gets a notice in the Inbox. VESTA opened from the sidebar of the villa's system is never locked, and restarting VESTA ends a lock. A caller can no longer reset the count by changing what it says about itself.
+- **A Guest or Facility Manager passcode now reaches only what their screens use.** Each command must name its devices one by one, and only the commands the screens send are accepted. Nothing changes on screen, except that a Guest no longer sees a motion sensor listed under "Also on this device" unless it is that device's linked sensor.
+- **A Guest no longer receives the makers, models and hardware addresses of the villa's devices, nor the villa's coordinates** in the system's configuration.
+- **Photos and reports have limits.** A profile that may only report a fault can keep 20 photos waiting for a report, and 20 reports waiting to be handled; a fault holds at most 100 photos. A Guest can no longer replace a photo already stored.
+- **Signing out empties what the browser kept** of the villa's model and pictures, and VESTA no longer keeps camera pictures or report photos for offline use.
+- Under the hood: the web library and the build tool are updated, every library is installed with a checked fingerprint, the base image no longer changes by itself, and a backport to main skips its checks only when it is proven to be the very code already checked on dev2. Real device names are gone from the code's examples.
+
 ## 2.496.1105
 
 - **The ring round the villa, its N mark and the dashed line to the sun or the moon are gone.** The sun and the moon themselves do not change: they stay on their side of the villa when you turn, tilt, slide or zoom.

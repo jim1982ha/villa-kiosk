@@ -2226,7 +2226,7 @@ async def photos_and_reports() -> None:
         ck(f"a guest's photos up to {limit} waiting for a report are kept", sent == [(200, None)] * (limit - 1), sent[-3:])
         status, why = await upload("guest", "guest-photo-over")
         ck("  ...the next is refused with its reason, and nothing is written",
-           (status, why) == (429, "Too many photos are waiting for a report: send the report, then add more.")
+           (status, why) == (429, "Too many photos are waiting to be added to a report: try again later.")
            and not (folder / "guest-photo-over.jpg").exists() and len(list(folder.iterdir())) == limit, (status, why))
         ck("  ...while the facility manager's and the owner's are still kept",
            await upload("ops", "ops-photo-1") == (200, None) and await upload("owner", "owner-photo-1") == (200, None))
@@ -2254,7 +2254,7 @@ async def photos_and_reports() -> None:
         own = {"id": "o1", "status": "open", "reportedBy": "owner"}
         status, why = await report("ops", sized(own, cap + 1))
         ck(f"the facility manager's fault one byte over {cap} is refused with its reason",
-           status == 400 and f"tickets o1 is larger than {cap} bytes" in (why or ""), (status, why))
+           status == 400 and f"tickets o1 holds too much text (more than {cap // 1000} kB)" in (why or ""), (status, why))
         ck(f"  ...one of exactly {cap} bytes lands, and the next save too",
            await report("ops", sized(own, cap)) == (200, None)
            and await report("ops", {"id": "o2", "status": "open", "reportedBy": "owner"}) == (200, None))
