@@ -16,8 +16,9 @@ const { onTheMap, sameOnTheMap } = await import("@/config/onTheMap");
 const { dismissedEntitySet } = await import("@/config/dismissedEntities");
 const { batteryTracker } = await import("@/config/batteryIds");
 const { deviceAccess } = await import("@/auth/deviceAccess");
-const { attentionOf, attentionFor } = await import("@/config/attention");
-const { cockpitIssues, cardsKept, cardsMemory } = await import("@/config/cockpitIssues");
+const { attentionOf, attentionFor, alarmsOnce, sinceEntities } = await import("@/config/attention");
+const { cockpitIssues, cardsKept, cardsMemory, cardSettings } = await import("@/config/cockpitIssues");
+const { DEFAULT_CONFIG } = await import("@/config/AppConfig");
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
 const { keepSameRecords } = await import("@/fm/fmApi");
 const { messagePlaces } = await import("@/messages/messagesModel");
@@ -58,7 +59,13 @@ for (let i = 0; i < N; i++) { const id = `${DOMAINS[i % DOMAINS.length]}.room${i
 const GHOSTS = ["switch.room1_ghost_a", "sensor.room2_ghost_b", "lock.room3_ghost_c", "light.room4_ghost_d"];
 let extra = 0;
 
-let config = { entityMap: {}, deviceGroups: [], dismissedEntityIds: [], hiddenCategories: [], onlyOn: false, tabletLanguage: "en" };
+// every setting the app has, at its default (config/AppConfig), so a step can change each of them
+let config = { ...DEFAULT_CONFIG, entityMap: {}, deviceGroups: [], dismissedEntityIds: [], hiddenCategories: [], onlyOn: false, tabletLanguage: "en" };
+const SETTINGS = Object.keys(config);
+// (the lists the villa model reads have steps of their own: here each is only read again, saying the same)
+const OWN_STEP = ["entityMap", "deviceGroups", "dismissedEntityIds", "hiddenCategories"];
+let settingTurn = SEED * 9;   // each run starts its round elsewhere
+const settingsChanged = new Set();
 for (let i = 0; i < N; i += 2) config.entityMap[ids[i]] = { entityId: ids[i], type: ["light", "switch", "sensor", "binary_sensor", "lock", "switch", "camera", "cover", "climate"][i % DOMAINS.length], label: `Label ${i}` };
 let resolvedRooms = Object.fromEntries(ids.filter((_, i) => i % 3).map((id, i) => [id, `Room ${i % 5}`]));
 let sceneEntityIds = new Set(ids.filter((_, i) => i % 5 === 0));
@@ -135,7 +142,15 @@ function model() {
   const devices = memo("devices", () => villaDevices({ entityMap, deviceGroups, dismissed, hidden, suppressed, batteries, map, entities, villaRead,
     entityDeviceIds, folding, critical, deviceUnits, facts }),
   [entityMap, deviceGroups, dismissed, hidden, suppressed, batteries, map, entities, villaRead, entityDeviceIds, folding, critical, deviceUnits, facts]);
-  const attention = memo("attention", () => ({ devices, ...attentionOf({ devices, entities, entityMap, resolvedRooms, fmData, sinceOf, cadence, now: undefined }) }),
+  // ⚠️ THE RED DEVICES ARE LISTED ONCE PER READING, for "since when" and for the problems (attention.alarmsOnce, as
+  // config/VillaModel hands them): each of the two, whenever it is made, is the one made with nothing handed
+  const alarms = alarmsOnce(devices, entities, entityMap);
+  memo("since", () => { const ids = sinceEntities({ fmData, devices, entities, entityMap, alarms });
+    parts.made++; if (!isDeepStrictEqual(ids, sinceEntities({ fmData: structuredClone(fmData), devices, entities, entityMap }))) parts.differ.push(`since, step ${history.length}`);
+    return ids; }, [fmData, devices, entities, entityMap]);
+  const attention = memo("attention", () => { const made = attentionOf({ devices, entities, entityMap, resolvedRooms, fmData, sinceOf, cadence, now: undefined, alarms });
+    parts.made++; if (!isDeepStrictEqual(made, attentionOf({ devices, entities, entityMap, resolvedRooms, fmData, sinceOf, cadence }))) parts.differ.push(`problems, step ${history.length}: ${history.slice(-3).join(" | ")}`);
+    return { devices, ...made }; },
     [devices, entities, entityMap, resolvedRooms, fmData, sinceOf, cadence]);
   const filter = config.hiddenCategories, onlyOn = config.onlyOn;
   const accessFor = memo("access", () => { const m = new Map(); return (r) => { let a = m.get(r); if (!a) m.set(r, a = deviceAccess({ role: r, entityMap, entities, map, filter, onlyOn })); return a; }; },
@@ -144,6 +159,7 @@ function model() {
   return { view, map, folding, batteries };
 }
 
+const parts = { made: 0, differ: [] };
 const memory = cardsMemory();
 let mismatches = 0, inbox = 0, fast = 0, slow = 0;
 const history = [];
@@ -157,7 +173,7 @@ function check(label) {
     const tickets = role !== "guest";
     const opts = { fmData, cadence, now: new Date(MINUTE), entities, entityMap: config.entityMap, resolvedRooms, tickets };
     // as the page hands it (cockpit/useVillaAttention useCockpitIssues)
-    const standing = [config, role, map, sceneEntityIds, villaRead, folding, batteries, entityDeviceIds, deviceUnits, hidden, suppressed, critical, villaTimeZone()];
+    const standing = [...cardSettings(config), role, map, sceneEntityIds, villaRead, folding, batteries, entityDeviceIds, deviceUnits, hidden, suppressed, critical, villaTimeZone()];
     const kept = cardsKept(memory, view, opts, standing, pushed);
     if (kept === lastIssues) fast++; else slow++;
     lastIssues = kept;
@@ -239,6 +255,12 @@ const STEPS_OF = [
   [1, "config: disabled / linked / category", () => { const id = pick(Object.keys(config.entityMap)); const m = config.entityMap[id]; const k = rnd(3);
     newConfig({ entityMap: { ...config.entityMap, [id]: k === 0 ? { ...m, disabled: !m.disabled } : k === 1 ? { ...m, linkedEntityId: pick(ids) } : { ...m, category: pick(["lights", "security", "climate", "others"]), categoryPicked: true } } }); }],
   [1, "config: same content, new object", () => { config = { ...config }; }],
+  // EVERY setting in turn (the cards stand on three of them: cockpitIssues.cardSettings): another value, or for a list
+  // or a record another object, with another entry when it is one of plain values
+  [8, "config: every setting, each in its turn", () => { const k = SETTINGS[settingTurn++ % SETTINGS.length]; const v = config[k]; settingsChanged.add(k);
+    newConfig({ [k]: typeof v === "boolean" ? !v : typeof v === "number" ? v + 1 : typeof v === "string" ? `${v}x`
+      : Array.isArray(v) ? (v.length && v.every((x) => typeof x === "string") && !OWN_STEP.includes(k) && chance(2) ? v.slice(1) : structuredClone(v))
+      : v && typeof v === "object" ? structuredClone(v) : v === null ? null : "set" }); }],
   [1, "config: map filter / only on", () => { newConfig(chance(2) ? { onlyOn: !config.onlyOn } : { hiddenCategories: chance(2) ? [] : ["lights"] }); }],
   [1, "config: a group", () => { newConfig({ deviceGroups: chance(3) ? [] : [...config.deviceGroups, { id: `g${rnd(999)}`, name: "G", primaryEntityId: pick(ids), memberEntityIds: [pick(ids), pick(ids)] }] }); }],
   [1, "config: dismissed", () => { newConfig({ dismissedEntityIds: chance(2) ? [] : [pick(GHOSTS), pick(ids)] }); }],
@@ -269,7 +291,50 @@ for (let s = 0; s < STEPS; s++) {
   counts[name] = (counts[name] ?? 0) + 1;
   check(name);
 }
-return { mismatches, inbox, fast, slow, said, taken: Object.keys(counts), kinds: STEPS_OF.map(([, name]) => name) };
+return { parts, mismatches, inbox, fast, slow, said, taken: Object.keys(counts), kinds: STEPS_OF.map(([, name]) => name), settings: SETTINGS, settingsChanged };
+}
+
+// ── AN ALARM IS ON THE PAGE'S LIST AT THE REPORT THAT RAISES IT, AND OFF IT AT THE REPORT THAT ENDS IT ──────────────
+// (the villa model's problems, the red devices listed once per reading as config/VillaModel lists them: smoke, a leak,
+// a jammed lock, a critical door unlocked, a sensor's fault word, a critical device lost). Each reading is one report.
+{
+  const e = (id, state, attributes = {}) => ({ entity_id: id, state, attributes: { friendly_name: id, ...attributes }, last_changed: "2026-12-24T10:00:00Z", last_updated: "2026-12-24T10:00:00Z", context: { id: "" } });
+  const CASES = [
+    ["smoke", "binary_sensor.room1_smoke", "binary_sensor", { device_class: "smoke" }, "off", "on", "alarm"],
+    ["a leak", "binary_sensor.room2_leak", "binary_sensor", { device_class: "moisture" }, "off", "on", "alarm"],
+    ["a jammed lock", "lock.room3_door", "lock", {}, "locked", "jammed", "alarm"],
+    ["a critical door unlocked", "lock.room4_gate", "lock", {}, "locked", "unlocked", "alarm"],
+    ["a sensor's fault word", "binary_sensor.room5_pump_problem", "binary_sensor", { device_class: "problem" }, "off", "on", "alarm"],
+    ["a critical device lost", "switch.room6_pump", "switch", {}, "on", "unavailable", "unavailable"],
+  ];
+  const entityMap = Object.fromEntries(CASES.map(([, id, type]) => [id, { entityId: id, type, label: id }]));
+  const scene = new Set(CASES.map(([, id]) => id)), none = new Set();
+  const critical = new Set(["lock.room4_gate", "switch.room6_pump"]);
+  let entities = Object.fromEntries(CASES.map(([, id, , attrs, calm]) => [id, e(id, calm, attrs)]));
+  // one reading of the villa: its problems as the page makes them, and with nothing handed
+  const reading = () => {
+    const map = onTheMap({ sceneEntityIds: scene, entityMap, inHa: (id) => id in entities, hidden: none, dismissed: none });
+    const devices = villaDevices({ entityMap, deviceGroups: [], dismissed: none, hidden: none, suppressed: none, batteries: none, map, entities, villaRead: true,
+      entityDeviceIds: {}, critical, deviceUnits: {} });
+    const given = { devices, entities, entityMap, resolvedRooms: {}, fmData: EMPTY_FM_DATA, cadence: null };
+    const alarms = alarmsOnce(devices, entities, entityMap);
+    const since = sinceEntities({ fmData: EMPTY_FM_DATA, devices, entities, entityMap, alarms });
+    return { page: attentionOf({ ...given, alarms }).attentionItems, anew: attentionOf(given).attentionItems, since,
+      sinceAnew: sinceEntities({ fmData: EMPTY_FM_DATA, devices, entities, entityMap }) };
+  };
+  const has = (items, id, kind) => items.some((i) => i.entityId === id && i.kind === kind);
+  ck("alarms: a calm villa lists no problem", reading().page.length === 0 && reading().anew.length === 0, reading().page.map((i) => i.id));
+  for (const [name, id, , attrs, calm, wrong, kind] of CASES) {
+    entities = { ...entities, [id]: e(id, wrong, attrs) };
+    const up = reading();
+    ck(`alarms: ${name} is on the page's list at the report that raises it (and its "since when" is asked)`,
+      has(up.anew, id, kind) && has(up.page, id, kind) && isDeepStrictEqual(up.page, up.anew) && up.since.includes(id) && isDeepStrictEqual(up.since, up.sinceAnew),
+      { anew: up.anew.map((i) => `${i.kind} ${i.entityId}`), page: up.page.map((i) => `${i.kind} ${i.entityId}`), since: up.since });
+    entities = { ...entities, [id]: e(id, calm, attrs) };
+    const down = reading();
+    ck(`alarms:   ...and off it at the report that ends it`, !has(down.page, id, kind) && down.page.length === 0 && isDeepStrictEqual(down.page, down.anew) && !down.since.includes(id),
+      down.page.map((i) => `${i.kind} ${i.entityId}`));
+  }
 }
 
 const ZONES = ["Asia/Makassar", "Europe/Paris", "America/New_York", "UTC"];
@@ -277,6 +342,7 @@ const RUNS = [[1, 550], [103, 550], [122, 550], [7, 550]];
 const t0 = performance.now();
 let steps = 0, readings = 0, kinds = [];
 const taken = new Set();
+const settingsSeen = new Set(); let settings = [];
 for (const [SEED, STEPS] of RUNS) {
   setVillaTimeZone("Asia/Makassar");
   let r;
@@ -286,8 +352,12 @@ for (const [SEED, STEPS] of RUNS) {
   ck(`seed ${SEED}, ${STEPS} steps: the kept cards are the cards made anew at every reading (the same answer object kept at ${r.fast} of them)`,
     r.mismatches === 0 && r.fast > STEPS / 10, { differ: r.mismatches });
   ck("  ...and the Inbox placed on them is the one placed on the cards made anew", r.inbox === 0, { differ: r.inbox });
+  ck(`  ...and the page's problems and its "since when" list, the red devices listed once for both, are the ones made with nothing handed (${r.parts.made} makings)`,
+    r.parts.differ.length === 0 && r.parts.made > STEPS, r.parts.differ.slice(0, 3));
   r.taken.forEach((k) => taken.add(k)); kinds = r.kinds;
+  r.settingsChanged.forEach((k) => settingsSeen.add(k)); settings = r.settings;
 }
+ck(`every setting was changed (${settings.length}): the cards stand on cardSettings' alone`, settings.length > 20 && settings.every((k) => settingsSeen.has(k)), settings.filter((k) => !settingsSeen.has(k)));
 ck(`every kind of step was taken (${kinds.length})`, kinds.every((k) => taken.has(k)), kinds.filter((k) => !taken.has(k)));
 const s = (performance.now() - t0) / 1000;
 // a limit we chose, loose: it measures about 18 s here

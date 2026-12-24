@@ -72,7 +72,7 @@ export default function FaultForm({ editing, presetEntity, deviceOptions, onDone
   const number = editing ? alertNumberOf(editing) : undefined;
   const heading = !editing ? "Open a ticket" : recordLife(editing).ticket ? "Edit ticket" : "Edit fault";
   return (
-    <FmForm>
+    <FmForm onCancel={onDone}>
       <h3>{heading}</h3>
       <div className="named-field">
         <span>Device (search, or type one not listed)</span>

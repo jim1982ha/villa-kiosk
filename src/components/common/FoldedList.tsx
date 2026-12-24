@@ -80,7 +80,7 @@ export function ListSection({ title, count, summary, views, open, onToggle, tip,
   );
 }
 
-export default function FoldedList<T>({ title, rows, children, tip, empty, open, onToggle, show }: {
+export default function FoldedList<T>({ title, rows, children, tip, empty, open, onToggle, show, guard }: {
   /** Its name, before the count: "Closed", "Recent work". */
   title: string;
   /** Its (i): what it keeps, and for how long (owner, 2026-10-22: never a visible line under it). */
@@ -97,6 +97,8 @@ export default function FoldedList<T>({ title, rows, children, tip, empty, open,
   /** A row asked for by its place in `rows` (a link to it: the Tickets tab's shown ticket): its fold opened (its own
    *  fold), its page shown; `asked` tells one request from the next. */
   show?: { at: number; asked: string };
+  /** Its own fold and pages taking a row away, asked first (a card's stage form typed in: WorkButtons `guarded`). */
+  guard?: (act: () => void) => void;
 }) {
   const [ownOpen, setOwnOpen] = useState(false);
   const paged = usePaged(rows, PAGE_CARDS);
@@ -107,12 +109,13 @@ export default function FoldedList<T>({ title, rows, children, tip, empty, open,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request
   }, [show?.asked, show?.at]);
   const shown = open ?? ownOpen;
+  const asked = guard ?? ((act: () => void) => act());
   return (
-    <ListSection title={title} count={rows.length} open={shown} onToggle={onToggle ?? (() => setOwnOpen((v) => !v))}
+    <ListSection title={title} count={rows.length} open={shown} onToggle={onToggle ?? (() => asked(() => setOwnOpen((v) => !v)))}
       tip={tip ? <InfoTip label={`About ${title}`}>{tip}</InfoTip> : undefined}>
       {paged.page.map(children)}
       {/* its count is in its title: the pager only past a page (owner, 2026-11-03) */}
-      {rows.length === 0 ? <EmptyLine>{empty}</EmptyLine> : <Pager paged={paged} />}
+      {rows.length === 0 ? <EmptyLine>{empty}</EmptyLine> : <Pager paged={{ ...paged, go: (to) => asked(() => paged.go(to)) }} />}
     </ListSection>
   );
 }

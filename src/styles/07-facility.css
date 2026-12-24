@@ -93,6 +93,12 @@
 .fm-record-pills .fm-record-check { margin-left: 0; }
 :is(.fm-record-part-head, .fm-record-strip) .fm-record-pills + .fm-record-when { margin-left: 0; }
 .fm-record-pills .info-tip { margin-block: 0; }
+/* ⚠️ THE PILLS ARE THEIRS, A LONG DEVICE NAME UNDER THEM IS ITS OWN (UI scan, 2026-12-24): the device name's finger box
+   reaches up to the pills' row (button.fm-entity-chip::after, below), so under a long name a press on a pill's lower
+   half opened the device; and a pill's own box reached down over the name. The pills are drawn over the name's box,
+   their own boxes their row's height */
+.fm-record-pills { position: relative; z-index: 1; }
+.fm-record-pills .info-tip > .info-trigger::before { top: 0; height: 100%; transform: translateX(-50%); }
 .fm-record-origin-pill { display: inline-flex; align-items: center; padding: 3px 6px; line-height: 1; color: var(--text-secondary); }
 .fm-origin-tip { display: flex; flex-direction: column; gap: 6px; }
 .fm-origin-tip p { margin: 0; }
@@ -110,20 +116,29 @@
 .fm-record-name:has(> .fm-title-link) { padding-block: 11px; margin-block: -11px; }
 /* A word of a line that opens the place it names ("faults" Inbox › Open issues, "tickets" the Tickets tab: a readiness
    check's line, owner 2026-11-05): the line's own text, in the accent, underlined */
-.fm-text-link { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline;
+.fm-text-link { position: relative; background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline;
   text-underline-offset: 2px; cursor: pointer; }
+/* a finger's reach above and under its line of words, taking no room */
+.fm-text-link::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, var(--touch-min)); height: var(--touch-min);
+  transform: translate(-50%, -50%); }
+/* ⚠️ AN ICON RIGHT BEFORE A LINK (Readiness, "Check the ⚠ faults in Inbox", UI scan 2026-12-24): the icon's 44 px box and
+   the word's overlapped, the word taking the icon's right half. The icon keeps its own width; the word, its box */
+.info-tip:has(+ .fm-text-link) > .info-trigger::before { width: 100%; }
 /* 3. ITS QUIET LINE (rule 3): the device, the room, its tags (the next check is a pill on its first line), " · " between them, no chips */
 .fm-record-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0;
   font-size: var(--text-xs); line-height: 1.5; color: var(--text-secondary); }
 .fm-record-meta > * + *::before { content: "·"; display: inline-block; margin-right: 6px; color: var(--text-dim); text-decoration: none; }
 .fm-record-meta :is(.fm-entity-chip, .fm-clause) { background: none; border: 0; padding: 0; border-radius: 0;
   font-size: inherit; line-height: inherit; color: inherit; white-space: normal; }
-/* the device a ticket names: its name underlined, a finger's reach around it */
+/* the device a ticket names: its name underlined, a finger's reach around it. ⚠️ UPWARD, NEVER OVER THE LINE UNDER IT
+   (UI scan, 2026-12-23): its box was written as an inset here and centred by 01-base.css's rule as well, which pushed it
+   up and left, off the word; and the Status line's own box, drawn later, covered the lower half of the name, so a
+   press there opened Status. The name's box now stops at its own line; Status's starts at its own (08-shared.css). */
 .fm-record-meta button.fm-entity-chip { position: relative; color: var(--text-primary); text-decoration: underline;
   text-decoration-color: var(--text-dim); text-underline-offset: 3px; cursor: pointer; }
 /* several side by side (Readiness): tall enough that two lines' finger areas do not fight */
+.fm-record-meta button.fm-entity-chip::after { top: -24px; bottom: -2px; left: -9px; right: -9px; width: auto; height: auto; transform: none; }
 .fm-chiprow > .fm-entity-chip { display: inline-flex; align-items: center; min-height: 32px; box-sizing: border-box; }
-.fm-record-meta button.fm-entity-chip::after { content: ""; position: absolute; inset: -12px -4px; }
 /* a folded card's line, cut with "…" (RecordCard `folded`): the one place a card's words are cut */
 .fm-card-folded { display: block; font-size: var(--text-xs); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fm-record-foot { display: flex; justify-content: flex-end; }
@@ -456,6 +471,13 @@
   background: var(--bg-card); border: 1px solid var(--hairline-strong);
 }
 .fm-form h3 { margin: 0; font-size: var(--text-md); }
+/* a card's stage form (Open Ticket, a ticket's Close, Reopen), under the card whose button opened it: the list's own
+   space between them, and the card brought into view with it stops clear of the top (under the Inbox's filters, which
+   stay in view: 08-shared.css .messages-toolbar) */
+.fm-form-under { margin-top: 8px; }
+.panel-issues > .fm-form-under { margin-top: 0; }
+.fm-record-card:has(+ .fm-form-under) { scroll-margin-top: 12px; }
+.messages-card > .fm-record-card:has(+ .fm-form-under) { scroll-margin-top: 72px; }
 /* a form's opening words sit close to its fields: the form's own gap is the only space (owner, 2026-10-14) */
 
 /* A ticket's Close form: its first button closes at once, the whole width, the words leading into the fields under it

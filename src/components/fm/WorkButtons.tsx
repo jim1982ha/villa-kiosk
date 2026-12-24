@@ -2,8 +2,8 @@
 // A card's buttons for its faults and tickets — the Inbox's and the Tickets tab's (architecture review, 2026-10-16).
 // WHICH buttons, on which records and with which question is fm/deviceWork's answer, and what a press does is
 // fm/workPress's (both tested by value); this draws them and CARRIES OUT that outcome, for every tab alike: a question
-// asked in place of the buttons, a write (its failure said under the card), the stage form (FaultStageModal), or a
-// form the card does not hold, opened by the tab (`onOpen`). A Need help that stands says so.
+// asked in place of the buttons, a write (its failure said under the card), the stage form (StageForm, drawn under the
+// card by CardStage), or a form the card does not hold, opened by the tab (`onOpen`). A Need help that stands says so.
 //
 // ⚠️ EACH TAB CARRIED OUT ITS OWN STEPS (architecture review round 6, 2026-10-30): the Inbox's card and the Tickets tab
 // each wrote their own Need help, failure line and stage form around this, and neither showed what a Need help did —
@@ -14,12 +14,13 @@
 import { useState, type ReactNode } from "react";
 import { Ban, BellOff, Check, ClipboardCheck, LifeBuoy, Pause, Pencil, Play, RotateCcw, Wrench } from "lucide-react";
 import { useFmData } from "@/fm/FmDataContext";
+import { useWindowLeave } from "@/components/common/Window";
 import { WORK_ACTIONS, helpLine, type WorkAction, type WorkActionKind } from "@/fm/deviceWork";
 import type { HelpAsked } from "@/fm/fmEngine";
 import type { FmTicket, FmTicketStatus } from "@/fm/fmTypes";
 import { carryOut, pressOutcome, type RaisedFault, type WorkGo } from "@/fm/workPress";
 import { momentText } from "@/utils/dateText";
-import FaultStageModal from "./FaultStageModal";
+import StageForm from "./StageForm";
 import { CardAsk } from "./RecordCard";
 import { backendFetch } from "@/auth/sessionLost";
 import ProblemLine from "@/components/common/ProblemLine";
@@ -42,6 +43,9 @@ export interface CardWork {
   /** The stage change whose form is open, and on which card. */
   staging: { key: string; tickets: FmTicket[]; to: FmTicketStatus } | null;
   endStaging: () => void;
+  /** `act` when it takes an open stage form's card away (a fold, a page, another tab): the window asks first while
+   *  something is typed in the form (common/Window), then the form closes and `act` runs. No form open: `act` at once. */
+  guarded: (act: () => void) => void;
 }
 
 export function useCardWork(): CardWork {
@@ -49,6 +53,8 @@ export function useCardWork(): CardWork {
   const [asking, setAsking] = useState<CardWork["asking"]>(null);
   const [problem, setProblem] = useState<{ key: string; text: string } | null>(null);
   const [staging, setStaging] = useState<CardWork["staging"]>(null);
+  // a stage form holding something typed is not lost to another one opening: the window asks first (common/Window)
+  const leave = useWindowLeave();
   return {
     asking,
     problemFor: (key) => (problem?.key === key ? problem.text : null),
@@ -56,23 +62,34 @@ export function useCardWork(): CardWork {
       const o = pressOutcome(a, opts);
       if (o.does === "ask") { setProblem(null); setAsking({ key, kind: o.kind }); return; }
       if (o.does === "stage") {
-        setStaging({ key, to: o.to, tickets: o.ids.map((id) => fm.data.tickets.find((t) => t.id === id)).filter((t): t is FmTicket => !!t) });
+        // the button of the form that is open closes it, as a task's Log does; another one takes its place
+        const open = staging?.key === key && staging.to === o.to;
+        const tickets = o.ids.map((id) => fm.data.tickets.find((t) => t.id === id)).filter((t): t is FmTicket => !!t);
+        leave(() => setStaging(open ? null : { key, to: o.to, tickets }))();
         return;
       }
-      if (o.does === "go") { opts.onOpen?.(o.go); return; }
+      // ⚠️ THE CARD'S OTHER BUTTONS ASK BEFORE ITS FORM IS LOST (owner, 2026-12-23: the stage form is under its card):
+      // Edit Ticket opened its form in the card's place and a Done took the card away, with what was typed in the form
+      // under it. The window's one question first (common/Window), then the form goes and the button acts
+      // ...and a form opened elsewhere (Edit Ticket, Open Ticket with no record: the Tickets tab, from any card) takes it
+      // away from any card; a write, only from its own
+      const losing = (act: () => void, anyCard = false) =>
+        (staging && (anyCard || staging.key === key) ? leave(() => { setStaging(null); act(); })() : act());
+      if (o.does === "go") { losing(() => opts.onOpen?.(o.go), true); return; }
       if (o.does !== "write") return;
       // a write, and why it did not land on its card; on success the records say it: the card leaves its list, or
       // shows its Need help. A close ends its card's question.
-      void (async () => {
+      losing(() => void (async () => {
         setProblem(null);
         const { done, note: why } = await carryOut(o.write, { ...fm, send: backendFetch });
         if (o.write.kind === "close") setAsking(null);
         if (!done && why) setProblem({ key, text: why });
-      })();
+      })());
     },
     cancel: () => setAsking(null),
     staging,
     endStaging: () => setStaging(null),
+    guarded: (act) => (staging ? leave(() => { setStaging(null); act(); })() : act()),
   };
 }
 
@@ -136,6 +153,16 @@ export function WorkButton({ kind, onClick, main = false, ariaLabel }: {
   );
 }
 
+/** ⚠️ A CARD'S STAGE FORM, UNDER THE CARD (owner, 2026-12-23: Open Ticket on an alert's card and a ticket's Close opened
+ *  a separate window, the Cockpit's other forms in place): Open Ticket's, Close's and Reopen's form (StageForm) in the
+ *  Cockpit forms' one frame, drawn by whatever draws the card, right after it. `holds`: is this card's the button
+ *  (`cardKey`) that opened it? Nothing while no form of this card is open. */
+export function CardStage({ work, holds }: { work: CardWork; holds: (cardKey: string) => boolean }) {
+  const s = work.staging;
+  if (!s || !holds(s.key)) return null;
+  return <StageForm key={`${s.key}>${s.to}`} tickets={s.tickets} to={s.to} onClose={work.endStaging} />;
+}
+
 /** ⚠️ THE MAIN ACTION, FIRST AND GREEN (owner, 2026-11-05, the "Status on top" card): Done on a fault, Close on a
  *  ticket, the first segment of the card's bar and of its question's (fm/deviceWork lists it first). It was Edit Ticket
  *  in the accent (2026-11-04); the strip now says a ticket is in progress, in that green. */
@@ -157,11 +184,7 @@ export default function WorkButtons({ actions, cardKey, work, onOpen, raised, as
   name?: string;
 }) {
   const problem = work.problemFor(cardKey);
-  const staging = work.staging?.key === cardKey ? work.staging : null;
-  const after = (problem || staging) && <>
-    <ProblemLine className="fm-row-confirm">{problem}</ProblemLine>
-    {staging && <FaultStageModal tickets={staging.tickets} to={staging.to} onClose={work.endStaging} />}
-  </>;
+  const after = problem && <ProblemLine className="fm-row-confirm">{problem}</ProblemLine>;
   if (actions.length === 0) return after || null;
   const confirming = work.asking?.key === cardKey ? actions.find((a) => a.kind === work.asking?.kind) : undefined;
   if (confirming && confirming.step.kind === "close" && confirming.step.ask) {

@@ -19,6 +19,7 @@
 import { useEffect, useRef } from "react";
 import type { LucideIcon } from "lucide-react";
 import SegmentedGroup from "./SegmentedGroup";
+import { useWindowLeave } from "./Window";
 import { withCount } from "@/utils/countBadge";
 
 export interface ModalTab<Id extends string> {
@@ -50,6 +51,10 @@ export default function ModalTabs<Id extends string>({
   counts?: Partial<Record<Id, number>>;
 }) {
   const band = useRef<HTMLDivElement>(null);
+  // ⚠️ ANOTHER TAB PICKED WHILE A FORM HOLDS SOMETHING TYPED ASKS FIRST (owner, 2026-12-23: the Cockpit's Open Ticket and
+  // Close forms are in the tab now, no longer a window over it, and a tab picked takes the form away): the window's
+  // one question (common/Window, "Discard what you typed?"), as its Close asks it. Nothing typed: the tab at once.
+  const leave = useWindowLeave();
   // ⚠️ `block: "nearest"` SO A VERTICAL PAGE DOES NOT JUMP. The strip is the
   // only thing that should move; scrolling the body under the operator on open
   // is a second bug wearing the first one's fix.
@@ -59,7 +64,7 @@ export default function ModalTabs<Id extends string>({
 
   return (
     <div className="modal-tabs" ref={band}>
-      <SegmentedGroup tabs panelId={panelId} layout="natural" ariaLabel={label} active={active} onChange={onSelect}
+      <SegmentedGroup tabs panelId={panelId} layout="natural" ariaLabel={label} active={active} onChange={(id) => leave(() => onSelect(id))()}
         options={tabs.map((t) => {
           const Icon = t.icon;
           return { key: t.id, label: <><Icon size={16} /><span>{withCount(t.label, counts?.[t.id])}</span></> };

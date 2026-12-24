@@ -9,7 +9,7 @@ pretendDevice();
 const { h, drawAs, text } = await import("../consistency/screen.mjs");
 const { default: CockpitModal } = await import("@/components/cockpit/CockpitModal");
 const { doorsFor } = await import("@/auth/doors");
-const { default: FaultStageModal } = await import("@/components/fm/FaultStageModal");
+const { default: StageForm } = await import("@/components/fm/StageForm");
 const { applyFmCommand, DONE_STEP } = await import("@/fm/fmCommands");
 const { faultTitle } = await import("@/fm/fmEngine");
 const { pretendVilla } = await import("../consistency/villa.mjs");
@@ -37,10 +37,10 @@ console.log("\n  E2: a ticket's Close form opens on Close without details (owner
 {
   const { fm } = await pretendVilla({ role: "ops" });
   const ticket = fm.data.tickets.find((t) => t.status === "in_progress");
-  const form = text(await drawAs("ops", h(FaultStageModal, { tickets: [ticket], to: "resolved", onClose: noop })));
-  // the form's banner names the ticket as its card does (fmEngine.faultTitle), the first button right under it
+  const form = text(await drawAs("ops", h(StageForm, { tickets: [ticket], to: "resolved", onClose: noop })));
+  // in place under its card (owner, 2026-12-23), which names the ticket: the form says "Close", then its first button
   ck("the ticket's Close form: its first button is Close without details, then \"or say what was done, then Close:\" over today's fields",
-     form.includes(`|${faultTitle(ticket)}|[icon] Close without details|or say what was done, then Close:|Who did the work`),
+     form.includes("Close|[icon] Close without details|or say what was done, then Close:|Who did the work") && !form.includes(faultTitle(ticket)),
      form.slice(0, 400));
   ck("  ...and its own Close at the bottom, as today", /\|Cancel\|\[icon\]Close\|$/.test(form), form.slice(-80));
   // what the button writes: the cards' own Done (DONE_STEP) through the store's one write, on the pretend villa's record
@@ -53,7 +53,7 @@ console.log("\n  E2: a ticket's Close form opens on Close without details (owner
      t.status === "resolved" && added.length === 1 && added[0].status === "resolved" && !added[0].note && !added[0].who
      && closed.costs.length === fm.data.costs.length, added);
   ck("  ...a ticket being reopened or taken on gets no such button", !text(await drawAs("ops",
-    h(FaultStageModal, { tickets: [ticket], to: "in_progress", onClose: noop }))).includes("without details"));
+    h(StageForm, { tickets: [ticket], to: "in_progress", onClose: noop }))).includes("without details"));
 }
 
 done("✅ the Cockpit as chosen: Readiness, Close without details");

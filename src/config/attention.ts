@@ -16,7 +16,7 @@ import { alarmText, rowText } from "@/config/reading";
 import { labelOf } from "@/config/EntityMap";
 import { deviceRoom, firstRoom, recordRoomNow, roomLabel } from "@/config/devicePlace";
 import { devicesFor, recordCardRoom, recordEntity, type RecordCard, type VillaDevices } from "@/config/deviceGroups";
-import { alertNumberOf, closedAsLasting, faultAlertLabel, faultBegan, faultName, fmAttention, helpIsLatest, stageOf, standingHelp, type FmStage, type HelpAsked } from "@/fm/fmEngine";
+import { alertNumberOf, closedAsLasting, faultAlertLabel, faultBegan, faultName, fmAttention, helpIsLatest, stageOf, unresolvedRecords, standingHelp, type FmStage, type HelpAsked } from "@/fm/fmEngine";
 import type { AgentCadence } from "@/agent/agentApi";
 import { faultStanding, watchedRecords, type FaultClosing } from "@/fm/faultStanding";
 import type { ConfirmingFault } from "@/fm/faultConfirm";
@@ -170,21 +170,34 @@ function beganAt(id: string, entity: HassEntity | undefined, sinceOf: (id: strin
  *  one line each, "alarm". An alarm is the device's own status: no fault and no part is asked for it.
  *  ⚠️ IT ASKED WITHOUT THE CRITICAL LIST'S RULE (architecture review item 5, 2026-11-14): a critical door unlocked, red
  *  in its window and in 3D, was on no line, and the villa's health stayed amber. */
-function alarmIds(devices: VillaDevices, entities: Record<string, HassEntity>, entityMap: Record<string, EntityMapping>): string[] {
+function alarmIds(devices: VillaDevices, entities: Record<string, HassEntity>, entityMap: Record<string, EntityMapping>): readonly string[] {
   const looks = storeLookSource(entities, { entityMap, isCritical: devices.isCritical, isHidden: devices.isHidden,
     hasFault: () => false, partsOf: NO_PARTS });
   return devices.ids.filter((id) => entities[id] && deviceLook(id, looks).alert);
 }
 
+/** The red devices (alarmIds) of ONE reading of the villa, listed when first asked and once: what sinceEntities and
+ *  attentionOf are both handed for that reading (`alarms`).
+ *  ⚠️ FOR ONE READING ONLY, made again at the next (the runtime scan, 2026-12-24: every device's look was worked out
+ *  twice per device report, once for each of the two): never held from one reading to the next, a device's look also
+ *  stands on what neither the states nor the settings say (the devices asleep by design). */
+export function alarmsOnce(devices: VillaDevices, entities: Record<string, HassEntity>,
+  entityMap: Record<string, EntityMapping>): () => readonly string[] {
+  let ids: readonly string[] | undefined;
+  return () => ids ??= alarmIds(devices, entities, entityMap);
+}
+
 /** The entities the cards say "since" of, the ones useStateSince reads: a fault's waiting to close (closingOf), an
  *  offline or red device's (beganAt). */
 export function sinceEntities(opts: { fmData: FmData; devices: VillaDevices; entities: Record<string, HassEntity>;
-  entityMap: Record<string, EntityMapping> }): string[] {
+  entityMap: Record<string, EntityMapping>;
+  /** This reading's red devices, when its caller lists them for attentionOf too (alarmsOnce); absent: listed here. */
+  alarms?: () => readonly string[] }): string[] {
   const { fmData, devices, entities, entityMap } = opts;
-  const closing = fmAttention(fmData).unresolved.filter((t) => t.closesAt)
+  const closing = unresolvedRecords(fmData).filter((t) => t.closesAt)
     .map((t) => recordEntity(t.entityId, (x) => x in entities)).filter((id): id is string => !!id);
   return [...new Set([...closing, ...devices.unavailable, ...devices.partlyLost.flatMap((id) => lostPartsOf(devices, id)),
-    ...alarmIds(devices, entities, entityMap)])].sort();
+    ...(opts.alarms?.() ?? alarmIds(devices, entities, entityMap))])].sort();
 }
 
 /** What a device with dead parts says of them, by their names: "Person detection unavailable" (deviceHealth.lostPartsWords)
@@ -601,6 +614,8 @@ interface AttentionInputs {
   entityMap: Record<string, EntityMapping>;
   resolvedRooms: Record<string, string>;
   fmData: FmData;
+  /** This reading's red devices, when its caller listed them already (alarmsOnce); absent: listed here. */
+  alarms?: () => readonly string[];
   /** Since when an entity is in its state, from its history (useStateSince over sinceEntities); absent: not said. */
   sinceOf?: (id: string) => Since;
   /** The VESTA Agent's own timing: how long what is Done stays on Watch; absent: it did not say. */
@@ -729,7 +744,7 @@ export function attentionOf(opts: AttentionInputs): Pick<VillaProblems, "attenti
   // unlocked) is never `alert` either (config/deviceCondition: in use, owner
   // 2026-10-26), so it is no line here. ⚠️ A SECOND FILTER SAID IT AGAIN (to
   // 2.496.542, alertIsFault): once in use stopped being red it matched nothing.
-  for (const id of alarmIds(devices, entities, entityMap)) {
+  for (const id of opts.alarms?.() ?? alarmIds(devices, entities, entityMap)) {
     const entity = entities[id];
     items.push({
       id: stateLineId("alarm", id),

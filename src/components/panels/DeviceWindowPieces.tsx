@@ -140,7 +140,7 @@ function DeviceIssueCards({ cards, faults, onOpen }: {
   useEffect(() => () => onOpen?.(false), [onOpen]);
   return (
     <div className="panel-issues">
-      <FoldToggle open={open} onToggle={() => setOpen((o) => !o)} className="panel-issue-fold">
+      <FoldToggle open={open} onToggle={() => work.guarded(() => setOpen((o) => !o))} className="panel-issue-fold">
         <TriangleAlert size={16} className="cockpit-attention-warn" aria-hidden="true" />
         <span className="panel-issue-fold-words">{foldWords(cards)}</span>
       </FoldToggle>

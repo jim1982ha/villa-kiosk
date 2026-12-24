@@ -5,7 +5,7 @@
 
 import { storyLines } from "@/fm/faultNotes";
 import type { ReactNode } from "react";
-import WorkButtons, { type CardWork } from "@/components/fm/WorkButtons";
+import WorkButtons, { CardStage, type CardWork } from "@/components/fm/WorkButtons";
 import type { RaisedFault } from "@/fm/workPress";
 import { useRecordPlace } from "@/components/fm/useRecordPlace";
 import type { RecordPlace } from "@/fm/recordPlace";
@@ -52,8 +52,15 @@ export function CockpitAttentionRow({ card, onOpenEntity, canManage, work, onEdi
   };
   const { removeTicket } = useFmData();
   const { villa } = useAnnouncements();
-  return <AttentionCard card={card} onOpenEntity={onOpenEntity} buttons={buttons} focused={focused}
-    erase={cardErase(card, removeTicket, (a, token) => eraseMessage(a, token, backendFetch), villa)} />;
+  return (
+    <>
+      <AttentionCard card={card} onOpenEntity={onOpenEntity} buttons={buttons} focused={focused}
+        erase={cardErase(card, removeTicket, (a, token) => eraseMessage(a, token, backendFetch), villa)} />
+      {/* Open Ticket's form, under the card whose problem's button opened it (WorkButtons CardStage; LineActions' key),
+          for a profile that has the buttons */}
+      {canManage && <CardStage work={work} holds={(key) => key.startsWith(`${card.key}|`)} />}
+    </>
+  );
 }
 
 /** ⚠️ EVERY CLOSED RECORD IS ERASED THE SAME WAY (owner, 2026-11-07: a hold on #134-P1's card under Closed did nothing,

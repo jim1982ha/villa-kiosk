@@ -9,11 +9,45 @@
 //
 // A form in a window: once something is typed in it, the window asks before a touch outside loses it (common/Window).
 
-import type { ReactNode } from "react";
-import { useTypedForm } from "@/components/common/Window";
-import { useInView } from "@/hooks/useInView";
+//
+// ⚠️ ONE WAY IN AND OUT BY KEYBOARD (owner, 2026-12-23, "'Open a ticket' opens under its card"): the stage form was a
+// window, which took the focus and gave it back; in place it would have left the focus on the card's button, behind
+// the form. Every form here takes the focus as it opens (its frame: no phone keyboard pops up) and gives it back to
+// the button that opened it when it closes. A form that says its Cancel (`onCancel`) is closed by Escape and Back
+// before its window is, asking first once something is typed in it.
+//
+// `under`: opened under the card it is about (a card's stage form): that card is brought into view with it, its strip
+// at the top, so both are seen.
 
-export default function FmForm({ children }: { children: ReactNode }) {
-  const ref = useInView<HTMLDivElement>();
-  return <div ref={ref} className="fm-form" {...useTypedForm()}>{children}</div>;
+import { useEffect, useRef, type ReactNode } from "react";
+import { useTypedForm, useWindowLeave } from "@/components/common/Window";
+import { useBackToClose } from "@/hooks/useBackToClose";
+import { scrollBehaviour } from "@/hooks/useInView";
+
+export default function FmForm({ children, under = false, onCancel }: {
+  children: ReactNode;
+  /** Drawn under the card it is about, which comes into view with it. */
+  under?: boolean;
+  /** Its Cancel: Escape and Back take it too (asking first while something is typed). */
+  onCancel?: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    const shown = (under && node.previousElementSibling) || node;
+    shown.scrollIntoView?.({ block: "start", behavior: scrollBehaviour() });
+    node.focus({ preventScroll: true });
+    // closed: the focus back on what opened it, unless the person has already put it somewhere else
+    return () => {
+      const at = document.activeElement;
+      if (opener?.isConnected && (!at || at === document.body)) opener.focus({ preventScroll: true });
+    };
+    // once, as it opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const leave = useWindowLeave();
+  useBackToClose(leave(onCancel ?? (() => {})), !!onCancel);
+  return <div ref={ref} tabIndex={-1} className={`fm-form${under ? " fm-form-under" : ""}`} {...useTypedForm()}>{children}</div>;
 }

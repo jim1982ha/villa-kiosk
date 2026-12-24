@@ -49,7 +49,7 @@ import type { DeviceOption } from "./DeviceSearchPicker";
 import { faultHistory, storyLines, ticketNote } from "@/fm/faultNotes";
 import { closedTold } from "@/fm/faultConfirm";
 import { SourceIcons } from "./sourceIcons";
-import WorkButtons, { WorkButton, useCardWork } from "./WorkButtons";
+import WorkButtons, { CardStage, WorkButton, useCardWork } from "./WorkButtons";
 import type { WorkGo } from "@/fm/workPress";
 import FoldedList from "@/components/common/FoldedList";
 import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
@@ -223,7 +223,8 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         {g.records.map((t, i) => record(t, undefined, false, i === 0))}
       </RecordGroup>
     );
-    return <InView key={g.key} active={isShown(g.records)}>{drawn}</InView>;
+    // its Close form under it (WorkButtons CardStage)
+    return <InView key={g.key} active={isShown(g.records)}>{drawn}<CardStage work={work} holds={(key) => key === g.key} /></InView>;
   };
 
   return (
@@ -246,22 +247,24 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         </span>} />
       )}
       {tickets.length > 0 && <div className="fm-list">{paged.page.map(ticket)}</div>}
-      {tickets.length > 0 && <Pager paged={paged} />}
+      {tickets.length > 0 && <Pager paged={{ ...paged, go: (to) => work.guarded(() => paged.go(to)) }} />}
       {/* closed, VESTA still confirming: its Watch line ("Closes 02:00") as its state, as the Inbox's Watch card, and the
           Reopen Closed gives it (review of 2026-12-14: a person's own ticket waited till the nightly check without it) */}
       {confirming.length > 0 && <div className="fm-list">{confirming.map((c) => (
         <InView key={c.ticket.id} active={isShown([c.ticket])}>
           {record(c.ticket, <WorkButtons actions={closedActions(workRecord(c.ticket), closedTold(c.ticket).reopen)}
             cardKey={`confirming:${c.ticket.id}`} work={work} onOpen={open} />)}
+          <CardStage work={work} holds={(key) => key === `confirming:${c.ticket.id}`} />
         </InView>
       ))}</div>}
 
-      <FoldedList title="Closed" rows={closed} empty="No ticket closed yet." show={closedShow}
+      <FoldedList title="Closed" rows={closed} empty="No ticket closed yet." show={closedShow} guard={work.guarded}
         tip="Finished tickets, the latest closed first. A ticket reopened is a fault again, in Inbox › Open issues.">
         {(t) => (
           // reopened, it is a fault again: back in Open issues (the VESTA Agent reads it, never guesses)
           <InView key={t.id} active={isShown([t])}>
             {record(t, <WorkButtons actions={closedActions(workRecord(t), closedTold(t).reopen)} cardKey={`closed:${t.id}`} work={work} onOpen={open} />)}
+            <CardStage work={work} holds={(key) => key === `closed:${t.id}`} />
           </InView>
         )}
       </FoldedList>
