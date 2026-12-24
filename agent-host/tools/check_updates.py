@@ -34,6 +34,8 @@ the workflow.
   --lock         write the lock files again from their inputs (needs `uv`;
                  versions already locked are kept; `--upgrade`: all the newest)
   --check-locks  do the lock files name what the pins ask? (no network)
+  --audit        pip-audit over the lock files: the known flaws, exit 1 when
+                 one of them has a fixed release
 """
 from __future__ import annotations
 
@@ -225,6 +227,54 @@ def relock(locks=None, upgrade: bool = False) -> None:
                             source.name, "-o", str(lock)], check=True, cwd=source.parent)
 
 
+# ── The known flaws ──────────────────────────────────────────────────────────
+
+def flaws(report: dict) -> tuple[list[str], list[str]]:
+    """pip-audit's JSON report as two lists of lines, one line per library: its flaws a newer release fixes (and the
+    release that fixes them all), and its flaws with no fixed release yet."""
+    def ids(vulns):
+        names = sorted(v["id"] for v in vulns)
+        return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+
+    fixed, waiting = [], []
+    for dep in sorted(report.get("dependencies") or [], key=lambda d: d.get("name", "")):
+        vulns = dep.get("vulns") or []
+        can = [v for v in vulns if v.get("fix_versions")]
+        cannot = [v for v in vulns if not v.get("fix_versions")]
+        if can:
+            # each flaw is fixed from its own lowest fixed release on: the highest of those fixes them all
+            to = max((min(v["fix_versions"], key=_numbers) for v in can), key=_numbers)
+            fixed.append(f"{dep['name']} {dep['version']}: {len(can)} known, all fixed in {to} ({ids(can)})")
+        if cannot:
+            waiting.append(f"{dep['name']} {dep['version']}: {len(cannot)} known ({ids(cannot)})")
+    return fixed, waiting
+
+
+def audit() -> int:
+    """The lock files against the public list of known flaws (pip-audit, which must be installed: it is in this
+    tool's own lock). Prints a list a person can read; 1 when a flaw has a fixed release, 2 when the audit could not run."""
+    status = 0
+    for lock in (AGENT_LOCK, HA_MCP_LOCK, DEV_LOCK, TOOLS_LOCK):
+        p = subprocess.run([sys.executable, "-m", "pip_audit", "-r", str(lock), "--require-hashes", "--disable-pip",
+                            "--format", "json", "--progress-spinner", "off"], capture_output=True, text=True)
+        print(f"### Known flaws: {lock.relative_to(ROOT)}")
+        try:
+            fixed, waiting = flaws(json.loads(p.stdout))
+        except ValueError:
+            print(f"The audit did not run: {(p.stderr or p.stdout).strip()[-400:]}\n")
+            status = max(status, 2)
+            continue
+        for line in fixed:
+            print(f"- **{line}**")
+        for line in waiting:
+            print(f"- {line} (no fixed release yet)")
+        if not fixed and not waiting:
+            print("- none")
+        print()
+        status = max(status, 1 if fixed else 0)
+    return status
+
+
 def apply(new_versions: dict, lines: list[str]) -> str:
     """Write the files; returns the new app version."""
     moved = new_versions.get("ha_mcp") != json.loads(VERSIONS.read_text()).get("ha_mcp")
@@ -244,6 +294,8 @@ def apply(new_versions: dict, lines: list[str]) -> str:
 def main() -> int:
     dry = "--dry-run" in sys.argv
     versions = json.loads(VERSIONS.read_text())
+    if "--audit" in sys.argv:
+        return audit()
     if "--lock" in sys.argv:
         relock(upgrade="--upgrade" in sys.argv)
     if "--lock" in sys.argv or "--check-locks" in sys.argv:

@@ -60,5 +60,24 @@ class TheLockFiles(unittest.TestCase):
         self.assertTrue(any("requirements.lock" in p and "checksum" in p for p in problems), problems)
 
 
+class TheKnownFlaws(unittest.TestCase):
+    def test_a_flaw_with_a_fixed_release_is_told_apart_from_one_with_none(self):
+        # pip-audit's own report shape (2.10, --format json)
+        report = {"dependencies": [
+            {"name": "aiohttp", "version": "3.14.5", "vulns": []},
+            {"name": "pillow", "version": "12.0.0", "vulns": [
+                {"id": "PYSEC-1", "fix_versions": ["12.1.1"]}, {"id": "PYSEC-2", "fix_versions": ["12.3.0", "13.0.0"]},
+                {"id": "PYSEC-3", "fix_versions": []}]}], "fixes": []}
+        fixed, waiting = updates.flaws(report)
+        self.assertEqual(len(fixed), 1)
+        self.assertIn("pillow 12.0.0", fixed[0])
+        self.assertIn("12.3.0", fixed[0])              # the release from which both are fixed
+        self.assertIn("PYSEC-1", fixed[0])
+        self.assertNotIn("PYSEC-3", fixed[0])
+        self.assertEqual(len(waiting), 1)
+        self.assertIn("PYSEC-3", waiting[0])
+        self.assertEqual(updates.flaws({"dependencies": [{"name": "aiohttp", "version": "3.14.5", "vulns": []}]}), ([], []))
+
+
 if __name__ == "__main__":
     unittest.main()
