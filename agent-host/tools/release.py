@@ -56,6 +56,9 @@ SRC = "agent-host/agent-src"
 GATES: list[tuple[str, list[str], str, bool]] = [
     ("The VESTA Kiosk is untouched", ["bash", "agent-host/tests/check_isolation.sh", "origin/main"], ".", True),
     ("The app manifest agrees with what the Supervisor reads", [PY, "agent-host/tests/check_manifest.py"], ".", True),
+    # the image installs from the lock files, never from the pins: a pin raised without `--lock` would ship the old
+    # version with nothing said (security audit, 2026-12-25). Reads four files, no network.
+    ("The lock files name the versions the pins ask", [PY, "agent-host/tools/check_updates.py", "--check-locks"], ".", True),
     ("The code compiles and every name it uses is defined",
      [PY, "-m", "ruff", "check", "--no-cache", "--select", "E9,F", "vesta_agent", "vesta_shared", "starter"], SRC, True),
     # a test checks what a person sees, never the code's text (CLAUDE.md): one read the words of run_code_job and
@@ -65,7 +68,7 @@ GATES: list[tuple[str, list[str], str, bool]] = [
     # tests/villa/ (real data, gitignored) is collected too wherever it exists; the host's tests ride along.
     ("The VESTA Agent's tests",
      [PY, "-m", "pytest", "tests", "../tests/test_kiosk_contract.py", "../tests/test_release.py",
-      "../tests/test_host_log.py",
+      "../tests/test_host_log.py", "../tests/test_check_updates.py",
       "-q", "-p", "no:cacheprovider", "-n", "auto"], SRC, False),
 ]
 

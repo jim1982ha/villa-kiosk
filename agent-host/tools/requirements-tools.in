@@ -1,0 +1,4 @@
+# What check_updates.py itself runs: uv writes the lock files (--lock), pip-audit lists the known flaws (--audit).
+# ⚠️ INSTALLED FROM requirements-tools.lock, in an environment of its own, never beside the gates.
+uv
+pip-audit

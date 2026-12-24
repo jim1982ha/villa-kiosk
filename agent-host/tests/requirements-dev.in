@@ -1,0 +1,7 @@
+# What the test job installs (agent-host.yaml) and a developer's agent-host/.venv holds: the Agent's own libraries
+# and the tools of the gates. ⚠️ INSTALLED FROM requirements-dev.lock, never from this file: after a change here or
+# in requirements.txt, run `python3 agent-host/tools/check_updates.py --lock`.
+-r ../agent-src/requirements.txt
+pytest
+pytest-xdist
+ruff

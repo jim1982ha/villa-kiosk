@@ -32,7 +32,9 @@ Checked on 2026-09-28 against the running system and upstream sources.
    types used are in the Supervisor's grammar (`apps/options.py`); `timeout`
    must be 10–300 s.
 4. **Base image.** `ghcr.io/home-assistant/{arch}-base-debian`; tags `latest`,
-   `trixie`, `bookworm` and dated ones. This app uses `trixie` (Python 3.13).
+   `trixie`, `bookworm` and dated ones. This app uses `trixie` (Python 3.13), by the digest in `versions.json`
+   (`tools/check_updates.py` moves it). Every Python library of the image is installed from a lock file with
+   checksums (`agent-src/requirements.lock`, `ha-mcp.lock`; the test job from `tests/requirements-dev.lock`).
 5. **Claude Agent SDK (Python)** does not need Node.js: its per-architecture
    wheels bundle a native `claude` binary.
 6. **Time zone.** The Supervisor sets `TZ` in every app container

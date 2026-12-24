@@ -76,15 +76,20 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Read the versions to build with
-        # agent-host/versions.json holds HA MCP's release; the hourly update
-        # check (agent-updates.yaml) moves it forward. The VESTA Agent's source
+        # agent-host/versions.json holds HA MCP's release and the Debian base
+        # image's digest for each architecture; the update check
+        # (agent-host/tools/check_updates.py) moves them forward. The VESTA Agent's source
         # is in this repository, agent-host/agent-src/ (owner, 2026-09-30).
         id: versions
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json
+          import json, os
           v = json.load(open("agent-host/versions.json"))
           print(f"ha_mcp={v['ha_mcp']}")
+          base = v["base_image"]
+          print(f"base={base['tag']}@{base[os.environ['ARCH']]}")
           PY
 
       - name: Read app version
@@ -135,9 +140,9 @@ jobs:
           platforms: ${{ matrix.platform }}
           push: true
           provenance: false
-          # `trixie`, not `latest` — see the Dockerfile's BUILD_FROM comment.
+          # `trixie`, by digest (versions.json) — see the Dockerfile's BUILD_FROM comment.
           build-args: |
-            BUILD_FROM=ghcr.io/home-assistant/${{ matrix.arch }}-base-debian:trixie
+            BUILD_FROM=ghcr.io/home-assistant/${{ matrix.arch }}-base-debian:${{ steps.versions.outputs.base }}
             BUILD_VERSION=${{ steps.meta.outputs.version }}
             BUILD_INSTANCE=${{ steps.meta.outputs.instance }}
             HA_MCP_VERSION=${{ steps.versions.outputs.ha_mcp }}

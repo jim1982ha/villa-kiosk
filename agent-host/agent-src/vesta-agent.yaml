@@ -4,11 +4,15 @@ version: "0.12.595"
 runtime: python
 # Runs at IMAGE BUILD, in CI, never on the Yellow. `rm -rf tests` keeps every test
 # (and the villa's own fixtures, which a local copy may hold) out of the image.
-install: "pip install --no-cache-dir -r requirements.txt"
+# ⚠️ FROM THE LOCK, WITH CHECKSUMS (security audit, 2026-12-25): requirements.txt names six libraries, the lock names
+# those and the 36 they need, each with the checksums of its files; `--require-hashes` refuses anything else and
+# `--only-binary` anything that would run a build script. After changing requirements.txt:
+# `python3 agent-host/tools/check_updates.py --lock`.
+install: "pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements.lock"
 # ⚠️ ONLY THESE FILES are present when `install` runs: the image build caches the
 # installed libraries until one of them changes, so a release that changes only
 # the code downloads the code, not 280 MB of libraries again.
-install_files: [requirements.txt]
+install_files: [requirements.lock]
 start: "python -m vesta_agent"
 # The agent's UI in Home Assistant's sidebar: run by the host beside the agent (it
 # stays up when the agent stops), with the folders and no secret.

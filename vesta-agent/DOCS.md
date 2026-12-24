@@ -373,8 +373,8 @@ build installs it (its `vesta-agent.yaml`). It receives only these variables
 name: vesta-agent
 version: "x.y.z"
 runtime: python
-install: "pip install --no-cache-dir -r requirements.txt"   # run at image build, never on the Yellow
-install_files: [requirements.txt]   # the only files `install` sees: libraries rebuilt only when these change
+install: "pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements.lock"   # run at image build, never on the Yellow
+install_files: [requirements.lock]   # the only files `install` sees: libraries rebuilt only when these change
 start: "python -m vesta_agent"
 stop_grace_seconds: 20              # at most 22
 system_packages: []                 # Debian packages, installed at image build

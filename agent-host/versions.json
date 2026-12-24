@@ -1,5 +1,10 @@
 {
   "ha_mcp": "8.5.0",
+  "base_image": {
+    "tag": "trixie",
+    "amd64": "sha256:497e3f084a1f7746fee6058b5d9d1bed6b5b375aed187423302b4c08141ab599",
+    "aarch64": "sha256:7f87ca8f0a655be1d7dfd64b0d24e3d9a79c9489c7191086c80456595d107c7c"
+  },
   "agent_repo": "",
   "agent_ref": ""
 }

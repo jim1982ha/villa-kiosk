@@ -1,20 +1,21 @@
 # VESTA Agent host image. Specification: docs/agent-host/SPEC.md (4.4, 9).
 #
-# CI passes the per-arch Debian base via BUILD_FROM; the default keeps a plain
-# `docker build agent-host` working for local testing.
+# CI passes the per-arch Debian base via BUILD_FROM, by digest.
 #
 # ⚠️ DEBIAN, NOT ALPINE: the Claude Agent SDK's bundled CLI is a glibc binary.
-# ⚠️ `trixie`, NOT `latest` (owner, 2026-09-28). Both float and both pick up the
-# HA base image's security patches; `latest` would also move to the next Debian
-# release on its own, and with it the system Python — the HA MCP server
+# ⚠️ `trixie`, NOT `latest` (owner, 2026-09-28): `latest` would move to the next
+# Debian release on its own, and with it the system Python — the HA MCP server
 # requires Python >=3.13,<3.15 (trixie ships 3.13).
 #
-# ⚠️ THE VERSIONS ARE NOT WRITTEN HERE. HA_MCP_VERSION and the VESTA Agent's
-# source come from agent-host/versions.json, which CI reads and the hourly
-# update check (tools/check_updates.py) moves forward; there are no defaults
-# below, so an image can never be built from a stale number by accident. A
-# local build passes them: --build-arg HA_MCP_VERSION=$(jq -r .ha_mcp agent-host/versions.json)
-ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base-debian:trixie
+# ⚠️ THE VERSIONS ARE NOT WRITTEN HERE. The base image's digest, HA_MCP_VERSION
+# and the VESTA Agent's source come from agent-host/versions.json, which CI
+# reads and the update check (tools/check_updates.py) moves forward; there are
+# no defaults below, so an image can never be built from a stale number by
+# accident. ⚠️ BY DIGEST (security audit, 2026-12-25): the tag `trixie` is
+# whatever Home Assistant pushed last, a digest is one exact image. Its
+# security patches now arrive when the update check moves the digest, no
+# longer by themselves at the next build.
+ARG BUILD_FROM
 # ⚠️ NO NODE.JS (decision D3, 2026-09-30). The VESTA Agent is Python, and the
 # Python Agent SDK's wheels bundle their own `claude` binary: nothing runs Node.
 
@@ -28,6 +29,13 @@ ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base-debian:trixie
 # the venv's Python is the one that runs it. `--only-binary`: a dependency that
 # would need a compiler fails the build here instead of pulling a toolchain
 # into the image (SPEC 4.4).
+#
+# ⚠️ INSTALLED FROM ha-mcp.lock, WITH CHECKSUMS (security audit, 2026-12-25).
+# `pip install ha-mcp==X` fixed one version and took the 70 libraries it needs
+# at whatever was newest that day. The lock (tools/check_updates.py --lock)
+# names each with the checksums of its files, and `--require-hashes` refuses
+# anything else. A lock made for another release than versions.json's stops
+# the build here.
 #
 # ⚠️ THE IMAGE CARRIES THE COMPILED PYTHON OF WHAT A START LOADS (measured
 # 2026-12-23, the image run as the Supervisor runs it). Every __pycache__ was
@@ -43,12 +51,14 @@ ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base-debian:trixie
 # loads later (5 MB of compiled files) is still compiled at each start.
 FROM ${BUILD_FROM} AS ha-mcp
 ARG HA_MCP_VERSION
+COPY ha-mcp.lock /tmp/ha-mcp.lock
 RUN test -n "${HA_MCP_VERSION}" || { echo "HA_MCP_VERSION is required (agent-host/versions.json)"; exit 1; } \
+ && grep -q "^ha-mcp==${HA_MCP_VERSION} " /tmp/ha-mcp.lock || { echo "ha-mcp.lock is not for HA MCP ${HA_MCP_VERSION}: run agent-host/tools/check_updates.py --lock"; exit 1; } \
  && apt-get update \
  && apt-get install -y --no-install-recommends python3 python3-venv \
  && rm -rf /var/lib/apt/lists/* \
  && python3 -m venv /opt/vesta/ha-mcp \
- && /opt/vesta/ha-mcp/bin/pip install --no-cache-dir --only-binary=:all: "ha-mcp==${HA_MCP_VERSION}" \
+ && /opt/vesta/ha-mcp/bin/pip install --no-cache-dir --only-binary=:all: --require-hashes -r /tmp/ha-mcp.lock \
  && find /opt/vesta/ha-mcp -name __pycache__ -prune -exec rm -rf {} + \
  && /opt/vesta/ha-mcp/bin/python -m compileall -q /opt/vesta/ha-mcp/lib/python3*/site-packages/ha_mcp \
  && /opt/vesta/ha-mcp/bin/python -c "import ha_mcp.__main__"

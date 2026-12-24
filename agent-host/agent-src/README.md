@@ -7,7 +7,8 @@ Design and decisions: `docs/agent-host/INTEGRATION-PLAN.md` and `ZIP-CHANGES.md`
 
 ```text
 vesta-agent.yaml        the manifest the host reads (install, start, stop grace, system packages)
-requirements.txt
+requirements.txt        the six libraries asked for, each at one version
+requirements.lock       those and all they need, with checksums: what the image installs (check_updates.py --lock)
 vesta_agent/            the engine: Home Assistant events, Telegram (send only), Kiosk, policy,
                         approvals, runner, scheduler, skills loader
 vesta_shared/           the engine's library, also imported by the skills' scripts (read-only
