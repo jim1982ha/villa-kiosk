@@ -1482,7 +1482,12 @@ export class SceneManager {
     // Remember the target so a later overview → first-person switch lands here.
     this.lastNavigatedRoom = point;
     if (this.viewMode === "overview") this.focusRooms([point.name], point.position);
-    else this.camera.teleport(point);
+    // walking: into the room as the overview switch lands there (walkerSpawn.roomSpawn: its floor, clear of furniture)
+    else {
+      const spawn = this.roomSpawn(point);
+      this.floors.switchToFloor(spawn.floor);   // its storey shown first, as the overview switch does (setViewMode)
+      this.camera.teleport(spawn);
+    }
   }
 
   /**

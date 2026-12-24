@@ -4,7 +4,7 @@
 // handled via moveWithCollisions each frame. Look-around uses Babylon's built-in
 // touch/mouse rotation.
 
-import { eyeHeightOf } from "./walkerSpawn";
+import { eyeHeightOf, groundUnder } from "./walkerSpawn";
 import { FrameClock } from "./frameClock";
 import { UniversalCamera } from "@babylonjs/core/Cameras/universalCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
@@ -741,7 +741,9 @@ export class CameraController {
     this.floorFlat = false;
   }
 
-  groundCamera(): void {
+  /** `standingEye`: the eye height the camera's y was placed with (a new one being set: the old one), so the feet are
+   *  found where they are. */
+  groundCamera(standingEye = this.eyeHeight): void {
     const p = this.camera.position;
     // isEnabled() so we never ground on a HIDDEN upper floor (FloorManager
     // disables storeys above the active one) — that slab sits right over the
@@ -766,16 +768,16 @@ export class CameraController {
     const offsets: Array<[number, number]> = [
       [0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6], [1.2, 1.2], [-1.2, -1.2],
     ];
-    const probe = (pred: (m: AbstractMesh) => boolean): number | null => {
+    const probe = (pred: (m: AbstractMesh) => boolean) => (fromY: number): number | null => {
       for (const [dx, dz] of offsets) {
-        const origin = new Vector3(p.x + dx, p.y + 20, p.z + dz);
+        const origin = new Vector3(p.x + dx, fromY, p.z + dz);
         const hit = this.scene.pickWithRay(new Ray(origin, new Vector3(0, -1, 0), 200), pred);
         if (hit?.hit && hit.pickedPoint) return hit.pickedPoint.y;
       }
       return null;
     };
-    let floorY = probe(structural);
-    if (floorY === null) floorY = probe(base);
+    // from the feet down first, never a roof over the walker (walkerSpawn.groundUnder: the terrace's pergola)
+    let floorY = groundUnder(p.y, standingEye, probe(structural), probe(base));
     if (floorY === null) {
       console.warn("[Villa] no floor found under camera; defaulting floor=0");
       floorY = 0;
@@ -786,9 +788,10 @@ export class CameraController {
 
   /** Change standing height live (from Settings). */
   setEyeHeight(h: number): void {
+    const standing = this.eyeHeight;   // the feet are where the OLD height put them (groundCamera)
     this.eyeHeight = h;
     this.updateEllipsoid(); // keep the collision capsule clearing steps at the new height
-    this.groundCamera();
+    this.groundCamera(standing);
   }
 
   /** Change walk-speed multiplier live (from Settings). */
