@@ -27,7 +27,7 @@ from pathlib import Path
 try:
     from aiohttp.test_utils import TestClient, TestServer
 except ModuleNotFoundError:
-    print("  FAIL  aiohttp is not installed — `python3 -m pip install aiohttp`")
+    print("  FAIL  aiohttp is not installed — `python3 -m pip install -r proxy-requirements.txt`")
     sys.exit(1)
 
 ROOT = Path(__file__).resolve().parent.parent

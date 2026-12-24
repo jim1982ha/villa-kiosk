@@ -22,6 +22,7 @@ on:
       - "vite.config.ts"
       - "tsconfig.json"
       - "Dockerfile"
+      - "proxy-requirements.txt"
       - "rootfs/**"
       - "villa-kiosk/config.yaml"
       - ".github/workflows/build.yaml"

@@ -38,7 +38,7 @@ try:
 except ModuleNotFoundError:
     print("  FAIL  aiohttp is not installed — supervisor-proxy.py imports it at "
           "module scope, so none of the rules below can be checked. "
-          "`python3 -m pip install aiohttp` (the image ships py3-aiohttp).")
+          "`python3 -m pip install -r proxy-requirements.txt` (the version the image ships).")
     sys.exit(1)
 
 proxy = importlib.util.module_from_spec(spec)

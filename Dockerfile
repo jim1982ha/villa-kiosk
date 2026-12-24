@@ -41,7 +41,23 @@ FROM ${BUILD_FROM}
 # `vesta` is the unprivileged account the proxy runs as (2.496.208) — see the
 # s6 run script for what it needs and why root was the wrong default. No home,
 # no shell, no password: it exists only to own /data and the loopback socket.
-RUN apk add --no-cache nginx python3 py3-aiohttp && mkdir -p /run/nginx \
+#
+# aiohttp is the version proxy-requirements.txt names, the one CI tests the
+# proxy against, and no longer Alpine's py3-aiohttp of the day. Ready-built
+# wheels only (nothing is compiled, so no build tools), every file checked
+# against its hash; pip is there for this one step and removed in the same
+# layer, and the requirements file is lent to the step, never copied in.
+# The wheels' compiled parts carry their debug symbols (6.7 MB against
+# Alpine's 1.9 MB): stripped here, as Alpine strips its own packages.
+RUN --mount=type=bind,source=proxy-requirements.txt,target=/tmp/proxy-requirements.txt \
+    apk add --no-cache nginx python3 \
+ && apk add --no-cache --virtual .install-only py3-pip binutils \
+ && pip install --no-cache-dir --break-system-packages --root-user-action=ignore \
+      --require-hashes --only-binary=:all: -r /tmp/proxy-requirements.txt \
+ && find /usr/lib/python3*/site-packages -name '*.so' -exec strip --strip-unneeded {} + \
+ && apk del --no-cache .install-only \
+ && python3 -c "import aiohttp" \
+ && mkdir -p /run/nginx \
  && adduser -D -H -s /sbin/nologin -g "supervisor-proxy" vesta
 
 # Our nginx config, the Supervisor proxy, and the s6 services that run them.
