@@ -148,6 +148,8 @@ const pkgVersion = (JSON.parse(fs.readFileSync("./package.json", "utf-8")) as { 
 
 export default defineConfig(({ command }) => {
   const serving = command === "serve";
+  // `VITE_DEV_NETWORK=1 npm run dev`: see `server.host` below.
+  const onNetwork = process.env.VITE_DEV_NETWORK === "1";
   const haveTrustedCert =
     serving && fs.existsSync(CERT_KEY) && fs.existsSync(CERT_CRT);
 
@@ -207,12 +209,15 @@ export default defineConfig(({ command }) => {
       },
     },
     server: {
-      host: true,
-      port: 5173,
-      // Allow access through a reverse proxy / any external host (dev only).
+      // This computer only, unless VITE_DEV_NETWORK=1 asks for the network (a
+      // phone on the same Wi-Fi, a reverse proxy). A dev server every device on
+      // the network can reach is how a flaw in the server becomes a way into
+      // the developer's computer (vite 8.0.0-8.1.6, GHSA-p4f5-76q4-ffq7).
       // The production build is static files served by the add-on's nginx, so
-      // this only affects `npm run dev`.
-      allowedHosts: true,
+      // this only affects `npm run dev` and `npm run preview`.
+      host: onNetwork ? true : "localhost",
+      port: 5173,
+      ...(onNetwork ? { allowedHosts: true as const } : {}),
       // The app now ALWAYS talks to the add-on backend (proxy-injected token,
       // server-verified PINs, session cookie, /model, /addon-config) — there's
       // no standalone/token path left. So for `npm run dev` to reach a real HA,
