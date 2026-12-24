@@ -31,7 +31,7 @@ jobs:
         # The proxy tests import supervisor-proxy.py, which needs aiohttp: the
         # same version, from the same hash-checked list, as the image installs
         # (proxy-requirements.txt, the Dockerfile).
-        run: python3 -m pip install --quiet --require-hashes --only-binary=:all: -r proxy-requirements.txt
+        run: "python3 -m pip install --quiet --require-hashes --only-binary=:all: -r proxy-requirements.txt"
 
       - name: The gates
         # Listed once, in tools/release.py: the same command as `npm run gates`.

@@ -1,3 +1,7 @@
+## 2.496.1107
+
+- This is the security release described under 2.496.1106, which was never built: its checks could not start because of a mistake in their own file. Nothing else changes.
+
 ## 2.496.1106
 
 - **Security release, after the audit of 2026-12-25. After this update every device asks for its passcode once.** A changed passcode now ends the sessions opened with the old one.
