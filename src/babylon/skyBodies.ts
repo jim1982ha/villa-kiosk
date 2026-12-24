@@ -4,24 +4,19 @@
 // bodies, where each is and whether it shows; SkyDome (the sun) and NightSky
 // (the moon) only paint what it says.
 //
-// ── THE ONE RULE (owner, 2026-12-24): FIXED AMONG THE STARS ────────────────
-// "The moon is too far in the sky for the camera angle to move it": a body is a
-// fixed DIRECTION of the sky, the hour's, drawn at sky distance like the stars.
-// Turning, tilting or zooming only changes which piece of sky is seen. Out of
-// view it is out of view: it never waits at the screen's edge. SLIDING the
-// overview moves the villa under the hand, so the whole sky slides with it, a
-// body keeping its place over the villa and among the stars (skyDisc.skyTurn,
-// after the direction decided here).
+// ── THE OVERVIEW: PART OF THE MODEL (owner, 2026-12-25) ───────────────────
+// The overview is a model of the villa held in the hand, and a body belongs to
+// it like a palm tree or the gate: a POINT just outside the garden, on its true
+// compass side, a little above the ground, higher as it really climbs. Turned,
+// tilted, slid or zoomed, it stays over the same part of the garden. Out of
+// view it is out of view; between the viewer and the villa it is not drawn, or
+// it would float in front of the house. The hour moves it, the camera never.
+// Its height is the drawing's own (at its true one it would be off the top of
+// the screen); the villa's light keeps the true direction. A ring round the
+// garden and a dashed line say it is a marker (skyRing.ts).
 //
-// The overview looks DOWN on the villa and sees at most ~13° above the true
-// horizon, where the sun is for an hour a day. So there the sky from horizon to
-// zenith is drawn LOWERED into OVERVIEW_HORIZON..OVERVIEW_ZENITH (owner's
-// choice, the same day, over the exact height): true compass side, lower than
-// in reality, the hours in their order. Walking draws the true direction.
-//
-// The camera decides one thing: a lowered sky lies below eye level, so with the
-// view tilted flat a body can fall in the lower half of the view, under the
-// villa's ground. It fades out there (beyondFade), and is never moved.
+// ── WALKING: THE TRUE SKY ─────────────────────────────────────────────────
+// Standing in the villa, a body is in its true direction, as far as the stars.
 //
 // By day the sun, at night the moon, by the REAL clock (owner, 2026-10-17):
 // Settings' day/night preview never moves a body.
@@ -30,10 +25,12 @@
 //   · 2.496.290–389 placed a body round the villa's outline by the camera's
 //     heading: it went round the villa as the camera turned.
 //   · 2.496.391–1101 made it a point on an arc 1.1 villa lengths round the
-//     villa, held at the screen's edge when out of view: so near, it slid
-//     across the stars at every tilt and zoom, and it stuck to the edge.
+//     villa at its TRUE height, held at the screen's edge when out of view: so
+//     high it swung at every tilt, and it stuck to the edge.
+//   · 2.496.1102–1103 fixed it among the stars: turned, it slid along behind
+//     the villa, from the gate to the pool.
 // Known and accepted: where the real sun passes nearly overhead, its compass
-// side turns quickly around noon.
+// side turns quickly around noon; and the stars, far away, move behind it.
 
 export interface Vec3 { x: number; y: number; z: number }
 
@@ -43,24 +40,23 @@ const RAD = Math.PI / 180;
 const SET_LOW = -1 * RAD;
 const SET_HIGH = 3 * RAD;
 
-/** Where the overview draws the horizon and the zenith, from eye level. A
- *  direction shows while it is in the upper half of the view, a window of ~23°
- *  of tilt: these cover the tilts from almost flat to well down. */
-const OVERVIEW_HORIZON = -24 * RAD;
-const OVERVIEW_ZENITH = -8 * RAD;
-
-/** Above the middle of the view, over how much a body fades in. */
-const BEYOND_BAND = 6 * RAD;
+/** The point's distance from the villa's centre, in lengths from the centre to
+ *  the model's corner: just outside the garden whatever its shape. */
+export const OUTSIDE = 1.1;
+/** Its height over the ground at the horizon and at the zenith, in the same
+ *  lengths: low, so that it shows above the villa at the usual tilts and a
+ *  tilt hardly shifts it against the garden. */
+const LOWEST = 0.12;
+const HIGHEST = 0.4;
+/** Nearer than this many of those lengths, a body looks no bigger. */
+const NEAREST = 2.5;
+/** How far onto the viewer's side of the villa a body fades out: shown whole
+ *  beside or beyond the centre, gone at this cosine. */
+const VIEWERS_SIDE = -0.3;
 
 function smooth(t: number): number {
   const c = Math.max(0, Math.min(1, t));
   return c * c * (3 - 2 * c);
-}
-
-/** 1 when `dir` is in the upper half of the view (as with the villa centred,
- *  before the sky slides), 0 in the lower half, smooth between. `up` is the camera's own up direction (unit). */
-function beyondFade(dir: Vec3, up: Vec3): number {
-  return smooth((dir.x * up.x + dir.y * up.y + dir.z * up.z) / Math.sin(BEYOND_BAND));
 }
 
 /** How much the sun's disc warms toward the horizon, over the last 25° of
@@ -74,32 +70,51 @@ export function sunWarmth(alt: number): number {
  *  the villa TOWARD the body; `moonT` the moon's night fade, 0..1. */
 export interface BodiesNow { sun: Vec3; moon: Vec3 | null; moonT: number }
 
-/** A body in the sky: the unit direction it is drawn in, how opaque it is, and
- *  its TRUE altitude. */
-export interface InSky { dir: Vec3; alpha: number; alt: number }
+/** The villa as a body needs it: the centre of its ground, and the length from
+ *  there to the model's corner. */
+export interface VillaBox { x: number; y: number; z: number; reach: number }
 
-/**
- * Where the sun and the moon are drawn, and how opaque: null once set.
- * `overviewUp` is the overview camera's up direction, null when walking — the
- * sun's disc is then off, as the sky material draws the real one.
- */
-export function placeBodies(now: BodiesNow, overviewUp: Vec3 | null): { sun: InSky | null; moon: InSky | null } {
+export function villaBox(min: Vec3, max: Vec3): VillaBox {
+  return { x: (min.x + max.x) / 2, y: min.y, z: (min.z + max.z) / 2, reach: Math.hypot(max.x - min.x, max.z - min.z) / 2 };
+}
+
+/** The overview: its villa, where the eye is and which way it looks (unit). */
+export interface Overview { villa: VillaBox; eye: Vec3; forward: Vec3 }
+
+/** A body as drawn: the unit direction from the eye, how large against its
+ *  usual size, how opaque; its TRUE altitude and compass side (radians); in
+ *  the overview, its point in the model. */
+export interface Placed { at: Vec3 | null; dir: Vec3; scale: number; alpha: number; alt: number; az: number }
+
+/** Where the sun and the moon are drawn: null once set. `overview` null when
+ *  walking — the sun's disc is then off, the sky material draws the real one. */
+export function placeBodies(now: BodiesNow, overview: Overview | null): { sun: Placed | null; moon: Placed | null } {
   const moonT = Math.max(0, Math.min(1, now.moonT));
   return {
-    sun: overviewUp ? inSky(now.sun, 1, overviewUp) : null,
-    moon: now.moon ? inSky(now.moon, moonT, overviewUp) : null,
+    sun: overview ? place(now.sun, 1, overview) : null,
+    moon: now.moon ? place(now.moon, moonT, overview) : null,
   };
 }
 
-function inSky(d: Vec3, strength: number, overviewUp: Vec3 | null): InSky | null {
+function place(d: Vec3, strength: number, overview: Overview | null): Placed | null {
   const h = Math.hypot(d.x, d.z), alt = Math.atan2(d.y, h);
-  const fade = Math.max(0, Math.min(1, (alt - SET_LOW) / (SET_HIGH - SET_LOW)));
-  if (!(fade > 0)) return null;
-  const drawn = overviewUp
-    ? OVERVIEW_HORIZON + (Math.max(0, alt) / (Math.PI / 2)) * (OVERVIEW_ZENITH - OVERVIEW_HORIZON)
-    : alt;
+  const fade = strength * Math.max(0, Math.min(1, (alt - SET_LOW) / (SET_HIGH - SET_LOW)));
+  if (alt <= SET_LOW) return null;
   // Exactly overhead has no compass side: north stands in for that instant.
-  const c = Math.cos(drawn), ux = h > 1e-9 ? d.x / h : 0, uz = h > 1e-9 ? d.z / h : 1;
-  const dir = { x: ux * c, y: Math.sin(drawn), z: uz * c };
-  return { dir, alpha: strength * fade * (overviewUp ? beyondFade(dir, overviewUp) : 1), alt };
+  const x = h > 1e-9 ? d.x / h : 0, z = h > 1e-9 ? d.z / h : 1, az = Math.atan2(x, z);
+  if (!overview) {
+    const l = Math.hypot(d.x, d.y, d.z);
+    return { at: null, dir: { x: d.x / l, y: d.y / l, z: d.z / l }, scale: 1, alpha: fade, alt, az };
+  }
+  const { villa, eye, forward } = overview;
+  const up = LOWEST + (Math.max(0, alt) / (Math.PI / 2)) * (HIGHEST - LOWEST);
+  const at = { x: villa.x + villa.reach * OUTSIDE * x, y: villa.y + villa.reach * up, z: villa.z + villa.reach * OUTSIDE * z };
+  const to = { x: at.x - eye.x, y: at.y - eye.y, z: at.z - eye.z };
+  const l = Math.hypot(to.x, to.y, to.z) || 1;
+  // 1 straight beyond the villa's centre, 0 beside it, −1 on the viewer's side
+  const beyond = (x * forward.x + z * forward.z) / (Math.hypot(forward.x, forward.z) || 1);
+  return {
+    at, dir: { x: to.x / l, y: to.y / l, z: to.z / l }, scale: Math.min(1, (NEAREST * villa.reach) / l),
+    alpha: fade * smooth(1 - beyond / VIEWERS_SIDE), alt, az,
+  };
 }

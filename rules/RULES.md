@@ -97,9 +97,10 @@ Keep this file short: add a rule only when the owner states one, and remove rule
 
 - The baked model's look is accepted (no environment/HDRI work); KTX2 textures are closed.
 - Nothing on the map overlaps; badges group only when they touch; badges behind a wall hide while walking.
-- Sun and moon follow the real clock. They stand fixed among the stars, and out of view one leaves
-  the screen, never held at its edge; the overview draws the sky lower than in reality, and the whole sky slides
-  with the villa (owner, 2026-12-24). The ~1.2s freeze is not ours. Telegram calling the door intercom: declined.
+- Sun and moon follow the real clock. In the overview they belong to the villa's model, as on an
+  architect's sun path: just outside the garden on their true compass side, drawn lower than in reality, with a ring,
+  north and a dashed line; they move with the villa and are never held at the screen's edge. Walking shows the real sky
+  (owner, 2026-12-25, after a sky at infinity slid from the gate to the pool as he turned). The ~1.2s freeze is not ours. Telegram calling the door intercom: declined.
 - Asleep devices are one list, in the Kiosk's Advanced Settings. The bake pipeline's job table is the owner's.
 - Automation descriptions are one or two sentences; history goes in the blueprints' HISTORY.md.
 - One device may have several badges: a badge per entity the owner named in the GLB, one device (one card, one window

@@ -1182,7 +1182,7 @@ export class SceneManager {
     if (!this.loadedMeshes.length) return;
     const ext = this.worldExtends(this.loadedMeshes);
     this.overview.fitTo({ min: ext.min, max: ext.max });
-    this.sky.setVilla(ext.min, ext.max);   // the overview's sky slides with the villa
+    this.sky.setVilla(ext.min, ext.max);   // the sun and the moon stand round it
     // A saved per-device default (see saveOverviewDefault) overrides the
     // auto-fit angle/tilt/zoom/pan — fitTo() still ran first so the pan
     // bounds and icon-zoom reference are correct for THIS model.

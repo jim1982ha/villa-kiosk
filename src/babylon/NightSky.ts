@@ -20,7 +20,7 @@
 
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
-import type { InSky } from "./skyBodies";
+import type { Placed } from "./skyBodies";
 import { disposeGlow, drawInSky, makeGlow, type Glow } from "./skyDisc";
 import type { MoonNow } from "./skyMoment";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
@@ -28,7 +28,6 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Constants } from "@babylonjs/core/Engines/constants";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
-import { Quaternion } from "@babylonjs/core/Maths/math.vector";
 import type { Scene } from "@babylonjs/core/scene";
 
 const STAR_RADIUS = 470;
@@ -154,7 +153,7 @@ export class NightSky {
     // orient the crescent. The parallactic tilt is therefore baked into the
     // TEXTURE instead (see drawMoon), which sidesteps the conflict entirely.
     moon.billboardMode = Mesh.BILLBOARDMODE_ALL;
-    moon.infiniteDistance = true;      // at sky distance, like the stars (skyDisc.drawInSky)
+    moon.infiniteDistance = true;      // drawn as an offset from the camera (skyDisc.drawInSky)
     moon.isPickable = false;
     moon.applyFog = false;
     moon.checkCollisions = false;
@@ -178,19 +177,14 @@ export class NightSky {
     }
   }
 
-  /** Turn the stars with the rest of the sky (skyDisc.skyTurn). */
-  turnStars(turn: Quaternion): void {
-    for (const l of this.starLayers) (l.mesh.rotationQuaternion ??= Quaternion.Identity()).copyFrom(turn);
-  }
-
   /**
    * Paint the moon where skyBodies.placeBodies put it (null: not drawn), lit
    * as `look` says; in the overview bigger, with its glow.
    */
-  paintMoon(p: InSky | null, look: MoonNow, overview: boolean, turn: Quaternion): void {
+  paintMoon(p: Placed | null, look: MoonNow, overview: boolean): void {
     this.overview = overview;
     const alpha = p ? p.alpha : 0;
-    if (p) { drawInSky(this.moon, p.dir, turn, overview ? OVERVIEW_MOON : 1); drawInSky(this.moonGlow.mesh, p.dir, turn); }
+    if (p) { drawInSky(this.moon, p.dir, p.scale * (overview ? OVERVIEW_MOON : 1)); drawInSky(this.moonGlow.mesh, p.dir, p.scale); }
     this.moonMat.alpha = alpha;
     this.moonGlow.mat.alpha = overview ? alpha * MOON_GLOW : 0;
     this.moon.setEnabled(alpha > 0);
