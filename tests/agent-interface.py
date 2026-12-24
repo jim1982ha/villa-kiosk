@@ -80,6 +80,7 @@ def reset_lockout() -> None:
     proxy._auth_failures.clear()
     for hits in proxy._auth_failures_global.values():
         hits[:] = []
+    proxy._auth_locks.clear()
 
 
 async def fake_supervisor() -> TestServer:

@@ -85,7 +85,11 @@ configuration:
     description: >-
       How long a device must wait after five wrong passcodes. The lockout
       applies per device address, so raising it slows down someone guessing
-      without locking the household out of their own villa.
+      without locking the household out of their own villa. Separately, many
+      wrong passcodes for one profile, from any devices, lock new sign-ins to
+      that profile for everyone: 15 minutes at first, twice as long each
+      time it happens again, up to 24 hours. Devices already signed in keep
+      working, and VESTA's Inbox says when a profile is locked.
   agent_enabled:
     name: Connect the VESTA Agent
     description: >-

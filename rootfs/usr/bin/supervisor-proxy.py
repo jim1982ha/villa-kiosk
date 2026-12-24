@@ -103,6 +103,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import math
 import os
@@ -1590,9 +1591,11 @@ ELEVATION_MAX_WRITES = 16
 # villa for five minutes, repeatedly and indefinitely. A lockout must punish
 # the guesser, not the victim.
 #
-# PER-ROLE (global) is kept as a much looser backstop, because per-client
-# limiting alone is defeated by rotating source IPs. A 4-digit PIN is only
-# 10,000 possibilities, so the global tier is what bounds a distributed guess.
+# PER-ROLE (global) is the backstop, because per-client limiting alone is
+# defeated by rotating source IPs. A 4-digit PIN is only 10,000 possibilities,
+# so the global tier is what bounds a distributed guess: its lock grows at each
+# round (_auth_locks). Sessions already signed in never meet it, nor does the
+# villa's sidebar (auth_verify_handler).
 #
 # Both dicts are pruned (see _prune_auth_failures) so an attacker cycling
 # source addresses cannot grow them without limit — the fixed-size-by-
@@ -1603,59 +1606,102 @@ ELEVATION_MAX_WRITES = 16
 #: tablet; long enough that an idle socket is not doing work.
 WS_RECHECK_SECONDS = 30
 
-AUTH_MAX_FAILURES = 5            # per client IP, per role
-AUTH_GLOBAL_MAX_FAILURES = 50    # per role, all clients combined
-AUTH_GLOBAL_LOCKOUT_SECONDS = 900
-AUTH_TRACK_MAX_CLIENTS = 2048    # hard cap on tracked (role, ip) pairs
-_auth_failures: dict = {}                                    # (role, ip) -> state
+AUTH_MAX_FAILURES = 5            # per client address, per bucket
+AUTH_GLOBAL_MAX_FAILURES = 50    # per bucket, all callers combined, inside the window below
+#: The stretch the bucket's wrong tries are counted over. It was the 900 s of the wait itself, a RATE anyone could
+#: stay under: 49 wrong passcodes every quarter of an hour, 4,700 a day, every 4-digit passcode in two days, with no
+#: lock ever (security audit, 2026-12-25). A week holds the same count to about 7 a day.
+AUTH_GLOBAL_WINDOW_SECONDS = 7 * 86400
+AUTH_GLOBAL_LOCKOUT_SECONDS = 900          # a bucket's FIRST lock, for every caller
+AUTH_GLOBAL_LOCKOUT_MAX_SECONDS = 86400    # ...doubled at each further lock, up to this
+#: With no wrong try at all for this long, the next lock is one step shorter again.
+AUTH_GLOBAL_QUIET_SECONDS = 86400
+AUTH_TRACK_MAX_CLIENTS = 2048    # hard cap on tracked callers, PER BUCKET
+_auth_failures: dict = {}                                    # (bucket, ip) -> state
 
-#: ⚠️ TIMESTAMPS, NOT A COUNT, AND THE DIFFERENCE IS A LOCKED-OUT VILLA. This
-#: was `{"count": 0, "last": 0.0}` per role, written in exactly two places —
-#: incremented on a wrong PIN, and reset inside `_lockout_remaining` only AFTER
-#: it had already fired. Nothing aged it while it was still below the limit, so
-#: it was monotonic from process start to 50: the fiftieth CUMULATIVE mistyped
-#: PIN for a role, across every guest and every tablet, on an add-on that runs
-#: for weeks, locked that role out from every source address for 900 s — the
-#: owner included.
+#: A bucket's wrong tries from every address, newest last: TIMESTAMPS, NOT A COUNT. A bare count, aged by nothing,
+#: once locked a villa out on the fiftieth mistyped passcode of its whole uptime; `_note_global_failure` drops what
+#: left the window and keeps only the newest `AUTH_GLOBAL_MAX_FAILURES`, all the question "are there N inside the
+#: window" can need.
 #:
-#: That is the outcome this limiter was rewritten to prevent, in the note eight
-#: lines above: "A lockout must punish the guesser, not the victim." A backstop
-#: against a distributed guess has to be a RATE, and a rate needs the window
-#: applied while the count is still below the limit.
-#:
-#: Bounded by construction: `_note_global_failure` drops what has aged out and
-#: keeps only the newest `AUTH_GLOBAL_MAX_FAILURES`, which is all the question
-#: "are there N inside the window" can need.
-#:
-#: Keyed by BUCKET — a profile, SUPERADMIN or AGENT — and created on first use,
-#: so a new door needs no entry here (the agent's used to be a bare "agent"
-#: literal, 1,500 lines before the AGENT constant it had to equal).
+#: Keyed by BUCKET (a profile, SUPERADMIN or AGENT) and created on first use, so a new door needs no entry here.
 _auth_failures_global: dict = defaultdict(list)
 
+#: A bucket that has been locked: {"strikes": locks in a row, "until": when the lock ends, "since": wrong tries since
+#: it ended, "quiet": the moment its quiet time is counted from (the lock's end, or the last wrong try after it)}.
+#:
+#: ⚠️ THE WAIT GROWS, AND A LOCKED BUCKET IS ON WATCH. The first lock comes at AUTH_GLOBAL_MAX_FAILURES wrong tries
+#: inside the window and lasts AUTH_GLOBAL_LOCKOUT_SECONDS; from then on every AUTH_MAX_FAILURES further wrong tries
+#: lock it again, twice as long each time, up to AUTH_GLOBAL_LOCKOUT_MAX_SECONDS. Each AUTH_GLOBAL_QUIET_SECONDS with
+#: no wrong try takes one step back. The tries that caused a lock stay counted in the window (a lock does not empty
+#: it), or "fifty, a short lock, a quiet day, fifty more" would be fifty a day. The most a guesser gets, whatever the
+#: pace and however many addresses: about 10 tries a day, so every 4-digit passcode takes close to three years
+#: (tests/proxy-rules.py plays the three paces). ⚠️ IN MEMORY: a restart of the add-on forgets it, which no caller
+#: can cause.
+_auth_locks: dict = {}
 
-def _note_global_failure(role: str, now: float = None) -> None:
-    """Record one wrong PIN against a role, from any source address."""
+
+def _lock_max_strikes() -> int:
+    """The number of locks in a row at which the wait reaches its ceiling: counted no further, so the way back
+    down is never longer than that many quiet stretches."""
+    n = 1
+    while AUTH_GLOBAL_LOCKOUT_SECONDS * 2 ** (n - 1) < AUTH_GLOBAL_LOCKOUT_MAX_SECONDS:
+        n += 1
+    return n
+
+
+def _lock_seconds(strikes: int) -> int:
+    """How long a bucket's `strikes`-th lock in a row lasts."""
+    return min(AUTH_GLOBAL_LOCKOUT_SECONDS * 2 ** (max(1, strikes) - 1), AUTH_GLOBAL_LOCKOUT_MAX_SECONDS)
+
+
+def _lock_strikes(bucket: str, now: float) -> int:
+    """The locks in a row this bucket stands at now: one fewer for each quiet stretch since its last lock ended
+    or its last wrong try after it. A bucket back at none is forgotten."""
+    st = _auth_locks.get(bucket)
+    if st is None:
+        return 0
+    if now < st["until"]:
+        return st["strikes"]
+    left = st["strikes"] - int((now - st["quiet"]) // AUTH_GLOBAL_QUIET_SECONDS)
+    if left <= 0:
+        _auth_locks.pop(bucket, None)
+        return 0
+    return left
+
+
+def _note_global_failure(role: str, now: float = None) -> int:
+    """Record one wrong try against a bucket, from any source address. Answers the seconds of the lock this try
+    STARTED, 0 when it started none (the caller tells the owner: _auth_failed)."""
     moment = time.monotonic() if now is None else now
     hits = _auth_failures_global[role]
     hits.append(moment)
-    fresh = [t for t in hits if moment - t < AUTH_GLOBAL_LOCKOUT_SECONDS]
+    fresh = [t for t in hits if moment - t < AUTH_GLOBAL_WINDOW_SECONDS]
     hits[:] = fresh[-AUTH_GLOBAL_MAX_FAILURES:]
+    st = _auth_locks.get(role)
+    if st is not None and moment < st["until"]:
+        return 0                                  # already locked: a try let through (the sidebar's) starts nothing
+    strikes = _lock_strikes(role, moment)
+    st = _auth_locks.get(role)
+    if st is not None:                            # on watch: this try ends its quiet time
+        st.update(strikes=strikes, quiet=moment, since=st["since"] + 1)
+        due = st["since"] >= AUTH_MAX_FAILURES
+    else:
+        due = len(hits) >= AUTH_GLOBAL_MAX_FAILURES
+    if not due:
+        return 0
+    strikes = min(strikes + 1, _lock_max_strikes())
+    wait = _lock_seconds(strikes)
+    _auth_locks[role] = {"strikes": strikes, "until": moment + wait, "since": 0, "quiet": moment + wait}
+    return wait
 
 
 def _global_locked_for(role: str, now: float = None) -> int:
-    """Seconds this ROLE is locked out for, from every address, or 0.
-
-    ⚠️ A RATE: `AUTH_GLOBAL_MAX_FAILURES` failures inside one window. The wait
-    ends when the OLDEST of them ages out, so a guesser who stops is released on
-    the window and one who continues is not.
-    """
+    """Seconds this BUCKET is locked for, from every address, or 0. ⚠️ A SET END, not a rate: the wait is the
+    one the lock started with, and wrong tries let through meanwhile (the sidebar's) do not move it."""
     moment = time.monotonic() if now is None else now
-    hits = [t for t in _auth_failures_global[role]
-            if moment - t < AUTH_GLOBAL_LOCKOUT_SECONDS]
-    _auth_failures_global[role][:] = hits
-    if len(hits) < AUTH_GLOBAL_MAX_FAILURES:
-        return 0
-    remaining = AUTH_GLOBAL_LOCKOUT_SECONDS - (moment - hits[0])
+    st = _auth_locks.get(role)
+    remaining = st["until"] - moment if st is not None else 0
     return int(remaining) + 1 if remaining > 0 else 0
 
 
@@ -1732,28 +1778,49 @@ def _auth_lockout_seconds() -> int:
     return opt("pin_lockout_minutes") * 60
 
 
+#: The Supervisor's own network, the same on every install: the apps of this host and its Ingress gateway (nginx's
+#: `geo $vk_ingress` names that one address). Its first address is the host's side of it.
+SUPERVISOR_NETWORK = ipaddress.ip_network("172.30.32.0/23")
+
+
+def _forwards_for_others(peer: str) -> bool:
+    """Whether `peer` (X-VK-Peer) is an app of this host: the Ingress gateway, a tunnel or a reverse proxy
+    installed beside us, which each APPEND the address they accepted to X-Forwarded-For. ⚠️ NOT THE NETWORK'S FIRST
+    ADDRESS: that is how everything arriving through the host's published port may look, a phone on the Wi-Fi
+    calling it directly included, and that caller writes the header itself."""
+    try:
+        ip = ipaddress.ip_address(peer)
+    except ValueError:
+        return False
+    return ip in SUPERVISOR_NETWORK and ip != SUPERVISOR_NETWORK.network_address + 1
+
+
 def _client_ip(request: web.Request) -> str:
-    """The key of a caller's lockout bucket: `<peer>` or `<peer>|<last hop>`.
+    """The key of a caller's lockout bucket: `<peer>`, or `<peer>|<last hop>` behind an app of this host.
 
-    The peer is X-VK-Peer, which nginx sets from the socket it accepted (and
-    overwrites, like X-VK-Ingress — see snippets/backend-proxy.conf); the last
-    hop is the LAST address in X-Forwarded-For, which the gateway in front of
-    us APPENDS: Home Assistant's Ingress appends the browser it authed,
-    Cloudflare's edge appends the true client. Both parts are written by
-    something the caller is not.
+    The peer is X-VK-Peer, which nginx sets from the socket it accepted (and overwrites, like X-VK-Ingress: see
+    snippets/backend-proxy.conf). The last hop is the LAST address in X-Forwarded-For, the one the gateway in
+    front of us appended: Home Assistant's Ingress appends the browser it authed, a tunnel's edge the true client.
 
-    ⚠️ IT USED TO BE THE FIRST FORWARDED HOP — the one address in the request
-    that the caller writes. The docstring reasoned that a forged header "at
-    worst gives the forger their own bucket"; it missed that the forger could
-    pick someone ELSE's: five wrong passcodes with the owner's address in the
-    header locked the owner's device out, repeatably, and a fresh address per
-    attempt minted a fresh bucket, leaving only the global tier to bound
-    guessing (2.496.206). Now a forged header can only fill buckets under the
-    forger's OWN peer — which is the property the old text claimed."""
+    ⚠️ THE HEADER COUNTS ONLY BEHIND SUCH A GATEWAY (_forwards_for_others). nginx passes X-Forwarded-For through
+    as sent, so on the direct port it is the caller's own words: a new value at each try was a new bucket, and the
+    five-wrong-tries rule never fired (security audit, 2026-12-25). Everyone else is told apart by the peer alone.
+    Before that it was the FIRST hop, with which five wrong passcodes "from" the owner's address locked the
+    owner out (2.496.206).
+
+    ⚠️ AN ADDRESS, OR NOTHING: a last hop that is no address names no bucket, and an IPv6 one is its /64 (one
+    line holds 2^64 addresses, each a fresh bucket otherwise)."""
     peer = (request.headers.get("X-VK-Peer") or str(request.remote or "?")).strip()[:45]
+    if not _forwards_for_others(peer):
+        return peer
     fwd = request.headers.get("X-Forwarded-For", "")
-    last = fwd.rsplit(",", 1)[-1].strip()[:45] if fwd else ""
-    return f"{peer}|{last}" if last else peer
+    try:
+        hop = ipaddress.ip_address(fwd.rsplit(",", 1)[-1].strip())
+    except ValueError:
+        return peer
+    if hop.version == 6:
+        hop = ipaddress.ip_network((hop, 64), strict=False).network_address
+    return f"{peer}|{hop}"
 
 
 def _prune_auth_failures(now: float) -> None:
@@ -1775,14 +1842,18 @@ def _prune_auth_failures(now: float) -> None:
                 if now - st["last"] > window]:
         _auth_failures.pop(key, None)
     for hits in _auth_failures_global.values():
-        hits[:] = [t for t in hits if now - t < AUTH_GLOBAL_LOCKOUT_SECONDS]
+        hits[:] = [t for t in hits if now - t < AUTH_GLOBAL_WINDOW_SECONDS]
     if len(_auth_failures) > AUTH_TRACK_MAX_CLIENTS:
-        # Oldest-first eviction. Evicting a still-locked attacker is acceptable:
-        # the global tier remains, and the alternative (unbounded growth) is a
-        # memory-exhaustion vector that is strictly worse.
-        for key, _ in sorted(_auth_failures.items(), key=lambda kv: kv[1]["last"])[
-                :len(_auth_failures) - AUTH_TRACK_MAX_CLIENTS]:
-            _auth_failures.pop(key, None)
+        # Oldest-first eviction, EACH BUCKET WITHIN ITS OWN CAP: the table was one for every door, so a flood of
+        # wrong Agent tokens from many addresses pushed a passcode's lock out early. Evicting a still-locked
+        # caller of the flooded bucket is acceptable: the bucket's own lock remains, and the alternative
+        # (unbounded growth) is a memory-exhaustion vector that is strictly worse.
+        per_bucket = defaultdict(list)
+        for key, st in _auth_failures.items():
+            per_bucket[key[0]].append((st["last"], key))
+        for held in per_bucket.values():
+            for _, key in sorted(held)[:max(0, len(held) - AUTH_TRACK_MAX_CLIENTS)]:
+                _auth_failures.pop(key, None)
 
 
 def _configured_pin(role: str) -> str:
@@ -1836,32 +1907,95 @@ def _consume_elevation(token) -> bool:
     return True
 
 
-def _lockout_remaining(role: str, ip: str) -> int:
-    """Seconds this caller must wait, from whichever tier is stricter."""
+def _caller_locked_for(role: str, ip: str) -> int:
+    """Seconds THIS caller must wait for its own wrong tries, whatever the bucket's lock says."""
     now = time.monotonic()
     _prune_auth_failures(now)
-    worst = 0
     st = _auth_failures.get((role, ip))
-    window = _auth_lockout_seconds()
     if st and st["count"] >= AUTH_MAX_FAILURES:
-        remaining = window - (now - st["last"])
-        if remaining <= 0:
-            st["count"] = 0
-        else:
-            worst = int(remaining) + 1
-    return max(worst, _global_locked_for(role, now))
+        remaining = _auth_lockout_seconds() - (now - st["last"])
+        if remaining > 0:
+            return int(remaining) + 1
+        st["count"] = 0
+    return 0
+
+
+def _lockout_remaining(role: str, ip: str) -> int:
+    """Seconds this caller must wait, from whichever tier is stricter."""
+    return max(_caller_locked_for(role, ip), _global_locked_for(role))
 
 
 def _auth_failed(bucket: str, ip: str, now: float = None) -> None:
     """Charge one wrong secret to this caller's bucket AND the bucket's global
-    rate. The one write side of the limiter: `_lockout_remaining` asks, this
+    count. The one write side of the limiter: `_lockout_remaining` asks, this
     and `_auth_succeeded` answer. Every door that takes a secret (passcode,
-    superadmin code, agent token) calls exactly these three."""
+    superadmin code, agent token) calls exactly these three. A try that locks
+    the bucket for everyone is said once, here (_lock_started)."""
     moment = time.monotonic() if now is None else now
     st = _auth_failures.setdefault((bucket, ip), {"count": 0, "last": 0.0})
     st["count"] += 1
     st["last"] = moment
-    _note_global_failure(bucket, moment)
+    wait = _note_global_failure(bucket, moment)
+    if wait:
+        _lock_started(bucket, wait)
+
+
+def _joined_duration(seconds: int) -> str:
+    """A duration as a person reads it: "30s", "15min", "1h 30min", "24h"."""
+    hours, rest = divmod(int(seconds), 3600)
+    minutes, secs = divmod(rest, 60)
+    parts = [f"{n}{unit}" for n, unit in ((hours, "h"), (minutes, "min"), (secs, "s")) if n]
+    return " ".join(parts) or "0s"
+
+
+def _lock_words(bucket: str) -> tuple | None:
+    """What a locked bucket is called on screen and what its secret is called, or None for a door no person
+    types at (the Agent's: its right token is never refused, so nothing is locked for anyone)."""
+    if bucket == SUPERADMIN:
+        return "Superadmin code", "code"
+    label = ((ROLES_TABLE.get("profiles") or {}).get(bucket) or {}).get("label")
+    return (f"{label} profile", "passcode") if bucket in AUTH_ROLES and label else None
+
+
+def _lock_notice(bucket: str, wait: int) -> str | None:
+    """The notice VESTA shows when a bucket is locked for everyone, in the announcements' own layout. Pure."""
+    words = _lock_words(bucket)
+    if words is None:
+        return None
+    door, secret = words
+    return (f"<b>{door} locked for {_joined_duration(wait)}. Too many wrong {secret}s.</b>\n"
+            f"<blockquote>The right {secret} is refused too until the lock ends. Devices already signed in keep "
+            f"working. A further lock lasts twice as long, up to "
+            f"{_joined_duration(AUTH_GLOBAL_LOCKOUT_MAX_SECONDS)}.</blockquote>")
+
+
+_lock_tellings: set = set()
+
+
+def _lock_started(bucket: str, wait: int) -> None:
+    """A bucket was just locked for every caller: said ONCE per lock. A line in the add-on's log, an event in the
+    diagnostics ring, and (for a door a person types at) a notice in VESTA's Inbox, one card per door, rewritten
+    at each further lock. Never from the tries refused during the lock: they start none."""
+    print(f"[supervisor-proxy] WARNING: too many wrong tries, {bucket} is locked for every caller "
+          f"for {_joined_duration(wait)}", flush=True)
+    try:
+        task = asyncio.get_running_loop().create_task(_tell_lock(bucket, wait))
+    except RuntimeError:        # no loop: the limiter driven by value (tests), nothing to store into
+        return
+    _lock_tellings.add(task)
+    task.add_done_callback(_lock_tellings.discard)
+
+
+async def _tell_lock(bucket: str, wait: int) -> None:
+    try:
+        await TELEMETRY_RING.append({"kind": "lock", "bucket": bucket, "seconds": wait, "role": "server",
+                                     "at": datetime.now(timezone.utc).isoformat(timespec="seconds")},
+                                    _telemetry_max_events())
+        if notice := _lock_notice(bucket, wait):
+            await _record_announcement(None, {"event_type": ANNOUNCEMENT_EVENT,
+                                              "data": {"message": notice, "key": f"sign-in-lock:{bucket}"}})
+    except Exception as exc:  # noqa: BLE001  (telling must never break the door that locked)
+        print(f"[supervisor-proxy] the lock of {bucket} was not told ({type(exc).__name__})", flush=True)
 
 
 def _auth_succeeded(bucket: str, ip: str) -> None:
@@ -2646,8 +2780,11 @@ async def auth_verify_handler(request: web.Request) -> web.Response:
     if not isinstance(pin, str) or not PIN_RE.fullmatch(pin):
         return web.json_response({"error": "pin must be 4 digits"}, status=400)
 
+    # ⚠️ THE VILLA'S SIDEBAR IS OUTSIDE THE PROFILE'S LOCK: its caller is already let in as the owner (_role_for),
+    # so a passcode guards nothing from them, and it is the owner's way in while a stranger keeps a profile locked.
+    # Its own five wrong tries still make it wait, like anyone's.
     ip = _client_ip(request)
-    retry_after = _lockout_remaining(role, ip)
+    retry_after = _caller_locked_for(role, ip) if _is_ingress(request) else _lockout_remaining(role, ip)
     if retry_after > 0:
         return web.json_response(
             {"ok": False, "locked": True, "retryAfter": retry_after}, status=429,

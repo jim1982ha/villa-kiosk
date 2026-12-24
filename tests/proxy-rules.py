@@ -60,79 +60,140 @@ def ck(name: str, ok: bool, detail: object = "") -> None:
 print(f"  loaded {PROXY.relative_to(ROOT)} "
       f"({len(PROXY.read_text().splitlines())} lines)\n")
 
-# ── the brute-force backstop is a RATE, not a lifetime counter ────────────
-# It counted wrong PINs per role from process start with nothing ageing it, so
-# the 50th CUMULATIVE mistake — across every guest and every tablet, over weeks
-# of uptime — locked that role out for everyone including the owner.
-print("  the global lockout:")
+# ── the lock of a profile for everyone: a week's count, a wait that grows ──
+# It was a rate (50 wrong tries in the 900 s of the wait itself): 49 every quarter of an hour never locked, 4,700 a
+# day, every 4-digit passcode in two days (security audit, 2026-12-25). Before that it was a bare count, aged by
+# nothing, which locked the villa on the fiftieth mistyped passcode of its uptime.
+print("  the lock of a profile, for every caller:")
 role = proxy.AUTH_ROLES[0]
-window = proxy.AUTH_GLOBAL_LOCKOUT_SECONDS
+window = proxy.AUTH_GLOBAL_WINDOW_SECONDS
 limit = proxy.AUTH_GLOBAL_MAX_FAILURES
+first, longest, quiet = (proxy.AUTH_GLOBAL_LOCKOUT_SECONDS, proxy.AUTH_GLOBAL_LOCKOUT_MAX_SECONDS,
+                         proxy.AUTH_GLOBAL_QUIET_SECONDS)
+watch = proxy.AUTH_MAX_FAILURES
+note, locked = proxy._note_global_failure, proxy._global_locked_for
+proxy._lock_started = lambda *_a: None      # the telling is driven over HTTP, at the end of this file
 
 
 def reset() -> None:
     for hits in proxy._auth_failures_global.values():
         hits[:] = []
+    proxy._auth_locks.clear()
+
+
+def tries(n: int, start: float, step: float = 1.0) -> float:
+    """`n` wrong tries from `start`, `step` apart; the moment of the last."""
+    for i in range(n):
+        note(role, now=start + i * step)
+    return start + (n - 1) * step
 
 
 reset()
-for i in range(limit):
-    proxy._note_global_failure(role, now=1000.0 + i)
-locked_at_limit = proxy._global_locked_for(role, now=1000.0 + limit)
+at = tries(limit - 1, 1000.0)
+ck(f"{limit - 1} wrong tries inside the week lock nobody", locked(role, now=at + 1) == 0)
+started = note(role, now=at + 1)
+ck(f"the {limit}th locks the profile for everyone, for the first wait ({proxy._joined_duration(first)})",
+   started == first and 0 < locked(role, now=at + 2) <= first, (started, locked(role, now=at + 2)))
+ck("  ...still locked a second before its end, free a second after",
+   locked(role, now=at + first) > 0 and locked(role, now=at + first + 2) == 0)
+ck("  ...and another profile is not", all(locked(r, now=at + 2) == 0 for r in proxy.AUTH_ROLES[1:]))
 
 reset()
-for i in range(limit - 1):
-    proxy._note_global_failure(role, now=1000.0 + i)
-quiet_below_limit = proxy._global_locked_for(role, now=1000.0 + limit)
-
-# The trickle that shipped the defect: one mistake per window, forever.
+note(role, now=1000.0)
+at = tries(limit - 2, 1000.0 + window - limit)
+ck("a try just inside the week still counts: the 50th locks", note(role, now=1000.0 + window - 1) == first)
 reset()
-trickle_locked = 0
-for i in range(limit * 4):
-    t = 1000.0 + i * (window + 1)
-    proxy._note_global_failure(role, now=t)
-    if proxy._global_locked_for(role, now=t) > 0:
-        trickle_locked += 1
-
-# ...and a guesser who stops is released when the OLDEST failure ages out.
+note(role, now=1000.0)
+tries(limit - 2, 1000.0 + window - limit)
+ck("  ...one just past the week does not", note(role, now=1000.0 + window + 1) == 0
+   and locked(role, now=1000.0 + window + 2) == 0)
 reset()
-for i in range(limit):
-    proxy._note_global_failure(role, now=1000.0 + i)
-released = proxy._global_locked_for(role, now=1000.0 + window + 1)
+trickle = sum(1 for i in range(limit * 4) if note(role, now=1000.0 + i * (window / (limit - 1) + 1)))
+ck("a slow trickle NEVER locks the villa out (under 50 a week, for ever)", trickle == 0, trickle)
+ck("the count cannot grow without bound", all(len(h) <= limit for h in proxy._auth_failures_global.values()))
 
-print(f"      {limit} inside the window   -> locked for {locked_at_limit}s")
-print(f"      {limit - 1} inside the window   -> locked for {quiet_below_limit}s")
-print(f"      {limit * 4} spread one per window -> locked {trickle_locked} time(s)")
-print(f"      after the window passes -> locked for {released}s")
-
-ck("the limit inside one window locks the role", locked_at_limit > 0)
-ck("one short of the limit does not", quiet_below_limit == 0)
-ck("a slow trickle NEVER locks the villa out", trickle_locked == 0)
-ck("and a guesser who stops is released", released == 0)
-ck("the bucket cannot grow without bound",
-   all(len(h) <= limit for h in proxy._auth_failures_global.values()))
-
-# ⚠️ THE TWO AGEING SITES ARE PINNED SEPARATELY, AND THEY HAVE TO BE. `_note…`
-# applies the window when recording and `_global_locked_for` applies it when
-# reading — so with only end-to-end assertions, breaking EITHER one leaves the
-# other covering for it and the suite stays green. Mutation-testing this file
-# caught exactly that: two of three lockout mutations passed.
+# once locked, a profile is on watch: every five further wrong tries lock it again, twice as long
 reset()
-for i in range(limit * 3):
-    proxy._note_global_failure(role, now=1000.0 + i * (window + 1))
-ck("  ...because RECORDING drops what has aged out",
-   len(proxy._auth_failures_global[role]) == 1)
+at = tries(limit, 1000.0) + first + 2
+ck(f"after its lock, {watch - 1} more wrong tries lock nobody",
+   [note(role, now=at + i) for i in range(watch - 1)] == [0] * (watch - 1) and locked(role, now=at + watch) == 0)
+ck(f"  ...the {watch}th locks it again, twice as long", note(role, now=at + watch) == first * 2)
+waits = [first, first * 2]
+at += watch + waits[-1] + 2
+while len(waits) < proxy._lock_max_strikes() + 2:
+    made = [note(role, now=at + i) for i in range(watch)]
+    waits.append(made[-1])
+    at += watch + made[-1] + 2
+ck(f"each further lock doubles, up to {proxy._joined_duration(longest)} and never past it",
+   waits[:-3] == [first * 2 ** i for i in range(len(waits) - 3)] and waits[-4] < longest
+   and waits[-3:] == [longest] * 3, waits)
+note(role, now=at)
+before = locked(role, now=at + 1)
+ck("a wrong try let through during a lock (the sidebar's) starts none and moves no end",
+   note(role, now=at - longest / 2) == 0 and locked(role, now=at + 1) == before)
 
+# ...and it comes back down: one step for each quiet day
+def relock(after_quiet: float) -> int:
+    reset()
+    end = tries(limit, 1000.0) + first + 2                    # the first lock over
+    end = tries(watch, end) + first * 2 + 2                   # the second (twice as long) over
+    return [note(role, now=end + after_quiet + i) for i in range(watch)][-1]
+
+
+ck("a wrong try just under a quiet day after a lock keeps the wait growing (the third lock)",
+   relock(quiet - 60) == first * 4, relock(quiet - 60))
+ck("  ...just over a quiet day, the wait is one step shorter (the second lock again)",
+   relock(quiet + 60) == first * 2, relock(quiet + 60))
 reset()
-# A stale list planted directly: only the read side can age this.
-# ⚠️ THE ASSERTION IS ON THE TRIM, NOT ON THE RETURN VALUE. Checking only that
-# it answers "not locked" passed even with the read-side ageing removed — the
-# `remaining <= 0` branch returns 0 for a stale bucket either way. What that
-# line actually does is empty the list, so that is what this looks at.
-proxy._auth_failures_global[role][:] = [500.0] * limit
-answer = proxy._global_locked_for(role, now=500.0 + window + 1)
-ck("  ...and READING ages a stale bucket too",
-   answer == 0 and len(proxy._auth_failures_global[role]) == 0)
+end = tries(limit, 1000.0) + first + 2
+ck("  ...and back at no lock, the profile is forgotten: its next tries count as anyone's",
+   proxy._lock_strikes(role, end + quiet + 60) == 0 and role not in proxy._auth_locks)
+ck("  ...but the week's count is not emptied by a lock: the next wrong try locks again (the first wait)",
+   note(role, now=end + quiet + 60) == first)
+
+# what a guesser gets, whatever the pace: every 4-digit passcode takes years
+def days_to_try(pace, codes: int = 10_000) -> float:
+    reset()
+    now, tried, state = 0.0, 0, {}
+    while tried < codes:
+        if wait := locked(role, now=now):
+            now += wait
+            continue
+        started = note(role, now=now)
+        tried += 1
+        now += pace(now, started, state)
+    return now / 86400
+
+
+def under(_now, _started, state):
+    state["n"] = state.get("n", 0) + 1
+    return 1 if state["n"] % (limit - 1) else window + 1
+
+
+def ramp(locks: int):
+    def pace(now, started, state):
+        state.setdefault("from", now)
+        if not started:
+            return 1
+        state["locks"] = state.get("locks", 0) + 1
+        if state["locks"] < locks:
+            return 1
+        rest = max(started + locks * quiet, window - (now - state["from"])) + 2
+        state["locks"], state["from"] = 0, now + rest
+        return rest
+    return pace
+
+
+paces = {"a try whenever it is not locked": lambda *_a: 1, "49 a week, never locked": under,
+         "a quiet day after each lock": lambda _n, started, _s: started + quiet + 1 if started else 1}
+paces.update({f"{k} locks, then quiet until it is forgotten": ramp(k) for k in range(1, proxy._lock_max_strikes() + 2)})
+took = {name: days_to_try(pace) for name, pace in paces.items()}
+worst = min(took, key=took.get)
+for name, days in took.items():
+    print(f"      {name:48} {days:6.0f} days ({10_000 / days:.1f} a day)")
+ck(f"every pace takes over two years to try 10,000 passcodes (the fastest: {took[worst]:.0f} days, {worst})",
+   took[worst] > 2 * 365, took)
+reset()
 
 # The superadmin code is its own bucket: this handler is reached by an owner or
 # a facility manager, so charging their role would blame the wrong one.
@@ -188,14 +249,32 @@ ck("a new bucket needs no registration",
    len(proxy._auth_failures_global["agent-" + role]) == 1)
 proxy._auth_failures.clear()
 reset()
+# The table of callers was one for every door: a flood of wrong Agent tokens from many addresses pushed a
+# passcode's lock out early. Each bucket now holds its own cap.
+cap = proxy.AUTH_TRACK_MAX_CLIENTS
+_now = proxy.time.monotonic()
+for _ in range(proxy.AUTH_MAX_FAILURES):
+    proxy._auth_failed(role, A)
+for i in range(cap):
+    proxy._auth_failures[("flood", f"f{i}")] = {"count": 1, "last": _now + i / cap}
+proxy._lockout_remaining(role, B)
+ck(f"{cap} callers of one bucket are all kept", sum(1 for b, _ in proxy._auth_failures if b == "flood") == cap)
+proxy._auth_failures[("flood", "one-more")] = {"count": 1, "last": _now + 2}
+proxy._lockout_remaining(role, B)
+ck("  ...one more drops that bucket's oldest, and only it",
+   sum(1 for b, _ in proxy._auth_failures if b == "flood") == cap and ("flood", "f0") not in proxy._auth_failures
+   and ("flood", "one-more") in proxy._auth_failures)
+ck("  ...and a passcode's lock, older than the whole flood, still stands", proxy._lockout_remaining(role, A) > 0)
+proxy._auth_failures.clear()
+reset()
 # ...and nothing else touches its state: a fourth door copying the write side
 # is exactly what this interface exists to stop.
-_LIMITER = {"_prune_auth_failures", "_lockout_remaining", "_auth_failed",
-            "_auth_succeeded", "_note_global_failure", "_global_locked_for"}
+_LIMITER = {"_prune_auth_failures", "_lockout_remaining", "_caller_locked_for", "_auth_failed",
+            "_auth_succeeded", "_note_global_failure", "_global_locked_for", "_lock_strikes"}
 _touching = sorted(
     name for name, fn in inspect.getmembers(proxy, inspect.isfunction)
     if fn.__module__ == proxy.__name__ and name not in _LIMITER
-    and re.search(r"\b_auth_failures(_global)?\b",
+    and re.search(r"\b_auth_(failures(_global)?|locks)\b",
                   re.sub(r"#.*", "", inspect.getsource(fn)).split('"""')[-1]))
 ck(f"only the limiter touches the limiter's state {_touching or ''}", not _touching)
 
@@ -855,11 +934,10 @@ ck("the ceiling the options allow is under the byte cap by construction",
 # change, off the event loop and inside its lock").
 
 # ── the lockout bucket is keyed by what the caller CANNOT write ───────────
-# _client_ip used to take the FIRST X-Forwarded-For hop — the one address in
-# the request the caller writes — so five wrong passcodes "from" the owner's
-# address locked the owner out, and a fresh address per attempt minted a fresh
-# bucket (2.496.206). The key is now nginx's X-VK-Peer plus the LAST hop, which
-# the gateway in front of us appends.
+# _client_ip took the FIRST X-Forwarded-For hop (five wrong passcodes "from" the owner's address locked the owner
+# out, 2.496.206), then nginx's X-VK-Peer plus the LAST hop for every caller: on the direct port that hop is the
+# caller's own words too, so a new value at each try was a new bucket (security audit, 2026-12-25). The header now
+# counts only behind an app of this host (the Ingress gateway, a tunnel), which appends the address it accepted.
 print("\n  the lockout key:")
 
 
@@ -869,16 +947,30 @@ class _HReq:
 
 
 key = proxy._client_ip
+net = proxy.SUPERVISOR_NETWORK
+app_peer, host_side, last_app = str(net.network_address + 2), str(net.network_address + 1), str(net.broadcast_address - 1)
 ck("the peer nginx accepted is the key", key(_HReq({"X-VK-Peer": "10.0.0.5"})) == "10.0.0.5")
 ck("  ...falling back to the socket peer without it", key(_HReq({}, remote="10.0.0.9")) == "10.0.0.9")
-ck("a forwarded chain contributes its LAST hop, the one the gateway appended",
-   key(_HReq({"X-VK-Peer": "10.0.0.5", "X-Forwarded-For": "1.2.3.4, 5.6.7.8"})) == "10.0.0.5|5.6.7.8")
-victim = key(_HReq({"X-VK-Peer": "10.0.0.7"}))
-forged = [key(_HReq({"X-VK-Peer": "10.0.0.5", "X-Forwarded-For": h})) for h in ("10.0.0.7", "10.0.0.7, 10.0.0.7", "")]
-ck("no header a LAN forger writes reaches another peer's bucket", victim not in forged and len(set(forged)) <= 2)
-ck("  ...and through a gateway the appended hop, not the forged one, names them",
-   key(_HReq({"X-VK-Peer": "172.30.32.2", "X-Forwarded-For": "10.0.0.7, 10.0.0.5"}))
-   != key(_HReq({"X-VK-Peer": "172.30.32.2", "X-Forwarded-For": "10.0.0.7"})))
+forged = {key(_HReq({"X-VK-Peer": "10.0.0.5", "X-Forwarded-For": h})) for h in ("10.0.0.7", "1.2.3.4, 5.6.7.8", "", "x")}
+ck("a direct caller is ONE bucket whatever X-Forwarded-For it writes", forged == {"10.0.0.5"}, forged)
+ck("  ...the host's side of the apps' network too (what the published port may look like)",
+   key(_HReq({"X-VK-Peer": host_side, "X-Forwarded-For": "10.0.0.7"})) == host_side)
+ck("  ...and an address just outside the apps' network",
+   key(_HReq({"X-VK-Peer": str(net.broadcast_address + 1), "X-Forwarded-For": "10.0.0.7"})) == str(net.broadcast_address + 1)
+   and key(_HReq({"X-VK-Peer": str(net.network_address - 1), "X-Forwarded-For": "10.0.0.7"})) == str(net.network_address - 1))
+ck("behind an app of this host, the LAST hop (the one it appended) names the caller",
+   key(_HReq({"X-VK-Peer": app_peer, "X-Forwarded-For": "1.2.3.4, 5.6.7.8"})) == f"{app_peer}|5.6.7.8"
+   and key(_HReq({"X-VK-Peer": last_app, "X-Forwarded-For": "5.6.7.8"})) == f"{last_app}|5.6.7.8")
+ck("  ...so the hop a caller forged in front of it changes nothing",
+   key(_HReq({"X-VK-Peer": app_peer, "X-Forwarded-For": "10.0.0.7, 10.0.0.5"}))
+   == key(_HReq({"X-VK-Peer": app_peer, "X-Forwarded-For": "10.0.0.5"})))
+ck("  ...a last hop that is no address names no bucket of its own",
+   key(_HReq({"X-VK-Peer": app_peer, "X-Forwarded-For": "y" * 500})) == app_peer
+   and key(_HReq({"X-VK-Peer": app_peer})) == app_peer)
+ck("  ...and an IPv6 caller is its /64: the same line is one bucket, the next line another",
+   key(_HReq({"X-VK-Peer": app_peer, "X-Forwarded-For": "2001:db8:1:2::1"}))
+   == key(_HReq({"X-VK-Peer": app_peer, "X-Forwarded-For": "2001:db8:1:2:ffff:ffff:ffff:ffff"})) == f"{app_peer}|2001:db8:1:2::"
+   and key(_HReq({"X-VK-Peer": app_peer, "X-Forwarded-For": "2001:db8:1:3::1"})) == f"{app_peer}|2001:db8:1:3::")
 ck("a monstrous header cannot bloat the table", len(key(_HReq({"X-VK-Peer": "x" * 500, "X-Forwarded-For": "y" * 500}))) <= 91)
 snippet = (ROOT / "rootfs" / "etc" / "nginx" / "snippets" / "backend-proxy.conf").read_text()
 ck("nginx writes X-VK-Peer from the socket, in the snippet every location includes",
@@ -1355,6 +1447,7 @@ def _forget_failures() -> None:
     http._auth_failures.clear()
     for hits in http._auth_failures_global.values():
         hits[:] = []
+    http._auth_locks.clear()
 
 
 async def _over_http() -> None:
@@ -1486,6 +1579,52 @@ async def _over_http() -> None:
     fresh = {"Cookie": f"{http.SESSION_COOKIE}={r.cookies[http.SESSION_COOKIE].value}"}
     ck("  ...and the new passcode signs it in again", (await ask("GET", "/auth/check", fresh))[0] == 200)
     (data / "options.json").write_text(_hjson.dumps(options))
+
+    print("\n  guessing a passcode, over HTTP:")
+    _forget_failures()
+
+    async def sign_in(pin: str, headers: dict | None = None, role: str = "guest") -> int:
+        r = await client.post("/auth/verify", json={"role": role, "pin": pin}, headers=headers or {})
+        return r.status
+
+    wrong = [await sign_in("0000", {"X-Forwarded-For": f"10.1.1.{n}"}) for n in range(http.AUTH_MAX_FAILURES + 1)]
+    ck("a caller writing a new X-Forwarded-For at each try is still one device: five wrong tries, then it waits (429)",
+       wrong == [200] * http.AUTH_MAX_FAILURES + [429], wrong)
+    _forget_failures()
+    seen_before = len((await (await client.get("/announcements", headers=cookie("owner"))).json())["announcements"])
+    signed_in = cookie("guest")
+    for n in range(http.AUTH_GLOBAL_MAX_FAILURES - 1):
+        await sign_in("0000", {"X-VK-Peer": f"10.2.{n // 200}.{n % 200 + 1}"})
+    ck(f"{http.AUTH_GLOBAL_MAX_FAILURES - 1} wrong Guest passcodes from many addresses: the right one still signs in",
+       await sign_in("2345", {"X-VK-Peer": "10.3.0.1"}) == 200)
+    await sign_in("0000", {"X-VK-Peer": "10.3.0.2"})
+    r = await client.post("/auth/verify", json={"role": "guest", "pin": "2345"}, headers={"X-VK-Peer": "10.3.0.3"})
+    body = await r.json()
+    ck(f"the {http.AUTH_GLOBAL_MAX_FAILURES}th locks the Guest profile: the right passcode is refused too, with the wait",
+       r.status == 429 and 0 < body.get("retryAfter", 0) <= http.AUTH_GLOBAL_LOCKOUT_SECONDS + 1, (r.status, body))
+    ck("  ...a device already signed in as Guest keeps working",
+       (await client.get("/auth/check", headers=signed_in)).status == 200)
+    ck("  ...the Owner profile is not locked", await sign_in("1234", {"X-VK-Peer": "10.3.0.3"}, role="owner") == 200)
+    ck("  ...and the villa's sidebar still signs in as Guest",
+       await sign_in("2345", {"X-VK-Peer": "10.3.0.4", "X-VK-Ingress": "1"}) == 200)
+    for n in range(3):
+        await sign_in("0000", {"X-VK-Peer": f"10.4.0.{n + 1}"})
+    await asyncio.sleep(0.2)
+    notices = [a for a in (await (await client.get("/announcements", headers=cookie("owner"))).json())["announcements"]]
+    told = [a for a in notices if a.get("key") == "sign-in-lock:guest"]
+    events = [e for e in (await (await client.get("/telemetry", headers=cookie("owner"))).json())["events"]
+              if e.get("kind") == "lock"]
+    ck("the lock is told ONCE, whatever is tried during it: one notice in VESTA's Inbox, one line in the diagnostics",
+       len(notices) == seen_before + 1 and len(told) == 1 and len(events) == 1
+       and events[0].get("bucket") == "guest" and events[0].get("seconds") == http.AUTH_GLOBAL_LOCKOUT_SECONDS,
+       (len(notices), told, events))
+    ck("  ...in the announcements' layout, with the profile's name and the wait as a person reads it",
+       bool(told) and told[0]["message"].startswith("<b>Guest profile locked for 15min. Too many wrong passcodes.</b>")
+       and "up to 24h" in told[0]["message"] and "Home Assistant" not in told[0]["message"]
+       and " \u2014 " not in told[0]["message"], told)
+    ck("  ...a duration is joined", [http._joined_duration(n) for n in (30, 900, 5400, 86400)] == ["30s", "15min", "1h 30min", "24h"])
+    ck("  ...the Agent's door, where the right token is never refused, has no notice to show", http._lock_notice(http.AGENT, 900) is None)
+    _forget_failures()
 
     print("\n  which bucket a wrong secret charges:")
 
