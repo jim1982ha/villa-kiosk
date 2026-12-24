@@ -51,6 +51,22 @@ RESULT_KEEP: dict[str, dict[str, set]] = {"ha_get_integration": {"entry": _INTEG
                                                                  "entries": _INTEGRATION_KEPT}}
 
 
+def read_only_refusal(name: str, args: dict | None, raw: bool = False) -> str | None:
+    """Why a caller that may only READ is refused this tool call, or None: the ONE rule of the scripts' client
+    (McpClient without write) and of the door the agent keeps for them (vesta_agent.ha_read_door). `raw`: the caller
+    gets the server's answer as it is (the door), so a tool whose answer must be cut first (RESULT_KEEP: an
+    integration's options can hold a password) is refused too."""
+    if why := refused(name, args):
+        return why
+    if raw and name in RESULT_KEEP:
+        return f"{name} refused: its answer is not open to a skill script"
+    if name in READ_ACTIONS or name in READ_TOOLS:      # READ_ACTIONS: a read action of a tool that can write
+        return None
+    if name in WRITE_TOOLS:
+        return f"{name} refused: this client is read-only"
+    return f"{name} refused: not an allowed ha-mcp tool"
+
+
 def kept(name: str, body):
     """`body` (a tool's parsed answer) with only what RESULT_KEEP hands on for `name`; any other tool's as it is."""
     keep = RESULT_KEEP.get(name)

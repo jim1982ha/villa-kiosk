@@ -31,7 +31,8 @@ import urllib.request
 from .past import History, Logbook, changed_at, until
 from .limits import limit
 from .read_guard import kept as read_guard_kept
-from .read_guard import READ_ACTIONS, READ_TOOLS, WRITE_TOOLS, logbook_slice, refused  # noqa: F401 (READ_ACTIONS, READ_TOOLS: read here by name)
+from .read_guard import (READ_ACTIONS, READ_TOOLS, WRITE_TOOLS, logbook_slice, read_only_refusal,  # noqa: F401
+                         refused)                 # (READ_ACTIONS, READ_TOOLS: read here by name)
 
 
 log = logging.getLogger("vesta.ha")
@@ -395,14 +396,9 @@ class McpClient(HABase):
     # ------------------------------------------------------------------ core
     def tool(self, name: str, args: dict, partial: bool = False) -> Any:
         """`partial`: a bulk read whose every lookup failed still answers (its `errors` say why), not HAError."""
-        if why := refused(name, args):
+        # a writing client (the agent's executor) may also call WRITE_TOOLS; every other rule is the readers'
+        if why := refused(name, args) if self.write and name in WRITE_TOOLS else read_only_refusal(name, args):
             raise HAError(why)
-        if name in READ_ACTIONS:
-            pass                                        # a read action of a tool that can write (refused passed it)
-        elif name in WRITE_TOOLS and not self.write:
-            raise HAError(f"{name} refused: this client is read-only")
-        elif name not in READ_TOOLS and name not in WRITE_TOOLS:
-            raise HAError(f"{name} refused: not an allowed ha-mcp tool")
         res = self.mcp.call_raw(name, args)
         text = "".join(c.get("text", "") for c in res.get("content", []) if c.get("type") == "text")
         try:

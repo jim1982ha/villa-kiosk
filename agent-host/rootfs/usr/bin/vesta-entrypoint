@@ -68,7 +68,16 @@ def write_private(path, data: object) -> None:
     path.write_text(json.dumps(data))
 
 
-def sidecar_settings(o: options.Options) -> dict:
+def close_to_others(path) -> None:
+    """`path` readable by root alone, when it exists. Best effort: a file system that keeps no modes changes nothing."""
+    try:
+        if path.exists():
+            path.chmod(0o700 if path.is_dir() else 0o600)
+    except OSError:
+        pass
+
+
+def sidecar_settings(o: options.Options, path: str) -> dict:
     """The HA MCP sidecar's settings (SPEC 12). Its own environment, like the
     agent's: SUPERVISOR_TOKEN and VESTA_OPT_* never reach it either."""
     base = {"log_level": o.get("log_level"), "version": os.environ.get("VESTA_HA_MCP_VERSION", "")}
@@ -84,7 +93,8 @@ def sidecar_settings(o: options.Options) -> dict:
         # ⚠️ LOOPBACK ONLY. ha-mcp-web binds 0.0.0.0 by default.
         "MCP_HOST": contract.SIDECAR_HOST,
         "MCP_PORT": str(contract.SIDECAR_PORT),
-        "MCP_SECRET_PATH": contract.SIDECAR_PATH,
+        # a random path made at this start (contract.sidecar_path): the only credential the server asks for
+        "MCP_SECRET_PATH": path,
         # Its browser settings page is for people; nobody browses in here.
         "HA_MCP_DISABLE_SETTINGS_UI": "1",
         "LOG_LEVEL": str(o.get("log_level") or "info").upper(),
@@ -101,7 +111,8 @@ def sidecar_settings(o: options.Options) -> dict:
 
 def main() -> int:
     o = options.load()
-    redactor = Redactor(o.secrets())
+    mcp_path, mcp_secret = contract.sidecar_path()
+    redactor = Redactor(o.secrets() + [mcp_secret])
     configure(str(o.get("log_level") or "info"), redactor)
 
     banner(o)
@@ -116,10 +127,16 @@ def main() -> int:
     for path in layout.ensure():
         log("info", f"created {path}")
 
-    env = contract.build(o)
+    # ⚠️ ROOT ALONE READS THE SECRETS (security audit A3-1, 2026-12-25): a skill's script runs as the unprivileged
+    # user `vesta-skill` (Dockerfile; vesta_agent.script_user). /run/vesta holds every token; the Supervisor's
+    # options.json and s6's copy of the container's variables hold them too.
+    paths.RUN.mkdir(parents=True, exist_ok=True)
+    for private in (paths.RUN, paths.OPTIONS_JSON, paths.CONTAINER_ENV):
+        close_to_others(private)
+    env = contract.build(o, mcp_path)
     write_private(paths.AGENT_ENV, contract.process_env(env))
     redactor.save(paths.REDACT)
-    sidecar = sidecar_settings(o)
+    sidecar = sidecar_settings(o, mcp_path)
     write_private(paths.SIDECAR_ENV, sidecar)
     # What the slot and the self-test need that is NOT part of the contract:
     # whether the sidecar runs (and if not, why).

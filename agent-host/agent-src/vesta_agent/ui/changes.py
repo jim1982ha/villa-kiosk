@@ -50,6 +50,10 @@ def _write(path: str, data: bytes) -> None:
             f.write(data)
         if os.path.exists(path):
             shutil.copymode(path, tmp)
+        else:
+            # ⚠️ A NEW FILE IS READABLE LIKE ANY OTHER (security audit A3-1, 2026-12-25): tempfile makes it its owner's
+            # alone (0600), and a skill's script, no longer root, could read no limits.yaml or skill file made here
+            os.chmod(tmp, 0o644)
         os.replace(tmp, path)
     except BaseException:
         if os.path.exists(tmp):

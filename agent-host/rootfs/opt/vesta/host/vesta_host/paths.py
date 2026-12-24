@@ -23,6 +23,8 @@ TEMPLATES = ROOT / "opt/vesta/host/templates"
 # /run is a tmpfs: the prepared environment and the redaction list never touch
 # a disk that is backed up or visible from Home Assistant (SPEC H8).
 RUN = ROOT / "run/vesta"
+#: s6-overlay's copy of the container's variables (SUPERVISOR_TOKEN; standalone: VESTA_OPT_*), one file each
+CONTAINER_ENV = ROOT / "run/s6/container_environment"
 AGENT_ENV = RUN / "agent-env.json"
 REDACT = RUN / "redact.json"
 HOST_STATE = RUN / "host.json"                 # host-only flags, never given to the agent

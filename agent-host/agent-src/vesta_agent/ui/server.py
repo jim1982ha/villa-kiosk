@@ -544,8 +544,13 @@ class UI:
         if os.path.exists(self.files.skill_dir(name, must_exist=False)):
             raise Refused([f"A skill {name} already exists. Delete it first, or rename the skill in its file."], 409)
         setup_copy.install_skill(self.files, name, got["files"], f"{name} imported from a skill file", "Skills")
-        log.info("UI: skill %s imported (%d files)", name, len(got["files"]))
-        return web.json_response({"name": name, "notes": got["notes"]})
+        # its scripts do not start by themselves: switched off until the owner switches it on (setup_copy.hold)
+        held = self.skills.own_scripts(name)
+        if held:
+            setup_copy.hold(self.files, [name], "Skills")
+            got["notes"].insert(0, setup_copy.held_note(name, held))
+        log.info("UI: skill %s imported (%d files%s)", name, len(got["files"]), ", switched off: it has scripts" if held else "")
+        return web.json_response({"name": name, "notes": got["notes"], "off": bool(held)})
 
     async def skill_delete(self, request):
         name = request.match_info["name"]

@@ -136,6 +136,14 @@ RUN find /etc/s6-overlay/s6-rc.d -name run -exec chmod a+x {} + \
  && chmod a+x /usr/bin/vesta-entrypoint /usr/bin/vesta-agent-slot /usr/bin/vesta-agent-ui /usr/bin/vesta-selftest /usr/bin/vesta-sidecar \
  && python3 -m compileall -q --invalidation-mode unchecked-hash /opt/vesta/host
 
+# ---- security audit A3-1 (2026-12-25): the user a skill's script runs as -----
+# ⚠️ A SKILL'S SCRIPT IS NEVER ROOT. The agent (root, like every s6 service here) starts each script as this
+# unprivileged user (agent-src/vesta_agent/script_user.py): no login, no home, in no other group. ⚠️ THE NUMBER IS
+# FIXED: the files it owns under /data (the skill store, the out folder) outlive the image, so a number that moved
+# with a rebuild would leave them to a stranger. Here, after the host's files, so the layer changes only with them.
+RUN groupadd --gid 9583 vesta-skill \
+ && useradd --uid 9583 --gid 9583 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin vesta-skill
+
 # The VESTA Agent's own code, LAST: the one layer most releases change.
 COPY --from=agent-inputs /src /opt/vesta/agent
 
