@@ -1,3 +1,10 @@
+## 2.496.1102
+
+- **The sun and the moon now stand still in the sky, like the stars.** Turning, tilting or zooming the overview no longer slides them around the villa, and when they are out of view they leave the screen instead of sticking to its edge. You see them above the villa when you face their side; they are drawn lower than in reality, so the overview can show them. Looking steeply down or almost flat, they can be out of view. Once the moon has set it is no longer drawn below the villa.
+- **In the 3D view, the moon looks like the moon:** its grey seas and bright craters instead of a plain white disc, still in its real phase.
+- **A saved camera picture now has the same shape as the live feed.** Some cameras hand over a squeezed picture; it is now shown as wide as the live view, the pictures already saved included, once this device has played that camera live.
+- **"Seen 21:15, tap for live" is as wide as its words** instead of the whole screen. "Zoomed in, tap to reset" too.
+
 ## 2.496.1101
 
 - A camera picture you open from the day bar now fills the camera window, as large as the live feed, instead of standing small in the middle of the screen.
