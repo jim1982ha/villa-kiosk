@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { VideoOff, Maximize2, Minimize2, ZoomOut, Video, Volume2, VolumeX, RotateCw, Expand, Shrink, ChevronLeft, ChevronRight, X, Images } from "lucide-react";
-import { cameraFitsView, setCameraFitsView, setLastCamera } from "@/utils/viewPrefs";
+import { cameraFitsView, feedShape, rememberFeedShape, setCameraFitsView, setLastCamera } from "@/utils/viewPrefs";
 import type { PanelProps } from "@/types/panel.types";
 import { useRailLayout } from "@/utils/railLayout";
 import { usePanelActions } from "./PanelActionsContext";
@@ -149,7 +149,8 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // fills it either way, so the button shows only for a picture smaller than the view both ways (fitGrows)
   const [media, setMedia] = useState<HTMLVideoElement | HTMLImageElement | null>(null);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
-  const fitMatters = useFitGrows(media, viewport);
+  const feed = useFeedSize(media);
+  const fitMatters = useFitGrows(feed, viewport);
   // The status/controls row now OVERLAYS the feed and auto-hides (cameraChrome,
   // in the frame), so the feed gets the entire screen and is centred
   // on it by construction. This removed a measured `margin-top: <row height>`
@@ -435,6 +436,8 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // that is simply a new player — see "The feed".)
   useEffect(() => { zoom.reset(); }, [mapping.entityId, zoom.reset]);
 
+  const shape = mark ? feedShape(mapping.entityId) : null;
+
   const renderView = () => {
     // ⚠️ THE CONNECTION NOTICE ALONE SAYS IT (owner, 2026-12-14: "so we never see double reports or faults or cards,
     // for a single case"): the picture said "Not connected." under the notice column's "Disconnected, reconnecting…";
@@ -450,7 +453,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     if (mode === "webrtc" || mode === "hls") {
       return (
         <div className="camera-hls-wrap" key={key}>
-          <video ref={attachFeed} autoPlay muted playsInline />
+          <video ref={attachFeed} data-camera={mapping.entityId} autoPlay muted playsInline />
         </div>
       );
     }
@@ -521,7 +524,11 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
           {mark && shown !== null && (
             <div className="camera-mark-view">
               {/* one element per picture: the one stepped from never stands in while the next loads */}
-              <img key={mark.name} src={cameraMarkUrl(mapping.entityId, mark.name)} alt={`${mapping.label}, ${momentWords(mark.at)}`} />
+              {/* ⚠️ IN THE LIVE FEED'S SHAPE (owner, 2026-12-24: "the ratio of the snapshot picture is not right"): a camera
+                  may hand its still squeezed (704x576 of a wide view), so a still is drawn in the shape of its
+                  live video, playing or not (feedShape) */}
+              <img key={mark.name} src={cameraMarkUrl(mapping.entityId, mark.name)} alt={`${mapping.label}, ${momentWords(mark.at)}`}
+                className={shape ? "as-feed" : undefined} style={shape ? { ["--feed-shape" as string]: shape } : undefined} />
               {/* on the picture's sides, clear of the names above and the bar below */}
               <Button on="photo" icon={<ChevronLeft />} label="Earlier picture" className="camera-mark-step prev"
                 disabled={shown === 0} onClick={() => stepPicture(-1)} />
@@ -581,25 +588,41 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   );
 }
 
-/** Whether "Fit to screen" would make the picture larger: its own size is under the view's both ways (by more than 5%,
- *  so a picture a few pixels short does not offer a button that changes nothing seen). Asked again as the stream's size
- *  arrives or changes and as the view is resized. */
-function useFitGrows(media: HTMLVideoElement | HTMLImageElement | null, viewport: HTMLElement | null): boolean {
-  const [grows, setGrows] = useState(false);
+interface FeedSize { w: number; h: number }
+
+/** The live picture's own size in pixels, once it has one; asked again as the stream's size arrives or changes. A
+ *  video's is remembered for its own camera (feedShape); a still's never is, it may be squeezed. */
+function useFeedSize(media: HTMLVideoElement | HTMLImageElement | null): FeedSize | null {
+  const [size, setSize] = useState<FeedSize | null>(null);
   useEffect(() => {
-    if (!media || !viewport) { setGrows(false); return; }
-    const check = () => {
+    if (!media) { setSize(null); return; }
+    const read = () => {
       const w = media instanceof HTMLVideoElement ? media.videoWidth : media.naturalWidth;
       const h = media instanceof HTMLVideoElement ? media.videoHeight : media.naturalHeight;
-      setGrows(w > 0 && h > 0 && Math.min(viewport.clientWidth / w, viewport.clientHeight / h) > 1.05);
+      if (media instanceof HTMLVideoElement) rememberFeedShape(media.dataset.camera ?? "", w, h);
+      setSize((was) => (w > 0 && h > 0 ? (was?.w === w && was.h === h ? was : { w, h }) : null));
     };
-    check();
+    read();
     const events = media instanceof HTMLVideoElement ? ["loadedmetadata", "resize"] : ["load"];
-    events.forEach((e) => media.addEventListener(e, check));
+    events.forEach((e) => media.addEventListener(e, read));
+    return () => events.forEach((e) => media.removeEventListener(e, read));
+  }, [media]);
+  return size;
+}
+
+/** Whether "Fit to screen" would make the picture larger: its own size is under the view's both ways (by more than 5%,
+ *  so a picture a few pixels short does not offer a button that changes nothing seen). Asked again as the view is
+ *  resized. */
+function useFitGrows(feed: FeedSize | null, viewport: HTMLElement | null): boolean {
+  const [grows, setGrows] = useState(false);
+  useEffect(() => {
+    if (!feed || !viewport) { setGrows(false); return; }
+    const check = () => setGrows(Math.min(viewport.clientWidth / feed.w, viewport.clientHeight / feed.h) > 1.05);
+    check();
     const seen = new ResizeObserver(check);
     seen.observe(viewport);
-    return () => { events.forEach((e) => media.removeEventListener(e, check)); seen.disconnect(); };
-  }, [media, viewport]);
+    return () => seen.disconnect();
+  }, [feed, viewport]);
   return grows;
 }
 

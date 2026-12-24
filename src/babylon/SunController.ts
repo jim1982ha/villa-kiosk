@@ -200,9 +200,8 @@ export class SunController {
    * `real` vs `alt` is the day/night PREVIEW pin: they differ only when
    * Settings is forcing a side of the horizon, which is what made a simulated
    * 04:00 render as bright noon with no stars and no moon.
-   * `drawn` is the sun disc's true altitude@azimuth on the overview's arc
-   * round the villa (skyBodies.placeBodies), `frame` where it lands on screen and
-   * `held` when it is waiting at the screen edge.
+   * `drawn` is the sun disc's true altitude@azimuth when the overview
+   * shows it (skyBodies.placeBodies).
    */
   private reportSky(
     date: Date, real: number, alt: number, azimuth: number,

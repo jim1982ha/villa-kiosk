@@ -269,7 +269,8 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 .camera-issues .panel-issues:has(> :nth-child(2)) { padding: 6px; border-radius: var(--radius-squircle); background: var(--bg-modal); }
 /* "Reset zoom" pill, on its own line under the names and the issue line — replaces a button that used to appear in
    .camera-controls the instant you zoomed in, which shifted every other icon in that cluster over. */
-.camera-zoom-pill { display: flex; width: fit-content; }
+/* ⚠️ AS WIDE AS ITS WORDS (owner, 2026-12-24): the header is a column, which stretched it to the whole screen. */
+.camera-zoom-pill { align-self: center; }
 /* Bottom row: the status strip, and under it every button of the window at the right (owner, 2026-12-06: "The
    control buttons shall stay at the bottom"). OVERLAYS the feed (and auto-hides — see .chrome-hidden below) rather than
    reserving flow space beneath it: the picture is the content and gets the
@@ -339,11 +340,14 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 .camera-loading, .camera-hls-wrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 /* A red mark's picture over the live view (CameraPanel, cameraMarks): the picture fitted, an arrow on each side (its time
    and the way back to live are under the cameras' names). */
-.camera-mark-view { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #000; }
+.camera-mark-view { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #000;
+  container-type: size; }
 /* ⚠️ THE PICTURE AS LARGE AS THE LIVE VIEW (owner, 2026-12-24: "I see the picture in small, whereas the feed is taking
    the wall screen size"): a stored picture is a small JPEG, and `max-*` only shrinks it, so it stood at its own few
    hundred pixels in the middle of a large screen. It fills the view, its shape kept (contain letterboxes it). */
 .camera-mark-view > img { width: 100%; height: 100%; object-fit: contain; }
+/* the live video's shape known (viewPrefs.feedShape): the largest box of that shape in the view, filled */
+.camera-mark-view > img.as-feed { width: min(100cqw, 100cqh * var(--feed-shape)); height: auto; aspect-ratio: var(--feed-shape); object-fit: fill; }
 /* centred by `translate`, never `transform`: a pressed .media-btn shrinks by `transform`, which used to replace the
    centring, so the arrow dropped half its height under the finger and a press on its top half ended off it (owner,
    2026-12-13: "the button height quickly changed … sometimes the image is not changing") */

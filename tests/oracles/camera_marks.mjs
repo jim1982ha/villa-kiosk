@@ -21,4 +21,18 @@ const { markIn } = await import("@/components/panels/cameraMarks");
   ck("  ...a picture taken at the slice's end belongs to the next one", markIn(marks, 0, 1_000) === -1 && markIn(marks, 1_000, 2_000) === 0);
   ck("  ...a slice with no picture opens none", markIn(marks, 3_000, 8_000) === -1);
 }
+{
+  // a saved picture is drawn in its camera's live shape, even while no video plays (owner, 2026-12-24)
+  const kept = new Map();
+  globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)), removeItem: (k) => void kept.delete(k) };
+  const { feedShape, rememberFeedShape } = await import("@/utils/viewPrefs");
+  ck("a camera whose video never played here has no known shape", feedShape("camera.a") === null);
+  rememberFeedShape("camera.a", 1920, 1080);
+  rememberFeedShape("camera.b", 640, 480);
+  ck("  ...once played, its shape is kept, each camera its own", feedShape("camera.a") === 1920 / 1080 && feedShape("camera.b") === 640 / 480);
+  rememberFeedShape("camera.a", 0, 0);
+  ck("  ...a video with no size yet changes nothing", feedShape("camera.a") === 1920 / 1080);
+  rememberFeedShape("camera.a", 1080, 1920);
+  ck("  ...a camera turned upright is followed", feedShape("camera.a") === 1080 / 1920);
+}
 done();

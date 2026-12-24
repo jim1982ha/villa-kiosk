@@ -5,8 +5,8 @@
 // villa's latitude/longitude and the time of day: blue by day, warm at dusk, deep
 // blue at night. No texture assets required (SweetHome's sky never exports to GLB).
 
-import { placeBodies, sunWarmth, SUN_SPANS, villaBox, type BodiesNow, type OnArc, type Vec3, type VillaBox } from "./skyBodies";
-import { disposeGlow, drawOnArc, makeGlow, viewOf, type Glow } from "./skyArc";
+import { placeBodies, sunWarmth, type BodiesNow, type InSky } from "./skyBodies";
+import { disposeGlow, drawInSky, makeGlow, type Glow } from "./skyDisc";
 import type { MoonNow, SkyMoment } from "./skyMoment";
 import type { NightSky } from "./NightSky";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
@@ -20,10 +20,13 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { SkyMaterial } from "@babylonjs/materials/sky/skyMaterial";
 import "./skyShader";   // the material's own sun is off in the overview (it is not where the disc is)
 
-/** The billboard's own extent, halo included; the bright core is about a
- *  third of it (see drawSun). In the overview it is scaled to the villa
- *  (skyBodies.SUN_SPANS) — the disc must read as the sun, not a dot. */
-const SUN_PLANE = 46;
+/** The billboard's width at sky distance (about 4°), halo included; the bright
+ *  core is about a third of it (see drawSun) — the disc must read as the sun,
+ *  not a dot. */
+const SUN_PLANE = 26;
+const UP = new Vector3(0, 1, 0);
+/** The peak of the light round the sun, added to the sky. */
+const SUN_GLOW = 0.55;
 const SUN_TEX = 256;
 
 export class SkyDome {
@@ -44,10 +47,7 @@ export class SkyDome {
    *  than a stale number because `drawn=` used to keep reporting the true
    *  altitude all night, which reads as a placement and is not one — an
    *  instrument must not answer a question it did not measure. */
-  private drawn: { alt: number; az: number; x: number; y: number; held: boolean } | null = null;
-  /** The villa the overview's arc goes round (skyBodies.villaBox), from the
-   *  model's extents; null until a model is in — no arc, no body. */
-  private villa: VillaBox | null = null;
+  private drawn: { alt: number; az: number } | null = null;
   private sunGlow: Glow;
 
   private scene: Scene;
@@ -103,7 +103,7 @@ export class SkyDome {
     //
     // SkyMaterial draws a sun, but `sunPosition` is ONE input with TWO outputs:
     // where that disc lands AND what colour the whole sky is. The overview
-    // camera's visible cone is entirely below the horizon (see BAND_MIN), so
+    // camera's visible cone is entirely below the horizon (see skyBodies.ts), so
     // inside SkyMaterial the two outputs are in direct conflict — an
     // above-horizon sun is out of frame (2.388.0, 2.392.0) and a below-horizon
     // one renders night at noon (2.394.0, reverted the same evening). Seven
@@ -112,7 +112,7 @@ export class SkyDome {
     // Splitting them dissolves the conflict rather than trading one wrong for
     // the other: `mat.sunPosition` keeps the TRUE direction, so the sky's
     // colour, gradient and twilight are physically honest, and the disc is a
-    // separate billboard on the overview's arc round the villa
+    // separate billboard fixed in the overview's lowered sky
     // (skyBodies.placeBodies, which places the moon in the same call).
     this.sunTex = new DynamicTexture(
       "sunTex", { width: SUN_TEX, height: SUN_TEX }, scene, true);
@@ -138,7 +138,7 @@ export class SkyDome {
     const sun = MeshBuilder.CreatePlane("sunDisc", { size: SUN_PLANE }, scene);
     sun.material = sunMat;
     sun.billboardMode = Mesh.BILLBOARDMODE_ALL;
-    // A point in the world on the arc round the villa (skyArc.drawOnArc).
+    sun.infiniteDistance = true;   // at sky distance, like the stars (skyDisc.drawInSky)
     sun.isPickable = false;
     sun.applyFog = false;
     sun.checkCollisions = false;
@@ -152,10 +152,9 @@ export class SkyDome {
 
     this.sunGlow = makeGlow(scene, "sunGlow", new Color3(1, 0.85, 0.6));
 
-    // The camera never moves a body's point (skyBodies.ts), but it decides
-    // whether the body is SHOWN and where it waits when its point is off
-    // screen. onBeforeRenderObservable and not a timer: it fires exactly on the
-    // frames that are actually drawn, after the camera has moved for them.
+    // The camera never moves a body (skyBodies.ts), but it decides whether the
+    // body is SHOWN. onBeforeRenderObservable and not a timer: it fires exactly
+    // on the frames that are drawn, after the camera has moved for them.
     scene.onBeforeRenderObservable.add(() => this.trackView());
   }
 
@@ -196,31 +195,21 @@ export class SkyDome {
   /** The moon and the stars' painter — optional to the sky. */
   private moon: NightSky | null = null;
 
-  /** Re-show the bodies for the frame about to be drawn: whether each is
-   *  shown, and where it waits if its point is off screen. Their POINTS are
-   *  not touched here — a body's point is the hour's, never the camera's. A
-   *  few vector operations per drawn frame; nothing here asks for a frame. */
+  /** Re-fade the bodies for the frame about to be drawn. Their directions are
+   *  the hour's, never the camera's. Nothing here asks for a frame. */
   private trackView(): void {
-    if (this.dropUnits <= 0 || !this.scene.activeCamera) return;
-    this.place();
-  }
-
-  /** The villa the overview's arc goes round, from the model's extents
-   *  (SceneManager.adoptModelExtents). */
-  setVilla(min: Vec3, max: Vec3): void {
-    this.villa = villaBox(min, max);
-    this.place();
+    if (this.dropUnits > 0 && this.scene.activeCamera) this.place();
   }
 
   /** The moon and the stars, painted from here — the moon placed by the same
    *  call as the sun (skyBodies.placeBodies), in the same frame, whenever the
-   *  hour, the drop, the villa or the view changes. This is the ONE owner of
-   *  the bodies' state: the moment, the villa and the drop.
+   *  hour, the drop or the view changes. This is the ONE owner of the bodies'
+   *  state: the moment and the drop.
    *
    *  ⚠️ THE DROP WAS HANDED TO EACH BODY SEPARATELY (until 2.496.297), and
    *  only the sun was re-placed when it changed: the moon stayed where the
    *  overview had put it until the next sky-clock tick. Until 2.496.401 the
-   *  moon kept its own copy of the drop and the villa, and replayed its last
+   *  moon kept its own copy of the drop, and replayed its last
    *  update every frame to be re-placed. */
   setMoon(moon: NightSky): void {
     this.moon = moon;
@@ -228,7 +217,7 @@ export class SkyDome {
     this.place();
   }
 
-  /** Where the bodies really are (skyMoment), kept so a drop, villa or view
+  /** Where the bodies really are (skyMoment), kept so a drop or view
    *  change re-places them without waiting for the next astronomical tick. */
   private now: BodiesNow = { sun: { x: 0, y: 1, z: 0 }, moon: null, moonT: 0 };
   /** The moon's phase, null until a moment brings one. */
@@ -301,32 +290,32 @@ export class SkyDome {
     this.place();
   }
 
+  private readonly camUp = new Vector3(0, 1, 0);
+
   /**
-   * Place both bodies for the current view (skyBodies.placeBodies) and paint
-   * them: the sun's disc here, the moon by NightSky. In the overview the sun
-   * is on the arc round the villa — its true compass side and height, so it
-   * rises on the east side, passes over the roof and sets on the west side;
-   * walking, the material draws the real sun and the disc is off.
+   * Place both bodies (skyBodies.placeBodies) and paint them: the sun's disc
+   * here, the moon by NightSky. Walking, the material draws the real sun in a
+   * sky the viewer is standing under, so the disc is off: it would be a second
+   * sun beside the real one.
    */
   private place(): void {
-    // First person shows the material's own disc in a sky the viewer is
-    // genuinely standing under, so the billboard would only ever be a second
-    // sun beside the real one.
     const overview = this.dropUnits > 0;
-    const p = placeBodies(this.now, { overview, villa: this.villa, view: overview ? viewOf(this.scene) : null });
+    if (overview) this.scene.activeCamera?.getDirectionToRef(UP, this.camUp);
+    const p = placeBodies(this.now, overview ? this.camUp : null);
     this.paintSun(p.sun);
-    if (this.moon && this.moonNow) this.moon.paintMoon(p.moon, this.moonNow, this.villa);
+    if (this.moon && this.moonNow) this.moon.paintMoon(p.moon, this.moonNow, overview);
   }
 
-  private paintSun(sun: OnArc | null): void {
+  private paintSun(sun: InSky | null): void {
     const alpha = sun ? sun.alpha : 0;
-    if (sun) drawOnArc(this.sunDisc, this.sunGlow, sun, this.villa as VillaBox, SUN_PLANE, SUN_SPANS, alpha, 0.55);
+    if (sun) { drawInSky(this.sunDisc, sun.dir); drawInSky(this.sunGlow.mesh, sun.dir); }
     this.sunMat.alpha = alpha;
+    this.sunGlow.mat.alpha = alpha * SUN_GLOW;
     this.sunDisc.setEnabled(this.enabled && alpha > 0);
     this.sunGlow.mesh.setEnabled(this.enabled && alpha > 0);
     const deg = (r: number) => Math.round((r * 180) / Math.PI);
     this.drawn = sun && alpha > 0
-      ? { alt: deg(sun.alt), az: deg(Math.atan2(sun.side.x, sun.side.z)), x: sun.screen.x, y: sun.screen.y, held: sun.held }
+      ? { alt: deg(sun.alt), az: deg(Math.atan2(sun.dir.x, sun.dir.z)) }
       : null;
     if (!sun || !(alpha > 0)) return;
 
@@ -335,15 +324,12 @@ export class SkyDome {
     if (key !== this.sunKey) { this.sunKey = key; this.drawSun(warmth); }
   }
 
-  /** Where the disc is drawn — the sun's true altitude and azimuth in degrees,
-   *  where it lands on screen (0 is the left/top edge, 1 the right/bottom) and
-   *  whether it is waiting at the edge: the `sky` debug channel's words for
-   *  it. */
+  /** Where the disc is drawn — the sun's true altitude and azimuth in degrees:
+   *  the `sky` debug channel's words for it. */
   sunReport(): string {
     if (this.drawn === null) return " disc=hidden";
     const d = this.drawn;
-    return ` drawn=${d.alt}°@${d.az}° frame=${d.x.toFixed(2)},${d.y.toFixed(2)}${d.held ? " held" : ""}`
-      + ` discAlpha=${this.sunMat.alpha.toFixed(2)}`;
+    return ` drawn=${d.alt}°@${d.az}° discAlpha=${this.sunMat.alpha.toFixed(2)}`;
   }
 
   setEnabled(on: boolean): void {

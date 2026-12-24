@@ -146,3 +146,18 @@ export function lastCamera(): string | null {
 export function setLastCamera(entityId: string): void {
   if (readString(LAST_CAMERA_KEY) !== entityId) writeString(LAST_CAMERA_KEY, entityId);
 }
+
+const FEED_SHAPES_KEY = "villa-kiosk:camera-shapes";
+const isShapes = (v: unknown): v is Record<string, number> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** The shape (width over height) of a camera's live video, as this device last played it; null when it never did. Its
+ *  saved pictures are drawn in it (CameraPanel): a camera may hand a still squeezed, and the video may not be playing. */
+export function feedShape(cameraId: string): number | null {
+  const shape = readJson<Record<string, number>>(FEED_SHAPES_KEY, isShapes)?.[cameraId];
+  return typeof shape === "number" && Number.isFinite(shape) && shape > 0 ? shape : null;
+}
+
+export function rememberFeedShape(cameraId: string, width: number, height: number): void {
+  if (!(width > 0 && height > 0) || feedShape(cameraId) === width / height) return;
+  writeJson(FEED_SHAPES_KEY, { ...readJson<Record<string, number>>(FEED_SHAPES_KEY, isShapes), [cameraId]: width / height });
+}
