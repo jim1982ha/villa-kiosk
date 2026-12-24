@@ -12,8 +12,9 @@
 // view it is out of view; between the viewer and the villa it is not drawn, or
 // it would float in front of the house. The hour moves it, the camera never.
 // Its height is the drawing's own (at its true one it would be off the top of
-// the screen); the villa's light keeps the true direction. A ring round the
-// garden and a dashed line say it is a marker (skyRing.ts).
+// the screen); the villa's light keeps the true direction.
+// A ring round the garden, a north mark and a dashed line to the body were shown
+// in 2.496.1104 and taken away at the owner's word the same night.
 //
 // ── WALKING: THE TRUE SKY ─────────────────────────────────────────────────
 // Standing in the villa, a body is in its true direction, as far as the stars.
@@ -42,7 +43,7 @@ const SET_HIGH = 3 * RAD;
 
 /** The point's distance from the villa's centre, in lengths from the centre to
  *  the model's corner: just outside the garden whatever its shape. */
-export const OUTSIDE = 1.1;
+const OUTSIDE = 1.1;
 /** Its height over the ground at the horizon and at the zenith, in the same
  *  lengths: low, so that it shows above the villa at the usual tilts and a
  *  tilt hardly shifts it against the garden. */
@@ -82,9 +83,8 @@ export function villaBox(min: Vec3, max: Vec3): VillaBox {
 export interface Overview { villa: VillaBox; eye: Vec3; forward: Vec3 }
 
 /** A body as drawn: the unit direction from the eye, how large against its
- *  usual size, how opaque; its TRUE altitude and compass side (radians); in
- *  the overview, its point in the model. */
-export interface Placed { at: Vec3 | null; dir: Vec3; scale: number; alpha: number; alt: number; az: number }
+ *  usual size, how opaque; its TRUE altitude and compass side (radians). */
+export interface Placed { dir: Vec3; scale: number; alpha: number; alt: number; az: number }
 
 /** Where the sun and the moon are drawn: null once set. `overview` null when
  *  walking — the sun's disc is then off, the sky material draws the real one. */
@@ -104,7 +104,7 @@ function place(d: Vec3, strength: number, overview: Overview | null): Placed | n
   const x = h > 1e-9 ? d.x / h : 0, z = h > 1e-9 ? d.z / h : 1, az = Math.atan2(x, z);
   if (!overview) {
     const l = Math.hypot(d.x, d.y, d.z);
-    return { at: null, dir: { x: d.x / l, y: d.y / l, z: d.z / l }, scale: 1, alpha: fade, alt, az };
+    return { dir: { x: d.x / l, y: d.y / l, z: d.z / l }, scale: 1, alpha: fade, alt, az };
   }
   const { villa, eye, forward } = overview;
   const up = LOWEST + (Math.max(0, alt) / (Math.PI / 2)) * (HIGHEST - LOWEST);
@@ -114,7 +114,7 @@ function place(d: Vec3, strength: number, overview: Overview | null): Placed | n
   // 1 straight beyond the villa's centre, 0 beside it, −1 on the viewer's side
   const beyond = (x * forward.x + z * forward.z) / (Math.hypot(forward.x, forward.z) || 1);
   return {
-    at, dir: { x: to.x / l, y: to.y / l, z: to.z / l }, scale: Math.min(1, (NEAREST * villa.reach) / l),
+    dir: { x: to.x / l, y: to.y / l, z: to.z / l }, scale: Math.min(1, (NEAREST * villa.reach) / l),
     alpha: fade * smooth(1 - beyond / VIEWERS_SIDE), alt, az,
   };
 }

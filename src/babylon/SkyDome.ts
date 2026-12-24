@@ -7,7 +7,6 @@
 
 import { placeBodies, sunWarmth, villaBox, type BodiesNow, type Placed, type Vec3, type VillaBox } from "./skyBodies";
 import { disposeGlow, drawInSky, makeGlow, type Glow } from "./skyDisc";
-import { SkyRing } from "./skyRing";
 import type { MoonNow, SkyMoment } from "./skyMoment";
 import type { NightSky } from "./NightSky";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
@@ -26,7 +25,6 @@ import "./skyShader";   // the material's own sun is off in the overview (it is 
  *  not a dot. */
 const SUN_PLANE = 26;
 const AHEAD = new Vector3(0, 0, 1);
-const ORIGIN = Vector3.Zero();
 /** The peak of the light round the sun, added to the sky. */
 const SUN_GLOW = 0.55;
 const SUN_TEX = 256;
@@ -51,8 +49,6 @@ export class SkyDome {
    *  instrument must not answer a question it did not measure. */
   private drawn: { alt: number; az: number } | null = null;
   private sunGlow: Glow;
-  private ring: SkyRing;
-  private north: number | null = null;
 
   private scene: Scene;
 
@@ -154,7 +150,6 @@ export class SkyDome {
     sun.setEnabled(false);
     this.sunDisc = sun;
 
-    this.ring = new SkyRing(scene);
     this.sunGlow = makeGlow(scene, "sunGlow", new Color3(1, 0.85, 0.6));
 
     // A body belongs to the villa (skyBodies.ts), so it is drawn again wherever
@@ -257,7 +252,6 @@ export class SkyDome {
       this.moon?.setNight(m.light.nightT);
     }
     this.now = { sun: m.sun, moon: this.moonNow ? this.moonNow.dir : null, moonT: m.moon ? m.moonT : this.now.moonT };
-    this.north = m.north;
     this.place();
     const isDay = m.light.isDay;
     // Night: drop the luminance hard so the dome reads as a deep night sky rather
@@ -320,11 +314,6 @@ export class SkyDome {
       : cam && this.villa ? placeBodies(this.now, { villa: this.villa, eye: cam.globalPosition, forward: this.forward })
         : { sun: null, moon: null };
     this.paintSun(p.sun);
-    // one of them at a time: the sun by day, the moon at night
-    const body = p.sun && p.sun.alpha >= (p.moon?.alpha ?? 0) ? p.sun : p.moon;
-    // no location, no true compass: the sun is a made-up one, not to be marked
-    this.ring.show(overview && this.enabled && this.north !== null ? this.villa : null, this.north,
-      body?.at ? { at: body.at, alpha: body.alpha } : null, cam ? cam.globalPosition : ORIGIN);
     if (this.moon && this.moonNow) this.moon.paintMoon(p.moon, this.moonNow, overview);
   }
 
@@ -359,7 +348,7 @@ export class SkyDome {
     this.box.setEnabled(on);
     // Never turned on FROM here — place() owns whether the sun is up at all,
     // and re-enabling a set sun would hang a disc in the night sky.
-    if (!on) { this.ring.show(null, null, null, ORIGIN); this.sunDisc.setEnabled(false); this.sunGlow.mesh.setEnabled(false); }
+    if (!on) { this.sunDisc.setEnabled(false); this.sunGlow.mesh.setEnabled(false); }
     else this.place();
   }
 
@@ -370,7 +359,6 @@ export class SkyDome {
     this.sunMat.dispose();
     this.sunTex.dispose();
     disposeGlow(this.sunGlow);
-    this.ring.dispose();
   }
 }
 
