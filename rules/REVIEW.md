@@ -23,6 +23,10 @@ fixes what it reports, then ships.
   the generic one for all devices" (2026-12-06).
 - **One definition per job.** A control, text, list or value the diff adds in a second place, where it could reuse the
   existing one.
+- **Every way in.** A fix to a behaviour names every way a person reaches it (each caller of the changed function,
+  and the sibling paths doing the same job) and checks the fix holds on each. A way in left unchecked is a finding
+  (owner, 2026-12-24: 2.496.1095 fixed the landing from the overview switch only; a room tapped while walking still
+  landed on the terrace roof, found by the owner).
 - **Limits from both sides.** A limit the diff adds, changes or comes to depend on (a size, a time, a count, its own
   or a library's default) has a test just under it that passes and one just over it that is refused. A test only of
   the refusal is a finding: it passes whatever layer refuses first.

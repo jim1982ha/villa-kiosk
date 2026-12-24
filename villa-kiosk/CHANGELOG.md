@@ -1,3 +1,11 @@
+## 2.496.1100
+
+- Nothing changes in VESTA. Before each release, the reviewer now also checks every way into what was changed (for example both ways of entering a room in walking mode), so a fix cannot hold on one path and miss another.
+
+## 2.496.1099
+
+- **The debug log keeps one line per landing in walking mode** (the room, how far you were moved and why, the floor, the time) instead of three or four. A refused landing spot keeps its own line as before.
+
 ## 2.496.1098
 
 - **Each time VESTA puts you down in walking mode, it now notes where and why** in Settings › Advanced › Device telemetry: the room, how far it moved you from the spot asked and why (something standing there), the floor height and how long it took. Nothing else changes on screen.
