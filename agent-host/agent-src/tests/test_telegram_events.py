@@ -211,7 +211,7 @@ def test_a_report_asked_for_in_a_chat_can_be_sent_there(agent):
     assert "here" in here.input_schema["properties"]["to"]["enum"]
     run(here.handler({"to": "here", "text": "Weekly page"}))
     assert agent.tg.sent[-1][0] == PRIVATE != GROUP
-    job = next(t for t in agent.toolbox().tool_objects(None, None) if t.name == "send_message")
+    job = next(t for t in agent.toolbox().tool_objects(None, None, audience=("owner", "fm")) if t.name == "send_message")
     assert job.input_schema["properties"]["to"]["enum"] == ["owner", "fm"]      # a scheduled job names a chat
 
 

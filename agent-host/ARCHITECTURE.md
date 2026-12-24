@@ -342,10 +342,24 @@ Decisions of 2026-09-30 (owner):
 ## What the AI can use, and the page's controls (0.12.46)
 
 - `vesta_agent/tool_access.py` is the one answer to "may the AI use this tool": Toolbox builds only its
-  `allowed_for` set (by who asks; `SYSTEM` for a scheduled job); the page draws its switches from `catalog()`. Only
-  a tool HA MCP marks `readOnlyHint` (and not destructive) can be on. A skill's `tools:` limits and stops NOTHING
-  (owner, 2026-10-10: "only the user role shall control what is available, and the skill shall adjust to it"):
+  `allowed_for` set (by who asks); the page draws its switches from `catalog()`. Only
+  a tool HA MCP marks `readOnlyHint` (and not destructive) can be on. For a person, a skill's `tools:` limits and stops
+  NOTHING (owner, 2026-10-10: "only the user role shall control what is available, and the skill shall adjust to it"):
   `unavailable` says what a run lacks, to the AI (read_skill) and on the page ("Works without a tool").
+- **What the AI may do on text it read is decided in code** (security audit, 2026-12-25; tests/test_ai_boundaries.py).
+  A job ON SCHEDULE has no asker: `allowed_for_job` gives it only what its skill lists (`tools:`) plus `JOB_BASE` (owner,
+  2026-12-25; a report a person asks for keeps the asker's tools). A skill with AI jobs and no `tools:` says so in
+  `health`'s line; a message refused for a role the job does not name fails the run's end row (`not_its_readers`). Its `send_message` reaches the
+  job's own audience only (`routing.job_audience`: its `to` and `also_to`, carried by `turn.Terms.audience`), at most
+  `tools.job_messages()` per run; a request it raises says `actions.NOBODY_ASKED`. A `direct` action runs at once only
+  with `own_words` (the person's written or spoken words started the turn: app._converse → `Terms.own_words`) and
+  while the run has read nothing but `tool_access.NAMES_ITS_DEVICES` and searched no web (`Toolbox.outside`); else it
+  is an ordinary request. A guest has `GUEST_TOOLS` = those look-ups and the web: no log, overview or read_skill, and
+  an answer the guest filter cannot read is withheld (`without_hidden(strict=True)`). `OWNER_ONLY` (ha_eval_template:
+  free text no filter can hold) is no one else's, a scheduled report's only when it reports to the owner alone.
+  `vesta_agent/frame.py` is the one frame for text the villa wrote: every tool that reads (`Tool.reads`, wrapped once
+  in `Toolbox.tool_objects`), the status check's text and a non-owner's words (briefing.py), what reached a chat
+  (chat_facts.py). `redact.py` also masks a value under `code` / `pin` keys.
 - The page holds no token: the agent saves HA MCP's list to `<data>/ha_tools.json`; "Try a command" and "Read the
   list again" go through `vesta_agent/requests_box.py` (files the agent answers). A try is checked like the AI's
   call and never carried out.

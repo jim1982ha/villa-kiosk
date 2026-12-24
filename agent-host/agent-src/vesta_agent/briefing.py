@@ -14,6 +14,9 @@ limited what a guest's tools may read. Now, in this order, for every conversatio
                 (chat_facts.py)
   the question  the person's words as the AI reads them (answering.question_words): who, in which role, where
 
+The status check's text and what reached the chat are data from the villa, and the words of anyone but the owner a
+message to answer within the rules: each goes between frame.py's marks.
+
 app keeps the conversation's lock, the AI turn and the delivery; it asks `before(ask)` and gets the words and the moment
 they were told (ChatFacts.told once the AI answered).
 """
@@ -26,7 +29,7 @@ from typing import Callable
 
 from vesta_shared.limits import limit
 
-from . import answering, script_run, tool_access
+from . import answering, frame, script_run, tool_access
 from .policy import Language
 
 #: What a Continue is told: no question, no check, no facts.
@@ -67,11 +70,13 @@ class Briefing:
         for name, command, skill in self._checks():
             text = self._run(skill, command)
             if text:
-                out.append(f"[Checked just now by the {name} skill; answer from this, never from memory]\n{text}")
+                # the engine's line, then the script's text as what it is: data from the villa (frame.py)
+                out.append(f"[Checked just now by the {name} skill; answer from this, never from memory]\n"
+                           f"{frame.data(str(text))}")
             else:
                 out.append(f"[The {name} skill's check could not run just now: say so if asked about it]")
         if (now := self._approvals()) is not None:
-            out.append(now)
+            out.append(frame.data(now))
         return "\n\n".join(out)
 
     def check_for(self, person) -> asyncio.Future | None:
@@ -91,8 +96,12 @@ class Briefing:
         sk = ask.request.skill if ask.request else None
         # ⚠️ WHERE IT WAS WRITTEN, AND HOW THAT PLACE SHOWS THE ANSWER: a tablet's conversation (tablet.WHERE) is no
         # Telegram chat (ticket 21 of "One inbox"); the words of the question: answering.question_words
+        # ⚠️ WHAT THE VILLA WROTE IS MARKED AS DATA (frame.py; security audit, 2026-12-25): the status check's text
+        # (devices' names, alerts' own words: status), what reached the chat (chat_facts.ChatFacts.now) and the words of
+        # a person who is not the owner stood bare. Each goes between the frame's marks; the owner's own words do not.
+        words = ask.text if getattr(person, "role", None) == "owner" or not ask.text else f"\n{frame.message(ask.text)}\n"
         question = answering.question_words(
-            ask.text, image=bool(ask.image), voice=bool(ask.voice), spoken=ask.spoken,
+            words, image=bool(ask.image), voice=bool(ask.voice), spoken=ask.spoken,
             who=person.name if person else None, role=person.role if person else None,
             language=Language.of(person.language).name if person else "English", where=self._where(ask.chat), skill=sk,
             command_by=person.name if person else None, about=ask.about)

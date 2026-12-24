@@ -105,21 +105,23 @@ def villa(tmp_path, monkeypatch):
 
 def test_direct_runs_at_once_when_a_registered_person_asks(villa):
     actions, session = villa
-    answer, msg = actions.request("light", "turn_on", "light.example_pool", {}, JM, 111)
+    answer, msg = actions.request("light", "turn_on", "light.example_pool", {}, JM, 111, own_words=True)
     assert msg is None and "without approval" in answer and "Result: Turned on " in answer      # as an approved one says it
     assert session.calls == [{"domain": "light", "service": "turn_on", "wait": True, "entity_id": "light.example_pool"}]
 
 
 def test_direct_still_asks_for_a_job_or_an_alert_and_for_an_owner_only_device(villa):
     actions, session = villa
-    _, msg = actions.request("light", "turn_on", "light.example_pool", {}, None, 111)       # no person: a job
+    _, msg = actions.request("light", "turn_on", "light.example_pool", {}, None, 111, own_words=True)   # no person: a job
     assert msg is not None
+    _, msg = actions.request("light", "turn_on", "light.example_pool", {}, JM, 111)         # not on their own words
+    assert msg is not None and session.calls == []
     stranger = Person(999, "Stranger", "fm", "en")                                          # not in policy.yaml
-    _, msg = actions.request("light", "turn_on", "light.example_pool", {}, stranger, 111)
+    _, msg = actions.request("light", "turn_on", "light.example_pool", {}, stranger, 111, own_words=True)
     assert msg is not None
-    _, msg = actions.request("light", "turn_on", "light.example_gate_lamp", {}, JM, 111)    # owner-only
+    _, msg = actions.request("light", "turn_on", "light.example_gate_lamp", {}, JM, 111, own_words=True)    # owner-only
     assert msg is not None and "Waiting for the owner to approve" in msg.status
-    _, msg = actions.request("light", "turn_on", "light.example_group", {}, JM, 111)        # owner-only inside
+    _, msg = actions.request("light", "turn_on", "light.example_group", {}, JM, 111, own_words=True)        # owner-only inside
     assert msg is not None and "Waiting for the owner to approve" in msg.status
     _, msg = actions.request("cover", "open_cover", "cover.example_shutter", {}, JM, 111)    # rule `any`
     assert msg is not None
@@ -185,10 +187,12 @@ def test_a_direct_rule_asks_the_owner_while_the_pack_is_missing(tmp_path):
     # the real wiring (app.Vesta → Actions → _wrap_check), not a stand-in `related`
     from helpers import known_devices, make_agent
     v = make_agent(tmp_path, {"act_enabled": True, "owner_only_entities": ["siren.example_siren"], "allowed_services": {"switch.turn_off": "direct"}}, roster=Roster.of(owner=[(222, "Owner")], fm=[(111, "JM")]))
-    _, msg = v.actions.request("switch", "turn_off", "switch.example_siren_power", {}, v.policy().roster.person(111), 111)
+    _, msg = v.actions.request("switch", "turn_off", "switch.example_siren_power", {}, v.policy().roster.person(111), 111,
+                               own_words=True)
     assert msg is not None and msg.to == "owner" and msg.chats == [222]                      # asked, never done
     known_devices(v, "switch.example_lamp")
-    answer, msg = v.actions.request("switch", "turn_off", "switch.example_lamp", {}, v.policy().roster.person(111), 111)
+    answer, msg = v.actions.request("switch", "turn_off", "switch.example_lamp", {}, v.policy().roster.person(111), 111,
+                                    own_words=True)
     assert msg is None and "without approval" in answer                                       # known: direct as before
 
 

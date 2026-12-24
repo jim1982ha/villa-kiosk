@@ -198,9 +198,11 @@ def test_the_owner_at_the_tablet_is_the_owner_for_an_action_that_runs_at_once(tm
     actions = Actions(lambda: pol, State(str(tmp_path / "s.db")),
                       lambda: Writer("http://unused", "UTC", write=True, session=session))
     owner, guest = tablet.chat_of("owner"), tablet.chat_of("guest")
-    answer, msg = actions.request("light", "turn_on", "light.example_pool", {}, tablet.person_of("owner"), owner)
+    answer, msg = actions.request("light", "turn_on", "light.example_pool", {}, tablet.person_of("owner"), owner,
+                                  own_words=True)
     assert msg is None and "without approval" in answer and len(session.calls) == 1        # done at once, as on Telegram
-    _, msg = actions.request("light", "turn_on", "light.example_pool", {}, tablet.person_of("guest"), guest)
+    _, msg = actions.request("light", "turn_on", "light.example_pool", {}, tablet.person_of("guest"), guest,
+                             own_words=True)
     assert msg is not None and len(session.calls) == 1                                     # a guest is nobody registered
     assert pol.roster.person(owner).role == "owner" and pol.roster.person(guest) is None
     # ...and a tablet is never sent a role's messages: it is in no role's chats, and no listed chat

@@ -37,6 +37,7 @@ from vesta_shared.message_format import STEPS
 from vesta_shared.messaging import incident_tag
 from vesta_shared.timeutil import before, moment, moment_key
 
+from . import frame
 from .in_progress import CHAT_JOB, HELD, InProgress, Item
 from .notice import when
 
@@ -128,9 +129,10 @@ class ChatFacts:
         earlier = max(0, len(items) - shown()) + int(rec.get("dropped") or 0)
         if items:
             lines.append(SINCE)
-            if earlier:
-                lines.append(f"- … {earlier} earlier")
-            lines += [f"- {self._at(i['at'])}: {i['said']}" for i in items[-shown():]]
+            # what reached the chat is the villa's own text (an alert's words, a person's): data, between frame.py's
+            # marks; the two lines above are the engine's
+            lines.append(frame.data("\n".join(([f"- … {earlier} earlier"] if earlier else [])
+                                              + [f"- {self._at(i['at'])}: {i['said']}" for i in items[-shown():]])))
         return "\n".join(lines)
 
     def _preparing(self, chat: int) -> str:

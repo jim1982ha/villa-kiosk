@@ -87,15 +87,18 @@ def _report(agent):
     return agent.skills.get("reports"), next(j for _, j in ai_jobs(agent.skills.all()) if j["name"] == "fm-weekly")
 
 
-def test_a_report_on_schedule_gets_everything_switched_on_never_its_skills_list(agent):
+def test_a_report_on_schedule_gets_what_its_skill_lists_among_what_is_switched_on(agent):
     # owner, 2026-10-10: "the report skill shall never limit the tool access. Only the user role shall control what is
-    # available". Until 0.6.112 a report got only skill.yaml's `tools:` (no camera here) — on schedule nobody asked
+    # available" — narrowed by the owner on 2026-12-25 (security audit, A2-3): "a report on a schedule gets only the
+    # tools its skill lists, because nobody asked for it and so no role decides. A report a person asks for keeps your
+    # rule unchanged." (that side: test_a_chat_and_a_report_get_their_terms_from_who_asks, below)
     sk, job = _report(agent)
     assert "ha_get_camera_image" not in sk.tools
     run(agent.jobs.run(sk, job))
     (r,) = agent.runs
-    assert {"ha_get_history", "ha_get_camera_image", "web_search"} <= r["tools"]
-    assert "mcp__vesta__ha_get_camera_image" in r["allowed"] and "WebSearch" in r["allowed"]
+    assert {"ha_get_history", "web_search", "send_message", "run_skill_script"} <= r["tools"]
+    assert "ha_get_camera_image" not in r["tools"] and not r["tools"] & tool_access.ACTS
+    assert "mcp__vesta__ha_get_camera_image" not in r["allowed"] and "WebSearch" in r["allowed"]
 
 
 def test_a_report_asked_for_by_the_facility_manager_uses_what_they_may(agent, monkeypatch):
@@ -366,7 +369,7 @@ def test_whether_a_skill_works_is_one_answer():
         == h["line"]
     all_on = tool_access.health(Policy({"ha_read_tools": ["ha_get_state", "ha_get_history"]}), server, sk)
     assert all_on["line"] is None and all_on["without"] == [] and all(t["on"] for t in all_on["tools"])    # nothing to say
-    assert tool_access.health(Policy({}), server, SimpleNamespace(tools=None))["line"] == "Its skill.yaml lists no tool: its reports get every tool switched on."
+    assert tool_access.health(Policy({}), server, SimpleNamespace(tools=None))["line"] == "Its skill.yaml lists no tool."
     assert tool_access.health(Policy({}), server, SimpleNamespace(tools=[]))["line"] == "None: the AI needs no tool of its own for this skill."
 
 
@@ -406,7 +409,9 @@ def test_a_chat_and_a_report_get_their_terms_from_who_asks(agent):
     c = chat_terms(agent.s, pol, agent.server_tools, fm, FM)
     assert c.profile == agent.s.profile and c.limit_usd == agent.s.reply_limit_usd and "ha_get_camera_image" not in c.tools
     cfg = {"profile": "economy", "limit_usd": 2}
-    assert job_terms(pol, agent.server_tools, "fm-weekly", cfg, None).tools >= {"ha_get_camera_image", "web_search"}
+    lists = ["ha_get_camera_image", "web_search"]            # on schedule: what the skill lists (no role to decide by)
+    assert job_terms(pol, agent.server_tools, "fm-weekly", cfg, None, lists=lists).tools >= set(lists)
+    assert "ha_get_camera_image" not in job_terms(pol, agent.server_tools, "fm-weekly", cfg, None).tools
     asked = job_terms(pol, agent.server_tools, "fm-weekly", cfg, Origin(FM_CHAT, JOB, job="fm-weekly", role="fm"))
     assert "ha_get_camera_image" not in asked.tools and asked.model == "haiku" and asked.limit_usd == 2
     assert asked.who == "job:fm-weekly"

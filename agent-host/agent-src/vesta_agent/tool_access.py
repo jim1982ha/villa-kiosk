@@ -15,11 +15,17 @@ Three switches decide it, all in policy.yaml, all edited on the page (Rules › 
 ⚠️ WHO ASKS DECIDES, NEVER THE SKILL (owner, 2026-10-10: "the report skill shall never limit the tool access. Only
 the user role shall control what is available, and the skill shall adjust to it"). A run gets what is switched on
 for whoever triggered it (allowed_for): the owner everything, the facility manager — or anyone in the facility
-manager's chat — less tool_access.fm, a scheduled job (SYSTEM: nobody asked) everything. A skill's `tools:` list
-limits nothing and stops nothing: it says what the skill uses, so the AI is told what this run lacks and works
-without it (unavailable), and the page offers to switch it on. Until 0.6.112 the list was the report's whole
-tool set (the weekly report skipped web search until the owner edited skill.yaml) and a tool switched off
-stopped the skill's reports altogether.
+manager's chat — less tool_access.fm. A skill's `tools:` list stops nothing: it says what the skill uses, so the AI
+is told what this run lacks and works without it (unavailable), and the page offers to switch it on. Until 0.6.112
+the list was the report's whole tool set (the weekly report skipped web search until the owner edited skill.yaml) and
+a tool switched off stopped the skill's reports altogether.
+
+⚠️ NOBODY ASKED: THE JOB'S OWN LIST DECIDES (security audit, 2026-12-25, A2-3; owner, 2026-12-25: "a report on a
+schedule gets only the tools its skill lists, because nobody asked for it and so no role decides. A report a person
+asks for keeps your rule unchanged"). Until now a scheduled report got every tool switched on, and text planted in
+what it read (a device's name, a log line) could have it message every chat, raise faults and send Approve prompts. A
+scheduled job's run has only the tools its skill lists (`tools:`), among those switched on, with the few a job cannot
+work without (JOB_BASE): allowed_for_job. A skill with AI jobs that lists none says so on the page (health).
 
 ⚠️ ONE OWNER FOR "MAY THE AI USE THIS": tools.Toolbox builds only what allowed_for_*() returns, and the page
 draws its switches from catalog() — the page keeps no copy of these tables.
@@ -53,7 +59,8 @@ HA_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 #: What a person should know before switching a tool on (decision D5: the VESTA Agent user is an administrator).
 NOTES = {
-    "ha_eval_template": "needs an administrator account",
+    "ha_eval_template": "needs an administrator account · for the owner only: its answer is free text, which cannot "
+                        "be held to what another role may see",
     "ha_get_logs": "needs an administrator account · the logbook and the villa system's own log, never an app's",
     "ha_get_automation_traces": "needs an administrator account",
     "ha_config_get_automation": "needs an administrator account",
@@ -180,14 +187,26 @@ SYSTEM = "system"
 #: sensors the guest's screen hides): the tools of GUEST_TOOLS alone, the facility manager's refusals besides, every
 #: device they read held to the agreement's guest `reads` (profiles.Reads, at read_guard.refused and in each answer).
 GUEST = "guest"
-#: A guest's tools: those whose answer names each device it tells of, so each device the guest may not read is taken out
-#: of it (tools.without_hidden), and the skills' instructions. A tool that writes free text about the villa (a template, a
-#: device's or an automation's settings, the system's health, the agent's own record), a camera, or a skill's script
-#: (which reads what it likes) cannot be held to what the guest's tablet shows, and is not given.
-GUEST_TOOLS = frozenset({"ha_get_state", "ha_get_history", "ha_get_logs", "ha_search", "ha_get_overview",
-                         "ha_get_entity", "ha_list_floors_areas", "read_skill", "web_search"})
+#: The reading tools whose answer names each device it tells of (an `entity_id` on each record): the only ones an answer
+#: can be held to what a person may see, record by record (tools.without_hidden), and the look-ups an action a person
+#: asked for needs first (tools.Toolbox: a `direct` action still runs after them, after no other reading).
+NAMES_ITS_DEVICES = frozenset({"ha_get_state", "ha_get_history", "ha_search", "ha_get_entity", "ha_list_floors_areas"})
+#: A guest's tools: those alone, and the web. ⚠️ THE CODE MEETS THIS SENTENCE (security audit, 2026-12-25, A2-4): the
+#: set also held the logs (the villa system's own log is free text; a logbook line may carry no device), the overview
+#: (counts of every kind of device, the system's own details) and the skills' instructions (read_skill: each skill's
+#: full procedure with the villa's settings filled in). A tool that writes free text about the villa (a template, a
+#: device's or an automation's settings, the system's health, the agent's own record), a camera, a skill's script (which
+#: reads what it likes) or a skill's instructions cannot be held to what the guest's tablet shows, and is not given.
+GUEST_TOOLS = NAMES_ITS_DEVICES | {"web_search"}
 #: The tools that act: an action on the villa (and its approval), a fault recorded, a report started.
 ACTS = frozenset({"ha_call_service", "create_ticket", "start_job"})
+#: The owner's alone. ⚠️ A TEMPLATE ANSWERS FREE TEXT OVER THE WHOLE VILLA (security audit, 2026-12-25, A2-6): no filter
+#: can take a hidden device or who is home out of it, and what a template reads cannot be told from its text (it can
+#: build a device's id from pieces, or walk every state), so refusing "templates that name a hidden device" would only
+#: look like a rule. Whoever is not the owner does not have the tool: a set, checked where every run's tools are decided.
+OWNER_ONLY = frozenset({"ha_eval_template"})
+#: What every job's run has, whatever its skill lists: a job cannot do its work without them (OWN's ALWAYS).
+JOB_BASE = frozenset(k for k, v in OWN.items() if v[2] == ALWAYS)
 
 
 def allowed_for(policy: Policy, server_tools: list[dict], role: str | None, chat_id: int | None = None) -> set[str]:
@@ -201,10 +220,23 @@ def allowed_for(policy: Policy, server_tools: list[dict], role: str | None, chat
         return tools
     fm_group = chat_id is not None and policy.roster.group_role(chat_id) == "fm"     # the group's role: Roster.group_role
     if role != "owner" or fm_group:
-        tools = _without_groups(tools, fm_denied(policy))
+        tools = _without_groups(tools, fm_denied(policy)) - OWNER_ONLY
     if role == GUEST:
         tools = tools & GUEST_TOOLS
     return tools
+
+
+def allowed_for_job(policy: Policy, server_tools: list[dict], role: str | None, chat_id: int | None,
+                    lists: list[str] | None, audience: tuple[str, ...] = ()) -> set[str]:
+    """What a skill's AI job may use (the module's note). Asked for in a chat (`role`: the asker's): what that person
+    may use there, the skill's list limiting nothing (owner, 2026-10-10, kept 2026-12-25). On schedule (SYSTEM), for
+    `audience` (the roles its messages go to): only what the skill lists (`lists`: its skill.yaml `tools:`; None: it
+    lists none) and JOB_BASE, and the owner's own tools (OWNER_ONLY) only when it reports to the owner alone."""
+    tools = allowed_for(policy, server_tools, role, chat_id)
+    if role != SYSTEM:
+        return tools
+    tools &= set(lists or ()) | JOB_BASE
+    return tools if set(audience) == {"owner"} else tools - OWNER_ONLY
 
 
 def may_start_job(policy: Policy, server_tools: list[dict], person, chat_id: int | None) -> bool:
@@ -252,7 +284,14 @@ def health(policy: Policy, server_tools: list[dict] | None, skill, load_problem:
     without = unavailable(policy, server_tools, skill)
     tools = None if getattr(skill, "tools", None) is None else _tools(policy, _listing(server_tools), skill)
     if tools is None:
-        line = "Its skill.yaml lists no tool: its reports get every tool switched on."
+        # ⚠️ NEVER QUIETLY (owner's question, 2026-12-25): a skill the owner wrote or edited whose skill.yaml has no
+        # `tools:` keeps running on schedule, with nothing of the villa's system to read. Its reports are named here,
+        # with what to write, on the skills list and on the skill's page.
+        jobs = [str(j.get("name")) for j in getattr(skill, "schedule", None) or [] if j.get("prompt")]
+        line = ("Its skill.yaml lists no tool." if not jobs else
+                f"Its skill.yaml lists no tool: on schedule {', '.join(jobs)} "
+                f"{'reads' if len(jobs) == 1 else 'read'} nothing of the villa's system. Add a tools: line to its "
+                "skill.yaml naming the tools it uses (asked for in a chat, it has the asker's tools as before).")
     elif not tools:
         line = "None: the AI needs no tool of its own for this skill."
     elif not without:
@@ -324,7 +363,7 @@ def unavailable(policy: Policy, server_tools: list[dict] | None, skill, allowed:
                         "why": f"It uses {said}, switched off in {where('tools')}."})
         elif state == "on" and allowed is not None and t not in allowed:
             out.append({"tool": t, "label": name, "fix": None,
-                        "why": f"{said} is not for the person who asked (the facility manager's tools)."})
+                        "why": f"{said} is not one of this run's tools (who asked, or who it reports to, decides)."})
     return out
 
 

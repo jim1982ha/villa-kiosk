@@ -130,7 +130,9 @@ def test_one_occasion_answers_every_routing_question():
     from vesta_agent.routing import JOB, PRESS
     r = Routing(Policy({}, Roster.of(owner=[(GROUP, "Group")], fm=[(FM_PRIVATE, "FM")])))
     scheduled, talk, job, press = None, Origin(ASKER, CONVERSATION), Origin(ASKER, JOB), Origin(ASKER, PRESS)
-    assert [Routing.offered(o) for o in (scheduled, talk, job, press)] == [
+    # on schedule: the roles the job names (its audience), which nobody asking changes
+    assert Routing.offered(scheduled) == []
+    assert [Routing.offered(o, ("owner", "fm")) for o in (scheduled, talk, job, press)] == [
         ["owner", "fm"], ["here"], ["here"], ["here", "owner", "fm"]]
     assert [r.target("fm", o) for o in (scheduled, talk, job, press)] == [[FM_PRIVATE], [ASKER], [ASKER], [FM_PRIVATE]]
     assert [r.target("owner", o) for o in (scheduled, talk, press)] == [[GROUP], [ASKER], [GROUP]]   # a button may escalate

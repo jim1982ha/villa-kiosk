@@ -135,8 +135,8 @@ def test_a_job_asked_for_in_a_chat_sends_only_to_that_chat(agent):
     agent.tg.sent.clear()
     assert not run(plain.handler({"to": "fm", "text": "the weekly"})).get("is_error")
     assert [c for c, *_ in agent.tg.sent] == [ASKER]
-    # a scheduled job (no chat) sends to owner or fm
-    sched = next(t for t in tb.tool_objects(None, None) if t.name == "send_message")
+    # a scheduled job (no chat) sends to the roles it names (its audience)
+    sched = next(t for t in tb.tool_objects(None, None, audience=("owner", "fm")) if t.name == "send_message")
     assert sched.input_schema["properties"]["to"]["enum"] == ["owner", "fm"]
 
 

@@ -3,6 +3,8 @@ agent writes its answers in UTC ("…T04:20:12+00:00"), the villa an alert's ste
 Compared as text, a step sent before the AI's answer read as after it. Synthetic; ids invented."""
 from __future__ import annotations
 
+from vesta_agent import frame
+
 from vesta_agent.chat_facts import ChatFacts, SINCE
 from vesta_agent.in_progress import InProgress
 from vesta_agent.state import State
@@ -17,8 +19,9 @@ def facts(tmp_path) -> tuple[ChatFacts, State]:
 
 
 def told_lines(cf: ChatFacts) -> list[str]:
-    out = cf.now(CHAT).splitlines()
-    return out[out.index(SINCE) + 1:] if SINCE in out else []
+    told = cf.now(CHAT)
+    # what reached the chat is handed over as data from the villa, between frame.py's marks
+    return frame.found(told)[0].splitlines() if SINCE in told.splitlines() else []
 
 
 def test_since_your_last_answer_keeps_what_came_after_it_in_either_zone(tmp_path):
