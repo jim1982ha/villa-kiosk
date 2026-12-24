@@ -146,10 +146,16 @@ ck("  ...just over a quiet day, the wait is one step shorter (the second lock ag
    relock(quiet + 60) == first * 2, relock(quiet + 60))
 reset()
 end = tries(limit, 1000.0) + first + 2
-ck("  ...and back at no lock, the profile is forgotten: its next tries count as anyone's",
-   proxy._lock_strikes(role, end + quiet + 60) == 0 and role not in proxy._auth_locks)
-ck("  ...but the week's count is not emptied by a lock: the next wrong try locks again (the first wait)",
-   note(role, now=end + quiet + 60) == first)
+ck("  ...back at no lock, the profile stays on watch while the week still holds the tries of its lock",
+   proxy._lock_strikes(role, end + quiet + 60) == 0 and role in proxy._auth_locks)
+again = [note(role, now=end + quiet + 60 + i) for i in range(watch)]
+ck(f"  ...so one mistyped passcode locks nobody out, and the {watch}th wrong try locks again (the first wait)",
+   again == [0] * (watch - 1) + [first], again)
+reset()
+end = tries(limit, 1000.0) + first + 2
+ck("  ...and once the week has emptied, the profile is forgotten: its next tries count as anyone's",
+   proxy._lock_strikes(role, end + proxy.AUTH_GLOBAL_WINDOW_SECONDS + 60) == 0 and role not in proxy._auth_locks
+   and note(role, now=end + proxy.AUTH_GLOBAL_WINDOW_SECONDS + 60) == 0)
 
 # what a guesser gets, whatever the pace: every 4-digit passcode takes years
 def days_to_try(pace, codes: int = 10_000) -> float:
@@ -1142,6 +1148,11 @@ ck("a state_changed for a person is dropped, for a light forwarded",
 reg = _json.dumps({"type": "event", "event": {"event_type": "entity_registry_updated", "data": {"action": "update", "entity_id": "device_tracker.phone"}}})
 ck("  ...and so is a registry event naming one", relay("guest", reg) is None)
 registry = _json.dumps({"id": 4, "type": "result", "result": [{"entity_id": "person.owner", "name": "Owner"}, {"entity_id": "climate.ac", "name": "AC"}]})
+_row = _json.dumps({"id": 5, "type": "result", "result": [
+    {"entity_id": "climate.ac", "name": "AC", "device_id": "d1", "unique_id": "00:11:22:33", "config_entry_id": "c1"}]})
+ck("an entity's registry row reaches a guest without what names its hardware; the owner's is untouched",
+   _json.loads(relay("guest", _row))["result"] == [{"entity_id": "climate.ac", "name": "AC", "device_id": "d1"}]
+   and relay("owner", _row) is _row)
 ck("the entity registry listing is narrowed the same way", ids(relay("guest", registry)) == ["climate.ac"])
 # the logbook was read for the Cockpit's Recent activity alone; removed with it (owner, 2026-10-20) — no profile but the
 # owner may ask for it any more
@@ -1395,6 +1406,20 @@ ck(f"with {_n - 1} guest reports waiting open one more is accepted (the {_n}th);
    and proxy._fm_guest_limit_reason(_pile(_n), _plus(_pile(_n)))
    == f"{_n} reports are already waiting to be handled: no more can be added for now.",
    proxy._fm_guest_limit_reason(_pile(_n), _plus(_pile(_n))))
+_pid = lambda i: f"{i:032x}"
+_most = proxy.FM_EVIDENCE_WAITING_MAX_FILES
+_shot = lambda n: {**_greport("g2"), "photoIds": [_pid(i) for i in range(n)]}
+_real_stored, proxy._evidence_stored = proxy._evidence_stored, lambda i, ext: True
+ck(f"a guest's report with {_most} photos is accepted, with {_most + 1} refused, and said so",
+   proxy._fm_guest_limit_reason(_base, _with(_shot(_most))) is None
+   and proxy._fm_guest_limit_reason(_base, _with(_shot(_most + 1)))
+   == f"A report holds at most {_most} photos: remove some and send it again.")
+proxy._evidence_stored = lambda i, ext: i != _pid(1)
+ck("  ...and a report naming a photo that was never received is refused: its later upload would wait for no report",
+   proxy._fm_guest_limit_reason(_base, _with(_shot(1))) is None
+   and proxy._fm_guest_limit_reason(_base, _with(_shot(2)))
+   == "A photo of this report was not received: add it again, then send the report.")
+proxy._evidence_stored = _real_stored
 ck("  ...a report the facility manager has taken up no longer counts (the pile above holds one)",
    any(t["status"] != "open" and t["reportedBy"] == "guest" for t in _pile(_n - 1)["tickets"]))
 _tick = {"id": "t9", "status": "open", "reportedBy": "owner"}

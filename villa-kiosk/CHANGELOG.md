@@ -1,3 +1,11 @@
+## 2.496.1108
+
+- **After a lock has ended, one mistyped passcode no longer locks the profile again.** For a week after a lock, 5 wrong passcodes lock it again; before this fix a single one did.
+- **A Guest's report holds at most 20 photos, and only photos VESTA has received.** A report could name photos not sent yet, which let them pass the limit on waiting photos.
+- A Guest and the Facility Manager no longer receive the serial or hardware address stored with each of the villa's entities. No screen showed it.
+- The lock notice now says the way out: the sidebar of the villa's system is never locked, and restarting VESTA ends a lock.
+- Under the hood: a backport to main is proven against a fixed list of main's own folders, and only checks that ended in success count.
+
 ## 2.496.1107
 
 - This is the security release described under 2.496.1106, which was never built: its checks could not start because of a mistake in their own file. Nothing else changes.

@@ -621,6 +621,10 @@ def _shown_by_settings(doc, denied: frozenset) -> frozenset:
     return frozenset(e for e in shown if isinstance(e, str) and e)
 
 
+#: Fields of an entity's registry row no profile but the owner is given
+ENTITY_ROW_WITHHELD = frozenset({"unique_id", "config_entry_id", "config_subentry_id"})
+
+
 def _settings_show(role: str, entity_id: str) -> bool:
     """Whether the villa's settings give this profile this entity to show (_shown_by_settings), worked out once per
     change of the settings."""
@@ -735,7 +739,9 @@ def _relay_to_client(role: str, text: str, asked: dict | None = None) -> str | N
             return json.dumps(obj, separators=(",", ":"))
         if isinstance(res, list) and any(isinstance(e, dict) and "entity_id" in e for e in res):
             obj["result"] = [
-                e for e in res
+                # without what names the hardware behind it (a serial or an address), which no screen reads
+                {k: v for k, v in e.items() if k not in ENTITY_ROW_WITHHELD} if isinstance(e, dict) else e
+                for e in res
                 if not isinstance(e, dict) or "entity_id" not in e or _read_allowed(role, str(e["entity_id"]))
             ]
             return json.dumps(obj, separators=(",", ":"))
@@ -1843,16 +1849,19 @@ def _lock_seconds(strikes: int) -> int:
 
 def _lock_strikes(bucket: str, now: float) -> int:
     """The locks in a row this bucket stands at now: one fewer for each quiet stretch since its last lock ended
-    or its last wrong try after it. A bucket back at none is forgotten."""
+    or its last wrong try after it. A bucket back at none is forgotten once its window has emptied."""
     st = _auth_locks.get(bucket)
     if st is None:
         return 0
     if now < st["until"]:
         return st["strikes"]
-    left = st["strikes"] - int((now - st["quiet"]) // AUTH_GLOBAL_QUIET_SECONDS)
-    if left <= 0:
+    left = max(0, st["strikes"] - int((now - st["quiet"]) // AUTH_GLOBAL_QUIET_SECONDS))
+    # ⚠️ FORGOTTEN ONLY ONCE THE WINDOW NO LONGER HOLDS A LOCK'S WORTH OF TRIES (review, 2026-12-25): forgotten
+    # after one quiet day, with the fifty tries still counted for the week, the next single mistyped passcode locked
+    # the profile for everyone. Back at no strike it stays on watch: AUTH_MAX_FAILURES wrong tries lock it again.
+    if left == 0 and sum(1 for t in _auth_failures_global[bucket]
+                         if now - t < AUTH_GLOBAL_WINDOW_SECONDS) < AUTH_GLOBAL_MAX_FAILURES:
         _auth_locks.pop(bucket, None)
-        return 0
     return left
 
 
@@ -2151,9 +2160,8 @@ def _lock_notice(bucket: str, wait: int) -> str | None:
     door, secret = words
     return (f"<b>{door} locked for {_joined_duration(wait)}. Too many wrong {secret}s.</b>\n"
             f"<blockquote>The right {secret} is refused too until the lock ends. Devices already signed in keep "
-            f"working, and VESTA opened from the villa system's sidebar is not locked. A further lock lasts twice "
-            f"as long, up to {_joined_duration(AUTH_GLOBAL_LOCKOUT_MAX_SECONDS)}. Restarting VESTA ends the "
-            f"lock.</blockquote>")
+            f"working, and so does the sidebar of the villa's system. A further lock lasts twice as long, up to "
+            f"{_joined_duration(AUTH_GLOBAL_LOCKOUT_MAX_SECONDS)}. Restarting VESTA ends the lock.</blockquote>")
 
 
 _lock_tellings: set = set()
@@ -2778,6 +2786,16 @@ def _fm_guest_limit_reason(old, new) -> str | None:
     added = [t for t in tickets if isinstance(t, dict) and str(t.get("id")) not in have]
     if any(_fm_record_bytes(t) > FM_GUEST_REPORT_MAX_BYTES for t in added):
         return "This report is too long: shorten its text and send it again."
+    # ⚠️ ONLY PHOTOS ALREADY RECEIVED, AND NO MORE THAN MAY WAIT (review, 2026-12-25): a report naming ids not stored
+    # yet made every later upload under them "already in a report", outside the waiting limit.
+    for t in added:
+        for field, ext in FM_EVIDENCE_KINDS:
+            ids = _fm_record_evidence_ids(t, field)
+            if len(ids) > FM_EVIDENCE_WAITING_MAX_FILES:
+                return (f"A report holds at most {FM_EVIDENCE_WAITING_MAX_FILES} {FM_EVIDENCE_WORDS[field]}: "
+                        "remove some and send it again.")
+            if not all(_evidence_stored(i, ext) for i in ids):
+                return "A photo of this report was not received: add it again, then send the report."
     waiting = sum(1 for t in tickets if isinstance(t, dict) and t.get("reportedBy") == "guest" and t.get("status") == "open")
     if added and waiting > FM_GUEST_MAX_OPEN_REPORTS:
         return (f"{FM_GUEST_MAX_OPEN_REPORTS} reports are already waiting to be handled: "
@@ -4246,6 +4264,12 @@ def _prune_fm_evidence() -> int:
     return removed
 
 
+def _evidence_stored(evidence_id, ext: str) -> bool:
+    """Whether a file is stored under this id."""
+    return (isinstance(evidence_id, str) and bool(FM_EVIDENCE_ID_RE.fullmatch(evidence_id))
+            and os.path.isfile(os.path.join(_data(FM_EVIDENCE_NAME), f"{evidence_id}{ext}")))
+
+
 def _evidence_bytes(ids, ext: str) -> int:
     """The sizes together of the stored files these ids name (one not stored counts nothing)."""
     total = 0
@@ -4300,7 +4324,7 @@ async def fm_evidence_post_handler(request: web.Request) -> web.Response:
     return await _store_evidence(request, facility=_may(_role_for(request), "manageFacility"))
 
 
-async def _store_evidence(request: web.Request, ext: str = ".jpg", facility: bool = True) -> web.Response:
+async def _store_evidence(request: web.Request, ext: str = ".jpg", *, facility: bool) -> web.Response:
     """The upload itself, for whichever door let the caller in: the app's
     (/fm-evidence) or the VESTA Agent's (/agent/v1/fm-evidence, /agent/v1/fm-document). Same id rule,
     size cap, type check and atomic write for every kind — one copy of the checks. `ext`: .jpg a photo, .html a
@@ -4623,14 +4647,14 @@ agent_fm_put_handler = _store_put_handler(
 
 async def agent_fm_evidence_handler(request: web.Request) -> web.Response:
     """Attach a photo: the same checks and limits as the app's upload."""
-    return await _store_evidence(request)
+    return await _store_evidence(request, facility=True)
 
 
 async def agent_fm_document_handler(request: web.Request) -> web.Response:
     """Store one HTML page: a fault's (the investigation report a person asked to keep with it: owner, 2026-10-11),
     referenced by its documentIds and deleted with it (_fm_after_write); or a report's (ticket 20 of "One inbox"), named
     by a kept VESTA message's `page` and kept while that message is (_report_pages), then the records-kept days."""
-    return await _store_evidence(request, ".html")
+    return await _store_evidence(request, ".html", facility=True)
 
 
 # ── Presence (PLAN A7) ───────────────────────────────────────────────────────

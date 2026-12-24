@@ -62,14 +62,14 @@ jobs:
           dev=$(git rev-parse -q --verify 'HEAD^2') || no "not a merge"
           git rev-parse -q --verify 'HEAD^3' >/dev/null && no "more than two parents"
           git merge-base --is-ancestor "$dev" origin/dev2 || no "its second parent is not on dev2"
-          # main's own folders: at the top of main before the merge, absent from dev2
-          keep=$(comm -23 <(git ls-tree --name-only 'HEAD^1' | sort) <(git ls-tree --name-only "$dev" | sort))
-          stray=$(git diff --name-only "$dev" HEAD | cut -d/ -f1 | sort -u | grep -vxF -f <(printf '%s\n' "$keep" /dev/null) || true)
+          # main's own folders, written by CI alone: named here, never read from the pushed commit (a new
+          # top-level file on its first parent, say a build tool's config, would otherwise pass as "main's own")
+          stray=$(git diff --name-only "$dev" HEAD | cut -d/ -f1 | sort -u | grep -vxF -e villa-kiosk-dev2 -e vesta-agent-dev || true)
           [ -z "$stray" ] || no "its tree differs from dev2 in: $(echo $stray)"
           runs=$(gh api "repos/$REPO/actions/runs?head_sha=$dev&per_page=50") || no "dev2's CI could not be read"
           echo "$runs" | jq -e '(.workflow_runs | length) > 0
             and all(.workflow_runs[]; .status == "completed")
-            and (any(.workflow_runs[]; .conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | not)' >/dev/null \
+            and all(.workflow_runs[]; .conclusion == "success" or .conclusion == "skipped")' >/dev/null \
             || no "dev2's CI for $dev is not green"
           echo "a proven backport of dev2 $dev"; echo "proven=true" >> "$GITHUB_OUTPUT"
 
