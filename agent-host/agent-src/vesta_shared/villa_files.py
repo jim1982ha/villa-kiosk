@@ -9,6 +9,7 @@ reads, only how the villa's files get it.
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 
@@ -228,6 +229,24 @@ def write_package(path: str = PACKAGE_FILE) -> bool:
 VISIT_FILE = os.path.join(os.path.dirname(__file__), "..", "homeassistant", "packages", "vesta_visit.yaml")
 VISIT_BEGIN = "        # VISIT WORDS: written by vesta_shared.villa_files.package_visit_words — python -m vesta_shared.villa_files"
 VISIT_END = "        # END VISIT WORDS"
+
+
+@functools.lru_cache(maxsize=None)
+def visit_scripts(path: str = VISIT_FILE) -> frozenset[str]:
+    """The scripts the villa's visit package defines ("script.vesta_visit_tell"): the only ones the Agent runs when a
+    villa's event names its tell script (actions.Actions.tell_villa). None when the package cannot be read.
+
+    ⚠️ THE AGREED SCRIPT, NEVER ANY SCRIPT AN EVENT NAMES (security audit 2026-12-25, A1-3): the name came from the
+    event alone, so anything able to fire a `vesta_critical_event` on Home Assistant's bus made the Agent run a script
+    of its choice, outside the Agent's rules for actions. The agreement is the package shipped beside this code: its
+    `script:` block, read here, never a name written in the Agent."""
+    import yaml
+    try:
+        with open(path, encoding="utf-8") as f:
+            scripts = (yaml.safe_load(f) or {}).get("script")
+    except (OSError, yaml.YAMLError, AttributeError):
+        return frozenset()
+    return frozenset(f"script.{name}" for name in scripts) if isinstance(scripts, dict) else frozenset()
 
 
 def visit_words(said: dict, buttons: list) -> dict:

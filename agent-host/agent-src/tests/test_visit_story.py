@@ -29,7 +29,9 @@ from vesta_shared.store import Store
 
 OWNER, FM = 111, 222
 RULE, UID = "automation.critical_presence_guard_example", "9900"
-RECORD, SCRIPT = "sensor.example_visit", "script.example_visit_tell"
+# the tell script is the one the villa's visit package defines (homeassistant/packages/vesta_visit.yaml): the Agent
+# runs no other (actions.Actions.tell_villa)
+RECORD, SCRIPT = "sensor.example_visit", "script.vesta_visit_tell"
 EMPTY_SENSOR, SIREN = "binary_sensor.example_villa_empty", "switch.example_siren"
 PARKING, ENTRANCE, WATERWALL = "binary_sensor.example_parking_motion", "binary_sensor.example_entrance_motion", \
     "binary_sensor.example_waterwall_motion"
@@ -1011,6 +1013,10 @@ def test_the_sheet_reads_only_the_media_folder_and_the_villa_is_told_only_throug
     Writer.calls = []
     v.actions.writer_factory = Writer
     assert asyncio.run(v.actions.tell_villa("switch.example_siren", {"x": 1})) is False and Writer.calls == []
+    # security audit 2026-12-25 (A1-3): a script the villa's visit package does not define is never run, whatever
+    # event named it
+    assert asyncio.run(v.actions.tell_villa("script.example_open_gate", {"x": 1})) is False and Writer.calls == []
+    assert [c for c in v.state.calls("refused") if "example_open_gate" in c["detail"]]
     assert asyncio.run(v.actions.tell_villa(SCRIPT, {"x": 1})) is True and Writer.calls == [("script", SCRIPT.split(".")[1], {"x": 1})]
 
 
@@ -1147,3 +1153,21 @@ def test_a_visits_photo_caption_is_in_the_one_layout(tmp_path, kiosk, media):
         assert last == bottom(caption) == story(v, chat, 1)[-1]
         kinds = [(e["type"], e["offset"]) for e in telegram_entities(caption)]
         assert kinds[0] == ("bold", 0) and ("italic", tg_len(caption) - tg_len(last)) in kinds, kinds
+
+
+def test_a_script_the_villas_event_names_is_run_only_when_the_visit_package_defines_it(tmp_path, kiosk, media):
+    # security audit 2026-12-25 (A1-3): whatever fired a vesta_critical_event chose the script the Agent ran, outside
+    # the Agent's rules for actions. Only the visit package's own script is run; the alert itself still reaches every chat
+    v = villa(tmp_path, kiosk)
+    vi = Visit(media=media)
+    vi.add("motion", PARKING, "18:20:16", photo=True)
+    ev = vi.event("opened")
+    ev["visit"]["tell_script"] = "script.example_open_gate"
+    play(v, send(ev))
+    assert Writer.calls == [], "no script the package does not define is run"
+    assert [c for c in v.state.calls("refused") if "example_open_gate" in c["detail"]], "and the refusal is recorded"
+    assert copy(v, OWNER) and copy(v, FM), "the alert is shown all the same"
+    # the package's own script, named by the next step, is run as before
+    vi.add("motion", ENTRANCE, "18:34:47", photo=True)
+    play(v, send(vi.event()))
+    assert Writer.calls and {(d, s) for d, s, _data in Writer.calls} == {("script", SCRIPT.split(".")[1])}

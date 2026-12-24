@@ -53,6 +53,37 @@ ANSWERS: dict[str, dict[str, str]] = {
         "ja": "{label}：記録しました。", "ko": "{label}: 기록됨."},
     # English only: {where} is the Kiosk's own screen name, and an unlisted chat reads English anyway
     "not_listed": {"en": "This chat is not on the villa's lists. Ask the owner to add it in {where}."},
+    # ⚠️ A NAME THE PERSON CHOSE IS SAID AS SUCH (security audit 2026-12-25, A1-5): a member of a listed group with no
+    # entry of their own is named by Telegram's first name, which they set themselves; a request read "Asked by
+    # <that name>" and its record "Approved … (<that name>)", as for a person the lists name. English only, as every
+    # name: one name per person for every chat (roster.Roster.member).
+    "unlisted_member": {"en": "{name} ({group}, not listed)"},
+    "unlisted_nameless": {"en": "a member of {group} (not listed)"},
+    # ⚠️ SAID ONCE, WITH WHEN TO ASK AGAIN (security audit 2026-12-25, A1-6): the answers one person, or one chat, may
+    # get from the AI within the window (allowance.py). {n}, {window} and {wait} are the settings' own values
+    # (chat.answers_per_person, chat.answers_per_chat, people.count_window_minutes), never typed here.
+    "answers_person": {
+        "en": "You have had {n} answers in {window}, the most one person may get. Ask again in {wait}.",
+        "fr": "Vous avez reçu {n} réponses en {window}, le maximum pour une personne. Réessayez dans {wait}.",
+        "id": "Anda sudah mendapat {n} jawaban dalam {window}, batas untuk satu orang. Tanyakan lagi dalam {wait}.",
+        "de": "Sie haben in {window} {n} Antworten erhalten, das Maximum für eine Person. Fragen Sie in {wait} erneut.",
+        "es": "Ha recibido {n} respuestas en {window}, el máximo para una persona. Vuelva a preguntar en {wait}.",
+        "it": "Hai ricevuto {n} risposte in {window}, il massimo per una persona. Chiedi di nuovo tra {wait}.",
+        "nl": "U hebt in {window} {n} antwoorden gekregen, het maximum voor één persoon. Vraag het over {wait} opnieuw.",
+        "zh": "您在{window}内已收到{n}条回复，已达每人上限。请在{wait}后再问。",
+        "ja": "{window}で{n}件の回答を受け取りました。1人あたりの上限です。{wait}後にもう一度お尋ねください。",
+        "ko": "{window} 동안 답변 {n}개를 받았습니다. 한 사람의 한도입니다. {wait} 후에 다시 물어보세요."},
+    "answers_chat": {
+        "en": "This chat has had {n} answers in {window}, the most one chat may get. Ask again in {wait}.",
+        "fr": "Cette discussion a reçu {n} réponses en {window}, le maximum pour une discussion. Réessayez dans {wait}.",
+        "id": "Obrolan ini sudah mendapat {n} jawaban dalam {window}, batas untuk satu obrolan. Tanyakan lagi dalam {wait}.",
+        "de": "Dieser Chat hat in {window} {n} Antworten erhalten, das Maximum für einen Chat. Fragen Sie in {wait} erneut.",
+        "es": "Este chat ha recibido {n} respuestas en {window}, el máximo para un chat. Vuelva a preguntar en {wait}.",
+        "it": "Questa chat ha ricevuto {n} risposte in {window}, il massimo per una chat. Chiedi di nuovo tra {wait}.",
+        "nl": "Deze chat heeft in {window} {n} antwoorden gekregen, het maximum voor één chat. Vraag het over {wait} opnieuw.",
+        "zh": "此聊天在{window}内已收到{n}条回复，已达每个聊天的上限。请在{wait}后再问。",
+        "ja": "このチャットは{window}で{n}件の回答を受け取りました。1チャットあたりの上限です。{wait}後にもう一度お尋ねください。",
+        "ko": "이 채팅은 {window} 동안 답변 {n}개를 받았습니다. 한 채팅의 한도입니다. {wait} 후에 다시 물어보세요."},
     "not_yours": {
         "en": "Only the person who asked can continue this answer.",
         "fr": "Seule la personne qui a posé la question peut poursuivre cette réponse.",

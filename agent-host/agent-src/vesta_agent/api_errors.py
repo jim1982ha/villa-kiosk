@@ -16,6 +16,9 @@ CREDIT, KEY, RATE, BUSY, OFFLINE, TOO_LONG, UNKNOWN = (
 #: No key at all in the app's Configuration: never what Anthropic answers (it would say KEY), only what the AI link
 #: knows before asking (ai_link.py; architecture review 2026-12-05: an empty key read "Anthropic refused the API key").
 NO_KEY = "no_key"
+#: The day's spending on the AI is reached (allowance.day_spent): never what Anthropic answers, the Agent's own stop
+#: before a run starts (runner.run; security audit 2026-12-25, A2-5). It ends by itself with the villa's day.
+DAILY = "daily_limit"
 
 _OFFLINE_WORDS = ("connection error", "econnrefused", "enotfound", "etimedout", "econnreset", "eai_again",
                   "getaddrinfo", "fetch failed", "network", "timed out", "timeout", "socket hang up",
@@ -57,6 +60,10 @@ CAUSES: dict[str, tuple[str, str, str | None]] = {
     KEY: ("Anthropic refused the API key",
           "The owner can check it in the VESTA Agent app's Configuration.",
           "Check \"Anthropic API key\" in the VESTA Agent app's Configuration, then restart the app."),
+    DAILY: ("the AI has reached the most it may cost in one day",
+            "It answers again tomorrow.",
+            "It answers again tomorrow. The amount is \"ai.daily_spend_usd\" on the VESTA Agent page (Limits); the "
+            "Costs tab shows what today's runs cost."),
     RATE: ("too many requests to Anthropic at the moment", "Try again in a minute.", None),
     BUSY: ("Anthropic's servers are overloaded or down at the moment", "Try again in a few minutes.", None),
     OFFLINE: ("Anthropic could not be reached (the villa's internet connection may be down)",
@@ -83,11 +90,11 @@ NEEDS_THE_OWNER = {k: f"The VESTA Agent has stopped answering: {c}. {owner}" for
                    if owner}
 
 #: A failed resume is retried once in a new conversation — never for these: a new conversation fails the same way.
-NO_RETRY = {CREDIT, KEY, NO_KEY, RATE, BUSY, OFFLINE}
+NO_RETRY = {CREDIT, KEY, NO_KEY, DAILY, RATE, BUSY, OFFLINE}
 
 #: The AI cannot answer anyone now (ai_down.py offers the reports that need no AI). The same kinds today, a
 #: different question: kept apart so that changing one never changes the other.
-AI_DOWN = frozenset({CREDIT, KEY, NO_KEY, RATE, BUSY, OFFLINE})
+AI_DOWN = frozenset({CREDIT, KEY, NO_KEY, DAILY, RATE, BUSY, OFFLINE})
 
 #: A problem that lasts until something changes it, so the AI link holds it between runs (ai_link.py): a busy or
 #: rate-limited minute is not an outage.

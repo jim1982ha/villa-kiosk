@@ -34,6 +34,20 @@ ANONYMOUS_TELEGRAM_IDS = {1087968824, 136817688, 777000}
 NOT_LISTED = press_answer("not_listed", where=villa_recipients.WHERE)
 
 
+def unlisted_name(chosen: str | None, group: str) -> str:
+    """How a member of the listed group `group` with no entry of their own is named, wherever a name is shown (who
+    asked, who approved, who pressed Done, the Costs tab): "Anna (Staff, not listed)"; with no name from Telegram, "a
+    member of Staff (not listed)".
+
+    ⚠️ NEVER THE CHOSEN NAME ALONE (security audit 2026-12-25, A1-5): `chosen` is Telegram's first name, which anyone
+    sets to anything: called like the owner, a member's request read "Asked by <the owner's name>" in the owner's chats
+    and its record "Approved … (<the owner's name>)". A person the lists name is named by the lists (name_in) and never
+    reads so; the group and "not listed" are added here, the one place a chosen name becomes a person's name."""
+    chosen = " ".join(str(chosen or "").split())
+    return press_answer("unlisted_member", name=chosen, group=group) if chosen else \
+        press_answer("unlisted_nameless", group=group)
+
+
 @dataclass
 class Person:
     telegram_id: int
@@ -230,8 +244,7 @@ class Roster:
             return p if (p.role, p.name, p.language) == (role, name, language) else \
                 Person(p.telegram_id, name, role, language)
         group = next((e for e in self.entries if e.telegram_id == int(chat_id) and e.role == role), None)
-        return Person(int(telegram_id), (name or "").strip() or f"a member of {group.name if group else 'the group'}",
-                      role, language)
+        return Person(int(telegram_id), unlisted_name(name, group.name if group else "the group"), role, language)
 
     def may_approve_in(self, chat_id: int, required_role: str | None) -> bool:
         """Can someone acting in `chat_id` approve a request that needs `required_role`? The rule of `member`: a private

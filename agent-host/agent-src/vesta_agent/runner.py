@@ -24,7 +24,8 @@ from zoneinfo import ZoneInfo
 import json
 
 from . import __version__
-from .api_errors import KEY, NO_RETRY, classify
+from . import allowance
+from .api_errors import DAILY, KEY, NO_RETRY, classify
 from .redact import scrub
 from vesta_shared.limits import limit
 from vesta_shared.agent_records import RUN, RUN_CUT, run_cost, session_before, turn_cost
@@ -401,6 +402,19 @@ async def run(settings, system_prompt: str, prompt: str, kit, terms, state, resu
                         "asked": kept_asked(asked, _secrets(settings)), "problem": KEY, "steps": [],
                         "skills": skills_of(terms.skill, []), "session": resume, "session_total_usd": None})
         return RunResult("", resume, False, 0.0, [], err, KEY)
+    if allowance.day_spent(state, settings.timezone):
+        # ⚠️ NO RUN PAST THE DAY'S SPENDING (security audit 2026-12-25, A2-5: the only limit was each reply's own, so a
+        # person writing all day spent without end). Every AI run starts here, whoever asked (a chat, a report, a
+        # translation, a photo pick): recorded and answered as that stop, at once, like the refused key above
+        log.warning("The AI has cost %s USD today, the most it may in one day (ai.daily_spend_usd): no run started "
+                    "for %s", allowance.daily_usd(), terms.who)
+        err = "the day's spending reached"
+        none = {k: 0 for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
+        state.log(RUN, {"who": terms.who, "cost_usd": 0.0, "stopped_at_limit": False, "denied": [], "error": err,
+                        "profile": terms.profile, "model": terms.model, "tokens": none, "turns": 0, "ms": 0,
+                        "asked": kept_asked(asked, _secrets(settings)), "problem": DAILY, "steps": [],
+                        "skills": skills_of(terms.skill, []), "session": resume, "session_total_usd": None})
+        return RunResult("", resume, False, 0.0, [], err, DAILY)
     clean_environ()
     # the library's first load takes over a second (longer on the villa's small computer): in a thread, so the
     # Agent's other work goes on meanwhile and nothing stands still (standstill.py)

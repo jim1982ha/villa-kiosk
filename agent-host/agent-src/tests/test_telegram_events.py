@@ -100,7 +100,9 @@ def test_an_unlisted_person_is_sent_to_the_kiosks_lists_in_private_and_a_listed_
     agent.tg.sent.clear()
     # owner, 2026-10-10: "any person from a Telegram group shall inherit from the group role" — no People row needed
     run(agent.on_ha_event("telegram_text", text_event(GROUP, STRANGER, "@Villa_Test_bot hi")))
-    assert agent.conversed == [(GROUP, "X", "hi")]                            # answered, named as Telegram names them
+    # answered, named as Telegram names them, with the group and "not listed": the name is their own choice (security
+    # audit 2026-12-25, A1-5)
+    assert agent.conversed == [(GROUP, "X (Facility manager chat, not listed)", "hi")]
     assert agent.policy().roster.member(STRANGER, GROUP).role == "fm"                # listed for both roles: the narrower
     assert agent.policy().roster.member(STRANGER, STRANGER) is None                  # a member only in the group
 

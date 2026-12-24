@@ -27,9 +27,9 @@ from typing import Any, Callable
 from vesta_shared.message_format import ROLE_WORDS
 from vesta_shared.ha_client import error_chars, error_short_chars
 from vesta_shared import automation_words as AW  # an automation in words: one writer
-from vesta_shared import villa_recipients
+from vesta_shared import villa_files, villa_recipients
 
-from . import button_data
+from . import allowance, button_data
 from .approvals import note as approval_note
 from .siren import WHILE_EMPTY, withdrawn_now
 from .policy import Decision, Policy, action_hash
@@ -206,6 +206,8 @@ class Actions:
         # the villa empty or not NOW (vesta_shared.occupancy.now: the Kiosk's pick, read live): a request asked only
         # while the villa is empty (`while_empty`, the siren's gate) is read against it at the press
         self.villa_now = villa_now
+        # the approval requests one person, and one chat, may have sent within the window (allowance.py)
+        self.requests_pace = allowance.Pace(allowance.requests_per_person, allowance.requests_per_chat)
 
     def occupied(self) -> bool:
         """A known person is in the villa now (occupancy.siren_now). Only a reading that says so: unknown is not."""
@@ -272,6 +274,18 @@ class Actions:
         elif not targets:
             self.state.log("refused", dict(base, reason="no chat to ask in"))
             return "Refused: no chat to ask in.", None
+        if requester is not None:
+            # ⚠️ A PERSON'S OWN REQUESTS ARE COUNTED (security audit 2026-12-25, A1-6): each allowed call posted another
+            # Approve request in every owner chat, without end. Never one no person asked for (an alert's, the siren's
+            # question on a visit, a job's: no requester)
+            over = self.requests_pace.full(requester.telegram_id, origin_chat)
+            if over is not None:
+                self.state.log("refused", dict(base, reason=f"the approval requests of this {over.whose} are full "
+                                                            f"({over.most} in the window)"))
+                log.info("No approval request for %s.%s on %s, asked by %s: the %s's %d requests of the window are "
+                         "used", domain, service, _ids(entity_id), requester.name, over.whose, over.most)
+                return allowance.requests_said(over, requester.name), None
+            self.requests_pace.take(requester.telegram_id, origin_chat)
         text = plain(d, self.names)
         action = {"domain": d.domain, "service": d.service, "entity_ids": d.entity_ids, "data": d.data, "plain": text,
                   **({WHILE_EMPTY: True} if while_empty else {})}
@@ -418,13 +432,23 @@ class Actions:
     # ------------------------------------------------------------------ the villa told of its visit
     async def tell_villa(self, script: str, data: dict) -> bool:
         """The villa's own script `script` run with `data`: VESTA telling the villa what it did with a visit (visit.py)
-        — the cards it shows, that it holds the visit, an answer, a reminder sent. Only a script, and only the one the
-        villa's own event named (the alert desk passes it on, never a name written in the agent): it writes the villa's
-        record of its visit, it acts on no device. ⚠️ GATED HERE, NEVER BY THE AI (rules/agent-code.md "The engine
-        delivers what must be seen"); its call recorded like every other."""
+        — the cards it shows, that it holds the visit, an answer, a reminder sent. Only a script, and only one the
+        villa's visit package defines (villa_files.visit_scripts: the agreement with the villa, never a name written in
+        the agent), named by the villa's own event (the alert desk passes it on): it writes the villa's record of its
+        visit, it acts on no device. ⚠️ GATED HERE, NEVER BY THE AI (rules/agent-code.md "The engine
+        delivers what must be seen"); its call recorded like every other.
+
+        ⚠️ ANOTHER SCRIPT IS REFUSED (security audit 2026-12-25, A1-3): any "script.<name>" an event named was run,
+        whatever the Agent's rules for actions said and with "The agent may act on the villa" off."""
         domain, _, service = str(script).partition(".")
         if domain != "script" or not service or "." in service:
             self.state.log("refused", {"system": True, "domain": domain, "service": service, "reason": "not a script"})
+            return False
+        if f"script.{service}" not in villa_files.visit_scripts():
+            self.state.log("refused", {"system": True, "domain": domain, "service": service,
+                                       "reason": "not a script of the villa's visit package"})
+            log.warning("Refused to run script.%s for a visit: the villa's event named it, the villa's visit package "
+                        "does not define it", service[:error_short_chars()])
             return False
         try:
             await asyncio.to_thread(self.writer_factory().call_service, "script", service, dict(data))
