@@ -1254,11 +1254,8 @@ export class SceneManager {
       // else the default ground-floor spawn (walkerSpawn.pickSpawn). Either way switch to that floor FIRST
       // so grounding settles on the right storey, and face open space (not a wall).
       if (this.loadedMeshes.length) {
-        const t0 = performance.now();
-        const spawn = this.lastNavigatedRoom
-          ? this.roomSpawn(this.lastNavigatedRoom)
-          : this.firstPersonSpawn();
-        tapDebug(`spawn: found in ${Math.round(performance.now() - t0)} ms`);
+        const room = this.lastNavigatedRoom;
+        const spawn = this.toldSpawn(room, (log) => (room ? this.roomSpawn(room, log) : this.firstPersonSpawn(log)));
         this.floors.switchToFloor(spawn.floor);
         this.camera.teleport(spawn, true);
       }
@@ -1369,14 +1366,30 @@ export class SceneManager {
   }
 
   /** The default first-person landing — walkerSpawn.pickSpawn. */
-  private firstPersonSpawn(): TeleportPoint {
+  private firstPersonSpawn(log: (line: string) => void = (l) => tapDebug(l)): TeleportPoint {
     const w = this.spawnWorld();
-    return pickSpawn(w, this.calibratedPoints, () => this.staircaseSpawn(w), (l) => tapDebug(l));
+    return pickSpawn(w, this.calibratedPoints, () => this.staircaseSpawn(w), log);
   }
 
   /** Into the room picked in overview — walkerSpawn.roomSpawn. */
-  private roomSpawn(room: TeleportPoint): TeleportPoint {
-    return roomSpawn(this.spawnWorld(), room, (l) => tapDebug(l));
+  private roomSpawn(room: TeleportPoint, log: (line: string) => void = (l) => tapDebug(l)): TeleportPoint {
+    return roomSpawn(this.spawnWorld(), room, log);
+  }
+
+  /** A landing `make` found, for the spot `asked` (null: the default landing), told in the device telemetry
+   *  (`spawn`: the room, how far it was moved and why, the floor, the time) as well as on the debug channel. */
+  private toldSpawn(asked: TeleportPoint | null, make: (log: (line: string) => void) => TeleportPoint): TeleportPoint {
+    const lines: string[] = [];
+    const t0 = performance.now();
+    const spawn = make((l) => { lines.push(l); tapDebug(l); });
+    const ms = Math.round(performance.now() - t0);
+    const from = asked?.position;
+    const movedM = from ? Math.round(Math.hypot(spawn.position.x - from.x, spawn.position.z - from.z) * 10) / 10 : 0;
+    const why = lines.find((l) => /not clear/.test(l))?.replace(/^spawn: /, "").replace(/^\([^)]*\) /, "");
+    reportTelemetry("spawn", { room: spawn.name, asked: !!asked, movedM, ...(why ? { why } : {}),
+      floorY: Math.round((spawn.position.y - this.eyeHeight()) * 100) / 100, ms });
+    tapDebug(`spawn: found in ${ms} ms`);
+    return spawn;
   }
 
   /** A horizontal look-target facing the MOST OPEN direction from (x,z): probe
@@ -1507,7 +1520,7 @@ export class SceneManager {
     if (this.viewMode === "overview") this.focusRooms([point.name], point.position);
     // walking: into the room as the overview switch lands there (walkerSpawn.roomSpawn: its floor, clear of furniture)
     else {
-      const spawn = this.roomSpawn(point);
+      const spawn = this.toldSpawn(point, (log) => this.roomSpawn(point, log));
       this.floors.switchToFloor(spawn.floor);   // its storey shown first, as the overview switch does (setViewMode)
       this.camera.teleport(spawn);
     }

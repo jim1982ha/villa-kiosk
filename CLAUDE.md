@@ -53,6 +53,9 @@ the proxy (`ship` runs it when the proxy is staged). Never move it under `tests/
 villa data, the security suite, issue notes) never reach the repository. `tests/` is gitignored with tracked
 exceptions: ask `git ls-files` / `git check-ignore -v`, never `.gitignore` or memory. Stage named files only.
 
+Code that reads the 3D model's parts (rays, the landing, rooms, a device's meshes): `MODEL_PIPELINE.md` › What the
+finished model holds.
+
 ## Rules
 
 Every other standing rule (working with the owner, UI wording, cards, decided questions, Kiosk, villa system and Agent

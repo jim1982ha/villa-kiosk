@@ -78,6 +78,10 @@ export type TelemetryKind =
   // Which view this device was given, once per page (utils/deviceVerdict): the 3D villa or the villa pictures, why,
   // and what the device said of itself (GPU, WebGL, cores, memory, a TV's browser).
   | "device-view"
+  // Where a walk began (walkerSpawn: the overview switch, a room picked while walking): the room, how far the spot
+  // asked was moved and why (something standing there), the floor, the time it took. Its lines went to the debug
+  // channel only, and "I land on the bed" had no log to read (retro, 2026-12-24).
+  | "spawn"
   | "csp";            // a Content-Security-Policy violation the BROWSER posted (csp.conf report-uri)
   // "roomzoom" lived here from 2.361.0 and is GONE (2.427.0). It asked whether a
   // room shot was the WALL fit or a tighter badge-spread, and it got its answer:
