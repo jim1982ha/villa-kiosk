@@ -1,6 +1,17 @@
 .claude
 # Villa-private data and the Kiosk's security suite: never tracked.
 .scratch/
+# The villa's plans, 3D sources, device logs and archives (security audit, 2026-12-25: only one clone's private
+# .git/info/exclude kept them out). tools/hooks/pre-commit refuses the same names when one is staged by force.
+/docs/
+*.zip
+*.sh3d
+*.sh3f
+*.glb
+*.gltf
+*.obj
+*.mtl
+*.blend
 # Local leftovers of the Kiosk tree this branch no longer carries (the Kiosk lives on dev2).
 /tests/
 /rootfs/
@@ -9,6 +20,8 @@ node_modules
 dist
 tsconfig.tsbuildinfo
 .env
+.env.*
+!.env.example
 .DS_Store
 ._*
 *.log

@@ -5,3 +5,35 @@ if [ "$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" = "main" ] && [ "${VK_ALLO
   echo "  ✋ REFUSED: committing on 'main'. Work on agent-dev or dev2." >&2
   exit 1
 fi
+
+# Refuse villa data and secrets (security audit, 2026-12-25: nothing but one clone's private ignore file kept the
+# villa's 3D sources, plans and logs out of this public repository, and nothing looked for a token).
+#   1. a staged file that is a 3D source, an archive or an environment file, whatever folder it is in;
+#   2. a line ADDED by this commit that holds a long-lived token: a signed web token (three base64 parts, what Home
+#      Assistant's long-lived tokens are), a Telegram bot token, an Anthropic key.
+# ⚠️ THE SHAPES ARE THE REAL ONES, AT THEIR REAL LENGTHS, and that is the only exemption: the tests' dummies
+# (`sk-ant-TEST-000000000000`, a web token with an eleven-letter signature) are too short to be a key and pass; there
+# is no list of exempt files and no switch. Only added lines are read, so a line already in a file never blocks it.
+refused=0
+git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR > "${TMPDIR:-/tmp}/vk-staged.$$"
+while IFS= read -r f; do
+  lower=$(printf '%s' "$f" | tr '[:upper:]' '[:lower:]')
+  case "${lower##*/}" in
+    .env.example) ;;
+    *.zip|*.sh3d|*.sh3f|*.glb|*.gltf|*.obj|*.mtl|*.blend|.env|.env.*)
+      echo "  ✋ REFUSED: $f is villa data or a secrets file by its name (3D source, archive, .env): never committed." >&2
+      refused=1; continue ;;
+  esac
+  added=$(git diff --cached --text --no-color -U0 -- "$f" | grep '^+' | grep -v '^+++ ')
+  for shape in \
+    'a signed web token (a Home Assistant long-lived token has this shape)|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{30,}' \
+    'a Telegram bot token|(^|[^0-9])[0-9]{8,10}:[A-Za-z0-9_-]{35}([^A-Za-z0-9_-]|$)' \
+    'an Anthropic key|sk-ant-[A-Za-z0-9_-]{40,}'; do
+    if printf '%s\n' "$added" | grep -Eq -e "${shape#*|}"; then
+      echo "  ✋ REFUSED: $f holds what looks like ${shape%%|*}. Take it out of the file (and revoke it if it is real)." >&2
+      refused=1
+    fi
+  done
+done < "${TMPDIR:-/tmp}/vk-staged.$$"
+rm -f "${TMPDIR:-/tmp}/vk-staged.$$"
+exit "$refused"
