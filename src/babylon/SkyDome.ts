@@ -5,8 +5,8 @@
 // villa's latitude/longitude and the time of day: blue by day, warm at dusk, deep
 // blue at night. No texture assets required (SweetHome's sky never exports to GLB).
 
-import { placeBodies, sunWarmth, type BodiesNow, type InSky } from "./skyBodies";
-import { disposeGlow, drawInSky, makeGlow, type Glow } from "./skyDisc";
+import { placeBodies, sunWarmth, type BodiesNow, type InSky, type Vec3 } from "./skyBodies";
+import { aboveGround, disposeGlow, drawInSky, makeGlow, skyTurn, type Glow } from "./skyDisc";
 import type { MoonNow, SkyMoment } from "./skyMoment";
 import type { NightSky } from "./NightSky";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
@@ -16,7 +16,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { SkyMaterial } from "@babylonjs/materials/sky/skyMaterial";
 import "./skyShader";   // the material's own sun is off in the overview (it is not where the disc is)
 
@@ -152,8 +152,8 @@ export class SkyDome {
 
     this.sunGlow = makeGlow(scene, "sunGlow", new Color3(1, 0.85, 0.6));
 
-    // The camera never moves a body (skyBodies.ts), but it decides whether the
-    // body is SHOWN. onBeforeRenderObservable and not a timer: it fires exactly
+    // Where a body stands is the hour's (skyBodies.ts); the view decides whether
+    // it is SHOWN, and a villa slid under it slides the sky (skyDisc.skyTurn). onBeforeRenderObservable and not a timer: it fires exactly
     // on the frames that are drawn, after the camera has moved for them.
     scene.onBeforeRenderObservable.add(() => this.trackView());
   }
@@ -195,10 +195,19 @@ export class SkyDome {
   /** The moon and the stars' painter — optional to the sky. */
   private moon: NightSky | null = null;
 
-  /** Re-fade the bodies for the frame about to be drawn. Their directions are
-   *  the hour's, never the camera's. Nothing here asks for a frame. */
+  /** Re-place the bodies for the frame about to be drawn: their fade, and the
+   *  slide of the villa. Nothing here asks for a frame. */
   private trackView(): void {
     if (this.dropUnits > 0 && this.scene.activeCamera) this.place();
+  }
+
+  /** The villa's centre, from the model's extents (SceneManager.adoptModelExtents): the overview's sky slides with it. */
+  private villa: { x: number; z: number } | null = null;
+  private readonly turn = Quaternion.Identity();
+
+  setVilla(min: Vec3, max: Vec3): void {
+    this.villa = { x: (min.x + max.x) / 2, z: (min.z + max.z) / 2 };
+    this.place();
   }
 
   /** The moon and the stars, painted from here — the moon placed by the same
@@ -301,14 +310,17 @@ export class SkyDome {
   private place(): void {
     const overview = this.dropUnits > 0;
     if (overview) this.scene.activeCamera?.getDirectionToRef(UP, this.camUp);
+    const withVilla = skyTurn(overview ? this.scene.activeCamera : null, this.villa, this.turn);
     const p = placeBodies(this.now, overview ? this.camUp : null);
+    if (overview) for (const b of [p.sun, p.moon]) if (b) b.alpha *= withVilla * aboveGround(b.dir, this.turn);
     this.paintSun(p.sun);
-    if (this.moon && this.moonNow) this.moon.paintMoon(p.moon, this.moonNow, overview);
+    this.moon?.turnStars(this.turn);
+    if (this.moon && this.moonNow) this.moon.paintMoon(p.moon, this.moonNow, overview, this.turn);
   }
 
   private paintSun(sun: InSky | null): void {
     const alpha = sun ? sun.alpha : 0;
-    if (sun) { drawInSky(this.sunDisc, sun.dir); drawInSky(this.sunGlow.mesh, sun.dir); }
+    if (sun) { drawInSky(this.sunDisc, sun.dir, this.turn); drawInSky(this.sunGlow.mesh, sun.dir, this.turn); }
     this.sunMat.alpha = alpha;
     this.sunGlow.mat.alpha = alpha * SUN_GLOW;
     this.sunDisc.setEnabled(this.enabled && alpha > 0);

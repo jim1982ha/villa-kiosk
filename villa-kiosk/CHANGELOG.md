@@ -1,3 +1,7 @@
+## 2.496.1103
+
+- **Sliding the villa now slides the whole sky with it.** The moon, the sun and the stars keep their place over the villa when you move the overview left, right, up or down, and leave the screen with it. Zoomed in on a room far from the middle of the villa, the moon and the sun are not shown. Turning, tilting and zooming with the villa centred work as before, and nothing changes in walking mode.
+
 ## 2.496.1102
 
 - **The sun and the moon now stand still in the sky, like the stars.** Turning, tilting or zooming the overview no longer slides them around the villa, and when they are out of view they leave the screen instead of sticking to its edge. You see them above the villa when you face their side; they are drawn lower than in reality, so the overview can show them. Looking steeply down or almost flat, they can be out of view. Once the moon has set it is no longer drawn below the villa.
