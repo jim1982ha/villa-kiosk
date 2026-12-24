@@ -1992,8 +1992,13 @@ async def _tell_lock(bucket: str, wait: int) -> None:
                                      "at": datetime.now(timezone.utc).isoformat(timespec="seconds")},
                                     _telemetry_max_events())
         if notice := _lock_notice(bucket, wait):
-            await _record_announcement(None, {"event_type": ANNOUNCEMENT_EVENT,
-                                              "data": {"message": notice, "key": f"sign-in-lock:{bucket}"}})
+            event = {"event_type": ANNOUNCEMENT_EVENT, "data": {"message": notice, "key": f"sign-in-lock:{bucket}"}}
+            # ⚠️ THE ADMINISTERING PROFILE'S ALONE (`profile`, announcements_handler): it would tell a guesser signed
+            # in as Guest that the lock worked and how it grows.
+            for reader in (r for r in AUTH_ROLES if _may(r, "administer")):
+                if _announcement_record(event, 0) is not None:
+                    await ANNOUNCED.add(lambda seq, reader=reader: {**_announcement_record(event, seq), "profile": reader},
+                                        _announcements_with)
     except Exception as exc:  # noqa: BLE001  (telling must never break the door that locked)
         print(f"[supervisor-proxy] the lock of {bucket} was not told ({type(exc).__name__})", flush=True)
 
@@ -5652,7 +5657,16 @@ def _photos_seen(record: dict, current: set) -> dict:
     return {**out, "photos": seen} if seen else out
 
 
-announcements_handler = _feed_handler(ANNOUNCED, "announcements")
+def _own_record(record: dict, profile: str) -> bool:
+    """Whether `profile` reads `record`, in a feed holding several profiles': one naming a `profile` is that
+    profile's alone. Pure."""
+    return record.get("profile") == profile
+
+
+#: Every profile reads the villa's announcements, which name no profile; one that names a `profile` (the add-on's own
+#: notice of a locked sign-in, _tell_lock) is read by that profile alone, as a conversation's turns are.
+announcements_handler = _feed_handler(
+    ANNOUNCED, "announcements", own=lambda a, profile: "profile" not in a or _own_record(a, profile))
 
 
 async def announcement_photo_handler(request: web.Request) -> web.StreamResponse:
@@ -6166,7 +6180,7 @@ async def vesta_ask_handler(request: web.Request) -> web.Response:
 #: "vesta": "online"|"offline", "ask": [what stops a question now]}`, every profile, ⚠️ ONLY ITS OWN (a guest never reads what the owner asked), no picture for
 #: a profile that may not view cameras — and whether VESTA runs, which every profile is told (the top bar's VESTA button).
 vesta_conversation_handler = _feed_handler(
-    CONVERSED, "turns", own=lambda t, profile: t.get("profile") == profile,
+    CONVERSED, "turns", own=_own_record,
     said=lambda: {"vesta": "online" if _vesta_online() else "offline", "ask": _vesta_ask()})
 
 

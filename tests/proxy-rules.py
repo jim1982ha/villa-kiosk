@@ -1622,8 +1622,25 @@ async def _over_http() -> None:
        bool(told) and told[0]["message"].startswith("<b>Guest profile locked for 15min. Too many wrong passcodes.</b>")
        and "up to 24h" in told[0]["message"] and "Home Assistant" not in told[0]["message"]
        and " \u2014 " not in told[0]["message"], told)
+    async def notices_of(headers: dict) -> list:
+        got = (await (await client.get("/announcements", headers=headers)).json())
+        return [x["seq"] for x in got["announcements"] if x.get("key") == "sign-in-lock:guest"], got["kept"]
+
+    theirs = {who: await notices_of(h) for who, h in (("owner", cookie("owner")), ("guest", cookie("guest")),
+                                                      ("ops", cookie("ops")), ("sidebar", {"X-VK-Ingress": "1"}))}
+    lock_seq = told[0]["seq"] if told else None
+    ck("  ...to the Owner alone (and the villa's sidebar): a Guest's and a Facility Manager's Inbox are not given it, "
+       "nor its number among the kept ones",
+       all(theirs[w][0] == [lock_seq] and lock_seq in theirs[w][1] for w in ("owner", "sidebar"))
+       and all(theirs[w][0] == [] and lock_seq not in theirs[w][1] for w in ("guest", "ops")), theirs)
     ck("  ...a duration is joined", [http._joined_duration(n) for n in (30, 900, 5400, 86400)] == ["30s", "15min", "1h 30min", "24h"])
     ck("  ...the Agent's door, where the right token is never refused, has no notice to show", http._lock_notice(http.AGENT, 900) is None)
+    await http.ANNOUNCED.add(lambda seq: {"seq": seq, "at": "2026-01-01T00:00:00+00:00", "message": "<b>Doorbell</b>",
+                                          "key": "ring-for-all"}, http._announcements_with)
+    everyone = [[x.get("key") for x in (await (await client.get("/announcements", headers=cookie(r))).json())["announcements"]]
+                for r in http.AUTH_ROLES]
+    ck("  ...while a villa announcement, which names no profile, is still read by every profile",
+       all("ring-for-all" in keys for keys in everyone), everyone)
     _forget_failures()
 
     print("\n  which bucket a wrong secret charges:")
