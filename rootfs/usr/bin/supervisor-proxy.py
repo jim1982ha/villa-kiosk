@@ -280,10 +280,23 @@ def _bump_session_epoch() -> int:
     return nxt
 
 
+def _passcode_fingerprint(role: str) -> str:
+    """A keyed hash of the profile's passcode as it is set NOW, mixed into every
+    signature of that profile: changing, setting or emptying a profile's
+    passcode ends every session of that profile, on every device, and leaves
+    the other profiles' sessions alone. A session used to outlive the passcode
+    it was opened with, for up to session_days (a guest who had left kept the
+    doors). Never the passcode itself: only this hash enters the signed text,
+    and the cookie carries the signature alone. Read fresh, like every option:
+    a new passcode needs no restart to end the old sessions."""
+    return hmac.new(_session_secret(), f"passcode.{role}.{_configured_pin(role)}".encode(),
+                    hashlib.sha256).hexdigest()
+
+
 def _sign_session(role: str, exp: int) -> str:
     return hmac.new(
         _session_secret(),
-        f"{role}.{exp}.{_session_epoch()}".encode(),
+        f"{role}.{exp}.{_session_epoch()}.{_passcode_fingerprint(role)}".encode(),
         hashlib.sha256,
     ).hexdigest()
 
@@ -4055,6 +4068,12 @@ def _agent_refuse(request: web.Request, capability: str | None = None,
     PASSCODE (PLAN A3): per source address, with the global rate as the
     backstop, in the agent's own bucket so it can never lock a profile out.
 
+    ⚠️ THE TOKEN IS COMPARED FIRST, AND THE RIGHT ONE ALWAYS PASSES. The
+    lockout used to be asked before the token was read, so fifty wrong tokens
+    from anyone cut the real Agent off for as long as the sender went on. A
+    token is 16 random characters at least: the lockout slows no guess of it,
+    it only answers the wrong ones, and it never stands in the Agent's way.
+
     ⚠️ NEVER A COOKIE, NEVER INGRESS. A signed-in browser, or Home Assistant's
     own Ingress, gets no further here than anyone else without the token —
     this door is the agent's alone, and _authorized() (the kiosk's door) in
@@ -4064,12 +4083,12 @@ def _agent_refuse(request: web.Request, capability: str | None = None,
     if not configured:
         return web.json_response({"error": "not found"}, status=404)
     ip = _client_ip(request)
-    retry_after = _lockout_remaining(AGENT, ip)
-    if retry_after > 0:
-        return web.json_response({"error": "locked", "retryAfter": retry_after}, status=429)
     header = request.headers.get("Authorization", "")
     sent = header[7:].strip() if header[:7].lower() == "bearer " else ""
     if not sent or not hmac.compare_digest(sent.encode(), configured.encode()):
+        retry_after = _lockout_remaining(AGENT, ip)
+        if retry_after > 0:
+            return web.json_response({"error": "locked", "retryAfter": retry_after}, status=429)
         _auth_failed(AGENT, ip)
         return _unauthorized()
     _auth_succeeded(AGENT, ip)
@@ -6671,7 +6690,7 @@ async def _learn_own_version(session: ClientSession) -> None:
 # ── The address people reach VESTA UI at (owner, 2026-12-07) ─────────────────
 # A Telegram message's "#288-P1" opens VESTA UI on that card (`<origin>/?issue=288`),
 # and the Agent knows only the add-on's inside address. The address a person's
-# browser used through Cloudflare is learnt here, from that browser's own signed-in
+# browser used through Cloudflare is learnt here, from the Owner profile's own signed-in
 # requests, and kept across restarts: no setting for the owner to fill in.
 PUBLIC_ORIGIN = JsonStore("public-origin.json", {}, 2_000)
 _public_origin_known: str | None = None          # what is stored, read once: a write only when it changes
@@ -6704,14 +6723,17 @@ def _public_origin_of(headers) -> str | None:
 
 @web.middleware
 async def _note_public_origin(request: web.Request, handler):
-    """Every request a signed-in browser makes through Cloudflare says the address
-    it reached us at: the latest is kept (PUBLIC_ORIGIN). ⚠️ SIGNED IN ONLY: the
-    headers are the caller's own words, so a request anyone could send names no
-    address the Agent will hand to people."""
+    """Every request the Owner profile's browser makes through Cloudflare says the
+    address it reached us at: the latest is kept (PUBLIC_ORIGIN). ⚠️ THE OWNER'S
+    SESSION ONLY (the profile that administers): the headers are the caller's own
+    words, and this address goes into the links VESTA sends on Telegram, so a
+    Guest or a Facility Manager session, which could name any site there, names
+    none. The villa's sidebar never names one either (_public_origin_of)."""
     response = await handler(request)
     global _public_origin_known
     origin = _public_origin_of(request.headers)
-    if origin and response.status < 400 and _session_role(request.cookies.get(SESSION_COOKIE)) is not None:
+    role = _session_role(request.cookies.get(SESSION_COOKIE)) if origin and response.status < 400 else None
+    if role is not None and _may(role, "administer"):
         if _public_origin_known is None:
             _public_origin_known = str((PUBLIC_ORIGIN.read() or {}).get("origin") or "")
         if origin != _public_origin_known:
@@ -6721,7 +6743,7 @@ async def _note_public_origin(request: web.Request, handler):
 
 
 async def agent_public_origin_handler(request: web.Request) -> web.Response:
-    """The address people reach VESTA UI at, as their browsers last said it
+    """The address people reach VESTA UI at, as the Owner profile's browser last said it
     through Cloudflare (`_note_public_origin`); null until one has."""
     stored = PUBLIC_ORIGIN.read() or {}
     origin = stored.get("origin") if isinstance(stored, dict) else None

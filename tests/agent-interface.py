@@ -205,11 +205,20 @@ async def main() -> None:
     reset_lockout()
     for _ in range(proxy.AUTH_MAX_FAILURES):
         await get("/agent/v1/info", headers=bearer("wrong-token-0123456789", peer="10.9.9.9"))
-    status, body = await jget("/agent/v1/info", bearer(peer="10.9.9.9"))
-    ck("five wrong tokens lock that address out, the right one included: 429",
+    status, body = await jget("/agent/v1/info", bearer("wrong-token-0123456789", peer="10.9.9.9"))
+    ck("five wrong tokens lock that address's wrong tokens out: 429",
        status == 429 and body.get("retryAfter", 0) > 0, (status, body))
-    status, _ = await jget("/agent/v1/info", bearer(peer="10.0.0.5"))
-    ck("  ...but only that address", status == 200, status)
+    status, _ = await jget("/agent/v1/info", bearer(peer="10.9.9.9"))
+    ck("  ...never the right token, from that very address", status == 200, status)
+    status, _ = await jget("/agent/v1/info", bearer("wrong-token-0123456789", peer="10.0.0.5"))
+    ck("  ...and another address's wrong token is still plainly refused (401)", status == 401, status)
+    reset_lockout()
+    for n in range(proxy.AUTH_GLOBAL_MAX_FAILURES):
+        await get("/agent/v1/info", headers=bearer("wrong-token-0123456789", peer=f"10.8.{n // 200}.{n % 200 + 1}"))
+    status, body = await jget("/agent/v1/info", bearer("wrong-token-0123456789", peer="10.7.7.7"))
+    status_right, _ = await jget("/agent/v1/info", bearer())
+    ck(f"{proxy.AUTH_GLOBAL_MAX_FAILURES} wrong tokens from strangers lock every wrong token out (429), and the Agent "
+       "with the right token still gets in", (status, status_right) == (429, 200), (status, status_right))
     ck("  ...in the agent's own bucket: no profile's lockout moved",
        all(not proxy._auth_failures_global[r] for r in proxy.AUTH_ROLES), proxy._auth_failures_global)
     reset_lockout()
@@ -1188,9 +1197,17 @@ async def main() -> None:
     await get("/vesta-conversation", headers=cf)
     status, body = await jget("/agent/public-origin", bearer())
     ck("  ...a request with no session names nothing (its headers are anyone's words)", body == {"origin": None}, body)
-    await get("/vesta-conversation", headers={**cf, **cookie("guest")})
+    for other in ("guest", "ops"):
+        await get("/vesta-conversation", headers={**cf, "X-Forwarded-Host": "elsewhere.localhost", **cookie(other)})
     status, body = await jget("/agent/public-origin", bearer())
-    ck("  ...a signed-in browser's request through Cloudflare names it", body == {"origin": "https://villa.localhost"}, body)
+    ck("  ...nor does a Guest's or a Facility Manager's session, whatever its headers say", body == {"origin": None}, body)
+    await get("/vesta-conversation", headers={**cf, **cookie("owner")})
+    status, body = await jget("/agent/public-origin", bearer())
+    ck("  ...the Owner's request through Cloudflare names it", body == {"origin": "https://villa.localhost"}, body)
+    for other in ("guest", "ops"):
+        await get("/vesta-conversation", headers={**cf, "X-Forwarded-Host": "elsewhere.localhost", **cookie(other)})
+    status, body = await jget("/agent/public-origin", bearer())
+    ck("  ...and no other profile can change it afterwards", body == {"origin": "https://villa.localhost"}, body)
     await get("/vesta-conversation", headers={**INGRESS, **cookie("owner"), "Host": "homeassistant.local:8123"})
     await get("/vesta-conversation", headers={**cookie("owner"), "Host": "192.168.1.20:8099"})
     status, body = await jget("/agent/public-origin", bearer())

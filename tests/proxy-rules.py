@@ -982,6 +982,33 @@ with tempfile.TemporaryDirectory() as d:
        proxy._session_role(token) is None and open(secret_file, "rb").read() != before
        and (os.stat(secret_file).st_mode & 0o777) == 0o600)
     ck("  ...and a token issued afterwards does", proxy._session_role(proxy._make_session_token("ops")) == "ops")
+
+    # A session used to outlive the passcode it was opened with: a guest who had left kept a working session for
+    # up to session_days after the owner changed the Guest passcode.
+    print("\n  a passcode change ends that profile's sessions:")
+    _read_was = proxy._read_options
+    _set = {"guest_pin": "1234", "owner_pin": "5678"}
+    proxy._read_options = lambda: dict(_set)
+    held = {r: proxy._make_session_token(r) for r in proxy.AUTH_ROLES}
+    signed_in = lambda: [r for r in proxy.AUTH_ROLES if proxy._session_role(held[r]) == r]
+    ck("with the passcodes as they were, every profile's session holds", signed_in() == list(proxy.AUTH_ROLES), signed_in())
+    _set["guest_pin"] = "4321"
+    ck("the Guest passcode changed: Guest's sessions are over, Owner's and Facility Manager's are not",
+       signed_in() == ["owner", "ops"], signed_in())
+    ck("  ...a session opened with the new passcode holds",
+       proxy._session_role(proxy._make_session_token("guest")) == "guest")
+    _set["guest_pin"] = "1234"
+    ck("  ...and the old passcode set again brings the old session back (it names the passcode, not the change)",
+       signed_in() == list(proxy.AUTH_ROLES), signed_in())
+    _set["owner_pin"] = ""
+    ck("a passcode emptied ends that profile's sessions", signed_in() == ["guest", "ops"], signed_in())
+    _set["owner_pin"] = "5678"
+    _set["ops_pin"] = "2468"
+    ck("a passcode set where there was none ends that profile's sessions", signed_in() == ["guest", "owner"], signed_in())
+    ck("the passcode itself is nowhere in the cookie, nor in what is signed with it",
+       not any(code in tok for code in ("1234", "5678") for tok in held.values())
+       and not any(code in proxy._passcode_fingerprint(r) for code in ("1234", "5678", "2468") for r in proxy.AUTH_ROLES))
+    proxy._read_options = _read_was
 ck("sign-every-device-out rotates the key after bumping the epoch",
    "    epoch = _bump_session_epoch()\n    try:\n        _rotate_session_secret()" in PROXY.read_text())
 
@@ -1446,6 +1473,19 @@ async def _over_http() -> None:
     _, gone = await ask("GET", "/addon-config", owner, None)
     ck("  ...and a new room-data upload removes the pictures made from the old one",
        status == 200 and gone.get("views_version") == "" and not any(views.iterdir()), status)
+
+    print("\n  a passcode changed in the add-on's settings, over HTTP:")
+    guest, ops = cookie("guest"), cookie("ops")
+    before = [(await ask("GET", "/auth/check", c))[0] for c in (guest, ops)]
+    (data / "options.json").write_text(_hjson.dumps({**options, "guest_pin": "9876"}))
+    after = [(await ask("GET", "/auth/check", c))[0] for c in (guest, ops)]
+    _, said = await ask("GET", "/auth/session", guest)
+    ck("a device signed in as Guest is asked for the passcode again (401, no profile), the Facility Manager's is not",
+       (before, after, said) == ([200, 200], [401, 200], {"role": None}), (before, after, said))
+    r = await client.post("/auth/verify", json={"role": "guest", "pin": "9876"})
+    fresh = {"Cookie": f"{http.SESSION_COOKIE}={r.cookies[http.SESSION_COOKIE].value}"}
+    ck("  ...and the new passcode signs it in again", (await ask("GET", "/auth/check", fresh))[0] == 200)
+    (data / "options.json").write_text(_hjson.dumps(options))
 
     print("\n  which bucket a wrong secret charges:")
 
