@@ -178,7 +178,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   // ⚠️ A FILTER PICKED WHILE A FORM HOLDS SOMETHING TYPED ASKS FIRST (owner, 2026-12-23: Open Ticket's form is under its
   // card now, and another filter takes the card away): the window's one question (common/Window), then the form is closed
   const leave = useWindowLeave();
-  const showFilter = (f: MessagesFilter) => { work.endStaging(); setChosen(true); setFilter(f); setLook(null); onFilter?.(f); };
+  const showFilter = (f: MessagesFilter) => { if (f !== filter) work.endStaging(); setChosen(true); setFilter(f); setLook(null); onFilter?.(f); };
   const pickFilter = (f: MessagesFilter) => leave(() => showFilter(f))();
   useEffect(() => {
     if (!chosen) setFilter((f) => followingFilter(f, unread, {}, unreadReports, unreadVisits));
@@ -256,7 +256,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   const card = (i: MessageItem) => (
     <InboxCard key={i.key} item={i} opened={whole || item?.key === i.key} canManage={canManage} work={work}
       onToggle={whole ? undefined : () => setSelected(item?.key === i.key ? null : i.key)}
-      onOpenEntity={onOpenEntity} onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket} onOpenTab={onOpenTab}
+      onOpenEntity={onOpenEntity} onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket} onOpenTab={(t) => work.guarded(() => onOpenTab(t))}
       focused={marked(i)} watch={watchOf(i)} />
   );
 
@@ -276,7 +276,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
         )}
       </div>
       {showsIssues && (
-        <ListSection title="Open issues" count={view.openCount} open={folds.issues} onToggle={() => fold("issues")}
+        <ListSection title="Open issues" count={view.openCount} open={folds.issues} onToggle={() => work.guarded(() => fold("issues"))}
           tip={canManage ? <FaultTiming /> : undefined}>
           {issuesPaged.page.map(card)}
           {/* ⚠️ NEVER "NOTHING" OVER A TICKET IN PROGRESS (review of 2026-12-14: the top bar said "1 thing needs attention"):
@@ -284,8 +284,8 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
               config/cockpitIssues) */}
           {view.openCount === 0 ? <EmptyLine>{inProgress > 0
             ? <>Nothing else needs attention. {countOf(inProgress, "ticket")} in progress{canManage
-              ? <>, <TextLink onGo={() => onOpenTab("tickets")}>in the Tickets tab</TextLink></> : ""}.</>
-            : "Nothing needs attention."}</EmptyLine> : <Pager paged={issuesPaged} />}
+              ? <>, <TextLink onGo={() => work.guarded(() => onOpenTab("tickets"))}>in the Tickets tab</TextLink></> : ""}.</>
+            : "Nothing needs attention."}</EmptyLine> : <Pager paged={{ ...issuesPaged, go: (to) => work.guarded(() => issuesPaged.go(to)) }} />}
         </ListSection>
       )}
       {showsNotes && (

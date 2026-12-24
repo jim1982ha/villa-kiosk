@@ -43,6 +43,9 @@ export interface CardWork {
   /** The stage change whose form is open, and on which card. */
   staging: { key: string; tickets: FmTicket[]; to: FmTicketStatus } | null;
   endStaging: () => void;
+  /** `act` when it takes an open stage form's card away (a fold, a page, another tab): the window asks first while
+   *  something is typed in the form (common/Window), then the form closes and `act` runs. No form open: `act` at once. */
+  guarded: (act: () => void) => void;
 }
 
 export function useCardWork(): CardWork {
@@ -68,8 +71,11 @@ export function useCardWork(): CardWork {
       // ⚠️ THE CARD'S OTHER BUTTONS ASK BEFORE ITS FORM IS LOST (owner, 2026-12-23: the stage form is under its card):
       // Edit Ticket opened its form in the card's place and a Done took the card away, with what was typed in the form
       // under it. The window's one question first (common/Window), then the form goes and the button acts
-      const losing = (act: () => void) => (staging?.key === key ? leave(() => { setStaging(null); act(); })() : act());
-      if (o.does === "go") { losing(() => opts.onOpen?.(o.go)); return; }
+      // ...and a form opened elsewhere (Edit Ticket, Open Ticket with no record: the Tickets tab, from any card) takes it
+      // away from any card; a write, only from its own
+      const losing = (act: () => void, anyCard = false) =>
+        (staging && (anyCard || staging.key === key) ? leave(() => { setStaging(null); act(); })() : act());
+      if (o.does === "go") { losing(() => opts.onOpen?.(o.go), true); return; }
       if (o.does !== "write") return;
       // a write, and why it did not land on its card; on success the records say it: the card leaves its list, or
       // shows its Need help. A close ends its card's question.
@@ -83,6 +89,7 @@ export function useCardWork(): CardWork {
     cancel: () => setAsking(null),
     staging,
     endStaging: () => setStaging(null),
+    guarded: (act) => (staging ? leave(() => { setStaging(null); act(); })() : act()),
   };
 }
 

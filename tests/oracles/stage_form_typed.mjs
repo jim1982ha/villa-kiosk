@@ -58,6 +58,7 @@ ck("  ...Discard: the Close form goes, then the edit form opens", !work.staging 
 
 // a fault's card: Open Ticket's form open and typed in, then Done
 const fault = "t-213";
+opened.length = 0;
 await press(fault, action("openTicket", [fault]));
 await act(() => form.onChange());
 writes.length = 0;
@@ -66,6 +67,14 @@ ck("Done while Open Ticket's form holds something typed: the window asks first, 
   win.asking && writes.length === 0, { asking: win.asking, writes });
 await act(() => win.keep());
 ck("  ...Keep: the form and what was typed stay", !!work.staging && writes.length === 0, { staging: work.staging?.to, writes });
+
+// another card's Edit Ticket (or Open Ticket on a card with no record) opens the Tickets tab, taking the form away
+await act(() => win.keep());
+await press(ticket, action("editTicket", [ticket]));
+ck("Edit Ticket on another card while a form holds something typed: the window asks first", win.asking && !opened.includes("editTicket"),
+  { asking: win.asking, opened });
+await act(() => win.keep());
+ck("  ...Keep: the form and what was typed stay", !!work.staging && opened.length === 0, { staging: work.staging?.key, opened });
 
 // nothing typed: another button acts at once, the form closing with it
 opened.length = 0;

@@ -247,7 +247,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         </span>} />
       )}
       {tickets.length > 0 && <div className="fm-list">{paged.page.map(ticket)}</div>}
-      {tickets.length > 0 && <Pager paged={paged} />}
+      {tickets.length > 0 && <Pager paged={{ ...paged, go: (to) => work.guarded(() => paged.go(to)) }} />}
       {/* closed, VESTA still confirming: its Watch line ("Closes 02:00") as its state, as the Inbox's Watch card, and the
           Reopen Closed gives it (review of 2026-12-14: a person's own ticket waited till the nightly check without it) */}
       {confirming.length > 0 && <div className="fm-list">{confirming.map((c) => (
@@ -258,7 +258,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         </InView>
       ))}</div>}
 
-      <FoldedList title="Closed" rows={closed} empty="No ticket closed yet." show={closedShow}
+      <FoldedList title="Closed" rows={closed} empty="No ticket closed yet." show={closedShow} guard={work.guarded}
         tip="Finished tickets, the latest closed first. A ticket reopened is a fault again, in Inbox › Open issues.">
         {(t) => (
           // reopened, it is a fault again: back in Open issues (the VESTA Agent reads it, never guesses)
