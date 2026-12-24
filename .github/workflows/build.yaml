@@ -32,16 +32,54 @@ permissions:
   packages: write
 
 jobs:
-  # Every check runs first and the image waits for it. A backport merge on main skips them: its tree equals dev2's
-  # apart from main's own channel folders, and the backport refuses unless dev2's CI was green on that tree
-  # (tools/release.py names the commit "Backport dev2 ...").
+  # Every check runs first and the image waits for it. A backport merge on main skips them, but only a PROVEN one
+  # (security audit 2026-12-25: the skip used to follow the commit's name alone, so any push to main whose message
+  # began "Backport dev2 " published the stable image untested). `backport-proof` says yes only when the pushed
+  # commit is what tools/release.py backport makes: a merge whose second parent is a dev2 commit, whose tree equals
+  # that commit's outside main's own channel folders, and whose dev2 CI finished without a failure. Anything else
+  # is tested like any other push.
+  backport-proof:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      proven: ${{ steps.proof.outputs.proven }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          no() { echo "not a proven backport: $1"; echo "proven=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          [ "$REF_NAME" = main ] || no "not on main"
+          git log -1 --format=%s | grep -q '^Backport dev2 ' || no "not named a backport"
+          dev=$(git rev-parse -q --verify 'HEAD^2') || no "not a merge"
+          git rev-parse -q --verify 'HEAD^3' >/dev/null && no "more than two parents"
+          git merge-base --is-ancestor "$dev" origin/dev2 || no "its second parent is not on dev2"
+          # main's own folders: at the top of main before the merge, absent from dev2
+          keep=$(comm -23 <(git ls-tree --name-only 'HEAD^1' | sort) <(git ls-tree --name-only "$dev" | sort))
+          stray=$(git diff --name-only "$dev" HEAD | cut -d/ -f1 | sort -u | grep -vxF -f <(printf '%s\n' "$keep" /dev/null) || true)
+          [ -z "$stray" ] || no "its tree differs from dev2 in: $(echo $stray)"
+          runs=$(gh api "repos/$REPO/actions/runs?head_sha=$dev&per_page=50") || no "dev2's CI could not be read"
+          echo "$runs" | jq -e '(.workflow_runs | length) > 0
+            and all(.workflow_runs[]; .status == "completed")
+            and (any(.workflow_runs[]; .conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | not)' >/dev/null \
+            || no "dev2's CI for $dev is not green"
+          echo "a proven backport of dev2 $dev"; echo "proven=true" >> "$GITHUB_OUTPUT"
+
   checks:
-    if: ${{ !(github.ref_name == 'main' && startsWith(github.event.head_commit.message, 'Backport dev2 ')) }}
+    needs: [backport-proof]
+    if: ${{ needs.backport-proof.outputs.proven != 'true' }}
     uses: ./.github/workflows/ci.yaml
 
   build:
-    needs: [checks]
-    if: ${{ !cancelled() && (needs.checks.result == 'success' || needs.checks.result == 'skipped') }}
+    needs: [backport-proof, checks]
+    if: ${{ !cancelled() && needs.backport-proof.result == 'success' && (needs.checks.result == 'success' || needs.checks.result == 'skipped') }}
     # ⚠️ EACH ARCH ON ITS OWN HARDWARE (2026-10-05): aarch64 built on an amd64 runner, its nginx/apk
     # stage under QEMU. GitHub's arm64 runner (free for a public repository) builds it natively; the
     # npm stage runs on the runner's own platform either way (BUILDPLATFORM), and the lockfile carries
