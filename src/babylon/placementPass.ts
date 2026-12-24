@@ -1301,9 +1301,9 @@ export class PlacementPass {
         // cross-room group a BRIDGE a single refusal walks the villa across.
         // Measured, from the field capture that prompted this — ONE refusal in
         // the living room:
-        //     drop camera.main_house_door_cam   -> ALSO chips [outdoor]
+        //     drop camera.<door>_cam             -> ALSO chips [outdoor]
         //     drop binary_sensor.motion1        -> ALSO chips [staircase]
-        //     drop fan.ceiling_fan_patio_terrace-> ALSO chips [patio 1f]
+        //     drop fan.<terrace>_fan            -> ALSO chips [patio 1f]
         //     drop binary_sensor.motion0        -> ALSO chips [master bathroom]
         // Five rooms chipped because ONE card in a sixth had nowhere to stand.
         // No device in `outdoor` was crowded; it lost its badges because a

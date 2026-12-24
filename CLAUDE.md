@@ -9,7 +9,7 @@ small Python proxy, `rootfs/usr/bin/supervisor-proxy.py`). Path alias `@/*` → 
 npm run dev                  # https://localhost:5173
 npm run build                # tsc -b + vite build: run before calling a change done
 npm test                     # every oracle; one: node --no-warnings --import ./tests/consistency/register.mjs --test tests/oracles/x.mjs
-npm run test:proxy           # the proxy's rules (Python, needs aiohttp)
+npm run test:proxy           # the proxy's rules (Python, needs aiohttp: proxy-requirements.txt, the image's version)
 npm run test:hard-rules      # nothing villa-specific, no internet dependency
 npm run gates                # build + the three above: what CI runs before the image's start-up test
 npm run ship -- -F msg.txt   # release (below)

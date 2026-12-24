@@ -19,8 +19,8 @@ ck("  ...a jammed lock is not secured (on → lock it); one in motion is unknown
 ck("a cover: open (or partly) is on, closed off, moving unknown; open/close_cover",
    flip(p("cover.a", "open")) === "cover.close_cover" && flip(p("cover.a", "closed")) === "cover.open_cover" && p("cover.a", "opening").position === "unknown");
 ck("a TV's POWER: paused and idle are ON (its badge's activity is another question)",
-   p("media_player.tv", "paused").position === "on" && p("media_player.tv", "idle").position === "on" && p("media_player.tv", "standby").position === "off"
-   && flip(p("media_player.tv", "paused")) === "media_player.toggle");
+   p("media_player.example_tv", "paused").position === "on" && p("media_player.example_tv", "idle").position === "on" && p("media_player.example_tv", "standby").position === "off"
+   && flip(p("media_player.example_tv", "paused")) === "media_player.toggle");
 ck("unavailable, or never reported: unknown, and nothing is sent", p("switch.a", "unavailable").flip === null && devicePower(undefined, "switch.a").position === "unknown");
 ck("a domain with no toggle of its own: homeassistant.toggle", flip(p("climate.a", "heat")) === "homeassistant.toggle");
 // A SIREN placed on the map (owner, 2026-12-04): on while it sounds, sounded and stopped by its own services;
@@ -49,7 +49,7 @@ const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf
   // devicePower's: a paused TV on, one in standby off, a lost one with no switch
   const { deviceWindowState } = await import("@/config/windowState");
   const { PLAIN_STATUS } = await import("@/utils/stateColors");
-  const cases = [["light.a", "on"], ["fan.a", "off"], ["switch.a", "on"], ["media_player.tv", "paused"], ["media_player.tv", "standby"], ["switch.a", "unavailable"]];
+  const cases = [["light.a", "on"], ["fan.a", "off"], ["switch.a", "on"], ["media_player.example_tv", "paused"], ["media_player.example_tv", "standby"], ["switch.a", "unavailable"]];
   const odd = cases.filter(([id, state]) => {
     const w = deviceWindowState("power", e(id, state), { entityId: id }, PLAIN_STATUS).power, d = p(id, state);
     return w.position !== d.position || flip(w) !== flip(d) || w.on !== (d.position === "on");

@@ -474,7 +474,7 @@ console.log("\n  Device telemetry: a log list, its columns time, kind, device, w
 }
 
 
-// owner, 2026-11-06: a chat's card names it with its id after it, "Fabien (notify.fabien)", the id quiet, broken only by
+// owner, 2026-11-06: a chat's card names it with its id after it, "Alex (notify.alex)", the id quiet, broken only by
 // IdText's rule (a phone wraps after the name or after a "." or "_", never inside a word of the id)
 console.log("\n  a chat's name and its id, in its strip:");
 {

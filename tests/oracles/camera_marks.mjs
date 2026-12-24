@@ -6,10 +6,10 @@ const { markIn } = await import("@/components/panels/cameraMarks");
 
 {
   // the page's half of the ONE detection rule (ha-commands.json `detection`); the add-on's half is in tests/store-doors.py
-  const classOf = (id) => ({ "binary_sensor.living_room_motion": "occupancy", "binary_sensor.terrace_door": "door" })[id];
+  const classOf = (id) => ({ "binary_sensor.example_living_motion": "occupancy", "binary_sensor.terrace_door": "door" })[id];
   const pair = (linked) => cameraMotionId({ type: "camera", linkedEntityId: linked }, classOf);
   ck("a camera's motion sensor is its linked sensor when that detects presence: by its class",
-    pair("binary_sensor.living_room_motion") === "binary_sensor.living_room_motion" && pair("binary_sensor.terrace_door") === undefined);
+    pair("binary_sensor.example_living_motion") === "binary_sensor.example_living_motion" && pair("binary_sensor.terrace_door") === undefined);
   ck("  ...or, with no class, by a word of its id", pair("binary_sensor.parking_pir") === "binary_sensor.parking_pir"
     && !isMotionSensor("binary_sensor.promotion_banner", undefined));
   ck("  ...never a sensor of another kind", pair("switch.gate_relay") === undefined);

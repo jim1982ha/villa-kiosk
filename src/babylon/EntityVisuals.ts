@@ -1798,8 +1798,8 @@ export class EntityVisuals {
     // legitimately hide is on the storey above, and FloorManager has that storey
     // disabled while you walk this one — so it can never hide a badge that was
     // drawable anyway. What it DID do, measured rather than reasoned:
-    // `occludedBy=Structure_Ceiling_L0x16(fan.ceiling_fan_livingroom,
-    // fan.ceiling_fan_kitchen)` — sixteen badges, including the two the owner
+    // `occludedBy=Structure_Ceiling_L0x16(fan.<room>_fan,
+    // fan.<kitchen>_fan)` — sixteen badges, including the two the owner
     // reported as missing while looking straight at the fans.
     //
     // Why OCCLUSION_SLACK_M did not already cover it, since it was written for

@@ -518,7 +518,7 @@ const COARSE: BadgeMetrics = {
   // required before two badges are called colliding. With the 15% depth
   // over-reserve (GROUP_OVERLAP_ALLOW_WIDTHS) on top, the pair in the report
   // grouped with 42% of a badge height still visibly between them —
-  // `pair light.corridor… + cover.bedroom3_curtain dy=102/102`, where the ink
+  // `pair light.corridor… + cover.<room>_curtain dy=102/102`, where the ink
   // does not touch until 72. The 15% is a CORRECTNESS margin (placement is
   // orthographic at one pixels-per-world while the renderer divides by each
   // object's own depth) and stays; this one is legibility, and legibility is

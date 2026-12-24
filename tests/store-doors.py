@@ -27,7 +27,7 @@ from pathlib import Path
 try:
     from aiohttp.test_utils import TestClient, TestServer
 except ModuleNotFoundError:
-    print("  FAIL  aiohttp is not installed — `python3 -m pip install aiohttp`")
+    print("  FAIL  aiohttp is not installed — `python3 -m pip install -r proxy-requirements.txt`")
     sys.exit(1)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -854,32 +854,32 @@ async def camera_marks() -> None:
     (data / "options.json").write_text(json.dumps({"owner_pin": "1234"}))
     cams = TMP / "media" / "vesta" / "cameras"
     proxy.CAMERA_MARKS_DIR = str(cams)
-    (cams / "living_room").mkdir(parents=True)
+    (cams / "example_living").mkdir(parents=True)
     from datetime import datetime as _dt, timedelta as _td, timezone as _tz
     zone = _tz(_td(hours=8))
     proxy._villa_zone["zone"] = zone          # the villa's time zone, as its system would say it
     now = _dt.now(zone).replace(microsecond=0)
     names = {k: (now - _td(hours=h)).strftime(MARKS["stamp"]) + ".jpg" for k, h in (("new", 1), ("older", 3), ("old", 30))}
     for n in names.values():
-        (cams / "living_room" / n).write_bytes(b"\xff\xd8" + n.encode())
-    (cams / "living_room" / "notes.txt").write_text("not a picture")
+        (cams / "example_living" / n).write_bytes(b"\xff\xd8" + n.encode())
+    (cams / "example_living" / "notes.txt").write_text("not a picture")
     (TMP / "media" / "secret.jpg").write_bytes(b"\xff\xd8secret")
     client = TestClient(TestServer(proxy.build_app(data_dir=str(data))))
     await client.start_server()
     try:
         # the pairing: each camera whose linked entity detects presence (ha-commands.json `detection`, the page's rule)
         entity_map = {
-            "camera.living_room": {"type": "camera", "linkedEntityId": "binary_sensor.living_room_motion"},
-            "camera.living_room_wide": {"type": "camera", "linkedEntityId": "binary_sensor.living_room_motion"},
-            "camera.parking": {"type": "camera", "linkedEntityId": "binary_sensor.parking_pir"},
+            "camera.example_living": {"type": "camera", "linkedEntityId": "binary_sensor.example_living_motion"},
+            "camera.example_living_wide": {"type": "camera", "linkedEntityId": "binary_sensor.example_living_motion"},
+            "camera.example_parking": {"type": "camera", "linkedEntityId": "binary_sensor.parking_pir"},
             "camera.terrace": {"type": "camera", "linkedEntityId": "binary_sensor.terrace_door"},
             "camera.gate": {"type": "camera", "linkedEntityId": "switch.gate_relay"},
             "light.hall": {"type": "light", "linkedEntityId": "binary_sensor.hall_motion"}}
-        pairs = proxy.camera_motion_pairs(entity_map, {"binary_sensor.living_room_motion": "occupancy",
+        pairs = proxy.camera_motion_pairs(entity_map, {"binary_sensor.example_living_motion": "occupancy",
                                                        "binary_sensor.terrace_door": "door"})
         ck("the add-on pairs each camera with its linked sensor when that detects presence (by its class, with none its id)",
-           pairs == {"binary_sensor.living_room_motion": ["camera.living_room", "camera.living_room_wide"],
-                     "binary_sensor.parking_pir": ["camera.parking"]}, pairs)
+           pairs == {"binary_sensor.example_living_motion": ["camera.example_living", "camera.example_living_wide"],
+                     "binary_sensor.parking_pir": ["camera.example_parking"]}, pairs)
 
         asked = []
 
@@ -901,7 +901,7 @@ async def camera_marks() -> None:
 
         proxy.CAMERA_MARK_TURN_S = 0
         moment = (now - _td(minutes=5)).astimezone(_tz.utc).isoformat()
-        event = {"variables": {"trigger": {"entity_id": "binary_sensor.living_room_motion",
+        event = {"variables": {"trigger": {"entity_id": "binary_sensor.example_living_motion",
                                            "to_state": {"last_changed": moment}}}}
         copies = [proxy.CameraMarksJob({"session": _Villa()}) for _ in range(2)]
         for job in copies:                    # VESTA and VESTA (dev2), both watching the same villa
@@ -910,10 +910,10 @@ async def camera_marks() -> None:
                 await job.on_event(event)
             await asyncio.gather(*list(job.tasks))
         ck("a sensor turning on asks ONE picture of each of its cameras: a flicker none more, a second copy none once it is written",
-           sorted(a["entity_id"] for a in asked) == ["camera.living_room", "camera.living_room_wide"], asked)
+           sorted(a["entity_id"] for a in asked) == ["camera.example_living", "camera.example_living_wide"], asked)
         ck("  ...named by the sensor's own moment, in the camera's own folder",
            asked and moment in asked[0]["filename"] and asked[0]["filename"].startswith(str(cams) + "/"), asked[:1])
-        for n in list((cams / "living_room").iterdir()):
+        for n in list((cams / "example_living").iterdir()):
             if n.name not in names.values() and n.suffix == ".jpg":
                 n.unlink()                     # the listing below reads the pictures made above only
 
@@ -954,24 +954,24 @@ async def camera_marks() -> None:
            [m["type"] for m in ws.sent[2:]] == ["unsubscribe_events", "subscribe_trigger"] and ws.sent[2]["subscription"] == 2
            and ("served", "after") in heard and ("served", "late") not in heard, (ws.sent, heard))
 
-        r = await client.request("GET", "/camera-marks?camera=camera.living_room", headers=cookie("owner"))
+        r = await client.request("GET", "/camera-marks?camera=camera.example_living", headers=cookie("owner"))
         body = await r.json()
         ck("the tablet lists a camera's pictures of the last day, oldest first, each with the moment its name says",
            r.status == 200 and [m["name"] for m in body["marks"]] == [names["older"], names["new"]]
            and body["marks"][1]["at"] == (now - _td(hours=1)).isoformat(), body)
-        r = await client.request("GET", "/camera-marks?camera=camera.living_room&hours=48", headers=cookie("owner"))
+        r = await client.request("GET", "/camera-marks?camera=camera.example_living&hours=48", headers=cookie("owner"))
         ck("  ...a longer window lists the older one too", len((await r.json())["marks"]) == 3)
         r = await client.request("GET", "/camera-marks?camera=camera.nowhere", headers=cookie("owner"))
         ck("  ...a camera with no folder: none", r.status == 200 and (await r.json())["marks"] == [])
         r = await client.request("GET", "/camera-marks?camera=light.hall", headers=cookie("owner"))
         ck("  ...not a camera: 400", r.status == 400)
-        r = await client.request("GET", "/camera-marks?camera=camera.living_room", headers=cookie("guest"))
+        r = await client.request("GET", "/camera-marks?camera=camera.example_living", headers=cookie("guest"))
         ck("  ...a profile not shown cameras: 403", r.status == 403, r.status)
-        r = await client.request("GET", f"/camera-mark/living_room/{names['new']}", headers=cookie("owner"))
+        r = await client.request("GET", f"/camera-mark/example_living/{names['new']}", headers=cookie("owner"))
         ck("the tablet shows one picture", r.status == 200 and await r.read() == b"\xff\xd8" + names["new"].encode())
-        r = await client.request("GET", f"/camera-mark/living_room/{names['new']}", headers=cookie("guest"))
+        r = await client.request("GET", f"/camera-mark/example_living/{names['new']}", headers=cookie("guest"))
         ck("  ...never to a profile not shown cameras", r.status == 403, r.status)
-        for bad in ("living_room/notes.txt", "..%2F..%2Fsecret.jpg", f"..%2Fliving_room/{names['new']}"):
+        for bad in ("example_living/notes.txt", "..%2F..%2Fsecret.jpg", f"..%2Fexample_living/{names['new']}"):
             r = await client.request("GET", f"/camera-mark/{bad}", headers=cookie("owner"))
             ck(f"  ...nothing outside the cameras' pictures ({bad}): 404", r.status == 404, r.status)
     finally:
