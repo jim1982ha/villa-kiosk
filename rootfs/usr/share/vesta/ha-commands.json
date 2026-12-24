@@ -22,8 +22,18 @@
     "camera/stream", "camera/capabilities",
     "camera/webrtc/get_client_config", "camera/webrtc/offer", "camera/webrtc/candidate"
   ],
-  "_serviceDomains": "The domains a kiosk button calls a service in (light.turn_on, scene.turn_on, …).",
-  "serviceDomains": ["light", "climate", "lock", "cover", "fan", "switch", "media_player", "scene", "input_boolean"],
+  "_serviceDomains": "What a kiosk button may ask of a device, for a profile that is not the owner's: each domain with the ONLY services its screens send (light.turn_on, scene.turn_on, …). Default deny: a domain not named here, or a service not named under its domain (scene.apply, scene.create: they set any device to any state), is refused on the websocket and on REST alike. Every call must name its devices one by one (entity_id), each of the call's own domain: a call naming none, the word for all of them, or an area, a device, a floor or a label is refused. A siren, an automation, a script and the alarm panel are in no domain here, so no such call reaches one.",
+  "serviceDomains": {
+    "light": ["turn_on", "turn_off", "toggle"],
+    "climate": ["set_temperature", "set_hvac_mode", "set_fan_mode"],
+    "lock": ["lock", "unlock"],
+    "cover": ["open_cover", "close_cover", "stop_cover", "set_cover_position"],
+    "fan": ["turn_on", "turn_off", "toggle", "set_percentage", "set_preset_mode"],
+    "switch": ["turn_on", "turn_off", "toggle"],
+    "media_player": ["turn_on", "turn_off", "toggle", "media_play", "media_pause", "volume_set", "volume_up", "volume_down", "volume_mute", "select_source"],
+    "scene": ["turn_on"],
+    "input_boolean": ["turn_on", "turn_off", "toggle"]
+  },
   "_sceneSelect": "A light's scene choice (panelRules.sceneSelectOf, owner 2026-10-20: a guest picks the strip's scene too): a select whose object id is `scene` or ends in `_scene`. Every profile reads it and calls these services on it — on such a select ONLY: the proxy refuses any other select, a call naming none, and a call aimed at an area, a device, a floor or a label. Not a serviceDomain: every other select of the villa (a device's configuration) stays the owner's.",
   "sceneSelect": {"domain": "select", "objectId": "^(?:.+_)?scene$", "services": ["select_option"]},
   "_cameraControls": "A camera's own moves and siren on its video (CameraDeviceButtons, owner 2026-10-21): buttons pressed and a siren turned on or off on the camera's device. The owner's only — profiles holding `controlCameras` (roles.json), each of which also holds `administer`: NOT serviceDomains nor readDomains, so the proxy refuses them to every other profile, a guest's or the facility manager's. A siren placed on the map (owner 2026-12-04, drawn as a switch: EntityMap.OWNER_DOMAIN) is under the same rule: drawn, listed and sounded for those profiles only, and sounding it always asks (devicePower.switchAsk).",
@@ -32,7 +42,7 @@
   "automations": {"domains": ["automation"], "capability": "editConfig"},
   "_villaLists": "Who gets the villa's messages (owner 2026-11-03, src/messages/recipients.ts): the villa's two text helpers of notify entities, the owner's and the facility manager's, set in Settings › Messages, picked among the villa's notify entities (`reads`). The owner's only (a profile holding `editConfig`, each of which also holds `administer`): NOT serviceDomains nor readDomains, so the proxy refuses them to every other profile.",
   "villaLists": {"domains": ["input_text"], "reads": ["input_text", "notify"], "capability": "editConfig"},
-  "_homeassistantServices": "homeassistant.* also holds system services (restart, stop, set_location…); only these.",
+  "_homeassistantServices": "homeassistant.* also holds system services (restart, stop, set_location…); only these. A general service acts on whatever device it is aimed at, so for a profile that is not the owner's every device it names must be in one of the serviceDomains (the generic toggle of a thermostat), never anything else.",
   "homeassistantServices": ["toggle"],
   "_readDomains": "The entity domains a non-owner session may READ at all — states, state_changed events, history and the entity registry are narrowed to these by the proxy. Everything the kiosk draws or scans: ENTITY_DOMAINS (src/types/ha.types.ts) plus sun, scene and weather, and image (a picture, shown as a camera). A person, a tracker, an alarm panel, a calendar never leaves the add-on for a guest or ops session; camera and image states go only to a profile that may view cameras.",
   "readDomains": [
@@ -41,5 +51,10 @@
     "assist_satellite", "sun", "scene", "weather", "image"
   ],
   "_detection": "Which of the villa's binary sensors DETECT someone or something there (motion, presence): by its device_class, or, only when the villa's system reports none, by a word of its id (anchored on '.', '_' or the ends, so 'motion' never matches inside 'promotion'). ONE rule, read by the page (BinarySensorClasses.isMotionSensor: a detection's look, its room's glow, a camera's motion sensor and its beam) and by the add-on (a camera's motion sensor, whose turning on asks a red mark's picture: agent-contract.json cameraMarks), never written twice.",
-  "detection": {"deviceClasses": ["motion", "moving", "occupancy", "presence"], "idWords": ["motion", "presence", "occupancy", "pir"]}
+  "detection": {"deviceClasses": ["motion", "moving", "occupancy", "presence"], "idWords": ["motion", "presence", "occupancy", "pir"]},
+  "_results": "What a profile that is not the owner's is ANSWERED for a command whose answer names no entity, field by field (default deny: a field not named here is not relayed). `keep`: relayed as the villa's system gave it (a device's name and room, the villa's name, clock, units and currency). `compare`: fields the page only ever compares between two devices (same product? same machine?): relayed as a mark that is equal exactly when the values are, never the value (a maker, a model, a hardware address). Never relayed: coordinates, addresses, a device's configuration page, serial number or versions.",
+  "results": {
+    "get_config": {"keep": ["location_name", "time_zone", "unit_system", "currency"]},
+    "config/device_registry/list": {"keep": ["id", "area_id", "name", "name_by_user", "via_device_id"], "compare": ["manufacturer", "model", "connections"]}
+  }
 }

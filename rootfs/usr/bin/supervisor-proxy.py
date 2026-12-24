@@ -86,7 +86,11 @@ Access control (why this proxy authenticates at all):
   the mapping the browser holds, and the guest surfaces scan whole domains
   (power sensors, the weather station), so a per-entity mirror would either
   duplicate that rule or break those surfaces. Domain is the line this
-  process can hold on its own.
+  process can hold on its own. Two things are narrowed further (security
+  audit, 2026-12-25): a sensor that detects someone, for a profile denied
+  the sensor type (_read_allowed), and the answers that name no entity
+  (the device list, the system's configuration), relayed field by field
+  (ha-commands.json `results`, _narrow_result).
 
 Security notes:
   * Request smuggling (aiohttp CVE-2025-53643) affects only aiohttp's *pure
@@ -439,7 +443,12 @@ def _load_ha_commands() -> dict:
 HA_COMMANDS = _load_ha_commands()
 # Anything outside these reaching call_service/services/* from a non-owner
 # session did not come from a kiosk button.
-ALLOWED_SERVICE_DOMAINS = frozenset(HA_COMMANDS.get("serviceDomains", ()))
+# ⚠️ EACH DOMAIN WITH ITS SERVICES, NEVER THE DOMAIN ALONE (security audit K1-2, 2026-12-25): `scene` in a list of
+# domains let a guest send scene.apply, which sets any device to any state (an alarm panel, an automation).
+# FAIL CLOSED: a table that is not {domain: [services]} allows no service at all.
+_SERVICES = HA_COMMANDS.get("serviceDomains") if isinstance(HA_COMMANDS.get("serviceDomains"), dict) else {}
+ALLOWED_SERVICES = {str(d): frozenset(str(x) for x in v) for d, v in _SERVICES.items() if isinstance(v, list)}
+ALLOWED_SERVICE_DOMAINS = frozenset(ALLOWED_SERVICES)
 # homeassistant.* also holds system-level services (restart, stop,
 # reload_core_config, set_location, ...) — only the generic toggle.
 ALLOWED_HOMEASSISTANT_SERVICES = frozenset(HA_COMMANDS.get("homeassistantServices", ()))
@@ -497,7 +506,7 @@ def _light_scenes_from(answer: object) -> frozenset[str] | None:
 async def _learn_light_scenes(session: ClientSession) -> None:
     """Ask Core which scene choices sit on a light's device, every LIGHT_SCENES_REFRESH_S. Best-effort: a failed
     ask keeps the last answer (none before the first)."""
-    global _LIGHT_SCENE_SELECTS
+    global _LIGHT_SCENE_SELECTS, _SENSOR_CLASSES
     while True:
         try:
             async with session.post(f"http://{SUPERVISOR}/core/api/template", headers=AUTH,
@@ -505,14 +514,25 @@ async def _learn_light_scenes(session: ClientSession) -> None:
                                     timeout=ClientTimeout(total=20)) as resp:
                 if resp.status == 200 and (found := _light_scenes_from(await resp.text())) is not None:
                     _LIGHT_SCENE_SELECTS = found
+            async with session.post(f"http://{SUPERVISOR}/core/api/template", headers=AUTH,
+                                    json={"template": SENSOR_CLASSES_TEMPLATE},
+                                    timeout=ClientTimeout(total=20)) as resp:
+                if resp.status == 200 and (classes := _sensor_classes_from(await resp.text())) is not None:
+                    _SENSOR_CLASSES = classes
         except (ClientError, OSError, asyncio.TimeoutError, ValueError) as e:
             print(f"[supervisor-proxy] light scenes: {type(e).__name__}", flush=True)
         await asyncio.sleep(LIGHT_SCENES_REFRESH_S)
 
 
+#: One entity, as this process is willing to judge it: `<domain>.<object>` in plain characters. Anything else (the
+#: word for every entity, capitals, a comma: the villa's system splits "a.b, c.d" into two) is not judged, so refused.
+_CALL_ENTITY_RE = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+
+
 def _call_targets(obj: dict) -> list[str] | None:
     """The entity ids a call_service frame names (its target and its service_data), or None when it names none or
-    aims at an area, a device, a floor or a label — a target this process cannot judge entity by entity."""
+    aims at an area, a device, a floor or a label — a target this process cannot judge entity by entity. None too
+    when it names anything that is not one plain entity id (_CALL_ENTITY_RE)."""
     ids: list[str] = []
     for part in (obj.get("target"), obj.get("service_data")):
         if part is None:
@@ -525,10 +545,20 @@ def _call_targets(obj: dict) -> list[str] | None:
         if e is None:
             continue
         for x in (e if isinstance(e, list) else [e]):
-            if not isinstance(x, str):
+            if not isinstance(x, str) or not _CALL_ENTITY_RE.fullmatch(x):
                 return None
             ids.append(x)
     return ids or None
+
+
+def _rest_call_targets(body: bytes | None) -> list[str] | None:
+    """The same answer for the REST twin (POST services/<domain>/<service>), whose body is the call's data: the
+    entities it names, or None for a body that names none or cannot be read."""
+    try:
+        data = json.loads(body) if body else None
+    except (ValueError, RecursionError):
+        return None
+    return _call_targets({"service_data": data, "target": data.get("target")}) if isinstance(data, dict) else None
 
 
 # The entity domains a non-owner session may read — see the docstring's
@@ -537,20 +567,128 @@ READ_DOMAINS = frozenset(HA_COMMANDS.get("readDomains", ()))
 # Read only by a profile that may view cameras: a camera, and a picture (an `image.` entity, shown as a camera).
 _CAMERA_DOMAINS = frozenset({"camera", "image"})
 
+# ⚠️ WHO IS HOME IS NOT A GUEST'S TO WATCH (security audit K2-4, 2026-12-25). The page shows a profile denied the
+# sensor type no motion and no presence detector (permissions.profileView: no toast, no beam, no "Latest movement"),
+# yet every such sensor's state and history were relayed to it. A sensor that DETECTS someone (ha-commands.json
+# `detection`, the page's own rule) now reaches such a profile only when the villa's settings give it one to show:
+# a device drawn as a type the profile may see, the linked entity of one, or the villa's empty / occupied sensor.
+# Each sensor's class comes from the villa's system (one template, every LIGHT_SCENES_REFRESH_S); until it has
+# answered, and for a sensor it did not list, a sensor counts as one that detects: FAIL CLOSED.
+#: What each profile's screens never draw (roles.json deniedTypes); a profile the table does not know is denied all.
+ROLE_DENIED_TYPES = {str(r): frozenset(row.get("deniedTypes") or ()) for r, row in (ROLES_TABLE.get("profiles") or {}).items()
+                     if isinstance(row, dict)}
+_SENSOR_CLASSES: dict[str, str | None] | None = None
+SENSOR_CLASSES_TEMPLATE = (
+    "{% set ns = namespace(out=[]) %}{% for s in states.binary_sensor %}"
+    "{% set ns.out = ns.out + [[s.entity_id, s.attributes.device_class | default(none)]] %}{% endfor %}"
+    "{{ ns.out | tojson }}"
+)
+
+
+def _sensor_classes_from(answer: object) -> dict | None:
+    """{sensor: its device_class or None} in Core's answer to SENSOR_CLASSES_TEMPLATE, or None when it is not one: an
+    unreadable answer keeps the last good one."""
+    if isinstance(answer, str):
+        try:
+            answer = json.loads(answer)
+        except ValueError:
+            return None
+    if not isinstance(answer, list) or not all(
+            isinstance(e, list) and len(e) == 2 and isinstance(e[0], str) and (e[1] is None or isinstance(e[1], str))
+            for e in answer):
+        return None
+    return {e[0]: e[1] for e in answer}
+
+
+def _detects(entity_id: str) -> bool:
+    """Whether this entity is a sensor that detects someone, as far as this process knows (the note above)."""
+    domain = entity_id.partition(".")[0]
+    if not any(domain in types for types in ROLE_DENIED_TYPES.values()):
+        return False                     # no profile is denied its type: nothing to withhold
+    if _SENSOR_CLASSES is None or entity_id not in _SENSOR_CLASSES:
+        return True
+    return detects_presence(entity_id, _SENSOR_CLASSES[entity_id])
+
+
+def _shown_by_settings(doc, denied: frozenset) -> frozenset:
+    """The entities the villa's settings give a profile to show, whatever their own type: a device drawn as a type
+    the profile is not denied, the linked entity of one, and the villa's empty / occupied sensor."""
+    doc = doc if isinstance(doc, dict) else {}
+    shown = {doc.get("presenceSensor")}
+    for entity_id, m in (doc.get("entityMap") if isinstance(doc.get("entityMap"), dict) else {}).items():
+        if isinstance(m, dict) and isinstance(m.get("type"), str) and m["type"] not in denied:
+            shown.update((entity_id, m.get("linkedEntityId")))
+    return frozenset(e for e in shown if isinstance(e, str) and e)
+
+
+def _settings_show(role: str, entity_id: str) -> bool:
+    """Whether the villa's settings give this profile this entity to show (_shown_by_settings), worked out once per
+    change of the settings."""
+    denied = ROLE_DENIED_TYPES.get(role)
+    if denied is None:
+        return False
+    reading = DEVICE_CONFIG.held()
+    return entity_id in reading.derived(f"shown to {role}", lambda: _shown_by_settings(reading.value, denied))
+
+
 def _read_allowed(role: str, entity_id: str) -> bool:
     """Whether this role may see this entity at all. Owner is exempt; everyone
-    else is held to READ_DOMAINS, and to `viewCameras` for a camera or a picture."""
+    else is held to READ_DOMAINS, to `viewCameras` for a camera or a picture, and, for a profile denied the type of
+    a sensor that detects someone, to the sensors the villa's settings give it to show."""
     if _may(role, "administer"):
         return True
+    entity_id = str(entity_id)
     if _scene_select(entity_id):
         return True                      # a light's scene choice: read by every profile (ha-commands.json)
-    domain = str(entity_id).partition(".")[0]
+    domain = entity_id.partition(".")[0]
     if domain not in READ_DOMAINS:
         return False
-    return domain not in _CAMERA_DOMAINS or _may(role, "viewCameras")
+    if domain in _CAMERA_DOMAINS:
+        return _may(role, "viewCameras")
+    if domain in ROLE_DENIED_TYPES.get(role, (domain,)) and _detects(entity_id):
+        return _settings_show(role, entity_id)
+    return True
 
 
-def _relay_to_client(role: str, text: str) -> str | None:
+# ⚠️ AN ANSWER THAT NAMES NO ENTITY PASSED WHOLE (security audit K2-4): a guest read every device's maker, model,
+# hardware address and configuration page, and the villa's coordinates and addresses. ha-commands.json `results`
+# says, command by command, the only fields a profile that is not the owner's is answered. FAIL CLOSED: a command
+# named there with no readable field list answers no field.
+RESULT_FIELDS: dict[str, tuple[frozenset, frozenset]] = {
+    str(command): (frozenset(str(f) for f in (row.get("keep") or ()) if isinstance(row, dict)),
+                   frozenset(str(f) for f in (row.get("compare") or ()) if isinstance(row, dict)))
+    for command, row in (HA_COMMANDS.get("results") if isinstance(HA_COMMANDS.get("results"), dict) else {}).items()
+    if isinstance(row, dict)}
+#: This run's own key for the marks: a mark says "the same value" and nothing else, and is no use after a restart.
+_MARK_KEY = secrets.token_bytes(16)
+
+
+def _mark(value, folded: bool = False):
+    """A value the page only compares, as a mark equal exactly when the values are: nothing or empty stays so (the
+    page asks whether a device has one), a list is marked item by item (hardware addresses compare whatever their
+    letters' case: `folded`), anything else becomes a short keyed digest."""
+    if value is None or value == "":
+        return value
+    if isinstance(value, (list, tuple)):
+        return [_mark(v, True) for v in value]
+    text = str(value).lower() if folded else str(value)
+    return "~" + hmac.new(_MARK_KEY, text.encode("utf-8"), hashlib.sha256).hexdigest()[:20]
+
+
+def _narrow_result(command: str, result):
+    """One answer (an object, or a list of them) with only the fields RESULT_FIELDS names for its command."""
+    keep, compare = RESULT_FIELDS[command]
+
+    def row(r):
+        return {k: (v if k in keep else _mark(v)) for k, v in r.items() if k in keep or k in compare}
+    if isinstance(result, dict):
+        return row(result)
+    if isinstance(result, list):
+        return [row(r) for r in result if isinstance(r, dict)]
+    return None
+
+
+def _relay_to_client(role: str, text: str, asked: dict | None = None) -> str | None:
     """The one place a Core→browser websocket frame is judged for a non-owner
     session: the text to forward — narrowed when it lists entities — or None
     to drop it.
@@ -559,7 +697,8 @@ def _relay_to_client(role: str, text: str) -> str | None:
     is a state_changed event (or any event naming an entity) for an entity the
     role may not read. A result that is a list of entities
     keeps only what the role may read. Anything unreadable as JSON is dropped: Core speaks
-    JSON, and a frame this process cannot judge must not pass on its say-so."""
+    JSON, and a frame this process cannot judge must not pass on its say-so.
+    `asked`: this socket's commands whose answer is narrowed field by field (id → command: RESULT_FIELDS)."""
     if _may(role, "administer"):
         return text
     try:
@@ -586,6 +725,14 @@ def _relay_to_client(role: str, text: str) -> str | None:
         return text
     if kind == "result":
         res = obj.get("result")
+        try:
+            command = asked.pop(obj.get("id"), None) if asked else None
+        except TypeError:
+            return None                  # an id nothing was asked under
+        if command is not None:
+            if "result" in obj:
+                obj["result"] = _narrow_result(command, res)
+            return json.dumps(obj, separators=(",", ":"))
         if isinstance(res, list) and any(isinstance(e, dict) and "entity_id" in e for e in res):
             obj["result"] = [
                 e for e in res
@@ -617,12 +764,20 @@ def _service_call_allowed(role: str, domain: str, service: str, targets: list[st
     permissions.ts's category/type matrix would otherwise show them."""
     if _may(role, "administer"):
         return True
+    # ⚠️ ONE RULE FOR EVERY CALL (security audit K1-2 / K2-2, 2026-12-25): the service is one the table names, and the
+    # call names its devices one by one (`targets`: _call_targets; none, or an area, a device, a label: refused), each
+    # of a domain this profile may control. The domain alone used to pass: scene.apply set any device to any state,
+    # and homeassistant.toggle reached a siren, a script or an automation by naming it.
+    if not targets:
+        return False
     if domain == "homeassistant":
-        return service in ALLOWED_HOMEASSISTANT_SERVICES
+        # a general service acts on whatever it is aimed at: every device it names is in a domain of the table
+        return service in ALLOWED_HOMEASSISTANT_SERVICES and all(
+            t.partition(".")[0] in ALLOWED_SERVICE_DOMAINS for t in targets)
     if SCENE_SELECT_DOMAIN and domain == SCENE_SELECT_DOMAIN and domain not in ALLOWED_SERVICE_DOMAINS:
-        # a light's scene choice only, named entity by entity (`targets`; the REST twin names none: refused)
-        return service in SCENE_SELECT_SERVICES and bool(targets) and all(_scene_select(t) for t in targets)
-    return domain in ALLOWED_SERVICE_DOMAINS
+        # a light's scene choice only, named entity by entity
+        return service in SCENE_SELECT_SERVICES and all(_scene_select(t) for t in targets)
+    return service in ALLOWED_SERVICES.get(domain, ()) and all(t.partition(".")[0] == domain for t in targets)
 
 
 def _public_model_access() -> bool:
@@ -855,10 +1010,19 @@ async def ws_handler(request: web.Request):
         f"ws://{SUPERVISOR}/core/websocket", headers=AUTH, heartbeat=30, max_msg_size=WS_MAX_MSG_BYTES,
     ) as upstream:
 
+        asked: dict = {}      # id → command, for the answers narrowed field by field (_relay_to_client, RESULT_FIELDS)
+
         async def to_upstream() -> None:
             async for msg in client:
                 if msg.type == WSMsgType.TEXT:
                     data = msg.data
+                    # ⚠️ A FRAME THIS PROCESS CANNOT READ IS NEVER PASSED ON ITS SAY-SO (security audit K1-7,
+                    # 2026-12-25): it went to the villa's system unjudged, past every rule below, on the hope that
+                    # both programs refuse the same text. The rule _relay_to_client already follows the other way.
+                    if (unreadable := _ws_unreadable_refusal(role, data)):
+                        await client.send_json({"id": None, "type": "result", "success": False,
+                                                "error": {"code": "unauthorized", "message": unreadable}})
+                        continue
                     # The browser has no token, so rewrite the auth handshake.
                     try:
                         obj = json.loads(data)
@@ -887,11 +1051,16 @@ async def ws_handler(request: web.Request):
                                 "error": {"code": "unauthorized", "message": refusal},
                             })
                             continue
+                        elif obj.get("type") in RESULT_FIELDS and not _may(role, "administer"):
+                            asked[obj["id"]] = obj["type"]      # its id is a whole number: _ws_frame_refusal
                     except (ValueError, TypeError):
-                        pass
+                        if not _may(role, "administer"):
+                            continue                    # not judged, so not passed on (K1-7)
                     await upstream.send_str(data)
                 elif msg.type == WSMsgType.BINARY:
-                    await upstream.send_bytes(msg.data)
+                    # the page sends none; one that is not the owner's is dropped unjudged (K1-7)
+                    if _may(role, "administer"):
+                        await upstream.send_bytes(msg.data)
                 else:
                     break
             await upstream.close()
@@ -899,7 +1068,7 @@ async def ws_handler(request: web.Request):
         async def to_client() -> None:
             async for msg in upstream:
                 if msg.type == WSMsgType.TEXT:
-                    if (out := _relay_to_client(role, msg.data)) is not None:
+                    if (out := _relay_to_client(role, msg.data, asked)) is not None:
                         await client.send_str(out)
                 elif msg.type == WSMsgType.BINARY:
                     await client.send_bytes(msg.data)
@@ -1024,11 +1193,28 @@ def _ws_frame_refusal(role: str, obj: dict) -> str | None:
         role, str(obj.get("domain", "")), str(obj.get("service", "")), _call_targets(obj),
     ):
         return "This profile may not call this service."
+    if msg_type in RESULT_FIELDS and (isinstance(obj.get("id"), bool) or not isinstance(obj.get("id"), int)):
+        # its answer is narrowed by the id it comes back under: one this process cannot follow is not asked
+        return "This profile may not send this command."
     return None
 
 
-def _rest_call_allowed(role: str, tail: str) -> bool:
-    """Whether a non-owner session's REST call may reach Core. Owner is exempt.
+def _ws_unreadable_refusal(role: str, data) -> str | None:
+    """Why a websocket text frame is refused before anything reads its fields, or None: for a profile that is not the
+    owner's, text that is not ONE JSON object (not JSON at all, a list of commands, a bare value). The owner's frames
+    are passed on as before."""
+    if _may(role, "administer"):
+        return None
+    try:
+        obj = json.loads(data)
+    except (ValueError, TypeError, RecursionError):
+        return "This profile may not send this command."
+    return None if isinstance(obj, dict) else "This profile may not send this command."
+
+
+def _rest_call_allowed(role: str, tail: str, body: bytes | None = None) -> bool:
+    """Whether a non-owner session's REST call may reach Core. Owner is exempt. `body`: what the call carries (a
+    service call names its devices there: _rest_call_targets).
 
     DEFAULT DENY. This function used to end in `return True`, so it only
     blocked the paths someone had thought to name — and a path that merely
@@ -1058,7 +1244,7 @@ def _rest_call_allowed(role: str, tail: str) -> bool:
     if m:
         # HA's REST API accepts POST /api/services/<domain>/<service> as an
         # exact equivalent of the websocket's call_service — same allowlist.
-        return _service_call_allowed(role, m.group(1), m.group(2))
+        return _service_call_allowed(role, m.group(1), m.group(2), _rest_call_targets(body))
     if t.startswith(_CAMERA_REST_PREFIXES) and not _may(role, "viewCameras"):
         # The same capability the websocket's camera commands ask for — see
         # _ws_frame_refusal. permissions.ts hides cameras from such a role,
@@ -1071,7 +1257,8 @@ async def rest_handler(request: web.Request) -> web.StreamResponse:
     """Relay a REST call to Core, adding the Supervisor Bearer token."""
     role = _role_for(request)
     tail = request.match_info.get("path", "")
-    if not _rest_call_allowed(role, tail):
+    body = await request.read()
+    if not _rest_call_allowed(role, tail, body):
         return _forbidden("This profile may not access this endpoint.")
     if not _rest_query_allowed(role, tail, request.query):
         return _forbidden("This profile may not read these entities.")
@@ -1080,7 +1267,6 @@ async def rest_handler(request: web.Request) -> web.StreamResponse:
     headers = {k: v for k, v in request.headers.items() if k.lower() not in HOP_BY_HOP}
     headers["Authorization"] = f"Bearer {TOKEN}"
 
-    body = await request.read()
     async with session.request(
         request.method, url, params=request.query, data=body or None,
         headers=headers, allow_redirects=False,
@@ -2278,6 +2464,24 @@ def _fm_kept_until(kept, now: float) -> float:
 # A guest may append at most this many reports in one write. One is the normal
 # case; the cap only exists so a scripted session cannot bulk-fill the store.
 FM_GUEST_MAX_NEW_TICKETS = 3
+# ⚠️ AND A REPORT HAS A SIZE, AND THE PILE OF THEM AN END (security audit K1-6, 2026-12-25): three reports per write,
+# of any length and as many writes as wanted, let one scripted guest session bring the record to its cap
+# (FM_DATA_MAX_BYTES), after which nobody's save was accepted. One guest report, stored, is at most this many bytes
+# (the app's own, with its text and photo ids, is a few hundred), and at most this many guest reports wait open at once.
+FM_GUEST_REPORT_MAX_BYTES = 20_000
+FM_GUEST_MAX_OPEN_REPORTS = 20
+# The same question for every writer: ONE record (a fault with its whole history, a cost, a completion) is at most
+# this many bytes, so a single entry can never fill the record by itself. Judged like every other rule of a record
+# (_fm_record_errors): only a write that MAKES a record too large is refused, one already stored is not held against it.
+FM_RECORD_MAX_BYTES = 200_000
+# ...and names at most this many files of one kind (its photos, its documents), their sizes together at most this.
+FM_RECORD_MAX_FILES = 40
+FM_RECORD_MAX_FILE_BYTES = 60_000_000
+
+
+def _fm_record_bytes(record) -> int:
+    """One record's size as the store writes it."""
+    return len(json.dumps(record, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 
 
 # ── THE FACILITY RECORD'S CHANGE MODULE ─────────────────────────────────────
@@ -2401,6 +2605,14 @@ def _fm_record_errors(name: str, record) -> set:
     if "documentIds" in record and not (isinstance(record["documentIds"], list)
                                         and all(isinstance(p, str) for p in record["documentIds"])):
         errors.add("documentIds is not a list of document ids")
+    if _fm_record_bytes(record) > FM_RECORD_MAX_BYTES:
+        errors.add(f"is larger than {FM_RECORD_MAX_BYTES} bytes")
+    for field, ext in FM_EVIDENCE_KINDS:
+        ids = _fm_record_evidence_ids(record, field)
+        if len(ids) > FM_RECORD_MAX_FILES:
+            errors.add(f"names more than {FM_RECORD_MAX_FILES} files ({field})")
+        elif _evidence_bytes(ids, ext) > FM_RECORD_MAX_FILE_BYTES:
+            errors.add(f"names files larger than {FM_RECORD_MAX_FILE_BYTES} bytes together ({field})")
     if name == "tickets":
         if record.get("status") not in FM_TICKET_STATUSES:
             errors.add(f"status is not one of {', '.join(FM_TICKET_STATUSES)}")
@@ -2541,6 +2753,8 @@ def _fm_guest_write_ok(old, new) -> bool:
     if not added or len(added) > FM_GUEST_MAX_NEW_TICKETS \
             or len(ch.added["tickets"]) != len(added):
         return False
+    if _fm_guest_limit_reason(old, new) is not None:
+        return False
     # A guest files an OPEN report and cannot pre-resolve it, backdate it, or
     # attach a cost to the villa's accounts. Its one history step is the raising
     # (the app stamps it since 2.496.350): open, and signed as a guest's or not
@@ -2548,6 +2762,21 @@ def _fm_guest_write_ok(old, new) -> bool:
     return all(t.get("status") == "open" and t.get("resolvedAt") is None
                and t.get("costId") is None and t.get("reportedBy") == "guest"
                and _fm_guest_steps_ok(t.get("updates")) for t in added)
+
+
+def _fm_guest_limit_reason(old, new) -> str | None:
+    """Why a guest's write is over a guest's limits, in words the guest reads, or None: a new report larger than
+    FM_GUEST_REPORT_MAX_BYTES, or more than FM_GUEST_MAX_OPEN_REPORTS guest reports waiting open once it is added."""
+    tickets = new.get("tickets") if isinstance(new, dict) and isinstance(new.get("tickets"), list) else []
+    have = _fm_by_id(old, "tickets")
+    added = [t for t in tickets if isinstance(t, dict) and str(t.get("id")) not in have]
+    if any(_fm_record_bytes(t) > FM_GUEST_REPORT_MAX_BYTES for t in added):
+        return "This report is too long: shorten its text and send it again."
+    waiting = sum(1 for t in tickets if isinstance(t, dict) and t.get("reportedBy") == "guest" and t.get("status") == "open")
+    if added and waiting > FM_GUEST_MAX_OPEN_REPORTS:
+        return (f"{FM_GUEST_MAX_OPEN_REPORTS} reports are already waiting to be handled: "
+                "no more can be added for now.")
+    return None
 
 
 def _fm_guest_steps_ok(updates) -> bool:
@@ -2619,7 +2848,7 @@ def _fm_write_guard(request: web.Request, body, old, new):
     # may only reportFault is a writer of the store, but not of this.
     if not _may(_role_for(request), "manageFacility"):
         if not _fm_guest_write_ok(old, new):
-            return _forbidden("A guest may only add a fault report.")
+            return _forbidden(_fm_guest_limit_reason(old, new) or "A guest may only add a fault report.")
         return None
 
     ch = _fm_classify(old, new)
@@ -3950,6 +4179,16 @@ FM_DATA_MAX_BYTES = 4_000_000
 # complexity for no benefit.
 FM_EVIDENCE_NAME = "fm-evidence"
 FM_EVIDENCE_MAX_BYTES = 3_000_000     # generous headroom over a downscaled JPEG
+# ⚠️ EACH FILE HAD A CAP, THE FOLDER NONE (security audit K1-M2 / K2-6, 2026-12-25): a scripted guest session could
+# store photo after photo under new ids until the disk of the villa's system was full. The whole folder (photos and
+# documents) holds at most this many files and bytes: a year of a villa's real evidence is a small part of it.
+FM_EVIDENCE_STORE_MAX_FILES = 20_000
+FM_EVIDENCE_STORE_MAX_BYTES = 4_000_000_000
+# ...and a profile that may only report a fault (no `manageFacility`) is refused a new photo while this many, or this
+# many bytes of them, wait for a record to name them (the gap FM_EVIDENCE_ORPHAN_GRACE_SECONDS covers): a guest's
+# own report carries a few, and a script cannot use up the folder for the people who work in it.
+FM_EVIDENCE_WAITING_MAX_FILES = 20
+FM_EVIDENCE_WAITING_MAX_BYTES = 30_000_000
 # Evidence age limit: the owner's setting in Advanced Settings, 365 days by
 # default (one year of history). See _evidence_retention_days().
 FM_EVIDENCE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
@@ -3994,6 +4233,50 @@ def _prune_fm_evidence() -> int:
     return removed
 
 
+def _evidence_bytes(ids, ext: str) -> int:
+    """The sizes together of the stored files these ids name (one not stored counts nothing)."""
+    total = 0
+    for i in ids:
+        if isinstance(i, str) and FM_EVIDENCE_ID_RE.fullmatch(i):
+            try:
+                total += os.path.getsize(os.path.join(_data(FM_EVIDENCE_NAME), f"{i}{ext}"))
+            except OSError:
+                pass
+    return total
+
+
+def _evidence_refusal(dest: str, size: int, facility: bool, referenced: set) -> tuple[int, str] | None:
+    """Why one more file of `size` bytes is not stored at `dest`, as (status, the words the app shows), or None.
+    `facility`: the caller works in the Facility record (the owner, the facility manager, the VESTA Agent);
+    `referenced`: the ids of this kind a record names. Blocking (it lists the folder): called on a worker thread."""
+    folder, name = os.path.split(dest)
+    ext = os.path.splitext(name)[1]
+    # ⚠️ AN UPLOAD UNDER AN ID ALREADY STORED REPLACED THAT FILE (second reader of K2-6): a session that knew a
+    # photo's id could swap the picture a record shows. Only those who work in the record may store one again.
+    if os.path.lexists(dest) and not facility:
+        return 409, "A photo with this id is already stored: it was not replaced."
+    files = stored = waiting = waiting_bytes = 0
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                try:
+                    if entry.name == name or not entry.is_file(follow_symlinks=False):
+                        continue
+                    weight = entry.stat(follow_symlinks=False).st_size
+                except OSError:
+                    continue
+                files, stored = files + 1, stored + weight
+                if entry.name.endswith(ext) and entry.name[:-len(ext)] not in referenced:
+                    waiting, waiting_bytes = waiting + 1, waiting_bytes + weight
+    except OSError:
+        pass
+    if files + 1 > FM_EVIDENCE_STORE_MAX_FILES or stored + size > FM_EVIDENCE_STORE_MAX_BYTES:
+        return 507, "The villa's photo storage is full: nothing more can be kept until older photos are removed."
+    if not facility and (waiting + 1 > FM_EVIDENCE_WAITING_MAX_FILES or waiting_bytes + size > FM_EVIDENCE_WAITING_MAX_BYTES):
+        return 429, "Too many photos are waiting for a report: send the report, then add more."
+    return None
+
+
 async def fm_evidence_post_handler(request: web.Request) -> web.Response:
     """Store one evidence photo, for every profile that may report a fault
     (`reportFault`), guests included: a photo of the cracked panel is the most
@@ -4001,14 +4284,16 @@ async def fm_evidence_post_handler(request: web.Request) -> web.Response:
     it. What a guest may then DO with it stays narrow — see _fm_guest_write_ok.
     A refusal says why in its `error` (the app shows it: utils/storeSave
     refusalOf)."""
-    return await _store_evidence(request)
+    return await _store_evidence(request, facility=_may(_role_for(request), "manageFacility"))
 
 
-async def _store_evidence(request: web.Request, ext: str = ".jpg") -> web.Response:
+async def _store_evidence(request: web.Request, ext: str = ".jpg", facility: bool = True) -> web.Response:
     """The upload itself, for whichever door let the caller in: the app's
     (/fm-evidence) or the VESTA Agent's (/agent/v1/fm-evidence, /agent/v1/fm-document). Same id rule,
     size cap, type check and atomic write for every kind — one copy of the checks. `ext`: .jpg a photo, .html a
-    document (FM_EVIDENCE_KINDS)."""
+    document (FM_EVIDENCE_KINDS). `facility`: the caller works in the Facility record (the VESTA Agent; a profile
+    holding manageFacility): one that does not is held to the photos waiting for a report, and replaces none
+    (_evidence_refusal)."""
     photo_id = request.query.get("id", "")
     if not FM_EVIDENCE_ID_RE.fullmatch(photo_id) or ext not in {e for _, e in FM_EVIDENCE_KINDS}:
         return web.json_response({"error": "bad photo id"}, status=400)
@@ -4038,6 +4323,10 @@ async def _store_evidence(request: web.Request, ext: str = ".jpg") -> web.Respon
     # orphaned the .part in /data permanently. atomic_write has none of those
     # (fresh mkstemp name, cleanup on every failure path) and is the same
     # primitive the model upload and the JSON stores use.
+    field = next(f for f, e in FM_EVIDENCE_KINDS if e == ext)
+    referenced = set() if facility else _fm_referenced_evidence_ids(FM_DATA.held().value, field)
+    if (refusal := await asyncio.to_thread(_evidence_refusal, dest, len(body), facility, referenced)) is not None:
+        return web.json_response({"error": refusal[1]}, status=refusal[0])
     await asyncio.to_thread(atomic_write, dest, lambda out: out.write(body))
     pruned = _prune_fm_evidence()
     return web.json_response({"ok": True, "id": photo_id, "bytes": len(body), "pruned": pruned})
