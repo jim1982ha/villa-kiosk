@@ -375,6 +375,13 @@ Decisions of 2026-09-30 (owner):
 - `vesta_agent/standstill.py` measures how late a one-second wake comes: the Agent itself standing still, never a slow
   answer from elsewhere. Standstills that keep coming for `agent.standstill_minutes` are told to the owner once, and
   their end once (retro, 2026-12-23: about 18 s at each check for days, known only to the log).
+- `vesta_agent/allowance.py` is how much of the AI one person, one chat and one day may use (security audit
+  2026-12-25): the AI answers (`Vesta._may_answer`: every turn a person starts, a Continue included) and a person's own
+  approval requests (`Actions.request`) counted per person and per chat over `people.count_window_minutes`
+  (`chat.answers_per_person`, `chat.answers_per_chat`, `actions.requests_per_person`, `actions.requests_per_chat`;
+  in memory, the owner counted like anyone), and the day's AI cost read from the run records before any run starts
+  (`runner.run`, `ai.daily_spend_usd`, `api_errors.DAILY`: answered like no credit). Never an alert, never a request
+  no person asked for (`tests/test_allowance.py`).
 - What the Agent reads again every few minutes is the skill's `rechecks` (skill.yaml), read by recheck.py itself and
   carried to the Kiosk as each fault's `check`; the Kiosk's card and (i) say what the fault says, never a copy.
 - A duration in a fault's title is worded by the Kiosk when shown (`titlePattern` + `since`), only to a Kiosk whose
@@ -625,7 +632,7 @@ then fixed with the probe's scenarios as the tests. Decided:
   `status.costs` (`per_run`, `busiest`); costs.js draws them.
 - **One table of causes**: `api_errors.CAUSES = {kind: (cause, what_to_do, owner_fix)}`; `FOR_PERSON[kind]` =
   "I cannot answer right now: {cause}. {what_to_do}", `why_job` = cause, `NEEDS_THE_OWNER` built from `owner_fix`
-  (CREDIT, KEY). The Costs tab's (!) gets `cause` and `what_to_do`, never the first-person sentence (`error_words`
+  (CREDIT, KEY, and DAILY: the day's spending reached, `allowance.py`). The Costs tab's (!) gets `cause` and `what_to_do`, never the first-person sentence (`error_words`
   gone).
 - **Every sentence naming a place goes through `places`**: `where(key)` as before, `places.tab(key)` for a whole tab
   ("VESTA Agent page › Skills"); `not_set` points at `where("ai")` (the card "AI brains and limits" — "AI jobs" no
@@ -1308,6 +1315,9 @@ where a list named no chat (and, round 15, for approvals): two lists of the same
   that need rules only (policy_doc, setup_copy, limits_tab, the alert desk's siren time) build none, and
   `policy.roster` raises `LookupError` there — never a silent "nobody" (tests/test_roster.py). A file's retired
   `people:`, `chats:` and `languages:` are dropped at the next page save (`policy_doc.KIOSK_MOVED`).
+  A member of a listed group with no entry of their own is named with the group and "not listed"
+  (`roster.unlisted_name`: "Anna (Staff, not listed)"), wherever a name is shown: Telegram's first name is the
+  person's own choice (security audit 2026-12-25).
 - **The lists agreed in writing** (lead 2): agent-contract.json `recipients` (the Kiosk's file, copied):
   `villa_recipients.HELPERS`, `SEPARATOR`, `DOMAIN`, `MAX_CHARS`, `WHERE` are read from it, and `entities()` follows its
   rule (a bare "notify." names nobody). A test drives `entities()` over every agreement example; another holds the
@@ -1464,7 +1474,7 @@ first alert outside a visit, the presence route's cooldown, the "Camera snapshot
 | The photo sheet (Pillow), sent with a card that rings, put in place elsewhere (editMessageMedia; a text card sent again as a photo) | `sheet.build`, `visit.Visits.sheet/picture` (the one builder, made once per what it is made of), `IncidentThread.picture` |
 | A step's burst of photos (the Presence Guard's "Burst, best picked", owner 2026-11-15): one frame kept (the villa's model, `photo_pick` words of the alert desk's skill.yaml, else change detection; cost recorded as `agent_records.PHOTO_PICK`), the others deleted under /media (the app's media map is writable for this only) and the villa told (`dropped_photos`); waited `visit.photo_pick_wait_s` at most, a late choice put in place after (picture + retell); a burst where nothing moved: its camera looked at once more `visit.photo_look_again_s` after the step (a step younger than `visit.photo_look_again_within_s`), kept over its last frame only when it differs from the first (owner, 2026-11-20, #204) | `visit.Visits.kept/_choose/_late`, `photo_pick.Picker` |
 | A step's photo stored once with its camera's red mark (owner, 2026-12-13: "redundant if same detection pictures can be saved 2 times"): the Kiosk keeps one picture per red mark of a camera's bar under /media/vesta/cameras/<camera>/<moment>.jpg (agent-contract.json `cameraMarks`); each final photo a visit keeps (a burst's once chosen) is put in place of its camera's picture within `matchSeconds` of its moment, a hard link under the same name: one file, purged once by the villa's retention. Nothing else is written there; with the Agent stopped both stay until the retention | `visit.camera_mark`, `visit.Visits._mark` |
-| The villa told (owner, ack, cards, answered, reminded_at) through the script its event names | `visit.Visits.step` (acknowledged at once, the cards told after), `actions.Actions.tell_villa` (scripts only) |
+| The villa told (owner, ack, cards, answered, reminded_at) through the script its event names | `visit.Visits.step` (acknowledged at once, the cards told after), `actions.Actions.tell_villa` (only a script the visit package defines: `villa_files.visit_scripts`) |
 | The villa's replies under a visit's cards removed: at each step VESTA takes, and at the visit's close (quiet, a person's press, the tick), from the record read then (owner, 2026-12-23, #348) | `desk.visit_replies_gone`, `visit.Visits.clear_replies`, `alert_intake.AlertIntake.visit_record`, `visit_state.replies` |
 | The siren of a visit: its question on its card only (an owner chat without the card gets the card first), cameras snapped into its sheet, its outcome a story line, withdrawn when a resident came home | `siren.Request.gate`, `visit.Visits.snap/offered/siren/decided/withdraw`, `approvals.Approvals.withdraw` |
 | Does a step ring in a chat (a step that rings rings everywhere; a handover rings only where the chat holds no copy to edit; every other step is an edit of the chat's copy, else sent without a sound; a picture given again never rings, a card sent again with the siren's question always does): Telegram's send or edit, the tablet's quiet, the sheet's re-send, the siren's question. The thread is handed the step and decides from the chat's record (architecture review 2026-12-13, item 3: `ringing.py`'s tokens, the poster's "editable", the tablet's assumption and the `Rang` set carried outcome → siren → visit are gone) | `incident_thread.Step.rings(held)` (reads message_format.STEPS), applied by `IncidentThread.deliver` (`posting.Poster.post` hands it `step=`), `IncidentThread.tell` (the tablet's `quiet`, passed to `kiosk_messages.of_parts`), `picture`, `resend`; where one result put a card: `IncidentThread.one_result` (opened by `Outcome.carry_out`, a context variable per result) and `shown_now`, asked by `visit.Visits.offered` |

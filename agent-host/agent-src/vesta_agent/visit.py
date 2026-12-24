@@ -550,6 +550,14 @@ class Visits:
         iid = p.parts[0]
         if not iid.isdigit() or p.place != "telegram" or self._album is None:
             return await p.toast(press_answer("unknown", p.lang))
+        # ⚠️ ONLY IN A CHAT THAT WAS SENT THIS VISIT (security audit 2026-12-25, A1-4): a Telegram client can press any
+        # button data on any message of the Agent's, so "p:<number>" pressed in a facility manager's chat sent every
+        # photo of a visit only the owner was sent. The alert buttons' own rule (alert_buttons.AlertButtons.press): the
+        # chat's copy of this visit was sent with its buttons (State.alert_skill), else "This button belongs to another
+        # chat."
+        if not self.state.alert_skill(iid, p.chat):
+            self.state.log("press_refused", {"incident": iid, "by": p.presser, "reason": "its photos: not sent to this chat"})
+            return await p.toast(press_answer("other_chat", p.lang))
         got = []
         for ph in self.every_photo(int(iid)):
             path = sheet._inside(ph.get("path"), (sheet.MEDIA,))

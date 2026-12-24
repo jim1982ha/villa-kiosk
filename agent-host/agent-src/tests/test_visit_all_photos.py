@@ -8,8 +8,13 @@ import re
 from test_visit_story import (DOOR_MOTION, ENTRANCE, FM, LOCK, OWNER, PARKING, WATERWALL, Visit, copy, lines, play, send,
                               tick, villa)
 from test_visit_story import kiosk, media  # noqa: F401 — its fixtures
+from helpers import keep_roster
+from vesta_agent.roster import Roster
+from vesta_shared.press_words import press_answer
 from vesta_agent import button_data
 from telegram_fake import BOT
+
+LATER = 333
 
 
 def _press(v, chat, data, mid, cb="cb"):
@@ -106,3 +111,30 @@ def test_the_more_photos_line_counts_the_cameras_the_siren_snapped(tmp_path, kio
     for chat in (OWNER, FM):
         (line,) = [ln for ln in lines(v, chat) if "more photos" in ln]
         assert line == f"- +{len(every) - 9} more photos in VESTA", (chat, line)
+
+
+
+def test_all_photos_pressed_in_a_chat_that_was_not_sent_the_visit_sends_no_photo(tmp_path, kiosk, media):
+    # security audit 2026-12-25 (A1-4): a Telegram client can press any button data on any message of the Agent's;
+    # "p:<number>" pressed by a listed person sent every photo of a visit their chat never received
+    v = villa(tmp_path, kiosk)
+    vi = Visit(media=media)
+    vi.add("motion", PARKING, "18:20:16", photo=True)
+    vi.add("motion", ENTRANCE, "18:34:47", photo=True)
+    play(v, send(vi.event("opened")))
+    (button,), _rows = _photos_button(v, OWNER)
+    # a facility manager listed after the visit: their chat holds a message of the Agent's, never this visit's card
+    keep_roster(v.s, Roster.of(owner=[(OWNER, "Owner")], fm=[(FM, "Wayan"), (LATER, "Komang")]))
+    got = []
+
+    async def hello(v):
+        got.append(await v.delivery.send(LATER, "Hello"))
+    play(v, hello)
+    (mid,) = got
+    assert v.state.is_own_message(LATER, mid)
+    _press(v, LATER, button["callback_data"], mid)
+    assert v.tg.albums == [], "no photo of a visit this chat was not sent"
+    assert v.tg.toasts[-1][1] == press_answer("other_chat")
+    # the chats that were sent it get its photos as before
+    _press(v, FM, button["callback_data"], copy(v, FM)["mid"], cb="cb2")
+    assert [c for c, _caps, _r in v.tg.albums] == [FM]

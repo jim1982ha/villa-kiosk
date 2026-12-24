@@ -203,6 +203,12 @@ class State:
     def calls_since(self, since_iso: str) -> list[dict]:
         return [dict(r) for r in self.db.execute("select * from calls where at>=? order by id", (since_iso,))]
 
+    def runs_since(self, since_iso: str) -> list[dict]:
+        """The AI runs recorded since `since_iso` (UTC, as `log` dates them), their details read: what the day has cost
+        (allowance.spent_today)."""
+        rows = self.db.execute("select detail from calls where kind=? and at>=?", (agent_records.RUN, since_iso))
+        return [agent_records.detail(r) for r in rows]
+
     def runs_of(self, session: str, who: str, limit: int = 50) -> list[dict]:
         """The AI runs of a conversation or of its chat, newest first, their details read (agent_records.session_before)."""
         rows = self.db.execute("select detail from calls where kind=? and (json_extract(detail, '$.session')=? or "

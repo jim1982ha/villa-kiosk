@@ -39,7 +39,7 @@ from . import button_data, intake, press, requests_box, script_run, tablet, tool
 from .press import Press
 from .ask_health import AskHealth
 from .ai_link import AiLink
-from . import background, runner
+from . import allowance, background, runner
 from .ai_jobs import AiJobs
 from .briefing import Briefing, run_check, skill_checks
 from .chat_facts import ChatFacts
@@ -238,6 +238,8 @@ class Vesta:
                                nightly_at=self.nightly_at)
         # a fault offered in a chat, start to end (fault_offers.py, review 32)
         self.requests = Requests(self.state, self.skills)   # a command skill's request, its turns (command_request.py)
+        # the AI answers one person, and one chat, may get within the window (allowance.py)
+        self.answers_pace = allowance.Pace(allowance.answers_per_person, allowance.answers_per_chat)
         self.fault_offers = FaultOffers(self.state, self.delivery, self.tickets,
                                         lambda chat: self.s.in_folder(f"chats/{chat}").out_dir, facts=self.chat_facts)
         # a voice message's words (voice.py): the skill prepares the audio and the plan, transcriber.py runs it
@@ -1011,6 +1013,8 @@ class Vesta:
         invoked, request, spoken, about, aloud). `held`: the chat's "typing…" taken when the message arrived
         (handle_question), carried on until the answer goes."""
         ask = answering.Ask(cid, person, text, **how)
+        if not await self._may_answer(cid, person):
+            return
         if ask.request is None and not ask.is_continue:
             ask = dataclasses.replace(ask, request=self.requests.begin(ask.invoked))
         # what they asked, kept until it is answered: a restart in between is said at the next start (chat_jobs)
@@ -1018,6 +1022,25 @@ class Vesta:
                  text or ("a photo" if ask.image else "a voice message" if ask.voice else "…"))
         async with self.delivery.typing(cid, held=held) as answered, self.chat_jobs.answering(cid, asked):
             await self._converse(ask, answered)
+
+    async def _may_answer(self, cid: int, person: Person | None) -> bool:
+        """One more AI answer for `person` in chat `cid`, counted (allowance.Pace: the answers of one person and of one
+        chat within the window) — or not: the chat reads why and when to ask again, once until an answer goes again.
+        Every turn a person starts comes through here (a message, a voice message, a command, a Continue, a question
+        in VESTA); a turn nobody asked for (no person) is never counted."""
+        if person is None:
+            return True
+        over = self.answers_pace.full(person.telegram_id, cid)
+        if over is None:
+            self.answers_pace.take(person.telegram_id, cid)
+            return True
+        self.state.log("ignored", {"reason": f"the answers of this {over.whose} are full ({over.most} in the window)",
+                                   "chat": cid, "by": person.telegram_id})
+        if self.answers_pace.first_told(over, person.telegram_id, cid):
+            log.info("Chat %s: %s has had the %s's %d answers of the window, no answer until one is free", cid,
+                     person.name, over.whose, over.most)
+            await self.delivery.send(cid, allowance.answers_said(over, self.notices.lang(cid)))
+        return False
 
     async def _converse(self, ask: "answering.Ask", answered):
         cid, person, text, request, resume = ask.chat, ask.person, ask.text, ask.request, ask.resume
@@ -1113,6 +1136,10 @@ class Vesta:
         await handle(p)
 
     async def _press_continue(self, p: "Press") -> None:
+        over = self.answers_pace.full(p.person.telegram_id, p.chat) if p.person else None
+        if over is not None:
+            # asked before the Continue is used up: it stays to be pressed once an answer is free again
+            return await p.toast(allowance.answers_said(over, p.lang))
         cont = self.state.use_continuation(p.parts[0], p.chat, p.presser)
         if not cont:
             return await p.toast(press_answer("answered", p.lang))

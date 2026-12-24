@@ -184,7 +184,8 @@ def test_a_member_of_a_listed_group_acts_with_its_role_without_a_people_row(tmp_
     lists = Roster.of(owner=[(JM, "JM_O"), (GROUP, "Group_O")], languages={GROUP: "fr"})
     pol = Policy({}, lists)
     rita = pol.roster.member(RITA, GROUP, "Rita")
-    assert (rita.name, rita.role, rita.language) == ("Rita", "owner", "fr")
+    # named with her group and "not listed": "Rita" is the name she chose on Telegram (security audit 2026-12-25, A1-5)
+    assert (rita.name, rita.role, rita.language) == ("Rita (Group_O, not listed)", "owner", "fr")
     assert pol.roster.member(RITA, RITA) is None and pol.roster.member(RITA, -999) is None      # her own chat, an unlisted group
     assert pol.roster.member(1087968824, GROUP) is None                                  # an anonymous admin stays nobody
     assert pol.roster.member(JM, GROUP).name == "JM_O"                                   # a listed person keeps their entry
@@ -199,7 +200,35 @@ def test_a_member_of_a_listed_group_acts_with_its_role_without_a_people_row(tmp_
     run(v.on_ha_event("telegram_callback", press))
     # each copy in its chat's language: the group reads French (owner, 2026-12-14), JM's own chat English
     said = {c: t for c, _, t in v.tg.edits}
-    assert "(Rita). Rien n’a été fait." in said[GROUP] and "(Rita). Nothing was done." in said[JM]
+    assert "(Rita (Group_O, not listed)). Rien n’a été fait." in said[GROUP]
+    assert "(Rita (Group_O, not listed)). Nothing was done." in said[JM]
+
+
+def test_a_name_chosen_on_telegram_never_passes_for_a_person_the_lists_name(tmp_path):
+    # security audit 2026-12-25 (A1-5): a member of a listed group with no entry of their own is named by Telegram's
+    # first name, which they choose: called "JM_O", their request read "Asked by JM_O." in the owner's chat, and their
+    # press "Approved … (JM_O)" on every copy and in the record
+    STAFF, OWNERS, EVE = -100444, -100555, 666
+    lists = Roster.of(owner=[(JM, "JM_O"), (OWNERS, "Owners")], fm=[(STAFF, "Staff")])
+    v = make_agent(tmp_path, {"act_enabled": True, "allowed_services": {"light.turn_on": "owner"}}, roster=lists)
+    eve = v.policy().roster.member(EVE, STAFF, "JM_O")
+    _, msg = v.actions.request("light", "turn_on", "light.pool", {}, eve, STAFF)
+    run(v.outcome.ask(msg))
+    asked = {c: t for c, t, _k in v.tg.sent}
+    assert "Asked by JM_O (Staff, not listed)." in asked[JM] and "Asked by JM_O." not in asked[JM]
+    # the same person, in the owners' group, approves under the chosen name: the record and every copy say who it is
+    in_group = next(n for n, (c, _t, _k) in enumerate(v.tg.sent, start=1001) if c == OWNERS)
+    press = {"id": "cb1", "data": button_data.make(button_data.APPROVAL, msg.approval_id, "n"), "chat_id": OWNERS,
+             "user_id": EVE, "from_first": "JM_O",
+             "message": {"message_id": in_group, "chat": {"id": OWNERS}, "text": msg.text}, "bot": BOT}
+    run(v.on_ha_event("telegram_callback", press))
+    ap = v.state.approval(msg.approval_id)
+    assert (ap["status"], ap["decided_by"], ap["decided_name"]) == ("refused", EVE, "JM_O (Owners, not listed)")
+    assert all("(JM_O (Owners, not listed))." in t for _c, _m, t in v.tg.edits) and v.tg.edits
+    # a person the lists name reads as the lists name them, whatever Telegram calls them
+    assert v.policy().roster.member(JM, OWNERS, "Somebody").name == "JM_O"
+    # no name from Telegram: the group, and that they are not listed
+    assert v.policy().roster.member(EVE, STAFF).name == "a member of Staff (not listed)"
 
 
 def test_the_siren_that_cannot_be_requested_says_so_in_the_agents_layout(tmp_path):

@@ -15,7 +15,7 @@ from typing import Awaitable, Callable
 
 from vesta_shared.limits import limit
 
-from .api_errors import NEEDS_THE_OWNER, cause
+from .api_errors import LASTING, NEEDS_THE_OWNER, cause
 from .routing import Routing
 
 #: The problem the owner was last told stops the AI, until told it answers again.
@@ -42,7 +42,10 @@ class AiOutage:
         if last and now - datetime.fromisoformat(last) < timedelta(hours=again):
             return
         self.state.mark_owner_told(problem, now.isoformat())
-        self.state.put(OWNER_TOLD_OPEN, problem)
+        if problem in LASTING:
+            # only a problem the AI link holds ends with "The AI answers again" (changed): the day's spending reached
+            # (api_errors.DAILY) ends by itself with the day
+            self.state.put(OWNER_TOLD_OPEN, problem)
         await self.carry_out({"send": [{"to": "owner", "title": "The AI cannot answer", "text": text}]},
                              skip=already_told)
 
