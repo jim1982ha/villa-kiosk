@@ -52,6 +52,8 @@ export interface SkyMoment {
   moon: MoonNow | null;
   /** 0 by day … 1 at full night by the REAL clock: the moon's fade. */
   moonT: number;
+  /** The model heading of true north, radians; null when not known. */
+  north: number | null;
   /** For the sky debug line: true and preview altitudes, model azimuth. */
   realAltitude: number;
   altitude: number;
@@ -98,7 +100,7 @@ export function skyMoment(date: Date, place: SkyPlace, preview: DayNightPreview 
   };
   return {
     light, skySun: towardBody(altitude, azimuth), sun: towardBody(realAltitude, azimuth), moon,
-    moonT: sunGeometry(realAltitude, azimuth).nightT, realAltitude, altitude, azimuth,
+    moonT: sunGeometry(realAltitude, azimuth).nightT, north: north + Math.PI, realAltitude, altitude, azimuth,
   };
 }
 
@@ -128,5 +130,5 @@ export function guessedMoment(aboveHorizon: boolean, preview: DayNightPreview = 
   const nightT = isDay ? 0 : 1;
   const synth = Math.asin(Math.max(-1, Math.min(1, y)));
   const sun = { x, y, z };
-  return { light: { isDay, dir, nightT }, skySun: sun, sun, moon: null, moonT: nightT, realAltitude: synth, altitude: synth, azimuth: 0 };
+  return { light: { isDay, dir, nightT }, skySun: sun, sun, moon: null, moonT: nightT, north: null, realAltitude: synth, altitude: synth, azimuth: 0 };
 }

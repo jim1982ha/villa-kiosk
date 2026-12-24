@@ -5,8 +5,9 @@
 // villa's latitude/longitude and the time of day: blue by day, warm at dusk, deep
 // blue at night. No texture assets required (SweetHome's sky never exports to GLB).
 
-import { placeBodies, sunWarmth, type BodiesNow, type InSky, type Vec3 } from "./skyBodies";
-import { aboveGround, disposeGlow, drawInSky, makeGlow, skyTurn, type Glow } from "./skyDisc";
+import { placeBodies, sunWarmth, villaBox, type BodiesNow, type Placed, type Vec3, type VillaBox } from "./skyBodies";
+import { disposeGlow, drawInSky, makeGlow, type Glow } from "./skyDisc";
+import { SkyRing } from "./skyRing";
 import type { MoonNow, SkyMoment } from "./skyMoment";
 import type { NightSky } from "./NightSky";
 import { MeshBuilder } from "@babylonjs/core/Meshes/meshBuilder";
@@ -16,7 +17,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { Scene } from "@babylonjs/core/scene";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { SkyMaterial } from "@babylonjs/materials/sky/skyMaterial";
 import "./skyShader";   // the material's own sun is off in the overview (it is not where the disc is)
 
@@ -24,7 +25,8 @@ import "./skyShader";   // the material's own sun is off in the overview (it is 
  *  core is about a third of it (see drawSun) — the disc must read as the sun,
  *  not a dot. */
 const SUN_PLANE = 26;
-const UP = new Vector3(0, 1, 0);
+const AHEAD = new Vector3(0, 0, 1);
+const ORIGIN = Vector3.Zero();
 /** The peak of the light round the sun, added to the sky. */
 const SUN_GLOW = 0.55;
 const SUN_TEX = 256;
@@ -49,6 +51,8 @@ export class SkyDome {
    *  instrument must not answer a question it did not measure. */
   private drawn: { alt: number; az: number } | null = null;
   private sunGlow: Glow;
+  private ring: SkyRing;
+  private north: number | null = null;
 
   private scene: Scene;
 
@@ -112,7 +116,7 @@ export class SkyDome {
     // Splitting them dissolves the conflict rather than trading one wrong for
     // the other: `mat.sunPosition` keeps the TRUE direction, so the sky's
     // colour, gradient and twilight are physically honest, and the disc is a
-    // separate billboard fixed in the overview's lowered sky
+    // separate billboard standing by the villa in the overview
     // (skyBodies.placeBodies, which places the moon in the same call).
     this.sunTex = new DynamicTexture(
       "sunTex", { width: SUN_TEX, height: SUN_TEX }, scene, true);
@@ -138,7 +142,7 @@ export class SkyDome {
     const sun = MeshBuilder.CreatePlane("sunDisc", { size: SUN_PLANE }, scene);
     sun.material = sunMat;
     sun.billboardMode = Mesh.BILLBOARDMODE_ALL;
-    sun.infiniteDistance = true;   // at sky distance, like the stars (skyDisc.drawInSky)
+    sun.infiniteDistance = true;   // drawn as an offset from the camera (skyDisc.drawInSky)
     sun.isPickable = false;
     sun.applyFog = false;
     sun.checkCollisions = false;
@@ -150,11 +154,12 @@ export class SkyDome {
     sun.setEnabled(false);
     this.sunDisc = sun;
 
+    this.ring = new SkyRing(scene);
     this.sunGlow = makeGlow(scene, "sunGlow", new Color3(1, 0.85, 0.6));
 
-    // Where a body stands is the hour's (skyBodies.ts); the view decides whether
-    // it is SHOWN, and a villa slid under it slides the sky (skyDisc.skyTurn). onBeforeRenderObservable and not a timer: it fires exactly
-    // on the frames that are drawn, after the camera has moved for them.
+    // A body belongs to the villa (skyBodies.ts), so it is drawn again wherever
+    // the eye is. onBeforeRenderObservable and not a timer: it fires exactly on
+    // the frames that are drawn, after the camera has moved for them.
     scene.onBeforeRenderObservable.add(() => this.trackView());
   }
 
@@ -195,18 +200,17 @@ export class SkyDome {
   /** The moon and the stars' painter — optional to the sky. */
   private moon: NightSky | null = null;
 
-  /** Re-place the bodies for the frame about to be drawn: their fade, and the
-   *  slide of the villa. Nothing here asks for a frame. */
+  /** Draw the bodies again from where the eye now is. Nothing here asks for a
+   *  frame. */
   private trackView(): void {
     if (this.dropUnits > 0 && this.scene.activeCamera) this.place();
   }
 
-  /** The villa's centre, from the model's extents (SceneManager.adoptModelExtents): the overview's sky slides with it. */
-  private villa: { x: number; z: number } | null = null;
-  private readonly turn = Quaternion.Identity();
+  /** The villa the bodies stand round (SceneManager.adoptModelExtents); no body in the overview until a model is in. */
+  private villa: VillaBox | null = null;
 
   setVilla(min: Vec3, max: Vec3): void {
-    this.villa = { x: (min.x + max.x) / 2, z: (min.z + max.z) / 2 };
+    this.villa = villaBox(min, max);
     this.place();
   }
 
@@ -253,6 +257,7 @@ export class SkyDome {
       this.moon?.setNight(m.light.nightT);
     }
     this.now = { sun: m.sun, moon: this.moonNow ? this.moonNow.dir : null, moonT: m.moon ? m.moonT : this.now.moonT };
+    this.north = m.north;
     this.place();
     const isDay = m.light.isDay;
     // Night: drop the luminance hard so the dome reads as a deep night sky rather
@@ -299,7 +304,7 @@ export class SkyDome {
     this.place();
   }
 
-  private readonly camUp = new Vector3(0, 1, 0);
+  private readonly forward = new Vector3(0, 0, 1);
 
   /**
    * Place both bodies (skyBodies.placeBodies) and paint them: the sun's disc
@@ -309,25 +314,30 @@ export class SkyDome {
    */
   private place(): void {
     const overview = this.dropUnits > 0;
-    if (overview) this.scene.activeCamera?.getDirectionToRef(UP, this.camUp);
-    const withVilla = skyTurn(overview ? this.scene.activeCamera : null, this.villa, this.turn);
-    const p = placeBodies(this.now, overview ? this.camUp : null);
-    if (overview) for (const b of [p.sun, p.moon]) if (b) b.alpha *= withVilla * aboveGround(b.dir, this.turn);
+    const cam = this.scene.activeCamera;
+    cam?.getDirectionToRef(AHEAD, this.forward);
+    const p = !overview ? placeBodies(this.now, null)
+      : cam && this.villa ? placeBodies(this.now, { villa: this.villa, eye: cam.globalPosition, forward: this.forward })
+        : { sun: null, moon: null };
     this.paintSun(p.sun);
-    this.moon?.turnStars(this.turn);
-    if (this.moon && this.moonNow) this.moon.paintMoon(p.moon, this.moonNow, overview, this.turn);
+    // one of them at a time: the sun by day, the moon at night
+    const body = p.sun && p.sun.alpha >= (p.moon?.alpha ?? 0) ? p.sun : p.moon;
+    // no location, no true compass: the sun is a made-up one, not to be marked
+    this.ring.show(overview && this.enabled && this.north !== null ? this.villa : null, this.north,
+      body?.at ? { at: body.at, alpha: body.alpha } : null, cam ? cam.globalPosition : ORIGIN);
+    if (this.moon && this.moonNow) this.moon.paintMoon(p.moon, this.moonNow, overview);
   }
 
-  private paintSun(sun: InSky | null): void {
+  private paintSun(sun: Placed | null): void {
     const alpha = sun ? sun.alpha : 0;
-    if (sun) { drawInSky(this.sunDisc, sun.dir, this.turn); drawInSky(this.sunGlow.mesh, sun.dir, this.turn); }
+    if (sun) { drawInSky(this.sunDisc, sun.dir, sun.scale); drawInSky(this.sunGlow.mesh, sun.dir, sun.scale); }
     this.sunMat.alpha = alpha;
     this.sunGlow.mat.alpha = alpha * SUN_GLOW;
     this.sunDisc.setEnabled(this.enabled && alpha > 0);
     this.sunGlow.mesh.setEnabled(this.enabled && alpha > 0);
     const deg = (r: number) => Math.round((r * 180) / Math.PI);
     this.drawn = sun && alpha > 0
-      ? { alt: deg(sun.alt), az: deg(Math.atan2(sun.dir.x, sun.dir.z)) }
+      ? { alt: deg(sun.alt), az: deg(sun.az) }
       : null;
     if (!sun || !(alpha > 0)) return;
 
@@ -349,7 +359,7 @@ export class SkyDome {
     this.box.setEnabled(on);
     // Never turned on FROM here — place() owns whether the sun is up at all,
     // and re-enabling a set sun would hang a disc in the night sky.
-    if (!on) { this.sunDisc.setEnabled(false); this.sunGlow.mesh.setEnabled(false); }
+    if (!on) { this.ring.show(null, null, null, ORIGIN); this.sunDisc.setEnabled(false); this.sunGlow.mesh.setEnabled(false); }
     else this.place();
   }
 
@@ -360,6 +370,7 @@ export class SkyDome {
     this.sunMat.dispose();
     this.sunTex.dispose();
     disposeGlow(this.sunGlow);
+    this.ring.dispose();
   }
 }
 

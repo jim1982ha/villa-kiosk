@@ -1,3 +1,9 @@
+## 2.496.1104
+
+- **In the overview, the sun and the moon now belong to the villa, as on an architect's model.** They stand just outside the garden on their true compass side and stay there when you turn, tilt, slide or zoom the villa. They are drawn lower than in reality so that you can see them, and are hidden when they would stand in front of the house.
+- **A thin ring round the garden marks the north (N), and a fine dashed line joins the sun or the moon to the villa.** Both fade away when you zoom in on a room. If you see neither the sun nor the moon, tilt the view flatter or turn the villa.
+- Walking mode keeps the real sky, without the ring. The villa's light does not change.
+
 ## 2.496.1103
 
 - **Sliding the villa now slides the whole sky with it.** The moon, the sun and the stars keep their place over the villa when you move the overview left, right, up or down, and leave the screen with it. Zoomed in on a room far from the middle of the villa, the moon and the sun are not shown. Turning, tilting and zooming with the villa centred work as before, and nothing changes in walking mode.
