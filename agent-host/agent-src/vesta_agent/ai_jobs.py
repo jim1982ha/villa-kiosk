@@ -25,7 +25,8 @@ from .chat_jobs import JUST_STARTED, NEW, SCHEDULED, Started
 from .in_progress import ENDED, FAILED
 from .notice import when
 from .places import where
-from .routing import Origin, Routing, job_to
+from .policy import ROLE_WORDS
+from .routing import Origin, Routing, job_audience, job_to
 from .skills import ai_jobs, job_owners, job_starters
 
 log = logging.getLogger("vesta")
@@ -39,6 +40,13 @@ def run_folder(name: str) -> str:
 def not_set(name: str) -> str:
     """What a chat reads when a job policy.yaml does not name is asked for (it has no agreed model or limit)."""
     return f"The {name} report is not set up yet ({where('ai')}), so it cannot run."
+
+
+def not_its_readers(name: str, roles: list[str]) -> str:
+    """What a scheduled run's end row says when its AI tried to write to a role the job does not name."""
+    who = " and ".join(f"the {ROLE_WORDS[r].lower()}" for r in roles)
+    return (f"its message for {who} was not sent: the {name} job does not name them. Add also_to: "
+            f"[{', '.join(roles)}] to the job in its skill.yaml if it should write to them.")
 
 
 def being_made(name: str, st: Started, tz: str, lang: str = "en") -> str:
@@ -119,11 +127,15 @@ class AiJobs:
         to = Routing(self.policy()).target(job_to(job, origin), origin)
         log.info("AI job %s started (%s, limit %g USD)%s", name, cfg["profile"], cfg["limit_usd"],
                  " on request" if origin else "")
+        # what the run may use and whom it may write to are the job's own, decided in code (turn.job_terms): the tools
+        # its skill lists, the roles the job names (`to`, `also_to`) — never what the AI reads on the way
+        run = lambda: self.turns.job(name, cfg, prompt, origin, folder, to, skill.name, lists=skill.tools,   # noqa: E731
+                                     audience=job_audience(job))
         if origin:
-            res = await self.turns.job(name, cfg, prompt, origin, folder, to, skill.name)
+            res = await run()
         else:
             async with self.chat_jobs.held(to, name):       # on schedule: asked for meanwhile, it is "already being made"
-                res = await self.turns.job(name, cfg, prompt, origin, folder, to, skill.name)
+                res = await run()
         if res.failed:
             # before 0.6.41 a failed job logged "done" and nobody was told: the report simply never came
             problem = res.problem or "unknown"
@@ -137,6 +149,13 @@ class AiJobs:
             return
         log.info("AI job %s done (%s USD%s)", name, res.cost_usd,
                  ", stopped at its limit" if res.stopped_at_limit else "")
+        if res.refused_to:
+            # ⚠️ NEVER QUIETLY (owner's question, 2026-12-25): a skill edited at the villa, kept by the updates, may still
+            # tell its AI to write to a second role without naming it (`also_to`). The message is refused; the run's
+            # end row on the Overview says which role and what to write, so the lines do not just stop coming
+            why = not_its_readers(name, res.refused_to)
+            log.warning("AI job %s: %s", name, why)
+            work.verdict(FAILED, why)
         delivered = res.sent
         if res.stopped_at_limit and job.get("on_limit"):
             delivered += await self.on_limit(folder, skill, job, origin, started, cfg["limit_usd"])

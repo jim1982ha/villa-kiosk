@@ -65,10 +65,15 @@ class Routing:
         self.policy = policy
 
     @staticmethod
-    def offered(origin: Origin | None) -> list[str]:
-        """The destinations send_message offers the AI: the asker's chat only, while someone is asking."""
+    def offered(origin: Origin | None, audience: tuple[str, ...] | None = None) -> list[str]:
+        """The destinations send_message offers the AI: the asker's chat only, while someone is asking; for a job on
+        schedule (no origin), the roles of its own `audience` (job_audience) and no other — none when it names none.
+
+        ⚠️ A REPORT WRITES TO ITS OWN READERS ONLY (security audit, 2026-12-25, A2-3): every scheduled run was offered
+        the owner AND the facility manager, so text planted in what the facility manager's digest read could have the
+        AI write to every owner chat."""
         if origin is None:
-            return list(ROLES)
+            return [r for r in ROLES if r in (audience or ())]
         return ["here"] if origin.holds else list(TARGETS)
 
     def target(self, to: str | None, origin: Origin | None = None, language: str | None = None) -> list[int]:
@@ -188,6 +193,12 @@ class Routing:
     def label(self, chat_id: int) -> str:
         """For the log: which chat this is, never who is in it."""
         return self.policy.roster.chat_label(chat_id)
+
+
+def job_audience(job: dict) -> tuple[str, ...]:
+    """The roles a job's AI may write to on schedule: its `to` (the owner when it names none), then its `also_to`
+    (skill.yaml: a weekly page for the facility manager whose three lines also go to the owner)."""
+    return tuple(dict.fromkeys([job.get("to") or "owner", *(job.get("also_to") or [])]))
 
 
 def job_to(job: dict, origin: Origin | None) -> str:

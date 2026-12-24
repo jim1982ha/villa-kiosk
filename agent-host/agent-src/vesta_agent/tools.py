@@ -9,8 +9,11 @@
   (a record, not a physical action); marked "By VESTA Agent" by the Kiosk.
 - `read_skill`, `run_skill_script`: the skills, with each script's arguments
   checked against the skill's own skill.yaml. No shell exists.
-- `send_message`: to the owner or FM chat of policy.yaml only.
+- `send_message`: to the owner or FM chat of policy.yaml only; a job on schedule: to its own audience, a few per run.
 - Web search is Claude's own WebSearch tool (runner.py), when policy.yaml allows it.
+
+Every tool that READS (the Home Assistant tools, a script's output, the agent's own record) hands its answer over as
+data from the villa, between frame.py's marks: one place, tool_objects.
 
 WHICH of these exist for one run is tool_access.py's answer (`allowed`): what is switched on, for the
 person's role in a chat, or the skill's own list for a report. A tool not in it is not built at all.
@@ -38,7 +41,7 @@ from vesta_shared.messaging import no_platform_name
 from vesta_shared.offline import held_since
 from vesta_shared.timeutil import villa_time
 
-from . import script_run, status, tool_access
+from . import frame, script_run, status, tool_access
 from .policy import ROLE_WORDS, Policy
 from .roster import Person
 from .kiosk import KioskError, fault_note_chars, fault_title_chars
@@ -50,6 +53,13 @@ from .skills import FILE_NAME, Skills, ToolError, validate_script_args
 
 #: An entity id's shape: what a read's subject may keep of the AI's arguments (Toolbox._read_about)
 ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
+
+
+def job_messages() -> int:
+    """How many messages the AI of one job's run may send (send_message; one version per language counts once)."""
+    return limit("ai.job_messages", 4, unit="messages", group="ai", lo=1, hi=20,
+                 says="How many messages the AI may send in one run of a report (a version per language counts once).",
+                 reached="A further message is refused, and the AI is told the report has sent all it may.", told="ai")
 
 
 def save_max_bytes() -> int:
@@ -225,7 +235,12 @@ def with_held_since(text: str, history, now: datetime) -> str:
     return json.dumps(body, ensure_ascii=False) if hit else text
 
 
-def without_hidden(text: str, hidden: "set[str] | Callable[[str], bool]") -> str:
+#: What a guest's run is given of an answer that cannot be held to what the guest may see (without_hidden, `strict`)
+UNCHECKED = json.dumps({"error": "This answer could not be checked against what this person may see, so nothing of it "
+                                 "is given. Answer without it, and say it is not something you can tell them."})
+
+
+def without_hidden(text: str, hidden: "set[str] | Callable[[str], bool]", strict: bool = False) -> str:
     """A read tool's answer without the entities hidden in the villa's system: every record naming one, and every bare
     id of one in a list, dropped wherever it sits; an answer that IS one hidden entity's record says it is hidden.
 
@@ -233,13 +248,18 @@ def without_hidden(text: str, hidden: "set[str] | Callable[[str], bool]") -> str
     left out of "what the AI is told", but the AI's own search listed them — asked "turn off the TV", it offered
     three, two of them hidden by the owner.
     ⚠️ EVERY READ TOOL, NOT THE SEARCH ALONE (architecture review scan 3, 2026-10-19): the overview and a state read,
-    both on by default, still listed the hidden TV."""
-    if not hidden or not text:
+    both on by default, still listed the hidden TV.
+    ⚠️ `strict` (A GUEST'S): WHAT CANNOT BE READ IS WITHHELD (security audit, 2026-12-25, A2-M1). An answer that was not
+    JSON came back untouched, so the filter did nothing on any plain text; for a guest, an answer that is not a JSON
+    record or list is not given at all (UNCHECKED)."""
+    if not text or (not hidden and not strict):
         return text
     try:
         body = json.loads(text)
     except ValueError:
-        return text
+        return UNCHECKED if strict else text
+    if strict and not isinstance(body, (dict, list)):
+        return UNCHECKED
     # `hidden`: the ids, or a test of one (a guest's: profiles.Reads.hides — every device the guest's tablet hides)
     hide = hidden if callable(hidden) else hidden.__contains__
 
@@ -296,10 +316,20 @@ class Tool(NamedTuple):
     description: str
     input_schema: dict
     handler: Callable[[dict], Awaitable[dict]]
+    # its answer is something READ (the villa's system, a script's output, the agent's record): handed to the model
+    # between frame.py's marks (Toolbox.tool_objects). False: the engine's own words, or a skill's instructions
+    reads: bool = False
 
 
-def tool(name: str, description: str, schema: dict):
-    return lambda handler: Tool(name, description, schema, handler)
+def tool(name: str, description: str, schema: dict, reads: bool = False):
+    return lambda handler: Tool(name, description, schema, handler, reads)
+
+
+def _framed(t: Tool) -> Tool:
+    """`t` answering between the marks of data from the villa (frame.answer)."""
+    async def handler(args: dict) -> dict:
+        return frame.answer(await t.handler(args))
+    return t._replace(handler=handler)
 
 
 class Kit(NamedTuple):
@@ -326,6 +356,11 @@ class Toolbox:
         # judged on it (profiles.Reads); None when there is no Kiosk
         self.villa_devices = villa_devices
         self._role: str | None = None             # who asks this run (tool_objects): a guest reads what the tablet shows
+        self._audience: tuple[str, ...] | None = None   # a scheduled job's own readers (tool_objects; turn.Terms.audience)
+        self._own_words = False                   # the person's own words started this turn (turn.Terms.own_words)
+        # what this run read that is more than looking a device up (a log, a script's output, the agent's record, a
+        # camera): after any of it, or a web search, a `direct` action asks like any other (_call_service)
+        self.outside: list[str] = []
         # the skill the person's "/command" called for in this turn (intake.gate): the only command skill it may use
         self.invoked = invoked
         self.inv = inv                 # the investigation this run belongs to (fault_offers: one offer each)
@@ -351,6 +386,7 @@ class Toolbox:
         # them (app.converse): (base64, mime), in the order looked at, each picture once.
         self.photos: list[tuple[str, str]] = []
         self.sent = 0                  # messages send_message delivered in this run (an answer may be one: a page)
+        self.refused_to: list[str] = []  # the roles a scheduled run tried to write to outside its audience (_send)
         self.attached: list[str] = []  # the files those messages carried (a command skill's page: command_request.Request.carried)
         self.pages: dict[str, int] = {}  # each of those files → the message it went with, in the asker's chat
         self.offered: list[str] = []   # the faults offered in this run (tools._ticket in a chat)
@@ -401,11 +437,17 @@ class Toolbox:
         return tool_access.unavailable(self.policy, list(self.server_tools.values()) or None, skill, self.allowed)
 
     # ------------------------------------------------------------------ build
-    def tool_objects(self, person: Person | None, origin: Origin | None) -> list:
+    def tool_objects(self, person: Person | None, origin: Origin | None, *, audience: tuple[str, ...] | None = None,
+                     own_words: bool = False) -> list:
         """The AI's tools for one occasion: `origin` says who is asking (routing.Origin; None: a scheduled
-        job or an alert hook), `person` who they are. What each tool allows follows from it, in routing."""
+        job or an alert hook), `person` who they are. What each tool allows follows from it, in routing.
+        `audience`: a scheduled job's own readers, the only roles its send_message reaches (none given: nobody).
+        `own_words`: the person's own written or spoken words started this turn (a `direct` action: _call_service).
+        Every tool that reads answers between frame.py's marks: wrapped here, once, for all of them."""
         chat_id = origin.chat if origin else None
         self._role = person.role if person else None
+        self._audience = audience
+        self._own_words = bool(own_words and person is not None and origin is not None and origin.is_conversation)
         tools = [self._proxy(n) for n in self._read_names]
         for key, build in (("read_skill", self._read_skill), ("run_skill_script", lambda: self._run_script(origin)),
                            ("send_message", lambda: self._send(origin)), ("save_file", self._save_file),
@@ -418,11 +460,12 @@ class Toolbox:
             tools.append(self._start_job(chat_id, person.role, person.name))
         if self.ticket and self._on("create_ticket"):
             tools.append(self._ticket(origin.chat if origin and origin.is_conversation else None))
-        return tools
+        return [_framed(t) if t.reads else t for t in tools]
 
-    def for_run(self, person: Person | None, origin: Origin | None) -> "Kit":
+    def for_run(self, person: Person | None, origin: Origin | None, *, audience: tuple[str, ...] | None = None,
+                own_words: bool = False) -> "Kit":
         """This run's tools: the SDK server, the names it may call and the built tools — all read off the same list."""
-        tools = self.tool_objects(person, origin)
+        tools = self.tool_objects(person, origin, audience=audience, own_words=own_words)
         names = {f"mcp__{SERVER}__{t.name}" for t in tools} | ({WEB_SEARCH} if self.include_web else set())
         return Kit(None, names, tools, self.searched)
 
@@ -437,7 +480,7 @@ class Toolbox:
             says="How much of the villa's system's own explanation of each of its reading tools the AI is given.",
             reached="The end of the explanation (where its paging advice often is) is not given.", told="")]
 
-        @tool(name, desc, schema)
+        @tool(name, desc, schema, reads=True)
         async def handler(args: dict) -> dict:
             args = dict(args or {})
             part = int(args.pop("vesta_part", 1) or 1)
@@ -464,6 +507,8 @@ class Toolbox:
                 # who called the villa's system, and for how long: the AI's own calls, beside its scripts' lines
                 # (retro, 2026-10-15: ha-mcp's log names the request, never the caller)
                 log.info("AI: %s %s took %.1f s", name, status.step_summary(**step(name, args))[:100], time.monotonic() - t0)
+            if name not in tool_access.NAMES_ITS_DEVICES and name not in self.outside:
+                self.outside.append(name)                   # more than a look-up was read in this run
             blocks = res.get("content") or []
             images = [b for b in blocks if b.get("type") == "image"]
             for b in images:
@@ -479,7 +524,8 @@ class Toolbox:
             text = scrub(text, self._secrets())
             text = without_hidden(text, self._hidden())       # every read tool, never the search alone
             if reads is not None:
-                text = without_hidden(text, reads.hides)      # and what the asker's tablet hides (a guest's)
+                # and what the asker's tablet hides (a guest's): an answer the filter cannot read is withheld
+                text = without_hidden(text, reads.hides, strict=True)
             text = with_asleep(text, self._asleep())
             if not res.get("isError") and name != "ha_get_history":   # a history's rows are moments already
                 from vesta_shared.ha_client import McpClient
@@ -619,7 +665,8 @@ class Toolbox:
         @tool("ha_call_service",
               "Ask for an action on the villa (e.g. light turn_on, lock lock). Usually this does NOT execute: it sends the "
               "request with Approve and Refuse buttons to the person allowed to approve it. A service the villa marks direct "
-              "runs at once when the person writing to you asked for it; the answer says which happened and the result. "
+              "runs at once when the person writing to you asked for it in their own message and you have read no log, "
+              "script output, record or web page since; the answer says which happened and the result. "
               "Name every entity explicitly; use absolute states, never toggle. Act on the device the person named "
               "through its OWN entity (a TV is its media_player, a lamp its light) — never a part or a feature of it in "
               "its place (a screen switch, the plug feeding it): turning the screen off is not turning the TV off. "
@@ -628,8 +675,15 @@ class Toolbox:
               "or was decided is in the requests line in front of the message, never in your memory of the conversation.",
               schema)
         async def handler(args: dict) -> dict:
+            # ⚠️ `direct` ONLY ON THE PERSON'S OWN WORDS, DECIDED HERE AND NOT BY THE AI (security audit, 2026-12-25,
+            # A2-1): the code knew WHO was in the chat, never that they had asked; text the AI read (a log, a web page, a
+            # script's output) could have it call this in their turn. At once only when the person's own written or
+            # spoken words started the turn AND the run has read nothing since but device look-ups
+            # (tool_access.NAMES_ITS_DEVICES) and searched no web; otherwise an ordinary request, with its buttons.
+            own = self._own_words and not self.outside and not self.searched
             answer, msg = await asyncio.to_thread(self.actions.request, args.get("domain", ""), args.get("service", ""),
-                                                  args.get("entity_id"), args.get("data") or {}, person, chat_id)
+                                                  args.get("entity_id"), args.get("data") or {}, person, chat_id,
+                                                  own_words=own, by_ai_alone=person is None)
             if msg and not await self.ask(msg):
                 answer += " But the request with its Approve button could not be delivered in Telegram: nobody has it."
             elif msg:
@@ -704,8 +758,9 @@ class Toolbox:
 
         @tool("agent_status", "What YOU (the VESTA Agent) did recently: scheduled jobs run, alerts followed, "
                               "buttons pressed, faults raised or cleared, actions asked or done, failures, AI cost. Read-only. "
-                              "Use it for 'what did you do last night?'. Times are UTC.", schema)
+                              "Use it for 'what did you do last night?'. Times are UTC.", schema, reads=True)
         async def handler(args: dict) -> dict:
+            self.outside.append("agent_status")              # its record holds what people and devices wrote
             try:
                 hours = max(1, min(most, int(args.get("hours") or default)))
             except (TypeError, ValueError):
@@ -724,6 +779,10 @@ class Toolbox:
         @tool("read_skill", "Read the full instructions of one of your skills before doing its job.",
               {"type": "object", "properties": {"skill": {"type": "string"}}, "required": ["skill"]})
         async def handler(args: dict) -> dict:
+            if self._role == tool_access.GUEST:
+                # never a guest's (tool_access.GUEST_TOOLS): a skill's whole procedure, the villa's settings filled in
+                self.state.log("tool_denied", {"tool": "read_skill", "who": tool_access.GUEST})
+                return _err("The skills' instructions are not for a guest's question: answer without them.")
             sk = args.get("skill", "")
             skill = self.skills.get(sk)
             if skill is None:
@@ -771,8 +830,9 @@ class Toolbox:
             "vesta_part": {"type": "integer", "minimum": 1}}, "required": ["skill", "script"]}
 
         @tool("run_skill_script", "Run one of a skill's scripts with its arguments and get its JSON output. "
-                                  "The code adds --pack, --store and --zone.", schema)
+                                  "The code adds --pack, --store and --zone.", schema, reads=True)
         async def handler(args: dict) -> dict:
+            self.outside.append("run_skill_script")          # a script's output: whatever it read of the villa
             sk, sc = args.get("skill", ""), args.get("script", "")
             skill = self.skills.get(sk)
             if self.gated(skill):
@@ -887,7 +947,7 @@ class Toolbox:
         # ⚠️ "HERE" IS THE CHAT A PERSON ASKED IN. Without it a report asked for in the group went to the
         # fm chat (a private chat on the villa) and the group got only "report sent" (2026-09-30). Which
         # destinations are offered, and where each lands, is routing's answer (Routing.offered / target).
-        targets = Routing.offered(origin)
+        targets = Routing.offered(origin, self._audience)
         per_language = {"type": "object", "additionalProperties": {"type": "string"}}
         schema = {"type": "object", "properties": {
             "to": {"type": "string", "enum": targets},
@@ -903,16 +963,32 @@ class Toolbox:
                     "person you are answering, or the chat this job was asked for in. Nothing goes to another chat. "
                     "A plain answer needs no tool: your reply is sent for you.")
         else:
-            langs = {r: [lang.name for lang, _chats in Routing(self.policy).readers(r)] for r in ROLE_WORDS}
-            desc = ("Send a message, with a file attached if needed. to=owner / to=fm: every chat of the owner or of "
-                    "the facility manager (the villa's lists), for scheduled reports and digests. "
+            langs = {r: [lang.name for lang, _chats in Routing(self.policy).readers(r)] for r in ROLE_WORDS
+                     if origin is not None or r in targets}
+            desc = ("Send a message, with a file attached if needed. "
+                    + (" / ".join(f"to={r}" for r in targets if r in ROLE_WORDS) + ": every chat of that role (the "
+                       "villa's lists), for scheduled reports and digests. " if targets else
+                       "This run has nobody to write to: nothing can be sent. ")
                     + " ".join(f"The {ROLE_WORDS[r].lower()}'s people read {' and '.join(ls)}"
                                + (": text is then one version per language, each sent to the people who read it."
                                   if len(ls) > 1 else ".") for r, ls in langs.items() if ls))
+        # a job's run (scheduled, or asked for in a chat) sends a few messages at most: a named limit (job_messages)
+        counted = not (origin and origin.is_conversation)
         @tool("send_message", desc, schema)
         async def handler(args: dict) -> dict:
             to = args.get("to")
             route = Routing(self.policy)
+            if origin is None and to not in targets:
+                # a scheduled job writes to its own readers alone (Routing.offered): any other role is refused here
+                self.state.log("send_refused", {"to": str(to)[:20], "why": "not this job's audience"})
+                if to in ROLE_WORDS and to not in self.refused_to:
+                    self.refused_to.append(to)                # said on the run's end row (ai_jobs.AiJobs.run)
+                return _err(f"This report is not for {to}: nothing was sent. It goes to "
+                            f"{' and '.join(targets) or 'nobody'} only.")
+            if counted and self.sent >= job_messages():
+                self.state.log("send_refused", {"to": str(to)[:20], "why": "the run's messages are all sent"})
+                return _err(f"This run has sent its {job_messages()} messages, the most one run may send: nothing more "
+                            "was sent. End your work now.")
             # a model that writes a destination it was not offered is held to the asker's chat by routing
             if not route.target(to, origin):
                 return _err(f"No chat is listed as {to} in the villa's lists of who gets the messages: nothing was sent.")

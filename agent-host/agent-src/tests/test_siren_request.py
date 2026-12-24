@@ -193,12 +193,13 @@ def rules_villa(tmp_path, rule, extra=None):
 def test_a_direct_rule_still_asks_the_owner_before_the_siren(tmp_path):
     v = rules_villa(tmp_path, "direct")
     jm = v.policy().roster.person(OWNER)
-    answer, msg = v.actions.request("switch", "turn_on", SIREN, {}, jm, OWNER)
+    # on the owner's own words, the strongest a turn can be (actions.Actions.request `own_words`): still only asked
+    answer, msg = v.actions.request("switch", "turn_on", SIREN, {}, jm, OWNER, own_words=True)
     assert msg is not None and "Approval requested from the owner" in answer
     assert v.state.approval(msg.approval_id)["required_role"] == "owner"
     # the same through its plug (one device) and a scene that sets it: asked of the owner, never run at once
     for domain, eid in (("switch", "switch.example_siren_plug"), ("scene", "scene.example_alarm")):
-        answer, msg = v.actions.request(domain, "turn_on", eid, {}, jm, OWNER)
+        answer, msg = v.actions.request(domain, "turn_on", eid, {}, jm, OWNER, own_words=True)
         assert msg is not None and "Approval requested from the owner" in answer, (eid, answer)
 
 

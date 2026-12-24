@@ -338,7 +338,8 @@ def test_a_web_search_the_ai_made_reaches_the_runs_scripts(tmp_path, monkeypatch
         said.append(await call["call"]("run_skill_script", {"skill": "echo", "script": "env.py", "args": ["show"]}))
     FakeAI("ok", act=act).install(monkeypatch)
     run(v.converse(JM, v.policy().roster.person(JM), "the heater"))
-    got = [json.loads(s["content"][0]["text"])["searched"] for s in said]
+    from vesta_agent import frame
+    got = [json.loads(frame.found(s["content"][0]["text"])[0])["searched"] for s in said]
     assert got[0] == ""                                                     # no search yet: nothing said
     assert json.loads(got[1]) == ["centrifugal pump runs without stopping"]
 

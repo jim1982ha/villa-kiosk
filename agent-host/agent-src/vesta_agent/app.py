@@ -1040,7 +1040,9 @@ class Vesta:
             asked = None if is_continue else (f"[photo] {text}".strip() if image else text)
             began = time.monotonic()
             # a request's own brain and limit, if its skill names them (turn.Turns.chat)
-            res = await self.turns.chat(person, cid, prompt, resume=resume, asked=asked, image=image, request=request)
+            # the person's own written or spoken words start this turn: never a Continue, never a photo (turn.Terms)
+            res = await self.turns.chat(person, cid, prompt, resume=resume, asked=asked, image=image, request=request,
+                                        own_words=bool((text or "").strip()) and not is_continue and not image)
             if ask.timeline is not None:
                 ask.timeline.mark("AI")
             if res.session_id:

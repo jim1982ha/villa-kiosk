@@ -11,7 +11,8 @@ help (credit, key), whoever asked.
 
     Terms                              tools · profile (→ model, effort) · limit_usd · who (the record)
     chat_terms(settings, policy, …)    a person in a chat: their role, that chat, the villa's chat brain and limit
-    job_terms(policy, …, cfg, origin)  a report: who asked it (origin.role), else SYSTEM; its own brain and limit
+    job_terms(policy, …, cfg, origin)  a report: who asked it (origin.role), else SYSTEM and what its skill lists
+                                       (tool_access.allowed_for_job), for its own audience; its own brain and limit
     translation_terms(settings, skill) an alert card's words in a chat's language: no tool, the chat brain and limit
     Turns.chat(...) / Turns.job(...)   the run itself
 """
@@ -40,6 +41,12 @@ class Terms:
     # False: the model answers at once, no thinking — a run whose answer is a few numbers (photo_pick.py: thinking made
     # Haiku write ~1,000 tokens and take 6-15 s to name a photo, half of them cut at the limit; owner, 2026-11-16)
     think: bool = True
+    # a scheduled job's own audience: the roles its send_message may reach (its `to`, and its `also_to`). None: a
+    # person asked, so every message goes to their chat (routing.Origin.holds)
+    audience: tuple[str, ...] | None = None
+    # the turn was started by the person's own written or spoken words (never a Continue, the engine's follow-up, a
+    # photo or a job): the only kind of turn a `direct` action may run in at once (actions.Actions.request)
+    own_words: bool = False
 
     @property
     def model(self) -> str:
@@ -68,6 +75,8 @@ class TurnResult:
     earlier: str = ""              # RunResult.earlier
     read: list[str] = field(default_factory=list)   # the reading tools it used, each once (Toolbox.read)
     about: list[dict] = field(default_factory=list)   # what those reads were about, each once (Toolbox.about)
+    # the roles a scheduled run tried to write to that are not its job's readers (Toolbox.refused_to)
+    refused_to: list[str] = field(default_factory=list)
 
     @property
     def failed(self) -> bool:
@@ -105,6 +114,7 @@ THEN = {
     "photos": lambda a, b: a + b, "approvals": lambda a, b: a + b, "attached": lambda a, b: a + b,
     "pages": lambda a, b: {**a, **b}, "read": lambda a, b: a + [t for t in b if t not in a],
     "about": lambda a, b: a + [t for t in b if t not in a],
+    "refused_to": lambda a, b: a + [t for t in b if t not in a],
 }
 
 
@@ -115,12 +125,13 @@ def chat_brain(settings, brain: str | None = None, limit_usd: float | None = Non
 
 
 def chat_terms(settings, policy, server_tools: list[dict], person, chat: int, brain: str | None = None,
-               limit_usd: float | None = None, skill: str | None = None) -> Terms:
+               limit_usd: float | None = None, skill: str | None = None, own_words: bool = False) -> Terms:
     """A person answered in a chat: what THEY may use there, the villa's chat brain and reply limit — or the brain and
-    limit the command skill it was called for names (skills.Skill.brain / limit_usd)."""
+    limit the command skill it was called for names (skills.Skill.brain / limit_usd). `own_words`: Terms.own_words."""
     return Terms(frozenset(tool_access.allowed_for(policy, server_tools, person.role if person else None, chat)),
                  *chat_brain(settings, brain, limit_usd),
-                 agent_records.for_person(person.name if person else None, chat), skill)
+                 agent_records.for_person(person.name if person else None, chat), skill,
+                 own_words=bool(own_words and person is not None))
 
 
 def translation_terms(settings, skill: str) -> Terms:
@@ -135,12 +146,15 @@ def translation_terms(settings, skill: str) -> Terms:
 
 
 def job_terms(policy, server_tools: list[dict], name: str, cfg: dict, origin: Origin | None,
-              skill: str | None = None) -> Terms:
-    """A skill's AI job: what the person who asked for it may use (origin.role, in origin.chat) — SYSTEM when it runs
-    on schedule — never the skill's own list (owner, 2026-10-10); its brain and limit are policy.yaml's for the job."""
+              skill: str | None = None, lists: list[str] | None = None, audience: tuple[str, ...] = ()) -> Terms:
+    """A skill's AI job: what the person who asked for it may use (origin.role, in origin.chat); on schedule nobody
+    asked, so what its skill lists (`lists`: skill.yaml `tools:`), for its `audience` (the roles it sends to) —
+    tool_access.allowed_for_job. Its brain and limit are policy.yaml's for the job."""
     role = (origin.role if origin else tool_access.SYSTEM)
-    return Terms(frozenset(tool_access.allowed_for(policy, server_tools, role, origin.chat if origin else None)),
-                 cfg["profile"], float(cfg["limit_usd"]), agent_records.for_job(name), skill)
+    return Terms(frozenset(tool_access.allowed_for_job(policy, server_tools, role, origin.chat if origin else None,
+                                                       lists, audience)),
+                 cfg["profile"], float(cfg["limit_usd"]), agent_records.for_job(name), skill,
+                 audience=None if origin else tuple(audience))
 
 
 class Turns:
@@ -154,35 +168,39 @@ class Turns:
 
     async def chat(self, person, chat: int, prompt: str, *, resume: str | None = None,
                    asked: str | None = None, image: tuple[str, str] | None = None,
-                   request=None) -> TurnResult:
+                   request=None, own_words: bool = False) -> TurnResult:
         """A person's message (or a Continue) answered in `chat`. The chat keeps one folder: its turns take turns
         (app.lock), and a Continue reads what the turn before it saved. `request`: the command skill's request it answers
-        (command_request.Request): its skill's own brain and limit, its id and web searches for the toolbox."""
+        (command_request.Request): its skill's own brain and limit, its id and web searches for the toolbox.
+        `own_words`: the person's own written or spoken words started this turn (Terms.own_words)."""
         terms = chat_terms(self.s, self.policy(), await self.server_tools(), person, chat,
                            request.brain if request else None, request.limit_usd if request else None,
-                           request.name if request else None)
+                           request.name if request else None, own_words)
         return await self._run(terms, self.s.in_folder(f"chats/{chat}"), prompt, person,
                                Origin(chat, CONVERSATION, role=person.role if person else None),
                                resume, asked, [chat], image, request)
 
     async def job(self, name: str, cfg: dict, prompt: str, origin: Origin | None, run_settings,
-                  told: list[int], skill: str | None = None) -> TurnResult:
+                  told: list[int], skill: str | None = None, lists: list[str] | None = None,
+                  audience: tuple[str, ...] = ()) -> TurnResult:
         """A skill's AI job, in `run_settings`' folder (the one its code steps use after it). `told`: the chats its
-        result goes to, so the owner is not told twice in the same chat. `skill`: the skill that declares it."""
-        terms = job_terms(self.policy(), await self.server_tools(), name, cfg, origin, skill)
+        result goes to, so the owner is not told twice in the same chat. `skill`: the skill that declares it, `lists`
+        the tools it lists, `audience` the roles the job sends to (job_terms)."""
+        terms = job_terms(self.policy(), await self.server_tools(), name, cfg, origin, skill, lists, audience)
         return await self._run(terms, run_settings, prompt, None, origin, None, None, told)
 
     async def _run(self, terms: Terms, run_settings, prompt, person, origin, resume, asked, told: list[int],
                    image=None, request=None) -> TurnResult:
         tb = self.toolbox(set(terms.tools), run_settings, request)
-        kit = tb.for_run(person, origin)
+        kit = tb.for_run(person, origin, audience=terms.audience, own_words=terms.own_words)
         res = await runner.run(run_settings, self.system_prompt(), prompt, kit, terms, self.state, resume=resume, asked=asked,
                                image=image)
         out = TurnResult(res.text, res.session_id, res.stopped_at_limit, res.cost_usd, res.problem, res.error,
                          list(tb.photos), terms.limit_usd, list(tb.approvals), sent=getattr(tb, "sent", 0),
                          earlier=getattr(res, "earlier", ""), attached=list(getattr(tb, "attached", [])),
                          offered=len(getattr(tb, "offered", [])), pages=dict(getattr(tb, "pages", {})),
-                         read=list(getattr(tb, "read", [])), about=list(getattr(tb, "about", [])))
+                         read=list(getattr(tb, "read", [])), about=list(getattr(tb, "about", [])),
+                         refused_to=list(getattr(tb, "refused_to", [])))
         if out.problem:
             # no credit, a refused key: every reply and report stops until the owner acts (ai_outage.AiOutage.tell decides)
             await self._safe(self.tell_owner(out.problem, told))

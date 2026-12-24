@@ -50,7 +50,7 @@ class Toolbox:
     photos: list = []
     approvals: list = []
 
-    def for_run(self, person, origin):
+    def for_run(self, person, origin, audience=None, own_words=False):
         from helpers import run_kit
         return run_kit()
 

@@ -185,6 +185,12 @@ def _words(decision: Decision, names: Callable[[str], str]) -> tuple[str, str, s
     return verb, target, extra
 
 
+#: Under a request the AI of a report raised by itself, where "Asked by …" stands for a person's (security audit,
+#: 2026-12-25, A2-3: it arrived in the owner's chat like any request, with nobody named, and a tap on Approve was the
+#: realistic way planted text reached a door)
+NOBODY_ASKED = "No person asked for this. The AI raised it on its own while preparing a report."
+
+
 class Actions:
     def __init__(self, policy_loader: Callable[[], Policy], state: State,
                  writer_factory: Callable[[], Any], names: Callable[[str], str] | None = None,
@@ -232,9 +238,13 @@ class Actions:
 
     # ------------------------------------------------------------------ ask
     def request(self, domain: str, service: str, entity_id: Any, data: dict | None,
-                requester: Person | None, origin_chat: int | None, while_empty: bool = False) -> tuple[str, Outgoing | None]:
+                requester: Person | None, origin_chat: int | None, while_empty: bool = False, *,
+                own_words: bool = False, by_ai_alone: bool = False) -> tuple[str, Outgoing | None]:
         """Returns (answer for the model, message to send or None). `while_empty`: asked because the villa is empty
-        (the siren's gate) — someone in it before the press, it is withdrawn (decide; approvals.Approvals.expire)."""
+        (the siren's gate) — someone in it before the press, it is withdrawn (decide; approvals.Approvals.expire).
+        `own_words`: the requester's own written or spoken words started the turn that asks, and the AI has read
+        nothing since but device look-ups (tools.Toolbox decides it): without it a `direct` rule asks like any other.
+        `by_ai_alone`: the AI of a report asked, no person did; the request says so."""
         policy = self.policy_loader()
         d = self._wrap_check(policy, policy.check_service(domain, service, entity_id, data))
         base = {"domain": domain, "service": service, "entity_id": entity_id, "data": data,
@@ -251,7 +261,9 @@ class Actions:
         # person, writing in a chat. A scheduled job, an alert, a skill (no requester)
         # still asks; so does anything an owner-only device hides behind (_wrap_check
         # raised it to "owner").
-        if (d.direct and d.required_role == "any" and requester is not None and origin_chat is not None
+        # ⚠️ AND ONLY ON THEIR OWN WORDS (security audit, 2026-12-25, A2-1): who is in the chat was checked, never that
+        # they had asked. `own_words` is the code's answer, never the AI's; not given, the request waits for a press.
+        if (d.direct and d.required_role == "any" and requester is not None and origin_chat is not None and own_words
                 and policy.roster.member(requester.telegram_id, origin_chat) is not None):      # one answer: Roster.member
             result = self.execute(d)
             self.state.log("direct", dict(base, by=requester.name, ok=result["ok"]))
@@ -286,7 +298,8 @@ class Actions:
                        # the action as its body, where it stands as its status — replaced by the decision when pressed
                        # (owner, 2026-10-10: every message of the agent's in the same layout, the asker's chat included)
                        # who asked, under the action: a request may reach chats the asker is not in (owner, 2026-10-29)
-                       f"{text}\nAsked by {requester.name}." if requester else text,
+                       f"{text}\nAsked by {requester.name}." if requester else
+                       f"{text}\n{NOBODY_ASKED}" if by_ai_alone else text,
                        {"inline_keyboard": [[{"text": "Approve", "callback_data": button_data.make(button_data.APPROVAL, aid, "y")},
                                              {"text": "Refuse", "callback_data": button_data.make(button_data.APPROVAL, aid, "n")}]]}, aid,
                        to="owner" if d.required_role == "owner" or origin_chat is None else None,

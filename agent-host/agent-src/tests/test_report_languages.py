@@ -26,7 +26,7 @@ def agent(tmp_path):
 
 
 def send_tool(agent, origin=None):
-    return next(t for t in agent.toolbox().tool_objects(None, origin) if t.name == "send_message")
+    return next(t for t in agent.toolbox().tool_objects(None, origin, audience=("owner", "fm")) if t.name == "send_message")
 
 
 def texts(agent):

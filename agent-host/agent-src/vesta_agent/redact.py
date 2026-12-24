@@ -18,6 +18,14 @@ _SECRET_PATTERNS = [
 _SECRET_KV = re.compile(r"(?i)(\\?\"?(?:access_token|refresh_token|token|api_key|apikey|password|passwd|secret|webhook_id|client_secret)\\?\"?\s*[:=]\s*\\?\"?)([^\"\\,}&\s]{4,})")
 
 
+# ⚠️ A DOOR OR ALARM CODE IS A SECRET TOO (security audit, 2026-12-25, A2-6): an automation's settings or a lock's
+# attributes can hold one under `code` or `pin`, and the AI read and could repeat it. The key whole (never "error_code",
+# "zip_code"), and only a value holding a digit: the villa system's own error words ("code": "ENTITY_NOT_FOUND") stay.
+_CODE_KV = re.compile(r"(?i)((?<![A-Za-z0-9_])\\?\"?(?:code|pin|pincode|pin_code|passcode|pass_code|alarm_code|lock_code|"
+                      r"door_code|user_code|usercode|access_code|master_code)\\?\"?\s*[:=]\s*\\?\"?)"
+                      r"(?=[^\"\\,}&\s]*\d)([^\"\\,}&\s]{3,})")
+
+
 def scrub(text: str, extra: list[str] | None = None) -> str:
     """Remove secrets from anything the model is about to read."""
     if not text:
@@ -27,4 +35,14 @@ def scrub(text: str, extra: list[str] | None = None) -> str:
             text = text.replace(sec, "[redacted]")
     for p in _SECRET_PATTERNS:
         text = p.sub("[redacted]", text)
-    return _SECRET_KV.sub(lambda m: m.group(1) + "[redacted]", text)
+    text = _SECRET_KV.sub(lambda m: m.group(1) + "[redacted]", text)
+    return _CODE_KV.sub(_masked, text)
+
+
+def _masked(m: re.Match) -> str:
+    """A code's value masked, the text still reading as it did: a bare number of a JSON record (`"code": 1234`) becomes
+    a quoted word, so the record still parses and the filters after this one can read it."""
+    key = m.group(1)
+    if key.rstrip().endswith('"') or '"' not in key:
+        return key + "[redacted]"
+    return key + ('\\"[redacted]\\"' if '\\"' in key else '"[redacted]"')

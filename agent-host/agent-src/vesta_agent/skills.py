@@ -26,7 +26,8 @@ and skill.yaml (what the engine needs):
                                      the model saw (the engine asks where); none: the photo is kept as taken
     schedule:                        what the scheduler starts
       - when: "07:00"                "HH:MM" daily, "Mon 08:00" weekly, "1 08:00" monthly
-        prompt: "..."                a model job (costs tokens)
+        prompt: "..."                a model job (costs tokens): on schedule its AI has the tools listed in `tools:`
+                                     and writes to its `to` (and `also_to: [owner]`), nobody else
       - when: "02:00"
         run: "nightly.py --out nightly.json"   a code job (no model, no token)
         timeout: 1800
@@ -663,7 +664,12 @@ def _ai_job(path: str, job: dict, where: str) -> dict:
     if not isinstance(default, dict) or set(default) - {"profile", "limit_usd"}:
         raise SkillError(f"{where}: default may give only profile and limit_usd")
     on_limit = job.get("on_limit")
+    also = job.get("also_to") or []
+    if not isinstance(also, list) or set(also) - set(JOB_TARGETS):
+        raise SkillError(f"{where}: also_to is a list of owner or fm")
     return {"name": name, "to": to, "on_request": bool(job.get("on_request")), "default": dict(default),
+            # the other roles its AI may write to on schedule, beside `to` (routing.job_audience): no one else
+            "also_to": [str(r) for r in also],
             # on_limit is one step (skill.yaml gives a command), parsed and run like without_ai's (job_steps.py)
             "on_limit": _without_ai(path, [str(on_limit)], f"{where}.on_limit") if on_limit else [],
             "description": str(job.get("description") or ""),

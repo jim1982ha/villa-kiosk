@@ -49,6 +49,7 @@ schedule:
   - when: "Mon 08:00"
     name: fm-weekly
     to: fm
+    also_to: [owner]             # on schedule its AI also sends the owner's three lines: it may write to no one else
     on_request: true
     description: the Facility Manager's weekly report (last week, or the week a person names)
     on_limit: "compose.py fm-weekly --facts facts.json --notes notes{suffix}.json --out fm_weekly{suffix}.html --finish {to} --since {started} --limit {limit}"
