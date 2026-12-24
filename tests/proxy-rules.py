@@ -417,14 +417,14 @@ ck("a guest may run a scene and toggle an input_boolean (the app offers both)",
 ck("before Core has said which selects sit on a light's device, no scene choice is open to a guest",
    proxy._LIGHT_SCENE_SELECTS == frozenset()
    and refuse("guest", "call_service", domain="select", service="select_option",
-               target={"entity_id": "select.led_strip_scene"}) is not None
-   and not proxy._read_allowed("guest", "select.led_strip_scene"))
+               target={"entity_id": "select.example_strip_scene"}) is not None
+   and not proxy._read_allowed("guest", "select.example_strip_scene"))
 ck("  ...Core's answer keeps only the selects named as a scene choice; an unreadable one changes nothing",
-   proxy._light_scenes_from('["select.led_strip_scene", "select.hall_light_power_on_behavior"]') == frozenset({"select.led_strip_scene"})
-   and proxy._light_scenes_from(["select.led_strip_scene"]) == frozenset({"select.led_strip_scene"})
+   proxy._light_scenes_from('["select.example_strip_scene", "select.hall_light_power_on_behavior"]') == frozenset({"select.example_strip_scene"})
+   and proxy._light_scenes_from(["select.example_strip_scene"]) == frozenset({"select.example_strip_scene"})
    and proxy._light_scenes_from("not json") is None and proxy._light_scenes_from({"a": 1}) is None
    and proxy._light_scenes_from([1]) is None)
-proxy._LIGHT_SCENE_SELECTS = frozenset({"select.led_strip_scene"})
+proxy._LIGHT_SCENE_SELECTS = frozenset({"select.example_strip_scene"})
 ck("  ...and a select NAMED as a scene but on no light's device stays closed",
    refuse("guest", "call_service", domain="select", service="select_option",
           target={"entity_id": "select.boiler_scene"}) is not None
@@ -435,23 +435,23 @@ ck("  ...Core is asked through the add-on's own token, at start and every few mi
 # owner, 2026-10-20: "Guest should be able to change this setting" — a light's scene choice, and that select only
 ck("a light's scene choice: a guest and ops may pick in it, named by its id",
    refuse("guest", "call_service", domain="select", service="select_option",
-          target={"entity_id": "select.led_strip_scene"}, service_data={"option": "Ocean"}) is None
+          target={"entity_id": "select.example_strip_scene"}, service_data={"option": "Ocean"}) is None
    and refuse("ops", "call_service", domain="select", service="select_option",
-              target={"entity_id": ["select.led_strip_scene"]}) is None)
+              target={"entity_id": ["select.example_strip_scene"]}) is None)
 ck("  ...never another select, never one unnamed, never an area or a device, never another service",
    refuse("guest", "call_service", domain="select", service="select_option",
           target={"entity_id": "select.boiler_mode"}) is not None
    and refuse("guest", "call_service", domain="select", service="select_option",
-              target={"entity_id": ["select.led_strip_scene", "select.boiler_mode"]}) is not None
+              target={"entity_id": ["select.example_strip_scene", "select.boiler_mode"]}) is not None
    and refuse("guest", "call_service", domain="select", service="select_option") is not None
    and refuse("guest", "call_service", domain="select", service="select_option", target={"area_id": "kitchen"}) is not None
    and refuse("guest", "call_service", domain="select", service="select_option",
-              target={"entity_id": "select.led_strip_scene", "device_id": "d1"}) is not None
+              target={"entity_id": "select.example_strip_scene", "device_id": "d1"}) is not None
    and refuse("guest", "call_service", domain="select", service="select_next",
-              target={"entity_id": "select.led_strip_scene"}) is not None
+              target={"entity_id": "select.example_strip_scene"}) is not None
    and "select" not in proxy.ALLOWED_SERVICE_DOMAINS | proxy.READ_DOMAINS)
 ck("  ...read by every profile, and no other select",
-   proxy._read_allowed("guest", "select.led_strip_scene") and not proxy._read_allowed("guest", "select.boiler_mode")
+   proxy._read_allowed("guest", "select.example_strip_scene") and not proxy._read_allowed("guest", "select.boiler_mode")
    and not proxy._read_allowed("ops", "select.scenery"))
 ck("  ...still never a system service or a write frame",
    refuse("guest", "call_service", domain="homeassistant", service="restart") is not None

@@ -32,7 +32,7 @@ console.log("  a light, a switch, a fan:");
 console.log("  a TV:");
 {
   // the villa's LG TV's features (it can pause and play, among others)
-  const tv = (state, source) => e("media_player.tv", state, { supported_features: 4415421, ...(source === undefined ? {} : { source }) });
+  const tv = (state, source) => e("media_player.example_tv", state, { supported_features: 4415421, ...(source === undefined ? {} : { source }) });
   const yt = win("power", tv("playing", "YouTube AdFree")), paused = win("power", tv("paused", "Netflix"));
   ck("on with a source: its pill says it (YouTube AdFree as YouTube), its Now on row what it does (Playing blue, owner 2026-12-12), with its logo",
      yt.pill.text === "YouTube" && yt.pill.status === "active" && yt.nowOn?.source === "YouTube" && yt.nowOn.logo?.title === "YouTube"
@@ -57,12 +57,12 @@ console.log("  a TV:");
   const { HAServices } = await import("@/ha/HAServiceCalls");
   const sent = [];
   const ws = { callService: (d, s) => { sent.push(`${d}.${s}`); return Promise.resolve(); } };
-  HAServices.mediaPlayOrPause(ws, "media_player.tv", true); HAServices.mediaPlayOrPause(ws, "media_player.tv", false);
+  HAServices.mediaPlayOrPause(ws, "media_player.example_tv", true); HAServices.mediaPlayOrPause(ws, "media_player.example_tv", false);
   ck("Pause sends pause and Play sends play, never the toggle the villa's TV ignores (owner, 2026-12-12)",
      sent.join() === "media_player.media_pause,media_player.media_play", sent);
   ck("the header reads the same: the logo of what it shows while on, nothing in standby or with no source",
-     nowShowing(tv("paused", "YouTube AdFree"), "media_player.tv")?.logo?.title === "YouTube"
-     && nowShowing(tv("standby", "YouTube AdFree"), "media_player.tv") === undefined && nowShowing(tv("on"), "media_player.tv") === undefined);
+     nowShowing(tv("paused", "YouTube AdFree"), "media_player.example_tv")?.logo?.title === "YouTube"
+     && nowShowing(tv("standby", "YouTube AdFree"), "media_player.example_tv") === undefined && nowShowing(tv("on"), "media_player.example_tv") === undefined);
 }
 
 console.log("  a lock, a cover:");

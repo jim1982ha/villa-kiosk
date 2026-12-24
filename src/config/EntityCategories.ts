@@ -325,7 +325,7 @@ const SAFETY_BINARY_ID = /(?:^|[._])(?:leak\w*|water_?leak|flood\w*|moisture|smo
  * "_" is a word character, so `\bdoor\b` still matches inside "outdoor_
  * light"). Unanchored substrings used to cross-match: "door"/"gate" matched
  * inside "outdoor"/"aggregate" (reverted), and "light" matched inside
- * `switch.outdoor_swimming_pool_light_patio_top` and won by table order even
+ * `switch.outdoor_pool_light_top` and won by table order even
  * though the same id also reads as pool equipment — the switch is grouped
  * under Pool everywhere else in the app, so its badge disagreed with itself.
  * The SYSTEM a switch belongs to (pool, heating, camera, speaker, outlet) is

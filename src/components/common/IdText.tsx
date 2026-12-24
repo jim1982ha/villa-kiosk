@@ -28,7 +28,7 @@ export function NamedId({ name, id }: { name: string; id: string }) {
 }
 
 /** A 3D object's name as every list of them shows it: a cube, then the name (IdText's breaks) — so it never reads as
- *  an entity of the villa's system (owner, 2026-11-12: a pill "camera.storage_room" on another camera's card read as
+ *  an entity of the villa's system (owner, 2026-11-12: a pill "camera.<room>" on another camera's card read as
  *  a second device, not as the model's object showing this one). */
 export function ObjectName({ name }: { name: string }) {
   return <span className="object-name"><Box size={13} aria-hidden="true" /><span><IdText id={name} /></span></span>;
