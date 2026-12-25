@@ -516,8 +516,9 @@ RULE_WORDS = {
     # ⚠️ THE OWNER'S OWN WORDS, EACH (2026-12-25), written as the page shows them: "only the devices chosen beside it,
     # then approval" read as either of two things, neither right, and "no approval when someone on the villa's lists
     # asks" was "a weird way of saying it". A sentence that names a choice quotes it whole.
-    "any": f"{ROLE_WORDS['owner']} or {ROLE_WORDS['fm']} approval required",
+    # in the order the page lists them (owner, 2026-12-25: the owner's own approval first)
     "owner": f"{ROLE_WORDS['owner']} approval required",
+    "any": f"{ROLE_WORDS['owner']} or {ROLE_WORDS['fm']} approval required",
     "listed": f"{ROLE_WORDS['owner']} or {ROLE_WORDS['fm']} approval required (Selected devices only)",
     "direct": "At once, no approval required",
 }

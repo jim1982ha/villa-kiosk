@@ -1,3 +1,7 @@
+## 0.12.605
+
+- **Rules page: "Owner approval required" now comes first** in the list of "Who decides", before "Owner or Facility Manager approval required". The order alone changes.
+
 ## 0.12.604
 
 - Nothing changes in what the VESTA Agent does or says. This version only changes how its releases are checked, after the retrospective of 25 December:
