@@ -19,6 +19,7 @@ The counts are kept in memory: a restart starts them again, the day's spending i
 """
 from __future__ import annotations
 
+import threading
 import time
 from collections import deque
 from datetime import datetime, timezone
@@ -89,7 +90,12 @@ class Over:
 
 class Pace:
     """One kind of thing counted per person and per chat over the window (the answers; the approval requests).
-    `full(person, chat)`: the count that is full now, None when one more may go; `take(person, chat)`: one more went."""
+    `take(person, chat)`: one more goes if there is room (None), else the count that is full (Over) and nothing is
+    counted. `give_back(person, chat)`: the one just taken did not go after all.
+
+    ⚠️ "IS THERE ROOM" AND "TAKE IT" ARE ONE STEP (review of 2026-12-25): they were two calls with nothing held between
+    them, and a request is made in a worker thread (tools: asyncio.to_thread), so two at once could both find room
+    for the last one. One method, under one lock; no caller asks first and takes after."""
 
     def __init__(self, per_person: Callable[[], int], per_chat: Callable[[], int],
                  now: Callable[[], float] = time.monotonic):
@@ -97,6 +103,7 @@ class Pace:
         self._at: dict[tuple[str, int], deque] = {}
         self._now = now
         self._told: set[tuple[str, int]] = set()
+        self._lock = threading.Lock()
 
     def _kept(self, key: tuple[str, int], window: int) -> deque:
         at = self._at.setdefault(key, deque())
@@ -106,7 +113,7 @@ class Pace:
             self._at.pop(key, None)
         return at
 
-    def full(self, person: int | None, chat: int | None) -> Over | None:
+    def _full(self, person: int | None, chat: int | None) -> Over | None:
         window = window_s()
         for whose, who in (("person", person), ("chat", chat)):
             if who is None:
@@ -117,20 +124,33 @@ class Pace:
                 return Over(whose, most, window, window - (self._now() - at[-most]))
         return None
 
-    def take(self, person: int | None, chat: int | None) -> None:
-        for whose, who in (("person", person), ("chat", chat)):
-            if who is not None:
-                self._at.setdefault((whose, int(who)), deque()).append(self._now())
-                self._told.discard((whose, int(who)))
+    def take(self, person: int | None, chat: int | None) -> Over | None:
+        with self._lock:
+            over = self._full(person, chat)
+            if over is not None:
+                return over
+            for whose, who in (("person", person), ("chat", chat)):
+                if who is not None:
+                    self._at.setdefault((whose, int(who)), deque()).append(self._now())
+                    self._told.discard((whose, int(who)))
+            return None
+
+    def give_back(self, person: int | None, chat: int | None) -> None:
+        with self._lock:
+            for whose, who in (("person", person), ("chat", chat)):
+                at = self._at.get((whose, int(who))) if who is not None else None
+                if at:
+                    at.pop()
 
     def first_told(self, over: Over, person: int | None, chat: int | None) -> bool:
         """Is this the first refusal of `over`'s count since one last went (take)? A refusal is said once: a person who
         keeps writing gets no message per message (rules/RULES.md: a repeated problem is one line)."""
         key = (over.whose, int(person if over.whose == "person" else chat))
-        if key in self._told:
-            return False
-        self._told.add(key)
-        return True
+        with self._lock:
+            if key in self._told:
+                return False
+            self._told.add(key)
+            return True
 
 
 def answers_said(over: Over, lang: str = "en") -> str:

@@ -26,6 +26,7 @@ from vesta_shared.messaging import uncited
 from vesta_shared.press_words import press_answer
 
 from .kiosk import fault_note_chars, fault_title_chars
+from .script_user import read_file
 
 log = logging.getLogger("vesta")
 
@@ -52,8 +53,7 @@ class FaultOffers:
         path = os.path.join(self.folder(chat), account)
         try:
             if os.path.getmtime(path) >= since:
-                with open(path, encoding="utf-8") as f:
-                    notes = json.load(f)
+                notes = json.loads(read_file(path))         # of the chat's out folder: never through a link
         except (OSError, ValueError):
             pass
         notes = notes if isinstance(notes, dict) else {}

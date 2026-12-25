@@ -112,6 +112,9 @@ KV_FAMILIES: dict[str, str] = {
     # retired (0.12.300: the Investigate button follows only the answer's own readings): the rows 0.12.297-299 wrote
     # are pruned with the records
     "session_read:": RECORDS,
+    # a conversation whose AI has read more than device look-ups (turn.Turns._run): kept as long as the conversation
+    # itself, gone with it (prune: the conversations' limit), never with the other records
+    "convread:": CURRENT,
     "job:": CURRENT,                # a scheduled job's last slot: the Overview's "last run", one per job
     "jobrun:": CURRENT,             # a scheduled run in progress: one left at start was cut by a stop (in_progress.py)
     "jobend:": CURRENT,             # how a scheduled job's last run ended (ended / failed / cut, when, why): in_progress.py
@@ -914,6 +917,9 @@ class State:
                                    "or (status = 'pending' and expires_at < ?)", (records_before, records_before)).rowcount
             sess = self.db.execute("delete from sessions where last_used < ?", (sessions_before,)).rowcount \
                 if sessions_before else 0
+            if sessions_before:
+                sess += self.db.execute("delete from kv where substr(k, 1, 9) = 'convread:' and at < ?",
+                                        (sessions_before,)).rowcount
             cont = self.db.execute("delete from continuations where created_at < ?", (records_before,)).rowcount
             cont += self.db.execute("delete from ticket_offers where created_at < ?", (records_before,)).rowcount
             old = [(r["chat_id"], r["message_id"]) for r in self.db.execute(
@@ -1029,6 +1035,14 @@ class State:
                             "on conflict(chat_id) do update set session_id=excluded.session_id, last_used=excluded.last_used",
                             (int(chat_id), session_id, now.isoformat()))
             self.db.commit()
+
+    def read_outside(self, session_id: str | None) -> bool:
+        """Has the AI read, in this conversation, more than device look-ups (a log, a script's output, the agent's
+        record, a camera, the web)? Marked by turn.Turns._run, asked by it when the conversation is resumed."""
+        return bool(session_id) and self.get(f"convread:{session_id}") is not None
+
+    def mark_read_outside(self, session_id: str) -> None:
+        self.put(f"convread:{session_id}", "1")
 
     # ------------------------------------------------------------------ continue
     def new_continuation(self, chat_id: int, session_id: str, requested_by: int | None,

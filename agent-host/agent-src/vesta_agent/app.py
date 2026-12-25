@@ -35,7 +35,7 @@ import dataclasses
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from . import button_data, intake, press, requests_box, script_run, tablet, tool_access
+from . import button_data, intake, press, requests_box, script_run, script_user, tablet, tool_access
 from .press import Press
 from .ask_health import AskHealth
 from .ai_link import AiLink
@@ -594,9 +594,14 @@ class Vesta:
     def _build_pack(self) -> dict:
         # ⚠️ NO TABLE OF CHATS IN THE PACK (architecture review 20, card 7): the roster's entries were written beside it
         # (pack_chats.json) and kept as the pack's `chats`, read by nothing: who is who is the roster's alone
-        p = subprocess.run([sys.executable, "-m", "vesta_shared.build_pack", "--out", self.s.pack_path,
+        # ⚠️ ROOT'S PYTHON NEVER IMPORTS FROM A FOLDER A SCRIPT WRITES (review of 2026-12-25): this ran in the out folder,
+        # and `python -m` puts the folder it runs in first on its import path: a script (the unprivileged script user)
+        # that left out/json.py or out/vesta_shared/ had it run as root at the next build. It runs in the agent's own
+        # code folder (root's, where vesta_shared lives), and `-P` keeps the working folder off the path wherever it is.
+        # It stays the agent's own program: it writes the pack in the agent's data folder, which no script can.
+        p = subprocess.run([sys.executable, "-P", "-m", "vesta_shared.build_pack", "--out", self.s.pack_path,
                             "--store", self.s.store_path, "--zone", self.s.timezone],
-                           cwd=self.s.out_dir, env=script_env(self.s), capture_output=True, text=True, timeout=limit(
+                           cwd=self.s.shared_dir, env=script_env(self.s), capture_output=True, text=True, timeout=limit(
                                "pack.build_timeout_s", 900, unit="seconds", group="run", lo=60, hi=7200,
                                says="How long the nightly reading of the villa's devices (the skills' list of what "
                                     "exists) may take.",
@@ -742,10 +747,10 @@ class Vesta:
         # taken in once, its visit and its devices' names read as the villa has them now (alert_intake.py)
         if not await self.intake.take(event):
             return
-        os.makedirs(os.path.join(self.s.out_dir, "events"), exist_ok=True)
-        path = os.path.join(self.s.out_dir, "events", f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S%f}.json")
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(event, f)
+        name = f"events/{datetime.now(timezone.utc):%Y%m%dT%H%M%S%f}.json"
+        path = os.path.join(self.s.out_dir, name)
+        # never through a link: out/events is the script user's folder too (script_user.open_inside)
+        script_user.write_inside(self.s.out_dir, name, json.dumps(event))
         log.info("Alert received: %s — %s (%s)", event.get("phase") or "?", event.get("label") or event.get("rule_id"),
                  event.get("blueprint") or "no blueprint")
         handled = False
@@ -1008,12 +1013,13 @@ class Vesta:
                 # tenth of the price). The date and time ride on each message instead (runner.run).
                 f"Villa time zone: {self.s.timezone}. The current villa date and time head each message.")
 
-    async def converse(self, cid: int, person: Person | None, text: str, held=None, **how):
+    async def converse(self, cid: int, person: Person | None, text: str, held=None, counted: bool = False, **how):
         """A turn of chat `cid`'s conversation: `how` are answering.Ask's fields (resume, is_continue, voice, image,
         invoked, request, spoken, about, aloud). `held`: the chat's "typing…" taken when the message arrived
-        (handle_question), carried on until the answer goes."""
+        (handle_question), carried on until the answer goes. `counted`: this answer was counted already by its
+        caller (a Continue pressed: _press_continue)."""
         ask = answering.Ask(cid, person, text, **how)
-        if not await self._may_answer(cid, person):
+        if not counted and not await self._may_answer(cid, person):
             return
         if ask.request is None and not ask.is_continue:
             ask = dataclasses.replace(ask, request=self.requests.begin(ask.invoked))
@@ -1030,9 +1036,8 @@ class Vesta:
         in VESTA); a turn nobody asked for (no person) is never counted."""
         if person is None:
             return True
-        over = self.answers_pace.full(person.telegram_id, cid)
+        over = self.answers_pace.take(person.telegram_id, cid)        # room and taken, in one step
         if over is None:
-            self.answers_pace.take(person.telegram_id, cid)
             return True
         self.state.log("ignored", {"reason": f"the answers of this {over.whose} are full ({over.most} in the window)",
                                    "chat": cid, "by": person.telegram_id})
@@ -1138,17 +1143,21 @@ class Vesta:
         await handle(p)
 
     async def _press_continue(self, p: "Press") -> None:
-        over = self.answers_pace.full(p.person.telegram_id, p.chat) if p.person else None
+        # ⚠️ ITS ANSWER IS TAKEN BEFORE THE CONTINUE IS USED UP (review of 2026-12-25): room was only looked at here and
+        # taken later (converse), so a message answered in between used the Continue up and then refused it. Taken
+        # now, in one step (allowance.Pace.take): full, the Continue stays to be pressed once an answer is free again;
+        # a Continue that cannot be used gives its place back.
+        who = p.person.telegram_id if p.person else None
+        over = self.answers_pace.take(who, p.chat) if p.person else None
         if over is not None:
-            # asked before the Continue is used up: it stays to be pressed once an answer is free again
             return await p.toast(allowance.answers_said(over, p.lang))
         cont = self.state.use_continuation(p.parts[0], p.chat, p.presser)
-        if not cont:
-            return await p.toast(press_answer("answered", p.lang))
-        if cont.get("not_yours"):
-            return await p.toast(press_answer("not_yours", p.lang))
+        if not cont or cont.get("not_yours"):
+            if p.person:
+                self.answers_pace.give_back(who, p.chat)
+            return await p.toast(press_answer("not_yours" if cont else "answered", p.lang))
         await p.toast(press_answer("continuing", p.lang))
-        await self.converse(p.chat, p.person, "", resume=cont["session_id"], is_continue=True,
+        await self.converse(p.chat, p.person, "", resume=cont["session_id"], is_continue=True, counted=True,
                             request=self.requests.resume(cont.get("invoked"), cont.get("inv")))
 
     async def _press_alert(self, p: "Press") -> None:

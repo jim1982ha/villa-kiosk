@@ -300,8 +300,8 @@ class Telegram:
                 return f
             if part.media == "document":
                 try:
-                    with open(document, "rb") as f:
-                        content = f.read()
+                    from .script_user import read_file
+                    content = read_file(document)            # a file of the out folder: never through a link
                 except OSError as e:
                     raise TelegramError(f"sendDocument: the file cannot be read ({type(e).__name__})") from None
                 return await self._post_form("sendDocument", lambda: form(

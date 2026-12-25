@@ -44,6 +44,7 @@ from vesta_shared.result import CLEAR_REPLIES, SHEET, TELL_VILLA, WITHDRAW_SIREN
 from vesta_shared.timeutil import clock, moment, moment_label
 
 from . import background, sheet
+from .script_user import plain_file, read_file
 
 log = logging.getLogger("vesta.visit")
 
@@ -713,7 +714,7 @@ class Visits:
                         changed = True
                     now.append(k)
                     continue
-                if not os.path.isfile(path):
+                if not plain_file(path):                 # gone, or a link a script left in its place: not a photo
                     out["dropped"] += 1
                     changed = True
                     continue
@@ -723,8 +724,7 @@ class Visits:
                     at = datetime.fromtimestamp(os.path.getmtime(path), timezone.utc)
                 cam = str(k.get("camera") or os.path.splitext(os.path.basename(path))[0])
                 try:
-                    with open(path, "rb") as f:
-                        new = _save_snap(iid, cam, f.read(), at)
+                    new = _save_snap(iid, cam, read_file(path), at)    # of the out folder: never through a link
                     os.remove(path)
                 except OSError as e:
                     log.warning("Incident #%s: an earlier snapshot could not be moved into the media folder (%s): "

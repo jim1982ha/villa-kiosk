@@ -154,3 +154,22 @@ def test_a_code_step_that_only_writes_faults_is_carried_out(tmp_path):
     assert done.failed is None and d.sent == []
     (logged,) = st.calls("fault_written")
     assert '"Pump weak"' in logged["detail"] and '"Cleared."' in logged["detail"]
+
+
+def test_a_run_whose_only_message_was_refused_keeps_what_to_write_on_its_end_row(jobs, monkeypatch):
+    """Review of 2026-12-25: the run's one message was for a role the job does not name. "Sent nothing" replaced the
+    reason that says what to add to the job (also_to)."""
+    from vesta_agent.ai_jobs import not_its_readers
+    from vesta_agent.in_progress import SCHEDULED, Item, run_ends
+    FakeAI("Written for the owner, sent to nobody.").install(monkeypatch)
+    monkeypatch.setattr(Toolbox, "refused_to", ["owner"], raising=False)
+    sk, job = jobs.j.find("rep-weekly")
+    work = jobs.j.chat_jobs.work
+    work.state = jobs.j.state
+
+    async def go():
+        async with work.kept(Item(SCHEDULED, "rep:rep-weekly", slot="2026-10-05T08:00:00+00:00")):
+            await jobs.j.run(sk, job)
+    asyncio.run(go())
+    end = run_ends(jobs.j.state)["rep:rep-weekly"]
+    assert end["outcome"] == "failed" and end["why"] == not_its_readers("rep-weekly", ["owner"])

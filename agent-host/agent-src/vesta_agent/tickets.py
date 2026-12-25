@@ -22,6 +22,7 @@ from vesta_shared.when import Spec
 from . import fault_card
 from .kiosk import ASK_HELP, CLOSE, MINE, REOPEN, TAKE, KioskError, fault_of, noted, retitled
 from .kiosk import fault_title_chars
+from .script_user import read_file
 from vesta_shared.messaging import headline, incident_tag
 from vesta_shared.message_format import IN_COCKPIT, ON_TELEGRAM, STEPS
 
@@ -65,8 +66,7 @@ class Tickets:
         if document:
             why = None
             try:
-                with open(document, "rb") as f:
-                    kept = await self.kiosk.add_document(f.read())
+                kept = await self.kiosk.add_document(read_file(document))   # of the out folder: never through a link
                 docs = [kept] if kept else None
                 why = None if kept else "this VESTA Kiosk cannot hold it yet"
             except OSError:

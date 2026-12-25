@@ -59,8 +59,7 @@ HA_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 #: What a person should know before switching a tool on (decision D5: the VESTA Agent user is an administrator).
 NOTES = {
-    "ha_eval_template": "needs an administrator account · for the owner only: its answer is free text, which cannot "
-                        "be held to what another role may see",
+    "ha_eval_template": "needs an administrator account",
     "ha_get_logs": "needs an administrator account · the logbook and the villa system's own log, never an app's",
     "ha_get_automation_traces": "needs an administrator account",
     "ha_config_get_automation": "needs an administrator account",
@@ -204,7 +203,16 @@ ACTS = frozenset({"ha_call_service", "create_ticket", "start_job"})
 #: can take a hidden device or who is home out of it, and what a template reads cannot be told from its text (it can
 #: build a device's id from pieces, or walk every state), so refusing "templates that name a hidden device" would only
 #: look like a rule. Whoever is not the owner does not have the tool: a set, checked where every run's tools are decided.
-OWNER_ONLY = frozenset({"ha_eval_template"})
+#: Each with why, in the words its note on the page ends with (note).
+OWNER_ONLY_WHY = {"ha_eval_template": "its answer is free text, which cannot be held to what another role may see"}
+OWNER_ONLY = frozenset(OWNER_ONLY_WHY)
+
+
+def note(name: str) -> str:
+    """What a person should know before switching the tool `name` on (NOTES); that it is the owner's alone is said
+    from OWNER_ONLY itself, never typed beside it."""
+    return " · ".join(n for n in (NOTES.get(name, ""), f"for the owner only: {OWNER_ONLY_WHY[name]}"
+                                  if name in OWNER_ONLY else "") if n)
 #: What every job's run has, whatever its skill lists: a job cannot do its work without them (OWN's ALWAYS).
 JOB_BASE = frozenset(k for k, v in OWN.items() if v[2] == ALWAYS)
 
@@ -410,7 +418,7 @@ def catalog(policy: Policy, listed: dict | None, usage: dict[str, int], now: dat
     never = []
     for t in sorted(tools, key=lambda t: t["name"]):
         row = {"name": t["name"], "title": t.get("title") or t["name"], "description": t.get("description") or "",
-               "note": NOTES.get(t["name"], ""), "on": t["name"] in policy.ha_read_tools, "new": is_new(t["name"]),
+               "note": note(t["name"]), "on": t["name"] in policy.ha_read_tools, "new": is_new(t["name"]),
                "used": usage.get(t["name"], 0)}
         if t.get("readable"):
             groups[group_of(t["name"])]["tools"].append(row)

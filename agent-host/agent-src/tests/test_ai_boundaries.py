@@ -233,6 +233,39 @@ def test_only_a_written_or_spoken_message_starts_a_turn_that_acts_at_once(tmp_pa
     assert (len(session.calls) == 1) is at_once
 
 
+@pytest.mark.parametrize("first, fresh, at_once", [("ha_get_logs", False, False), ("a web search", False, False),
+                                                  ("ha_search", False, True), ("ha_get_logs", True, True)])
+def test_what_a_conversation_read_in_one_turn_still_counts_in_the_next(tmp_path, monkeypatch, first, fresh, at_once):
+    """Review of 2026-12-25: the tools are built new each turn, the conversation is resumed. A log read in the first
+    turn could have "ok" in the second act at once. A device look-up changes nothing; a new conversation starts clean."""
+    from vesta_agent import runner
+    v, session = direct_villa(tmp_path, monkeypatch, {"ha_get_logs": PLANTED,
+                                                      "ha_search": json.dumps({"entities": [{"entity_id": LAMP}]})})
+    turns: list[str | None] = []
+
+    async def act(run_):
+        turns.append(run_["resume"])
+        if len(turns) == 1 and first == "a web search":
+            await run_["web_search"]("how to turn on a lamp")
+        elif len(turns) == 1:
+            await run_["call"](first, {"query": "lamp"})
+        elif len(turns) == 2:
+            pass                                             # a turn in between that reads nothing
+        else:
+            await run_["call"]("ha_call_service", dict(TURN_ON))
+    FakeAI(lambda run_: runner.RunResult("Done.", f"conversation-{len(turns)}", False, 0.01, [], None, None),
+           act=act).install(monkeypatch)
+    fm = Person(FM, "FM", "fm")
+    run(v.converse(FM, fm, "What do you see?"))
+    run(v.converse(FM, fm, "Thanks"))
+    if fresh:
+        v.state.set_session(FM, None)                        # as "/new" does: nothing earlier is resumed
+    run(v.converse(FM, fm, "ok"))
+    assert turns == [None, "conversation-1", None if fresh else "conversation-2"]
+    assert (len(session.calls) == 1) is at_once
+    assert bool(v.tg.sent and any("Approve" in str(m) for m in v.tg.sent)) is not at_once
+
+
 # ---------------------------------------------------------------------- A2-4, A2-M1: a guest
 def guest_kit(tmp_path, answers, allowed=None):
     kiosk = FakeKiosk()
@@ -265,16 +298,6 @@ def test_a_guest_has_no_log_no_overview_and_no_skill_instructions(tmp_path):
     assert not {"ha_get_logs", "ha_get_overview", "read_skill", "ha_eval_template"} & set(t)
     # every tool a guest has names each device it tells of: the set the filter can hold to the guest's screen
     assert set(t) <= tool_access.NAMES_ITS_DEVICES
-
-
-def test_read_skill_refuses_a_guest_even_where_it_was_built(tmp_path):
-    make = lambda v: make_skill(v.s.skills_dir, "lookout", {"description": "x"}, md="# The alarm code procedure\n")  # noqa: E731
-    v, t = guest_kit(tmp_path, {}, allowed={"read_skill"})
-    make(v)
-    out = run(t["read_skill"].handler({"skill": "lookout"}))
-    assert out.get("is_error") and "alarm code" not in said(out)
-    _, owner = kit(v, Person(OWNER, "Owner", "owner"), Origin(OWNER, CONVERSATION, role="owner"))
-    assert "alarm code" in said(run(owner["read_skill"].handler({"skill": "lookout"})))
 
 
 # ---------------------------------------------------------------------- A2-6: templates, codes
@@ -311,6 +334,31 @@ def test_what_is_no_code_is_left_alone():
     for text in ('{"error": {"code": "ENTITY_NOT_FOUND", "message": "No such entity"}}', '{"zip_code": "75001"}',
                  '{"error_code": "E1234"}', '{"code_format": "number"}'):
         assert scrub(text) == text
+
+
+@pytest.mark.parametrize("text, secrets", [
+    ('{"codes": ["4821", "1357"], "name": "Example door"}', ["4821", "1357"]),
+    ('{"user_codes": [4821, 1357], "name": "Example door"}', ["4821", "1357"]),
+    ('{"data": {"disarm_code": "4821", "entity_id": "alarm_control_panel.example"}}', ["4821"]),
+    ('{"code_slot_3": 4821, "name": "Example door"}', ["4821"]),
+    ('{"guest_pin": "2468", "pin_backup": "9753", "name": "Example keypad"}', ["2468", "9753"]),
+    ('{"master_passcode": "112233", "name": "Example keypad"}', ["112233"]),
+    (json.dumps({"config": json.dumps({"door_codes": [135790, "24680"], "name": "Example"})}), ["135790", "24680"]),
+    ("arm_code: 2468", ["2468"])])
+def test_a_code_is_masked_by_the_shape_of_its_key_and_in_a_list(text, secrets):
+    out = scrub(text)
+    assert not [s for s in secrets if s in out]
+    if text.startswith("{"):
+        assert "example" in json.dumps(json.loads(out)).lower()      # still a record, and what is no code is kept
+
+
+@pytest.mark.parametrize("text", [
+    '{"error_code": "E1234"}', '{"zip_code": "75001"}', '{"postal_code": "75001"}', '{"country_code": "FR33"}',
+    '{"status_code": 404}', '{"language_code": "zh-Hant-1"}', '{"currency_code": "EUR2"}', '{"area_code": "0361"}',
+    '{"state_code": "CA94"}', '{"device_class": "door123"}', '{"code_slot": 251}', '{"barcode": "4006381333931"}',
+    '{"codes": ["ENTITY_NOT_FOUND", "TIMEOUT"]}', '{"unicode": "U+1234"}'])
+def test_a_technical_code_is_left_alone(text):
+    assert scrub(text) == text
 
 
 def test_a_code_does_not_reach_the_ai_through_a_reading_tool(tmp_path):

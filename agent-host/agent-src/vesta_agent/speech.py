@@ -157,16 +157,14 @@ class Aloud:
         hook = next(iter(self.skills.handlers("answer_aloud")), None)
         if not hook:
             return None
-        folder = os.path.join(self.s.out_dir, "voice")
-        os.makedirs(folder, exist_ok=True)
+        from . import script_user
         stamp = time.time_ns()
-        path = os.path.join(folder, f"answer-{stamp}.txt")
-        question = os.path.join(folder, f"question-{stamp}.txt")
+        names = f"voice/answer-{stamp}.txt", f"voice/question-{stamp}.txt"
+        path, question = (os.path.join(self.s.out_dir, n) for n in names)
         try:
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(text)
-            with open(question, "w", encoding="utf-8") as f:
-                f.write(asked.question if asked else "")
+            # never through a link: out/voice is the script user's folder too (script_user.open_inside)
+            script_user.write_inside(self.s.out_dir, names[0], text)
+            script_user.write_inside(self.s.out_dir, names[1], asked.question if asked else "")
             return await asyncio.to_thread(self.code_command, hook[0], hook[1],
                                            {"text": path, "language": str(pipeline.get("tts_language") or ""),
                                             "voice": str(pipeline.get("tts_voice") or ""), "question": question,
@@ -174,11 +172,8 @@ class Aloud:
                                             "saved": str((asked.saved if asked else None) or "")},
                                            max(1, int(seconds)))
         finally:
-            for f in (path, question):
-                try:
-                    os.remove(f)
-                except OSError:
-                    pass
+            for n in names:
+                script_user.remove_inside(self.s.out_dir, n)
 
     async def answer(self, cid: int, mid: int | None, text: str, timeline=None, asked=None) -> bool:
         """The answer `mid` (its words already on the tablet: nobody waits on the voice to read them) said aloud, its

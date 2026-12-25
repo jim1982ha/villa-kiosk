@@ -21,6 +21,7 @@ does, as before. Where it is root and the image has no such user, no script runs
 """
 from __future__ import annotations
 
+import errno
 import logging
 import os
 import pwd
@@ -33,6 +34,9 @@ USER = "vesta-skill"
 STORE_MODE = 0o660
 JOURNAL = "-journal"
 _OPEN = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+_FOLDER = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+#: how many folders deep a script's leftovers are looked for (after_run): a run's folder is two deep (runs/<run>)
+DEPTH = 8
 
 
 class NoScriptUser(RuntimeError):
@@ -75,36 +79,57 @@ def for_run(settings) -> dict:
         claude = getattr(settings, "claude_dir", None)
         if claude and os.path.isdir(claude):
             _mode(claude, add=0, drop=0o077)             # the AI's own conversations: no script's business
-    hand_over_folder(settings.out_dir, uid, gid)
+    hand_over_out_folder(settings, uid, gid)
     prepare_store(settings.store_path, uid, gid)
     return {"user": uid, "group": gid, "extra_groups": [], "umask": 0o022}
 
 
 def after_run(settings) -> None:
     """What a script must never leave in its folder, removed: a link to another file (the agent, root, would follow
-    it when it reads or sends "the file of that name") and anything that is neither a file nor a folder."""
-    if not switched():
-        return
+    it when it reads or sends "the file of that name") and anything that is neither a file nor a folder. In the
+    folders below it too (review of 2026-12-25: out/voice and out/events are the script user's own as well)."""
     try:
-        top = os.open(settings.out_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        # from the out folder itself, whichever run's folder the script ran in: all of it is the script user's
+        top = _folder_inside(out_place(settings)[0], [])
     except OSError:
         return
     try:
-        for name in os.listdir(top):
-            try:
-                st = os.stat(name, dir_fd=top, follow_symlinks=False)
-            except OSError:
-                continue
-            linked = stat.S_ISREG(st.st_mode) and st.st_nlink > 1
-            if stat.S_ISDIR(st.st_mode) or (stat.S_ISREG(st.st_mode) and not linked):
-                continue
-            try:
-                os.unlink(name, dir_fd=top)
-                log.warning("A skill script left %r in the out folder, which is not a plain file: removed", name)
-            except OSError:
-                pass
+        _clean(top, DEPTH)
     finally:
         os.close(top)
+
+
+def _clean(top: int, deeper: int) -> None:
+    """Every link and every thing that is neither a plain file nor a folder removed from the open folder `top` and
+    from the folders in it, `deeper` levels down. By open folder, never by name: a folder swapped for a link meanwhile
+    is not entered."""
+    try:
+        names = os.listdir(top)
+    except OSError:
+        return
+    for name in names:
+        try:
+            st = os.stat(name, dir_fd=top, follow_symlinks=False)
+        except OSError:
+            continue
+        if stat.S_ISDIR(st.st_mode):
+            if deeper > 0:
+                try:
+                    sub = os.open(name, _FOLDER, dir_fd=top)
+                except OSError:
+                    continue
+                try:
+                    _clean(sub, deeper - 1)
+                finally:
+                    os.close(sub)
+            continue
+        if stat.S_ISREG(st.st_mode) and st.st_nlink == 1:
+            continue
+        try:
+            os.unlink(name, dir_fd=top)
+            log.warning("A skill script left %r in the out folder, which is not a plain file: removed", name)
+        except OSError:
+            pass
 
 
 def plain_file(path: str) -> bool:
@@ -115,6 +140,154 @@ def plain_file(path: str) -> bool:
     except OSError:
         return False
     return stat.S_ISREG(st.st_mode) and st.st_nlink == 1
+
+
+# ---------------------------------------------------------------------- a file of the out folder, opened by the agent
+class NotPlain(OSError):
+    """The name is not a file of its own inside the folder: a link, a second name of another file, a pipe, or a
+    path that leaves the folder."""
+
+
+def _names(name: str) -> list[str]:
+    parts = str(name or "").split("/")
+    if os.path.isabs(str(name or "")) or any(p in ("", ".", "..") for p in parts):
+        raise NotPlain(errno.EINVAL, "not a name inside the folder", str(name))
+    return parts
+
+
+def _folder_inside(folder: str, parts: list[str], make: bool = False) -> int:
+    """The open folder `folder`/`parts`: `folder` as the agent names it, each part below it never through a link
+    (`make`: made when missing)."""
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        for part in parts:
+            if make:
+                try:
+                    os.mkdir(part, 0o755, dir_fd=fd)
+                except FileExistsError:
+                    pass
+            nxt = os.open(part, _FOLDER, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def open_inside(folder: str, name: str, flags: int = os.O_RDONLY, mode: int = 0o644) -> int:
+    """The file `name` of `folder` opened (`flags` as os.open takes them), as an open file's number: THE way the agent
+    opens a file in a folder a skill's script can write (the out folder, a run's own, out/voice, out/events).
+
+    ⚠️ NEVER THROUGH A LINK, AND ONLY INSIDE THE FOLDER (review of 2026-12-25): the agent is root, and a script (or
+    what it left running) can put a link where the agent is about to read, copy or write "the file of that name", or
+    swap one of the folders on the way for a link. `name` is a file's name, or folders then a name ("voice/a.ogg",
+    "runs/<run>/facts.json"); no part of it is followed as a link, the file must be a plain one with no second name
+    elsewhere, and a file to be made (O_CREAT) has its folders made. Anything else raises OSError (NotPlain)."""
+    parts = _names(name)
+    top = _folder_inside(folder, parts[:-1], make=bool(flags & os.O_CREAT))
+    try:
+        # emptied only once it is known to be a file of its own: O_TRUNC would empty whatever a second name points to
+        fd = os.open(parts[-1], (flags & ~os.O_TRUNC) | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, mode, dir_fd=top)
+    finally:
+        os.close(top)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            raise NotPlain(errno.ELOOP, "not a plain file of its own", str(name))
+        if flags & os.O_TRUNC:
+            os.ftruncate(fd, 0)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def read_inside(folder: str, name: str) -> bytes:
+    """What the file `name` of `folder` holds (open_inside)."""
+    with os.fdopen(open_inside(folder, name), "rb") as f:
+        return f.read()
+
+
+def write_inside(folder: str, name: str, content: bytes | str) -> None:
+    """`content` written as the file `name` of `folder`, replacing it (open_inside)."""
+    data = content.encode("utf-8") if isinstance(content, str) else content
+    with os.fdopen(open_inside(folder, name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC), "wb") as f:
+        f.write(data)
+
+
+def remove_inside(folder: str, name: str) -> None:
+    """The file `name` of `folder` removed: the name itself (a link goes, never what it points to), reached through
+    no link. Missing already: nothing."""
+    try:
+        parts = _names(name)
+        top = _folder_inside(folder, parts[:-1])
+    except OSError:
+        return
+    try:
+        os.unlink(parts[-1], dir_fd=top)
+    except OSError:
+        pass
+    finally:
+        os.close(top)
+
+
+def read_file(path: str) -> bytes:
+    """What the file at `path` holds, for a file the agent knows by its whole path (a page to send, a run's notes)
+    and whose folder a script may write: the file a plain one with no second name, and no link on the way but one
+    root made (or, where the agent is not root, the agent's own user: a developer's machine). Raises OSError."""
+    parts = [p for p in os.path.abspath(str(path)).split(os.sep) if p]
+    if not parts:
+        raise NotPlain(errno.EINVAL, "not a file", str(path))
+    trusted = {0, os.geteuid()}
+    fd = os.open(os.sep, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        for part in parts[:-1]:
+            try:
+                nxt = os.open(part, _FOLDER, dir_fd=fd)
+            except OSError as e:
+                if e.errno not in (errno.ELOOP, errno.ENOTDIR) or os.stat(
+                        part, dir_fd=fd, follow_symlinks=False).st_uid not in trusted:
+                    raise
+                nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+        file = os.open(parts[-1], _OPEN, dir_fd=fd)
+    finally:
+        os.close(fd)
+    with os.fdopen(file, "rb") as f:
+        st = os.fstat(file)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            raise NotPlain(errno.ELOOP, "not a plain file of its own", str(path))
+        return f.read()
+
+
+def name_inside(folder: str, path: str) -> str | None:
+    """`path` as a name below `folder` ("voice/a.wav"), None when it is written outside it. By the words of the path
+    only: what the name then is, is open_inside's to check."""
+    rel = os.path.relpath(os.path.abspath(str(path)), os.path.abspath(folder))
+    return None if rel == os.curdir or rel == os.pardir or rel.startswith(os.pardir + os.sep) else rel
+
+
+def out_place(settings) -> tuple[str, str]:
+    """The out folder as (the agent's own folder of it, the run's folder below it or ""): a run's folder (out/runs/<run>,
+    out/chats/<chat>) is reached from the out folder itself, which only root can replace, never by its whole path."""
+    data, run = getattr(settings, "data_dir", None), getattr(settings, "run_folder", None)
+    if data and run and os.path.abspath(settings.out_dir) == os.path.abspath(os.path.join(data, "out", run)):
+        return os.path.join(data, "out"), run
+    return settings.out_dir, ""
+
+
+def out_name(settings, name: str) -> tuple[str, str]:
+    """(folder, name) for open_inside: the file `name` of these settings' out folder."""
+    top, run = out_place(settings)
+    return top, f"{run}/{name}" if run else name
+
+
+def _out_folder(settings) -> int:
+    """These settings' out folder, open: a run's own reached through no link (out_place)."""
+    top, run = out_place(settings)
+    return _folder_inside(top, _names(run) if run else [])
 
 
 # ---------------------------------------------------------------------- the pieces
@@ -186,9 +359,23 @@ def _hand_over(top: int, uid: int, gid: int) -> None:
 def hand_over_folder(folder: str, uid: int, gid: int) -> None:
     """The folder a script is about to run in (and the files directly in it) made usable by the script user."""
     try:
-        top = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        top = os.open(folder, _FOLDER)
     except OSError:
         return
+    _hand_over_open(top, uid, gid)
+
+
+def hand_over_out_folder(settings, uid: int, gid: int) -> None:
+    """These settings' out folder handed over (hand_over_folder), a run's own reached through no link: `runs` or
+    `chats` swapped for a link by an earlier script would have the agent hand over a folder elsewhere."""
+    try:
+        top = _out_folder(settings)
+    except OSError:
+        return
+    _hand_over_open(top, uid, gid)
+
+
+def _hand_over_open(top: int, uid: int, gid: int) -> None:
     try:
         _hand_over(top, uid, gid)
     except OSError as e:

@@ -18,6 +18,7 @@ import time
 from datetime import datetime, timezone
 from typing import Protocol
 
+from . import script_user
 from .roster import Person
 from .telegram import TelegramError
 from .transcriber import Heard, Transcriber, script_seconds, timeout_s
@@ -88,12 +89,12 @@ class Voice:
             await self.send(cid, "Voice messages are not set up here: no skill handles them.")
             return None
         folder = os.path.join(self.s.out_dir, "voice")
-        os.makedirs(folder, exist_ok=True)
-        path = os.path.join(folder, f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S%f}{source.suffix}")
+        name = f"voice/{datetime.now(timezone.utc):%Y%m%dT%H%M%S%f}{source.suffix}"
+        path = os.path.join(self.s.out_dir, name)
         plan: dict = {}
         try:
-            with open(path, "wb") as f:
-                f.write(audio)
+            # never through a link: out/voice is the script user's folder too (script_user.open_inside)
+            script_user.write_inside(self.s.out_dir, name, audio)
             # the one clock starts: the skill's preparation and every attempt share it (transcriber.timeout_s)
             started = time.monotonic()
             deadline = started + timeout_s()
@@ -119,7 +120,4 @@ class Voice:
         finally:
             for f in (path, plan.get("wav")):   # a voice is the person's: kept no longer than it takes to read it
                 if f and os.path.dirname(os.path.abspath(str(f))) == os.path.abspath(folder):
-                    try:
-                        os.remove(f)
-                    except OSError:
-                        pass
+                    script_user.remove_inside(self.s.out_dir, "voice/" + os.path.basename(str(f)))

@@ -290,14 +290,13 @@ class Actions:
             # ⚠️ A PERSON'S OWN REQUESTS ARE COUNTED (security audit 2026-12-25, A1-6): each allowed call posted another
             # Approve request in every owner chat, without end. Never one no person asked for (an alert's, the siren's
             # question on a visit, a job's: no requester)
-            over = self.requests_pace.full(requester.telegram_id, origin_chat)
+            over = self.requests_pace.take(requester.telegram_id, origin_chat)     # room and taken, in one step
             if over is not None:
                 self.state.log("refused", dict(base, reason=f"the approval requests of this {over.whose} are full "
                                                             f"({over.most} in the window)"))
                 log.info("No approval request for %s.%s on %s, asked by %s: the %s's %d requests of the window are "
                          "used", domain, service, _ids(entity_id), requester.name, over.whose, over.most)
                 return allowance.requests_said(over, requester.name), None
-            self.requests_pace.take(requester.telegram_id, origin_chat)
         text = plain(d, self.names)
         action = {"domain": d.domain, "service": d.service, "entity_ids": d.entity_ids, "data": d.data, "plain": text,
                   **({WHILE_EMPTY: True} if while_empty else {})}

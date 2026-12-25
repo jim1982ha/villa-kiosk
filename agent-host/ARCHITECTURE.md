@@ -353,7 +353,8 @@ Decisions of 2026-09-30 (owner):
   job's own audience only (`routing.job_audience`: its `to` and `also_to`, carried by `turn.Terms.audience`), at most
   `tools.job_messages()` per run; a request it raises says `actions.NOBODY_ASKED`. A `direct` action runs at once only
   with `own_words` (the person's written or spoken words started the turn: app._converse → `Terms.own_words`) and
-  while the run has read nothing but `tool_access.NAMES_ITS_DEVICES` and searched no web (`Toolbox.outside`); else it
+  while the conversation has read nothing but `tool_access.NAMES_ITS_DEVICES` and searched no web (`Toolbox.outside`,
+  kept with the resumed conversation by `turn.Turns._run`: State `convread:<conversation>`, gone with it); else it
   is an ordinary request. A guest has `GUEST_TOOLS` = those look-ups and the web: no log, overview or read_skill, and
   an answer the guest filter cannot read is withheld (`without_hidden(strict=True)`). `OWNER_ONLY` (ha_eval_template:
   free text no filter can hold) is no one else's, a scheduled report's only when it reports to the owner alone.
@@ -1880,8 +1881,19 @@ anything, and rewrite the rules that bind it; an imported skill naming `every_5_
   skill already installed, stay as they are.
 - **What a script leaves is not trusted**: a link in its folder is removed when it ends (`script_user.after_run`), and
   an attachment is sent only if it is a plain file (`script_user.plain_file`).
-- **Known limits.** The AI's `save_file` (tools.py) opens its file by name in the out folder: a link planted by a
-  script still running in the background would be followed (open it with O_NOFOLLOW). A standalone deployment's page
+- **A script ends whole** (review, 2026-12-25): `run_script` starts it as its own process group and stops the group
+  when it ends or takes too long, so a program it left running plants nothing after `after_run` cleaned; `after_run`
+  cleans the whole out folder, the folders below it too. A program that leaves its group on purpose (setsid) is not
+  stopped: the next two lines are what holds then.
+- **The agent opens a file of the out folder one way**: `script_user.open_inside(folder, name)` (and `read_inside`,
+  `write_inside`, `remove_inside` on it): no part of the name through a link, never outside the folder, a plain file
+  with one name; `script_user.read_file(path)` for a file known by its whole path (a page to send or keep at the Kiosk,
+  a chat's notes): no link on the way but root's. Used by `take_run_file`, the voice message and its WAV (which must be
+  in the out folder), the spoken answer's files, an alert's event file, `save_file`, every attachment and page read.
+- **Root's Python never imports from a folder a script writes**: the pack build (`app._build_pack`) runs in the
+  agent's code folder with `python -P` (it ran in the out folder, first on `-m`'s import path). The other starts: the
+  agent and its page in `/opt/vesta/agent`, the host's programs from `/usr/bin`; a script itself runs as the script user.
+- **Known limits.** A standalone deployment's page
   answers local programs (`UI.allowed`), so a script there can use the page; the Home Assistant app accepts the
   Ingress gateway alone. A skill file changed through another Home Assistant app runs with the same limits, not
   switched off. The real separation is checked in the built image only (`tests/container_test.sh`, sections 1, 5, 6).

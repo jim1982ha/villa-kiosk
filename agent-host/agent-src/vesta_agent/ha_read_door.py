@@ -64,6 +64,7 @@ class Door:
 
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
+            timeout = 30                            # a script that stops sending never holds a thread forever
 
             def log_message(self, *_a):             # never the request line: it holds the path
                 pass
@@ -88,6 +89,14 @@ class Door:
                     size = -1
                 if self.path != door.path or not 0 <= size <= MAX_BODY:
                     self.close_connection = True
+                    # a body just over the size is read and dropped first, so the script reads the answer and not a
+                    # broken connection; a far larger one is not read at all
+                    left = size if self.path == door.path and MAX_BODY < size <= 2 * MAX_BODY else 0
+                    while left > 0:
+                        got = self.rfile.read(min(left, 65536))
+                        if not got:
+                            break
+                        left -= len(got)
                     return self._answer(404, b"{}")
                 raw = self.rfile.read(size)
                 try:
@@ -104,7 +113,10 @@ class Door:
                     rid = message.get("id") if isinstance(message, dict) else None
                     return self._answer(200, json.dumps({"jsonrpc": "2.0", "id": rid,
                                                          "error": {"code": REFUSED, "message": why}}).encode())
-                req = urllib.request.Request(door.upstream, data=raw, method="POST", headers={
+                # ⚠️ WHAT WAS JUDGED IS WHAT IS SENT (review of 2026-12-25): the bytes received went on as they came, and
+                # a body two readers read differently (a key written twice) would be judged as one request and run as
+                # another. The message as read here, written again.
+                req = urllib.request.Request(door.upstream, data=json.dumps(message).encode(), method="POST", headers={
                     k: v for k, v in self.headers.items() if k.lower() in PASSED})
                 try:
                     with urllib.request.urlopen(req, timeout=read_timeout_s()) as r:
