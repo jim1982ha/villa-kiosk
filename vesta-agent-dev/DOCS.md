@@ -4,7 +4,7 @@ The Home Assistant app that runs the **VESTA Agent**: the villa's assistant on
 Telegram. It reads Home Assistant, follows up the critical alerts of the VESTA
 rules, records jobs for the facility manager in the VESTA Kiosk, writes the
 daily, weekly and monthly reports, and **asks before any action**: every
-action is an Approve / Refuse button pressed by someone on the villa's lists.
+action is an Approve / Refuse button pressed by a person of the People list.
 
 It has one page, **VESTA Agent** in Home Assistant's sidebar (administrators
 only), to edit its rules and its skills. Nothing else connects to it: no port
