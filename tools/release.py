@@ -43,6 +43,10 @@ HARD_RULES = ("The two hard rules", ["npm", "run", "test:hard-rules:ci"])
 PLAINTEXT_RULES = (".scratch/forbidden-tokens.txt", ("The hard rules, plaintext list", ["npm", "run", "test:hard-rules"]))
 SECURITY = (".scratch/security/security_test.py",
             ("The proxy's security suite", [sys.executable, ".scratch/security/security_test.py"]))
+#: ⚠️ A WORKFLOW GITHUB CANNOT READ STOPS EVERY OTHER CHECK (retro, 2026-12-25; owner: "yes, proceed to the recommended
+#: ones"): 2.496.1106 was pushed with one, and no build started. Read as YAML when one is staged: under a second.
+WORKFLOW_DIR = ".github/workflows/"
+WORKFLOWS = ("The workflow files read", [sys.executable, "tools/check_workflows.py"])
 
 GATES: list[tuple[str, list[str]]] = [
     BUILD,
@@ -81,9 +85,10 @@ def run_all(plan: list[tuple[str, list[str]]]) -> bool:
 
 
 def ship_checks(staged: list[str]) -> list[tuple[str, list[str]]]:
-    """What ship runs before committing: the build, the hard rules (they scan what is staged), and the security suite
-    when the proxy is staged. Everything else is CI's."""
-    return [BUILD, HARD_RULES] + local(PLAINTEXT_RULES) + (local(SECURITY) if PROXY in staged else [])
+    """What ship runs before committing: the build, the hard rules (they scan what is staged), the security suite
+    when the proxy is staged, and the workflow files' reading when one is staged. Everything else is CI's."""
+    return ([BUILD, HARD_RULES] + local(PLAINTEXT_RULES) + (local(SECURITY) if PROXY in staged else [])
+            + ([WORKFLOWS] if any(f.startswith(WORKFLOW_DIR) for f in staged) else []))
 
 
 # ── versions ─────────────────────────────────────────────────────────────────

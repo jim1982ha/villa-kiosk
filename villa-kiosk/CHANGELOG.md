@@ -1,3 +1,7 @@
+## 2.496.1111
+
+- Nothing changes in VESTA. This version only changes how releases are checked, after the retrospective of 25 December: a release is refused when a workflow file cannot be read (2.496.1106 was pushed with one, and its build never started). The project's rules also gain one line: what I tell you about a screen is read from the code or the villa first.
+
 ## 2.496.1110
 
 - **Wrong passcodes: one simple rule per device.** A device that enters 5 wrong passcodes waits 30s. Each further 5 wrong passcodes doubles its wait: 1min, 2min, 4min, up to 24h. The right passcode clears it, and each full day with no wrong passcode takes one step back. The setting "Lockout after wrong passcodes (minutes)" is gone: VESTA removes its saved value by itself.

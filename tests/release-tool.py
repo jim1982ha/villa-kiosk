@@ -114,5 +114,23 @@ ck("green just after the 20 min limit: refused, still running, nothing merged",
    isinstance(r, release.ReleaseError) and "pending after 20 min" in str(r) and asked[-1] == 1200 and len(asked) == 21
    and after == before, (r, asked[-3:]))
 
+# ── a workflow file GitHub cannot read is refused before the commit (retro, 2026-12-25) ──
+names = lambda staged: [name for name, _ in release.ship_checks(staged)]  # noqa: E731
+ck("a staged workflow file adds the workflow check to ship's checks, and nothing else does",
+   release.WORKFLOWS[0] in names([".github/workflows/ci.yaml", "src/a.ts"])
+   and release.WORKFLOWS[0] not in names(["src/a.ts", "rootfs/usr/bin/supervisor-proxy.py"]),
+   (names([".github/workflows/ci.yaml"]), names(["src/a.ts"])))
+cw = importlib.util.spec_from_file_location("check_workflows", HERE.parent / "tools" / "check_workflows.py")
+check = importlib.util.module_from_spec(cw)
+cw.loader.exec_module(check)
+with tempfile.TemporaryDirectory() as d:
+    bad, good = Path(d) / "ci.yaml", Path(d) / "ok.yaml"
+    bad.write_text("on: push\njobs:\n  t:\n    steps:\n      - run: pip install --only-binary=:all: -r x.txt\n")
+    good.write_text('on: push\njobs:\n  t:\n    steps:\n      - run: "pip install --only-binary=:all: -r x.txt"\n')
+    found = check.problems([bad, good])
+ck("the line that broke 2.496.1106 is named with its file and line; the same line quoted reads",
+   len(found) == 1 and found[0].startswith("ci.yaml line 5:"), found)
+ck("this repository's own workflow files read", check.main([]) == 0)
+
 print("✅ the release tool's backport" if failures == 0 else f"❌ {failures} failed")
 sys.exit(1 if failures else 0)
