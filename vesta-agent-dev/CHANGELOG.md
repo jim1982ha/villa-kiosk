@@ -1,3 +1,14 @@
+## 0.12.600
+
+- This version brings the round-time checks described under 0.12.599, which never reached the store: two of its own tests still drove the old clock and stopped the build. The tests are corrected; the code is the same.
+
+## 0.12.599
+
+- **The checks that repeat now run at round times, whenever the VESTA Agent started.** The five-minute check runs at 09:40, 09:45, 09:50, no longer at 09:38, 09:43, 09:48 after a start at 09:38. Set to 15 minutes in Limits it runs at :00, :15, :30 and :45; set to 1h, on the hour. Easier to follow in the log and in Overview.
+- The Agent still makes one check right at its start, so nothing waits after an update. VESTA's "Next check" then shows the next round time.
+- The same rule for the Agent's other repeating looks: VESTA's faults and the lists of who gets the messages (every 5min), Ask VESTA's links and VESTA's refusals (every 1min), VESTA's public address (every 5min), the copies owed to the tablet, and the "connection up" record.
+- Left as they are: the heartbeat to VESTA, whose rhythm VESTA sets, and the siren's own 5s check.
+
 ## 0.12.598
 
 - **Tidying inside the VESTA Agent, after an architecture review.** Who a message is for is now worked out once and handed whole to the AI's tools, and the record of an AI run is written in one place instead of four.
