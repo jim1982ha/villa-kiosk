@@ -206,3 +206,93 @@ def test_a_run_records_the_skills_it_used_in_order_once_each(monkeypatch, tmp_pa
     assert got == {"Chat replies": ["reports", "investigate"], "fm-weekly": ["maintenance", "reports", "investigate"]}
 
 
+def test_each_way_a_run_ends_leaves_its_whole_record(monkeypatch, tmp_path):
+    # the four endings of a run (answered, cut by a stop, a key Anthropic refuses, the day's spending reached) each
+    # keep the same record, key for key: the Costs tab, the day's spending and a conversation's cost all read it
+    import json
+    from claude_agent_sdk import ToolUseBlock
+    from vesta_agent import api_errors
+    from vesta_agent.ai_link import AiLink
+    from vesta_agent.turn import Terms
+    usage = {"input_tokens": 900, "output_tokens": 20, "cache_read_input_tokens": 300, "cache_creation_input_tokens": 7}
+    step = AssistantMessage(content=[ToolUseBlock(id="t1", name="mcp__vesta__read_skill", input={"skill": "pool"})],
+                            model="m", usage={"input_tokens": 1200, "output_tokens": 80}, message_id="m1")
+    end = ResultMessage(subtype="success", duration_ms=10, duration_api_ms=5, is_error=False, num_turns=2,
+                        session_id="s1", total_cost_usd=1.5, result="All quiet.", usage=usage)
+    hang = [False]
+
+    class Fake:
+        def __init__(self, options):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def query(self, prompt):
+            pass
+
+        async def receive_response(self):
+            yield step
+            if hang[0]:
+                await asyncio.Event().wait()              # still working when the agent stops
+            yield AssistantMessage(content=[TextBlock(text="All quiet.")], model="m")
+            yield end
+    monkeypatch.setattr(runner, "ClaudeSDKClient", Fake)
+    limits = tmp_path / "limits.yaml"
+    limits.write_text("ai.daily_spend_usd: 1\n")
+    monkeypatch.setenv("VESTA_LIMITS", str(limits))
+    monkeypatch.setattr(runner, "KEEP_ENV", runner.KEEP_ENV | {"VESTA_LIMITS"})
+    terms = Terms(frozenset(), "auto", 1.0, "Owner@1", "maintenance")
+    s = settings(str(tmp_path))
+
+    def records(name, runs=1, cut=False, resume=None):
+        st = State(str(tmp_path / name))
+
+        async def go():
+            for _ in range(runs):
+                task = asyncio.create_task(runner.run(s, "sys", "p", run_kit(), terms, st, resume=resume, asked="all ok?"))
+                if cut:
+                    await asyncio.sleep(0.05)
+                    task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+        asyncio.run(go())
+        return [(r["kind"], json.loads(r["detail"])) for r in st.calls_since("2000-01-01")
+                if r["kind"] in (agent_records.RUN, agent_records.RUN_CUT)]
+
+    ((_, first),) = records("a.db")
+    assert [x["tool"] for x in first["steps"]] == ["read_skill"]
+    answered = {"who": "Owner@1", "cost_usd": 1.5, "stopped_at_limit": False, "denied": [], "error": None,
+                "profile": "auto", "model": terms.model, "tokens": usage, "turns": 2, "ms": 10, "asked": "all ok?",
+                "problem": None, "steps": first["steps"], "skills": ["maintenance", "pool"], "session": "s1",
+                "session_total_usd": 1.5}
+    assert first == answered and list(first) == list(answered)
+    none = {k: 0 for k in usage}
+    # answered, then the next run of the day: the 1.5 USD already spent is over the day's 1
+    assert records("d.db", runs=2) == [
+        (agent_records.RUN, answered),
+        (agent_records.RUN, {**answered, "cost_usd": 0.0, "error": "the day's spending reached", "tokens": none,
+                             "turns": 0, "ms": 0, "problem": api_errors.DAILY, "steps": [], "skills": ["maintenance"],
+                             "session": None, "session_total_usd": None})]
+    hang[0] = True
+    unended = {k: v for k, v in answered.items() if k not in ("session", "session_total_usd")}
+    assert records("c.db", cut=True) == [
+        (agent_records.RUN_CUT, {**unended, "cost_usd": None, "tokens": {**none, "input_tokens": 1200, "output_tokens": 80},
+                                 "turns": None, "ms": None})]
+    hang[0] = False
+    link = AiLink("sk-ant-TEST-000000000000", probe_ai=lambda key: "key")
+    link.look()
+    monkeypatch.setattr(runner, "LINK", link)
+    ((kind, refused),) = records("k.db", resume="old")
+    assert isinstance(refused.pop("ms"), int)                 # how long Anthropic took to refuse it again
+    assert (kind, refused) == (agent_records.RUN, {
+        **{k: v for k, v in answered.items() if k != "ms"}, "cost_usd": 0.0, "error": "api error", "tokens": none,
+        "turns": 1, "problem": "key", "steps": [], "skills": ["maintenance"], "session": "old",
+        "session_total_usd": None})
+
+

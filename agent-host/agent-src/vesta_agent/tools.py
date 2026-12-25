@@ -46,7 +46,7 @@ from .policy import ROLE_WORDS, Policy
 from .roster import Person
 from .kiosk import KioskError, fault_note_chars, fault_title_chars
 from .redact import scrub  # noqa: F401 — callers import it from here too
-from .routing import Origin, Routing
+from .routing import Asker, Origin, Routing
 from .outcome import has_work
 from .runner import SERVER, WEB_SEARCH, step
 from .skills import FILE_NAME, Skills, ToolError, validate_script_args
@@ -355,9 +355,9 @@ class Toolbox:
         # the VESTA Kiosk's villa model, entity → {type, category} (kiosk.Kiosk.villa_devices): what a guest may read is
         # judged on it (profiles.Reads); None when there is no Kiosk
         self.villa_devices = villa_devices
-        self._role: str | None = None             # who asks this run (tool_objects): a guest reads what the tablet shows
-        self._audience: tuple[str, ...] | None = None   # a scheduled job's own readers (tool_objects; turn.Terms.audience)
-        self._own_words = False                   # the person's own words started this turn (turn.Terms.own_words)
+        # who this run is for (routing.Asker, given whole to for_run): a guest reads what the tablet shows, a scheduled
+        # job writes to its own readers, a `direct` action runs at once only on the person's own words
+        self.asker = Asker()
         # what this run read that is more than looking a device up (a log, a script's output, the agent's record, a
         # camera): after any of it, or a web search, a `direct` action asks like any other (_call_service)
         self.outside: list[str] = []
@@ -439,15 +439,18 @@ class Toolbox:
     # ------------------------------------------------------------------ build
     def tool_objects(self, person: Person | None, origin: Origin | None, *, audience: tuple[str, ...] | None = None,
                      own_words: bool = False) -> list:
-        """The AI's tools for one occasion: `origin` says who is asking (routing.Origin; None: a scheduled
-        job or an alert hook), `person` who they are. What each tool allows follows from it, in routing.
-        `audience`: a scheduled job's own readers, the only roles its send_message reaches (none given: nobody).
-        `own_words`: the person's own written or spoken words started this turn (a `direct` action: _call_service).
+        """The AI's tools for an asker named by its parts (routing.Asker's fields): built()."""
+        return self.built(Asker(person, origin, audience, own_words))
+
+    def built(self, asker: Asker) -> list:
+        """The AI's tools for one occasion: `asker.origin` says who is asking (routing.Origin; None: a scheduled
+        job or an alert hook), `asker.person` who they are. What each tool allows follows from it, in routing.
+        `asker.audience`: a scheduled job's own readers, the only roles its send_message reaches (none given: nobody).
+        `asker.own_words`: the person's own written or spoken words started this turn (a `direct` action: _call_service).
         Every tool that reads answers between frame.py's marks: wrapped here, once, for all of them."""
+        self.asker = asker
+        person, origin = asker.person, asker.origin
         chat_id = origin.chat if origin else None
-        self._role = person.role if person else None
-        self._audience = audience
-        self._own_words = bool(own_words and person is not None and origin is not None and origin.is_conversation)
         tools = [self._proxy(n) for n in self._read_names]
         for key, build in (("read_skill", self._read_skill), ("run_skill_script", lambda: self._run_script(origin)),
                            ("send_message", lambda: self._send(origin)), ("save_file", self._save_file),
@@ -462,10 +465,10 @@ class Toolbox:
             tools.append(self._ticket(origin.chat if origin and origin.is_conversation else None))
         return [_framed(t) if t.reads else t for t in tools]
 
-    def for_run(self, person: Person | None, origin: Origin | None, *, audience: tuple[str, ...] | None = None,
-                own_words: bool = False) -> "Kit":
-        """This run's tools: the SDK server, the names it may call and the built tools — all read off the same list."""
-        tools = self.tool_objects(person, origin, audience=audience, own_words=own_words)
+    def for_run(self, asker: Asker) -> "Kit":
+        """This run's tools for who it is for (routing.Asker): the SDK server, the names it may call and the built
+        tools — all read off the same list."""
+        tools = self.built(asker)
         names = {f"mcp__{SERVER}__{t.name}" for t in tools} | ({WEB_SEARCH} if self.include_web else set())
         return Kit(None, names, tools, self.searched)
 
@@ -637,7 +640,8 @@ class Toolbox:
         from vesta_shared import occupancy
         from vesta_shared.profiles import Reads
         # only a guest's run is held to a profile (the facility manager's tools are tool_access.fm's, everywhere)
-        reads = Reads.for_role(self._role) if self._role == tool_access.GUEST else None
+        role = self.asker.role
+        reads = Reads.for_role(role) if role == tool_access.GUEST else None
         if reads is not None:
             devices = await self.villa_devices() if self.villa_devices else None
             if devices is None:
@@ -647,7 +651,7 @@ class Toolbox:
                 # who is home, in any form: the villa's "empty" sensor and every presence or occupancy reading
                 people = {r["entity_id"] for r in (pack.rows() if pack else [])
                           if r.get("device_class") in ("occupancy", "presence")} | {occupancy.sensor(self.s.pack_path) or ""}
-                reads = Reads.for_role(self._role, devices, people - {""})
+                reads = Reads.for_role(role, devices, people - {""})
         self.__dict__["_reads_got"] = reads
         return reads
 
@@ -680,7 +684,8 @@ class Toolbox:
             # script's output) could have it call this in their turn. At once only when the person's own written or
             # spoken words started the turn AND the run has read nothing since but device look-ups
             # (tool_access.NAMES_ITS_DEVICES) and searched no web; otherwise an ordinary request, with its buttons.
-            own = self._own_words and not self.outside and not self.searched
+            # Answered in one place: routing.Asker.direct_now.
+            own = self.asker.direct_now(self.outside, self.searched)
             answer, msg = await asyncio.to_thread(self.actions.request, args.get("domain", ""), args.get("service", ""),
                                                   args.get("entity_id"), args.get("data") or {}, person, chat_id,
                                                   own_words=own, by_ai_alone=person is None)
@@ -949,7 +954,7 @@ class Toolbox:
         # ⚠️ "HERE" IS THE CHAT A PERSON ASKED IN. Without it a report asked for in the group went to the
         # fm chat (a private chat on the villa) and the group got only "report sent" (2026-09-30). Which
         # destinations are offered, and where each lands, is routing's answer (Routing.offered / target).
-        targets = Routing.offered(origin, self._audience)
+        targets = Routing.offered(origin, self.asker.audience)
         per_language = {"type": "object", "additionalProperties": {"type": "string"}}
         schema = {"type": "object", "properties": {
             "to": {"type": "string", "enum": targets},

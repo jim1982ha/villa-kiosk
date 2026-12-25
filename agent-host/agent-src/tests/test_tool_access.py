@@ -15,7 +15,7 @@ from ha_fake import FakeHA
 from vesta_agent import runner, tool_access
 from vesta_agent.policy import Policy, problems
 from vesta_agent.roster import Person
-from vesta_agent.routing import CONVERSATION, Origin
+from vesta_agent.routing import CONVERSATION, Asker, Origin
 from vesta_agent.skills import Skills, ToolError, validate_script_args
 from vesta_agent.roster import Roster
 
@@ -301,7 +301,7 @@ def test_the_names_the_ai_may_call_are_the_tools_it_was_given(agent):
     owner = Person(OWNER, "Owner", "owner")
     for allowed in (None, tool_access.allowed_for(agent.policy(), agent.server_tools, "fm", FM) - {"save_file"}):
         tb = agent.toolbox(allowed)
-        names = tb.for_run(owner, Origin(OWNER_CHAT, CONVERSATION)).names
+        names = tb.for_run(Asker(owner, Origin(OWNER_CHAT, CONVERSATION))).names
         built = {f"mcp__vesta__{t.name}" for t in tb.tool_objects(owner, Origin(OWNER_CHAT, CONVERSATION))}
         assert names - {"WebSearch"} == built
     assert "mcp__vesta__save_file" not in names                       # left out by tool_access: not built at all

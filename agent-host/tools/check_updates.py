@@ -80,13 +80,8 @@ def _get_json(url: str, token: str = "") -> dict:
         return json.load(resp)
 
 
-def latest_ha_mcp(get=_get_json) -> str:
-    """The newest STABLE ha-mcp release on PyPI (PyPI's `info.version`)."""
-    return str(get("https://pypi.org/pypi/ha-mcp/json")["info"]["version"])
-
-
 def latest_release(name: str, get=_get_json) -> str:
-    """The newest stable release of a library on PyPI."""
+    """The newest stable release of a library on PyPI (PyPI's `info.version`): ha-mcp's too."""
     return str(get(f"https://pypi.org/pypi/{name}/json")["info"]["version"])
 
 
@@ -305,7 +300,7 @@ def main() -> int:
         if not problems:
             print("  PASS  the lock files name the versions the pins ask, with checksums")
         return 1 if problems else 0
-    ha_mcp = latest_ha_mcp()
+    ha_mcp = latest_release("ha-mcp")
     agent = latest_agent(versions.get("agent_repo", ""), os.environ.get("AGENT_REPO_TOKEN", ""))
     base = latest_base((versions.get("base_image") or {}).get("tag", "trixie"))
     new_versions, lines = plan(versions, ha_mcp, agent, base)
