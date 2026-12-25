@@ -41,7 +41,7 @@ from vesta_shared.messaging import no_platform_name
 from vesta_shared.offline import held_since
 from vesta_shared.timeutil import villa_time
 
-from . import frame, script_run, script_user, status, tool_access
+from . import allowance, frame, script_run, script_user, status, tool_access
 from .policy import ROLE_WORDS, Policy
 from .roster import Person
 from .kiosk import KioskError, fault_note_chars, fault_title_chars
@@ -689,6 +689,9 @@ class Toolbox:
             answer, msg = await asyncio.to_thread(self.actions.request, args.get("domain", ""), args.get("service", ""),
                                                   args.get("entity_id"), args.get("data") or {}, person, chat_id,
                                                   own_words=own, by_ai_alone=person is None)
+            # the approval requests of this person or chat are full: the owner reads it, once per window (allowance.py)
+            for note, said_in in self.actions.owner_notes() if self.carry_out else ():
+                await allowance.tell_owner(self.policy, self.carry_out, note, said_in)
             if msg and not await self.ask(msg):
                 answer += " But the request with its Approve button could not be delivered in Telegram: nobody has it."
             elif msg:

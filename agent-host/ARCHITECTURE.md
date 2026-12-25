@@ -408,7 +408,11 @@ Decisions of 2026-09-30 (owner):
   (`chat.answers_per_person`, `chat.answers_per_chat`, `actions.requests_per_person`, `actions.requests_per_chat`;
   in memory, the owner counted like anyone), and the day's AI cost read from the run records before any run starts
   (`runner.run`, `ai.daily_spend_usd`, `api_errors.DAILY`: answered like no credit). Never an alert, never a request
-  no person asked for (`tests/test_allowance.py`).
+  no person asked for (`tests/test_allowance.py`). The owner is told once per limit and per window
+  (`Pace.owner_due`; the sentence `owner_said`, sent by `tell_owner` through `Outcome.carry_out`, never in the chat
+  that just read the refusal): the answers from `Vesta._tell_owner_answers`, the requests left by `Actions.request`
+  (it runs in a worker thread) as `Actions.owner_notes` and sent by the tool that asked (`tools.Toolbox`). The day's
+  spending is told by `ai_outage` as before.
 - What the Agent reads again every few minutes is the skill's `rechecks` (skill.yaml), read by recheck.py itself and
   carried to the Kiosk as each fault's `check`; the Kiosk's card and (i) say what the fault says, never a copy.
 - A duration in a fault's title is worded by the Kiosk when shown (`titlePattern` + `since`), only to a Kiosk whose

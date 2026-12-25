@@ -1045,7 +1045,17 @@ class Vesta:
             log.info("Chat %s: %s has had the %s's %d answers of the window, no answer until one is free", cid,
                      person.name, over.whose, over.most)
             await self.delivery.send(cid, allowance.answers_said(over, self.notices.lang(cid)))
+        await self._tell_owner_answers(over, person, cid)
         return False
+
+    async def _tell_owner_answers(self, over, person: Person, cid: int) -> None:
+        """The owner told that `person`'s or chat `cid`'s answers are full: once per limit and per window
+        (allowance.Pace.owner_due), never in the chat that just read it."""
+        if not self.answers_pace.owner_due(over, person.telegram_id, cid):
+            return
+        policy = self.policy()
+        await allowance.tell_owner(policy, self.outcome.carry_out,
+                                   allowance.owner_reads(allowance.ANSWERS, over, policy.roster, person, cid), cid)
 
     async def _converse(self, ask: "answering.Ask", answered):
         cid, person, text, request, resume = ask.chat, ask.person, ask.text, ask.request, ask.resume
@@ -1150,7 +1160,8 @@ class Vesta:
         who = p.person.telegram_id if p.person else None
         over = self.answers_pace.take(who, p.chat) if p.person else None
         if over is not None:
-            return await p.toast(allowance.answers_said(over, p.lang))
+            await p.toast(allowance.answers_said(over, p.lang))
+            return await self._tell_owner_answers(over, p.person, p.chat)
         cont = self.state.use_continuation(p.parts[0], p.chat, p.presser)
         if not cont or cont.get("not_yours"):
             if p.person:
