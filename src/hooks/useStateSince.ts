@@ -6,7 +6,7 @@
 
 import { useMemo } from "react";
 import { useHA } from "@/ha/HAStateStore";
-import { stateSinceAnswer, stateSinceRequests } from "@/ha/historySource";
+import { answerOnceRead, stateSinceAnswer, stateSinceRequests } from "@/ha/historySource";
 import type { Since } from "@/config/presence";
 import { useHistorySource } from "./useHistorySource";
 
@@ -22,8 +22,7 @@ export function useStateSince(ids: readonly string[]): (id: string) => Since {
   const refresh = ids.map((id) => entities[id]?.state ?? "").join(",");
   const { data, status } = useHistorySource(requests, refresh);
   return (id) => {
-    const s = stateSinceAnswer(data, id, entities[id]);
-    if (s !== undefined) return s && { at: s.at, before: s.before };
-    return status === "failed" ? null : "loading";
+    const s = answerOnceRead(stateSinceAnswer(data, id, entities[id]), status, null);
+    return s && s !== "loading" ? { at: s.at, before: s.before } : s;
   };
 }

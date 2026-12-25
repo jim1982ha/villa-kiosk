@@ -8,6 +8,7 @@
 
 import type { HassEntity } from "@/types/ha.types";
 import { labelOf } from "./EntityMap";
+import { deviceRoom } from "./devicePlace";
 import type { StateSince } from "@/ha/historySource";
 import { STATUS_COLOR, statusKeyFor, type StatusKey } from "@/utils/stateColors";
 import { UNKNOWN_STATES } from "@/utils/deviceHealth";
@@ -80,7 +81,10 @@ function unknownTone(state: string | undefined): StatusKey {
 
 export interface PresencePerson { entityId: string; name: string; home: boolean; place: string; since: Since }
 export interface PresenceActivity {
-  entityId: string; name: string; moving: boolean; at: Since;
+  entityId: string;
+  /** Where: its room (owner, 2026-12-25: a sensor's name told nothing), else the sensor's own name. */
+  name: string;
+  moving: boolean; at: Since;
   /** Its name in full, as the villa's system gives it, for its (i) (fullNames). */
   full: string;
 }
@@ -190,11 +194,13 @@ export interface PresenceWhy {
 /** An attribute that lists entity ids, as the sensor states it; null when it states none. */
 const listed = (v: unknown): string[] | null => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : null);
 
-/** The ids whose "since" the window shows: the people and the sensors the sensor lists. */
+/** The ids whose "since" the window shows: the people and the sensors the sensor lists, of those this profile is given.
+ *  ⚠️ NEVER ONE IT IS NOT GIVEN (owner, 2026-12-25: "quiet since" and no time): the proxy keeps the people from a guest
+ *  or staff session and refuses their history, and the window asked for it all the same. */
 export function presenceWatched(sensorId: string, entities: Readonly<Record<string, HassEntity>>): string[] {
   const attrs = entities[sensorId]?.attributes ?? {};
   return [...(listed(attrs.people) ?? []), ...(listed(attrs.sensors) ?? []),
-    ...(typeof attrs.stage_sensor === "string" ? [attrs.stage_sensor] : [])];
+    ...(typeof attrs.stage_sensor === "string" ? [attrs.stage_sensor] : [])].filter((id) => id in entities);
 }
 
 /**
@@ -204,7 +210,8 @@ export function presenceWatched(sensorId: string, entities: Readonly<Record<stri
  * its own lists ("people", "sensors" attributes); the window reads those, and names nothing itself.
  */
 export function presenceWhy(sensorId: string, entities: Readonly<Record<string, HassEntity>>,
-  sinceOf: (id: string) => Since, entityMap: Parameters<typeof labelOf>[1]): PresenceWhy {
+  sinceOf: (id: string) => Since, entityMap: Parameters<typeof labelOf>[1],
+  rooms: Parameters<typeof deviceRoom>[0]): PresenceWhy {
   // a person, a sensor or a setting, as every screen names it (labelOf). ⚠️ IT READ THE PLATFORM'S NAME (owner,
   // 2026-10-28: one owner of a device's name): a sensor renamed in VESTA kept its old name in this window. The (i)
   // still says the villa's system's own name (fullNames: "In the villa's system: …"), where to find it there.
@@ -252,7 +259,7 @@ export function presenceWhy(sensorId: string, entities: Readonly<Record<string, 
       .sort((a, b) => a.name.localeCompare(b.name)) : [];
   return {
     people,
-    lastActivity: latest ? { entityId: latest.entity_id, name: shortName(nameOf(latest), owner), full: fullNames([systemName(latest)]),
+    lastActivity: latest ? { entityId: latest.entity_id, name: deviceRoom(rooms, latest.entity_id) || shortName(nameOf(latest), owner), full: fullNames([systemName(latest)]),
       moving: latest.state === "on", at: sinceOf(latest.entity_id) } : null,
     listsSensors: sensorIds !== null,
     settings,
