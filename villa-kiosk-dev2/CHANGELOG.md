@@ -1,3 +1,8 @@
+## 2.496.1112
+
+- **The Villa presence window says its times again for every profile.** With a profile that may not see the people (Facility Manager), the latest movement said "quiet since" with no time after it, and "Someone home" lost its time too. VESTA was asking for the people's history, the villa refused it to that profile, and that one refusal emptied every time in the window. It no longer asks for them, and one history that cannot be read no longer empties the others, here or on the cards. When a time really cannot be known, the line says "quiet".
+- **"Latest movement" says where and when.** It now reads "Hall · 25/12/2026 23:15", the sensor's room and its time, where it said "Motion sensor 2 · quiet since 25/12/2026 23:15". While someone moves it still says "moving now". The sensor's own name is behind the (i), and is shown when it has no room.
+
 ## 2.496.1111
 
 - Nothing changes in VESTA. This version only changes how releases are checked, after the retrospective of 25 December: a release is refused when a workflow file cannot be read (2.496.1106 was pushed with one, and its build never started). The project's rules also gain one line: what I tell you about a screen is read from the code or the villa first.
