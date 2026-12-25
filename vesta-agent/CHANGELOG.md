@@ -1,3 +1,7 @@
+## 0.12.600
+
+- This version brings the round-time checks described under 0.12.599, which never reached the store: two of its own tests still drove the old clock and stopped the build. The tests are corrected; the code is the same.
+
 ## 0.12.599
 
 - **The checks that repeat now run at round times, whenever the VESTA Agent started.** The five-minute check runs at 09:40, 09:45, 09:50, no longer at 09:38, 09:43, 09:48 after a start at 09:38. Set to 15 minutes in Limits it runs at :00, :15, :30 and :45; set to 1h, on the hour. Easier to follow in the log and in Overview.

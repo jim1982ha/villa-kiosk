@@ -23,10 +23,18 @@ class Villa:
         return {"success": True}
 
 
+def _housekeeping_clock(v, clock):
+    """The agent's housekeeping reads the villa's clock (cadence.Every.clock): the test's, 09:00:00 plus its seconds."""
+    from datetime import datetime, timedelta, timezone
+    for every in (v.kiosk_faults_every, v.recipients_every):
+        every.clock = lambda: datetime(2026, 10, 10, 9, 0, tzinfo=timezone.utc) + timedelta(seconds=clock[0])
+
+
 def _agent(tmp_path, monkeypatch, clock):
     import vesta_agent.app as app_module
     monkeypatch.setattr(app_module.time, "monotonic", lambda: clock[0])
     v = make_agent(tmp_path, {}, skills=["alert-desk"], reader=FakeHA(states={CHATS_SENSOR: {"state": "ok"}}))
+    _housekeeping_clock(v, clock)
     Villa.events = []
     v.actions.writer_factory = Villa
     return v

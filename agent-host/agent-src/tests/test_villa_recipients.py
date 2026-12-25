@@ -161,6 +161,10 @@ def test_on_a_machine_just_started_both_reads_run_at_the_first_housekeeping(tmp_
     clock = [10.0]
     monkeypatch.setattr(app_module.time, "monotonic", lambda: clock[0])
     v = make_agent(tmp_path, {}, roster=ROSTER, reader=_villa("notify.tg_jm", "notify.tg_other"), kiosk=FakeKiosk())
+    # the housekeeping's clock is the villa's (cadence.Every.clock): 09:00:00 plus the test's seconds
+    from datetime import datetime, timedelta, timezone
+    for every in (v.kiosk_faults_every, v.recipients_every):
+        every.clock = lambda: datetime(2026, 10, 10, 9, 0, tzinfo=timezone.utc) + timedelta(seconds=clock[0])
     faults = []
 
     async def repair():
@@ -169,9 +173,9 @@ def test_on_a_machine_just_started_both_reads_run_at_the_first_housekeeping(tmp_
     v.tickets.repair = repair
     asyncio.run(v.housekeeping())
     assert faults == [10.0] and _chats(v) == {"owner": [JM], "fm": [OTHER_GROUP]}
-    # then every 5 minutes, not at every pass
+    # then at each round five minutes, not at every pass: 09:04:50 is not one, 09:05:10 has passed one
     v.reader = _villa("notify.tg_jm", "")
-    clock[0] = 10.0 + 299
+    clock[0] = 10.0 + 280
     asyncio.run(v.housekeeping())
     assert faults == [10.0] and _chats(v)["fm"] == [OTHER_GROUP]
     clock[0] = 10.0 + 300
