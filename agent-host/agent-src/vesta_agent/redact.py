@@ -19,11 +19,23 @@ _SECRET_KV = re.compile(r"(?i)(\\?\"?(?:access_token|refresh_token|token|api_key
 
 
 # ⚠️ A DOOR OR ALARM CODE IS A SECRET TOO (security audit, 2026-12-25, A2-6): an automation's settings or a lock's
-# attributes can hold one under `code` or `pin`, and the AI read and could repeat it. The key whole (never "error_code",
-# "zip_code"), and only a value holding a digit: the villa system's own error words ("code": "ENTITY_NOT_FOUND") stay.
-_CODE_KV = re.compile(r"(?i)((?<![A-Za-z0-9_])\\?\"?(?:code|pin|pincode|pin_code|passcode|pass_code|alarm_code|lock_code|"
-                      r"door_code|user_code|usercode|access_code|master_code)\\?\"?\s*[:=]\s*\\?\"?)"
-                      r"(?=[^\"\\,}&\s]*\d)([^\"\\,}&\s]{3,})")
+# attributes can hold one under `code` or `pin`, and the AI read and could repeat it. Only a value holding a digit: the
+# villa system's own error words ("code": "ENTITY_NOT_FOUND") stay.
+# ⚠️ BY THE KEY'S SHAPE, NOT A LIST OF KEYS (review of 2026-12-25): the list missed "disarm_code", "code_slot_3" and
+# "codes": ["4821"]. A code's key is `code`, `pin`, `pincode`, `passcode` or `usercode`, alone or ending a name
+# ("disarm_code", "guest_pin"), one or several ("codes", "user_codes"), or a name starting `code_` or `pin_`
+# ("code_slot_3"); its value one word, or a list of them. Codes written inside free text (a template) are not looked for.
+_CODE_KEY = r"(?:(?:[a-z0-9]+_)*(?:code|pin|pincode|passcode|usercode)s?|(?:code|pin)_[a-z0-9_]+)"
+#: The keys of that shape that hold no secret, here and nowhere else: what the villa's system and its devices call a
+#: "code" that is a kind, a place or a setting.
+NOT_A_CODE = frozenset({
+    "error_code", "status_code", "response_code", "result_code", "return_code", "exit_code", "reason_code", "http_code",
+    "zip_code", "postal_code", "post_code", "country_code", "area_code", "state_code", "region_code", "language_code",
+    "currency_code", "color_code", "colour_code", "model_code", "product_code", "key_code",
+    "code_format", "code_arm_required", "code_slot", "code_length", "gpio_pin"})
+_CODE_KV = re.compile(r"(?i)(?P<head>(?<![A-Za-z0-9_])\\?\"?(?P<key>" + _CODE_KEY + r")\\?\"?\s*[:=]\s*)"
+                      r"(?:\[(?P<list>[^\[\]{}]*)\]|(?P<quote>\\?\"?)(?=[^\"\\,}&\s]*\d)(?P<value>[^\"\\,}&\s]{3,}))")
+_CODE_IN_LIST = re.compile(r"(\\?\"?)(?=[^\"\\,\s]*\d)([^\"\\,\s]{3,})(\\?\"?)")
 
 
 def scrub(text: str, extra: list[str] | None = None) -> str:
@@ -41,8 +53,14 @@ def scrub(text: str, extra: list[str] | None = None) -> str:
 
 def _masked(m: re.Match) -> str:
     """A code's value masked, the text still reading as it did: a bare number of a JSON record (`"code": 1234`) becomes
-    a quoted word, so the record still parses and the filters after this one can read it."""
-    key = m.group(1)
-    if key.rstrip().endswith('"') or '"' not in key:
-        return key + "[redacted]"
-    return key + ('\\"[redacted]\\"' if '\\"' in key else '"[redacted]"')
+    a quoted word, so the record still parses and the filters after this one can read it. A list of codes: each."""
+    if m.group("key").lower() in NOT_A_CODE:
+        return m.group(0)
+    head = m.group("head")
+    # the quotes a bare number is given: the record's own (escaped inside a record kept as text), none in plain text
+    quote = '\\"' if '\\"' in head else '"' if '"' in head else ""
+    if m.group("list") is not None:
+        return head + "[" + _CODE_IN_LIST.sub(
+            lambda v: (v.group(1) + "[redacted]" + v.group(3)) if v.group(1) else quote + "[redacted]" + quote,
+            m.group("list")) + "]"
+    return head + (m.group("quote") + "[redacted]" if m.group("quote") else quote + "[redacted]" + quote)

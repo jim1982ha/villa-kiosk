@@ -34,6 +34,7 @@ from vesta_shared.message_format import role_words
 
 from . import background, button_data, layout, status_story
 from .kiosk_owed import MESSAGE, KioskOwed
+from .script_user import read_file
 from .in_progress import scheduled_run
 from .scheduler import job_of
 
@@ -365,7 +366,7 @@ class KioskMessages:
         the Kiosk did not keep (an older one, refused, unreachable, the file gone) is left out, the words kept."""
         async def page(path):
             try:
-                html = await asyncio.to_thread(lambda: open(path, "rb").read())
+                html = await asyncio.to_thread(read_file, path)       # of the out folder: never through a link
                 return await self.kiosk.add_document(html, page_id(html))
             except Exception as e:  # noqa: BLE001 — a page not kept never costs the report its words
                 log.warning("A report's page could not be kept for VESTA (%s): its words are", type(e).__name__)

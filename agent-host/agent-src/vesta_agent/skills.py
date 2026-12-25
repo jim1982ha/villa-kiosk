@@ -74,6 +74,7 @@ import pickle
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -115,8 +116,8 @@ def out_files(out_root: str, runs: int | None = None) -> list[tuple[str, float]]
             return
         for n in names:
             p = os.path.join(folder, n)
-            if FILE_NAME.match(n) and os.path.isfile(p):
-                found.append((prefix + n, os.path.getmtime(p)))
+            if FILE_NAME.match(n) and script_user.plain_file(p):         # never a link a script left there
+                found.append((prefix + n, os.lstat(p).st_mtime))
     add(out_root, "")
     runs_dir = os.path.join(out_root, "runs")
     try:
@@ -137,11 +138,13 @@ def take_run_file(out_root: str, value: str) -> str:
     test runs: its plain name, checked as every file argument is. Any other value comes back unchanged."""
     if not RUN_FILE.match(value or ""):
         return value
-    src = os.path.realpath(os.path.join(out_root, value))
-    if not src.startswith(os.path.realpath(os.path.join(out_root, "runs")) + os.sep) or not os.path.isfile(src):
+    # ⚠️ NEVER THROUGH A LINK (review of 2026-12-25): the runs' folders are the script user's; the agent (root) copied
+    # whatever the name pointed to, onto whatever the same name pointed to in the out folder
+    name = value.rsplit("/", 1)[1]
+    try:
+        script_user.write_inside(out_root, name, script_user.read_inside(out_root, value))
+    except OSError:
         return value
-    name = os.path.basename(src)
-    shutil.copyfile(src, os.path.join(out_root, name))
     return name
 DATE_LIKE = re.compile(r"^[0-9T:+.\-]{4,40}$")
 FLAG_KINDS = {"text", "date", "outfile", "infile", "switch"}
@@ -1325,20 +1328,43 @@ def run_script(settings, skill: Skill, script: str, args: list[str], timeout: in
         who = script_user.for_run(settings)
     except script_user.NoScriptUser as e:
         return 126, "", str(e)
+    # ⚠️ ITS OWN PROCESS GROUP, ENDED WITH IT (review of 2026-12-25): a program the script left running (a fork) outlived
+    # it as the script user, and could plant a link in the out folder after it was cleaned (script_user.after_run), for
+    # the agent to follow. Every process of the script's group is stopped when it ends or takes too long.
     try:
-        p = subprocess.run(cmd, cwd=settings.out_dir, env=script_env(settings, skill), capture_output=True, text=True,
-                           timeout=timeout or script_timeout_s(), **who)
+        p = subprocess.Popen(cmd, cwd=settings.out_dir, env=script_env(settings, skill), stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True, start_new_session=True, **who)
+    except (OSError, subprocess.SubprocessError) as e:
+        script_user.after_run(settings)
+        return 126, "", f"The script could not be started as the \"{script_user.USER}\" user ({type(e).__name__})."
+    try:
+        out, err = p.communicate(timeout=timeout or script_timeout_s())
     except subprocess.TimeoutExpired:
         return 124, "", "The script took too long and was stopped."
-    except (OSError, subprocess.SubprocessError) as e:
-        return 126, "", f"The script could not be started as the \"{script_user.USER}\" user ({type(e).__name__})."
     finally:
+        _end_group(p)
         script_user.after_run(settings)
     lines = limit("errors.script_stderr_lines", 5, unit="lines", group="ai", lo=1, hi=200,
                   says="Lines of a failed script's own error output kept with its answer (what the AI and the page "
                        "read).",
                   reached="Only the last lines are kept.", told="")
-    return p.returncode, (p.stdout or "").strip(), "\n".join((p.stderr or "").strip().splitlines()[-lines:])
+    return p.returncode, (out or "").strip(), "\n".join((err or "").strip().splitlines()[-lines:])
+
+
+def _end_group(p: subprocess.Popen) -> None:
+    """Every process of the script's own group stopped (run_script started it as its group's first), the script itself
+    waited for and its pipes closed."""
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass                                             # nothing of it is left
+    try:
+        p.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        pass
+    for pipe in (p.stdout, p.stderr):
+        if pipe is not None:
+            pipe.close()
 
 
 def run_command(settings, skill: Skill, command: str, values: dict | None = None,

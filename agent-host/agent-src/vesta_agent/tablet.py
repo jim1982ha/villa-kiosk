@@ -34,6 +34,7 @@ from . import background, intake
 from .kiosk import KioskError, kiosk_timeout_s
 from .kiosk_messages import buttons_of
 from .kiosk_owed import TURN, KioskOwed
+from .script_user import read_file
 from .roster import Person, tablet_chat, tablet_person, tablet_profile, tablet_profiles
 
 log = logging.getLogger("vesta.tablet")
@@ -355,7 +356,7 @@ class Tablet:
         if not str(path).lower().endswith(".html"):
             return None
         try:
-            html = await asyncio.to_thread(lambda: open(path, "rb").read())
+            html = await asyncio.to_thread(read_file, path)       # of the out folder: never through a link
             return await self.kiosk.add_document(html, page_id(html))
         except (OSError, KioskError) as e:
             log.warning("A page could not be kept for VESTA (%s)", type(e).__name__)

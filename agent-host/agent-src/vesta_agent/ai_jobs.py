@@ -149,13 +149,14 @@ class AiJobs:
             return
         log.info("AI job %s done (%s USD%s)", name, res.cost_usd,
                  ", stopped at its limit" if res.stopped_at_limit else "")
+        refused = None
         if res.refused_to:
             # ⚠️ NEVER QUIETLY (owner's question, 2026-12-25): a skill edited at the villa, kept by the updates, may still
             # tell its AI to write to a second role without naming it (`also_to`). The message is refused; the run's
             # end row on the Overview says which role and what to write, so the lines do not just stop coming
-            why = not_its_readers(name, res.refused_to)
-            log.warning("AI job %s: %s", name, why)
-            work.verdict(FAILED, why)
+            refused = not_its_readers(name, res.refused_to)
+            log.warning("AI job %s: %s", name, refused)
+            work.verdict(FAILED, refused)
         delivered = res.sent
         if res.stopped_at_limit and job.get("on_limit"):
             delivered += await self.on_limit(folder, skill, job, origin, started, cfg["limit_usd"])
@@ -169,7 +170,9 @@ class AiJobs:
             why = _NO_RESULT["limit" if res.stopped_at_limit else "unsent" if res.text.strip() else "nothing"]
             log.warning("AI job %s sent nothing: %s", name, why)
             self.state.log(agent_records.JOB_NO_RESULT, agent_records.no_result(name, why))
-            work.verdict(FAILED, why)
+            # its only message refused for a role the job does not name: the end row keeps that reason, which says
+            # what to write (also_to), over "sent nothing" (review of 2026-12-25)
+            work.verdict(FAILED, refused or why)
             await self.outcome.carry_out({"send": [{"to": job_to(job, origin), "title": NOT_PREPARED_TITLE,
                                                     "text": NOT_COME(name, why, NO_RESULT)}]}, origin=origin)
 

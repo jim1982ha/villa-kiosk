@@ -57,6 +57,7 @@ the seconds taken. Never the words, the audio, an address or the token.
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 import math
 import re
@@ -69,7 +70,7 @@ import aiohttp
 
 from vesta_shared.limits import limit
 
-from . import wyoming
+from . import script_user, wyoming
 
 log = logging.getLogger("vesta")
 
@@ -150,10 +151,24 @@ class Audio:
     width: int
     channels: int
 
+    #: the file whole, as read once (what a speech-to-text is sent)
+    data: bytes = b""
+
     @classmethod
-    def read(cls, path: str) -> "Audio":
-        with wave.open(path, "rb") as w:
-            return cls(path, w.readframes(w.getnframes()), w.getframerate(), w.getsampwidth(), w.getnchannels())
+    def read(cls, path: str, inside: str | None = None) -> "Audio":
+        """`inside`: the folder the WAV must be a file of (the out folder). ⚠️ THE PATH IS THE SCRIPT'S WORD (review of
+        2026-12-25): the agent, root, read whatever file the plan named and sent it to a speech-to-text; now a plain
+        file of the out folder, through no link (script_user.open_inside), read once."""
+        if inside is None:
+            with open(path, "rb") as f:
+                data = f.read()
+        else:
+            name = script_user.name_inside(inside, path)
+            if name is None:
+                raise script_user.NotPlain(f"{path!r} is not a file of the out folder")
+            data = script_user.read_inside(inside, name)
+        with wave.open(io.BytesIO(data), "rb") as w:
+            return cls(path, w.readframes(w.getnframes()), w.getframerate(), w.getsampwidth(), w.getnchannels(), data)
 
 
 def step_of(raw) -> Step | str:
@@ -231,11 +246,13 @@ class VillaSpeech:
     async def attempt(self, step: Step, audio: Audio, seconds: float) -> Heard | Missed:
         if not (self.s.ha_url and self.s.ha_token):
             return Missed(FAILED, "no address or token for the villa's system")
-        try:
-            with open(audio.path, "rb") as f:
-                body = f.read()
-        except OSError:
-            return Missed(FAILED, "the skill wrote no WAV")
+        body = audio.data
+        if not body:
+            try:
+                with open(audio.path, "rb") as f:
+                    body = f.read()
+            except OSError:
+                return Missed(FAILED, "the skill wrote no WAV")
         h = {**self.headers, "Authorization": f"Bearer {self.s.ha_token}", "Content-Type": "audio/wav",
              "X-Speech-Content": CONTENT.format(rate=audio.rate, bits=audio.width * 8, channels=audio.channels,
                                                 language=step.language)}
@@ -263,6 +280,7 @@ class Transcriber:
     def __init__(self, settings, state, headers: dict | None = None, adapters: dict | None = None, entity_ids=None,
                  spoken=None):
         self.state = state
+        self.out_dir = getattr(settings, "out_dir", None)       # where a skill's WAV must be (Audio.read)
         # told after each message: True when words came, False when every way of writing it out failed or was refused
         # (the service down, not the person unclear): Ask VESTA's "cannot hear" (ask_health.AskHealth.spoken)
         self.spoken = spoken
@@ -280,7 +298,7 @@ class Transcriber:
         done: Step | None = None
         only: str | Unfound | None = None       # the villa's only speech-to-text, looked up once for this message
         try:
-            audio = Audio.read(str(plan.get("wav") or ""))
+            audio = Audio.read(str(plan.get("wav") or ""), inside=self.out_dir)
         except (OSError, EOFError, wave.Error):
             audio, why = None, "the skill wrote no WAV"
         else:

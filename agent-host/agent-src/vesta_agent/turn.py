@@ -157,6 +157,10 @@ def job_terms(policy, server_tools: list[dict], name: str, cfg: dict, origin: Or
                  audience=None if origin else tuple(audience))
 
 
+#: what tools.Toolbox.outside holds for outside text read in an earlier turn of the resumed conversation
+EARLIER_TURN = "an earlier turn of this conversation"
+
+
 class Turns:
     def __init__(self, settings, state, policy: Callable, *, server_tools: Callable[[], Awaitable[list]],
                  toolbox: Callable, system_prompt: Callable[[], str],
@@ -192,9 +196,18 @@ class Turns:
     async def _run(self, terms: Terms, run_settings, prompt, person, origin, resume, asked, told: list[int],
                    image=None, request=None) -> TurnResult:
         tb = self.toolbox(set(terms.tools), run_settings, request)
+        # ⚠️ WHAT A CONVERSATION READ, IT HAS READ (review of 2026-12-25): the toolbox is new each turn but the
+        # conversation is resumed, so a log or a web page read in one turn could steer a `direct` action in the next
+        # ("ok"). A resumed conversation that read outside text starts its turn as having read it (tools.Toolbox.outside),
+        # and stays so as long as it is resumed; a fresh conversation starts clean.
+        outside = getattr(tb, "outside", None)
+        if outside is not None and resume and self.state.read_outside(resume):
+            outside.append(EARLIER_TURN)
         kit = tb.for_run(person, origin, audience=terms.audience, own_words=terms.own_words)
         res = await runner.run(run_settings, self.system_prompt(), prompt, kit, terms, self.state, resume=resume, asked=asked,
                                image=image)
+        if res.session_id and (outside or getattr(tb, "searched", None)):
+            self.state.mark_read_outside(res.session_id)
         out = TurnResult(res.text, res.session_id, res.stopped_at_limit, res.cost_usd, res.problem, res.error,
                          list(tb.photos), terms.limit_usd, list(tb.approvals), sent=getattr(tb, "sent", 0),
                          earlier=getattr(res, "earlier", ""), attached=list(getattr(tb, "attached", [])),

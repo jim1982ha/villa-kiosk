@@ -201,3 +201,54 @@ def test_past_the_days_spending_a_person_reads_why_and_the_owner_is_told_once(tm
     assert started == [1], "no AI program is started past the day's spending"
     assert to(v, FM)[1:] == [api_errors.FOR_PERSON[api_errors.DAILY]] * 2
     assert [body(t) for t in to(v, OWNER)] == [api_errors.NEEDS_THE_OWNER[api_errors.DAILY]]
+
+
+def test_the_last_place_of_the_window_goes_once_however_many_ask_at_once():
+    """Review of 2026-12-25: "is there room" then "take it" were two steps, and a request is made in a worker thread."""
+    import threading
+    import time
+
+    def most() -> int:
+        time.sleep(0.002)                                    # the settings file being read: others get in meanwhile
+        return 1
+    pace = allowance.Pace(most, lambda: 1000)
+    got: list = []
+    start = threading.Barrier(20)
+
+    def one():
+        start.wait()
+        got.append(pace.take(FM, FM))
+    threads = [threading.Thread(target=one) for _ in range(20)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert got.count(None) == 1 and all(isinstance(o, allowance.Over) for o in got if o is not None)
+
+
+def test_a_continue_pressed_as_the_last_answer_goes_is_not_used_up_for_nothing(tmp_path, monkeypatch):
+    """Review of 2026-12-25: room was looked at when Continue was pressed and taken later; a message answered in
+    between used the Continue up, then refused it. Its answer is taken at the press."""
+    from vesta_agent.press import Press
+    limits(tmp_path, monkeypatch, chat__answers_per_person=1)
+    v, _clock, ai = agent(tmp_path, monkeypatch)
+    wayan = v.policy().roster.person(FM)
+    cont = v.state.new_continuation(FM, "conversation-1", FM)
+    toasts: list[str] = []
+
+    async def toast(text: str):
+        toasts.append(text)
+        await v._may_answer(FM, wayan)                       # a message of theirs arrives while the press is handled
+
+    asyncio.run(v._press_continue(Press(chat=FM, mid=1, presser=FM, person=wayan, parts=[cont], toast=toast)))
+    assert [(r["resume"], r["asked"]) for r in ai.runs] == [("conversation-1", None)], "the Continue went on"
+    # a Continue that cannot be used (pressed twice) takes nobody's answer
+    limits(tmp_path, monkeypatch, chat__answers_per_person=2)
+    v, _clock, ai = agent(tmp_path, monkeypatch)
+
+    async def quiet(text: str):
+        toasts.append(text)
+    asyncio.run(v._press_continue(Press(chat=FM, mid=1, presser=FM, person=wayan, parts=["gone"], toast=quiet)))
+    ask(v, FM, FM)
+    ask(v, FM, FM)
+    assert len(ai.runs) == 2

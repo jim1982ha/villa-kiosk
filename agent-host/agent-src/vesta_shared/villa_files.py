@@ -9,7 +9,6 @@ reads, only how the villa's files get it.
 """
 from __future__ import annotations
 
-import functools
 import json
 import os
 
@@ -231,7 +230,9 @@ VISIT_BEGIN = "        # VISIT WORDS: written by vesta_shared.villa_files.packag
 VISIT_END = "        # END VISIT WORDS"
 
 
-@functools.lru_cache(maxsize=None)
+_VISIT_SCRIPTS: dict[str, frozenset[str]] = {}
+
+
 def visit_scripts(path: str = VISIT_FILE) -> frozenset[str]:
     """The scripts the villa's visit package defines ("script.vesta_visit_tell"): the only ones the Agent runs when a
     villa's event names its tell script (actions.Actions.tell_villa). None when the package cannot be read.
@@ -241,12 +242,19 @@ def visit_scripts(path: str = VISIT_FILE) -> frozenset[str]:
     of its choice, outside the Agent's rules for actions. The agreement is the package shipped beside this code: its
     `script:` block, read here, never a name written in the Agent."""
     import yaml
+    if path in _VISIT_SCRIPTS:
+        return _VISIT_SCRIPTS[path]
     try:
         with open(path, encoding="utf-8") as f:
             scripts = (yaml.safe_load(f) or {}).get("script")
     except (OSError, yaml.YAMLError, AttributeError):
+        # ⚠️ A FAILED READ IS NOT REMEMBERED (review of 2026-12-25): kept, one read that failed refused every visit's
+        # tell script until the agent started again. Read again at the next visit.
         return frozenset()
-    return frozenset(f"script.{name}" for name in scripts) if isinstance(scripts, dict) else frozenset()
+    found = frozenset(f"script.{name}" for name in scripts) if isinstance(scripts, dict) else frozenset()
+    if found:
+        _VISIT_SCRIPTS[path] = found
+    return found
 
 
 def visit_words(said: dict, buttons: list) -> dict:

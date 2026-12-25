@@ -41,7 +41,7 @@ from vesta_shared.messaging import no_platform_name
 from vesta_shared.offline import held_since
 from vesta_shared.timeutil import villa_time
 
-from . import frame, script_run, status, tool_access
+from . import frame, script_run, script_user, status, tool_access
 from .policy import ROLE_WORDS, Policy
 from .roster import Person
 from .kiosk import KioskError, fault_note_chars, fault_title_chars
@@ -779,10 +779,6 @@ class Toolbox:
         @tool("read_skill", "Read the full instructions of one of your skills before doing its job.",
               {"type": "object", "properties": {"skill": {"type": "string"}}, "required": ["skill"]})
         async def handler(args: dict) -> dict:
-            if self._role == tool_access.GUEST:
-                # never a guest's (tool_access.GUEST_TOOLS): a skill's whole procedure, the villa's settings filled in
-                self.state.log("tool_denied", {"tool": "read_skill", "who": tool_access.GUEST})
-                return _err("The skills' instructions are not for a guest's question: answer without them.")
             sk = args.get("skill", "")
             skill = self.skills.get(sk)
             if skill is None:
@@ -939,7 +935,7 @@ class Toolbox:
             # never through a link: a skill's script (an unprivileged user) can write this folder, and a link
             # planted there would have the agent write wherever it points (security audit, 2026-12-25)
             try:
-                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
+                fd = script_user.open_inside(*script_user.out_name(self.s, name), os.O_WRONLY | os.O_CREAT | os.O_TRUNC)
             except OSError:
                 return _err(f"{name} cannot be written here: choose another name.")
             with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -1002,7 +998,7 @@ class Toolbox:
             if isinstance(copies, str):
                 return _err(copies)
             for _lang, _text, att in copies:
-                if att and (not FILE_NAME.match(att) or not os.path.exists(os.path.join(self.s.out_dir, att))):
+                if att and (not FILE_NAME.match(att) or not script_user.plain_file(os.path.join(self.s.out_dir, att))):
                     return _err(f"{att} is not a file in the out folder.")
             if self.carry_out is None:
                 return _err("Messages cannot be sent from here.")

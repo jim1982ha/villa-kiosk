@@ -1171,3 +1171,12 @@ def test_a_script_the_villas_event_names_is_run_only_when_the_visit_package_defi
     vi.add("motion", ENTRANCE, "18:34:47", photo=True)
     play(v, send(vi.event()))
     assert Writer.calls and {(d, s) for d, s, _data in Writer.calls} == {("script", SCRIPT.split(".")[1])}
+
+
+def test_the_villas_tell_script_is_known_again_after_one_read_of_its_package_failed(tmp_path):
+    """Review of 2026-12-25: one failed read was remembered, and every visit's tell script refused until a restart."""
+    from vesta_shared import villa_files
+    package = tmp_path / "vesta_visit.yaml"
+    assert villa_files.visit_scripts(str(package)) == frozenset()          # not readable yet
+    package.write_text("script:\n  vesta_visit_tell:\n    sequence: []\n")
+    assert villa_files.visit_scripts(str(package)) == frozenset({SCRIPT})

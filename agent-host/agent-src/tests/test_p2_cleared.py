@@ -451,14 +451,13 @@ def test_the_night_check_is_handed_its_time_by_the_engine_never_reads_it_again(t
     monkeypatch.delenv(skills.KIOSK_JOBS_ENV)
     assert nightly.night_clock() is None                         # not handed: said as "the night check", never guessed
     # the caller: a script the engine runs gets it (run_script)
-    seen = {}
-
-    def fake_run(cmd, **k):
-        seen.update(k["env"])
-
-        class P:
-            returncode, stdout, stderr = 0, "", ""
-        return P()
-    monkeypatch.setattr(skills.subprocess, "run", fake_run)
-    skills.run_script(settings(tmp_path), sk, "nightly.py", [])
-    assert json.loads(seen[skills.KIOSK_JOBS_ENV]) == {"nightly_check": "02:00"}
+    # a real script, really run (it was a stand-in for subprocess.run): one of a skill with the same job
+    from helpers import make_skill
+    s = settings(tmp_path)
+    shown = skills.parse_skill("night", make_skill(
+        s.skills_dir, "night", {"schedule": [{"when": "02:00", "run": "show.py", "kiosk": "nightly_check"}],
+                                "scripts": {"show.py": {}}},
+        {"show.py": f"import os\nprint(os.environ[{skills.KIOSK_JOBS_ENV!r}])\n"}))
+    code, out, err = skills.run_script(s, shown, "show.py", [])
+    assert code == 0, err
+    assert json.loads(out) == {"nightly_check": "02:00"}
