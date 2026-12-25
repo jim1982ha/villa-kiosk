@@ -1053,9 +1053,13 @@ class Vesta:
         (allowance.Pace.owner_due), never in the chat that just read it."""
         if not self.answers_pace.owner_due(over, person.telegram_id, cid):
             return
-        policy = self.policy()
-        await allowance.tell_owner(policy, self.outcome.carry_out,
-                                   allowance.owner_reads(allowance.ANSWERS, over, policy.roster, person, cid), cid)
+        try:        # never the turn's problem: the sentence is built here, outside tell_owner's own guard
+            policy = self.policy()
+            text = allowance.owner_reads(allowance.ANSWERS, over, policy.roster, person, cid)
+        except Exception:  # noqa: BLE001
+            log.exception("The owner could not be told of a limit reached")
+            return
+        await allowance.tell_owner(policy, self.outcome.carry_out, text, cid)
 
     async def _converse(self, ask: "answering.Ask", answered):
         cid, person, text, request, resume = ask.chat, ask.person, ask.text, ask.request, ask.resume

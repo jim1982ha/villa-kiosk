@@ -313,8 +313,11 @@ class Actions:
                 log.info("No approval request for %s.%s on %s, asked by %s: the %s's %d requests of the window are "
                          "used", domain, service, _ids(entity_id), requester.name, over.whose, over.most)
                 if self.requests_pace.owner_due(over, requester.telegram_id, origin_chat):
-                    self._owner_notes.append((allowance.owner_reads(allowance.REQUESTS, over, policy.roster,
-                                                                    requester, origin_chat), origin_chat))
+                    try:        # never the refusal's problem
+                        self._owner_notes.append((allowance.owner_reads(allowance.REQUESTS, over, policy.roster,
+                                                                        requester, origin_chat), origin_chat))
+                    except Exception:  # noqa: BLE001
+                        log.exception("The owner could not be told of a limit reached")
                 return allowance.requests_said(over, requester.name), None
         text = plain(d, self.names)
         action = {"domain": d.domain, "service": d.service, "entity_ids": d.entity_ids, "data": d.data, "plain": text,

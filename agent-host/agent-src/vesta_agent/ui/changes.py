@@ -22,7 +22,7 @@ from vesta_shared.limits import FILE as LIMITS_FILE
 
 from ..config import Settings
 from ..history import History, policy_change
-from ..policy import Policy, problems as policy_problems
+from ..policy import Policy, blocks_save, problems as policy_problems
 from ..skills import FILE_NAME, SKILL_NAME, SkillError, copy_skill, parse_skill, to_trash
 from .policy_doc import ai_moved, apply_form, kiosk_moved, known_off, to_form
 
@@ -232,7 +232,7 @@ class PageFiles:
         """What a text of this kind must be before it is written: the rules without problems, a script that
         compiles, YAML that reads."""
         if target["kind"] == "policy":
-            probs = rules_problems(text)
+            probs = [p for p in rules_problems(text) if blocks_save(p)]
             if probs:
                 raise Refused(probs)
             return

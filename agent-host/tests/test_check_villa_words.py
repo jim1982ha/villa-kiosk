@@ -51,6 +51,17 @@ class VillaWords(unittest.TestCase):
         self.assertNotIn(ONE, out.lower())
         self.assertNotIn("made up", out.lower())
 
+    def test_a_listed_word_touching_a_sign_is_refused_too(self):
+        # the end of a sentence, part of a name, part of a path, an address
+        texts = {"s.md": f"We met at {ONE.capitalize()}.\n", "n.py": f"{ONE}_model = 1\n", "k.md": f"the {ONE}-kitchen\n",
+                 "p.md": f"see docs/{ONE}.glb\n", "u.md": f"http://{ONE}.local/x\n"}
+        with tempfile.TemporaryDirectory() as d:
+            code, out = run(Path(d), f"# max-ngram: 3\n{sha(ONE)}\n{sha(THREE)}\n", texts)
+        self.assertEqual(code, 1)
+        for name in texts:
+            self.assertIn(f"{name}:1:", out)
+        self.assertNotIn(ONE, out.lower())
+
     def test_a_tree_without_a_listed_word_passes(self):
         with tempfile.TemporaryDirectory() as d:
             # a part of a listed run, and the word glued inside a longer one, are not the word

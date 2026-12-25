@@ -101,8 +101,20 @@ NO_DIRECT_DOMAINS = ("lock", "cover", "alarm_control_panel", "switch", "script",
 def not_direct(svc: str) -> str:
     """What the owner reads about a rule of the file that marks `svc` (domain.service) as direct, where every problem
     of the file is shown (problems)."""
-    return (f"allowed_services: {svc} is not accepted as direct: {svc.split('.')[0]} actions never run at once. It "
-            "asks for approval (as any) until the rule is changed.")
+    direct, asks = RULE_WORDS["direct"], RULE_WORDS["any"]
+    return (f"{svc}: \"{direct[0].upper()}{direct[1:]}\" {NOT_DIRECT_SAYS} {svc.split('.')[0]} actions, which never "
+            f"run at once. Until you pick another choice for this line, {asks}.")
+
+
+#: What marks a problem that is shown but does not stop the file being saved (blocks_save).
+NOT_DIRECT_SAYS = "is not accepted for"
+
+
+def blocks_save(problem: str) -> bool:
+    """Whether a problem of the file (problems) stops the page saving it. ⚠️ A RULE NO LONGER ACCEPTED AS DIRECT DOES
+    NOT (review, 2026-12-25): a file written before 0.12.601 may hold one, and its owner could then save nothing from
+    the page (a skill switched on, a number changed) until that line was edited. It is shown, and read as "any"."""
+    return NOT_DIRECT_SAYS not in problem
 
 
 # Keys that target entities indirectly (a whole area, a device, a label): refused,

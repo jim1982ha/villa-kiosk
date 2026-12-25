@@ -308,7 +308,7 @@ def test_the_owners_own_limit_is_not_said_twice_in_the_chat_that_just_read_it(tm
         ask(v, OWNER, OWNER)
     refused = allowance.answers_said(allowance.Over("person", 1, 3600, 3600))
     assert to(v, OWNER) == ["All quiet.", refused], "their chat reads it as the person, and nothing more"
-    assert told(v, second) == ["Owner (Owner) has had 1 AI answers in 1h, the most one person may get. The next one "
+    assert told(v, second) == ["Owner (Owner) has had 1 AI answer in 1h, the most one person may get. The next one "
                                "is free in 1h."], "the owner's other chat reads it, once"
 
 

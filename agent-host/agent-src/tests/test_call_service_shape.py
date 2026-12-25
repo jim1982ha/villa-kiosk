@@ -257,8 +257,16 @@ def test_a_direct_rule_for_such_a_device_asks_for_approval_and_the_owner_reads_w
     assert msg is not None and "without approval" not in answer and session.calls == []     # asked, nothing done
     assert "Waiting for the owner or the facility manager to approve" in msg.status         # a request like any other
     # where the file's problems are shown (the log at each change, the page's save): the rule, and why
-    assert problems(raw) == [f"allowed_services: {domain}.{service} is not accepted as direct: {domain} actions never "
-                             "run at once. It asks for approval (as any) until the rule is changed."]
+    said = problems(raw)
+    assert said == [f'{domain}.{service}: "No approval when someone on the villa\'s lists asks" is not accepted for '
+                    f"{domain} actions, which never run at once. Until you pick another choice for this line, the "
+                    "owner or the facility manager approves."]
+    # ...and it does not stop the page saving the file: a file written before this rule would let nothing be saved
+    from vesta_agent.policy import blocks_save
+    from vesta_agent.ui.changes import PageFiles
+    import yaml
+    PageFiles.check_text(None, {"kind": "policy"}, yaml.safe_dump(raw))            # raises Refused when it does
+    assert not blocks_save(said[0]) and blocks_save("allowed_services: light.turn_on has the rule 'now'")
     # the other side: a light's direct rule, in the same file, still runs at once
     answer, msg = actions.request("light", "turn_on", "light.example_pool", {}, JM, 111, own_words=True)
     assert msg is None and "without approval" in answer and len(session.calls) == 1

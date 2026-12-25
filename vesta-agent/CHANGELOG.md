@@ -1,3 +1,11 @@
+## 0.12.601
+
+- **Four changes you approved after the security audit.** They concern the AI, so nothing changes while the Agent runs without a working AI key.
+- **The AI never acts at once on a lock, a cover, the alarm, a switch, a script, a scene or a button.** A rule that says "No approval when someone on the villa's lists asks" for one of these is no longer accepted: the AI sends an approval request instead, and the owner or the facility manager approves. Lights, fans, TVs and speakers keep the rule you gave them. If your Rules hold such a line, the Rules page names it; you can still save everything else. Tapping a device yourself in VESTA is unchanged.
+- **On a new install, the Facility Manager's AI cannot read automations or cameras** until you switch those two on in Rules, Tools by role. A villa whose Rules already say on or off keeps its choice.
+- **You are told once when someone reaches a limit**: "Wayan (Facility Manager) has had 60 AI answers in 1h, the most one person may get. The next one is free in 12min." One message per limit and per period, in your chats, not at every refused message.
+- Under the hood: a release is refused when a tracked file holds one of the villa's own words.
+
 ## 0.12.600
 
 - This version brings the round-time checks described under 0.12.599, which never reached the store: two of its own tests still drove the old clock and stopped the build. The tests are corrected; the code is the same.

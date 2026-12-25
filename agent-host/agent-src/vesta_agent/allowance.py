@@ -185,8 +185,8 @@ class Pace:
 ANSWERS, REQUESTS = "answers", "requests"
 #: The title of the owner's message about a limit a person or a chat reached.
 OWNER_TITLE = "A limit was reached"
-_REACHED = {ANSWERS: ("has had {n} AI answers in {window}", "may get"),
-            REQUESTS: ("has asked for {n} approvals in {window}", "may ask for")}
+_REACHED = {ANSWERS: ("has had {n} AI answer{s} in {window}", "may get"),
+            REQUESTS: ("has asked for {n} approval{s} in {window}", "may ask for")}
 
 
 def who_said(name: str, role: str | None, listed: bool = True) -> str:
@@ -201,7 +201,7 @@ def owner_said(what: str, over: Over, who: str, chat: str) -> str:
     """What the owner reads, once, when a count is full: who (`who`: who_said; for a chat's count the chat, `chat`, and
     who asked last), which limit and its number, and when one is free again. Every number the setting's own."""
     had, may = _REACHED[what]
-    had = had.format(n=over.most, window=duration(over.window_s))
+    had = had.format(n=over.most, s="" if over.most == 1 else "s", window=duration(over.window_s))
     free = f"The next one is free in {duration(over.wait_s)}."
     if over.whose == "person":
         return f"{who} {had}, the most one person {may}. {free}"

@@ -25,6 +25,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HASHES = Path(__file__).resolve().parent / "villa-word-hashes.txt"
 WORD = re.compile(r"[A-Za-z0-9_.-]+")
+#: The same text cut at every sign too: a word ending a sentence ("at Word."), part of a name ("word-kitchen",
+#: "word_model") or of a path ("docs/word.glb") is still that word (review, 2026-12-25: the first cut alone let those by).
+PLAIN = re.compile(r"[A-Za-z0-9]+")
+CUTS = (WORD, PLAIN)
 
 
 def read_hashes(text: str) -> tuple[set[str], int]:
@@ -51,19 +55,23 @@ class Scan:
 
     def lines(self, text: str) -> list[int]:
         """The lines of `text` where a listed word (or run of up to max_ngram words) starts, each line once."""
-        runs = self._runs(WORD.findall(text.lower()))
+        low = text.lower()
+        runs: set[str] = set()
+        for cut in CUTS:
+            runs |= self._runs(cut.findall(low))
         for run in runs - self.clean - self.listed:
             (self.listed if hashlib.sha256(run.encode()).hexdigest() in self.hashes else self.clean).add(run)
         if not runs & self.listed:
             return []
         # a match: where it is (the slow way, for the rare file that has one)
-        words = [(m.group(0).lower(), num) for num, line in enumerate(text.split("\n"), 1) for m in WORD.finditer(line)]
         out: list[int] = []
-        for i, (_w, num) in enumerate(words):
-            if num not in out and any(" ".join(w for w, _ in words[i:i + n]) in self.listed
-                                      for n in range(1, self.max_ngram + 1) if i + n <= len(words)):
-                out.append(num)
-        return out
+        for cut in CUTS:
+            words = [(m.group(0).lower(), num) for num, line in enumerate(text.split("\n"), 1) for m in cut.finditer(line)]
+            for i, (_w, num) in enumerate(words):
+                if num not in out and any(" ".join(w for w, _ in words[i:i + n]) in self.listed
+                                          for n in range(1, self.max_ngram + 1) if i + n <= len(words)):
+                    out.append(num)
+        return sorted(out)
 
 
 def matches(text: str, hashes: set[str], max_ngram: int) -> list[int]:
