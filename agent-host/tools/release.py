@@ -2,7 +2,8 @@
 """The VESTA Agent's release: `gates` and `ship`.
 
     python3 agent-host/tools/release.py gates              # every gate, even after a red one, then a summary (CI runs this)
-    python3 agent-host/tools/release.py tests              # before a ship: only the test files naming a changed file
+    python3 agent-host/tools/release.py tests              # before a ship: the test files naming a changed file or a
+                                                            # file that uses one; ship refuses without its green run
     python3 agent-host/tools/release.py ship -F msg.txt    # version → quick checks → commit → push → follow CI until published
     python3 agent-host/tools/release.py ship --dry-run     # what ship would do, changing nothing
     python3 agent-host/tools/release.py ship -F msg.txt --entry note.md   # the changelog entry written for you:
@@ -21,9 +22,11 @@ CI failed, 3 when pushed but not published in time (read the CI run), 2 when ref
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -62,6 +65,8 @@ GATES: list[tuple[str, list[str], str, bool]] = [
     # the Kiosk's hashed check, for this branch's files (security audit, 2026-12-25, X1-5): the villa's own words are
     # kept as hashes, every word of every tracked file is hashed and looked up; a match names its file and line only
     ("No word of one villa is in a tracked file", [PY, "agent-host/tests/check_villa_words.py"], ".", True),
+    # a workflow GitHub cannot read stops every other check from running (retro, 2026-12-25): under a second
+    ("The workflow files read", [PY, "agent-host/tests/check_workflows.py"], ".", True),
     ("The code compiles and every name it uses is defined",
      [PY, "-m", "ruff", "check", "--no-cache", "--select", "E9,F", "vesta_agent", "vesta_shared", "starter"], SRC, True),
     # a test checks what a person sees, never the code's text (CLAUDE.md): one read the words of run_code_job and
@@ -72,12 +77,45 @@ GATES: list[tuple[str, list[str], str, bool]] = [
     ("The VESTA Agent's tests",
      [PY, "-m", "pytest", "tests", "../tests/test_kiosk_contract.py", "../tests/test_release.py",
       "../tests/test_host_log.py", "../tests/test_check_updates.py", "../tests/test_check_villa_words.py",
+      "../tests/test_check_workflows.py",
       "-q", "-p", "no:cacheprovider", "-n", "auto"], SRC, False),
 ]
 
 
 class ReleaseError(RuntimeError):
     pass
+
+
+#: How long one gate or one test run may take here before it is stopped: CI's own limit for its gates
+#: (agent-host.yaml, timeout-minutes). ⚠️ NOTHING STOPPED A RUN ON THIS MACHINE (retro, 2026-12-25): one test froze, and
+#: the helper that had started the run waited on it for 5h 17min.
+#: In CI the step's own 20min covers every gate together and would always fire first, saying nothing: 15min there.
+RUN_LIMIT_S = (15 if IN_CI else 20) * 60
+
+
+def bounded(cmd: list[str], cwd: Path, limit_s: float = RUN_LIMIT_S, capture: bool = False) -> tuple[int, str]:
+    """`cmd` run to its end, or stopped with everything it started once `limit_s` is over: (exit code, what it printed
+    when `capture`). 124 when stopped, as `timeout` answers."""
+    p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE if capture else None,
+                         stderr=subprocess.STDOUT if capture else None, text=True, start_new_session=True)
+    def end() -> None:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)        # its own session: the test workers it started go with it
+        except ProcessLookupError:
+            pass
+    try:
+        out, _ = p.communicate(timeout=limit_s)
+        return p.returncode, out or ""
+    except subprocess.TimeoutExpired:
+        end()
+        out, _ = p.communicate()
+        said = f"\n❌ did not end: stopped after {limit_s / 60:g}min. A test that waits for ever is a failure.\n"
+        return 124, (out or "") + said
+    except BaseException:
+        # ⚠️ STOPPED FROM OUTSIDE (Ctrl-C, `timeout`, a helper ended; main turns SIGTERM into an exit): in its own
+        # session the run would outlive this command, the very thing the limit is for (review, 2026-12-25)
+        end()
+        raise
 
 
 def run_gates(quick: bool = False) -> bool:
@@ -88,13 +126,13 @@ def run_gates(quick: bool = False) -> bool:
             continue
         print(f"::group::{name}" if IN_CI else f"\n═══ {name} ═══", flush=True)
         start = time.monotonic()
-        p = subprocess.run(cmd, cwd=ROOT / cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        sys.stdout.write(p.stdout or "")
+        code, out = bounded(cmd, ROOT / cwd, capture=True)
+        sys.stdout.write(out)
         if IN_CI:
             print("::endgroup::", flush=True)
-            if p.returncode:
+            if code:
                 print(f"::error title={name}::failed (see the log group above)", flush=True)
-        results.append((name, p.returncode == 0, time.monotonic() - start))
+        results.append((name, code == 0, time.monotonic() - start))
     print("\n── gates ─────────────────────────────────────────")
     for name, ok, took in results:
         print(f"  {'✅ pass' if ok else '❌ FAIL'}  {name}  ({took:.0f} s)")
@@ -105,38 +143,134 @@ def run_gates(quick: bool = False) -> bool:
 
 # ── The tests before a ship ──────────────────────────────────────────────────
 
+def _named(f: str) -> re.Pattern | None:
+    """What a text holds when it names the changed file `f` (`desk.py`, `words.yaml`) or, for a Python file, its
+    module: in an import, or dotted (`vesta_agent.app`). None for what picks nothing: a file outside the app, and its
+    own prose (its CHANGELOG, ARCHITECTURE.md)."""
+    p = Path(f)
+    if not f.startswith("agent-host/") or (p.suffix == ".md" and not f.startswith(STARTER)):
+        return None
+    names = rf"(?<![\w-]){re.escape(p.name)}\b"
+    if p.suffix == ".py" and p.stem != "__init__":
+        st = re.escape(p.stem)
+        names += (rf"|^[ \t]*(?:from[ \t]+[\w.]+[ \t]+)?import[ \t]+(?:\([^)]*|[^\n(]*)\b{st}\b"
+                  rf"|^[ \t]*from[ \t]+(?:[\w.]*\.)?{st}[ \t]+import\b|\bvesta_(?:agent|shared)\.(?:\w+\.)*{st}\b")
+    return re.compile(names, re.M)
+
+
 def tests_naming(changed: list[str], tests: dict[str, str]) -> list[str]:
     """The test files to run for these changed files: the changed ones themselves, and those whose text names a changed
-    file (`desk.py`, `words.yaml`) or, for a Python file, its module: in an import, or dotted (`vesta_agent.app`).
-    `tests`: path → its text. The app's own prose (its CHANGELOG, ARCHITECTURE.md) is not code: it picks nothing."""
+    file or its module (_named). `tests`: path → its text."""
     picked = set(changed) & set(tests)
     for f in changed:
-        p = Path(f)
-        if not f.startswith("agent-host/") or (p.suffix == ".md" and not f.startswith(STARTER)):
-            continue
-        names = rf"(?<![\w-]){re.escape(p.name)}\b"
-        if p.suffix == ".py" and p.stem != "__init__":
-            s = re.escape(p.stem)
-            names += (rf"|^[ \t]*(?:from[ \t]+[\w.]+[ \t]+)?import[ \t]+(?:\([^)]*|[^\n(]*)\b{s}\b"
-                      rf"|^[ \t]*from[ \t]+(?:[\w.]*\.)?{s}[ \t]+import\b|\bvesta_(?:agent|shared)\.(?:\w+\.)*{s}\b")
-        named = re.compile(names, re.M)
-        picked |= {name for name, text in tests.items() if named.search(text)}
+        if (named := _named(f)) is not None:
+            picked |= {name for name, text in tests.items() if named.search(text)}
     return sorted(picked)
+
+
+#: A changed file with more users than this brings none of them: it is used everywhere (limits.py: 172 of the 198 test
+#: files with its users), and "the tests of what uses it" would be the whole suite, which runs once, in CI.
+USERS_MOST = 5
+
+
+def users_of(changed: list[str], sources: dict[str, str]) -> list[str]:
+    """The app's own Python files that IMPORT a changed one (a file that only names it in a comment is no user): one
+    step of "who uses me", for a file with at most USERS_MOST users. ⚠️ A HELPER'S TESTS ARE OFTEN ITS USER'S (retro,
+    2026-12-25): cadence.py changed, the two tests that drive it through app.py name `app` and not `cadence`, were not
+    picked, and 0.12.599 failed in CI. `sources`: path → its text."""
+    out = set()
+    for f in changed:
+        p = Path(f)
+        if p.suffix != ".py" or p.stem == "__init__" or _named(f) is None:
+            continue
+        st = re.escape(p.stem)
+        imported = re.compile(rf"^[ \t]*(?:from[ \t]+[\w.]+[ \t]+)?import[ \t]+(?:\([^)]*|[^\n(]*)\b{st}\b"
+                              rf"|^[ \t]*from[ \t]+(?:[\w.]*\.)?{st}[ \t]+import\b", re.M)
+        users = {name for name, text in sources.items() if name != f and imported.search(text)}
+        if len(users) <= USERS_MOST:
+            out |= users
+    return sorted(out - set(changed))
+
+
+TEST_DIRS = (SRC + "/tests", "agent-host/tests")
+CODE_DIRS = (SRC + "/vesta_agent", SRC + "/vesta_shared")
+#: Where `tests` writes what it ran and how it ended, for `ship` to read (never committed: under .git).
+STAMP = "vesta-tests-stamp.json"
+#: What `ship` itself writes: left out of the fingerprint, or every ship would read "changed since the tests ran".
+SHIP_WRITES = (CHANGELOG, *VERSION_SITES, SHIPPED_SKILLS, AGREEMENT_COPY)
+
+
+def _texts(dirs: tuple[str, ...], pattern: str) -> dict[str, str]:
+    return {str(p.relative_to(ROOT)): p.read_text(encoding="utf-8") for d in dirs for p in (ROOT / d).rglob(pattern)}
+
+
+def changed_files() -> list[str]:
+    return (git("diff", "--name-only", f"origin/{BRANCH}").split()
+            + git("ls-files", "--others", "--exclude-standard", "agent-host").split())
+
+
+def picked_tests(changed: list[str]) -> list[str]:
+    """The test files `tests` runs for these changed files: those naming one, or naming a file that uses one."""
+    return tests_naming(changed + users_of(changed, _texts(CODE_DIRS, "*.py")), _texts(TEST_DIRS, "test_*.py"))
+
+
+def fingerprint() -> str:
+    """One hash of what the changed files (changed_files: the same list for `tests` and for `ship`, so a new file
+    reads the same before and after it is staged) hold now, but what ship itself writes."""
+    h = hashlib.sha256()
+    for f in sorted(set(changed_files()) - set(SHIP_WRITES)):
+        p = ROOT / f
+        h.update(f.encode() + b"\0" + (p.read_bytes() if p.is_file() else b"(gone)") + b"\0")
+    return h.hexdigest()
+
+
+def green(now: str, stamp: dict | None) -> bool:
+    """`tests` ran on the files as they stand now, and passed."""
+    return bool(stamp) and stamp.get("files") == now and bool(stamp.get("ok"))
+
+
+def tests_owed(now: str, stamp: dict | None, picked: list[str]) -> str | None:
+    """Why `ship` refuses, or None. ⚠️ A SHIP FOLLOWS A GREEN RUN OF THESE VERY FILES (retro, 2026-12-25): `tests` said
+    "1 failed", the test was fixed, a part of the files was run again, and the ship went out: CI failed it. Nothing is
+    run here: the stamp `tests` left is read. Files that pick no test owe none."""
+    if not picked:
+        return None
+    if stamp is None or stamp.get("files") != now:
+        return ("the files changed since `release.py tests` last ran (or it never ran on them): run it again, "
+                "then ship")
+    if not stamp.get("ok"):
+        return "the last `release.py tests` on these files failed: fix, run it again until it passes, then ship"
+    return None
+
+
+def _stamp_path() -> Path:
+    return (ROOT / git("rev-parse", "--git-path", STAMP).strip()).resolve()
+
+
+def read_stamp() -> dict | None:
+    try:
+        return json.loads(_stamp_path().read_text())
+    except (OSError, ValueError):
+        return None
 
 
 def run_tests() -> int:
     """Only what the owner's rule asks (2026-11-11), picked here and not by a search typed by hand (retro, 2026-12-23:
-    684 tests, 5min 20s, for a change CI tested whole again)."""
-    changed = (git("diff", "--name-only", f"origin/{BRANCH}").split()
-               + git("ls-files", "--others", "--exclude-standard", "agent-host").split())
-    files = tests_naming(changed, {str(p.relative_to(ROOT)): p.read_text(encoding="utf-8")
-                                   for d in (SRC + "/tests", "agent-host/tests") for p in (ROOT / d).glob("test_*.py")})
+    684 tests, 5min 20s, for a change CI tested whole again). Stopped after RUN_LIMIT_S; how it ended is kept for
+    `ship` (tests_owed)."""
+    changed = changed_files()
+    files = picked_tests(changed)
     if not files:
         print("no test file names a changed file: CI runs them all")
         return 0
-    print(f"{len(files)} test files name a changed file: {' '.join(Path(f).name for f in files)}", flush=True)
-    return subprocess.run([PY, "-m", "pytest", *(str(ROOT / f) for f in files), "-q", "-p", "no:cacheprovider",
-                           "-n", "4"], cwd=ROOT / SRC).returncode
+    print(f"{len(files)} test files name a changed file or a file that uses one: "
+          f"{' '.join(Path(f).name for f in files)}", flush=True)
+    ran_on = fingerprint()            # before the run: a file edited while it runs is not stamped as tested
+    code, said = bounded([PY, "-m", "pytest", *(str(ROOT / f) for f in files), "-q", "-p", "no:cacheprovider",
+                          "-n", "4"], ROOT / SRC)
+    sys.stdout.write(said)
+    _stamp_path().write_text(json.dumps({"files": ran_on, "ok": code == 0}))
+    return code
 
 
 # ── Versions ─────────────────────────────────────────────────────────────────
@@ -255,6 +389,11 @@ def ship(message: str | None, dry_run: bool, wait_minutes: float, poll_seconds: 
     if git("diff", "--name-only").strip():
         raise ReleaseError("unstaged changes in tracked files: stage what ships (by name) or stash the rest")
     staged = git("diff", "--cached", "--name-only").split()
+    # before ship writes anything (a refusal leaves the tree as it was), and the picking only when the stamp is not
+    # green already: it reads every source file
+    now, stamp = fingerprint(), read_stamp()
+    if not dry_run and not green(now, stamp) and (owed := tests_owed(now, stamp, picked_tests(changed_files()))):
+        raise ReleaseError(f"{owed}. Nothing written, nothing committed")
     before = yaml_version(git("show", f"HEAD:{VERSION_SITES[0]}")) or "0.0.0"
     if entry is not None:
         if CHANGELOG in staged:
@@ -329,7 +468,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="release.py", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("gates", help="run every gate (what CI runs)")
-    sub.add_parser("tests", help="before a ship: only the test files naming a changed file")
+    sub.add_parser("tests", help="before a ship: the test files naming a changed file or a file that uses one")
     s = sub.add_parser("ship", help="version → quick checks → commit → push → follow CI until published")
     s.add_argument("-m", "--message")
     s.add_argument("-F", "--file", help="read the commit message from a file")
@@ -337,6 +476,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--dry-run", action="store_true")
     s.add_argument("--wait", type=float, default=40, help="minutes to wait for main (default 40)")
     a = ap.parse_args(argv)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))      # so a run in progress is ended with us (bounded)
     try:
         if a.cmd == "gates":
             return 0 if run_gates() else 1

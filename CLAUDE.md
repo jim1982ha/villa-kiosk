@@ -11,7 +11,8 @@ Once per clone: `git config core.hooksPath tools/hooks` (refuses commits and pus
 
 ## Commands
 
-Python is `agent-host/.venv/bin/python` (3.13, gitignored; there is no `python` on this machine; rebuild:
+Python is `agent-host/.venv/bin/python` (3.13, gitignored; there is no `python` on this machine; a helper's work
+folder has no `.venv`: use the main folder's by its full path; rebuild:
 `uv venv --python 3.13 agent-host/.venv` then install `pyyaml pytest pytest-xdist ruff -r agent-host/agent-src/requirements.txt`).
 
 ```bash
@@ -28,10 +29,13 @@ and that heading IS the version, the only version and the only change list.
 It writes the version, runs the quick checks (seconds), commits, pushes `agent-dev`, follows the commit's CI run and waits
 for the store: exit 0 = published, 1 = CI failed (the failed step is named), 3 = pushed but not published yet, 2 =
 refused. The tests run once, in CI: never run `gates` or the whole suite locally before a ship; run
-`$PY agent-host/tools/release.py tests`, which picks the test files naming a file you changed (owner, 2026-11-11).
+`$PY agent-host/tools/release.py tests`, which picks the test files naming a file you changed or a file that uses it
+(owner, 2026-11-11), stops after 20min, and leaves a stamp: `ship` refuses until that run is green for the files as
+they stand (retro, 2026-12-25). Run tests in the foreground; never end a turn waiting on a background run.
 
 **The gates** (listed once, in `release.py`): the Kiosk is untouched (`check_isolation.sh`), the app manifest
-(`check_manifest.py`), no word of one villa in a tracked file (`check_villa_words.py`: hashes, never the words),
+(`check_manifest.py`), no word of one villa in a tracked file (`check_villa_words.py`: hashes, never the words), the workflow files read
+(`check_workflows.py`),
 ruff (compile + undefined names) on the agent's code, no test reading the code's text (`inspect.getsource`), and pytest (`agent-src/tests`, plus the
 host's Kiosk-agreement and release smoke tests). CI then starts each built image as the Supervisor would
 (`container_test.sh`). A new test checks behaviour a person sees, never wording or source text; no test of a fake.

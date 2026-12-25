@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -57,6 +58,52 @@ class TestsBeforeAShip(unittest.TestCase):
         self.assertEqual(picks(f"{here}helpers.py"), "i")
         self.assertEqual(picks(f"{here}test_b.py", "agent-host/tests/test_release.py"), "brelease")
         self.assertEqual(picks("vesta-agent/CHANGELOG.md", "agent-host/ARCHITECTURE.md"), "")
+
+
+class WhatARunOwes(unittest.TestCase):
+    """retro, 2026-12-25: a frozen test held a helper 5h; a helper's tests are often its user's; a ship went out after a
+    red run."""
+
+    def test_a_changed_helper_brings_the_tests_of_the_file_that_uses_it(self):
+        src, here = release.SRC, release.SRC + "/tests/"
+        sources = {f"{src}/vesta_agent/app.py": "from .cadence import Every\n", f"{src}/vesta_agent/cadence.py": "",
+                   f"{src}/vesta_agent/visit.py": "import time\n"}
+        tests = {f"{here}test_recipients.py": "def t():\n    import vesta_agent.app as app_module\n",
+                 f"{here}test_visit.py": "from vesta_agent.visit import Visits\n"}
+        changed = [f"{src}/vesta_agent/cadence.py"]
+        users = release.users_of(changed, sources)
+        self.assertEqual(users, [f"{src}/vesta_agent/app.py"])
+        self.assertEqual(release.tests_naming(changed, tests), [])                      # by its own name: none
+        self.assertEqual(release.tests_naming(changed + users, tests), [f"{here}test_recipients.py"])
+        # a file used everywhere brings none of its users (that would be the whole suite), nor does a comment naming it
+        everywhere = {f"{src}/vesta_agent/m{i}.py": "from .cadence import Every\n" for i in range(release.USERS_MOST + 1)}
+        self.assertEqual(release.users_of(changed, everywhere), [])
+        self.assertEqual(release.users_of(changed, {f"{src}/vesta_agent/x.py": "# see cadence.py\n"}), [])
+
+    def test_a_ship_follows_a_green_run_of_the_same_files(self):
+        picked = ["tests/test_x.py"]
+        self.assertIsNone(release.tests_owed("abc", {"files": "abc", "ok": True}, picked))
+        self.assertIn("failed", release.tests_owed("abc", {"files": "abc", "ok": False}, picked))
+        self.assertIn("changed since", release.tests_owed("abd", {"files": "abc", "ok": True}, picked))
+        self.assertIn("never ran", release.tests_owed("abc", None, picked))
+        self.assertIsNone(release.tests_owed("abc", None, []))                          # files that pick no test owe none
+        self.assertTrue(release.green("abc", {"files": "abc", "ok": True}))
+        self.assertFalse(release.green("abc", {"files": "abc", "ok": False}) or release.green("abd", {"files": "abc", "ok": True})
+                         or release.green("abc", None))
+
+    def test_a_run_that_does_not_end_is_stopped_with_what_it_started(self):
+        began = time.monotonic()
+        code, said = release.bounded([sys.executable, "-c", "import subprocess, sys, time; "
+                                      "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+                                      "print('started', flush=True); time.sleep(60)"],
+                                     Path(tempfile.gettempdir()), limit_s=5, capture=True)
+        self.assertEqual(code, 124)
+        self.assertLess(time.monotonic() - began, 30)
+        self.assertIn("started", said)
+        self.assertIn("did not end", said)
+        code, said = release.bounded([sys.executable, "-c", "print('done')"], Path(tempfile.gettempdir()),
+                                     limit_s=30, capture=True)
+        self.assertEqual((code, said.strip()), (0, "done"))                              # one that ends is left alone
 
 
 class CommittedWorkShips(unittest.TestCase):
