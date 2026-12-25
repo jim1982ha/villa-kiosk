@@ -1,3 +1,11 @@
+## 0.12.604
+
+- Nothing changes in what the VESTA Agent does or says. This version only changes how its releases are checked, after the retrospective of 25 December:
+  - a test run on the developer's computer is stopped after 20min, as on GitHub (a frozen test once held a helper for 5h);
+  - a release is refused until the tests of the changed files have passed on those very files (0.12.599 went out after a red run and GitHub refused it);
+  - the tests picked for a change now include those of the files that use the changed one;
+  - a release is refused when a workflow file cannot be read (VESTA 2.496.1106 was pushed with one, and its build never started).
+
 ## 0.12.603
 
 - **Rules page: the four choices of "Who decides" in your words.**
