@@ -1141,7 +1141,7 @@ async def records_sensor_comes_back() -> None:
         if refuse["left"]:
             refuse["left"] -= 1
             return _web.json_response({"message": "starting"}, status=503)
-        told.append(time.monotonic())
+        told.append(time.time())
         return _web.json_response({})
     fake = _web.Application()
     fake.router.add_post(f"/core/api/states/{getattr(proxy, 'RECORDS_SENSOR', 'none')}", states)
@@ -1169,8 +1169,11 @@ async def records_sensor_comes_back() -> None:
             await asyncio.sleep(0.05)
         ck("a first set the villa's system refused, then sizes that could not be read: the sensor still comes back, "
            "with no save", len(told) == 1, len(told))
-        back = told[0] if told else time.monotonic()
-        await asyncio.sleep(max(0.0, back + proxy.RECORDS_SENSOR_REFRESH_S - 0.4 - time.monotonic()))
+        # the slow timer falls on the round times of its period (proxy._until_round), counted once the short wait
+        # after the set is over
+        back = (told[0] if told else time.time()) + proxy.RECORDS_SENSOR_EVERY_S
+        due = back + proxy._until_round(proxy.RECORDS_SENSOR_REFRESH_S, back)
+        await asyncio.sleep(max(0.0, due - 0.4 - time.time()))
         ck("  ...then nothing with no save, just under the slow timer", len(told) == 1, len(told))
         await asyncio.sleep(0.9)
         ck("  ...and set again just past it (a restarted villa system has it back)", len(told) == 2, len(told))

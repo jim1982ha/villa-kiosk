@@ -286,7 +286,6 @@ are read live (no restart needed) and clamped server-side, so a hand-edited
 | `evidence_retention_days` | 550 | Age at which a photo is deleted (~18 months = a 12-month agreement plus the dispute window). `0` switches age-based deletion off entirely. Independent of the automatic clean-up of photos nothing references, which always runs |
 | `session_days` | 30 | How long a profile stays signed in before the passcode is asked again. Long for a wall tablet; short where guests use their own phones, so a departing guest's session lapses on its own |
 | `telemetry_max_events` | 500 | How much diagnostic history is kept. Raise it while chasing an intermittent fault on someone else's device |
-| `pin_lockout_minutes` | 5 | How long a device that entered five wrong passcodes must wait. Per source address, so raising it punishes a guesser rather than the household |
 | Uploads | Owner only, magic-byte checked, size-capped, destination path traversal-checked |
 
 ### Reviewing the Content-Security-Policy

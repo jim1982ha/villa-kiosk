@@ -1,3 +1,9 @@
+## 2.496.1110
+
+- **Wrong passcodes: one simple rule per device.** A device that enters 5 wrong passcodes waits 30s. Each further 5 wrong passcodes doubles its wait: 1min, 2min, 4min, up to 24h. The right passcode clears it, and each full day with no wrong passcode takes one step back. The setting "Lockout after wrong passcodes (minutes)" is gone: VESTA removes its saved value by itself.
+- **A profile is locked for everyone for 24h after 50 wrong passcodes in 24h**, from all devices together; then its count starts again. This guards against someone who changes address after every few tries, and one device alone cannot reach it quickly: its own waits stop it at 35 tries in the first hour. Before, it was 50 in a week, then locks that grew and a profile kept "on watch": all of that is removed. As before, devices already signed in keep working, so does the sidebar of the villa's system, VESTA's Inbox says each lock once, and restarting VESTA ends it.
+- **VESTA's repeating looks run at round times, whenever it started**: the light scenes every 5min (09:40, 09:45), the link to the villa's system every 1min, the records sensor's refresh every 15min (:00, :15, :30, :45). The VESTA Agent's checks follow the same rule from 0.12.600.
+
 ## 2.496.1109
 
 - Nothing changes in VESTA. Under the hood, after the architecture review: the counting of wrong passcodes is one piece of code that keeps its own state, and what a Guest's or a Facility Manager's screen may send and receive is judged in one place. Replayed against the previous version, 264,000 sign-in steps and 4,275 messages gave the same answers.

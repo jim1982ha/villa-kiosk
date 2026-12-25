@@ -71,14 +71,13 @@ read live — a changed value takes effect without restarting the add-on.
   so a departing guest's access lapses on its own. A changed value only
   affects new sign-ins — use **Advanced Settings → Log out all devices** to
   apply it to devices that are already signed in.
-- **`pin_lockout_minutes`** (default 5) — how long a device must wait after
-  five wrong passcodes in a row. The lockout is tracked per source address, so
-  raising it slows down someone guessing without locking the household out of
-  their own villa. Separately, 50 wrong passcodes for one profile within a
-  week, from any devices, lock new sign-ins to that profile for everyone for 15
-  minutes; every 5 more lock it again, twice as long each time, up to 24 hours,
-  and each day with no wrong passcode takes one step back. Devices already
-  signed in and the sidebar keep working, and VESTA's Inbox says each lock.
+- **Wrong passcodes** (not a setting): a device that enters 5 wrong passcodes
+  waits 30s, and twice as long after each further 5 (1min, 2min, 4min… up to
+  24h). The right passcode clears it, and each day with no wrong passcode
+  takes one step back. Separately, 50 wrong passcodes for one profile within
+  24h, from any devices, lock new sign-ins to that profile for everyone for
+  24h; then its count starts again. Devices already signed in and the sidebar
+  keep working, VESTA's Inbox says each lock, and restarting VESTA ends it.
 - **`telemetry_max_events`** (default 500) — how much diagnostic history (load
   timings, JS errors, sync results) the add-on keeps, visible in the app under
   **Advanced Settings → Device telemetry**. Raise it while chasing an
