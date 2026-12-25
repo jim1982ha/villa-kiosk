@@ -8,22 +8,29 @@ cadence here, and the first round runs at once by construction.
 """
 from __future__ import annotations
 
-import time
+from datetime import datetime, timedelta
 from typing import Callable
+
+from vesta_shared import timeutil
 
 
 class Every:
     """Due every `seconds` (a number, or a setting read at each round: the Limits tab applies at once), and at the first
-    round — never a wait measured from a clock that may have started just now."""
+    round — never a wait measured from a clock that may have started just now. ⚠️ AFTER THE FIRST, AT THE ROUND TIMES
+    OF ITS PERIOD (owner, 2026-12-25, timeutil.round_mark): every 5 minutes is 09:40, 09:45…, whenever the agent
+    started."""
 
     def __init__(self, seconds: float | Callable[[], float]):
         self._seconds = seconds if callable(seconds) else (lambda: float(seconds))
-        self._last: float | None = None     # None: never run, due at the first round
+        self._last: datetime | None = None     # None: never run, due at the first round
+        #: the villa's clock (the app runs in its time zone); a test moves its own
+        self.clock: Callable[[], datetime] = lambda: datetime.now().astimezone()
 
-    def due(self) -> bool:
-        """True when the job runs now (and its clock starts again from now); False until its time has come."""
-        now = time.monotonic()
-        if self._last is not None and now - self._last < self._seconds():
+    def due(self, now: datetime | None = None) -> bool:
+        """True when the job runs now; False until a round time of its period has passed since it last ran."""
+        now = now or self.clock()
+        period = timedelta(seconds=max(1.0, float(self._seconds())))
+        if self._last is not None and timeutil.round_mark(now, period) <= self._last <= now:
             return False
         self._last = now
         return True

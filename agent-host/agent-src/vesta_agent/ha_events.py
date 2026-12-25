@@ -32,6 +32,7 @@ from typing import Awaitable, Callable
 
 import aiohttp
 
+from vesta_shared import timeutil
 from vesta_shared.limits import limit
 
 from . import background
@@ -178,7 +179,7 @@ class HaEvents:
 
     async def _beats(self, stop: asyncio.Event) -> None:
         while not stop.is_set():
-            await asyncio.sleep(beat_seconds())
+            await asyncio.sleep(timeutil.until_round(beat_seconds()))
             try:
                 self.beat()
             except Exception:  # noqa: BLE001

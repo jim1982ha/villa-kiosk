@@ -41,6 +41,7 @@ from vesta_shared.when import Spec
 
 from . import background
 from .in_progress import AGAIN, SCHEDULED, InProgress, Item
+from vesta_shared import timeutil
 
 log = logging.getLogger("vesta.scheduler")
 
@@ -174,8 +175,10 @@ class Scheduler:
     @property
     def last_look(self) -> datetime | None:
         """When the every-5-minutes jobs last started (None before the first tick): the Kiosk's "Next check" counts
-        from it (heartbeat cadence `lastLookAt`, owner 2026-10-21: its time moved every minute, "now + 5 min")."""
-        return self._last_every
+        from it (heartbeat cadence `lastLookAt`, owner 2026-10-21: its time moved every minute, "now + 5 min"). The
+        round time it belongs to (timeutil.round_mark): after the one look made at the start, at 09:38, the next is at
+        09:40, not 09:43."""
+        return timeutil.round_mark(self._last_every, every()) if self._last_every else None
 
     def _claim(self, job: str, slot: datetime, ident: str | None = None) -> bool:
         if self._cut.get(job) == slot.isoformat():
@@ -216,7 +219,8 @@ class Scheduler:
         now = now or datetime.now(ZoneInfo(self.s.timezone))
         started = []
         skills = self.skills.all()
-        if self._last_every is None or now - self._last_every >= every():
+        # at the start, then at each round time of the period (timeutil.round_mark): 09:40, 09:45… whenever it started
+        if self._last_every is None or timeutil.round_mark(now, every()) > self._last_every:
             self._last_every = now
             for sk in skills.values():
                 if sk.every_5_min and self._start(f"{sk.name}:every_5_min", lambda sk=sk: self._frequent(sk)):
@@ -303,6 +307,7 @@ class Scheduler:
             except Exception:  # noqa: BLE001
                 log.exception("scheduler tick failed")
             try:
-                await asyncio.wait_for(stop.wait(), timeout=TICK_SECONDS)
+                # woken at the round half minutes, so a check due at 09:40 starts at 09:40:00
+                await asyncio.wait_for(stop.wait(), timeout=timeutil.until_round(TICK_SECONDS))
             except asyncio.TimeoutError:
                 pass

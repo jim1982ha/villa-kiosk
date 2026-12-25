@@ -22,6 +22,7 @@ import logging
 from typing import Awaitable, Callable
 
 from .api_errors import cause
+from vesta_shared import timeutil
 
 log = logging.getLogger("vesta")
 
@@ -104,6 +105,6 @@ class AskHealth:
             except Exception:  # noqa: BLE001 — a look that fails is the next look's
                 log.exception("Ask VESTA's links could not be looked at")
             try:
-                await asyncio.wait_for(stop.wait(), timeout=every)
+                await asyncio.wait_for(stop.wait(), timeout=timeutil.until_round(every))
             except asyncio.TimeoutError:
                 pass

@@ -249,12 +249,12 @@ def test_the_kiosk_is_read_every_five_minutes(agent, monkeypatch):
     agent.tickets.repair = repair
     # villa_devices: at a minute ending in 0 housekeeping reads the tool list again, and its toolbox asks for it
     agent.kiosk = type("K", (), {"enabled": True, "villa_devices": None})()
-    clock = [1000.0]
-    monkeypatch.setattr(app_module.time, "monotonic", lambda: clock[0])
+    clock = [datetime(2026, 10, 10, 9, 38, 5, tzinfo=timezone.utc)]
+    agent.kiosk_faults_every.clock = lambda: clock[0]
     run(agent.housekeeping())
-    clock[0] += 60
+    clock[0] += timedelta(seconds=60)
     run(agent.housekeeping())                                          # a minute later: not again
-    clock[0] += app_module.KIOSK_EVERY_S
+    clock[0] += timedelta(seconds=app_module.KIOSK_EVERY_S)
     run(agent.housekeeping())
     assert len(calls) == 2
 

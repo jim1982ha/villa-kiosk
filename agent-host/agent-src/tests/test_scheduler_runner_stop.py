@@ -10,6 +10,8 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 import yaml
 
 from helpers import PYTHONPATH, ROOT, copy_skill, settings
@@ -271,6 +273,67 @@ def test_the_frequent_checks_run_at_the_rhythm_set_on_the_limits_tab(tmp_path, m
     assert ran == ["desk.py tick", "desk.py tick"]                      # at 09:00 and 09:10, never at 09:05
     from vesta_agent.scheduler import every
     assert every() == timedelta(minutes=10)
+
+
+@pytest.mark.parametrize("minutes, ticks, runs_at, next_from", [
+    # started at 09:38: one look at once, then the round times, whenever it started
+    (5, ["09:38:05", "09:38:30", "09:39:30", "09:40:00", "09:40:30", "09:44:30", "09:45:00"],
+     ["09:38:05", "09:40:00", "09:45:00"], "09:45:00"),
+    (15, ["09:38:05", "09:40:00", "09:44:30", "09:45:00", "09:59:30", "10:00:00"],
+     ["09:38:05", "09:45:00", "10:00:00"], "10:00:00"),
+    (60, ["09:38:05", "09:45:00", "09:59:30", "10:00:00", "10:38:30", "11:00:00"],
+     ["09:38:05", "10:00:00", "11:00:00"], "11:00:00"),
+    # a tick that comes late (the agent was busy) still runs the round time it missed, once
+    (5, ["09:38:05", "09:41:10", "09:41:30"], ["09:38:05", "09:41:10"], "09:40:00")])
+def test_a_check_that_repeats_runs_at_the_round_times_of_its_period(tmp_path, monkeypatch, minutes, ticks, runs_at,
+                                                                    next_from):
+    """Owner, 2026-12-25: "always at the top of the 5 min period, despite the starting time", for every period. What
+    VESTA's "Next check" counts from is the round time too, also after the look made at the start."""
+    p = tmp_path / "limits.yaml"
+    p.write_text(f"jobs.every_minutes: {minutes}\n")
+    monkeypatch.setenv("VESTA_LIMITS", str(p))
+    s = settings(str(tmp_path))
+    copy_skill("alert-desk", s.skills_dir)
+    ran, now = [], [""]
+
+    async def run_code(skill, command, timeout):
+        ran.append(now[0])
+
+    async def nothing(*a):
+        pass
+
+    sch = Scheduler(s, Skills(s.skills_dir), State(s.state_path), run_code, nothing, nothing)
+    zone = timezone(timedelta(hours=8))
+
+    def moment_of(text):
+        h, m, sec = (int(x) for x in text.split(":"))
+        return datetime(2026, 12, 25, h, m, sec, 400000, tzinfo=zone)       # a tick is never on the exact second
+
+    async def go():
+        for t in ticks:
+            now[0] = t
+            await sch.tick(moment_of(t))
+            await sch.idle()
+    asyncio.run(go())
+    assert ran == runs_at
+    assert sch.last_look == moment_of(next_from).replace(microsecond=0)
+
+
+@pytest.mark.parametrize("seconds, looks, runs_at", [
+    (300, ["09:38:05", "09:39:00", "09:40:00", "09:40:30", "09:44:59", "09:45:01"], ["09:38:05", "09:40:00", "09:45:01"]),
+    (60, ["09:38:05", "09:38:35", "09:39:05", "09:39:35"], ["09:38:05", "09:39:05"]),
+    (3600, ["09:38:05", "09:59:59", "10:00:00", "10:38:05"], ["09:38:05", "10:00:00"])])
+def test_housekeeping_that_repeats_runs_at_once_then_at_the_round_times_of_its_period(seconds, looks, runs_at):
+    """The Kiosk's faults read again, the lists of who gets the messages, the copies owed to the tablet (cadence.Every):
+    the same rule as the skills' frequent check."""
+    from vesta_agent.cadence import Every
+    every = Every(seconds)
+    zone = timezone(timedelta(hours=8))
+
+    def moment_of(text):
+        h, m, sec = (int(x) for x in text.split(":"))
+        return datetime(2026, 12, 25, h, m, sec, tzinfo=zone)
+    assert [t for t in looks if every.due(moment_of(t))] == runs_at
 
 
 def test_deleting_a_job_never_takes_another_jobs_day_and_a_moved_entry_never_runs_twice(tmp_path):

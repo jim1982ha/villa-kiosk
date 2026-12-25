@@ -16,6 +16,23 @@ from . import agreement
 NEVER = datetime.min.replace(tzinfo=timezone.utc)
 
 
+def round_mark(now: datetime, period: timedelta) -> datetime:
+    """The round time of `period` at or before `now`, counted from midnight of now's own zone: 09:35 for a check every
+    5 minutes at 09:38, 09:00 for one every hour. ⚠️ A CHECK THAT REPEATS RUNS AT ROUND TIMES, WHENEVER THE AGENT
+    STARTED (owner, 2026-12-25: "always at the top of the 5 min period… more predictable for debugging and follow
+    up", and the same for every other period)."""
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return midnight + ((now - midnight) // period) * period
+
+
+def until_round(period_s: float, now: datetime | None = None) -> float:
+    """Seconds from `now` (the villa's clock; the app runs in its time zone) to the next round time of a check that
+    repeats every `period_s` seconds: what its loop waits between two looks, instead of the period itself."""
+    now = now or datetime.now().astimezone()
+    period = timedelta(seconds=max(1.0, float(period_s)))
+    return max(0.0, (round_mark(now, period) + period - now).total_seconds())
+
+
 def moment(value) -> datetime | None:
     """The moment of a stored value, aware: an ISO moment as the store ("…+00:00"), the villa ("…+08:00") or the Kiosk
     ("…Z") writes it, or a datetime; one written without its zone is UTC. None when there is none, or it is no moment.

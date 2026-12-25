@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 from vesta_shared.limits import limit
 
 from .routing import Routing
+from vesta_shared import timeutil
 
 log = logging.getLogger("vesta.kiosk")
 
@@ -136,6 +137,6 @@ class SavesRefused:
             except Exception as e:  # noqa: BLE001 — the next minute looks again
                 log.warning("VESTA's refusals could not be looked at (%s)", type(e).__name__)
             try:
-                await asyncio.wait_for(stop.wait(), timeout=60)
+                await asyncio.wait_for(stop.wait(), timeout=timeutil.until_round(60))
             except asyncio.TimeoutError:
                 pass

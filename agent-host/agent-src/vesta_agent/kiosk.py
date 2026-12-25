@@ -38,6 +38,7 @@ from vesta_shared.timeutil import NEVER, moment
 from . import fault_card, timings
 from .fault_card import Amend, fault_note_chars  # noqa: F401 — fault_note_chars: tools, fault_offers read it here
 from .kiosk_saves import SaveRun
+from vesta_shared import timeutil
 
 log = logging.getLogger("vesta.kiosk")
 
@@ -716,7 +717,7 @@ class Kiosk:
             except Exception:  # noqa: BLE001 — the last address known stays; the next read comes all the same
                 log.exception("VESTA's public address could not be read")
             try:
-                await asyncio.wait_for(stop.wait(), timeout=origin_every_s())
+                await asyncio.wait_for(stop.wait(), timeout=timeutil.until_round(origin_every_s()))
             except asyncio.TimeoutError:
                 pass
 
