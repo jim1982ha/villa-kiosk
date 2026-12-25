@@ -46,6 +46,9 @@ Keep this file short: add a rule only when the owner states one, and remove rule
   The same helper checks each "after" against the code it would change (locks, the order and timing of sends): an
   item it cannot confirm reads "needs a design look first", never "Strong" (owner, 2026-12-18: "no difference on
   screen" was promised for an item that would have changed when alerts are sent).
+- A sentence to the owner about what a screen does today is written after reading the code or the live system that
+  does it, and says which: in the chat as on a review page (owner, 2026-12-25: "Tapping a scene yourself in VESTA: it
+  switches on at once" was said unread; VESTA asks to confirm a scene, and he had to correct it before deciding).
 - An audit or architecture review also reads the last 24 hours of the VESTA Agent's and the VESTA UI's logs: a
   warning or error repeated more than a few times an hour is a finding, whatever the code reading says (owner,
   2026-12-16: the Agent logged the VESTA UI refusing its saves every 18 s for hours, and no scan saw it). It also lists
