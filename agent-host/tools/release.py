@@ -59,6 +59,9 @@ GATES: list[tuple[str, list[str], str, bool]] = [
     # the image installs from the lock files, never from the pins: a pin raised without `--lock` would ship the old
     # version with nothing said (security audit, 2026-12-25). Reads four files, no network.
     ("The lock files name the versions the pins ask", [PY, "agent-host/tools/check_updates.py", "--check-locks"], ".", True),
+    # the Kiosk's hashed check, for this branch's files (security audit, 2026-12-25, X1-5): the villa's own words are
+    # kept as hashes, every word of every tracked file is hashed and looked up; a match names its file and line only
+    ("No word of one villa is in a tracked file", [PY, "agent-host/tests/check_villa_words.py"], ".", True),
     ("The code compiles and every name it uses is defined",
      [PY, "-m", "ruff", "check", "--no-cache", "--select", "E9,F", "vesta_agent", "vesta_shared", "starter"], SRC, True),
     # a test checks what a person sees, never the code's text (CLAUDE.md): one read the words of run_code_job and
@@ -68,7 +71,7 @@ GATES: list[tuple[str, list[str], str, bool]] = [
     # tests/villa/ (real data, gitignored) is collected too wherever it exists; the host's tests ride along.
     ("The VESTA Agent's tests",
      [PY, "-m", "pytest", "tests", "../tests/test_kiosk_contract.py", "../tests/test_release.py",
-      "../tests/test_host_log.py", "../tests/test_check_updates.py",
+      "../tests/test_host_log.py", "../tests/test_check_updates.py", "../tests/test_check_villa_words.py",
       "-q", "-p", "no:cacheprovider", "-n", "auto"], SRC, False),
 ]
 
