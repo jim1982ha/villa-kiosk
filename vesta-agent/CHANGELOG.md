@@ -1,3 +1,8 @@
+## 0.12.598
+
+- **Tidying inside the VESTA Agent, after an architecture review.** Who a message is for is now worked out once and handed whole to the AI's tools, and the record of an AI run is written in one place instead of four.
+- Nothing changes in what the Agent does or says: the old and the new code were run side by side on 820 cases of "may this action run at once?" and 64 run records, and gave the same result each time.
+
 ## 0.12.597
 
 - **A second pass over the security release**, after a review of its code.
