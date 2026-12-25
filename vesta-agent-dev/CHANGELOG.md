@@ -1,3 +1,13 @@
+## 0.12.597
+
+- **A second pass over the security release**, after a review of its code.
+- **Once the AI has read outside text in a conversation, it keeps asking.** After it read a log, a script's result, a camera or the web, an action it would run at once arrives as a request with buttons, also in the later messages of that conversation. Before, a Continue forgot it. The siren is unchanged: only a person's own press sounds it.
+- **A skill's script leaves less behind.** The programs it started are stopped with it, its answer no longer waits for them, and a link it left in its folder is removed before the Agent reads there. A voice skill's sound file must be in the skill's own folder, where the starter skill already writes it.
+- **More codes are masked in an answer** (lists of codes, names such as "codes" or "pin_code"), with technical codes such as an error code left readable.
+- **The answers limit can no longer be passed by two messages arriving at once**, and a Continue that leads nowhere gives its place back.
+- When a report on a schedule was refused because it wrote to someone its job does not name, its last line in the Overview now says so, instead of "sent nothing".
+- Nothing else changes in what the Agent does or says.
+
 ## 0.12.596
 
 - **Security release, after the audit of 2026-12-25.**
