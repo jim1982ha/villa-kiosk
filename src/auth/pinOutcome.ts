@@ -24,9 +24,8 @@ export type PinOutcome =
   /** The remote access sign-in in front of VESTA expired (auth/remoteSignIn): signing in again is the way back. */
   | { kind: "signIn" };
 
-/** Seconds a lockout lasts when the server did not say: the add-on option pin_lockout_minutes' own default (5), so
- *  the wait shown is never shorter than the one the add-on applies by default (2026-10-23: it said 60 s). */
-const DEFAULT_LOCKOUT_SECONDS = 5 * 60;
+/** Seconds a lockout lasts when the server did not say: a device's first wait (the add-on's AUTH_ROUND_SECONDS). */
+const DEFAULT_LOCKOUT_SECONDS = 30;
 
 /** The server's answer (status + parsed body, or null) as an outcome. Pure. */
 function readPinAnswer(status: number, body: unknown): PinOutcome {

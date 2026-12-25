@@ -149,10 +149,11 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
 # was silently discarding a setting the operator had deliberately chosen.
 #: Each a PATH (a nested option is under its group): the agent's message retention left with its messages (2.496.445),
 #: in both places it was ever stored; how long maintenance records are kept became a VESTA setting (2.496.454,
-#: _evidence_retention_days) — a value stored here is not carried over: the setting starts at its default.
+#: _evidence_retention_days) — a value stored here is not carried over: the setting starts at its default; a device's
+#: wait after wrong passcodes is no setting any more (AUTH_ROUND_SECONDS, owner 2026-12-25).
 REMOVED_OPTIONS = {("sh3d_path",), ("model_path",),
                    ("agent_message_retention_days",), ("vesta_agent", "message_retention_days"),
-                   ("evidence_retention_days",)}
+                   ("evidence_retention_days",), ("pin_lockout_minutes",)}
 
 # The add-on's OWN persistent volume (Supervisor gives every add-on /data and
 # preserves it across restarts/updates). Central model files live here now —
@@ -526,6 +527,18 @@ async def _ask_template(session: ClientSession, name: str, template: str, parse,
         print(f"[supervisor-proxy] {name}: {type(e).__name__}", flush=True)
 
 
+def _until_round(period_s: float, now: float | None = None) -> float:
+    """Seconds from `now` (time.time()) to the next round time of a look that repeats every `period_s` seconds: 09:40,
+    09:45… for one every 5 minutes, whenever VESTA started. ⚠️ A LOOK THAT REPEATS WAITS THIS, NOT ITS PERIOD (owner,
+    2026-12-25: "always at the top of the 5 min period, despite the starting time… more predictable for debugging",
+    for every period; the VESTA Agent's checks follow the same rule). Counted from the clock's own zero, which is a
+    round quarter of an hour in every time zone."""
+    if period_s <= 0:
+        return 0.0
+    now = time.time() if now is None else now
+    return period_s - now % period_s
+
+
 async def _learn_light_scenes(session: ClientSession) -> None:
     """Ask Core which scene choices sit on a light's device and what each sensor measures, every
     LIGHT_SCENES_REFRESH_S. Best-effort: a failed ask keeps the last answer (none before the first), and the sensor
@@ -536,7 +549,7 @@ async def _learn_light_scenes(session: ClientSession) -> None:
             ("sensor classes", SENSOR_CLASSES_TEMPLATE, _sensor_classes_from, _keep_sensor_classes),
         ):
             await _ask_template(session, name, template, parse, keep)
-        await asyncio.sleep(LIGHT_SCENES_REFRESH_S)
+        await asyncio.sleep(_until_round(LIGHT_SCENES_REFRESH_S))
 
 
 #: One entity, as this process is willing to judge it: `<domain>.<object>` in plain characters. Anything else (the
@@ -1404,7 +1417,6 @@ OPTIONS = {
     "remove_model": Option("bool", False),
     "session_days": Option("int", 30, 1, 365),
     "telemetry_max_events": Option("int", 500, 50, 5000),
-    "pin_lockout_minutes": Option("int", 5, 1, 1440),
     # THE agent switch sits above its group, so the page shows it with the
     # group folded; in 2.496.218 it was inside the group as `enabled`.
     "agent_enabled": Option("bool", False, older=[("vesta_agent", "enabled")]),
@@ -1833,9 +1845,9 @@ ELEVATION_MAX_WRITES = 16
 #
 # PER-ROLE (global) is the backstop, because per-client limiting alone is
 # defeated by rotating source IPs. A 4-digit PIN is only 10,000 possibilities,
-# so the global tier is what bounds a distributed guess: its lock grows at each
-# round (SignInLimiter.locks). Sessions already signed in never meet it, nor
-# does the villa's sidebar (auth_verify_handler).
+# so the global tier is what bounds a distributed guess: a plain count of the
+# bucket's wrong tries of the last day (SignInLimiter.tries). Sessions already
+# signed in never meet it, nor does the villa's sidebar (auth_verify_handler).
 #
 # Both dicts are pruned (see SignInLimiter._prune) so an attacker cycling
 # source addresses cannot grow them without limit — the fixed-size-by-
@@ -1846,72 +1858,75 @@ ELEVATION_MAX_WRITES = 16
 #: tablet; long enough that an idle socket is not doing work.
 WS_RECHECK_SECONDS = 30
 
-AUTH_MAX_FAILURES = 5            # per client address, per bucket
-AUTH_GLOBAL_MAX_FAILURES = 50    # per bucket, all callers combined, inside the window below
-#: The stretch the bucket's wrong tries are counted over. It was the 900 s of the wait itself, a RATE anyone could
-#: stay under: 49 wrong passcodes every quarter of an hour, 4,700 a day, every 4-digit passcode in two days, with no
-#: lock ever (security audit, 2026-12-25). A week holds the same count to about 7 a day.
-AUTH_GLOBAL_WINDOW_SECONDS = 7 * 86400
-AUTH_GLOBAL_LOCKOUT_SECONDS = 900          # a bucket's FIRST lock, for every caller
-AUTH_GLOBAL_LOCKOUT_MAX_SECONDS = 86400    # ...doubled at each further lock, up to this
-#: With no wrong try at all for this long, the next lock is one step shorter again.
-AUTH_GLOBAL_QUIET_SECONDS = 86400
+AUTH_MAX_FAILURES = 5            # per client address, per bucket: one ROUND of wrong tries
+#: ⚠️ A CALLER'S WAIT GROWS WITH EACH ROUND, AND IS NOT A SETTING (owner, 2026-12-25: "after 5 wrong passcodes wait
+#: twice as long each time… maybe start at 30sec"; the flat `pin_lockout_minutes`, 5 minutes for ever, is gone): 30 s
+#: after the first five wrong tries, then 1min, 2min, 4min… up to a day. The right secret ends it, and each
+#: AUTH_QUIET_SECONDS with no wrong try takes one round back. One address gets 60 tries in its first day (12 rounds),
+#: then 5 a day; the bucket's own count below is what holds every address together.
+AUTH_ROUND_SECONDS = 30
+AUTH_ROUND_MAX_SECONDS = 86400
+#: With no wrong try at all for this long, a caller's next wait is one step shorter again.
+AUTH_QUIET_SECONDS = 86400
+#: ⚠️ THE BUCKET'S OWN COUNT, FROM EVERY ADDRESS: A PLAIN COUNT AND ONE LOCK, NO OTHER STATE (owner, 2026-12-25: "no
+#: need for any on-watch state… remove all the related code"). A guesser who changes address every five tries never
+#: meets a caller's wait, so a bucket that gets this many wrong tries inside the window is locked for everyone for
+#: AUTH_GLOBAL_LOCK_SECONDS, and its count starts again from nothing: the first mistyped passcode after a lock locks
+#: nobody. ⚠️ MORE THAN ONE DEVICE CAN MAKE BEFORE ITS OWN WAIT STOPS IT: a single device mistyping reaches 20 wrong
+#: tries in 4 minutes but 50 only after 4 hours of trying (review, 2026-12-25: at 20 one clumsy device locked the
+#: profile for everyone for a day). 50 a day: every 4-digit passcode takes 200 days, each lock said in the owner's
+#: Inbox. It was 50 in a week followed by locks that grew and a bucket "on watch" (about 10 a day), and before the
+#: audit of 2026-12-25 a rate anyone could stay under (49 every quarter of an hour, every passcode in two days).
+AUTH_GLOBAL_MAX_FAILURES = 50
+AUTH_GLOBAL_WINDOW_SECONDS = 86400
+AUTH_GLOBAL_LOCK_SECONDS = 86400
 AUTH_TRACK_MAX_CLIENTS = 2048    # hard cap on tracked callers, PER BUCKET
 
 
-def _lock_max_strikes() -> int:
-    """The number of locks in a row at which the wait reaches its ceiling: counted no further, so the way back
-    down is never longer than that many quiet stretches."""
+def _round_max() -> int:
+    """The number of rounds in a row at which a caller's wait reaches its ceiling: counted no further, so the way
+    back down is never longer than that many quiet stretches."""
     n = 1
-    while AUTH_GLOBAL_LOCKOUT_SECONDS * 2 ** (n - 1) < AUTH_GLOBAL_LOCKOUT_MAX_SECONDS:
+    while AUTH_ROUND_SECONDS * 2 ** (n - 1) < AUTH_ROUND_MAX_SECONDS:
         n += 1
     return n
 
 
-def _lock_seconds(strikes: int) -> int:
-    """How long a bucket's `strikes`-th lock in a row lasts."""
-    return min(AUTH_GLOBAL_LOCKOUT_SECONDS * 2 ** (max(1, strikes) - 1), AUTH_GLOBAL_LOCKOUT_MAX_SECONDS)
+def _round_seconds(rounds: int) -> int:
+    """How long a caller waits after its `rounds`-th round of wrong tries in a row."""
+    return min(AUTH_ROUND_SECONDS * 2 ** (max(1, rounds) - 1), AUTH_ROUND_MAX_SECONDS)
 
 
 class SignInLimiter:
     """The brute-force limiter of every door that takes a secret, and the only holder of its counts.
 
     The interface: `wrong(bucket, ip)` charges one wrong secret (and answers the seconds of the lock it started
-    for everyone, 0 for none), `right(bucket, ip)` clears that caller's count, `own_wait(bucket, ip)` is how long
-    this caller waits for its own wrong tries, `bucket_wait(bucket)` how long the bucket is locked for everyone,
+    for everyone, 0 for none), `right(bucket, ip)` forgets that caller's wrong tries, `own_wait(bucket, ip)` is how
+    long this caller waits for its own wrong tries, `bucket_wait(bucket)` how long the bucket is locked for everyone,
     `wait(bucket, ip)` the stricter of the two. A bucket is a profile, SUPERADMIN or AGENT, created on first use.
 
     `clock`: the seconds every rule is counted in (a test moves its own). `on_lock(bucket, seconds)`: called ONCE
     for each lock that starts for everyone, never from the tries refused during it (the module's instance tells
     the owner there: _lock_started).
 
-    The numbers are the module's AUTH_* above; `callers`, `tries` and `locks` are its state, written here alone."""
+    The numbers are the module's AUTH_* above; `callers`, `tries` and `locked` are its state, written here alone.
+    ⚠️ IN MEMORY: a restart of the add-on forgets them, which no caller can cause."""
 
     def __init__(self, clock=time.monotonic, on_lock=None) -> None:
         self._clock = clock
         self._on_lock = on_lock
-        self.callers: dict = {}                                  # (bucket, ip) -> {"count", "last"}
+        # (bucket, ip) -> {"count": wrong tries of the round being made, "last": the last wrong try, "rounds": rounds
+        # of AUTH_MAX_FAILURES in a row, "until": when its wait ends, "quiet": the moment its quiet time is counted
+        # from (the wait's end, or the last wrong try after it)}
+        self.callers: dict = {}
         # A bucket's wrong tries from every address, newest last: TIMESTAMPS, NOT A COUNT. A bare count, aged by
-        # nothing, once locked a villa out on the fiftieth mistyped passcode of its whole uptime; `_note` drops what
-        # left the window and keeps only the newest `AUTH_GLOBAL_MAX_FAILURES`, all the question "are there N inside
-        # the window" can need.
+        # nothing, once locked a villa out on the fiftieth mistyped passcode of its whole uptime. Only the tries
+        # inside the window are kept; a lock empties them, and none is added while the bucket is locked.
         #
         # Keyed by BUCKET (a profile, SUPERADMIN or AGENT) and created on first use, so a new door needs no entry
         # here.
         self.tries: dict = defaultdict(list)
-        # A bucket that has been locked: {"strikes": locks in a row, "until": when the lock ends, "since": wrong
-        # tries since it ended, "quiet": the moment its quiet time is counted from (the lock's end, or the last wrong
-        # try after it)}.
-        #
-        # ⚠️ THE WAIT GROWS, AND A LOCKED BUCKET IS ON WATCH. The first lock comes at AUTH_GLOBAL_MAX_FAILURES wrong
-        # tries inside the window and lasts AUTH_GLOBAL_LOCKOUT_SECONDS; from then on every AUTH_MAX_FAILURES further
-        # wrong tries lock it again, twice as long each time, up to AUTH_GLOBAL_LOCKOUT_MAX_SECONDS. Each
-        # AUTH_GLOBAL_QUIET_SECONDS with no wrong try takes one step back. The tries that caused a lock stay counted
-        # in the window (a lock does not empty it), or "fifty, a short lock, a quiet day, fifty more" would be fifty
-        # a day. The most a guesser gets, whatever the pace and however many addresses: about 10 tries a day, so
-        # every 4-digit passcode takes close to three years (tests/proxy-rules.py plays the three paces). ⚠️ IN
-        # MEMORY: a restart of the add-on forgets it, which no caller can cause.
-        self.locks: dict = {}
+        self.locked: dict = {}                                   # bucket -> when its lock for everyone ends
 
     def wrong(self, bucket: str, ip: str) -> int:
         """Charge one wrong secret to this caller AND to the bucket's count from every address. The one write
@@ -1919,28 +1934,30 @@ class SignInLimiter:
         waits, nothing else. Answers the seconds of the lock this try STARTED for everyone, 0 when it started
         none; that lock is said once, here (on_lock)."""
         moment = self._clock()
-        st = self.callers.setdefault((bucket, ip), {"count": 0, "last": 0.0})
-        st["count"] += 1
-        st["last"] = moment
+        st = self.callers.setdefault((bucket, ip), {"count": 0, "last": 0.0, "rounds": 0, "until": 0.0, "quiet": 0.0})
+        if moment >= st["until"]:                     # a try made during its own wait starts no round
+            st.update(rounds=self._rounds(st, moment), count=st["count"] + 1, last=moment, quiet=moment)
+            if st["count"] >= AUTH_MAX_FAILURES:
+                st["rounds"] = min(st["rounds"] + 1, _round_max())
+                st["until"] = st["quiet"] = moment + _round_seconds(st["rounds"])
+                st["count"] = 0
         wait = self._note(bucket, moment)
         if wait and self._on_lock is not None:
             self._on_lock(bucket, wait)
         return wait
 
     def right(self, bucket: str, ip: str) -> None:
-        """Clear only THIS caller's counter. The bucket's count is left to decay on
-        its own window, so one correct entry cannot reset a distributed guess."""
-        st = self.callers.get((bucket, ip))
-        if st:
-            st["count"] = 0
+        """Forget only THIS caller's wrong tries and rounds. The bucket's count is left to leave its window by
+        itself, so one correct entry cannot reset a distributed guess."""
+        self.callers.pop((bucket, ip), None)
 
     def own_wait(self, bucket: str, ip: str) -> int:
         """Seconds THIS caller must wait for its own wrong tries, whatever the bucket's lock says."""
         return self._own_wait(bucket, ip, self._clock())
 
     def bucket_wait(self, bucket: str) -> int:
-        """Seconds this BUCKET is locked for, from every address, or 0. ⚠️ A SET END, not a rate: the wait is the
-        one the lock started with, and wrong tries let through meanwhile (the sidebar's) do not move it."""
+        """Seconds this BUCKET is locked for, from every address, or 0. ⚠️ A SET END: wrong tries let through
+        meanwhile (the sidebar's) do not move it."""
         return self._bucket_wait(bucket, self._clock())
 
     def wait(self, bucket: str, ip: str) -> int:
@@ -1948,90 +1965,60 @@ class SignInLimiter:
         now = self._clock()
         return max(self._own_wait(bucket, ip, now), self._bucket_wait(bucket, now))
 
-    def strikes(self, bucket: str) -> int:
-        """The locks in a row this bucket stands at now: one fewer for each quiet stretch since its last lock ended
-        or its last wrong try after it. A bucket back at none is forgotten once its window has emptied."""
-        return self._strikes(bucket, self._clock())
+    def rounds(self, bucket: str, ip: str) -> int:
+        """The rounds of wrong tries in a row this caller stands at now."""
+        st = self.callers.get((bucket, ip))
+        return self._rounds(st, self._clock()) if st is not None else 0
 
     def _own_wait(self, bucket: str, ip: str, now: float) -> int:
         self._prune(now)
         st = self.callers.get((bucket, ip))
-        if st and st["count"] >= AUTH_MAX_FAILURES:
-            remaining = _auth_lockout_seconds() - (now - st["last"])
-            if remaining > 0:
-                return int(remaining) + 1
-            st["count"] = 0
-        return 0
-
-    def _bucket_wait(self, bucket: str, now: float) -> int:
-        st = self.locks.get(bucket)
         remaining = st["until"] - now if st is not None else 0
         return int(remaining) + 1 if remaining > 0 else 0
 
-    def _strikes(self, bucket: str, now: float) -> int:
-        st = self.locks.get(bucket)
-        if st is None:
-            return 0
+    @staticmethod
+    def _rounds(st: dict, now: float) -> int:
+        """The rounds in a row a caller stands at: one fewer for each quiet stretch since its wait ended or its last
+        wrong try after it."""
         if now < st["until"]:
-            return st["strikes"]
-        left = max(0, st["strikes"] - int((now - st["quiet"]) // AUTH_GLOBAL_QUIET_SECONDS))
-        # ⚠️ FORGOTTEN ONLY ONCE THE WINDOW NO LONGER HOLDS A LOCK'S WORTH OF TRIES (review, 2026-12-25): forgotten
-        # after one quiet day, with the fifty tries still counted for the week, the next single mistyped passcode
-        # locked the profile for everyone. Back at no strike it stays on watch: AUTH_MAX_FAILURES wrong tries lock
-        # it again.
-        if left == 0 and sum(1 for t in self.tries[bucket]
-                             if now - t < AUTH_GLOBAL_WINDOW_SECONDS) < AUTH_GLOBAL_MAX_FAILURES:
-            self.locks.pop(bucket, None)
-        return left
+            return st["rounds"]
+        return max(0, st["rounds"] - int((now - st["quiet"]) // AUTH_QUIET_SECONDS))
+
+    def _bucket_wait(self, bucket: str, now: float) -> int:
+        remaining = self.locked.get(bucket, 0.0) - now
+        return int(remaining) + 1 if remaining > 0 else 0
 
     def _note(self, bucket: str, moment: float) -> int:
         """Record one wrong try against a bucket, from any source address. Answers the seconds of the lock this try
         STARTED, 0 when it started none."""
-        hits = self.tries[bucket]
-        hits.append(moment)
-        fresh = [t for t in hits if moment - t < AUTH_GLOBAL_WINDOW_SECONDS]
-        hits[:] = fresh[-AUTH_GLOBAL_MAX_FAILURES:]
-        st = self.locks.get(bucket)
-        if st is not None and moment < st["until"]:
+        if self._bucket_wait(bucket, moment):
             return 0                                  # already locked: a try let through (the sidebar's) starts nothing
-        strikes = self._strikes(bucket, moment)
-        st = self.locks.get(bucket)
-        if st is not None:                            # on watch: this try ends its quiet time
-            st.update(strikes=strikes, quiet=moment, since=st["since"] + 1)
-            due = st["since"] >= AUTH_MAX_FAILURES
-        else:
-            due = len(hits) >= AUTH_GLOBAL_MAX_FAILURES
-        if not due:
+        hits = self.tries[bucket]
+        hits[:] = [t for t in hits if moment - t < AUTH_GLOBAL_WINDOW_SECONDS] + [moment]
+        if len(hits) < AUTH_GLOBAL_MAX_FAILURES:
             return 0
-        strikes = min(strikes + 1, _lock_max_strikes())
-        wait = _lock_seconds(strikes)
-        self.locks[bucket] = {"strikes": strikes, "until": moment + wait, "since": 0, "quiet": moment + wait}
-        return wait
+        hits.clear()                                  # the count starts again once the lock is over
+        self.locked[bucket] = moment + AUTH_GLOBAL_LOCK_SECONDS
+        return AUTH_GLOBAL_LOCK_SECONDS
 
     def _prune(self, now: float) -> None:
-        """Drop expired per-client entries, age the bucket counts, and hard-trim if
-        still oversized.
-
-        ⚠️ THE GLOBAL TIER HAD NO DECAY AT ALL — see `tries`. This
-        is the one place that can age it while it is still below the limit, which is
-        what makes it a rate rather than a lifetime accumulator.
-
-        ⚠️ AND THE WINDOW IS READ ONCE. `_auth_lockout_seconds()` was called inside
-        the comprehension's condition, i.e. once per tracked client, and each call
-        opens and parses `/data/options.json` — up to 2,048 blocking file reads, on
-        the auth path, on the same event loop as every camera stream, driven by the
-        one request an attacker controls.
-        """
-        window = _auth_lockout_seconds()
+        """Drop the callers and the bucket tries that no rule reads any more, and hard-trim if still oversized.
+        Nothing here reads a file or a setting: this runs on the auth path, on the same event loop as every camera
+        stream, driven by the one request an attacker controls."""
+        # a caller is forgotten once its wait is over, its rounds are all taken back and its unfinished round is a
+        # quiet stretch old
         for key in [k for k, st in self.callers.items()
-                    if now - st["last"] > window]:
+                    if now >= st["until"] and self._rounds(st, now) == 0
+                    and now - st["last"] > AUTH_QUIET_SECONDS]:
             self.callers.pop(key, None)
         for hits in self.tries.values():
             hits[:] = [t for t in hits if now - t < AUTH_GLOBAL_WINDOW_SECONDS]
+        for bucket in [b for b, until in self.locked.items() if until <= now]:
+            del self.locked[bucket]
         if len(self.callers) > AUTH_TRACK_MAX_CLIENTS:
             # Oldest-first eviction, EACH BUCKET WITHIN ITS OWN CAP: the table was one for every door, so a flood of
-            # wrong Agent tokens from many addresses pushed a passcode's lock out early. Evicting a still-locked
-            # caller of the flooded bucket is acceptable: the bucket's own lock remains, and the alternative
+            # wrong Agent tokens from many addresses pushed a passcode's lock out early. Evicting a still-waiting
+            # caller of the flooded bucket is acceptable: the bucket's own count remains, and the alternative
             # (unbounded growth) is a memory-exhaustion vector that is strictly worse.
             per_bucket = defaultdict(list)
             for key, st in self.callers.items():
@@ -2107,11 +2094,6 @@ def _records_kept_days(raw) -> int:
 def _telemetry_max_events() -> int:
     """How many diagnostic events the ring keeps."""
     return opt("telemetry_max_events")
-
-
-def _auth_lockout_seconds() -> int:
-    """How long a client is locked out after too many wrong passcodes."""
-    return opt("pin_lockout_minutes") * 60
 
 
 #: The Supervisor's own network, the same on every install: the apps of this host and its Ingress gateway (nginx's
@@ -2235,8 +2217,7 @@ def _lock_notice(bucket: str, wait: int) -> str | None:
     door, secret = words
     return (f"<b>{door} locked for {_joined_duration(wait)}. Too many wrong {secret}s.</b>\n"
             f"<blockquote>The right {secret} is refused too until the lock ends. Devices already signed in keep "
-            f"working, and so does the sidebar of the villa's system. A further lock lasts twice as long, up to "
-            f"{_joined_duration(AUTH_GLOBAL_LOCKOUT_MAX_SECONDS)}. Restarting VESTA ends the lock.</blockquote>")
+            f"working, and so does the sidebar of the villa's system. Restarting VESTA ends the lock.</blockquote>")
 
 
 _lock_tellings: set = set()
@@ -2355,6 +2336,11 @@ async def auth_elevate_handler(request: web.Request) -> web.Response:
             {"error": "Superadmin actions are not enabled on this installation."},
             status=403)
 
+    # ⚠️ THE BODY IS READ BEFORE THE WAIT IS ASKED (review, 2026-12-25): read between the ask and the charge, several
+    # requests sent at once were each let through the ask and each compared. Nothing is awaited from here to the charge.
+    body = await _json_object(request)
+    if isinstance(body, web.Response):
+        return body
     ip = _client_ip(request)
     # the villa's sidebar is outside this door's lock too, as on /auth/verify: the owner's way in while a stranger
     # keeps the code locked (its own five wrong tries still make it wait)
@@ -2362,9 +2348,6 @@ async def auth_elevate_handler(request: web.Request) -> web.Response:
     if wait > 0:
         return web.json_response({"error": "too many attempts", "retryAfter": wait},
                                  status=429)
-    body = await _json_object(request)
-    if isinstance(body, web.Response):
-        return body
     submitted = str(body.get("pin", "") or "")
     if not hmac.compare_digest(submitted, configured):
         # ⚠️ SUPERADMIN, NOT THE SESSION'S ROLE. This handler is reached by an
@@ -5669,10 +5652,12 @@ class VillaLink:
             linked(up)
 
     async def _serve(self, ws, n: int, held: dict, stuck: set, owner: dict, waiting: dict) -> None:
-        looked = -math.inf
+        looked = None                 # the round minute of the last look: once at the start, then at each round one
         while True:
-            if time.monotonic() - looked >= self.RECHECK_S:
-                looked = time.monotonic()
+            # 0 (a test's): a look at every pass
+            minute = time.time() // self.RECHECK_S if self.RECHECK_S > 0 else None
+            if minute is None or minute != looked:
+                looked = minute
                 for i, sub in enumerate(self.subscribers):
                     try:
                         want = await sub.wanted()
@@ -5698,7 +5683,7 @@ class VillaLink:
                     held[i] = (want, ids)
                     waiting[i] = set(ids)
             try:
-                msg = await ws.receive(timeout=self.RECHECK_S)
+                msg = await ws.receive(timeout=_until_round(self.RECHECK_S))
             except asyncio.TimeoutError:
                 continue
             if msg.type != WSMsgType.TEXT:
@@ -7218,7 +7203,7 @@ async def _records_sensor_loop(app: web.Application) -> None:
             await asyncio.sleep(RECORDS_SENSOR_EVERY_S)
             if done:
                 try:
-                    await asyncio.wait_for(written.wait(), max(0.0, RECORDS_SENSOR_REFRESH_S - RECORDS_SENSOR_EVERY_S))
+                    await asyncio.wait_for(written.wait(), _until_round(RECORDS_SENSOR_REFRESH_S))
                 except asyncio.TimeoutError:
                     pass
     finally:

@@ -5,7 +5,7 @@
 # no-compile operation. The {arch} placeholder + version resolve to e.g.
 # ghcr.io/jim1982ha/villa-kiosk-amd64:2.0.0 — published by .github/workflows/build.yaml.
 name: VESTA
-version: "2.496.1109"
+version: "2.496.1110"
 slug: villa_kiosk
 description: Interactive 3D map of your property — live devices, energy, security and maintenance at a glance
 url: https://github.com/jim1982ha/villa-kiosk
@@ -128,16 +128,15 @@ panel_title: VESTA
 #   intermittent problem on someone else's device — the ring is small and
 #   fixed-size, so the only cost is a slightly larger file.
 #
-# pin_lockout_minutes (default 5). How long a device that has entered five
-#   wrong passcodes must wait. The lockout is per source address, so raising
-#   it punishes a guesser rather than locking the household out. Devices
-#   arriving through one address (a tunnel pointed at the host's port) wait
-#   together. Apart from it, and not a setting: 50 wrong passcodes for one
-#   profile within a week, from any addresses, lock that profile's sign-in
-#   for everyone for 15 minutes; then every 5 more lock it again, twice as
-#   long each time, up to 24 hours, one step back per day with no wrong try.
-#   Devices already signed in and the sidebar are never locked, and VESTA's
-#   Inbox says each lock once.
+# Wrong passcodes, not a setting: a device that enters 5 wrong passcodes
+#   waits 30s, and twice as long after each further 5 (1min, 2min, 4min…
+#   up to 24h); the right passcode clears it, and each day with no wrong
+#   passcode takes one step back. Devices arriving through one address (a
+#   tunnel pointed at the host's port) wait together. Apart from it: 50 wrong
+#   passcodes for one profile within 24h, from any addresses, lock that
+#   profile's sign-in for everyone for 24h; then its count starts again.
+#   Devices already signed in and the sidebar are never locked, VESTA's
+#   Inbox says each lock once, and restarting VESTA ends a lock.
 #
 # ── The VESTA Agent (PLAN workstream A) ────────────────────────────────────
 # agent_enabled — THE switch, a top-level field so it is visible with the group
@@ -171,7 +170,6 @@ options:
   remove_model: false
   session_days: 30
   telemetry_max_events: 500
-  pin_lockout_minutes: 5
   agent_enabled: false
   vesta_agent:
     token: ""
@@ -185,7 +183,6 @@ schema:
   remove_model: bool?
   session_days: int(1,365)?
   telemetry_max_events: int(50,5000)?
-  pin_lockout_minutes: int(1,1440)?
   agent_enabled: bool?
   vesta_agent:
     token: password?

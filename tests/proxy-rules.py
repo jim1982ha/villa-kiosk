@@ -60,17 +60,20 @@ def ck(name: str, ok: bool, detail: object = "") -> None:
 print(f"  loaded {PROXY.relative_to(ROOT)} "
       f"({len(PROXY.read_text().splitlines())} lines)\n")
 
-# ── the lock of a profile for everyone: a week's count, a wait that grows ──
+# ── the lock of a profile for everyone: a plain count over a day ──
 # It was a rate (50 wrong tries in the 900 s of the wait itself): 49 every quarter of an hour never locked, 4,700 a
 # day, every 4-digit passcode in two days (security audit, 2026-12-25). Before that it was a bare count, aged by
-# nothing, which locked the villa on the fiftieth mistyped passcode of its uptime.
+# nothing, which locked the villa on the fiftieth mistyped passcode of its uptime. Then 50 in a week, locks that grew
+# and a profile "on watch": the owner asked for no such state (2026-12-25), so it is 50 in a day, one lock of a day,
+# and a count that starts again after it.
 print("  the lock of a profile, for every caller:")
 role = proxy.AUTH_ROLES[0]
 window = proxy.AUTH_GLOBAL_WINDOW_SECONDS
 limit = proxy.AUTH_GLOBAL_MAX_FAILURES
-first, longest, quiet = (proxy.AUTH_GLOBAL_LOCKOUT_SECONDS, proxy.AUTH_GLOBAL_LOCKOUT_MAX_SECONDS,
-                         proxy.AUTH_GLOBAL_QUIET_SECONDS)
-watch = proxy.AUTH_MAX_FAILURES
+quiet = proxy.AUTH_QUIET_SECONDS
+round_of = proxy.AUTH_MAX_FAILURES
+first, longest = proxy.AUTH_ROUND_SECONDS, proxy.AUTH_ROUND_MAX_SECONDS
+lock = proxy.AUTH_GLOBAL_LOCK_SECONDS
 
 
 class Clock:
@@ -91,20 +94,15 @@ def reset() -> None:
     lim = proxy.SignInLimiter(clock=clock)
 
 
-def note(bucket: str, now: float) -> int:
+def note(bucket: str, now: float, ip: str = "192.0.2.1") -> int:
     """One wrong try at `now`, from one address: the seconds of the lock it started for everyone, or 0."""
     clock.t = now
-    return lim.wrong(bucket, "192.0.2.1")
+    return lim.wrong(bucket, ip)
 
 
 def locked(bucket: str, now: float) -> int:
     clock.t = now
     return lim.bucket_wait(bucket)
-
-
-def strikes(bucket: str, now: float) -> int:
-    clock.t = now
-    return lim.strikes(bucket)
 
 
 def tries(n: int, start: float, step: float = 1.0) -> float:
@@ -116,74 +114,41 @@ def tries(n: int, start: float, step: float = 1.0) -> float:
 
 reset()
 at = tries(limit - 1, 1000.0)
-ck(f"{limit - 1} wrong tries inside the week lock nobody", locked(role, now=at + 1) == 0)
+ck(f"{limit - 1} wrong tries inside a day lock nobody", locked(role, now=at + 1) == 0)
 started = note(role, now=at + 1)
-ck(f"the {limit}th locks the profile for everyone, for the first wait ({proxy._joined_duration(first)})",
-   started == first and 0 < locked(role, now=at + 2) <= first, (started, locked(role, now=at + 2)))
+end = at + 1 + lock
+ck(f"the {limit}th locks the profile for everyone for {proxy._joined_duration(lock)}",
+   started == lock and locked(role, now=at + 2) > 0, (started, locked(role, now=at + 2)))
 ck("  ...still locked a second before its end, free a second after",
-   locked(role, now=at + first) > 0 and locked(role, now=at + first + 2) == 0)
+   locked(role, now=end - 1) > 0 and locked(role, now=end + 1) == 0)
 ck("  ...and another profile is not", all(locked(r, now=at + 2) == 0 for r in proxy.AUTH_ROLES[1:]))
+before = locked(role, now=at + 10)
+ck("a wrong try let through during the lock (the sidebar's) starts none and moves no end",
+   note(role, now=at + 5) == 0 and locked(role, now=at + 10) == before)
+again = [note(role, now=end + 1 + i) for i in range(limit)]
+ck(f"after the lock the count starts again: one mistyped passcode locks nobody, the {limit}th wrong try locks again",
+   again == [0] * (limit - 1) + [lock], again)
 
-reset()
-note(role, now=1000.0)
-at = tries(limit - 2, 1000.0 + window - limit)
-ck("a try just inside the week still counts: the 50th locks", note(role, now=1000.0 + window - 1) == first)
 reset()
 note(role, now=1000.0)
 tries(limit - 2, 1000.0 + window - limit)
-ck("  ...one just past the week does not", note(role, now=1000.0 + window + 1) == 0
+ck(f"a try just inside the day still counts: the {limit}th locks", note(role, now=1000.0 + window - 1) > 0)
+reset()
+note(role, now=1000.0)
+tries(limit - 2, 1000.0 + window - limit)
+ck("  ...one just past the day does not", note(role, now=1000.0 + window + 1) == 0
    and locked(role, now=1000.0 + window + 2) == 0)
 reset()
 trickle = sum(1 for i in range(limit * 4) if note(role, now=1000.0 + i * (window / (limit - 1) + 1)))
-ck("a slow trickle NEVER locks the villa out (under 50 a week, for ever)", trickle == 0, trickle)
+ck(f"a slow trickle NEVER locks the villa out (under {limit} a day, for ever)", trickle == 0, trickle)
 ck("the count cannot grow without bound", all(len(h) <= limit for h in lim.tries.values()))
-
-# once locked, a profile is on watch: every five further wrong tries lock it again, twice as long
 reset()
-at = tries(limit, 1000.0) + first + 2
-ck(f"after its lock, {watch - 1} more wrong tries lock nobody",
-   [note(role, now=at + i) for i in range(watch - 1)] == [0] * (watch - 1) and locked(role, now=at + watch) == 0)
-ck(f"  ...the {watch}th locks it again, twice as long", note(role, now=at + watch) == first * 2)
-waits = [first, first * 2]
-at += watch + waits[-1] + 2
-while len(waits) < proxy._lock_max_strikes() + 2:
-    made = [note(role, now=at + i) for i in range(watch)]
-    waits.append(made[-1])
-    at += watch + made[-1] + 2
-ck(f"each further lock doubles, up to {proxy._joined_duration(longest)} and never past it",
-   waits[:-3] == [first * 2 ** i for i in range(len(waits) - 3)] and waits[-4] < longest
-   and waits[-3:] == [longest] * 3, waits)
-note(role, now=at)
-before = locked(role, now=at + 1)
-ck("a wrong try let through during a lock (the sidebar's) starts none and moves no end",
-   note(role, now=at - longest / 2) == 0 and locked(role, now=at + 1) == before)
-
-# ...and it comes back down: one step for each quiet day
-def relock(after_quiet: float) -> int:
-    reset()
-    end = tries(limit, 1000.0) + first + 2                    # the first lock over
-    end = tries(watch, end) + first * 2 + 2                   # the second (twice as long) over
-    return [note(role, now=end + after_quiet + i) for i in range(watch)][-1]
+many = [note(role, now=1000.0 + i, ip=f"198.51.100.{i}") for i in range(limit)]
+ck(f"{limit} wrong tries from {limit} different addresses lock the profile all the same",
+   many[:-1] == [0] * (limit - 1) and many[-1] > 0, many)
 
 
-ck("a wrong try just under a quiet day after a lock keeps the wait growing (the third lock)",
-   relock(quiet - 60) == first * 4, relock(quiet - 60))
-ck("  ...just over a quiet day, the wait is one step shorter (the second lock again)",
-   relock(quiet + 60) == first * 2, relock(quiet + 60))
-reset()
-end = tries(limit, 1000.0) + first + 2
-ck("  ...back at no lock, the profile stays on watch while the week still holds the tries of its lock",
-   strikes(role, end + quiet + 60) == 0 and role in lim.locks)
-again = [note(role, now=end + quiet + 60 + i) for i in range(watch)]
-ck(f"  ...so one mistyped passcode locks nobody out, and the {watch}th wrong try locks again (the first wait)",
-   again == [0] * (watch - 1) + [first], again)
-reset()
-end = tries(limit, 1000.0) + first + 2
-ck("  ...and once the week has emptied, the profile is forgotten: its next tries count as anyone's",
-   strikes(role, end + proxy.AUTH_GLOBAL_WINDOW_SECONDS + 60) == 0 and role not in lim.locks
-   and note(role, now=end + proxy.AUTH_GLOBAL_WINDOW_SECONDS + 60) == 0)
-
-# what a guesser gets, whatever the pace: every 4-digit passcode takes years
+# what a guesser gets from as many addresses as it likes, whatever the pace
 def days_to_try(pace, codes: int = 10_000) -> float:
     reset()
     now, tried, state = 0.0, 0, {}
@@ -191,41 +156,151 @@ def days_to_try(pace, codes: int = 10_000) -> float:
         if wait := locked(role, now=now):
             now += wait
             continue
-        started = note(role, now=now)
+        note(role, now=now, ip=f"addr-{tried}")
         tried += 1
-        now += pace(now, started, state)
+        now += pace(now, state)
     return now / 86400
 
 
-def under(_now, _started, state):
+def under(_now, state):
     state["n"] = state.get("n", 0) + 1
     return 1 if state["n"] % (limit - 1) else window + 1
 
 
-def ramp(locks: int):
-    def pace(now, started, state):
-        state.setdefault("from", now)
-        if not started:
-            return 1
-        state["locks"] = state.get("locks", 0) + 1
-        if state["locks"] < locks:
-            return 1
-        rest = max(started + locks * quiet, window - (now - state["from"])) + 2
-        state["locks"], state["from"] = 0, now + rest
-        return rest
-    return pace
-
-
-paces = {"a try whenever it is not locked": lambda *_a: 1, "49 a week, never locked": under,
-         "a quiet day after each lock": lambda _n, started, _s: started + quiet + 1 if started else 1}
-paces.update({f"{k} locks, then quiet until it is forgotten": ramp(k) for k in range(1, proxy._lock_max_strikes() + 2)})
+paces = {"a try whenever it is not locked": lambda *_a: 1, f"{limit - 1} a day, never locked": under,
+         "one every hour": lambda *_a: 3600}
 took = {name: days_to_try(pace) for name, pace in paces.items()}
 worst = min(took, key=took.get)
 for name, days in took.items():
     print(f"      {name:48} {days:6.0f} days ({10_000 / days:.1f} a day)")
-ck(f"every pace takes over two years to try 10,000 passcodes (the fastest: {took[worst]:.0f} days, {worst})",
-   took[worst] > 2 * 365, took)
+ck(f"every pace takes over six months to try 10,000 passcodes (the fastest: {took[worst]:.0f} days, {worst})",
+   took[worst] > 190, took)
+
+# ⚠️ ONE DEVICE ALONE (review, 2026-12-25): with the profile's count at 20, a single device mistyping as fast as its
+# own waits allow locked the profile for everyone, for a day, in under four minutes.
 reset()
+now, made = 0.0, 0
+while now < 3600 and not locked(role, now=now):
+    clock.t = now
+    if wait := lim.own_wait(role, "192.0.2.50"):
+        now += wait
+        continue
+    note(role, now=now, ip="192.0.2.50")
+    made += 1
+    now += 1
+ck(f"one device mistyping as fast as its own waits allow, for an hour, locks nobody else out ({made} wrong tries)",
+   locked(role, now=3600.0) == 0 and round_of * 4 <= made < limit, (made, locked(role, now=3600.0)))
+
+# ── a caller's own wait: 30 s after five wrong tries, twice as long after each further five ──
+# Owner, 2026-12-25: "after 5 wrong passcodes wait twice as long each time… maybe start at 30sec". It was one flat wait,
+# the add-on option pin_lockout_minutes.
+print("\n  a caller's own wait, growing with each round of wrong tries:")
+ME, OTHER = "203.0.113.9", "198.51.100.7"
+
+
+def own(bucket: str, ip: str, now: float) -> int:
+    clock.t = now
+    return lim.own_wait(bucket, ip)
+
+
+def round_from(start: float, bucket: str = proxy.SUPERADMIN, ip: str = ME) -> float:
+    """One round of wrong tries from `start`, a second apart; the moment of the last. In the superadmin bucket,
+    where a day's count for everyone is the same number and would hide nothing: each test stays under it or resets."""
+    for i in range(round_of):
+        note(bucket, now=start + i, ip=ip)
+    return start + round_of - 1
+
+
+reset()
+for i in range(round_of - 1):
+    note(role, now=5000.0 + i, ip=ME)
+ck(f"{round_of - 1} wrong tries make nobody wait", own(role, ME, 5000.0 + round_of) == 0)
+note(role, now=5000.0 + round_of, ip=ME)
+at = 5000.0 + round_of
+ck(f"the {round_of}th makes that caller wait {proxy._joined_duration(first)}",
+   first - 1 <= own(role, ME, at + 1) <= first + 1, own(role, ME, at + 1))
+ck("  ...not another caller, nor the same caller at another door",
+   own(role, OTHER, at + 1) == 0 and own(proxy.SUPERADMIN, ME, at + 1) == 0)
+ck("  ...over a second after its end", own(role, ME, at + first - 1) > 0 and own(role, ME, at + first + 1) == 0)
+
+waits, at = [], 5000.0
+reset()
+while len(waits) < proxy._round_max() + 2:
+    lim.tries[proxy.SUPERADMIN].clear()                      # this case is the caller's wait alone
+    at = round_from(at)
+    waits.append(own(proxy.SUPERADMIN, ME, at) - 1)
+    at += waits[-1] + 2
+ck(f"each further round doubles the wait, up to {proxy._joined_duration(longest)} and never past it",
+   waits[:-3] == [first * 2 ** i for i in range(len(waits) - 3)] and waits[-4] < longest
+   and waits[-3:] == [longest] * 3, waits)
+
+reset()
+at = round_from(5000.0)
+at = round_from(at + first + 2)
+clock.t = at + first * 2 + 2
+lim.right(proxy.SUPERADMIN, ME)
+at = round_from(clock.t + 1)
+ck("the right secret forgets the rounds: the next five wrong tries wait the first wait again",
+   own(proxy.SUPERADMIN, ME, at) - 1 == first, own(proxy.SUPERADMIN, ME, at))
+
+
+def third_round(after_quiet: float) -> int:
+    reset()
+    end = round_from(5000.0) + first + 2
+    end = round_from(end) + first * 2 + 2
+    last = round_from(end + after_quiet)
+    return own(proxy.SUPERADMIN, ME, last) - 1
+
+
+ck("a round just under a quiet day after the last keeps the wait growing",
+   third_round(quiet - 60) == first * 4, third_round(quiet - 60))
+ck("  ...just over a quiet day, the wait is one step shorter",
+   third_round(quiet + 60) == first * 2, third_round(quiet + 60))
+reset()
+at = round_from(5000.0)
+clock.t = at + first + quiet + 3600
+lim.own_wait(proxy.SUPERADMIN, OTHER)
+ck("a caller whose wait is over and whose rounds are taken back is forgotten",
+   (proxy.SUPERADMIN, ME) not in lim.callers)
+reset()
+
+# ── a look that repeats falls on the round times of its period ──
+print("\n  a look that repeats, whenever VESTA started:")
+from datetime import datetime as _dt, timedelta as _td, timezone as _tz  # noqa: E402
+_at = lambda h, m, sec, zone=8: _dt(2026, 12, 25, h, m, sec, tzinfo=_tz(_td(hours=zone))).timestamp()  # noqa: E731
+ck("every 5min, started at 09:38:05: the next look is at 09:40:00", proxy._until_round(300, _at(9, 38, 5)) == 115)
+ck("  ...and from 09:40:00 the one after is at 09:45:00", proxy._until_round(300, _at(9, 40, 0)) == 300)
+ck("every 15min, at 09:38:05: 09:45:00", proxy._until_round(900, _at(9, 38, 5)) == 415)
+ck("every 1min, at 09:38:05: 09:39:00", proxy._until_round(60, _at(9, 38, 5)) == 55)
+ck("  ...the same in a zone a half hour off (India), at 09:38:05 there",
+   proxy._until_round(900, _dt(2026, 12, 25, 9, 38, 5, tzinfo=_tz(_td(hours=5, minutes=30))).timestamp()) == 415)
+
+import asyncio as _aio  # noqa: E402
+
+
+async def _light_scenes_wait() -> list:
+    """What the light scenes' loop waits after one round of asks, with the asks and the sleep stood in for."""
+    waited, real_ask, real_sleep = [], proxy._ask_template, proxy.asyncio.sleep
+
+    async def no_ask(*_a):
+        return None
+
+    async def sleep(seconds):
+        waited.append((seconds, proxy._until_round(proxy.LIGHT_SCENES_REFRESH_S)))
+        raise _aio.CancelledError
+    proxy._ask_template, proxy.asyncio.sleep = no_ask, sleep
+    try:
+        await proxy._learn_light_scenes(None)
+    except _aio.CancelledError:
+        pass
+    finally:
+        proxy._ask_template, proxy.asyncio.sleep = real_ask, real_sleep
+    return waited
+
+_waited = _aio.run(_light_scenes_wait())
+ck("the light scenes are asked again at the next round 5min, not 5min after the last ask",
+   len(_waited) == 1 and abs(_waited[0][0] - _waited[0][1]) < 1 and 0 < _waited[0][0] <= proxy.LIGHT_SCENES_REFRESH_S,
+   _waited)
 
 # The superadmin code is its own bucket: this handler is reached by an owner or
 # a facility manager, so charging their role would blame the wrong one.
@@ -2000,7 +2075,7 @@ async def _over_http() -> None:
     r = await client.post("/auth/verify", json={"role": "guest", "pin": "2345"}, headers={"X-VK-Peer": "10.3.0.3"})
     body = await r.json()
     ck(f"the {http.AUTH_GLOBAL_MAX_FAILURES}th locks the Guest profile: the right passcode is refused too, with the wait",
-       r.status == 429 and 0 < body.get("retryAfter", 0) <= http.AUTH_GLOBAL_LOCKOUT_SECONDS + 1, (r.status, body))
+       r.status == 429 and 0 < body.get("retryAfter", 0) <= http.AUTH_GLOBAL_LOCK_SECONDS + 1, (r.status, body))
     ck("  ...a device already signed in as Guest keeps working",
        (await client.get("/auth/check", headers=signed_in)).status == 200)
     ck("  ...the Owner profile is not locked", await sign_in("1234", {"X-VK-Peer": "10.3.0.3"}, role="owner") == 200)
@@ -2015,11 +2090,11 @@ async def _over_http() -> None:
               if e.get("kind") == "lock"]
     ck("the lock is told ONCE, whatever is tried during it: one notice in VESTA's Inbox, one line in the diagnostics",
        len(notices) == seen_before + 1 and len(told) == 1 and len(events) == 1
-       and events[0].get("bucket") == "guest" and events[0].get("seconds") == http.AUTH_GLOBAL_LOCKOUT_SECONDS,
+       and events[0].get("bucket") == "guest" and events[0].get("seconds") == http.AUTH_GLOBAL_LOCK_SECONDS,
        (len(notices), told, events))
     ck("  ...in the announcements' layout, with the profile's name and the wait as a person reads it",
-       bool(told) and told[0]["message"].startswith("<b>Guest profile locked for 15min. Too many wrong passcodes.</b>")
-       and "up to 24h" in told[0]["message"] and "Home Assistant" not in told[0]["message"]
+       bool(told) and told[0]["message"].startswith("<b>Guest profile locked for 24h. Too many wrong passcodes.</b>")
+       and "Restarting VESTA ends the lock." in told[0]["message"] and "Home Assistant" not in told[0]["message"]
        and " \u2014 " not in told[0]["message"], told)
     async def notices_of(headers: dict) -> list:
         got = (await (await client.get("/announcements", headers=headers)).json())
