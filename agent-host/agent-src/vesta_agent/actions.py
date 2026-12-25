@@ -20,6 +20,7 @@ import asyncio
 import json
 import logging
 import time
+from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable
@@ -214,6 +215,21 @@ class Actions:
         self.villa_now = villa_now
         # the approval requests one person, and one chat, may have sent within the window (allowance.py)
         self.requests_pace = allowance.Pace(allowance.requests_per_person, allowance.requests_per_chat)
+        # ...and what the owner is to be told of a count that is full, once per window: (the sentence, the chat that
+        # asked). A request is made in a worker thread, so the message is left here for whoever asked for the request
+        # to send (owner_notes; tools.Toolbox does).
+        self._owner_notes: deque = deque()
+
+    def owner_notes(self) -> list[tuple[str, int | None]]:
+        """What the owner is still to be told of the approval requests' limits (allowance.owner_said), each with the
+        chat that asked: taken, so each is sent once."""
+        out = []
+        while self._owner_notes:
+            try:
+                out.append(self._owner_notes.popleft())
+            except IndexError:
+                break
+        return out
 
     def occupied(self) -> bool:
         """A known person is in the villa now (occupancy.siren_now). Only a reading that says so: unknown is not."""
@@ -296,6 +312,9 @@ class Actions:
                                                             f"({over.most} in the window)"))
                 log.info("No approval request for %s.%s on %s, asked by %s: the %s's %d requests of the window are "
                          "used", domain, service, _ids(entity_id), requester.name, over.whose, over.most)
+                if self.requests_pace.owner_due(over, requester.telegram_id, origin_chat):
+                    self._owner_notes.append((allowance.owner_reads(allowance.REQUESTS, over, policy.roster,
+                                                                    requester, origin_chat), origin_chat))
                 return allowance.requests_said(over, requester.name), None
         text = plain(d, self.names)
         action = {"domain": d.domain, "service": d.service, "entity_ids": d.entity_ids, "data": d.data, "plain": text,

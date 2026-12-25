@@ -15,7 +15,7 @@ from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 
 from ..policy import DEFAULT_BEHAVIOUR, DEFAULTS, ENTITY_LISTS, RETIRED_SECTIONS, form_sections
-from ..tool_access import CHOOSE, OWN, ROLE_GROUPS
+from ..tool_access import CHOOSE, OWN, ROLE_GROUPS, fm_default, fm_may
 
 #: What the forms edit. Everything else (system_actions, notify_recipients...) is edited in the file itself and
 #: never touched here. "AI tools" (0.6.42): ha_read_tools, agent_tools, tool_access, and the skills'
@@ -203,16 +203,19 @@ def _role_switches(raw: dict) -> dict:
     """What the facility manager may make the AI use: group → allowed (other keys kept as written)."""
     ta = dict(raw["tool_access"]) if isinstance(raw.get("tool_access"), dict) else {}
     fm = ta.get("fm") if isinstance(ta.get("fm"), dict) else {}
-    return {**ta, "fm": {k: fm.get(k, True) is not False for k, _ in ROLE_GROUPS}}
+    return {**ta, "fm": {k: fm_may(fm, k) for k, _ in ROLE_GROUPS}}
 
 
 def _switches_out(form: dict) -> dict:
-    """The form's switches in the file's shape: only what is off is written (web search: settings.web_search)."""
+    """The form's switches in the file's shape: only what is off is written (web search: settings.web_search); of the
+    facility manager's groups, only what differs from the group's default (tool_access.fm_default: the automations and
+    the cameras are written when ON)."""
     out = dict(form)
     if isinstance(form.get("agent_tools"), dict):
         out["agent_tools"] = {k: False for k, v in form["agent_tools"].items() if k != "web_search" and v is False}
     if isinstance(form.get("tool_access"), dict):
-        fm = {k: False for k, v in (form["tool_access"].get("fm") or {}).items() if v is False}
+        fm = {k: v for k, v in (form["tool_access"].get("fm") or {}).items()
+              if isinstance(v, bool) and v != fm_default(k)}
         out["tool_access"] = {**{k: v for k, v in form["tool_access"].items() if k != "fm"}, **({"fm": fm} if fm else {})}
     return out
 

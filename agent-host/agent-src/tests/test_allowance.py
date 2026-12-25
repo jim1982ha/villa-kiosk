@@ -78,7 +78,10 @@ def test_a_person_gets_the_answers_of_the_window_and_reads_once_when_to_ask_agai
     ask(v, FM, FM)
     assert len(ai.runs) == 3 and len(to(v, FM)) == 4, "asked again: still no run, and the sentence is not repeated"
     ask(v, OWNER, OWNER)
-    assert len(ai.runs) == 4 and to(v, OWNER) == ["All quiet."], "another person is answered"
+    assert len(ai.runs) == 4 and to(v, OWNER)[-1] == "All quiet.", "another person is answered"
+    # the owner read it once, for the two refused messages (owner, 2026-12-25: "telling you when a limit is hit")
+    assert [body(t) for t in to(v, OWNER)[:-1]] == ["Wayan (Facility Manager) has had 3 AI answers in 10min, the most "
+                                                    "one person may get. The next one is free in 7min."]
     clock.t += 7 * 60                                                # the first answer has left the window
     ask(v, FM, FM)
     assert len(ai.runs) == 5 and to(v, FM)[-1] == "All quiet."
@@ -252,3 +255,95 @@ def test_a_continue_pressed_as_the_last_answer_goes_is_not_used_up_for_nothing(t
     ask(v, FM, FM)
     ask(v, FM, FM)
     assert len(ai.runs) == 2
+
+
+# ---------------------------------------------------------------------- the owner is told once per limit and window
+# security audit 2026-12-25, A1-6 ("tell the owner once when a cap is hit"; owner, 2026-12-25: "telling you when a
+# limit is hit")
+def told(v, chat=OWNER):
+    """What the owner's chat was told of limits: the body of each message titled as one."""
+    return [body(t) for t in to(v, chat) if t.startswith(allowance.OWNER_TITLE)]
+
+
+def test_the_owner_is_told_once_per_window_that_a_persons_answers_are_full(tmp_path, monkeypatch):
+    limits(tmp_path, monkeypatch, chat__answers_per_person=2, people__count_window_minutes=10)
+    v, clock, ai = agent(tmp_path, monkeypatch)
+    ask(v, FM, FM)
+    ask(v, FM, FM)
+    assert len(ai.runs) == 2 and told(v) == [], "the last answer of the window: nothing to tell"
+    for _ in range(3):                                                # one more, and they keep writing
+        ask(v, FM, FM)
+        clock.t += 60
+    assert told(v) == ["Wayan (Facility Manager) has had 2 AI answers in 10min, the most one person may get. The next "
+                       "one is free in 10min."], "once, not at each refused message"
+    assert not told(v, FM), "the person reads their own sentence, never the owner's"
+    clock.t += 7 * 60                                                 # 10min after the first two: the window is new
+    ask(v, FM, FM)
+    ask(v, FM, FM)
+    assert len(ai.runs) == 4 and len(told(v)) == 1
+    ask(v, FM, FM)                                                    # full again, in the next window
+    assert len(told(v)) == 2 and told(v)[1].startswith("Wayan (Facility Manager) has had 2 AI answers in 10min")
+
+
+def test_the_owner_is_told_which_chat_is_full_and_who_asked_last(tmp_path, monkeypatch):
+    limits(tmp_path, monkeypatch, chat__answers_per_person=2, chat__answers_per_chat=3)
+    v, _clock, _ai = agent(tmp_path, monkeypatch)
+    for who, name in ((ANNA, "Anna"), (ANNA, "Anna"), (BUDI, "Budi")):
+        ask(v, STAFF, who, name)
+    assert told(v) == []
+    ask(v, STAFF, BUDI, "Budi")                                      # the chat's fourth
+    ask(v, STAFF, BUDI, "Budi")
+    assert told(v) == ["The chat Staff has had 3 AI answers in 1h, the most one chat may get. Budi (Staff, not "
+                       "listed) asked last. The next one is free in 1h."]
+
+
+def test_the_owners_own_limit_is_not_said_twice_in_the_chat_that_just_read_it(tmp_path, monkeypatch):
+    limits(tmp_path, monkeypatch, chat__answers_per_person=1)
+    second = -100777                                                  # a group listed for the owner only
+    v = make_agent(tmp_path, {}, roster=Roster.of(owner=[(OWNER, "Owner"), (second, "Owners")], fm=[(FM, "Wayan")]))
+    v.server_tools = [{"name": "ha_get_state", "annotations": {"readOnlyHint": True}}]
+    v.bot_username = BOT["username"]
+    FakeAI("All quiet.").install(monkeypatch)
+    for _ in range(3):
+        ask(v, OWNER, OWNER)
+    refused = allowance.answers_said(allowance.Over("person", 1, 3600, 3600))
+    assert to(v, OWNER) == ["All quiet.", refused], "their chat reads it as the person, and nothing more"
+    assert told(v, second) == ["Owner (Owner) has had 1 AI answers in 1h, the most one person may get. The next one "
+                               "is free in 1h."], "the owner's other chat reads it, once"
+
+
+def call_service(v, person, chat):
+    """The AI asking for an action in `person`'s turn in `chat`, through its real tool."""
+    from vesta_agent import tool_access
+    from vesta_agent.routing import CONVERSATION, Origin
+    tb = v.toolbox(tool_access.allowed_for(v.policy(), v.server_tools, person.role, chat))
+    tool = next(t for t in tb.tool_objects(person, Origin(chat, CONVERSATION)) if t.name == "ha_call_service")
+    return asyncio.run(tool.handler({"domain": "light", "service": "turn_on", "entity_id": "light.pool"}))
+
+
+def test_the_owner_is_told_once_per_window_that_a_persons_approval_requests_are_full(tmp_path, monkeypatch):
+    limits(tmp_path, monkeypatch, actions__requests_per_person=2, people__count_window_minutes=10)
+    v, clock, _ai = agent(tmp_path, monkeypatch, {"act_enabled": True, "allowed_services": {"light.turn_on": "owner"}})
+    wayan = v.policy().roster.person(FM)
+    call_service(v, wayan, FM)
+    call_service(v, wayan, FM)
+    assert len(v.state.approvals_in("pending")) == 2 and told(v) == [], "the last request of the window is sent"
+    for _ in range(2):
+        call_service(v, wayan, FM)
+    assert len(v.state.approvals_in("pending")) == 2
+    assert told(v) == ["Wayan (Facility Manager) has asked for 2 approvals in 10min, the most one person may ask for. "
+                       "The next one is free in 10min."], "once for the two refused requests"
+    clock.t += 10 * 60
+    call_service(v, wayan, FM)
+    assert len(v.state.approvals_in("pending")) == 3 and len(told(v)) == 1, "the window has passed: sent, nothing told"
+
+
+def test_with_telegram_off_a_full_limit_sends_nothing(tmp_path, monkeypatch):
+    # agent-host/CLAUDE.md: no Telegram call unless `telegram_takeover`
+    limits(tmp_path, monkeypatch, chat__answers_per_person=1)
+    v = make_agent(tmp_path, {}, roster=ROSTER, telegram_on=False)
+    v.server_tools = [{"name": "ha_get_state", "annotations": {"readOnlyHint": True}}]
+    wayan = v.policy().roster.person(FM)
+    assert asyncio.run(v._may_answer(FM, wayan)) is True
+    assert asyncio.run(v._may_answer(FM, wayan)) is False            # full: refused, the owner's message carried out
+    assert v.delivery.tg is None, "no Telegram at all: nothing could be sent"

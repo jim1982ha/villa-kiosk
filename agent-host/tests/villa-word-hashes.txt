@@ -1,0 +1,13 @@
+# SHA-256 of each villa-specific word, lowercased, its parts joined by one space.
+#
+# A COPY of the VESTA Kiosk's list (dev2: tests/forbidden-token-hashes.txt), read by check_villa_words.py beside
+# this file. Hashes only, never a clear word: this repository is public. When the Kiosk's list changes, copy its
+# hashes and its max-ngram here again.
+#
+# max-ngram: 3
+#
+1202d3cbe761181b54f016e06b637db9c79e1682172612a384f78e95caf9802a
+7bdbce7d8b634796d1adcdd56c863cc97fcaa8724a087cb85e41e2f52f62934f
+b71bf54a36832dcd32401106fe6497a3e8b0516e7d0fb70306ad72d2e73f7010
+d3e92369ed02d645f3b5292dc927765260e4288fabb0a7a889e8d21a528f9f86
+de4a768a99da36edb42dcab277eacb2b749732ee2d6b36636494e50acac42989

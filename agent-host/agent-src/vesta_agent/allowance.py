@@ -15,21 +15,32 @@ no AI run; a request no person asked for (the siren's question on a visit, a job
 spending the AI's own work stops as it does without credit: an alert card stays in English, a report is made from its
 figures.
 
+⚠️ THE OWNER IS TOLD ONCE (security audit 2026-12-25, A1-6: "tell the owner once when a cap is hit"; owner,
+2026-12-25: "telling you when a limit is hit"). Only the person who met a limit read it. The owner's chats now read it
+too, once per limit and per window (Pace.owner_due), never at each refused message: who, which limit, its number and
+when one is free again (owner_said), sent as every message the Agent has for the owner (tell_owner: the result
+outcome.Outcome.carry_out carries, like ai_outage's), never in the chat that just read it as the person. The day's
+spending was told already (ai_outage.AiOutage.tell, api_errors.DAILY).
+
 The counts are kept in memory: a restart starts them again, the day's spending is read from the run records.
 """
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from collections import deque
 from datetime import datetime, timezone
-from typing import Callable
+from typing import Awaitable, Callable
 from zoneinfo import ZoneInfo
 
 from vesta_shared.agent_records import run_cost
 from vesta_shared.limits import limit
+from vesta_shared.message_format import ROLE_WORDS
 from vesta_shared.press_words import has, press_answer
 from vesta_shared.status_words import duration
+
+log = logging.getLogger("vesta")
 
 
 def window_s() -> int:
@@ -44,7 +55,8 @@ def answers_per_person() -> int:
     return limit("chat.answers_per_person", 60, unit="answers in the window", group="run", lo=1, hi=10000,
                  says="AI answers one person may get within the window (people.count_window_minutes), in all their "
                       "chats, the owner included.",
-                 reached="The person is told once when to ask again; their messages are not answered until then.",
+                 reached="The person is told once when to ask again, and the owner once per window; their messages are "
+                         "not answered until then.",
                  told="person")
 
 
@@ -52,7 +64,8 @@ def answers_per_chat() -> int:
     return limit("chat.answers_per_chat", 120, unit="answers in the window", group="run", lo=1, hi=10000,
                  says="AI answers one chat may get within the window (people.count_window_minutes), whoever asks in "
                       "it.",
-                 reached="The chat is told once when to ask again; its messages are not answered until then.",
+                 reached="The chat is told once when to ask again, and the owner once per window; its messages are not "
+                         "answered until then.",
                  told="person")
 
 
@@ -60,14 +73,16 @@ def requests_per_person() -> int:
     return limit("actions.requests_per_person", 20, unit="requests in the window", group="run", lo=1, hi=10000,
                  says="Approval requests one person may have sent within the window (people.count_window_minutes), "
                       "the owner included. A request no person asked for (an alert's, the siren's) is never counted.",
-                 reached="No request is sent; the AI tells the person when to ask again.", told="person")
+                 reached="No request is sent; the AI tells the person when to ask again, and the owner is told once per "
+                         "window.", told="person")
 
 
 def requests_per_chat() -> int:
     return limit("actions.requests_per_chat", 40, unit="requests in the window", group="run", lo=1, hi=10000,
                  says="Approval requests asked from one chat within the window (people.count_window_minutes), whoever "
                       "asks in it.",
-                 reached="No request is sent; the AI tells the person when to ask again.", told="person")
+                 reached="No request is sent; the AI tells the person when to ask again, and the owner is told once per "
+                         "window.", told="person")
 
 
 def daily_usd() -> float:
@@ -103,6 +118,7 @@ class Pace:
         self._at: dict[tuple[str, int], deque] = {}
         self._now = now
         self._told: set[tuple[str, int]] = set()
+        self._owner_told: dict[tuple[str, int], float] = {}      # when the owner was last told of each full count
         self._lock = threading.Lock()
 
     def _kept(self, key: tuple[str, int], window: int) -> deque:
@@ -151,6 +167,67 @@ class Pace:
                 return False
             self._told.add(key)
             return True
+
+
+    def owner_due(self, over: Over, person: int | None, chat: int | None) -> bool:
+        """Is the owner to be told of `over`'s full count now? Once per count and per window: True the first time, and
+        again only once a whole window has passed since (never at each refused message)."""
+        key = (over.whose, int(person if over.whose == "person" else chat))
+        with self._lock:
+            now, last = self._now(), self._owner_told.get(key)
+            if last is not None and now - last < over.window_s:
+                return False
+            self._owner_told[key] = now
+            return True
+
+
+#: What is counted, as owner_said names each: the AI's answers (app.Vesta) and the approval requests (actions.Actions).
+ANSWERS, REQUESTS = "answers", "requests"
+#: The title of the owner's message about a limit a person or a chat reached.
+OWNER_TITLE = "A limit was reached"
+_REACHED = {ANSWERS: ("has had {n} AI answers in {window}", "may get"),
+            REQUESTS: ("has asked for {n} approvals in {window}", "may ask for")}
+
+
+def who_said(name: str, role: str | None, listed: bool = True) -> str:
+    """A person as the owner reads them: the name the villa's lists give and the role in its own words ("Wayan
+    (Facility Manager)"). Not `listed` (a member of a listed group with no entry of their own, a person in VESTA): the
+    name alone, which says where they stand already ("Anna (Staff, not listed)", "Owner in VESTA")."""
+    word = ROLE_WORDS.get(role or "")
+    return f"{name} ({word})" if word and listed else name
+
+
+def owner_said(what: str, over: Over, who: str, chat: str) -> str:
+    """What the owner reads, once, when a count is full: who (`who`: who_said; for a chat's count the chat, `chat`, and
+    who asked last), which limit and its number, and when one is free again. Every number the setting's own."""
+    had, may = _REACHED[what]
+    had = had.format(n=over.most, window=duration(over.window_s))
+    free = f"The next one is free in {duration(over.wait_s)}."
+    if over.whose == "person":
+        return f"{who} {had}, the most one person {may}. {free}"
+    return f"The chat {chat} {had}, the most one chat {may}. {who} asked last. {free}"
+
+
+def owner_reads(what: str, over: Over, roster, person, chat: int | None) -> str:
+    """owner_said for `person` (roster.Person) refused in `chat`, in the roster's words: the person by name and role,
+    the chat by the name the villa's lists give it (else what kind of chat it is; VESTA for a conversation there)."""
+    listed = roster.people.get(int(person.telegram_id)) is not None
+    names = roster.names_of(chat) if chat is not None else []
+    said = " / ".join(names) or (roster.chat_label(chat) if chat is not None else "") or "VESTA"
+    return owner_said(what, over, who_said(person.name, person.role, listed), said)
+
+
+async def tell_owner(policy, carry_out: Callable[..., Awaitable], text: str, said_in: int | None) -> None:
+    """`text` (owner_said) to the owner's chats, as every message the Agent has for the owner (`carry_out`:
+    outcome.Outcome.carry_out), but the chat `said_in` that just read the refusal. ⚠️ NEVER RAISES: a message that
+    cannot be sent must not stop the turn that met the limit."""
+    from .routing import Routing
+    try:
+        if Routing(policy).target("owner"):
+            await carry_out({"send": [{"to": "owner", "title": OWNER_TITLE, "text": text}]},
+                            skip=[] if said_in is None else [int(said_in)])
+    except Exception:  # noqa: BLE001
+        log.exception("The owner could not be told of a limit reached")
 
 
 def answers_said(over: Over, lang: str = "en") -> str:

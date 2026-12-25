@@ -346,6 +346,14 @@ Decisions of 2026-09-30 (owner):
   a tool HA MCP marks `readOnlyHint` (and not destructive) can be on. For a person, a skill's `tools:` limits and stops
   NOTHING (owner, 2026-10-10: "only the user role shall control what is available, and the skill shall adjust to it"):
   `unavailable` says what a run lacks, to the AI (read_skill) and on the page ("Works without a tool").
+  The facility manager's groups are on when policy.yaml leaves them out, but `FM_OFF_BY_DEFAULT` (automations, cameras:
+  off unless `tool_access.fm` says true; security audit 2026-12-25, A2-6): `fm_default` / `fm_may` are the one default,
+  read by `fm_denied`, the Rules form and what it writes back (`ui.policy_doc`: only what differs from the default) and
+  the history's words.
+- **`direct` is never accepted for whole kinds of devices** (security audit, 2026-12-25, A2-1): `policy.NO_DIRECT_DOMAINS`
+  (lock, cover, alarm_control_panel, switch, script, scene, button), the one list `read_policy` (the rule is a problem
+  of the file, `not_direct`, and reads as "any"), `check_service` and the Rules form's chip read
+  (tests/test_call_service_shape.py). The siren's own rule (`siren.always_owners`) is apart and stricter.
 - **What the AI may do on text it read is decided in code** (security audit, 2026-12-25; tests/test_ai_boundaries.py).
   A job ON SCHEDULE has no asker: `allowed_for_job` gives it only what its skill lists (`tools:`) plus `JOB_BASE` (owner,
   2026-12-25; a report a person asks for keeps the asker's tools). A skill with AI jobs and no `tools:` says so in
@@ -400,7 +408,11 @@ Decisions of 2026-09-30 (owner):
   (`chat.answers_per_person`, `chat.answers_per_chat`, `actions.requests_per_person`, `actions.requests_per_chat`;
   in memory, the owner counted like anyone), and the day's AI cost read from the run records before any run starts
   (`runner.run`, `ai.daily_spend_usd`, `api_errors.DAILY`: answered like no credit). Never an alert, never a request
-  no person asked for (`tests/test_allowance.py`).
+  no person asked for (`tests/test_allowance.py`). The owner is told once per limit and per window
+  (`Pace.owner_due`; the sentence `owner_said`, sent by `tell_owner` through `Outcome.carry_out`, never in the chat
+  that just read the refusal): the answers from `Vesta._tell_owner_answers`, the requests left by `Actions.request`
+  (it runs in a worker thread) as `Actions.owner_notes` and sent by the tool that asked (`tools.Toolbox`). The day's
+  spending is told by `ai_outage` as before.
 - What the Agent reads again every few minutes is the skill's `rechecks` (skill.yaml), read by recheck.py itself and
   carried to the Kiosk as each fault's `check`; the Kiosk's card and (i) say what the fault says, never a copy.
 - A duration in a fault's title is worded by the Kiosk when shown (`titlePattern` + `since`), only to a Kiosk whose

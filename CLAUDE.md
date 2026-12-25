@@ -31,8 +31,8 @@ refused. The tests run once, in CI: never run `gates` or the whole suite locally
 `$PY agent-host/tools/release.py tests`, which picks the test files naming a file you changed (owner, 2026-11-11).
 
 **The gates** (listed once, in `release.py`): the Kiosk is untouched (`check_isolation.sh`), the app manifest
-(`check_manifest.py`), ruff (compile + undefined names) on the agent's code, no test reading the code's text
-(`inspect.getsource`), and pytest (`agent-src/tests`, plus the
+(`check_manifest.py`), no word of one villa in a tracked file (`check_villa_words.py`: hashes, never the words),
+ruff (compile + undefined names) on the agent's code, no test reading the code's text (`inspect.getsource`), and pytest (`agent-src/tests`, plus the
 host's Kiosk-agreement and release smoke tests). CI then starts each built image as the Supervisor would
 (`container_test.sh`). A new test checks behaviour a person sees, never wording or source text; no test of a fake.
 
