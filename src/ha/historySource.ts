@@ -24,7 +24,7 @@
 // Pure apart from the port: tests/oracles/history_source.mjs.
 
 import { gapsFrom } from "@/utils/historyGaps";
-import { COMPILE_GRACE_MS, finerOutages, missingSlots, PERIOD_MS, statisticsSeries, type StatisticField, type StatisticsPeriod } from "@/utils/statisticsSeries";
+import { COMPILE_GRACE_MS, finerOutages, missingSlots, PERIOD_MS, statisticsSeries, type HistoryStatus, type StatisticField, type StatisticsPeriod } from "@/utils/statisticsSeries";
 import { dropsOf, fiveMinuteSeries, intervalSeries, stepsOfflineInside } from "@/utils/trendInterval";
 import { windowEndingAt } from "@/utils/lineChart";
 import { isNoHistory, NO_RECORD, NOT_KEPT } from "@/utils/stateColors";
@@ -357,12 +357,18 @@ export function stateSinceRequests(ids: readonly string[], gone: readonly string
     gone: { kind: "lastSeen" as const, ids: gone } };
 }
 
-/** The answer of `stateSinceRequests` for `id`; undefined: not read yet. */
+/** The answer of `stateSinceRequests` for `id`; undefined: not read yet, or it could not be read. */
 export function stateSinceAnswer(data: { since: Record<string, StateSince | null>; gone: Record<string, number | null> } | null,
   id: string, live: { state: string; last_changed?: string } | undefined): Pick<StateSince, "at" | "before"> | null | undefined {
   const left = data?.gone[id];
   if (left !== undefined) return left === null ? null : { at: left, before: false };
   return stateSinceNow(data?.since[id], live);
+}
+
+/** One id's answer as a line on screen takes it: "loading" only while the read runs; left out of a finished read (its
+ *  history could not be read: loadOne `eachRead`), `unread`. */
+export function answerOnceRead<T, U>(answer: T | undefined, status: HistoryStatus, unread: U): T | U | "loading" {
+  return answer !== undefined ? answer : status === "loading" ? "loading" : unread;
 }
 
 async function since(port: HistoryPort, id: string, now: number): Promise<StateSince | null> {
@@ -719,6 +725,10 @@ export async function loadOne<R extends HistoryRequest>(port: HistoryPort, r: R,
   const window = requestWindow(r, now);
   const each = async <T>(ids: readonly string[], f: (id: string) => Promise<T>) =>
     Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await f(id)] as const)));
+  // "since when" is one answer per device: one whose history cannot be read is left out, the others keep theirs (owner,
+  // 2026-12-25: one refused read emptied every time of the presence window)
+  const eachRead = async <T>(ids: readonly string[], f: (id: string) => Promise<T>) =>
+    Object.fromEntries((await Promise.all(ids.map((id) => f(id).then((v) => [[id, v] as const], () => [])))).flat());
   switch (r.kind) {
     case "trend":
       return await trend(port, r.ids, r.period ?? "5minute", window, now, early as Early<Record<string, HistorySeries>> | undefined) as HistoryAnswer<R>;
@@ -745,9 +755,9 @@ export async function loadOne<R extends HistoryRequest>(port: HistoryPort, r: R,
       return drawn(await staged.final);
     }
     case "since":
-      return await each(r.ids, (id) => since(port, id, now)) as HistoryAnswer<R>;
+      return await eachRead(r.ids, (id) => since(port, id, now)) as HistoryAnswer<R>;
     case "lastSeen":
-      return await each(r.ids, (id) => lastSeen(port, id, now)) as HistoryAnswer<R>;
+      return await eachRead(r.ids, (id) => lastSeen(port, id, now)) as HistoryAnswer<R>;
   }
 }
 

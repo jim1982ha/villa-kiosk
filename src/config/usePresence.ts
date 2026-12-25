@@ -38,7 +38,7 @@ export function usePresence(): VillaPresence | null {
 /** Why — the people and sensors the picked sensor watches, each with when its state really began (its window). */
 export function usePresenceWhy(): PresenceWhy {
   const { entities } = useHA();
-  const { config } = useConfig();
+  const { config, resolvedRooms } = useConfig();
   const sinceOf = useStateSince(presenceWatched(config.presenceSensor, entities));
-  return presenceWhy(config.presenceSensor, entities, sinceOf, config.entityMap);
+  return presenceWhy(config.presenceSensor, entities, sinceOf, config.entityMap, resolvedRooms);
 }

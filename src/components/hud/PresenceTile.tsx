@@ -136,7 +136,7 @@ export function PresencePanel({ presence: p, when, why, showPeople, showMovement
                     villa's; the villa's Occupied / Empty band replaces it, under "now") */}
                 <ul className="presence-list">
                   <Row entityId={act.entityId} name={act.name} tip={act.full || undefined}
-                    said={act.moving ? "moving now" : `quiet since ${since(act.at)}`} />
+                    said={act.moving ? "moving now" : since(act.at) || "quiet"} />
                 </ul>
               </>
             ) : <EmptyLine>{why.listsSensors ? "None of the sensors this one watches reports." : "This sensor does not list the sensors it watches."}</EmptyLine>}

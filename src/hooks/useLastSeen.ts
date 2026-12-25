@@ -5,13 +5,12 @@
 
 import { useMemo } from "react";
 import type { MissingSeen } from "@/utils/deviceHealth";
+import { answerOnceRead } from "@/ha/historySource";
 import { useHistorySource } from "./useHistorySource";
 
 /** `entityId` null: nothing to ask. "loading" until the history answers; "unknown" when it could not be read. */
 export function useLastSeen(entityId: string | null): MissingSeen | "loading" {
   const requests = useMemo(() => (entityId ? { seen: { kind: "lastSeen" as const, ids: [entityId] } } : null), [entityId]);
   const { data, status } = useHistorySource(requests);
-  if (!entityId || status === "failed") return "unknown";
-  const seen = data?.seen[entityId];
-  return seen === undefined ? "loading" : seen;
+  return entityId ? answerOnceRead(data?.seen[entityId], status, "unknown" as const) : "unknown";
 }
