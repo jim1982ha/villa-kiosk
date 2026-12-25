@@ -383,6 +383,28 @@ async def key_refused() -> tuple[int | None, int] | None:
     return getattr(LINK, "status", None), int((time.monotonic() - began) * 1000)
 
 
+#: the token counts a record keeps: all zero for a run that never reached Anthropic
+TOKEN_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+
+
+def run_record(settings, terms, asked, *, model: str | None = None, cost: float | None = 0.0, stopped: bool = False,
+               denied: list | None = None, error: str | None = None, tokens: dict | None = None,
+               turns: int | None = None, ms: int | None = None, problem: str | None = None,
+               steps: list | None = None, skills: list | None = None, session: tuple | None = None) -> dict:
+    """One run's record (state.log RUN / RUN_CUT: a row of the Costs tab), whichever way the run ended: each ending
+    gives only what differs. `model`: the one the run was started with (none: its terms'); `tokens`: none given, a run
+    that never reached Anthropic (all zero); `steps`: already kept_steps; `skills`: those the AI read or ran;
+    `session`: (the conversation, its running total) — a cut run has neither, so its record names none."""
+    rec = {"who": terms.who, "cost_usd": cost, "stopped_at_limit": stopped, "denied": [] if denied is None else denied,
+           "error": error, "profile": terms.profile, "model": terms.model if model is None else model,
+           "tokens": {k: 0 for k in TOKEN_KEYS} if tokens is None else tokens, "turns": turns, "ms": ms,
+           "asked": kept_asked(asked, _secrets(settings)), "problem": problem, "steps": [] if steps is None else steps,
+           "skills": skills_of(terms.skill, skills or [])}
+    if session is not None:
+        rec["session"], rec["session_total_usd"] = session
+    return rec
+
+
 async def run(settings, system_prompt: str, prompt: str, kit, terms, state, resume: str | None = None,
               asked: str | None = None, image: tuple[str, str] | list[tuple[str, str]] | None = None) -> RunResult:
     """One run: `kit` its built tools (tools.Toolbox.for_run), `terms` its brain, limit and record (turn.Terms);
@@ -396,11 +418,7 @@ async def run(settings, system_prompt: str, prompt: str, kit, terms, state, resu
         status, ms = refused
         err = f"api error {status}" if status else "api error"
         log.warning("Anthropic: %s (asked again before starting the AI%s)", KEY, f", HTTP {status}" if status else "")
-        none = {k: 0 for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
-        state.log(RUN, {"who": terms.who, "cost_usd": 0.0, "stopped_at_limit": False, "denied": [], "error": err,
-                        "profile": terms.profile, "model": terms.model, "tokens": none, "turns": 1, "ms": ms,
-                        "asked": kept_asked(asked, _secrets(settings)), "problem": KEY, "steps": [],
-                        "skills": skills_of(terms.skill, []), "session": resume, "session_total_usd": None})
+        state.log(RUN, run_record(settings, terms, asked, error=err, problem=KEY, turns=1, ms=ms, session=(resume, None)))
         return RunResult("", resume, False, 0.0, [], err, KEY)
     if allowance.day_spent(state, settings.timezone):
         # ⚠️ NO RUN PAST THE DAY'S SPENDING (security audit 2026-12-25, A2-5: the only limit was each reply's own, so a
@@ -409,11 +427,7 @@ async def run(settings, system_prompt: str, prompt: str, kit, terms, state, resu
         log.warning("The AI has cost %s USD today, the most it may in one day (ai.daily_spend_usd): no run started "
                     "for %s", allowance.daily_usd(), terms.who)
         err = "the day's spending reached"
-        none = {k: 0 for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")}
-        state.log(RUN, {"who": terms.who, "cost_usd": 0.0, "stopped_at_limit": False, "denied": [], "error": err,
-                        "profile": terms.profile, "model": terms.model, "tokens": none, "turns": 0, "ms": 0,
-                        "asked": kept_asked(asked, _secrets(settings)), "problem": DAILY, "steps": [],
-                        "skills": skills_of(terms.skill, []), "session": resume, "session_total_usd": None})
+        state.log(RUN, run_record(settings, terms, asked, error=err, problem=DAILY, turns=0, ms=0, session=(resume, None)))
         return RunResult("", resume, False, 0.0, [], err, DAILY)
     clean_environ()
     # the library's first load takes over a second (longer on the villa's small computer): in a thread, so the
@@ -437,11 +451,8 @@ async def run(settings, system_prompt: str, prompt: str, kit, terms, state, resu
         # ⚠️ A RUN CUT BY A STOP IS A RUN (owner, 2026-10-15: two /investigate cut by updates were missing from the Costs
         # tab, though Anthropic billed them): recorded with what it had used — its tokens so far; its cost is reported
         # by Anthropic only at a run's end, so the record says it was cut rather than guess a price
-        state.log(RUN_CUT, {"who": terms.who, "cost_usd": None, "stopped_at_limit": False, "denied": [],
-                        "error": None, "profile": terms.profile, "model": opts.model, "tokens": c.partial_tokens(),
-                        "turns": None, "ms": None, "asked": kept_asked(asked, _secrets(settings)), "problem": None,
-                        "steps": kept_steps(c.steps, _secrets(settings)),
-                        "skills": skills_of(terms.skill, c.skills)})
+        state.log(RUN_CUT, run_record(settings, terms, asked, model=opts.model, cost=None, tokens=c.partial_tokens(),
+                                      steps=kept_steps(c.steps, _secrets(settings)), skills=c.skills))
         raise
     except Exception as e:  # noqa: BLE001
         c.fail(e)
@@ -460,8 +471,7 @@ async def run(settings, system_prompt: str, prompt: str, kit, terms, state, resu
                     f", HTTP {c.status}" if c.status else "")
     # ⚠️ WHAT THE COSTS TAB SHOWS (owner, 2026-10-01): the brain, the model and the tokens of each run, with
     # what was asked — never the answer, never a secret. Before 0.6.9 only who and the cost were kept.
-    tokens = {k: usage.get(k) for k in ("input_tokens", "output_tokens", "cache_read_input_tokens",
-                                         "cache_creation_input_tokens") if isinstance(usage.get(k), int)}
+    tokens = {k: usage.get(k) for k in TOKEN_KEYS if isinstance(usage.get(k), int)}
     # ⚠️ THIS RUN'S COST, NOT THE CONVERSATION'S (owner, 2026-10-19): the SDK's figure is the resumed conversation's
     # running total (agent_records.session_before); the record keeps both, the next run of the conversation reads it
     total = cost
@@ -472,13 +482,10 @@ async def run(settings, system_prompt: str, prompt: str, kit, terms, state, resu
     retrying = bool(err and resume and not texts and problem not in NO_RETRY)
     if not (retrying and not cost):
         # a resume that failed before doing anything is retried below as the same run: one row for one question
-        state.log(RUN, {"who": terms.who, "cost_usd": cost, "stopped_at_limit": stopped, "denied": denied, "error": err,
-                        "profile": terms.profile,
-                        "model": opts.model, "tokens": tokens, "turns": turns, "ms": ms,
-                        "asked": kept_asked(asked, _secrets(settings)), "problem": problem,
-                        # ⚠️ THE TOOLS IT USED (0.6.42): the Costs tab's "Tools used", and how often each tool is used
-                        "steps": steps, "skills": skills_of(terms.skill, c.skills),
-                        "session": session_id, "session_total_usd": total})
+        # ⚠️ THE TOOLS IT USED (0.6.42): `steps` is the Costs tab's "Tools used", and how often each tool is used
+        state.log(RUN, run_record(settings, terms, asked, model=opts.model, cost=cost, stopped=stopped, denied=denied,
+                                  error=err, tokens=tokens, turns=turns, ms=ms, problem=problem, steps=steps,
+                                  skills=c.skills, session=(session_id, total)))
     if LINK is not None and not retrying and (problem or not err):
         # every run of the AI says how it ended, whoever started it (ai_link.py: the photo pick and the translations
         # went round the one that told the button and the owner); a failure of no known kind says nothing

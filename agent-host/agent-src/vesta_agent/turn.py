@@ -25,7 +25,7 @@ from vesta_shared import agent_records
 
 from . import runner, tool_access
 from .policy import PROFILES
-from .routing import CONVERSATION, Origin
+from .routing import CONVERSATION, Asker, Origin
 
 
 @dataclass(frozen=True)
@@ -45,7 +45,7 @@ class Terms:
     # person asked, so every message goes to their chat (routing.Origin.holds)
     audience: tuple[str, ...] | None = None
     # the turn was started by the person's own written or spoken words (never a Continue, the engine's follow-up, a
-    # photo or a job): the only kind of turn a `direct` action may run in at once (actions.Actions.request)
+    # photo or a job): the only kind of turn a `direct` action may run in at once (routing.Asker.direct_now)
     own_words: bool = False
 
     @property
@@ -203,7 +203,8 @@ class Turns:
         outside = getattr(tb, "outside", None)
         if outside is not None and resume and self.state.read_outside(resume):
             outside.append(EARLIER_TURN)
-        kit = tb.for_run(person, origin, audience=terms.audience, own_words=terms.own_words)
+        # who this turn is for, as one value: the tools read it, and it answers "may a direct action run at once"
+        kit = tb.for_run(Asker(person, origin, terms.audience, terms.own_words))
         res = None
         try:
             res = await runner.run(run_settings, self.system_prompt(), prompt, kit, terms, self.state, resume=resume,

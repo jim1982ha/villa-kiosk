@@ -115,8 +115,8 @@ Decisions of 2026-09-30 (owner):
   None — never "Sent." for what did not arrive; a message on behalf of a job
   asked for in a chat is its result, job_notices); `script_run.py` runs and
   judges every skill command (AI, job, page: one verdict, one record);
-  `tool_access` decides the AI's tools and `Toolbox.for_run` builds exactly
-  them, names read off the built tools. Tests use ONE Telegram stand-in,
+  `tool_access` decides the AI's tools and `Toolbox.for_run(asker)` builds exactly
+  them, names read off the built tools (`routing.Asker`: who the turn is for, one value made in `turn.Turns._run`). Tests use ONE Telegram stand-in,
   `tests/telegram_fake.py`, and ONE AI stand-in, `tests/ai_fake.py` (FakeAI). 0.12.66: the page is ES modules —
   `static/app.js` (entry: theme, tab clicks, `page.views`) imports
   `core.js` (shared state `page`, helpers, dialog, `go`), `costs.js`,
@@ -353,7 +353,9 @@ Decisions of 2026-09-30 (owner):
   job's own audience only (`routing.job_audience`: its `to` and `also_to`, carried by `turn.Terms.audience`), at most
   `tools.job_messages()` per run; a request it raises says `actions.NOBODY_ASKED`. A `direct` action runs at once only
   with `own_words` (the person's written or spoken words started the turn: app._converse → `Terms.own_words`) and
-  while the conversation has read nothing but `tool_access.NAMES_ITS_DEVICES` and searched no web (`Toolbox.outside`,
+  while the conversation has read nothing but `tool_access.NAMES_ITS_DEVICES` and searched no web: answered in one
+  place, `routing.Asker.direct_now(outside, searched)` (the person, where they asked, a job's audience and
+  `own_words` are one frozen `Asker`, built in `turn.Turns._run` and given to `Toolbox.for_run`). (`Toolbox.outside`,
   kept with the resumed conversation by `turn.Turns._run`: State `convread:<conversation>`, gone with it); else it
   is an ordinary request. A guest has `GUEST_TOOLS` = those look-ups and the web: no log, overview or read_skill, and
   an answer the guest filter cannot read is withheld (`without_hidden(strict=True)`). `OWNER_ONLY` (ha_eval_template:
@@ -879,7 +881,8 @@ climbing reply after reply.
   were right; every later reply of a conversation showed the conversation so far.
 - **Skills**: `runner.skills_of(terms.skill, collected)` — `Terms.skill` is the skill a run was started for (an AI job's
   declaring skill via `Turns.job(..., skill)`; a command's via `chat_terms(..., skill)`), then each `read_skill` /
-  `run_skill_script` `skill` argument the AI passed, in order, once each — recorded as RUN/RUN_CUT `skills`;
+  `run_skill_script` `skill` argument the AI passed, in order, once each — recorded as RUN/RUN_CUT `skills`
+  (every ending's record is built by `runner.run_record`: answered, cut, a refused key, the day's spending);
   `status.costs` serves `skills` (empty for older rows); `costs.js usedSkills` draws chips, "—" for none.
 
 ## A command a reply suggests, as a button (owner, 2026-10-19, 0.12.271)

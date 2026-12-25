@@ -60,6 +60,30 @@ class Origin:
         return self.kind == CONVERSATION
 
 
+@dataclass(frozen=True)
+class Asker:
+    """Who one AI turn is for, decided once before it runs (turn.Turns._run, from its Terms) and handed whole to the
+    run's tools (tools.Toolbox.for_run): the person (roster.Person; None: a job, an alert hook), where they asked
+    (None: on schedule), a scheduled job's own readers (turn.Terms.audience), and whether the person's own written or
+    spoken words started the turn (turn.Terms.own_words: never a Continue, a photo or a job)."""
+    person: object | None = None
+    origin: Origin | None = None
+    audience: tuple[str, ...] | None = None
+    own_words: bool = False
+
+    @property
+    def role(self) -> str | None:
+        return self.person.role if self.person else None
+
+    def direct_now(self, outside, searched) -> bool:
+        """May a `direct` action run at once now, without its Approve button? Only in a turn a known person's own
+        words started, in a conversation, and while that conversation has read nothing but device look-ups
+        (`outside`: tools.Toolbox.outside) and searched no web (`searched`). The one place this is answered; the
+        villa's own rules for the action come after it (actions.Actions.request)."""
+        return bool(self.own_words and self.person is not None and self.origin is not None
+                    and self.origin.is_conversation and not outside and not searched)
+
+
 class Routing:
     def __init__(self, policy: Policy):
         self.policy = policy
