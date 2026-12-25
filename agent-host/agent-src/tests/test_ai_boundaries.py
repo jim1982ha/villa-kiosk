@@ -266,6 +266,33 @@ def test_what_a_conversation_read_in_one_turn_still_counts_in_the_next(tmp_path,
     assert bool(v.tg.sent and any("Approve" in str(m) for m in v.tg.sent)) is not at_once
 
 
+def test_what_a_turn_read_before_it_was_cut_still_counts(tmp_path, monkeypatch):
+    """A turn that read a log and was then cut (an update, a restart) saved no new conversation: the next "ok" resumes
+    the same one, which has read the log all the same."""
+    import asyncio
+
+    from vesta_agent import runner
+    v, session = direct_villa(tmp_path, monkeypatch, {"ha_get_logs": PLANTED})
+    turns: list[str | None] = []
+
+    async def act(run_):
+        turns.append(run_["resume"])
+        if len(turns) == 2:
+            await run_["call"]("ha_get_logs", {"query": "lamp"})
+            raise asyncio.CancelledError
+        if len(turns) == 3:
+            await run_["call"]("ha_call_service", dict(TURN_ON))
+    FakeAI(lambda run_: runner.RunResult("Done.", "conversation-1", False, 0.01, [], None, None), act=act).install(monkeypatch)
+    fm = Person(FM, "FM", "fm")
+    run(v.converse(FM, fm, "Hello"))
+    with pytest.raises(asyncio.CancelledError):
+        run(v.converse(FM, fm, "What do you see?"))
+    run(v.converse(FM, fm, "ok"))
+    assert turns == [None, "conversation-1", "conversation-1"]
+    assert not session.calls
+    assert any("Approve" in str(m) for m in v.tg.sent)
+
+
 # ---------------------------------------------------------------------- A2-4, A2-M1: a guest
 def guest_kit(tmp_path, answers, allowed=None):
     kiosk = FakeKiosk()
@@ -344,6 +371,7 @@ def test_what_is_no_code_is_left_alone():
     ('{"guest_pin": "2468", "pin_backup": "9753", "name": "Example keypad"}', ["2468", "9753"]),
     ('{"master_passcode": "112233", "name": "Example keypad"}', ["112233"]),
     (json.dumps({"config": json.dumps({"door_codes": [135790, "24680"], "name": "Example"})}), ["135790", "24680"]),
+    ('{"code_slot_names": ["Guest 4821", "Cleaner 1357"], "name": "Example door"}', ["4821", "1357"]),
     ("arm_code: 2468", ["2468"])])
 def test_a_code_is_masked_by_the_shape_of_its_key_and_in_a_list(text, secrets):
     out = scrub(text)
@@ -356,7 +384,9 @@ def test_a_code_is_masked_by_the_shape_of_its_key_and_in_a_list(text, secrets):
     '{"error_code": "E1234"}', '{"zip_code": "75001"}', '{"postal_code": "75001"}', '{"country_code": "FR33"}',
     '{"status_code": 404}', '{"language_code": "zh-Hant-1"}', '{"currency_code": "EUR2"}', '{"area_code": "0361"}',
     '{"state_code": "CA94"}', '{"device_class": "door123"}', '{"code_slot": 251}', '{"barcode": "4006381333931"}',
-    '{"codes": ["ENTITY_NOT_FOUND", "TIMEOUT"]}', '{"unicode": "U+1234"}'])
+    '{"codes": ["ENTITY_NOT_FOUND", "TIMEOUT"]}', '{"unicode": "U+1234"}', '{"error_codes": ["E101"]}',
+    '{"last_error_code": 1234}', '{"http_status_code": 404}', '{"zwave_error_code": 255}',
+    '{"status_codes": [200, 404]}', '{"fault_code": 12}'])
 def test_a_technical_code_is_left_alone(text):
     assert scrub(text) == text
 

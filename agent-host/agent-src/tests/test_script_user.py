@@ -15,6 +15,7 @@ import stat
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 import zipfile
 from datetime import datetime, timezone
@@ -401,6 +402,20 @@ def test_a_program_a_script_leaves_running_ends_with_the_script(tmp_path):
     while running(int(out)) and datetime.now(timezone.utc).timestamp() < deadline:
         threading.Event().wait(0.05)
     assert not running(int(out))
+
+
+def test_a_script_that_ended_gives_its_answer_though_a_program_it_left_holds_its_output(tmp_path):
+    """The left program keeps the script's output open for a minute: the answer comes when the script ends, not then."""
+    s = settings(str(tmp_path))
+    sk = _probe(s, "import os, time\n"
+                   "if os.fork() == 0:\n"
+                   "    time.sleep(60)\n"
+                   "    os._exit(0)\n"
+                   "print('the answer')\n")
+    began = time.monotonic()
+    code, out, err = skills.run_script(s, sk, "p.py", [], timeout=20)
+    assert (code, out) == (0, "the answer"), err
+    assert time.monotonic() - began < 10
 
 
 def test_a_link_a_script_leaves_in_a_folder_of_the_out_folder_is_removed(tmp_path):

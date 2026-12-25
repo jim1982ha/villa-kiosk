@@ -216,14 +216,14 @@ def test_the_last_place_of_the_window_goes_once_however_many_ask_at_once():
     start = threading.Barrier(20)
 
     def one():
-        start.wait()
+        start.wait(timeout=20)
         got.append(pace.take(FM, FM))
     threads = [threading.Thread(target=one) for _ in range(20)]
     for t in threads:
         t.start()
     for t in threads:
-        t.join()
-    assert got.count(None) == 1 and all(isinstance(o, allowance.Over) for o in got if o is not None)
+        t.join(timeout=20)
+    assert len(got) == 20 and got.count(None) == 1 and all(isinstance(o, allowance.Over) for o in got if o is not None)
 
 
 def test_a_continue_pressed_as_the_last_answer_goes_is_not_used_up_for_nothing(tmp_path, monkeypatch):

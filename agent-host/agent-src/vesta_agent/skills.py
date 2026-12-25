@@ -76,6 +76,7 @@ import shlex
 import shutil
 import signal
 import subprocess
+import tempfile
 import sys
 import time
 from . import script_user
@@ -1331,24 +1332,35 @@ def run_script(settings, skill: Skill, script: str, args: list[str], timeout: in
     # ⚠️ ITS OWN PROCESS GROUP, ENDED WITH IT (review of 2026-12-25): a program the script left running (a fork) outlived
     # it as the script user, and could plant a link in the out folder after it was cleaned (script_user.after_run), for
     # the agent to follow. Every process of the script's group is stopped when it ends or takes too long.
-    try:
-        p = subprocess.Popen(cmd, cwd=settings.out_dir, env=script_env(settings, skill), stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, text=True, start_new_session=True, **who)
-    except (OSError, subprocess.SubprocessError) as e:
-        script_user.after_run(settings)
-        return 126, "", f"The script could not be started as the \"{script_user.USER}\" user ({type(e).__name__})."
-    try:
-        out, err = p.communicate(timeout=timeout or script_timeout_s())
-    except subprocess.TimeoutExpired:
-        return 124, "", "The script took too long and was stopped."
-    finally:
-        _end_group(p)
-        script_user.after_run(settings)
+    # ⚠️ WHAT IT PRINTS GOES TO TWO FILES OF THE AGENT'S, NOT TO PIPES (review of 2026-12-25): reading a pipe waits for
+    # everyone who holds it, so a script that ended but left a program holding its output kept this run waiting to the
+    # time limit, and its answer was lost. The run waits for the script alone, ends its group, then reads the files.
+    with tempfile.TemporaryFile() as fout, tempfile.TemporaryFile() as ferr:
+        try:
+            p = subprocess.Popen(cmd, cwd=settings.out_dir, env=script_env(settings, skill), stdout=fout,
+                                 stderr=ferr, stdin=subprocess.DEVNULL, start_new_session=True, **who)
+        except (OSError, subprocess.SubprocessError) as e:
+            script_user.after_run(settings)
+            return 126, "", f"The script could not be started as the \"{script_user.USER}\" user ({type(e).__name__})."
+        try:
+            p.wait(timeout=timeout or script_timeout_s())
+        except subprocess.TimeoutExpired:
+            return 124, "", "The script took too long and was stopped."
+        finally:
+            _end_group(p)
+            script_user.after_run(settings)
+        out, err = (_printed(f) for f in (fout, ferr))
     lines = limit("errors.script_stderr_lines", 5, unit="lines", group="ai", lo=1, hi=200,
                   says="Lines of a failed script's own error output kept with its answer (what the AI and the page "
                        "read).",
                   reached="Only the last lines are kept.", told="")
     return p.returncode, (out or "").strip(), "\n".join((err or "").strip().splitlines()[-lines:])
+
+
+def _printed(f) -> str:
+    """What a script wrote to one of its two output files, as text."""
+    f.seek(0)
+    return f.read().decode("utf-8", "replace")
 
 
 def _end_group(p: subprocess.Popen) -> None:

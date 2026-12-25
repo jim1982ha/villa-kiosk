@@ -204,10 +204,15 @@ class Turns:
         if outside is not None and resume and self.state.read_outside(resume):
             outside.append(EARLIER_TURN)
         kit = tb.for_run(person, origin, audience=terms.audience, own_words=terms.own_words)
-        res = await runner.run(run_settings, self.system_prompt(), prompt, kit, terms, self.state, resume=resume, asked=asked,
-                               image=image)
-        if res.session_id and (outside or getattr(tb, "searched", None)):
-            self.state.mark_read_outside(res.session_id)
+        res = None
+        try:
+            res = await runner.run(run_settings, self.system_prompt(), prompt, kit, terms, self.state, resume=resume,
+                                   asked=asked, image=image)
+        finally:
+            # also when the turn was cut (an update, a restart): the conversation it resumed has read it all the same
+            if outside or getattr(tb, "searched", None):
+                for conversation in {resume, res.session_id if res else None} - {None, ""}:
+                    self.state.mark_read_outside(conversation)
         out = TurnResult(res.text, res.session_id, res.stopped_at_limit, res.cost_usd, res.problem, res.error,
                          list(tb.photos), terms.limit_usd, list(tb.approvals), sent=getattr(tb, "sent", 0),
                          earlier=getattr(res, "earlier", ""), attached=list(getattr(tb, "attached", [])),
