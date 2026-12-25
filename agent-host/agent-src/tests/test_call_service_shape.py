@@ -259,8 +259,8 @@ def test_a_direct_rule_for_such_a_device_asks_for_approval_and_the_owner_reads_w
     # where the file's problems are shown (the log at each change, the page's save): the rule, and why
     said = problems(raw)
     assert said == [f'{domain}.{service}: "At once, no approval required" is not accepted for '
-                    f"{domain} actions, which never run at once. Until you pick another choice for this line, the "
-                    "owner or the facility manager approves."]
+                    f"{domain} actions, which never run at once. Until you pick another choice for this line, it is "
+                    'read as "Owner or Facility Manager approval required".']
     # ...and it does not stop the page saving the file: a file written before this rule would let nothing be saved
     from vesta_agent.policy import blocks_save
     from vesta_agent.ui.changes import PageFiles

@@ -245,7 +245,7 @@ export function rulesForms(doc, jobs = [], tools = null) {
     h("input", { type: "number", ...bounds("approval_ttl_minutes"), value: f.approval_ttl_minutes, "aria-label": W("approval_ttl_minutes"),
                  oninput: on((t) => (f.approval_ttl_minutes = num(t.value))) }), null,
     [h("span", {}, "min"), infoButton(W("approval_ttl_minutes"), "An Approve or Refuse button older than this does nothing: the person asks again.")]);
-  const services = cardWith(ttl, place("actions"), "One line per service of the villa's system, and who decides. Anything not listed is refused. Restarts, shell commands, toggles and the like are refused whatever this says. For \"Approval required for selected devices (others refused)\", select the devices on the same line: the agent asks for approval for those. Any other device of that kind it will not act on at all: it answers that the device is not on the list, and no approval request is sent.",
+  const services = cardWith(ttl, place("actions"), "One line per service of the villa's system, and who decides. Anything not listed is refused. Restarts, shell commands, toggles and the like are refused whatever this says. For \"Owner or Facility Manager approval required (Selected devices only)\", select the devices on the same line: the agent asks for approval for those. Any other device of that kind it will not act on at all: it answers that the device is not on the list, and no approval request is sent.",
     ...editTable(svcRows, {
       add: "Add a service", blank: () => ["", "any"], per: 10,      // 10 lines a page (owner, 2026-10-06)
       changed: () => { f.allowed_services = Object.fromEntries(svcRows.filter(([k]) => k)); },

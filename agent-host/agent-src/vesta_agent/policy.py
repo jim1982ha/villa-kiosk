@@ -101,9 +101,8 @@ NO_DIRECT_DOMAINS = ("lock", "cover", "alarm_control_panel", "switch", "script",
 def not_direct(svc: str) -> str:
     """What the owner reads about a rule of the file that marks `svc` (domain.service) as direct, where every problem
     of the file is shown (problems)."""
-    direct, asks = RULE_WORDS["direct"], RULE_WORDS["any"]
-    return (f"{svc}: \"{direct[0].upper()}{direct[1:]}\" {NOT_DIRECT_SAYS} {svc.split('.')[0]} actions, which never "
-            f"run at once. Until you pick another choice for this line, {asks}.")
+    return (f"{svc}: \"{RULE_WORDS['direct']}\" {NOT_DIRECT_SAYS} {svc.split('.')[0]} actions, which never run at "
+            f"once. Until you pick another choice for this line, it is read as \"{RULE_WORDS['any']}\".")
 
 
 #: What marks a problem that is shown but does not stop the file being saved (blocks_save).
@@ -514,12 +513,13 @@ class Policy:
 RULE_WORDS = {
     # the roles in their one set of words (message_format.ROLE_WORDS; owner, 2026-10-17: never a role's word written
     # twice — a renamed role would leave these behind)
-    "any": f"the {ROLE_WORDS['owner'].lower()} or the {ROLE_WORDS['fm'].lower()} approves",
-    "owner": f"only the {ROLE_WORDS['owner'].lower()} approves",
-    # owner, 2026-12-25: "only the devices chosen beside it, then approval" read as either of two things, neither
-    # right, and "no approval when someone on the villa's lists asks" was "a weird way of saying it"
-    "listed": "approval required for selected devices (others refused)",
-    "direct": "at once, no approval required",
+    # ⚠️ THE OWNER'S OWN WORDS, EACH (2026-12-25), written as the page shows them: "only the devices chosen beside it,
+    # then approval" read as either of two things, neither right, and "no approval when someone on the villa's lists
+    # asks" was "a weird way of saying it". A sentence that names a choice quotes it whole.
+    "any": f"{ROLE_WORDS['owner']} or {ROLE_WORDS['fm']} approval required",
+    "owner": f"{ROLE_WORDS['owner']} approval required",
+    "listed": f"{ROLE_WORDS['owner']} or {ROLE_WORDS['fm']} approval required (Selected devices only)",
+    "direct": "At once, no approval required",
 }
 RULES = tuple(RULE_WORDS)
 ENTITY_LISTS = {"owner_only_entities": None, "excluded_entities": None, "switch_entities": "switch",
@@ -531,7 +531,7 @@ SIREN_DOMAINS = ("switch", "siren")
 ACTIONABLE = ("lock", "cover", "switch", "light", "fan", "climate", "script", "scene", "button", "input_button",
               "siren", "input_boolean", "media_player", "valve", "water_heater", "vacuum", "alarm_control_panel")
 _LIST_WORDS = {
-    "switch_entities": ("Switches it may turn on or off", 'Only for the switch lines set to "Approval required for selected devices".'),
+    "switch_entities": ("Switches it may turn on or off", 'Only for the switch lines set to "… approval required (Selected devices only)".'),
     "scene_allowlist": ("Scenes it may start", "A scene can do anything: add one only after reading it."),
     "script_allowlist": ("Scripts it may run", "Same care as scenes."),
     "button_allowlist": ("Buttons it may press", "Never a restart button."),
