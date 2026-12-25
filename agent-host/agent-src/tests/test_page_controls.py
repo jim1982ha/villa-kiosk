@@ -323,10 +323,20 @@ def test_the_rules_form_says_every_switch_on_or_off_and_writes_the_files_shape_b
     assert f["agent_tools"] == {"web_search": False, "create_ticket": False, "start_job": True, "agent_status": True}
     assert f["tool_access"]["fm"]["cameras"] is False and f["tool_access"]["fm"]["states"] is True
     f["agent_tools"].update(web_search=True, create_ticket=True, start_job=False)
+    # left out of the file, the facility manager's automations and cameras are off (owner, 2026-12-25): the form says so
+    assert to_form("")["tool_access"]["fm"] == {**{k: True for k in f["tool_access"]["fm"]}, "automations": False,
+                                                "cameras": False}
     f["tool_access"]["fm"].update(cameras=True, logs=False)
     out = yaml.safe_load(apply_form(text, f))
     assert out["settings"]["web_search"] is True and out["agent_tools"] == {"start_job": False}
-    assert out["tool_access"] == {"fm": {"logs": False}}
+    # only what differs from a group's default is written: the cameras switched ON are, since 2026-12-25
+    assert out["tool_access"] == {"fm": {"cameras": True, "logs": False}}
+    assert to_form(yaml.safe_dump(out))["tool_access"]["fm"]["cameras"] is True              # and read back on
+    # the page's history says the change from what was in force: off (left out) to on, and nothing for a group written
+    # as its default
+    from vesta_agent.history import policy_change
+    assert policy_change("", "tool_access:\n  fm:\n    cameras: true\n") == "The facility manager may use: Cameras: off → on"
+    assert policy_change("", "tool_access:\n  fm:\n    cameras: false\n    logs: true\n") == "comments or layout only"
     assert yaml.safe_load(apply_form("", to_form(""))) in (None, {})                       # nothing written by default
 
 

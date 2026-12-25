@@ -74,6 +74,28 @@ def test_the_facility_manager_loses_what_tool_access_refuses_and_so_does_their_c
     assert "ha_get_state" in names(agent, fm, Origin(FM, CONVERSATION))
 
 
+def test_the_facility_managers_automations_and_cameras_are_off_until_the_file_says_true(agent):
+    # security audit 2026-12-25, A2-6 (owner, 2026-12-25: "the Facility Manager's automation and camera tools off by
+    # default"): left out of the file they were on
+    agent.server_tools = SERVER + [{"name": "ha_get_logs", "annotations": RO},
+                                   {"name": "ha_get_automation_traces", "annotations": RO}]
+    policy_edit(agent, ha_read_tools=["ha_get_state", "ha_get_camera_image", "ha_get_logs", "ha_get_automation_traces"])
+    owner, fm = Person(OWNER, "Owner", "owner"), Person(FM, "FM", "fm")
+    off = {"ha_get_camera_image", "ha_get_automation_traces"}
+    got = names(agent, fm, Origin(FM, CONVERSATION))
+    assert not got & off                                                       # nothing said: off
+    assert {"ha_get_state", "ha_get_logs", "start_job"} <= got                        # every other group as before: on
+    assert off <= names(agent, owner, Origin(OWNER_CHAT, CONVERSATION))       # the owner: everything switched on
+    assert not names(agent, owner, Origin(FM_CHAT, CONVERSATION)) & off       # never more in the facility manager's chat
+    # a file that says so keeps what it says, each group by itself
+    policy_edit(agent, tool_access={"fm": {"cameras": True}})
+    got = names(agent, fm, Origin(FM, CONVERSATION))
+    assert "ha_get_camera_image" in got and "ha_get_automation_traces" not in got
+    policy_edit(agent, tool_access={"fm": {"automations": True, "cameras": False, "logs": False}})
+    got = names(agent, fm, Origin(FM, CONVERSATION))
+    assert "ha_get_automation_traces" in got and "ha_get_camera_image" not in got and "ha_get_logs" not in got
+
+
 def test_an_own_tool_switched_off_does_not_exist_for_the_ai(agent):
     asker = Person(OWNER, "Owner", "owner")
     assert "start_job" in names(agent, asker, Origin(OWNER_CHAT, CONVERSATION))

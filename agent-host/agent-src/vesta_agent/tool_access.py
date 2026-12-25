@@ -11,6 +11,8 @@ Three switches decide it, all in policy.yaml, all edited on the page (Rules › 
                   The others are always on (the agent cannot work without them) or are decided elsewhere
                   (an action on the villa: "Allowed actions").
   tool_access     what the facility manager may make the AI use, by group (the owner: everything switched on).
+                  Left out, a group is on, but the automations and the cameras (FM_OFF_BY_DEFAULT): those are the
+                  facility manager's only when the file says true.
 
 ⚠️ WHO ASKS DECIDES, NEVER THE SKILL (owner, 2026-10-10: "the report skill shall never limit the tool access. Only
 the user role shall control what is available, and the skill shall adjust to it"). A run gets what is switched on
@@ -87,6 +89,26 @@ OWN: dict[str, tuple[str, str, str]] = {
 }
 #: What the facility manager's switches cover: the Home Assistant groups, then the own tools they may lose.
 ROLE_GROUPS = [(k, v[0]) for k, v in HA_GROUPS.items()] + [(k, OWN[k][0]) for k, v in OWN.items() if v[2] == CHOOSE]
+#: The facility manager's groups that are OFF unless policy.yaml's tool_access.fm says true (security audit, 2026-12-25,
+#: A2-6; owner, 2026-12-25: "the Facility Manager's automation and camera tools off by default"): an automation's or a
+#: script's settings say how the villa is run and guarded, a camera shows the villa. Every other group is on unless the
+#: file says false. ⚠️ ONE DEFAULT (fm_default): the decision (fm_denied), the Rules form and what it writes back
+#: (ui.policy_doc) and the history's words (history) read it.
+FM_OFF_BY_DEFAULT = frozenset({"automations", "cameras"})
+
+
+def fm_default(group: str) -> bool:
+    """What the facility manager has of `group` when policy.yaml's tool_access.fm does not name it."""
+    return group not in FM_OFF_BY_DEFAULT
+
+
+def fm_may(fm: dict | None, group: str) -> bool:
+    """May the facility manager make the AI use `group`, by the file's tool_access.fm (`fm`): what it says, a real
+    true or false; else the group's default."""
+    said = (fm or {}).get(group)
+    return said if isinstance(said, bool) else fm_default(group)
+
+
 TOOL_NAME = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
 NEW_FOR_DAYS = 30
 TOOLS_FILE = "ha_tools.json"
@@ -170,7 +192,8 @@ def switched_on(policy: Policy, server_tools: list[dict]) -> set[str]:
 
 def fm_denied(policy: Policy) -> set[str]:
     """The groups (and own tools) the facility manager may not make the AI use."""
-    return {k for k, v in (policy.tool_access.get("fm") or {}).items() if v is False}
+    fm = policy.tool_access.get("fm") or {}
+    return {k for k, _ in ROLE_GROUPS if not fm_may(fm, k)}
 
 
 def _without_groups(tools: set[str], denied: set[str]) -> set[str]:

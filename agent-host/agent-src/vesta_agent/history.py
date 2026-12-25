@@ -169,7 +169,10 @@ def _diff(path: str, a, b, out: list[str]) -> None:
     if isinstance(a, list) and b is None or a is None and isinstance(b, list):
         a, b = a or [], b or []
     if path.startswith(("agent_tools.", "tool_access.")):
-        a, b = (True if a is None else a), (True if b is None else b)     # absent there means on
+        # absent there means on, but a group of the facility manager's that is off by default (tool_access.fm_default)
+        from .tool_access import fm_default
+        absent = fm_default(path.rsplit(".", 1)[-1]) if path.startswith("tool_access.fm.") else True
+        a, b = (absent if a is None else a), (absent if b is None else b)
     if isinstance(a, dict) and isinstance(b, dict):
         for k in list(a) + [k for k in b if k not in a]:
             _diff(f"{path}.{k}" if path else str(k), a.get(k), b.get(k), out)

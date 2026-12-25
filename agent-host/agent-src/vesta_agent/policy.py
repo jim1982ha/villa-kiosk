@@ -297,7 +297,8 @@ class Policy:
         self.lists: dict[str, set[str]] = v["lists"]
         self.notify_recipients: set[str] = v["notify_recipients"]
         self.ha_read_tools: list[str] = v["ha_read_tools"]
-        # AI tools (0.6.42; tool_access.py reads these): absent means on / everything switched on
+        # AI tools (0.6.42; tool_access.py reads these): absent means on / everything switched on, but the facility
+        # manager's automations and cameras (tool_access.FM_OFF_BY_DEFAULT: off unless the file says true)
         self.agent_tools: dict[str, bool] = v["agent_tools"]
         self.tool_access: dict[str, dict[str, bool]] = v["tool_access"]
         self.skills_off: set[str] = v["skills_off"]
