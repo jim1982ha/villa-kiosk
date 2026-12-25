@@ -186,12 +186,13 @@ def test_what_an_action_touches_is_unknown_without_the_pack_or_for_an_id_it_neve
 def test_a_direct_rule_asks_the_owner_while_the_pack_is_missing(tmp_path):
     # the real wiring (app.Vesta → Actions → _wrap_check), not a stand-in `related`
     from helpers import known_devices, make_agent
-    v = make_agent(tmp_path, {"act_enabled": True, "owner_only_entities": ["siren.example_siren"], "allowed_services": {"switch.turn_off": "direct"}}, roster=Roster.of(owner=[(222, "Owner")], fm=[(111, "JM")]))
-    _, msg = v.actions.request("switch", "turn_off", "switch.example_siren_power", {}, v.policy().roster.person(111), 111,
+    # a light's rule since 2026-12-25: a switch's is never accepted as direct (test_policy_no_direct.py)
+    v = make_agent(tmp_path, {"act_enabled": True, "owner_only_entities": ["siren.example_siren"], "allowed_services": {"light.turn_off": "direct"}}, roster=Roster.of(owner=[(222, "Owner")], fm=[(111, "JM")]))
+    _, msg = v.actions.request("light", "turn_off", "light.example_siren_lamp", {}, v.policy().roster.person(111), 111,
                                own_words=True)
     assert msg is not None and msg.to == "owner" and msg.chats == [222]                      # asked, never done
-    known_devices(v, "switch.example_lamp")
-    answer, msg = v.actions.request("switch", "turn_off", "switch.example_lamp", {}, v.policy().roster.person(111), 111,
+    known_devices(v, "light.example_lamp")
+    answer, msg = v.actions.request("light", "turn_off", "light.example_lamp", {}, v.policy().roster.person(111), 111,
                                     own_words=True)
     assert msg is None and "without approval" in answer                                       # known: direct as before
 
@@ -235,3 +236,39 @@ def test_where_an_action_stands_is_one_answer_for_both_paths():
     assert outcome(d("lock", "lock"), {"ok": False, "unconfirmed": [("Door", "jammed")]}) == "failed"
     assert outcome(d("light", "turn_on"), {"ok": True}) == "done"
     assert outcome(d("light", "turn_on"), {"ok": False, "failed": True}) == "failed"
+
+
+# ---------------------------------------------------------------------- `direct` is refused for whole kinds of devices
+# security audit 2026-12-25, A2-1 (owner, 2026-12-25: "refusing 'run at once' for whole kinds of devices")
+NEVER_AT_ONCE = {"lock": "unlock", "cover": "open_cover", "alarm_control_panel": "alarm_disarm", "switch": "turn_on",
+                 "script": "turn_on", "scene": "turn_on", "button": "press"}
+
+
+@pytest.mark.parametrize("domain", sorted(NEVER_AT_ONCE))
+def test_a_direct_rule_for_such_a_device_asks_for_approval_and_the_owner_reads_which_rule(tmp_path, monkeypatch, domain):
+    from vesta_agent.policy import problems
+    monkeypatch.delenv("VESTA_HA_READ_ONLY", raising=False)
+    service, session = NEVER_AT_ONCE[domain], StrictSession()
+    raw = {"act_enabled": True, "allowed_services": {f"{domain}.{service}": "direct", "light.turn_on": "direct"}}
+    pol = Policy(raw, Roster.of(owner=[(-100, "Owner chat")], fm=[(111, "Registered")]))
+    actions = Actions(lambda: pol, State(str(tmp_path / "state.db")),
+                      lambda: Writer("http://unused", "UTC", write=True, session=session))
+    answer, msg = actions.request(domain, service, f"{domain}.example_one", {}, JM, 111, own_words=True)
+    assert msg is not None and "without approval" not in answer and session.calls == []     # asked, nothing done
+    assert "Waiting for the owner or the facility manager to approve" in msg.status         # a request like any other
+    # where the file's problems are shown (the log at each change, the page's save): the rule, and why
+    assert problems(raw) == [f"allowed_services: {domain}.{service} is not accepted as direct: {domain} actions never "
+                             "run at once. It asks for approval (as any) until the rule is changed."]
+    # the other side: a light's direct rule, in the same file, still runs at once
+    answer, msg = actions.request("light", "turn_on", "light.example_pool", {}, JM, 111, own_words=True)
+    assert msg is None and "without approval" in answer and len(session.calls) == 1
+
+
+def test_the_shipped_example_rules_have_no_problem_and_the_ai_is_told_only_what_runs_at_once():
+    import yaml
+    from helpers import ROOT
+    from vesta_agent.policy import problems
+    example = yaml.safe_load(open(os.path.join(ROOT, "starter", "config", "policy.example.yaml")))
+    assert problems(example) == []
+    said = Policy({"act_enabled": True, "allowed_services": {"lock.unlock": "direct", "light.turn_on": "direct"}}).summary()
+    assert "light.turn_on run at once" in said and "lock.unlock" not in said

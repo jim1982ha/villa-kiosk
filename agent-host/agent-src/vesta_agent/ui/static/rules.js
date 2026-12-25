@@ -5,7 +5,7 @@ import { fileEditor } from "./viewer.js";
 // ---------------------------------------------------------------- rules (policy.yaml)
 // the rules, the lists and their domains, the siren's domains: policy.form_schema(), served with the file —
 // the page keeps no copy (two copies had drifted: input_button offered, then refused on save)
-export let SCHEMA = { rules: {}, lists: [], actionable: [], siren_domains: [], words: {}, resets: {}, numbers: {} };
+export let SCHEMA = { rules: {}, lists: [], actionable: [], siren_domains: [], no_direct: [], words: {}, resets: {}, numbers: {} };
 
 // the settings' names and choices are the agent's (policy.FIELDS, RESET_WORDS), served in SCHEMA: never a copy here
 const W = (path) => SCHEMA.words[path] || path;
@@ -221,6 +221,8 @@ export function rulesForms(doc, jobs = [], tools = null) {
   const devicesCell = (row) => {
     const dom = (row[0] || "").split(".")[0];
     const l = listOf[dom];
+    // a kind of device that never acts at once (policy.NO_DIRECT_DOMAINS): said here, before the save refuses it
+    if (row[1] === "direct" && dom && (SCHEMA.no_direct || []).includes(dom)) return chip(`never at once for ${dom}`, "alert");
     if (row[1] !== "listed") return none();                 // nothing to choose (its line is left out on a phone)
     if (!l) return chip(`no list for ${dom || "this service"}`, "alert");
     const first = svcRows.find(([k, r]) => r === "listed" && k.split(".")[0] === dom);

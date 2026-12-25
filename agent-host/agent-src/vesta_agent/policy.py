@@ -91,6 +91,20 @@ NEVER_SERVICES = {
     "zone.reload", "group.reload", "group.set", "group.remove", "template.reload",
     "script.turn_off",
 }
+#: The kinds of device a `direct` rule is never accepted for (security audit, 2026-12-25, A2-1; owner, 2026-12-25:
+#: "refusing 'run at once' for whole kinds of devices"): a lock, a cover (a gate, a garage door), the alarm, and what
+#: can hold any action or power anything (a switch, a script, a scene, a button). ⚠️ ONE LIST: the file's reading
+#: (read_policy: the rule is named as a problem and asks for approval as "any") and the decision (check_service) read it.
+NO_DIRECT_DOMAINS = ("lock", "cover", "alarm_control_panel", "switch", "script", "scene", "button")
+
+
+def not_direct(svc: str) -> str:
+    """What the owner reads about a rule of the file that marks `svc` (domain.service) as direct, where every problem
+    of the file is shown (problems)."""
+    return (f"allowed_services: {svc} is not accepted as direct: {svc.split('.')[0]} actions never run at once. It "
+            "asks for approval (as any) until the rule is changed.")
+
+
 # Keys that target entities indirectly (a whole area, a device, a label): refused,
 # every call must name its entities so the entity rules can be checked.
 INDIRECT_TARGET_KEYS = {"area_id", "device_id", "floor_id", "label_id"}
@@ -448,7 +462,7 @@ class Policy:
         elif mode == "any":
             role = "any"
         elif mode == "direct":
-            role, d.direct = "any", True
+            role, d.direct = "any", domain not in NO_DIRECT_DOMAINS
         else:
             return deny(f"Unknown rule '{mode}' for {full} in policy.yaml.")
         if any(e in self.owners_alone for e in ents):
@@ -571,6 +585,7 @@ SECTIONS_ORDER = tuple(k for k in FIELDS if "." not in k)
 def form_schema() -> dict:
     """What the page's forms offer, from the same tables the checks below read."""
     return {"rules": RULE_WORDS, "actionable": list(ACTIONABLE), "siren_domains": list(SIREN_DOMAINS),
+            "no_direct": list(NO_DIRECT_DOMAINS),
             "lists": [{"key": k, "label": _LIST_WORDS[k][0], "hint": _LIST_WORDS[k][1], "domains": [d]}
                       for k, d in ENTITY_LISTS.items() if d],
             "words": WORDS, "resets": reset_words(), "roles": ROLE_WORDS,
@@ -775,6 +790,10 @@ def read_policy(raw: dict) -> tuple[dict, list[str]]:
         elif rule == "listed" and svc.split(".")[0] not in {d for d in ENTITY_LISTS.values() if d}:
             out.append(f"allowed_services: {svc} is listed, but there is no list for {svc.split('.')[0]}.")
             ok = False
+        elif rule == "direct" and svc.split(".")[0] in NO_DIRECT_DOMAINS and ok:
+            # never at once, and never dropped (the action would then be refused outright): it asks, like "any"
+            out.append(not_direct(svc))
+            rule = "any"
         if ok:
             services[svc] = str(rule)
     v["allowed_services"] = services

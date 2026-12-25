@@ -346,6 +346,10 @@ Decisions of 2026-09-30 (owner):
   a tool HA MCP marks `readOnlyHint` (and not destructive) can be on. For a person, a skill's `tools:` limits and stops
   NOTHING (owner, 2026-10-10: "only the user role shall control what is available, and the skill shall adjust to it"):
   `unavailable` says what a run lacks, to the AI (read_skill) and on the page ("Works without a tool").
+- **`direct` is never accepted for whole kinds of devices** (security audit, 2026-12-25, A2-1): `policy.NO_DIRECT_DOMAINS`
+  (lock, cover, alarm_control_panel, switch, script, scene, button), the one list `read_policy` (the rule is a problem
+  of the file, `not_direct`, and reads as "any"), `check_service` and the Rules form's chip read
+  (tests/test_call_service_shape.py). The siren's own rule (`siren.always_owners`) is apart and stricter.
 - **What the AI may do on text it read is decided in code** (security audit, 2026-12-25; tests/test_ai_boundaries.py).
   A job ON SCHEDULE has no asker: `allowed_for_job` gives it only what its skill lists (`tools:`) plus `JOB_BASE` (owner,
   2026-12-25; a report a person asks for keeps the asker's tools). A skill with AI jobs and no `tools:` says so in
