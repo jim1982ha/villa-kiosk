@@ -80,16 +80,6 @@ configuration:
       results), shown in the app under Advanced Settings. Raise it while
       chasing an intermittent problem on someone else's device. The history is
       a fixed-size ring, so the only cost is a slightly larger file.
-  pin_lockout_minutes:
-    name: Lockout after wrong passcodes (minutes)
-    description: >-
-      How long a device must wait after five wrong passcodes. The lockout
-      applies per device address, so raising it slows down someone guessing
-      without locking the household out of their own villa. Separately, many
-      wrong passcodes for one profile, from any devices, lock new sign-ins to
-      that profile for everyone: 15 minutes at first, twice as long each
-      time it happens again, up to 24 hours. Devices already signed in keep
-      working, and VESTA's Inbox says when a profile is locked.
   agent_enabled:
     name: Connect the VESTA Agent
     description: >-
