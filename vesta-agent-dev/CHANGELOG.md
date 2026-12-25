@@ -1,3 +1,12 @@
+## 0.12.603
+
+- **Rules page: the four choices of "Who decides" in your words.**
+  - "Owner or Facility Manager approval required"
+  - "Owner approval required"
+  - "Owner or Facility Manager approval required (Selected devices only)"
+  - "At once, no approval required"
+- What each choice does is unchanged.
+
 ## 0.12.602
 
 - **Rules page: "To fix in this file" follows your save.** You changed the line it named and saved, and the red box was still there until a reload. It is now redrawn after each save from the file as saved.
