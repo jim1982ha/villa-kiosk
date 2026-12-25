@@ -40,10 +40,18 @@ export async function rules(sub = "forms") {
 export function rulesFile(doc) {
   const probs = h("div");
   // the one file editor (viewer.fileEditor), as a skill's files: formatted by default, Tab indents, one save
-  const ed = fileEditor("policy.yaml", (text, rev) => api("PUT", "api/policy/text", { text, rev }), probs);
+  const toFix = h("div");
+  const shown = (list) => fill(toFix, list.length ? problemsBox(list, "To fix in this file:") : null);
+  // after a save the box says what is still to fix in the file as saved, not what was when the page opened
+  const ed = fileEditor("policy.yaml", async (text, rev) => {
+    const res = await api("PUT", "api/policy/text", { text, rev });
+    if (res && res.problems) shown(res.problems);
+    return res;
+  }, probs);
   setBar({ save: () => ed.save("policy.yaml saved. The agent uses it within seconds."), discard: () => rules("file"),
            idle: "Everything, including what the forms do not show." });
-  fill($view, doc.problems.length ? problemsBox(doc.problems, "To fix in this file:") : null, probs,
+  shown(doc.problems);
+  fill($view, toFix, probs,
     card("policy.yaml", "Comments start with #. Every save is checked with the agent's own rules first.",
       h("div", { class: "file-bar" }, ed.view.toggle), ed.ta, ed.view.box));
   ed.set(doc.text, doc.rev);
@@ -237,7 +245,7 @@ export function rulesForms(doc, jobs = [], tools = null) {
     h("input", { type: "number", ...bounds("approval_ttl_minutes"), value: f.approval_ttl_minutes, "aria-label": W("approval_ttl_minutes"),
                  oninput: on((t) => (f.approval_ttl_minutes = num(t.value))) }), null,
     [h("span", {}, "min"), infoButton(W("approval_ttl_minutes"), "An Approve or Refuse button older than this does nothing: the person asks again.")]);
-  const services = cardWith(ttl, place("actions"), "One line per service of the villa's system, and who decides. Anything not listed is refused. Restarts, shell commands, toggles and the like are refused whatever this says. For \"Only the devices chosen beside it\", choose the devices on the same line: the agent may act only on those, and still asks for approval.",
+  const services = cardWith(ttl, place("actions"), "One line per service of the villa's system, and who decides. Anything not listed is refused. Restarts, shell commands, toggles and the like are refused whatever this says. For \"Approval required for selected devices (others refused)\", select the devices on the same line: the agent asks for approval for those. Any other device of that kind it will not act on at all: it answers that the device is not on the list, and no approval request is sent.",
     ...editTable(svcRows, {
       add: "Add a service", blank: () => ["", "any"], per: 10,      // 10 lines a page (owner, 2026-10-06)
       changed: () => { f.allowed_services = Object.fromEntries(svcRows.filter(([k]) => k)); },
@@ -262,12 +270,16 @@ export function rulesForms(doc, jobs = [], tools = null) {
   const save = async () => {
     const res = await saveWith(probs, () => api("PUT", "api/policy/form", { form: f, rev: doc.rev }),
                                "Saved. The agent uses the new agent rules within seconds.");
-    if (res) doc = { ...doc, ...res, problems: [] };
+    if (!res) return;
+    doc = { ...doc, ...res, problems: res.problems || [] };
+    fill(toFix, doc.problems.length ? problemsBox(doc.problems, "To fix in this file:") : null);   // as the file now stands
   };
+  const toFix = h("div");
   acting.id = "rules-acting"; services.id = "rules-services";
   setBar({ save, discard: () => rules("forms"), idle: "Changes apply within seconds, no restart." });
   const canUse = tools ? toolsCard(f, tools, () => rules("forms")) : null;
-  fill($view, doc.problems.length ? problemsBox(doc.problems, "To fix in this file:") : null, probs,
+  fill(toFix, doc.problems.length ? problemsBox(doc.problems, "To fix in this file:") : null);
+  fill($view, toFix, probs,
     jobsBanner(missing, () => rules("forms")),
     inOrder("rules", { acting, people, actions: services, protected: devices, ai, tools: canUse }));   // places.ORDER
   if (jumpToTools && canUse) { jumpToTools = false; requestAnimationFrame(() => canUse.scrollIntoView({ block: "start" })); }

@@ -286,6 +286,24 @@ def test_every_write_is_checked_by_its_kind_whoever_writes_it(ui):
     page.text_change("Rules", "x", {"kind": "policy"}, text, base_rev=r)          # the current version: written
 
 
+def test_a_save_answers_with_what_is_still_to_fix_in_the_file_as_saved(ui):
+    """Owner, 2026-12-25: the line fixed and saved, "To fix in this file" still showed it. The page draws its box from
+    the save's own answer: the problem while the line stands, nothing once it is changed."""
+    import yaml
+
+    from vesta_agent.history import History
+    from vesta_agent.ui.changes import PageFiles
+    page = PageFiles(ui, History(ui.history_path))
+    text, r = page.policy_now()
+    rules = yaml.safe_load(text)
+    rules.setdefault("allowed_services", {})["scene.turn_on"] = "direct"
+    held = page.save_policy(yaml.safe_dump(rules), r)                    # saved all the same, and said
+    assert len(held["problems"]) == 1 and held["problems"][0].startswith("scene.turn_on:")
+    rules["allowed_services"]["scene.turn_on"] = "any"
+    fixed = page.save_policy(yaml.safe_dump(rules), held["rev"])
+    assert fixed["problems"] == []
+
+
 def _skill_file(entries: dict[str, str | bytes]) -> str:
     """A .skill file as Claude's skill packager makes it: a zip of one folder, base64 for the page's JSON body."""
     import base64, io, zipfile

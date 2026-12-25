@@ -1,3 +1,8 @@
+## 0.12.602
+
+- **Rules page: "To fix in this file" follows your save.** You changed the line it named and saved, and the red box was still there until a reload. It is now redrawn after each save from the file as saved.
+- **Two choices of "Who decides" are reworded.** "No approval when someone on the villa's lists asks" is now **"At once, no approval required"**. "Only the devices chosen beside it, then approval" is now **"Approval required for selected devices (others refused)"**: the AI asks for approval for the devices you select on that line. Any other device of that kind it will not act on at all, and no approval request is sent for it. What each choice does is unchanged.
+
 ## 0.12.601
 
 - **Four changes you approved after the security audit.** They concern the AI, so nothing changes while the Agent runs without a working AI key.

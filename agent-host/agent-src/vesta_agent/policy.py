@@ -516,8 +516,10 @@ RULE_WORDS = {
     # twice — a renamed role would leave these behind)
     "any": f"the {ROLE_WORDS['owner'].lower()} or the {ROLE_WORDS['fm'].lower()} approves",
     "owner": f"only the {ROLE_WORDS['owner'].lower()} approves",
-    "listed": "only the devices chosen beside it, then approval",
-    "direct": "no approval when someone on the villa's lists asks",
+    # owner, 2026-12-25: "only the devices chosen beside it, then approval" read as either of two things, neither
+    # right, and "no approval when someone on the villa's lists asks" was "a weird way of saying it"
+    "listed": "approval required for selected devices (others refused)",
+    "direct": "at once, no approval required",
 }
 RULES = tuple(RULE_WORDS)
 ENTITY_LISTS = {"owner_only_entities": None, "excluded_entities": None, "switch_entities": "switch",
@@ -529,7 +531,7 @@ SIREN_DOMAINS = ("switch", "siren")
 ACTIONABLE = ("lock", "cover", "switch", "light", "fan", "climate", "script", "scene", "button", "input_button",
               "siren", "input_boolean", "media_player", "valve", "water_heater", "vacuum", "alarm_control_panel")
 _LIST_WORDS = {
-    "switch_entities": ("Switches it may turn on or off", 'Only for the switch services set to "listed".'),
+    "switch_entities": ("Switches it may turn on or off", 'Only for the switch lines set to "Approval required for selected devices".'),
     "scene_allowlist": ("Scenes it may start", "A scene can do anything: add one only after reading it."),
     "script_allowlist": ("Scripts it may run", "Same care as scenes."),
     "button_allowlist": ("Buttons it may press", "Never a restart button."),

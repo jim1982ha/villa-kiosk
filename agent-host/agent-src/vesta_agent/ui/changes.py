@@ -115,7 +115,10 @@ class PageFiles:
         data = new_text.encode("utf-8")
         self.text_change(place, what or policy_change(text, new_text), {"kind": "policy"}, new_text, base_rev=base_rev)
         log.info("UI: policy.yaml saved")
-        return {"rev": rev(data), "text": new_text, "form": to_form(new_text)}
+        # what is still to fix in the file as saved (a problem that does not stop a save: policy.blocks_save), so the
+        # page's "To fix in this file" says what is true now, not what was when it was opened (owner, 2026-12-25: the
+        # line fixed and saved, the box still there)
+        return {"rev": rev(data), "text": new_text, "form": to_form(new_text), "problems": rules_problems(new_text)}
 
     def edit_policy(self, change: dict, what: str, place: str = "Rules") -> dict:
         """One section of policy.yaml changed by a switch on the page: through the same checks as a save."""
