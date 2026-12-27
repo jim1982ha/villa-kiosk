@@ -88,7 +88,7 @@ def test_the_tablets_card_names_the_strongest_step_when_its_words_say_it(tmp_pat
     req = kiosk._req
 
     async def spy(method, path, body=None, content=None, **kw):
-        if path == "/agent/v1/vesta-message" and "Lock opened" in str((body or {}).get("body") or ""):
+        if path == "/agent/v1/vesta-message" and "opened the Outdoor entrance door" in str((body or {}).get("body") or ""):
             seen.append([t.get("entityId") for t in kiosk._all() if t.get("alertNumber") == 1])
         return await req(method, path, body, content, **kw)
     kiosk._req = spy

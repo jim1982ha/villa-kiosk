@@ -515,32 +515,47 @@ visit_opened:
   ja: "{name} が開きました、{time}"
   ko: "{name} 열림, {time}"
 
-# the visit's title once a lock or a door is its strongest step, as the villa writes it while VESTA is away
+# the visit's title once a lock or a door is its strongest step, the villa's own (VESTA away) and VESTA's alike: the card
+# holder, the door their card opened and when; with no card, visit_title_someone and the strongest lock or door (owner,
+# 2026-12-27, #369: "The pool guy opened the #### door today at HH:mm, while the villa was empty", "Someone opened ...")
 visit_title_opened:
-  en: "{name} opened while the villa is empty"
-  fr: "{name} ouverte alors que la villa est vide"
-  id: "{name} dibuka saat vila kosong"
-  de: "{name} geöffnet, während die Villa leer ist"
-  es: "{name} abierta mientras la villa está vacía"
-  it: "{name} aperta mentre la villa è vuota"
-  nl: "{name} geopend terwijl de villa leeg is"
-  zh: "别墅无人时 {name} 被打开"
-  ja: "ヴィラが無人の間に {name} が開きました"
-  ko: "빌라가 비어 있는 동안 {name} 열림"
+  en: "{who} opened the {door} door today at {time}, while the villa was empty"
+  fr: "Porte {door} ouverte par {who} aujourd’hui à {time}, alors que la villa était vide"
+  id: "{who} membuka pintu {door} hari ini pukul {time}, saat vila kosong"
+  de: "{who} hat heute um {time} die Tür {door} geöffnet, während die Villa leer war"
+  es: "{who} abrió la puerta {door} hoy a las {time}, mientras la villa estaba vacía"
+  it: "Porta {door} aperta da {who} oggi alle {time}, mentre la villa era vuota"
+  nl: "{who} opende vandaag om {time} de deur {door}, terwijl de villa leeg was"
+  zh: "{who} 今天 {time} 打开了 {door} 门，当时别墅无人"
+  ja: "{who} が今日 {time} に {door} のドアを開けました（ヴィラは無人）"
+  ko: "{who}, 오늘 {time}에 {door} 문을 엶 (빌라가 비어 있는 동안)"
 
-# the same, the strongest step having come while the villa only waited for indoor quiet (its empty sensor's stage
-# "waiting", not yet empty): ⚠️ NEVER "EMPTY" THEN (owner, 2026-11-20, #204)
+# the same, that step having come while the villa only waited for indoor quiet (its empty sensor's stage "waiting", not
+# yet empty): ⚠️ NEVER "EMPTY" THEN (owner, 2026-11-20, #204)
 visit_title_opened_waiting:
-  en: "{name} opened while the villa waits for indoor quiet"
-  fr: "{name} ouverte alors que la villa attend le calme à l’intérieur"
-  id: "{name} dibuka saat vila menunggu dalam rumah tenang"
-  de: "{name} geöffnet, während die Villa auf Ruhe im Haus wartet"
-  es: "{name} abierta mientras la villa espera calma en el interior"
-  it: "{name} aperta mentre la villa attende la quiete all’interno"
-  nl: "{name} geopend terwijl de villa wacht op rust binnen"
-  zh: "别墅等待室内安静期间 {name} 被打开"
-  ja: "ヴィラが屋内の静けさを待つ間に {name} が開きました"
-  ko: "빌라가 실내가 조용해지기를 기다리는 동안 {name} 열림"
+  en: "{who} opened the {door} door today at {time}, while the villa waited for indoor quiet"
+  fr: "Porte {door} ouverte par {who} aujourd’hui à {time}, alors que la villa attendait le calme à l’intérieur"
+  id: "{who} membuka pintu {door} hari ini pukul {time}, saat vila menunggu dalam rumah tenang"
+  de: "{who} hat heute um {time} die Tür {door} geöffnet, während die Villa auf Ruhe im Haus wartete"
+  es: "{who} abrió la puerta {door} hoy a las {time}, mientras la villa esperaba calma en el interior"
+  it: "Porta {door} aperta da {who} oggi alle {time}, mentre la villa attendeva la quiete all’interno"
+  nl: "{who} opende vandaag om {time} de deur {door}, terwijl de villa wachtte op rust binnen"
+  zh: "{who} 今天 {time} 打开了 {door} 门，当时别墅正等待室内安静"
+  ja: "{who} が今日 {time} に {door} のドアを開けました（ヴィラは屋内の静けさを待機中）"
+  ko: "{who}, 오늘 {time}에 {door} 문을 엶 (빌라가 실내가 조용해지기를 기다리는 동안)"
+
+# {who} of these titles when no card says
+visit_title_someone:
+  en: "Someone"
+  fr: "quelqu’un"
+  id: "Seseorang"
+  de: "Jemand"
+  es: "Alguien"
+  it: "qualcuno"
+  nl: "Iemand"
+  zh: "有人"
+  ja: "誰か"
+  ko: "누군가"
 
 # a door or gate opened with a card whose holder the villa's system names (the step's how "card:<name>"): the holder
 # came in (owner, 2026-12-16: "Card6 entered the villa at 18:21")
@@ -555,33 +570,6 @@ visit_door_card:
   zh: "{who} 于 {time} 进入别墅"
   ja: "{who} が {time} にヴィラに入りました"
   ko: "{who}, {time}에 빌라에 들어옴"
-
-# the visit's title in place of visit_title_opened once a door of the visit was opened with a card: its holder came in,
-# the name kept on the card after it closes (owner, 2026-12-16: "Card4 entered the villa while it is empty")
-visit_title_card:
-  en: "{who} entered the villa while it is empty"
-  fr: "Entrée de {who} dans la villa alors qu’elle est vide"
-  id: "{who} masuk ke vila saat vila kosong"
-  de: "{who} hat die Villa betreten, während sie leer ist"
-  es: "{who} entró en la villa mientras está vacía"
-  it: "Ingresso di {who} nella villa mentre è vuota"
-  nl: "{who} kwam de villa binnen terwijl die leeg is"
-  zh: "别墅无人时 {who} 进入别墅"
-  ja: "ヴィラが無人の間に {who} がヴィラに入りました"
-  ko: "빌라가 비어 있는 동안 {who}, 빌라에 들어옴"
-
-# the same in place of visit_title_opened_waiting: ⚠️ NEVER "EMPTY" WHILE THE VILLA ONLY WAITS FOR INDOOR QUIET
-visit_title_card_waiting:
-  en: "{who} entered the villa while it waits for indoor quiet"
-  fr: "Entrée de {who} dans la villa alors qu’elle attend le calme à l’intérieur"
-  id: "{who} masuk ke vila saat vila menunggu dalam rumah tenang"
-  de: "{who} hat die Villa betreten, während sie auf Ruhe im Haus wartet"
-  es: "{who} entró en la villa mientras espera calma en el interior"
-  it: "Ingresso di {who} nella villa mentre attende la quiete all’interno"
-  nl: "{who} kwam de villa binnen terwijl die wacht op rust binnen"
-  zh: "别墅等待室内安静期间 {who} 进入别墅"
-  ja: "ヴィラが屋内の静けさを待つ間に {who} がヴィラに入りました"
-  ko: "빌라가 실내가 조용해지기를 기다리는 동안 {who}, 빌라에 들어옴"
 
 # after a lock's line, once it was locked again within the visit
 visit_locked_again:

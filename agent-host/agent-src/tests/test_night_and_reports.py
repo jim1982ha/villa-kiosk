@@ -71,3 +71,13 @@ def test_back_again_is_said_when_the_run_before_began_long_ago(tmp_path):
     pb.record_night([], "2026-10-09", **rules)                                           # gone
     back = pb.record_night([f()], "2026-10-10", **rules)["again"]                        # back
     assert back and back[0]["again"] >= 1
+
+
+def test_visits_alike_but_for_their_time_are_one_row_with_its_count_each_person_their_own():
+    # an alert's title says when ("… today at 09:17 …"): the same person at the same door is still one row of the report
+    import facts
+    row = lambda who, day, hm: {"what": f"{who} opened the Garden door today at {hm}, while the villa was empty",   # noqa: E731
+                                "when": f"2026-12-{day}T{hm}:00+08:00", "when_h": f"{day}/12/2026 {hm}", "lasted": "30min", "outcome": "Done"}
+    got = facts._grouped([row("Alice", 24, "09:17"), row("Bob", 24, "10:00"), row("Alice", 26, "11:40")])
+    assert [(r["what"].split()[0], r["times"]) for r in got] == [("Bob", 1), ("Alice", 2)], got
+    assert "at 11:40" in got[1]["what"] and got[1]["when_h"] == "26/12/2026 11:40", "the words are its latest one's"

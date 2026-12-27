@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import os
 import statistics
 import sys
@@ -447,14 +448,16 @@ def _alert_rows(c: Ctx) -> list[dict]:
 
 
 def _grouped(rows: list[dict]) -> list[dict]:
-    """One row per alert: the same alert repeated in the period is one row with its count."""
+    """One row per alert: the same alert repeated in the period is one row with its count, its latest words. The same
+    whatever clock time its words say ("Alice opened the Garden door today at 09:17 …")."""
     by: dict[str, dict] = {}
     for r in rows:
-        g = by.get(r["what"])
+        key = re.sub(r"\b\d{1,2}:\d{2}\b", "", r["what"])
+        g = by.get(key)
         if g is None:
-            by[r["what"]] = {**r, "times": 1, "first_h": r["when_h"]}
+            by[key] = {**r, "times": 1, "first_h": r["when_h"]}
         else:
-            g.update({"times": g["times"] + 1, "when": r["when"], "when_h": r["when_h"], "lasted": r["lasted"],
+            g.update({"what": r["what"], "times": g["times"] + 1, "when": r["when"], "when_h": r["when_h"], "lasted": r["lasted"],
                       "outcome": r["outcome"]})
     return sorted(by.values(), key=lambda r: moment_key(r["when"]))
 
