@@ -1,3 +1,8 @@
+## 2.496.1113
+
+- **"Unlocked today" in a lock's window says who opened it and how, when it is known**: "13:18 · Alice · card". A lock made from a relay says nothing itself; VESTA now reads it from the relay on the same device, only when it turned on at that very opening and gives that very moment. With no match, the time alone, as before: a name is never carried over from an earlier opening.
+- The same list drops the label before a text: "card · number: 2" where it said "unlock type: card · number: 2".
+
 ## 2.496.1112
 
 - **The Villa presence window says its times again for every profile.** With a profile that may not see the people (Facility Manager), the latest movement said "quiet since" with no time after it, and "Someone home" lost its time too. VESTA was asking for the people's history, the villa refused it to that profile, and that one refusal emptied every time in the window. It no longer asks for them, and one history that cannot be read no longer empties the others, here or on the cards. When a time really cannot be known, the line says "quiet".
