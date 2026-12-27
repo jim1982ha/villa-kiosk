@@ -1,3 +1,10 @@
+## 0.12.606
+
+- **"Activity while the villa is empty": the alert's title now says who opened which door, and when.** With a card: "Alice opened the Garden door today at 09:17, while the villa was empty". With no card: "Someone opened the Front door today at 09:24, while the villa was empty". Before, a lock opened after the gate took the title and the card holder's name was gone once the alert closed.
+- A card is only said to have opened its own door: a lock opened after it stays a line of the alert's story. Someone who comes later is never named for an opening nobody is known to have made. A lock opened from the app names who did it.
+- In the reports, the same person at the same door is still one row with its count, though the title now says a time.
+- While the villa only waits for indoor quiet, the title says so instead of "empty". An alert with movement only keeps its title.
+
 ## 0.12.605
 
 - **Rules page: "Owner approval required" now comes first** in the list of "Who decides", before "Owner or Facility Manager approval required". The order alone changes.
