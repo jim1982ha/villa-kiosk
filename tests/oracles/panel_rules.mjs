@@ -6,6 +6,8 @@ import { ck, done } from "../consistency/check.mjs";
 import * as JSX from "../consistency/jsx.mjs";
 import ts from "typescript";
 const R = await import("@/utils/panelRules");
+const { setVillaTimeZone } = await import("@/utils/villaClock");
+setVillaTimeZone("UTC");   // the moments a device writes below are in the villa's zone: one fixed here
 
 const band = { min: 16, max: 30 };
 
@@ -187,15 +189,47 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
     row("unlocked", at(10, 5), { unlock_type: "card", number: 2 }),      // found again: no unlock
   ];
   const u = R.lockUnlocks(rows, day);
-  const line = (x) => x.facts.map((f) => `${f.words}: ${f.value}`).join(" · ");
+  const line = (x) => x.facts.map((f) => (f.words ? `${f.words}: ${f.value}` : f.value)).join(" · ");
   ck("a lock's unlocks today, each with what changed with it, as words", u.length === 2
-     && line(u[0]) === "unlock type: card · number: 2" && line(u[1]) === "unlock type: card · number: 2", u);
+     && line(u[0]) === "card · number: 2" && line(u[1]) === "card · number: 2", u);
   ck("  ...the state it was in at midnight and a lock found again are no unlocks", u[0].at === Date.parse(at(8, 12)) && u[1].at === Date.parse(at(9, 0)));
   const plain = R.lockUnlocks([row("locked", at(0, 0)), row("unlocked", at(7, 0)), row("locked", at(7, 1))], day);
   ck("  ...a lock that says nothing more: the time alone", plain.length === 1 && plain[0].facts.length === 0, plain);
   const nobody = R.lockUnlocks([row("locked", at(0, 0), { changed_by: "Alice" }), row("unlocked", at(8, 59), { changed_by: "Unspecified" }),
     row("locked", at(9, 0), { changed_by: "Unspecified" })], day);
   ck("  ...an unknown opener (\"Unspecified\") is not said: the time alone", nobody.length === 1 && nobody[0].facts.length === 0, nobody);
+  // owner, 2026-12-27: a lock made from a relay says nothing; the relay, same device, says whose card and when
+  {
+    const swipe = (h, m, s, name, type = "CARD") => {
+      const attrs = { unlock_type: type, card_user_id: 0, last_unlocked: at(h, m, s).slice(0, 19).replace("T", " "), ...(name ? { name } : {}) };
+      return [row("off", at(h, m, s), attrs), row("on", at(h, m, s), attrs), row("off", at(h, m, s + 2), attrs)];
+    };
+    const bare = (h, m, s) => [row("unlocked", at(h, m, s)), row("locked", at(h, m, s + 2))];
+    const stale = { unlock_type: "CARD", last_unlocked: "2026-12-06 11:00:00", name: "Alice" };
+    const lock = [row("locked", at(0, 0)), ...bare(9, 0, 0), ...bare(10, 0, 0), ...bare(11, 0, 0), ...bare(11, 0, 4), ...bare(12, 0, 0), ...bare(13, 0, 0)];
+    const relay = [row("off", at(0, 0), { unlock_type: "CARD", last_unlocked: "2026-12-05 15:00:00", name: "Alice" }),
+      ...swipe(9, 0, 0, "Alice"), ...swipe(10, 0, 0, null, "HOUSEHOLDER"), ...swipe(11, 0, 0, "Alice"),
+      row("on", at(11, 0, 4), stale), row("off", at(11, 0, 6), stale),      // seconds later, no card: its moment is taken
+      row("on", at(12, 0, 0), stale), row("off", at(12, 0, 2), stale),      // an hour later, no card: the old name still there
+      ...swipe(13, 0, 6, "Bob")];                                           // another opening than the lock's
+    const got = R.lockUnlocks(lock, day, [relay]).map(line);
+    ck("a lock that says nothing takes who and how from its device's relay, at the same unlock only",
+       JSON.stringify(got) === JSON.stringify(["Alice · card", "householder", "Alice · card", "", "", ""]), got);
+    ck("  ...the same with no relay read: the times alone", R.lockUnlocks(lock, day).every((x) => x.facts.length === 0));
+    // the device's clock against the villa's: just inside is the unlock's, just past is not
+    const off = (s) => { const a = { last_unlocked: `2026-12-06 09:00:0${s}`, name: "Alice" };
+      return line(R.lockUnlocks(lock.slice(0, 3), day, [[row("off", at(0, 0)), row("on", at(9, 0, 0), a)]])[0]); };
+    ck("  ...its moment 5s away is that unlock's, 6s is not", off(5) === "Alice" && off(6) === "", [off(5), off(6)]);
+    const turned = (s) => line(R.lockUnlocks(lock.slice(0, 3), day, [[row("off", at(0, 0)),
+      row("on", at(9, 0, s), { last_unlocked: "2026-12-06 09:00:00", name: "Alice" })]])[0]);
+    ck("  ...the relay turned on 2s away is that unlock, 3s is not", turned(2) === "Alice" && turned(3) === "", [turned(2), turned(3)]);
+    const E = { "lock.gate": { state: "locked", attributes: {} }, "switch.relay": { state: "off", attributes: stale },
+      "event.bell": { state: "2026-12-06T11:00:00.000+00:00", attributes: { original_time: "2026-12-06 11:00:00" } },
+      "sensor.call": { state: "idle", attributes: {} }, "switch.other": { state: "off", attributes: stale } };
+    const devs = { "lock.gate": "d", "switch.relay": "d", "event.bell": "d", "sensor.call": "d", "switch.other": "x" };
+    ck("  ...asked of its own device's entities that write a moment, never an event or another device",
+       R.lockTellers("lock.gate", E, devs).join() === "switch.relay", R.lockTellers("lock.gate", E, devs));
+  }
   ck("an attribute's key as words, generically", R.attributeWords("card_user_id") === "card user id" && R.attributeWords("unlockType") === "unlock type");
 }
 

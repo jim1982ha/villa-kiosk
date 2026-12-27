@@ -10,6 +10,7 @@
 
 import { hsToRgb } from "./colorUtils";
 import { isDomain, isPicture } from "@/utils/entityDomain";
+import { villaTime } from "@/utils/villaClock";
 
 /** Labels for a fan with N discrete speeds (HA's percentage_step). */
 const SPEED_LABELS: Record<number, string[]> = {
@@ -240,7 +241,8 @@ export interface LockRow {
   attributes?: Record<string, unknown>;
 }
 
-/** One unlock: when, and what the lock said with it ("unlock type", "card"), in the order it said them. */
+/** One unlock: when, and what was said with it, in the order it is read: who, then how. A text speaks for itself
+ *  ("The pool guy", "card": `words` empty); a number or a yes/no keeps its name ("number: 2"). */
 export interface LockUnlock {
   at: number;
   facts: { words: string; value: string }[];
@@ -261,11 +263,72 @@ const NOT_KNOWN = new Set(["unavailable", "unknown"]);
 /** What a lock reports when it does not know (who opened it, how): words that say nothing. */
 const NOTHING_SAID = new Set(["unspecified", "unknown", "none", "null", "undefined", "n/a", "na", "-", "not specified", "unavailable"]);
 
+/** How far a device's other entity may turn on from the lock's own unlock and still be that unlock (one relay: ms). */
+const SAME_RELAY_MS = 2_000;
+/** How far the device's own clock may be from the villa's for the moment it gives to be that unlock's. */
+const SAID_AT_MS = 5_000;
+/** Turned on, or unlocked: what an entity behind a lock reads at an unlock. */
+const RELEASED = new Set(["on", ...UNSECURED]);
+/** Attributes the villa's system gives any entity: about the entity, never about one unlock. */
+const ABOUT_ENTITY = new Set(["friendly_name", "icon", "device_class", "entity_picture", "attribution"]);
+/** An attribute that says WHO ("name", "changed by", "card holder"), read first and as written. */
+const WHO = /(?:^| )(?:name|by|user|holder|person)$/;
+
+/** The moment a value writes ("2026-12-27 13:18:42", in the villa's zone unless it names its own); null when it is
+ *  not one. */
+function momentSaid(v: unknown): number | null {
+  const m = typeof v === "string" ? /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d):(\d\d)(?:\.\d+)?(Z|[+-]\d\d:?\d\d)?$/.exec(v.trim()) : null;
+  if (!m) return null;
+  const t = m[7] ? Date.parse(m[0].replace(" ", "T")) : villaTime(+m[1], +m[2], +m[3], +m[4], +m[5], +m[6]);
+  return Number.isFinite(t) ? t : null;
+}
+
+/** ⚠️ WHO OPENED IT, WHEN THE LOCK ITSELF CANNOT SAY (owner, 2026-12-27): a lock made from a relay says only locked or
+ *  unlocked, while the relay, on the same device, says whose card and when. The other entities of `lockId`'s device
+ *  (the villa's device registry) that write the moment of something among their attributes; never one whose state is
+ *  itself a moment (an event, a button). By id. Generic: no lock's, card's or attribute's name is known here. */
+export function lockTellers(
+  lockId: string,
+  entities: Readonly<Record<string, { state: string; attributes: Record<string, unknown> } | undefined>>,
+  entityDeviceIds: Readonly<Record<string, string>>,
+): string[] {
+  const dev = entityDeviceIds[lockId];
+  if (!dev) return [];
+  return Object.keys(entityDeviceIds).filter((id) => {
+    const e = id !== lockId && entityDeviceIds[id] === dev ? entities[id] : undefined;
+    return !!e && momentSaid(e.state) === null && Object.values(e.attributes).some((v) => momentSaid(v) !== null);
+  }).sort();
+}
+
+/** What `tellers` (each one's rows today) said of the unlock at `at`: the texts of the one that turned on with it AND
+ *  gives that very moment, a moment no earlier unlock was given (`used`). Nothing when none matches: a name is never
+ *  carried over from an earlier opening. */
+function toldOf(at: number, tellers: readonly (readonly LockRow[])[], used: Set<number>): Record<string, unknown> {
+  for (const rows of tellers) {
+    const on = rows.find((r, i) => i > 0 && RELEASED.has(r.state ?? "") && !RELEASED.has(rows[i - 1].state ?? "")
+      && Math.abs(Date.parse(r.last_changed) - at) <= SAME_RELAY_MS);
+    const attrs = Object.entries(on?.attributes ?? {});
+    const said = attrs.map(([, v]) => momentSaid(v)).find((t) => t !== null && Math.abs(t - at) <= SAID_AT_MS && !used.has(t));
+    if (said == null) continue;
+    used.add(said);
+    return Object.fromEntries(attrs.filter(([k, v]) => typeof v === "string" && !ABOUT_ENTITY.has(k) && momentSaid(v) === null));
+  }
+  return {};
+}
+
+/** One attribute as a line reads it (LockUnlock): a code written in capitals ("CARD", "FACE_ID") in small letters. */
+function factOf(key: string, v: unknown): { words: string; value: string } {
+  const words = attributeWords(key);
+  if (typeof v !== "string") return { words, value: String(v) };
+  return { words: "", value: !WHO.test(words) && /^[A-Z][A-Z0-9_]+$/.test(v) ? attributeWords(v.toLowerCase()) : v };
+}
+
 /** A lock's unlocks in `rows` (oldest first, from `from`), oldest first. ⚠️ WHO CAME IN AND HOW (owner, 2026-12-06):
  *  each unlock carries the attributes that changed with it, and every attribute that changed with any other unlock
  *  that day (a card used twice is the same number twice: unchanged, yet said). Its time alone when the lock reports
- *  nothing. A state carried in from before `from`, or a lock found again after losing contact, is no unlock. */
-export function lockUnlocks(rows: readonly LockRow[], from: number): LockUnlock[] {
+ *  nothing. A state carried in from before `from`, or a lock found again after losing contact, is no unlock.
+ *  `tellers`: the rows of its device's other entities that may say it instead (lockTellers, toldOf). */
+export function lockUnlocks(rows: readonly LockRow[], from: number, tellers: readonly (readonly LockRow[])[] = []): LockUnlock[] {
   const t = (r: LockRow) => Date.parse(r.last_updated ?? r.last_changed);
   // ⚠️ A VALUE THAT SAYS NOTHING IS NOT SAID (owner, 2026-12-06: "08:59 · changed by: Unspecified"): a lock that does
   // not know who opened it reports a placeholder; the unlock then shows its time alone
@@ -285,11 +348,13 @@ export function lockUnlocks(rows: readonly LockRow[], from: number): LockUnlock[
     found.push({ at: t(r), attrs, changed: prev ? Object.keys(attrs).filter((k) => said(attrs[k]) && before[k] !== attrs[k]) : [] });
   });
   const withUnlocks = new Set(found.flatMap((u) => u.changed));
-  return found.map(({ at, attrs }) => ({
-    at,
-    facts: Object.keys(attrs).filter((k) => withUnlocks.has(k) && said(attrs[k]))
-      .map((k) => ({ words: attributeWords(k), value: String(attrs[k]) })),
-  }));
+  const used = new Set<number>();
+  return found.map(({ at, attrs }) => {
+    const all = { ...toldOf(at, tellers, used), ...Object.fromEntries(Object.entries(attrs).filter(([k]) => withUnlocks.has(k))) };
+    const keys = Object.keys(all).filter((k) => said(all[k]));
+    const who = (k: string) => WHO.test(attributeWords(k));
+    return { at, facts: [...keys.filter(who), ...keys.filter((k) => !who(k))].map((k) => factOf(k, all[k])) };
+  });
 }
 
 /** A scene select's options (its `options` attribute, names only). */

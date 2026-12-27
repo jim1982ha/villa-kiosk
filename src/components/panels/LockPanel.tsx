@@ -3,7 +3,7 @@ import { Lock, Unlock } from "lucide-react";
 import { leadsTo } from "@/utils/stateColors";
 import BasePanel from "./BasePanel";
 import type { PanelProps } from "@/types/panel.types";
-import { useHAActions } from "@/ha/HAStateStore";
+import { useHA, useHAActions } from "@/ha/HAStateStore";
 import { HAServices } from "@/ha/HAServiceCalls";
 import { lockButtons } from "@/config/reading";
 import { useStatusRule, useWindowState } from "./PanelActionsContext";
@@ -13,7 +13,7 @@ import { useDeviceCommand } from "@/hooks/useDeviceCommand";
 import { switchAsk } from "@/utils/devicePower";
 import { useEffect, useState } from "react";
 import { lockRows } from "@/ha/HAHistoryAPI";
-import { lockUnlocks, type LockUnlock } from "@/utils/panelRules";
+import { lockTellers, lockUnlocks, type LockUnlock } from "@/utils/panelRules";
 import { wallClock, villaTime } from "@/utils/villaClock";
 import { clockTime } from "@/utils/dateText";
 import ReadingsSection from "./ReadingsSection";
@@ -91,25 +91,32 @@ export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
 }
 
 /** ⚠️ WHO CAME IN TODAY AND HOW (owner, 2026-12-06): the lock's unlocks since the villa's midnight, newest first,
- *  each its time and what the lock said with it ("08:12" | "unlock type: card · number: 2", panelRules.lockUnlocks),
- *  its time alone when the lock says nothing. Read again whenever the lock reports (`stamp`): one lock, today.
+ *  each its time and what was said with it, by the lock or by the relay behind it on the same device ("08:12" |
+ *  "Alice · card", panelRules.lockUnlocks and lockTellers), its time alone when nothing matches it. Read again whenever the lock reports (`stamp`): one lock, today.
  *  ⚠️ STYLED AS "ALSO ON THIS DEVICE" (owner, 2026-12-06: "fully reuse code, to comply with DRY"): the one
  *  ReadingsSection, its first few then Show all. */
 function UnlocksToday({ entityId, stamp }: { entityId: string; stamp?: string }) {
+  const { entities, entityDeviceIds } = useHA();
   const [unlocks, setUnlocks] = useState<LockUnlock[] | "failed" | null>(null);
+  // who else on its device may say who opened it, read again when one of them reports
+  const tellers = lockTellers(entityId, entities, entityDeviceIds);
+  const told = tellers.join();
+  const toldStamp = tellers.map((id) => entities[id]?.last_updated).join();
   useEffect(() => {
     let live = true;
     const now = Date.now();
     const w = wallClock(now);
     const from = villaTime(w.year, w.month, w.day);
-    lockRows(entityId, from, now)
-      .then((rows) => { if (live) setUnlocks(lockUnlocks(rows, from).reverse()); })
+    // one of them that cannot be read (a profile refused it) says nothing: the lock's own times stay
+    const said = (told ? told.split(",") : []).map((id) => lockRows(id, from, now).catch(() => []));
+    Promise.all([lockRows(entityId, from, now), ...said])
+      .then(([rows, ...others]) => { if (live) setUnlocks(lockUnlocks(rows, from, others).reverse()); })
       .catch(() => { if (live) setUnlocks("failed"); });
     return () => { live = false; };
-  }, [entityId, stamp]);
+  }, [entityId, stamp, told, toldStamp]);
   if (unlocks === null) return null;
   const rows = unlocks === "failed" ? [] : unlocks.map((u, i) => ({ key: `${u.at}-${i}`, label: clockTime(u.at),
-    value: u.facts.map((f) => `${f.words}: ${f.value}`).join(" · ") }));
+    value: u.facts.map((f) => (f.words ? `${f.words}: ${f.value}` : f.value)).join(" · ") }));
   return (
     <ReadingsSection title="Unlocked today" noun="unlock" resetOn={entityId} rows={rows}
       empty={unlocks === "failed" ? "Today's unlocks could not be read" : "No unlocks today"}
