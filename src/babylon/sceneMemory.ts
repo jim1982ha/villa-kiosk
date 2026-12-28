@@ -109,9 +109,13 @@ export function sceneMemory(scene: Scene): SceneMemory {
     const indices = g.getIndices(false);
     const count = g.getTotalIndices();
     tris += count / 3;
-    gpu += count * (corners > 65535 ? 4 : 2);
+    // as wide as it was given (triangleLists.ts): it was counted at 2 bytes while the graphics card held 4
+    const wide = (g.getIndexBuffer() as { is32Bits?: boolean } | null)?.is32Bits ?? corners > 65535;
+    gpu += count * (wide ? 4 : 2);
     if (indices) cpu += "byteLength" in (indices as object) ? (indices as ArrayBufferView).byteLength : indices.length * 4;
   }
+  // the furniture's one light, kept to make its day and night from (vertexLight.ts): in no buffer
+  cpu += (scene.metadata as { keptLightBytes?: number } | null)?.keptLightBytes ?? 0;
   // ── the drawing buffers: every one the engine holds, then the screen's own (colour and depth, smoothed when the
   // page asked for it)
   const engine = scene.getEngine();
@@ -147,7 +151,8 @@ const DRAW_ONLY_KINDS = [
  * ⚠️ POSITIONS AND TRIANGLE LISTS STAY (step 3 of the memory plan, owner 2026-12-05). Every ray VESTA casts (a tap,
  * the floor under the walker, the camera's view lines, the room map) and every collision reads them, and the
  * furniture and plants are part of the villa's structure for all of those: letting them go would let a person walk
- * and tap through a table. Colours stay too: the vertex-lit furniture swaps them between day and night.
+ * and tap through a table. The vertex-lit furniture's colours are already gone: its
+ * light is made again at the swap from the file's own numbers (vertexLight.ts).
  *
  * ⚠️ A LOST GRAPHICS CONTEXT CAN NO LONGER BE REBUILT FROM THE PAGE: Babylon re-uploads every buffer from this copy.
  * SceneManager reopens VESTA UI on a restore after this ran (`drawOnlyReleased`).

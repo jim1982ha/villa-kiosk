@@ -1,3 +1,10 @@
+## 2.496.1120
+
+- **The first walk of a visit starts smooth.** VESTA now remembers, on each device, when its test found softer pictures clearly faster. Moves start soft from the first one, in the view where that was found; the test still runs again, and what it finds takes its place. Before, every reload started sharp and slow until a test could be made, which needs the villa left still.
+- **The villa takes less memory.** Its shapes and the furniture's light are kept in half the room or less, in the page and on the graphics card. The villa looks the same by day and by night.
+- **"Since when" on a card asks the villa's system far less.** A number that keeps changing (a pump's power) had its whole history read again at every reading. It is now read again every 5min at most. A door, a lock or any other real change is still read at once.
+- Behind the scenes: VESTA's own measurements now say how many wall shapes a walk keeps in memory, and how often reports redraw the page.
+
 ## 2.496.1119
 
 - **Moves go softer as soon as VESTA's test finds it clearly faster**, walking and in the bird's-eye view alike. Before, a device whose sharp pictures were only a little slow stayed sharp until one of its moves was slow enough. On a Mac in Safari, walking, the test took 37 ms a picture sharp and 16 ms at the softest; walks there should now be smoother from the first one after the test.
