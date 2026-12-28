@@ -113,7 +113,7 @@ export interface ModelSnapshot {
   loaded: LoadedModelInfo | null;
 }
 
-type Bytes = { ok: true; data: ArrayBuffer; kept: boolean } | { ok: false; status: number };
+type Bytes = { ok: true; data: ArrayBuffer; kept: boolean; resumedFrom?: number } | { ok: false; status: number };
 
 export interface ModelLifecycleDeps {
   /** One ask of the add-on, uncached; only a 200 is an answer. */
@@ -140,7 +140,9 @@ export interface ModelLifecycleDeps {
 /** What a load hands back to the canvas: on success what it needs for its
  *  telemetry and the fingerprint; otherwise only whether to report an error. */
 export type LoadOutcome<P> =
-  | { ok: true; result: P; cfg: AddonConfig; url: string; data: ArrayBuffer; prefetched: boolean; kept: boolean }
+  | { ok: true; result: P; cfg: AddonConfig; url: string; data: ArrayBuffer; prefetched: boolean; kept: boolean;
+      /** The bytes this device already had when the download began (a page closed or refreshed halfway). */
+      resumedFrom: number }
   | { ok: false; reason: "cancelled" | "none" | "too-heavy" }
   | { ok: false; reason: "error"; code: string; error: unknown };
 
@@ -320,7 +322,7 @@ export function createModelLifecycle(deps: ModelLifecycleDeps): ModelLifecycle {
         state({ kind: "error", code, message, addon: true });
         return { ok: false, reason: "error", code, error: new Error(message) };
       }
-      const { data, kept } = bytes!;
+      const { data, kept, resumedFrom = 0 } = bytes!;
       if (tooHeavy(data.byteLength)) { stopHeavy(data.byteLength); return { ok: false, reason: "too-heavy" }; }
       state({ kind: "loading", progress: 1 });
       // Long past any normal unpack: say so with the size instead of spinning.
@@ -335,7 +337,7 @@ export function createModelLifecycle(deps: ModelLifecycleDeps): ModelLifecycle {
       }
       if (stale()) return { ok: false, reason: "cancelled" };
       state({ kind: "ready" });
-      return { ok: true, result, cfg, url, data, prefetched, kept };
+      return { ok: true, result, cfg, url, data, prefetched, kept, resumedFrom };
     } catch (error) {
       if (stale()) return { ok: false, reason: "cancelled" };
       // the unpack ended by the slow screen itself (BabylonCanvas frees the scene there): that screen stays
@@ -391,19 +393,23 @@ export function createModelLifecycle(deps: ModelLifecycleDeps): ModelLifecycle {
 // ── The page's one instance ──────────────────────────────────────────────────
 
 async function getBytes(url: string, hooks: Parameters<ModelLifecycleDeps["getBytes"]>[1]): Promise<Bytes> {
-  // Under the villa's system no service worker keeps the model: this device's
-  // own copy does (modelCache), read before any download.
+  // This device's own copy (modelCache), read before any download.
   const kept = await keptModel(url);
   if (kept) {
     hooks.onProgress(1);
     return { ok: true, data: kept, kept: true };
   }
-  const { resp, data } = await fetchModelWithRetry(url, hooks.onProgress, () => hooks.onRetrying(), hooks.onSize, hooks.expected);
-  if (!resp.ok) return { ok: false, status: resp.status };
+  const got = await fetchModelWithRetry(url, hooks.onProgress, () => hooks.onRetrying(), hooks.onSize, hooks.expected);
+  if (!got.ok) return { ok: false, status: got.status };
   // Kept at once, not after a delay: a phone opened for a few seconds and put
-  // away would otherwise never keep it.
-  void keepModel(url, data);
-  return { ok: true, data, kept: false };
+  // away would otherwise never keep it. The parts go only once the whole is
+  // there; tried again without them when there was no room for both.
+  void (async () => {
+    const whole = await keepModel(url, got.data);
+    await got.part?.forget();
+    if (!whole && got.part) await keepModel(url, got.data);
+  })();
+  return { ok: true, data: got.data, kept: false, resumedFrom: got.resumedFrom };
 }
 
 export const modelLifecycle: ModelLifecycle = createModelLifecycle({

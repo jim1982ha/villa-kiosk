@@ -68,10 +68,12 @@ const KEEP_GENERATIONS = 2;
 const MODEL_CACHE = "villa-kiosk-model-v2";
 // Escape hatch (see fetchProgress.ts's SW_BYPASS_PARAM): a request carrying
 // this query param is passed straight to the network, no interception, no
-// caching. The client escalates to it after a model fetch fails, so a service
-// worker that is somehow still breaking the request — a bug here, a browser
-// quirk, a SW being repeatedly killed under memory pressure — can never
-// permanently brick the PWA the way it just did in the field.
+// caching. The page downloads the model this way, always: it keeps the file
+// itself, and the part of one cut halfway (src/utils/modelPart.ts). So a worker
+// that is somehow breaking the request — a bug here, a browser quirk, a SW
+// being repeatedly killed under memory pressure — can never brick the PWA the
+// way it once did in the field. What still comes through the "model" route
+// below is the room data, and a page of an older build.
 const SW_BYPASS_PARAM = "vk-sw-bypass";
 // Precache index.html by its explicit path, NOT the bare directory "./":
 // Home Assistant's static file server returns "403: Forbidden" for a directory
