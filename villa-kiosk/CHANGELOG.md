@@ -1,3 +1,7 @@
+## 2.496.1118
+
+- Nothing more changes in VESTA. 2.496.1117, just below, could not be published: one of the release checks failed by chance, on a scrambled code that looked like the word it searches for. The check now reads the whole word.
+
 ## 2.496.1117
 
 - **VESTA now tests whether drawing the villa softer makes a device faster, before doing it.** On a slow device it draws the villa softer while it moves. It decided that from one reading taken as the villa opened, when the page may still be loading, and kept it until the next reload. Now, once the villa is open and left still for a moment, it draws a few pictures at each sharpness and compares them. Softer must shorten a picture's time by a fifth or more, found twice in a row; if not, moves are drawn as sharp as before any softening.

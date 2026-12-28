@@ -1433,7 +1433,7 @@ ck("the device list: each device's name and room, and what it hangs under",
    == [("Device d1", "kitchen", None), ("Device d2", "kitchen", "d1"), ("Device d3", None, None), ("Device d4", "kitchen", None)])
 ck("  ...no maker, model, hardware address, serial number, version or configuration page is in the answer",
    not any(w.lower() in _out_text.lower() for w in ("Acme", "P1", "Other", "Q9", "aa:bb", "SN-0001", "1.2.3", "127.0.0.1:81",
-                                                     "0xfeed", "e1\""))
+                                                     "0xfeed", "\"e1\""))   # whole, in its quotes: a scrambled mark may well end in e1 (2.496.1117)
    and all(set(r) <= {"id", "name", "name_by_user", "area_id", "via_device_id", "manufacturer", "model", "connections"}
            for r in _rows.values()), _out_text[:300])
 ck("  ...yet two devices of one product still compare equal, two of different products differ, one with none has none "
