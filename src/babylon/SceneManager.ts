@@ -37,7 +37,6 @@ import { FrameScheduler, movesTheView } from "./frameScheduler";
 import { HW_SCALE_FLOOR, ResolutionGovernor, screenSmoothing, startingScale } from "./resolutionGovernor";
 import { ResolutionTrial } from "./resolutionTrial";
 import { keepSharpness, keptSharpness } from "./sharpnessMemory";
-import { collisionCopies } from "./rayPositions";
 import { pushCounts } from "@/utils/pushCounts";
 import { detectPointerClass } from "./badgeMetrics";
 import { SceneLook } from "./sceneLook";
@@ -932,10 +931,8 @@ export class SceneManager {
       // many records the page holds (utils/heldCounts): `tickets`, `messages` (the Inbox's), `announcements`.
       ...busyOf,
       ...heldCounts(),
-      // Two costs measured before anything is changed (owner, 2026-12-28): the corners kept for the walls met while
-      // walking, in thousands (`collideK`), and the villa's reports drawn since the page opened (`pushes`, `pushQuiet`:
-      // those with no device of the map in them, over `pushMin` minutes on screen).
-      collideK: Math.round(collisionCopies(this.scene.meshes) / 1000),
+      // the villa's reports drawn since the page opened (`pushes`, `pushQuiet`: those with no device of the map in them,
+      // over `pushMin` minutes on screen)
       ...pushCounts(),
       // Submissions for the last rendered frame. 108 lights against
       // MAX_SIMULTANEOUS_LIGHTS means a mesh lit by more than 8 costs several

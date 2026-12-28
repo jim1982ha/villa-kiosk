@@ -11,7 +11,7 @@
 // (tests/oracles/entity_store.mjs); HAStateStore is now a thin adapter that
 // hands this store's state to React.
 
-import { notePush } from "@/utils/pushCounts";
+import { canWait, notePush } from "@/utils/pushCounts";
 import { PushBatch } from "@/utils/pushBatch";
 import { HAWebSocket, type ConnectionState } from "./HAWebSocket";
 import { devLog } from "@/utils/devLog";
@@ -135,7 +135,7 @@ interface StateChangedEvent {
 }
 
 interface EntityStoreOptions {
-  /** How long React may lag the socket. Four drains a second is faster than
+  /** How long React may lag the socket, but for a report that can wait (pushCounts.canWait). Four drains a second is faster than
    *  anyone reads a panel; the badges do not wait at all (notify). */
   pushWindowMs?: number;
   /** How long to wait for a burst of registry-change events to finish before
@@ -191,7 +191,7 @@ export class EntityStore {
     this.registryDebounceMs = opts.registryDebounceMs ?? 750;
     this.history = opts.history ?? recordedStates;
     this.keptFrom = opts.keptFrom ?? villaKeptFrom;
-    // Live events reach React in ONE batch per window — utils/pushBatch.
+    // Live events reach React in ONE batch per window, a longer one for those that can wait — utils/pushBatch.
     this.batch = new PushBatch<HassEntity>(opts.pushWindowMs ?? 250, (drained) => {
       const next = { ...this.state.entities };
       for (const [id, e] of drained) next[id] = e;
@@ -330,7 +330,8 @@ export class EntityStore {
         const ns = (event as StateChangedEvent).data?.new_state;
         if (!ns) return;
         const seen = this.byDesign.see(ns);   // a device asleep by design: as it last reported
-        this.batch.push(seen);   // React, once per window
+        // React, once per window; a report that can wait does so a little, for company
+        this.batch.push(seen, canWait(seen.entity_id, this.state.entities[seen.entity_id]?.state, seen.state));
         this.notify(seen);       // the 3D layer, now
       });
       // A rename, a new Area assignment, a device moved between areas —
