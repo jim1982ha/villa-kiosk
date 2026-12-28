@@ -25,6 +25,7 @@
 
 import type { CSSProperties, MouseEventHandler, ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { usePageZoom } from "@/hooks/usePageZoom";
 
 /** The box every backdrop fills: the app's shell (App.tsx), not the page —
  *  on iOS the page's own height can be stale, the shell's is corrected. */
@@ -41,6 +42,7 @@ export default function DialogLayer({ className, onClick, style, children }: {
   style?: CSSProperties;
   children: ReactNode;
 }) {
+  usePageZoom();   // a window may be enlarged with two fingers, the villa behind it is not
   const backdrop = <div className={className} onClick={onClick} style={style}>{children}</div>;
   const into = host();
   return into ? createPortal(backdrop, into) : backdrop;

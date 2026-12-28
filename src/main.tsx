@@ -1,3 +1,4 @@
+import { allowPageZoom } from "./hooks/usePageZoom";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
@@ -27,6 +28,8 @@ import { startServiceWorker } from "@/utils/swUpdate";
 (window as unknown as { __VK_VERSION__?: string }).__VK_VERSION__ =
   typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "?";
 
+// Over the villa two fingers move the villa, never the page (hooks/usePageZoom): locked until a window opens.
+allowPageZoom(false);
 // First line of our own code to run: everything before this point is the HTML
 // round trip plus the JS bundle's download/parse/compile, which is precisely
 // the phase the Babylon deep-import work targets and which nothing measured.

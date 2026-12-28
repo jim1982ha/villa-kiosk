@@ -28,9 +28,11 @@ type IconType = ComponentType<IconProps>;
  *  the same style as the connected profile"). */
 const roleBadge = (role: Role): IconType => function RoleBadge({ size = 16, className, ...rest }: IconProps) {
   const text = ROLE_INITIALS[role];
+  // its letters are 11px, the least a person can read: a circle for one letter, a wider one for two
+  const box = Number(size) + (text.length > 1 ? 6 : 2);
   return (
     <span {...rest} className={`source-role-badge${text.length > 1 ? " two" : ""}${className ? ` ${className}` : ""}`}
-      style={{ width: Number(size) + 2, height: Number(size) + 2 }}>{text}</span>
+      style={{ width: box, height: box }}>{text}</span>
   );
 };
 

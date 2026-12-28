@@ -20,7 +20,7 @@
 /* Solid, not frosted glass — every dialog (Settings, a device panel, the
    Config Editor…) reads as content to focus on, unlike the HUD's own glass
    chrome over the 3D scene (.icon-btn/.hud-group/.hud-stack/.hud-menu etc.,
-   still translucent — see --bg-panel). The 1px inset highlight along the top
+   still translucent — see --glass-body). The 1px inset highlight along the top
    edge is a leftover glass-panel trick, kept since it still reads fine on an
    opaque fill and nothing depends on removing it. */
 .modal {
@@ -47,7 +47,7 @@
 /* ⚠️ ONE VEIL, HOWEVER MANY WINDOWS ARE OPEN (owner, 2026-12-05): a window opened over another (Advanced Settings over
    Settings, a question over a window) adds no veil and no blur of its own; the villa behind stays as the first window
    shows it. Every window's backdrop is drawn in the app's shell (common/DialogLayer), so a later one is a later sibling. */
-.modal-backdrop ~ .modal-backdrop { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.modal-backdrop ~ .modal-backdrop { background: transparent; backdrop-filter: none; }
 @keyframes modal-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes modal-in {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
@@ -398,17 +398,19 @@
 /* a short field (Days records are kept): at the right like an On | Off, at the joined-unit field's width */
 .setting-row.setting-field > .setting-row-control { flex: 0 0 var(--unit-field); margin-left: auto; }
 .setting-row-control > .segmented.on-off-switch { flex: 0 0 var(--on-off-width); width: var(--on-off-width); }
-/* ⚠️ ON A WIDE SCREEN, SEVERAL SETTINGS TO A LINE (owner, 2026-11-03: Clickable Glow, Room glow and Natural Scroll;
-   Brightness, Night dimming and Villa lighting; Map look and Summary bar; Eye height and Walk speed): a .setting-line
-   shares its width equally, each setting its name over its control (a third leaves no room for both side by side).
+/* ⚠️ ON A WIDE SCREEN, THREE SETTINGS TO A LINE, THE SAME THREE COLUMNS IN EVERY GROUP (owner, 2026-11-03: several to a
+   line; 2026-12-28: "the menus and toggles appear mis-placed" in the facility manager's Settings): a .setting-line is a
+   group whose settings, each its name over its control, fill the columns in order, whichever a profile has. They shared
+   each line's width by their number (two, three, four), so no line stood under the one above it.
    On a phone a .setting-line is nothing of its own: each setting keeps its own line. */
 @media (min-width: 641px) {
-  .setting-line { display: flex; gap: 24px; align-items: flex-start; margin-top: 12px; }
-  .setting-line > .setting-row { flex: 1 1 0; flex-direction: column; align-items: stretch; gap: 8px; margin-top: 0; min-width: 0; }
+  .setting-line { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 24px; align-items: start; margin-top: 12px; }
+  .setting-line + .setting-line { margin-top: 16px; }   /* the sliders after the choices: the group's own row gap */
+  .setting-line > .setting-row { flex-direction: column; align-items: stretch; gap: 8px; margin-top: 0; min-width: 0; }
   .setting-line > .setting-row > .setting-row-name { flex: none; }
   .setting-line > .setting-row > .setting-row-control { flex: none; justify-content: flex-start; margin-left: 0; }
   /* three sliders to a line leave a third each: the value right of the track, the name alone on its line */
-  .setting-line > .setting-slider { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name name" "control value";
+  .setting-line > .setting-slider { display: grid; align-self: start; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name name" "control value";
     align-items: center; column-gap: 12px; }
   .setting-line > .setting-slider > .setting-row-name { grid-area: name; }
   .setting-line > .setting-slider > .setting-row-control { grid-area: control; }
@@ -526,7 +528,7 @@
 /* Compact variant — sized to sit inline at pill height (GroupedDevices'
    "add another member" row, alongside its 4px/8px-padded member pills)
    instead of the full standalone-field size above. */
-.config-search-compact { min-height: 0; padding: 0 8px; border-radius: var(--radius-pill); font-size: var(--text-xs); }
+.config-search-compact { min-height: 0; padding: 0 8px; border-radius: var(--radius-pill); font-size: var(--field-text-compact); }
 .modal .config-search-compact input { padding: 5px 0; font-size: inherit; }
 
 /* ⚠️ THE ID KEEPS A READABLE WIDTH (owner, 2026-11-03: on a phone "fan.cei / ling_fa / n_mas…" was cut every few

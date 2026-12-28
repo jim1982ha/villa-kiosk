@@ -303,7 +303,7 @@
      wider 40px default — a real HUD read as visibly lopsided (a noticeably
      bigger, rounder single button off to one side) with every OTHER icon at
      32px. Everything else about the pill — plate, hairline, blur, 4px
-     padding, --hud-pill-h, --panel-radius — comes from .hud-group untouched,
+     padding, --hud-pill-h, its round ends — comes from .hud-group untouched,
      so it cannot drift from the category section beside it. */
   .hud-right-inline { display: none; }
   .hud-overflow { display: flex; }

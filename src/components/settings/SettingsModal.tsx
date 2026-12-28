@@ -17,7 +17,7 @@ import InterfaceTheme from "@/components/common/InterfaceTheme";
 import OnOffToggle from "@/components/common/OnOffToggle";
 import SettingRow, { SettingSlider, settingValue } from "@/components/common/SettingRow";
 import {
-  ALargeSmall, Sliders, Sunrise, Moon, SunMoon, MousePointerClick, Move, Circle, CreditCard, PanelBottom, Radar,
+  ALargeSmall, GlassWater, Sliders, Sunrise, Moon, SunMoon, MousePointerClick, Move, Circle, CreditCard, PanelBottom, Radar,
   Settings2, MessageSquare, Maximize, SunDim, MoonStar, CloudSun, Lightbulb, Map as MapIcon, Eye, Footprints, Languages, Sparkles,
 } from "lucide-react";
 import ModalTabs, { tabPanel, type ModalTab } from "@/components/common/ModalTabs";
@@ -204,17 +204,24 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
       {can("customizeAppearance") && (
       <>
 
-      {/* ⚠️ THE SIZE OF VESTA'S WORDS, FOR THIS DEVICE (owner, 2026-12-28: nobody could make them bigger). Felt at once,
-          kept by Save as every control here. */}
+      {/* ⚠️ THE SIZE OF VESTA'S WORDS, FOR THIS DEVICE (owner, 2026-12-28: nobody could make them bigger), and its bars.
+          Felt at once, kept by Save as every control here. */}
+      <div className="section-title">Text &amp; bars</div>
       <div className="setting-line">
-        <SettingRow icon={<ALargeSmall size={16} />} label="Text size on this device" tip={<>
-          The size of the words in VESTA's windows and bars. The badges on the map have their own size, in {MAP_KEYS_TAB}.
+        <SettingRow icon={<ALargeSmall size={16} />} label="Text size" tip={<>
+          The size of the words in VESTA's windows and bars, on this device. The badges on the map have their own size, in {MAP_KEYS_TAB}.
         </>}>
           <SegmentedGroup ariaLabel="Text size on this device" active={v.textSize} onChange={(textSize) => slice.set({ textSize })} options={[
             { key: "normal", label: "Normal" },
             { key: "large", label: "Large" },
           ]} />
         </SettingRow>
+        <OnOffToggle ariaLabel="Glass bars" title="The bars and menus over the villa are glass"
+          on={v.glassBars} onChange={(glassBars) => slice.set({ glassBars })}
+          icon={<GlassWater size={16} />} label="Glass bars" tip="The bars and menus over the villa let it show through. Off makes them solid, on this device." />
+        <OnOffToggle ariaLabel="Summary bar" title="The summary bar at the bottom of the screen"
+          on={v.showSummaryBar} onChange={(showSummaryBar) => slice.set({ showSummaryBar })}
+          icon={<PanelBottom size={16} />} label="Summary bar" tip="The row of tiles at the bottom of the screen." />
       </div>
 
       {/* ── Render quality & look ────────────────────────────────────────
@@ -226,12 +233,12 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
           dedicated button. Day/night warmth is handled automatically. */}
       <div className="section-title">Render quality &amp; look</div>
 
-      {/* ⚠️ ONE LINE PER SETTING (owner, 2026-11-03: "show the other menu (toggle, slider, etc) with the same layout, for
-          consistency"): each is common/SettingRow, its icon and name at the left, its control at the right in a column
-          of one width, an On | Off half as wide (common/OnOffToggle). ⚠️ ON A WIDE SCREEN, SEVERAL TO A LINE (owner,
-          2026-11-03: Clickable Glow, Room glow and Natural Scroll; Brightness, Night dimming and Light effect strength; Map
-          look, Summary bar and Villa lighting, owner 2026-11-03 again; Eye height and Walk speed): a .setting-line, each its name over its control; a phone keeps
-          one per line. */}
+      {/* ⚠️ ONE LINE PER SETTING ON A PHONE (owner, 2026-11-03: "show the other menu (toggle, slider, etc) with the same
+          layout, for consistency"): each is common/SettingRow. ⚠️ ON A WIDE SCREEN, ONE SET OF COLUMNS FOR THE WHOLE WINDOW
+          (owner, 2026-12-28, as the facility manager: "the menus and toggles appear mis-placed"): each line shared its width
+          between the controls the profile may see, so with Room glow missing nothing lined up with the line under it. A
+          .setting-line is a GROUP now: its settings fill the columns in order, those a profile does not have leave no gap,
+          the choices together, then the sliders. */}
       <div className="setting-line">
         <OnOffToggle ariaLabel="Blue glow for clickable devices" title="Blue glow around clickable devices"
           on={v.highlightInteractive} onChange={(highlightInteractive) => slice.set({ highlightInteractive })}
@@ -247,29 +254,7 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
         <OnOffToggle ariaLabel="Natural scrolling" title="Natural scrolling in the bird's-eye view"
           on={v.naturalScrolling} onChange={(naturalScrolling) => slice.set({ naturalScrolling })}
           icon={<Move size={16} />} label="Natural scroll" />
-      </div>
-
-      {/* Brightness/Night dimming apply to every villa. ⚠️ A SLIDER'S VALUE AT THE END OF ITS NAME'S LINE, ITS TRACK UNDER
-          (common/SettingSlider, owner 2026-11-06: "Night dimming · / 0.5×" wrapped on a phone) */}
-      <div className="setting-line">
-        <SettingSlider icon={<SunDim size={16} />} label="Brightness" value={settingValue.times(v.render.exposure)}
-          tip="The overall exposure of the 3D view. Updates live." min={0.6} max={2} step={0.05} at={v.render.exposure}
-          onChange={(exposure) => applyRender({ exposure })} />
-        <SettingSlider icon={<MoonStar size={16} />} label="Night dimming" value={settingValue.times(v.render.nightDimming)}
-          tip="How much the lights on the devices dim at night; a villa with its own night look keeps it as made. Updates live." min={0} max={1} step={0.1} at={v.render.nightDimming}
-          onChange={(nightDimming) => applyRender({ nightDimming })} />
-        {/* Light effect strength scales a lit fixture's room illumination in BOTH villa flavours (2.31.0): the floor
-            "light pool" decal in baked-lighting villas (babylon/LightPools.ts), the real PointLight's intensity in
-            non-baked ones. */}
-        <SettingSlider icon={<Lightbulb size={16} />} label="Light effect strength" value={settingValue.times(v.render.lightPoolIntensity)}
-          min={0.3} max={2} step={0.1} at={v.render.lightPoolIntensity}
-          onChange={(lightPoolIntensity) => applyRender({ lightPoolIntensity })} />
-      </div>
-
-      {/* ⚠️ NO PARAGRAPH UNDER AN OPTION (owner, 2026-10-22): its explanation is ONE (i) on its name (common/InfoTip).
-          Map look shares its line with the Summary bar and Villa lighting; the villa's room glow and camera cones
-          (AppConfig.roomGlowAndCones, every tablet's, editConfig only) share Clickable Glow's. */}
-      <div className="setting-line">
+        {/* ⚠️ NO PARAGRAPH UNDER AN OPTION (owner, 2026-10-22): its explanation is ONE (i) on its name (common/InfoTip). */}
         <SettingRow icon={<MapIcon size={16} />} label="Map look" tipLabel="About the map look" tip={<>
           Icon: a badge with its reading on a small pill; Card: a coloured card with its icon and reading. The badge
           size, {settingValue.times(config.entityIconScale)}, is set in {MAP_KEYS_TAB}
@@ -280,9 +265,6 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
             { key: "card", title: "Card badge style, the reading sits inline beside the icon (default)", label: <><CreditCard size={16} /> Card</> },
           ]} />
         </SettingRow>
-        <OnOffToggle ariaLabel="Summary bar" title="The summary bar at the bottom of the screen"
-          on={v.showSummaryBar} onChange={(showSummaryBar) => slice.set({ showSummaryBar })}
-          icon={<PanelBottom size={16} />} label="Summary bar" tip="The row of tiles at the bottom of the screen." />
         {/* the day/night preview override (AppConfig's dayNightPreview) only means anything for BAKED villas, whose
             day/night is a pre-rendered atlas crossfade worth previewing */}
         {(manager?.lightingMode()?.structureUnlit ?? false) && (
@@ -314,6 +296,23 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
               matt. Off shows the villa as it was before, to compare. Updates live.
             </>} />
         )}
+      </div>
+
+      {/* Brightness/Night dimming apply to every villa. ⚠️ A SLIDER'S VALUE AT THE END OF ITS NAME'S LINE, ITS TRACK UNDER
+          (common/SettingSlider, owner 2026-11-06: "Night dimming · / 0.5×" wrapped on a phone) */}
+      <div className="setting-line">
+        <SettingSlider icon={<SunDim size={16} />} label="Brightness" value={settingValue.times(v.render.exposure)}
+          tip="The overall exposure of the 3D view. Updates live." min={0.6} max={2} step={0.05} at={v.render.exposure}
+          onChange={(exposure) => applyRender({ exposure })} />
+        <SettingSlider icon={<MoonStar size={16} />} label="Night dimming" value={settingValue.times(v.render.nightDimming)}
+          tip="How much the lights on the devices dim at night; a villa with its own night look keeps it as made. Updates live." min={0} max={1} step={0.1} at={v.render.nightDimming}
+          onChange={(nightDimming) => applyRender({ nightDimming })} />
+        {/* Light effect strength scales a lit fixture's room illumination in BOTH villa flavours (2.31.0): the floor
+            "light pool" decal in baked-lighting villas (babylon/LightPools.ts), the real PointLight's intensity in
+            non-baked ones. */}
+        <SettingSlider icon={<Lightbulb size={16} />} label="Light effect strength" value={settingValue.times(v.render.lightPoolIntensity)}
+          min={0.3} max={2} step={0.1} at={v.render.lightPoolIntensity}
+          onChange={(lightPoolIntensity) => applyRender({ lightPoolIntensity })} />
       </div>
 
       {/* ── Camera & movement: first-person walk-through comfort (Natural scrolling, a bird's-eye setting, is above). */}

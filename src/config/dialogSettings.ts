@@ -53,6 +53,7 @@ export const DIALOG_SETTINGS = {
   // ── Settings: this device's look and comfort ──
   badgeStyle: row("now", "badgeStyle"),
   textSize: row("now", "textSize"),
+  glassBars: row("now", "glassBars"),
   highlightInteractive: row("now", "highlightInteractive"),
   naturalScrolling: row("now", "naturalScrolling"),
   showSummaryBar: row("now", "showSummaryBar"),

@@ -157,10 +157,11 @@ export function ConfigProvider({ children, world }: { children: ReactNode; world
     return () => media?.removeEventListener("change", apply);
   }, [config.theme]);
 
-  // This device's text size, the same way (01-base.css :root[data-text="large"]).
+  // This device's text size and its glass, the same way (01-base.css :root[data-text="large"], [data-glass="off"]).
   useEffect(() => {
     document.documentElement.setAttribute("data-text", config.textSize);
-  }, [config.textSize]);
+    document.documentElement.setAttribute("data-glass", config.glassBars ? "on" : "off");
+  }, [config.textSize, config.glassBars]);
 
   const value = useMemo(
     () => ({
