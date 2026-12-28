@@ -1,3 +1,7 @@
+## 0.12.609
+
+- Nothing more changes. The version just below was not published: one of its release checks failed. This one carries the same change.
+
 ## 0.12.608
 
 - Nothing changes in what the VESTA Agent does or says. This version measures, so the next one can use less memory and less work:

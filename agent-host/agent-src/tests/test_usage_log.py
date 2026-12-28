@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import types
 
 from vesta_agent import usage_log
 from vesta_agent.script_run import ScriptAnswer
@@ -63,7 +64,8 @@ def test_each_read_of_the_villa_is_timed_a_failed_one_too(monkeypatch):
     s = McpSession("http://127.0.0.1:9/x")
     s.ready = True
     clock = iter([10.0, 12.5, 20.0, 21.0])
-    monkeypatch.setattr("vesta_shared.ha_client.time.monotonic", lambda: next(clock))
+    # this module's clock alone: the machine's own is read by every thread still running beside the test
+    monkeypatch.setattr("vesta_shared.ha_client.time", types.SimpleNamespace(monotonic=lambda: next(clock)))
     answers = iter([{"content": []}, RuntimeError("no answer")])
 
     def post(*_a, **_k):
