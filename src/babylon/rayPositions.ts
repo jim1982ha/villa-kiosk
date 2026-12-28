@@ -15,15 +15,15 @@
 // replaces the four places those read the corner list, once for the whole page (installTypedRayPositions). No caller
 // changes, and none is an exception.
 //
-// What stays as Babylon has it: a collision keeps its submesh's corners in world space (_lastColliderWorldVertices,
-// with its triangle planes) while the walker is near it, as before; that is built from the typed copy too.
+// A collision reads them there too, and keeps nothing (below, since 2026-12-28).
 // A triangle predicate (none in VESTA) receives the scratch vectors: valid during its call only.
 
 import { Geometry } from "@babylonjs/core/Meshes/geometry";
 import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
-import { Vector3, type Matrix } from "@babylonjs/core/Maths/math.vector";
+import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { Plane } from "@babylonjs/core/Maths/math.plane";
 import type { Ray } from "@babylonjs/core/Culling/ray";
 import { IntersectionInfo } from "@babylonjs/core/Collisions/intersectionInfo";
 import type { Collider } from "@babylonjs/core/Collisions/collider";
@@ -110,9 +110,54 @@ function rayMeetsBox(ray: Ray, b: Float64Array, k: number): boolean {
 
 type SubMeshInternals = {
   indexStart: number; indexCount: number; verticesStart: number; verticesCount: number;
-  _lastColliderWorldVertices: Vector3[] | null; _lastColliderTransformMatrix: Matrix | null; _trianglePlanes: unknown[];
 };
 type SubMeshProto = Record<string, (...args: unknown[]) => unknown>;
+
+/** What Babylon's collider is asked for here: the step (its sphere's centre and its move, the sphere being 1 across its
+ *  radius in this space) and the test of one triangle. */
+type ColliderInternals = { _basePoint: Vector3; _velocity: Vector3;
+  _testTriangle(face: number, planes: Plane[], p1: Vector3, p2: Vector3, p3: Vector3, hasMaterial: boolean, host: AbstractMesh): void };
+const PLANE = [new Plane(0, 0, 0, 0)];
+/** The box a step can reach, in the shape's own space (stepReach): low x, y, z, high x, y, z. */
+const REACH = new Float64Array(6);
+const BACK = new Matrix(), AT = new Vector3();
+
+/** Puts in REACH the box around everything the step can touch, in the space `toStep` comes from; false when that space is
+ *  flat (a shape scaled to nothing: every triangle is then tested). A hair wide: two ways of rounding meet here. */
+function stepReach(c: ColliderInternals, toStep: Matrix): boolean {
+  const det = toStep.determinant();
+  if (!Number.isFinite(det) || det === 0) return false;
+  toStep.invertToRef(BACK);
+  REACH.fill(Infinity, 0, 3); REACH.fill(-Infinity, 3, 6);
+  const b = c._basePoint, v = c._velocity, wide = 1 + 1e-3;
+  for (let i = 0; i < 8; i++) {
+    const x = i & 1 ? Math.max(b.x, b.x + v.x) + wide : Math.min(b.x, b.x + v.x) - wide;
+    const y = i & 2 ? Math.max(b.y, b.y + v.y) + wide : Math.min(b.y, b.y + v.y) - wide;
+    const z = i & 4 ? Math.max(b.z, b.z + v.z) + wide : Math.min(b.z, b.z + v.z) - wide;
+    Vector3.TransformCoordinatesFromFloatsToRef(x, y, z, BACK, AT);
+    REACH[0] = Math.min(REACH[0], AT.x); REACH[3] = Math.max(REACH[3], AT.x);
+    REACH[1] = Math.min(REACH[1], AT.y); REACH[4] = Math.max(REACH[4], AT.y);
+    REACH[2] = Math.min(REACH[2], AT.z); REACH[5] = Math.max(REACH[5], AT.z);
+  }
+  return REACH.every(Number.isFinite);
+}
+const boxInReach = (b: Float64Array, k: number): boolean => b[k] <= REACH[3] && b[k + 3] >= REACH[0]
+  && b[k + 1] <= REACH[4] && b[k + 4] >= REACH[1] && b[k + 2] <= REACH[5] && b[k + 5] >= REACH[2];
+/** False only when the triangle lies wholly on one side of the box. */
+function triangleInReach(p: ArrayLike<number>, a: number, b: number, c: number): boolean {
+  for (let axis = 0; axis < 3; axis++) {
+    const u = p[a * 3 + axis], v = p[b * 3 + axis], w = p[c * 3 + axis], lo = REACH[axis], hi = REACH[axis + 3];
+    if ((u < lo && v < lo && w < lo) || (u > hi && v > hi && w > hi)) return false;
+  }
+  return true;
+}
+/** Corner `i` in the walker's space, as Babylon puts it there; false when the shape has no such corner. */
+function cornerIn(p: ArrayLike<number>, i: number, m: Matrix, out: Vector3): boolean {
+  const k = i * 3;
+  if (!(k >= 0 && k + 2 < p.length)) return false;
+  Vector3.TransformCoordinatesFromFloatsToRef(p[k], p[k + 1], p[k + 2], m, out);
+  return true;
+}
 
 let installed = false;
 
@@ -218,7 +263,14 @@ export function installTypedRayPositions(): void {
   sm._intersectLines = lines(true, origLines);
   sm._intersectUnIndexedLines = lines(false, origUnLines);
 
-  // ── a walker collision (its copies stay for the life of the page: collisionCopies): the submesh's corners in world space, built from the typed copy
+  // ── a walker collision: only the triangles the step can reach, their corners put in the walker's space one at a time
+  //
+  // ⚠️ NOTHING IS KEPT (owner, 2026-12-28: "yes" to "stop building and keeping a full copy of each wall you come near").
+  // Babylon keeps, for every shape the walker has ever come near, each corner in the walker's space (an object each) and
+  // each triangle's plane: 368,000 corners after two short walks on his Mac, never let go, and every step tested every
+  // triangle of the shape. A step reaches a box: the walker's sphere from where it stands to where it goes. A triangle
+  // outside it cannot stop the step, so it is not looked at; the others are tested in the shape's own order, by Babylon's
+  // own test, on the same numbers: the walker stops at the same place.
   const am = AbstractMesh.prototype as unknown as {
     _collideForSubMesh(subMesh: SubMeshInternals, transformMatrix: Matrix, collider: Collider): AbstractMesh;
     _generatePointsArray(): boolean; _positions: Corners | null;
@@ -226,35 +278,38 @@ export function installTypedRayPositions(): void {
   const origCollide = am._collideForSubMesh;
   am._collideForSubMesh = function (this: AbstractMesh & typeof am, subMesh, transformMatrix, collider) {
     this._generatePointsArray();
-    const positions = this._positions;
-    if (!positions) return this;
-    if (!isFlat(positions)) return origCollide.call(this, subMesh, transformMatrix, collider);
-    if (!subMesh._lastColliderWorldVertices || !subMesh._lastColliderTransformMatrix?.equals(transformMatrix)) {
-      subMesh._lastColliderTransformMatrix = transformMatrix.clone();
-      const world: Vector3[] = [];
-      subMesh._trianglePlanes = [];
-      for (let i = subMesh.verticesStart; i < subMesh.verticesStart + subMesh.verticesCount; i++) {
-        const k = i * 3;
-        world.push(Vector3.TransformCoordinatesFromFloatsToRef(positions[k], positions[k + 1], positions[k + 2], transformMatrix, new Vector3()));
-      }
-      subMesh._lastColliderWorldVertices = world;
-    }
+    let p: Corners | null = this._positions as Corners | null;
+    if (!p) return this;
+    // a piece whose box was measured again holds a list of objects of its own (Babylon's refreshBoundingInfo): the same
+    // corners as its shape's, unless a skeleton or a morph moves them
+    if (!isFlat(p) && !this.skeleton && !this.morphTargetManager) p = (this.getVerticesData(VertexBuffer.PositionKind) as Corners | null) ?? p;
     const mat = (subMesh as unknown as SubMesh).getMaterial();
-    const c = collider as unknown as { _collide(planes: unknown[], pts: Vector3[], indices: Indices | null, start: number, end: number,
-      decal: number, hasMaterial: boolean, host: AbstractMesh, invert: boolean, strip: boolean): void };
-    const sub = subMesh as unknown as SubMeshInternals;
-    c._collide(sub._trianglePlanes, sub._lastColliderWorldVertices!, this.getIndices(), sub.indexStart, sub.indexStart + sub.indexCount,
-      sub.verticesStart, !!mat, this, (this as unknown as { _shouldConvertRHS(): boolean })._shouldConvertRHS(), mat?.fillMode === 7);
+    if (!isFlat(p) || mat?.fillMode === 7) return origCollide.call(this, subMesh, transformMatrix, collider);
+    const c = collider as unknown as ColliderInternals;
+    const invert = (this as unknown as { _shouldConvertRHS(): boolean })._shouldConvertRHS();
+    const held = this.getIndices();
+    const ix = held && held.length > 0 ? held as Indices : null;
+    const reach = stepReach(c, transformMatrix);
+    const flat = p;
+    const test = (a: number, b: number, d: number): void => {
+      if (reach && !triangleInReach(flat, a, b, d)) return;
+      if (!cornerIn(flat, a, transformMatrix, P0) || !cornerIn(flat, b, transformMatrix, P1) || !cornerIn(flat, d, transformMatrix, P2)) return;
+      const first = invert ? P0 : P2, last = invert ? P2 : P0;
+      PLANE[0].copyFromPoints(first, P1, last);
+      c._testTriangle(0, PLANE, first, P1, last, !!mat, this);
+    };
+    if (!ix) {
+      const end = subMesh.verticesStart + subMesh.verticesCount;
+      for (let k = subMesh.verticesStart; k + 2 < end; k += 3) test(k, k + 1, k + 2);
+      return this;
+    }
+    const end = subMesh.indexStart + subMesh.indexCount;
+    const boxes = reach ? runBoxes(subMesh, p, ix) : null;
+    for (let run = 0, from = subMesh.indexStart; from < end; run++, from += RUN_TRIANGLES * 3) {
+      if (boxes && !boxInReach(boxes, run * 6)) continue;
+      const to = Math.min(end, from + RUN_TRIANGLES * 3);
+      for (let k = from; k + 2 < to; k += 3) test(ix[k], ix[k + 1], ix[k + 2]);
+    }
     return this;
   };
-}
-
-/** The corners held for the walker's collisions, each an object of its own beside one per triangle: made for a whole
- *  shape the first time the walker comes near it, and let go by nothing. */
-export function collisionCopies(meshes: readonly AbstractMesh[]): number {
-  let corners = 0;
-  for (const m of meshes) {
-    for (const sub of (m.subMeshes ?? []) as unknown as SubMeshInternals[]) corners += sub._lastColliderWorldVertices?.length ?? 0;
-  }
-  return corners;
 }

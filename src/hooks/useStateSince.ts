@@ -10,12 +10,12 @@ import { answerOnceRead, stateSinceAnswer, stateSinceRequests } from "@/ha/histo
 import type { Since } from "@/config/presence";
 import { useHistorySource } from "./useHistorySource";
 import { Settling } from "@/utils/settling";
+import { isFigure } from "@/utils/pushBatch";
 
 /** ⚠️ A FIGURE'S HISTORY AT MOST THIS OFTEN (owner, 2026-12-28: "check if there is any redundant checks"): a pump's power
  *  on a card had all the villa keeps of it read again at every reading, 19 times in seven minutes, 5.4 MB. Between two
  *  reads its new value is told by the live entity (stateSinceNow), as a change the recorder has not written yet is. */
 export const FIGURE_READ_MS = 5 * 60_000;
-const isFigure = (state: string): boolean => state.trim() !== "" && Number.isFinite(Number(state));
 /** What asks for the histories again: `words`, every state that is no figure, at once; `figures`, each with the moment
  *  it was reported (the same value again, after another, is a new one), as often as FIGURE_READ_MS. */
 export function sinceAsks(ids: readonly string[], entities: Record<string, { state: string; last_changed?: string } | undefined>) {

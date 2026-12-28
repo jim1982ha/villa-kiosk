@@ -103,9 +103,33 @@ function answers() {
   sheet.updateVerticesData("position", corners);
   sheet.refreshBoundingInfo();
   out.sheet = [before, down()];
+  // ── walks among walls of every kind (owner, 2026-12-28): 3,000 steps, the walker as VESTA's camera is (0.3 m wide, taller
+  // than wide), each step's end. A knot turned and stretched, a wall that is one great piece, one mirrored (a GLB's own
+  // left-handed turn), one of loose triangles, one cut in pieces, one with no material, one that opens as it is walked at.
+  const walls = [];
+  const big = MeshBuilder.CreateGround("big", { width: 12, height: 4, subdivisions: 60 }, w.scene); big.rotation.x = Math.PI / 2; big.position.set(0, 1, 6); walls.push(big);
+  const mirror = MeshBuilder.CreateTorusKnot("mirror", { radius: 1, tube: 0.3, radialSegments: 128, tubularSegments: 16 }, w.scene); mirror.scaling.set(-1.4, 1, 1); mirror.position.set(-4, 1, -4); walls.push(mirror);
+  const loose = MeshBuilder.CreateSphere("loose", { diameter: 2, segments: 12 }, w.scene); loose.convertToUnIndexedMesh(); loose.position.set(4, 1, -4); walls.push(loose);
+  const cut = MeshBuilder.CreateTorusKnot("cut", { radius: 1.2, tube: 0.3, radialSegments: 128, tubularSegments: 16 }, w.scene); cut.subdivide(8); cut.position.set(4, 1, 3); walls.push(cut);
+  const bare = MeshBuilder.CreateBox("bare", { size: 1.5 }, w.scene); bare.position.set(-4, 0.7, 3); bare.rotation.y = 0.6; walls.push(bare);
+  const door = MeshBuilder.CreateBox("door", { width: 2, height: 3, depth: 0.1 }, w.scene); door.position.set(0, 1.5, -3); walls.push(door);
+  for (const m of walls) { if (m !== bare) m.material = w.floor.material; m.checkCollisions = true; m.computeWorldMatrix(true); if (m === big || m === mirror) m.refreshBoundingInfo(); }
+  w.walker.ellipsoid = new Vector3(0.3, 0.85, 0.3);
+  seed = 777; const steps = []; let stopped = 0;
+  for (let i = 0; i < 3000; i++) {
+    if (i % 30 === 0) { w.walker.position.set(rnd() * 7, 1 + rnd() * 0.4, rnd() * 7); }
+    if (i % 10 === 0) { door.rotation.y = i / 500; door.computeWorldMatrix(true); }
+    w.walker.computeWorldMatrix(true);
+    const go = new Vector3(rnd() * 0.6, i % 3 ? 0 : -0.1, rnd() * 0.6), from = w.walker.position.clone();
+    w.walker.moveWithCollisions(go);
+    if (w.walker.position.subtract(from).subtract(go).length() > 1e-6) stopped++;
+    steps.push(w.walker.position.asArray(), w.walker.collider?.collidedMesh?.name ?? "");
+  }
+  out.steps = steps; out.stopped = stopped;
+  const world3 = w.scene.meshes.reduce((n, m) => n + (m.subMeshes ?? []).reduce((k, x) => k + (x._lastColliderWorldVertices?.length ?? 0) + (x._trianglePlanes?.length ?? 0), 0), 0);
   const kept = w.scene.geometries.reduce((a, g) => a + (g._positionsCache?.length ?? 0), 0);
   const vectorLists = w.scene.geometries.filter((g) => Array.isArray(g._positions) && g._positions[0] instanceof Vector3).length;
-  return { out, kept, vectorLists, corners: w.scene.geometries.reduce((a, g) => a + g.getTotalVertices(), 0) };
+  return { out, kept, vectorLists, world3, corners: w.scene.geometries.reduce((a, g) => a + g.getTotalVertices(), 0) };
 }
 
 const stock = answers();
@@ -130,6 +154,11 @@ ck("the walker stops at the wall, where it stopped before", typed.out.walk === s
   { stock: stock.out.walk, typed: typed.out.walk });
 ck("  ...and at the table", typed.out.walkTable === stock.out.walkTable && typed.out.walkTable < -2,
   { stock: stock.out.walkTable, typed: typed.out.walkTable });
+const apart = typed.out.steps.findIndex((v, i) => JSON.stringify(v) !== JSON.stringify(stock.out.steps[i]));
+ck("3,000 steps among walls of every kind: each one ends at the very same place, against the same wall, as Babylon's own",
+  apart === -1, apart === -1 ? "" : [apart / 2, stock.out.steps[apart], typed.out.steps[apart]]);
+ck("  ...many of them stopped or turned aside, many free (the comparison is of both)", typed.out.stopped > 600 && typed.out.stopped < 2900, typed.out.stopped);
+ck("  ...and nothing of the walls is kept afterwards, where Babylon kept every corner and plane", typed.world3 === 0 && stock.world3 > 10000, [stock.world3, typed.world3]);
 ck("after every ray and walk, no shape keeps a Vector3 per corner", typed.kept === 0 && typed.vectorLists === 0,
   { kept: typed.kept, lists: typed.vectorLists, corners: typed.corners });
 done();
