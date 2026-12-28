@@ -137,6 +137,9 @@ export class FrameScheduler implements FrameRequests {
     };
   }
 
+  /** How long since the camera last moved (0: it is moving): what the fair test waits on (resolutionTrial). */
+  stillFor(now: number): number { return this.motionPending ? 0 : now - this.lastMotionAt; }
+
   get pinned(): boolean { return this.pins > 0; }
 
   tick(now: number, res: ResolutionPort): FrameDecision {

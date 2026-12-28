@@ -82,6 +82,7 @@ export type TelemetryKind =
   // asked was moved and why (something standing there), the floor, the time it took. Its lines went to the debug
   // channel only, and "I land on the bed" had no log to read (retro, 2026-12-24).
   | "spawn"
+  | "sharpness"
   | "csp";            // a Content-Security-Policy violation the BROWSER posted (csp.conf report-uri)
   // "roomzoom" lived here from 2.361.0 and is GONE (2.427.0). It asked whether a
   // room shot was the WALL fit or a tighter badge-spread, and it got its answer:
