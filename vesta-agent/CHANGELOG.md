@@ -1,3 +1,8 @@
+## 0.12.607
+
+- **A device you removed is no longer looked for.** Once you close its "missing from the villa's system" fault, the VESTA Agent stops asking the villa's system about it, by day and by night. Before, it asked for each one every five minutes, and each time wrote a warning in its log.
+- If you put the device back, it is watched again once the Agent next reads the villa's list of devices. A device your critical devices Automation still names is still looked for, until you take it out of that Automation.
+
 ## 0.12.606
 
 - **"Activity while the villa is empty": the alert's title now says who opened which door, and when.** With a card: "Alice opened the Garden door today at 09:17, while the villa was empty". With no card: "Someone opened the Front door today at 09:24, while the villa was empty". Before, a lock opened after the gate took the title and the card holder's name was gone once the alert closed.

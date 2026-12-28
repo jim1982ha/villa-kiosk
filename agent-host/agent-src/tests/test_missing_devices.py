@@ -111,6 +111,58 @@ def test_done_forgets_the_device_and_it_is_never_said_again(tmp_path):
     assert len(_missing(tmp_path)) == 1
 
 
+def test_a_device_removed_on_purpose_is_not_looked_for_until_a_pack_has_it_again(tmp_path):
+    # owner, 2026-12-28: "why checking them at all, since we have removed them?"
+    _seen(tmp_path)
+    _recheck(tmp_path, {TH: _st()}, T0, not_found=[LOCK, BATT])
+    st = Store(str(tmp_path / "s.sqlite"))
+    (task,) = st.tasks("open")
+    Problems(st).closed_in_kiosk(task["id"])
+    # closed by a person, and no automation names it as critical any more
+    _recheck(tmp_path, {TH: _st()}, T0 + timedelta(minutes=5), not_found=[LOCK, BATT], critical=())
+    nightly = _nightly()
+
+    class Villa:
+        def __init__(self, states):
+            self.has, self.asked = states, set()
+
+        def states(self, ids):
+            self.asked |= set(ids)
+            return {e: self.has[e] for e in ids if e in self.has}
+
+        def not_found(self, ids):
+            self.asked |= set(ids)
+            return {e for e in ids if e not in self.has}
+
+        def entity_entries(self, ids):
+            return []
+
+        def rules_mentioning(self, ids):
+            return []
+
+        def kept_from(self, now):
+            return None
+
+    def look(states, near):
+        villa = Villa(states)
+        found, _ = nightly.missing_findings(Store(str(tmp_path / "s.sqlite")), None, villa, T0, "UTC", near=near)
+        return villa.asked, [f.entity_id for f in found]
+
+    for near in ({TH}, None):                                    # the 5-minute check, the night's
+        assert look({TH: _st()}, near) == ({TH}, [])
+    # a pack made while the critical list still named it, then one made after it was taken out: still not looked for
+    pack = lambda *ids: Store(str(tmp_path / "s.sqlite")).pack_diff([                                    # noqa: E731
+        {"entity_id": e, "family": "level", "seen_name": e, "device": e} for e in ids])
+    pack(TH, LOCK)
+    pack(TH)
+    for near in ({TH}, None):
+        assert look({TH: _st()}, near) == ({TH}, [])
+    # put back one day: the next pack has it, it is watched again, and missing again if it goes
+    pack(TH, LOCK)
+    assert look({TH: _st(), LOCK: _st("locked")}, {TH}) == ({TH, LOCK}, [])
+    assert look({TH: _st()}, None)[1] == [LOCK]
+
+
 def test_a_missing_device_that_comes_back_closes_its_fault(tmp_path):
     _seen(tmp_path)
     _recheck(tmp_path, {TH: _st()}, T0, not_found=[LOCK, BATT])
@@ -264,6 +316,12 @@ def test_a_part_turned_off_in_the_villas_system_is_not_missing_and_its_fault_cle
 # ---- a missing device's fault ends by the one table of endings (endings.ENDS), whichever check reads it ----------
 # Architecture review (owner, 2026-12-17: "Do all the recommended ones"): its endings lived in a side list each check
 # called on its own; the table was made after three fixes reached only one of the two checks.
+
+def _nightly():
+    sys.path.insert(0, os.path.join(SKILL, "scripts"))
+    import nightly
+    return nightly
+
 
 def _endings():
     sys.path.insert(0, os.path.join(SKILL, "scripts"))

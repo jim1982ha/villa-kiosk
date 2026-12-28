@@ -509,7 +509,9 @@ def hidden_in_rule_findings(cli, pack, states: dict, store, at: datetime | None 
 
 #: The devices a person said were removed on purpose (a PM-MISSING fault's Done), {entity_id: when}: never missing
 #: again while the villa's system has no state for them — a critical one stays named in its automation until someone
-#: takes it out. One that answers again is watched again.
+#: takes it out. ⚠️ NOT LOOKED FOR (owner, 2026-12-28: "why checking them at all, since we have removed them?"; nine of
+#: them were 108 "not found" warnings an hour): one that comes back is in the next pack, and only then is it read, and
+#: watched again. One the critical list named after its Done has a row among the devices seen: `gone_at` once dropped.
 FORGOTTEN = "pm-missing-forgotten"
 
 
@@ -560,6 +562,7 @@ def missing_findings(store, pack, cli, now: datetime, zone: str, near=None, name
         ids |= {e for e, r in seen.items() if r.get("device") in devs}       # the whole device: one fault, as at night
     open_ = [f for f in store.findings(status="open") if f["rule_id"] == R.MISSING]
     ids |= {e for f in open_ for e in E.entities_of(f)} | set(forgotten)
+    ids -= {e for e in forgotten if e not in critical and (e not in seen or seen[e].get("gone_at"))}     # not looked for
     if not ids:
         return [], []
     states = cli.states(sorted(ids))
