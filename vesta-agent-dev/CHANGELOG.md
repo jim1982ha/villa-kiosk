@@ -1,3 +1,14 @@
+## 0.12.609
+
+- Nothing more changes. The version just below was not published: one of its release checks failed. This one carries the same change.
+
+## 0.12.608
+
+- Nothing changes in what the VESTA Agent does or says. This version measures, so the next one can use less memory and less work:
+  - once an hour, its log says how much memory each of its parts holds, and how much was written to disk;
+  - each check says in the log how long its reads of the villa's system took, by kind, and what it saved whole.
+- A script that fails now says its own reason; the list of what it had read could take its place.
+
 ## 0.12.607
 
 - **A device you removed is no longer looked for.** Once you close its "missing from the villa's system" fault, the VESTA Agent stops asking the villa's system about it, by day and by night. Before, it asked for each one every five minutes, and each time wrote a warning in its log.
