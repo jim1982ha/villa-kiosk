@@ -218,7 +218,7 @@ export function installTypedRayPositions(): void {
   sm._intersectLines = lines(true, origLines);
   sm._intersectUnIndexedLines = lines(false, origUnLines);
 
-  // ── a walker collision: the submesh's corners in world space, built from the typed copy
+  // ── a walker collision (its copies stay for the life of the page: collisionCopies): the submesh's corners in world space, built from the typed copy
   const am = AbstractMesh.prototype as unknown as {
     _collideForSubMesh(subMesh: SubMeshInternals, transformMatrix: Matrix, collider: Collider): AbstractMesh;
     _generatePointsArray(): boolean; _positions: Corners | null;
@@ -247,4 +247,14 @@ export function installTypedRayPositions(): void {
       sub.verticesStart, !!mat, this, (this as unknown as { _shouldConvertRHS(): boolean })._shouldConvertRHS(), mat?.fillMode === 7);
     return this;
   };
+}
+
+/** The corners held for the walker's collisions, each an object of its own beside one per triangle: made for a whole
+ *  shape the first time the walker comes near it, and let go by nothing. */
+export function collisionCopies(meshes: readonly AbstractMesh[]): number {
+  let corners = 0;
+  for (const m of meshes) {
+    for (const sub of (m.subMeshes ?? []) as unknown as SubMeshInternals[]) corners += sub._lastColliderWorldVertices?.length ?? 0;
+  }
+  return corners;
 }

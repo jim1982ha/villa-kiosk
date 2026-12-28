@@ -155,4 +155,42 @@ ck("  ...wherever the hiccup falls, on three kinds of screen", worst <= LONGEST,
 const phone = device({ cost: (d) => 5 + 11 * d, dpr: 3 });
 phone.run(20000);
 ck("a phone's still picture is its screen's own dots again after the test", Math.abs(phone.shown - 1 / 3) < 1e-9, phone.shown);
+console.log("\n  the next visit (owner, 2026-12-28: \"Remember it: moves start soft from the first one\"):");
+const box = new Map(); globalThis.localStorage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => void box.set(k, v), removeItem: (k) => void box.delete(k) };
+const { keepSharpness, keptSharpness, SHARPNESS_KEY } = await import("@/babylon/sharpnessMemory");
+const SAFARI = { sharpMs: 37.3, softMs: 15.9, sharp: 0.5, soft: 1 };
+keepSharpness(2, "first-person", SAFARI, true);
+const visit = (cost) => { const d = device({ cost }); d.g.recall(keptSharpness(2)); return d; };
+const again = visit((x) => 8.8 + 7.1 * x);
+ck("the first walk is already soft, before any test; the overview, never tested, is sharp",
+  again.look("first-person").run(300, true).scale > 0.7 && again.run(500) && again.verdicts.length === 0 && again.look("overview").run(300, true).scale === 0.5, again.scale);
+ck("  ...and the walk is tested all the same once let go, and stays soft", again.look("first-person").move().run(20000).verdicts.includes("softer") && again.run(300, true).scale > 0.7 && !again.g.recalled, again.verdicts);
+const idle = visit(() => 12).look("first-person"); const kept = (r, d) => keepSharpness(2, "first-person", r, d.g.softened("first-person"));
+const FAST = { sharpMs: 16.7, softMs: 16.7, sharp: 0.5, soft: 1 };
+for (let n = 1; n <= 2; n++) { idle.g.settle(FAST, "first-person"); kept(FAST, idle); }
+ck("a stop where both keep up tells nothing: the walk stays soft, the answer kept", idle.g.softened("first-person") && keptSharpness(2).has("first-person"));
+idle.g.settle(FAST, "first-person"); kept(FAST, idle);
+ck("  ...a third such place in the visit: no longer needed, sharp again and forgotten", !idle.g.softened("first-person") && !keptSharpness(2).size);
+keepSharpness(2, "first-person", SAFARI, true); keepSharpness(2, "overview", SAFARI, true);
+const lost = visit((x) => 9 + 7 * x).look("first-person"); for (let n = 0; n < 4; n++) lost.g.settle(null, "first-person");
+ck("a test that never settles leaves the walks as the last visit found them", lost.g.softened("first-person") && lost.run(300, true).scale > 0.7, lost.scale);
+const NONE = { ...SAFARI, sharpMs: 50, softMs: 48 }, no = visit(() => 50); no.g.settle(NONE, "first-person"); kept(NONE, no);
+ck("softer no faster where it is slow: that view is forgotten, the other kept", [...keptSharpness(2).keys()].join() === "overview");
+const dense = device({ cost: () => 30, dpr: 3 }).run(1000); dense.g.recall(new Map([["first-person", { ...SAFARI, sharp: 1 / 3 }]]));
+ck("an answer made at other dots never changes how sharp the other view is", dense.look("overview").run(300, true).scale === 0.5, dense.scale);
+keepSharpness(2, "first-person", SAFARI, true);
+// the app hands the pictures over every 600 of them, in mid-walk too, and a cheap drawing call asks for a sharper picture then
+const corner = (sharpMs) => { const d = visit(() => 12).look("first-person"); d.g.settle({ sharpMs, softMs: 12, sharp: 0.5, soft: 1 }, "first-person"); return [d.g.softened("first-person"), d.g.recalled]; };
+ck("a stop where sharp is fast enough tells nothing though softer is faster still; just over, it is an answer", corner(21.9).join() === "true,true" && corner(22.1).join() === "true,false", [corner(21.9), corner(22.1)]);
+const long = visit(() => 12).look("first-person"); long.run(300, true);
+for (let k = 0, t = 0; k < 60; k++, t += 12) { long.g.sample(t + 1); long.g.sampleRender(4); } long.g.flush();
+ck("a walk of many pictures stays soft to its end", long.scale > 0.7, long.scale);
+ck("another screen's answer is not used", keptSharpness(3).size === 0 && keptSharpness(1.8).size === 0);
+box.set(SHARPNESS_KEY, '{"dpr":2,"views":{"overview":{"sharpMs":"x"},"first-person":null}}');
+ck("an unreadable one is nothing kept", keptSharpness(2).size === 0);
+box.set(SHARPNESS_KEY, "{"); ck("  ...a broken one too", keptSharpness(2).size === 0);
+const tall = device({ cost: () => 4, dpr: 3 }); tall.g.recall(new Map([["first-person", SAFARI]]));
+tall.look("first-person").move().run(400);
+ck("a sharp phone raised to its screen's own dots keeps the softness a test asked for", tall.scale > 0.7, tall.scale);
+
 done("✅ moves are drawn softer only where that is clearly faster");

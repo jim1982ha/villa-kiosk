@@ -11,6 +11,7 @@
 // (tests/oracles/entity_store.mjs); HAStateStore is now a thin adapter that
 // hands this store's state to React.
 
+import { notePush } from "@/utils/pushCounts";
 import { PushBatch } from "@/utils/pushBatch";
 import { HAWebSocket, type ConnectionState } from "./HAWebSocket";
 import { devLog } from "@/utils/devLog";
@@ -194,6 +195,7 @@ export class EntityStore {
     this.batch = new PushBatch<HassEntity>(opts.pushWindowMs ?? 250, (drained) => {
       const next = { ...this.state.entities };
       for (const [id, e] of drained) next[id] = e;
+      notePush(drained.keys(), performance.now());
       // ⚠️ ONE LINK BACK, NEVER A CHAIN (2026-12-05): each record names the list it was laid over, so the record of
       // THAT list would keep the one before it, and so on: every past copy of the villa's 1,500 devices, a computer's
       // page growing 0.15 to 0.9 GB an hour. A reader only ever compares with the list just before (batteryIds).

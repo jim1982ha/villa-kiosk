@@ -62,6 +62,8 @@ interface ViewSharpness {
   eased: number | null;
   /** Tests its still picture kept up at, tests that never steadied, and slow moves since the last answer. */
   keptUp: number; unsteady: number; slowMoves: number;
+  /** Softened from an earlier visit's answer, not tested in this one yet (recall). */
+  recalled: boolean;
 }
 /** Tests a view may keep up at before its slow moves are laid to something else than the dots. */
 export const KEPT_UP_MAX = 3;
@@ -257,6 +259,8 @@ export class ResolutionGovernor implements ResolutionPort {
     // the telemetry is: "is this device comfortably missing frame budget",
     // not "characterise this burst". Still monotonic, still floored at 1x CSS.
     if (s.length >= VALVE_SAMPLE_MIN) {
+      const v = this.viewOf(this.port.view());
+      if (v.recalled && v.unsteady < UNSTEADY_MAX) this.trialWanted = true;
       // Down first, then up. Their guards are mutually exclusive (one needs a
       // slow p50, the other a fast one), so the order is documentation rather
       // than logic — but stating it means a future edit to either guard cannot
@@ -352,6 +356,9 @@ export class ResolutionGovernor implements ResolutionPort {
     // Never decide from the sharp idle frame's scaling — that is a temporary
     // override, not this device's measured operating point.
     if (this.sharpened) return;
+    // Nor in a view a test softened: a long walk would turn sharp halfway.
+    const shown = this.viewOf(this.port.view());
+    if (shown.eased !== null && (shown.verdict === "softer" || shown.recalled)) return;
     const cur = this.port.get();
     const native = this.native();
     // Already at (or finer than) the panel — nothing to win. This is every
@@ -361,7 +368,8 @@ export class ResolutionGovernor implements ResolutionPort {
     const costRatio = (cur / native) ** 2;
     if (p50 * costRatio > FRAME_TARGET_MS) return;
     this.resolutionRaised = true;
-    if (this.sharpest !== null) { this.sharpest = native; for (const v of this.views.values()) v.eased = null; }
+    // what the moves alone had softened is sharp again; what a test found softer to be faster stays so
+    if (this.sharpest !== null) { this.sharpest = native; for (const v of this.views.values()) if (v.verdict !== "softer" && !v.recalled) v.eased = null; }
     this.port.set(native, true);
   }
 
@@ -376,7 +384,7 @@ export class ResolutionGovernor implements ResolutionPort {
 
   private viewOf(name: string): ViewSharpness {
     let v = this.views.get(name);
-    if (!v) this.views.set(name, v = { verdict: null, eased: null, keptUp: 0, unsteady: 0, slowMoves: 0 });
+    if (!v) this.views.set(name, v = { verdict: null, eased: null, keptUp: 0, unsteady: 0, slowMoves: 0, recalled: false });
     return v;
   }
 
@@ -399,20 +407,53 @@ export class ResolutionGovernor implements ResolutionPort {
     const v = this.viewOf(view);
     this.trialWanted = false;
     if (!r) { v.unsteady += 1; return "undecided"; }
-    v.slowMoves = 0; v.unsteady = 0; v.eased = null; this.lastEase = null;
+    v.slowMoves = 0; v.unsteady = 0;
+    // ⚠️ KEEPING UP TELLS NOTHING OF AN EARLIER ANSWER EITHER (below): his Mac stopped facing a light corner would have
+    // forgotten what it found in a heavy one. After KEPT_UP_MAX such places it no longer needs it.
+    // (nor does a sharp picture already within the target, however fast the soft one is)
+    const says = clearlyFaster(r) ? r.sharpMs > FRAME_TARGET_MS : r.sharpMs > FRAME_SLOW_MS;
+    if (v.recalled && !says && ++v.keptUp < KEPT_UP_MAX) return "undecided";
+    if (v.recalled) v.keptUp = 0;
+    v.eased = null; v.recalled = false; this.lastEase = null;
     if (clearlyFaster(r)) {
       v.verdict = "softer";
-      const sharpDots = 1 / r.sharp ** 2, softDots = 1 / r.soft ** 2;
-      const perDot = (r.sharpMs - r.softMs) / (sharpDots - softDots);
-      const dots = (FRAME_TARGET_MS - (r.softMs - perDot * softDots)) / perDot;
-      const to = dots > 0 ? Math.min(HW_SCALE_FLOOR, 1 / Math.sqrt(dots)) : HW_SCALE_FLOOR;
-      if (to > r.sharp) { this.sharpest ??= r.sharp; v.eased = to; this.lastEase = { p50: r.sharpMs, to }; }
+      this.soften(v, r);
     // ⚠️ A DEVICE THAT KEEPS UP TELLS NOTHING: both pictures wait for the screen's own beat, so softer looks useless. Asked
     // again after a slow move, right where it was slow; keeping up there too, it is not the dots that slow its moves.
     } else if (r.sharpMs > FRAME_SLOW_MS || ++v.keptUp >= KEPT_UP_MAX) v.verdict = "sharp";
     this.useViewScale();
     return v.verdict ?? "undecided";
   }
+
+  /** The moves of `v` drawn as soft as `r` asks; whether that is softer than sharp. */
+  private soften(v: ViewSharpness, r: TrialResult): boolean {
+    const sharpDots = 1 / r.sharp ** 2, softDots = 1 / r.soft ** 2;
+    const perDot = (r.sharpMs - r.softMs) / (sharpDots - softDots);
+    const dots = (FRAME_TARGET_MS - (r.softMs - perDot * softDots)) / perDot;
+    const to = dots > 0 ? Math.min(HW_SCALE_FLOOR, 1 / Math.sqrt(dots)) : HW_SCALE_FLOOR;
+    // sharp is what THIS visit draws at: an earlier one's may have been another (a phone raised to its screen's dots)
+    const sharp = this.sharpest ?? this.motionScale;   // a still picture may be sharper than its moves
+    if (to <= sharp) return false;
+    this.sharpest = sharp; v.eased = to; this.lastEase = { p50: r.sharpMs, to };
+    return true;
+  }
+
+  /**
+   * An earlier visit's answers on this device, by view: the moves start as soft as they said (owner, 2026-12-28: his first
+   * walk after a reload ran at 12 pictures a second, sharp, before any test could be made). ⚠️ A START, NOT A VERDICT: each
+   * view is tested again after its first move (flush), and what that finds takes its place.
+   */
+  recall(kept: ReadonlyMap<string, TrialResult>): void {
+    for (const [view, r] of kept) {
+      const v = this.viewOf(view);
+      if (v.verdict === null && clearlyFaster(r)) v.recalled = this.soften(v, r);
+    }
+    this.useViewScale();
+  }
+  /** Whether the moves of `view` are drawn softer. */
+  softened(view: string): boolean { return this.viewOf(view).eased !== null; }
+  /** Whether the view shown is drawn from an earlier visit's answer. */
+  get recalled(): boolean { return this.viewOf(this.port.view()).recalled; }
 
   /** The scaling of a move in the view shown: the valve's there, or the sharpest. Taken as a move starts: the view may have
    *  changed since the last one. */

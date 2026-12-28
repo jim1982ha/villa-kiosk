@@ -12,11 +12,12 @@
 // Cockpit / SummaryBar / Facility → SummaryGroupPanel. One provider now; each
 // reader asks it (useVillaModel).
 
-import { createContext, useContext, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useHA } from "@/ha/HAStateStore";
 import { pushedChange } from "@/ha/entityStore";
 import { batteryTracker } from "./batteryIds";
 import { useStateSince } from "@/hooks/useStateSince";
+import { setMapped } from "@/utils/pushCounts";
 import { useConfig } from "./ConfigContext";
 import { useFmData } from "@/fm/FmDataContext";
 import { useCriticalDevices } from "@/ha/criticalDevices";
@@ -156,6 +157,7 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
       villaRead, entityDeviceIds, folding, critical, deviceUnits, facts }),
     [entityMap, deviceGroups, dismissedIds, hidden, suppressed, batteries, map, visibleEntities, villaRead, entityDeviceIds, folding, critical, deviceUnits, facts],
   );
+  useEffect(() => { setMapped(Object.keys(entityMap)); }, [entityMap]);
   // since when a device on a card reads as it does: its history, never its last_changed (useStateSince)
   // the red devices, listed once for this reading, for the two below (attention.alarmsOnce: never kept past it)
   const alarms = alarmsOnce(devices, entities, entityMap);

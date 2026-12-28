@@ -36,6 +36,9 @@ import { resolveHit, type HitPickers } from "./hitResolution";
 import { FrameScheduler, movesTheView } from "./frameScheduler";
 import { HW_SCALE_FLOOR, ResolutionGovernor, screenSmoothing, startingScale } from "./resolutionGovernor";
 import { ResolutionTrial } from "./resolutionTrial";
+import { keepSharpness, keptSharpness } from "./sharpnessMemory";
+import { collisionCopies } from "./rayPositions";
+import { pushCounts } from "@/utils/pushCounts";
 import { detectPointerClass } from "./badgeMetrics";
 import { SceneLook } from "./sceneLook";
 import { StructureSet } from "./structureSet";
@@ -929,6 +932,11 @@ export class SceneManager {
       // many records the page holds (utils/heldCounts): `tickets`, `messages` (the Inbox's), `announcements`.
       ...busyOf,
       ...heldCounts(),
+      // Two costs measured before anything is changed (owner, 2026-12-28): the corners kept for the walls met while
+      // walking, in thousands (`collideK`), and the villa's reports drawn since the page opened (`pushes`, `pushQuiet`:
+      // those with no device of the map in them, over `pushMin` minutes on screen).
+      collideK: Math.round(collisionCopies(this.scene.meshes) / 1000),
+      ...pushCounts(),
       // Submissions for the last rendered frame. 108 lights against
       // MAX_SIMULTANEOUS_LIGHTS means a mesh lit by more than 8 costs several
       // passes, so this can be many times the active mesh count — and if it
@@ -952,6 +960,8 @@ export class SceneManager {
       // moves softer, when it did: a fair test's, or a slow move's where no test could answer.
       moveRw: Math.round((this.engine.getRenderingCanvas()?.clientWidth ?? 0) / moveScale),
       easedMs: this.governor.lastEase ? ms(this.governor.lastEase.p50) : undefined,
+      // softened by an earlier visit's test (sharpnessMemory), this one's not made yet
+      recalled: this.governor.recalled || undefined,
       // The OTHER per-pixel cost besides fill. Every material runs up to
       // MAX_SIMULTANEOUS_LIGHTS (8) lights per fragment, and which lights are
       // in range is a function of where the camera stands — so this varies
@@ -983,6 +993,7 @@ export class SceneManager {
       done: (r, view) => {
         this.trial = null;
         const verdict = this.governor.settle(r, view);
+        if (r) keepSharpness(window.devicePixelRatio, view, r, this.governor.softened(view));
         const ms = (x: number) => Math.round(x * 10) / 10;
         reportTelemetry("sharpness", {
           steady: r !== null, sharpMs: r ? ms(r.sharpMs) : undefined, softMs: r ? ms(r.softMs) : undefined, verdict,
@@ -1048,6 +1059,7 @@ export class SceneManager {
    */
   calibrateResolution(maxWaitMs = 20_000): void {
     if (this.disposed) return;
+    this.governor.recall(keptSharpness(window.devicePixelRatio));
     const unpin = this.pinContinuous();
     const started = performance.now();
     const finish = () => {

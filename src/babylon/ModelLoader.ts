@@ -38,6 +38,8 @@ import { tapDebug } from "@/utils/tapDebug";
 import { isCeilingMesh, isStructureMesh, looksLikePane, structureRole, vertexLitNightTint } from "./meshRoles";
 // Babylon prototype patches this module depends on — see babylonSideEffects.
 import { DayRelief, disposeDayRelief } from "./dayRelief";
+import { lightNumbers, lightOf } from "./vertexLight";
+import { narrowTriangleLists } from "./triangleLists";
 import { shineFor, type SurfaceShine } from "./surfaceShine";
 import { attachLampGlow } from "./lampGlow";
 import { flavourOf, lightingModeFor, type LightingMode } from "./lightingMode";
@@ -538,6 +540,9 @@ export async function loadModelInto(
     }
     const importMs = performance.now() - tImportStart;
     live.importMs = importMs;
+    const narrowAt = performance.now();
+    gl.glNarrowed = narrowTriangleLists(scene);
+    gl.glNarrowMs = Math.round(performance.now() - narrowAt);
     // The geometry workload's SIZE, to sit beside the texture megapixels above:
     // whichever phase owns the tail, the fix depends on whether the villa is
     // heavy in triangles or heavy in images, and those have opposite remedies.
@@ -979,9 +984,9 @@ export async function loadModelInto(
       const wornElsewhere = new Set<unknown>();
       for (const m of result.meshes) if (!vlitSet.has(m) && m.material) wornElsewhere.add(m.material);
       const vlitMats = new Map<Material, Material>();
-      let vlitCopied = 0;
+      let vlitCopied = 0, keptLight = 0;
       /** Each vertex-lit mesh's two lights, for the day/night swap below. */
-      const vlitColours: { mesh: AbstractMesh; day: Float32Array; night: Float32Array }[] = [];
+      const vlitColours: { mesh: AbstractMesh; show(night: boolean): void }[] = [];
       for (const m of vertexLit) {
         const src = m.material;
         if (src) {
@@ -1015,25 +1020,28 @@ export async function loadModelInto(
           m.material = own;
         }
         m.useVertexColors = true;
-        // The day light goes into the colour buffer now, the night light is
-        // kept beside it. A COLOR_0 of three channels carries no night light:
-        // that mesh keeps its day light at night.
+        // The day light goes into the colour buffer now; the night light is
+        // made from the same numbers at the swap (vertexLight.ts). A COLOR_0
+        // of three channels carries no night light: that mesh keeps its day
+        // light at night.
         const mesh = m as Mesh;
-        const size = mesh.getVertexBuffer?.(VertexBuffer.ColorKind)?.getSize() ?? 0;
-        const raw = mesh.getVerticesData(VertexBuffer.ColorKind, false, true);
-        if (size !== 4 || !raw) continue;
-        const [tr, tg, tb] = vertexLitNightTint(m);
-        const day = new Float32Array(raw.length);
-        const night = new Float32Array(raw.length);
-        for (let i = 0; i + 3 < raw.length; i += 4) {
-          day[i] = raw[i]; day[i + 1] = raw[i + 1]; day[i + 2] = raw[i + 2]; day[i + 3] = 1;
-          const a = raw[i + 3];
-          night[i] = tr * a; night[i + 1] = tg * a; night[i + 2] = tb * a; night[i + 3] = 1;
-        }
-        m.setVerticesData(VertexBuffer.ColorKind, day, true, 4);
-        vlitColours.push({ mesh: m, day, night });
+        if (mesh.getVertexBuffer?.(VertexBuffer.ColorKind)?.getSize() !== 4) continue;
+        const floats = mesh.getVerticesData(VertexBuffer.ColorKind);
+        if (!floats) continue;   // a shape two pieces share: its light is already set
+        const tint = vertexLitNightTint(m);
+        const raw = lightNumbers(floats, tint);
+        keptLight += raw.byteLength;
+        const buffer = new VertexBuffer(scene.getEngine(), lightOf(raw, false, tint), VertexBuffer.ColorKind, {
+          updatable: true, size: 4, normalized: raw instanceof Uint16Array,
+          type: raw instanceof Uint16Array ? VertexBuffer.UNSIGNED_SHORT : VertexBuffer.FLOAT });
+        // the page keeps `raw` alone: the light on the graphics card is made from it again when it changes
+        const letGo = () => { (buffer.getWrapperBuffer() as unknown as { _data: unknown })._data = null; };
+        mesh.setVerticesBuffer(buffer);
+        letGo();
+        vlitColours.push({ mesh: m, show: (night) => { buffer.updateDirectly(lightOf(raw, night, tint), 0); letGo(); } });
       }
       gl.glVertexLit = vertexLit.length;
+      (scene.metadata ??= {}).keptLightBytes = keptLight;
       // The two intensities the lightmapped branch zeroes below, zeroed here
       // too. Without them an exempt surface is albedo PLUS the scene's IBL
       // gradient and a specular lobe — brighter and shinier than the colour
@@ -1158,9 +1166,7 @@ export async function loadModelInto(
           }
           if (isNight !== vlitNight) {
             vlitNight = isNight;
-            for (const v of vlitColours) {
-              v.mesh.updateVerticesData(VertexBuffer.ColorKind, isNight ? v.night : v.day);
-            }
+            for (const v of vlitColours) if (!v.mesh.isDisposed()) v.show(isNight);
           }
         };
       }
