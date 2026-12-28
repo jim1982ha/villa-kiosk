@@ -1,3 +1,8 @@
+## 2.496.1121
+
+- **Walking asks far less of the device.** Coming near a wall, VESTA copied the whole wall and kept the copy for as long as the page stayed open, and each step tested every part of it. It now looks only at what the step can reach, and keeps nothing. Walls stop you at exactly the same places: 300 steps in the villa and 3,000 among test walls were compared, old way and new. In a test browser on a computer, with the villa's own walls, working out where a step ends took 4 ms instead of 293; each device has its own figures.
+- **Fewer redraws for what no screen is about.** Technical sensors (network traffic, power phases) report every second, and each report redrew the page. The next number of a sensor that is not on the map now waits about 2s to be shown with others. Everything else is as fast as before: anything on the map, locks, lights, switches, sliders, a sensor that stops answering. A power reading that is not on the map can follow the switch you press by about 2s.
+
 ## 2.496.1120
 
 - **The first walk of a visit starts smooth.** VESTA now remembers, on each device, when its test found softer pictures clearly faster. Moves start soft from the first one, in the view where that was found; the test still runs again, and what it finds takes its place. Before, every reload started sharp and slow until a test could be made, which needs the villa left still.
