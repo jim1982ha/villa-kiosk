@@ -214,6 +214,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 /* --cam-btn / --cam-edge: the
    control column's button size and its inset from the right edge in that layout,
    shared by the header's buttons above it so both line up (owner, 2026-10-27). */
+.camera-fullscreen { touch-action: none; }  /* two fingers here enlarge the picture (hooks/useMediaZoom), never the page */
 .camera-fullscreen {
   --cam-btn: clamp(var(--touch-min), 12dvh, 56px);
   --cam-edge: calc(10px + env(safe-area-inset-right, 0px));

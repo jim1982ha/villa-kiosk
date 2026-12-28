@@ -95,7 +95,7 @@ function Tile({ t, onOpen, menu, lone = false }: {
   // "warn" (an unlocked lock, a high energy draw) painted the whole chip amber,
   // so "Locks 1 Unlocked" looked like "Lights 3 On". The chip keeps its family's
   // colour, and the problem is the map badges' own amber "!" corner mark
-  // (badgeIcons.markImage) and the tile's amber underline.
+  // (badgeIcons.markImage) and the tile's amber capsule.
   const state: DeviceSurfaceState = t.tone === "warn" || t.tone === "on" ? "active" : "off";
   const mark = t.tone === "warn" ? markImage("fault") : null;
   // categorySurface composites an OPAQUE fill in JS from the theme's tokens,
@@ -111,7 +111,7 @@ function Tile({ t, onOpen, menu, lone = false }: {
       type="button"
       className={`summary-tile tone-${t.tone}`}
       // --tile-fill/--tile-glyph: the icon chip's state-driven colours.
-      // --tile-ring: the solid ring colour, used only for the lit border
+      // --tile-ring: the solid ring colour, used only for the capsule of what is on (02-hud.css .tone-on)
       // (color-mix needs a solid colour, not the translucent fill).
       style={{
         ["--tile-fill" as string]: surface.fill,

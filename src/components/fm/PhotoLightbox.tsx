@@ -17,6 +17,7 @@ import { useCallback } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useModalA11y } from "@/hooks/useModalA11y";
+import { usePageZoom } from "@/hooks/usePageZoom";
 import { useArrowStep } from "@/hooks/useArrowStep";
 import Button from "@/components/common/Button";
 
@@ -34,6 +35,7 @@ export default function PhotoLightbox({
   // Escape + Back + focus trap + focus restore. The ARROW keys are useArrowStep's
   // below: they are this surface's navigation, not a dismissal, and the modal
   // hook has no opinion about them.
+  usePageZoom();   // a photo opened over the villa may be enlarged, as one opened from a window
   const dialogRef = useModalA11y(onClose);
   const count = photos.length;
   // Wraps, so holding the arrow key never dead-ends on a set of two or three.

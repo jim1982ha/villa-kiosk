@@ -163,6 +163,7 @@
   /* The text typed in EVERY field — a search, a picker, a name, a number (owner, 2026-10-22: the coordinates and the
      records-kept days looked bigger than the pickers beside them). One size, read by every field rule. */
   --field-text: var(--text-base);
+  --field-text-compact: var(--text-xs);   /* a field at a pill's height (.config-search-compact) */
   --field-pad: 14px;    /* a field's box: the space at each side of its text */
   --field-radius: 10px; /* a field's box: its corner */
   --text-md: 15px;    /* emphasised rows, primary buttons */
@@ -267,7 +268,7 @@
   /* Solid surface for every floating DIALOG (device panels, Settings, Config
      Editor, the badge legend…) — deliberately opaque, unlike the HUD's own
      "glass" chrome (.icon-btn/.hud-group/.hud-stack/.hud-menu etc., see
-     --bg-panel above), which stays translucent. A dialog reads as content
+     --glass-body), which stays translucent. A dialog reads as content
      you're meant to read/edit, not a floating overlay you glance past. */
   --bg-modal: #FFFDF9;
   --bg-card: rgba(255, 253, 248, 0.92);
@@ -345,6 +346,18 @@
   --scrim: rgba(23, 25, 26, 0.28);
   --scrim-strong: rgba(23, 25, 26, 0.48);
   --chip-bg: rgba(255, 253, 248, 0.76);
+  /* ⚠️ THE GLASS OF EVERYTHING THAT FLOATS OVER THE VILLA (owner, 2026-12-28: the "readable glass" of the drawings, Apple's
+     liquid glass): a body clearer at its top, a lit upper edge, a faint glow inside, a deep soft shadow. --glass-ink: how
+     much of its own colour an icon keeps on it, the rest drawn toward the text's ink. ⚠️ CLEARER THAN THIS IS NOT
+     READABLE: measured on the villa by day and by night, on white and on black, words 4.5:1 and icons 3:1 at least.
+     Never on content (a window, a card): Apple's own rule. Off in Settings (data-glass), and solid where the phone
+     asks for less transparency or more contrast. */
+  --glass-body: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.62));
+  --glass-dense: rgba(255, 255, 255, 0.76);   /* a menu, a room's name: glass too (Apple's menus are), a little more body under words */
+  --glass-edge: rgba(255, 255, 255, 0.65);
+  --glass-shine: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(255, 255, 255, 0.5), inset 0 0 14px rgba(255, 255, 255, 0.35), 0 8px 26px rgba(10, 20, 15, 0.26);
+  --glass-ink: 44%;
+  --glass-on: 20%;   /* the capsule of what is on, in its own colour (the bottom bar) */
   --topbar-fade: rgba(255, 253, 249, 0.76);
   /* Halo behind bare top-bar icons/type that no longer sit on a plate.
      It is the THEME'S OWN GROUND, near-opaque — so it lifts a dark glyph off
@@ -362,14 +375,33 @@
   --chip-scrim-solid: rgba(0, 0, 0, 0.88);
 }
 
+/* ⚠️ ANDROID ASKS FOR 48, APPLE FOR 44 (owner, 2026-12-28: "perfect on both Android and iOS devices"): every finger
+   target reads --touch-min, so a touch screen that is not Apple's (the callout property is iOS Safari's alone) gets 48.
+   A field a finger types in is 16px on both: under that an iPhone enlarges the page by itself as the field is touched. */
+@media (pointer: coarse) {
+  :root { --field-text: 16px; --field-text-compact: 16px; }
+  @supports not (-webkit-touch-callout: none) { :root { --touch-min: 48px; } }
+}
+/* The phone asks for less transparency or more contrast: every bar and menu over the villa is solid. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root, :root[data-theme][data-theme] {   /* over the dark theme's own values, below */
+    --bg-panel: var(--bg-modal); --bg-overlay: var(--bg-modal); --chip-bg: var(--bg-modal); --bg-card: var(--bg-modal);
+    --glass-body: var(--bg-modal); --glass-dense: var(--bg-modal); --glass-edge: var(--hairline-strong); --glass-shine: var(--elev-2);
+  }
+}
+/* The glass switched off on this device (Settings › Glass bars): the same bars, solid. */
+:root[data-theme][data-glass="off"] {   /* over the dark theme's own values, below */
+  --glass-body: var(--bg-modal); --glass-dense: var(--bg-modal); --glass-edge: var(--hairline-strong); --glass-shine: var(--elev-2);
+}
+
 /* Under HA Ingress, HA's own chrome already clears the Dynamic Island/notch
    AND the home indicator — see --safe-top/--safe-bottom's own comments above.
    Not a light/dark concern, so this is its own rule rather than folded into
    the theme blocks below. */
 :root.vk-ingress { --safe-top: 0px; --safe-bottom: 0px; }
 
-/* ⚠️ LARGE TEXT, FOR THIS DEVICE (Settings › Text size; owner, 2026-12-28): VESTA asks the phone not to zoom (two fingers
-   move the villa) and its sizes are fixed, so nobody could make its words bigger. The type scale's steps about a sixth
+/* ⚠️ LARGE TEXT, FOR THIS DEVICE (Settings › Text size; owner, 2026-12-28): over the villa two fingers move
+   the villa, and an iPhone may not enlarge the page at all (hooks/usePageZoom), so nobody could make its words bigger. The type scale's steps about a sixth
    larger; the oversized readouts (--text-display) stay. ConfigContext stamps data-text on the page. */
 :root[data-text="large"] {
   --text-2xs: 13px; --text-xs: 14px; --text-sm: 15px; --text-base: 16px; --text-md: 17.5px; --text-lg: 21px;
@@ -409,6 +441,12 @@
   --hairline: rgba(241, 239, 232, 0.12);
   --hairline-strong: rgba(241, 239, 232, 0.24);
   --chip-bg: rgba(16, 19, 17, 0.64);
+  --glass-body: linear-gradient(180deg, rgba(14, 19, 16, 0.64), rgba(14, 19, 16, 0.7));
+  --glass-dense: rgba(14, 19, 16, 0.72);
+  --glass-edge: rgba(255, 255, 255, 0.22);
+  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.16), inset 0 0 14px rgba(255, 255, 255, 0.07), 0 8px 26px rgba(0, 0, 0, 0.5);
+  --glass-ink: 42%;
+  --glass-on: 15%;
   --topbar-fade: rgba(16, 19, 17, 0.72);
   /* Halo behind bare top-bar icons/type that no longer sit on a plate.
      It is the THEME'S OWN GROUND, near-opaque — so it lifts a dark glyph off
@@ -527,6 +565,8 @@ body,
   touch-action: none;
   overscroll-behavior: none;
 }
+/* ...but while a window is open the page may be enlarged and moved with the fingers (hooks/usePageZoom) */
+:root[data-page-zoom], :root[data-page-zoom] body, :root[data-page-zoom] #root { touch-action: manipulation; }
 
 button {
   color: var(--text-primary);
@@ -734,33 +774,50 @@ button {
    definition instead of eight copies of the same two values; each selector
    below still sets its own border (color/width vary: hairline, hairline-strong,
    or the amber of what did not happen) and layout separately. */
-.icon-btn, .hud-group, .hud-stack, .hud-menu,
+.icon-btn, .hud-group, .hud-stack, .hud-menu, .summary-bar, .summary-menu, .radial-item,
 .room-label, .joystick-base {
-  background: var(--bg-panel);
-  backdrop-filter: blur(20px) saturate(1.1);
-  box-shadow: var(--elev-2);
+  background: var(--glass-body);
+  backdrop-filter: blur(12px) saturate(1.9);
+  box-shadow: var(--glass-shine);
 }
+/* in the dark theme what is behind is dimmed too, so light words stay readable over a white wall. ⚠️ THE FILTER IS WRITTEN
+   OUT, NEVER A VARIABLE: Safari before 18 reads only the -webkit- one, which takes no var() */
+:where(:root[data-theme="dark"]) :is(.icon-btn, .hud-group, .hud-stack, .hud-menu, .summary-bar, .summary-menu, .radial-item, .room-label, .joystick-base) {
+  backdrop-filter: blur(12px) saturate(1.8) brightness(0.52);
+}
+.hud-menu, .summary-menu, .radial-item { background: var(--glass-dense); }
+/* ⚠️ A GLASS BOX INSIDE A GLASS BOX SEES ONLY THE OUTER ONE (Chrome): the gear's menu hangs from its pill, so the villa
+   behind the menu was not blurred at all. The pill's own glass is drawn under it (::before), the pill itself has none. */
+.hud-overflow.hud-group { isolation: isolate; background: none; backdrop-filter: none; box-shadow: none; }
+.hud-overflow.hud-group::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  background: var(--glass-body); backdrop-filter: blur(12px) saturate(1.9); box-shadow: var(--glass-shine); }
+:where(:root[data-theme="dark"]) .hud-overflow.hud-group::before { backdrop-filter: blur(12px) saturate(1.8) brightness(0.52); }
 /* While the camera moves (data-camera-moving, set by babylon/resolutionGovernor), every blurred box over the 3D view
    keeps only its tint: a blur is redone on each frame the picture under it changes, which is every frame of a move.
    The same picture at rest is unchanged. A new blurred box over the view joins this list. */
 :root[data-camera-moving] :is(.icon-btn, .hud-group, .hud-stack, .hud-menu, .room-label, .joystick-base, .summary-bar,
   .summary-menu, .overview-hint, .badge-tooltip, .spark-tip, .radial-room-menu, .radial-item,
-  .modal-backdrop, .talk-orb-overlay) {
-  backdrop-filter: none; -webkit-backdrop-filter: none;
+  .modal-backdrop, .talk-orb-overlay),
+:root[data-camera-moving] .hud-overflow.hud-group::before {
+  /* ⚠️ THIS ONE LINE, NEVER WITH ITS -webkit- TWIN: the build adds it, and given both it kept the twin alone, which Chrome
+     does not read: the blur was never off there (review, 2026-12-28) */
+  backdrop-filter: none;
 }
+/* solid bars have nothing behind them to blur */
+:root[data-glass="off"] :is(.icon-btn, .hud-group, .hud-stack, .hud-menu, .summary-bar, .summary-menu, .radial-item, .room-label, .joystick-base),
+:root[data-glass="off"] .hud-overflow.hud-group::before { backdrop-filter: none; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root[data-theme] :is(.icon-btn, .hud-group, .hud-stack, .hud-menu, .summary-bar, .summary-menu, .radial-item, .room-label, .joystick-base),
+  :root[data-theme] .hud-overflow.hud-group::before { backdrop-filter: none; }
+}
+/* a menu over words or over a video, not over the villa (Diagnose, the camera's readings): its old, denser body */
+:is(.modal, .camera-fullscreen) .hud-menu { background: var(--bg-overlay); }
 
-/* Every HUD *section* (a container grouping controls) shares ONE glass level —
-   the lighter --chip-bg the profile chip already used, so the brand/clock, the
-   category row, the floor stack and the bottom bar all read as the same
-   material rather than the profile chip looking like a different component.
-   Standalone .icon-btn keeps the denser --bg-panel above: a lone button needs
-   more backing than a group that's mostly filled by its contents. */
+/* Every section over the villa is the one glass (above); its edge: */
 /* .hud-brand is deliberately NOT in this list any more (2.309.0): the app
    icon sits directly on the bar as a peer of the other top-bar icons, not in
    a capsule of its own. Everything else keeps the shared section material. */
-.hud-group, .hud-stack, .summary-bar {
-  background: var(--chip-bg);
-}
+.hud-group, .hud-stack, .summary-bar, .hud-menu, .summary-menu { border-color: var(--glass-edge); }
 
 /* The separator at the END of the category row, before "Only on" (a different kind of control: what the map shows of
    them all, not one family). None on a phone (owner, 2026-12-11, 05-layout.css). */
@@ -812,8 +869,9 @@ button {
      18px radius — shared by the top bar, the floor switch and the bottom bar,
      with the squircle reserved for the controls sitting on it. Container and
      control are deliberately two different shapes now. */
-  border-radius: var(--panel-radius); padding: 4px;
-  border: 1px solid var(--hairline);
+  /* a capsule since the glass (owner, 2026-12-28) */
+  border-radius: calc(var(--hud-pill-h) / 2); padding: 4px;
+  border: 1px solid var(--glass-edge);
   /* Explicit (not just a side effect of 4px padding + a 38px icon-btn) so
      .hud-brand can target the exact same number below rather than the two
      drifting apart the next time either one changes independently. */
@@ -822,13 +880,13 @@ button {
 /* Vertically stacked HUD control block (Rooms + Switch View, on the left). Full-width rows inside a single rounded pill. */
 .hud-stack {
   display: flex; flex-direction: column; gap: 4px;
-  border-radius: var(--panel-radius); padding: 4px;
-  border: 1px solid var(--hairline);
+  border-radius: calc(var(--hud-pill-h) / 2); padding: 4px;
+  border: 1px solid var(--glass-edge);
 }
 /* Both groups reset the shared .icon-btn glass chrome to a flat, borderless
    button — only their own size differs (hud-stack's rows are full-width). */
 .hud-group .icon-btn, .hud-stack .icon-btn {
-  border-radius: var(--field-radius);
+  border-radius: calc(var(--hud-pill-h) / 2 - 5px);
   /* ⚠️ box-shadow BELONGS IN THIS RESET and was missing until 2.312.0.
      .icon-btn's shared glass chrome is four properties — background, blur,
      border and --elev-2 — and this rule reset three. Inside a group that was
@@ -863,6 +921,7 @@ button {
    the Cockpit's own category colours); a category hidden from the map is the
    neutral chip, dimmed, so "off" still reads as off at a glance. */
 .hud-cat-btn.is-hidden { opacity: 0.45; }
+.hud-cat-btn svg { color: color-mix(in srgb, currentColor 80%, var(--text-primary)); }
 @media (hover: hover) {
   .hud-group .icon-btn.active:hover { background: var(--accent); }
 }

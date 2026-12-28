@@ -663,9 +663,9 @@ function HUD({
                     <span>Badge size</span>
                   </span>
                   <div className="row" style={{ gap: 6 }}>
-                    <Button on="map" icon={<Minus size={16} />} label="Smaller badges"
+                    <Button on="map" role="menuitem" icon={<Minus size={16} />} label="Smaller badges"
                       onClick={() => size.step(false)} disabled={!size.canSmaller} />
-                    <Button on="map" icon={<Plus size={16} />} label="Bigger badges"
+                    <Button on="map" role="menuitem" icon={<Plus size={16} />} label="Bigger badges"
                       onClick={() => size.step(true)} disabled={!size.canBigger} />
                   </div>
                 </div>}

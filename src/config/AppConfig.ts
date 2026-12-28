@@ -355,6 +355,8 @@ export interface AppConfig {
   /** The size of VESTA's words on this device (01-base.css :root[data-text="large"], ConfigContext); the map's badges
    *  have their own (entityIconScale). */
   textSize: "normal" | "large";
+  /** The bars and menus over the villa are glass on this device; false: solid (01-base.css --glass-body, ConfigContext). */
+  glassBars: boolean;
   /** Show the bottom summary/scene strip (SummaryBar). Default true. */
   showSummaryBar: boolean;
   /** Manually-grouped entities that are really one physical device (e.g. a
@@ -428,6 +430,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   cameraBeamTiltDeg: 45,
   badgeStyle: "card",
   textSize: "normal",
+  glassBars: true,
   showSummaryBar: true,
   deviceGroups: [],
 };

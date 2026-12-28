@@ -1,3 +1,15 @@
+## 2.496.1115
+
+- **Glass over the villa.** The top bar, the left buttons, the bottom bar, the Rooms ring and the menus are glass: a lit edge, rounder shapes, the villa showing through. Windows and cards stay solid. The bottom bar's icons are drawn stronger on a phone, so they are easier to see than before.
+- **What is on in the bottom bar sits in a soft capsule of its own colour**, where it had a line under it. What needs attention has the amber one, with a ring.
+- **Glass bars**, new in Settings › General: Off makes them solid on this device. They also turn solid by themselves when the phone asks for more contrast, and, where the browser tells it, for less transparency (an iPhone does not: use this switch there).
+- **Settings lines up for every profile.** Each line shared its width between the controls a profile may see, so the Facility Manager's and the Guest's stood out of line. Everything now follows the same three columns, with the text size, the glass and the summary bar in a group of their own. A phone keeps one setting per line.
+- **Two fingers enlarge an open window or a photo** on Android and in a computer's touch browser; closing it puts the page back to its size. Over the villa two fingers still move the villa. Not on iPhone or iPad, where the page might stay enlarged over the villa: Text size › Large is for them. Not inside the villa's own app either, where the zoom is the app's.
+- **Easier to touch on Android**: most buttons, tabs and fields take a finger over at least 48 there (44 on iPhone and iPad, each maker's own rule). The bottom bar's tiles keep their width, so seven still fit.
+- What is typed in a field is a little bigger on touch screens, and the menus' icons stand out more.
+- **The blur really stops while the villa moves in Chrome and Brave**, on Android and computers: it was meant to, and never did there.
+- The letters of a profile's icon on a Cockpit card are bigger, and a screen reader now finds the page's main part and every row of the menu.
+
 ## 2.496.1114
 
 - **Spend on a phone: the month's figures stay whole.** "1,170,000" was cut into "1,170,00" and "0" on the next line. Minor, Major and Total now have one line each there; larger screens are unchanged.

@@ -36,7 +36,7 @@ export default function App({ world, piece }: {
     <ConfigProvider world={world?.config}>
       <ProfileProvider world={world?.profile}>
         <HAStateProvider world={world?.ha}>
-          <div className="app-root">
+          <main className="app-root">
             {/* The one hover tooltip of every screen, the gates included (common/Tip). */}
             <TipLayer />
             <ProfileGate>
@@ -83,7 +83,7 @@ export default function App({ world, piece }: {
                 </SuperadminGate>
               </FmDataProvider>
             </ProfileGate>
-          </div>
+          </main>
         </HAStateProvider>
       </ProfileProvider>
     </ConfigProvider>
