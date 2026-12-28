@@ -148,7 +148,7 @@ export const ADVANCED_SETTINGS_KEYS = [
  */
 export const SETTINGS_KEYS = [
   "badgeStyle", "eyeHeight", "highlightInteractive", "naturalScrolling",
-  "render", "showSummaryBar", "siteTitle",
+  "render", "showSummaryBar", "siteTitle", "textSize",
   "walkSpeed", "ringsFullScreen", "tabletLanguage",
   "fullScreen", "chatLanguages", "roomGlowAndCones",
   ...ADVANCED_SETTINGS_KEYS,

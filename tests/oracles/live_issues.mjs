@@ -356,6 +356,17 @@ const allClear = readyWith([]);
 ck("  ...nothing open: the goal is met, and said once", allClear.state === "pass" && allClear.label === "No open faults or tickets"
    && allClear.detail === "Nothing to deal with.", allClear);
 {
+  // owner, 2026-12-28: what needs fixing comes first, on the page and in the saved documents (one list)
+  const { forDocuments } = await import("@/fm/readiness");
+  const lost = { ...noDevices, ids: ["alarm_control_panel.x"], unavailable: ["alarm_control_panel.x"], isCritical: () => true };
+  const data = fm([rec("w", "x.w")]);
+  const view = { devices: lost, attentionItems: attentionOf({ devices: noDevices, entities: {}, entityMap: {}, resolvedRooms: {}, fmData: data }).attentionItems };
+  const all = buildReadiness({}, data, view, {}, [{ name: "Costs", bytes: 90, limit: 100, percent: 90, rolls: false }]);
+  const states = (r) => r.checks.map((c) => c.state).join();
+  ck("  ...failures first, then warnings, then what passed; the saved documents too",
+     states(all) === "fail,warn,warn,pass" && states(forDocuments(all)) === "fail,warn,pass" && all.overall === "fail" && all.passed === 1, states(all));
+}
+{
   const { ReadinessChecks } = await import("@/components/fm/ReadinessTab");
   const result = { checks: [mixedOpen], passed: 0, total: 1, overall: "warn" };
   const drawn = draw(h(ReadinessChecks, { readiness: result, label: (id) => id, onOpenEntity: () => {}, onOpenCheck: () => {}, onGo: () => {} }));

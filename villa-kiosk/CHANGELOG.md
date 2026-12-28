@@ -1,3 +1,13 @@
+## 2.496.1114
+
+- **Spend on a phone: the month's figures stay whole.** "1,170,000" was cut into "1,170,00" and "0" on the next line. Minor, Major and Total now have one line each there; larger screens are unchanged.
+- **The Cockpit's first card comes higher on a phone.** Its light and dark switch is only in Settings there (larger screens keep it), and the title, tabs and filters sit closer together. "Notifications" keeps its count beside it when there is room.
+- **Text size on this device**, new in Settings › General: Normal or Large. Large makes the words in VESTA's windows and bars bigger; the badges on the map keep their own size.
+- **Readiness lists what needs fixing first**: failures, then warnings, then what passed. The saved snapshot and the monthly recap follow the same order.
+- **Buttons answer the finger**: the top bar's icons, the bottom bar's tiles, the tabs, the choices and the switches now shrink a little and change shade while pressed, as the windows' buttons already shrank.
+- **A chart whose history could not be loaded offers "Try again"**, which reads again every chart on screen that failed.
+- Dark theme: a device's chosen mode or speed is written in dark letters on its colour, easier to read. The letters "FM" in the profile's round badge are bigger too.
+
 ## 2.496.1113
 
 - **"Unlocked today" in a lock's window says who opened it and how, when it is known**: "13:18 · Alice · card". A lock made from a relay says nothing itself; VESTA now reads it from the relay on the same device, only when it turned on at that very opening and gives that very moment. With no match, the time alone, as before: a name is never carried over from an earlier opening.

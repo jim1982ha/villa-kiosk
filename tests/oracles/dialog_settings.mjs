@@ -35,7 +35,7 @@ const opened = normaliseConfig({
 
 /** One change per row, as its control makes it: [what the field shows, the write] (held: the list; afterSave: the view). */
 const SAMPLES = {
-  badgeStyle: { badgeStyle: "classic" }, highlightInteractive: { highlightInteractive: true },
+  badgeStyle: { badgeStyle: "classic" }, textSize: { textSize: "large" }, highlightInteractive: { highlightInteractive: true },
   naturalScrolling: { naturalScrolling: false }, showSummaryBar: { showSummaryBar: false },
   ringsFullScreen: { ringsFullScreen: false }, tabletLanguage: { tabletLanguage: "de" },
   siteTitle: { siteTitle: "Example House" }, render: { render: { ...opened.render, exposure: 1.4 } },

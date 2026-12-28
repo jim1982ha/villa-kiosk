@@ -197,10 +197,10 @@ ck("  ...the power button says what a tap does in words, in the colour of where 
 ck("  ...every action wears where it leads: Lock door and Close green, Unlock door and Open red",
    leadsTo("lock.x", "locked", PLAIN_STATUS)["--leads"] === STATUS_COLOR.usual && leadsTo("lock.x", "unlocked", PLAIN_STATUS)["--leads"] === STATUS_COLOR.active
    && leadsTo("cover.x", "closed", PLAIN_STATUS)["--leads"] === STATUS_COLOR.usual && leadsTo("cover.x", "open", PLAIN_STATUS)["--leads"] === STATUS_COLOR.active);
-ck("  ...a window's controls read the state from its pill: stateFill of the pill's meaning, white ink on the strong fills, dark on amber",
+ck("  ...a window's controls read the state from its pill: stateFill of the pill's meaning, the theme's own ink on the strong fills (white, dark in the dark theme), dark on amber",
    JSON.stringify(deviceWindowState("power", { entity_id: "light.x", state: "on", attributes: {} }, { entityId: "light.x" }, PLAIN_STATUS).fill) === JSON.stringify(stateFill("active"))
    && JSON.stringify(deviceWindowState("lock", { entity_id: "lock.x", state: "jammed", attributes: {} }, { entityId: "lock.x" }, PLAIN_STATUS).fill) === JSON.stringify(stateFill("warn"))
-   && stateFill("usual")["--state"] === STATUS_COLOR.usual && stateFill("active")["--state-ink"] === "#ffffff"
+   && stateFill("usual")["--state"] === STATUS_COLOR.usual && stateFill("active")["--state-ink"] === "var(--on-status)"
    && stateFill("warn")["--state-ink"] === "#17191A");
 const light = (state) => ({ entity_id: "light.x", state, attributes: {} });
 ck("  ...and every window's pill says the state the same way: On active, Off usual, an A/C's mode in its words",

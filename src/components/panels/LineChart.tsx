@@ -18,6 +18,8 @@ import IconButton from "@/components/common/IconButton";
 import type { HistoryPoint, HistoryGap } from "@/types/ha.types";
 import { drawableWindow, type TimeWindow } from "@/utils/lineChart";
 import { chartGeometry, type ChartGeometry } from "@/utils/chartGeometry";
+import TextLink from "@/components/common/TextLink";
+import { retryFailedHistories } from "@/hooks/useHistory";
 import { emptyHistoryText, type HistoryStatus } from "@/utils/statisticsSeries";
 
 /** A step offline inside it: the unavailable colour (chartUtils.outageLook). */
@@ -73,13 +75,13 @@ export interface ChartFilter {
 const W = 320, TOP = 12;
 
 /** What a chart says when it has nothing to draw — three different facts
- *  (emptyHistoryText). `bar` is the state timeline's slim skeleton. */
+ *  (emptyHistoryText); one that failed, with its "Try again" (useHistory). `bar` is the state timeline's slim skeleton. */
 export function ChartEmpty({ status, height, bar }: { status: HistoryStatus; height?: number; bar?: boolean }) {
   const text = emptyHistoryText(status);
   if (text === null) {
     return <div className={bar ? "state-timeline-skeleton" : "state-timeline-skeleton weather-chart"} style={height ? { height } : undefined} />;
   }
-  return <EmptyLine className={bar ? undefined : "weather-chart-empty"}>{text}</EmptyLine>;
+  return <EmptyLine className={bar ? undefined : "weather-chart-empty"}><span>{text}{status === "failed" && <>{" "}<TextLink onGo={retryFailedHistories}>Try again</TextLink></>}</span></EmptyLine>;
 }
 
 /** The x labels, under the PLOT: start, middle and the end — "now" when the window ends within five minutes of it. In

@@ -205,13 +205,16 @@
 .fm-record-group { display: flex; flex-direction: column; }
 .fm-record-group > .fm-record + .fm-record { border-top: 1px solid var(--hairline); }
 /* The Spend tab's month totals on one line, each an equal share of the width with its word above its amount, Record
-   spend at their right (owner, 2026-10-14); on a phone Record spend takes the line under them. */
+   spend at their right (owner, 2026-10-14). ⚠️ ON A PHONE ONE LINE EACH, its word then its amount (owner, 2026-12-28:
+   a third of the width cut "1,170,000" into "1,170,00" and "0"), Record spend on the line under them. */
 .fm-cap-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: center; gap: 6px 18px; }
 .fm-cap-total { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .fm-cap-total > span { font-size: var(--text-xs); }
 .fm-cap-total > strong { font-size: var(--text-xl); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
-  .fm-cap-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fm-cap-totals { grid-template-columns: minmax(0, 1fr); }
+  .fm-cap-total { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
+  .fm-cap-total > strong { margin-left: auto; }
   .fm-cap-totals .fm-cap-record { grid-column: 1 / -1; justify-self: end; }
 }
 /* The Spend tab's Month and its statement's three buttons; the buttons are one group that never splits. */
