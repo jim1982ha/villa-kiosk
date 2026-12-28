@@ -1,3 +1,9 @@
+## 2.496.1122
+
+- **The villa's download continues where it stopped.** Closing or refreshing the page before the 3D villa had fully arrived started the download again from zero, every time. Each device now keeps the part it received and asks only for the rest, in VESTA's own address and inside the villa's system alike. On a slow link, at most about the last half second is asked again. The percentage starts from where it was.
+- A link that breaks while the page stays open continues in the same way, and VESTA no longer gives up on a slow download that is still moving.
+- If a new 3D model was uploaded in between, the kept part is thrown away and the new model is downloaded whole: two versions are never joined. Signing out removes the kept part, like the model itself.
+
 ## 2.496.1121
 
 - **Walking asks far less of the device.** Coming near a wall, VESTA copied the whole wall and kept the copy for as long as the page stayed open, and each step tested every part of it. It now looks only at what the step can reach, and keeps nothing. Walls stop you at exactly the same places: 300 steps in the villa and 3,000 among test walls were compared, old way and new. In a test browser on a computer, with the villa's own walls, working out where a step ends took 4 ms instead of 293; each device has its own figures.
