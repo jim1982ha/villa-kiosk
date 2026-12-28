@@ -38,6 +38,7 @@
         "rw": { "sensor": false, "example": 2880 },
         "rh": { "sensor": false, "example": 1724 },
         "hw": { "sensor": false, "example": 0.5 },
+        "moveRw": { "sensor": false, "example": 1549 },
         "lights": { "sensor": false, "example": 108 },
         "litOn": { "sensor": false, "example": 24 },
         "ibl": { "sensor": false, "example": true },

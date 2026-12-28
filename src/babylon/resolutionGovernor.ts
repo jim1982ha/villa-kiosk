@@ -352,6 +352,7 @@ export class ResolutionGovernor implements ResolutionPort {
     if (cur >= HW_SCALE_FLOOR) return;
     const next = Math.min(HW_SCALE_FLOOR, cur * Math.sqrt(p50 / FRAME_TARGET_MS));
     if (next <= cur) return;
+    this.lastEase = { p50, to: next };
     this.port.set(next, true);
   }
 
@@ -443,6 +444,12 @@ export class ResolutionGovernor implements ResolutionPort {
   }
 
   isSharp(): boolean { return this.sharpened; }
+
+  /** The scaling a MOVE is drawn at, whatever the picture has now: once still, it is raised to the panel's own. */
+  get motionScale(): number { return this.sharpened && this.sharpMotionHw > 0 ? this.sharpMotionHw : this.port.get(); }
+
+  /** The valve's last step down: the frame time that opened it (ms) and the scaling it chose; null while it never did. */
+  lastEase: { p50: number; to: number } | null = null;
 
   /**
    * The camera's motion, told every tick by FrameScheduler; the port hears only the changes. SceneManager marks the

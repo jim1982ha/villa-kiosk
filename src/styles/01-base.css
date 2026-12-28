@@ -353,6 +353,7 @@
      Never on content (a window, a card): Apple's own rule. Off in Settings (data-glass), and solid where the phone
      asks for less transparency or more contrast. */
   --glass-body: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.62));
+  --glass-moving: linear-gradient(180deg, rgba(255, 255, 255, 0.76), rgba(255, 255, 255, 0.68));   /* the body while the villa moves, below */
   --glass-dense: rgba(255, 255, 255, 0.76);   /* a menu, a room's name: glass too (Apple's menus are), a little more body under words */
   --glass-edge: rgba(255, 255, 255, 0.65);
   --glass-shine: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 rgba(255, 255, 255, 0.5), inset 0 0 14px rgba(255, 255, 255, 0.35), 0 8px 26px rgba(10, 20, 15, 0.26);
@@ -386,12 +387,12 @@
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root, :root[data-theme][data-theme] {   /* over the dark theme's own values, below */
     --bg-panel: var(--bg-modal); --bg-overlay: var(--bg-modal); --chip-bg: var(--bg-modal); --bg-card: var(--bg-modal);
-    --glass-body: var(--bg-modal); --glass-dense: var(--bg-modal); --glass-edge: var(--hairline-strong); --glass-shine: var(--elev-2);
+    --glass-body: var(--bg-modal); --glass-moving: var(--bg-modal); --glass-dense: var(--bg-modal); --glass-edge: var(--hairline-strong); --glass-shine: var(--elev-2);
   }
 }
 /* The glass switched off on this device (Settings › Glass bars): the same bars, solid. */
 :root[data-theme][data-glass="off"] {   /* over the dark theme's own values, below */
-  --glass-body: var(--bg-modal); --glass-dense: var(--bg-modal); --glass-edge: var(--hairline-strong); --glass-shine: var(--elev-2);
+  --glass-body: var(--bg-modal); --glass-moving: var(--bg-modal); --glass-dense: var(--bg-modal); --glass-edge: var(--hairline-strong); --glass-shine: var(--elev-2);
 }
 
 /* Under HA Ingress, HA's own chrome already clears the Dynamic Island/notch
@@ -442,6 +443,7 @@
   --hairline-strong: rgba(241, 239, 232, 0.24);
   --chip-bg: rgba(16, 19, 17, 0.64);
   --glass-body: linear-gradient(180deg, rgba(14, 19, 16, 0.64), rgba(14, 19, 16, 0.7));
+  --glass-moving: linear-gradient(180deg, rgba(11, 15, 13, 0.81), rgba(11, 15, 13, 0.84));
   --glass-dense: rgba(14, 19, 16, 0.72);
   --glass-edge: rgba(255, 255, 255, 0.22);
   --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.16), inset 0 0 14px rgba(255, 255, 255, 0.07), 0 8px 26px rgba(0, 0, 0, 0.5);
@@ -803,6 +805,12 @@ button {
      does not read: the blur was never off there (review, 2026-12-28) */
   backdrop-filter: none;
 }
+/* ⚠️ THE SAME TONE WHILE IT MOVES (owner, 2026-12-28: "the transparency of the liquid glass menus is changing when i click
+   to move the view and when i hold the click"): the filter gone, what is behind was neither blurred nor, in the dark theme,
+   dimmed, so every press lit the bars up. The body takes over what the filter did: in the dark theme the dimming
+   (0.52 of what shows through), in the light one a little more white over the detail. Every glass box that is there during a move (the joystick is held for all of it); a menu closes. */
+:root[data-camera-moving] :is(.hud-group:not(.hud-right-inline, .hud-overflow), .hud-stack, .summary-bar, .joystick-base, .room-label),
+:root[data-camera-moving] .hud-overflow.hud-group::before { background: var(--glass-moving); }
 /* solid bars have nothing behind them to blur */
 :root[data-glass="off"] :is(.icon-btn, .hud-group, .hud-stack, .hud-menu, .summary-bar, .summary-menu, .radial-item, .room-label, .joystick-base),
 :root[data-glass="off"] .hud-overflow.hud-group::before { backdrop-filter: none; }

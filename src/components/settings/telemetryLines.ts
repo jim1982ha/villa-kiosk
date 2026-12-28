@@ -211,7 +211,9 @@ export function summarise(e: TelemetryEvent): string {
       // of 90ms reads as "laggy" even though the average looks fine, and that
       // gap is exactly what a single fps figure hides.
       const load = `${e.activeMeshes ?? "?"} meshes · ${e.activeKTris ?? "?"}k tris`
-        + ` · ${e.rw ?? "?"}×${e.rh ?? "?"}@${e.hw ?? "?"}`
+        + ` · ${e.rw ?? "?"}×${e.rh ?? "?"}@${e.hw ?? "?"} still`
+        // the move itself may be drawn softer than the still picture after it (SceneManager flushFrameSamples)
+        + (e.moveRw === undefined ? "" : `, ${e.moveRw} wide in the move`)
         + ` · ${e.litOn ?? "?"}/${e.lights ?? "?"} lights on`;
       const passes = [e.ibl ? "IBL" : null, e.ssao ? "SSAO" : null]
         .filter(Boolean).join("+") || "no post";
