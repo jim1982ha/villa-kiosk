@@ -34,7 +34,8 @@ import { heldCounts } from "@/utils/heldCounts";
 import { EntityVisuals } from "./EntityVisuals";
 import { resolveHit, type HitPickers } from "./hitResolution";
 import { FrameScheduler, movesTheView } from "./frameScheduler";
-import { ResolutionGovernor, screenSmoothing, startingScale } from "./resolutionGovernor";
+import { HW_SCALE_FLOOR, ResolutionGovernor, screenSmoothing, startingScale } from "./resolutionGovernor";
+import { ResolutionTrial } from "./resolutionTrial";
 import { detectPointerClass } from "./badgeMetrics";
 import { SceneLook } from "./sceneLook";
 import { StructureSet } from "./structureSet";
@@ -372,9 +373,8 @@ export class SceneManager {
     this.engine.doNotHandleContextLost = true;
     // Up-to-2× supersampling everywhere (1× on a DPR-1 desktop; a DPR≥2
     // phone/tablet renders at 2× CSS — ~native on DPR 2, ⅔ native on DPR 3).
-    // Where that is too much for the device, calibrateResolution measures it
-    // shortly after the reveal and the valve backs it off — per device, from
-    // its own frame times, with nothing for anyone to configure.
+    // Where that is too much for the device AND drawing softer is clearly faster on it, the fair test says so shortly
+    // after the reveal (startTrial) and the valve backs it off, with nothing for anyone to configure.
     this.engine.setHardwareScalingLevel(startingScale(window.devicePixelRatio));
     this.governor = new ResolutionGovernor({
       get: () => this.engine.getHardwareScalingLevel(),
@@ -388,6 +388,7 @@ export class SceneManager {
         if (loud) this.requestRender();
       },
       dpr: () => window.devicePixelRatio,
+      view: () => this.viewMode,
       moving: (on) => {
         document.documentElement.toggleAttribute("data-camera-moving", on);
         // The clock of `startMs` in the frames record: from here to the end of the move's first drawn frame.
@@ -838,6 +839,8 @@ export class SceneManager {
       // Whether to draw, at which resolution, and whether to time it is ONE
       // rule — FrameScheduler.tick, which carries its history (2.322.0 and
       // 2.329.0 among it). This loop only carries the decision out.
+      // ...unless the fair test is drawing (resolutionTrial): the picture is its own, at the sharpness it is timing
+      if (this.trial?.step(now, this.frames.stillFor(now))) { this.scene.render(); return; }
       const d = this.frames.tick(now, this.governor);
       if (d.flush) this.flushFrameSamples();
       if (!d.render) return;
@@ -878,6 +881,7 @@ export class SceneManager {
     // the still picture's: every move read "drawn at full resolution" (owner, 2026-12-28, Safari: 1549x813 while moving)
     const moveScale = this.governor.motionScale;
     const burst = this.governor.flush();
+    if (this.governor.trialWanted) this.startTrial();
     if (!burst) return;
     const s = burst.gaps, r = burst.renders;
     const at = (q: number) => s[Math.min(s.length - 1, Math.floor(s.length * q))];
@@ -945,7 +949,7 @@ export class SceneManager {
       rh: this.engine.getRenderHeight(),
       hw: Math.round(this.engine.getHardwareScalingLevel() * 100) / 100,
       // ...and what the move itself was drawn at: its width in dots; `easedMs`, the frame time that made this device draw
-      // moves softer, when it did (the first reading, just after the villa opens, may be the page still loading).
+      // moves softer, when it did: a fair test's, or a slow move's where no test could answer.
       moveRw: Math.round((this.engine.getRenderingCanvas()?.clientWidth ?? 0) / moveScale),
       easedMs: this.governor.lastEase ? ms(this.governor.lastEase.p50) : undefined,
       // The OTHER per-pixel cost besides fill. Every material runs up to
@@ -960,6 +964,34 @@ export class SceneManager {
       gpu: String(this.engine.getGlInfo()?.renderer ?? "").slice(0, 96),
       ibl: render.ibl,
       ssao: this.renderFx.ssaoOn(render),
+    });
+  }
+
+  /** The fair test, while it waits or runs (resolutionTrial). */
+  private trial: ResolutionTrial | null = null;
+
+  /** Armed once the opening burst is over, and after a slow move no test has judged: does drawing softer make this device
+   *  faster, in the view shown? */
+  private startTrial(): void {
+    if (this.disposed || this.trial || startingScale(window.devicePixelRatio) >= HW_SCALE_FLOOR) return;   // already as soft as it gets
+    this.trial = new ResolutionTrial({
+      now: performance.now(), soft: HW_SCALE_FLOOR,
+      begin: () => this.governor.trialBegins(),
+      set: (level) => { this.engine.setHardwareScalingLevel(level); this.visuals.notifyRenderScaleChanged(false); },
+      restore: () => { this.governor.trialEnds(); this.requestRender(); },
+      view: () => this.viewMode,
+      done: (r, view) => {
+        this.trial = null;
+        const verdict = this.governor.settle(r, view);
+        const ms = (x: number) => Math.round(x * 10) / 10;
+        reportTelemetry("sharpness", {
+          steady: r !== null, sharpMs: r ? ms(r.sharpMs) : undefined, softMs: r ? ms(r.softMs) : undefined, verdict,
+          mode: view,
+          moveRw: Math.round((this.engine.getRenderingCanvas()?.clientWidth ?? 0) / this.governor.motionScale),
+          gpu: String(this.engine.getGlInfo()?.renderer ?? "").slice(0, 96),
+        });
+        this.requestRender();
+      },
     });
   }
 
@@ -980,8 +1012,8 @@ export class SceneManager {
    * rule would be wrong for the iPhone, which measured 10-14ms and does not
    * need the help — it would just make its picture softer for nothing.
    *
-   * The governor's valve already decides this correctly, from measured frame time,
-   * per device. Its only problem was never getting to run: it feeds on frame
+   * The governor's valve decides this from measured frame time, per device, once the fair test has found softer faster
+   * there (startTrial, armed as this ends). Its only problem was never getting to run: it feeds on frame
    * samples, and those only exist during a burst of continuous interaction. A
    * wall-mounted kiosk that nobody touches never produces one, which is why no
    * field dump has ever contained a `frames` record from the iPad and why that
@@ -995,6 +1027,9 @@ export class SceneManager {
    *
    * AFTER the reveal, deliberately: the villa is already on screen, so this
    * costs a couple of seconds of rendering nobody is waiting on.
+   *
+   * ⚠️ IT NO LONGER DRAWS THE MOVES SOFTER BY ITSELF (owner, 2026-12-28): this one reading is taken while the page may
+   * still be loading. It is what a sharper phone is judged from (raiseResolution); the fair test after it decides the rest.
    *
    * ── IT WAITS FOR SAMPLES, NOT FOR A CLOCK ────────────────────────────────
    * The first version pinned for a flat two seconds and did nothing at all.
@@ -1024,6 +1059,7 @@ export class SceneManager {
       // the villa is torn down first.
       this.flushFrameSamples();
       this.requestRender();
+      this.startTrial();
     };
     const check = () => {
       if (this.disposed) { unpin(); return; }
@@ -2760,6 +2796,7 @@ export class SceneManager {
     this.calibratedPoints = null;
     this.lastNavigatedRoom = null;
     this.lastRoomPolyNames.clear();
+    this.trial = null;
     this.governor.reset();
     // Callbacks registered by React components — a ready/calibrate handler
     // closes over the component that registered it, so an uncleared set keeps

@@ -227,6 +227,12 @@ export function summarise(e: TelemetryEvent): string {
         + cost
         + ` · ${load} · ${passes}`;
     }
+    case "sharpness":
+      return e.steady === false
+        ? "sharpness test: never steady, the moves decide"
+        : `sharpness test while ${e.mode ?? "?"}: ${ms(e.sharpMs)} a picture sharp, ${ms(e.softMs)} soft`
+          + ` · ${e.verdict === "softer" ? "softer is clearly faster" : e.verdict === "sharp" ? "softer is not worth it" : "it keeps up, not decided"}`
+          + ` · moves drawn ${e.moveRw ?? "?"} wide · ${e.gpu ?? "?"}`;
     case "context-lost":
       return `WebGL context lost (${e.total ?? "?"} this session)`;
     case "context-restored":

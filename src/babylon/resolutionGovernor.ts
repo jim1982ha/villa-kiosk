@@ -2,7 +2,7 @@
 // THE RENDER-RESOLUTION GOVERNOR: which hardware scaling level the engine
 // draws at, decided from the device's own measured frames — and nothing else.
 //   * the VALVE, once per burst of interactive frames: give back supersampling
-//     on a device that measured slow (easeResolution, monotonic, floored at 1x
+//     on a device that measured slow AND that the fair test found faster for it (settle, easeResolution, monotonic, floored at 1x
 //     CSS), or take ONE step up to the panel's native resolution on a device
 //     whose render time predicts it can afford it (raiseResolution);
 //   * the SHARP IDLE FRAME: the settled picture at native resolution, undone
@@ -20,6 +20,7 @@
 // PURE — no Babylon import. The engine is two functions (ScalingPort).
 
 import type { ResolutionPort } from "./frameScheduler";
+import { clearlyFaster, type TrialResult } from "./resolutionTrial";
 
 // ── Frame-time sampling (see sample) ────────────────────────────────────────
 // A gap above this is the render loop RESUMING — the app went idle, the tab
@@ -34,7 +35,7 @@ const FRAME_SAMPLE_MAX = 600;
  *  for why this is separate from, and lower than, the telemetry minimum. About
  *  a third of a second at 60fps and over a second at 13fps, which is enough to
  *  be sure of a device's frame budget and short enough that a single pan on a
- *  struggling tablet is sufficient. */
+ *  struggling tablet is sufficient (to ask for the fair test, or to act once it has answered). */
 export const VALVE_SAMPLE_MIN = 20;
 // Below ~25fps interaction stops feeling like direct manipulation — that is
 // the point at which supersampling is no longer worth what it costs.
@@ -45,13 +46,29 @@ const FRAME_SLOW_MS = 40;
 const FRAME_TARGET_MS = 22;
 // 1.0 = one backbuffer pixel per CSS pixel. Never coarser than this — see
 // easeResolution for the rainbow-speckle regression that sets this floor.
-const HW_SCALE_FLOOR = 1;
+export const HW_SCALE_FLOOR = 1;
 // The starting cap: up to 2x CSS, whatever the panel claims. On a DPR-3 phone
 // that is TWO THIRDS of native pixel density, and the compositor upscales the
 // finished frame by 1.5x on its way to the screen. Icon strokes and hairline
 // rings are the highest-frequency thing this app draws, so they are where that
 // shows first — reported as "the glyphs look very pixelised", correctly.
 const HW_START_CAP = 2;
+
+/** What is known of one view's sharpness. */
+interface ViewSharpness {
+  /** The fair test's answer: null until it has one. */
+  verdict: "softer" | "sharp" | null;
+  /** The scaling its moves are drawn at once softened (null: the sharpest). */
+  eased: number | null;
+  /** Tests its still picture kept up at, tests that never steadied, and slow moves since the last answer. */
+  keptUp: number; unsteady: number; slowMoves: number;
+}
+/** Tests a view may keep up at before its slow moves are laid to something else than the dots. */
+export const KEPT_UP_MAX = 3;
+/** Tests of a view that never steadied before no other is asked for. */
+export const UNSTEADY_MAX = 3;
+/** Slow moves without an answer before the moves decide meanwhile. */
+export const SLOW_MOVES = 4;
 
 /** The engine, as the governor needs it. `set` writes the hardware scaling
  *  level and tells the badge layer (its geometry is authored in CSS px and
@@ -64,6 +81,8 @@ interface ScalingPort {
   dpr(): number;
   /** The camera started (true) or stopped (false) moving: told once per change. */
   moving(on: boolean): void;
+  /** The view shown ("overview", "first-person"): what the fair test says holds for it. */
+  view(): string;
 }
 
 /** One burst of interactive frames, sorted, for the `frames` telemetry. */
@@ -342,16 +361,89 @@ export class ResolutionGovernor implements ResolutionPort {
     const costRatio = (cur / native) ** 2;
     if (p50 * costRatio > FRAME_TARGET_MS) return;
     this.resolutionRaised = true;
+    if (this.sharpest !== null) { this.sharpest = native; for (const v of this.views.values()) v.eased = null; }
     this.port.set(native, true);
+  }
+
+  // ── WHAT THE FAIR TEST SAID (resolutionTrial; owner, 2026-12-28: "lower it only if that is clearly faster") ──
+  /** Each view its own ("overview", "first-person"): walking may gain from softer pictures and the overview not. */
+  private readonly views = new Map<string, ViewSharpness>();
+  /** A move was slow and no test has said, in this view, whether softer helps: SceneManager arms one. */
+  trialWanted = false;
+  /** The scaling before the valve ever acted (null: it has not), and the one a test puts back. */
+  private sharpest: number | null = null;
+  private beforeTrial = 0;
+
+  private viewOf(name: string): ViewSharpness {
+    let v = this.views.get(name);
+    if (!v) this.views.set(name, v = { verdict: null, eased: null, keptUp: 0, unsteady: 0, slowMoves: 0 });
+    return v;
+  }
+
+  /** A test begins: the scaling its sharp pictures are drawn at. */
+  trialBegins(): number {
+    this.unsharpen();
+    this.beforeTrial = this.port.get();
+    return this.sharpest ?? this.beforeTrial;
+  }
+  trialEnds(): void { this.port.set(this.beforeTrial, true); }
+
+  /**
+   * The test of `view` is over; `null`: no steady answer. Where softer pays and the sharp picture is slow, the scaling comes
+   * from the two readings: a picture's time is a fixed part plus one that follows the dots, so the sharpest that meets the
+   * target, else the softest. Where it does not, whatever the moves had decided meanwhile is undone.
+   */
+  settle(r: TrialResult | null, view: string): "softer" | "sharp" | "undecided" {
+    const v = this.viewOf(view);
+    this.trialWanted = false;
+    if (!r) { v.unsteady += 1; return "undecided"; }
+    v.slowMoves = 0; v.unsteady = 0; v.eased = null; this.lastEase = null;
+    if (clearlyFaster(r)) {
+      v.verdict = "softer";
+      if (r.sharpMs > FRAME_SLOW_MS) {
+        const sharpDots = 1 / r.sharp ** 2, softDots = 1 / r.soft ** 2;
+        const perDot = (r.sharpMs - r.softMs) / (sharpDots - softDots);
+        const dots = (FRAME_TARGET_MS - (r.softMs - perDot * softDots)) / perDot;
+        const to = dots > 0 ? Math.min(HW_SCALE_FLOOR, 1 / Math.sqrt(dots)) : HW_SCALE_FLOOR;
+        if (to > r.sharp) { this.sharpest ??= r.sharp; v.eased = to; this.lastEase = { p50: r.sharpMs, to }; }
+      }
+    // ⚠️ A DEVICE THAT KEEPS UP TELLS NOTHING: both pictures wait for the screen's own beat, so softer looks useless. Asked
+    // again after a slow move, right where it was slow; keeping up there too, it is not the dots that slow its moves.
+    } else if (r.sharpMs > FRAME_SLOW_MS || ++v.keptUp >= KEPT_UP_MAX) v.verdict = "sharp";
+    this.useViewScale();
+    return v.verdict ?? "undecided";
+  }
+
+  /** The scaling of a move in the view shown: the valve's there, or the sharpest. Taken as a move starts: the view may have
+   *  changed since the last one. */
+  private useViewScale(): void {
+    if (this.sharpest === null || this.sharpened) return;
+    const want = this.viewOf(this.port.view()).eased ?? this.sharpest;
+    if (this.port.get() !== want) this.port.set(want, false);
+  }
+
+  /** Slow moves in a view no test has answered for: one is asked for, and after a few of them (or a test that could not
+   *  answer) the moves decide until it does, where the still picture is no sharper than they are (`sharpened`, above). */
+  private mayEase(): boolean {
+    const v = this.viewOf(this.port.view());
+    if (v.verdict !== null) return v.verdict === "softer";
+    v.slowMoves += 1;
+    this.trialWanted = v.unsteady < UNSTEADY_MAX;
+    return v.slowMoves >= SLOW_MOVES || v.unsteady > 0;
   }
 
   private easeResolution(p50: number): void {
     if (p50 <= FRAME_SLOW_MS) return;
+    // ⚠️ ASKED BEFORE `sharpened`: a phone's still picture is already sharp again when its move is judged, so asked after it
+    // a slow walk was never tested there (review, 2026-12-28). The times are the move's, at the move's sharpness.
+    if (!this.mayEase()) return;
     if (this.sharpened) return;   // see raiseResolution
     const cur = this.port.get();
     if (cur >= HW_SCALE_FLOOR) return;
     const next = Math.min(HW_SCALE_FLOOR, cur * Math.sqrt(p50 / FRAME_TARGET_MS));
     if (next <= cur) return;
+    this.sharpest ??= cur;
+    this.viewOf(this.port.view()).eased = next;
     this.lastEase = { p50, to: next };
     this.port.set(next, true);
   }
@@ -460,6 +552,7 @@ export class ResolutionGovernor implements ResolutionPort {
   moving(on: boolean): void {
     if (on === this.inMotion) return;
     this.inMotion = on;
+    if (on) this.useViewScale();
     this.port.moving(on);
   }
 

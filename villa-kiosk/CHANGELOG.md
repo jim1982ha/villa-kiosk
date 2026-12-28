@@ -1,3 +1,11 @@
+## 2.496.1117
+
+- **VESTA now tests whether drawing the villa softer makes a device faster, before doing it.** On a slow device it draws the villa softer while it moves. It decided that from one reading taken as the villa opened, when the page may still be loading, and kept it until the next reload. Now, once the villa is open and left still for a moment, it draws a few pictures at each sharpness and compares them. Softer must shorten a picture's time by a fifth or more, found twice in a row; if not, moves are drawn as sharp as before any softening.
+- The bird's-eye view and walking are judged apart, each with its own sharpness: one may gain from softness and the other not.
+- After opening, and sometimes after a slow move, the villa may look softer for a moment, a few times: that is the test. Touching the villa stops it at once; it tries again later, once the villa is left alone.
+- Where no test has answered yet (its readings never settle, or the villa is never left still long enough), moves may be drawn softer after a few slow ones, until a test says otherwise.
+- Device telemetry has a line for each finished test, with the two times when it has an answer, and what was decided.
+
 ## 2.496.1116
 
 - **The glass bars, the walking joystick and the room's name keep their tone when you press or move the villa.** Every press made them change, most of all in the dark theme, where they lit up: the blur stops during a move, and the dimming behind the bars went with it. They now make up for it; only the blur itself still goes, and comes back once the villa is still.
