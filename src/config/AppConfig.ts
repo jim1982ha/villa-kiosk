@@ -352,6 +352,9 @@ export interface AppConfig {
    *  Both carry identical information; purely a look preference. Read by
    *  EntityVisuals.rebuildLabels. */
   badgeStyle: "classic" | "card";
+  /** The size of VESTA's words on this device (01-base.css :root[data-text="large"], ConfigContext); the map's badges
+   *  have their own (entityIconScale). */
+  textSize: "normal" | "large";
   /** Show the bottom summary/scene strip (SummaryBar). Default true. */
   showSummaryBar: boolean;
   /** Manually-grouped entities that are really one physical device (e.g. a
@@ -424,6 +427,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   cameraBeamHeadingDeg: 0,
   cameraBeamTiltDeg: 45,
   badgeStyle: "card",
+  textSize: "normal",
   showSummaryBar: true,
   deviceGroups: [],
 };

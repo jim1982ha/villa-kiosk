@@ -169,10 +169,11 @@
      every theme (owner, 2026-10-01): var(--accent) / var(--text-on-accent),
      the pair .hud-group .icon-btn.active paints. */
   background: var(--accent); color: var(--text-on-accent);
-  font-family: var(--font-ui); font-size: var(--text-2xs); font-weight: 700; letter-spacing: 0.01em;
+  font-family: var(--font-ui); font-size: 11px; font-weight: 700; letter-spacing: 0.01em;
   line-height: 1; text-box: trim-both cap alphabetic;
 }
-.role-glyph.two { font-size: 9px; letter-spacing: 0; }
+/* two letters as large as one: they fit both circles (they were 9 and 8px, under the 11px a person can read) */
+.role-glyph.two { letter-spacing: 0; }
 /* Its menu open: the badge keeps its circle (owner, 2026-10-22: "it shouldn't change shape"). The shared
    .icon-btn.active plate is a green rounded square, and green on green the circle vanished into it: the open state
    is a ring round the circle instead. */
@@ -180,8 +181,7 @@
 .hud-role-badge.active .role-glyph { box-shadow: 0 0 0 2px var(--bg-modal), 0 0 0 4px var(--accent); }
 /* The phone menu's "Log out" row wears the same badge, at its 18px icons'
    optical size (owner, 2.496.246). */
-.menu-item .role-glyph { flex: 0 0 auto; width: 22px; height: 22px; font-size: 10px; }
-.menu-item .role-glyph.two { font-size: 8px; }
+.menu-item .role-glyph { flex: 0 0 auto; width: 22px; height: 22px; }
 
 /* Overflow menu: on phones the right-side controls (view mode, Settings,
    switch profile) collapse into this single button + dropdown. Hidden on

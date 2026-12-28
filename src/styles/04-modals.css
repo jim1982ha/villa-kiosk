@@ -169,7 +169,9 @@
   :is(.modal-tabs .segmented-natural, .segmented-natural.segmented-shares) button { flex: 1 1 0; min-width: 0; gap: 2px;
     padding: 4px 2px; font-size: var(--text-2xs); white-space: normal; text-align: center; line-height: 1.15; }
   .modal-tabs .segmented-natural button { flex-direction: column; }
-  .segmented-natural.segmented-shares button { flex-wrap: wrap; }
+  /* each filter as wide as its own words asks, the line still shared whole: a count goes under its word only when the
+     line is too narrow for all of them (owner, 2026-12-28: "Notifications" dropped its count with room to spare) */
+  .segmented-natural.segmented-shares button { flex: 1 1 auto; flex-wrap: wrap; padding-inline: 6px; gap: 2px 4px; }
 }
 /* The header's theme control now carries a written word. Two icon-only
    sun/moon triplets on one screen (this and Villa lighting) were reported as

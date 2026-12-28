@@ -17,7 +17,7 @@ import InterfaceTheme from "@/components/common/InterfaceTheme";
 import OnOffToggle from "@/components/common/OnOffToggle";
 import SettingRow, { SettingSlider, settingValue } from "@/components/common/SettingRow";
 import {
-  Sliders, Sunrise, Moon, SunMoon, MousePointerClick, Move, Circle, CreditCard, PanelBottom, Radar,
+  ALargeSmall, Sliders, Sunrise, Moon, SunMoon, MousePointerClick, Move, Circle, CreditCard, PanelBottom, Radar,
   Settings2, MessageSquare, Maximize, SunDim, MoonStar, CloudSun, Lightbulb, Map as MapIcon, Eye, Footprints, Languages, Sparkles,
 } from "lucide-react";
 import ModalTabs, { tabPanel, type ModalTab } from "@/components/common/ModalTabs";
@@ -203,6 +203,19 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
           per-device comfort settings, not administration. */}
       {can("customizeAppearance") && (
       <>
+
+      {/* ⚠️ THE SIZE OF VESTA'S WORDS, FOR THIS DEVICE (owner, 2026-12-28: nobody could make them bigger). Felt at once,
+          kept by Save as every control here. */}
+      <div className="setting-line">
+        <SettingRow icon={<ALargeSmall size={16} />} label="Text size on this device" tip={<>
+          The size of the words in VESTA's windows and bars. The badges on the map have their own size, in {MAP_KEYS_TAB}.
+        </>}>
+          <SegmentedGroup ariaLabel="Text size on this device" active={v.textSize} onChange={(textSize) => slice.set({ textSize })} options={[
+            { key: "normal", label: "Normal" },
+            { key: "large", label: "Large" },
+          ]} />
+        </SettingRow>
+      </div>
 
       {/* ── Render quality & look ────────────────────────────────────────
           Fixed at the "high" look by design (AppConfig.DEFAULT_RENDER) —

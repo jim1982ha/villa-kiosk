@@ -326,6 +326,9 @@
   /* ⚠️ THE ACCENT'S WORDS ON ITS OWN TINT, THE SAME WAY (UI scan, 2026-12-23): the chosen tab, filter, range or On/Off
      was the accent written on --accent-soft, 4.35:1 in the light theme and 4.1:1 in the dark one. */
   --accent-ink: color-mix(in srgb, var(--accent) 75%, var(--text-primary));
+  /* words ON a strong status fill (green, red, blue: a device's chosen mode or speed, stateColors.stateFill): white here,
+     dark in the dark theme, whose fills are lighter (white was 3.3:1 on its red, 2026-12-28) */
+  --on-status: #FFFFFF;
   /* a number ON the amber (the count badge), dark in both themes: white was 2.1 to 3.4:1 */
   --on-warning: #1F2420;
   /* A badge picture keeps a margin round its square for its pills (babylon/badgeLook PILL_MARGIN) and is drawn this
@@ -365,6 +368,15 @@
    the theme blocks below. */
 :root.vk-ingress { --safe-top: 0px; --safe-bottom: 0px; }
 
+/* ⚠️ LARGE TEXT, FOR THIS DEVICE (Settings › Text size; owner, 2026-12-28): VESTA asks the phone not to zoom (two fingers
+   move the villa) and its sizes are fixed, so nobody could make its words bigger. The type scale's steps about a sixth
+   larger; the oversized readouts (--text-display) stay. ConfigContext stamps data-text on the page. */
+:root[data-text="large"] {
+  --text-2xs: 13px; --text-xs: 14px; --text-sm: 15px; --text-base: 16px; --text-md: 17.5px; --text-lg: 21px;
+  --text-xl: 23px; --text-2xl: 32px;
+  --field-label-size: 15px; --card-field-label: 134px;
+}
+
 /* ---- Dark theme (explicit) ---- */
 :root[data-theme="dark"] {
   --bg-base: #101311;
@@ -386,6 +398,7 @@
   --text-dim: #6C726B;
   --text-on-accent: #0B1710;
 
+  --on-status: #17191A;
   --status-usual: #4FC07E;
   --status-active: #E2685A;
   --status-off: #333833;
@@ -617,6 +630,13 @@ button {
   transition: background 0.15s, color 0.15s, transform 0.1s;
 }
 .btn:active { transform: scale(0.96); }
+/* ⚠️ THE OTHER BUTTONS ANSWER THE FINGER THE SAME WAY (owner, 2026-12-28): the app icon, the map's plates and icons, the
+   bottom bar's tiles, the tabs, filters and choices, a tool group's tools, the lone icons, a row's switch and padlock
+   did not change while pressed. (Words that are a link do not: they have no plate.) */
+:is(.icon-btn, button.hud-home-btn, .summary-tile, .summary-entity-toggle, .summary-entity-lock, .chart-range-chip, .segmented button, .tool-group > button, .tool-group > div > button, .icon-quiet):active:not(:disabled) {
+  transform: scale(0.96); filter: brightness(0.92);
+}
+.summary-tile:active:not(:disabled) { background: var(--bg-input); }
 .btn.primary { background: var(--accent); color: var(--text-on-accent); font-weight: 600; }
 /* the worded button without its word: an action beside worded ones (a window header's, a card's Edit beside Pause) */
 .btn.icon-only { padding: 0; width: var(--touch-min); min-width: var(--touch-min); justify-content: center; }

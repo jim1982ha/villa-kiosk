@@ -52,6 +52,7 @@ const row = <Kd extends SettingKind, W extends SettingsKey>(kind: Kd, ...writes:
 export const DIALOG_SETTINGS = {
   // ── Settings: this device's look and comfort ──
   badgeStyle: row("now", "badgeStyle"),
+  textSize: row("now", "textSize"),
   highlightInteractive: row("now", "highlightInteractive"),
   naturalScrolling: row("now", "naturalScrolling"),
   showSummaryBar: row("now", "showSummaryBar"),

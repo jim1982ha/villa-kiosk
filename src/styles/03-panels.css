@@ -18,6 +18,8 @@
 /* The header's right side: its buttons, then "Back" (common/BackButton) where the window was opened from another
    one (a device's reading, a room list, the Cockpit…). */
 .modal-header-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
+/* the Cockpit's theme switch: its label and its control are the header's own items (none on a phone: 05-layout.css) */
+.cockpit-theme { display: contents; }
 /* A device name is unbounded: single line, truncated with an ellipsis. Same
    size and weight as every modal title (.modal h2). */
 .modal-header .title h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -803,6 +805,8 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 .chart-tip-anchor { position: absolute; width: 0; height: 0; pointer-events: none; }
 .chart-tip strong { display: flex; align-items: center; gap: 6px; font-weight: 600; }
 .chart-tip .key { display: inline-block; width: 8px; height: 8px; border-radius: 4px; flex: 0 0 auto; }
+/* over the camera's picture, a dark ground in both themes: its words and their "Try again" are light */
+.camera-status-bar .empty-line, .camera-status-bar .empty-line .fm-text-link { color: #fff; }
 .weather-chart-empty { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; }
 .chart-grid line { stroke: var(--hairline); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .chart-line { fill: none; stroke-width: 2.4; stroke-linejoin: round; }
@@ -884,7 +888,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 .chart-fit-corner { position: absolute; top: 50%; transform: translateY(-50%); right: calc(100% + 6px); width: var(--chart-axis-w); display: flex; justify-content: center; }
 .weather-axis.under-yaxis.beside-range .chart-fit-corner { right: calc(100% + 12px + var(--chart-axis-w)); width: var(--chart-range-w); }
 .chart-fit-mark { display: inline-flex; align-items: center; justify-content: center; height: 20px; min-width: 22px; padding: 0 2px; border: none; border-radius: 6px; background: var(--bg-input); color: var(--chart-accent, var(--accent)); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.chart-fit-zero { font-size: 9.5px; font-weight: 700; margin-left: -2px; line-height: 1; }
+.chart-fit-zero { font-size: 11px; font-weight: 700; margin-left: -2px; line-height: 1; }
 .chart-range-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 2px 0 7px; border: none; border-radius: var(--radius-pill); background: var(--chart-accent-soft, var(--accent-soft)); color: var(--chart-accent-ink, var(--accent)); font-size: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .chart-range-chip.loading { opacity: 0.6; }
 .chart-range-chip-kept { font-weight: 600; opacity: 0.8; }

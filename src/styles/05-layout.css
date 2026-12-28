@@ -494,6 +494,14 @@
     min-height: 77px;
     padding: 16px calc(18px + env(safe-area-inset-right, 0px)) 12px calc(18px + env(safe-area-inset-left, 0px));
   }
+  /* ⚠️ THE COCKPIT'S FIRST CARD COMES HIGHER ON A PHONE (owner, 2026-12-28: it started a third of the screen down): no
+     theme switch in its header (Settings has it), the title close over the tabs, the lines under them closer. The
+     header is as tall as what it holds: the updates button keeps its place there. */
+  .cockpit-theme { display: none; }
+  .cockpit-modal .modal-header { min-height: 0; padding-top: 10px; padding-bottom: 4px; border-bottom: 0; }
+  .cockpit-modal .modal-tabs { padding-top: 4px; }
+  .cockpit-modal .modal-body { --body-top: 10px; }
+  .cockpit-modal .fm-stack { gap: 12px; }
   .modal-body {
     --body-left: calc(18px + env(safe-area-inset-left, 0px)); --body-right: calc(18px + env(safe-area-inset-right, 0px));
   }

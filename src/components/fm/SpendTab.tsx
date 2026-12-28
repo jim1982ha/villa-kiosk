@@ -172,7 +172,7 @@ export default function SpendTab(
       <div className={`fm-cap ${toneClass(TONE_OF.cap[b.state])}`}>
         {/* the month's money on ONE line — minor (against the cap), major (outside it), total — and Record spend at
             its right (owner, 2026-10-14: "what about total or major spend?"); the three share the width equally, each
-            word ABOVE its amount (owner, 2026-10-14) */}
+            word ABOVE its amount (owner, 2026-10-14); on a phone one line each (owner, 2026-12-28) */}
         {/* the month these totals are, a quiet first line (owner, 2026-12-06): the Month that chooses it is at the bottom */}
         <p className="fine-print fm-cap-month">{monthLabel(month)}</p>
         <div className="fm-cap-totals">

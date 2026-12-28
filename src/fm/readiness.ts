@@ -363,8 +363,13 @@ export function buildReadiness(
     partly: partly.map((id) => ({ id, name: labelOf(id, entityMap, entities), parts: lostPartsLine(devices, id, entityMap, entities) })) } };
 }
 
-/** The checks with their count and verdict: the worst state across them. */
-function tally(checks: ReadinessCheck[]): Pick<ReadinessResult, "checks" | "passed" | "total" | "overall"> {
+/** What needs fixing first (owner, 2026-12-28): failures, warnings, then what passed, each group in the order the checks
+ *  are made. The page, the saved snapshot and the monthly recap read this one list. */
+const WORST_FIRST: Record<CheckState, number> = { fail: 0, warn: 1, pass: 2 };
+
+/** The checks, worst first, with their count and verdict: the worst state across them. */
+function tally(made: ReadinessCheck[]): Pick<ReadinessResult, "checks" | "passed" | "total" | "overall"> {
+  const checks = [...made].sort((a, b) => WORST_FIRST[a.state] - WORST_FIRST[b.state]);
   const overall: CheckState = checks.some((c) => c.state === "fail")
     ? "fail" : checks.some((c) => c.state === "warn") ? "warn" : "pass";
   return { checks, passed: checks.filter((c) => c.state === "pass").length, total: checks.length, overall };

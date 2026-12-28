@@ -106,8 +106,9 @@ export default function CockpitModal({
             be a line at the bottom of the Overview, then a hover text a finger never read. */}
         {/* the updates waiting, at the right as Advanced Settings' header buttons are (the gear to Settings › Messages
             was removed: owner, 2026-10-29) */}
-        {/* the interface's theme, as in Settings' header (owner, 2026-12-05), applied at once */}
-        <InterfaceTheme />
+        {/* the interface's theme, as in Settings' header (owner, 2026-12-05), applied at once; not on a phone, where the
+            first card starts higher without it (owner, 2026-12-28): Settings has it there (05-layout.css) */}
+        <span className="cockpit-theme"><InterfaceTheme /></span>
         <UpdatesWaiting doors={doors} />
       </WindowHeader>
       {tabs.length > 1 && <ModalTabs tabs={tabs} active={shownTab} onSelect={onTab} label="Cockpit sections" panelId="cockpit-panel"

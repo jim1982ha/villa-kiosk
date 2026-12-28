@@ -293,10 +293,10 @@ export function powerStatus(position: "on" | "off" | "unknown", state: string | 
 /** ⚠️ WHAT IS CHOSEN NOW IS FILLED IN THE STATE'S COLOUR (owner, 2026-11-22, colour code rule 3, option B): a window's
  *  chosen mode or speed (.segmented-device) and its chosen light colour's ring, as a list's switch and padlock (02-hud)
  *  and the window's pill. A button that ACTS wears where it leads instead (leadsTo). The fill and the ink on it, as CSS
- *  custom properties `--state` / `--state-ink`: white on the strong fills, dark on the amber and the light grey
+ *  custom properties `--state` / `--state-ink`: `--on-status` on the strong fills (white; dark in the dark theme), dark on the amber and the light grey
  *  (healthPill's inks), the text's own on no value. */
 const STATE_INK: Record<StatusKey, string> = {
-  usual: "#ffffff", active: "#ffffff", transitional: "#ffffff", warn: "#17191A", unavailable: "#17191A",
+  usual: "var(--on-status)", active: "var(--on-status)", transitional: "var(--on-status)", warn: "#17191A", unavailable: "#17191A",
   noValue: "var(--text-primary)",
 };
 export function stateFill(key: StatusKey): Record<string, string> {
