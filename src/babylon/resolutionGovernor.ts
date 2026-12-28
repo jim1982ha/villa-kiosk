@@ -2,7 +2,7 @@
 // THE RENDER-RESOLUTION GOVERNOR: which hardware scaling level the engine
 // draws at, decided from the device's own measured frames — and nothing else.
 //   * the VALVE, once per burst of interactive frames: give back supersampling
-//     on a device that measured slow AND that the fair test found faster for it (settle, easeResolution, monotonic, floored at 1x
+//     where the fair test found it clearly faster (settle, at once), or further after a slow move (easeResolution, monotonic, floored at 1x
 //     CSS), or take ONE step up to the panel's native resolution on a device
 //     whose render time predicts it can afford it (raiseResolution);
 //   * the SHARP IDLE FRAME: the settled picture at native resolution, undone
@@ -38,9 +38,9 @@ const FRAME_SAMPLE_MAX = 600;
  *  struggling tablet is sufficient (to ask for the fair test, or to act once it has answered). */
 export const VALVE_SAMPLE_MIN = 20;
 // Below ~25fps interaction stops feeling like direct manipulation — that is
-// the point at which supersampling is no longer worth what it costs.
+// the point at which a move alone asks for the test, or for a softer picture (easeResolution).
 const FRAME_SLOW_MS = 40;
-// What easeResolution aims for once it has decided to act (~45fps). Not 60:
+// What a softened picture aims for (~45fps), and the sharp picture's time from which the test's answer softens (settle). Not 60:
 // overshooting to the resolution floor on one marginal burst would spend the
 // whole quality budget to chase frames the display may not even present.
 const FRAME_TARGET_MS = 22;
@@ -389,9 +389,11 @@ export class ResolutionGovernor implements ResolutionPort {
   trialEnds(): void { this.port.set(this.beforeTrial, true); }
 
   /**
-   * The test of `view` is over; `null`: no steady answer. Where softer pays and the sharp picture is slow, the scaling comes
-   * from the two readings: a picture's time is a fixed part plus one that follows the dots, so the sharpest that meets the
-   * target, else the softest. Where it does not, whatever the moves had decided meanwhile is undone.
+   * The test of `view` is over; `null`: no steady answer. Where softer pays, the scaling comes from the two readings: a
+   * picture's time is a fixed part plus one that follows the dots, so the sharpest that meets the target (a sharp picture
+   * already within it stays), else the softest. Where it does not, whatever the moves had decided meanwhile is undone.
+   * ⚠️ AT ONCE, NOT AFTER A SLOW MOVE (owner, 2026-12-28: "make the walk smooth"): his Mac's Safari, walking, took 37 ms
+   * sharp and 16 ms soft; under FRAME_SLOW_MS, its walks stayed sharp until one ran at 50 ms.
    */
   settle(r: TrialResult | null, view: string): "softer" | "sharp" | "undecided" {
     const v = this.viewOf(view);
@@ -400,13 +402,11 @@ export class ResolutionGovernor implements ResolutionPort {
     v.slowMoves = 0; v.unsteady = 0; v.eased = null; this.lastEase = null;
     if (clearlyFaster(r)) {
       v.verdict = "softer";
-      if (r.sharpMs > FRAME_SLOW_MS) {
-        const sharpDots = 1 / r.sharp ** 2, softDots = 1 / r.soft ** 2;
-        const perDot = (r.sharpMs - r.softMs) / (sharpDots - softDots);
-        const dots = (FRAME_TARGET_MS - (r.softMs - perDot * softDots)) / perDot;
-        const to = dots > 0 ? Math.min(HW_SCALE_FLOOR, 1 / Math.sqrt(dots)) : HW_SCALE_FLOOR;
-        if (to > r.sharp) { this.sharpest ??= r.sharp; v.eased = to; this.lastEase = { p50: r.sharpMs, to }; }
-      }
+      const sharpDots = 1 / r.sharp ** 2, softDots = 1 / r.soft ** 2;
+      const perDot = (r.sharpMs - r.softMs) / (sharpDots - softDots);
+      const dots = (FRAME_TARGET_MS - (r.softMs - perDot * softDots)) / perDot;
+      const to = dots > 0 ? Math.min(HW_SCALE_FLOOR, 1 / Math.sqrt(dots)) : HW_SCALE_FLOOR;
+      if (to > r.sharp) { this.sharpest ??= r.sharp; v.eased = to; this.lastEase = { p50: r.sharpMs, to }; }
     // ⚠️ A DEVICE THAT KEEPS UP TELLS NOTHING: both pictures wait for the screen's own beat, so softer looks useless. Asked
     // again after a slow move, right where it was slow; keeping up there too, it is not the dots that slow its moves.
     } else if (r.sharpMs > FRAME_SLOW_MS || ++v.keptUp >= KEPT_UP_MAX) v.verdict = "sharp";
