@@ -62,7 +62,8 @@ class ScriptAnswer:
         """Why it stopped, in its own last line; None when it did not."""
         if self.ok:
             return None
-        lines = self.stderr.strip().splitlines()
+        # its "reads" line is written last, as it ends (script.say_reads): never why it stopped
+        lines = [ln for ln in self.stderr.strip().splitlines() if not ln.startswith(READS)]
         return lines[-1] if lines else f"exit {self.code}"
 
     def result(self) -> dict:

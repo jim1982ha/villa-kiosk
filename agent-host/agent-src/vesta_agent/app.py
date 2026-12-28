@@ -35,7 +35,7 @@ import dataclasses
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from . import button_data, intake, press, requests_box, script_run, script_user, tablet, tool_access
+from . import button_data, intake, press, requests_box, script_run, script_user, tablet, tool_access, usage_log
 from .press import Press
 from .ask_health import AskHealth
 from .ai_link import AiLink
@@ -1372,6 +1372,7 @@ class Vesta:
             tasks.append(asyncio.create_task(self.saves_refused.watch(stop)))   # the owner told of refused saves
         tasks.append(asyncio.create_task(requests_box.serve(self.s.data_dir, self.on_request, stop)))
         tasks.append(asyncio.create_task(self.standstill.watch(stop)))    # the owner told of a slow agent
+        tasks.append(asyncio.create_task(usage_log.watch(stop)))      # the memory each part holds, one line an hour
         tasks.append(asyncio.create_task(self.siren.watch(stop)))     # stops the siren on time, after a restart too
         await stop.wait()
         log.info("Stopping")

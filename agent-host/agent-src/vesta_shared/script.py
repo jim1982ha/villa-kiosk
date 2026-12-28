@@ -60,7 +60,7 @@ class Context:
         if getattr(self.args, "pack", None) and self.pack:
             cli.detailed_days = self.pack.detailed_days
         if isinstance(getattr(getattr(cli, "mcp", None), "calls", None), dict):
-            atexit.register(say_reads, cli.mcp.calls)
+            atexit.register(say_reads, cli.mcp.calls, getattr(cli.mcp, "seconds", None))
         return cli
 
     @cached_property
@@ -140,12 +140,22 @@ class Context:
 
 #: The last line a script writes on stderr: what it asked the villa's system for (script_run puts it on its "took"
 #: line). ⚠️ A SLOW RUN SAID NOTHING OF WHY (owner, 2026-10-30: "recheck.py took 42.4 s", ~220 calls, which ones not
-#: known): each tool and how many times, so the next cut is measured, never guessed.
+#: known): each tool, how many times and how long, then what was kept again whole on disk (store.SAVED), so the next
+#: cut is measured, never guessed.
 READS = "reads: "
 
 
-def say_reads(calls: dict[str, int]) -> None:
+def say_reads(calls: dict[str, int], seconds: dict[str, float] | None = None) -> None:
+    from .store import SAVED
     if calls:
-        print(READS + ", ".join(f"{n} {name}" for name, n in sorted(calls.items(), key=lambda kv: -kv[1])),
+        took = {name: f" {s:.1f} s" for name, s in (seconds or {}).items()}
+        saved = ", ".join(f"{name} {n // 1024} kB" for name, n in sorted(SAVED.items(), key=lambda kv: -kv[1])
+                          if n >= SAVED_FROM)
+        print(READS + ", ".join(f"{n} {name}{took.get(name, '')}" for name, n in
+                                sorted(calls.items(), key=lambda kv: -kv[1])) + (f"; saved {saved}" if saved else ""),
               file=sys.stderr)
+
+
+#: What a run saves under one name is said from this size (bytes): the rest is small change.
+SAVED_FROM = 50 * 1024
 

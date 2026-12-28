@@ -25,6 +25,9 @@ from typing import Any
 from .limits import limit
 from .timeutil import before, moment
 
+#: What this process wrote to a store's cache, {key: characters}: the end of a script's "reads" line (script.say_reads).
+SAVED: dict[str, int] = {}
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS features (
   day TEXT NOT NULL, entity_id TEXT NOT NULL, family TEXT NOT NULL,
@@ -675,6 +678,7 @@ class Store:
             return
         self.db.execute("INSERT OR REPLACE INTO cache VALUES (?,?,?)", (key, _now(), text))
         self.db.commit()
+        SAVED[key] = SAVED.get(key, 0) + len(text)
 
     # pack diff -------------------------------------------------------------
     def pack_seen_empty(self) -> bool:

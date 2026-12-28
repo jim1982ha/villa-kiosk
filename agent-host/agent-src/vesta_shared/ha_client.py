@@ -191,6 +191,7 @@ class McpSession:
         # session before every call — three requests for one read. Opened once; a refusal opens it again, once.
         self.ready = False
         self.calls: dict[str, int] = {}             # tool name -> calls made, for the run's "reads" line
+        self.seconds: dict[str, float] = {}         # tool name -> how long they took together, for the same line
 
     def _http(self, payload: bytes, headers: dict) -> tuple[int, dict, bytes]:
         """One POST with the standard library (no third-party HTTP package in the scripts' path).
@@ -257,7 +258,11 @@ class McpSession:
     def call_raw(self, name: str, args: dict) -> dict:
         self.ensure()
         self.calls[name] = self.calls.get(name, 0) + 1
-        return self._post("tools/call", {"name": name, "arguments": args}) or {}
+        start = time.monotonic()
+        try:
+            return self._post("tools/call", {"name": name, "arguments": args}) or {}
+        finally:
+            self.seconds[name] = self.seconds.get(name, 0.0) + time.monotonic() - start
 
 
 # history() reads by time slices (ha-mcp fetches the whole period on every page): its page, first slice and bounds —

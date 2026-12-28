@@ -399,6 +399,8 @@ Decisions of 2026-09-30 (owner):
   record answers "unchanged" and the one held, with its faults already read, is used; any other answer, or a write,
   replaces it. A Kiosk that knows no tag gives the record at every read (`tests/test_kiosk_held.py`).
   A request slower than `logs.slow_request_s` is one warning; a slower run says its parts (`timings.py`).
+- `vesta_agent/usage_log.py` writes one line an hour: the memory each part of the app holds, and what the app wrote to
+  disk (2026-12-28). A script's own "took" line says each tool's calls and seconds, and what it saved whole to the store.
 - `vesta_agent/standstill.py` measures how late a one-second wake comes: the Agent itself standing still, never a slow
   answer from elsewhere. Standstills that keep coming for `agent.standstill_minutes` are told to the owner once, and
   their end once (retro, 2026-12-23: about 18 s at each check for days, known only to the log).
