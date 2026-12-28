@@ -65,6 +65,10 @@ export function modelUrl(relPath: string, version: string | null | undefined): s
   return version ? `${url}?v=${encodeURIComponent(version)}` : url;
 }
 
+/** Where the rest of a central file is asked from a given byte (nginx's /model-rest/: the same files, never
+ *  compressed, because a compressed answer cannot start in the middle). */
+export const modelRestUrl = (url: string): string => url.replace("/model/", "/model-rest/");
+
 /** The central GLB's URL from an add-on answer, or "" when it has none. */
 export const centralModelUrl = (cfg: AddonConfig): string =>
   cfg.model_path ? modelUrl(cfg.model_path, cfg.model_version) : "";

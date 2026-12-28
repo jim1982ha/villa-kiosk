@@ -406,7 +406,7 @@ function VillaScene({
           }
           return;
         }
-        const { data, url: loadedSource, prefetched: usedPrefetch, kept: modelKept } = got;
+        const { data, url: loadedSource, prefetched: usedPrefetch, kept: modelKept, resumedFrom } = got;
         const { importMs, postMs, phases, notes } = got.result;
         const tFetchStart = tConfigDone;
         const tFetchDone = t.fetchDone;
@@ -473,6 +473,8 @@ function VillaScene({
           // downloaded. The field showed a phone downloading all 17 MB on every
           // open under Home Assistant; this says whether that is over.
           modelKept: modelKept,
+          // The bytes a page closed or refreshed halfway had left here: `fetchMs` is then the rest alone.
+          resumedFrom: resumedFrom || undefined,
           bytes: data.byteLength,
           meshes: meshNames.length,
           fetchMs: Math.round(tFetchDone - tFetchStart),

@@ -1,6 +1,8 @@
 // src/utils/fetchProgress.ts
 import { devLog } from "./devLog";
 import { backendFetch } from "@/auth/sessionLost";
+import { modelRestUrl } from "./centralModel";
+import { openPart, type ModelPart } from "./modelPart";
 // Read a fetch Response to an ArrayBuffer while reporting download progress
 // (0..1) — the one read of the model, foreground or background (modelLifecycle),
 // so both report progress identically.
@@ -19,15 +21,17 @@ export async function readWithProgress(
   onSize?: (bytes: number) => void,
   /** The unpacked size already known, if any. */
   expected?: number | null,
+  /** The part already received: this response is the rest of it, or the whole file when it is empty. */
+  part?: ModelPart | null,
 ): Promise<ArrayBuffer> {
-  const total = expected || Number(resp.headers.get("Content-Length")) || 0;
+  const total = part?.bytes.length || expected || Number(resp.headers.get("Content-Length")) || 0;
   if (total) onSize?.(total);
-  if (!resp.body) return resp.arrayBuffer();
-  const reader = resp.body.getReader();
+  if (!resp.body && !part) return resp.arrayBuffer();
+  const reader = (resp.body ?? new Blob([await resp.arrayBuffer()]).stream()).getReader();
   // written straight into one buffer of the size expected, so the model is not held twice at the end; grown if the
   // size was wrong
-  let out = new Uint8Array(total || FIRST_BUFFER_BYTES);
-  let received = 0;
+  let out: Uint8Array = part?.bytes ?? new Uint8Array(total || FIRST_BUFFER_BYTES);
+  let received = part?.length ?? 0;
   for (;;) {
     // A STALL watchdog, deliberately not a total-duration timeout: a big model
     // on a slow link is legitimately slow and must never be killed for it.
@@ -41,15 +45,24 @@ export async function readWithProgress(
       : await reader.read();
     if (done) break;
     if (received + value.length > out.length) {
+      if (part) {
+        void reader.cancel().catch(() => {});
+        await part.forget();
+        throw new Error("the model is longer than its version says");
+      }
       const bigger = new Uint8Array(Math.max(out.length * 2, received + value.length));
       bigger.set(out.subarray(0, received));
       out = bigger;
     }
     out.set(value, received);
     received += value.length;
+    if (part) { part.length = received; part.grew(); }
     if (total) onProgress(Math.min(1, received / total));
   }
-  return received === out.length ? out.buffer : out.buffer.slice(0, received);
+  // ⚠️ A TRANSFER CUT ON ITS WAY CAN END AS A WHOLE ONE DOES: inside the villa's system the page's address goes through
+  // two gateways that answer a broken stream by simply ending it. The version says the size, so it is known here.
+  if (part && received < out.length) throw new Error("the model's download ended early");
+  return (received === out.length ? out.buffer : out.buffer.slice(0, received)) as ArrayBuffer;
 }
 
 /** The first buffer when nothing says the size: a common small file whole, doubled as a larger one comes. */
@@ -57,8 +70,7 @@ const FIRST_BUFFER_BYTES = 1 << 20;
 
 /** Reject if `p` hasn't settled within `ms`, running `onTimeout` to release the
  *  underlying resource. The rejection is what puts the caller into its existing
- *  retry path — which, on a second attempt, also escalates past the service
- *  worker (see fetchModelWithRetry). */
+ *  retry path (see fetchModelWithRetry). */
 function withStallTimeout<T>(p: Promise<T>, ms: number, onTimeout: () => void): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -119,11 +131,14 @@ export function withServiceWorkerBypass(url: string): string {
   }
 }
 
-/** Is a service worker actually mediating this page's requests? Only then is
- *  bypassing it meaningful (under Ingress none is registered at all — see
- *  main.tsx — which is exactly why the add-on path never hit this bug). */
-function serviceWorkerControlsPage(): boolean {
-  return typeof navigator !== "undefined" && !!navigator.serviceWorker?.controller;
+/** The version of the file a response carries, in the form the add-on stamps it (?v=): nginx's ETag, which is marked
+ *  weak (W/) when the answer was compressed on its way. "" when it says none. */
+const versionOf = (resp: Response): string => (resp.headers.get("ETag") ?? "").replace(/^W\//, "").replace(/"/g, "");
+
+/** Whether `resp` is exactly the rest of the file from byte `from`: same version, same size. */
+function isTheRest(resp: Response, from: number, version: string, size: number): boolean {
+  return resp.status === 206 && versionOf(resp) === version
+    && resp.headers.get("Content-Range") === `bytes ${from}-${size - 1}/${size}`;
 }
 
 /**
@@ -141,9 +156,18 @@ function serviceWorkerControlsPage(): boolean {
  * with no manual reload. `onRetrying` (optional) fires before each backoff so
  * the UI can show a "reconnecting…" state instead of a frozen spinner.
  *
- * Retries also ESCALATE past the service worker (see the loop body): a
- * SW-mediated failure repeats identically forever, so plain retrying can't
- * recover from one — going around it can.
+ * Every attempt, the first one of a page included, CONTINUES from the bytes
+ * this device already has of the same version (utils/modelPart), whichever
+ * page received them. The rest is asked of /model-rest/, and taken only when
+ * the answer says it is that version from that byte; anything else, and the
+ * file is downloaded whole again. A server that does not say which version it
+ * sends (no ETag) is downloaded as before, nothing kept.
+ *
+ * ⚠️ THE SERVICE WORKER IS ALWAYS PASSED BY (the marked address): the page
+ * keeps the model itself, on every device alike. Going through the worker, a
+ * page closed halfway left the worker downloading the whole file behind the
+ * next page's own download, on the slow link this is for; and a failure
+ * inside the worker repeated identically at every attempt.
  *
  * An HTTP error status (404, 500, …) is deliberately NOT retried — that
  * response DID arrive, and it's a real, informative failure (wrong path,
@@ -159,21 +183,25 @@ export async function fetchModelWithRetry(
   onRetrying?: (attempt: number, waitMs: number) => void,
   onSize?: (bytes: number) => void,
   expected?: number | null,
-): Promise<{ resp: Response; data: ArrayBuffer }> {
-  const started = Date.now();
+  open: (key: string, size: number) => Promise<ModelPart> = openPart,
+): Promise<{ status: number; ok: boolean; data: ArrayBuffer; resumedFrom: number; part: ModelPart | null }> {
+  const full = new URL(url, typeof location !== "undefined" ? location.href : "http://localhost");
+  const version = full.searchParams.get("v");
+  const part = version && expected ? await open(full.href, expected) : null;
+  let resumedFrom = part?.length ?? 0;
+  if (resumedFrom) onProgress(resumedFrom / expected!);
+  let started = Date.now();
   let attempt = 0;
+  /** The furthest byte reached: only going past it is progress. A way in that never gives the rest starts from zero each
+   *  time, and would otherwise download the same first part for ever. */
+  let furthest = resumedFrom;
   for (;;) {
-    // Escalation: the FIRST attempt goes through the service worker normally
-    // (so its model cache keeps doing its job on the happy path); every retry
-    // after a failure bypasses it. A SW-mediated failure is deterministic —
-    // the field bug that motivated this re-downloaded 15 MB and died the same
-    // way on every attempt until the 120 s budget ran out — so retrying the
-    // identical path is worthless, while going around it actually recovers.
-    // Costs nothing when the SW isn't the culprit: the bypassed request is a
-    // plain network fetch of the same URL.
-    const attemptUrl = attempt > 0 && serviceWorkerControlsPage()
-      ? withServiceWorkerBypass(url)
-      : url;
+    const from = part?.length ?? 0;
+    // Received whole, and closed before it was kept as the model: nothing left to ask.
+    if (part && from === part.bytes.length) {
+      onSize?.(from);
+      return { status: 200, ok: true, data: part.bytes.buffer as ArrayBuffer, resumedFrom, part };
+    }
     // Bound the REQUEST (headers) separately from the body read below — the
     // two fail differently and only the body one can be judged by progress.
     const ctrl = new AbortController();
@@ -181,13 +209,26 @@ export async function fetchModelWithRetry(
     try {
       // backendFetch: the model is behind the session too, so a 401 reports
       // it lost (2.496.263) rather than only failing this load.
-      const resp = await backendFetch(attemptUrl, { signal: ctrl.signal });
+      const resp = await backendFetch(withServiceWorkerBypass(from ? modelRestUrl(url) : url), {
+        signal: ctrl.signal,
+        ...(from ? { cache: "no-store", headers: { Range: `bytes=${from}-`, "If-Range": `"${version}"` } } : {}),
+      });
       clearTimeout(headerTimer);
-      if (!resp.ok) return { resp, data: new ArrayBuffer(0) }; // caller classifies + reports the status; no retry
-      const data = await readWithProgress(resp, onProgress, MODEL_FETCH_STALL_MS, onSize, expected);
-      return { resp, data };
+      if (from && (resp.ok || resp.status === 416) && !isTheRest(resp, from, version!, expected!)) {
+        ctrl.abort();                 // another version, or no ranges on this path: the whole file, from zero
+        await part!.forget();
+        resumedFrom = 0;
+        onProgress(0);
+        continue;
+      }
+      if (!resp.ok) return { status: resp.status, ok: false, data: new ArrayBuffer(0), resumedFrom: 0, part }; // caller classifies + reports the status; no retry
+      const mine = part && versionOf(resp) === version ? part : null;
+      const data = await readWithProgress(resp, onProgress, MODEL_FETCH_STALL_MS, onSize, expected, mine);
+      return { status: resp.status, ok: true, data, resumedFrom, part };
     } catch (err) {
       clearTimeout(headerTimer);
+      // What came stays, so an attempt that moved is no part of an outage: the budget is for a link that gives nothing.
+      if (part && part.length > furthest) { furthest = part.length; started = Date.now(); attempt = 0; }
       attempt++;
       // Budget spent — a genuine sustained outage, not a blip. Surface it.
       if (Date.now() - started >= MODEL_FETCH_RETRY_BUDGET_MS) throw err;
@@ -196,7 +237,7 @@ export async function fetchModelWithRetry(
         MODEL_FETCH_MAX_DELAY_MS,
       );
       devLog(`[fetchModelWithRetry] attempt ${attempt} failed (network), retrying in ${wait}ms…`, err);
-      onProgress(0); // a retry re-fetches from scratch — clear any partial progress shown
+      onProgress(part && expected ? part.length / expected : 0); // where the next attempt starts from
       onRetrying?.(attempt, wait);
       await waitOrUntilOnline(wait);
     }
