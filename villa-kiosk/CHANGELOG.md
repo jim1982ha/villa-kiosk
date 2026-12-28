@@ -1,3 +1,8 @@
+## 2.496.1116
+
+- **The glass bars, the walking joystick and the room's name keep their tone when you press or move the villa.** Every press made them change, most of all in the dark theme, where they lit up: the blur stops during a move, and the dimming behind the bars went with it. They now make up for it; only the blur itself still goes, and comes back once the villa is still.
+- Behind the scenes: VESTA's own measurements now say how sharp the villa was drawn during a move, and how slow the pictures were that made it draw softer. They read the picture after the move, once it was sharp again, so most moves looked like full sharpness. Nothing changes in how the villa is drawn.
+
 ## 2.496.1115
 
 - **Glass over the villa.** The top bar, the left buttons, the bottom bar, the Rooms ring and the menus are glass: a lit edge, rounder shapes, the villa showing through. Windows and cards stay solid. The bottom bar's icons are drawn stronger on a phone, so they are easier to see than before.

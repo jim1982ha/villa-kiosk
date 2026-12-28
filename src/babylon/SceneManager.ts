@@ -874,6 +874,9 @@ export class SceneManager {
     probeWindow.probes = 0; probeWindow.worstMs = 0;
     const startMs = this.motionStartMs;
     this.motionStartMs = -1;
+    // ⚠️ BEFORE THE FLUSH: its valve may change it, and by now the still picture is sharp again, so `rw` and `hw` below are
+    // the still picture's: every move read "drawn at full resolution" (owner, 2026-12-28, Safari: 1549x813 while moving)
+    const moveScale = this.governor.motionScale;
     const burst = this.governor.flush();
     if (!burst) return;
     const s = burst.gaps, r = burst.renders;
@@ -941,6 +944,10 @@ export class SceneManager {
       rw: this.engine.getRenderWidth(),
       rh: this.engine.getRenderHeight(),
       hw: Math.round(this.engine.getHardwareScalingLevel() * 100) / 100,
+      // ...and what the move itself was drawn at: its width in dots; `easedMs`, the frame time that made this device draw
+      // moves softer, when it did (the first reading, just after the villa opens, may be the page still loading).
+      moveRw: Math.round((this.engine.getRenderingCanvas()?.clientWidth ?? 0) / moveScale),
+      easedMs: this.governor.lastEase ? ms(this.governor.lastEase.p50) : undefined,
       // The OTHER per-pixel cost besides fill. Every material runs up to
       // MAX_SIMULTANEOUS_LIGHTS (8) lights per fragment, and which lights are
       // in range is a function of where the camera stands — so this varies
