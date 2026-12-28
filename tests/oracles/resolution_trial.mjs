@@ -57,6 +57,10 @@ const cheap = device({ cost: (d) => 5 + 11 * d }).run(20000);
 ck("  ...only as much as the target asks, when softer than that is not needed", cheap.scale > 0.5 && cheap.scale < 1, { scale: cheap.scale, r: cheap.result });
 const share = (gain) => { const r = device({ cost: () => 1 }); r.g.settle({ sharpMs: 100, softMs: 100 * (1 - gain), sharp: 0.5, soft: 1 }, "overview"); return r.scale; };
 ck("the limit from both sides: just under a fifth faster is not clearly faster, just over is", share(CLEARLY_FASTER - 0.01) === 0.5 && share(CLEARLY_FASTER + 0.01) > 0.5);
+// his Mac's Safari, walking, 2026-12-28: 37.3 ms sharp, 15.9 soft, and its walks stayed sharp until one ran at 50 ms
+const told = (sharpMs, softMs) => { const r = device({ cost: () => 1 }); r.g.settle({ sharpMs, softMs, sharp: 0.5, soft: 1 }, "overview"); return r.scale; };
+ck("clearly faster when softer: the next move is already softer, without waiting for a slow one", Math.abs(1440 / told(37.3, 15.9) - 1961) < 5, 1440 / told(37.3, 15.9));
+ck("  ...the limit from both sides: a sharp picture just within the target stays sharp, just over is softened", told(21.9, 10) === 0.5 && told(22.1, 10) > 0.5);
 
 console.log("\n  a fair one:");
 const loading = device({ cost: (d, t) => 45 + 60 * Math.exp(-(t - SETTLE_MS) / 900) }).run(60000);

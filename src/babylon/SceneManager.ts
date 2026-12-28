@@ -1012,8 +1012,8 @@ export class SceneManager {
    * rule would be wrong for the iPhone, which measured 10-14ms and does not
    * need the help — it would just make its picture softer for nothing.
    *
-   * The governor's valve decides this from measured frame time, per device, once the fair test has found softer faster
-   * there (startTrial, armed as this ends). Its only problem was never getting to run: it feeds on frame
+   * The fair test decides this per device and view (startTrial, armed as this ends; settle), and the governor's valve from
+   * measured frame time after it. The valve's only problem was never getting to run: it feeds on frame
    * samples, and those only exist during a burst of continuous interaction. A
    * wall-mounted kiosk that nobody touches never produces one, which is why no
    * field dump has ever contained a `frames` record from the iPad and why that

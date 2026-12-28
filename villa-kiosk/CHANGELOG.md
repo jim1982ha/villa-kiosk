@@ -1,3 +1,8 @@
+## 2.496.1119
+
+- **Moves go softer as soon as VESTA's test finds it clearly faster**, walking and in the bird's-eye view alike. Before, a device whose sharp pictures were only a little slow stayed sharp until one of its moves was slow enough. On a Mac in Safari, walking, the test took 37 ms a picture sharp and 16 ms at the softest; walks there should now be smoother from the first one after the test.
+- Only as soft as needed, and the picture is fully sharp again when you stop. A device that already draws its sharp pictures fast enough does not change.
+
 ## 2.496.1118
 
 - Nothing more changes in VESTA. 2.496.1117, just below, could not be published: one of the release checks failed by chance, on a scrambled code that looked like the word it searches for. The check now reads the whole word.
