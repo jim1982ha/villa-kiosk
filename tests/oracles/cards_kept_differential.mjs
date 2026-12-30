@@ -16,6 +16,7 @@ const { onTheMap, sameOnTheMap } = await import("@/config/onTheMap");
 const { dismissedEntitySet } = await import("@/config/dismissedEntities");
 const { batteryTracker } = await import("@/config/batteryIds");
 const { deviceAccess } = await import("@/auth/deviceAccess");
+const { NO_MARKS } = await import("@/utils/deviceActivity");
 const { attentionOf, attentionFor, alarmsOnce, sinceEntities } = await import("@/config/attention");
 const { cockpitIssues, cardsKept, cardsMemory, cardSettings } = await import("@/config/cockpitIssues");
 const { DEFAULT_CONFIG } = await import("@/config/AppConfig");
@@ -153,7 +154,7 @@ function model() {
     return { devices, ...made }; },
     [devices, entities, entityMap, resolvedRooms, fmData, sinceOf, cadence]);
   const filter = config.hiddenCategories, onlyOn = config.onlyOn;
-  const accessFor = memo("access", () => { const m = new Map(); return (r) => { let a = m.get(r); if (!a) m.set(r, a = deviceAccess({ role: r, entityMap, entities, map, filter, onlyOn })); return a; }; },
+  const accessFor = memo("access", () => { const m = new Map(); return (r) => { let a = m.get(r); if (!a) m.set(r, a = deviceAccess({ role: r, entityMap, entities, map, filter, onlyOn, marks: NO_MARKS })); return a; }; },
     [map, devices, attention, entityMap, entities, facts, filter, onlyOn, villaRead]);
   const view = memo("view", () => { const sees = accessFor(role); return attentionFor(attention, (id) => sees.has(id)); }, [attention, accessFor, role]);
   return { view, map, folding, batteries };

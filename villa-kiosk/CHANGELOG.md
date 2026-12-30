@@ -1,3 +1,9 @@
+## 2.496.1126
+
+- **Only on also shows what needs you now.** With "Only on" pressed in the top bar, every badge that blinks stays on the map, whatever kind of device it is: a leak or smoke, a jammed lock, a critical device offline. It appears when it starts to blink and goes when that is over. This holds on the 3D villa and on the villa pictures.
+- A family you hid in the top bar stays hidden. A "!" or "?" that does not blink does not keep a badge on the map by itself.
+- "Nothing is on right now" shows only when nothing is on and nothing blinks.
+
 ## 2.496.1125
 
 - **The unread numbers in the Cockpit are right again.** Notifications could say 99+ and Reports 95 when almost all of it had been read: if you opened the Cockpit before the messages had arrived, the device forgot everything it had read, and the next time every message since October counted as new. It no longer forgets, and it counts only once every message is there. A device that had already forgotten may show the old numbers one last time.

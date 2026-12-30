@@ -98,7 +98,7 @@ import { categorySurface } from "@/config/EntityCategories";
 import { badgeSubject, deviceBadge } from "@/utils/deviceBadge";
 import { accessSubject, admits, mapShows, type AccessSubject, type MapFilter } from "@/auth/deviceAccess";
 import {
-  deviceLook, onOrLinkedOn, isUrgent, lookMarks, mapLookSource, meshLookFor, NO_MARKS, sameMarks,
+  deviceLook, onOrUrgent, isUrgent, lookMarks, mapLookSource, meshLookFor, NO_MARKS, sameMarks,
   type DeviceMarks, type LookSource,
 } from "@/utils/deviceActivity";
 import { lampLook } from "@/utils/lampLook";
@@ -624,9 +624,10 @@ export interface LabelControls {
   /** The device as the one rule judges it (auth/deviceAccess.accessSubject): kept with the label, as `category` is,
    *  so the cull asks the rule without re-reading the entity map. */
   access: AccessSubject;
-  /** On, or its linked entity on, at its last paint (deviceActivity.onOrLinkedOn, the answer mapShows reads): while
-   *  Only on is pressed, a change shows or hides its badge, so it is an input of the layout (updateLabel). */
-  switchedOn?: boolean;
+  /** What Only on keeps, at its last paint (deviceActivity.onOrUrgent, the answer mapShows reads: on, its linked entity
+   *  on, or blinking): while it is pressed, a change shows or hides its badge, so it is an input of the layout
+   *  (updateLabel). */
+  onlyOnKeeps?: boolean;
 }
 
 /** One room's collapsed stand-in, shown only in the "clusters" band. Its
@@ -2787,7 +2788,9 @@ export class EntityVisuals {
   private applyPartRouting(partId: string): void {
     let hit = false;
     for (const id of this.labels.keys()) {
-      if (!this.marks.partsOf(id).includes(partId)) continue;
+      // its own part, or its linked entity's: the bottom-right pill says that one (linkPillOf), and it can blink
+      const link = this.config.entityMap[id]?.linkedEntityId;
+      if (!this.marks.partsOf(id).includes(partId) && !(link && this.marks.partsOf(link).includes(partId))) continue;
       const st = this.lastState.get(id);
       const map = this.mapping.get(id);
       if (st && map) { this.updateLabel(id, map.type, st); hit = true; }
@@ -3530,14 +3533,15 @@ export class EntityVisuals {
     // next layout. And the layout reran only on a change of LENGTH: "111 W" → "888 W" grew by 0.9 em with nothing
     // re-measured. It reruns now when a reading's drawn width grows (valueAdvance), or its length changes.
     if (!value) this.setValueVisible(lbl, false);
-    // ⚠️ ONLY ON (owner, 2026-12-06): a device switched on or off shows or hides its badge while it is pressed
-    const prevOn = lbl.switchedOn;
+    // ⚠️ ONLY ON (owner, 2026-12-06): a device switched on or off, or starting or ceasing to blink (owner,
+    // 2026-12-30), shows or hides its badge while it is pressed
+    const prevKept = lbl.onlyOnKeeps;
     // its linked entity counts too (owner, 2026-12-06: a pump's power sensor whose relay is on): a change of the linked
     // one reaches here through applyLinkedEntityRouting. The SAME answer the cull's mapShows reads, from the same source
     // (the cache, filled before any badge repaints: apply); ⚠️ it was a copy of mapShows' input, edited twice (1e2b89606).
-    lbl.switchedOn = onOrLinkedOn(entityId, this.lookSource);
+    lbl.onlyOnKeeps = onOrUrgent(entityId, this.lookSource);
     const dirty = lbl.category !== prevCategory
-      || (this.config.onlyOn && lbl.switchedOn !== prevOn)
+      || (this.config.onlyOn && lbl.onlyOnKeeps !== prevKept)
       || value.length !== prevText.length
       || valueAdvanceEm(value) > valueAdvanceEm(prevText)
       || lbl.valueWrap.isVisible !== prevVisible;

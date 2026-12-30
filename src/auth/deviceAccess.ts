@@ -24,7 +24,7 @@ import type { Role } from "./roles";
 import { allowanceOf, hasCapability, isCategoryAllowed, isTypeAllowed, type Allowance } from "./permissions";
 import { deviceTypeOf, isDeniedDomain, mappingForEntityId } from "@/config/EntityMap";
 import { badgeSubject, subjectCategory, type Own, type SubjectSource } from "@/utils/deviceBadge";
-import { onOrLinkedOn, onSource, type OnSource } from "@/utils/deviceActivity";
+import { lookMarks, onOrUrgent, type DeviceMarks, type LookSource } from "@/utils/deviceActivity";
 import type { OnTheMap } from "@/config/onTheMap";
 
 interface IdSet { has(id: string): boolean }
@@ -59,35 +59,34 @@ export function admits(allowed: Allowance, id: string, s: AccessSubject): boolea
 export interface MapFilter extends Allowance {
   /** ⚠️ ONLY ON (owner, 2026-12-06: "an 'Only On' icon that will allow to only display entities on the MAP view that
    *  are ON … to quickly see only the devices/entities that are currently ON at home"): only the badges of devices on
-   *  now, or whose linked entity is, by the app's one answer (deviceActivity.onOrLinkedOn: the badge lit or its dot
-   *  filled, what "N lights on" counts). AppConfig.onlyOn, this device's. */
+   *  now, or whose linked entity is (the badge lit or its dot filled, what "N lights on" counts), and those that blink:
+   *  an alarm, a critical device silent (owner, 2026-12-30). One answer: deviceActivity.onOrUrgent. AppConfig.onlyOn,
+   *  this device's. */
   onlyOn?: boolean;
 }
 
 /** Does the map (3D or pictures) draw this device's badge now: the rule, placed on the map (`placed`: config/onTheMap,
- *  switched on and not hidden in the villa's system among it), and, while Only on is pressed, switched on. Its room
+ *  switched on and not hidden in the villa's system among it), and, while Only on is pressed, on or blinking. Its room
  *  chip counts it by the same answer.
  *  ⚠️ IT ASKED "NOT HIDDEN" ALONE (deviceActivity.drawsBadge, architecture review 2026-12-07 item 1): a row switched
  *  off in Settings kept its badge on the villa pictures, whose places were taken before. */
-export function mapShows(id: string, s: AccessSubject, allowed: MapFilter, source: OnSource, placed: IdSet): boolean {
-  return placed.has(id) && admits(allowed, id, s) && (!allowed.onlyOn || onOrLinkedOn(id, source));
+export function mapShows(id: string, s: AccessSubject, allowed: MapFilter, source: LookSource, placed: IdSet): boolean {
+  return placed.has(id) && admits(allowed, id, s) && (!allowed.onlyOn || onOrUrgent(id, source));
 }
 
-/** Only on pressed and not one of the map's devices this profile sees switched on (`mapped`: the devices placed on the
+/** Only on pressed and not one of the map's devices this profile sees is on or blinks (`mapped`: the devices placed on the
  *  map, VillaModel.placedIds; none yet while the map loads, which says nothing): the map shows no badge, and a notice
  *  says why (owner, 2026-12-06: "Nothing is on right now"). A family hidden in the bar is left out of the question: a
- *  light on with Lights hidden is still something on, and the bar shows Lights hidden. `entityMap`: each device as it
- *  is drawn, the badge's own (required: without it a switch placed as a light was asked as a switch). */
+ *  light on with Lights hidden is still something on, and the bar shows Lights hidden. `source`: each device as its
+ *  badge is drawn (its entity map: without it a switch placed as a light was asked as a switch). */
 export function nothingOnShown(
-  onlyOn: boolean, mapped: Iterable<string>, access: Pick<DeviceAccess, "sees">, state: (id: string) => HassEntity | undefined,
-  entityMap: Record<string, EntityMapping>,
+  onlyOn: boolean, mapped: Iterable<string>, access: Pick<DeviceAccess, "sees">, source: LookSource,
 ): boolean {
   if (!onlyOn) return false;
-  const source = onSource(state, entityMap);
   let any = false;
   for (const id of mapped) {
     any = true;
-    if (access.sees(id) && onOrLinkedOn(id, source)) return false;
+    if (access.sees(id) && onOrUrgent(id, source)) return false;
   }
   return any;
 }
@@ -105,7 +104,7 @@ export interface DeviceAccess {
    *  an id set. */
   has(id: string): boolean;
   /** Drawn ON THE MAP NOW (3D or pictures): placed on the map (config/onTheMap), it sees it, its family is not filtered
-   *  off, and it is on while Only on is pressed. The 3D map asks the same rule (mapShows). */
+   *  off, and it is on or blinking while Only on is pressed. The 3D map asks the same rule (mapShows). */
   onMap(id: string, drawnType?: EntityType): boolean;
   /** May SWITCH it: sees it, and controls devices at all. */
   controls(id: string): boolean;
@@ -126,12 +125,14 @@ export interface AccessInput {
   map: OnTheMap;
   /** The map filter now (AppConfig.hiddenCategories). */
   filter?: readonly Category[];
-  /** Only on, pressed (AppConfig.onlyOn): the map shows what is switched on only. */
+  /** Only on, pressed (AppConfig.onlyOn): the map shows only what is on or blinks. */
   onlyOn?: boolean;
+  /** The map's marks (VillaModel `marks`), from which it knows a blinking badge: the ones the badges are drawn with. */
+  marks: DeviceMarks;
 }
 
 export function deviceAccess(input: AccessInput): DeviceAccess {
-  const { role, entityMap, entities, map, filter = [], onlyOn = false } = input;
+  const { role, entityMap, entities, map, filter = [], onlyOn = false, marks } = input;
   // whose badge each linked entity wears, indexed once (badgeOwnerOf reads the whole map per call): the first device
   // naming it, the order badgeOwnerOf reads
   const owners = new Map<string, string>();
@@ -165,7 +166,7 @@ export function deviceAccess(input: AccessInput): DeviceAccess {
         state: (e) => entities[e],
         // drawn as the asking surface draws it, as its badge is
         typeOf: (e) => deviceTypeOf(e, e === id && drawnType ? { type: drawnType } : null, entityMap[e]),
-        config: { entityMap },
+        config: { entityMap, ...lookMarks(marks) },
       }, map.placed),
     controls: (id) => controlsAny && sees(id),
     watches: (id) => !!role && isTypeAllowed(role, "camera") && sees(id),

@@ -45,7 +45,7 @@ for (const role of Object.keys(roles)) {
   const devices = Object.keys(entityMap);
   // every placed device is on the map here (the pictures drawn, the model loaded): the one answer (config/onTheMap)
   const map = onTheMap({ sceneEntityIds: new Set(devices), entityMap, inHa: (id) => id in all, hidden: new Set(), dismissed: new Set() });
-  const access = deviceAccess({ role, entityMap, entities: all, map, filter: config.hiddenCategories });
+  const access = deviceAccess({ role, entityMap, entities: all, map, marks: NO_MARKS, filter: config.hiddenCategories });
   const p = roles[role];
   console.log(`\n  ${role}:`);
 
@@ -101,7 +101,7 @@ for (const role of Object.keys(roles)) {
   });
   ck("  ...and the 3D map the same badges", same(drawn3d, pictured), { drawn3d, pictured });
   // the family filter: switching the lights off hides them from the map, never from the lists
-  const dim = deviceAccess({ role, entityMap, entities: all, map, filter: ["light"] });
+  const dim = deviceAccess({ role, entityMap, entities: all, map, marks: NO_MARKS, filter: ["light"] });
   ck("  ...a family switched off in the top bar leaves the map, not the lists",
      devices.filter((id) => access.category(id) === "light").every((id) => !dim.onMap(id) && dim.has(id) === access.has(id)));
 
@@ -139,7 +139,7 @@ for (const role of Object.keys(roles)) {
   const HIDDEN = "camera.example_gate";
   const map = onTheMap({ sceneEntityIds: new Set(devices), entityMap, inHa: (id) => id in entities, hidden: new Set([HIDDEN]),
     dismissed: new Set() });
-  const access = deviceAccess({ role: "owner", entityMap, entities, map, filter: [] });
+  const access = deviceAccess({ role: "owner", entityMap, entities, map, marks: NO_MARKS, filter: [] });
   const name = (id) => entities[id]?.attributes.friendly_name ?? id;
   const cameras = camerasToWatch(access.watches, map.placed, name);
   const pictured = picturedBadges(devices.map((id) => ({ id })), access).map((b) => b.id);

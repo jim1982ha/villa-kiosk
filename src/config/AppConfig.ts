@@ -268,8 +268,8 @@ export interface AppConfig {
    *  column category filter). Empty = every category shown. See
    *  config/EntityCategories.ts for the category set + default assignment. */
   hiddenCategories: Category[];
-  /** "Only on" pressed in the top bar (owner, 2026-12-06): the map shows only the badges of devices switched on now
-   *  (auth/deviceAccess MapFilter). With hiddenCategories, both apply. This device's, as the family filter. */
+  /** "Only on" pressed in the top bar (owner, 2026-12-06): the map shows only the badges of devices on now or
+   *  blinking (auth/deviceAccess MapFilter). With hiddenCategories, both apply. This device's, as the family filter. */
   onlyOn: boolean;
   /** Device TYPES the active profile must never see or tap (RBAC). Written by
    *  filterConfigForRole, never persisted or user-edited. Filtering entityMap/

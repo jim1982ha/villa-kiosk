@@ -506,7 +506,7 @@ function HUD({
             {/* ⚠️ ONLY ON, WHERE THE (?) WAS, FOR EVERY PROFILE (owner, 2026-12-06: "Instead of this (?) icon, show an
                 'Only On' icon that will allow to only display entities on the MAP view that are ON. The objective is
                 for the user to quickly see only the devices/entities that are currently ON at home"): pressed, the map
-                (3D or pictures) shows the badges of devices switched on now only, with the family filter (both apply);
+                (3D or pictures) shows the badges of devices on now, and of those that blink, only, with the family filter (both apply);
                 the accent fill while pressed, as anything selected. Kept on this device as the family filter is
                 (AppConfig.onlyOn); which devices count as on is deviceAccess.MapFilter's. After a separator: it is
                 about every family, not one. */}

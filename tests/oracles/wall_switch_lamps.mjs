@@ -114,7 +114,7 @@ console.log("\n  a switch placed as a lock: its badge, its window, the Locks til
     const tile = deriveTiles(entities, map, {}, { has: () => true, controls: () => true }, null, own).find((t) => t.kind === "locks");
     const ready = buildReadiness(entities, EMPTY_FM_DATA, { devices: own, attentionItems: [] }, map).checks.find((c) => c.id === "locks");
     const gateMap = onTheMap({ sceneEntityIds: new Set([GATE]), entityMap: map, inHa: (id) => id in entities, hidden: new Set(), dismissed: new Set() });
-    const onlyOn = deviceAccess({ role: "owner", entityMap: map, entities, map: gateMap, onlyOn: true }).onMap(GATE);
+    const onlyOn = deviceAccess({ role: "owner", entityMap: map, entities, map: gateMap, marks: NO_MARKS, onlyOn: true }).onMap(GATE);
     return { badge: look.face, pill: win.pill.text, buttons: lockButtons(win.bolt).join(),
       tile: tile?.value, ready: ready?.state, onlyOn };
   };
