@@ -109,7 +109,16 @@ const restarted = ann(1, { at: "2026-10-29T08:00:00+08:00" });
 ck("  ...the add-on's store started again: its first new one, with an old number, is unread",
    unreadOf([restarted], readAtOpening([], [ann(1)])) === 1);
 const pruned = readAtOpening(seen, [ann(3), ann(4)]);
-ck("  ...the list keeps only what the add-on still keeps (it never grows past it)", pruned.length === 2, pruned);
+ck("  ...the Cockpit opened before the messages came, or by a profile not given them all, forgets nothing read",
+   unreadOf(kept3, readAtOpening(seen, [])) === 0 && unreadOf(kept3, readAtOpening(seen, [ann(3)])) === 0 && pruned.length === 4, pruned);
+const ids = (n) => Array.from({ length: n }, (_, i) => `gone@${i}`);
+ck("  ...up to 5000 remembered, none is dropped; one more drops the oldest",
+   readAtOpening([...ids(4997)], kept3).length === 5000 && readAtOpening(ids(4997), kept3).includes("gone@0")
+   && readAtOpening(ids(4998), kept3).length === 5000 && !readAtOpening(ids(4998), kept3).includes("gone@0"));
+const long = Array.from({ length: 6000 }, (_, i) => `gone@${i}`);
+const bounded = readAtOpening([...seen, ...long], kept3);
+ck("  ...the list stays bounded: the oldest no longer held go first, what is held stays read",
+   bounded.length === 5000 && unreadOf(kept3, bounded) === 0 && bounded.includes("gone@5999") && !bounded.includes("gone@0"), bounded.length);
 
 ck("something unread: Messages opens on Notifications; nothing unread, on Issues (the default)",
    openingFilter(1) === "notifications" && openingFilter(0) === "issues");
@@ -182,7 +191,7 @@ ck("a guest (one tab, Messages) gets no tab strip: the strip is drawn only with 
    !!strip && guardsOf(strip).some((g) => /tabs\.length > 1/.test(g)), strip && guardsOf(strip));
 const tab = readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8");
 ck("  ...the tab lists, counts and opens what messagesView says, from the open issues and the page's announcements",
-   /const \{ kept, villa, unread, unreadReports, unreadVisits, issues \} = useAnnouncements\(\);/.test(tab) && /const \{ open, watched, closed, ticketAlerts(, inProgress)? \} = issues;/.test(tab)
+   /const \{ kept, villa, complete, unread, unreadReports, unreadVisits, issues \} = useAnnouncements\(\);/.test(tab) && /const \{ open, watched, closed, ticketAlerts(, inProgress)? \} = issues;/.test(tab)
    && /messagesView\(\{\s*open, watched, closed, announcements: kept, villa, ticketAlerts, filter, selected \}/.test(tab)
    && /view\.filters\.map\(/.test(tab) && /const item = view\.selected;/.test(tab)
    && /const \{ issues: showsIssues, notifications: showsNotes, reports: showsReports, visits: showsVisits \} = view\.shows;/.test(tab));
@@ -252,7 +261,7 @@ console.log("\n  opening the Cockpit clears the unread mark (owner, 2026-10-31):
   ck("  ...and the open Inbox follows it to Notifications unless a filter was chosen",
      followingFilter("issues", 1) === "notifications" && followingFilter("issues", 0) === "issues");
   ck("  ...opening again with nothing new gives the same list, in the order it was read (so nothing draws again)",
-     J(readAtOpening(read, keptNow)) === J(read) && J(readAtOpening(["gone@1", ...read], keptNow)) === J(read)
+     J(readAtOpening(read, keptNow)) === J(read) && J(readAtOpening(["gone@1", ...read], keptNow)) === J(["gone@1", ...read])
      && J(readAtOpening([...read].reverse(), keptNow)) === J([...read].reverse()));
   // the wiring, read through the compiler's tree (whatever its layout): the window's one opening, the page's one mark
   const ts = (await import("typescript")).default;
@@ -265,13 +274,7 @@ console.log("\n  opening the Cockpit clears the unread mark (owner, 2026-10-31):
   ck("  ...the Cockpit window marks it once, at its opening, whichever tab it opens on",
      fromHook.length === 1 && /^\{ opened\b/.test(fromHook[0]) && onOpen.length === 1 && onOpen[0].arguments[1]?.getText() === "[]"
      && calls(cockpit, "opened").length === 1, { fromHook, effects: onOpen.map((c) => c.getText()) });
-  const ctxTree = tree("messages/AnnouncementsContext.tsx");
-  const marks = calls(ctxTree, "readAtOpening");
-  let holder = marks[0];
-  while (holder && !(ts.isVariableDeclaration(holder) && holder.name.getText() === "opened")) holder = holder.parent;
-  ck("  ...the page's mark is readAtOpening, of what it had read and what is kept, only when the window opens",
-     marks.length === 1 && marks[0].arguments.map((a) => a.getText()).join() === "r,kept" && !!holder
-     && calls(holder, "setRead").length === 1, marks.map((m) => m.getText()));
+  // (what the page does with it, over time: unread_memory.mjs)
 }
 
 console.log("\n  the unread mark, drawn where the model says (ticket 18):");

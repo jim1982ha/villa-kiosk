@@ -161,7 +161,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
 
   // ⚠️ THE PROVIDER'S ISSUES (AnnouncementsContext: useCockpitIssues, read once for the page): a second read here
   // recomputed every card on each push from the villa's system
-  const { kept, villa, unread, unreadReports, unreadVisits, issues } = useAnnouncements();
+  const { kept, villa, complete, unread, unreadReports, unreadVisits, issues } = useAnnouncements();
   const { open, watched, closed, ticketAlerts, inProgress } = issues;
   // ⚠️ ONE PER LIST (WorkButtons CardWork, as the Tickets tab's): one per card line, a second card's question left the
   // first one asking
@@ -184,8 +184,10 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
     if (!chosen) setFilter((f) => followingFilter(f, unread, {}, unreadReports, unreadVisits));
   }, [chosen, unread, unreadReports, unreadVisits]);
   // ⚠️ THE UNREAD ON THE FILTERS (owner, 2026-12-06, option A2): what was unread in the first draw (the opening marks it
-  // all read), on each filter until it is looked at (unreadBadges)
-  const [atOpening] = useState(() => ({ unread, unreadReports, unreadVisits }));
+  // all read), on each filter until it is looked at (unreadBadges); opened while the messages are still coming
+  // (nothing is counted yet), in the draw that has them all (the provider marks them right after it)
+  const [atOpening, setAtOpening] = useState({ unread, unreadReports, unreadVisits, complete });
+  if (!atOpening.complete && complete) setAtOpening({ unread, unreadReports, unreadVisits, complete });
   const [looked, setLooked] = useState<ReadonlySet<MessagesFilter>>(() => new Set([filter]));
   useEffect(() => setLooked((s) => (s.has(filter) ? s : new Set([...s, filter]))), [filter]);
   const badges = unreadBadges(atOpening, new Set([...looked, filter]));

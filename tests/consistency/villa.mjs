@@ -181,6 +181,8 @@ export function pretendDevice({ search = "" } = {}) {
     removeItem: (k) => m.delete(k), clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; } }; };
   globalThis.localStorage = storage();
   globalThis.sessionStorage = storage();
+  // it has opened the messages before and read none (nothing stored is a new device, where nothing kept counts as unread)
+  globalThis.localStorage.setItem("villa-kiosk:messages-read", "[]");
   globalThis.location = { search, href: `http://localhost/${search}`, pathname: "/", origin: "http://localhost", hash: "" };
   // the page's own address read through `window` too (a photo's address: the add-on's, no Ingress prefix)
   globalThis.window = { location: globalThis.location };

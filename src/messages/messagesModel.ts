@@ -769,14 +769,22 @@ export function caseHome(ask: CaseAsk, doors: Pick<Doors, "facility">, lists: Ca
 
 /** What this tablet has read once the Cockpit OPENED: everything kept at that moment (owner, 2026-10-31: "Shall opening
  *  the Cockpit clear the dot?" "Yes"); only what comes after (a new one, VESTA's card at a new step) lights it again.
- *  Kept only while the add-on still keeps it, so the list never outgrows the add-on's; in the order it was read, so
- *  opening again with nothing new gives the same list (AnnouncementsContext then draws nothing again).
+ *  In the order it was read, so opening again with nothing new gives the same list (AnnouncementsContext then draws
+ *  nothing again).
+ *  ⚠️ WHAT IS NOT HELD NOW STAYS READ (owner, 2026-12-30: "wrong numbers in the pills", 99+ and all 95 reports): only
+ *  what was held was remembered, so the Cockpit opened before the messages came, or by a profile that is not given
+ *  every announcement, forgot everything, and every message was unread at the next opening. The oldest of those no longer held go
+ *  past READ_MAX, so the list stays bounded.
  *  ⚠️ IT WAS WHAT THE PAGE ON SCREEN SHOWED (readOnScreen): one on Notifications' page 2, under the other filter, or a
  *  reminder's step kept the mark lit for ever. */
 export function readAtOpening(read: readonly string[], kept: readonly Announcement[]): string[] {
   const still = new Set(kept.map(readId));
-  return [...new Set([...read, ...still])].filter((id) => still.has(id));
+  const all = [...new Set([...read, ...still])];
+  let over = all.length - READ_MAX;
+  return over > 0 ? all.filter((id) => still.has(id) || over-- <= 0) : all;
 }
+/** How many read messages a device remembers (what it holds now is always remembered): a few times what the add-on keeps. */
+const READ_MAX = 5000;
 
 /** The filter Messages opens on: a device window's warning on Issues, its issue open; else, while something is unread
  *  (the robot opens on what was not seen), Visits when a ring or a visit waits unread (`unreadVisits` of `unread`:
