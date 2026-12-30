@@ -106,6 +106,7 @@ const ICON: Record<ButtonKind, ReactNode> = {
   openTicket: <Wrench size={14} aria-hidden />,
   raiseTicket: <Wrench size={14} aria-hidden />,
   editTicket: <Pencil size={14} aria-hidden />,
+  editRecord: <Pencil size={14} aria-hidden />,
   closeTicket: <Ban size={14} aria-hidden />,
   reopen: <RotateCcw size={14} aria-hidden />,
   logTask: <ClipboardCheck size={14} aria-hidden />,

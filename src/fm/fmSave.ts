@@ -39,7 +39,10 @@ export type FmWriteResult = "saved" | "refused" | "offline" | "unchanged";
  * had typed. Refused is the only result that keeps the form.
  */
 export interface FmSaveOutcome { result: FmWriteResult; done: boolean; note: string | null; queued: boolean }
-export function fmSaveOutcome(r: FmWriteResult): FmSaveOutcome {
+/** `once`: the write carried a single-use superadmin code, so one that did not land is never queued, whatever stopped it;
+ *  its cause is the screen's own line (storeSave notDoneLine). */
+export function fmSaveOutcome(r: FmWriteResult, once = false): FmSaveOutcome {
+  if (once && r === "refused") return { result: r, done: false, note: "Nothing was saved. What you typed is still here.", queued: false };
   if (r === "refused") return { result: r, done: false, note: "The server refused this, nothing was saved. What you typed is still here.", queued: false };
   if (r === "offline") return { result: r, done: true, note: "Saved on this device, it will be sent automatically when the server can be reached.", queued: true };
   return { result: r, done: true, note: null, queued: false };

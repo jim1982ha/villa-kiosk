@@ -170,6 +170,21 @@ export interface FmTicketUpdate {
   lasting?: true;
 }
 
+/** Who opened a ticket, corrected afterwards under the superadmin code (owner, 2026-12-30). The step keeps the name first
+ *  given: a correction is added beside the steps, so two devices' changes merge as steps do, and a step is never
+ *  rewritten. The latest of a step's corrections is the name shown (fmEngine.stepWho). */
+export interface FmWhoChange {
+  /** The step it corrects: its `at`. */
+  of: string;
+  /** The name now; "" when taken away. */
+  who: string;
+  /** The name before; "" when none was given. */
+  was: string;
+  at: string;
+  by?: string;
+  role?: Role;
+}
+
 export type FmTicketUpdateKind = "reopened" | "retitled" | "reading" | "noted" | "cleared" | "help";
 /** The kinds that carry the status the fault already had and never change it (fmEngine.statusChanges), and the notes a
  *  close written before kinds existed said "nothing done" with — the agreement's, read by this app AND by the proxy's
@@ -253,6 +268,8 @@ export interface FmTicket extends FmProvenance {
    *  this existed have none — read it as "no steps recorded", never as an
    *  error. */
   updates?: FmTicketUpdate[];
+  /** Corrections of who opened it: only added under the superadmin code (the add-on's _fm_renames_opener). */
+  whoChanges?: FmWhoChange[];
   /** Set when a GUEST raised this rather than the owner or facility manager.
    *  Kept because it changes how the row should be read: a guest reports a
    *  symptom from inside the villa ("the aircon in bedroom 2 is noisy"), not

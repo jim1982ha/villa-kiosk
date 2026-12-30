@@ -95,7 +95,7 @@ export default function SearchPicker({
             "aria-activedescendant": active >= 0 ? `${listId}-${active}` : undefined } : {})}
           autoFocus={startOpen}
           value={query}
-          // ⚠️ A TAP OPENS IT, NEVER THE FOCUS ALONE (owner, 2026-11-02: "Open a ticket" showed Who's handling it's list
+          // ⚠️ A TAP OPENS IT, NEVER THE FOCUS ALONE (owner, 2026-11-02: "Open a ticket" showed who's list
           // open, never tapped): a window puts the focus in its first field (useModalA11y), and the list opened on it.
           // A tap, typing, or the down arrow opens it
           onClick={() => setOpen(true)}

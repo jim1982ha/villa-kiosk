@@ -19,7 +19,7 @@ import { applyFmCommand, type FmCommand } from "./fmCommands";
 /** The real clock and id maker the record changes are stamped with (fmEngine). */
 const stamp = (): FmStamp => ({ now: new Date().toISOString(), id: fmId });
 import {
-  fetchFmData, saveFmData, fmId, diffFmData, fmDiffIsEmpty, applyFmDiff, foldOthers, fmUnsentKeeper, keepSameRecords,
+  fetchFmData, saveFmData, fmId, diffFmData, fmDiffIsEmpty, applyFmDiff, applyToStore, foldOthers, fmUnsentKeeper, keepSameRecords,
 } from "./fmApi";
 import { landPush, SyncedDocument } from "@/utils/syncedDocument";
 import { useProfile } from "@/auth/ProfileContext";
@@ -122,7 +122,8 @@ export interface FmDataContextValue {
   /** Need help on a card: a "help" step on each record, its status unchanged (the "helpTickets" command); the VESTA
    *  Agent asks the owner to act. */
   helpTickets: (ids: readonly string[]) => Promise<FmSaveOutcome>;
-  updateTicket: (id: string, patch: Partial<FmTicket>) => Promise<FmSaveOutcome>;
+  /** `opener`: who opened it, corrected, with the superadmin token that allows it. */
+  updateTicket: (id: string, patch: Partial<FmTicket>, opener?: { who: string; elevation: string }) => Promise<FmSaveOutcome>;
   /** Erase a spend entry for good. Needs a single-use superadmin token — the
    *  server rejects the write without one, so this is not a UI-level rule. */
   removeCost: (id: string, elevation: string) => Promise<FmSaveOutcome>;
@@ -187,7 +188,7 @@ export function FmDataProvider({ children, world }: { children: ReactNode; world
     diff: diffFmData,
     isEmpty: fmDiffIsEmpty,
     // (timed: the reading window's longest piece of work is named in the `frames` reading, utils/busyMark)
-    apply: (d: FmData, diff: Parameters<typeof applyFmDiff>[1]) => busy("ticketsApply", () => applyFmDiff(d, diff)),
+    apply: (d: FmData, diff: Parameters<typeof applyFmDiff>[1]) => busy("ticketsApply", () => applyToStore(d, diff)),
     rebase: (_base: FmData, fresh: FmData) => fresh,
     empty: EMPTY_FM_DATA,
     keep: world ? undefined : fmUnsentKeeper,
@@ -286,7 +287,7 @@ export function FmDataProvider({ children, world }: { children: ReactNode; world
    *  the local state is KEPT (so the operator doesn't lose what they typed)
    *  and the error surfaced — losing a completion someone just walked across
    *  the villa to log would be worse than showing it as unsaved. */
-  const mutate = useCallback(async (fn: (d: FmData) => FmData, elevation?: string): Promise<FmWriteResult> => {
+  const mutate = useCallback(async (fn: (d: FmData) => FmData, elevation?: string, what = "deleted"): Promise<FmWriteResult> => {
     const before = ref.current;
     const next = fn(before);
     // ⚠️ THE COPY MOVES AT ONCE, not at the next render (2.496.500): the push below sends what this changed against
@@ -349,10 +350,10 @@ export function FmDataProvider({ children, world }: { children: ReactNode; world
         setData(undone);
         doc.keepUnsent(undone);
       },
-      // A DELETE under its single-use superadmin code cannot be sent again: one that did not land is put back, never
+      // A write under its single-use superadmin code (a delete, who opened a ticket corrected) cannot be sent again: one that did not land is put back, never
       // left showing as applied while the record is still in the store and on every other device, and said with its
       // true cause (storeSave notDoneLine; it said "refused by the add-on" for a dropped Wi-Fi, architecture review O).
-      once: elevation ? { undo, what: "deleted" } : undefined,
+      once: elevation ? { undo, what } : undefined,
     });
     // Anything else not sent is kept here and flagged: the next refresh RETRIES it instead of skipping forever (reload).
     if (line !== null) setSaveError(line);
@@ -382,7 +383,8 @@ export function FmDataProvider({ children, world }: { children: ReactNode; world
   // returns done / note / queued, so no screen decides it for itself — the 2.496.252 defect was a form that skipped
   // that line (architecture review, 2026-10-19).
   const run = useCallback(async (cmd: FmCommand, elevation?: string): Promise<FmSaveOutcome> =>
-    fmSaveOutcome(await mutate((d) => applyFmCommand(d, cmd, { ...stamp(), by: role ?? undefined }), elevation)),
+    fmSaveOutcome(await mutate((d) => applyFmCommand(d, cmd, { ...stamp(), by: role ?? undefined }), elevation,
+      cmd.type === "updateTicket" ? "saved" : "deleted"), !!elevation),
   [mutate, role]);
 
   const addSchedule = useCallback((schedule: Omit<FmSchedule, "id" | "createdAt">) => run({ type: "addSchedule", schedule }), [run]);
@@ -396,7 +398,8 @@ export function FmDataProvider({ children, world }: { children: ReactNode; world
   const addTicket = useCallback((ticket: Omit<FmTicket, "id" | "openedAt" | "status">,
     opts?: { asTicket?: boolean; then?: "done" | "help" }) =>
     run({ type: "addTicket", ticket, asTicket: opts?.asTicket, then: opts?.then }), [run]);
-  const updateTicket = useCallback((id: string, patch: Partial<FmTicket>) => run({ type: "updateTicket", id, patch }), [run]);
+  const updateTicket = useCallback((id: string, patch: Partial<FmTicket>, opener?: { who: string; elevation: string }) =>
+    run({ type: "updateTicket", id, patch, ...(opener ? { opener: opener.who } : {}) }, opener?.elevation), [run]);
   // Several records, ONE write: a device's faults move or close together, or not at all.
   const advanceTickets = useCallback((ids: readonly string[], to: FmTicketStatus,
     step: { who?: string; note?: string; photoIds: string[] }, cost?: Omit<FmCost, "id" | "at" | "photoIds">) =>

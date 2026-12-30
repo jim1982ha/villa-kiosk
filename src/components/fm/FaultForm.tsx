@@ -22,6 +22,8 @@ import NotesField from "./NotesField";
 import DeviceSearchPicker, { type DeviceOption } from "./DeviceSearchPicker";
 import { useDeviceChoice } from "./useDeviceChoice";
 import { useRecordPlace } from "./useRecordPlace";
+import OpenerName from "./OpenerName";
+import { useOpenerName } from "./useOpenerName";
 import FormActions from "./FormActions";
 import FmForm from "./FmForm";
 import { Pill } from "./RecordCard";
@@ -54,6 +56,7 @@ export default function FaultForm({ editing, presetEntity, deviceOptions, onDone
   const { entities } = useHA();
   const [note, setNote] = useState(editing?.note ?? "");
   const [photoIds, setPhotoIds] = useState<string[]>(editing?.photoIds ?? []);
+  const opener = useOpenerName(editing);
   /** Why the last save was refused — the form keeps what was typed. */
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -92,6 +95,7 @@ export default function FaultForm({ editing, presetEntity, deviceOptions, onDone
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Pool pump not starting" />
         </span>
       </label>
+      {opener && <OpenerName {...opener} />}
       <NotesField
         label="Details (optional)"
         value={note}
@@ -117,9 +121,12 @@ export default function FaultForm({ editing, presetEntity, deviceOptions, onDone
             note: note.trim() || undefined,
             photoIds,
           };
+          // who opened it, corrected: its superadmin code goes with this save, asked again when the first ran out
+          const renamed = await opener?.toSave();
+          if (renamed === null) return;
           // Same fields either way — updateTicket leaves status, openedAt and resolvedAt alone, so correcting a
           // description never rewrites the record's history.
-          const { done, note: why } = editing ? await updateTicket(editing.id, fields) : await addTicket(fields, { asTicket: true });
+          const { done, note: why } = editing ? await updateTicket(editing.id, fields, renamed) : await addTicket(fields, { asTicket: true });
           // Closed only when saved or queued: a refused save used to throw away what was typed (2.496.252).
           if (done) onDone(); else setFormError(why);
         }}

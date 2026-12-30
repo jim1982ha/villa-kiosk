@@ -106,7 +106,7 @@ const order = (acts) => acts.map((a) => a.kind).join(" · ");
 // owner, 2026-11-05: "Done · Not a problem · Open Ticket · Need help", on the tablet and on Telegram alike
 ck("  ...after Done on an Inbox card that offers Done on a record; never on a card with no record, nor a Tickets card",
    order(W.overviewActions([{ id: "a", stage: "fault" }])) === "done · notAProblem · openTicket · needHelp"
-   && order(W.ticketActions([{ id: "a", stage: "ticket" }])) === "ticketDone · closeTicket · needHelp"
+   && order(W.ticketActions([{ id: "a", stage: "ticket" }])) === "ticketDone · editRecord · closeTicket · needHelp"
    && !W.overviewActions([], "switch.pump").some((a) => a.kind === "notAProblem"),
    [order(W.overviewActions([{ id: "a", stage: "fault" }])), order(W.ticketActions([{ id: "a", stage: "ticket" }]))]);
 // architecture review 23: the Inbox card of a device whose ticket is in progress offered it, and closed that ticket

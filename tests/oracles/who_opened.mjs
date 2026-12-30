@@ -1,0 +1,154 @@
+// Who opened a ticket: shown in its Edit ticket form, corrected only under the superadmin code, its change told in the
+// ticket's Status (owner, 2026-12-30: "i want it to appear but it shall not be editable, unless user long press on it
+// and enter the superadmin PIN code"; "rename `Who's handling it` to `Who opened it`", "move it below `Title` field").
+// The lock itself is the add-on's: tests/store-doors.py. And, the same day: a Tickets card opens by its Edit button
+// alone, its photos openable; a saved snapshot's card says that day's result, no card an empty strip.
+import { ck, done } from "../consistency/check.mjs";
+import { h, text } from "../consistency/screen.mjs";
+import { mountRoot } from "../consistency/fakedom.mjs";
+const { applyFmCommand } = await import("@/fm/fmCommands");
+const { faultHistory, faultMove } = await import("@/fm/faultNotes");
+const { faultOrigin } = await import("@/fm/faultOrigin");
+const { mergeTicket } = await import("@/fm/fmApi");
+const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
+
+const AT = "2026-12-01T08:00:00.000Z", LATER = "2026-12-02T08:00:00.000Z";
+const opened = { id: "t1", title: "Pump", status: "in_progress", openedAt: AT, photoIds: ["p1"],
+  updates: [{ at: AT, status: "in_progress", photoIds: [], by: "Owner", role: "owner", who: "First name", note: "Looking at it" }] };
+const doc = (t) => ({ ...structuredClone(EMPTY_FM_DATA), tickets: [t] });
+const correct = (t, opener, now = LATER, patch = {}) => applyFmCommand(doc(t), { type: "updateTicket", id: "t1", patch, opener }, { now, id: () => "x", by: "owner" }).tickets[0];
+const lines = (t) => faultHistory(t).map((s) => s.note);
+
+console.log("  a name corrected:");
+{
+  const t = correct(opened, "Second name");
+  ck("the card and its origin say the new name; the step keeps the one first given",
+     faultMove(t).who === "Second name" && faultOrigin(t, () => undefined) === "Opened by Second name in the Cockpit."
+     && t.updates[0].who === "First name", t);
+  ck("  ...its Status tells the change, who made it and when, after the step",
+     faultHistory(t).map((s) => `${s.at} ${s.note}`).join("|") === `${AT} Looking at it|${LATER} Who opened it changed from First name to Second name (by Owner)`, faultHistory(t));
+  const gone = correct(t, "", "2026-12-03T08:00:00.000Z");
+  ck("  ...taken away: Not given, the card names the profile again",
+     lines(gone).at(-1) === "Who opened it changed from Second name to Not given (by Owner)" && faultMove(gone).who === "Owner", lines(gone));
+  ck("  ...the same name again, or a save without one: no line", correct(opened, " First name ").whoChanges === undefined
+     && applyFmCommand(doc(opened), { type: "updateTicket", id: "t1", patch: { title: "Pump 2" } }, { now: LATER, id: () => "x", by: "owner" }).tickets[0].whoChanges === undefined);
+  const noted = { ...opened, updates: [...opened.updates, { at: LATER, status: "in_progress", kind: "noted", note: "Reminder sent", photoIds: [] }] };
+  const both = mergeTicket(opened, correct(opened, "Second name"), noted);
+  ck("  ...another device's step meanwhile: both kept, the opening step once",
+     both.whoChanges === undefined && both.item.whoChanges.length === 1 && both.item.updates.length === 2, both);
+}
+
+{
+  // two devices opening the same fault: the second step opens nothing, so no name changes without the code
+  const twice = { ...opened, updates: [...opened.updates, { at: LATER, status: "in_progress", photoIds: [], by: "Owner", who: "Other" }] };
+  ck("  ...a second opening step on a ticket in progress: the name stays the first's", faultMove(twice).who === "First name", faultMove(twice));
+  const again = { ...twice, updates: [opened.updates[0], { at: "2026-12-01T12:00:00.000Z", status: "resolved", photoIds: [] }, twice.updates[1]] };
+  ck("  ...closed and opened again: the new opener's", faultMove(again).who === "Other", faultMove(again));
+}
+
+console.log("\n  a correction whose answer is lost (the real sync machine, a store with the add-on's rule):");
+{
+  const { SyncedDocument } = await import("@/utils/syncedDocument");
+  const F = await import("@/fm/fmApi");
+  const t2 = { ...structuredClone(opened), id: "t2" };
+  let store = { ...structuredClone(EMPTY_FM_DATA), tickets: [structuredClone(opened), t2] }, rev = 1, lost = false;
+  const names = (d) => JSON.stringify(d.tickets.map((t) => t.whoChanges ?? []));
+  const save = (code) => async (next, r) => {
+    if (Number(r) !== rev) return { ok: false, conflict: true };
+    if (names(next) !== names(store) && !code) return { ok: false, conflict: false, refused: true, message: "code" };
+    store = structuredClone(next); rev++;
+    if (lost) throw new Error("answer lost");
+    return { ok: true, rev: String(rev) };
+  };
+  const sync = new SyncedDocument({ fetch: async () => ({ doc: structuredClone(store), rev: String(rev), raw: {} }), save: save(false),
+    diff: F.diffFmData, isEmpty: F.fmDiffIsEmpty, apply: F.applyToStore, rebase: (_b, f) => f, empty: EMPTY_FM_DATA }, null);
+  let screen = (await sync.pull(() => EMPTY_FM_DATA, () => true)).fetched.doc;
+  const k = (now) => ({ now, id: () => `x${now}`, by: "owner" });
+  const before = screen, next = applyFmCommand(screen, { type: "updateTicket", id: "t1", patch: {}, opener: "Second name" }, k(LATER));
+  lost = true; const first = await sync.push(next, save(true)); lost = false;
+  screen = F.applyFmDiff(next, F.diffFmData(next, before));   // undone on the screen, as a coded write that did not answer
+  screen = applyFmCommand(screen, { type: "closeTickets", ids: ["t2"] }, k("2026-12-02T09:00:00.000Z"));
+  const second = await sync.push(screen);
+  if (second.ok) screen = F.foldOthers(screen, second).doc;
+  ck("the next save of another ticket lands, and the correction stays in the store and comes back on the screen",
+     !first.ok && second.ok && store.tickets[1].status === "resolved" && store.tickets[0].whoChanges?.length === 1
+     && screen.tickets[0].whoChanges?.length === 1 && screen.tickets[1].status === "resolved", [first, second.ok, second.reason, names(store), names(screen)]);
+  ck("  ...and nothing is left to send", !sync.isAhead(screen) && !sync.hasUnsaved);
+}
+
+console.log("\n  on screen:");
+const { pretendVilla, withinVilla } = await import("../consistency/villa.mjs");
+const { renderToStaticMarkup } = await import("react-dom/server");
+const world = await pretendVilla({ role: "owner" });
+globalThis.window = globalThis.window ?? { location: { pathname: "/" } };
+const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
+{
+  const { default: FaultForm } = await import("@/components/fm/FaultForm");
+  const { default: StageForm } = await import("@/components/fm/StageForm");
+  const form = (editing) => markup(h(FaultForm, { editing, deviceOptions: [], onDone() {} }));
+  const mine = await form(opened);
+  const said = text(mine);
+  ck("Edit ticket: the name right under the Title, plain text and no box for it",
+     /\|Title\|Who opened it\|First name\|Details \(optional\)\|/.test(said) && !/value="First name"/.test(mine), said);
+  const { who: _w, ...nameless } = opened.updates[0];
+  ck("  ...no name: Not given, with the profile that opened it", text(await form({ ...opened, updates: [nameless] })).includes("|Who opened it|Not given (Owner)|"));
+  ck("  ...a fault nobody took on, and a new ticket: no such line",
+     !text(await form({ ...opened, status: "open", updates: [{ ...nameless, status: "open" }] })).includes("Who opened it")
+     && !text(await form(undefined)).includes("Who opened it"));
+  const stage = async (to) => text(await markup(h(StageForm, { tickets: [opened], to, onClose() {} })));
+  ck("opening a ticket asks \"Who opened it\", closing it \"Who did the work\"",
+     (await stage("in_progress")).includes("|Who opened it (optional)|") && (await stage("resolved")).includes("|Who did the work (optional)|"));
+
+  const { default: TicketsTab } = await import("@/components/fm/TicketsTab");
+  world.fm.data.tickets.push({ ...opened, deviceLabel: "Pump" });
+  const tab = await markup(h(TicketsTab, { onOpenEntity() {}, deviceOptions: [] }));
+  // a ticket of an alert: VESTA's Status, then what only its record knows
+  const gate = world.fm.data.tickets.find((t) => t.alertNumber === 212);
+  gate.whoChanges = [{ of: gate.updates.find((u) => u.status === "in_progress")?.at ?? "", who: "Second name", was: "", at: LATER, by: "Owner", role: "owner" }];
+  const alerts = text(await markup(h(TicketsTab, { onOpenEntity() {}, deviceOptions: [] })));
+  ck("a corrected name is told in an alert's ticket too, after VESTA's own Status lines, once",
+     /Alert sent[\s\S]*Who opened it changed from Not given to Second name \(by Owner\) · /.test(alerts) && alerts.split("Who opened it changed").length === 2, alerts);
+  delete gate.whoChanges;
+  ck("a Tickets card is not one big button: no tap on it or its name opens it, its Edit does, next to Close; its photo has its own",
+     !/fm-openable|data-opens-card/.test(tab) && /\|Close\|(\[icon\]\|)?Edit\|/.test(text(tab)) && /class="fm-thumb-open"/.test(tab), text(tab));
+}
+{
+  const { SavedDocumentRows } = await import("@/components/fm/SavedDocumentsList");
+  const { buildReadinessSnapshot, snapshotResult } = await import("@/fm/fmDocuments");
+  const words = buildReadinessSnapshot({ overall: "warn", passed: 9, total: 11, checks: [] }, "Villa", "2026-12");
+  const row = (kind, markdown) => markup(h(SavedDocumentRows, { kind, docs: [{ id: "d", kind, month: "2026-12", markdown, generatedAt: AT }], onOpen() {}, onRemove() {} }));
+  ck("a saved snapshot's card says that day's result, quietly",
+     text(await row("readiness", words)).includes("|Ready, with things worth fixing · 9 of 11 checks passing|")
+     && /strip-neutral/.test(await row("readiness", words)), text(await row("readiness", words)));
+  ck("  ...a document that says none has none", snapshotResult("# Recap\n**Total**, 3 entries.") === null
+     && !/fm-record-state/.test(await row("recap", "# Recap")));
+}
+
+console.log("\n  the code and the save (the form's own hook, under React):");
+{
+  const { React, act, render } = mountRoot();
+  globalThis.window.HTMLIFrameElement = class {};   // the pretend villa's window is not the global one
+  const { useOpenerName, CODE_KEPT_MS } = await import("@/components/fm/useOpenerName");
+  const gate = await import("@/auth/SuperadminGate");
+  const asked = []; let answer = "token-1", field;
+  const Probe = () => { field = useOpenerName(opened); return null; };
+  await render(React.createElement(gate.SuperadminContext.Provider, { value: { authorize: async (i) => { asked.push(i); return answer; } } }, React.createElement(Probe)));
+  ck("locked at first, nothing to save", field.typed === null && await field.toSave() === undefined);
+  answer = null; await act(() => field.unlock());
+  ck("  ...the code not given: still locked", field.typed === null && asked.length === 1 && asked[0].change === true);
+  answer = "token-1"; await act(() => field.unlock());
+  ck("  ...given: a box holding the name", field.typed === "First name");
+  ck("  ...saved unchanged: no code spent", await field.toSave() === undefined);
+  await act(() => field.setTyped("Second name "));
+  let save; await act(async () => { save = await field.toSave(); });
+  ck("  ...changed: the name goes with that code, not asked again", save.who === "Second name" && save.elevation === "token-1" && asked.length === 2, save);
+  answer = "token-2"; await act(async () => { save = await field.toSave(); });
+  ck("  ...a second save (the first refused) asks for a new code", save.elevation === "token-2" && asked.length === 3, save);
+  await act(() => field.unlock());
+  await act(() => field.setTyped("Third name"));
+  const real = Date.now; Date.now = () => real() + CODE_KEPT_MS + 1;
+  answer = null; await act(async () => { save = await field.toSave(); });
+  Date.now = real;
+  ck("  ...a code entered too long ago is asked again, and not given: nothing is sent", save === null && asked.length === 5, [save, asked.length]);
+}
+done("✅ who opened a ticket is shown, corrected only with the superadmin code, and its change told");

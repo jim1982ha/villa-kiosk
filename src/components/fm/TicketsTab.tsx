@@ -25,7 +25,7 @@ import { useInView } from "@/hooks/useInView";
 import { Wrench } from "lucide-react";
 import { useConfig } from "@/config/ConfigContext";
 import { recordDevicePill } from "@/config/attention";
-import { cardFace, type CardView } from "@/config/cockpitCard";
+import { toldStory, cardFace, type CardView } from "@/config/cockpitCard";
 import { cardOfTicket } from "@/config/cockpitIssues";
 import { useVillaModel } from "@/config/VillaModel";
 import { recordCardRoom } from "@/config/deviceGroups";
@@ -39,7 +39,7 @@ import { AnnouncementContent } from "@/components/messages/AnnouncementContent";
 import { closedTicketsNow, confirmingTickets } from "@/fm/faultStanding";
 import { useAgent } from "@/agent/AgentContext";
 import { useNow } from "@/hooks/useInterval";
-import { closedActions, helpAsked, ticketActions, ticketsByDevice, workRecord, type DeviceWork } from "@/fm/deviceWork";
+import { closedActions, editRecord, helpAsked, ticketActions, ticketsByDevice, workRecord, type DeviceWork } from "@/fm/deviceWork";
 import type { FmTicket } from "@/fm/fmTypes";
 import RecordCard, { DeviceChip, RecordGroup } from "./RecordCard";
 import { RecordNotes } from "./RecordMeta";
@@ -115,7 +115,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
   /** The "Open a ticket" form, above the tickets: closed, or open (pointed at a device when one was named). */
   const [raising, setRaising] = useState<{ entity?: string } | null>(null);
   // ⚠️ A LINK OPENS THE TICKET'S CARD, NOT ITS FORM (review of 2026-12-14): in view and marked, on its page, its Closed
-  // unfolded; editing stays a tap on the card. Its place in Closed is read once, at the landing: the list moving under
+  // unfolded; editing is its Edit button. Its place in Closed is read once, at the landing: the list moving under
   // it never unfolds Closed again
   const [shown, setShown] = useState<{ id: string; closedAt: number; asked: number } | null>(null);
   // ⚠️ TAKEN ONCE (screen Landing): the form or the card asked for, then the landing is gone, so coming back to this tab
@@ -145,9 +145,10 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
   const closedShow = shown ? { at: shown.closedAt, asked: `${shown.id}#${shown.asked}` } : undefined;
 
   /** One record, as every Facility card is drawn (RecordCard): its title, when/where/who, its notes, photos and
-   *  reports, the cost of the work that resolved it. Tapping it edits it. */
+   *  reports, the cost of the work that resolved it. ⚠️ A TAP ON IT DOES NOTHING (owner, 2026-12-30: "it's hard to click on the
+   *  photo thumbnail to open it, if the whole card is clickable"): its Edit button opens its form. */
   const record = (t: FmTicket, actions?: ReactNode, framed = true, stated = true) => {
-    // ⚠️ AN EDIT TAKES ITS CARD'S PLACE (owner, 2026-11-01: tapping a ticket opened a second card, its form, at the
+    // ⚠️ AN EDIT TAKES ITS CARD'S PLACE (owner, 2026-11-01: editing a ticket opened a second card, its form, at the
     // top of the tab, out of view); the form brings itself into view (FmForm), and closes when its record leaves the
     // list (ListEditor)
     return editor.inPlace(t.id, card(t, actions, framed, stated),
@@ -170,7 +171,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
     const check = face.check ?? face.parts[0]?.check;
     // ⚠️ ITS ALERT'S MESSAGE INSIDE IT (owner, 2026-12-14: a ticket lives here alone): VESTA's card of its alert, its
     // photos, "To:" and Status, as the Inbox's card drew it in place of the record's own story (IssueCard LineWords)
-    const told = view.lines[0]?.told;
+    const told = view.lines[0] && toldStory(view.lines[0]);
     return (
       <RecordCard key={t.id} framed={framed} title={view.title} actions={actions}
         status={stated ? face.status : undefined}
@@ -191,7 +192,6 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
           : { id, label: "Investigation report", short: "Report" }))}
         amount={cost ? formatMoney(cost.amountIdr, terms.currency) : undefined}
         erase={{ title: "Erase this ticket", detail: t.title, run: (token) => removeTicket(t.id, token) }}
-        onOpen={() => editor.edit(t.id)}
         // its device's room now, the stored one only with no device (owner, 2026-10-30: deviceGroups.recordCardRoom)
         room={roomOf(t)}
         // its device's name and what a tap opens as its Inbox card has them (attention.recordDevicePill), first on its line
@@ -220,7 +220,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
     const drawn = g.records.length === 1 ? record(g.records[0], buttons) : (
       // several records of one device: one frame, its buttons its last part, under every record (RecordCard rule 6)
       <RecordGroup actions={buttons}>
-        {g.records.map((t, i) => record(t, undefined, false, i === 0))}
+        {g.records.map((t, i) => record(t, <WorkButtons actions={[editRecord(t.id)]} cardKey={`${g.key}:${t.id}`} work={work} onOpen={open} />, false, i === 0))}
       </RecordGroup>
     );
     // its Close form under it (WorkButtons CardStage)
@@ -252,7 +252,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
           Reopen Closed gives it (review of 2026-12-14: a person's own ticket waited till the nightly check without it) */}
       {confirming.length > 0 && <div className="fm-list">{confirming.map((c) => (
         <InView key={c.ticket.id} active={isShown([c.ticket])}>
-          {record(c.ticket, <WorkButtons actions={closedActions(workRecord(c.ticket), closedTold(c.ticket).reopen)}
+          {record(c.ticket, <WorkButtons actions={[...closedActions(workRecord(c.ticket), closedTold(c.ticket).reopen), editRecord(c.ticket.id)]}
             cardKey={`confirming:${c.ticket.id}`} work={work} onOpen={open} />)}
           <CardStage work={work} holds={(key) => key === `confirming:${c.ticket.id}`} />
         </InView>
@@ -263,7 +263,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         {(t) => (
           // reopened, it is a fault again: back in Open issues (the VESTA Agent reads it, never guesses)
           <InView key={t.id} active={isShown([t])}>
-            {record(t, <WorkButtons actions={closedActions(workRecord(t), closedTold(t).reopen)} cardKey={`closed:${t.id}`} work={work} onOpen={open} />)}
+            {record(t, <WorkButtons actions={[...closedActions(workRecord(t), closedTold(t).reopen), editRecord(t.id)]} cardKey={`closed:${t.id}`} work={work} onOpen={open} />)}
             <CardStage work={work} holds={(key) => key === `closed:${t.id}`} />
           </InView>
         )}

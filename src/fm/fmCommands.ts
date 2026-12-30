@@ -10,6 +10,7 @@
 
 import type { FmCompletion, FmCost, FmData, FmSavedDocument, FmSchedule, FmTicket, FmTicketStatus } from "./fmTypes";
 import {
+  withOpenerNamed,
   withCompletion, withoutCompletion, withoutCost, withoutTicket, withTicketPatch, withTicketsAdvanced, withTicketsClosed,
   withTicketsHelped,
   type FmStamp, type TicketCost, type TicketStep,
@@ -30,7 +31,8 @@ export type FmCommand =
    *  pressed on a card with no record yet (owner, 2026-10-30) — the fault raised and, in the same write, resolved as
    *  work done or asked for help on. */
   | { type: "addTicket"; ticket: Omit<FmTicket, "id" | "openedAt" | "status">; asTicket?: boolean; then?: "done" | "help" }
-  | { type: "updateTicket"; id: string; patch: Partial<FmTicket> }
+  /** `opener`: who opened it, corrected (withOpenerNamed): only with a superadmin code. */
+  | { type: "updateTicket"; id: string; patch: Partial<FmTicket>; opener?: string }
   | { type: "advanceTickets"; ids: readonly string[]; to: FmTicketStatus; step: TicketStep; cost?: TicketCost }
   | { type: "closeTickets"; ids: readonly string[]; lasting?: boolean }
   | { type: "helpTickets"; ids: readonly string[] }
@@ -81,7 +83,8 @@ export function applyFmCommand(d: FmData, c: FmCommand, k: FmActor): FmData {
         : c.then === "help" ? withTicketsHelped(added, [id], k, by) : added;
     }
     case "updateTicket":
-      return withTicketPatch(d, c.id, c.patch, k, by);
+      return c.opener === undefined ? withTicketPatch(d, c.id, c.patch, k, by)
+        : withOpenerNamed(withTicketPatch(d, c.id, c.patch, k, by), c.id, c.opener, k, by);
     case "advanceTickets":
       return withTicketsAdvanced(d, c.ids, c.to, c.step, c.cost, k, by);
     case "closeTickets":

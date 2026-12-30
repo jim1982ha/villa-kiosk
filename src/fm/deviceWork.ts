@@ -82,7 +82,7 @@ export function deviceTickets(records: readonly FmTicket[], cardOf: CardOf, isDe
  *  done; `closeTicket`: that ticket's records closed with nothing done and no cost, fmCommands' closeTickets). A late
  *  maintenance task's Log is its card's, on the Schedule tab (components/fm/WorkButtons WorkButton "logTask"). */
 export type WorkActionKind = "done" | "needHelp" | "notAProblem" | "doneNew" | "helpNew" | "openTicket" | "raiseTicket"
-  | "editTicket" | "ticketDone" | "closeTicket" | "reopen";
+  | "editTicket" | "editRecord" | "ticketDone" | "closeTicket" | "reopen";
 
 /** What a button does once pressed (carried out as fm/workPress.pressOutcome says): record a stage change (StageForm, to `to`), open the record's form, open
  *  the ticket form pointed at a device, ask for help on the records (a "help" step: the VESTA Agent asks the owner to
@@ -144,6 +144,9 @@ export const WORK_ACTIONS: Record<WorkActionKind, WorkActionSpec> = {
   // a card with no record yet (only what the villa's system reports): the same words, the ticket form for its device
   raiseTicket: { label: BUTTONS.open_ticket, step: { kind: "raise" } },
   editTicket: { label: "Edit Ticket", step: { kind: "edit" } },
+  // the Tickets tab's own, on the ticket itself: its form in its card's place (owner, 2026-12-30: "don't make the full
+  // ticket card clickable: rather add a Edit button in the bottom bar, next to `Close`")
+  editRecord: { label: "Edit", step: { kind: "edit" } },
   // the Tickets tab's work done, its form (what was done, cost, photos). ⚠️ SAID "CLOSE" (owner, 2026-11-04: "in the
   // Ticket card, the `Done` shall be renamed to `Close`"): it said Done, as the Inbox's (2026-10-30), until then
   ticketDone: { label: "Close", step: { kind: "stage", to: "resolved" } },
@@ -230,15 +233,20 @@ function notAProblem(records: readonly WorkRecord[]): WorkAction[] {
 }
 
 /** The buttons of a ticket in progress (a Tickets card), in the issue card's order by meaning: Close (its resolve form:
- *  work done), No action needed (nothing done) and Need help (the same "help" step as an issue card's: the VESTA Agent
+ *  work done), Edit (its form, for a ticket of one record), No action needed (nothing done) and Need help (the same "help" step as an issue card's: the VESTA Agent
  *  asks the owner to act) — each on every
  *  record of it. ⚠️ NO NOT A PROBLEM (owner, 2026-11-04: "it's irrelevant here"): a ticket is work someone took on;
  *  "not a problem" is said of an alert, on the Inbox's card, before anyone takes it on. */
 export function ticketActions(records: readonly WorkRecord[]): WorkAction[] {
   const tickets = records.filter((r) => r.stage === "ticket");
   const ids = tickets.map((r) => r.id);
-  return ids.length ? [action("ticketDone", ids), action("closeTicket", ids), ...needHelp(tickets)] : [];
+  return ids.length ? [action("ticketDone", ids), ...(ids.length === 1 ? [editRecord(ids[0])] : []), action("closeTicket", ids),
+    ...needHelp(tickets)] : [];
 }
+
+/** A record's Edit in the Tickets tab: next to Close on a ticket of one record (ticketActions), on each record's own bar
+ *  on a ticket of several, next to Reopen on a closed one (TicketsTab). */
+export const editRecord = (id: string): WorkAction => action("editRecord", [id]);
 
 /** A closed record's one button: "Reopen" — it is a fault again, back on the Inbox — when it may be taken back
  *  (`reopen`: faultConfirm.closedTold, the one rule of both Closed sections). */

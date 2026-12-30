@@ -513,7 +513,7 @@ function HUD({
             <span className="hud-cat-sep" aria-hidden="true" />
             <Button on="map" icon={<ToggleRight size={24} />} className="hud-only-on" lit={config.onlyOn}
               onClick={() => update({ onlyOn: !config.onlyOn })}
-              tip="Show only what is on" label="Only on: show only what is on" caption={caption("Only on")}
+              tip="Show what is on or needs you now" label="Only on: show what is on or needs you now" caption={caption("Only on")}
               aria-pressed={config.onlyOn} />
           </div>
 

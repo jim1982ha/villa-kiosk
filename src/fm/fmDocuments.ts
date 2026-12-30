@@ -297,6 +297,13 @@ export function buildMonthlyRecap(input: RecapInput): string {
   return L.join("\n");
 }
 
+/** A saved snapshot's result, from its own words ("**Ready …**, 9 of 11 checks passing."), as its card says it: "Ready … ·
+ *  9 of 11 checks passing". Null for a document that says none (a recap). Pure. */
+export function snapshotResult(markdown: string): string | null {
+  const m = /^\*\*(.+?)\*\*, (\d+ of \d+ checks passing)\.$/m.exec(markdown);
+  return m ? `${m[1]} · ${m[2]}` : null;
+}
+
 /** A point-in-time readiness snapshot, as markdown.
  *
  * Readiness is computed live from device state, which makes it useless as

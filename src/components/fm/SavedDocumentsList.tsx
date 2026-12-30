@@ -14,6 +14,8 @@ import type { FmSavedDocument } from "@/fm/fmTypes";
 import AgentMark from "./AgentMark";
 import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
 import RecordCard from "./RecordCard";
+import { snapshotResult } from "@/fm/fmDocuments";
+import { QUIET_PILL } from "@/fm/tone";
 import { withCount } from "@/utils/countBadge";
 import Button from "@/components/common/Button";
 
@@ -50,6 +52,12 @@ export function SavedDocumentRows({ kind, docs: all, onOpen, onRemove }: {
   // 14:02" beside it): a document titled by the moment it was taken says no "Saved"; one about a month says when saved
   const saved = (doc: FmSavedDocument) => (about === "moment" ? undefined : `Saved ${momentText(doc.generatedAt)}`);
 
+  // that day's result, quiet: it is past, never something to act on now (owner, 2026-12-30)
+  const resultOf = (doc: FmSavedDocument) => {
+    const text = doc.kind === "readiness" ? snapshotResult(doc.markdown) : null;
+    return text ? { text, tone: QUIET_PILL } : undefined;
+  };
+
   return (
     <div className="fm-stack">
       <div className="fine-print under">
@@ -59,7 +67,7 @@ export function SavedDocumentRows({ kind, docs: all, onOpen, onRemove }: {
         {paged.page.map((doc) => (
           // THE Cockpit card (RecordCard), as every list (owner, 2026-10-22)
           <RecordCard key={doc.id} title={title(doc)} when={saved(doc)}
-            pills={<AgentMark record={doc} />}
+            status={resultOf(doc)} pills={<AgentMark record={doc} />}
             bin={{ label: `Delete saved ${noun} for ${title(doc)}`, question: `Delete this saved ${noun}?`,
               confirmLabel: "Delete", run: () => onRemove(doc.id) }}
             actions={
