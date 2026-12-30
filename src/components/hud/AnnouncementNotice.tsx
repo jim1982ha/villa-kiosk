@@ -26,7 +26,7 @@ import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import { announcementWords, cardWords, idOf } from "@/messages/messagesModel";
 import { PhotoRow, RecordButtons, StatusLines } from "@/components/messages/AnnouncementContent";
 import { cardFace, type CardView } from "@/config/cockpitCard";
-import { RecordHead, stripTone } from "@/components/fm/RecordCard";
+import { CardName, RecordHead, stripTone } from "@/components/fm/RecordCard";
 import { cardLead } from "@/components/fm/sourceIcons";
 import Button from "@/components/common/Button";
 import type { ScreenAction } from "@/pages/screen";
@@ -60,7 +60,7 @@ export function AnnouncementNoticeView({ announcement, onDismiss, buttons, step 
   return (
     <NoticeView tone={strip ?? "info"} icon={strip ? null : <Bell size={16} />} leaves="passes" onGone={onDismiss}>
       {card && top && strip
-        ? <RecordHead title={card.title} lead={cardLead(card)} number={top.number} when={top.when} status={top.status}
+        ? <RecordHead title={<CardName card={card} />} lead={cardLead(card)} number={top.number} when={top.when} status={top.status}
             statusTip={top.statusTip} tone={strip}>{cardWords(card, { step })}</RecordHead>
         : words}
       <PhotoRow photos={announcement.photos} beside={false} />

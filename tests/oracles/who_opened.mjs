@@ -96,11 +96,18 @@ const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
   ck("Edit ticket: its card's blue header holds the title and one pill, who opened it and when; then Title, then Device; no box for the name",
      said.startsWith(`|Edit ticket|${pill}|Title|Device (search, or type one not listed)|`) && /class="fm-record-strip strip-moving"/.test(mine)
      && !/value="First name"/.test(mine) && !said.includes("Who opened it"), said);
-  // the shortest name's pill may take a line of its own under a long device name; a date's never does
+  // the shortest name's pill is the long kind, which its name's line makes room for (07-facility.css); a date's is not
   const { default: RecordCard } = await import("@/components/fm/RecordCard");
   const wraps = async (when) => /fm-record-when long/.test(await markup(h(RecordCard, { title: "Pump", when })));
-  ck("  ...its pill can take its own line, however short the name; a plain date's never does",
+  ck("  ...its pill is the long kind, however short the name; a plain date's is not",
      await wraps(`by X, on ${momentText(AT)}`) && !(await wraps(`Before ${momentText(AT)}`)), momentText(AT));
+  // owner, 2026-12-31: "the right pill appears on the same line as the title … If the title is too long, truncate it with '...'"
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../../src/styles/07-facility.css", import.meta.url), "utf8");
+  const named = /\n\.fm-record-strip:has\(> \.fm-record-when\.long\) > \.fm-record-name \{([^}]*)\}/.exec(css)?.[1] ?? "";
+  ck("  ...on its device's line: the name gives way, cut on one line; no strip but one whose title is all it says lets the pill go under",
+     /flex: 0 1 auto; min-width: 0;/.test(named) && /line-clamp: 1/.test(named)
+     && css.split("\n").filter((l) => /fm-record-strip/.test(l) && /flex-wrap: wrap/.test(l) && /when\.long/.test(l)).every((l) => /fm-record-strip:has\(\.fm-name-whole\)/.test(l)), named);
   const { who: _w, ...nameless } = opened.updates[0];
   ck("  ...no name given: the profile that opened it", text(await form({ ...opened, updates: [nameless] })).includes(`|by Owner, on ${momentText(AT)}|`));
   const fault = text(await form({ ...opened, status: "open", updates: [{ ...nameless, status: "open" }] })), fresh = text(await form(undefined));
