@@ -41,7 +41,7 @@ import { useAgent } from "@/agent/AgentContext";
 import { useNow } from "@/hooks/useInterval";
 import { closedActions, editRecord, helpAsked, ticketActions, ticketsByDevice, workRecord, type DeviceWork } from "@/fm/deviceWork";
 import type { FmTicket } from "@/fm/fmTypes";
-import RecordCard, { DeviceChip, RecordGroup, stripTone } from "./RecordCard";
+import RecordCard, { CardName, DeviceChip, RecordGroup, stripTone } from "./RecordCard";
 import { RecordNotes } from "./RecordMeta";
 import FaultForm from "./FaultForm";
 import { useListEditor } from "./ListEditor";
@@ -186,7 +186,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
     // photos, "To:" and Status, as the Inbox's card drew it in place of the record's own story (IssueCard LineWords)
     const told = view.lines[0] && toldStory(view.lines[0]);
     return (
-      <RecordCard key={t.id} framed={framed} title={view.title} actions={actions}
+      <RecordCard key={t.id} framed={framed} actions={actions} title={<CardName card={view} />}
         status={stated ? face.status : undefined}
         {...(isShown([t]) ? { tone: "cockpit-focus" } : {})}
         number={face.number}

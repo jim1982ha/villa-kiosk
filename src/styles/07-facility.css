@@ -67,11 +67,21 @@
 .object-name > svg { flex: none; color: var(--text-secondary); }
 .fm-record-when { margin-left: auto; font-size: var(--text-xs); font-weight: 500; color: var(--text-secondary); padding: 0 9px;
   border-radius: var(--radius-pill); background: color-mix(in srgb, var(--text-primary) 8%, transparent); }
-/* a ticket's, who opened it and when: beside its name where both fit, else on a line of its own, at the right; a long name
-   in it wraps, never past the card */
-:is(.fm-record-strip, .fm-record-part-head):has(> .fm-record-when.long) { flex-wrap: wrap; }
-.fm-record-when.long { flex: 0 1 auto; max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; padding-block: 2px; }
-:is(.fm-record-strip, .fm-record-part-head):has(> .fm-record-when.long) > .fm-record-name { flex: 1 1 0; min-width: 55%; }
+/* ⚠️ A TICKET'S, WHO OPENED IT AND WHEN, STAYS ON ITS NAME'S LINE (owner, 2026-12-31: "the right pill appears on the same line
+   as the title … If the title is too long, truncate it with '...' to maintain the pill visibility"): the name gives way
+   first, on one line, down to a few letters (its link under the strip says it whole); then the pill wraps inside itself,
+   never past the card. A name that is all the ticket says (.fm-name-whole: no device) is never cut to a word: its pill
+   takes a line of its own where both do not fit */
+:is(.fm-record-part-head:has(> .fm-record-when.long), .fm-record-strip:has(.fm-name-whole):has(> .fm-record-when.long)) { flex-wrap: wrap; }
+.fm-record-when.long { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; line-height: 1.4; padding-block: 2px; }
+/* ...the room its icon, its alert's chip and those few letters take is theirs */
+.fm-record-strip:not(:has(.fm-name-whole)) > .fm-record-when.long { max-width: calc(100% - 92px); }
+.fm-record-strip:not(:has(.fm-name-whole)):has(> .fm-record-number) > .fm-record-when.long { max-width: calc(100% - 160px); }
+.fm-record-strip:has(> .fm-record-when.long) > .fm-record-name { flex: 0 1 auto; min-width: 0; -webkit-line-clamp: 1; line-clamp: 1; word-break: break-all; }
+/* ...a name that is its device's link (an issue's): the clamp stops at a button, so the link is cut itself, its finger's reach kept */
+.fm-record-strip:has(> .fm-record-when.long) > .fm-record-name > .fm-title-link { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm-record-strip:has(> .fm-record-when.long) > .fm-record-name:has(.fm-name-whole) { max-width: calc(100% - 48px); -webkit-line-clamp: 2; line-clamp: 2; word-break: normal; }
+.fm-record-strip:has(> .fm-record-number):has(> .fm-record-when.long) > .fm-record-name:has(.fm-name-whole) { max-width: calc(100% - 124px); }
 /* Edit ticket's, held for the superadmin code: a finger's reach around it, taking no room */
 .fm-record-when.held { position: relative; }
 .fm-record-when.held::after { content: ""; position: absolute; inset: -11px -4px; }

@@ -379,7 +379,9 @@ ck("  ...nothing to erase by holding it (its bin removes it): no hold-to-erase o
   // owner, 2026-11-05: the strip's name two lines at most, then "…"; a part's header line its state's words give way
   ck("  ...an opened card: no text of it is ever cut but its strip's name and a part's state (no other rule cuts a card's text)",
      cuts.includes(".fm-record-name") && cuts.includes(".fm-record-part-head .fm-record-status")
-     && cuts.filter((sel) => ![".fm-card-folded", ".fm-record-name", ".fm-record-part-head .fm-record-status"].includes(sel)).every((sel) => !CARD.test(sel))
+     && cuts.filter((sel) => ![".fm-card-folded", ".fm-record-name", ".fm-record-part-head .fm-record-status"].includes(sel)
+       // (the strip's name beside a ticket's pill: the same name, one line)
+       && !/^\.fm-record-strip:has\([^ ]* \.fm-record-when\.long\) > \.fm-record-name(:has\(\.fm-name-whole\)| > \.fm-title-link)?$/.test(sel)).every((sel) => !CARD.test(sel))
      && /\.cockpit-attention-sub-text \{[^}]*overflow-wrap: anywhere;/.test(shared), cuts.filter((sel) => CARD.test(sel)));
   // owner, 2026-11-01: one column, a tap opening a card in its place: no pane is left, and every section draws InboxCard
   const tab = parseTsx("components/cockpit/MessagesTab.tsx");

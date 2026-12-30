@@ -119,6 +119,12 @@ for (const [t, what, want] of [[records[0], "a record naming several entities", 
      named.title === "Pump" && named.about === "Draws less than usual.", named);
   const bare = ticketCard(t);
   ck("  ...naming no device: its title its name, said once", bare.title === "Draws less than usual." && bare.about === undefined, bare);
+  // its title is all it says: marked so its pill never cuts it to a word, on its card and in its alert's notice alike
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { h } = await import("../consistency/screen.mjs");
+  const { CardName } = await import("@/components/fm/RecordCard");
+  const name = (card) => renderToStaticMarkup(h(CardName, { card }));
+  ck("  ...and kept whole beside its pill, a device's name not", name(bare) === '<span class="fm-name-whole">Draws less than usual.</span>' && name(named) === "Pump", [name(bare), name(named)]);
   const same = ticketCard({ ...t, title: "Pump" }, { device: "Pump" });
   ck("  ...titled as its device: said once", same.title === "Pump" && same.about === undefined, same);
 }

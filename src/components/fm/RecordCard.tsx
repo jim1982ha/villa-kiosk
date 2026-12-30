@@ -261,6 +261,12 @@ export function Pill({ text }: { text: string }) {
   return <span className="fm-entity-chip fm-chip-static">{text}</span>;
 }
 
+/** A card's name as its strip draws it. A ticket naming no device has its title alone to say what it is about
+ *  (cockpitCard.ticketCard: no `about`): two lines of it, never cut to a word to fit its pill (07-facility.css). */
+export function CardName({ card }: { card: { title: string; ticket?: string; about?: string } }) {
+  return card.ticket !== undefined && !card.about ? <span className="fm-name-whole">{card.title}</span> : <>{card.title}</>;
+}
+
 /** The device a ticket names: its name, a link that opens its window; a device no longer known, its name alone. */
 export function DeviceChip({ entityId, label, onOpenEntity }: {
   entityId?: string; label?: string; onOpenEntity: (id: string) => void;
@@ -297,7 +303,7 @@ function RemoveButton({ label, run }: CardRemove) {
 }
 
 /** ⚠️ A CARD'S TIME, ONE PILL ON EVERY CARD (owner, 2026-12-30: "show the date as a pill consistently"): a ticket's says who
- *  opened it too, and takes the line under the name where both do not fit (`long`). ⚠️ HELD, IT NEVER ERASES ITS CARD (owner,
+ *  opened it too (`long`), on the name's line: a long name is cut with "…" (owner, 2026-12-31). ⚠️ HELD, IT NEVER ERASES ITS CARD (owner,
  *  2026-12-31: "I long clicked to edit the person … the ticket has disappeared"): the card under it is held to erase,
  *  with the same code, so a press on the pill stays the pill's. `onHold`: what holding it does (a ticket's: who opened it). */
 function WhenPill({ when, onHold }: { when: string; onHold?: () => void }) {
