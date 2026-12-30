@@ -15,7 +15,7 @@ import type { FmTicket, FmTicketUpdate, FmWhoChange } from "./fmTypes";
 import { authorWords } from "@/auth/roles";
 import { cardWords } from "@/messages/announcements";
 import { agentOwned } from "./issueSource";
-import { statusMoment } from "@/utils/dateText";
+import { momentText, statusMoment } from "@/utils/dateText";
 
 /** A note written before steps had a kind (VESTA Agent before 0.12.151): its title change read "Now: <new title>".
  *  The one place the old words are still read — stored history is never rewritten. */
@@ -55,14 +55,30 @@ export interface FaultMove {
   at: string;
   stage?: FmStage;
   tone: string;
+  /** A ticket's, in progress or closed: who opened it and when, its header's pill (openedPill). */
+  opened?: { who: string; at: string };
+}
+
+/** ⚠️ WHO OPENED A TICKET AND WHEN, ONE PILL IN ITS HEADER (owner, 2026-12-30: "the pill must be: opened by ###, on ###"):
+ *  the name given, else the profile that opened it. On its card, its alert's notice and its Edit ticket form alike. */
+export const openedPill = (o: { who: string; at: string }): string =>
+  `opened ${o.who ? `by ${o.who}, ` : ""}on ${momentText(o.at)}`;
+
+/** Who opened ticket `t` and when: null for a fault, or a ticket whose opening was never recorded. Pure. */
+export function openedBy(t: FmTicket): { who: string; at: string; name: string } | null {
+  const step = recordLife(t).ticket ? openingStep(t) : undefined;
+  if (!step) return null;
+  const name = stepWho(t, step);
+  return { who: name || authorWords(step), at: step.at, name };
 }
 
 /** The latest of its status steps, as its parts: null while it is only a fault nobody moved. Pure. */
 export function faultMove(t: FmTicket): FaultMove | null {
   const stage = stageOf(t);
   const ticket = recordLife(t).ticket;
+  const by = openedBy(t);
   const said = (kind: FaultMove["kind"], word: string, at: string, who?: string): FaultMove =>
-    ({ kind, word, at, ...(who ? { who } : {}), ...(ticket ? { stage } : {}), tone: stagePillClass(stage) });
+    ({ kind, word, at, ...(who ? { who } : {}), ...(ticket ? { stage } : {}), ...(by ? { opened: { who: by.who, at: by.at } } : {}), tone: stagePillClass(stage) });
   const steps = statusSteps(t);
   const last = steps[steps.length - 1];
   const help = standingHelp(t);
@@ -74,8 +90,8 @@ export function faultMove(t: FmTicket): FaultMove | null {
   // closed: told as every Closed section tells it (faultConfirm.closedTold), the action's word and who
   if (isTicketResolved(last)) { const c = closedTold(t); return said("closed", c.word, last.at, c.who); }
   // a ticket's opener is one answer for the card and its form: the step that opened it (fmEngine.openingStep)
-  const by = last.status === "in_progress" && last.kind !== "reopened" ? openingStep(t) ?? last : last;
-  const who = stepWho(t, by) || authorWords(by);
+  const opening = last.status === "in_progress" && last.kind !== "reopened" ? openingStep(t) ?? last : last;
+  const who = stepWho(t, opening) || authorWords(opening);
   if (last.kind === "reopened") return said("reopened", "Reopened", last.at, who);
   return last.status === "in_progress" ? said("opened", "Ticket opened", last.at, who) : null;
 }

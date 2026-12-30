@@ -5,24 +5,15 @@
 
 import { useCallback, useState } from "react";
 import { useSuperadmin } from "@/auth/SuperadminGate";
-import { authorWords } from "@/auth/roles";
-import { openingStep, recordLife, stepWho } from "@/fm/fmEngine";
-import { NOT_GIVEN, WHO_OPENED } from "@/fm/faultNotes";
+import { WHO_OPENED, openedBy, openedPill } from "@/fm/faultNotes";
 import type { FmTicket } from "@/fm/fmTypes";
 
 /** A code is used within this of being entered, else asked again: under the add-on's ELEVATION_TTL_SECONDS (120s). */
 export const CODE_KEPT_MS = 90_000;
 
-export function openerShown(t: FmTicket): { name: string; shown: string } | null {
-  const step = recordLife(t).ticket ? openingStep(t) : undefined;
-  if (!step) return null;
-  const name = stepWho(t, step), profile = authorWords(step);
-  // no name: the profile that recorded it, which its card names
-  return { name, shown: name || (profile ? `${NOT_GIVEN} (${profile})` : NOT_GIVEN) };
-}
-
 export interface OpenerField {
-  shown: string;
+  /** Its header's pill, as its card's (faultNotes.openedPill). */
+  pill: string;
   /** The name being typed; null while locked. */
   typed: string | null;
   setTyped: (name: string) => void;
@@ -36,10 +27,13 @@ export interface OpenerField {
 export function useOpenerName(editing: FmTicket | undefined): OpenerField | null {
   const { authorize } = useSuperadmin();
   // as it was when the form opened, like its other fields
-  const [opened] = useState(() => (editing ? openerShown(editing) : null));
+  const [opened] = useState(() => {
+    const by = editing ? openedBy(editing) : null;
+    return by && { name: by.name, pill: openedPill(by) };
+  });
   const [typed, setTyped] = useState<string | null>(null);
   const [code, setCode] = useState<{ token: string; at: number } | null>(null);
-  const ask = useCallback(() => authorize({ title: `Change: ${WHO_OPENED}`, detail: opened?.shown, change: true }),
+  const ask = useCallback(() => authorize({ title: `Change: ${WHO_OPENED}`, detail: opened?.pill, change: true }),
     [authorize, opened]);
   const unlock = useCallback(() => {
     void ask().then((token) => {
@@ -50,7 +44,7 @@ export function useOpenerName(editing: FmTicket | undefined): OpenerField | null
   }, [ask, opened]);
   if (!opened) return null;
   return {
-    shown: opened.shown, typed, setTyped, unlock,
+    pill: opened.pill, typed, setTyped, unlock,
     toSave: async () => {
       if (typed === null || typed.trim() === opened.name) return undefined;
       const token = code && Date.now() - code.at < CODE_KEPT_MS ? code.token : await ask();

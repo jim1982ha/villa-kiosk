@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { useFmData } from "@/fm/FmDataContext";
 import type { FmTicket } from "@/fm/fmTypes";
-import { alertLabel, alertNumberOf, faultName, recordLife } from "@/fm/fmEngine";
+import { alertLabel, alertNumberOf, faultName, faultBegan, recordLife, stageOf } from "@/fm/fmEngine";
 import { recordDevicePill } from "@/config/attention";
 import { useVillaModel } from "@/config/VillaModel";
 import { useConfig } from "@/config/ConfigContext";
@@ -26,7 +26,12 @@ import OpenerName from "./OpenerName";
 import { useOpenerName } from "./useOpenerName";
 import FormActions from "./FormActions";
 import FmForm from "./FmForm";
-import { Pill } from "./RecordCard";
+import { FormStrip, Pill, stripTone } from "./RecordCard";
+import { stagePillClass } from "@/fm/faultNotes";
+import { momentText } from "@/utils/dateText";
+import { useLongPress } from "@/hooks/useLongPress";
+
+const nothing = () => {};
 
 export default function FaultForm({ editing, presetEntity, deviceOptions, onDone }: {
   /** The record being edited; absent when raising a new fault. */
@@ -57,6 +62,10 @@ export default function FaultForm({ editing, presetEntity, deviceOptions, onDone
   const [note, setNote] = useState(editing?.note ?? "");
   const [photoIds, setPhotoIds] = useState<string[]>(editing?.photoIds ?? []);
   const opener = useOpenerName(editing);
+  // held, the header's pill asks for the superadmin code, then who opened it can be typed; a tap does nothing
+  const { consumeClick: _click, ...held } = useLongPress(opener?.unlock ?? nothing);
+  // ...once: the box open, the pill is only read, so the focus goes to the box and no second hold empties it
+  const hold = opener && opener.typed === null ? held : undefined;
   /** Why the last save was refused — the form keeps what was typed. */
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -74,28 +83,36 @@ export default function FaultForm({ editing, presetEntity, deviceOptions, onDone
   // ...and a record is called a ticket only while it is one, or closed as one (its life: recordLife, owner 2026-11-01)
   const number = editing ? alertNumberOf(editing) : undefined;
   const heading = !editing ? "Open a ticket" : recordLife(editing).ticket ? "Edit ticket" : "Edit fault";
+  const deviceField = (
+    <div className="named-field">
+      <span>Device (search, or type one not listed)</span>
+      <DeviceSearchPicker
+        {...device.pickerProps}
+        onSelect={(opt) => device.selectDevice(opt.entityId, opt.label)}
+        options={deviceOptions}
+      />
+    </div>
+  );
+  const titleField = (
+    <label className="named-field">
+      <span>Title</span>
+      {/* One line: the headline someone scans a list for; what is actually wrong belongs below.
+          ⚠️ THE CARD'S TITLE, SAID SO (owner, 2026-11-01: "i don't see how i can change the title"): this field was
+          "Summary", and the alert's number before the words on the card was nowhere: it stays, the words change. */}
+      <span className="fm-title-field">
+        {number !== undefined && <Pill text={alertLabel(number, editing?.alertPriority)} />}
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Pool pump not starting" />
+      </span>
+    </label>
+  );
   return (
     <FmForm onCancel={onDone}>
-      <h3>{heading}</h3>
-      <div className="named-field">
-        <span>Device (search, or type one not listed)</span>
-        <DeviceSearchPicker
-          {...device.pickerProps}
-          onSelect={(opt) => device.selectDevice(opt.entityId, opt.label)}
-          options={deviceOptions}
-        />
-      </div>
-      <label className="named-field">
-        <span>Title</span>
-        {/* One line: the headline someone scans a list for; what is actually wrong belongs below.
-            ⚠️ THE CARD'S TITLE, SAID SO (owner, 2026-11-01: "i don't see how i can change the title"): this field was
-            "Summary", and the alert's number before the words on the card was nowhere: it stays, the words change. */}
-        <span className="fm-title-field">
-          {number !== undefined && <Pill text={alertLabel(number, editing?.alertPriority)} />}
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Pool pump not starting" />
-        </span>
-      </label>
-      {opener && <OpenerName {...opener} />}
+      {editing
+        ? <FormStrip title={heading} when={opener?.pill ?? momentText(faultBegan(editing))} tone={stripTone([{ text: heading, tone: stagePillClass(stageOf(editing)) }])} hold={hold} />
+        : <h3>{heading}</h3>}
+      {/* editing, its title first, as its card says it (owner, 2026-12-30); opening one, the device it is about */}
+      {editing ? <>{titleField}{opener?.typed != null && <OpenerName typed={opener.typed} setTyped={opener.setTyped} />}{deviceField}</>
+        : <>{deviceField}{titleField}</>}
       <NotesField
         label="Details (optional)"
         value={note}

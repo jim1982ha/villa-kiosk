@@ -65,7 +65,16 @@
 /* a 3D object's name (IdText ObjectName): its cube, then the name */
 .object-name { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
 .object-name > svg { flex: none; color: var(--text-secondary); }
-.fm-record-when { margin-left: auto; font-size: var(--text-xs); font-weight: 500; color: var(--text-secondary); }
+.fm-record-when { margin-left: auto; font-size: var(--text-xs); font-weight: 500; color: var(--text-secondary); padding: 0 9px;
+  border-radius: var(--radius-pill); background: color-mix(in srgb, var(--text-primary) 8%, transparent); }
+/* a ticket's, who opened it and when: beside its name where both fit, else on a line of its own, at the right; a long name
+   in it wraps, never past the card */
+:is(.fm-record-strip, .fm-record-part-head):has(> .fm-record-when.long) { flex-wrap: wrap; }
+.fm-record-when.long { flex: 0 1 auto; max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; padding-block: 2px; }
+:is(.fm-record-strip, .fm-record-part-head):has(> .fm-record-when.long) > .fm-record-name { flex: 1 1 0; min-width: 55%; }
+/* Edit ticket's, held for the superadmin code: a finger's reach around it, taking no room */
+.fm-record-when.held { position: relative; }
+.fm-record-when.held::after { content: ""; position: absolute; inset: -11px -4px; }
 /* a Settings card's remove (RecordCard `remove`, owner 2026-11-06): the lone icon button (.icon-quiet) at the strip's right end,
    where a Cockpit card says its time; drawn 30px into the strip's padding so the band keeps its height, its touch
    target 44px (the ::after), its glyph centred on the name's first line */
@@ -205,9 +214,6 @@
 /* A card's Need help that nothing has answered yet ("🆘 Need help asked …", WorkButtons) */
 .fm-work-asked { font-size: var(--text-xs); color: var(--text-secondary); }
 /* a form's title: an alert's number stays, fixed, before the words that can be changed */
-/* A form's value that is not a box: who opened a ticket (OpenerName), a finger's height to hold, its text where a box has it */
-.fm-locked-value { display: flex; align-items: center; min-height: var(--touch-min); padding: 0 var(--field-pad);
-  border-radius: var(--field-radius); color: var(--text-secondary); font-size: var(--field-text); overflow-wrap: anywhere; }
 .fm-title-field { display: flex; align-items: center; gap: 8px; }
 .fm-title-field input { flex: 1 1 auto; min-width: 0; }
 .fm-record-group { display: flex; flex-direction: column; gap: 10px; }
@@ -479,6 +485,9 @@
   background: var(--bg-card); border: 1px solid var(--hairline-strong);
 }
 .fm-form h3 { margin: 0; font-size: var(--text-md); }
+/* a form in its card's place keeps that card's strip, across its top (RecordCard FormStrip) */
+.fm-form > .fm-record-strip { margin: -16px -16px 0; border-radius: calc(var(--card-radius) - 1px) calc(var(--card-radius) - 1px) 0 0; }
+.fm-form > .fm-record-strip:has(> .fm-record-when.long) > .fm-record-name { min-width: max-content; }
 /* a card's stage form (Open Ticket, a ticket's Close, Reopen), under the card whose button opened it: the list's own
    space between them, and the card brought into view with it stops clear of the top (under the Inbox's filters, which
    stay in view: 08-shared.css .messages-toolbar) */

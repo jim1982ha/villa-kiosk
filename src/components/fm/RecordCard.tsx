@@ -35,6 +35,7 @@
 // ⚠️ ONE FOLD (owner, 2026-11-01): `folded`, a notification's or a report's until tapped: its caller hands its card whole
 // and this one place swaps its text for that cut line, so no card can fold its own way.
 
+import type { LongPressHandlers } from "@/hooks/useLongPress";
 import type { ReactNode } from "react";
 import { CircleHelp, RefreshCw, Trash2, UserRound } from "lucide-react";
 import Tip from "@/components/common/Tip";
@@ -293,11 +294,32 @@ function RemoveButton({ label, run }: CardRemove) {
   );
 }
 
+/** ⚠️ A CARD'S TIME, ONE PILL ON EVERY CARD (owner, 2026-12-30: "show the date as a pill consistently"): a ticket's says who
+ *  opened it too, and takes the line under the name where both do not fit (`long`). `hold`: pressed and held (Edit
+ *  ticket's, FaultForm), its own finger's reach and the keyboard's. */
+function WhenPill({ when, hold }: { when: string; hold?: Omit<LongPressHandlers, "consumeClick"> }) {
+  const cls = `fm-record-when${when.length > 26 ? " long" : ""}`;
+  if (!hold) return <span className={cls}>{when}</span>;
+  return (
+    <span className={`${cls} fm-erasable held`} role="group" aria-label={when} tabIndex={0} {...hold}
+      onKeyDown={(e) => { if (e.key === " ") e.preventDefault(); hold.onKeyDown(e); }}>{when}</span>
+  );
+}
+
+/** A form's heading as the strip of the card whose place it takes (owner, 2026-12-30: "keep the blue header to display the
+ *  title `Edit ticket`"). */
+export function FormStrip({ title, when, tone, hold }: {
+  title: string; when?: string; tone: StripTone; hold?: Omit<LongPressHandlers, "consumeClick">;
+}) {
+  return <CardStrip name={<span role="heading" aria-level={3}>{title}</span>} when={when} tone={tone} hold={hold} />;
+}
+
 /** A card's strip: its icons, its alert's name, the thing's name, its time, a Settings card's remove. */
-function CardStrip({ lead, number, name, when, tone, remove, about }: {
+function CardStrip({ lead, number, name, when, tone, remove, about, hold }: {
   lead?: ReactNode; number?: string; name: ReactNode; when?: string; tone: StripTone; remove?: CardRemove;
   /** Its (?) when its first line has nothing else to say (RecordCard `pillOnly`), before its time. */
   about?: CardAbout;
+  hold?: Omit<LongPressHandlers, "consumeClick">;
 }) {
   return (
     <div className={`fm-record-strip strip-${tone}`}>
@@ -305,7 +327,7 @@ function CardStrip({ lead, number, name, when, tone, remove, about }: {
       {number && <span className="fm-record-number">{number}</span>}
       {name !== undefined && name !== null && name !== "" && <span className="fm-record-name">{name}</span>}
       {about && <HeadPills about={about} />}
-      {when && <span className="fm-record-when">{when}</span>}
+      {when && <WhenPill when={when} hold={hold} />}
       {remove && <RemoveButton {...remove} />}
     </div>
   );
@@ -358,7 +380,7 @@ function PartHead({ lead, number, status, check, about, when, tone }: {
       {number && <span className="fm-record-number">{number}</span>}
       <StateWords status={status} />
       <HeadPills about={about} check={check} />
-      {when && <span className="fm-record-when">{when}</span>}
+      {when && <WhenPill when={when} />}
     </div>
   );
 }

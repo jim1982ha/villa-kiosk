@@ -120,7 +120,7 @@ export function AttentionCard({ card, onOpenEntity, buttons, focused, erase }: {
       // ⚠️ ITS NAME OPENS THE DEVICE (owner, 2026-11-01, the audit: a device pill said the name again under it)
       title={card.entityId
         ? <button type="button" className="fm-title-link" onClick={() => onOpenEntity(card.entityId!)}>{card.title}</button> : card.title}
-      // the time of its problem, the same as its ticket's (rowWhen)
+      // when its problem began, or who opened its ticket and when, as its ticket's card (rowWhen)
       when={face.when}
       room={card.room}
       status={face.status}
