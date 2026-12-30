@@ -1,3 +1,8 @@
+## 0.12.612
+
+- **A change to who gets the messages is followed within seconds.** When you add or remove someone in the VESTA Kiosk (Settings › Messages › Who gets the messages) and save, the VESTA Agent follows at once: its messages, its buttons and its People card. Before, someone you removed could still get its messages and use its buttons for up to 5 minutes.
+- While the villa's system restarts, the lists are no longer read as empty.
+
 ## 0.12.611
 
 - **Highlighted rows follow the shape of what holds them.** The corners of a row in a drop-down list or in the device picker now run parallel to the list's own. In a table, the row under the mouse is rounded and no longer stops right at its words.
