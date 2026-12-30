@@ -1,3 +1,9 @@
+## 2.496.1125
+
+- **The unread numbers in the Cockpit are right again.** Notifications could say 99+ and Reports 95 when almost all of it had been read: if you opened the Cockpit before the messages had arrived, the device forgot everything it had read, and the next time every message since October counted as new. It no longer forgets, and it counts only once every message is there. A device that had already forgotten may show the old numbers one last time.
+- A new device, or one whose browser was cleared, now starts from today: only what comes after counts as unread.
+- **The bottom bar's icons have the top bar's colours on a phone, in the dark theme.** They were drawn mostly in white. The light theme keeps its darker icons: stronger colours there would be hard to read over a dark villa.
+
 ## 2.496.1124
 
 - **Highlighted rows follow the shape of what holds them.** In the account menu, the phone's menu and the lists of scenes and cameras, the row under the mouse had nearly square corners inside a menu with round ones. Its corners now run parallel to the menu's. The bottom bar's coloured tiles, the drop-down lists and the search results follow the same rule.
