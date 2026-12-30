@@ -356,7 +356,9 @@
   --chip-bg: rgba(255, 253, 248, 0.76);
   /* ⚠️ THE GLASS OF EVERYTHING THAT FLOATS OVER THE VILLA (owner, 2026-12-28: the "readable glass" of the drawings, Apple's
      liquid glass): a body clearer at its top, a lit upper edge, a faint glow inside, a deep soft shadow. --glass-ink: how
-     much of its own colour an icon keeps on it, the rest drawn toward the text's ink. ⚠️ CLEARER THAN THIS IS NOT
+     much of its own colour an icon keeps on it, the rest drawn toward the text's ink (owner, 2026-12-30: the bottom
+     bar's colours "a little bit faded … according to the color of the top bar": 42% beside the top bar's 80%; the
+     dark theme dims what is behind, so it can; the light one stays at 44%: more, and the bulb is under 3:1 over black). ⚠️ CLEARER THAN THIS IS NOT
      READABLE: measured on the villa by day and by night, on white and on black, words 4.5:1 and icons 3:1 at least.
      Never on content (a window, a card): Apple's own rule. Off in Settings (data-glass), and solid where the phone
      asks for less transparency or more contrast. */
@@ -468,7 +470,7 @@
   --glass-dense: rgba(14, 19, 16, 0.72);
   --glass-edge: rgba(255, 255, 255, 0.22);
   --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.16), inset 0 0 14px rgba(255, 255, 255, 0.07), 0 8px 26px rgba(0, 0, 0, 0.5);
-  --glass-ink: 42%;
+  --glass-ink: 80%;   /* the top bar's own share (.hud-cat-btn svg) */
   --glass-on: 15%;
   --topbar-fade: rgba(16, 19, 17, 0.72);
   /* Halo behind bare top-bar icons/type that no longer sit on a plate.

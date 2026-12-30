@@ -79,7 +79,7 @@ export default function CockpitModal({
   // read on this tablet (messagesModel.readAtOpening). Once, at the opening: what comes while it is open lights the mark
   // again. Inbox picked its filter from what was unread in its first draw, before this runs (effects run after it).
   const { opened, homeOf } = useAnnouncements();
-  useEffect(() => { opened(); }, []);
+  useEffect(() => opened(), []);
   // ⚠️ THE RECORD'S STATE IS SAID OVER EVERY TAB, THE OVERVIEW'S TOO (architecture review H, 2026-10-23): unread, its
   // faults are missing from "Open issues" as much as from Tickets. A save's problem ("This fault was just changed on
   // another device") is said where every save that did not happen is (hud/ProblemNotices), over this window.

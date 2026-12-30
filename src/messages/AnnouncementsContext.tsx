@@ -37,6 +37,8 @@ interface Announcements {
   villa: Announcement[];
   /** Whether the add-on has answered once: until then `kept` is empty because nothing was read yet. */
   loaded: boolean;
+  /** Whether both feeds have answered: until then what is unread is not known. */
+  complete: boolean;
   /** What came since the page opened, the latest read's (messagesModel.afterRead), each saying whether it rewrites one
    *  the page held; `n` counts the reads, so the same ones are shown once. */
   fresh: { arrived: { announcement: Announcement; rewrite: boolean }[]; n: number } | null;
@@ -61,8 +63,9 @@ interface AnnouncementsAndUnread extends Announcements {
   /** What waits, each its one card: the open issues, then the visits waiting that are cards (a device window's
    *  warning: DeviceWindowPieces). */
   waitingCards: CardView[];
-  /** The Cockpit opened: everything kept now is read on this tablet (messagesModel.readAtOpening). */
-  opened: () => void;
+  /** The Cockpit opened: everything kept now is read on this tablet (messagesModel.readAtOpening), or once both feeds
+   *  have answered; what it returns says it closed. */
+  opened: () => () => void;
   /** The page's one record of presses (messages/presses). */
   presses: Presses;
   /** The card the Cockpit draws for a message (messagesModel.cardOfMessage), null for a plain notification: its
@@ -144,18 +147,33 @@ export function AnnouncementsProvider({ children, world }: { children: ReactNode
     const fresh = arrived.length ? { arrived, n: (was.fresh?.n ?? 0) + 1 } : was.fresh;
     seen.current = { villa: nv, vesta: nm, fresh };
     // (timed: the reading window's longest piece of work is named in the `frames` reading, utils/busyMark)
-    return { kept: busy("feedMerge", () => shownTogether(villa.kept, vesta.kept)), villa: villa.kept, loaded: villa.loaded, fresh };
+    return { kept: busy("feedMerge", () => shownTogether(villa.kept, vesta.kept)), villa: villa.kept, loaded: villa.loaded,
+      complete: villa.loaded && vesta.loaded, fresh };
   }, [villa, vesta]);
   // how many of each the page holds, for the readings (utils/heldCounts)
   setHeld("announcements", villa.kept.length); setHeld("messages", vestaRead.kept.length);
-  const [read, setRead] = useState<string[]>(() => readJson(READ_KEY, isIds) ?? []);
-  const { kept } = state;
-  const opened = useCallback(() => setRead((r) => {
-    const next = readAtOpening(r, kept);
+  // null: this device remembers nothing yet (new, or its browser cleared)
+  const [read, setRead] = useState<string[] | null>(() => readJson(READ_KEY, isIds));
+  const { kept, complete } = state;
+  // ⚠️ NOTHING IS COUNTED OR MARKED BEFORE BOTH FEEDS HAVE ANSWERED (owner, 2026-12-30): a Cockpit opened while the
+  // messages were still coming marked the few held and forgot the others. It is marked once they are there, if it is
+  // still open (`waiting`); and a device that remembers nothing starts from now, not from all the add-on kept for months
+  const waiting = useRef(false);
+  const mark = useCallback(() => setRead((r) => {
+    const next = readAtOpening(r ?? [], kept);
     // opened again with nothing new changes nothing, so nothing re-draws
-    return next.length === r.length && next.every((id, i) => id === r[i]) ? r : next;
+    return r && next.length === r.length && next.every((id, i) => id === r[i]) ? r : next;
   }), [kept]);
-  useEffect(() => { writeJson(READ_KEY, read); }, [read]);
+  const opened = useCallback(() => {
+    if (complete) mark(); else waiting.current = true;
+    return () => { waiting.current = false; };
+  }, [complete, mark]);
+  useEffect(() => {
+    if (!complete || (read !== null && !waiting.current)) return;
+    waiting.current = false;
+    mark();
+  }, [complete, read, mark]);
+  useEffect(() => { if (read) writeJson(READ_KEY, read); }, [read]);
   const presses = useMemo(() => pressesOf(world ? async () => "sent" : (a, command) => pressOf(a, command, backendFetch)), [world]);
   // the issues Messages lists, whole: VESTA's card of an alert listed with its issue is read there, never unread here
   // (messagePlaces, the rule messagesView lists by)
@@ -165,8 +183,8 @@ export function AnnouncementsProvider({ children, world }: { children: ReactNode
   const facility = doorsFor(role, false).facility;
   const value = useMemo(() => {
     const doors = { facility };
-    const places = busy("inboxPlaces", () => messagePlaces({ ...issues, announcements: kept, villa: state.villa, read }));
-    const { unread, unreadReports, unreadVisits } = places;
+    const places = busy("inboxPlaces", () => messagePlaces({ ...issues, announcements: kept, villa: state.villa, read: read ?? [] }));
+    const { unread, unreadReports, unreadVisits } = complete && read ? places : NOTHING_UNREAD;
     const cardOf = (a: Announcement) => cardOfMessage(a, { ...issues, announcements: kept });
     const cockpit = cockpitButtonOf(places, issues.inProgress);
     const homeOf = (ask: CaseAsk) => caseHome(ask, doors, { ...issues, announcements: kept, villa: state.villa });
@@ -174,7 +192,7 @@ export function AnnouncementsProvider({ children, world }: { children: ReactNode
       ...places.visits.flatMap((v) => (v.waiting && v.item.kind === "issue" ? [v.item.card] : []))];
     return { ...state, unread, unreadReports, unreadVisits, cockpit, inboxStart: places.start, homeOf, waitingCards,
       opened, presses, cardOf, issues };
-  }, [state, kept, read, issues, opened, presses, facility]);
+  }, [state, kept, complete, read, issues, opened, presses, facility]);
   return <AnnouncementsContext.Provider value={value}>{children}</AnnouncementsContext.Provider>;
 }
 
@@ -186,6 +204,7 @@ export function useAnnouncements(): AnnouncementsAndUnread {
   return ctx;
 }
 
+const NOTHING_UNREAD = { unread: 0, unreadReports: 0, unreadVisits: 0 };
 const NOTHING_PRESSED: PressState = Object.freeze({}) as PressState;
 
 /** Pressing `a`'s buttons, from any screen — a villa announcement, one of VESTA's messages or a turn of its conversation:
