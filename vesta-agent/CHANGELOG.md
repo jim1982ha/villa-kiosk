@@ -1,3 +1,10 @@
+## 0.12.610
+
+- **The VESTA Agent's page is easier to read.** The pale grey words (table headings, notes, the version) and the coloured ones in pills are darker on the light theme and lighter on the dark one.
+- **On a phone or a tablet, words are larger and everything is easier to press.** Small words are 14px, the rest and every field 16px. Buttons, fields and switches answer to a finger's 48px, even where they are drawn smaller; each (i) is easier to press too. A computer keeps its sizes.
+- **Fewer lines.** Rows and sections are set apart by space instead of a line; with a mouse, the row you are on is tinted.
+- The page now follows your device's settings for less motion, more contrast and less transparency.
+
 ## 0.12.609
 
 - Nothing more changes. The version just below was not published: one of its release checks failed. This one carries the same change.

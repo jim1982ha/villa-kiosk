@@ -25,6 +25,9 @@ export const page = {
   fileView: null,           // a file shown formatted or raw (viewer.js): one choice for every file, while the page is open
 };
 
+// a scroll to a place glides, or goes there at once when the device asks for less motion
+export const glide = () => (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+
 export const $view = document.getElementById("view");
 const $bar = document.getElementById("savebar");
 const $toast = document.getElementById("toast");
@@ -102,7 +105,6 @@ export function floating(anchor, panel, { width = null, center = false, fit = fa
 // or a card cannot clip it; under the button, or above when there is no room below. tests/test_ui.py refuses
 // a native select element. `options`: [[value, label], …]; `pick(value)` on a change.
 export function dropdown(options, value, pick, label) {
-  const ROW = 44;
   const textOf = (v) => (options.find(([k]) => String(k) === String(v)) || [null, ""])[1];
   const box = h("button", { type: "button", class: "picker-box dropdown", "aria-haspopup": "listbox", "aria-expanded": "false",
                             "aria-label": label ? `${label}: ${textOf(value)}` : null });
@@ -205,7 +207,7 @@ export async function saveNow(probs, send, okText, title = "Not saved:") {
     return res;
   } catch (e) {
     fill(probs, problemsBox(reasons(e), title));
-    probs.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    probs.scrollIntoView?.({ behavior: glide(), block: "center" });
     return null;
   }
 }
@@ -320,7 +322,7 @@ export function problemsBox(list, title = "Not saved:") {
 // The one heading inside a card (the card's own title is its h2): a group of tools, a part of a skill's About, the
 // cost per day. `words`: a quiet note after it ("2 of 3 on").
 export const heading = (title, words = null) => h("h3", {}, title, words ? h("span", { class: "muted" }, ` ${words}`) : null);
-// The one group inside a card: a hairline, its heading, what it holds. `folded`: the same, opened and closed by a
+// The one group inside a card: space above it, its heading, what it holds. `folded`: the same, opened and closed by a
 // press on its heading.
 export const group = (title, words, ...kids) => h("div", { class: "group" }, heading(title, words), ...kids);
 export const folded = (title, words, open, ...kids) => h("details", { class: "group", open }, h("summary", {}, heading(title, words)), ...kids);
@@ -734,7 +736,7 @@ export function jump(id, label) {
     e.preventDefault();
     const el = document.getElementById(id);
     if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    el.scrollIntoView({ behavior: glide(), block: "start" });
     el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600);
   } }, label);
 }

@@ -1,7 +1,7 @@
 // VESTA Agent page — the Limits tab: every limit on what the agent reads, says and keeps, on one page.
 // ⚠️ SAVED WHERE IT LIVES (owner, 2026-10-20): a limit of the code in limits.yaml, a skill's number in the skill's
 // settings, a rule in policy.yaml (ui/limits_tab.py) — so Rules and Skills show the same value, and this tab can go.
-import { api, backButton, button, cardWith, chip, counted, DASH, dropdown, fill, h, infoButton, loading, none, page, paged, problemsBox, saveNow, searchBox, tabbed, toggle, $view } from "./core.js";
+import { api, backButton, button, cardWith, chip, counted, DASH, dropdown, fill, h, infoButton, loading, none, page, paged, problemsBox, saveNow, searchBox, tabbed, toggle, $view, glide } from "./core.js";
 
 let SEARCH = "", FILTER = "";       // the search as typed, and as matched
 
@@ -129,7 +129,7 @@ export async function limits() {
     search, probs, bar, body));
   const lit = focus && [...$view.querySelectorAll("[data-ref]")].find((el) => el.dataset.ref === focus.ref)?.closest("tr");
   if (lit) {
-    lit.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    lit.scrollIntoView?.({ behavior: glide(), block: "center" });
     lit.classList.add("flash"); setTimeout(() => lit.classList.remove("flash"), 2400);
   }
 }

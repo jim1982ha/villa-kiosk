@@ -21,7 +21,7 @@
   --accent-soft: #DCEDE1;
   --text-primary: #17191A;
   --text-secondary: #5A5F5B;
-  --text-dim: #9AA09B;
+  --text-dim: #626863;
   --text-on-accent: #FFFDF9;
   --status-on: #34845A;
   --status-warning: #B8801F;
@@ -30,6 +30,12 @@
      dark palette below changes both at once */
   --warning-soft: color-mix(in srgb, var(--status-warning) 14%, transparent);
   --danger-soft: color-mix(in srgb, var(--status-danger) 12%, transparent);
+  /* ⚠️ A STATUS'S WORDS, 4.5:1 OR MORE (owner, 2026-12-30): the status's colour is for a mark, an edge or a fill; its
+     words are that colour drawn toward the text's own, as the VESTA Kiosk's --status-*-ink */
+  --status-on-ink: color-mix(in srgb, var(--status-on) 70%, var(--text-primary));
+  --status-warning-ink: color-mix(in srgb, var(--status-warning) 62%, var(--text-primary));
+  --status-danger-ink: color-mix(in srgb, var(--status-danger) 70%, var(--text-primary));
+  --accent-ink: color-mix(in srgb, var(--accent-strong) 65%, var(--text-primary));
   --hairline: rgba(23, 25, 26, 0.10);
   --hairline-strong: rgba(23, 25, 26, 0.18);
   --shadow: rgba(23, 25, 26, 0.16);
@@ -41,6 +47,7 @@
   --radius: 12px;
   --panel-radius: 18px;
   --touch-min: 44px;
+  --press-small: 34px;   /* a small button or field inside a line; a finger's height on a touch screen, below */
   /* every size of text on the page is one of these */
   --text-xs: 12px; --text-sm: 13px; --text-base: 14px; --text-md: 15px; --text-lg: 18px; --text-xl: 20px;
 }
@@ -55,7 +62,7 @@
     --accent-soft: rgba(98, 181, 132, 0.16);
     --text-primary: #F1EFE8;
     --text-secondary: #A5AAA3;
-    --text-dim: #6C726B;
+    --text-dim: #949A92;
     --text-on-accent: #0B1710;
     --status-on: #4FC07E;
     --status-warning: #E0A93A;
@@ -65,6 +72,12 @@
     --shadow: rgba(0, 0, 0, 0.55);
 }
 
+/* ⚠️ A TOUCH SCREEN IS READ FROM FURTHER AWAY AND PRESSED WITH A FINGER (owner, 2026-12-30): small text 14px, the rest
+   16px (under that an iPhone enlarges the page as a field is touched), and 48px for whatever is pressed. The same
+   sizes as the VESTA Kiosk's (01-base.css). A computer keeps the sizes above. */
+@media (pointer: coarse) {
+  :root { --touch-min: 48px; --press-small: var(--touch-min); --text-xs: 14px; --text-sm: 14px; --text-base: 16px; --text-md: 16px; }
+}
 [hidden] { display: none !important; }
 * { box-sizing: border-box; }
 button, input, textarea { font-family: inherit; font-size: inherit; color: inherit; }
@@ -79,7 +92,7 @@ body { min-height: 100vh; padding-bottom: 96px; }
 .mark { font-family: var(--font-display); font-weight: 500; font-size: var(--text-xl); letter-spacing: var(--tracking-brand); }
 .eyebrow { font-family: var(--font-display); text-transform: uppercase; letter-spacing: var(--tracking-eyebrow); font-size: var(--text-xs); color: var(--accent); }
 .ver { color: var(--text-dim); font-size: var(--text-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.tabs { display: flex; gap: 6px; overflow-x: auto; padding: 8px 20px 0; max-width: var(--page-width); margin: 0 auto; border-bottom: 1px solid var(--hairline); }
+.tabs { display: flex; gap: 6px; overflow-x: auto; padding: 8px 20px 0; max-width: var(--page-width); margin: 0 auto; }
 /* ⚠️ ONE TAB: the page's tabs and a card's tabs (core.subTabs) are the same button, the open one underlined.
    Its name on one line, never wrapped (owner, 2026-10-31, a phone: "(file)" fell under "Rules"): the bar scrolls */
 button[role="tab"] {
@@ -95,7 +108,7 @@ button[role="tab"].on { color: var(--text-primary); border-bottom-color: var(--a
 .tab-file:hover { color: var(--text-primary); text-decoration: underline; }
 .tab-file.on { color: var(--accent); text-decoration: underline; }
 /* a card's tabs: they wrap on a wide screen; on a phone one line, scrolled, each a little tighter */
-.subtabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid var(--hairline); }
+.subtabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 14px; }
 .subtab-with-info { display: inline-flex; align-items: center; gap: 2px; }
 .subtab-with-info button.info { margin-right: 6px; }
 @media (max-width: 600px) { .subtabs { flex-wrap: nowrap; overflow-x: auto; } .subtabs button[role="tab"] { padding: 8px 9px; } }
@@ -115,8 +128,8 @@ main { max-width: var(--page-width); margin: 0 auto; padding: 16px 20px; }
 /* the one heading inside a card (core.heading), and the quiet words after it */
 h3 { font-family: var(--font-display); font-weight: 500; font-size: var(--text-md); margin: 0 0 6px; }
 h3 .muted { font-family: var(--font-ui); font-weight: 400; }
-/* the one group inside a card (core.group, core.folded): a hairline over its heading */
-.group { border-top: 1px solid var(--hairline); padding: 12px 0 4px; }
+/* the one group inside a card (core.group, core.folded): space over its heading, no line */
+.group { padding: 20px 0 4px; }
 .group summary { cursor: pointer; padding: 4px 0 10px; }
 .group summary h3 { display: inline; margin: 0; }
 .box { border: 1px solid var(--hairline); border-radius: var(--radius); padding: 14px 16px; }
@@ -134,7 +147,7 @@ h3 .muted { font-family: var(--font-ui); font-weight: 400; }
 @media (max-width: 480px) { .figures { --figure: 24px; } }
 .kpi .l { color: var(--text-secondary); font-size: var(--text-sm); }
 /* layout helpers: the page's CSP refuses style attributes, so spacing lives here */
-.divided { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--hairline); }
+.divided { margin-top: 30px; }
 .push-right { margin-left: auto; }
 .block { display: block; }
 
@@ -149,7 +162,7 @@ code { font-family: var(--font-mono); font-size: var(--text-xs); }
    its row on the Limits tab — a small accent chip, dotted underline, never confused with the status chips (no fill edge) */
 /* ⚠️ IT WRAPS LIKE THE WORDS AROUND IT (owner, 2026-10-24, a guide on a phone: "telegram.message_chars: …" ran past the
    table's edge): inline, its fill continued on each line it takes (box-decoration-break), never one unbreakable block */
-a.setting { display: inline; padding: 0 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-strong);
+a.setting { display: inline; padding: 0 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-ink);
   font-weight: 600; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; overflow-wrap: anywhere;
   -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 a.setting:hover, a.setting:focus-visible { background: var(--accent); color: var(--text-on-accent); }
@@ -158,12 +171,12 @@ a.setting:hover, a.setting:focus-visible { background: var(--accent); color: var
 /* ⚠️ ONE STATUS TABLE (core.js STATUS; owner, 2026-11-10): a status is a name, and its two colours are written here
    once, for whatever shows one: a chip, a note, a dot. None: the page's green. Red is "alert", needs attention, and
    nothing else. */
-.chip, .note, .dot { --status: var(--accent-strong); --status-soft: var(--accent-soft); }
-.warn { --status: var(--status-warning); --status-soft: var(--warning-soft); }
-.alert { --status: var(--status-danger); --status-soft: var(--danger-soft); }
-.gray { --status: var(--text-secondary); --status-soft: var(--bg-input); }
+.chip, .note, .dot { --status: var(--accent-strong); --status-ink: var(--accent-ink); --status-soft: var(--accent-soft); }
+.warn { --status: var(--status-warning); --status-ink: var(--status-warning-ink); --status-soft: var(--warning-soft); }
+.alert { --status: var(--status-danger); --status-ink: var(--status-danger-ink); --status-soft: var(--danger-soft); }
+.gray { --status: var(--text-secondary); --status-ink: var(--text-secondary); --status-soft: var(--bg-input); }
 /* the one pill of words (core.chip) */
-.chip { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); font-weight: 400; padding: 3px 10px; border-radius: 999px; background: var(--status-soft); color: var(--status); }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); font-weight: 400; padding: 3px 10px; border-radius: 999px; background: var(--status-soft); color: var(--status-ink); }
 /* a pill keeps its own height and width beside a button or under a name: never stretched */
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .chips.one-line { flex-wrap: nowrap; white-space: nowrap; }
@@ -263,20 +276,20 @@ th button.info, .field button.info { font-size: 1em; }
 .picker-list { flex: 1 1 auto; min-height: 0; max-height: 300px; overflow-y: auto; }
 .picker-list > p { margin: 0; padding: 8px; }
 .picker-row { display: flex; align-items: flex-start; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; }
-.picker-row:hover { background: var(--hairline); }
+.picker-row:hover { background: var(--bg-input); }
 .picker-row input { margin-top: 3px; accent-color: var(--accent); pointer-events: none; }
 .picker-text { display: grid; min-width: 0; }
 .picker-text b { font-weight: 500; color: var(--text-primary); }
 .picker-text small { color: var(--text-dim); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--hairline); margin-top: 6px; }
 /* THE DROPDOWN (core.js dropdown()): the picker's box, and its own list on the page body in place of
-   the platform's picker. 44 px rows, the touch minimum. */
+   the platform's picker. Its rows are the touch minimum. */
 .dropdown-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .dropdown-list { overflow-y: auto; overscroll-behavior: contain; padding: 4px; outline: none;
   background: var(--bg-base); border: 1px solid var(--hairline); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(0, 0, 0, .28); }
-.dropdown-option { display: flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 10px 12px; border-radius: 8px;
+.dropdown-option { display: flex; align-items: center; min-height: var(--touch-min); box-sizing: border-box; padding: 10px 12px; border-radius: 8px;
   cursor: pointer; color: var(--text-primary); }
-.dropdown-option.active:not(.on) { background: var(--hairline); }
+.dropdown-option.active:not(.on) { background: var(--bg-input); }
 .tooltip { overflow: auto; padding: 10px 12px; border-radius: var(--radius); background: var(--text-primary); color: var(--bg-base);
   font-size: var(--text-sm); line-height: 1.45; box-shadow: 0 8px 24px var(--shadow); pointer-events: auto; }
 .tooltip.alert { border-left: 3px solid var(--status-danger); }
@@ -303,15 +316,16 @@ dialog.ask input { width: 100%; box-sizing: border-box; margin: 0 0 16px; }
 dialog.ask .actions { justify-content: flex-end; margin-top: 0; }
 
 /* ---- tables */
-/* ⚠️ THE ONE TABLE (core.table): every table has the same cells, the same line under each row and the same column
-   headings (UI scan, 2026-11-10: the lines differed from one table to the next). The headings' look is also a phone
+/* ⚠️ THE ONE TABLE (core.table): every table has the same cells, no line under a row (owner, 2026-12-30: its
+   height sets it apart, and the mouse's row is filled) and the same column headings. The headings' look is also a phone
    card's names (below), a run's steps and Compare's sides: written once. */
 table.rows { width: 100%; border-collapse: collapse; }
-table.rows th, table.rows td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--hairline); vertical-align: middle; }
+table.rows th, table.rows td { padding: 10px 8px 10px 0; vertical-align: middle; }
+@media (hover: hover) { table.rows tbody tr:hover > td { background: var(--bg-input); } }
 table.rows th { text-align: left; }
 table.rows th, table.data td::before, ol.steps .steps-head span, .compare-row.diff pre::before {
   color: var(--text-dim); font-size: var(--text-xs); font-weight: 500; text-transform: uppercase; letter-spacing: .06em; }
-table.rows td.x { width: 44px; }
+table.rows td.x { width: var(--touch-min); }
 table.rows .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 td.nowrap { white-space: nowrap; }
 /* a chip after a name in a table cell keeps its distance (Skills › When the skill runs: "fm-daily  AI job") */
@@ -340,16 +354,16 @@ table.rows.roles td .switch { justify-content: center; }
 @media (max-width: 600px) {
   /* on a phone each AI row puts the work on its own line, its brain and limit below it */
   table.rows.ai thead, table.rows.ai colgroup, table.rows.edit thead, table.rows.edit colgroup { display: none; }
-  table.rows.ai tr, table.rows.edit tr { display: grid; gap: 6px 8px; padding: 10px 0; border-bottom: 1px solid var(--hairline); }
-  table.rows.ai td, table.rows.edit td { padding: 0; min-width: 0; border: 0; }   /* a long brain name ("Performance (Opus)") pushed the × off the card */
-  table.rows.ai tr { grid-template-columns: 1fr 88px 44px; }
+  table.rows.ai tr, table.rows.edit tr { display: grid; gap: 6px 8px; padding: 14px 0; }
+  table.rows.ai td, table.rows.edit td { padding: 0; min-width: 0; }   /* a long brain name ("Performance (Opus)") pushed the × off the card */
+  table.rows.ai tr { grid-template-columns: 1fr 88px var(--touch-min); }
   table.rows.ai td:first-child { grid-column: 1 / -1; grid-row: 1; }
   table.rows.ai td[colspan] { grid-column: span 2; }
   table.rows.ai td.x { grid-row: 2; grid-column: 3; }             /* beside the brain and the limit */
   table.rows.ai td.tools-got, table.rows.ai td.with-caption { grid-column: 1 / -1; grid-row: 3; }
   table.rows.ai td.tools-got { padding: 2px 0 0; }
   /* an editable table (core.js editTable): each column says where it goes, the remove button ends line one */
-  table.rows.edit tr { grid-template-columns: 1fr 1fr 44px; }
+  table.rows.edit tr { grid-template-columns: 1fr 1fr var(--touch-min); }
   table.rows.edit td.ph-ab { grid-area: 1 / 1 / 2 / 3; }
   table.rows.edit td.ph-cd { grid-area: 2 / 1 / 3 / 4; }
   table.rows.edit td.ph-ef { grid-area: 3 / 1 / 4 / 4; }
@@ -374,7 +388,6 @@ table.data.runs td, table.limits td { vertical-align: top; }
 @media (min-width: 601px) {
   table.data.skill-runs th:first-child, table.data.skill-runs td:first-child { width: 18em; white-space: nowrap; }
 }
-table.data tr:has(+ tr.row-more:not([hidden])) td { border-bottom: 0; }
 table.data tr.row-more td { padding-top: 0; }
 
 /* A paged data table (core.js paged) on a phone (owner, 2026-10-05: columns overlapped): each row a card,
@@ -382,8 +395,8 @@ table.data tr.row-more td { padding-top: 0; }
 @media (max-width: 600px) {
   table.data thead { display: none; }
   table.data, table.data tbody, table.data tr, table.data td { display: block; width: 100%; box-sizing: border-box; }
-  table.data tr { padding: 10px 0; border-bottom: 1px solid var(--hairline); }
-  table.data td { border: 0; padding: 2px 0; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; text-align: right; }
+  table.data tr { padding: 14px 0; }
+  table.data td { padding: 2px 0; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; text-align: right; }
   table.data td::before { content: attr(data-label); text-align: left; flex: none; }
   table.data td:empty, table.data td[data-label=""]:empty { display: none; }
   table.data td[data-label=""]::before { content: none; }
@@ -399,9 +412,8 @@ table.data tr.row-more td { padding-top: 0; }
   table.data td > .what .what-head { justify-content: flex-end; }
   /* the steps' pill (costs.runWhat) after the card's last line, at the right (owner, 2026-10-31: it sat under What):
      the same button, placed on the row's card, so it opens and closes the line under the row as on a wide screen */
-  table.data tr:has(.what-head .pill-btn) { position: relative; padding-bottom: 46px; }
+  table.data tr:has(.what-head .pill-btn) { position: relative; padding-bottom: calc(var(--press-small) + 14px); }
   table.data .what-head .pill-btn { position: absolute; right: 0; bottom: 10px; margin: 0; }
-  table.data tr:has(+ tr.row-more:not([hidden])) { border-bottom: 0; }
   table.data tr.row-more td { display: block; text-align: left; }
 }
 
@@ -448,8 +460,8 @@ table.data tr.row-more td { padding-top: 0; }
 .skill-title h2 { margin: 0; overflow-wrap: anywhere; }
 .skill-switch { padding-top: 2px; }
 .back-to-list { display: none; margin: 0 0 12px; min-height: 36px; padding: 0 12px; font-size: var(--text-sm); }
-.skill-bar { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--hairline); margin: 0 0 14px; }
-.skill-bar .subtabs { flex: 1; min-width: 0; margin: 0; border-bottom: 0; }
+.skill-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
+.skill-bar .subtabs { flex: 1; min-width: 0; margin: 0; }
 .skill-bar > .chip { flex: none; }
 .skill-pane > .skill-head { display: none; }           /* the list beside it names the skill (owner, 2026-10-06) */
 @media (max-width: 760px) {
@@ -472,10 +484,10 @@ pre.out { font-family: var(--font-mono); font-size: var(--text-xs); line-height:
 /* Files: the skill's files, one line of them until "All N files" opens the rest */
 .files-row { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; }
 .files { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
-/* collapsed: one row of 34px buttons; the open file is moved first so it is never the hidden one */
-.files.collapsed { max-height: 34px; overflow: hidden; }
-.files-row > .pill-btn { min-height: 34px; }
-.files button { font-family: var(--font-mono); font-size: var(--text-xs); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--hairline); background: none; cursor: pointer; min-height: 34px; }
+/* collapsed: one row of buttons; the open file is moved first so it is never the hidden one */
+.files.collapsed { max-height: var(--press-small); overflow: hidden; }
+.files-row > .pill-btn { min-height: var(--press-small); }
+.files button { font-family: var(--font-mono); font-size: var(--text-xs); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--hairline); background: none; cursor: pointer; min-height: var(--press-small); }
 /* a file formatted (viewer.js), its switch to the raw text on the legend's line */
 .file-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 10px; }
 .file-bar .legend { margin: 0; }
@@ -484,10 +496,10 @@ pre.out { font-family: var(--font-mono); font-size: var(--text-xs); line-height:
 .file-view { border: 1px solid var(--hairline); border-radius: var(--radius); padding: 14px 18px; min-height: 30vh; }
 .yaml-view { margin: 0; font-family: var(--font-mono); font-size: var(--text-sm); line-height: 1.6;
   white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-primary); }
-.y-key { color: var(--accent-strong); font-weight: 600; }
+.y-key { color: var(--accent-ink); font-weight: 600; }
 .y-com { color: var(--text-dim); font-style: italic; }
-.y-num, .y-bool { color: var(--status-warning); }
-.y-str { color: var(--status-on); }
+.y-num, .y-bool { color: var(--status-warning-ink); }
+.y-str { color: var(--status-on-ink); }
 .y-dash, .y-colon { color: var(--text-secondary); }
 /* a guide is a document of its own: its headings and code are sized from its text */
 .md-view { overflow-wrap: anywhere; line-height: 1.55; }
@@ -505,7 +517,7 @@ pre.out { font-family: var(--font-mono); font-size: var(--text-xs); line-height:
    letter inside a table; a table wider than the screen scrolls sideways in its own box, the page never does */
 .md-view table.rows { display: block; overflow-x: auto; max-width: 100%; }
 .md-view table.rows td, .md-view table.rows th { vertical-align: top; overflow-wrap: normal; word-break: normal; min-width: 5ch; }
-.md-meta { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--hairline); font-size: var(--text-sm); }
+.md-meta { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0 0 20px; font-size: var(--text-sm); }
 .md-meta dt { color: var(--text-dim); } .md-meta dd { margin: 0; }
 /* Compare: this villa's file beside the release's, the lines that differ lit */
 .compare { border: 1px solid var(--hairline); border-radius: var(--radius); overflow: hidden; margin: 10px 0; max-height: 60vh; overflow-y: auto; }
@@ -532,7 +544,7 @@ pre.out { font-family: var(--font-mono); font-size: var(--text-xs); line-height:
 /* the cost per day */
 svg.bars { width: 100%; height: auto; display: block; }
 svg.bars .bar { fill: var(--accent); }
-svg.bars .axis { fill: var(--text-secondary); font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
+svg.bars .axis { fill: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
 svg.bars .grid { stroke: var(--hairline); stroke-dasharray: 3 3; }
 svg.bars .base { stroke: var(--text-dim); }
 /* under a run, what was asked and its steps — one line each, a long one ellipsized (its tooltip has it all) */
@@ -558,8 +570,8 @@ ol.steps code.step-sum { font-size: var(--text-xs); }
 .limit-what .muted, .limit-reached { margin-top: 1px; }
 .limit-reached { font-size: var(--text-xs); }
 .limit-value { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; white-space: nowrap; }
-table.limits .limit-value input[type=number] { width: 96px; flex: 0 0 96px; min-height: 34px; padding: 4px 10px; }
-table.limits .limit-value .btn, table.limits .limit-value .dropdown { min-height: 34px; }
+table.limits .limit-value input[type=number] { width: 96px; flex: 0 0 96px; min-height: var(--press-small); padding: 4px 10px; }
+table.limits .limit-value .btn, table.limits .limit-value .dropdown { min-height: var(--press-small); }
 /* Save at the line's right end, whatever the value's width (owner, 2026-10-20) */
 table.limits .limit-value { width: 100%; }
 table.limits .limit-value > .btn { margin-left: auto; }
@@ -576,3 +588,40 @@ table.limits .when-pick .dropdown { width: auto; }     /* a table's dropdown fil
 /* ---- the Knowledge tab (knowledge.js): a device's kind or link, its list above where it comes from */
 .link-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .link-cell > .picker-box { width: 100%; }
+
+/* ---- a finger's reach: the small pieces, on a touch screen (last: it goes over each piece's own size) */
+@media (pointer: coarse) {
+  .back-to-list { min-height: var(--touch-min); }
+  .pill-btn, .seg button { min-height: 36px; padding-inline: 14px; }
+  /* as tall as a finger, taking no more room than before: a switch beside a title, an (i) in its line */
+  .card-title-right .switch, table.rows td .switch, .tool-card-head .switch, .skill-switch { min-height: var(--touch-min); margin-block: -12px; }
+  .skill-item .skill-switch { margin-block: -6px; padding-top: 0; }
+  table.rows td .limit-words .switch { margin-block: 0; }      /* several under each other: each its own height */
+  /* a field's own words, whatever it stands in: under 16px an iPhone enlarges the page */
+  input, textarea, .picker-box { font-size: var(--text-base); }
+  .group summary { padding-block: 14px; }
+  .picker-row, .tick:has(input) { padding-block: 13px; }
+  table.rows:is(.edit, .ai) col:last-child { width: var(--touch-min); }     /* the remove button's column */
+  /* drawn small, pressed as a finger: the reach goes past the edge */
+  button.info, .pill-btn, .seg button { position: relative; }
+  :is(button.info, .pill-btn, .seg button)::after { content: ""; position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+    width: 100%; min-width: var(--touch-min); height: var(--touch-min); }
+  button.info::after { min-width: 36px; }     /* a tab or a switch is often its neighbour */
+}
+
+/* ---- what the device asks for (last: over each piece's own look) */
+/* more contrast, or less transparency: stronger words and edges, nothing see-through */
+@media (prefers-contrast: more) {
+  :root, :root[data-theme] { --text-secondary: var(--text-primary); --text-dim: var(--text-primary);
+    --hairline: color-mix(in srgb, var(--text-primary) 55%, transparent); --hairline-strong: color-mix(in srgb, var(--text-primary) 75%, transparent); }
+  .switch input:not(:checked) { background: color-mix(in srgb, var(--text-primary) 50%, var(--bg-base)); }
+}
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  :root, :root[data-theme] { --bg-card: var(--bg-base); }
+  .savebar { backdrop-filter: none; }
+}
+/* less motion: every change at once (a scroll to a place: core.glide) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+  .btn:active { transform: none; }
+}
