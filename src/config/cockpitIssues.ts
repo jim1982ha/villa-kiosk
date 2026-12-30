@@ -17,7 +17,7 @@ import { cardCheck } from "@/fm/faultTiming";
 import { faultSource } from "@/fm/issueSource";
 import type { FmData } from "@/fm/fmTypes";
 import type { HassEntity } from "@/types/ha.types";
-import { groupAttention, ticketCases, type AttentionItem, type OnWatch, type TicketCase, type VillaAttention } from "./attention";
+import { attentionSeverity, groupAttention, ticketCases, type AttentionItem, type OnWatch, type TicketCase, type VillaAttention } from "./attention";
 import { CARD_TONE_RANK, closedCards, cockpitCard, confirmingCards, nameSaid, ticketCard as cardOf, type CardView, type KeptCard, type TicketAt } from "./cockpitCard";
 import { faultName, namedByClock } from "@/fm/fmEngine";
 import { entityReads, reported } from "@/ha/entityReads";
@@ -35,7 +35,7 @@ export interface CockpitIssues {
   /** The faults that are over, the last closed first: the Closed section's, with what VESTA told of them. */
   closed: CardView[];
   /** The alerts of the tickets' cards (`tickets`: in progress, being confirmed or closed, the Tickets tab's, one list):
-   *  their one card is in the Tickets tab, so VESTA's message of one is listed in the Inbox only on its device's card while that device is wrong
+   *  their one card is in the Tickets tab, so VESTA's message of one is listed in the Inbox only on its device's card while that device is red
    *  (messagesModel.messagePlaces "ticket", for a profile with the Tickets tab) and a link to one lands there (caseHome). */
   ticketAlerts: number[];
   /** Each ticket's one card (cockpitCard.ticketCard), in progress, being confirmed and closed, listed nowhere in the
@@ -97,7 +97,7 @@ export function cockpitIssues(view: Pick<VillaAttention, "attentionItems" | "dev
   return {
     // ⚠️ IN THEIR COLOUR'S ORDER (owner, 2026-11-05): red, amber, grey, then what is being handled; within a colour the
     // grouping's own order (attention.groupAttention), a stable sort
-    open: groupAttention([...split.inbox, ...(withTickets ? wrongAgain(split.tickets, ticketed) : ticketedLive(split.tickets))])
+    open: groupAttention([...split.inbox, ...(withTickets ? redAgain(split.tickets, ticketed) : ticketedLive(split.tickets))])
       // each kept while its problems, the clock and the Agent's timing say the same (cardsKept)
       .map((g) => (opts.kept ? opts.kept(g.key, [g, cadence, at], () => cockpitCard(g, cadence, now)) : cockpitCard(g, cadence, now))).sort((a, b) => CARD_TONE_RANK[a.tone ?? "warn"] - CARD_TONE_RANK[b.tone ?? "warn"]),
     // ⚠️ RIGHT AGAIN IS ON WATCH (owner, 2026-11-12): a fault waiting out the Agent's clear wait (attention's `clearing`)
@@ -119,14 +119,14 @@ function ticketedLive(cases: readonly TicketCase[]): AttentionItem[] {
   return [...new Set(cases.flatMap((c) => c.live))];
 }
 
-/** ⚠️ A TICKET'S DEVICE WRONG AGAIN IS A CARD IN OPEN ISSUES (owner, 2026-12-15: "Instead of showing a link in this
- *  screen: show it as a card, like it was before"; it was a link line since 2026-12-14): a leak sounding, a lock jammed,
- *  a device offline on a ticket's device is its device's ordinary card, its live state with the ticket's line folded on
- *  it (attention.groupAttention), "Ticket in progress" its move and Edit Ticket its button, counted as an open issue.
- *  Its device reading right again, the ticket is the Tickets tab's alone. `ticketed`: the problems ticketCases took out
- *  of the Inbox. Pure. */
-function wrongAgain(cases: readonly TicketCase[], ticketed: readonly AttentionItem[]): AttentionItem[] {
-  const wrong = cases.filter((c) => c.live.length > 0);
+/** ⚠️ A TICKET IS IN OPEN ISSUES ONLY WHILE ITS DEVICE IS RED (owner, 2026-12-31: a ticket about an offline sensor
+ *  was a card there and in Tickets, one about a pump's power in Tickets alone: "so that it's consistent"). An alarm
+ *  (a leak, a jammed lock) or a critical device offline must be seen at once (attention.attentionSeverity): its device's ordinary card (2026-12-15: a card, never a link), its live state with
+ *  the ticket's line folded on it (attention.groupAttention), "Ticket in progress" its move and Edit Ticket its button,
+ *  counted as an open issue. Any other device offline, or reading right, the ticket is the Tickets tab's alone, whose card says
+ *  "Unavailable". `ticketed`: the problems ticketCases took out of the Inbox. Pure. */
+function redAgain(cases: readonly TicketCase[], ticketed: readonly AttentionItem[]): AttentionItem[] {
+  const wrong = cases.filter((c) => c.live.some((i) => attentionSeverity(i) === "danger"));
   const ids = new Set(wrong.map((c) => c.ticketId));
   const live = new Set(wrong.flatMap((c) => c.live));
   return ticketed.filter((i) => live.has(i)

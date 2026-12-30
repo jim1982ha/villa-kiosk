@@ -170,7 +170,8 @@ export const CARD_TONE_RANK: Record<CardTone, number> = { danger: 0, warn: 1, lo
 function cardTone(lead: LineSources | null, lines: readonly CardLine[]): CardTone {
   if (lines.length > 0 && lines.every((l) => l.records?.some((r) => r.stage === "ticket"))) {
     // ⚠️ A TICKET'S DEVICE WRONG AGAIN IS ITS LIVE STATE'S COLOUR (owner, 2026-12-15, its card back in Open issues): a
-    // leak sounding on a ticket's sensor is red, a device gone grey; the ticket alone is being handled
+    // leak sounding on a ticket's sensor is red (only red has a card there with the Tickets tab: cockpitIssues.redAgain);
+    // the ticket alone is being handled
     const live = lines.flatMap((l) => (l.own?.sources ?? []).flatMap((s, i) => (s === "live" ? [l.own!.severities[i] ?? l.own!.severities[0]] : [])));
     return (["danger", "warn", "lost"] as const).find((t) => live.includes(t)) ?? "handled";
   }

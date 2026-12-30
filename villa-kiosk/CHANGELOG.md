@@ -1,3 +1,7 @@
+## 2.496.1131
+
+- Cockpit: a ticket whose device is only offline is in **Tickets** alone, no longer also in **Issues**, and is not counted there. A ticket's device with an alarm (a leak, a jammed lock), or a critical device offline, still shows in Issues too.
+
 ## 2.496.1130
 
 - Cockpit › Tickets: a ticket someone opened that VESTA's own check then closed now has a **Reopen** button. It is a ticket in progress again, with all its buttons, its next check, the same opener and the same dates, and it counts in the tab's number. VESTA's checks do not close it again, and the facility manager is told on Telegram that it was reopened.

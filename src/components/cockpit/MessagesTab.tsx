@@ -92,7 +92,7 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
 
 /** ⚠️ A LINK, NEVER A SECOND CARD (owner, 2026-12-14: "there can be links of course, when relevant"): a line of Open
  *  issues that counts problems whose one card is on another Cockpit tab ("2 maintenance tasks late", each task's card
- *  on the Schedule tab's board; a ticket's device wrong again, its ticket's card), its words the link (TextLink, the
+ *  on the Schedule tab's board; a ticket's device red again, its ticket's card), its words the link (TextLink, the
  *  one link). No buttons, no Status: those are the card's. `onOpen` absent (a profile without that tab): its words
  *  alone. */
 function IssueLink({ card, onOpen }: { card: CardView; onOpen?: () => void }) {
