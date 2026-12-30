@@ -18,7 +18,7 @@ import { useState } from "react";
 import { useFmData } from "@/fm/FmDataContext";
 import { WORK_ACTIONS } from "@/fm/deviceWork";
 import { useRecordRoom } from "@/config/VillaModel";
-import { faultTitle, parseAmount } from "@/fm/fmEngine";
+import { faultTitle, isTicketResolved, parseAmount } from "@/fm/fmEngine";
 import type { FmTicket, FmTicketStatus } from "@/fm/fmTypes";
 import { WHO_OPENED } from "@/fm/faultNotes";
 import EvidenceRow from "./EvidenceRow";
@@ -62,7 +62,9 @@ export default function StageForm({
   const [category, setCategory] = useState<"minor" | "major">("minor");
   const [failed, setFailed] = useState<string | null>(null);
 
-  const copy = STAGE_COPY[to];
+  // a closed ticket put back in progress says Reopen, and asks no opener: it keeps its own (fmEngine.openingStep)
+  const again = to === "in_progress" && isTicketResolved(ticket);
+  const copy = STAGE_COPY[again ? "open" : to];
   // ⚠️ A TICKET CLOSES WITHOUT A WORD FIRST (owner, 2026-12-06, option E2): Close still opens this form, its first button
   // closes the ticket at once as a Done (DONE_STEP, the cards' own Done: one resolve step, nothing asked); the fields
   // under it are for saying what was done
@@ -103,8 +105,7 @@ export default function StageForm({
   };
 
   return (
-    <FmForm under onCancel={onClose}>
-      <h3>{copy.title}</h3>
+    <FmForm title={copy.title} under onCancel={onClose}>
       {closesNow && (
         <>
           <Button className="fm-bar-main fm-close-now" icon={<Check size={16} aria-hidden />} busy={closingNow}
@@ -113,10 +114,10 @@ export default function StageForm({
         </>
       )}
       {/* the name typed, never offered (WorkerName) */}
-      <div className="named-field">
+      {!again && <div className="named-field">
         <span>{asksCost ? "Who did the work" : WHO_OPENED} (optional)</span>
         <WorkerName value={who} onChange={setWho} />
-      </div>
+      </div>}
       <NotesField
         label={copy.note}
         value={note}

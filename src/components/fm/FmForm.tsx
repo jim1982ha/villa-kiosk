@@ -20,11 +20,20 @@
 // at the top, so both are seen.
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { FormStrip, type StripTone } from "./RecordCard";
 import { useTypedForm, useWindowLeave } from "@/components/common/Window";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { scrollBehaviour } from "@/hooks/useInView";
 
-export default function FmForm({ children, under = false, onCancel }: {
+export default function FmForm({ title, when, tone = "moving", onHoldWhen, children, under = false, onCancel }: {
+  /** ⚠️ ITS HEADING IS A CARD'S STRIP, DRAWN HERE FOR EVERY FORM (owner, 2026-12-31: "it shall use the same code
+   *  consistently, so it's always formatted consistently"): RecordCard's own strip, blue unless its card is another colour. */
+  title: ReactNode;
+  /** The strip's pill (a ticket's: who opened it and when), and what holding it does. */
+  when?: string;
+  onHoldWhen?: () => void;
+  /** Its colour: the card's whose place it takes. */
+  tone?: StripTone;
   children: ReactNode;
   /** Drawn under the card it is about, which comes into view with it. */
   under?: boolean;
@@ -50,5 +59,8 @@ export default function FmForm({ children, under = false, onCancel }: {
   }, []);
   const leave = useWindowLeave();
   useBackToClose(leave(onCancel ?? (() => {})), !!onCancel);
-  return <div ref={ref} tabIndex={-1} className={`fm-form${under ? " fm-form-under" : ""}`} {...useTypedForm()}>{children}</div>;
+  return <div ref={ref} tabIndex={-1} className={`fm-form${under ? " fm-form-under" : ""}`} {...useTypedForm()}>
+    <FormStrip title={title} when={when} tone={tone} onHold={onHoldWhen} />
+    {children}
+  </div>;
 }

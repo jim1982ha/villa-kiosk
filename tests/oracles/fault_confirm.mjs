@@ -373,6 +373,25 @@ console.log("\n  a closed record told once, on both Closed sections (architectur
      && c.inbox === c.tickets && c.inbox === `Cleared | On ${momentText(T0)}`, [m, v, c]);
   ck("  ...and the same Reopen rule: a person's own ticket (nothing checks it again), never one VESTA checks",
      m.ticketsReopen === "Reopen" && v.ticketsReopen === "" && c.inboxReopen === "" && c.ticketsReopen === "", [m, v, c]);
+  // owner, 2026-12-31: a ticket VESTA's check closed while a person was on it had only Edit: "make sure there is also the proper button back in it"
+  const { ticketActions } = await import("@/fm/deviceWork");
+  const { applyFmCommand } = await import("@/fm/fmCommands");
+  const { openedBy } = await import("@/fm/faultNotes");
+  const lost = { ...mine, id: "l1", source: "vesta_agent", confirmsBy: iso(T0 + 86_400_000), updates: [opened, { ...taken, who: "First name" },
+    { at: iso(T0), status: "resolved", kind: "cleared", note: "Cleared: the check no longer sees it.", photoIds: [], by: "VESTA Agent" }] };
+  const press = closedActions(workRecord(lost), closedTold(lost).reopen)[0];
+  ck("a ticket VESTA closed by itself: Reopen, a ticket in progress again", press?.label === "Reopen" && press.step.to === "in_progress", press);
+  const back = applyFmCommand({ ...EMPTY_FM_DATA, tickets: [lost] }, { type: "advanceTickets", ids: ["l1"], to: press.step.to, step: { photoIds: [] } },
+    { now: iso(T0 + 60_000), id: () => "n", by: "ops" }).tickets[0];
+  const { recordLife } = await import("@/fm/fmEngine");
+  const doneAt = iso(T0 + 3_600_000);
+  const ended = applyFmCommand({ ...EMPTY_FM_DATA, tickets: [back] }, { type: "advanceTickets", ids: ["l1"], to: "resolved", step: { photoIds: [] } },
+    { now: doneAt, id: () => "n2", by: "ops" }).tickets[0];
+  ck("  ...closed again, its time in the monthly recap counts from its opening", recordLife(ended).ticketMs === Date.parse(doneAt) - Date.parse(taken.at), recordLife(ended).ticketMs);
+  ck("  ...its buttons back, its opener and dates kept, a person's reopening for the VESTA Agent, no longer closing",
+     ticketActions([workRecord(back)]).map((a) => a.label).join() === "Close,Edit,No action needed,Need help"
+     && openedBy(back).who === "First name" && openedBy(back).at === taken.at && back.openedAt === lost.openedAt
+     && back.updates.at(-1).kind === "reopened" && back.confirmsBy === undefined && back.resolvedAt === undefined, back);
 }
 
 console.log("\n  gone or back as the Agent says:");

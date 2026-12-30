@@ -97,11 +97,11 @@ ck("a ticket in progress (Tickets): Close (its resolve form; owner, 2026-11-04),
    // owner, 2026-12-30: a ticket of one record has its Edit next to Close; of several, each record its own (TicketsTab)
    && said(W.ticketActions([{ id: "a", stage: "ticket" }])).join(" | ") === `Close → a (resolved) | Edit → a | No action needed → a ${TK_CLOSE} | Need help → a`);
 ck("  ...a closed record: Reopen, on it alone — and nothing else on a record that is not where the card expects it",
-   said(W.closedActions({ id: "r", stage: "closed" }, true)).join() === "Reopen → r (open)"
-   && W.closedActions({ id: "r", stage: "fault" }, true).length === 0 && W.ticketActions([{ id: "f", stage: "fault" }]).length === 0
+   said(W.closedActions({ id: "r", stage: "closed" }, "open")).join() === "Reopen → r (open)"
+   && W.closedActions({ id: "r", stage: "fault" }, "open").length === 0 && W.ticketActions([{ id: "f", stage: "fault" }]).length === 0
    && W.overviewActions([{ id: "r", stage: "closed" }]).length === 0);
 ck("  ...ONE wording per action: every button of a kind says the same, whichever card draws it",
-   Object.entries(W.WORK_ACTIONS).every(([kind, spec]) => [acts, cardActions(taken), W.ticketActions([{ id: "a", stage: "ticket" }]), W.closedActions({ id: "r", stage: "closed" }, true)]
+   Object.entries(W.WORK_ACTIONS).every(([kind, spec]) => [acts, cardActions(taken), W.ticketActions([{ id: "a", stage: "ticket" }]), W.closedActions({ id: "r", stage: "closed" }, "open")]
      .flat().filter((a) => a.kind === kind).every((a) => a.label === spec.label && JSON.stringify(a.step) === JSON.stringify(spec.step))));
 
 console.log("\n  one answer to \"fault, ticket or closed\":");
@@ -682,7 +682,7 @@ console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
   ck("an issue card: Done, Not a problem, Open Ticket, then Need help (owner, 2026-11-05), each with its icon, in the card's bar, Done first and green, named for a screen reader",
      /^<button type="button" class="btn fm-bar-main"[^>]*><svg[^>]*lucide-check/.test(drawButtons(ovActs, null, { name: "Pump" }))
      && (drawButtons(ovActs).match(/fm-bar-main/g) ?? []).length === 1 && /^<button type="button" class="btn fm-bar-main"/.test(drawButtons(tkActs))
-     && !/fm-bar-main/.test(drawButtons(W.closedActions({ id: "r", stage: "closed" }, true)))
+     && !/fm-bar-main/.test(drawButtons(W.closedActions({ id: "r", stage: "closed" }, "open")))
      && seen(drawButtons(ovActs, null, { name: "Pump" })) === "|[icon] Done|[icon] Not a problem|[icon] Open Ticket|[icon] Need help|"
      // its words are its name (owner, 2026-12-06: one wording on every screen, no short word beside it to hide)
      && /aria-label="Done “Pump”"/.test(drawButtons(ovActs, null, { name: "Pump" })) && /<span class="work-words">Open Ticket<\/span>/.test(drawButtons(ovActs))
@@ -736,7 +736,7 @@ console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
        { pad, iconGap, hair, full, narrowBelow, tiles, room360: room(360) });
   }
   ck("  ...a ticket: Close, Edit, No action needed and Need help, each with its icon; a closed record: Reopen",
-     seen(drawButtons(tkActs)) === "|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|" && seen(drawButtons(W.closedActions({ id: "r", stage: "closed" }, true))) === "|[icon] Reopen|", seen(drawButtons(tkActs)));
+     seen(drawButtons(tkActs)) === "|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|" && seen(drawButtons(W.closedActions({ id: "r", stage: "closed" }, "open"))) === "|[icon] Reopen|", seen(drawButtons(tkActs)));
   // each close asks the question of the button pressed (owner, 2026-11-04: Not a problem a button of its own, no
   // longer a second yes under Done's question; tests/oracles/not_a_problem.mjs)
   const asked = (kind, key = "device:x") => ({ key, kind });
@@ -848,7 +848,8 @@ console.log("\n  every button, pressed (fm/workPress: one outcome per press, on 
      pressAll(tk) === "Close: stage t → resolved | Edit: go editTicket t | No action needed: ask \"No action needed\" | Need help: write help t"
      && outcome(tk[2], { confirmed: true }) === "write close t", pressAll(tk));
   ck("  ...and never Not a problem, whatever its records", !W.ticketActions([{ id: "t", stage: "ticket" }, { id: "f", stage: "fault" }]).some((a) => a.kind === "notAProblem"));
-  ck("a closed record's Reopen opens the stage form back to open", pressAll(W.closedActions({ id: "r", stage: "closed" }, true)) === "Reopen: stage r → open");
+  ck("a closed record's Reopen opens the stage form back to open", pressAll(W.closedActions({ id: "r", stage: "closed" }, "open")) === "Reopen: stage r → open");
+  ck("  ...a ticket VESTA closed by itself: back to in progress", pressAll(W.closedActions({ id: "r", stage: "closed" }, "in_progress")) === "Reopen: stage r → in_progress");
   const calls = [];
   const rec = (name) => async (...args) => (calls.push(`${name} ${J(args)}`), { done: name !== "helpTickets", note: name === "helpTickets" ? "Not saved" : null });
   const writers = { closeTickets: rec("closeTickets"), advanceTickets: rec("advanceTickets"), helpTickets: rec("helpTickets"), addTicket: rec("addTicket"), send: null };

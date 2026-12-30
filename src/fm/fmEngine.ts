@@ -417,13 +417,13 @@ export function stepWho(t: Pick<FmTicket, "whoChanges">, u: Pick<FmTicketUpdate,
 
 /** The step that opened the ticket: the first that took it on since it was last a fault or closed. A second one on a
  *  ticket already in progress (two devices at once) opens nothing: read as the opener, it changed the name with no code
- *  and no trace. Undefined for a fault nobody took on, or a record kept from before steps were. */
+ *  and no trace. A ticket reopened as a ticket keeps its opener: the reopening is not an opening. Undefined for a fault nobody took on, or a record kept from before steps were. */
 export function openingStep(t: Pick<FmTicket, "updates">): FmTicketUpdate | undefined {
   let open: FmTicketUpdate | undefined, running = false;
   for (const u of statusChanges(t)) {
     const takes = u.status === "in_progress" && u.kind !== "reopened";
     if (takes && !running) open = u;
-    running = takes;
+    running = u.status === "in_progress";
   }
   return open;
 }
@@ -477,7 +477,7 @@ export function stepsInTimeOrder(t: Pick<FmTicket, "updates">): readonly FmTicke
  * third round of "189 closed tickets" (owner, 2026-11-01). Every count, list, recap and readiness line reads this.
  *
  * The owner's rule (2026-10-14, 2026-11-01): a problem is a FAULT until a person presses Open Ticket; then it is a
- * TICKET (in progress); a CLOSED TICKET is one closed while it was in progress (a ticket reopened is a fault again,
+ * TICKET (in progress); a CLOSED TICKET is one closed while it was in progress (a ticket reopened is a fault again unless reopened as a ticket,
  * and closed then, a closed fault); a ticket's time runs from its Open Ticket to its close, never the days it waited
  * as a fault. A record with no steps kept (older than them) was never a ticket: nothing says anyone took it on.
  *
@@ -564,17 +564,19 @@ function lifeOf(t: FmTicket, upTo?: number): RecordLife {
   // a ticket: in progress now, or the step before its last close took it on
   const takenOn = closedLast > 0 && steps[closedLast - 1].status === "in_progress" ? steps[closedLast - 1] : undefined;
   const ticket = stage === "closed" ? !!takenOn : stage === "ticket";
+  // a ticket put back in progress has been one since it was first opened, not since its reopening
+  const began = (u: FmTicketUpdate) => (u.kind === "reopened" ? openingStep(t) ?? u : u).at;
   let ticketFrom: string | undefined;
-  if (stage === "closed" && takenOn) ticketFrom = takenOn.at;
+  if (stage === "closed" && takenOn) ticketFrom = began(takenOn);
   else if (stage === "ticket") {
     // the step that began the run of in-progress steps it stands in
     let k = steps.length - 1;
     while (k > 0 && steps[k - 1].status === "in_progress") k--;
-    if (k >= 0 && steps[k]?.status === "in_progress") ticketFrom = steps[k].at;
+    if (k >= 0 && steps[k]?.status === "in_progress") ticketFrom = began(steps[k]);
   }
   const ticketMs = (() => {
     if (stage !== "closed" || !takenOn || !closing) return null;
-    const ms = Date.parse(closing.at) - Date.parse(takenOn.at);
+    const ms = Date.parse(closing.at) - Date.parse(began(takenOn));
     return Number.isFinite(ms) && ms >= 0 ? ms : null;
   })();
   return {
@@ -832,7 +834,7 @@ export function withTicketAdvanced(
       costId: costId ?? t.costId,
       updates: [...(t.updates ?? []), {
         at, status: to, ...step, ...(by ? authorStamp(by) : {}),
-        ...(to === "open" && isTicketResolved(t) ? { kind: "reopened" as const } : {}),
+        ...(!resolving && isTicketResolved(t) ? { kind: "reopened" as const } : {}),
       }],
     })),
     completions: resolving

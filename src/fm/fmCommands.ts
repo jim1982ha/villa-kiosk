@@ -30,7 +30,7 @@ export type FmCommand =
    *  whoever opened it; without it, a FAULT waiting on the Overview (a guest's report). `then`: Done or Need help
    *  pressed on a card with no record yet (owner, 2026-10-30) — the fault raised and, in the same write, resolved as
    *  work done or asked for help on. */
-  | { type: "addTicket"; ticket: Omit<FmTicket, "id" | "openedAt" | "status">; asTicket?: boolean; then?: "done" | "help" }
+  | { type: "addTicket"; ticket: Omit<FmTicket, "id" | "openedAt" | "status">; asTicket?: boolean; then?: "done" | "help"; who?: string }
   /** `opener`: who opened it, corrected (withOpenerNamed): only with a superadmin code. */
   | { type: "updateTicket"; id: string; patch: Partial<FmTicket>; opener?: string }
   | { type: "advanceTickets"; ids: readonly string[]; to: FmTicketStatus; step: TicketStep; cost?: TicketCost }
@@ -77,7 +77,7 @@ export function applyFmCommand(d: FmData, c: FmCommand, k: FmActor): FmData {
       const id = k.id("tk");
       const added: FmData = { ...d, tickets: [...d.tickets, {
         ...c.ticket, id, status, openedAt: k.now,
-        updates: [{ at: k.now, status, photoIds: [], ...(by ? authorStamp(by) : {}) }],
+        updates: [{ at: k.now, status, photoIds: [], ...(c.who?.trim() ? { who: c.who.trim() } : {}), ...(by ? authorStamp(by) : {}) }],
       }] };
       return c.then === "done" ? withTicketsAdvanced(added, [id], "resolved", DONE_STEP, undefined, k, by)
         : c.then === "help" ? withTicketsHelped(added, [id], k, by) : added;

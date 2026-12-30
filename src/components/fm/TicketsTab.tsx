@@ -41,7 +41,7 @@ import { useAgent } from "@/agent/AgentContext";
 import { useNow } from "@/hooks/useInterval";
 import { closedActions, editRecord, helpAsked, ticketActions, ticketsByDevice, workRecord, type DeviceWork } from "@/fm/deviceWork";
 import type { FmTicket } from "@/fm/fmTypes";
-import RecordCard, { DeviceChip, RecordGroup } from "./RecordCard";
+import RecordCard, { DeviceChip, RecordGroup, stripTone } from "./RecordCard";
 import { RecordNotes } from "./RecordMeta";
 import FaultForm from "./FaultForm";
 import { useListEditor } from "./ListEditor";
@@ -165,7 +165,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
     // top of the tab, out of view); the form brings itself into view (FmForm), and closes when its record leaves the
     // list (ListEditor)
     return editor.inPlace(t.id, card(t, actions, framed, stated),
-      () => <FaultForm editing={t} unlocked={unlocked?.id === t.id ? unlocked.token : undefined} deviceOptions={deviceOptions} onDone={editor.close} />);
+      () => <FaultForm editing={t} tone={stripTone(cardFace(cardOf(t)).status)} unlocked={unlocked?.id === t.id ? unlocked.token : undefined} deviceOptions={deviceOptions} onDone={editor.close} />);
   };
 
   /** `stated`: the record says its state (its first line, its next check) and who moved it; false for a ticket's records
@@ -273,9 +273,9 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
       ))}</div>}
 
       <FoldedList title="Closed" rows={closed} empty="No ticket closed yet." show={closedShow} guard={work.guarded}
-        tip="Finished tickets, the latest closed first. A ticket reopened is a fault again, in Inbox › Open issues.">
+        tip="Finished tickets, the latest closed first. A ticket reopened is a fault again, in Inbox › Open issues; one VESTA cleared by itself is a ticket in progress again.">
         {(t) => (
-          // reopened, it is a fault again: back in Open issues (the VESTA Agent reads it, never guesses)
+          // reopened, it is a fault again, back in Open issues, or a ticket again (closedTold) (the VESTA Agent reads it, never guesses)
           <InView key={t.id} active={isShown([t])}>
             {record(t, <WorkButtons actions={[...closedActions(workRecord(t), closedTold(t).reopen), editRecord(t.id)]} cardKey={`closed:${t.id}`} work={work} onOpen={open} />)}
             <CardStage work={work} holds={(key) => key === `closed:${t.id}`} />

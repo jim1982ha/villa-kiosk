@@ -1,3 +1,9 @@
+## 2.496.1130
+
+- Cockpit › Tickets: a ticket someone opened that VESTA's own check then closed now has a **Reopen** button. It is a ticket in progress again, with all its buttons, its next check, the same opener and the same dates, and it counts in the tab's number. VESTA's checks do not close it again, and the facility manager is told on Telegram that it was reopened.
+- Every form in the Cockpit (Open a ticket, Edit ticket, Close, spend, tasks) has the same coloured header as the cards.
+- Open a ticket: you can say who opened it.
+
 ## 2.496.1129
 
 - **Holding "opened by …" on a ticket's card changes the name, and never erases the ticket.** It asks for the superadmin code, then opens the ticket at the name.
