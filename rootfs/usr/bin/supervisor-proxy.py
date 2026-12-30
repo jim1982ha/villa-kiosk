@@ -2895,10 +2895,24 @@ def _fm_writer_merge(request: web.Request, stored, value):
     the stored ones; _fm_guest_write_ok then judges the merged document exactly
     as before (open, reported by a guest, no cost, at most
     FM_GUEST_MAX_NEW_TICKETS).
+
+    ⚠️ ONE RECORD PUT BACK WITHOUT SENDING THE OTHERS (owner, 2026-12-31: a ticket erased in error): an owner's or
+    manager's document marked `addsOnly` is merged the same way, for every collection. A record the store holds is
+    never replaced and none is removed, whatever the document leaves out.
     """
-    if _may(_role_for(request), "manageFacility") or not isinstance(stored, dict) \
-            or not isinstance(value, dict):
+    if not isinstance(stored, dict) or not isinstance(value, dict):
         return value
+    if _may(_role_for(request), "manageFacility"):
+        if value.get("addsOnly") is not True:
+            return value
+        have = _fm_ids(stored)
+        merged = {**stored, **{k: v for k, v in value.items() if k not in stored and k != "addsOnly"}}
+        for name in FM_RECORD_COLLECTIONS:
+            sent = value.get(name) if isinstance(value.get(name), list) else []
+            fresh = [r for r in sent if not isinstance(r, dict) or str(r.get("id")) not in have[name]]
+            if fresh:
+                merged[name] = list(stored.get(name) or []) + fresh
+        return merged
     have = _fm_ids(stored)["tickets"]
     sent = value.get("tickets") if isinstance(value.get("tickets"), list) else []
     added = [t for t in sent if isinstance(t, dict) and str(t.get("id")) not in have]

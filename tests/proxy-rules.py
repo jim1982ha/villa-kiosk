@@ -809,6 +809,15 @@ try:
     proxy._role_for = lambda _r: "owner"
     ck("the owner reads and writes the whole record, untouched",
        proxy._fm_reader_view(None, STORED) is STORED and proxy._fm_writer_merge(None, STORED, {"x": 1}) == {"x": 1})
+    # owner, 2026-12-31: a ticket erased in error, put back without sending the other records
+    back = {"id": "t9", "status": "in_progress", "title": "Pump", "openedAt": "2026-12-29T18:02:43+00:00", "photoIds": [], "updates": []}
+    added = proxy._fm_writer_merge(None, STORED, {"addsOnly": True, "tickets": [back, {"id": "t1", "status": "resolved"}]})
+    ck("  ...a document that only adds puts its new record back: nothing else changed, removed or replaced",
+       added == {**STORED, "tickets": STORED["tickets"] + [back]}, added)
+    ck("  ...judged as any other write: no superadmin code, no refusal", proxy._fm_write_guard(None, {}, STORED, added) is None)
+    proxy._role_for = lambda _r: "guest"
+    slipped = proxy._fm_writer_merge(None, STORED, {"addsOnly": True, "tickets": [report], "costs": [{"id": "k9"}]})
+    ck("  ...a guest gains nothing by it: its report alone is taken", slipped == {**STORED, "tickets": STORED["tickets"] + [report]}, slipped)
 finally:
     proxy._role_for = _real_role_for
 # The record's retention windows, published beside it (2.496.428): the app's Tickets figures name the period they

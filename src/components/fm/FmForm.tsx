@@ -38,7 +38,8 @@ export default function FmForm({ children, under = false, onCancel }: {
     const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     const shown = (under && node.previousElementSibling) || node;
     shown.scrollIntoView?.({ block: "start", behavior: scrollBehaviour() });
-    node.focus({ preventScroll: true });
+    // a box that took the focus as it opened keeps it (who opened a ticket, its code given on the card)
+    if (!node.contains(document.activeElement)) node.focus({ preventScroll: true });
     // closed: the focus back on what opened it, unless the person has already put it somewhere else
     return () => {
       const at = document.activeElement;

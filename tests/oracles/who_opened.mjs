@@ -138,6 +138,25 @@ const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
      && !/fm-record-state/.test(await row("recap", "# Recap")));
 }
 
+{
+  // owner, 2026-12-31: the pill held to correct the name erased the ticket, the card under it being held to erase
+  const { default: RecordCard } = await import("@/components/fm/RecordCard");
+  const find = (el, is) => { if (Array.isArray(el)) { for (const x of el) { const f = find(x, is); if (f) return f; } return null; }
+    if (!el || typeof el !== "object" || !el.props) return null;
+    return is(el) ? el : find(Object.values(el.props).filter((v) => v && typeof v === "object"), is); };
+  const pillOf = (extra) => { const strip = find(RecordCard({ title: "Pump", when: "Today", erase: { title: "Erase", detail: "", run: async () => {} }, ...extra }), (e) => e.type?.name === "CardStrip");
+    const pill = find(strip.type(strip.props), (e) => e.type?.name === "WhenPill"); return pill.type(pill.props); };
+  let kept = false; pillOf({}).props.onPointerDown?.({ stopPropagation: () => { kept = true; } });
+  ck("a card's date pill, pressed, never starts its card's hold to erase", kept);
+  let ran = 0, span; kept = false;
+  const held = pillOf({ onHoldWhen: () => { ran++; } });
+  const { act, React, render } = mountRoot();
+  globalThis.window.HTMLIFrameElement = class {};   // the pretend villa's window is not the global one
+  await render(React.createElement(() => { span = held.type(held.props); return null; }));
+  await act(async () => { span.props.onPointerDown({ clientX: 0, clientY: 0, stopPropagation: () => { kept = true; } }); await new Promise((r) => setTimeout(r, 750)); });
+  ck("  ...a ticket's, held, does its own, who opened it, and never its card's either", kept && ran === 1, [kept, ran]);
+}
+
 console.log("\n  the code and the save (the form's own hook, under React):");
 {
   const { React, act, render } = mountRoot();
@@ -164,5 +183,13 @@ console.log("\n  the code and the save (the form's own hook, under React):");
   answer = null; await act(async () => { save = await field.toSave(); });
   Date.now = real;
   ck("  ...a code entered too long ago is asked again, and not given: nothing is sent", save === null && asked.length === 5, [save, asked.length]);
+  // owner, 2026-12-31: the pill held on the ticket's card asks for the code there, then opens the form at the name
+  const Opened = () => { field = useOpenerName(opened, "token-card"); return null; };
+  await render(React.createElement(gate.SuperadminContext.Provider, { value: { authorize: async (i) => { asked.push(i); return null; } } }, React.createElement(Opened)));
+  const open = field.typed;
+  await act(() => field.setTyped("Fourth name"));
+  await act(async () => { save = await field.toSave(); });
+  ck("  ...the code given on its card: the box is open at once, saved with that code, not asked again",
+     open === "First name" && save?.elevation === "token-card" && asked.length === 5, [open, save, asked.length]);
 }
 done("✅ who opened a ticket is shown, corrected only with the superadmin code, and its change told");

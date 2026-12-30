@@ -35,7 +35,7 @@
 // ⚠️ ONE FOLD (owner, 2026-11-01): `folded`, a notification's or a report's until tapped: its caller hands its card whole
 // and this one place swaps its text for that cut line, so no card can fold its own way.
 
-import type { LongPressHandlers } from "@/hooks/useLongPress";
+import { useLongPress } from "@/hooks/useLongPress";
 import type { ReactNode } from "react";
 import { CircleHelp, RefreshCw, Trash2, UserRound } from "lucide-react";
 import Tip from "@/components/common/Tip";
@@ -106,6 +106,8 @@ export interface RecordCardProps {
   pills?: ReactNode;
   /** When, at the right of its strip, on every card (owner, 2026-11-01). */
   when?: string;
+  /** What holding its time does: a ticket's, changing who opened it (WhenPill). */
+  onHoldWhen?: () => void;
   /** Its words: what it says now (a ticket's details), each its own line. */
   notes?: (string | undefined | null)[];
   /** Its history, line by line, newest last (faultNotes.faultHistory, storyLines): its Status, folded under its words
@@ -295,31 +297,39 @@ function RemoveButton({ label, run }: CardRemove) {
 }
 
 /** ⚠️ A CARD'S TIME, ONE PILL ON EVERY CARD (owner, 2026-12-30: "show the date as a pill consistently"): a ticket's says who
- *  opened it too, and takes the line under the name where both do not fit (`long`). `hold`: pressed and held (Edit
- *  ticket's, FaultForm), its own finger's reach and the keyboard's. */
-function WhenPill({ when, hold }: { when: string; hold?: Omit<LongPressHandlers, "consumeClick"> }) {
+ *  opened it too, and takes the line under the name where both do not fit (`long`). ⚠️ HELD, IT NEVER ERASES ITS CARD (owner,
+ *  2026-12-31: "I long clicked to edit the person … the ticket has disappeared"): the card under it is held to erase,
+ *  with the same code, so a press on the pill stays the pill's. `onHold`: what holding it does (a ticket's: who opened it). */
+function WhenPill({ when, onHold }: { when: string; onHold?: () => void }) {
   const cls = `fm-record-when${when.length > 26 ? " long" : ""}`;
-  if (!hold) return <span className={cls}>{when}</span>;
+  return onHold ? <HeldPill when={when} className={cls} onHold={onHold} />
+    : <span className={cls} onPointerDown={(e) => e.stopPropagation()}>{when}</span>;
+}
+
+function HeldPill({ when, className, onHold }: { when: string; className: string; onHold: () => void }) {
+  const { consumeClick: _click, ...hold } = useLongPress(onHold);
   return (
-    <span className={`${cls} fm-erasable held`} role="group" aria-label={when} tabIndex={0} {...hold}
+    <span className={`${className} fm-erasable held`} role="group" aria-label={when} tabIndex={0} {...hold}
+      onPointerDown={(e) => { e.stopPropagation(); hold.onPointerDown(e); }}
       onKeyDown={(e) => { if (e.key === " ") e.preventDefault(); hold.onKeyDown(e); }}>{when}</span>
   );
 }
 
 /** A form's heading as the strip of the card whose place it takes (owner, 2026-12-30: "keep the blue header to display the
  *  title `Edit ticket`"). */
-export function FormStrip({ title, when, tone, hold }: {
-  title: string; when?: string; tone: StripTone; hold?: Omit<LongPressHandlers, "consumeClick">;
+export function FormStrip({ title, when, tone, onHold }: {
+  title: string; when?: string; tone: StripTone; onHold?: () => void;
 }) {
-  return <CardStrip name={<span role="heading" aria-level={3}>{title}</span>} when={when} tone={tone} hold={hold} />;
+  return <CardStrip name={<span role="heading" aria-level={3}>{title}</span>} when={when} tone={tone} onHold={onHold} />;
 }
 
 /** A card's strip: its icons, its alert's name, the thing's name, its time, a Settings card's remove. */
-function CardStrip({ lead, number, name, when, tone, remove, about, hold }: {
+function CardStrip({ lead, number, name, when, tone, remove, about, onHold }: {
   lead?: ReactNode; number?: string; name: ReactNode; when?: string; tone: StripTone; remove?: CardRemove;
   /** Its (?) when its first line has nothing else to say (RecordCard `pillOnly`), before its time. */
   about?: CardAbout;
-  hold?: Omit<LongPressHandlers, "consumeClick">;
+  /** What holding its time does (WhenPill). */
+  onHold?: () => void;
 }) {
   return (
     <div className={`fm-record-strip strip-${tone}`}>
@@ -327,7 +337,7 @@ function CardStrip({ lead, number, name, when, tone, remove, about, hold }: {
       {number && <span className="fm-record-number">{number}</span>}
       {name !== undefined && name !== null && name !== "" && <span className="fm-record-name">{name}</span>}
       {about && <HeadPills about={about} />}
-      {when && <WhenPill when={when} hold={hold} />}
+      {when && <WhenPill when={when} onHold={onHold} />}
       {remove && <RemoveButton {...remove} />}
     </div>
   );
@@ -400,7 +410,7 @@ function BinnedBar({ bin, children }: { bin: CardBin; children: ReactNode }) {
   );
 }
 
-export default function RecordCard({ title, status, statusTip, lead, number, device, room, when, check, origin, pills,
+export default function RecordCard({ title, status, statusTip, lead, number, device, room, when, onHoldWhen, check, origin, pills,
   notes, story, body, folded, photoIds, pages, amount, who, parts, actions, remove, bin, erase, onOpen, framed = true, tone }: RecordCardProps) {
   const whole = folded === undefined;
   const statuses = [status ?? []].flat();
@@ -434,7 +444,7 @@ export default function RecordCard({ title, status, statusTip, lead, number, dev
   const name = named ? <button type="button" className="fm-title-link" data-opens-card>{title}</button> : title;
   const inside = (
     <>
-      <CardStrip lead={lead} number={number} name={name} when={when} tone={strip} remove={remove} about={pillOnly ? about : undefined} />
+      <CardStrip lead={lead} number={number} name={name} when={when} onHold={onHoldWhen} tone={strip} remove={remove} about={pillOnly ? about : undefined} />
       <div className="fm-record-main">
         <StateLine status={statuses} tip={statusTip} check={check} about={pillOnly ? {} : about} tone={strip} />
         {/* its quiet line: " · " between its pieces (07-facility.css), nothing drawn when it has none */}

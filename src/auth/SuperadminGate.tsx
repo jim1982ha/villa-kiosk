@@ -151,13 +151,13 @@ function SuperadminPrompt({
         aria-modal="true"
         aria-label={intent.title}
       >
-        <div className="superadmin-prompt-head">
-          <ShieldAlert size={16} />
-          <span>{intent.title}</span>
-        </div>
-        {intent.detail && <p className="superadmin-prompt-detail">{intent.detail}</p>}
         {unconfigured ? (
           <>
+            <div className="superadmin-prompt-head">
+              <ShieldAlert size={16} />
+              <span>{intent.title}</span>
+            </div>
+            {intent.detail && <p className="superadmin-prompt-detail">{intent.detail}</p>}
             <ProblemLine className="superadmin-prompt-note">
               No superadmin code is set for this installation, so {intent.change ? "this cannot be changed" : "records cannot be erased"}. It is set in the VESTA app&apos;s options, in the villa&apos;s system.
             </ProblemLine>
@@ -165,8 +165,10 @@ function SuperadminPrompt({
           </>
         ) : (
           <PinPad
-            roleLabel="Authorisation required"
-            subtitle={`Enter the ${SUPERADMIN_PIN_LENGTH}-digit superadmin code`}
+            // ⚠️ WHAT THE CODE WILL DO IS THE PAD'S OWN TITLE (owner, 2026-12-31: a ticket erased by a code given to correct a
+            // name): "Authorisation required" was the large line for both, what differed in small words above the card
+            roleLabel={intent.title}
+            subtitle={`${intent.detail ? `${intent.detail.replace(/\.$/, "")}. ` : ""}${intent.change ? "" : "Gone for good, with any photos. "}Enter the ${SUPERADMIN_PIN_LENGTH}-digit superadmin code`}
             length={SUPERADMIN_PIN_LENGTH}
             backLabel="Cancel"
             helpText={`This code is held by whoever is accountable for the villa's records. It authorises this one ${intent.change ? "change" : "deletion"} and nothing else.`}

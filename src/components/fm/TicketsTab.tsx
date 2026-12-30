@@ -45,8 +45,10 @@ import RecordCard, { DeviceChip, RecordGroup } from "./RecordCard";
 import { RecordNotes } from "./RecordMeta";
 import FaultForm from "./FaultForm";
 import { useListEditor } from "./ListEditor";
+import { openerIntent } from "./useOpenerName";
+import { useSuperadmin } from "@/auth/SuperadminGate";
 import type { DeviceOption } from "./DeviceSearchPicker";
-import { faultHistory, storyLines, ticketNote } from "@/fm/faultNotes";
+import { faultHistory, openedBy, storyLines, ticketNote } from "@/fm/faultNotes";
 import { closedTold } from "@/fm/faultConfirm";
 import { SourceIcons } from "./sourceIcons";
 import WorkButtons, { CardStage, WorkButton, useCardWork } from "./WorkButtons";
@@ -111,7 +113,18 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
   // tablet, it leaves the list and its form closes
   const listed = useMemo(() => [...tickets.flatMap((g) => g.records), ...confirming.map((c) => c.ticket), ...closed].map((t) => t.id),
     [tickets, confirming, closed]);
+  // the superadmin code given by holding a card's pill, for the one form it opens: gone as soon as that form has it, so
+  // no later Edit opens unlocked
+  const [unlocked, setUnlocked] = useState<{ id: string; token: string } | null>(null);
   const editor = useListEditor(listed);
+  useEffect(() => { if (unlocked && editor.editing === unlocked.id) setUnlocked(null); }, [unlocked, editor.editing]);
+  const { authorize } = useSuperadmin();
+  /** ⚠️ A CARD'S PILL HELD CHANGES WHO OPENED IT, AS IN ITS FORM (owner, 2026-12-31: held on the card, it erased the ticket). */
+  const rename = (t: FmTicket, pill: string | undefined) => void authorize(openerIntent(pill)).then((token) => {
+    if (!token) return;
+    setUnlocked({ id: t.id, token });
+    editor.edit(t.id);
+  });
   /** The "Open a ticket" form, above the tickets: closed, or open (pointed at a device when one was named). */
   const [raising, setRaising] = useState<{ entity?: string } | null>(null);
   // ⚠️ A LINK OPENS THE TICKET'S CARD, NOT ITS FORM (review of 2026-12-14): in view and marked, on its page, its Closed
@@ -152,7 +165,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
     // top of the tab, out of view); the form brings itself into view (FmForm), and closes when its record leaves the
     // list (ListEditor)
     return editor.inPlace(t.id, card(t, actions, framed, stated),
-      () => <FaultForm editing={t} deviceOptions={deviceOptions} onDone={editor.close} />);
+      () => <FaultForm editing={t} unlocked={unlocked?.id === t.id ? unlocked.token : undefined} deviceOptions={deviceOptions} onDone={editor.close} />);
   };
 
   /** `stated`: the record says its state (its first line, its next check) and who moved it; false for a ticket's records
@@ -186,7 +199,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         // ⚠️ WHAT IT SAYS NOW, ITS HISTORY FOLDED (owner, 2026-12-08: "where are the last 2 lines coming from, knowing
         // that I can only see this when I edit the ticket?"): its words are its details, as its form holds them; its
         // steps' notes and its last rename are its Status, folded, as every Cockpit card's (faultNotes.faultHistory)
-        when={face.when} notes={[ticketNote(t)]} photoIds={t.photoIds}
+        when={face.when} onHoldWhen={openedBy(t) ? () => rename(t, face.when) : undefined} notes={[ticketNote(t)]} photoIds={t.photoIds}
         {...(told ? { body: <><RecordNotes notes={[ticketNote(t)]} /><div className="messages-card-body"><AnnouncementContent announcement={told} /></div></> }
           : { story: storyLines(faultHistory(t), faultBegan(t)) })}
         pages={t.documentIds?.map((id, i, all) => (all.length > 1 ? { id, label: `Investigation report ${i + 1}`, short: `Report ${i + 1}` }
