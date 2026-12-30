@@ -25,7 +25,7 @@ import { sinceText } from "./presence";
 import { closedTold, confirmParts, type ConfirmingFault } from "@/fm/faultConfirm";
 import { closedFaults } from "@/fm/faultStanding";
 import { STAGE_WORDS, alertNumberOf, faultAlertLabel, faultBegan, faultName, namedByClock } from "@/fm/fmEngine";
-import { faultHistory, faultMove, storyLines, type StoryStep, moveState, moveWho, type FaultMove } from "@/fm/faultNotes";
+import { faultHistory, faultMove, openedPill, storyLines, type StoryStep, moveState, moveWho, type FaultMove } from "@/fm/faultNotes";
 import type { FmData, FmTicket } from "@/fm/fmTypes";
 import type { HassEntity } from "@/types/ha.types";
 import { alertStage, statusWords, type Announcement } from "@/messages/announcements";
@@ -213,9 +213,20 @@ export function cardTop(card: Pick<CardView, "lines" | "status" | "tone" | "look
     ...(card.lines.length ? { when: rowWhen(card) } : {}),
     ...(card.nextCheck && !watch ? { check: { pill: card.nextCheck.pill, tip: card.nextCheck.tip } } : {}),
     // what made it (the (?) pill): the card's for one problem, each part's own on a card of several (cardFace)
-    ...(card.lines.length === 1 ? { origin: lineOrigin(card.lines[0].origin) } : {}),
+    ...(card.lines.length === 1 ? { origin: originSaid(card.lines[0]) } : {}),
   };
 }
+
+/** When a ticket's problem began, for its (?): its header says when it was opened (rowWhen), so another moment is said
+ *  here, on every card of it; nothing when they are the same, or for what is no ticket. Pure. */
+export function beganSaid(line: Pick<CardLine, "move" | "openedAt" | "openedBefore">): string[] {
+  const opened = line.move?.opened;
+  if (!opened || !line.openedAt || momentText(opened.at) === momentText(line.openedAt)) return [];
+  return [`The problem began ${line.openedBefore ? "before" : "on"} ${momentText(line.openedAt)}.`];
+}
+
+/** A line's (?) words: what made it, then when its problem began if its header does not say it. */
+const originSaid = (line: CardLine): string[] => [...lineOrigin(line.origin), ...beganSaid(line)];
 
 /** One part of a card's head (RecordCard's part, or a lone record's head): where it stands, its alert's name, its time,
  *  its colour, its own pill, its icons, its who line. */
@@ -247,7 +258,8 @@ export interface CardFace extends ReturnType<typeof cardTop> {
 
 /** Who moved it, under its head: the move's words never saying its state or its time again (faultNotes.moveWho). */
 const whoUnder = (move: FaultMove | null | undefined, status: readonly RecordStatus[], when: string | undefined) =>
-  moveWho(move, status.map((s) => s.text), when, momentText);
+  // a ticket's opening is its header's pill, never again under it
+  move?.kind === "opened" && move.opened ? null : moveWho(move, status.map((s) => s.text), when, momentText);
 
 export function cardFace(card: CardView): CardFace {
   const top = cardTop(card), icons = partIcons(card);
@@ -262,7 +274,7 @@ export function cardFace(card: CardView): CardFace {
       return {
         key: line.key, status: own.status, number: own.number, when: at, tone: own.tone,
         ...(line.check ? { check: { pill: line.check.pill, tip: line.check.tip } } : {}),
-        ...(alone ? {} : { origin: lineOrigin(line.origin) }),
+        ...(alone ? {} : { origin: originSaid(line) }),
         icons: icons[i] ?? null,
         // the record's own ending (the villa's visit card), a Watch card's how it was cleared, else who moved it
         who: line.who ?? (card.look === "watched" ? line.closing : whoUnder(line.move, said, at)),
@@ -474,8 +486,10 @@ export function rowTime(card: Pick<CardView, "lines">): string | null {
   return leadLine(card)?.openedAt ?? null;
 }
 
-/** The time pill of a card: its moment (rowTime), "Before" one past what the villa keeps, and never an empty pill. Pure. */
+/** The time pill of a card: a ticket's who opened it and when (owner, 2026-12-30; faultNotes.openedPill), else its moment (rowTime), "Before" one past what the villa keeps, and never an empty pill. Pure. */
 export function rowWhen(card: Pick<CardView, "lines">): string {
+  const opened = leadLine(card)?.move?.opened;
+  if (opened) return openedPill(opened);
   const at = rowTime(card);
   if (!at) return TIME_UNKNOWN;
   return leadLine(card)?.openedBefore ? `Before ${momentText(at)}` : momentText(at);
@@ -635,7 +649,7 @@ export interface TicketAt {
  *  next check) while the notice of the same ticket's alert drew its device's Inbox card, another head. This is the
  *  ticket's one card: the Tickets tab draws its head (cardFace) and so does the notice of its alert
  *  (messagesModel.cardOfMessage), and a link to it says `link`. Its name the ticket's, its alert's name its chip, its
- *  time when its problem began, its icon where it came from; its first line its device's live state in that state's
+ *  time who opened it and when, its icon where it came from; its first line its device's live state in that state's
  *  colour, then how it was last moved (its stage: faultNotes.moveState); its device right again or the ticket closed and
  *  confirmed, when it closes with its (i) and how it was cleared under it, as the Watch says it, its next check kept;
  *  under Closed, its close. Its device's live state stays on its first line whatever VESTA's message says

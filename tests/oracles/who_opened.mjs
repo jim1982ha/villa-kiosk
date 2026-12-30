@@ -86,15 +86,20 @@ const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
   const { default: FaultForm } = await import("@/components/fm/FaultForm");
   const { default: StageForm } = await import("@/components/fm/StageForm");
   const form = (editing) => markup(h(FaultForm, { editing, deviceOptions: [], onDone() {} }));
+  // owner, 2026-12-30: "show it as a pill next to the date, in the header … the pill must be: opened by ###, on ###";
+  // "inverse Title and Device field, in edit mode"; "keep the blue header to display the title Edit ticket"
+  const { momentText } = await import("@/utils/dateText");
+  const pill = `opened by First name, on ${momentText(AT)}`;
   const mine = await form(opened);
   const said = text(mine);
-  ck("Edit ticket: the name right under the Title, plain text and no box for it",
-     /\|Title\|Who opened it\|First name\|Details \(optional\)\|/.test(said) && !/value="First name"/.test(mine), said);
+  ck("Edit ticket: its card's blue header holds the title and one pill, who opened it and when; then Title, then Device; no box for the name",
+     said.startsWith(`|Edit ticket|${pill}|Title|Device (search, or type one not listed)|`) && /class="fm-record-strip strip-moving"/.test(mine)
+     && !/value="First name"/.test(mine) && !said.includes("Who opened it"), said);
   const { who: _w, ...nameless } = opened.updates[0];
-  ck("  ...no name: Not given, with the profile that opened it", text(await form({ ...opened, updates: [nameless] })).includes("|Who opened it|Not given (Owner)|"));
-  ck("  ...a fault nobody took on, and a new ticket: no such line",
-     !text(await form({ ...opened, status: "open", updates: [{ ...nameless, status: "open" }] })).includes("Who opened it")
-     && !text(await form(undefined)).includes("Who opened it"));
+  ck("  ...no name given: the profile that opened it", text(await form({ ...opened, updates: [nameless] })).includes(`|opened by Owner, on ${momentText(AT)}|`));
+  const fault = text(await form({ ...opened, status: "open", updates: [{ ...nameless, status: "open" }] })), fresh = text(await form(undefined));
+  ck("  ...a fault nobody took on: its date alone in the pill; a new ticket: its device first, as before",
+     /^\|Edit fault\|\d\d\/\d\d\/\d{4} \d\d:\d\d\|Title\|/.test(fault) && /^\|Open a ticket\|Device/.test(fresh) && !/opened by/.test(fault + fresh), [fault, fresh]);
   const stage = async (to) => text(await markup(h(StageForm, { tickets: [opened], to, onClose() {} })));
   ck("opening a ticket asks \"Who opened it\", closing it \"Who did the work\"",
      (await stage("in_progress")).includes("|Who opened it (optional)|") && (await stage("resolved")).includes("|Who did the work (optional)|"));
@@ -109,6 +114,15 @@ const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
   ck("a corrected name is told in an alert's ticket too, after VESTA's own Status lines, once",
      /Alert sent[\s\S]*Who opened it changed from Not given to Second name \(by Owner\) · /.test(alerts) && alerts.split("Who opened it changed").length === 2, alerts);
   delete gate.whoChanges;
+  ck("  ...its card's header has the same pill, once, and not again in its (?)", text(tab).split(pill).length === 2, text(tab));
+  const { cardFace, ticketCard, beganSaid } = await import("@/config/cockpitCard");
+  const { faultMove } = await import("@/fm/faultNotes");
+  const began = "2026-01-02T03:04:00.000Z", older = { ...opened, openedAt: began };
+  const face = cardFace(ticketCard(older)), same = ticketCard({ ...opened, openedAt: AT });
+  ck("  ...its (?) says when the problem began when that is another moment, and nothing otherwise", face.when === pill && face.parts[0].who == null
+     && beganSaid(ticketCard(older).lines[0]).join() === `The problem began on ${momentText(began)}.` && beganSaid(same.lines[0]).length === 0, face);
+  const inbox = cardFace({ ...ticketCard(older), lines: [{ ...ticketCard(older).lines[0], origin: ["Made by a check."], move: faultMove(older) }] });
+  ck("  ...on its Inbox card too, after what made it", inbox.origin?.join("|") === `Made by a check.|The problem began on ${momentText(began)}.`, inbox.origin);
   ck("a Tickets card is not one big button: no tap on it or its name opens it, its Edit does, next to Close; its photo has its own",
      !/fm-openable|data-opens-card/.test(tab) && /\|Close\|(\[icon\]\|)?Edit\|/.test(text(tab)) && /class="fm-thumb-open"/.test(tab), text(tab));
 }

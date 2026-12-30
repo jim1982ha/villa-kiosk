@@ -1,3 +1,10 @@
+## 2.496.1128
+
+- **Who opened a ticket, and when, is one pill in its header**: "opened by …, on …", on its card, in its alert's message and while you edit it. When the problem began at another time, the card's (?) says so.
+- **Edit ticket keeps the card's blue header**, with its title and that pill. Hold the pill and enter the superadmin code to correct the name.
+- **While editing, Title comes first, then Device.**
+- **Every Cockpit card shows its date as a pill.**
+
 ## 2.496.1127
 
 - **Edit ticket shows who opened it**, right below the Title: "Who opened it" (it was "Who's handling it" when a ticket

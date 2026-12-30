@@ -25,7 +25,7 @@ import { useInView } from "@/hooks/useInView";
 import { Wrench } from "lucide-react";
 import { useConfig } from "@/config/ConfigContext";
 import { recordDevicePill } from "@/config/attention";
-import { toldStory, cardFace, type CardView } from "@/config/cockpitCard";
+import { beganSaid, toldStory, cardFace, type CardView } from "@/config/cockpitCard";
 import { cardOfTicket } from "@/config/cockpitIssues";
 import { useVillaModel } from "@/config/VillaModel";
 import { recordCardRoom } from "@/config/deviceGroups";
@@ -178,6 +178,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         {...(isShown([t]) ? { tone: "cockpit-focus" } : {})}
         number={face.number}
         who={stated ? who : null}
+        origin={view.lines.flatMap(beganSaid)}
         {...(stated && face.statusTip ? { statusTip: face.statusTip } : {})}
         {...(stated && check ? { check } : {})}
         // where it comes from, the icon its Inbox card leads with (owner, 2026-11-01, the audit)

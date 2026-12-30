@@ -87,7 +87,8 @@ Keep this file short: add a rule only when the owner states one, and remove rule
   and the next check in its pills, the words (what it says now, never the device's name again, never "What to do"),
   the photos, the Status folded (its history: VESTA's story, a record's step notes and last rename, owner 2026-12-08;
   no room and "To:" line first, owner 2026-12-18), the buttons. No room line and no who line: the room and who moved it
-  are said in the (?) (owner, 2026-12-07).
+  are said in the (?) (owner, 2026-12-07). The strip's time is a pill; a ticket's reads "opened by …, on …", and its (?)
+  says when the problem began if that is another moment (owner, 2026-12-30).
 - Status colours come from one table; amber means "needs attention", and pulsing means "act now" (owner, 2026-11-15:
   the alarm purple merged into amber). The app's own errors are amber, like anything that needs attention; red means
   only "in use" (owner, 2026-11-22).
