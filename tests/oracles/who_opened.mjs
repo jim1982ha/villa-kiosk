@@ -100,6 +100,17 @@ const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
   const fault = text(await form({ ...opened, status: "open", updates: [{ ...nameless, status: "open" }] })), fresh = text(await form(undefined));
   ck("  ...a fault nobody took on: its date alone in the pill; a new ticket: its device first, as before",
      /^\|Edit fault\|\d\d\/\d\d\/\d{4} \d\d:\d\d\|Title\|/.test(fault) && /^\|Open a ticket\|Device/.test(fresh) && !/opened by/.test(fault + fresh), [fault, fresh]);
+  // owner, 2026-12-31: "i don't see this field in the ticket (re)creation"; "make sure the header is also well formatted"
+  const blank = await markup(h(FaultForm, { deviceOptions: [], onDone() {} }));
+  ck("a new ticket: the same blue header, and who opened it asked, optional", /class="fm-record-strip strip-moving"/.test(blank)
+     && text(blank).includes("|Title|Who opened it (optional)|Details"), text(blank));
+  const made = (who) => applyFmCommand(doc(), { type: "addTicket", asTicket: true, who, ticket: { title: "Pump", photoIds: [] } }, { now: AT, id: () => "n", by: "owner" }).tickets.at(-1);
+  ck("  ...the name given is its opener, none is the profile's", faultMove(made(" First name ")).who === "First name" && faultMove(made("")).who === "Owner", made("x"));
+  const shut = { ...opened, status: "resolved", resolvedAt: LATER, updates: [...opened.updates, { at: LATER, status: "resolved", kind: "cleared", photoIds: [], by: "VESTA Agent" }] };
+  const again = text(await markup(h(StageForm, { tickets: [shut], to: "in_progress", onClose() {} })));
+  ck("a closed ticket put back in progress: Reopen, its opener not asked again", again.includes("Reopen") && !again.includes("Who opened it"), again);
+  const red = await markup(h(FaultForm, { editing: opened, tone: "danger", deviceOptions: [], onDone() {} }));
+  ck("  ...an edited one keeps its card's colour", /strip-danger/.test(red) && !/strip-moving/.test(red));
   const stage = async (to) => text(await markup(h(StageForm, { tickets: [opened], to, onClose() {} })));
   ck("opening a ticket asks \"Who opened it\", closing it \"Who did the work\"",
      (await stage("in_progress")).includes("|Who opened it (optional)|") && (await stage("resolved")).includes("|Who did the work (optional)|"));
@@ -116,7 +127,6 @@ const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
   delete gate.whoChanges;
   ck("  ...its card's header has the same pill, once, and not again in its (?)", text(tab).split(pill).length === 2, text(tab));
   const { cardFace, ticketCard, beganSaid } = await import("@/config/cockpitCard");
-  const { faultMove } = await import("@/fm/faultNotes");
   const began = "2026-01-02T03:04:00.000Z", older = { ...opened, openedAt: began };
   const face = cardFace(ticketCard(older)), same = ticketCard({ ...opened, openedAt: AT });
   ck("  ...its (?) says when the problem began when that is another moment, and nothing otherwise", face.when === pill && face.parts[0].who == null

@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { useFmData } from "@/fm/FmDataContext";
 import type { FmTicket } from "@/fm/fmTypes";
-import { alertLabel, alertNumberOf, faultName, faultBegan, recordLife, stageOf } from "@/fm/fmEngine";
+import { alertLabel, alertNumberOf, faultName, faultBegan, recordLife } from "@/fm/fmEngine";
 import { recordDevicePill } from "@/config/attention";
 import { useVillaModel } from "@/config/VillaModel";
 import { useConfig } from "@/config/ConfigContext";
@@ -26,15 +26,16 @@ import OpenerName from "./OpenerName";
 import { useOpenerName } from "./useOpenerName";
 import FormActions from "./FormActions";
 import FmForm from "./FmForm";
-import { FormStrip, Pill, stripTone } from "./RecordCard";
-import { stagePillClass } from "@/fm/faultNotes";
+import { Pill, type StripTone } from "./RecordCard";
 import { momentText } from "@/utils/dateText";
 
-export default function FaultForm({ editing, unlocked, presetEntity, deviceOptions, onDone }: {
+export default function FaultForm({ editing, tone, unlocked, presetEntity, deviceOptions, onDone }: {
   /** The record being edited; absent when raising a new fault. */
   editing?: FmTicket;
   /** The superadmin code given on its card, to change who opened it (useOpenerName). */
   unlocked?: string;
+  /** The colour of the card it takes the place of (FmForm). */
+  tone?: StripTone;
   /** Raise a fault already pointed at this device (a device window's Open Ticket). The title stays EMPTY on purpose:
    *  someone reporting by hand usually describes what Home Assistant cannot see (a dripping tap), and a
    *  pre-written guess tends to be saved as it is. */
@@ -59,6 +60,8 @@ export default function FaultForm({ editing, unlocked, presetEntity, deviceOptio
   const { config } = useConfig();
   const { entities } = useHA();
   const [note, setNote] = useState(editing?.note ?? "");
+  /** A new ticket's: who opened it (owner, 2026-12-31), as the form under a problem's card asks (StageForm). */
+  const [who, setWho] = useState("");
   const [photoIds, setPhotoIds] = useState<string[]>(editing?.photoIds ?? []);
   const opener = useOpenerName(editing, unlocked);
   // held, the header's pill asks for the superadmin code, then who opened it can be typed; a tap does nothing. Once: the
@@ -104,13 +107,10 @@ export default function FaultForm({ editing, unlocked, presetEntity, deviceOptio
     </label>
   );
   return (
-    <FmForm onCancel={onDone}>
-      {editing
-        ? <FormStrip title={heading} when={opener?.pill ?? momentText(faultBegan(editing))} tone={stripTone([{ text: heading, tone: stagePillClass(stageOf(editing)) }])} onHold={onHold} />
-        : <h3>{heading}</h3>}
+    <FmForm title={heading} when={editing && (opener?.pill ?? momentText(faultBegan(editing)))} tone={tone} onHoldWhen={onHold} onCancel={onDone}>
       {/* editing, its title first, as its card says it (owner, 2026-12-30); opening one, the device it is about */}
       {editing ? <>{titleField}{opener?.typed != null && <OpenerName typed={opener.typed} setTyped={opener.setTyped} />}{deviceField}</>
-        : <>{deviceField}{titleField}</>}
+        : <>{deviceField}{titleField}<OpenerName optional typed={who} setTyped={setWho} /></>}
       <NotesField
         label="Details (optional)"
         value={note}
@@ -141,7 +141,7 @@ export default function FaultForm({ editing, unlocked, presetEntity, deviceOptio
           if (renamed === null) return;
           // Same fields either way — updateTicket leaves status, openedAt and resolvedAt alone, so correcting a
           // description never rewrites the record's history.
-          const { done, note: why } = editing ? await updateTicket(editing.id, fields, renamed) : await addTicket(fields, { asTicket: true });
+          const { done, note: why } = editing ? await updateTicket(editing.id, fields, renamed) : await addTicket(fields, { asTicket: true, who });
           // Closed only when saved or queued: a refused save used to throw away what was typed (2.496.252).
           if (done) onDone(); else setFormError(why);
         }}

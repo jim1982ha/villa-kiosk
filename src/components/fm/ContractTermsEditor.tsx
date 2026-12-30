@@ -57,9 +57,8 @@ export default function ContractTermsEditor() {
     );
   }
   return (
-    <FmForm>
-      {/* its explanation is its (i), never a paragraph (owner, 2026-10-22) */}
-      <h3 className="with-tip">Spend settings
+    // its explanation is its (i), never a paragraph (owner, 2026-10-22)
+    <FmForm title={<span className="with-tip">Spend settings
         <InfoTip label="About the spend settings">
           Shared by every device. {terms.currency
             ? <>Amounts are in {terms.currency}, the villa's currency.</>
@@ -67,7 +66,7 @@ export default function ContractTermsEditor() {
           {" "}Spend is recorded as Minor (routine work, counted against the cap) or Major (larger work, always outside
           the cap).
         </InfoTip>
-      </h3>
+      </span>}>
       <div className="slider-pair">
         <label className="named-field">
           <span>Monthly cap on minor spend{terms.currency ? ` (${terms.currency})` : ""}</span>

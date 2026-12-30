@@ -57,8 +57,7 @@ export function useScheduleForm() {
   };
 
   const form = (
-    <FmForm>
-      <h3>{editingId ? "Edit task" : "New maintenance task"}</h3>
+    <FmForm title={editingId ? "Edit task" : "New maintenance task"}>
 
       <label className="named-field">
         <span>Task</span>

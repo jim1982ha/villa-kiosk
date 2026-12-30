@@ -55,8 +55,7 @@ function CompletionForm({
   const amountIdr = parseAmount(amount);
 
   return (
-    <FmForm onCancel={onCancel}>
-      <h3>Log: {schedule?.title}</h3>
+    <FmForm title={`Log: ${schedule?.title ?? ""}`} onCancel={onCancel}>
 
       {/* the name typed, never offered (WorkerName); `by` is the signed-in profile, stamped by the store */}
       <div className="named-field">

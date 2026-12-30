@@ -82,7 +82,7 @@ export function deviceTickets(records: readonly FmTicket[], cardOf: CardOf, isDe
  *  done; `closeTicket`: that ticket's records closed with nothing done and no cost, fmCommands' closeTickets). A late
  *  maintenance task's Log is its card's, on the Schedule tab (components/fm/WorkButtons WorkButton "logTask"). */
 export type WorkActionKind = "done" | "needHelp" | "notAProblem" | "doneNew" | "helpNew" | "openTicket" | "raiseTicket"
-  | "editTicket" | "editRecord" | "ticketDone" | "closeTicket" | "reopen";
+  | "editTicket" | "editRecord" | "ticketDone" | "closeTicket" | "reopen" | "reopenTicket";
 
 /** What a button does once pressed (carried out as fm/workPress.pressOutcome says): record a stage change (StageForm, to `to`), open the record's form, open
  *  the ticket form pointed at a device, ask for help on the records (a "help" step: the VESTA Agent asks the owner to
@@ -153,6 +153,8 @@ export const WORK_ACTIONS: Record<WorkActionKind, WorkActionSpec> = {
   // what it records in its words (owner, 2026-11-01): "Close" read as the normal end of a ticket, beside Done
   closeTicket: { label: NO_ACTION_NEEDED, step: { kind: "close", ask: { question: "Close this ticket? Nothing was done, no cost is recorded.", confirmLabel: NO_ACTION_NEEDED } } },
   reopen: { label: "Reopen", step: { kind: "stage", to: "open" } },
+  // a ticket VESTA cleared by itself: a ticket again, never a fault nobody took on (faultConfirm.closedTold)
+  reopenTicket: { label: "Reopen", step: { kind: "stage", to: "in_progress" } },
 };
 
 /** A button on a card: what it is, and the records it acts on (never empty) — raiseTicket's: the device. */
@@ -248,10 +250,13 @@ export function ticketActions(records: readonly WorkRecord[]): WorkAction[] {
  *  on a ticket of several, next to Reopen on a closed one (TicketsTab). */
 export const editRecord = (id: string): WorkAction => action("editRecord", [id]);
 
-/** A closed record's one button: "Reopen" — it is a fault again, back on the Inbox — when it may be taken back
- *  (`reopen`: faultConfirm.closedTold, the one rule of both Closed sections). */
-export function closedActions(record: WorkRecord, reopen: boolean): WorkAction[] {
-  return record.stage === "closed" && reopen ? [action("reopen", [record.id])] : [];
+/** What a closed record is once reopened: a fault again, a ticket again, or not reopened by hand (null). */
+export type ReopensAs = "open" | "in_progress" | null;
+
+/** A closed record's one button: "Reopen", when it may be taken back (`reopen`: faultConfirm.closedTold, the one rule of
+ *  both Closed sections): a fault again, back on the Inbox, or a ticket in progress again. */
+export function closedActions(record: WorkRecord, reopen: ReopensAs): WorkAction[] {
+  return record.stage === "closed" && reopen ? [action(reopen === "open" ? "reopen" : "reopenTicket", [record.id])] : [];
 }
 
 /** A stored record as a card's buttons see it. */

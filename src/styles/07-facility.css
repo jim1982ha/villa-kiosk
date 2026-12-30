@@ -484,8 +484,7 @@
   padding: 16px; border-radius: var(--card-radius);
   background: var(--bg-card); border: 1px solid var(--hairline-strong);
 }
-.fm-form h3 { margin: 0; font-size: var(--text-md); }
-/* a form in its card's place keeps that card's strip, across its top (RecordCard FormStrip) */
+/* a form's heading, a card's strip across its top (FmForm) */
 .fm-form > .fm-record-strip { margin: -16px -16px 0; border-radius: calc(var(--card-radius) - 1px) calc(var(--card-radius) - 1px) 0 0; }
 .fm-form > .fm-record-strip:has(> .fm-record-when.long) > .fm-record-name { min-width: max-content; }
 /* a card's stage form (Open Ticket, a ticket's Close, Reopen), under the card whose button opened it: the list's own

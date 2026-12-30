@@ -27,9 +27,9 @@
 import { AGENT_STAMP, type AgentCadence } from "@/agent/agentApi";
 import { clockTime, momentText } from "@/utils/dateText";
 import { withinLook } from "./faultTiming";
-import { NO_ACTION_NEEDED, NOT_A_PROBLEM } from "./deviceWork";
+import { NO_ACTION_NEEDED, NOT_A_PROBLEM, type ReopensAs } from "./deviceWork";
 import { agentOwned } from "./issueSource";
-import { closedAsLasting, isClearedStep, isTicketResolved, lastResolution } from "./fmEngine";
+import { closedAsLasting, isClearedStep, isTicketResolved, lastResolution, recordLife } from "./fmEngine";
 import type { FmTicket } from "./fmTypes";
 import { authorWords } from "@/auth/roles";
 
@@ -76,16 +76,19 @@ export function clearingFault(t: FmTicket, at: number, holds: NonNullable<Confir
  *  Reopen, Tickets › Closed "Closed by Owner, on … · Resolved" with one, of the same record. How `t` was closed (its
  *  last resolution: the word of the action, who, when), read by both Closed sections, the Watch list and every card's
  *  strip (faultNotes.faultMove); `reopen`: it may be taken back, exactly when nothing will check it again: closed as
- *  "Not a problem while it lasts" (owner, 2026-11-04), or a record a person raised, which VESTA has no check of. */
-export function closedTold(t: FmTicket): ClosedFault & { reopen: boolean } {
+ *  "Not a problem while it lasts" (owner, 2026-11-04), or a record a person raised, which VESTA has no check of.
+ *  ⚠️ OR A TICKET VESTA CLEARED BY ITSELF (owner, 2026-12-31: "make sure there is also the proper button back in it"): its
+ *  check no longer saw the problem while a person was still on it, and nobody could take it back. It is a TICKET again,
+ *  its opener and dates kept. The value: what it becomes, null when it may not be taken back. */
+export function closedTold(t: FmTicket): ClosedFault & { reopen: ReopensAs } {
   // told once per record (records are never changed in place): where every closed record stands is asked at every
   // device report (faultStanding), 500 of them
   let told = TOLD.get(t);
   if (!told) TOLD.set(t, told = Object.freeze(closeOf(t)));
   return told;
 }
-const TOLD = new WeakMap<FmTicket, ClosedFault & { reopen: boolean }>();
-function closeOf(t: FmTicket): ClosedFault & { reopen: boolean } {
+const TOLD = new WeakMap<FmTicket, ClosedFault & { reopen: ReopensAs }>();
+function closeOf(t: FmTicket): ClosedFault & { reopen: ReopensAs } {
   const close = lastResolution(t);
   const cleared = !!close && isClearedStep(close);
   const agents = cleared && !close.who && close.by === AGENT_STAMP;
@@ -94,7 +97,8 @@ function closeOf(t: FmTicket): ClosedFault & { reopen: boolean } {
     word: close?.lasting ? NOT_A_PROBLEM : agents ? "Cleared" : cleared ? NO_ACTION_NEEDED : "Done",
     who: agents ? "" : close?.who || authorWords(close),
     closedAt: Date.parse(close?.at ?? t.resolvedAt ?? ""),
-    reopen: isTicketResolved(t) && (closedAsLasting(t) || !agentOwned(t)),
+    reopen: !isTicketResolved(t) ? null : closedAsLasting(t) || !agentOwned(t) ? "open"
+      : agents && recordLife(t).ticket ? "in_progress" : null,
   };
 }
 

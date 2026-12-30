@@ -318,7 +318,7 @@ function HeldPill({ when, className, onHold }: { when: string; className: string
 /** A form's heading as the strip of the card whose place it takes (owner, 2026-12-30: "keep the blue header to display the
  *  title `Edit ticket`"). */
 export function FormStrip({ title, when, tone, onHold }: {
-  title: string; when?: string; tone: StripTone; onHold?: () => void;
+  title: ReactNode; when?: string; tone: StripTone; onHold?: () => void;
 }) {
   return <CardStrip name={<span role="heading" aria-level={3}>{title}</span>} when={when} tone={tone} onHold={onHold} />;
 }
