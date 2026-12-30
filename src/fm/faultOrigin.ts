@@ -11,6 +11,7 @@
 
 import { authorWords } from "@/auth/roles";
 import { faultSource } from "./issueSource";
+import { stepWho } from "./fmEngine";
 import { automationName } from "@/config/EntityMap";
 import type { FaultRaiser, FmTicket } from "./fmTypes";
 
@@ -38,7 +39,7 @@ function checkSaid(r: FaultRaiser): string {
 
 /** What made fault `t`: the VESTA Agent's alert (its automation), its check (its skill and check), a chat, a person in
  *  the Cockpit, a guest. `friendlyOf`: an entity's friendly name in the villa's live states. Pure. */
-export function faultOrigin(t: Pick<FmTicket, "source" | "origin" | "alertNumber" | "reportedBy" | "updates" | "raisedBy">,
+export function faultOrigin(t: Pick<FmTicket, "source" | "origin" | "alertNumber" | "reportedBy" | "updates" | "raisedBy" | "whoChanges">,
   friendlyOf: (entityId: string) => string | undefined): string {
   const r = t.raisedBy;
   switch (faultSource(t)) {
@@ -57,7 +58,7 @@ export function faultOrigin(t: Pick<FmTicket, "source" | "origin" | "alertNumber
     case "fm":
     case "person": {
       const first = t.updates?.[0];
-      const who = (first?.who ?? "").trim() || authorWords(first);
+      const who = stepWho(t, first) || authorWords(first);
       return who ? `Opened by ${who} in the Cockpit.` : "Opened by a person in the Cockpit. Who was not recorded.";
     }
     default:

@@ -107,7 +107,9 @@
 .fm-origin-tip .fm-tip-who > svg { flex: none; }
 /* 3-4. its quiet line and its words, padded inside the frame; nothing to say, no padding */
 .fm-record-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 16px 14px; }
-.fm-record-main:empty { display: none; }
+/* ...a quiet line whose one piece draws nothing (AgentMark on a person's record) is no line either (owner, 2026-12-30: a
+   saved snapshot's card held an empty strip) */
+.fm-record-meta:empty, .fm-record-main:empty, .fm-record-main:has(> .fm-record-meta:empty:only-child) { display: none; }
 /* an issue's name: the way to its device, not underlined (owner, 2026-11-02). ⚠️ A FINGER'S REACH, THE SAME LOOK: the
    card's only way to its device was its 22px line; 11px above and under it are pressed too, given back by a negative
    margin so nothing moves, and the name's clip (its two-line overflow) widened by as much so it does not cut them */
@@ -203,6 +205,9 @@
 /* A card's Need help that nothing has answered yet ("🆘 Need help asked …", WorkButtons) */
 .fm-work-asked { font-size: var(--text-xs); color: var(--text-secondary); }
 /* a form's title: an alert's number stays, fixed, before the words that can be changed */
+/* A form's value that is not a box: who opened a ticket (OpenerName), a finger's height to hold, its text where a box has it */
+.fm-locked-value { display: flex; align-items: center; min-height: var(--touch-min); padding: 0 var(--field-pad);
+  border-radius: var(--field-radius); color: var(--text-secondary); font-size: var(--field-text); overflow-wrap: anywhere; }
 .fm-title-field { display: flex; align-items: center; gap: 8px; }
 .fm-title-field input { flex: 1 1 auto; min-width: 0; }
 .fm-record-group { display: flex; flex-direction: column; gap: 10px; }
@@ -291,11 +296,9 @@
   padding: 0; border: none; background: none; cursor: zoom-in;
 }
 
-/* Read-only strips sit INSIDE a list row, so they use smaller thumbs — a
-   68px square per photo would make a three-photo fault taller than the text
-   that describes it. */
-.fm-evidence.readonly .fm-thumb { width: 44px; height: 44px; border-radius: var(--radius-sm); }
-.fm-evidence.readonly .fm-evidence-strip { gap: 6px; margin-top: 4px; }
+/* A card's photos, in the middle of their line (owner, 2026-12-30: "a bit bigger, and centered on their line"; they were
+   44px squares at its left): the size of a form's. */
+.fm-evidence.readonly .fm-evidence-strip { justify-content: center; margin-top: 4px; }
 
 /* Full-size evidence viewer. Above every modal (the Facility workspace is
    itself a modal, and this opens from inside it) and inset by the safe area so
@@ -526,7 +529,7 @@
   border: 1px solid var(--hairline); color: inherit; text-decoration: none; font-size: var(--text-sm); font-weight: 600; }
 .fm-evidence-strip { display: flex; flex-wrap: wrap; gap: 8px; }
 .fm-thumb {
-  position: relative; width: 68px; height: 68px; border-radius: var(--field-radius);
+  position: relative; width: 96px; height: 96px; border-radius: var(--field-radius);
   overflow: hidden; background: var(--bg-input); border: 1px solid var(--hairline);
   flex: 0 0 auto;
 }

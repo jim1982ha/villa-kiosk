@@ -10,8 +10,8 @@
 import { NEED_HELP } from "./deviceWork";
 import { closedTold } from "./faultConfirm";
 import { MOVING_PILL, QUIET_PILL, pillClass } from "./tone";
-import { STAGE_WORDS, type FmStage, isTicketResolved, helpIsLatest, recordLife, stageOf, standingHelp, statusChanges, stepsInTimeOrder } from "./fmEngine";
-import type { FmTicket, FmTicketUpdate } from "./fmTypes";
+import { STAGE_WORDS, type FmStage, isTicketResolved, helpIsLatest, recordLife, stageOf, standingHelp, statusChanges, stepsInTimeOrder, stepWho, openingStep } from "./fmEngine";
+import type { FmTicket, FmTicketUpdate, FmWhoChange } from "./fmTypes";
 import { authorWords } from "@/auth/roles";
 import { cardWords } from "@/messages/announcements";
 import { agentOwned } from "./issueSource";
@@ -73,7 +73,9 @@ export function faultMove(t: FmTicket): FaultMove | null {
   }
   // closed: told as every Closed section tells it (faultConfirm.closedTold), the action's word and who
   if (isTicketResolved(last)) { const c = closedTold(t); return said("closed", c.word, last.at, c.who); }
-  const who = last.who || authorWords(last);
+  // a ticket's opener is one answer for the card and its form: the step that opened it (fmEngine.openingStep)
+  const by = last.status === "in_progress" && last.kind !== "reopened" ? openingStep(t) ?? last : last;
+  const who = stepWho(t, by) || authorWords(by);
   if (last.kind === "reopened") return said("reopened", "Reopened", last.at, who);
   return last.status === "in_progress" ? said("opened", "Ticket opened", last.at, who) : null;
 }
@@ -103,8 +105,22 @@ export function moveWho(m: FaultMove | null | undefined, strip: readonly string[
 /** "renamed by Owner" when the step says who (its profile's name today, roles.authorWords). */
 const renamedBy = (u: FmTicketUpdate) => (authorWords(u) ? ` (renamed by ${authorWords(u)})` : "");
 
+/** The name of the field, and of its line in the Status: one wording (StageForm, FaultForm, openerChanged). */
+export const WHO_OPENED = "Who opened it";
+export const NOT_GIVEN = "Not given";
+
+/** A correction of who opened a ticket, as its Status says it (owner, 2026-12-30). */
+function openerChanged(c: FmWhoChange): string {
+  const by = authorWords(c);
+  return `${WHO_OPENED} changed from ${c.was || NOT_GIVEN} to ${c.who || NOT_GIVEN}${by ? ` (by ${by})` : ""}`;
+}
+
 /** One line of a record's Status: what happened, and when. */
-export interface StoryStep { note: string; at: string }
+export interface StoryStep {
+  note: string; at: string;
+  /** A correction of who opened it: said after VESTA's own Status of an alert too, which never tells it (cockpitCard.toldStory). */
+  correction?: true;
+}
 
 /** ⚠️ A RECORD'S HISTORY IS ITS STATUS, NEVER ITS WORDS (owner, 2026-12-08: a ticket card listed "Improve Matter coverage
  *  … (31/10/2026 10:04)" and "Was: … (renamed by VESTA Agent, …)" under its details, lines its edit form never shows):
@@ -122,7 +138,15 @@ export function ticketNote(t: Pick<FmTicket, "note" | "source">): string | undef
   return t.note !== undefined && agentOwned(t) ? cardWords(t.note) : t.note;
 }
 
-export function faultHistory(t: Pick<FmTicket, "updates">): StoryStep[] {
+export function faultHistory(t: Pick<FmTicket, "updates" | "whoChanges">): StoryStep[] {
+  const named = (t.whoChanges ?? []).map((c) => ({ at: c.at, note: openerChanged(c), correction: true as const }));
+  if (!named.length) return stepsHistory(t);
+  // among the steps by their moment (stable: a line whose time cannot be read stays first, as stepsInTimeOrder)
+  const when = (s: StoryStep) => Date.parse(s.at) || 0;
+  return [...stepsHistory(t), ...named].sort((a, b) => when(a) - when(b));
+}
+
+function stepsHistory(t: Pick<FmTicket, "updates">): StoryStep[] {
   const ups = stepsInTimeOrder(t);
   const titled = ups.map(titleOf);
   // ⚠️ A REOPENING THAT GIVES A NEW TITLE IS A RENAME TOO (review 31): it is a status step, and its `was` the title it

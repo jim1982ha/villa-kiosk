@@ -555,6 +555,53 @@ async def main() -> None:
     status, _ = await call("POST", "/announcement-press", guest, {"key": "run-3", "command": "/unlock_gate"})
     ck("the villa's system not reached: 502, so the tablet says it was not sent", status == 502, status)
 
+    # ── who opened a ticket, corrected: the superadmin code, asked by the server (owner, 2026-12-30: "it shall not be
+    # editable, unless user long press on it and enter the superadmin PIN code") ─────────────────────────────────────
+    print("  /fm-data, who opened a ticket:")
+    pin_was, proxy._configured_superadmin_pin = proxy._configured_superadmin_pin, lambda: "123456"
+    _, body = await call("GET", "/fm-data", ops)
+    opened = {"id": "tk-opener", "title": "Pump", "status": "in_progress", "openedAt": "2026-12-01T08:00:00Z", "photoIds": [],
+              "updates": [{"at": "2026-12-01T08:00:00Z", "status": "in_progress", "photoIds": [], "by": "Owner", "who": "First name"}]}
+    bare = {**opened, "id": "tk-bare", "updates": [{k: v for k, v in opened["updates"][0].items() if k != "who"}]}
+    others = [t for t in body["data"].get("tickets", [])]
+
+    async def put_tickets(*tickets, **more):
+        _, now = await call("GET", "/fm-data", ops)
+        return await call("PUT", "/fm-data", ops, {"data": {**now["data"], "tickets": others + list(tickets)}, "rev": now["rev"], **more})
+
+    status, _ = await put_tickets(opened, bare)
+    ck("a ticket opens with a name, or none, with no code", status == 200, status)
+    change = {"of": opened["updates"][0]["at"], "who": "Second name", "was": "First name", "at": "2026-12-02T08:00:00Z"}
+    renamed = {**opened, "whoChanges": [change]}
+    status, said = await put_tickets(renamed, bare)
+    ck("a corrected name without the code: refused, in words", status == 403 and "superadmin code" in said.get("error", ""), (status, said))
+    for what, changed in (("the step's own name", {**opened, "updates": [{**opened["updates"][0], "who": "Second name"}]}),
+                          ("the step moved", {**opened, "updates": [{**opened["updates"][0], "at": "2026-12-01T09:00:00Z"}]}),
+                          ("the step gone", {**opened, "updates": []})):
+        status, _ = await put_tickets(changed, bare)
+        ck(f"  ...{what}: refused", status == 403, status)
+    status, _ = await put_tickets(opened, {**bare, "updates": [{**bare["updates"][0], "who": "A name"}]})
+    ck("  ...a name given where there was none: refused", status == 403, status)
+    status, _ = await put_tickets({**opened, "title": "Pump, noisy", "updates": opened["updates"] + [
+        {"at": "2026-12-02T09:00:00Z", "status": "resolved", "photoIds": [], "who": "Worker"}],
+        "status": "resolved", "resolvedAt": "2026-12-02T09:00:00Z"}, bare)
+    ck("  ...the ticket's title, and a new step with its own name: no code", status == 200, status)
+    status, _ = await put_tickets(opened, bare)
+    ck("  ...a worker's name on a close taken away: refused too", status == 403, status)
+    token = proxy._mint_elevation()
+    _, now = await call("GET", "/fm-data", ops)
+    held = next(t for t in now["data"]["tickets"] if t["id"] == "tk-opener")
+    status, _ = await put_tickets({**held, "whoChanges": [change]}, bare, elevation=token)
+    ck("with the code: saved", status == 200, status)
+    status, _ = await put_tickets({**held, "whoChanges": [{**change, "who": "Third name"}]}, bare, elevation=token)
+    ck("  ...one code, one change; and the trace itself cannot be rewritten without one", status == 403, status)
+    status, _ = await put_tickets(held, bare)
+    ck("  ...nor taken away", status == 403, status)
+    proxy._configured_superadmin_pin = lambda: ""
+    status, _ = await put_tickets({**held, "whoChanges": []}, bare, elevation=proxy._mint_elevation())
+    ck("  ...and with no superadmin code set in the app: never", status == 403, status)
+    proxy._configured_superadmin_pin = pin_was
+
     # ── a message erased: held, then the superadmin code (owner, 2026-10-29: a stale card is removed as a Facility
     # record is, never by a button) ─────────────────────────────────────────────────────────────────────────────────
     print("  /message-erase, a kept message removed with the superadmin code:")

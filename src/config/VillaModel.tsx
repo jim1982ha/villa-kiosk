@@ -190,15 +190,16 @@ export function useVillaModelValue(sets: VillaSets): VillaModel {
   const onlyOn = config.onlyOn;
   const model = useMemo((): VillaModel => {
     // one answer per profile, built once per model (deviceAccess indexes the links)
+    const marks = marksOf(facts, placedIds, issues.amber);
     const access = new Map<Role | null, DeviceAccess>();
     const accessFor = (role: Role | null) => {
       let a = access.get(role);
-      if (!a) access.set(role, a = deviceAccess({ role, entityMap, entities, map, filter, onlyOn }));
+      if (!a) access.set(role, a = deviceAccess({ role, entityMap, entities, map, filter, onlyOn, marks }));
       return a;
     };
     return {
       ...sets, villaRead, identity, devices, visibleDevices, attention, settings, issues, accessFor,
-      marks: marksOf(facts, placedIds, issues.amber),
+      marks,
       marksFor: (role) => {
         const sees = accessFor(role);
         return marksOf(facts, placedIds, faultsFor(attention, (id) => sees.has(id)));

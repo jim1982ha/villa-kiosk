@@ -93,7 +93,9 @@ ck("  ...pressed, Open Ticket opens the Tickets tab's ticket form pointed at the
 ck("a ticket in progress (Tickets): Close (its resolve form; owner, 2026-11-04), No action needed, Need help, never Not a problem (owner, 2026-11-04) — each on every record of it, its own Close question",
    said(W.ticketActions([{ id: "a", stage: "ticket" }, { id: "b", stage: "ticket" }])).join(" | ")
    === `Close → a,b (resolved) | No action needed → a,b ${TK_CLOSE} | Need help → a,b`
-   && W.WORK_ACTIONS.ticketDone.label === "Close" && W.ticketActions([{ id: "a", stage: "ticket" }])[2].step.kind === "help");
+   && W.WORK_ACTIONS.ticketDone.label === "Close" && W.ticketActions([{ id: "a", stage: "ticket" }])[3].step.kind === "help"
+   // owner, 2026-12-30: a ticket of one record has its Edit next to Close; of several, each record its own (TicketsTab)
+   && said(W.ticketActions([{ id: "a", stage: "ticket" }])).join(" | ") === `Close → a (resolved) | Edit → a | No action needed → a ${TK_CLOSE} | Need help → a`);
 ck("  ...a closed record: Reopen, on it alone — and nothing else on a record that is not where the card expects it",
    said(W.closedActions({ id: "r", stage: "closed" }, true)).join() === "Reopen → r (open)"
    && W.closedActions({ id: "r", stage: "fault" }, true).length === 0 && W.ticketActions([{ id: "f", stage: "fault" }]).length === 0
@@ -157,7 +159,7 @@ console.log("\n  ONE card per device, on the Overview and in Tickets, and the co
      tickets.map((t) => [t.key, t.records.map((r) => r.id)]));
   ck("  ...the Tickets card's buttons are its records', the Overview card's each its problem's",
      said(W.ticketActions(tickets.find((t) => t.key === "device:sensor.pump_power").records.map(W.workRecord))).join(" | ")
-       === `Close → p2 (resolved) | No action needed → p2 ${TK_CLOSE} | Need help → p2`
+       === `Close → p2 (resolved) | Edit → p2 | No action needed → p2 ${TK_CLOSE} | Need help → p2`
      && said(cardActions(overview.find((g) => g.key === "device:sensor.pump_power"))).join(" | ")
        === `Done → p1 ${OV_DONE} | Not a problem → p1 ${NAP} | Open Ticket → p1 (in_progress) | Need help → p1 | Done → p2 ${OV_DONE} | Edit Ticket → p2 | Need help → p2`,
      said(cardActions(overview.find((g) => g.key === "device:sensor.pump_power"))));
@@ -400,15 +402,16 @@ ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets
 // buttons as drawn: "the buttons, drawn" below. WIRING the Tickets tab alone holds (it needs the Facility data to render):
 {
   const JSX = await import("../consistency/jsx.mjs");
-  const [open, confirming, shut] = JSX.elements(JSX.parseTsx("components/fm/TicketsTab.tsx"), "WorkButtons");
+  const [open, each, confirming, shut] = JSX.elements(JSX.parseTsx("components/fm/TicketsTab.tsx"), "WorkButtons");
   // owner, 2026-11-05 ("Status on top"): its bar the card's last part, under every record of it
   ck("a ticket is ONE card: its first record says its stage, its buttons the card's bar, under every record, the closed one its Reopen, no device name above",
      /<RecordGroup actions=\{buttons\}>/.test(ticketsTab) && /const records = g\.records\.map\(workRecord\);/.test(ticketsTab)
      && /const buttons = <WorkButtons actions=\{ticketActions\(records\)\}/.test(ticketsTab)
      // its first record `stated` (its stage and who moved it): drawn, "a ticket's card says its state once" below
-     && JSX.propText(open, "actions") === "ticketActions(records)" && JSX.propText(shut, "actions") === "closedActions(workRecord(t), closedTold(t).reopen)"
+     && JSX.propText(open, "actions") === "ticketActions(records)" && JSX.propText(shut, "actions") === "[...closedActions(workRecord(t), closedTold(t).reopen), editRecord(t.id)]"
+     && JSX.propText(each, "actions") === "[editRecord(t.id)]"
      // a closed ticket VESTA still confirms keeps the same Reopen (review of 2026-12-14)
-     && JSX.propText(confirming, "actions") === "closedActions(workRecord(c.ticket), closedTold(c.ticket).reopen)"
+     && JSX.propText(confirming, "actions") === "[...closedActions(workRecord(c.ticket), closedTold(c.ticket).reopen), editRecord(c.ticket.id)]"
      // its standing Need help said on it, from the same records as its buttons (checked by value below)
      && JSX.propText(open, "asked") === "helpAsked(records)"
      && !/const title = head\.entityId/.test(ticketsTab));
@@ -690,7 +693,7 @@ console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
   ck("  ...on a narrow row, the same words under its icon, in the same order, Open Ticket and Edit Ticket kept apart",
      seen(drawButtons(ovActs), true) === "|[icon] Done|[icon] Not a problem|[icon] Open Ticket|[icon] Need help|"
      && seen(drawButtons(W.overviewActions([{ id: "a", stage: "ticket" }])), true) === "|[icon] Done|[icon] Edit Ticket|[icon] Need help|"
-     && seen(drawButtons(tkActs), true) === "|[icon] Close|[icon] No action needed|[icon] Need help|"
+     && seen(drawButtons(tkActs), true) === "|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|"
      && Object.values(W.WORK_ACTIONS).every((s) => !("short" in s)),
      [seen(drawButtons(ovActs), true), seen(drawButtons(tkActs), true)]);
   // owner, 2026-10-31 (iPhone screenshot): Open Ticket wrapped under Done · Need help. Measured on that screenshot, a
@@ -732,8 +735,8 @@ console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
        && (fac.match(/container(-type|-name)?:/g) ?? []).length === 1,
        { pad, iconGap, hair, full, narrowBelow, tiles, room360: room(360) });
   }
-  ck("  ...a ticket: Close, No action needed and Need help, each with its icon; a closed record: Reopen",
-     seen(drawButtons(tkActs)) === "|[icon] Close|[icon] No action needed|[icon] Need help|" && seen(drawButtons(W.closedActions({ id: "r", stage: "closed" }, true))) === "|[icon] Reopen|", seen(drawButtons(tkActs)));
+  ck("  ...a ticket: Close, Edit, No action needed and Need help, each with its icon; a closed record: Reopen",
+     seen(drawButtons(tkActs)) === "|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|" && seen(drawButtons(W.closedActions({ id: "r", stage: "closed" }, true))) === "|[icon] Reopen|", seen(drawButtons(tkActs)));
   // each close asks the question of the button pressed (owner, 2026-11-04: Not a problem a button of its own, no
   // longer a second yes under Done's question; tests/oracles/not_a_problem.mjs)
   const asked = (kind, key = "device:x") => ({ key, kind });
@@ -762,12 +765,12 @@ console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
        JSON.stringify(calls) === JSON.stringify([["close", "a", false, true], ["close", "a", true, false]]), calls);
   }
   ck("  ...another card's question leaves this one's buttons; a card with nothing to act on draws nothing",
-     seen(drawButtons(tkActs, asked("closeTicket", "device:y"))) === "|[icon] Close|[icon] No action needed|[icon] Need help|" && drawButtons([]) === "");
+     seen(drawButtons(tkActs, asked("closeTicket", "device:y"))) === "|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|" && drawButtons([]) === "");
   const { momentText } = await import("@/utils/dateText");
   const at = "2026-10-30T09:20:00.000Z";
   ck("  ...a Need help that stands is said above the buttons, when and by whom; a step that did not land, under them",
-     seen(drawButtons(tkActs, null, { asked: { at, by: "Owner" } })) === `|🆘 Need help asked ${momentText(at)} (Owner)|[icon] Close|[icon] No action needed|[icon] Need help|`
-     && seen(drawButtons(tkActs, null, { problem: "Not saved." })) === "|[icon] Close|[icon] No action needed|[icon] Need help|Not saved.|",
+     seen(drawButtons(tkActs, null, { asked: { at, by: "Owner" } })) === `|🆘 Need help asked ${momentText(at)} (Owner)|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|`
+     && seen(drawButtons(tkActs, null, { problem: "Not saved." })) === "|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|Not saved.|",
      [seen(drawButtons(tkActs, null, { asked: { at, by: "Owner" } })), seen(drawButtons(tkActs, null, { problem: "Not saved." }))]);
 }
 
@@ -794,7 +797,7 @@ console.log("\n  a Need help pressed is said on its card, and asked once (archit
      [inbox(after).asked, pillOf(after), said(inbox(after).actions)]);
   ck("  ...the Tickets tab's card the same, from the same records",
      W.helpAsked(ticket(after)) === null
-     && said(W.ticketActions(ticket(after))).join(" | ") === `Close → b (resolved) | No action needed → b ${TK_CLOSE}`
+     && said(W.ticketActions(ticket(after))).join(" | ") === `Close → b (resolved) | Edit → b | No action needed → b ${TK_CLOSE}`
      && said(W.ticketActions(ticket(before))).some((x) => x.startsWith("Need help")), said(W.ticketActions(ticket(after))));
   // a step after the press (a ticket opened on it): the pill says that step, so the line says the help still standing
   const later = { ...after, tickets: after.tickets.map((t) => (t.id !== "b" ? t : { ...t, updates: [...t.updates,
@@ -842,8 +845,8 @@ console.log("\n  every button, pressed (fm/workPress: one outcome per press, on 
      outcome(W.overviewActions([{ id: "t", stage: "ticket" }]).find((a) => a.kind === "editTicket")) === "go editTicket t");
   const tk = W.ticketActions([{ id: "t", stage: "ticket" }]);
   ck("a Tickets card: Close opens its resolve form, No action needed asks first and closes with nothing done on its yes, Need help writes its step",
-     pressAll(tk) === "Close: stage t → resolved | No action needed: ask \"No action needed\" | Need help: write help t"
-     && outcome(tk[1], { confirmed: true }) === "write close t", pressAll(tk));
+     pressAll(tk) === "Close: stage t → resolved | Edit: go editTicket t | No action needed: ask \"No action needed\" | Need help: write help t"
+     && outcome(tk[2], { confirmed: true }) === "write close t", pressAll(tk));
   ck("  ...and never Not a problem, whatever its records", !W.ticketActions([{ id: "t", stage: "ticket" }, { id: "f", stage: "fault" }]).some((a) => a.kind === "notAProblem"));
   ck("a closed record's Reopen opens the stage form back to open", pressAll(W.closedActions({ id: "r", stage: "closed" }, true)) === "Reopen: stage r → open");
   const calls = [];
@@ -856,7 +859,7 @@ console.log("\n  every button, pressed (fm/workPress: one outcome per press, on 
      J(calls) === J([`advanceTickets ${J([["a"], "resolved", { photoIds: [] }])}`, `closeTickets ${J([["a"], true])}`, `closeTickets ${J([["a"]])}`, `helpTickets ${J([["a"]])}`])
      && done.done && !helped.done && helped.note === "Not saved", calls);
   const tabs = [...JSX.elements(JSX.parseTsx("components/fm/TicketsTab.tsx"), "WorkButtons"), icButtons];
-  ck("  ...every tab drawing work buttons opens the forms a press asks for (its `onOpen`)", tabs.length === 4 && tabs.every((b) => JSX.propText(b, "onOpen") !== null));
+  ck("  ...every tab drawing work buttons opens the forms a press asks for (its `onOpen`)", tabs.length === 5 && tabs.every((b) => JSX.propText(b, "onOpen") !== null));
 }
 ck("a ticket's notes wrap inside its card, never past its edge (owner, 2026-10-14: a long \"VESTA reads\" ran out)",
    /\.fm-record-main \{ display: flex; flex-direction: column; gap: 4px; min-width: 0;/.test(src("styles/07-facility.css"))

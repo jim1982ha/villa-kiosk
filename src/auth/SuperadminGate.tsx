@@ -1,7 +1,7 @@
 // src/auth/SuperadminGate.tsx
 // The one place the superadmin code is ever asked for.
 //
-// Anything in the app that can permanently destroy a record calls
+// Anything in the app that can permanently destroy a record, or correct who opened a ticket, calls
 // `authorize()` and receives either a single-use token or null. Callers never
 // see the code, never cache the token, and cannot express "the user is a
 // superadmin" — there is no such state to hold. That is the point: this is a
@@ -58,6 +58,8 @@ export interface ElevationIntent {
   /** How many records this one hold removes (a card's tickets and its messages): the code is asked once for all of
    *  them (owner, 2026-12-18: #333's card took its ticket, then its message was refused). Default 1. */
   writes?: number;
+  /** The code allows a change, not a deletion: the prompt says so. */
+  change?: boolean;
 }
 
 interface SuperadminContextValue {
@@ -67,7 +69,8 @@ interface SuperadminContextValue {
   authorize: (intent: ElevationIntent) => Promise<string | null>;
 }
 
-const Ctx = createContext<SuperadminContextValue | null>(null);
+/** Exported for tests/oracles/who_opened.mjs alone. */
+export const SuperadminContext = createContext<SuperadminContextValue | null>(null);
 
 export function SuperadminGate({ children }: { children: ReactNode }) {
   const [intent, setIntent] = useState<ElevationIntent | null>(null);
@@ -103,7 +106,7 @@ export function SuperadminGate({ children }: { children: ReactNode }) {
   }, [intent]);
 
   return (
-    <Ctx.Provider value={{ authorize }}>
+    <SuperadminContext.Provider value={{ authorize }}>
       {children}
       {intent && (
         <SuperadminPrompt
@@ -114,7 +117,7 @@ export function SuperadminGate({ children }: { children: ReactNode }) {
           onCancel={() => settle(null)}
         />
       )}
-    </Ctx.Provider>
+    </SuperadminContext.Provider>
   );
 }
 
@@ -156,8 +159,7 @@ function SuperadminPrompt({
         {unconfigured ? (
           <>
             <ProblemLine className="superadmin-prompt-note">
-              No superadmin code is set for this installation, so records
-              cannot be erased. It is set in the VESTA app&apos;s options, in the villa&apos;s system.
+              No superadmin code is set for this installation, so {intent.change ? "this cannot be changed" : "records cannot be erased"}. It is set in the VESTA app&apos;s options, in the villa&apos;s system.
             </ProblemLine>
             <Button onClick={onCancel}>Close</Button>
           </>
@@ -167,7 +169,7 @@ function SuperadminPrompt({
             subtitle={`Enter the ${SUPERADMIN_PIN_LENGTH}-digit superadmin code`}
             length={SUPERADMIN_PIN_LENGTH}
             backLabel="Cancel"
-            helpText="This code is held by whoever is accountable for the villa's records. It authorises this one deletion and nothing else."
+            helpText={`This code is held by whoever is accountable for the villa's records. It authorises this one ${intent.change ? "change" : "deletion"} and nothing else.`}
             onSubmit={onSubmit}
             onAccepted={onAccepted}
             onBack={onCancel}
@@ -179,7 +181,7 @@ function SuperadminPrompt({
 }
 
 export function useSuperadmin(): SuperadminContextValue {
-  const ctx = useContext(Ctx);
+  const ctx = useContext(SuperadminContext);
   if (!ctx) throw new Error("useSuperadmin must be used within a SuperadminGate");
   return ctx;
 }

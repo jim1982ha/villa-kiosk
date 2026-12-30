@@ -193,8 +193,8 @@ console.log("\n  the wiring:");
   ck("both stores say a save's problem with the one line",
      /const \{ line \} = landPush\(outcome, \{/.test(src("config/DeviceConfigSync.tsx")) && /setSaveProblem\(line\)/.test(src("config/DeviceConfigSync.tsx"))
        && /const \{ verdict, line \} = landPush\(outcome, \{/.test(src("fm/FmDataContext.tsx")) && /if \(line !== null\) setSaveError\(line\);/.test(src("fm/FmDataContext.tsx"))
-       // a delete under its single-use code is the write that cannot be sent again (landPush `once`)
-       && /once: elevation \? \{ undo, what: "deleted" \} : undefined,/.test(src("fm/FmDataContext.tsx"))
+       // a write under its single-use code (a delete, who opened a ticket corrected) cannot be sent again (landPush `once`)
+       && /once: elevation \? \{ undo, what \} : undefined,/.test(src("fm/FmDataContext.tsx"))
        && ![src("config/DeviceConfigSync.tsx"), src("fm/FmDataContext.tsx")].some((t) => /saveProblemLine|refused by the add-on|outcome\.takeBack/.test(t)));
 }
 

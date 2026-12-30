@@ -7,7 +7,8 @@
 //   - every profile's top bar has "Only on" where the (?) was, a switch: not pressed, then pressed in the accent's
 //     selected look once it is on (AppConfig.onlyOn, this device's);
 //   - pressed, the map (3D or pictures: one answer, deviceAccess.onMap / mapShows) shows only the devices whose badge
-//     is lit or whose linked dot is filled (deviceActivity.onOrLinkedOn, what "N lights on" counts too): the lit
+//     is lit or whose linked dot is filled (what "N lights on" counts too), and those that blink (owner, 2026-12-30:
+//     an alarm, a critical device silent; one answer, deviceActivity.onOrUrgent): the lit
 //     lights, not the dark ones, no sensor, no camera, no locked lock; a family hidden in the bar stays hidden (both
 //     apply); a device's window is still the profile's (Search, a list);
 //   - nothing on: the map shows nothing and says "Nothing is on right now"; not while the map is still loading;
@@ -28,11 +29,14 @@ const React = (await import("react")).default;
 const { renderToString } = await import("react-dom/server");
 const { default: App } = await import("@/App");
 const { deviceAccess, nothingOnShown } = await import("@/auth/deviceAccess");
-const { deviceLook, storeLookSource, lookMarks, NO_MARKS, hasOnOff } = await import("@/utils/deviceActivity");
+const { deviceLook, storeLookSource, lookMarks, NO_MARKS, hasOnOff, isUrgent } = await import("@/utils/deviceActivity");
 const { picturedBadges } = await import("@/components/canvas/pictureLayout");
 const { onTheMap } = await import("@/config/onTheMap");
 /** The map with `ids` placed on it (each drawn by a 3D object): the one answer (config/onTheMap). */
 const mapOf = (ids, entityMap) => onTheMap({ sceneEntityIds: new Set(ids), entityMap, inHa: () => true, hidden: new Set(), dismissed: new Set() });
+
+/** Where the notice reads the villa, as the page hands it (pages/Dashboard). */
+const from = (entities, entityMap, marks = NO_MARKS) => storeLookSource(entities, { entityMap, ...lookMarks(marks) });
 
 /** The app opened as `role`, Only on pressed or not: its "Only on" button's tag. */
 async function onlyOnButton(role, onlyOn) {
@@ -63,7 +67,7 @@ const { entityMap } = world.config.config;
 const ids = Object.keys(entityMap);
 const map = mapOf(ids, entityMap);
 const mapped = map.placed;
-const access = (role, more = {}) => deviceAccess({ role, entityMap, entities, map, ...more });
+const access = (role, more = {}) => deviceAccess({ role, entityMap, entities, map, marks: NO_MARKS, ...more });
 const shown = (a) => ids.filter((id) => a.onMap(id)).sort();
 // "on" is what the badge shows (owner, 2026-12-06: a TV at rest, a curtain fully open, are off): a device with an
 // on/off whose badge face is lit, or whose linked dot is filled by a linked entity with an on/off
@@ -99,16 +103,16 @@ console.log("\n  nothing on:");
 const dark = Object.fromEntries(Object.entries(entities).map(([id, e]) =>
   [id, ["light", "media_player", "cover", "climate", "switch", "fan"].includes(id.split(".")[0])
     ? { ...e, state: id.startsWith("cover.") ? "closed" : "off" } : e]));
-const darkAccess = deviceAccess({ role: "owner", entityMap, entities: dark, map, onlyOn: true });
-const lit = (id) => entities[id], none = (id) => dark[id];
+const darkAccess = deviceAccess({ role: "owner", entityMap, entities: dark, map, marks: NO_MARKS, onlyOn: true });
+const lit = from(entities, entityMap), none = from(dark, entityMap);
 ck("Only on with nothing on: no badge on the map, and the notice says so",
-   shown(darkAccess).length === 0 && nothingOnShown(true, mapped, darkAccess, none, entityMap));
+   shown(darkAccess).length === 0 && nothingOnShown(true, mapped, darkAccess, none));
 ck("  ...not while something is on, not when Only on is off, not while the map is still loading",
-   !nothingOnShown(true, mapped, access("owner", { onlyOn: true }), lit, entityMap) && !nothingOnShown(false, mapped, darkAccess, none, entityMap)
-   && !nothingOnShown(true, new Set(), darkAccess, none, entityMap));
+   !nothingOnShown(true, mapped, access("owner", { onlyOn: true }), lit) && !nothingOnShown(false, mapped, darkAccess, none)
+   && !nothingOnShown(true, new Set(), darkAccess, none));
 const everyFamilyHidden = access("owner", { onlyOn: true, filter: ["comfort", "light", "network", "energy", "access_control", "others"] });
 ck("  ...nor when what is on is only hidden by the family buttons (it is not \"nothing is on\")",
-   !nothingOnShown(true, mapped, everyFamilyHidden, lit, entityMap));
+   !nothingOnShown(true, mapped, everyFamilyHidden, lit));
 
 console.log("\n  a curtain at rest is off, fully open or closed; one left part-way is on (owner, 2026-12-06)");
 {
@@ -126,11 +130,11 @@ console.log("\n  a device whose linked entity is on shows with Only on (owner, 2
   const em = { "sensor.pump_power": { entityId: "sensor.pump_power", type: "sensor", linkedEntityId: "switch.pump_relay" } };
   const on = { "sensor.pump_power": e("sensor.pump_power", "0"), "switch.pump_relay": e("switch.pump_relay", "on") };
   const off = { ...on, "switch.pump_relay": e("switch.pump_relay", "off") };
-  const a = (entities) => deviceAccess({ role: "owner", entityMap: em, entities, map: mapOf(["sensor.pump_power"], em), onlyOn: true });
+  const a = (entities) => deviceAccess({ role: "owner", entityMap: em, entities, map: mapOf(["sensor.pump_power"], em), marks: NO_MARKS, onlyOn: true });
   ck("its relay on: the power sensor's badge stays on the map", a(on).onMap("sensor.pump_power"));
   ck("  ...its relay off: it goes", !a(off).onMap("sensor.pump_power"));
   ck("  ...and the map is not called empty while the relay is on",
-    !nothingOnShown(true, new Set(["sensor.pump_power"]), a(on), (id) => on[id], em));
+    !nothingOnShown(true, new Set(["sensor.pump_power"]), a(on), from(on, em)));
 }
 
 console.log("\n  one answer: the badge, its linked dot, Only on and the counts agree, state by state (owner, 2026-12-06)");
@@ -164,14 +168,14 @@ console.log("\n  one answer: the badge, its linked dot, Only on and the counts a
     const em = { [id]: { entityId: id }, [host]: { entityId: host, type: "sensor", linkedEntityId: id } };
     const ents = { [id]: dev, [host]: e(host, "12") };
     const src = storeLookSource(ents, { entityMap: em, ...lookMarks(NO_MARKS) });
-    const a = deviceAccess({ role: "owner", entityMap: em, entities: ents, map: mapOf([id, host], em), onlyOn: true });
+    const a = deviceAccess({ role: "owner", entityMap: em, entities: ents, map: mapOf([id, host], em), marks: NO_MARKS, onlyOn: true });
     const lit = hasOnOff(id) && deviceLook(id, src).face === "active";
     const dot = deviceLook(host, src).linkPill;
     const placed = placedKinds(ents, em);
     const counted = (id.startsWith("light.") ? lightFacts(placed)?.on : id.startsWith("climate.") ? climateFacts(placed)?.active : null);
     const seen = {
       badge: lit, onlyOn: a.onMap(id), linkedOnlyOn: a.onMap(host), dot, counted,
-      nothingOn: nothingOnShown(true, new Set([id, host]), a, (x) => ents[x], em),
+      nothingOn: nothingOnShown(true, new Set([id, host]), a, src),
     };
     // a detection fills a linked dot as in use, a camera's pill (owner, 2026-10-22), yet is never "on"
     const dotSays = id.startsWith("binary_sensor.") ? true : dot === (want ? "on" : "off");
@@ -181,4 +185,36 @@ console.log("\n  one answer: the badge, its linked dot, Only on and the counts a
   }
 }
 
-done("✅ Only on: every profile's switch, the map shows what is on by the one reading, and says when nothing is");
+console.log("\n  a badge that blinks stays, on or not (owner, 2026-12-30: \"include all the items badges where a current fault is on\")");
+{
+  const e = (id, state, attributes = {}) => ({ entity_id: id, state, attributes, last_changed: "", last_updated: "" });
+  const leak = "binary_sensor.example_leak", lock = "lock.example_door", cam = "camera.example_gate", host = "sensor.example_host_power";
+  const marks = (more) => ({ ...NO_MARKS, ...more });
+  const critical = (id) => marks({ critical: new Set([id]) });
+  // [name, entity, marks, shown with Only on]
+  const cases = [
+    ["a leak", e(leak, "on", { device_class: "moisture" }), NO_MARKS, true],
+    ["  ...dry again", e(leak, "off", { device_class: "moisture" }), NO_MARKS, false],
+    ["a jammed lock", e(lock, "jammed"), NO_MARKS, true],
+    ["a critical camera offline", e(cam, "unavailable"), critical(cam), true],
+    ["  ...another camera offline (a still grey \"?\")", e(cam, "unavailable"), NO_MARKS, false],
+    ["a critical sensor offline", e(leak, "unavailable", { device_class: "moisture" }), critical(leak), true],
+    ["an open fault to look at soon (a still \"!\")", e(cam, "idle"), marks({ faults: new Set([cam]) }), false],
+    ["a leak hidden in the villa's system", e(leak, "on", { device_class: "moisture" }), marks({ isHidden: (id) => id === leak }), false],
+  ];
+  for (const [name, dev, m, want] of cases) {
+    const id = dev.entity_id;
+    const em = { [id]: { entityId: id }, [host]: { entityId: host, type: "sensor", linkedEntityId: id } };
+    const ents = { [id]: dev, [host]: e(host, "12") };
+    const at = mapOf([id, host], em), src = from(ents, em, m);
+    const a = (more = {}) => deviceAccess({ role: "owner", entityMap: em, entities: ents, map: at, marks: m, onlyOn: true, ...more });
+    const seen = { blinks: isUrgent(deviceLook(id, src)), shown: a().onMap(id), linkBlinks: isUrgent(deviceLook(host, src)),
+      linkShown: a().onMap(host), nothingOn: nothingOnShown(true, new Set([id, host]), a(), src),
+      familyHidden: a({ filter: [a().category(id)] }).onMap(id) };
+    ck(`${name}: ${want ? "blinks and stays on the map" : "still, and goes"}, as does a badge linked to it; the notice agrees`,
+       seen.blinks === want && seen.shown === want && seen.linkShown === seen.linkBlinks && (!want || seen.linkShown)
+       && seen.nothingOn === !(seen.shown || seen.linkShown) && !seen.familyHidden, seen);
+  }
+}
+
+done("✅ Only on: every profile's switch, the map shows what is on or blinks by the one reading, and says when nothing is");

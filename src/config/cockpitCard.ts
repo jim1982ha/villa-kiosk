@@ -25,7 +25,7 @@ import { sinceText } from "./presence";
 import { closedTold, confirmParts, type ConfirmingFault } from "@/fm/faultConfirm";
 import { closedFaults } from "@/fm/faultStanding";
 import { STAGE_WORDS, alertNumberOf, faultAlertLabel, faultBegan, faultName, namedByClock } from "@/fm/fmEngine";
-import { faultHistory, faultMove, moveState, moveWho, type FaultMove } from "@/fm/faultNotes";
+import { faultHistory, faultMove, storyLines, type StoryStep, moveState, moveWho, type FaultMove } from "@/fm/faultNotes";
 import type { FmData, FmTicket } from "@/fm/fmTypes";
 import type { HassEntity } from "@/types/ha.types";
 import { alertStage, statusWords, type Announcement } from "@/messages/announcements";
@@ -318,14 +318,23 @@ function toldState(l: CardLine, tone: string, look?: CardView["look"]): RecordSt
   return [{ text: words, tone: over ? QUIET_PILL : tone }];
 }
 
+/** VESTA's message of a problem with what only its record knows in its Status: who opened its ticket, corrected (owner,
+ *  2026-12-30: "The ticket's Status says what changed"); the rest of the record's history VESTA tells itself. The same
+ *  message when there is none. Pure. */
+export function toldStory(l: Pick<CardLine, "told" | "story" | "openedAt">): Announcement | undefined {
+  const mine = storyLines(l.story.filter((s) => s.correction), l.openedAt);
+  return l.told && mine.length ? { ...l.told, story: [...(l.told.story ?? []), ...mine] } : l.told;
+}
+
 /** VESTA's message of a problem as its words draw it: its Status said once, by the state line when that line says it
  *  (toldState), as Telegram says it once under "Status:"; its words without a line naming the card's device again
  *  (unrepeated). Pure. */
 export function toldShown(l: CardLine, card?: Pick<CardView, "look"> & Partial<Pick<CardView, "title" | "names">>): Announcement | undefined {
-  if (!l.told) return undefined;
+  const told = toldStory(l);
+  if (!l.told || !told) return undefined;
   const text = unrepeated(l.told.text, [card?.title ?? "", ...(card?.names ?? [])]);
   const status = !moveState(l.move) && toldState(l, "", card?.look).length ? "" : l.told.status;
-  return text === l.told.text && status === l.told.status ? l.told : { ...l.told, text, status };
+  return text === l.told.text && status === l.told.status ? told : { ...told, text, status };
 }
 
 /** Is this the card of alert `n` (a link's `?issue=`, utils/issueLink): one of its problems carries that number. Pure. */
@@ -378,7 +387,7 @@ export interface CardLine {
   own?: LineSources;
   /** What happened about it on Telegram, in time order — the alert sent, a reminder, an escalation, a button pressed
    *  (ticket 19 of "One inbox"); [] when nothing was told. */
-  story: { note: string; at: string }[];
+  story: StoryStep[];
   /** When its fault began (fmEngine.faultBegan, ISO); null for a live state with no fault. */
   openedAt: string | null;
   /** Who last moved its fault, when, and its stage (faultNotes.faultMove): the card's state and the who line; absent

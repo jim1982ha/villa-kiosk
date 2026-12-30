@@ -10,7 +10,7 @@
 import {
   CLEARED_NOTES, CLEARED_NOTE_PREFIXES, COST_CATEGORY_NAMES, NOT_STATUS_CHANGE_KINDS, NO_FM_TERMS,
   type FmTerms,
-  type FmCompletion, type FmCost, type FmData, type FmSchedule, type FmTicket, type FmTicketUpdate,
+  type FmCompletion, type FmCost, type FmData, type FmSchedule, type FmTicket, type FmTicketUpdate, type FmWhoChange,
 } from "./fmTypes";
 import { docDate, monthYear } from "@/utils/dateText";
 import { addLocalDays, DAY_MS, HOUR_MS, localMonthStart } from "@/utils/localDay";
@@ -404,6 +404,40 @@ export function isClearedStep(u: FmTicketUpdate): boolean {
 const NOT_A_STATUS_CHANGE: ReadonlySet<string> = new Set(NOT_STATUS_CHANGE_KINDS);   // the agreement's (the proxy reads it too)
 export function statusChanges(t: Pick<FmTicket, "updates">): FmTicketUpdate[] {
   return stepsInTimeOrder(t).filter((u) => u.status && !(u.kind && NOT_A_STATUS_CHANGE.has(u.kind)));
+}
+
+/** The name given on a step as it stands now: its latest correction (FmTicket.whoChanges), else the one typed then;
+ *  "" when none. The ONE reading of a step's name: the card's (?), its origin line and the Edit ticket form. */
+export function stepWho(t: Pick<FmTicket, "whoChanges">, u: Pick<FmTicketUpdate, "at" | "who"> | undefined): string {
+  if (!u) return "";
+  const said = (t.whoChanges ?? []).filter((c) => c.of === u.at)
+    .reduce<FmWhoChange | undefined>((last, c) => (last && Date.parse(last.at) > Date.parse(c.at) ? last : c), undefined);
+  return (said ? said.who : u.who ?? "").trim();
+}
+
+/** The step that opened the ticket: the first that took it on since it was last a fault or closed. A second one on a
+ *  ticket already in progress (two devices at once) opens nothing: read as the opener, it changed the name with no code
+ *  and no trace. Undefined for a fault nobody took on, or a record kept from before steps were. */
+export function openingStep(t: Pick<FmTicket, "updates">): FmTicketUpdate | undefined {
+  let open: FmTicketUpdate | undefined, running = false;
+  for (const u of statusChanges(t)) {
+    const takes = u.status === "in_progress" && u.kind !== "reopened";
+    if (takes && !running) open = u;
+    running = takes;
+  }
+  return open;
+}
+
+/** A ticket whose opener's name is corrected: added beside its steps, never over one (FmWhoChange). The same name, or a
+ *  ticket with no opening step: unchanged. The add-on refuses it without the superadmin code. */
+export function withOpenerNamed(d: FmData, id: string, who: string, k: Pick<FmStamp, "now">, by?: Role): FmData {
+  return { ...d, tickets: d.tickets.map((t) => {
+    const step = t.id === id ? openingStep(t) : undefined;
+    const was = stepWho(t, step);
+    if (!step || was === who.trim()) return t;
+    return { ...t, whoChanges: [...(t.whoChanges ?? []),
+      { of: step.at, who: who.trim(), was, at: k.now, ...(by ? authorStamp(by) : {}) }] };
+  }) };
 }
 
 /** The step that last resolved the fault — of its status changes, never a title or a Telegram line written after it

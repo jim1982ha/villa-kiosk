@@ -20,6 +20,7 @@ import { WORK_ACTIONS } from "@/fm/deviceWork";
 import { useRecordRoom } from "@/config/VillaModel";
 import { faultTitle, parseAmount } from "@/fm/fmEngine";
 import type { FmTicket, FmTicketStatus } from "@/fm/fmTypes";
+import { WHO_OPENED } from "@/fm/faultNotes";
 import EvidenceRow from "./EvidenceRow";
 import NotesField from "./NotesField";
 import CostFields from "./CostFields";
@@ -113,7 +114,7 @@ export default function StageForm({
       )}
       {/* the name typed, never offered (WorkerName) */}
       <div className="named-field">
-        <span>Who{asksCost ? " did the work" : "'s handling it"} (optional)</span>
+        <span>{asksCost ? "Who did the work" : WHO_OPENED} (optional)</span>
         <WorkerName value={who} onChange={setWho} />
       </div>
       <NotesField

@@ -2907,8 +2907,36 @@ def _fm_writer_merge(request: web.Request, stored, value):
     return merged
 
 
+def _fm_renames_opener(ch: _FmChange, old, new) -> bool:
+    """Whether a write changes who opened a ticket the record holds (owner, 2026-12-30): a correction added, changed or
+    taken away (`whoChanges`), or a status step's own name (`who`) changed, added or gone with its step. A new step with
+    its own name is work as usual."""
+    skip = set((AGENT_CONTRACT_TABLE.get("ticketUpdate") or {}).get("notStatusChanges") or ())
+
+    def named(t) -> dict:
+        out: dict = {}
+        for u in t.get("updates") if isinstance(t.get("updates"), list) else ():
+            if isinstance(u, dict) and u.get("status") and u.get("kind") not in skip:
+                out.setdefault((str(u.get("at")), str(u.get("status"))), []).append(str(u.get("who") or ""))
+        return out
+
+    before, after = _fm_by_id(old, "tickets"), _fm_by_id(new, "tickets")
+    for i in ch.changed["tickets"]:
+        was, now = before[i], after[i]
+        if (was.get("whoChanges") or []) != (now.get("whoChanges") or []):
+            return True
+        names = named(now)
+        for step, whos in named(was).items():
+            left = list(names.get(step, ()))
+            for who in whos:
+                if who not in left:
+                    return True
+                left.remove(who)
+    return False
+
+
 def _fm_write_guard(request: web.Request, body, old, new):
-    """Erasing an evidence record needs a superadmin elevation.
+    """Erasing an evidence record, or changing who opened a ticket, needs a superadmin elevation.
 
     Adding and amending stays open to owner/ops — that is their job. REMOVING
     one of FM_PROTECTED_COLLECTIONS is different in kind: the record is the
@@ -2933,8 +2961,16 @@ def _fm_write_guard(request: web.Request, body, old, new):
     ch = _fm_classify(old, new)
     if (bad := _fm_invalid_response(ch)) is not None:
         return bad
-    if not any(ch.removed[name] for name in FM_PROTECTED_COLLECTIONS):
-        return None                      # nothing destroyed — ordinary write
+    removes = any(ch.removed[name] for name in FM_PROTECTED_COLLECTIONS)
+    if not removes and not _fm_renames_opener(ch, old, new):
+        return None                      # nothing destroyed, no opener renamed — ordinary write
+    if not removes:
+        if not _configured_superadmin_pin():
+            return _forbidden("Changing who opened a ticket requires the superadmin code, "
+                              "which is not configured on this installation.")
+        if not _consume_elevation(body.get("elevation") if isinstance(body, dict) else None):
+            return _forbidden("Changing who opened a ticket requires the superadmin code.")
+        return None
     if not _configured_superadmin_pin():
         return _forbidden("Deleting records requires the superadmin code, "
                           "which is not configured on this installation.")

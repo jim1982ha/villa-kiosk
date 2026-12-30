@@ -405,7 +405,7 @@ export function meshLookFor(entityId: string, source: LookSource): MeshLook {
 //             face, its ring and a room chip's ring say. An idle camera is
 //             active (connected, capturing); a paused TV is not.
 //   ON NOW    isOnNow / onOrLinkedOn — a device WITH A SWITCH whose badge is
-//             lit: Only on, the nothing-on notice, the "N lights on" counts,
+//             lit: Only on (with what blinks: onOrUrgent), the "N lights on" counts,
 //             the badge's linked dot and the map's re-layout all ask it. A
 //             sensor, a camera, a weather station are never on.
 //   POWER     `power` / a group's `onCount` — which way its switch sits
@@ -460,13 +460,20 @@ export function isOnNow(entityId: string, source: Omit<OnSource, "config">): boo
   return badgeFace({ type, entity, condition: conditionOf(type, entity), hidden: false }) === "active";
 }
 
-/** Only on's question (owner, 2026-12-06: "I expect the badge visible with Only on, since the linked entity is ON …
+/** On, or its linked entity on (owner, 2026-12-06: "I expect the badge visible with Only on, since the linked entity is ON …
  *  for all linked entity states"): the device is on, or the entity linked to it is (a pump's power sensor whose relay
  *  is on: its badge's bottom-right dot filled, by the same isOnNow). */
 export function onOrLinkedOn(entityId: string, source: OnSource): boolean {
   if (isOnNow(entityId, source)) return true;
   const link = source.config.entityMap[entityId]?.linkedEntityId;
   return !!link && link !== entityId && isOnNow(link, source);
+}
+
+/** Only on's question: on or its linked entity on (onOrLinkedOn), or its badge blinks (isUrgent on its look: an alarm, a
+ *  critical device silent, its own or its linked entity's), whatever kind of device it is (owner, 2026-12-30: "also
+ *  include all the items badges where a current fault is on (ie: blinking ones)"). */
+export function onOrUrgent(entityId: string, source: LookSource): boolean {
+  return onOrLinkedOn(entityId, source) || isUrgent(deviceLook(entityId, source));
 }
 
 /** A device's POWER as a summary counts it: devicePower's position, or "none"
@@ -594,7 +601,7 @@ export interface DeviceLook {
    *  (isOnNow: a fully open curtain sits "on" here and its badge rests). */
   power: PowerState;
   /** Whether the entity it is LINKED to is on now (isOnNow: an unlocked lock, a curtain part-way, a TV playing): its
-   *  bottom-right dot filled, and Only on keeps it (onOrLinkedOn). */
+   *  bottom-right dot filled, and Only on keeps it (onOrUrgent). */
   linkedOn: boolean;
 }
 

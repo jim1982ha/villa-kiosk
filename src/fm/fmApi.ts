@@ -170,6 +170,7 @@ const NOT_A_STATUS_STEP: ReadonlySet<string> = new Set(NOT_STATUS_CHANGE_KINDS);
 const TICKET_FIELDS: FieldMerge = {
   groups: [["status", "resolvedAt", "costId"]],
   lists: {
+    whoChanges: { id: (c) => JSON.stringify(c) },
     updates: {
       id: (u) => JSON.stringify(u),
       dropMine: (u, clashed) => clashed.has("status") && !NOT_A_STATUS_STEP.has((u as FmTicketUpdate).kind ?? ""),
@@ -219,12 +220,35 @@ export function applyFmDiff(target: FmData, diff: FmDataDiff): FmData {
   return out as unknown as FmData;
 }
 
+/** `doc` with every correction of who opened a ticket that `store` holds. ⚠️ ONCE STORED, A CORRECTION IS NEVER TAKEN BACK
+ *  (release review, 2026-12-30): one whose save landed and whose answer was lost was undone on the screen, then taken
+ *  back from the store by the next save of anything, which has no superadmin code: refused, and that save's own work
+ *  undone. So it stays in the store (applyToStore) and comes back on the screen (foldOthers `next`). */
+function withCorrections(doc: FmData, store: FmData): FmData {
+  const held = new Map(store.tickets.filter((t) => t.whoChanges?.length).map((t) => [t.id, t.whoChanges!]));
+  if (held.size === 0) return doc;
+  let changed = false;
+  const tickets = doc.tickets.map((t) => {
+    const theirs = held.get(t.id);
+    if (!theirs) return t;
+    const had = new Set(theirs.map((c) => JSON.stringify(c)));
+    const mine = (t.whoChanges ?? []).filter((c) => !had.has(JSON.stringify(c)));
+    if (mine.length + theirs.length === (t.whoChanges ?? []).length) return t;
+    changed = true;
+    return { ...t, whoChanges: [...theirs, ...mine] };
+  });
+  return changed ? { ...doc, tickets } : doc;
+}
+
+/** applyFmDiff onto the STORE's copy (the sync machine's): what it holds that no save may take away stays. */
+export const applyToStore = (store: FmData, diff: FmDataDiff): FmData => withCorrections(applyFmDiff(store, diff), store);
+
 /** What a push that landed brings to the screen: the other devices' changes (`others`, utils/syncedDocument) laid on
  *  the screen as it is NOW, under every record this device has changed itself since `synced` (keyedSync mineWins, the
  *  config store's rule too), except a fault: changed on both sides it is merged field by field, as the push merged it
  *  in the store (mergeTicket), and `changedOnBoth` names it when a field both changed kept the other device's value.
  *  FmDataContext mutate says it. */
-export function foldOthers(screen: FmData, pushed: { synced: FmData; others: FmDataDiff }): {
+export function foldOthers(screen: FmData, pushed: { synced: FmData; others: FmDataDiff; next?: FmData }): {
   doc: FmData; changedOnBoth: string[];
   /** Records this device changed that another device removed meanwhile, with their kind: they stay removed (keyedSync
    *  removedElsewhere). */
@@ -243,7 +267,8 @@ export function foldOthers(screen: FmData, pushed: { synced: FmData; others: FmD
     if (r.clashed.length > 0) changedOnBoth.push(id);
   }
   const laid = applyFmDiff(screen, mineWins(pushed.others, mine));
-  return { doc: { ...laid, tickets: laid.tickets.map((t) => merged[t.id] ?? t) }, changedOnBoth, removedElsewhere };
+  const doc = { ...laid, tickets: laid.tickets.map((t) => merged[t.id] ?? t) };
+  return { doc: pushed.next ? withCorrections(doc, pushed.next) : doc, changedOnBoth, removedElsewhere };
 }
 
 // ── This device's unsent Facility work, kept across a reload ────────────

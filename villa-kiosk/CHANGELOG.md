@@ -1,3 +1,22 @@
+## 2.496.1127
+
+- **Edit ticket shows who opened it**, right below the Title: "Who opened it" (it was "Who's handling it" when a ticket
+  is opened). A tap does nothing. Press and hold it, enter the superadmin PIN, and the name can be changed or cleared,
+  then Save changes. One PIN is one change, and VESTA's server refuses the change without it. The ticket's Status says
+  what changed, who changed it and when. A ticket opened with no name says "Not given" and the profile that opened it.
+- **A ticket's card opens with its new Edit button**, next to Close (next to Reopen on a closed ticket). Tapping the card
+  itself does nothing any more, so a tap on a photo opens that photo. Press and hold still erases the ticket.
+- **Photos on a card are bigger** and centered on their line. The photos in the forms are the same size.
+- **Only on** says what it does: "Show what is on or needs you now".
+- **A saved snapshot in Readiness says that day's result**, for example "Ready, with things worth fixing · 9 of 11 checks
+  passing", where its card had an empty strip.
+
+## 2.496.1126
+
+- **Only on also shows what needs you now.** With "Only on" pressed in the top bar, every badge that blinks stays on the map, whatever kind of device it is: a leak or smoke, a jammed lock, a critical device offline. It appears when it starts to blink and goes when that is over. This holds on the 3D villa and on the villa pictures.
+- A family you hid in the top bar stays hidden. A "!" or "?" that does not blink does not keep a badge on the map by itself.
+- "Nothing is on right now" shows only when nothing is on and nothing blinks.
+
 ## 2.496.1125
 
 - **The unread numbers in the Cockpit are right again.** Notifications could say 99+ and Reports 95 when almost all of it had been read: if you opened the Cockpit before the messages had arrived, the device forgot everything it had read, and the next time every message since October counted as new. It no longer forgets, and it counts only once every message is there. A device that had already forgotten may show the old numbers one last time.

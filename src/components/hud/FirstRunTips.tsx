@@ -130,7 +130,7 @@ export default function FirstRunTips({ onClose, places }: {
           </li>
           <li>
             <ToggleRight size={18} />
-            <span>Tap <strong>Only on</strong> in the top bar to see only what is on.</span>
+            <span>Tap <strong>Only on</strong> in the top bar to see what is on or needs you now.</span>
           </li>
           {locks && (
             <li>
