@@ -1,3 +1,8 @@
+## 2.496.1133
+
+- **Who opened a ticket stays on the same line as its name.** When both fit, they share the line, on a phone too. When the device's name is too long, it is cut with "…" so the pill stays in view; the link under it says the name in full.
+- A ticket about no device keeps up to two lines of its title, with the pill under it when both do not fit.
+
 ## 2.496.1132
 
 - **Tickets read like the cards in Issues.** A ticket's header now names its device. What the ticket is about is said under it, followed by the link to the device in parentheses. A ticket about no device keeps its title in the header.
