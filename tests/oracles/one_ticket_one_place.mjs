@@ -62,8 +62,8 @@ const lists = {
 const where = (id) => Object.entries(lists).filter(([, got]) => got.includes(id)).map(([name]) => name);
 
 console.log("  each record, in every list:");
-ck("a ticket in progress on a device offline: its device's card in Open issues and its card in Tickets (owner, 2026-12-15)",
-   where("t1").join() === "Open issues,Tickets", where("t1"));
+ck("a ticket in progress on a device offline: in Tickets alone, as any other ticket (owner, 2026-12-31: \"so that it's consistent\")",
+   where("t1").join() === "Tickets", where("t1"));
 ck("a closed ticket VESTA still confirms: in the Tickets tab, being confirmed, alone (never Watch, never Closed)",
    where("t2").join() === "Tickets, being confirmed", where("t2"));
 ck("a closed ticket: in Tickets › Closed alone", where("t3").join() === "Tickets › Closed", where("t3"));
@@ -71,18 +71,13 @@ ck("a fault never taken on stays in Open issues, alone", where("f1").join() === 
 ck("a closed fault never taken on stays in Issues › Closed, alone", where("f2").join() === "Issues › Closed", where("f2"));
 
 console.log("\n  the same case, nowhere else:");
-ck("VESTA's message of that ticket's alert joins its Open issues card (never a notification), not counted unread",
-   places.of(told91) === "issue" && places.unread === 0, { place: places.of(told91), unread: places.unread });
+ck("VESTA's message of that ticket's alert is the ticket's (never a notification), not counted unread",
+   places.of(told91) === "ticket" && places.unread === 0, { place: places.of(told91), unread: places.unread });
 ck("the alerts of the tickets are told for a link (#91 in progress, #92 being confirmed)",
    [91, 92].every((n) => issues.ticketAlerts.includes(n)), issues.ticketAlerts);
 
-console.log("\n  a ticket's device wrong again (owner, 2026-12-15: \"show it as a card, like it was before\"):");
-const wrong = places.issues.open.filter((c) => c.lines.some((l) => (l.records ?? []).some((r) => r.id === "t1")));
-ck("Open issues holds ONE card for the ticket whose device is offline: its device's card, Edit Ticket its button, no link line",
-   wrong.length === 1 && wrong[0].entityId === "lock.door" && !wrong[0].linksTo
-   && wrong[0].lines.some((l) => l.actions.some((a) => a.kind === "editTicket" && a.ids.includes("t1"))),
-   wrong.map((c) => ({ key: c.key, actions: c.lines.flatMap((l) => l.actions) })));
-ck("  ...counted as an open issue: the Issues count is the fault and that card", places.issues.open.length === 2,
+console.log("\n  a ticket's device offline, then red:");
+ck("the Issues count is the fault alone: the offline device's ticket is counted in Tickets", places.issues.open.length === 1,
    places.issues.open.map((c) => c.key));
 {
   const { cardFace } = await import("@/config/cockpitCard");
@@ -128,7 +123,8 @@ ck("one ticket in progress is told to Open issues' empty line (never \"Nothing n
   const i2 = cockpitIssues(v2, { fmData: fm2, cadence: CADENCE, now: new Date(NOW), entities: ents, entityMap: {}, resolvedRooms: {} });
   const alarmed = v2.attentionItems.some((i) => i.kind === "alarm");
   ck("  ...a leak sounding on a ticket's sensor: its device's red card first in Open issues, and the ticket's card says it in red",
-     alarmed && (i2.open.length === 1 && i2.open[0].entityId === "binary_sensor.leak" && i2.open[0].tone === "danger"
+     alarmed && (i2.open.length === 1 && i2.open[0].entityId === "binary_sensor.leak" && i2.open[0].tone === "danger" && !i2.open[0].linksTo
+       && i2.open[0].lines.some((l) => l.actions.some((a) => a.kind === "editTicket" && a.ids.includes("t9")))
        && (i2.tickets.find((c) => c.ticket === "t9")?.status ?? []).some((x) => /danger/.test(x.tone))),
      { alarmed, open: i2.open.map((c) => ({ title: c.title, tone: c.tone })), card: i2.tickets.find((c) => c.ticket === "t9") });
   // owner, 2026-12-14 (the recommended answer): a Guest has no Tickets tab, so it is shown no ticket anywhere: the leak an
