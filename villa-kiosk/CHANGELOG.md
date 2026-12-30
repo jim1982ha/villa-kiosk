@@ -1,3 +1,8 @@
+## 2.496.1123
+
+- **Words are larger on phones and tablets.** Most small words are now 14px (they were 12 or 13) and the rest at least 16px (they were 14 or 15). The very smallest go from 11 to 12px: the words under the bars' and tabs' icons, a chart's figures, photo captions, a message's status. A card's buttons and its date stay at 12px on a phone, to fit. Text size › Large is still a step above. A computer keeps its sizes.
+- **Fewer lines.** Rows and sections in windows are set apart by space instead of a line: a device's other readings, the lists to pick from, the scenes of a room, saved documents, the tables behind an (i), and between a window's title and its tabs. In a document's table, the row under the mouse is tinted. A line stays where a window's content scrolls out of sight, in charts, where a document has its own, and between the problems of one card.
+
 ## 2.496.1122
 
 - **The villa's download continues where it stopped.** Closing or refreshing the page before the 3D villa had fully arrived started the download again from zero, every time. Each device now keeps the part it received and asks only for the rest, in VESTA's own address and inside the villa's system alike. On a slow link, at most about the last half second is asked again. The percentage starts from where it was.

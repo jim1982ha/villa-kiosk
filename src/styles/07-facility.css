@@ -13,7 +13,7 @@
    (owner, 2026-10-14: one style everywhere). ⚠️ STATUS ON TOP (owner, 2026-11-05, the "Status on top" card): top to
    bottom its strip, its title, its quiet line, its words, who moved it, its bar. The frame holds them edge to edge;
    it is as tall as what it holds, never stretched by a list (every list of cards aligns its cards to their top). A
-   ticket taken on for several faults of a device holds them all, divided by a hairline (.fm-record-group). */
+   ticket taken on for several faults of a device holds them all, set apart by space (.fm-record-group). */
 .fm-record-card {
   display: flex; flex-direction: column; padding: 0; overflow: hidden;
   border-radius: var(--card-radius); background: var(--bg-card); border: var(--card-border); box-shadow: var(--card-shadow);
@@ -146,7 +146,8 @@
 .fm-record-main .fm-timeline-note { font-size: var(--text-sm); }
 .fm-record-part-head .fm-record-check { font-size: var(--text-xs); }
 .fm-record-part-head .fm-record-check + .fm-record-when { margin-left: 0; }
-/* A CARD OF SEVERAL PROBLEMS: each a part, its own header line, words and bar, divided by a hairline */
+/* A CARD OF SEVERAL PROBLEMS: each a part, its own header line, words and bar, divided by a hairline: the
+   one line kept between parts, or a part's buttons would read as the next one's (each bar has its line above it) */
 .fm-record-part { border-top: 1px solid var(--hairline); display: flex; flex-direction: column; }
 .fm-record-part-head { padding: 10px 16px 0; min-height: 28px; }
 .fm-record-part-text { padding: 4px 16px 10px; display: flex; flex-direction: column; gap: 4px; }
@@ -192,18 +193,19 @@
 @container work-row (max-width: 519px) {
   .work-long { display: none; }
   .work-short { display: inline; }
+  /* the date a step smaller, so the card's name keeps its room beside it */
+  .fm-record-when { font-size: var(--text-tight); }
   /* ⚠️ A WORK BUTTON SAYS ITS LABEL ON EVERY SCREEN (owner, 2026-12-06: "Ignore", "Ticket" for both Open and Edit
      Ticket): on a narrow card its words go under its icon, over two lines when they need, the four on one line */
   .fm-record-actions .btn:has(> .work-words) { flex-direction: column; gap: 2px; padding: 4px 2px; white-space: normal;
-    font-size: var(--text-xs); line-height: 1.15; text-align: center; }
+    font-size: var(--text-tight); line-height: 1.15; text-align: center; }
 }
 /* A card's Need help that nothing has answered yet ("🆘 Need help asked …", WorkButtons) */
 .fm-work-asked { font-size: var(--text-xs); color: var(--text-secondary); }
 /* a form's title: an alert's number stays, fixed, before the words that can be changed */
 .fm-title-field { display: flex; align-items: center; gap: 8px; }
 .fm-title-field input { flex: 1 1 auto; min-width: 0; }
-.fm-record-group { display: flex; flex-direction: column; }
-.fm-record-group > .fm-record + .fm-record { border-top: 1px solid var(--hairline); }
+.fm-record-group { display: flex; flex-direction: column; gap: 10px; }
 /* The Spend tab's month totals on one line, each an equal share of the width with its word above its amount, Record
    spend at their right (owner, 2026-10-14). ⚠️ ON A PHONE ONE LINE EACH, its word then its amount (owner, 2026-12-28:
    a third of the width cut "1,170,000" into "1,170,00" and "0"), Record spend on the line under them. */
@@ -557,10 +559,9 @@
   margin: 0 0 10px;
 }
 .fm-doc-h2 {
-  font-size: var(--text-md); font-weight: 700; margin: 20px 0 8px;
-  padding-top: 14px; border-top: 1px solid var(--hairline);
+  font-size: var(--text-md); font-weight: 700; margin: 28px 0 8px;
 }
-.fm-doc-doc > .fm-doc-h2:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+.fm-doc-doc > .fm-doc-h2:first-child { margin-top: 0; }
 .fm-doc-h3 { font-size: var(--text-sm); font-weight: 600; margin: 14px 0 6px; color: var(--text-secondary); }
 .fm-doc-p { margin: 0 0 8px; }
 .fm-doc-note { margin: 0 0 8px; }
@@ -570,10 +571,12 @@
 .fm-doc-table-wrap { overflow-x: auto; margin: 0 0 12px; }
 .fm-doc-table { width: 100%; border-collapse: collapse; font-size: var(--text-xs); }
 .fm-doc-table th, .fm-doc-table td {
-  text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--hairline);
+  text-align: left; padding: 7px 10px;
   white-space: nowrap;
 }
 .fm-doc-table th { color: var(--text-secondary); font-weight: 600; }
+/* the row under the mouse is followed by its fill, no line under each */
+@media (hover: hover) { .fm-doc-table tbody tr:hover { background: var(--bg-input); } }
 .fm-doc-table td:first-child, .fm-doc-table th:first-child { padding-left: 0; }
 
 /* Config Editor: the banner offering to clear out, in one go, the devices Home Assistant no longer knows about (each

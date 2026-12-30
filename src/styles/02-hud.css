@@ -237,7 +237,7 @@
 /* "Also on this device" over the camera feed: above its button at the bottom, placed from the button
    (BasePanel readingsMenuPlace), the readings list every device window draws (DeviceReadings) */
 .camera-readings-menu { position: absolute; z-index: var(--z-picker-menu); top: auto; overflow-y: auto; box-sizing: border-box; }
-.camera-readings-menu .panel-readings { margin-top: 0; border-top: none; padding-top: 0; }
+.camera-readings-menu .panel-readings { margin-top: 0; }
 
 /* Scrollable variant of a .hud-group (the category filter): however many
    buttons the profile/config produces, the pill never wraps and never grows
@@ -669,9 +669,9 @@
   font-size: var(--text-sm); font-weight: 700; letter-spacing: 0.04em; color: var(--text-primary);
 }
 /* "Scenes for this room" — SummaryGroupPanel's roomScenes, a room's list only. FIRST, under the title (owner,
-   2026-12-06), separated from the devices by a hairline below, so it reads as an action row, not another device. */
+   2026-12-06), set apart from the devices by the space below, so it reads as an action row, not another device. */
 .summary-room-scenes {
-  border-bottom: 1px solid var(--hairline); padding-bottom: 14px; margin-bottom: 14px;
+  margin-bottom: 22px;
 }
 .summary-room-scenes .section-title { margin: 0 2px 6px; }
 .summary-room-scenes-row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -688,7 +688,7 @@
 }
 /* HA-only devices (no geometry in this villa model) — listed after the mapped
    ones under this heading and tinted, so it's clear they're not on the map. */
-.summary-offmap-heading { margin: 18px 0 8px; border-top: 1px solid var(--hairline); padding-top: 14px; }
+.summary-offmap-heading { margin: 26px 0 8px; }
 .summary-offmap-heading .section-title { margin: 0; color: var(--accent); }
 .summary-entity-row.is-offmap .summary-entity-name,
 .summary-entity-row.is-offmap .summary-entity-state { color: var(--accent); }
