@@ -1,3 +1,9 @@
+## 2.496.1129
+
+- **Holding "opened by …" on a ticket's card changes the name, and never erases the ticket.** It asks for the superadmin code, then opens the ticket at the name.
+- **The superadmin code's window says what the code will do in large words**, for everything it can erase or change: "Erase this ticket", "Change: Who opened it".
+- **For support:** a record erased by mistake can be put back from a copy, without touching the others. There is no button for it, and photos do not come back with it.
+
 ## 2.496.1128
 
 - **Who opened a ticket, and when, is one pill in its header**: "opened by …, on …", on its card, in its alert's message and while you edit it. When the problem began at another time, the card's (?) says so.

@@ -29,13 +29,12 @@ import FmForm from "./FmForm";
 import { FormStrip, Pill, stripTone } from "./RecordCard";
 import { stagePillClass } from "@/fm/faultNotes";
 import { momentText } from "@/utils/dateText";
-import { useLongPress } from "@/hooks/useLongPress";
 
-const nothing = () => {};
-
-export default function FaultForm({ editing, presetEntity, deviceOptions, onDone }: {
+export default function FaultForm({ editing, unlocked, presetEntity, deviceOptions, onDone }: {
   /** The record being edited; absent when raising a new fault. */
   editing?: FmTicket;
+  /** The superadmin code given on its card, to change who opened it (useOpenerName). */
+  unlocked?: string;
   /** Raise a fault already pointed at this device (a device window's Open Ticket). The title stays EMPTY on purpose:
    *  someone reporting by hand usually describes what Home Assistant cannot see (a dripping tap), and a
    *  pre-written guess tends to be saved as it is. */
@@ -61,11 +60,10 @@ export default function FaultForm({ editing, presetEntity, deviceOptions, onDone
   const { entities } = useHA();
   const [note, setNote] = useState(editing?.note ?? "");
   const [photoIds, setPhotoIds] = useState<string[]>(editing?.photoIds ?? []);
-  const opener = useOpenerName(editing);
-  // held, the header's pill asks for the superadmin code, then who opened it can be typed; a tap does nothing
-  const { consumeClick: _click, ...held } = useLongPress(opener?.unlock ?? nothing);
-  // ...once: the box open, the pill is only read, so the focus goes to the box and no second hold empties it
-  const hold = opener && opener.typed === null ? held : undefined;
+  const opener = useOpenerName(editing, unlocked);
+  // held, the header's pill asks for the superadmin code, then who opened it can be typed; a tap does nothing. Once: the
+  // box open, the pill is only read, so the focus goes to the box and no second hold empties it
+  const onHold = opener && opener.typed === null ? opener.unlock : undefined;
   /** Why the last save was refused — the form keeps what was typed. */
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -108,7 +106,7 @@ export default function FaultForm({ editing, presetEntity, deviceOptions, onDone
   return (
     <FmForm onCancel={onDone}>
       {editing
-        ? <FormStrip title={heading} when={opener?.pill ?? momentText(faultBegan(editing))} tone={stripTone([{ text: heading, tone: stagePillClass(stageOf(editing)) }])} hold={hold} />
+        ? <FormStrip title={heading} when={opener?.pill ?? momentText(faultBegan(editing))} tone={stripTone([{ text: heading, tone: stagePillClass(stageOf(editing)) }])} onHold={onHold} />
         : <h3>{heading}</h3>}
       {/* editing, its title first, as its card says it (owner, 2026-12-30); opening one, the device it is about */}
       {editing ? <>{titleField}{opener?.typed != null && <OpenerName typed={opener.typed} setTyped={opener.setTyped} />}{deviceField}</>

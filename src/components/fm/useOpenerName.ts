@@ -23,17 +23,22 @@ export interface OpenerField {
   toSave: () => Promise<{ who: string; elevation: string } | undefined | null>;
 }
 
-/** Null for a new ticket, a fault, or a ticket whose opening was never recorded. */
-export function useOpenerName(editing: FmTicket | undefined): OpenerField | null {
+/** What the superadmin code is asked for, on a ticket's card and in its form alike. */
+export const openerIntent = (pill: string | undefined) => ({ title: `Change: ${WHO_OPENED}`, detail: pill, change: true });
+
+/** `unlocked`: the code's token, given on the card its form opens from (TicketsTab): the box is open at once.
+ *  Null for a new ticket, a fault, or a ticket whose opening was never recorded. */
+export function useOpenerName(editing: FmTicket | undefined, unlocked?: string): OpenerField | null {
   const { authorize } = useSuperadmin();
   // as it was when the form opened, like its other fields
   const [opened] = useState(() => {
     const by = editing ? openedBy(editing) : null;
     return by && { name: by.name, pill: openedPill(by) };
   });
-  const [typed, setTyped] = useState<string | null>(null);
-  const [code, setCode] = useState<{ token: string; at: number } | null>(null);
-  const ask = useCallback(() => authorize({ title: `Change: ${WHO_OPENED}`, detail: opened?.pill, change: true }),
+  const [typed, setTyped] = useState<string | null>(unlocked ? opened?.name ?? "" : null);
+  const [code, setCode] = useState<{ token: string; at: number } | null>(
+    () => (unlocked ? { token: unlocked, at: Date.now() } : null));
+  const ask = useCallback(() => authorize(openerIntent(opened?.pill)),
     [authorize, opened]);
   const unlock = useCallback(() => {
     void ask().then((token) => {
