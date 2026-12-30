@@ -350,7 +350,8 @@ console.log("\n  a title that says a duration (\"… offline for {since}\": word
     const plain = fmData.tickets.filter((t) => t.status === "in_progress")[1];
     fmData = { ...fmData, tickets: fmData.tickets.map((t) => (t === inProgress ? { ...t, titlePattern: "Pump offline for {since}", since: new Date(clock - 30_000).toISOString() }
       : t === closedOne ? { ...t, titlePattern: "Gate open for {since}", since: new Date(clock - 3 * 86_400_000).toISOString() } : t)) };
-    const titleOf = (i, id) => i.tickets.find((c) => c.ticket === id)?.title;
+    // a ticket's own words: under its strip when that names its device (owner, 2026-12-31), else its name
+    const titleOf = (i, id) => { const c = i.tickets.find((x) => x.ticket === id); return c?.about ?? c?.title; };
     const said = (i, id) => JSON.stringify(all(i).filter((c) => c.ticket === id || c.erases?.[0] === id));
     const first = read();
     ck("a ticket 30 s old reads \"offline for 30s\", a closed fault \"open for 3d\", as a reading without memory",

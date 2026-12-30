@@ -2,7 +2,7 @@
 // Settings › Messages › "Who gets the messages" (owner, 2026-11-03): the villa's two lists, the owner's and
 // the facility manager's, each picked among the villa's notify entities (its Telegram chats and phone apps), never
 // typed. Saved on the villa itself (messages/recipients), where every VESTA alert and the VESTA Agent read them: a
-// change reaches the next alert at once, the Agent's within 5 minutes.
+// change reaches the next alert at once, and the Agent within seconds.
 //
 // ⚠️ EACH CHAT'S LANGUAGE IS SET HERE, BESIDE IT (owner, 2026-11-03: "isn't it also redundant to show … the language
 // selection [on the VESTA Agent's page]? Since it's already selected in the Vesta kiosk UI"): one of the villa's

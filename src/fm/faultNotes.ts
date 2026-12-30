@@ -59,10 +59,11 @@ export interface FaultMove {
   opened?: { who: string; at: string };
 }
 
-/** ⚠️ WHO OPENED A TICKET AND WHEN, ONE PILL IN ITS HEADER (owner, 2026-12-30: "the pill must be: opened by ###, on ###"):
+/** ⚠️ WHO OPENED A TICKET AND WHEN, ONE PILL IN ITS HEADER (owner, 2026-12-30: "the pill must be: opened by ###, on ###";
+ *  2026-12-31: "Just use 'by'", shorter):
  *  the name given, else the profile that opened it. On its card, its alert's notice and its Edit ticket form alike. */
 export const openedPill = (o: { who: string; at: string }): string =>
-  `opened ${o.who ? `by ${o.who}, ` : ""}on ${momentText(o.at)}`;
+  `${o.who ? `by ${o.who},` : "opened"} on ${momentText(o.at)}`;
 
 /** Who opened ticket `t` and when: null for a fault, or a ticket whose opening was never recorded. Pure. */
 export function openedBy(t: FmTicket): { who: string; at: string; name: string } | null {

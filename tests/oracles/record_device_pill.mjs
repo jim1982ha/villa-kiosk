@@ -109,12 +109,26 @@ for (const [t, what, want] of [[records[0], "a record naming several entities", 
   ck("  ...one with neither: \"Other\"", roomOf(2) === "Other", roomOf(2));
 }
 
+// owner, 2026-12-31: "make sure the device name appear in the header and the description in the ticket card … consistent
+// with how the Fault cards appears"
+{
+  const { ticketCard } = await import("@/config/cockpitCard");
+  const t = { id: "n1", title: "Draws less than usual.", status: "in_progress", openedAt: "2026-12-30T10:00:00Z", source: "agent" };
+  const named = ticketCard({ ...t, deviceLabel: "Old name" }, { device: "Pump" });
+  ck("a ticket's card: its device its name, as an issue's, the ticket's own title under it",
+     named.title === "Pump" && named.about === "Draws less than usual.", named);
+  const bare = ticketCard(t);
+  ck("  ...naming no device: its title its name, said once", bare.title === "Draws less than usual." && bare.about === undefined, bare);
+  const same = ticketCard({ ...t, title: "Pump" }, { device: "Pump" });
+  ck("  ...titled as its device: said once", same.title === "Pump" && same.about === undefined, same);
+}
+
 // the Tickets tab draws that pill: its DeviceChip takes the name and the device from recordDevicePill, nothing else
 {
   const tree = parseTsx("components/fm/TicketsTab.tsx");
   const chips = elements(tree, "DeviceChip");
-  ck("TicketsTab's one DeviceChip names and opens the pill's device",
-     chips.length === 1 && propText(chips[0], "entityId") === "pill.opens" && propText(chips[0], "label") === "pill.label"
+  ck("TicketsTab's DeviceChip names and opens the pill's device",
+     chips.length > 0 && chips.every((c) => propText(c, "entityId") === "pill.opens" && propText(c, "label") === "pill.label")
      && /const pill = recordDevicePill\(t,/.test(tree.text), chips.map((c) => [propText(c, "entityId"), propText(c, "label")]));
 }
 

@@ -17,7 +17,7 @@ import { cardCheck } from "@/fm/faultTiming";
 import { faultSource } from "@/fm/issueSource";
 import type { FmData } from "@/fm/fmTypes";
 import type { HassEntity } from "@/types/ha.types";
-import { attentionSeverity, groupAttention, ticketCases, type AttentionItem, type OnWatch, type TicketCase, type VillaAttention } from "./attention";
+import { attentionSeverity, groupAttention, recordDevicePill, ticketCases, type AttentionItem, type OnWatch, type TicketCase, type VillaAttention } from "./attention";
 import { CARD_TONE_RANK, closedCards, cockpitCard, confirmingCards, nameSaid, ticketCard as cardOf, type CardView, type KeptCard, type TicketAt } from "./cockpitCard";
 import { faultName, namedByClock } from "@/fm/fmEngine";
 import { entityReads, reported } from "@/ha/entityReads";
@@ -93,7 +93,7 @@ export function cockpitIssues(view: Pick<VillaAttention, "attentionItems" | "dev
     live: Object.fromEntries(split.tickets.map((c) => [c.ticketId, c.live])),
     watch: Object.fromEntries(rightAgain.flatMap((c) => [c.item.ticketId, ...(c.item.twins ?? [])]
       .flatMap((id) => (id ? [[id, watchAsOf(c.fault, at)] as const] : [])))),
-  }, cadence, now, opts.kept) : [];
+  }, cadence, now, { entities, entityMap }, opts.kept) : [];
   return {
     // ⚠️ IN THEIR COLOUR'S ORDER (owner, 2026-11-05): red, amber, grey, then what is being handled; within a colour the
     // grouping's own order (attention.groupAttention), a stable sort
@@ -146,10 +146,11 @@ export function cardOfTicket(issues: Pick<CockpitIssues, "tickets">, t: FmData["
  *  (faultStanding.confirmingTickets), then the closed ones (closedTicketsNow). Pure. */
 function ticketsOf(fmData: FmData, devices: Pick<VillaAttention, "devices">["devices"],
   states: { live: Record<string, readonly AttentionItem[]>; watch: Record<string, ConfirmingFault> },
-  cadence: AgentCadence | null, now: Date, kept: KeptCard = (_t, _said, make) => make()): CardView[] {
+  cadence: AgentCadence | null, now: Date, names: Pick<Parameters<typeof recordDevicePill>[1], "entities" | "entityMap">,
+  kept: KeptCard = (_t, _said, make) => make()): CardView[] {
   const at = (t: FmData["tickets"][number], more: TicketAt): TicketAt => {
-    const entityId = devices.recordCard(t).opens;
-    return { ...more, ...(entityId ? { entityId } : {}) };
+    const { opens, label } = recordDevicePill(t, { devices, ...names });
+    return { ...more, ...(opens ? { entityId: opens } : {}), ...(label ? { device: label } : {}) };
   };
   // each ticket's card made once and kept while its record and what is said beside it are the same (cardsKept)
   // (...and its name, when it says a duration: cockpitCard.nameSaid)
