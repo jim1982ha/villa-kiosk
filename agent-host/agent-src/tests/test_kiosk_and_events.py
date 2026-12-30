@@ -7,7 +7,7 @@ import json
 
 from aiohttp import WSMsgType, web
 
-from vesta_agent.ha_events import EVENT_TYPES, HaEvents
+from vesta_agent.ha_events import EVENT_TYPES, WATCHED, HaEvents
 from vesta_agent.kiosk import Kiosk, KioskError
 
 TOKEN = "kiosk-TEST-token"
@@ -161,6 +161,12 @@ def test_the_websocket_listens_to_its_event_types_and_sends_nothing_else():
             await ws.send_json({"id": subs["telegram_text"], "type": "event", "event": {
                 "event_type": "telegram_text", "data": {"chat_id": 1, "text": "hi"}}})
             await ws.send_json({"id": 99, "type": "event", "event": {"event_type": "state_changed", "data": {}}})
+            m = await ws.receive_json()                  # the lists it watches: their states, nothing else's
+            sent_by_agent.append(m)
+            await ws.send_json({"id": m["id"], "type": "result", "success": True})
+            await ws.send_json({"id": m["id"], "type": "event", "event": {"a": {"input_text.list": {"s": "x"}}}})
+            await ws.send_json({"id": m["id"], "type": "event", "event": {"c": {"input_text.list": {"+": {"s": "y"}}}}})
+            await ws.send_json({"id": m["id"], "type": "event", "event": {"r": ["input_text.list"]}})
             ready.set()
             async for m in ws:                           # anything more the agent sends is recorded
                 if m.type == WSMsgType.TEXT:
@@ -175,23 +181,26 @@ def test_the_websocket_listens_to_its_event_types_and_sends_nothing_else():
         async def handler(et, data):
             got.append((et, data))
 
-        ev = HaEvents(url, "ha-TEST", handler, lambda: beats.append(1))
+        ev = HaEvents(url, "ha-TEST", handler, lambda: beats.append(1), watch=("input_text.list",))
         task = asyncio.create_task(ev.run(stop))
         await asyncio.wait_for(ready.wait(), 10)
         for _ in range(50):
-            if len(got) >= 2:
+            if len(got) >= 4:
                 break
             await asyncio.sleep(0.05)
         await asyncio.sleep(0.3)                         # time for anything else the agent would send
         stop.set()
         await asyncio.wait_for(task, 10)
         await runner.cleanup()
-        assert [m["type"] for m in sent_by_agent] == ["auth"] + ["subscribe_events"] * len(EVENT_TYPES)
+        assert [m["type"] for m in sent_by_agent] == ["auth"] + ["subscribe_events"] * len(EVENT_TYPES) + ["subscribe_entities"]
+        assert sent_by_agent[-1]["entity_ids"] == ["input_text.list"]
         assert len(EVENT_TYPES) == 10                    # + telegram_attachment, telegram_sent, vesta_message, automation_reloaded (2026-12-09)
                                                          # (Home Assistant's own messages, one per incident: 0.12.106),
                                                          # the two registries (devices read again: 0.12.309)
-        assert sorted(m["event_type"] for m in sent_by_agent[1:]) == sorted(EVENT_TYPES)
-        assert [e for e, _ in got] == ["vesta_critical_event", "telegram_text"]      # state_changed ignored
+        assert sorted(m["event_type"] for m in sent_by_agent[1:-1]) == sorted(EVENT_TYPES)
+        assert [e for e, _ in got] == ["vesta_critical_event", "telegram_text", WATCHED, WATCHED]    # state_changed ignored
+        # a list as it is at the connection, then changed; one gone says nothing
+        assert got[-1][1] == {"entities": ["input_text.list"]}
         assert beats                                                               # the villa-silent watch
     asyncio.run(go())
 

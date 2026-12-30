@@ -149,7 +149,7 @@ write to them; a chat Telegram refuses is named on the **Overview**.
 manager's when the group is in both lists), with nothing else to set. The
 VESTA Agent page's **Rules › People** shows the lists read only, each chat with
 its language, which is also set in the Kiosk, beside the chat (VESTA Kiosk
-2.496.673 or later); a chat with none reads English. The agent reads the lists again every 5 minutes, no
+2.496.673 or later); a chat with none reads English. The agent follows a change to the lists at once, no
 restart. The same file holds the owner-only devices, the allowed
 actions and the agent's settings (AI model, limit per reply, web search).
 

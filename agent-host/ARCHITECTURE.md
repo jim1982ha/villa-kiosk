@@ -75,7 +75,8 @@ from the workflow; `versions.json` still holds the empty `agent_repo` /
 Decisions of 2026-09-30 (owner):
 - D1: the agent opens one Home Assistant websocket that only LISTENS
   (`vesta_critical_event`, `telegram_text`, `telegram_command`,
-  `telegram_callback`). Home Assistant stays the only receiver of the villa
+  `telegram_callback`, and the states of the villa's two lists of who gets the
+  messages). Home Assistant stays the only receiver of the villa
   bot; the agent reads Telegram from those events and only sends.
 - D2: no external HA MCP mode — the sidecar always (`ha_mcp_mode`,
   `ha_mcp_url`, `ha_mcp_secret`, `VESTA_HA_MCP_SECRET` removed; old stored

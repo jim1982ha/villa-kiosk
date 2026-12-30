@@ -118,6 +118,23 @@ def test_the_agent_reads_the_villa_lists_and_its_next_message_follows_them(tmp_p
                                                    "fm": []}
 
 
+def test_someone_taken_off_a_list_in_settings_loses_their_rights_at_once(tmp_path):
+    # owner, 2026-12-31: "i deleted Fabien from FM role in VESTA Settings, but i still see [them] in the Agent"
+    from vesta_agent.ha_events import WATCHED
+    v = make_agent(tmp_path, {}, reader=_villa("notify.tg_jm", "notify.tg_fabien,notify.tg_other"))
+    v.read_recipients()
+    assert v.policy().roster.person(FABIEN) is not None
+    v.reader = _villa("notify.tg_jm", "notify.tg_other")
+    asyncio.run(v.on_ha_event(WATCHED, {"entities": ["input_text.vesta_fm_targets"]}))
+    assert v.policy().roster.person(FABIEN) is None
+    asyncio.run(v.outcome.carry_out({"send": [{"to": "fm", "text": "Pool pump offline."}]}))
+    assert [c for c, _, _ in v.tg.sent] == [OTHER_GROUP]
+    # the villa's system starting, its lists not read yet: nobody loses their place
+    v.reader = _villa("unavailable", "unavailable")
+    asyncio.run(v.on_ha_event(WATCHED, {"entities": ["input_text.vesta_fm_targets"]}))
+    assert v.policy().roster.person(JM) is not None
+
+
 def test_a_kept_file_that_cannot_be_read_is_no_list(tmp_path, monkeypatch):
     pack = str(tmp_path / "pack.json")
     seven = {"owner": [{"chat": 7, "name": "Seven"}], "fm": []}

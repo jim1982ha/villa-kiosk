@@ -87,6 +87,9 @@ def read(ha) -> dict[str, list[dict]] | None:
         return None
     if not all(isinstance(st.get(h), dict) for h in HELPERS.values()):
         return None
+    # the villa's system starting: its helpers are there before their text is, and that is no empty list
+    if any(st[h].get("state") == "unavailable" for h in HELPERS.values()):
+        return None
     named = {role: entities(st[h].get("state")) for role, h in HELPERS.items()}
     ids = list(dict.fromkeys(e for es in named.values() for e in es))
     try:

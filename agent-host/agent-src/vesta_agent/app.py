@@ -50,7 +50,7 @@ from .siren import Siren
 from .actions import Actions, related_entities
 from .delivery import Delivery
 from .config import STARTER_DIR
-from .ha_events import CONTEXT_KEY, REGISTRY_EVENTS, HaEvents
+from .ha_events import CONTEXT_KEY, REGISTRY_EVENTS, WATCHED, HaEvents
 from . import layout
 from .approvals import Approvals
 from .posting import Poster
@@ -320,6 +320,7 @@ class Vesta:
         # how often housekeeping reads the Kiosk's faults and the villa's lists of who gets the messages: every
         # KIOSK_EVERY_S, the first at once (cadence.Every: a 0.0 start waited 5 minutes on a machine up for less)
         self.kiosk_faults_every, self.recipients_every = Every(KIOSK_EVERY_S), Every(KIOSK_EVERY_S)
+        self._recipients_lock = threading.Lock()
         self._records = None              # the wake's read of the Kiosk's faults: running, and pressed again since
         self._values_said: str | None = None   # tell_villa_values: what the log last said
         self.scheduler: Scheduler | None = None
@@ -648,10 +649,12 @@ class Vesta:
 
     def read_recipients(self) -> None:
         """The villa's lists of who gets the messages (vesta_shared.villa_recipients), kept beside the knowledge pack
-        when they changed — policy() reads them again. Unreadable: what was kept stays."""
-        got = villa_recipients.read(self.reader)
-        if got is not None and villa_recipients.save(self.s.pack_path, got):
-            log.info("%s", villa_recipients.says(got))
+        when they changed — policy() reads them again. Unreadable: what was kept stays. One reading at a time: of two
+        changes saved together, the older reading never lands over the newer."""
+        with self._recipients_lock:
+            got = villa_recipients.read(self.reader)
+            if got is not None and villa_recipients.save(self.s.pack_path, got):
+                log.info("%s", villa_recipients.says(got))
 
     async def tell_villa_values(self) -> None:
         """The values the villa sends its own messages with (villa_files.villa_values, from the villa's alert desk
@@ -705,6 +708,10 @@ class Vesta:
     async def on_ha_event(self, event_type: str, data: dict) -> None:
         if event_type in REGISTRY_EVENTS:
             return self.devices_changed()
+        if event_type == WATCHED:
+            # the lists of who gets the messages, saved in Settings: followed at once (the 5-minute reading stays, for a
+            # change the socket missed)
+            return await asyncio.to_thread(self.read_recipients)
         if event_type == "vesta_critical_event":
             return await self.on_critical(data)
         if event_type == "vesta_message":
@@ -1229,7 +1236,7 @@ class Vesta:
         if self.kiosk.enabled and self.kiosk_faults_every.due():
             await self._safe(self.tickets.repair())
         # the villa's lists of who gets the messages, read as often as the Kiosk's faults: a change in Settings reaches
-        # the agent's next alert within 5 minutes (villa_recipients)
+        # the agent at once (on_ha_event WATCHED), here within 5 minutes when the socket missed it (villa_recipients)
         if self.recipients_every.due():
             await self._safe(asyncio.to_thread(self.read_recipients))
             await self._safe(self.tell_villa_values())
@@ -1357,7 +1364,8 @@ class Vesta:
                                    self.rebuild_pack, self.housekeeping, self.work)
         tasks = [asyncio.create_task(self.scheduler.run(stop))]
         if self.s.ha_url and self.s.ha_token:
-            events = HaEvents(self.s.ha_url, self.s.ha_token, self.on_ha_event, self.beat, headers=self.cf_headers)
+            events = HaEvents(self.s.ha_url, self.s.ha_token, self.on_ha_event, self.beat, headers=self.cf_headers,
+                              watch=tuple(villa_recipients.HELPERS.values()))
             tasks.append(asyncio.create_task(events.run(stop)))
             tasks.append(asyncio.create_task(self._safe(self.catch_up(events.connected, last_heard))))
         if self.kiosk.enabled:

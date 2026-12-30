@@ -1,4 +1,4 @@
-"""The one Home Assistant websocket: LISTEN ONLY, to six event types.
+"""The one Home Assistant websocket: LISTEN ONLY, to the event types below and to the states it watches.
 
   vesta_critical_event   fired by the VESTA rules (the critical_* blueprints), AFTER
                          their own Telegram message: the alert desk's input
@@ -14,7 +14,7 @@
 
 Decision D1 (owner, 2026-09-30): an exception to "Home Assistant only through HA
 MCP", because HA MCP has no event-listening tool. The socket subscribes to these
-six types and SENDS NOTHING ELSE: no service call, no event, no write of any kind
+types, and to the states of the few entities it is told to watch (WATCHED), and SENDS NOTHING ELSE: no service call, no event, no write of any kind
 travels on it. Everything Home Assistant does with Telegram (alerts, the gate
 button, any automation) keeps working whether this process runs or not.
 
@@ -47,6 +47,10 @@ log = logging.getLogger("vesta.ha_events")
 REGISTRY_EVENTS = ("entity_registry_updated", "device_registry_updated", "automation_reloaded")
 EVENT_TYPES = ("vesta_critical_event", "vesta_message", "telegram_text", "telegram_command", "telegram_callback",
                "telegram_attachment", "telegram_sent") + REGISTRY_EVENTS
+#: What the handler is told when an entity it watches (`watch`) says something new, and once at each connection (what
+#: changed while the socket was down): the entities' ids under "entities". ⚠️ SOMEONE TAKEN OFF A LIST KEPT THEIR RIGHTS UP
+#: TO 5 MINUTES (owner, 2026-12-31: the villa's lists of who gets the messages were read every 5 minutes only)
+WATCHED = "watched_changed"
 #: Where an event's data carries the context id of whatever fired it (an automation run: its message and its
 #: vesta_critical_event share it). Home Assistant puts the context beside the data; this copies it in.
 CONTEXT_KEY = "_context_id"
@@ -71,13 +75,15 @@ def websocket_url(ha_url: str) -> str:
 
 class HaEvents:
     def __init__(self, ha_url: str, token: str, handler: Callable[[str, dict], Awaitable[None]],
-                 beat: Callable[[], None], headers: dict | None = None, event_types=EVENT_TYPES):
+                 beat: Callable[[], None], headers: dict | None = None, event_types=EVENT_TYPES,
+                 watch: tuple[str, ...] = ()):
         self.url = websocket_url(ha_url)
         self.token = token
         self.handler = handler
         self.beat = beat
         self.headers = headers or {}
         self.event_types = tuple(event_types)
+        self.watch = tuple(watch)
         self.connected = asyncio.Event()
 
     async def run(self, stop: asyncio.Event) -> None:
@@ -127,6 +133,10 @@ class HaEvents:
                 for n, et in enumerate(self.event_types, start=1):
                     await ws.send_json({"id": n, "type": "subscribe_events", "event_type": et})
                     ids[n] = et
+                if self.watch:
+                    n = len(ids) + 1
+                    await ws.send_json({"id": n, "type": "subscribe_entities", "entity_ids": list(self.watch)})
+                    ids[n] = WATCHED
                 pending = set(ids)
                 self.connected.set()
                 log.info("Home Assistant events: listening to %s", ", ".join(self.event_types))
@@ -160,6 +170,12 @@ class HaEvents:
         if kind != "event":
             return
         ev = item.get("event") or {}
+        if ids.get(item.get("id")) == WATCHED:
+            # added (at each connection, or back) and changed; one that is gone says nothing to read
+            moved = [e for k in ("a", "c") if isinstance(ev.get(k), dict) for e in ev[k]]
+            if moved:
+                background.run(self._handle(WATCHED, {"entities": moved}), f"ha event {WATCHED}", finish=True)
+            return
         et = ev.get("event_type")
         if et not in self.event_types:
             return
