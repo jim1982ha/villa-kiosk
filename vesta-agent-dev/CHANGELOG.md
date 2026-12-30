@@ -1,3 +1,8 @@
+## 0.12.611
+
+- **Highlighted rows follow the shape of what holds them.** The corners of a row in a drop-down list or in the device picker now run parallel to the list's own. In a table, the row under the mouse is rounded and no longer stops right at its words.
+- A long list's scrollbar no longer shows a square corner over the list's round one.
+
 ## 0.12.610
 
 - **The VESTA Agent's page is easier to read.** The pale grey words (table headings, notes, the version) and the coloured ones in pills are darker on the light theme and lighter on the dark one.
