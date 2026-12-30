@@ -584,7 +584,10 @@
 .panel-readings.folded + .panel-readings { margin-top: 0; }
 /* ⚠️ FOLDED SECTIONS ONE AFTER THE OTHER ARE ONE GROUP (owner, 2026-12-06: "Also on this device … with no separator
    before/after the existing Unlocked today"): the rule above closes them up */
-.panel-reading-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--touch-min); padding: 6px 4px; border: none; background: none; color: var(--text-primary); text-align: left; cursor: pointer; border-radius: var(--field-radius); }
+.panel-reading-row { display: flex; align-items: center; gap: 10px; --row-inset: 10px;
+  width: calc(100% + 2 * var(--row-inset)); margin-inline: calc(-1 * var(--row-inset)); min-height: var(--touch-min); padding: 6px var(--row-inset); border: none; background: none; color: var(--text-primary); text-align: left; cursor: pointer; border-radius: var(--field-radius); }
+/* in a menu (a camera's), the row is the menu's own */
+.hud-menu .panel-reading-row { width: 100%; margin-inline: 0; border-radius: var(--menu-row-radius); }
 /* the app's own error said in a list's place: amber, as every error (ReadingsSection's emptyTone) */
 .panel-reading-label.warn { color: var(--status-warning-ink); }
 /* "Show all (n)" — the rest of a busy device's readings, on request (DeviceReadings). */

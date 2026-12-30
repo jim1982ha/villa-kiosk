@@ -1,3 +1,8 @@
+## 2.496.1124
+
+- **Highlighted rows follow the shape of what holds them.** In the account menu, the phone's menu and the lists of scenes and cameras, the row under the mouse had nearly square corners inside a menu with round ones. Its corners now run parallel to the menu's. The bottom bar's coloured tiles, the drop-down lists and the search results follow the same rule.
+- In a device's other readings and in a document's table, the highlighted row is rounded too and no longer stops right at its words.
+
 ## 2.496.1123
 
 - **Words are larger on phones and tablets.** Most small words are now 14px (they were 12 or 13) and the rest at least 16px (they were 14 or 15). The very smallest go from 11 to 12px: the words under the bars' and tabs' icons, a chart's figures, photo captions, a message's status. A card's buttons and its date stay at 12px on a phone, to fit. Text size › Large is still a step above. A computer keeps its sizes.

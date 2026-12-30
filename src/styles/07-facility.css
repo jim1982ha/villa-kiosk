@@ -576,8 +576,9 @@
 }
 .fm-doc-table th { color: var(--text-secondary); font-weight: 600; }
 /* the row under the mouse is followed by its fill, no line under each */
-@media (hover: hover) { .fm-doc-table tbody tr:hover { background: var(--bg-input); } }
-.fm-doc-table td:first-child, .fm-doc-table th:first-child { padding-left: 0; }
+@media (hover: hover) { .fm-doc-table tbody tr:hover > td { background: var(--bg-input); } }
+.fm-doc-table td:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.fm-doc-table td:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 
 /* Config Editor: the banner offering to clear out, in one go, the devices Home Assistant no longer knows about (each
    says so as its card's state). Flagged rather than auto-removed — a card may still hold a label/room worth

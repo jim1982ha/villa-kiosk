@@ -34,6 +34,13 @@
   --tracking-tight: -0.01em;
 
   --radius-pill: 999px;
+  /* ⚠️ A CORNER INSIDE A CORNER RUNS PARALLEL TO IT (owner, 2026-12-30: a menu's highlighted row was nearly square in a
+     menu with round corners): a box that fills its container's corner takes the container's radius less the gap between
+     them (its padding and its 1px edge), always by calc() from the container's own numbers, never a number of its own. */
+  --menu-radius: 24px; --menu-pad: 6px;     /* every menu over the villa: the account's, the phone's, a tile's */
+  --menu-row-radius: calc(var(--menu-radius) - var(--menu-pad) - 1px);
+  --list-radius: 12px; --list-pad: 4px;     /* every list that opens under a field: a choice, a search's results */
+  --list-row-radius: calc(var(--list-radius) - var(--list-pad) - 1px);
   --radius-sm: 8px;      /* a small box inside a card: a list's option, a thumbnail, a tip */
   --elev-1: 0 1px 2px var(--shadow);
   --elev-2: 0 4px 16px var(--shadow);
