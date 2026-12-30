@@ -558,8 +558,8 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
    cards of the list under a list's field read through its rows). */
 .picker-dropdown {
   position: absolute; z-index: var(--z-hud-low); left: 0; right: 0; margin-top: 6px;
-  max-height: 260px; overflow-y: auto; background: var(--bg-modal); box-shadow: var(--card-shadow);
-  border: 1px solid var(--hairline-strong); border-radius: var(--card-radius);
+  max-height: 260px; overflow-y: auto; background: var(--bg-modal); box-shadow: var(--card-shadow); padding: var(--list-pad);
+  border: 1px solid var(--hairline-strong); border-radius: var(--list-radius);
 }
 /* The picker itself (the dropdown hangs off it) and its search field, flush with what follows. */
 .picker { position: relative; }
@@ -568,6 +568,7 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
    the matches (EntityPicker's allowCustom), set apart by space. */
 .picker-option {
   width: 100%; min-height: var(--touch-min); padding: 10px 12px; justify-content: flex-start; gap: 10px;
+  border-radius: var(--list-row-radius);
 }
 .picker-option.is-active { background: var(--bg-input); }
 .picker-option.strong { margin-bottom: 8px; }
@@ -589,14 +590,14 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
 .dropdown-caret { flex: none; color: var(--text-secondary); transition: transform 0.15s ease; }
 .dropdown.is-open .dropdown-caret { transform: rotate(180deg); }
 .dropdown-list {
-  z-index: var(--z-popup); overflow-y: auto; overscroll-behavior: contain; padding: 4px;
+  z-index: var(--z-popup); overflow-y: auto; overscroll-behavior: contain; padding: var(--list-pad);
   background: var(--bg-modal); color: var(--text-primary);
-  border: 1px solid var(--hairline-strong); border-radius: var(--card-radius); box-shadow: var(--elev-3);
+  border: 1px solid var(--hairline-strong); border-radius: var(--list-radius); box-shadow: var(--elev-3);
   outline: none; animation: modal-backdrop-in 0.12s ease-out;
 }
 .dropdown-option {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  min-height: 44px; box-sizing: border-box; padding: 10px 12px; border-radius: var(--radius-sm);
+  min-height: 44px; box-sizing: border-box; padding: 10px 12px; border-radius: var(--list-row-radius);
   font-size: var(--text-md); cursor: pointer;
 }
 .dropdown-option.is-active { background: var(--bg-input); }

@@ -269,7 +269,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 }
 /* folded, the line itself on the window's surface; open (the line and its cards), the whole on it, as one panel */
 .camera-issues .fold-toggle.panel-issue-fold { background: var(--bg-modal); }
-.camera-issues .panel-issues:has(> :nth-child(2)) { padding: 6px; border-radius: var(--radius-squircle); background: var(--bg-modal); }
+.camera-issues .panel-issues:has(> :nth-child(2)) { padding: 6px; border-radius: calc(var(--card-radius) + 6px); background: var(--bg-modal); }
 /* "Reset zoom" pill, on its own line under the names and the issue line — replaces a button that used to appear in
    .camera-controls the instant you zoomed in, which shifted every other icon in that cluster over. */
 /* ⚠️ AS WIDE AS ITS WORDS (owner, 2026-12-24): the header is a column, which stretched it to the whole screen. */
