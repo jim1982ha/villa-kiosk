@@ -155,6 +155,7 @@
      than eyeballing a pixel value — which is how the drift started. If a new
      size seems necessary, the right move is almost always the nearest step. */
   --text-2xs: 11px;   /* dense metadata: chip counts, timeline ticks */
+  --text-tight: 12px; /* a card's button words and its date on a narrow card: the same on a touch screen */
   --text-xs: 12px;    /* captions, secondary meta under a label */
   --text-sm: 13px;    /* form labels, table cells, muted body */
   --text-base: 14px;  /* default UI text */
@@ -405,9 +406,22 @@
    the villa, and an iPhone may not enlarge the page at all (hooks/usePageZoom), so nobody could make its words bigger. The type scale's steps about a sixth
    larger; the oversized readouts (--text-display) stay. ConfigContext stamps data-text on the page. */
 :root[data-text="large"] {
-  --text-2xs: 13px; --text-xs: 14px; --text-sm: 15px; --text-base: 16px; --text-md: 17.5px; --text-lg: 21px;
+  --text-2xs: 13px; --text-tight: 14px; --text-xs: 14px; --text-sm: 15px; --text-base: 16px; --text-md: 17.5px; --text-lg: 21px;
   --text-xl: 23px; --text-2xl: 32px;
   --field-label-size: 15px; --card-field-label: 134px;
+}
+/* ⚠️ A TOUCH SCREEN IS READ FROM FURTHER AWAY (owner, 2026-12-30): on a phone or a tablet small text is 14px and
+   everything else at least 16px; the scale's smallest step (a tab under its icon, a bar's tile, a count, a chart's axis,
+   a photo's caption) is 12px. Text size › Large stays a step above it. A computer keeps the sizes above. */
+@media (pointer: coarse) {
+  :root {
+    --text-2xs: 12px; --text-xs: 14px; --text-sm: 14px; --text-base: 16px; --text-md: 16px;
+    --field-label-size: 14px; --card-field-label: 127px;
+  }
+  :root[data-text="large"] {
+    --text-2xs: 13px; --text-xs: 15px; --text-sm: 16px; --text-base: 18px; --text-md: 18px;
+    --field-text: 18px; --field-text-compact: 16px; --field-label-size: 16px; --card-field-label: 134px;
+  }
 }
 
 /* ---- Dark theme (explicit) ---- */

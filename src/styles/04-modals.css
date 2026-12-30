@@ -154,6 +154,9 @@
    passed by one pixel: measured side by side, a title alone was 84, a device window and the Cockpit 85, Settings 89,
    and the tabs under them sat at three heights (UI scan, 2026-11-11). A phone: 05-layout.css. */
 .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 28px 16px; min-height: 89px; box-sizing: border-box; border-bottom: 1px solid var(--hairline); flex: 0 0 auto; }
+/* no line between a header and its own tabs (kept clear, so the height above holds): the one line is where the window's
+   content scrolls out of sight, under whichever of the two comes last */
+.modal-header:has(+ .modal-tabs) { border-bottom-color: transparent; }
 /* A window's tabs (common/ModalTabs): the band under the header, at the window's gutters, holding the one choice
    control in its tab shape. ⚠️ NEVER SHRINKS (owner, 2026-10-01): the window is a flex column, and a long tab's body
    squeezed the band below its own height, the chosen tab cut in half. */
@@ -168,7 +171,7 @@
   :is(.modal-tabs .segmented-natural, .segmented-natural.segmented-shares) { width: 100%; }
   :is(.modal-tabs .segmented-natural, .segmented-natural.segmented-shares) button { flex: 1 1 0; min-width: 0; gap: 2px;
     padding: 4px 2px; font-size: var(--text-2xs); white-space: normal; text-align: center; line-height: 1.15; }
-  .modal-tabs .segmented-natural button { flex-direction: column; }
+  .modal-tabs .segmented-natural button { flex-direction: column; letter-spacing: -0.02em; }
   /* each filter as wide as its own words asks, the line still shared whole: a count goes under its word only when the
      line is too narrow for all of them (owner, 2026-12-28: "Notifications" dropped its count with room to spare) */
   .segmented-natural.segmented-shares button { flex: 1 1 auto; flex-wrap: wrap; padding-inline: 6px; gap: 2px 4px; }
@@ -474,8 +477,8 @@
 /* A card that explains with a table (FaultTiming): a title, the table, a note. */
 .info-pop-title { display: block; color: var(--text-primary); margin-bottom: 6px; }
 .info-pop-table { width: 100%; border-collapse: collapse; }
-.info-pop-table th { text-align: left; font-weight: 600; color: var(--text-secondary); padding: 4px 8px 4px 0; border-bottom: 1px solid var(--hairline); }
-.info-pop-table td { vertical-align: top; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--hairline); }
+.info-pop-table th { text-align: left; font-weight: 600; color: var(--text-secondary); padding: 4px 8px 4px 0; }
+.info-pop-table td { vertical-align: top; padding: 6px 8px 6px 0; }
 .info-pop-table td:first-child { color: var(--text-primary); }
 .info-pop-table .info-pop-group th { padding-top: 10px; color: var(--text-primary); text-transform: uppercase;
   letter-spacing: 0.06em; font-size: var(--text-2xs); }
@@ -498,8 +501,8 @@
      the other */
   .info-pop-table thead { display: none; }
   .info-pop-table, .info-pop-table tbody, .info-pop-table tr, .info-pop-table th, .info-pop-table td { display: block; width: auto; }
-  .info-pop-table td { border-bottom: none; padding: 1px 0; }
-  .info-pop-table tbody tr { border-bottom: 1px solid var(--hairline); padding: 4px 0; }
+  .info-pop-table td { padding: 1px 0; }
+  .info-pop-table tbody tr { padding: 7px 0; }
   .info-pop-table td.info-pop-when::before { content: attr(data-label); font-weight: 600; margin-right: 4px; }
 }
 .info-pop .row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
@@ -572,18 +575,16 @@
 
 /* A device panel's "Also on this device" (BasePanel, PanelActions.readings):
    the device's other readings, each a row that opens its own panel. */
-.panel-readings { margin-top: 18px; border-top: 1px solid var(--hairline); padding-top: 12px; }
+.panel-readings { margin-top: 24px; }
 .panel-readings .section-title { margin: 0 0 6px; }
 /* ⚠️ FOLDED, ONE LINE AND NO MORE (owner, 2026-12-06: "remove the redundant space before and after the UNLOCKED TODAY
-   title"): its touch-high title alone between two hairlines, the next section closing up under it */
-.panel-readings.folded { margin-top: 8px; padding-top: 0; }
+   title"): its touch-high title alone, the next section closing up under it */
+.panel-readings.folded { margin-top: 8px; }
 .panel-readings.folded .section-title { margin: 0; }
 .panel-readings.folded + .panel-readings { margin-top: 0; }
 /* ⚠️ FOLDED SECTIONS ONE AFTER THE OTHER ARE ONE GROUP (owner, 2026-12-06: "Also on this device … with no separator
-   before/after the existing Unlocked today"): no hairline between two folded lines, the group's one above them */
-.panel-readings.folded + .panel-readings.folded { border-top: none; margin-top: 0; }
+   before/after the existing Unlocked today"): the rule above closes them up */
 .panel-reading-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--touch-min); padding: 6px 4px; border: none; background: none; color: var(--text-primary); text-align: left; cursor: pointer; border-radius: var(--field-radius); }
-.panel-reading-row + .panel-reading-row { border-top: 1px solid var(--hairline); border-radius: 0; }
 /* the app's own error said in a list's place: amber, as every error (ReadingsSection's emptyTone) */
 .panel-reading-label.warn { color: var(--status-warning-ink); }
 /* "Show all (n)" — the rest of a busy device's readings, on request (DeviceReadings). */

@@ -171,7 +171,7 @@ export function ActionsRow({ children }: { children: ReactNode }) {
 }
 
 /** ⚠️ ONE CARD HOLDING SEVERAL RECORDS (a ticket taken on for several faults of one device: TicketsTab): one frame, its
- *  records (each a RecordCard with `framed={false}`) divided by a hairline, its bar after all of them. Drawn here with
+ *  records (each a RecordCard with `framed={false}`) set apart by space, its bar after all of them. Drawn here with
  *  every other part of a card (architecture review, 2026-11-05: the Tickets tab drew this frame itself). */
 export function RecordGroup({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
   return (

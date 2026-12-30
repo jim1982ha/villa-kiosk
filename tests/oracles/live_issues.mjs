@@ -718,14 +718,14 @@ console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
     const full = Math.max(bar([34, 68, 98, 79]), bar([40, 68, 121]));
     // ⚠️ THE SAME WORDS UNDER THEIR ICON (owner, 2026-12-06): below, each label under its icon in the narrow rule's type,
     // over two lines where it has a space; its longest word must fit its quarter. Widths at 15 px scaled to the rule's
-    // 12 px (--text-xs): problem (Not a problem's) 54 px, needed 51, Ticket 46, action 45 at 15 px
+    // 12 px (--text-tight): problem (Not a problem's) 54 px, needed 51, Ticket 46, action 45 at 15 px
     const narrow = /@container work-row \(max-width: \d+px\) \{[^@]*?\.fm-record-actions \.btn:has\(> \.work-words\) \{([^}]*)\}/.exec(fac)?.[1] ?? "";
     const npad = num(/padding: \d+px (\d+)px/, narrow);
     const word = Math.ceil(54 * 12 / 15) + 2 * npad;
     const tiles = 4 * word + 3 * hair;
     ck("  ...every label in full in a line only on a card that holds the widest card's four; below, each under its icon, the four on one line on every phone, 360 to 430 px",
        pad > 0 && iconGap > 0 && hair === 1 && /flex: 1 1 0; min-width: 0;/.test(seg) && full <= narrowBelow
-       && /flex-direction: column;/.test(narrow) && /white-space: normal;/.test(narrow) && /font-size: var\(--text-xs\);/.test(narrow) && npad >= 0
+       && /flex-direction: column;/.test(narrow) && /white-space: normal;/.test(narrow) && /font-size: var\(--text-tight\);/.test(narrow) && npad >= 0
        && [360, 375, 390, 412, 430].every((w) => room(w) < narrowBelow && tiles <= room(w))
        && /\.work-short \{ display: none; \}/.test(fac) && /^\.fm-record \{ container: work-row \/ inline-size; \}$/m.test(fac)
        // the CARD is measured: a row sized by its buttons (right of the words on a wide card) measured 0 px (owner, 2026-11-04)
