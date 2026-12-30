@@ -571,10 +571,13 @@ ck("  ...and no figures above them (in progress, mean resolution, closed with no
   const states = [...group.matchAll(/class="fm-record-state/g)].length;
   // no row without words (release review, 2026-12-18): the second record's (?) (its room) sits in its strip, before its time
   const strips = [...group.matchAll(/<div class="fm-record-strip[^"]*">([\s\S]*?)<\/div>/g)].map((m) => m[1]);
+  // ...each strip naming the device, what each is about under it (owner, 2026-12-31)
   ck("a ticket's card says its state once: two records of one lock in one card, its stage on the first record alone, no row without words",
      /Gate lock jams when closing/.test(group) && /Gate lock squeaks/.test(group) && states === 1
      && (text(group).match(/Ticket in progress/g) ?? []).length === 1
-     && /fm-record-origin-pill[\s\S]*fm-record-when/.test(strips.find((x) => /Gate lock squeaks/.test(x)) ?? ""), { states, group: text(group), strips });
+     && /fm-record-origin-pill[\s\S]*fm-record-when/.test(strips[1] ?? "") && strips.length === 2 && strips.every((x) => !/Gate lock (squeaks|jams)/.test(x) && /class="fm-record-name">Gate</.test(x))
+     // ...and each says what it is about, its device's link at the end in parentheses
+     && ["Gate lock squeaks (Gate)", "Gate lock jams when closing (Gate)"].every((w) => text(group).replaceAll("|", "").includes(w)), { states, group: text(group), strips });
 }
 // owner, 2026-11-02: "Move the Open Ticket button from the Inbox page to the Tickets page"
 {
@@ -919,7 +922,7 @@ console.log("\n  one line per problem (owner, 2026-10-17: \"#49 · One mains pha
   const today = await shown(h(TodayTab));
   ck("the screens say each record's stage as stageOf does: Tickets lists the ticket in progress only (never the open fault nor the "
      + "reopened ex-ticket), Closed the closed ticket alone (never a fault closed untaken); Today counts 2 open faults, 1 ticket",
-     tickets.includes("|Gate lock jams when closing|") && !/Pool pump not running|Kitchen counter light dead/.test(tickets)
+     tickets.includes("|Gate lock jams when closing") && !/Pool pump not running|Kitchen counter light dead/.test(tickets)
      && tickets.includes("|Closed (1)|") && today.includes("|2|open faults|1|ticket in progress|"), [tickets, today]);
   // owner, 2026-11-01: a record is called a ticket only while it is one, or closed as one; a reopened ex-ticket is a fault
   const heading = async (editing) => /^\|([^|]*)\|/.exec(await shown(h(FaultForm, { editing, deviceOptions: [], onDone() {} })))?.[1];

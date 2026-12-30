@@ -87,19 +87,25 @@ const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
   const { default: StageForm } = await import("@/components/fm/StageForm");
   const form = (editing) => markup(h(FaultForm, { editing, deviceOptions: [], onDone() {} }));
   // owner, 2026-12-30: "show it as a pill next to the date, in the header … the pill must be: opened by ###, on ###";
+  // 2026-12-31: "Remove 'opened by' in the pill to make it shorter. Just use 'by'"
   // "inverse Title and Device field, in edit mode"; "keep the blue header to display the title Edit ticket"
   const { momentText } = await import("@/utils/dateText");
-  const pill = `opened by First name, on ${momentText(AT)}`;
+  const pill = `by First name, on ${momentText(AT)}`;
   const mine = await form(opened);
   const said = text(mine);
   ck("Edit ticket: its card's blue header holds the title and one pill, who opened it and when; then Title, then Device; no box for the name",
      said.startsWith(`|Edit ticket|${pill}|Title|Device (search, or type one not listed)|`) && /class="fm-record-strip strip-moving"/.test(mine)
      && !/value="First name"/.test(mine) && !said.includes("Who opened it"), said);
+  // the shortest name's pill may take a line of its own under a long device name; a date's never does
+  const { default: RecordCard } = await import("@/components/fm/RecordCard");
+  const wraps = async (when) => /fm-record-when long/.test(await markup(h(RecordCard, { title: "Pump", when })));
+  ck("  ...its pill can take its own line, however short the name; a plain date's never does",
+     await wraps(`by X, on ${momentText(AT)}`) && !(await wraps(`Before ${momentText(AT)}`)), momentText(AT));
   const { who: _w, ...nameless } = opened.updates[0];
-  ck("  ...no name given: the profile that opened it", text(await form({ ...opened, updates: [nameless] })).includes(`|opened by Owner, on ${momentText(AT)}|`));
+  ck("  ...no name given: the profile that opened it", text(await form({ ...opened, updates: [nameless] })).includes(`|by Owner, on ${momentText(AT)}|`));
   const fault = text(await form({ ...opened, status: "open", updates: [{ ...nameless, status: "open" }] })), fresh = text(await form(undefined));
   ck("  ...a fault nobody took on: its date alone in the pill; a new ticket: its device first, as before",
-     /^\|Edit fault\|\d\d\/\d\d\/\d{4} \d\d:\d\d\|Title\|/.test(fault) && /^\|Open a ticket\|Device/.test(fresh) && !/opened by/.test(fault + fresh), [fault, fresh]);
+     /^\|Edit fault\|\d\d\/\d\d\/\d{4} \d\d:\d\d\|Title\|/.test(fault) && /^\|Open a ticket\|Device/.test(fresh) && !/\|by /.test(fault + fresh), [fault, fresh]);
   // owner, 2026-12-31: "i don't see this field in the ticket (re)creation"; "make sure the header is also well formatted"
   const blank = await markup(h(FaultForm, { deviceOptions: [], onDone() {} }));
   ck("a new ticket: the same blue header, and who opened it asked, optional", /class="fm-record-strip strip-moving"/.test(blank)

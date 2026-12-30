@@ -17,7 +17,7 @@
 //   2. the card's first line says where it stands (`status`, several joined " · "), bold, in its tone's colour, its
 //      (i) after it (`statusTip`: a Watch card's "Closes 15:06"), and at its right, under the strip's time, when VESTA
 //      looks again (`check`: the next-check pill, owner 2026-11-06); a card with neither has no such line;
-//   3. one quiet line: its device (`device`), its tags (`pills`), " · " between them;
+//   3. one quiet line: its device (`device`; a ticket's: what it is about, then its device in parentheses), its tags (`pills`), " · " between them;
 //   4. its words (`body` or `notes`: what it says now), photos, its history folded (`story`: fm/CardStatus StatusFold,
 //      owner 2026-12-08) and cost;
 //   5. its room (`room`) and who moved it (`who`) are no lines of their own (owner, 2026-12-07: "remove the line with
@@ -301,7 +301,7 @@ function RemoveButton({ label, run }: CardRemove) {
  *  2026-12-31: "I long clicked to edit the person … the ticket has disappeared"): the card under it is held to erase,
  *  with the same code, so a press on the pill stays the pill's. `onHold`: what holding it does (a ticket's: who opened it). */
 function WhenPill({ when, onHold }: { when: string; onHold?: () => void }) {
-  const cls = `fm-record-when${when.length > 26 ? " long" : ""}`;
+  const cls = `fm-record-when${when.length > 24 ? " long" : ""}`;
   return onHold ? <HeldPill when={when} className={cls} onHold={onHold} />
     : <span className={cls} onPointerDown={(e) => e.stopPropagation()}>{when}</span>;
 }

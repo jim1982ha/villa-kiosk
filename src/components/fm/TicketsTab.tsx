@@ -175,7 +175,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
     const cost = work ? data.costs.find((c) => c.id === work.costId) : undefined;
     const pill = recordDevicePill(t, { devices: { recordCard }, entityMap: config.entityMap, entities });
     // ⚠️ ITS HEAD IS THE TICKET'S ONE CARD'S (cockpitCard.ticketCard through cardFace, as its alert's notice draws it;
-    // owner, 2026-11-05, the "Status on top" card): its name, its alert's name the strip's chip, its time, its icon; its
+    // owner, 2026-11-05, the "Status on top" card): its device's name, its alert's name the strip's chip, its time, its icon; its
     // first line its device's live state in its colour (a leak sounding again: red) then its stage, or, its device right
     // again or the ticket being confirmed, when it closes ("Closes 14:49") with its (i); its next check (owner,
     // 2026-12-14: its Inbox card is gone); who moved it, never the stage or the time twice
@@ -208,8 +208,13 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         erase={{ title: "Erase this ticket", detail: t.title, run: (token) => removeTicket(t.id, token) }}
         // its device's room now, the stored one only with no device (owner, 2026-10-30: deviceGroups.recordCardRoom)
         room={roomOf(t)}
-        // its device's name and what a tap opens as its Inbox card has them (attention.recordDevicePill), first on its line
-        device={<DeviceChip entityId={pill.opens} onOpenEntity={onOpenEntity} label={pill.label} />}
+        // ⚠️ WHAT IT IS ABOUT, THEN ITS DEVICE'S LINK IN PARENTHESES (owner, 2026-12-31: "keep the link to the device in the
+        // description, in line with the indicated description (between parentheses)"): its strip names the device, as an
+        // issue's card; the device's name and what a tap opens as its Inbox card has them (attention.recordDevicePill)
+        device={view.about
+          ? <span className="fm-record-about">{view.about}{" "}
+              <span className="fm-record-of">(<DeviceChip entityId={pill.opens} onOpenEntity={onOpenEntity} label={pill.label} />)</span></span>
+          : <DeviceChip entityId={pill.opens} onOpenEntity={onOpenEntity} label={pill.label} />}
         // a guest reports a symptom from inside the villa, not a diagnosis
         pills={t.reportedBy === "guest" ? <span className="fm-clause guest">guest report</span> : undefined} />
     );

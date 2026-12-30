@@ -1,3 +1,10 @@
+## 2.496.1132
+
+- **Tickets read like the cards in Issues.** A ticket's header now names its device. What the ticket is about is said under it, followed by the link to the device in parentheses. A ticket about no device keeps its title in the header.
+- The message shown over the villa for a ticket's alert names the device in the same way.
+- The pill at the top right of a ticket is shorter: "by Owner, on 31/12/2026 09:00".
+- On a ticket that is about to close, the (i) beside "Closes 14:49" always opens its explanation, never the device under it.
+
 ## 2.496.1131
 
 - Cockpit: a ticket whose device is only offline is in **Tickets** alone, no longer also in **Issues**, and is not counted there. A ticket's device with an alarm (a leak, a jammed lock), or a critical device offline, still shows in Issues too.

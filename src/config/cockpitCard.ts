@@ -452,6 +452,9 @@ export interface CardView {
   ticket?: string;
   /** A ticket's card: the words of a link to it (ticketLinkWords, else its title), a device window's line. */
   link?: string;
+  /** A ticket's card: what the ticket is about, its own title, said under its strip, which names the device
+   *  (ticketCard); absent when the strip says it already (a ticket naming no device). */
+  about?: string;
   /** A watched card's two halves (fm/faultConfirm.confirmParts): its compact row says "Done on 25/10/2026 14:10 (JM)" in its text and
    *  "Closes 15:06" in its pill. */
   watched?: { did: string; when: string; tip: string };
@@ -642,6 +645,8 @@ export interface TicketAt {
   watch?: ConfirmingFault;
   check?: CheckSaid | null;
   entityId?: string;
+  /** Its device's name, as its Inbox card says it (attention.recordDevicePill). */
+  device?: string;
   closed?: boolean;
 }
 
@@ -649,7 +654,9 @@ export interface TicketAt {
  *  everywhere"): the Tickets tab built its card's head by hand (its stage, its device's live state, its Watch words, its
  *  next check) while the notice of the same ticket's alert drew its device's Inbox card, another head. This is the
  *  ticket's one card: the Tickets tab draws its head (cardFace) and so does the notice of its alert
- *  (messagesModel.cardOfMessage), and a link to it says `link`. Its name the ticket's, its alert's name its chip, its
+ *  (messagesModel.cardOfMessage), and a link to it says `link`. ⚠️ ITS NAME ITS DEVICE'S, AS AN ISSUE'S CARD (owner,
+ *  2026-12-31: "make sure the device name appear in the header and the description in the ticket card"), the ticket's own
+ *  title under it (`about`); naming no device, its title is its name. Its alert's name its chip, its
  *  time who opened it and when, its icon where it came from; its first line its device's live state in that state's
  *  colour, then how it was last moved (its stage: faultNotes.moveState); its device right again or the ticket closed and
  *  confirmed, when it closes with its (i) and how it was cleared under it, as the Watch says it, its next check kept;
@@ -658,8 +665,10 @@ export interface TicketAt {
 export function ticketCard(t: FmTicket, at: TicketAt = {}): CardView {
   const watch = at.watch ? confirmParts(at.watch) : null;
   const live = cardStatuses(at.live ?? []);
+  // (a ticket saved a moment ago, its device not read yet: the name stored with it)
+  const said = faultName(t), device = at.device ?? t.deviceLabel;
   return {
-    key: `ticket:${t.id}`, ticket: t.id, title: faultName(t),
+    key: `ticket:${t.id}`, ticket: t.id, title: device || said, ...(device && device !== said ? { about: said } : {}),
     ...(at.entityId ? { entityId: at.entityId } : {}),
     ...(watch ? { look: "watched" as const, watched: watch } : at.closed ? { look: "closed" as const } : {}),
     lead: { sources: [faultSource(t)], severities: ["warn"] },
