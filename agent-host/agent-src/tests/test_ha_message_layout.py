@@ -16,7 +16,7 @@ import jinja2
 import yaml
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
-from vesta_shared.message_layout import TELEGRAM, framed, head_line, split_head, with_bottom
+from vesta_shared.message_layout import OVER, TELEGRAM, framed, head_line, split_head, with_bottom
 
 HA = os.path.join(os.path.dirname(__file__), "..", "homeassistant")
 #: Telegram's HTML tag for each MessageEntity type the style table names.
@@ -158,18 +158,21 @@ def test_the_bottom_line_is_said_in_the_agents_own_words_for_every_stage():
     assert _status("", "⚠️ written by hand") == "⚠️ written by hand"         # a rule saved before: as it is
 
 
-def test_a_message_that_is_over_has_its_text_struck_as_a_closed_alerts():
+def test_a_message_that_is_over_is_struck_from_title_to_bottom_line_as_a_closed_alert():
     # owner, 2026-11-09: a doorbell opened or not answered, struck "the same way it is struck for other notifications
-    # where they are closed" — the agent's own style for a closed alert's text (TELEGRAM "struck"), its Status plain
+    # where they are closed" — the agent's own style for a closed alert (OVER), its title and bottom line too
+    # (owner, 2026-12-31)
     src = ("{%- set vm_title, vm_to, vm_text, vm_status = t, r, x, s -%}{%- set vm_struck = k -%}"
            "{% include 'vesta_message.jinja' ignore missing %}")
     title, to, text, status = "🔔 Visitor at Parking Doorbell", "Owner & FM", "Someone is at the door.", "✅ Opened"
     got = _env().from_string(src).render(t=title, r=to, x=text, s=status, k=True)
     # …and its title says "(closed)" as a closed alert's (owner, 2026-11-13), in the one word (OVER_WORD)
     from vesta_shared.message_format import OVER_WORD
-    want = _expected(title, to, text, status, OVER_WORD).replace(_styled(text, "item"), _styled(text, "struck"))
+    want = _expected(title, to, text, status, OVER_WORD)
+    for part, kind in ((head_line(title, to, OVER_WORD), "title"), (text, "item"), (status, "note")):
+        want = want.replace(_styled(part, kind), _styled(part, OVER[kind]))
     assert got == want, got
-    assert got.startswith("<b>🔔 Visitor at Parking Doorbell, Owner &amp; FM (closed)</b>\n"), got
+    assert got.startswith("<b><s>🔔 Visitor at Parking Doorbell, Owner &amp; FM (closed)</s></b>\n"), got
     assert _env().from_string(src).render(t=title, r=to, x=text, s=status, k=False) == _expected(title, to, text, status)
 
 
@@ -225,7 +228,7 @@ def test_the_villas_own_message_says_what_the_agent_last_told_the_villa():
     t = _env().from_string(src)
     held = lambda told: (lambda e, a: told if e == VALUES_SENSOR and a == "layout" else None)
     assert _whom(t.render(p="P2", k=False, state_attr=held(layout))) == "Owner & FM"
-    assert t.render(p="P2", k=True, state_attr=held(layout)).split("\n")[0] == "<b>T, Owner &amp; FM (fini)</b>"
+    assert t.render(p="P2", k=True, state_attr=held(layout)).split("\n")[0] == "<b><s>T, Owner &amp; FM (fini)</s></b>"
     assert _whom(t.render(p="P2", k=False, state_attr=held(None))) == "FM", "never told: as shipped"
     assert _whom(t.render(p="P2", k=False, state_attr=held({"priority_to": "P2"}))) == "FM"
 

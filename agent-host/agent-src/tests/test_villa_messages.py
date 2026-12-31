@@ -92,9 +92,13 @@ def test_a_doorbell_that_is_over_stays_struck_when_drawn_again(tmp_path, monkeyp
         await settle(v)
     run(go())
     (text, over), = [(t, k) for (c, m, t), k in zip(v.tg.edits, v.tg.edit_struck) if "Opened" in t]
-    lines = {e["offset"]: e for e in telegram_entities(text, over) if e["type"] == "strikethrough"}
-    door, opened = text.index("(fr) Someone is at the door."), text.index("(fr) ✅ Opened")
-    assert tg_len(text[:door]) in lines and tg_len(text[:opened]) not in lines, text
+    # every line of it, its title and its bottom line too (owner, 2026-12-31)
+    spans = [(e["offset"], e["offset"] + e["length"]) for e in telegram_entities(text, over) if e["type"] == "strikethrough"]
+    at = 0
+    for ln in text.split("\n"):
+        end = at + tg_len(ln)
+        assert any(a <= at and end <= b for a, b in spans), (ln, text)
+        at = end + 1
     # the first words, before the villa said it was over, were drawn plain
     assert v.tg.edit_struck[:-1] == [False] * (len(v.tg.edit_struck) - 1)
 

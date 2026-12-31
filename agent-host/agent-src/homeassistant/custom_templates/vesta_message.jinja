@@ -39,8 +39,8 @@
     (a rule saved before 2026-10-13). A pressed button is no longer drawn here (owner, 2026-10-19: only the agent
     chases; the task rule that drew one sent nothing since 2026-08-25).
 
-    A message that is over sets vm_struck true (owner, 2026-11-09: a doorbell opened or not answered): its text is
-    struck, as a closed alert's (message_layout.TELEGRAM "struck"), and its title ends "(closed)" as a closed alert's
+    A message that is over sets vm_struck true (owner, 2026-11-09: a doorbell opened or not answered): it is struck
+    from its title to its bottom line, as a closed alert (message_layout.OVER), and its title ends "(closed)" as a closed alert's
     does (vm_over_title: message_format.OVER_WORD, the one word; owner, 2026-11-13); the VESTA Agent's redraw keeps both.
 
     The tags are the agent's style table (message_layout.TELEGRAM: title bold, item blockquote, note blockquote +
@@ -88,9 +88,10 @@
 {%- set vm_w = vm_w | replace('{time}', vm_at) if vm_at else vm_w | replace(' on {time}', '') -%}
 {%- set vm_s = vm_icons[vm_g] ~ ' ' ~ (vm_s or vm_w) -%}
 {%- endif -%}
-<b>{{ vm_escape((vm_title | default('', true) | string | trim).rstrip('.') if vm_r else vm_title) }}{% if vm_r %}, {{ vm_escape(vm_r) }}{% endif %}{% if vm_struck | default(false) %}{{ vm_over_title }}{% endif %}</b>
+{%- set vm_over = vm_struck | default(false) -%}
+<b>{% if vm_over %}<s>{% endif %}{{ vm_escape((vm_title | default('', true) | string | trim).rstrip('.') if vm_r else vm_title) }}{% if vm_r %}, {{ vm_escape(vm_r) }}{% endif %}{% if vm_over %}{{ vm_over_title }}</s>{% endif %}</b>
 {%- if vm_t %}
-<blockquote>{% if vm_struck | default(false) %}<s>{{ vm_escape(vm_t) }}</s>{% else %}{{ vm_escape(vm_t) }}{% endif %}</blockquote>
+<blockquote>{% if vm_over %}<s>{% endif %}{{ vm_escape(vm_t) }}{% if vm_over %}</s>{% endif %}</blockquote>
 {%- endif %}
-{%- if vm_s %}{{ vm_status_break }}<blockquote><i>{{ vm_escape(vm_s) }}</i></blockquote>
+{%- if vm_s %}{{ vm_status_break }}<blockquote><i>{% if vm_over %}<s>{% endif %}{{ vm_escape(vm_s) }}{% if vm_over %}</s>{% endif %}</i></blockquote>
 {%- endif %}

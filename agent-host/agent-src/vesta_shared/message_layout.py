@@ -185,14 +185,24 @@ TELEGRAM: dict[str, tuple[str, ...]] = {
     "to": (),
     "label": (),
     "item": ("blockquote",),
-    # an alert whose watch is over: its text struck, fully cleared (owner, 2026-10-25; `_alert_parts`)
-    "struck": ("blockquote", "strikethrough"),
     "note": ("blockquote", "italic"),
-    # …and its Status lines but the last, over the note's own styles (owner, 2026-10-25: "strike the messages in the
-    # status section, except the last one"); in any other message, its Status lines a later one replaced
-    # (status_superseded, owner 2026-10-27)
+    # a message that is over (an alert "(closed)", a doorbell answered): struck from its title to its bottom line, so a
+    # glance tells it is closed (owner, 2026-12-31: "also strikethrough the title and the footer"; its text alone since
+    # 2026-10-25). OVER says which is which
+    "struck_title": ("bold", "strikethrough"),
+    "struck": ("blockquote", "strikethrough"),
+    "struck_note": ("blockquote", "italic", "strikethrough"),
+    # the Status lines of any other message that a later one replaced (status_superseded, owner 2026-10-27), over the
+    # note's own styles
     "struck_lines": ("strikethrough",),
 }
+#: Each part of a message as it is drawn once the message is over (`_over`).
+OVER = {"title": "struck_title", "item": "struck", "note": "struck_note"}
+
+
+def _over(found: list[tuple[str, int, int]]) -> list[tuple[str, int, int]]:
+    """The parts `found` of a message that is over, struck (OVER): all but an old message's "To:" and "Status:" lines."""
+    return [(OVER.get(k, k), a, b) for k, a, b in found if k != "struck_lines"]
 
 
 def document(title: str, to: str | None, sections: list[tuple[str | None, list[str]]], word: str | None = None) -> str:
@@ -371,7 +381,7 @@ def parts(text: str, struck: bool = False) -> list[tuple[str, int, int]]:
     "item", "note" — a section's items are "note" under a NOTE_SECTIONS label. A message without a heading is only its
     Status section, when it ends in one as vesta_agent/layout.render writes it (_status_parts); [] for any other text.
     `struck`: a message that says it is over by itself (a villa message drawn again: vesta_agent/villa_messages.py) —
-    its items struck and its Status lines but the last, as a closed alert's.
+    struck from its title to its bottom line, as a closed alert.
 
     ⚠️ AN ALERT'S TEXT IS ONE ITEM, WHATEVER IT SAYS (review 28): Home Assistant's own words are free text — a line
     "Status:" or "Water leak detected in:" in them was read as a section of the agent's, drawn as a heading and its next
@@ -384,8 +394,10 @@ def parts(text: str, struck: bool = False) -> list[tuple[str, int, int]]:
     if not n:
         return _status_parts(text)
     to_end = len(lines[0]) + 1 + len(lines[1]) if n == 2 else None
-    if INCIDENT_TITLE.fullmatch(lines[0]):
-        return _alert_parts(text, len(lines[0]), to_end)
+    alert = INCIDENT_TITLE.fullmatch(lines[0])
+    if alert:
+        found = _alert_parts(text, len(lines[0]), to_end)
+        return _over(found) if alert.group(1) == "closed" else found
     found: list[tuple[str, int, int]] = []
     at = 0
     starts = []
@@ -431,11 +443,9 @@ def parts(text: str, struck: bool = False) -> list[tuple[str, int, int]]:
             rows.append((at, at + len(ln), ln))
             at += len(ln) + 1
         found += [("struck_lines", rows[i][0], rows[i][1]) for i in status_superseded([r[2] for r in rows])]
-        if struck and len(rows) > 1:
-            found.append(("struck_lines", start, rows[-2][1]))
     # ⚠️ A VILLA MESSAGE THAT IS OVER IS STRUCK TOO (owner, 2026-11-09: a doorbell opened or not answered, "strike the
-    # text, the same way it is struck for other notifications where they are closed"): its text, above its Status
-    return [("struck" if struck and k == "item" and (not label or a < label[1]) else k, a, b) for k, a, b in found]
+    # text, the same way it is struck for other notifications where they are closed")
+    return _over(found) if struck else found
 
 
 def _is_note(section: str | None) -> bool:
@@ -466,13 +476,6 @@ def _status_parts(text: str) -> list[tuple[str, int, int]]:
     return [("label", start, start + len(label) - 1), ("note", start + len(label), start + len(label) + len(lines))]
 
 
-def _alert_text_kind(title: str) -> str:
-    """How an alert's own text is drawn: struck once its title says "(closed)" — its watch over, nothing more to come —
-    quoted as any item before."""
-    m = INCIDENT_TITLE.fullmatch(title)
-    return "struck" if m and m.group(1) == "closed" else "item"
-
-
 def _alert_parts(text: str, title_end: int, to_end: int | None) -> list[tuple[str, int, int]]:
     """An alert's parts; `to_end`: where its "To:" line ends — None, it has none (alert_title)."""
     found = [("title", 0, title_end)] + ([("to", title_end + 1, to_end)] if to_end is not None else [])
@@ -485,21 +488,18 @@ def _alert_parts(text: str, title_end: int, to_end: int | None) -> list[tuple[st
         bottom = bottom_at(text, to_end)
         if bottom is not None:
             if bottom - 1 > to_end + 1:
-                found.append((_alert_text_kind(text[:title_end]), to_end + 1, bottom - len(STATUS_BREAK)))
+                found.append(("item", to_end + 1, bottom - len(STATUS_BREAK)))
             return found + [("note", bottom, len(text.rstrip()))]
         if to_end + 1 < len(text):
-            found.append((_alert_text_kind(text[:title_end]), to_end + 1, len(text)))
+            found.append(("item", to_end + 1, len(text)))
         return found
     text_end = len(text[:at].rstrip("\n"))           # a message sent before 0.12.354 had an empty line here
     if text_end > to_end + 1:
-        found.append((_alert_text_kind(text[:title_end]), to_end + 1, text_end))
+        found.append(("item", to_end + 1, text_end))
     found.append(("label", at + len(STATUS_BREAK), at + len(label) - 1))
     start, end = at + len(label), len(text.rstrip())
     if end > start:
         found.append(("note", start, end))           # its history and where it stands: ONE block (owner, 2026-10-13)
-        last = text.rfind("\n", start, end)
-        if last > start and _alert_text_kind(text[:title_end]) == "struck":
-            found.append(("struck_lines", start, last))   # watch over: its story struck, where it ended plain
     return found
 
 

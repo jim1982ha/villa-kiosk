@@ -168,7 +168,7 @@ class Delivery:
     async def edit(self, chat_id: int, message_id: int, text: str, keyboard: dict | None = None,
                    struck: bool = False) -> Said | bool:
         """Rewrite one of the agent's messages (its buttons go, or become `keyboard`), as a send would show it: plain
-        text; `struck`: its text struck, over (message_layout.parts). What Telegram answered (telegram.Said: true when
+        text; `struck`: struck whole, over (message_layout.parts). What Telegram answered (telegram.Said: true when
         shown); False for Telegram off."""
         return await self._place(chat_id).edit(chat_id, message_id, plain_text(text), keyboard, struck)
 

@@ -414,7 +414,7 @@ class Telegram:
 
     async def edit(self, chat_id: int, message_id: int, text: str, keyboard: dict | None = None,
                    struck: bool = False) -> Said:
-        """Rewrite one of the bot's messages: its buttons go, or become `keyboard`; `struck`: its text struck, over
+        """Rewrite one of the bot's messages: its buttons go, or become `keyboard`; `struck`: struck whole, over
         (message_layout.parts). What Telegram answered (Said): SHOWN, UNCHANGED, GONE, REFUSED or FAILED."""
         text = tight_punctuation(text)
         extra = {"reply_markup": keyboard} if keyboard else {}

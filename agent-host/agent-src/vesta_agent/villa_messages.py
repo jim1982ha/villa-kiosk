@@ -25,7 +25,7 @@ The event's data:
 the first that arrives after the second is never drawn over it.
 
 ⚠️ WHAT IS OVER STAYS STRUCK (owner, 2026-11-09: a doorbell opened or not answered, struck "the same way it is struck
-for other notifications where they are closed"): the villa strikes its text (vesta_message.jinja's vm_struck: <s>);
+for other notifications where they are closed"): the villa strikes it whole (vesta_message.jinja's vm_struck: <s>);
 drawn again, it is struck the same (over).
 """
 from __future__ import annotations
@@ -148,7 +148,7 @@ class VillaMessages:
 
 
 def over(message) -> bool:
-    """Whether the villa wrote its message as over: its text struck (vesta_message.jinja's vm_struck)."""
+    """Whether the villa wrote its message as over: struck (vesta_message.jinja's vm_struck)."""
     return "<s>" in str(message or "")
 
 

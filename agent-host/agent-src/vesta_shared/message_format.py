@@ -82,7 +82,7 @@ STAGE_ICONS: dict[str, str] = {k: v for k, v in agreement.section("stageMarks").
 #: ⚠️ AN ALERT ENDS IN TWO STEPS (owner, 2026-10-25: "instead of updating the notification title with (closed), mention
 #: (Watch) … after the watch time expires, strike the content of the first quote … and then update the title with
 #: Closed"): cleared, it is watched — "(cleared)", back within it, it reopens as the same alert; its watch over, it is
-#: "(closed)" and its alert's text is struck (message_layout._alert_parts). Both are ends: what an open alert is never says them.
+#: "(closed)" and struck whole (message_layout.OVER). Both are ends: what an open alert is never says them.
 CLOSED_STAGES = ("watch", "closed")
 MARK_ICONS = {"help": "🆘", "unchecked": "☑️"}
 

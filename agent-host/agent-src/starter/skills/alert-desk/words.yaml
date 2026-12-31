@@ -138,7 +138,7 @@ watch:
 
 # ⚠️ THE WATCH ENDS, AND EVERY COPY SAYS SO (owner, 2026-10-25: "mention when/if the fault is fully cleared (and at
 # what time)"): the closing line said "Watch 1h." and nothing came after it. {time}: the villa's time when shown;
-# {watch}: the watch it ran ("1h"). The title then reads "(closed)" and the alert's text is struck.
+# {watch}: the watch it ran ("1h"). The title then reads "(closed)" and the alert is struck whole.
 watch_over:
   en: "Closed on {time}: it did not come back within {watch}."
   fr: "Clôturée le {time} : elle n'est pas revenue en {watch}."

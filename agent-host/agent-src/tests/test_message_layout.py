@@ -43,11 +43,17 @@ def test_its_parts_are_read_back_from_the_text_as_sent():
     assert [(k, alert[a:b]) for k, a, b in F.parts(alert)] == [
         ("title", "#1-P2, Owner (existing)"), ("item", "🚪 Gate relay released\nWhat to do: check it."),
         ("note", "⚙️ Still open")]
-    # a villa message that is over, with no "#N-Pn": its title says whom, its text struck, its bottom line plain
+    # a villa message that is over, with no "#N-Pn": struck from its title to its bottom line (owner, 2026-12-31)
     visit = "🔔 Visitor at Parking Doorbell, Owner & FM (closed)\nSomeone is at the door.\n✅ Opened at 15:35:55 at the gate"
     assert [(k, visit[a:b]) for k, a, b in F.parts(visit, struck=True)] == [
-        ("title", "🔔 Visitor at Parking Doorbell, Owner & FM (closed)"), ("struck", "Someone is at the door."),
-        ("note", "✅ Opened at 15:35:55 at the gate")]
+        ("struck_title", "🔔 Visitor at Parking Doorbell, Owner & FM (closed)"), ("struck", "Someone is at the door."),
+        ("struck_note", "✅ Opened at 15:35:55 at the gate")]
+    # an alert "(closed)" the same, every line of it; one only "(cleared)", still watched, has nothing struck
+    alert = "#1-P2, Owner (closed)\n🚪 Gate relay released\nWhat to do: check it.\n✅ Closed at 11:50"
+    struck = [e for e in F.telegram_entities(alert) if e["type"] == "strikethrough"]
+    drawn = [alert.encode("utf-16-le")[2 * e["offset"]:2 * (e["offset"] + e["length"])].decode("utf-16-le") for e in struck]
+    assert "\n".join(drawn) == alert
+    assert not [e for e in F.telegram_entities(alert.replace("(closed)", "(cleared)")) if e["type"] == "strikethrough"]
     # any other text: no parts, no style
     assert F.parts("For: JM\n-------\nWeekly report") == [] and F.parts("Done.") == [] and F.telegram_entities("x\ny") == []
     assert F.parts("Thanks, this is done.\nMore to come.") == []          # a sentence with a comma is no heading

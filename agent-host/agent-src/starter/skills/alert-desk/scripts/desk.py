@@ -1491,7 +1491,7 @@ def seen_again(store: Store, now: datetime, client, clear_minutes: float, out: d
 def watch_over(store: Store, now: datetime, out: dict, zone: str | None = None) -> list[int]:
     """Every closed alert whose watch ended (alert_watch.until — the moment its Kiosk fault leaves the Cockpit's Watched list)
     and did not come back (alert_watch.over): every copy of it gets its last word, "Closed on {time}: it did not come back within 1h.", the
-    title "(closed)" and its alert's text struck (the engine's settle `final`). Once per close (Notes.WATCH_OVER: that
+    title "(closed)" and it is struck whole (the engine's settle `final`). Once per close (Notes.WATCH_OVER: that
     close's moment); not while a person's close waits to be read again (check_quiet); a watch that ended more than
     alerts.late_close_days ago is left as it is (an alert closed before this existed). "Closed on" says the moment its watch
     ended, in the villa's time (`zone`) — the time its Cockpit card said "VESTA confirms by" — never the look that
