@@ -10,22 +10,24 @@
 // none of these, so an offline camera listed in the Cockpit had no warning sign, no Edit and no wrench in its window,
 // and its readings were nowhere — each piece added to BasePanel had to be copied into it, and the last few were not.
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Pencil, TriangleAlert } from "lucide-react";
-import { WorkButton, useCardWork } from "@/components/fm/WorkButtons";
-import { deviceTickets, offersTicket } from "@/fm/deviceWork";
+import WorkButtons, { CardStage, WorkButton, useCardWork } from "@/components/fm/WorkButtons";
+import { deviceTickets, helpAsked, offersTicket, ticketActions, workRecord } from "@/fm/deviceWork";
 import type { FmTicket } from "@/fm/fmTypes";
 import { useFmData } from "@/fm/FmDataContext";
 import Button from "@/components/common/Button";
 import { usePanelActions } from "./PanelActionsContext";
 import { cardFocused, lateTaskLink, lateTasksOn, type LateTask } from "@/config/attention";
 import { useVillaAttention } from "@/components/cockpit/useVillaAttention";
-import { cardsSayState, foldWords, type CardView } from "@/config/cockpitCard";
+import { cardFace, cardsSayState, foldWords, ticketSaysState, type CardView } from "@/config/cockpitCard";
 import { FoldToggle } from "@/components/common/FoldedList";
 import { useVillaModel } from "@/config/VillaModel";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
 import { CockpitAttentionRow } from "@/components/cockpit/IssueCard";
-import { cardOfTicket } from "@/config/cockpitIssues";
+import TicketCard, { useTicketView } from "@/components/fm/TicketCard";
+import { stripTone } from "@/components/fm/RecordCard";
+import { SOURCE_ICON } from "@/components/fm/sourceIcons";
 import TextLink from "@/components/common/TextLink";
 
 /** ⚠️ A DEVICE'S WINDOW SAYS WHAT IS WRONG, WITH ITS BUTTONS (owner, 2026-12-06): it showed only the warning sign, a tap
@@ -34,29 +36,19 @@ import TextLink from "@/components/common/TextLink";
  *  a problem · Open Ticket · Need help, carried out by the window's one useCardWork. Its name opens
  *  the Cockpit on it. Nothing for a profile that does not manage Facility work (`faults`), nor while none is open. */
 export function DeviceIssues({ onOpen }: {
-  /** Told when the cards open or fold (over a video, open cards hold the window's controls up). */
+  /** Told when a card opens or folds (over a video, an open card holds the window's controls up). */
   onOpen?: (open: boolean) => void;
 } = {}) {
   const { faults } = usePanelActions();
   const cards = useDeviceIssueCards();
   const late = useDeviceLateTasks();
   const tickets = useDeviceTickets();
-  const { issues } = useAnnouncements();
   if (!faults) return null;
-  // ⚠️ ONE LIST OF LINKS (owner, 2026-12-14: one card per case, "there can be links of course, when relevant"): a late
-  // task's line to the Schedule tab and each ticket's to the Tickets tab, each its words a link (TextLink), alike.
-  // ⚠️ A TICKET'S LINK SAYS WHAT OPEN ISSUES' SAYS (architecture review, 2026-12-14, item 6: "Ticket in progress: Replace
-  // leak sensor battery" here, "Leak sensor: leak detected, ticket in progress" there): its card's `link`
-  // (cockpitCard.ticketLinkWords), its title alone while its device reads right
-  const links: WindowLink[] = [
-    ...tickets.map((t) => { const card = cardOfTicket(issues, t);
-      return { key: `ticket:${t.id}`, words: card.link ?? card.title, open: () => faults.showTicket(t.id) }; }),
-    ...late.map((t, i) => ({ key: `late:${t.title}-${i}`, words: lateTaskLink(t), open: faults.openSchedule })),
-  ];
   // folded again for another device (its window opened from this one)
   return <>
-    {cards.length > 0 && <DeviceIssueCards key={faults.ids.join("|")} cards={cards} faults={faults} onOpen={onOpen} />}
-    {links.length > 0 && <WindowLinks links={links} />}
+    {(cards.length > 0 || tickets.length > 0)
+      && <DeviceCards key={faults.ids.join("|")} cards={cards} tickets={tickets} faults={faults} onOpen={onOpen} />}
+    {late.length > 0 && <LateTaskLinks tasks={late} open={faults.openSchedule} />}
   </>;
 }
 
@@ -70,8 +62,7 @@ function useDeviceLateTasks(): LateTask[] {
   return useMemo(() => (key ? lateTasksOn(attentionItems, key.split("|"), deviceOf) : []), [attentionItems, deviceOf, key]);
 }
 
-/** The open window's device's tickets in progress (deviceWork.deviceTickets), each a link to its card where it lives
- *  (its `showTicket`: messagesModel.caseHome); none for a profile that does not manage Facility work. */
+/** The open window's device's tickets in progress (deviceWork.deviceTickets), each a folded card (DeviceCards); none for a profile that does not manage Facility work. */
 function useDeviceTickets(): FmTicket[] {
   const { faults } = usePanelActions();
   const { data } = useFmData();
@@ -84,22 +75,16 @@ function useDeviceTickets(): FmTicket[] {
   }, [data.tickets, cardOfRecord, deviceOf, key]);
 }
 
-/** One line of a device window that opens a case's card where it lives. */
-interface WindowLink { key: string; words: string; open: () => void }
-
-/** ⚠️ A LINK, NEVER A SECOND CARD (owner, 2026-12-14: one card per case, a task's on the Schedule tab, a ticket's on the
- *  Tickets tab; "there can be links of course, when relevant"): a device with a late task keeps its amber "!", and its
- *  window says why in one line per task, "Maintenance late: Clean AC filters", its words the link to the Schedule tab
- *  (TextLink, as Open issues' late tasks' line); a device with a ticket in progress, a line per ticket in the words
- *  Open issues' link to it says ("Leak sensor: leak detected, ticket in progress", its title alone while the device
- *  reads right), the link to the ticket's card in the Tickets tab, in view and marked (messagesModel.caseHome). No Log,
- *  no Close, no Status: those are the card's. */
-function WindowLinks({ links }: { links: readonly WindowLink[] }) {
+/** ⚠️ A LATE TASK IS A LINK (owner, 2026-12-14: one card per case, a task's on the Schedule tab; "there can be links of
+ *  course, when relevant"): a device with a late task keeps its amber "!", and its window says why in one line per task,
+ *  "Maintenance late: Clean AC filters", its words the link to the Schedule tab (TextLink, as Open issues' late tasks'
+ *  line). No Log, no Status: those are the card's. */
+function LateTaskLinks({ tasks, open }: { tasks: readonly LateTask[]; open: () => void }) {
   return (
     <div className="panel-issues">
-      {links.map((l) => (
-        <p key={l.key} className="body-text">
-          <TextLink onGo={l.open}>{l.words}</TextLink>
+      {tasks.map((t, i) => (
+        <p key={`${t.title}-${i}`} className="body-text">
+          <TextLink onGo={open}>{lateTaskLink(t)}</TextLink>
         </p>
       ))}
     </div>
@@ -123,31 +108,73 @@ function useDeviceIssueCards(): CardView[] {
  *  a profile that sees no issue line (no cards). */
 export function useIssueLineSays(kind: "unavailable" | "alarm", entityId: string | undefined, words: string): boolean {
   const cards = useDeviceIssueCards();
-  return !!entityId && cardsSayState(cards, kind, entityId, words);
+  const tickets = useDeviceTickets();
+  const viewOf = useTicketView();
+  const { deviceOf } = useVillaModel().devices;
+  if (!entityId) return false;
+  // ...nor when its ticket's folded line says it ("Unavailable, Ticket in progress · …")
+  return cardsSayState(cards, kind, entityId, words)
+    || tickets.map(viewOf).some((v) => cardFocused(v.entityId, [entityId], deviceOf) && ticketSaysState(v, words));
 }
 
-function DeviceIssueCards({ cards, faults, onOpen }: {
-  cards: CardView[]; faults: NonNullable<ReturnType<typeof usePanelActions>["faults"]>; onOpen?: (open: boolean) => void;
+/** ⚠️ ONE LINE UNTIL ASKED (owner, 2026-12-06: "collapse the ticket/fault card (to only show 1 liner) in the device
+ *  modal"): the app's one "this opens more" (FoldToggle), its icon and what the cards say (cockpitCard.foldWords); open,
+ *  the cards as the Cockpit draws them, with their buttons. Folded at every opening, one open at a time.
+ *  ⚠️ A TICKET'S LINE IS ITS CARD'S STRIP (owner, 2026-12-31: "instead of showing the text as a link … consistently show
+ *  a card … the header shall be the same colour as a opened ticket"): each ticket in progress is a line of its own, in its
+ *  card's strip colour (RecordCard.stripTone) with its card's icons; open, the Tickets tab's own card (TicketCard) and
+ *  its buttons, its Edit opening its form there. */
+function DeviceCards({ cards, tickets, faults, onOpen }: {
+  cards: CardView[]; tickets: readonly FmTicket[]; faults: NonNullable<ReturnType<typeof usePanelActions>["faults"]>;
+  onOpen?: (open: boolean) => void;
 }) {
   // ONE carrier per window, as one per Inbox: a second card's question puts the first one's buttons back
   const work = useCardWork();
-  // ⚠️ ONE LINE UNTIL ASKED (owner, 2026-12-06: "collapse the ticket/fault card (to only show 1 liner) in the device
-  // modal"): the app's one "this opens more" (FoldToggle), the amber sign of what needs attention and what the cards
-  // say (cockpitCard.foldWords); open, the cards as the Inbox draws them, with their buttons. Folded at every opening.
-  const [open, setOpen] = useState(false);
-  // told as it changes, and folded when the line goes (its last issue closed, another device)
+  const viewOf = useTicketView();
+  /** The line open: "issues", a ticket's id; null: all folded. */
+  const [shown, setShown] = useState<string | null>(null);
+  // a line that went (its issue closed, its ticket finished) is not open
+  const open = shown === "issues" ? cards.length > 0 : tickets.some((t) => t.id === shown);
+  const toggle = (line: string) => work.guarded(() => setShown((s) => (s === line ? null : line)));
+  // a line that went is folded for good: a new issue later does not open unasked
+  useEffect(() => { if (!open) setShown(null); }, [open]);
+  // told as it changes, and folded when the lines go (the last one closed, another device)
   useEffect(() => { onOpen?.(open); }, [open, onOpen]);
   useEffect(() => () => onOpen?.(false), [onOpen]);
   return (
     <div className="panel-issues">
-      <FoldToggle open={open} onToggle={() => work.guarded(() => setOpen((o) => !o))} className="panel-issue-fold">
-        <TriangleAlert size={16} className="cockpit-attention-warn" aria-hidden="true" />
-        <span className="panel-issue-fold-words">{foldWords(cards)}</span>
-      </FoldToggle>
-      {open && cards.map((c) => (
+      {cards.length > 0 && (
+        <FoldToggle open={shown === "issues"} onToggle={() => toggle("issues")} className="panel-issue-fold">
+          <TriangleAlert size={16} className="cockpit-attention-warn" aria-hidden="true" />
+          <span className="panel-issue-fold-words">{foldWords(cards)}</span>
+        </FoldToggle>
+      )}
+      {shown === "issues" && cards.map((c) => (
         <CockpitAttentionRow key={c.key} card={c} canManage work={work} onOpenEntity={faults.open}
           onEditTicket={faults.editTicket} onRaiseTicket={faults.raiseTicket} />
       ))}
+      {tickets.map((t) => {
+        const view = viewOf(t), face = cardFace(view), records = [workRecord(t)];
+        return (
+          <Fragment key={t.id}>
+            <FoldToggle open={shown === t.id} onToggle={() => toggle(t.id)}
+              className={`panel-issue-fold panel-ticket-fold strip-${stripTone(face.status, face.tone)}`}>
+              {/* its card's icons, as plain pictures: the card's own open a tip, and a button holds no button */}
+              {face.icons?.sources.map((source) => { const Icon = SOURCE_ICON[source];
+                return <Icon key={source} size={16} className="cockpit-attention-warn" aria-hidden="true" />; })}
+              <span className="panel-issue-fold-words">{foldWords([view])}</span>
+            </FoldToggle>
+            {shown === t.id && (
+              <div>
+                <TicketCard ticket={t} onOpenEntity={() => work.guarded(() => faults.showTicket(t.id))}
+                  actions={<WorkButtons actions={ticketActions(records)} cardKey={`ticket:${t.id}`} work={work} asked={helpAsked(records)}
+                    onOpen={(go) => (go.to === "raiseTicket" ? faults.raiseTicket(go.id) : faults.editTicket(go.id))} />} />
+                <CardStage work={work} holds={(key) => key === `ticket:${t.id}`} />
+              </div>
+            )}
+          </Fragment>
+        );
+      })}
     </div>
   );
 }
@@ -173,7 +200,7 @@ export function OpenTicketButton() {
   const cards = useDeviceIssueCards();
   const tickets = useDeviceTickets();
   if (!may.reportFault) return null;
-  // ...nor beside its tickets' links (WindowLinks: a ticket opens in the Tickets tab)
+  // ...nor beside its tickets' cards (DeviceCards)
   if (tickets.length > 0 || cards.some((c) => c.lines.some((l) => offersTicket(l.actions)))) return null;
   return <WorkButton kind="raiseTicket" onClick={onReportFault} />;
 }

@@ -450,8 +450,6 @@ export interface CardView {
   /** The ticket it stands for: on a ticket's one card (ticketCard), drawn by the Tickets tab and by its alert's notice,
    *  whose Open opens that ticket there (messagesModel.caseHome). */
   ticket?: string;
-  /** A ticket's card: the words of a link to it (ticketLinkWords, else its title), a device window's line. */
-  link?: string;
   /** A ticket's card: what the ticket is about, its own title, said under its strip, which names the device
    *  (ticketCard); absent when the strip says it already (a ticket naming no device). */
   about?: string;
@@ -654,7 +652,7 @@ export interface TicketAt {
  *  everywhere"): the Tickets tab built its card's head by hand (its stage, its device's live state, its Watch words, its
  *  next check) while the notice of the same ticket's alert drew its device's Inbox card, another head. This is the
  *  ticket's one card: the Tickets tab draws its head (cardFace) and so does the notice of its alert
- *  (messagesModel.cardOfMessage), and a link to it says `link`. ⚠️ ITS NAME ITS DEVICE'S, AS AN ISSUE'S CARD (owner,
+ *  (messagesModel.cardOfMessage), and a device window's folded line says it (foldWords). ⚠️ ITS NAME ITS DEVICE'S, AS AN ISSUE'S CARD (owner,
  *  2026-12-31: "make sure the device name appear in the header and the description in the ticket card"), the ticket's own
  *  title under it (`about`); naming no device, its title is its name. Its alert's name its chip, its
  *  time who opened it and when, its icon where it came from; its first line its device's live state in that state's
@@ -681,17 +679,7 @@ export function ticketCard(t: FmTicket, at: TicketAt = {}): CardView {
       ...alertNumberIn(alertNumberOf(t)), ...(faultAlertLabel(t) ? { alertLabel: faultAlertLabel(t) } : {}) }],
     status: live,
     tone: "handled",
-    link: at.live?.[0] ? ticketLinkWords(at.live[0]) : faultName(t),
   };
-}
-
-/** ⚠️ A LINK TO A TICKET SAYS IT ONE WAY (architecture review, 2026-12-14, item 6: the Inbox said "Leak sensor: leak
- *  detected, ticket in progress", the device's window "Ticket in progress: Replace leak sensor battery"): while its
- *  device is wrong (`live`, the line of its lost contact or alarm), "<device>: <its state>, ticket in progress", in the
- *  device's window (ticketCard `link`); its device reading right, the ticket's title alone. Pure. */
-export function ticketLinkWords(live: AttentionItem): string {
-  const said = live.detail ? `${live.detail.charAt(0).toLowerCase()}${live.detail.slice(1)}, ` : "";
-  return `${live.title}: ${said}${STAGE_WORDS.ticket.card.toLowerCase()}`;
 }
 
 interface CardsOpts {
@@ -738,9 +726,9 @@ function clearedCard(t: FmTicket, did: string, opts: CardsOpts, own: Pick<CardVi
 
 /** A problem's words without the device's name the window's title already says, nor its period: "Sensor_1234 has
  *  been offline for over 8d 13h." on that sensor's card says "offline for over 8d 13h". The card's own words
- *  (its line, else the title of VESTA's message of it); "" when it says none. */
-function shortWords(card: Pick<CardView, "title">, line: CardLine): string {
-  let words = (line.text || line.told?.title || "").trim().replace(/\.$/, "");
+ *  (a ticket's own title, else its line, else the title of VESTA's message of it); "" when it says none. */
+function shortWords(card: Pick<CardView, "title" | "about">, line: CardLine): string {
+  let words = (card.about || line.text || line.told?.title || "").trim().replace(/\.$/, "");
   // another of the device's names before "has been" (the night check's "<entity name> has been offline for …")
   const named = /^\S+\s+has been\s+(.+)$/i.exec(words);
   if (words.toLowerCase().startsWith(`${card.title.toLowerCase()} `)) words = words.slice(card.title.length).trim();
@@ -760,6 +748,12 @@ export function cardsSayState(cards: readonly CardView[], kind: "unavailable" | 
   const lines = cards.flatMap((c) => c.lines);
   if (!lines.some((l) => l.key === key || !!l.holds?.includes(key))) return false;
   return (lines.length === 1 && lines[0].key === key) || saysWord(foldWords(cards), words);
+}
+
+/** Does a ticket's folded line say its device's live state in `words` ("Unavailable", "Leak detected")? Its card holds
+ *  that state in its first line (ticketCard `live`). Pure. */
+export function ticketSaysState(card: CardView, words: string): boolean {
+  return cardStrip(card).status.some((s) => saysWord(s.text, words));
 }
 
 /** Is an alert open about the device of one of `ids` (cardFocused, the device window's rule)? A card among `cards` (the

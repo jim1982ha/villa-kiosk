@@ -391,6 +391,7 @@ ck("  ...nothing open: the goal is met, and said once", allClear.state === "pass
 
 const recent = readFileSync(new URL("../../src/components/fm/RecentWorkList.tsx", import.meta.url), "utf8");
 const ticketsTab = readFileSync(new URL("../../src/components/fm/TicketsTab.tsx", import.meta.url), "utf8");
+const ticketCardFile = readFileSync(new URL("../../src/components/fm/TicketCard.tsx", import.meta.url), "utf8");
 ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets' Closed and Schedule's Recent work",
    /<FoldedList title="Closed" rows=\{closed\}/.test(ticketsTab) && /<FoldedList title="Recent work" rows=\{rows\}/.test(recent)
    && !/usePaged|<Pager|\.slice\(0, limit\)/.test(recent) && !/\.slice\(0, limit\)/.test(ticketsTab)
@@ -458,12 +459,12 @@ ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets
 const spendTab = readFileSync(new URL("../../src/components/fm/SpendTab.tsx", import.meta.url), "utf8");
 const todayTab = readFileSync(new URL("../../src/components/fm/TodayTab.tsx", import.meta.url), "utf8");
 ck("ONE card for every Cockpit list (architecture review, 2026-10-15): Overview, Tickets, Schedule, Spend, Recent work draw RecordCard, nothing of their own",
-   [ticketsTab, recent, spendTab, todayTab].every((f) => /<RecordCard /.test(f)) && /<RecordCard\s/.test(ov)
-   && !/<ErasableRow|<RecordMeta|fm-document-link|className=\{`fm-row state-/.test(ticketsTab + recent + spendTab + todayTab)
+   [ticketCardFile, recent, spendTab, todayTab].every((f) => /<RecordCard /.test(f)) && /<RecordCard\s/.test(ov)
+   && !/<ErasableRow|<RecordMeta|fm-document-link|className=\{`fm-row state-/.test(ticketsTab + ticketCardFile + recent + spendTab + todayTab)
    && !/cockpit-attention-(item|row|detail|actions)/.test(ov));
 ck("  ...and Recent work is the SCHEDULED work: a ticket's repair is told on its closed card",
    /\.filter\(\(c\) => completionSource\(data, c\)\.kind === "schedule"\)/.test(recent)
-   && /const work = data\.completions\.find\(\(c\) => c\.ticketId === t\.id && c\.costId\);/.test(ticketsTab));
+   && /const work = data\.completions\.find\(\(c\) => c\.ticketId === t\.id && c\.costId\);/.test(ticketCardFile));
 
 
 console.log("\n  a line from Telegram is never a status change (architecture review, 2026-10-15):");
@@ -967,6 +968,28 @@ console.log("\n  one line per problem (owner, 2026-10-17: \"#49 · One mains pha
   ck("  ...its device's window: \"Maintenance late: Clean AC filters\", a link, no Log and no card",
      /<button type="button" class="fm-text-link">Maintenance late: Clean AC filters<\/button>/.test(windowRaw)
      && !/fm-record-card|\|Log\|/.test(windowRaw + text(windowRaw)), windowRaw);
+}
+{
+  // ⚠️ A TICKET IN PROGRESS IS A FOLDED CARD IN ITS DEVICE'S WINDOW, IN ITS OWN STRIP'S COLOUR (owner, 2026-12-31:
+  // "instead of showing the text as a link ... consistently show a card ... the same colour as a opened ticket")
+  const { pretendVilla, withinVilla } = await import("../consistency/villa.mjs");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { DeviceIssues, OpenTicketButton } = await import("@/components/panels/DeviceWindowPieces");
+  const { PanelActionsProvider, NO_PANEL_ACTIONS } = await import("@/components/panels/PanelActionsContext");
+  const { default: TicketsTab } = await import("@/components/fm/TicketsTab");
+  globalThis.window = globalThis.window ?? { location: { pathname: "/" } };
+  const world = await pretendVilla({ role: "owner" });
+  const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
+  const faults = { ids: ["lock.example_gate"], open() {}, editTicket() {}, raiseTicket() {}, showTicket() {}, openSchedule() {} };
+  const windowOf = (el, f = faults) => markup(h(PanelActionsProvider, { value: { ...NO_PANEL_ACTIONS, may: { edit: true, reportFault: true }, faults: f } }, el));
+  const drawn = await windowOf(h(DeviceIssues));
+  const strip = /fm-record-strip strip-(\w+)/.exec((await markup(h(TicketsTab, { onOpenEntity() {}, deviceOptions: [] }))))?.[1];
+  ck("a device's ticket in progress: one folded line saying its stage and what it is about, never a link",
+     /aria-expanded="false"/.test(drawn) && /Ticket in progress · [^<]*jams when closing/.test(drawn) && !/fm-text-link|fm-record-card/.test(drawn), drawn);
+  ck("  ...in the colour of its card's strip on the Tickets tab, no button inside the line's own button",
+     strip === "moving" && drawn.includes(`panel-ticket-fold strip-${strip}`) && (drawn.match(/<button/g) ?? []).length === 1, [strip, drawn]);
+  ck("  ...the footer leaves the ticket to it: no second Open Ticket",
+     !/Open Ticket/.test(await windowOf(h(OpenTicketButton))));
 }
 ck("the fault form is one, shared by raising and editing", /<FaultForm editing=\{t\} /.test(tt) && !/<input value=\{title\}/.test(ov + tt));
 

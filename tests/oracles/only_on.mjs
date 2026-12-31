@@ -7,8 +7,8 @@
 //   - every profile's top bar has "Only on" where the (?) was, a switch: not pressed, then pressed in the accent's
 //     selected look once it is on (AppConfig.onlyOn, this device's);
 //   - pressed, the map (3D or pictures: one answer, deviceAccess.onMap / mapShows) shows only the devices whose badge
-//     is lit or whose linked dot is filled (what "N lights on" counts too), and those that blink (owner, 2026-12-30:
-//     an alarm, a critical device silent; one answer, deviceActivity.onOrUrgent): the lit
+//     is lit or whose linked dot is filled (what "N lights on" counts too), and those in trouble (owner, 2026-12-30 and
+//     2026-12-31: an alarm, a critical device silent, an open fault's "!", lost contact's "?"; one answer, deviceActivity.onOrInTrouble): the lit
 //     lights, not the dark ones, no sensor, no camera, no locked lock; a family hidden in the bar stays hidden (both
 //     apply); a device's window is still the profile's (Search, a list);
 //   - nothing on: the map shows nothing and says "Nothing is on right now"; not while the map is still loading;
@@ -78,13 +78,15 @@ const badgeShowsOn = (id, src) => {
 };
 const switchedOn = ids.filter((id) => badgeShowsOn(id, source)).sort();
 const onlyOn = shown(access("owner", { onlyOn: true }));
-ck("the owner's map, Only on: exactly the devices whose badge shows them on",
-   onlyOn.join() === switchedOn.join() && onlyOn.length > 0, { onlyOn, switchedOn });
+// the villa's one sensor not answering: its grey "?" keeps it (owner, 2026-12-31)
+const silent = "sensor.example_study_temperature";
+ck("the owner's map, Only on: exactly the devices whose badge shows them on, and the one out of contact",
+   onlyOn.join() === [...switchedOn, silent].sort().join() && switchedOn.length > 0 && !switchedOn.includes(silent), { onlyOn, switchedOn });
 ck("  ...the lit lights, never a dark one",
    ["light.example_living_ceiling", "light.example_kitchen_spot", "light.example_study_desk"].every((id) => onlyOn.includes(id))
    && !onlyOn.includes("light.example_kitchen_counter") && !onlyOn.includes("light.example_bath_mirror"), onlyOn);
-ck("  ...no sensor, no camera, no locked lock",
-   !onlyOn.some((id) => /^(sensor|binary_sensor|camera)\./.test(id)) && !onlyOn.includes("lock.example_gate"), onlyOn);
+ck("  ...no other sensor, no camera, no locked lock",
+   !onlyOn.some((id) => id !== silent && /^(sensor|binary_sensor|camera)\./.test(id)) && !onlyOn.includes("lock.example_gate"), onlyOn);
 ck("  ...not pressed, the dark lights and the sensors are on the map as before",
    shown(access("owner")).includes("light.example_kitchen_counter") && shown(access("owner")).includes("binary_sensor.example_bath_leak"));
 const noLights = shown(access("owner", { onlyOn: true, filter: ["light"] }));
@@ -102,11 +104,14 @@ ck("the villa pictures draw the same badges", pictures.join() === onlyOn.join(),
 console.log("\n  nothing on:");
 const dark = Object.fromEntries(Object.entries(entities).map(([id, e]) =>
   [id, ["light", "media_player", "cover", "climate", "switch", "fan"].includes(id.split(".")[0])
-    ? { ...e, state: id.startsWith("cover.") ? "closed" : "off" } : e]));
+    ? { ...e, state: id.startsWith("cover.") ? "closed" : "off" } : id === silent ? { ...e, state: "21" } : e]));
+const darkButSilent = { ...dark, [silent]: entities[silent] };
 const darkAccess = deviceAccess({ role: "owner", entityMap, entities: dark, map, marks: NO_MARKS, onlyOn: true });
 const lit = from(entities, entityMap), none = from(dark, entityMap);
 ck("Only on with nothing on: no badge on the map, and the notice says so",
    shown(darkAccess).length === 0 && nothingOnShown(true, mapped, darkAccess, none));
+ck("  ...not while a device is out of contact: its badge is there",
+   !nothingOnShown(true, mapped, darkAccess, from(darkButSilent, entityMap)));
 ck("  ...not while something is on, not when Only on is off, not while the map is still loading",
    !nothingOnShown(true, mapped, access("owner", { onlyOn: true }), lit) && !nothingOnShown(false, mapped, darkAccess, none)
    && !nothingOnShown(true, new Set(), darkAccess, none));
@@ -185,24 +190,29 @@ console.log("\n  one answer: the badge, its linked dot, Only on and the counts a
   }
 }
 
-console.log("\n  a badge that blinks stays, on or not (owner, 2026-12-30: \"include all the items badges where a current fault is on\")");
+console.log("\n  a badge in trouble stays, on or not (owner, 2026-12-30 and 2026-12-31: \"include all the items badges where a current fault is on\")");
 {
   const e = (id, state, attributes = {}) => ({ entity_id: id, state, attributes, last_changed: "", last_updated: "" });
   const leak = "binary_sensor.example_leak", lock = "lock.example_door", cam = "camera.example_gate", host = "sensor.example_host_power";
   const marks = (more) => ({ ...NO_MARKS, ...more });
   const critical = (id) => marks({ critical: new Set([id]) });
-  // [name, entity, marks, shown with Only on]
+  const { UnavailableByDesign } = await import("@/ha/unavailableByDesign");
+  const asleep = (dev) => { const lens = new UnavailableByDesign(); lens.setIds(new Set([dev.entity_id]), {}); return lens.see(dev); };
+  // [name, entity, marks, shown with Only on, blinks (else as shown)]
   const cases = [
     ["a leak", e(leak, "on", { device_class: "moisture" }), NO_MARKS, true],
     ["  ...dry again", e(leak, "off", { device_class: "moisture" }), NO_MARKS, false],
     ["a jammed lock", e(lock, "jammed"), NO_MARKS, true],
     ["a critical camera offline", e(cam, "unavailable"), critical(cam), true],
-    ["  ...another camera offline (a still grey \"?\")", e(cam, "unavailable"), NO_MARKS, false],
+    ["  ...another camera offline (a still grey \"?\"; owner, 2026-12-31)", e(cam, "unavailable"), NO_MARKS, true, false],
     ["a critical sensor offline", e(leak, "unavailable", { device_class: "moisture" }), critical(leak), true],
-    ["an open fault to look at soon (a still \"!\")", e(cam, "idle"), marks({ faults: new Set([cam]) }), false],
+    ["an open fault or a ticket (a still \"!\"; owner, 2026-12-31)", e(cam, "idle"), marks({ faults: new Set([cam]) }), true, false],
+    ["  ...on a device out of contact", e(cam, "unavailable"), marks({ faults: new Set([cam]) }), true, false],
+    ["  ...one hidden in the villa's system", e(cam, "idle"), marks({ faults: new Set([cam]), isHidden: (id) => id === cam }), false],
+    ["a camera asleep by design (the \"z\")", asleep(e(cam, "unavailable")), NO_MARKS, false],
     ["a leak hidden in the villa's system", e(leak, "on", { device_class: "moisture" }), marks({ isHidden: (id) => id === leak }), false],
   ];
-  for (const [name, dev, m, want] of cases) {
+  for (const [name, dev, m, want, blinks = want] of cases) {
     const id = dev.entity_id;
     const em = { [id]: { entityId: id }, [host]: { entityId: host, type: "sensor", linkedEntityId: id } };
     const ents = { [id]: dev, [host]: e(host, "12") };
@@ -211,10 +221,10 @@ console.log("\n  a badge that blinks stays, on or not (owner, 2026-12-30: \"incl
     const seen = { blinks: isUrgent(deviceLook(id, src)), shown: a().onMap(id), linkBlinks: isUrgent(deviceLook(host, src)),
       linkShown: a().onMap(host), nothingOn: nothingOnShown(true, new Set([id, host]), a(), src),
       familyHidden: a({ filter: [a().category(id)] }).onMap(id) };
-    ck(`${name}: ${want ? "blinks and stays on the map" : "still, and goes"}, as does a badge linked to it; the notice agrees`,
-       seen.blinks === want && seen.shown === want && seen.linkShown === seen.linkBlinks && (!want || seen.linkShown)
+    ck(`${name}: ${want ? `stays on the map${blinks ? ", blinking" : ""}` : "goes"}, as does a badge linked to it; the notice agrees`,
+       seen.blinks === blinks && seen.shown === want && seen.linkBlinks === blinks && seen.linkShown === want
        && seen.nothingOn === !(seen.shown || seen.linkShown) && !seen.familyHidden, seen);
   }
 }
 
-done("✅ Only on: every profile's switch, the map shows what is on or blinks by the one reading, and says when nothing is");
+done("✅ Only on: every profile's switch, the map shows what is on or in trouble by the one reading, and says when nothing is");

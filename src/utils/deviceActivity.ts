@@ -405,7 +405,7 @@ export function meshLookFor(entityId: string, source: LookSource): MeshLook {
 //             face, its ring and a room chip's ring say. An idle camera is
 //             active (connected, capturing); a paused TV is not.
 //   ON NOW    isOnNow / onOrLinkedOn — a device WITH A SWITCH whose badge is
-//             lit: Only on (with what blinks: onOrUrgent), the "N lights on" counts,
+//             lit: Only on (with what is wrong: onOrInTrouble), the "N lights on" counts,
 //             the badge's linked dot and the map's re-layout all ask it. A
 //             sensor, a camera, a weather station are never on.
 //   POWER     `power` / a group's `onCount` — which way its switch sits
@@ -469,11 +469,17 @@ export function onOrLinkedOn(entityId: string, source: OnSource): boolean {
   return !!link && link !== entityId && isOnNow(link, source);
 }
 
-/** Only on's question: on or its linked entity on (onOrLinkedOn), or its badge blinks (isUrgent on its look: an alarm, a
- *  critical device silent, its own or its linked entity's), whatever kind of device it is (owner, 2026-12-30: "also
- *  include all the items badges where a current fault is on (ie: blinking ones)"). */
-export function onOrUrgent(entityId: string, source: LookSource): boolean {
-  return onOrLinkedOn(entityId, source) || isUrgent(deviceLook(entityId, source));
+/** The marks that ask a person to look: what blinks (URGENT_MARKS), an open fault's or ticket's "!", contact lost ("?"). */
+const TROUBLE_MARKS: ReadonlySet<BadgeMark | LinkPill> = new Set<BadgeMark | LinkPill>([...URGENT_MARKS, "fault", "lost"]);
+
+/** Only on's question: on or its linked entity on (onOrLinkedOn), or its badge says something is wrong, in either corner
+ *  (TROUBLE_MARKS), whatever kind of device it is: an alarm or a critical device silent (owner, 2026-12-30), the "!" of an
+ *  open fault, a ticket or a late maintenance task, and the grey "?" of lost contact (owner, 2026-12-31: "it definitely needs attention from the
+ *  user"; the still "!" and "?" were left out the day before). A device asleep by design (the "z") is no trouble. */
+export function onOrInTrouble(entityId: string, source: LookSource): boolean {
+  if (onOrLinkedOn(entityId, source)) return true;
+  const look = deviceLook(entityId, source);
+  return TROUBLE_MARKS.has(look.mark) || TROUBLE_MARKS.has(look.linkPill);
 }
 
 /** A device's POWER as a summary counts it: devicePower's position, or "none"
@@ -601,7 +607,7 @@ export interface DeviceLook {
    *  (isOnNow: a fully open curtain sits "on" here and its badge rests). */
   power: PowerState;
   /** Whether the entity it is LINKED to is on now (isOnNow: an unlocked lock, a curtain part-way, a TV playing): its
-   *  bottom-right dot filled, and Only on keeps it (onOrUrgent). */
+   *  bottom-right dot filled, and Only on keeps it (onOrInTrouble). */
   linkedOn: boolean;
 }
 
