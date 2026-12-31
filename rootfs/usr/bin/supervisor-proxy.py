@@ -116,6 +116,7 @@ import secrets
 import tempfile
 import time
 from collections import defaultdict
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -5670,6 +5671,19 @@ async def _record_announcement(_app: web.Application, event) -> dict | None:
 # the reconnecting and the ids; each job is a subscriber saying what it subscribes to (asked again every RECHECK_S, so a
 # job's subscription follows what changed: a camera paired, a sensor renamed) and what it does with an event. A job that
 # is refused or fails is said in the log and the others go on.
+@asynccontextmanager
+async def _villa_signed_in(session: ClientSession):
+    """A connection to the villa's system, signed in as this add-on."""
+    async with session.ws_connect(
+        f"ws://{SUPERVISOR}/core/websocket", headers=AUTH, heartbeat=30, max_msg_size=WS_MAX_MSG_BYTES,
+    ) as ws:
+        await ws.receive_json(timeout=30)                       # auth_required
+        await ws.send_json({"type": "auth", "access_token": TOKEN})
+        if (await ws.receive_json(timeout=30)).get("type") != "auth_ok":
+            raise ConnectionError("the villa's system refused the add-on's token")
+        yield ws
+
+
 class VillaLink:
     """The add-on's one connection to the villa's system, serving `subscribers` (each with `name`, `async wanted()` —
     the subscribe messages it needs now, without ids — and `async on_event(event)`). `serve(ws)` runs one connection
@@ -5768,13 +5782,7 @@ class VillaLink:
         wait, said = pause, None
         while True:
             try:
-                async with self.session_of().ws_connect(
-                    f"ws://{SUPERVISOR}/core/websocket", headers=AUTH, heartbeat=30, max_msg_size=WS_MAX_MSG_BYTES,
-                ) as ws:
-                    await ws.receive_json(timeout=30)                       # auth_required
-                    await ws.send_json({"type": "auth", "access_token": TOKEN})
-                    if (await ws.receive_json(timeout=30)).get("type") != "auth_ok":
-                        raise ConnectionError("the villa's system refused the add-on's token")
+                async with _villa_signed_in(self.session_of()) as ws:
                     if said != "on":
                         print("[supervisor-proxy] connected to the villa's system: "
                               + ", ".join(s.name for s in self.subscribers), flush=True)
@@ -6979,63 +6987,99 @@ CRITICAL_TTL_SECONDS = 300
 CRITICAL_TOLD_TTL_SECONDS = 1800
 #: One whole read, every automation included: under nginx's 60 s, so the last answer is given rather than a 504
 CRITICAL_READ_SECONDS = 45
-#: How many automations are asked for at once
-CRITICAL_AT_ONCE = 4
 _critical_cache: dict = {"at": 0.0, "body": None}
 
 
-def _critical_from_configs(configs, rule: dict) -> tuple[list[str], list[str]]:
-    """(the critical entity ids, the automations they came from) from
-    [(automation entity id, its config)] and the agreement's {blueprint, input}.
-    A blueprint is matched by its path's last part without .yaml (it may sit in
-    a sub-folder); the input may be one id or a list. Pure."""
-    want, key = str(rule.get("blueprint") or ""), str(rule.get("input") or "")
-    ents: set[str] = set()
-    used: list[str] = []
-    for eid, cfg in configs:
-        bp = (cfg or {}).get("use_blueprint") if isinstance(cfg, dict) else None
-        if not want or not key or not isinstance(bp, dict):
-            continue
-        name = str(bp.get("path") or "").rsplit("/", 1)[-1]
-        if name.removesuffix(".yaml") != want:
-            continue
-        val = (bp.get("input") or {}).get(key)
-        ids = [val] if isinstance(val, str) else val if isinstance(val, list) else []
-        got = {i for i in ids if isinstance(i, str) and AGENT_ENTITY_RE.fullmatch(i)}
-        if got:
-            ents |= got
-            used.append(eid)
-    return sorted(ents), sorted(used)
+#: Stands in for the input's value when the villa's system fills the blueprint in: where it lands is where each
+#: automation holds its own.
+CRITICAL_MARK = "@@critical-devices@@"
+
+
+def _critical_blueprints(paths, want: str) -> list[str]:
+    """The blueprints named `want`: a path's last part without .yaml, in any folder. Pure."""
+    return sorted(p for p in paths if want and p.rsplit("/", 1)[-1].removesuffix(".yaml") == want)
+
+
+def _critical_place(filled, place: tuple = ()) -> tuple | None:
+    """The keys leading to CRITICAL_MARK in a filled-in blueprint (the first place it stands), or None. Pure."""
+    if filled == CRITICAL_MARK:
+        return place
+    inside = filled.items() if isinstance(filled, dict) else enumerate(filled) if isinstance(filled, list) else ()
+    return next((got for k, v in inside if (got := _critical_place(v, (*place, k))) is not None), None)
+
+
+def _critical_at(config, place: tuple) -> set[str]:
+    """The entity ids an automation's running config holds at `place`: one id or a list. Pure."""
+    for key in place:
+        config = config[key]
+    ids = [config] if isinstance(config, str) else config if isinstance(config, list) else []
+    return {i for i in ids if isinstance(i, str) and AGENT_ENTITY_RE.fullmatch(i)}
+
+
+def _critical_needed(inputs) -> set[str]:
+    """The inputs a blueprint gives no default (one may sit in a section): it is not filled in without them. Pure."""
+    out: set[str] = set()
+    for name, what in (inputs or {}).items():
+        what = what or {}
+        out |= _critical_needed(what["input"]) if "input" in what else set() if "default" in what else {name}
+    return out
 
 
 async def _critical_read(session: ClientSession) -> dict:
-    """The villa's critical devices, read now from Home Assistant."""
-    base = f"http://{SUPERVISOR}/core/api"
-    t = ClientTimeout(total=20)
-    async with session.get(f"{base}/states", headers=AUTH, timeout=t) as resp:
-        resp.raise_for_status()
-        states = await resp.json()
-    turn = asyncio.Semaphore(CRITICAL_AT_ONCE)
+    """The villa's critical devices, read now from Home Assistant: whole, or it raises.
 
-    async def config(eid: str, aid) -> tuple | None:
-        async with turn, session.get(f"{base}/config/automation/config/{aid}", headers=AUTH, timeout=t) as resp:
-            if resp.status == 404:                        # written by hand: the villa's system holds no form of it
-                return None
-            resp.raise_for_status()                       # no answer is not "watches nothing": the read is whole or none
-            return eid, await resp.json()
+    ⚠️ AN AUTOMATION KEPT IN A PACKAGE FILE COUNTS TOO (2026-12-31: the list held a test's device only). The REST
+    config route answers 404 for one, and `automation/config` answers for every automation, but filled in: neither its
+    blueprint nor its inputs are named there. So Home Assistant is asked which automations each blueprint of that name
+    runs, and to fill that blueprint in with a mark, which shows where the input's value stands in their configs.
+    ⚠️ NOT WHILE IT STARTS: it then answers that it has no blueprint or no automation, as a villa with none would."""
+    rule = AGENT_CONTRACT_TABLE.get("criticalDevices") or {}
+    want, key = str(rule.get("blueprint") or ""), str(rule.get("input") or "")
+    ents: set[str] = set()
+    used: list[str] = []
+    if want and key:
+        async with _villa_signed_in(session) as ws:
+            n = 0
 
-    asked = [(eid, aid) for st in states if (eid := str(st.get("entity_id") or "")).startswith("automation.")
-             and (aid := (st.get("attributes") or {}).get("id"))]
-    async with asyncio.TaskGroup() as group:              # one that fails ends the others: the read is whole or none
-        tasks = [group.create_task(config(eid, aid)) for eid, aid in asked]
-    configs = [got for task in tasks if (got := task.result()) is not None]
-    ents, used = _critical_from_configs(configs, AGENT_CONTRACT_TABLE.get("criticalDevices") or {})
-    return {"entities": ents, "rules": used, "at": _now_iso()}
+            async def ask(kind: str, **what):
+                nonlocal n
+                n += 1
+                await ws.send_json({"id": n, "type": kind, **what})
+                answer = await ws.receive_json(timeout=20)
+                if not answer.get("success"):             # no answer is not "watches nothing"
+                    raise ConnectionError(f"{kind} refused")
+                return answer["result"]
+
+            if (state := (await ask("get_config")).get("state")) != "RUNNING":
+                raise ConnectionError(f"the villa's system is not running yet ({state})")
+            blueprints = await ask("blueprint/list", domain="automation")
+            for path in _critical_blueprints(blueprints, want):
+                eids = (await ask("search/related", item_type="automation_blueprint", item_id=path)).get("automation")
+                if not eids:
+                    continue
+                needed = _critical_needed((blueprints[path].get("metadata") or {}).get("input"))
+                filled = await ask("blueprint/substitute", domain="automation", path=path,
+                                   input={**dict.fromkeys(needed, ""), key: CRITICAL_MARK})
+                place = _critical_place(filled["substituted_config"])
+                if place is None:
+                    raise LookupError(f"{path} does not use {key} as it is given")
+                for eid in eids:
+                    config = (await ask("automation/config", entity_id=eid))["config"]
+                    # one that could not be filled in comes as written, its inputs named
+                    as_written = "use_blueprint" in (config or {})
+                    try:
+                        got = _critical_at(config, ("use_blueprint", "input", key) if as_written else place)
+                    except (KeyError, IndexError, TypeError) as err:
+                        raise LookupError(f"{eid}: its {key} could not be read") from err
+                    if got:
+                        ents |= got
+                        used.append(eid)
+    return {"entities": sorted(ents), "rules": sorted(used), "at": _now_iso()}
 
 
 class CriticalDevicesJob:
     """The critical devices, read again as soon as an automation changes: the villa's system says so
-    (`automation_reloaded`; one removed is only an entity gone).
+    (`automation_reloaded`; one removed is only an entity gone), and once it has started (none is read before).
 
     ⚠️ A PAGE WAITED FOR THE WHOLE READ (audit, 2026-12-23: 3 to 5.7 s, every automation asked in turn, at about every
     other request of each open page). ONE read at a time, whoever asks; while the villa's system tells of changes
@@ -7052,6 +7096,7 @@ class CriticalDevicesJob:
 
     async def wanted(self) -> list:
         return [{"type": "subscribe_events", "event_type": "automation_reloaded"},
+                {"type": "subscribe_events", "event_type": "homeassistant_started"},
                 {"type": "subscribe_events", "event_type": "entity_registry_updated"}]
 
     def linked(self, up: bool) -> None:
@@ -7101,8 +7146,7 @@ async def _critical_refresh(session: ClientSession) -> str | None:
         async with asyncio.timeout(CRITICAL_READ_SECONDS):
             body = await _critical_read(session)
     except Exception as err:  # noqa: BLE001 — Home Assistant unreachable: say so, keep the last answer
-        cause = err.exceptions[0] if isinstance(err, ExceptionGroup) else err
-        return f"could not read the villa's rules: {type(cause).__name__}"
+        return f"could not read the villa's rules: {type(err).__name__}: {err}"
     _critical_cache.update(at=at, body=body)
     return None
 

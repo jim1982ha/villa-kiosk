@@ -19,6 +19,7 @@ const entities = {
   "automation.critical_condition_room_unlocked": { entity_id: "automation.critical_condition_room_unlocked", state: "on",
     attributes: { friendly_name: "critical_condition---room_unlocked" } },
 };
+entities["automation.pump"] = { entity_id: "automation.pump", state: "on", attributes: { friendly_name: "critical_schedule---pump [package]" } };
 const devices = {
   unavailable: [], partlyLost: [], ids: [], isCritical: () => false, isHidden: () => false, deviceOf: (id) => id,
   recordCard: (t) => ({ entityId: t.entityId, opens: t.entityId }), missing: () => false, lostContact: () => false,
@@ -37,6 +38,9 @@ ck("an alert names the villa's automation, its own name and its id in the villa'
 ck("  ...an automation the villa no longer has: its id, read as words",
    saidOf(ticket("a2", { ...AGENT, origin: "alert", raisedBy: { automation: "automation.pool_leak" } }))
    === "Raised by the villa's automation \"Pool leak\" (automation.pool_leak), which sent its alert to VESTA.");
+ck("  ...without the \" [package]\" the villa's list of automations ends its name with",
+   saidOf(ticket("a3", { ...AGENT, origin: "alert", raisedBy: { automation: "automation.pump" } }))
+   === "Raised by the villa's automation \"Pump\" (critical_schedule---pump), which sent its alert to VESTA.");
 ck("a maintenance finding names the skill and its check, never when it looks again (its next-check pill says it)",
    saidOf(ticket("n", { ...AGENT, origin: "night", check: "minutes",
      raisedBy: { skill: "preventive maintenance", check: "PM-MISSING", name: "Missing device" } }))

@@ -1,3 +1,9 @@
+## 2.496.1135
+
+- **Your critical devices are shown in red again when they lose contact.** VESTA had stopped reading that list when its automation moved to a package file. A restart of the villa's system no longer empties it.
+- **After a restart of the villa's system, VESTA waits longer between its tries**, up to 30s, until the system is ready to send its changes. It used to reconnect without a pause.
+- **An automation's name no longer shows "[package]" at its end.**
+
 ## 2.496.1134
 
 - VESTA opened while the villa's system restarts now follows every change once that system is running again. Before, it read the devices once and then stayed as it was until the page was refreshed: the weather station read "Unavailable" for over an hour.

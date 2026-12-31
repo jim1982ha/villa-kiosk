@@ -12,7 +12,7 @@
 import { authorWords } from "@/auth/roles";
 import { faultSource } from "./issueSource";
 import { stepWho } from "./fmEngine";
-import { automationName } from "@/config/EntityMap";
+import { automationName, withoutFileMarker } from "@/config/EntityMap";
 import type { FaultRaiser, FmTicket } from "./fmTypes";
 
 /** Said when nothing tells what made it. */
@@ -22,7 +22,7 @@ export const ORIGIN_UNKNOWN = "Source not recorded.";
  *  name from the villa's live states (`friendlyOf`), its friendly name (else its id) after it when that says more. A
  *  profile the add-on sends no automation to (the facility manager: readDomains) reads its id in words, and the id. */
 function automationSaid(id: string, friendlyOf: (entityId: string) => string | undefined): string {
-  const friendly = friendlyOf(id);
+  const friendly = withoutFileMarker(id, friendlyOf(id) ?? "");
   const name = automationName(friendly, id);
   // its domain only names its kind: no script is read (a profile that reads no automation or script gets its id in words)
   const kind = id.split(".")[0] === "script" ? "script" : "automation";
