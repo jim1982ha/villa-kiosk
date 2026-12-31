@@ -340,7 +340,7 @@ return { parts, mismatches, inbox, fast, slow, said, taken: Object.keys(counts),
 
 const ZONES = ["Asia/Makassar", "Europe/Paris", "America/New_York", "UTC"];
 const RUNS = [[1, 550], [103, 550], [122, 550], [7, 550]];
-const t0 = performance.now();
+const cpu0 = process.cpuUsage();
 let steps = 0, readings = 0, kinds = [];
 const taken = new Set();
 const settingsSeen = new Set(); let settings = [];
@@ -360,7 +360,8 @@ for (const [SEED, STEPS] of RUNS) {
 }
 ck(`every setting was changed (${settings.length}): the cards stand on cardSettings' alone`, settings.length > 20 && settings.every((k) => settingsSeen.has(k)), settings.filter((k) => !settingsSeen.has(k)));
 ck(`every kind of step was taken (${kinds.length})`, kinds.every((k) => taken.has(k)), kinds.filter((k) => !taken.has(k)));
-const s = (performance.now() - t0) / 1000;
-// a limit we chose, loose: it measures about 18 s here
-ck(`${steps} steps, ${readings} readings compared, in under 60 s (measured ${s.toFixed(1)} s)`, s < 60, s);
+const cpu = process.cpuUsage(cpu0), s = (cpu.user + cpu.system) / 1e6;
+// a limit we chose, loose, on the processor time this test itself used: by the clock on the wall it failed at 86 s with
+// five other tests running beside it, and passed alone (2026-12-31)
+ck(`${steps} steps, ${readings} readings compared, in under 60 s of processor time (measured ${s.toFixed(1)} s)`, s < 60, s);
 done("✅ cards kept, differential: the kept answer is the one made anew, at every reading of every sequence");

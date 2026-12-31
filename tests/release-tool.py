@@ -11,9 +11,13 @@ Run: python3 tests/release-tool.py   (also part of `npm run test:proxy`)
 from __future__ import annotations
 
 import importlib.util
+import contextlib
+import io
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -60,7 +64,7 @@ def villa(tmp: Path) -> Path:
     return tmp / "repo"
 
 
-def run(answers: list[str] | None = None, green_at: float | None = None) -> tuple[object, list[float], str, str]:
+def run(answers: list[str] | None = None, green_at: float | None = None, meanwhile=None) -> tuple[object, list[float], str, str]:
     """Backport with dev2's CI answering `answers` in turn (the last one repeated), or "pending" until the clock reaches
     `green_at` s, then "success". Its clock is a stand-in that a sleep moves on; the defaults (one call a minute, 20
     min) as the owner runs it. Returns the result, the moments dev2's CI was asked, origin's main before and after."""
@@ -74,6 +78,8 @@ def run(answers: list[str] | None = None, green_at: float | None = None) -> tupl
 
         def sleep(s: float) -> None:
             now[0] += s
+            if meanwhile:
+                meanwhile(Path(t))
 
         def ci(sha: str) -> str:
             if sha != dev2:
@@ -103,6 +109,45 @@ ck("dev2's CI pending, then failed: refused, nothing merged",
 r, asked, before, after = run(["unknown (HTTP Error 403: rate limit exceeded)"])
 ck("dev2's CI unknown: refused at once, saying why, nothing merged",
    isinstance(r, release.ReleaseError) and "403" in str(r) and len(asked) == 1 and after == before, (r, asked))
+r, asked, before, after = run(["limited 600", "success"])
+ck("GitHub's hourly limit is used up: it waits until it is free again, then merges",
+   r == 0 and asked == [0, 600] and after != before, (r, asked))
+r, asked, before, after = run(["limited 1500", "pending", "success"])
+ck("  ...a wait longer than the 20 min for CI does not use them up", r == 0 and asked == [0, 1500, 1560], (r, asked))
+
+
+def both_move(tmp: Path) -> None:
+    """During the wait: dev2 gets a commit nobody checked (fetched by another worktree), main a release's manifest."""
+    for branch, name in (("dev2", "unchecked.txt"), ("main", f"{release.CHANNEL_DIR}/new.txt")):
+        sh(tmp / "seed", "checkout", "-q", branch)
+        (tmp / "seed" / name).write_text("x")
+        sh(tmp / "seed", "add", ".")
+        sh(tmp / "seed", "commit", "-q", "-m", name)
+        sh(tmp / "seed", "push", "-q", str(tmp / "origin.git"), branch)
+    sh(tmp / "repo", "fetch", "-q", "origin", "dev2")
+    moved.append(1)
+
+
+moved: list[int] = []
+seen: list[str] = []
+real_git = release.git
+
+
+def spy(*args: str, **kw) -> str:
+    out = real_git(*args, **kw)
+    if args[:2] == ("push", "-q"):
+        seen.append(real_git("ls-tree", "-r", "--name-only", "HEAD", cwd=kw["cwd"]))
+    return out
+
+
+release.git = spy
+r, asked, before, after = run(["limited 600", "success"], meanwhile=both_move)
+release.git = real_git
+ck("dev2 and main both moved during the wait: the commit whose CI was read is merged, never the newer one",
+   r == 0 and moved == [1] and "unchecked.txt" not in seen[0] and "new.txt" in seen[0], (r, seen))
+r, asked, before, after = run(["limited 600", "limited 600"])
+ck("  ...still used up after that wait: refused, nothing merged",
+   isinstance(r, release.ReleaseError) and "limited" in str(r) and len(asked) == 2 and after == before, (r, asked))
 r, asked, before, after = run(["success"])
 ck("dev2's CI already green: merged at once", r == 0 and asked == [0] and after != before, (r, asked))
 # the limit from both sides: 20 min, the last call at the deadline (21 calls in all, under GitHub's 60 an hour)
@@ -113,6 +158,84 @@ r, asked, before, after = run(green_at=20 * 60 + 1)
 ck("green just after the 20 min limit: refused, still running, nothing merged",
    isinstance(r, release.ReleaseError) and "pending after 20 min" in str(r) and asked[-1] == 1200 and len(asked) == 21
    and after == before, (r, asked[-3:]))
+
+# ── the tests a ship owes (retro, 2026-12-31) ──
+texts = {"tests/oracles/a.mjs": 'read("src/components/fm/TicketCard.tsx")', "tests/oracles/b.mjs": 'import("@/fm/types")',
+         "tests/oracles/c.mjs": "TicketCardList, my-TicketCard and types", "tests/oracles/d.mjs": "nothing"}
+ck("a changed file brings the tests naming it, not a longer name; a shared name counts with its folder; a changed test brings itself",
+   release.tests_naming(["src/components/fm/TicketCard.tsx"], texts) == ["tests/oracles/a.mjs"]
+   and release.tests_naming(["src/fm/types.ts"], texts) == ["tests/oracles/b.mjs"]
+   and release.tests_naming(["tests/oracles/d.mjs", "README.md"], texts) == ["tests/oracles/d.mjs"])
+with tempfile.TemporaryDirectory() as t:
+    repo = villa(Path(t))
+    release.ROOT = repo
+    sh(repo, "checkout", "-q", "dev2")
+    (repo / "tests" / "oracles").mkdir(parents=True)
+    (repo / "src").mkdir()
+    (repo / "tests" / "oracles" / "x.mjs").write_text("Lamp")
+    sh(repo, "add", ".")
+    sh(repo, "commit", "-q", "-m", "test")
+    sh(repo, "push", "-q", "origin", "dev2")
+    ran, real_run_all = [True], release.run_all
+    release.run_all = lambda plan, limit_s=None: ran[0]
+    lamp = repo / "src" / "Lamp.ts"
+    lamp.write_text("1")
+    (repo / "public").mkdir()
+    (repo / "public" / "new.svg").write_text("x")
+    never = release.tests_owed()
+    release.run_tests()
+    green = release.tests_owed()
+    sh(repo, "add", ".")
+    staged = release.tests_owed()
+    lamp.write_text("2")
+    edited = release.tests_owed()
+    ran[0] = False
+    release.run_tests()
+    red = release.tests_owed()
+    ran[0] = True
+    release.run_tests()
+    sh(repo, "commit", "-q", "-m", "lamp")
+    sh(repo, "push", "-q", "origin", "dev2")
+    sh(repo, "mv", "src/Lamp.ts", "src/Bulb.ts")
+    renamed = release.tests_owed()
+    release.run_all = real_run_all
+ck("ship is refused before `tests` ran, after an edit and after a red run; a green run opens it, staged or not",
+   bool(never and edited and red) and "failed" in red and green is None and staged is None,
+   (never, green, staged, edited, red))
+ck("a renamed file still owes the tests naming its old name", bool(renamed), renamed)
+release.ROOT = HERE.parent
+ck("a shipped file outside src/ brings the tests naming it; an everyday word counts only as a file's name",
+   release.tests_naming(["rootfs/usr/share/vesta/roles.json"], {"a": 'read("vesta/roles.json")', "b": "roles"}) == ["a"]
+   and release.tests_naming(["src/pages/screen.ts"], {"a": 'import("@/pages/screen")', "b": "the screen"}) == ["a"])
+
+# ── a run that does not end, from both sides; what it started ends with it ──
+said = io.StringIO()
+with tempfile.TemporaryDirectory() as t, contextlib.redirect_stdout(said):
+    late = Path(t) / "late"
+    quick = release.run_gate("quick", ["bash", "-c", "sleep 0.1"], 5)
+    slow = release.run_gate("slow", ["bash", "-c", f"echo so far; (sleep 1.5; touch {late}) & wait"], 0.5)
+    time.sleep(1.6)
+    left = late.exists()
+ck("a run under its limit passes; one over it is stopped with what it started, and what it said is shown",
+   quick and not slow and not left and "so far" in said.getvalue() and "did not end" in said.getvalue(), said.getvalue())
+
+
+# ── GitHub's own words for its limit ──
+def refused(remaining: str) -> str:
+    def urlopen(*_a, **_k):
+        raise urllib.error.HTTPError("u", 403, "no", {"x-ratelimit-remaining": remaining,
+                                                      "x-ratelimit-reset": str(int(time.time()) + 100)}, None)
+    keep, release.urllib.request.urlopen = release.urllib.request.urlopen, urlopen
+    keep_git, release.git = release.git, lambda *_a, **_k: "https://github.com/o/r.git"
+    try:
+        return release.ci_state("abc")
+    finally:
+        release.urllib.request.urlopen, release.git = keep, keep_git
+
+
+used, other = refused("0"), refused("12")
+ck("a 403 with no call left says how long to wait; any other 403 stays unknown",
+   used.startswith("limited ") and 100 <= int(used.split()[1]) <= 106 and other.startswith("unknown"), (used, other))
 
 # ── a workflow file GitHub cannot read is refused before the commit (retro, 2026-12-25) ──
 names = lambda staged: [name for name, _ in release.ship_checks(staged)]  # noqa: E731
