@@ -1,3 +1,9 @@
+## 0.12.618
+
+- **An alert that has reached the owner no longer rings on a timer.** The hourly ring of an unanswered P1 is gone. The alert stays open on its card, with its buttons.
+- The reminder after 15 minutes goes to the Facility Manager only. The owner, who already has a P1 from the start, is no longer reminded.
+- With no answer after 45 minutes, the owner is called once, as before. After that, an alert rings only for something new: it gets worse, it comes back after it was over or answered, or somebody presses Need help.
+
 ## 0.12.617
 
 - An alert that comes during maintenance mode is no longer lost: when the mode is switched off, it is sent if the problem is still there, and never if it is over.
