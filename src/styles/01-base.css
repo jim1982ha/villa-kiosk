@@ -161,7 +161,7 @@
      that matches what it IS (a caption, a body line, a section title) rather
      than eyeballing a pixel value — which is how the drift started. If a new
      size seems necessary, the right move is almost always the nearest step. */
-  --text-2xs: 11px;   /* dense metadata: chip counts, timeline ticks */
+  --text-2xs: 12px;   /* dense metadata: chip counts, timeline ticks */
   --text-tight: 12px; /* a card's button words and its date on a narrow card: the same on a touch screen */
   --text-xs: 12px;    /* captions, secondary meta under a label */
   --text-sm: 13px;    /* form labels, table cells, muted body */

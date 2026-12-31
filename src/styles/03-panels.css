@@ -685,7 +685,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 .tube-ticks line { stroke: var(--hairline-strong); stroke-width: 1.5; }
 .tube-glass { fill: var(--bg-card); stroke: var(--hairline-strong); stroke-width: 2.5; }
 .tube-water { fill: var(--cat-energy); }
-.tube-unit { font: 11px var(--font-ui); fill: var(--text-secondary); text-anchor: middle; }
+.tube-unit { font: 12px var(--font-ui); fill: var(--text-secondary); text-anchor: middle; }
 .weather-gauge-read { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 18px; padding: 6px 0; }
 .weather-gauge-read div { display: flex; flex-direction: column; gap: 2px; }
 .weather-gauge-read span { font-size: var(--text-xs); color: var(--text-secondary); }
@@ -830,7 +830,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 /* The y-axis every Weather and Energy history chart draws (ChartAxis). */
 .chart-with-axis { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
 .chart-with-axis > .spark-wrap { flex: 1 1 auto; min-width: 0; }
-.chart-yaxis { position: relative; flex: 0 0 var(--chart-axis-w); font-size: var(--text-2xs, 11px); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.chart-yaxis { position: relative; flex: 0 0 var(--chart-axis-w); font-size: var(--text-2xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .chart-yaxis.left { text-align: right; }
 .chart-yaxis.zoomable { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .chart-yaxis.right { text-align: left; }
@@ -881,7 +881,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 /* The line above every line chart (ChartAxis.ChartUnitLine; owner, 2026-10-26): one height filtered or not, in the
    chart's columns: the unit over the axis numbers (past the slider's column), the range's chip at the right, a right
    axis' unit over it. */
-.chart-unit-line { display: flex; align-items: center; gap: 6px; height: 22px; margin: 0 0 2px; white-space: nowrap; font-size: var(--text-2xs, 11px); }
+.chart-unit-line { display: flex; align-items: center; gap: 6px; height: 22px; margin: 0 0 2px; white-space: nowrap; font-size: var(--text-2xs); }
 .chart-unit-slider { flex: 0 0 var(--chart-range-w); }
 .chart-unit { color: var(--text-secondary); line-height: 1; }
 .chart-unit.left { flex: 0 0 var(--chart-axis-w); text-align: right; }
@@ -892,7 +892,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 .chart-fit-corner { position: absolute; top: 50%; transform: translateY(-50%); right: calc(100% + 6px); width: var(--chart-axis-w); display: flex; justify-content: center; }
 .weather-axis.under-yaxis.beside-range .chart-fit-corner { right: calc(100% + 12px + var(--chart-axis-w)); width: var(--chart-range-w); }
 .chart-fit-mark { display: inline-flex; align-items: center; justify-content: center; height: 20px; min-width: 22px; padding: 0 2px; border: none; border-radius: 6px; background: var(--bg-input); color: var(--chart-accent, var(--accent)); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.chart-fit-zero { font-size: 11px; font-weight: 700; margin-left: -2px; line-height: 1; }
+.chart-fit-zero { font-size: 12px; font-weight: 700; margin-left: -2px; line-height: 1; }
 .chart-range-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 2px 0 7px; border: none; border-radius: var(--radius-pill); background: var(--chart-accent-soft, var(--accent-soft)); color: var(--chart-accent-ink, var(--accent)); font-size: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .chart-range-chip.loading { opacity: 0.6; }
 .chart-range-chip-kept { font-weight: 600; opacity: 0.8; }

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""The VESTA Kiosk's release: `gates`, `ship` and `backport`.
+"""The VESTA Kiosk's release: `gates`, `tests`, `ship` and `backport`.
 
     python3 tools/release.py gates                    # every check (what CI runs), then a summary
+    python3 tools/release.py tests                    # before a ship: the test files naming a changed file
     python3 tools/release.py ship -F msg.txt          # version, build, commit, push dev2, wait until published
     python3 tools/release.py ship -F msg.txt --entry note.md   # same, the changelog entry written for you
     python3 tools/release.py backport --owner-asked   # merge dev2 into main, wait for main's build
@@ -16,14 +17,17 @@ there naming the version (3: pushed, not published yet; 2: refused, nothing push
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -64,12 +68,24 @@ def local(*extras: tuple[str, tuple[str, list[str]]]) -> list[tuple[str, list[st
     return [gate for need, gate in extras if (ROOT / need).exists()]
 
 
-def run_gate(name: str, cmd: list[str]) -> bool:
-    """One check; its output shown when it fails (always in CI, inside a log group)."""
+def run_gate(name: str, cmd: list[str], limit_s: float | None = None) -> bool:
+    """One check; its output shown when it fails (always in CI, inside a log group). Stopped after `limit_s`."""
     print(f"::group::{name}" if IN_CI else f"── {name}", flush=True)
-    p = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         start_new_session=True)
+    try:
+        out, _ = p.communicate(timeout=limit_s)
+    except BaseException as e:        # too long, Ctrl-C: what it started (npm's node, the test workers) ends with it
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        if not isinstance(e, subprocess.TimeoutExpired):
+            raise
+        out, _ = p.communicate()
+        out += f"\n❌ did not end: stopped after {limit_s / 60:g} min\n"
     if IN_CI or p.returncode:
-        sys.stdout.write(p.stdout)
+        sys.stdout.write(out)
     if IN_CI:
         print("::endgroup::", flush=True)
         if p.returncode:
@@ -77,9 +93,9 @@ def run_gate(name: str, cmd: list[str]) -> bool:
     return p.returncode == 0
 
 
-def run_all(plan: list[tuple[str, list[str]]]) -> bool:
+def run_all(plan: list[tuple[str, list[str]]], limit_s: float | None = None) -> bool:
     """Every check, even after a red one; then which failed."""
-    failed = [name for name, cmd in plan if not run_gate(name, cmd)]
+    failed = [name for name, cmd in plan if not run_gate(name, cmd, limit_s)]
     print(f"❌ failed: {', '.join(failed)}" if failed else f"✅ all {len(plan)} pass")
     return not failed
 
@@ -89,6 +105,105 @@ def ship_checks(staged: list[str]) -> list[tuple[str, list[str]]]:
     when the proxy is staged, and the workflow files' reading when one is staged. Everything else is CI's."""
     return ([BUILD, HARD_RULES] + local(PLAINTEXT_RULES) + (local(SECURITY) if PROXY in staged else [])
             + ([WORKFLOWS] if any(f.startswith(WORKFLOW_DIR) for f in staged) else []))
+
+
+# ── the tests before a ship ──────────────────────────────────────────────────
+TESTS_DIR = "tests/oracles"
+#: Where `tests` writes what it ran on and how it ended, for `ship` to read (under .git, never committed).
+STAMP = "vesta-tests-stamp.json"
+#: What `ship` itself writes: left out of the fingerprint, or every ship would read "changed since the tests ran".
+SHIP_WRITES = {CHANGELOG, CONFIG, PACKAGE, LOCKFILE}
+PROXY_TESTS = ("The proxy's and the release tool's rules", ["npm", "run", "test:proxy"])
+TESTS_LIMIT_S = 20 * 60
+
+
+def _named(f: str) -> re.Pattern | None:
+    """What a test's text holds when it names the changed file `f`. A name of its own (TicketCard, 03-panels) counts
+    wherever it stands as a whole word; an everyday word (screen, kind) only as a path or an import names it
+    ("/screen.ts", "/screen\""), and one many folders share (index, types) only after its folder. Outside src/, the
+    file's full name (roles.json). None for a file no test names."""
+    p = Path(f)
+    if f.startswith(("rootfs/", "public/")) or f == "index.html":
+        return re.compile(rf"(?<![\w-]){re.escape(p.name)}(?![\w-])")
+    if not f.startswith(("src/", "tests/consistency/")):
+        return None
+    if p.stem in ("index", "types", "utils"):
+        return re.compile(rf"(?<![\w-]){re.escape(p.parent.name)}/{p.stem}(?![\w-])")
+    if p.stem.islower() and p.stem.isalpha():
+        return re.compile(rf"[/\"'`]{p.stem}(?:\.\w+)?[\"'`]")
+    return re.compile(rf"(?<![\w-]){re.escape(p.stem)}(?![\w-])")
+
+
+def tests_naming(changed: list[str], tests: dict[str, str]) -> list[str]:
+    """The test files to run for these changed files: the changed ones themselves, and those naming a changed file."""
+    picked = set(changed) & set(tests)
+    for f in changed:
+        if (named := _named(f)) is not None:
+            picked |= {name for name, text in tests.items() if named.search(text)}
+    return sorted(picked)
+
+
+def changed_files() -> list[str]:
+    """What differs from the released dev2, committed or not, and the new files."""
+    # the same list before and after staging: new files of every folder, and a renamed file under both its names
+    return sorted(set(git("diff", "--name-only", "--no-renames", f"origin/{BRANCH}").split())
+                  | set(git("ls-files", "--others", "--exclude-standard").split()))
+
+
+def test_plan(changed: list[str]) -> list[tuple[str, list[str]]]:
+    """The test runs these changed files owe: none when no test names them."""
+    tests = {str(p.relative_to(ROOT)): p.read_text() for p in (ROOT / TESTS_DIR).glob("*.mjs")}
+    files = tests_naming(changed, tests)
+    plan = [(f"{len(files)} test files name a changed file: {' '.join(Path(f).stem for f in files)}",
+             ["node", "--no-warnings", "--import", "./tests/consistency/register.mjs", "--test",
+              "--test-concurrency=4", *files])] if files else []
+    if any(f.startswith(("rootfs/", "tools/")) or re.fullmatch(r"tests/[^/]+\.py", f) for f in changed):
+        plan.append(PROXY_TESTS)
+    return plan
+
+
+def fingerprint(changed: list[str]) -> str:
+    """One hash of what the changed files hold now and of the dev2 they sit on, but what ship itself writes: the same
+    before and after staging."""
+    h = hashlib.sha256(git("rev-parse", f"origin/{BRANCH}").encode())
+    if (ROOT / PACKAGE).is_file():      # its dependencies count, the version ship writes does not
+        h.update(re.sub(r'^  "version":.*$', "", (ROOT / PACKAGE).read_text(), count=1, flags=re.M).encode())
+    for f in sorted(set(changed) - SHIP_WRITES):
+        p = ROOT / f
+        h.update(f.encode() + b"\0" + (p.read_bytes() if p.is_file() else b"(gone)") + b"\0")
+    return h.hexdigest()
+
+
+def stamp_path() -> Path:
+    return (ROOT / git("rev-parse", "--git-path", STAMP).strip()).resolve()
+
+
+def run_tests() -> int:
+    """⚠️ PICKED HERE, NOT BY A SEARCH TYPED BY HAND (retro, 2026-12-31): three searches typed in one afternoon picked
+    three different lists, and a file pinning the old screen was found by luck. How it ended is kept for `ship`."""
+    changed = changed_files()
+    plan = test_plan(changed)
+    if not plan:
+        print("no test file names a changed file: CI runs them all")
+        return 0
+    ran_on = fingerprint(changed)     # before the run: a file edited while it runs is not stamped as tested
+    ok = run_all(plan, TESTS_LIMIT_S)
+    stamp_path().write_text(json.dumps({"files": ran_on, "ok": ok}))
+    return 0 if ok else 1
+
+
+def tests_owed() -> str | None:
+    """Why `ship` refuses, or None: the last `tests` run must be green on these very files."""
+    changed = changed_files()
+    if not test_plan(changed):
+        return None
+    try:
+        stamp = json.loads(stamp_path().read_text())
+    except (OSError, ValueError):
+        stamp = {}
+    if stamp.get("files") != fingerprint(changed):
+        return "the files changed since `release.py tests` last ran (or it never ran on them): run it, then ship"
+    return None if stamp.get("ok") else "the last `release.py tests` on these files failed: fix, run it again, then ship"
 
 
 # ── versions ─────────────────────────────────────────────────────────────────
@@ -151,7 +266,8 @@ def published_version() -> str | None:
 
 
 def ci_state(sha: str) -> str:
-    """"success" | "failure" | "pending" | "unknown (<why>)": the CI runs of `sha` (the repository is public)."""
+    """"success" | "failure" | "pending" | "limited <s>" | "unknown (<why>)": the CI runs of `sha` (the repository is
+    public). "limited": GitHub's 60 calls an hour without a token are used up, for `s` seconds more."""
     m = re.search(r"github\.com[:/]([^/]+)/([^/.]+?)(?:\.git)?$", git("remote", "get-url", "origin").strip())
     if not m:
         return "unknown (origin is not a GitHub repository)"
@@ -160,8 +276,11 @@ def ci_state(sha: str) -> str:
         req = urllib.request.Request(api, headers={"Accept": "application/vnd.github+json"})
         with urllib.request.urlopen(req, timeout=10) as r:
             runs = json.load(r).get("workflow_runs") or []
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 429) and e.headers.get("x-ratelimit-remaining") == "0":
+            return f"limited {max(0, int(e.headers.get('x-ratelimit-reset') or 0) - int(time.time())) + 5}"
+        return f"unknown ({e})"
     except Exception as e:  # noqa: BLE001 — not knowing is not failing
-        # a 403 is GitHub's limit of 60 calls an hour without a token
         return f"unknown ({e})"
     if any(r.get("conclusion") == "failure" for r in runs):
         return "failure"
@@ -194,6 +313,8 @@ def ship(message: str | None, dry_run: bool, wait_minutes: float, poll: float = 
         raise ReleaseError(f"HEAD does not contain origin/{BRANCH}: pull first")
     if git("diff", "--name-only").strip():
         raise ReleaseError("unstaged changes in tracked files: stage what ships (by name) or stash the rest")
+    if not dry_run and (owed := tests_owed()):
+        raise ReleaseError(owed)
     current = config_version(git("show", f"HEAD:{CONFIG}"))
     staged = git("diff", "--cached", "--name-only").split()
     if entry is not None:
@@ -254,11 +375,21 @@ def ship(message: str | None, dry_run: bool, wait_minutes: float, poll: float = 
 # ── backport ─────────────────────────────────────────────────────────────────
 def settled(ci, sha: str, minutes: float, poll: float, clock=time.monotonic, sleep=time.sleep) -> str:
     """`sha`'s CI state once it is no longer "pending" (queued or running), or "pending" after `minutes`: asked at
-    once, then every `poll` s, the last time at the deadline."""
-    deadline = clock() + minutes * 60
-    while (s := ci(sha)) == "pending" and clock() < deadline:
-        sleep(min(poll, deadline - clock()))
-    return s
+    once, then every `poll` s, the last time at the deadline.
+    ⚠️ GITHUB'S HOURLY LIMIT IS WAITED OUT, ONCE (retro, 2026-12-31): the Agent's releases of that hour had used the 60
+    calls, and the backport the owner had asked for stopped at once. That wait is not counted in `minutes`."""
+    deadline, waited = clock() + minutes * 60, False
+    while True:
+        s = ci(sha)
+        if s.startswith("limited ") and not waited:
+            waited, pause = True, min(float(s.split()[1]), 3700)
+            print(f"  GitHub's hourly limit is used up: asking again in {pause / 60:.0f} min…")
+            sleep(pause)
+            deadline += pause
+        elif s == "pending" and clock() < deadline:
+            sleep(min(poll, deadline - clock()))
+        else:
+            return s
 
 
 def backport(owner_asked: bool, dry_run: bool, wait_minutes: float, poll: float = 60, ci=ci_state,
@@ -288,16 +419,19 @@ def backport(owner_asked: bool, dry_run: bool, wait_minutes: float, poll: float 
         late = f" after {ci_minutes:g} min" if state == "pending" else ""
         raise ReleaseError(f"{BRANCH}'s CI for {head[:8]} is {state}{late}, not green: nothing merged")
     print("  its CI is green")
+    # ⚠️ THE COMMIT WHOSE CI WAS READ, NEVER "dev2 as it is now": a ship during the wait moves origin/dev2 (every
+    # worktree shares it), and CI writes to main at each release (review, 2026-12-31).
+    git("fetch", "-q", "origin", "main")
     on = lambda ref: set(git("ls-tree", "--name-only", ref).split())
-    keep = on("origin/main") - on(f"origin/{BRANCH}")
+    keep = on("origin/main") - on(head)
     wt = Path(tempfile.mkdtemp(prefix="backport-")) / "main"
     env = {**os.environ, "VK_ALLOW_MAIN": "1"}           # main's hooks: this child only
     git("worktree", "add", "-q", "--detach", str(wt), "origin/main")
     try:
-        if subprocess.run(["git", "merge", "--no-ff", "--no-commit", f"origin/{BRANCH}"], cwd=wt,
+        if subprocess.run(["git", "merge", "--no-ff", "--no-commit", head], cwd=wt,
                           capture_output=True).returncode:
             raise ReleaseError("the merge does not apply cleanly")
-        stray = [f for f in git("diff", "--cached", "--name-only", f"origin/{BRANCH}", cwd=wt).split()
+        stray = [f for f in git("diff", "--cached", "--name-only", head, cwd=wt).split()
                  if f.split("/", 1)[0] not in keep]
         if stray:
             raise ReleaseError("the merged tree differs from dev2: " + ", ".join(stray[:10]))
@@ -320,6 +454,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="release.py", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("gates", help="every check: what CI runs (off CI, also the untracked local ones)")
+    sub.add_parser("tests", help="before a ship: the test files naming a changed file")
     s = sub.add_parser("ship", help="version, build, commit, push dev2, wait until published")
     s.add_argument("-m", "--message")
     s.add_argument("-F", "--file", help="read the commit message from a file")
@@ -333,6 +468,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.cmd == "gates":
             return 0 if run_all(GATES + ([] if IN_CI else local(PLAINTEXT_RULES, SECURITY))) else 1
+        if a.cmd == "tests":
+            return run_tests()
         if a.cmd == "backport":
             return backport(a.owner_asked, a.dry_run, a.wait)
         return ship(Path(a.file).read_text() if a.file else a.message, a.dry_run, a.wait,
