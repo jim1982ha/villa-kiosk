@@ -1479,6 +1479,19 @@ class Vesta:
             background.keep(t, "stop", finish=True)
         return await background.stop(STOP_FINISH_S)
 
+    async def redraw_buttons(self) -> int:
+        """At start: every open alert's copies show the buttons as this version draws them (owner, 2026-12-31: "redraw the
+        existing notification with the new icon type"), never only from their next step on. How many changed."""
+        n = 0
+        for iid in open_incidents(self.s.store_path):
+            try:
+                n += await self.thread.rebuttoned(iid, lambda chat, i=iid: self.buttons.still(i, chat))
+            except Exception:  # noqa: BLE001 — that alert keeps its buttons to its next step; the others go on
+                log.exception("Incident #%s: its buttons could not be drawn again", iid)
+        if n:
+            log.info("Telegram: the buttons of %s open alert message(s) drawn again, without a sound", n)
+        return n
+
     # ------------------------------------------------------------------ main
     async def main(self, stop: asyncio.Event):
         await self.start()
@@ -1490,7 +1503,7 @@ class Vesta:
         last_heard = villa_contact.started(Store(self.s.store_path), datetime.now(timezone.utc))
         self.scheduler = Scheduler(self.s, self.skills, self.state, self.run_code_job, self.jobs.run,
                                    self.rebuild_pack, self.housekeeping, self.work)
-        tasks = [asyncio.create_task(self.scheduler.run(stop))]
+        tasks = [asyncio.create_task(self.scheduler.run(stop)), asyncio.create_task(self._safe(self.redraw_buttons()))]
         if self.s.ha_url and self.s.ha_token:
             events = HaEvents(self.s.ha_url, self.s.ha_token, self.on_ha_event, self.beat, headers=self.cf_headers,
                               watch=tuple(villa_recipients.HELPERS.values()),

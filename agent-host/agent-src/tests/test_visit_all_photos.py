@@ -42,7 +42,7 @@ def test_all_photos_sends_every_photo_of_the_visit_in_its_one_order_in_the_chat_
         vi.add("motion", WATERWALL, f"18:4{i}:00", photo=True)
     play(v, send(vi.event()))
     (button,), rows = _photos_button(v, OWNER)
-    assert button["text"] == "📷 All photos" and rows[-1] == [button], "on its own row, after the alert's buttons"
+    assert [b["text"] for b in rows[0]] == ["✅", "👌", "🎫", "🆘", "📷"], "the last of one line of icons (owner, 2026-12-31)"
     assert all(b["kind"] != button_data.PHOTOS for b in kiosk.messages["incident:1"].get("buttons") or []), \
         "the tablet shows every photo: no such button there"
     mid = copy(v, OWNER)["mid"]
@@ -59,6 +59,35 @@ def test_all_photos_sends_every_photo_of_the_visit_in_its_one_order_in_the_chat_
     # pressed again later: the visit's photos as they are then, sent again
     _press(v, OWNER, button["callback_data"], mid, cb="cb2")
     assert len(v.tg.albums) == 4 and not [a for a in v.tg.albums if a[0] == FM]
+
+
+def test_a_start_draws_an_open_alerts_old_buttons_again_without_a_sound(tmp_path, kiosk, media):
+    # owner, 2026-12-31, live #404: sent by an older version, its four words cut and "📷 All photos" on a second line
+    v = villa(tmp_path, kiosk)
+    vi = Visit(media=media)
+    vi.add("motion", PARKING, "18:20:16", photo=True)
+    vi.add("motion", ENTRANCE, "18:34:47", photo=True)
+    play(v, send(vi.event("opened")))
+    now = {c: copy(v, c) for c in (OWNER, FM)}
+    for c, rec in now.items():
+        old = [[{**b, "text": "words"} for b in rec["kb"]["inline_keyboard"][0]]]
+        v.state.set_incident_message(1, c, {**rec, "kb": {"inline_keyboard": old}})
+    sent, edits = len(v.tg.sent), len(v.tg.edits)
+
+    async def start(v):
+        await v.redraw_buttons()
+    play(v, start)
+    assert len(v.tg.sent) == sent and len(v.tg.edits) == edits + 2, "each copy edited in place, nothing sent"
+    for c, rec in now.items():
+        assert v.tg.edit_keyboards[-1]["inline_keyboard"][0][-1]["text"] == "📷"
+        assert copy(v, c)["kb"] == rec["kb"] and copy(v, c)["text"] == rec["text"] and copy(v, c)["mid"] == rec["mid"]
+    play(v, start)
+    assert len(v.tg.edits) == edits + 2, "already drawn: nothing to do at the next start"
+    # an answered one keeps no button
+    _press(v, OWNER, now[OWNER]["kb"]["inline_keyboard"][0][0]["callback_data"], now[OWNER]["mid"])
+    edits = len(v.tg.edits)
+    play(v, start)
+    assert len(v.tg.edits) == edits and not copy(v, OWNER)["buttons"]
 
 
 def test_the_more_photos_line_is_the_last_status_line_whatever_comes_after(tmp_path, kiosk, media):

@@ -65,9 +65,10 @@ class AlertButtons:
         icon alone (skill.yaml `icon`; owner, 2026-12-31: a phone cut "Not a problem" short), its label where it has
         none and on the tablet (chat 0)."""
         self.state.set_alert_skill(iid, chat, skill_name)
-        return {"inline_keyboard": [[{"text": (b.get("icon") if chat else None) or b["label"], "callback_data": button_data.make(button_data.ALERT, iid, b["option"])}
-                                     for b in self.offered(self.skills.get(skill_name), iid)], *self._siren_row(iid, chat),
-                                    *self._photos_row(iid, chat)]}
+        row = [{"text": (b.get("icon") if chat else None) or b["label"],
+                "callback_data": button_data.make(button_data.ALERT, iid, b["option"])}
+               for b in self.offered(self.skills.get(skill_name), iid)]
+        return {"inline_keyboard": [[*row, *self._photos_button(iid, chat)], *self._siren_row(iid, chat)]}
 
     def worded(self, button: dict) -> dict:
         """An alert's button as its words say it, whatever a chat shows on it (its icon); any other button as it is."""
@@ -93,17 +94,20 @@ class AlertButtons:
                   "callback_data": button_data.make(button_data.APPROVAL, q["id"], yn)}
                  for yn, word in (("y", "Sound siren"), ("n", "No siren"))]]
 
-    def _photos_row(self, iid: int, chat: int) -> list[list[dict]]:
+    def _photos_button(self, iid: int, chat: int) -> list[dict]:
         """⚠️ EVERY PHOTO OF A VISIT, ON ASK (owner, 2026-11-07): the card's picture holds at most visit.sheet_tiles small
-        tiles; a visit with two photos or more gets a row of its own under the alert's buttons that sends them all, whole,
-        in the chat pressed (visit.Visits.album). Its words are the desk's (result.sheet `button`), in the chat's language."""
+        tiles; a visit with two photos or more gets a button that sends them all, whole, in the chat pressed (visit.Visits
+        .album), the last of the alert's one line of buttons: the icon the desk's words start with ("📷 All photos":
+        result.sheet `button`), as the others show theirs (owner, 2026-12-31); words with no icon, in the chat's language."""
         rec = self.state.visit_photos(iid)
         b = rec.get("button") or {}
         if not b.get("label") or len(rec.get("photos") or []) + len(self.state.visit_snaps(iid)) < 2:
             return []
         lang = self.thread.words.lang(chat) if hasattr(self.thread.words, "lang") else "en"
-        return [[{"text": (b.get("labels") or {}).get(lang) or b["label"],
-                  "callback_data": button_data.make(button_data.PHOTOS, iid)}]]
+        words = (b.get("labels") or {}).get(lang) or b["label"]
+        first = words.split()[0]
+        return [{"text": words if any(c.isalnum() for c in first) else first,
+                 "callback_data": button_data.make(button_data.PHOTOS, iid)}]
 
     def still(self, iid: int | str, chat: int) -> dict | None:
         """The buttons incident `iid`'s copy in `chat` keeps now (its skill's, as offered), None when it is closed or no

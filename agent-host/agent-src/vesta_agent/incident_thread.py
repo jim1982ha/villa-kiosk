@@ -869,6 +869,17 @@ class IncidentThread:
         return await self._every_copy(iid, draw, which=lambda chat, rec: chat in heads and bool(rec.get("mid")),
                                       card=None)
 
+    async def rebuttoned(self, iid: int | str, keyboard: Callable[[int], dict | None]) -> int:
+        """Every copy of incident `iid` still answering shows the buttons `keyboard(chat)` gives now, where they changed
+        since it was drawn (a new version's icons, at its start: owner, 2026-12-31) — an edit, so no sound, its words
+        and picture kept. None given: the copy is left as it is. Returns how many changed."""
+        def draw(chat: int, rec: dict, p: dict, _now: datetime) -> Shown | None:
+            kb = keyboard(chat) if rec.get("buttons") and not rec.get("settled") else None
+            return Shown(p, marks={"kb": kb}, keyboard=kb, redraw=False) if kb and kb != rec.get("kb") else None
+
+        async with self._lock(iid):
+            return await self._every_copy(iid, draw, which=lambda _chat, rec: bool(rec.get("mid")), card=None)
+
     async def restep(self, iid: int | str, chat: int, parts: dict, keyboard: dict | None = None) -> int | None:
         """Incident `iid`'s copy in `chat` shows `parts` now — a step that does not ring (`deliver`), edited in
         place, its picture kept — with `keyboard` (none: its buttons go), open again. Its message id; None when the chat
