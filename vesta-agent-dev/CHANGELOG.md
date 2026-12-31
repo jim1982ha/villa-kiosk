@@ -1,3 +1,14 @@
+## 0.12.617
+
+- An alert that comes during maintenance mode is no longer lost: when the mode is switched off, it is sent if the problem is still there, and never if it is over.
+- An alert somebody took with Open Ticket rings once more if it becomes P1. It stays with the person who took it, and nobody is reminded.
+- If VESTA Agent stops while it handles an alert, it finishes that alert at its next start, before anything newer about the same problem.
+- If VESTA Agent stops for good, the villa's own repeats start again by themselves. This also needs the new version of the CRITICAL Condition blueprint. "Not a problem" stays silent until the problem is over.
+- VESTA Agent writes much less to the villa's disk: its largest file is saved every 30 minutes instead of every 5.
+- The escalation line of an alert is shorter: "⚙️ FM alerted at 17:00, Escalation sent at 17:49". The same on Telegram and on the tablet.
+- On Telegram, an alert's buttons are icons on one line, never cut: ✅ Done, 👌 Not a problem, 🎫 Open Ticket, 🆘 Need help. The tablet keeps the words.
+- An alert whose first line says how long it lasted ("Entrance unlocked for 10min: lock it") keeps one name in the Cockpit and the reports.
+
 ## 0.12.616
 
 - **Your critical devices are read again, really this time.** 0.12.615 said so, but its request was refused: the Agent's own link to the villa's system did not offer what it asked for. Until you install this, the Agent keeps the last list it knew. The same goes for every automation kept in a package file: the Agent can read what it watches and does.
