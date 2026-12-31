@@ -191,7 +191,7 @@ function looksLikeRawFallbackLabel(entityId: string, label: string): boolean {
 export function displayLabelFor(
   entityId: string, storedLabel: string | undefined, friendlyName?: string,
 ): string {
-  if (storedLabel && !looksLikeRawFallbackLabel(entityId, storedLabel)) return storedLabel;
+  if (storedLabel && !looksLikeRawFallbackLabel(entityId, storedLabel)) return withoutFileMarker(entityId, storedLabel);
   const fn = friendlyName?.trim();
   const automation = fn && entityId.startsWith("automation.") ? automationName(fn, entityId) : "";
   if (automation) return automation;
@@ -202,13 +202,19 @@ export function displayLabelFor(
 /** What separates a blueprint's prefix from an automation's own name ("critical_condition---master_bedroom_unlocked"). */
 const PREFIX = "---";
 
+/** An automation's name without the " [package]" its list in the villa's system ends it with (it is kept in a package
+ *  file: of no use to a person reading VESTA); any other entity's name as it is. Every name shown passes here. */
+export function withoutFileMarker(entityId: string, name: string): string {
+  return entityId.startsWith("automation.") ? name.replace(/\s*\[package\]\s*$/i, "") : name;
+}
+
 /** An automation's own name, as a person reads it: its friendly name after a blueprint's prefix, "_" read as spaces,
  *  its first letter a capital ("critical_condition---master_bedroom_unlocked" → "Master bedroom unlocked"); none: its
  *  entity id's object id so read. The one reading of it: an alert's origin (fm/faultOrigin) and every screen naming
  *  the automation (displayLabelFor; owner, 2026-12-12: "hide the part of the automation name before the `---`",
  *  "and replace the `_` by space"). */
 export function automationName(friendly: string | undefined, entityId: string): string {
-  let text = (friendly ?? "").trim() || entityId.split(".").slice(1).join(".");
+  let text = withoutFileMarker(entityId, friendly ?? "").trim() || entityId.split(".").slice(1).join(".");
   if (text.includes(PREFIX)) text = text.slice(text.indexOf(PREFIX) + PREFIX.length);
   text = text.replace(/_/g, " ").replace(/\s+/g, " ").trim();
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -229,7 +235,7 @@ export function labelField(
   entityId: string, storedLabel: string | undefined, friendlyName?: string,
 ): { value: string; placeholder: string } {
   if (storedLabel && !looksLikeRawFallbackLabel(entityId, storedLabel)) {
-    return { value: storedLabel, placeholder: "Name" };
+    return { value: withoutFileMarker(entityId, storedLabel), placeholder: "Name" };
   }
   const shown = displayLabelFor(entityId, undefined, friendlyName);
   return { value: "", placeholder: `${shown}, from ${friendlyName?.trim() ? "its device name" : "its entity id"}` };

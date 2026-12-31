@@ -1694,18 +1694,16 @@ with tempfile.TemporaryDirectory() as d:
 _rule = proxy.AGENT_CONTRACT_TABLE.get("criticalDevices") or {}
 ck("the agreement names the critical devices' blueprint and input", bool(_rule.get("blueprint") and _rule.get("input")))
 _bp = _rule.get("blueprint", "x")
-_cfgs = [
-    ("automation.example_watch", {"use_blueprint": {"path": f"{_bp}.yaml", "input": {_rule.get("input"): ["lock.example_door", "sensor.example_meter"]}}}),
-    ("automation.example_watch_two", {"use_blueprint": {"path": f"vesta/{_bp}.yaml", "input": {_rule.get("input"): "switch.example_pump"}}}),
-    ("automation.example_other", {"use_blueprint": {"path": f"{_bp}_extra.yaml", "input": {_rule.get("input"): ["light.example_lamp"]}}}),
-    ("automation.example_plain", {"triggers": []}),
-]
-_ents, _used = proxy._critical_from_configs(_cfgs, _rule)
-ck("every automation of that blueprint counts, one id or a list, in a sub-folder too",
-   _ents == ["lock.example_door", "sensor.example_meter", "switch.example_pump"])
-ck("  ...and only those (another blueprint whose name starts the same is not it)",
-   _used == ["automation.example_watch", "automation.example_watch_two"])
-ck("  ...with no agreement, nothing is critical", proxy._critical_from_configs(_cfgs, {}) == ([], []))
+ck("every blueprint of that name counts, in a sub-folder too, and only those",
+   proxy._critical_blueprints([f"{_bp}.yaml", f"vesta/{_bp}.yaml", f"{_bp}_extra.yaml"], _bp) == [f"{_bp}.yaml", f"vesta/{_bp}.yaml"])
+ck("  ...with no agreement, none", proxy._critical_blueprints([f"{_bp}.yaml", ".yaml"], "") == [])
+_place = proxy._critical_place({"mode": "single", "triggers": [{"to": "off"}, {"entity_id": proxy.CRITICAL_MARK}]})
+ck("the input's place in the blueprint filled in is where an automation's devices are read, one id or a list",
+   proxy._critical_at({"triggers": [{}, {"entity_id": "switch.example_pump"}]}, _place) == {"switch.example_pump"}
+   and proxy._critical_at({"triggers": [{}, {"entity_id": ["lock.example_door", "not an id"]}]}, _place) == {"lock.example_door"})
+ck("the inputs with no default are found, in a section too",
+   proxy._critical_needed({"a": {"default": []}, "b": {"name": "B"}, "c": None, "s": {"input": {"d": {}, "e": {"default": None}}}}) == {"b", "c", "d"})
+ck("  ...and a blueprint that does not use it has none", proxy._critical_place({"mode": "single"}) is None)
 
 # ── the Agent's message channel is gone (2.496.445): no store, no route, no setting, no answering rule left
 _routes = {r.resource.canonical for r in proxy.build_app(data_dir=tempfile.mkdtemp()).router.routes() if r.resource is not None}
@@ -2154,11 +2152,13 @@ async def _over_http() -> None:
     real_read, real_write = http.JsonStore.read_status, http._write_json_store
 
     def read_status(self):
-        seen["read"].add(threading.current_thread() is loop_thread)
+        if self.name == "lock-test.json":      # this check's own store: a notice of the lock above still reads another
+            seen["read"].add(threading.current_thread() is loop_thread)
         return real_read(self)
 
     def write(path, payload):
-        seen["write"].add(threading.current_thread() is loop_thread)
+        if str(path).endswith("lock-test.json"):
+            seen["write"].add(threading.current_thread() is loop_thread)
         return real_write(path, payload)
 
     http.JsonStore.read_status, http._write_json_store = read_status, write

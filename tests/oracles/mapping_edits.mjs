@@ -123,6 +123,11 @@ console.log("\n  a removed device's 3D object, pointed at another entity:");
      && shown("automation.x", "Pool---Night_Pump") === "Night Pump" && shown("automation.x", "Pump schedule") === "Pump schedule"
      && shown("automation.x", "Pump_Schedule") === "Pump Schedule" && shown("automation.x", "ends---") === "ends---" && shown("switch.x", "A---B_C") === "A---B_C",
      [shown("automation.x", "critical_schedule---massage_jet_pump"), shown("automation.x", "Pool --- Night pump")]);
+  // 2026-12-31: " [package]" is for the automations' list in the villa's system only
+  ck("  ...without the \" [package]\" its list ends it with, also in a name stored with it; another device's name is kept",
+     shown("automation.x", "critical_schedule---pool_pump [package]") === "Pool pump" && shown("automation.x", "Pump schedule [package]") === "Pump schedule"
+     && em.displayLabelFor("automation.x", "Pump schedule [package]") === "Pump schedule" && em.labelField("automation.x", "Pump schedule [package]").value === "Pump schedule"
+     && shown("switch.x", "Parcel [package]") === "Parcel [package]", shown("automation.x", "critical_schedule---pool_pump [package]"));
 }
 
 {

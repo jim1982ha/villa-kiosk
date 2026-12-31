@@ -125,25 +125,27 @@ const { HAServices } = await import("@/ha/HAServiceCalls");
      /useCallback\(\(\) => onToggle\(\)/.test(src("components/panels/EntityRowToggle.tsx")));
 }
 
-const subId = await ws.subscribeEvents("state_changed", () => {});
-ck("a subscription goes out on the live socket", sockets[0].sent.some((m) => m.type === "subscribe_events" && m.id === subId));
+let heard = 0;
+const asked = (socket) => socket.sent.filter((m) => m.type === "subscribe_events" && m.event_type === "state_changed");
+await ws.subscribeEvents("state_changed", () => { heard++; });
+ck("a subscription goes out on the live socket", asked(sockets[0]).length === 1);
 
 sockets[0].serverClose(1006);                               // the link drops
 ck("a dropped link reads as disconnected", states.at(-1) === "disconnected");
 const back = await until(() => states.at(-1) === "connected" && sockets.length === 2);
 ck("it reconnects by itself (on its backoff) with a NEW socket", back, { states, sockets: sockets.length });
-ck("  ...and re-issues the subscription on the new socket, under the SAME id (events come back on it)",
-   sockets[1].sent.some((m) => m.type === "subscribe_events" && m.id === subId && m.event_type === "state_changed"));
+sockets[1].emit({ id: asked(sockets[1])[0]?.id, type: "event", event: {} });
+ck("  ...and re-issues the subscription on the new socket, whose events reach the page", asked(sockets[1]).length === 1 && heard === 1, heard);
 
 // owner, 2026-11-13: after the villa's system restarted, every device stayed as it was until the page was reloaded
 {
   globalThis.refuseSubscribe = true;
   const before = sockets.length;
   sockets.at(-1).serverClose(1006);
-  const tries = () => sockets[before].sent.filter((m) => m.type === "subscribe_events" && m.id === subId).length;
+  const tries = () => asked(sockets[before]).length;
   const reopened = await until(() => sockets.length > before + 1);       // refused twice: closed, a new one opened
   globalThis.refuseSubscribe = false;
-  const healed = await until(() => states.at(-1) === "connected" && sockets.at(-1).sent.some((m) => m.type === "subscribe_events" && m.id === subId));
+  const healed = await until(() => states.at(-1) === "connected" && asked(sockets.at(-1)).length > 0);
   ck("a re-subscription the villa's system refuses is sent again once, then the socket is closed and opened afresh",
      reopened && tries() === 2 && sockets[before].readyState === FakeSocket.CLOSED && healed, { tries: tries(), sockets: sockets.length });
   const n = sockets.length, realNow = Date.now;

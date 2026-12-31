@@ -22,7 +22,8 @@ export type ConnectionState = "disconnected" | "connecting" | "authenticating" |
 interface PendingSubscription {
   eventType: string;
   callback: EventCallback;
-  id: number;
+  /** Taken by the villa's system on the socket in use. */
+  accepted: boolean;
 }
 
 /** How long a subscribed socket may carry no event before it is taken for dead (sendPing): the agreement's settle
@@ -50,6 +51,7 @@ export class HAWebSocket {
   private messageId = 1;
   private url = "";
   private pending = new Map<number, { resolve: Resolver; reject: Rejecter; timer?: ReturnType<typeof setTimeout> }>();
+  /** By the id each was last asked under, the one its events come back on (resubscribe gives a new one). */
   private subscriptions = new Map<number, PendingSubscription>();
   // One-shot command subscriptions (camera/webrtc/offer). Kept apart from
   // `subscriptions` on purpose: those are re-issued after a reconnect, and a
@@ -251,11 +253,11 @@ export class HAWebSocket {
             break;
           case "auth_ok":
             this.setState("connected");
-            this.reconnectAttempts = 0;
             this.authInvalidReported = false;
             this.connectedAt = Date.now();
             this.lastEventAt = this.connectedAt;
             this.resubscribeAll(socket);
+            this.settleBackoff();   // nothing to subscribe: signed in is enough
             this.startHeartbeat();
             finish(() => resolve());
             break;
@@ -546,26 +548,39 @@ export class HAWebSocket {
     });
   }
 
-  /** Subscribe to an event type. Returns a subscription id usable for unsubscribe. */
-  async subscribeEvents(eventType: string, callback: EventCallback): Promise<number> {
+  /** Subscribe to an event type: resolves once the villa's system took it (at once when not connected: it is asked at
+   *  the next sign-in). */
+  async subscribeEvents(eventType: string, callback: EventCallback): Promise<void> {
     const id = this.nextId();
-    this.subscriptions.set(id, { eventType, callback, id });
+    const sub: PendingSubscription = { eventType, callback, accepted: false };
+    this.subscriptions.set(id, sub);
     // We must send subscribe with the SAME id that events come back on.
     return new Promise((resolve, reject) => {
       if (!this.ws || this.state !== "connected") {
-        // Will be (re)subscribed on next auth_ok.
-        resolve(id);
+        resolve();
         return;
       }
       this.pending.set(id, {
-        resolve: () => resolve(id),
+        resolve: () => { this.accept(sub); resolve(); },
         reject,
       });
       this.ws.send(JSON.stringify({ id, type: "subscribe_events", event_type: eventType }));
     });
   }
 
-  /** Re-issue every active subscription after a reconnect (ids preserved).
+  private accept(sub: PendingSubscription) {
+    sub.accepted = true;
+    this.settleBackoff();
+  }
+
+  /** The next disconnect reconnects at once again, only when the villa's system has taken EVERY subscription. ⚠️ NOT AT
+   *  SIGN-IN (2026-12-31): a system that signs the page in and refuses its subscriptions had it reconnect in a loop with
+   *  no pause; one kept refused among others taken would too. */
+  private settleBackoff() {
+    if ([...this.subscriptions.values()].every((s) => s.accepted)) this.reconnectAttempts = 0;
+  }
+
+  /** Re-issue every active subscription after a reconnect, each under a new id.
    *
    *  Takes the socket that authenticated rather than reading `this.ws`, for
    *  the same reason every other reply in onmessage does: a concurrent
@@ -585,7 +600,10 @@ export class HAWebSocket {
    *  `subscriptions` and is re-issued on the next auth_ok. */
   private resubscribeAll(socket: WebSocket) {
     if (socket.readyState !== WebSocket.OPEN) return;
-    this.subscriptions.forEach((sub) => this.resubscribe(socket, sub, 1));
+    // all marked first: one taken must not find another still marked from the last socket
+    const subs = [...this.subscriptions];
+    for (const [, sub] of subs) sub.accepted = false;
+    for (const [id, sub] of subs) this.resubscribe(socket, id, sub, 1);
   }
 
   /** ⚠️ ITS ANSWER IS READ NOW (owner, 2026-11-13: after the villa's system restarted, a weather station back at
@@ -593,19 +611,21 @@ export class HAWebSocket {
    *  re-subscription after a reconnect was sent and never checked: refused or lost during a long restart, the socket
    *  looked connected with no change ever reaching it. Refused or unanswered, it is sent again once; then the socket
    *  is closed, and the reconnect reads every state and subscribes afresh. */
-  private resubscribe(socket: WebSocket, sub: PendingSubscription, triesLeft: number) {
+  private resubscribe(socket: WebSocket, oldId: number, sub: PendingSubscription, triesLeft: number) {
+    // a new id every time: the villa's system refuses one not above the last it saw on this socket
+    const id = this.nextId();
+    this.subscriptions.delete(oldId);
+    this.subscriptions.set(id, sub);
     const failed = () => {
       if (socket !== this.ws || socket.readyState !== WebSocket.OPEN) return;
-      if (triesLeft > 0) { this.resubscribe(socket, sub, triesLeft - 1); return; }
+      if (triesLeft > 0) { this.resubscribe(socket, id, sub, triesLeft - 1); return; }
       this.closedBy = "unsubscribed";
       socket.close();
     };
-    const timer = setTimeout(() => { if (this.pending.delete(sub.id)) failed(); }, 10000);
-    this.pending.set(sub.id, { resolve: () => {}, reject: failed, timer });
+    const timer = setTimeout(() => { if (this.pending.delete(id)) failed(); }, 10000);
+    this.pending.set(id, { resolve: () => this.accept(sub), reject: failed, timer });
     try {
-      socket.send(JSON.stringify({
-        id: sub.id, type: "subscribe_events", event_type: sub.eventType,
-      }));
+      socket.send(JSON.stringify({ id, type: "subscribe_events", event_type: sub.eventType }));
     } catch { /* next auth_ok re-issues it */ }
   }
 

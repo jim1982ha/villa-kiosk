@@ -1391,37 +1391,41 @@ async def critical_devices() -> None:
     print("\n  the critical devices:")
     from aiohttp import WSMsgType, web as _web
     rule = proxy.AGENT_CONTRACT_TABLE["criticalDevices"]
-    world = {"locks": ["lock.front"], "automations": 12, "delay": 0.0, "reads": 0, "now": 0, "most": 0, "link": True,
-             "down": False}
+    path = f"x/{rule['blueprint']}.yaml"
+    world = {"locks": ["lock.front"], "delay": 0.0, "reads": 0, "link": True, "down": False, "bad": False,
+             "state": "RUNNING", "gone": False, "as_written": None}
     sockets: dict = {}
 
-    async def states(_request):
-        world["reads"] += 1
-        if world["down"]:
-            return _web.Response(status=500)
-        return _web.json_response([{"entity_id": f"automation.a{i}", "attributes": {"id": str(i)}}
-                                   for i in range(world["automations"])])
-
-    async def config(request):
-        world["now"] += 1
-        world["most"] = max(world["most"], world["now"])
-        await asyncio.sleep(world["delay"])
-        world["now"] -= 1
-        if request.match_info["id"] != "3":
-            return _web.json_response({})
-        if world.get("bad"):
-            return _web.Response(status=502)
-        return _web.json_response({"use_blueprint": {"path": f"x/{rule['blueprint']}.yaml",
-                                                     "input": {rule["input"]: list(world["locks"])}}})
+    async def answer(m):
+        """The villa's system: the first automation is kept in a package file. Its config comes filled in, as any
+        automation's does; the REST config route knows neither here (404)."""
+        kind = m["type"]
+        if kind == "get_config":
+            world["reads"] += 1
+            return None if world["down"] else {"state": world["state"]}
+        if kind == "blueprint/list":              # starting, or with no such automation: a good answer, with nothing in it
+            inputs = {rule["input"]: {}, "section": {"input": {"no_default": {}, "other": {"default": 1}}}}
+            return {} if world["state"] != "RUNNING" or world["gone"] else {path: {"metadata": {"input": inputs}}, "x/another.yaml": {}}
+        if kind == "search/related":
+            return {"automation": ["automation.in_a_package", "automation.a3"]} if m["item_id"] == path else {}
+        if kind == "blueprint/substitute":
+            if "no_default" not in m["input"]:
+                return None                       # an input with no default not given: refused
+            return {"substituted_config": {"mode": "single", "variables": {"watched": m["input"][rule["input"]]}}}
+        if kind == "automation/config":
+            await asyncio.sleep(world["delay"])
+            if m["entity_id"] == "automation.a3" and world["as_written"] is not None:
+                return {"config": world["as_written"]}
+            if m["entity_id"] == "automation.a3":
+                return None if world["bad"] else {"config": {"id": "3", "variables": {"watched": []}}}
+            return {"config": {"id": "9", "alias": "In a package", "mode": "single", "variables": {"watched": list(world["locks"])}}}
+        return {}
 
     async def socket(request):
         ws = _web.WebSocketResponse()
         await ws.prepare(request)
         await ws.send_json({"type": "auth_required"})
         await ws.receive_json()
-        if not world["link"]:
-            await ws.close()
-            return ws
         await ws.send_json({"type": "auth_ok"})
         async for msg in ws:
             if msg.type != WSMsgType.TEXT:
@@ -1429,7 +1433,10 @@ async def critical_devices() -> None:
             m = json.loads(msg.data)
             if m.get("event_type"):
                 sockets[m["event_type"]] = (ws, m["id"])
-            await ws.send_json({"id": m["id"], "type": "result", "success": True})
+                got = {} if world["link"] else None       # refused: this add-on is told of no change
+            else:
+                got = await answer(m)
+            await ws.send_json({"id": m["id"], "type": "result", "success": got is not None, "result": got})
         return ws
 
     async def tell(kind, data=None):
@@ -1437,8 +1444,6 @@ async def critical_devices() -> None:
         await ws.send_json({"id": n, "type": "event", "event": {"event_type": kind, "data": data or {}}})
 
     fake = _web.Application()
-    fake.router.add_get("/core/api/states", states)
-    fake.router.add_get("/core/api/config/automation/config/{id}", config)
     fake.router.add_get("/core/websocket", socket)
     ha = TestServer(fake)
     await ha.start_server()
@@ -1470,9 +1475,7 @@ async def critical_devices() -> None:
     try:
         await until(lambda: asyncio.sleep(0, client.app["critical"].told and client.app["critical"].reading is None))
         body, _ = await ask(client)
-        ck("the list the villa's rule watches", body.get("entities") == ["lock.front"], body)
-        ck("  ...its automations asked several at once, never more than the limit",
-           1 < world["most"] <= proxy.CRITICAL_AT_ONCE, world["most"])
+        ck("the list the villa's automation watches, kept in a package file or not", body.get("entities") == ["lock.front"], body)
         world["locks"], reads = ["lock.front", "lock.gate"], world["reads"]
         await tell("automation_reloaded")
 
@@ -1519,6 +1522,32 @@ async def critical_devices() -> None:
             got = (await ask(client))[0]
             return got["entities"] == ["lock.after"] and "error" not in got
         ck("  ...read again at the next request, not half an hour later", await until(mended))
+
+        async def reread(kind="automation_reloaded"):
+            """The list after the villa's system told of a change and it was read."""
+            before = world["reads"]
+            await tell(kind)
+            await until(lambda: asyncio.sleep(0, world["reads"] > before and client.app["critical"].reading is None))
+            return proxy._critical_cache["body"]["entities"], client.app["critical"].why
+        world["as_written"] = {"use_blueprint": {"path": path, "input": {rule["input"]: "lock.as_written"}}}
+        got, why = await reread()
+        ck("an automation the villa's system could not fill in: its devices are read as written, the others' too",
+           got == ["lock.after", "lock.as_written"] and why is None, (got, why))
+        world["as_written"] = {"id": "3"}
+        got, why = await reread()
+        ck("  ...one that names them nowhere: the last list, and that automation named",
+           got == ["lock.after", "lock.as_written"] and "automation.a3" in (why or ""), (got, why))
+        world.update(as_written=None, state="STARTING")
+        got, why = await reread()
+        ck("the villa's system still starting answers with nothing: the last list stays, and why",
+           got == ["lock.after", "lock.as_written"] and "STARTING" in (why or ""), (got, why))
+        world["state"] = "RUNNING"
+        got, why = await reread("homeassistant_started")
+        ck("  ...read again the moment it has started, with no page asking", got == ["lock.after"] and why is None, (got, why))
+        world["gone"] = True
+        got, why = await reread()
+        ck("  ...running with no such automation left: the list is really empty", got == [] and why is None, (got, why))
+        world["gone"] = False
     finally:
         await client.close()
 
