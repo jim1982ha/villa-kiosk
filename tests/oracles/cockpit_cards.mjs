@@ -446,7 +446,7 @@ ck("  ...nothing to erase by holding it (its bin removes it): no hold-to-erase o
   ck("  ...the Inbox's opened card draws no room line either", !/Kitchen|fm-record-meta/.test(issue), issue);
   // a task's card is TaskCard, drawn once, on the Schedule tab's board (owner, 2026-12-14: one card per task): it gives
   // it its room
-  const roomed = { "fm/TicketsTab.tsx": "roomOf(t)", "fm/TaskCard.tsx": "room",
+  const roomed = { "fm/TicketCard.tsx": "roomLabel(recordCardRoom(recordCard(t), t.room, resolvedRooms))", "fm/TaskCard.tsx": "room",
     "fm/TodayTab.tsx": "roomOf(s.schedule)", "fm/SpendTab.tsx": "roomOf(c)", "cockpit/IssueCard.tsx": "card.room" };
   const cardOf = { "fm/TodayTab.tsx": "TaskCard" };
   const given = Object.fromEntries(Object.keys(roomed).map((f) => [f, elements(parseTsx(`components/${f}`), cardOf[f] ?? "RecordCard")

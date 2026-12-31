@@ -199,6 +199,12 @@ console.log("\n  a device window folds its issues to one line (owner, 2026-12-06
     tickets: [{ ...ticket("t1", "sensor.cellar_temp", "Sensor_1234 has been offline for over 8d 13h."), status: "in_progress" }] }).card;
   ck("a ticket in progress on an offline sensor: where it stands, then what is wrong, without the name or a period",
      foldWords([inProgress]) === "Ticket in progress · offline for over 8d 13h", foldWords([inProgress]));
+  const { ticketCard, ticketSaysState } = await import("@/config/cockpitCard");
+  const quietTicket = ticketCard({ ...ticket("t6", "sensor.cellar_temp", "Cellar temp reads wrong"), status: "in_progress" });
+  const lostTicket = { ...quietTicket, status: [{ text: "Unavailable", tone: "tone-lost" }], lines: quietTicket.lines.map((l) => ({ ...l, state: [{ text: "Unavailable", tone: "tone-lost" }] })) };
+  ck("  ...a ticket's line on a device out of contact says \"Unavailable\", so the window draws no second one; a ticket on a device that answers does not",
+     ticketSaysState(lostTicket, "Unavailable") && /unavailable/i.test(foldWords([lostTicket])) && !ticketSaysState(quietTicket, "Unavailable"),
+     [foldWords([lostTicket]), foldWords([quietTicket])]);
   ck("  ...a new fault says so", foldWords([A.card]) === "New fault · offline for 9 h", foldWords([A.card]));
   const two = seen("switch.pool_pump", { state: "on",
     tickets: [{ ...ticket("t4", "switch.pool_pump", "Pump noisy"), status: "in_progress" }, ticket("t5", "switch.pool_pump", "Pump leaking")] }).card;

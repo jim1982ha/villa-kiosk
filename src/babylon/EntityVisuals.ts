@@ -98,7 +98,7 @@ import { categorySurface } from "@/config/EntityCategories";
 import { badgeSubject, deviceBadge } from "@/utils/deviceBadge";
 import { accessSubject, admits, mapShows, type AccessSubject, type MapFilter } from "@/auth/deviceAccess";
 import {
-  deviceLook, onOrUrgent, isUrgent, lookMarks, mapLookSource, meshLookFor, NO_MARKS, sameMarks,
+  deviceLook, onOrInTrouble, isUrgent, lookMarks, mapLookSource, meshLookFor, NO_MARKS, sameMarks,
   type DeviceMarks, type LookSource,
 } from "@/utils/deviceActivity";
 import { lampLook } from "@/utils/lampLook";
@@ -624,8 +624,8 @@ export interface LabelControls {
   /** The device as the one rule judges it (auth/deviceAccess.accessSubject): kept with the label, as `category` is,
    *  so the cull asks the rule without re-reading the entity map. */
   access: AccessSubject;
-  /** What Only on keeps, at its last paint (deviceActivity.onOrUrgent, the answer mapShows reads: on, its linked entity
-   *  on, or blinking): while it is pressed, a change shows or hides its badge, so it is an input of the layout
+  /** What Only on keeps, at its last paint (deviceActivity.onOrInTrouble, the answer mapShows reads: on, its linked entity
+   *  on, or in trouble): while it is pressed, a change shows or hides its badge, so it is an input of the layout
    *  (updateLabel). */
   onlyOnKeeps?: boolean;
 }
@@ -3533,13 +3533,13 @@ export class EntityVisuals {
     // next layout. And the layout reran only on a change of LENGTH: "111 W" → "888 W" grew by 0.9 em with nothing
     // re-measured. It reruns now when a reading's drawn width grows (valueAdvance), or its length changes.
     if (!value) this.setValueVisible(lbl, false);
-    // ⚠️ ONLY ON (owner, 2026-12-06): a device switched on or off, or starting or ceasing to blink (owner,
-    // 2026-12-30), shows or hides its badge while it is pressed
+    // ⚠️ ONLY ON (owner, 2026-12-06): a device switched on or off, or whose trouble starts or ends (owner,
+    // 2026-12-30, 2026-12-31), shows or hides its badge while it is pressed
     const prevKept = lbl.onlyOnKeeps;
     // its linked entity counts too (owner, 2026-12-06: a pump's power sensor whose relay is on): a change of the linked
     // one reaches here through applyLinkedEntityRouting. The SAME answer the cull's mapShows reads, from the same source
     // (the cache, filled before any badge repaints: apply); ⚠️ it was a copy of mapShows' input, edited twice (1e2b89606).
-    lbl.onlyOnKeeps = onOrUrgent(entityId, this.lookSource);
+    lbl.onlyOnKeeps = onOrInTrouble(entityId, this.lookSource);
     const dirty = lbl.category !== prevCategory
       || (this.config.onlyOn && lbl.onlyOnKeeps !== prevKept)
       || value.length !== prevText.length

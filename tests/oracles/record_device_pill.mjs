@@ -3,7 +3,7 @@
 // three phases) was never found: its pill showed the stored name or the raw list, and a tap opened nothing, while the
 // Inbox card of the same record named and opened its device. Driven by value: the record goes through the Inbox's own
 // pipeline (attentionOf → groupAttention: its card's title and what its name opens) and through the Tickets
-// tab's pill (attention.recordDevicePill), and the two must agree. TicketsTab.tsx draws that pill and nothing else.
+// tab's pill (attention.recordDevicePill), and the two must agree. TicketCard.tsx draws that pill and nothing else.
 import { ck, done } from "../consistency/check.mjs";
 import { elements, parseTsx, propText } from "../consistency/jsx.mjs";
 const { attentionOf, groupAttention, recordDevicePill } = await import("@/config/attention");
@@ -131,9 +131,9 @@ for (const [t, what, want] of [[records[0], "a record naming several entities", 
 
 // the Tickets tab draws that pill: its DeviceChip takes the name and the device from recordDevicePill, nothing else
 {
-  const tree = parseTsx("components/fm/TicketsTab.tsx");
+  const tree = parseTsx("components/fm/TicketCard.tsx");
   const chips = elements(tree, "DeviceChip");
-  ck("TicketsTab's DeviceChip names and opens the pill's device",
+  ck("TicketCard's DeviceChip names and opens the pill's device",
      chips.length > 0 && chips.every((c) => propText(c, "entityId") === "pill.opens" && propText(c, "label") === "pill.label")
      && /const pill = recordDevicePill\(t,/.test(tree.text), chips.map((c) => [propText(c, "entityId"), propText(c, "label")]));
 }

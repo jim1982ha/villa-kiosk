@@ -1,3 +1,13 @@
+## 2.496.1136
+
+- **A device with a ticket in progress shows it as a card in its window**, where it was an underlined text. Folded, it is
+  one line in the blue of a ticket: "Ticket in progress · draws 10% lower than its 30-day normal". A tap opens the same
+  card as in Cockpit › Tickets, with Close, Edit, No action needed and Need help. A device with several tickets shows
+  one card for each. A late maintenance task stays a link to the Schedule tab.
+- **Only on keeps every device that needs your attention.** With it pressed in the top bar, a badge with an amber "!"
+  (an open fault, a ticket or a late maintenance task) or a grey "?" (out of contact) now stays on the map, as the blinking ones already did.
+  A family you hid in the top bar stays hidden. Its text now says "Show what is on or needs your attention".
+
 ## 2.496.1135
 
 - **Your critical devices are shown in red again when they lose contact.** VESTA had stopped reading that list when its automation moved to a package file. A restart of the villa's system no longer empties it.

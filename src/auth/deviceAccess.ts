@@ -24,7 +24,7 @@ import type { Role } from "./roles";
 import { allowanceOf, hasCapability, isCategoryAllowed, isTypeAllowed, type Allowance } from "./permissions";
 import { deviceTypeOf, isDeniedDomain, mappingForEntityId } from "@/config/EntityMap";
 import { badgeSubject, subjectCategory, type Own, type SubjectSource } from "@/utils/deviceBadge";
-import { lookMarks, onOrUrgent, type DeviceMarks, type LookSource } from "@/utils/deviceActivity";
+import { lookMarks, onOrInTrouble, type DeviceMarks, type LookSource } from "@/utils/deviceActivity";
 import type { OnTheMap } from "@/config/onTheMap";
 
 interface IdSet { has(id: string): boolean }
@@ -59,22 +59,22 @@ export function admits(allowed: Allowance, id: string, s: AccessSubject): boolea
 export interface MapFilter extends Allowance {
   /** ⚠️ ONLY ON (owner, 2026-12-06: "an 'Only On' icon that will allow to only display entities on the MAP view that
    *  are ON … to quickly see only the devices/entities that are currently ON at home"): only the badges of devices on
-   *  now, or whose linked entity is (the badge lit or its dot filled, what "N lights on" counts), and those that blink:
-   *  an alarm, a critical device silent (owner, 2026-12-30). One answer: deviceActivity.onOrUrgent. AppConfig.onlyOn,
+   *  now, or whose linked entity is (the badge lit or its dot filled, what "N lights on" counts), and those in trouble:
+   *  an alarm, a critical device silent (owner, 2026-12-30), an open fault's "!" and lost contact's "?" (owner, 2026-12-31). One answer: deviceActivity.onOrInTrouble. AppConfig.onlyOn,
    *  this device's. */
   onlyOn?: boolean;
 }
 
 /** Does the map (3D or pictures) draw this device's badge now: the rule, placed on the map (`placed`: config/onTheMap,
- *  switched on and not hidden in the villa's system among it), and, while Only on is pressed, on or blinking. Its room
+ *  switched on and not hidden in the villa's system among it), and, while Only on is pressed, on or in trouble. Its room
  *  chip counts it by the same answer.
  *  ⚠️ IT ASKED "NOT HIDDEN" ALONE (deviceActivity.drawsBadge, architecture review 2026-12-07 item 1): a row switched
  *  off in Settings kept its badge on the villa pictures, whose places were taken before. */
 export function mapShows(id: string, s: AccessSubject, allowed: MapFilter, source: LookSource, placed: IdSet): boolean {
-  return placed.has(id) && admits(allowed, id, s) && (!allowed.onlyOn || onOrUrgent(id, source));
+  return placed.has(id) && admits(allowed, id, s) && (!allowed.onlyOn || onOrInTrouble(id, source));
 }
 
-/** Only on pressed and not one of the map's devices this profile sees is on or blinks (`mapped`: the devices placed on the
+/** Only on pressed and not one of the map's devices this profile sees is on or in trouble (`mapped`: the devices placed on the
  *  map, VillaModel.placedIds; none yet while the map loads, which says nothing): the map shows no badge, and a notice
  *  says why (owner, 2026-12-06: "Nothing is on right now"). A family hidden in the bar is left out of the question: a
  *  light on with Lights hidden is still something on, and the bar shows Lights hidden. `source`: each device as its
@@ -86,7 +86,7 @@ export function nothingOnShown(
   let any = false;
   for (const id of mapped) {
     any = true;
-    if (access.sees(id) && onOrUrgent(id, source)) return false;
+    if (access.sees(id) && onOrInTrouble(id, source)) return false;
   }
   return any;
 }
@@ -104,7 +104,7 @@ export interface DeviceAccess {
    *  an id set. */
   has(id: string): boolean;
   /** Drawn ON THE MAP NOW (3D or pictures): placed on the map (config/onTheMap), it sees it, its family is not filtered
-   *  off, and it is on or blinking while Only on is pressed. The 3D map asks the same rule (mapShows). */
+   *  off, and it is on or in trouble while Only on is pressed. The 3D map asks the same rule (mapShows). */
   onMap(id: string, drawnType?: EntityType): boolean;
   /** May SWITCH it: sees it, and controls devices at all. */
   controls(id: string): boolean;
@@ -125,9 +125,9 @@ export interface AccessInput {
   map: OnTheMap;
   /** The map filter now (AppConfig.hiddenCategories). */
   filter?: readonly Category[];
-  /** Only on, pressed (AppConfig.onlyOn): the map shows only what is on or blinks. */
+  /** Only on, pressed (AppConfig.onlyOn): the map shows only what is on or in trouble. */
   onlyOn?: boolean;
-  /** The map's marks (VillaModel `marks`), from which it knows a blinking badge: the ones the badges are drawn with. */
+  /** The map's marks (VillaModel `marks`), from which it knows a badge in trouble: the ones the badges are drawn with. */
   marks: DeviceMarks;
 }
 

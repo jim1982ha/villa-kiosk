@@ -40,7 +40,7 @@ export interface CockpitIssues {
   ticketAlerts: number[];
   /** Each ticket's one card (cockpitCard.ticketCard), in progress, being confirmed and closed, listed nowhere in the
    *  Inbox: what the Tickets tab draws, what the notice of a ticket's alert draws and opens (messagesModel.cardOfMessage),
-   *  and the words of a link to it (`link`: a device window's). */
+   *  and what a device window's folded line and card of it draw (TicketCard). */
   tickets: CardView[];
   /** How many tickets in progress this profile is shown, one per device (the Tickets tab's cards): what Open issues'
    *  empty line says when they are all that is open. */
@@ -133,8 +133,8 @@ function redAgain(cases: readonly TicketCase[], ticketed: readonly AttentionItem
     || (i.kind === "fault" && [i.ticketId, ...(i.twins ?? [])].some((id) => id !== undefined && ids.has(id))));
 }
 
-/** Ticket `t`'s one card among `issues.tickets` (cockpitCard.ticketCard): what the Tickets tab draws and a device window's
- *  link to it says. A ticket saved a moment ago, before the cards are read again: its card made the same way, nothing yet
+/** Ticket `t`'s one card among `issues.tickets` (cockpitCard.ticketCard): what the Tickets tab and a device window
+ *  draw. A ticket saved a moment ago, before the cards are read again: its card made the same way, nothing yet
  *  said of its device. Pure. */
 export function cardOfTicket(issues: Pick<CockpitIssues, "tickets">, t: FmData["tickets"][number]): CardView {
   return issues.tickets.find((c) => c.ticket === t.id) ?? cardOf(t);

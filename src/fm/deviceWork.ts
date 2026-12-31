@@ -65,8 +65,8 @@ export function ticketsByDevice(records: readonly FmTicket[], cardOf: CardOf): D
 }
 
 /** Every ticket in progress of the devices `isDevice` names (a device window's device and its linked entity), from
- *  their Tickets cards (ticketsByDevice), newest first; none for a ticket on no device. What a device window links to, one
- *  link per ticket (review of 2026-12-14: a device with two tickets linked only the first): the ticket's one card is the
+ *  their Tickets cards (ticketsByDevice), newest first; none for a ticket on no device. What a device window shows, one
+ *  folded card per ticket (review of 2026-12-14: a device with two tickets showed only the first): the ticket's one card is the
  *  Tickets tab's (owner, 2026-12-14; fmEngine.isTicketRecord). Pure. */
 export function deviceTickets(records: readonly FmTicket[], cardOf: CardOf, isDevice: (device: string) => boolean): FmTicket[] {
   const prefix = "device:";

@@ -284,7 +284,7 @@ console.log("\n  every card of the app, wherever it is drawn:");
   ck("  ...a card of several records: one frame, its records, one bar after all of them",
      /^<div class="fm-record-card"><div class="fm-record-group">(<div class="fm-row fm-record">.*?){2}<\/div><div class="fm-record-actions"[^>]*><button class="btn">Close<\/button><\/div><\/div>$/.test(group), group);
   // architecture review, 2026-11-05: a spend's device was a chip beside its title, the one card left that way
-  const named = ["fm/TicketsTab.tsx", "fm/SpendTab.tsx"].filter((f) => !cards.find((c) => c.f === f)?.all
+  const named = ["fm/TicketCard.tsx", "fm/SpendTab.tsx"].filter((f) => !cards.find((c) => c.f === f)?.all
     .some((e) => /<DeviceChip /.test(propText(e, "device") ?? "")));
   ck("  ...a card that names a device: its link first on its quiet line (Tickets, Spend)", named.length === 0, named);
   const framing = files.filter((f) => /className="fm-record-(card|group)"/.test(readFileSync(new URL(f, root), "utf8")));
@@ -367,9 +367,10 @@ console.log("\n  a ticket said one way: its card, its notice and its links (arch
      { notice: head(notice), tickets: head(ticketCard) });
 }
 {
-  // a leak sounding on a ticket's sensor: Open issues' link line and the sensor window's link to the same ticket
+  // a leak sounding on a ticket's sensor: Open issues' card and the sensor window's folded line of the same ticket
   const { attentionFor } = await import("@/config/attention");
   const { cockpitIssues, cardOfTicket } = await import("@/config/cockpitIssues");
+  const { foldWords } = await import("@/config/cockpitCard");
   const { caseHome } = await import("@/messages/messagesModel");
   const { deviceTickets } = await import("@/fm/deviceWork");
   const taken = ticket("t9", "binary_sensor.leak", { status: "in_progress", title: "Replace leak sensor battery" });
@@ -378,20 +379,20 @@ console.log("\n  a ticket said one way: its card, its notice and its links (arch
     const fm = { ...EMPTY_FM_DATA, tickets: [taken] };
     const v = attentionFor({ devices: devs, ...attentionOf({ devices: devs, entities: ents, entityMap, resolvedRooms, fmData: fm, sinceOf }) }, () => true);
     const iss = cockpitIssues(v, { fmData: fm, cadence: null, now: new Date(now), entities: ents, entityMap, resolvedRooms });
-    // the window's tickets (its device's, deviceTickets) and each one's words (its card's link: DeviceWindowPieces)
+    // the window's tickets (its device's, deviceTickets) and each one's folded line (cockpitCard.foldWords: DeviceWindowPieces)
     const windowLinks = deviceTickets(fm.tickets, devs.cardOfRecord, (d) => d === "binary_sensor.leak")
-      .map((t) => ({ words: cardOfTicket(iss, t).link, home: caseHome({ ticket: t.id }, { facility: true }, { open: [], watched: [], announcements: [] }) }));
+      .map((t) => ({ words: foldWords([cardOfTicket(iss, t)]), home: caseHome({ ticket: t.id }, { facility: true }, { open: [], watched: [], announcements: [] }) }));
     return { iss, windowLinks };
   };
   const alarm = issuesOf({ "binary_sensor.leak": entity("binary_sensor.leak", "on", { device_class: "moisture" }) });
   const card = alarm.iss.open.find((c) => c.entityId === "binary_sensor.leak");
-  ck("a ticket's device in alarm: its device's card in Open issues (Edit Ticket), the window's link says its state and opens the ticket",
+  ck("a ticket's device in alarm: its device's card in Open issues (Edit Ticket), the window's line says its state, its stage and what the ticket is about",
      !!card && !card.linksTo && card.lines.some((l) => l.actions.some((a) => a.kind === "editTicket" && a.ids.includes("t9")))
-     && alarm.windowLinks.length === 1 && /ticket in progress$/.test(alarm.windowLinks[0].words) && alarm.windowLinks[0].home?.tab === "tickets",
+     && alarm.windowLinks.length === 1 && /^Leak detected.*Ticket in progress · Replace leak sensor battery$/i.test(alarm.windowLinks[0].words) && alarm.windowLinks[0].home?.tab === "tickets",
      { card: card && { key: card.key, actions: card.lines.flatMap((l) => l.actions) }, window: alarm.windowLinks });
   const right = issuesOf({ "binary_sensor.leak": entity("binary_sensor.leak", "off", { device_class: "moisture" }) });
-  ck("  ...its device reading right: no card in Open issues, the window's link the ticket's title alone",
-     !right.iss.open.some((c) => c.entityId === "binary_sensor.leak") && right.windowLinks.length === 1 && right.windowLinks[0].words === taken.title,
+  ck("  ...its device reading right: no card in Open issues, the window's line its stage and the ticket's title",
+     !right.iss.open.some((c) => c.entityId === "binary_sensor.leak") && right.windowLinks.length === 1 && right.windowLinks[0].words === `Ticket in progress · ${taken.title}`,
      right.windowLinks);
 }
 

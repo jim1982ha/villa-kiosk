@@ -506,14 +506,14 @@ function HUD({
             {/* ⚠️ ONLY ON, WHERE THE (?) WAS, FOR EVERY PROFILE (owner, 2026-12-06: "Instead of this (?) icon, show an
                 'Only On' icon that will allow to only display entities on the MAP view that are ON. The objective is
                 for the user to quickly see only the devices/entities that are currently ON at home"): pressed, the map
-                (3D or pictures) shows the badges of devices on now, and of those that blink, only, with the family filter (both apply);
+                (3D or pictures) shows the badges of devices on now, and of those in trouble, only, with the family filter (both apply);
                 the accent fill while pressed, as anything selected. Kept on this device as the family filter is
                 (AppConfig.onlyOn); which devices count as on is deviceAccess.MapFilter's. After a separator: it is
                 about every family, not one. */}
             <span className="hud-cat-sep" aria-hidden="true" />
             <Button on="map" icon={<ToggleRight size={24} />} className="hud-only-on" lit={config.onlyOn}
               onClick={() => update({ onlyOn: !config.onlyOn })}
-              tip="Show what is on or needs you now" label="Only on: show what is on or needs you now" caption={caption("Only on")}
+              tip="Show what is on or needs your attention" label="Only on: show what is on or needs your attention" caption={caption("Only on")}
               aria-pressed={config.onlyOn} />
           </div>
 

@@ -474,7 +474,7 @@ function VillaView({ setSceneEntityIds, notices }: {
   useEffect(() => {
     if (categoryGroup && families && !families.has(categoryGroup)) go({ type: "closeList" });
   }, [categoryGroup, families, go]);
-  // ⚠️ ONLY ON WITH NOTHING ON, AND NOTHING BLINKING (owner, 2026-12-06): the map shows no badge, so a notice says why, while it lasts
+  // ⚠️ ONLY ON WITH NOTHING ON, AND NOTHING IN TROUBLE (owner, 2026-12-06): the map shows no badge, so a notice says why, while it lasts
   const nothingOn = useMemo(() => nothingOnShown(config.onlyOn, placedIds, access,
     storeLookSource(entities, { entityMap: config.entityMap, ...lookMarks(marks) })),
     [config.onlyOn, placedIds, access, entities, config.entityMap, marks]);

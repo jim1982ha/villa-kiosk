@@ -11,7 +11,7 @@
 //
 // ⚠️ ITS HEAD IS THE TICKET'S ONE CARD (architecture review, 2026-12-14, item 6): this tab put its head together by hand
 // (its stage, its device's live state, its Watch words, its next check) while the notice of its alert drew another
-// card. Both draw cockpitIssues' card of the ticket (cockpitCard.ticketCard) through cardFace now.
+// card. Both draw cockpitIssues' card of the ticket (cockpitCard.ticketCard) through cardFace now (TicketCard).
 //
 // ⚠️ A NEW TICKET IS OPENED HERE (owner, 2026-11-02: "it makes no sense to see the dedicated button in the Inbox page";
 // it sat on the Inbox's filters' line from 2026-10-31): the tab's own Open Ticket, a device window's and an Inbox
@@ -23,40 +23,26 @@ import InfoTip from "@/components/common/InfoTip";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useInView } from "@/hooks/useInView";
 import { Wrench } from "lucide-react";
-import { useConfig } from "@/config/ConfigContext";
-import { recordDevicePill } from "@/config/attention";
-import { beganSaid, toldStory, cardFace, type CardView } from "@/config/cockpitCard";
-import { cardOfTicket } from "@/config/cockpitIssues";
+import { cardFace } from "@/config/cockpitCard";
 import { useVillaModel } from "@/config/VillaModel";
-import { recordCardRoom } from "@/config/deviceGroups";
-import { roomLabel } from "@/config/devicePlace";
 import { useFmData } from "@/fm/FmDataContext";
-import { useHA } from "@/ha/HAStateStore";
-import { faultBegan } from "@/fm/fmEngine";
-import { useAnnouncements } from "@/messages/AnnouncementsContext";
-import { issueAsTold } from "@/messages/messagesModel";
-import { AnnouncementContent } from "@/components/messages/AnnouncementContent";
 import { closedTicketsNow, confirmingTickets } from "@/fm/faultStanding";
 import { useAgent } from "@/agent/AgentContext";
 import { useNow } from "@/hooks/useInterval";
 import { closedActions, editRecord, helpAsked, ticketActions, ticketsByDevice, workRecord, type DeviceWork } from "@/fm/deviceWork";
 import type { FmTicket } from "@/fm/fmTypes";
-import RecordCard, { CardName, DeviceChip, RecordGroup, stripTone } from "./RecordCard";
-import { RecordNotes } from "./RecordMeta";
+import RecordCard, { RecordGroup, stripTone } from "./RecordCard";
+import TicketCard, { useTicketView } from "./TicketCard";
 import FaultForm from "./FaultForm";
 import { useListEditor } from "./ListEditor";
 import { openerIntent } from "./useOpenerName";
 import { useSuperadmin } from "@/auth/SuperadminGate";
 import type { DeviceOption } from "./DeviceSearchPicker";
-import { faultHistory, openedBy, storyLines, ticketNote } from "@/fm/faultNotes";
 import { closedTold } from "@/fm/faultConfirm";
-import { SourceIcons } from "./sourceIcons";
 import WorkButtons, { CardStage, WorkButton, useCardWork } from "./WorkButtons";
 import type { WorkGo } from "@/fm/workPress";
 import FoldedList from "@/components/common/FoldedList";
 import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
-import { useFmTerms } from "@/fm/useFmTerms";
-import { formatMoney } from "@/utils/money";
 import type { Landing } from "@/pages/screen";
 
 /** The card a link asked for, brought into view (useInView), as an Inbox card a warning opened on. */
@@ -70,33 +56,24 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
   /** The villa's real devices, built once by FacilitySections (the edit form's picker). */
   deviceOptions: DeviceOption[];
   /** Where this tab was asked to land (screen.landing), taken once (`onLanded`): a ticket's card brought into view and
-   *  marked (a notice's Open, a device window's or Open issues' link: its page, its folded Closed opened, its form only at
+   *  marked (a notice's Open, its card's device link in a device window, Open issues' link: its page, its folded Closed opened, its form only at
    *  a tap), a record's form (an open issue's "Edit ticket"), or "Open a ticket" pointed at a device (a device window's
    *  Open Ticket, an Inbox card's). */
   landing: Landing | null;
   onLanded: () => void;
 }) {
-  const { data, removeTicket } = useFmData();
-  const terms = useFmTerms();
+  const { data } = useFmData();
   // ⚠️ A HIDDEN DEVICE'S TICKET IS A CARD OF ITS OWN, AS IN OPEN ISSUES (architecture review item 8, 2026-11-13): under
   // "Other", opening nothing — the hidden device has no window. Which card, its room and its pill are the record card's
   // one answer (VillaDevices.recordCard), the Open issues' too (architecture review item 7, 2026-11-14)
-  const { cardOfRecord, recordCard } = useVillaModel().devices;
-  const { config, resolvedRooms } = useConfig();
-  /** A ticket's room line: its card's (deviceGroups.recordCardRoom), a hidden device's too, as its Open issues card. */
-  const roomOf = (t: FmTicket) => roomLabel(recordCardRoom(recordCard(t), t.room, resolvedRooms));
-  const { entities } = useHA();
+  const { cardOfRecord } = useVillaModel().devices;
   /** Every card's buttons carried out: Done's form, Need help, Close's question, Reopen's form (WorkButtons). */
   const work = useCardWork();
   // VESTA's own timing, read again every minute as the Inbox's cards are (cockpit/useVillaAttention): a closed ticket
   // going from being confirmed to Closed
   const cadence = useAgent().status?.cadence ?? null;
   const now = useNow(60_000);
-  // each ticket's one card (cockpitIssues `tickets`: its head, as the notice of its alert draws it), joined to VESTA's
-  // message of its alert as that notice joins it (messagesModel.issueAsTold): the message is drawn inside the card
-  // (messagesModel.messagePlaces lists it nowhere else)
-  const { kept, issues } = useAnnouncements();
-  const cardOf = (t: FmTicket): CardView => issueAsTold(cardOfTicket(issues, t), kept);
+  const cardOf = useTicketView();
 
   const tickets = useMemo(() => ticketsByDevice(data.tickets, cardOfRecord), [data.tickets, cardOfRecord]);
   // ⚠️ IN PAGES OF TEN, AS CLOSED (owner, 2026-12-06: "long lists are pages of ten"); a card is a device's tickets
@@ -164,60 +141,10 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
     // ⚠️ AN EDIT TAKES ITS CARD'S PLACE (owner, 2026-11-01: editing a ticket opened a second card, its form, at the
     // top of the tab, out of view); the form brings itself into view (FmForm), and closes when its record leaves the
     // list (ListEditor)
-    return editor.inPlace(t.id, card(t, actions, framed, stated),
+    return editor.inPlace(t.id,
+      <TicketCard key={t.id} ticket={t} actions={actions} framed={framed} stated={stated} focused={isShown([t])} erasable
+        onOpenEntity={onOpenEntity} onRename={(pill) => rename(t, pill)} />,
       () => <FaultForm editing={t} tone={stripTone(cardFace(cardOf(t)).status)} unlocked={unlocked?.id === t.id ? unlocked.token : undefined} deviceOptions={deviceOptions} onDone={editor.close} />);
-  };
-
-  /** `stated`: the record says its state (its first line, its next check) and who moved it; false for a ticket's records
-   *  after its first, whose card says them once. */
-  const card = (t: FmTicket, actions?: ReactNode, framed = true, stated = true) => {
-    const work = data.completions.find((c) => c.ticketId === t.id && c.costId);
-    const cost = work ? data.costs.find((c) => c.id === work.costId) : undefined;
-    const pill = recordDevicePill(t, { devices: { recordCard }, entityMap: config.entityMap, entities });
-    // ⚠️ ITS HEAD IS THE TICKET'S ONE CARD'S (cockpitCard.ticketCard through cardFace, as its alert's notice draws it;
-    // owner, 2026-11-05, the "Status on top" card): its device's name, its alert's name the strip's chip, its time, its icon; its
-    // first line its device's live state in its colour (a leak sounding again: red) then its stage, or, its device right
-    // again or the ticket being confirmed, when it closes ("Closes 14:49") with its (i); its next check (owner,
-    // 2026-12-14: its Inbox card is gone); who moved it, never the stage or the time twice
-    const view = cardOf(t), face = cardFace(view), who = face.parts[0]?.who ?? null;
-    // its next check: the card's, or, right again ("Closes 14:49" its first line), its part's kept beside it
-    const check = face.check ?? face.parts[0]?.check;
-    // ⚠️ ITS ALERT'S MESSAGE INSIDE IT (owner, 2026-12-14: a ticket lives here alone): VESTA's card of its alert, its
-    // photos, "To:" and Status, as the Inbox's card drew it in place of the record's own story (IssueCard LineWords)
-    const told = view.lines[0] && toldStory(view.lines[0]);
-    return (
-      <RecordCard key={t.id} framed={framed} actions={actions} title={<CardName card={view} />}
-        status={stated ? face.status : undefined}
-        {...(isShown([t]) ? { tone: "cockpit-focus" } : {})}
-        number={face.number}
-        who={stated ? who : null}
-        origin={view.lines.flatMap(beganSaid)}
-        {...(stated && face.statusTip ? { statusTip: face.statusTip } : {})}
-        {...(stated && check ? { check } : {})}
-        // where it comes from, the icon its Inbox card leads with (owner, 2026-11-01, the audit)
-        lead={face.icons ? <SourceIcons {...face.icons} /> : undefined}
-        // ⚠️ WHAT IT SAYS NOW, ITS HISTORY FOLDED (owner, 2026-12-08: "where are the last 2 lines coming from, knowing
-        // that I can only see this when I edit the ticket?"): its words are its details, as its form holds them; its
-        // steps' notes and its last rename are its Status, folded, as every Cockpit card's (faultNotes.faultHistory)
-        when={face.when} onHoldWhen={openedBy(t) ? () => rename(t, face.when) : undefined} notes={[ticketNote(t)]} photoIds={t.photoIds}
-        {...(told ? { body: <><RecordNotes notes={[ticketNote(t)]} /><div className="messages-card-body"><AnnouncementContent announcement={told} /></div></> }
-          : { story: storyLines(faultHistory(t), faultBegan(t)) })}
-        pages={t.documentIds?.map((id, i, all) => (all.length > 1 ? { id, label: `Investigation report ${i + 1}`, short: `Report ${i + 1}` }
-          : { id, label: "Investigation report", short: "Report" }))}
-        amount={cost ? formatMoney(cost.amountIdr, terms.currency) : undefined}
-        erase={{ title: "Erase this ticket", detail: t.title, run: (token) => removeTicket(t.id, token) }}
-        // its device's room now, the stored one only with no device (owner, 2026-10-30: deviceGroups.recordCardRoom)
-        room={roomOf(t)}
-        // ⚠️ WHAT IT IS ABOUT, THEN ITS DEVICE'S LINK IN PARENTHESES (owner, 2026-12-31: "keep the link to the device in the
-        // description, in line with the indicated description (between parentheses)"): its strip names the device, as an
-        // issue's card; the device's name and what a tap opens as its Inbox card has them (attention.recordDevicePill)
-        device={view.about
-          ? <span className="fm-record-about">{view.about}{" "}
-              <span className="fm-record-of">(<DeviceChip entityId={pill.opens} onOpenEntity={onOpenEntity} label={pill.label} />)</span></span>
-          : <DeviceChip entityId={pill.opens} onOpenEntity={onOpenEntity} label={pill.label} />}
-        // a guest reports a symptom from inside the villa, not a diagnosis
-        pills={t.reportedBy === "guest" ? <span className="fm-clause guest">guest report</span> : undefined} />
-    );
   };
 
   /** ⚠️ EVERY TAB'S BUTTONS DO THE SAME (architecture review, 2026-11-13; fm/workPress): a press that opens a form the

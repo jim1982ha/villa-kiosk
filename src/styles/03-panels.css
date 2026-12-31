@@ -37,6 +37,8 @@
    with an ellipsis, on a quiet surface with a hairline */
 .fold-toggle.panel-issue-fold { display: flex; width: 100%; padding: 0 12px; border: 1px solid var(--hairline); border-radius: var(--card-radius);
   background: var(--bg-input); color: var(--text-primary); }
+/* a ticket's line: its card's own strip, the same colours (owner, 2026-12-31; 07-facility.css .fm-record-strip) */
+.fold-toggle.panel-ticket-fold { background: color-mix(in srgb, var(--strip) 13%, var(--bg-card)); }
 .panel-issue-fold-words { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A heading that takes a window's first focus (data-autofocus) draws no ring: it is not a control. */
 h2[data-autofocus]:focus { outline: none; }
@@ -269,6 +271,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 }
 /* folded, the line itself on the window's surface; open (the line and its cards), the whole on it, as one panel */
 .camera-issues .fold-toggle.panel-issue-fold { background: var(--bg-modal); }
+.camera-issues .fold-toggle.panel-ticket-fold { background: color-mix(in srgb, var(--strip) 13%, var(--bg-modal)); }
 .camera-issues .panel-issues:has(> :nth-child(2)) { padding: 6px; border-radius: calc(var(--card-radius) + 6px); background: var(--bg-modal); }
 /* "Reset zoom" pill, on its own line under the names and the issue line — replaces a button that used to appear in
    .camera-controls the instant you zoomed in, which shifted every other icon in that cluster over. */
