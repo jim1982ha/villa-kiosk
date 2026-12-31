@@ -217,7 +217,7 @@ def test_a_report_asked_for_in_a_chat_can_be_sent_there(agent):
 
 def test_an_answer_settles_the_alert_in_every_chat_and_its_reminder(agent):
     # owner, 2026-10-01: a P1 goes to the owner's chat AND the facility manager's, and a reminder repeats
-    # it; pressed in one, every copy loses its buttons and says who answered
+    # it to the facility manager; pressed in one, every copy loses its buttons and says who answered
     # the owner reads in the group, the facility manager in their private chat (the Kiosk's lists)
     keep_roster(agent.s, Roster.of(owner=[(OWNER, "Owner"), (GROUP, "Group")], fm=[(FM, "FM")]))
     from vesta_shared.store import Store
@@ -228,9 +228,9 @@ def test_an_answer_settles_the_alert_in_every_chat_and_its_reminder(agent):
     run(agent.outcome.carry_out({"send": desk.tell("P1", "reminder", incident=iid, chased=True, text="Reminder: m."),
                                  "incident_id": iid}, "alert-desk"))
     sent = {(c, t): None for c, t, kb in agent.tg.sent if kb}
-    # the alert and its reminder, in every chat of each role (a P1's reminder reaches the owner too, 0.12.203), each with
+    # the alert in every chat of each role, its reminder in the facility manager's alone (owner, 2026-12-31), each with
     # the buttons while it is open (owner, 2026-10-10: nobody has to type a reply)
-    assert sorted({c for c, _ in sent}) == sorted([OWNER, GROUP, FM]) and len(sent) == 6
+    assert sorted({c for c, _ in sent}) == sorted([OWNER, GROUP, FM]) and len(sent) == 4
     fm_mid = max(1001 + n for n, (c, _t, _k) in enumerate(agent.tg.sent) if c == FM)   # the reminder in the FM's chat
     press = {"id": "cb9", "data": f"i:{iid}:done", "chat_id": FM, "user_id": FM,
              "message": {"message_id": fm_mid, "chat": {"id": FM}, "text": f"Reminder, incident #{iid}: m."}, "bot": BOT}

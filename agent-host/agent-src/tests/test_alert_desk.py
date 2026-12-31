@@ -847,11 +847,12 @@ def _who(msgs):
 
 def test_every_notice_of_a_p1_reaches_its_priority_and_only_the_asked_role_gets_the_buttons(store):
     # owner, 2026-10-13: "consistently to any P1, P2, P3" — a P1's reminder and its reopening in the Cockpit reached
-    # the facility manager alone, while the owner had the first alert
+    # the facility manager alone, while the owner had the first alert. A reminder is the asked role's again (owner,
+    # 2026-12-31: "once it has reached the owner, stop ringing the phone regularly")
     iid = desk.intake(store, event(priority="P1"), T0, occupancy_reader=lambda: "occupied")["incident_id"]
     both = [("fm", True, True), ("owner", False, False)]
     reminder = desk.tick(store, T0 + timedelta(minutes=16))
-    assert reminder["reasked"] == [iid] and _who(reminder["send"]) == both
+    assert reminder["reasked"] == [iid] and _who(reminder["send"]) == [("fm", True, True)]
     escalated = desk.tick(store, T0 + timedelta(minutes=46))
     assert escalated["escalated"] == [iid] and _who(escalated["send"]) == [("owner", True, False)]
     p = json.loads(store.incident(iid)["payload"])
@@ -902,7 +903,7 @@ def test_the_villa_back_online_reaches_everyone_told_it_was_silent(store):
 def test_the_chase_is_the_skills_rule(store, monkeypatch):
     monkeypatch.setitem(desk.CHASE, "asks", "owner")
     monkeypatch.setitem(desk.CHASE, "escalates_to", "fm")
-    assert _who(desk.tell("P1", "reminder", incident=1, chased=True, text="x")) == [("fm", False, False), ("owner", True, True)]
+    assert _who(desk.tell("P1", "reminder", incident=1, chased=True, text="x")) == [("owner", True, True)]
     assert _who(desk.tell("P1", "escalated", incident=1, text="x")) == [("fm", True, False)]
 
 

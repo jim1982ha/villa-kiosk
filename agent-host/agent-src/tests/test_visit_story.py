@@ -622,7 +622,7 @@ def test_one_reminder_only_once_the_visit_is_quiet_and_it_rings_while_quiet_step
     assert reminders() == []
     play(v, lambda v: tick(v, 26))                  # 16 minutes without a step: the one reminder, and it rings
     sent = reminders()
-    assert sorted(c for c, _m in sent) == [OWNER, FM] and not [x for x in sent if x in v.tg.silent], sent
+    assert [c for c, _m in sent] == [FM] and not [x for x in sent if x in v.tg.silent], sent
     # asked again later (reopened in the Cockpit, say): never a second reminder for the same alert
     Store(v.s.store_path).update_incident(1, state="asked", asked_at=datetime.now(timezone.utc).isoformat())
     play(v, lambda v: tick(v, 60))

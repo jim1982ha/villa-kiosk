@@ -126,8 +126,6 @@ class Notes:
     # what a cause's one alert explains (rules.yaml `one_cause`): {alert id: title} of those it stands for now, listed under
     # its own words (desk.details). An alert it stands for is HELD, its HELD note naming the cause: {"cause", "until", "words"}
     AFFECTED = "affected"
-    # when a P1 nobody answers last rang again, after its escalation (rules.yaml chase.repeats)
-    RANG_AT = "rang_at"
     # its Kiosk fault is made even though its task closed before one existed, made closed in one write (Tickets.repair):
     # ⚠️ A VISIT THE VILLA CLOSED WHILE VESTA WAS AWAY (owner's drills, 2026-11-07, #141, #143): its first event made an
     # open fault and a "new" pop-up on the tablet, shown open ~19s until the replayed close; set by the alert desk

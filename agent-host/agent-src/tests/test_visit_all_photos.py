@@ -88,7 +88,7 @@ def test_the_tablets_state_is_the_stage_alone_its_words_a_status_line_above(tmp_
     tablet = kiosk.messages["incident:1"]["status"]
     assert re.fullmatch(r"\S+( \S+)? Reminder sent (\d\d/\d\d )?\d\d:\d\d", tablet[-1]), tablet
     words = bottom[bottom.index("No answer after"):]
-    assert tablet[-2] == f"- {words} (to: Owner & FM)", (tablet, words)
+    assert tablet[-2] == f"- {words} (to: FM)", (tablet, words)
 
 
 def test_the_more_photos_line_counts_the_cameras_the_siren_snapped(tmp_path, kiosk, media):

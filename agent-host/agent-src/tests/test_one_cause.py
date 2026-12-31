@@ -1,4 +1,4 @@
-"""One cause, one alert; a P1 nobody answers keeps ringing; a reading that moved updates its card (owner, 2026-12-31).
+"""One cause, one alert; an alert that reached the owner rings no more on a timer; a reading that moved updates its card (owner, 2026-12-31).
 Invented entities."""
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from helpers import STARTER_SKILLS
+from vesta_shared import message_format
 from vesta_shared.store import Incident, Store
 
 spec = importlib.util.spec_from_file_location("desk_cause", os.path.join(STARTER_SKILLS, "alert-desk", "scripts", "desk.py"))
@@ -101,28 +102,27 @@ def test_one_that_becomes_a_p1_leaves_the_restarts_card(store):
 
 
 def rings(store, iid, start, end):
-    return [t for t in range(start, end, 5) for s in desk.tick(store, m(t))["send"]
-            if s["incident_id"] == iid and s["to"] == "owner" and s["stage"] in ("reminder", "escalated")]
+    """Each message the desk sends of alert `iid` between two moments that rings: when, and whom."""
+    return [(t, s["to"]) for t in range(start, end, 5) for s in desk.tick(store, m(t))["send"]
+            if s["incident_id"] == iid and message_format.rings(s["stage"], s.get("mark"))]
 
 
 def leak(store, prio):
     return alert(store, T0, "critical_binary_trip", "leak", prio, "Water leak\nClose the valve")["incident_id"]
 
 
-def test_a_p1_nobody_answers_rings_every_hour_until_someone_does(store):
+@pytest.mark.parametrize("prio", ["P1", "P2"])
+def test_an_ongoing_alert_rings_no_more_once_it_has_reached_the_owner(store, prio):
+    # owner, 2026-12-31, live #402 and #403: "once it has reached the owner, stop ringing the phone regularly"
+    iid = leak(store, prio)
+    assert rings(store, iid, 5, 3 * 24 * 60) == [(15, "fm"), (45, "owner")]
+    assert store.incident(iid)["closed_at"] is None, "still open on its card"
+
+
+def test_a_need_help_is_an_answer_nothing_rings_after_it(store):
     iid = leak(store, "P1")
-    assert rings(store, iid, 5, 240) == [15, 45, 105, 165, 225]
-    desk.reply(store, iid, "done", "owner", m(240), name="Owner")
-    assert rings(store, iid, 245, 400) == []
-
-
-def test_a_p2_stops_after_the_owners_call_and_a_need_help_is_an_answer(store, tmp_path):
-    iid = leak(store, "P2")
-    assert max(rings(store, iid, 5, 300)) == 45
-    other = Store(str(tmp_path / "other.sqlite"))
-    iid = leak(other, "P1")
-    desk.reply(other, iid, "need_help", "fm", m(5), name="FM")
-    assert rings(other, iid, 10, 300) == []
+    desk.reply(store, iid, "need_help", "fm", m(5), name="FM")
+    assert rings(store, iid, 10, 300) == []
 
 
 @pytest.mark.parametrize("readings, decisions", [
@@ -169,14 +169,14 @@ def rung(res, iid):
 
 
 def test_a_villa_unreadable_after_one_clear_look_never_silences_a_leak(store):
-    # review, 2026-12-31: one clear reading, then nothing readable: no reminder, no call, no hourly ring, for ever
+    # review, 2026-12-31: one clear reading, then nothing readable: no reminder, no call, for ever
     villa, iid = Villa(), leak(store, "P1")
     store.note(iid, {"claim": "x"})
     villa.val = "false"
     desk.tick(store, m(3), client=villa)
     villa.down = True
     at = [t for t in range(8, 180, 5) if rung(desk.tick(store, m(t), client=villa), iid)]
-    assert at[0] <= 23 and len(at) == 4, at                # the reminder, the owner's call, an hour later, and again
+    assert at[0] <= 23 and len(at) == 2, at                # the reminder, then the owner's call
 
 
 def test_a_listed_pump_is_never_held_for_ever_by_one_clear_look(store):
@@ -197,17 +197,17 @@ def test_a_p1_that_goes_off_and_on_is_still_reminded_and_escalated(store, reads)
     villa.val, stages = reads, []
     for n, t in enumerate(range(5, 240, 5), start=2):
         stages += [s["stage"] for s in desk.tick(store, m(t), client=villa)["send"]
-                   if s["incident_id"] == iid and s["to"] == "owner" and s["stage"] != "still"]
+                   if s["incident_id"] == iid and s["stage"] != "still"]
         if store.incident(iid)["closed_at"] is None:
             alert(store, m(t + 2), "critical_binary_trip", "leak", "P1", "Water leak\nClose the valve", n)
-    assert stages[:3] == ["reminder", "escalated", "reminder"], stages
+    assert stages[:2] == ["reminder", "escalated"] and stages.count("reminder") == stages.count("escalated") == 1, stages
 
 
 def test_a_problem_that_becomes_a_p1_rings_and_is_chased_again(store):
     iid = leak(store, "P2")
     res = alert(store, m(3), "critical_binary_trip", "leak", "P1", "Water leak\nClose the valve", 2)
     assert res["incident_id"] == iid and set(rung(res, iid)) == {"owner", "fm"}
-    assert rings(store, iid, 5, 120) == [20, 50, 110]
+    assert rings(store, iid, 5, 120) == [(20, "fm"), (50, "owner")]
     again = alert(store, m(121), "critical_binary_trip", "leak", "P1", "Water leak\nClose the valve", 3)
     assert not rung(again, iid), "the same priority again is quiet"
 

@@ -324,6 +324,8 @@ def tell(sev: str, stage: str, *, incident: int, ladder: bool = True, chased: bo
     P1's reminder, its reopening in the Cockpit and its "back online" still reached the facility manager alone. Now:
     - `escalated` (or `escalate`: a still-there notice once the rule gave up): the role it escalates to
       (chase.escalates_to), with the buttons — the chase is theirs now;
+    - `reminder`: the asked role alone. ⚠️ ONCE IT HAS REACHED THE OWNER, NO MORE RINGS ON A TIMER (owner, 2026-12-31, #402
+      and #403: "stop ringing the phone regularly"): a P1's reminder rang the owner, who had the alert already;
     - every other notice: the people of its priority (people_roles), and while it is `chased` the asked role
       (chase.asks) as well, whatever the priority. The asked role's notice that asks for an answer (ASKING), on a route
       with the ladder, is marked `first_in_line`, so the engine can tell when none of their chats received it (and the
@@ -332,6 +334,8 @@ def tell(sev: str, stage: str, *, incident: int, ladder: bool = True, chased: bo
     if escalate if escalate is not None else stage == "escalated":
         return [R.message(CHASE["escalates_to"], **said, incident=incident, buttons=True, stage=stage, mark=mark)]
     roles = recipients(sev) + ([CHASE["asks"]] if chased and CHASE["asks"] not in recipients(sev) else [])
+    if stage == "reminder":
+        roles = [role for role in roles if role == CHASE["asks"]]
     out = []
     for role in roles:
         asked = bool(ladder) and stage in ASKING and role == CHASE["asks"]
@@ -2448,7 +2452,8 @@ def chase(store: Store, inc: dict, now: datetime, out: dict, params: VillaParams
     """⚠️ ONE CHASE (architecture review 2026-11-09, card 5): open alert `inc`'s reminder and escalation, timed in one
     place. Nobody of the asked role received it: escalated now. Asked and quiet for reask_minutes (quiet_since): ONE
     reminder, never a second (reminded) — the villa's own already sent, the chase goes on from its moment. Reminded and
-    still unanswered at escalate_minutes: escalated. Each move only if the alert is still where it was read (store.move):
+    still unanswered at escalate_minutes: escalated, once, and nothing rings on a timer after it (owner, 2026-12-31: "once
+    it has reached the owner, stop ringing the phone regularly"). Each move only if the alert is still where it was read (store.move):
     taken on in the Cockpit meanwhile, it is chased no more."""
     p = notes_of(inc)
     reask, escal = params.behaviour("reask_minutes"), params.behaviour("escalate_minutes")
@@ -2460,9 +2465,6 @@ def chase(store: Store, inc: dict, now: datetime, out: dict, params: VillaParams
         escalate(inc["id"], inc["severity"], out, about(inc, say("not_delivered", asked=role_in(CHASE["asks"]),
                                                                  to=role_in(CHASE["escalates_to"]))))
         out["escalated"].append(inc["id"])
-        return
-    if inc["state"] == Incident.ESCALATED:
-        ring_again(store, inc, p, now, out, params)
         return
     if inc["state"] not in (Incident.ASKED, Incident.REASKED):
         return
@@ -2502,24 +2504,6 @@ def chase(store: Store, inc: dict, now: datetime, out: dict, params: VillaParams
         said = say("alerted_then", role=role_in(CHASE["asks"]), at=moment_label(asked, zone or "UTC"), step=STEP_SLOT)
         escalate(inc["id"], inc["severity"], out, about(inc, said))
         out["escalated"].append(inc["id"])
-
-
-def ring_again(store: Store, inc: dict, p: dict, now: datetime, out: dict, params: VillaParams) -> None:
-    """⚠️ A P1 NOBODY ANSWERS KEEPS RINGING (owner, 2026-12-31: a leak at 02:00 rang until 02:45, then never again with the
-    water still running): escalated and still without an answer, one of chase.repeats rings again every
-    ring_again_minutes, for everyone its priority reaches and the asked role, until a button or its end. A Need help is an
-    answer (its `reply`)."""
-    if inc["severity"] not in (CHASE.get("repeats") or ()) or inc.get("reply"):
-        return
-    last = max(t for t in (moment(inc.get("escalated_at")), moment(p.get(Notes.RANG_AT)), moment(inc["opened_at"])) if t)
-    due = last + timedelta(minutes=params.behaviour("ring_again_minutes"))
-    if now < due or closes_soon(inc, now, due, params):
-        return
-    store.note(inc["id"], {Notes.RANG_AT: now.isoformat()})
-    since = moment(inc.get("asked_at")) or last
-    out["send"] += tell(inc["severity"], "reminder", incident=inc["id"], chased=True,
-                        **about(inc, say("no_answer", after=lasting_in((now - since).total_seconds() // 60 * 60))))
-    out["reasked"].append(inc["id"])
 
 
 def quiet_since(inc: dict, p: dict) -> datetime:
