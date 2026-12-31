@@ -384,7 +384,8 @@ def test_the_villas_visit_words_are_the_desks_written_once_into_the_visit_packag
     from vesta_shared.villa_files import VALUES_SENSOR
     told: dict = {}
     held = lambda e, a: told.get(a) if e == VALUES_SENSOR else None
-    read = lambda: {k: native(_env().from_string(v).render(state_attr=held)) for k, v in sensor["attributes"].items()}
+    read = lambda: {k: native(_env().from_string(v).render(state_attr=held, states=lambda _e: "0"))
+                    for k, v in sensor["attributes"].items()}
     got = read()
     skills = os.path.join(os.path.dirname(__file__), "..", "starter", "skills", "alert-desk")
     with open(os.path.join(skills, "words.yaml"), encoding="utf-8") as f:

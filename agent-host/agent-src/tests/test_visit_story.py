@@ -27,6 +27,8 @@ from vesta_shared import kiosk_told
 from vesta_shared.knowledge_pack import build_pack
 from vesta_shared.store import Store
 
+pytestmark = pytest.mark.usefixtures("one_reminder")      # its cards are read with a reminder on them
+
 OWNER, FM = 111, 222
 RULE, UID = "automation.critical_presence_guard_example", "9900"
 # the tell script is the one the villa's visit package defines (homeassistant/packages/vesta_visit.yaml): the Agent

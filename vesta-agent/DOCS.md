@@ -192,7 +192,7 @@ Telegram button.
 
 | When | What | AI (cost) |
 |---|---|---|
-| A VESTA rule fires | the alert follow-up: the facility manager gets the alert with Done / Need help, a fault in the Kiosk's Open issues (a person's Open Ticket makes it a ticket); a reminder after 15min, the owner after 45min; closed when the villa's system says it cleared | No |
+| A VESTA rule fires | the alert follow-up: the facility manager gets the alert with Done / Need help, a fault in the Kiosk's Open issues (a person's Open Ticket makes it a ticket); with no answer after 45min, the owner is told once (a P1 is theirs from the start); closed when the villa's system says it cleared | No |
 | Every 2 min | presence in the VESTA Kiosk (online / offline) | No |
 | 01:30 · 02:00 | inventory of the villa's system, the night's maintenance checks, a fault per job, anything urgent to the facility manager at once | No |
 | 07:00 | the facility manager's daily digest (also the agent's daily sign of life) | Yes |

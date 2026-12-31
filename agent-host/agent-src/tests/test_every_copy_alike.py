@@ -17,6 +17,10 @@ from vesta_agent.ha_events import CONTEXT_KEY
 from vesta_agent.roster import Roster
 from vesta_shared.store import Store
 
+import pytest  # noqa: E402
+
+pytestmark = pytest.mark.usefixtures("one_reminder")      # its cards are read with a reminder on them
+
 GROUP, FM = -100146, 222
 RULE = "automation.critical_condition_door"
 

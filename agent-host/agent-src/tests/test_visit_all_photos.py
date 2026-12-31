@@ -14,6 +14,10 @@ from vesta_shared.press_words import press_answer
 from vesta_agent import button_data
 from telegram_fake import BOT
 
+import pytest  # noqa: E402
+
+pytestmark = pytest.mark.usefixtures("one_reminder")      # its cards are read with a reminder on them
+
 LATER = 333
 
 

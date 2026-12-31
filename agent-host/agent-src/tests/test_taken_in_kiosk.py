@@ -17,6 +17,10 @@ from vesta_shared.problems import Problems
 from vesta_shared.store import Incident, Store
 from vesta_agent.roster import Roster
 
+import pytest  # noqa: E402
+
+pytestmark = pytest.mark.usefixtures("one_reminder")      # its cards are read with a reminder on them
+
 spec = importlib.util.spec_from_file_location("desk_taken", os.path.join(STARTER_SKILLS, "alert-desk", "scripts", "desk.py"))
 desk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(desk)

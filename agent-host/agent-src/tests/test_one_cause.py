@@ -115,9 +115,55 @@ def leak(store, prio):
 def test_an_ongoing_alert_rings_no_more_once_it_has_reached_the_owner(store, prio):
     # owner, 2026-12-31, live #402 and #403: "once it has reached the owner, stop ringing the phone regularly"
     iid = leak(store, prio)
-    # a P1 reached the owner from the start: reminded, never escalated (owner, #402: "P1 shouldn't generate any escalation")
-    assert rings(store, iid, 5, 3 * 24 * 60) == [(15, "fm")] + ([(45, "owner")] if prio == "P2" else [])
+    # a P1 reached the owner from the start: never escalated (owner, #402: "P1 shouldn't generate any escalation"); the
+    # facility manager is asked once, never reminded (owner, 2027-01-01: "I don't want any reminded after 15min for the FM")
+    assert rings(store, iid, 5, 3 * 24 * 60) == ([(45, "owner")] if prio == "P2" else [])
     assert store.incident(iid)["closed_at"] is None, "still open on its card"
+
+
+@pytest.mark.usefixtures("one_reminder")
+@pytest.mark.parametrize("prio", ["P1", "P2"])
+def test_a_villa_that_wants_a_reminder_still_gets_one(store, prio):
+    assert rings(store, leak(store, prio), 5, 3 * 24 * 60) == [(15, "fm")] + ([(45, "owner")] if prio == "P2" else [])
+
+
+def ended(store, at):
+    desk.intake(store, {"blueprint": "critical_binary_trip", "rule_id": "automation.leak", "rule_uid": "leak",
+                        "incident_id": "automation.leak-1", "phase": "resolved", "priority": "P2",
+                        "entities": ["switch.leak"], "summary": "dry", "_context_id": "CTX-ok"}, at)
+
+
+def test_a_p2_that_comes_back_reaches_the_owner_once_counted_from_its_return(store):
+    iid = leak(store, "P2")
+    assert rings(store, iid, 5, 20) == []
+    ended(store, m(20))
+    assert alert(store, m(30), "critical_binary_trip", "leak", "P2", "Water leak\nClose the valve", 2)["incident_id"] == iid
+    assert rings(store, iid, 35, 600) == [(75, "owner")]
+
+
+def test_a_p2_listed_on_a_restart_then_asked_reaches_the_owner_once(store):
+    restart(store)
+    iid = pump(store, m(5))["incident_id"]
+    assert rings(store, iid, 5, 600) == [(65, "fm"), (110, "owner")]
+
+
+@pytest.mark.parametrize("was", [Incident.ASKED, Incident.REASKED])
+def test_a_p2_raised_to_p1_as_its_escalation_falls_due_is_not_escalated(store, monkeypatch, was):
+    iid = leak(store, "P2")
+    store.move(iid, (Incident.ASKED,), was)
+    look = desk.closes_soon
+
+    def raised_meanwhile(*a):
+        alert(store, m(46), "critical_binary_trip", "leak", "P1", "Water leak\nClose the valve", 2)
+        return look(*a)
+    monkeypatch.setattr(desk, "closes_soon", raised_meanwhile)
+    assert desk.tick(store, m(46))["escalated"] == [] and store.incident(iid)["state"] == Incident.ASKED
+
+
+def test_an_alert_reminded_before_the_update_still_reaches_the_owner_once(store):
+    iid = leak(store, "P2")
+    store.move(iid, (Incident.ASKED,), Incident.REASKED, reasked_at=m(15).isoformat())
+    assert rings(store, iid, 20, 300) == [(45, "owner")]
 
 
 def test_a_need_help_is_an_answer_nothing_rings_after_it(store):
@@ -169,6 +215,7 @@ def rung(res, iid):
     return [s["to"] for s in res["send"] if s["incident_id"] == iid and s["stage"] in ("new", "back", "reminder", "escalated", "stronger")]
 
 
+@pytest.mark.usefixtures("one_reminder")
 def test_a_villa_unreadable_after_one_clear_look_never_silences_a_leak(store):
     # review, 2026-12-31: one clear reading, then nothing readable: no reminder, no call, for ever
     villa, iid = Villa(), leak(store, "P2")
@@ -191,6 +238,7 @@ def test_a_listed_pump_is_never_held_for_ever_by_one_clear_look(store):
                                                     if s["incident_id"] == iid}] == [65]
 
 
+@pytest.mark.usefixtures("one_reminder")
 @pytest.mark.parametrize("reads", ["true", "false"])
 def test_a_p1_that_goes_off_and_on_is_still_reminded_once(store, reads):
     villa, iid = Villa(), leak(store, "P1")
@@ -204,11 +252,11 @@ def test_a_p1_that_goes_off_and_on_is_still_reminded_once(store, reads):
     assert stages == ["reminder"], stages
 
 
-def test_a_problem_that_becomes_a_p1_rings_and_is_chased_again(store):
+def test_a_problem_that_becomes_a_p1_rings_once_for_both_then_no_more(store):
     iid = leak(store, "P2")
     res = alert(store, m(3), "critical_binary_trip", "leak", "P1", "Water leak\nClose the valve", 2)
     assert res["incident_id"] == iid and set(rung(res, iid)) == {"owner", "fm"}
-    assert rings(store, iid, 5, 120) == [(20, "fm")]
+    assert rings(store, iid, 5, 120) == []
     again = alert(store, m(121), "critical_binary_trip", "leak", "P1", "Water leak\nClose the valve", 3)
     assert not rung(again, iid), "the same priority again is quiet"
 
@@ -241,6 +289,7 @@ def test_a_listed_alert_lowered_meanwhile_asks_nobody(store):
     assert store.incident(iid)["state"] == Incident.DIGEST
 
 
+@pytest.mark.usefixtures("one_reminder")
 def test_a_reminder_of_the_restart_never_lists_a_pump_closed_since(store):
     cause = restart(store)
     iid = pump(store, m(5))["incident_id"]

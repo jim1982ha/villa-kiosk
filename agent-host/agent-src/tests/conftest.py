@@ -92,3 +92,22 @@ def _kiosk_jobs_as_the_engine_hands_them(monkeypatch):
     from vesta_agent import skills
     pm = os.path.join(ROOT, "starter", "skills", "preventive-maintenance")
     monkeypatch.setenv(skills.KIOSK_JOBS_ENV, _json.dumps(skills.kiosk_jobs(skills.parse_skill("preventive-maintenance", pm))))
+
+
+# A villa that chose one reminder after 15min (the setting shipped is 0: nobody is asked again; owner, 2027-01-01): its
+# own villa.rules.yaml beside the skill an agent is built with, and the desk a test file runs in this process.
+@pytest.fixture
+def one_reminder(monkeypatch, request):
+    import helpers
+    copy = helpers.copy_skill
+
+    def copied(name, skills_dir):
+        dst = copy(name, skills_dir)
+        if name == "alert-desk":
+            with open(os.path.join(dst, "villa.rules.yaml"), "w", encoding="utf-8") as f:
+                f.write("behaviour:\n  reask_minutes: 15\n")
+        return dst
+    monkeypatch.setattr(helpers, "copy_skill", copied)
+    desk = getattr(request.module, "desk", None)
+    if desk is not None:
+        monkeypatch.setitem(desk.DEFAULTS, "reask_minutes", 15)

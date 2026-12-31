@@ -22,6 +22,8 @@ from vesta_agent.roster import Roster
 from test_kiosk_messages import GROUP, FM_CHAT, OWNER, alert, tick
 from test_one_message_per_incident import shown
 
+pytestmark = pytest.mark.usefixtures("one_reminder")      # its cards are read with a reminder on them
+
 STILL = "Still-there alert sent"
 CAMERAS = ("gate", "path", "door", "garden")
 

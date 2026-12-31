@@ -1,3 +1,9 @@
+## 0.12.624
+
+- **The Facility Manager gets no reminder any more.** An alert rings them once, when it starts. A P2 with no answer
+  still reaches you once after 45min, and "Need help" still reaches you at once. A villa that wants a reminder sets
+  "VESTA reminder after" to a number of minutes; 0 means never.
+
 ## 0.12.623
 
 - **An alert already open no longer rings again every few hours after its automation was restarted.** VESTA told the

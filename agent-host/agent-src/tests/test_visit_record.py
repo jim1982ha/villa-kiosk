@@ -141,3 +141,15 @@ def test_the_villas_replies_vesta_removed_are_forgotten_its_cards_kept():
     # a tell of another visit than the one recorded changes nothing
     tell(rec, record=RECORD, visit="another-1", owner="vesta", ack_seq=9)
     assert rec.attributes["ack_seq"] == 2
+
+
+def test_a_villa_with_no_reminder_names_no_setting_to_the_visits_automation():
+    # owner, 2027-01-01: "I don't want any reminded after 15min for the FM": at 0, or unread, the villa reminds nobody
+    words = next(s for b in package()["template"] for s in b["sensor"] if s["unique_id"] == "vesta_visit_words")
+    env = _env()
+    env.filters["float"] = lambda v, default=0: float(v) if str(v).replace(".", "", 1).isdigit() else float(default)
+
+    def named(value):
+        return env.from_string(words["attributes"]["reminder_after"]).render(states=lambda _e: value).strip()
+    assert [named(v) for v in ("0", "0.0", "unavailable", "unknown")] == [""] * 4
+    assert named("15.0") == "input_number.vesta_reask_minutes"

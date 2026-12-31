@@ -25,6 +25,8 @@ from vesta_agent.phrases import acceptable, fits, wordy
 from vesta_agent.translation import answer, fill, mask
 from vesta_agent.roster import Roster
 
+pytestmark = pytest.mark.usefixtures("one_reminder")      # its cards are read with a reminder on them
+
 GROUP, FM_DE, FM_FR = -100123, 222, 333
 #: the Chat answers row of Rules › AI brains and limits: what a translation runs with (owner, 2026-10-23)
 CHAT_ANSWERS = {"profile": "economy", "reply_limit_usd": 0.3}

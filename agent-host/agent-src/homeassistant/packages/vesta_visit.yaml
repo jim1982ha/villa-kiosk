@@ -94,7 +94,8 @@ template:
           # the package's own wiring, read by the CRITICAL Presence Guard (owner, 2026-11-14: no blueprint field for what
           # is always the same): the script the VESTA Agent tells the villa with, and the "VESTA reminder after" setting
           tell_script: script.vesta_visit_tell
-          reminder_after: input_number.vesta_reask_minutes
+          # at 0 no setting is named: the Presence Guard then reminds nobody (owner, 2027-01-01)
+          reminder_after: "{{ 'input_number.vesta_reask_minutes' if states('input_number.vesta_reask_minutes') | float(0) > 0 else '' }}"
 
 script:
   vesta_visit_tell:

@@ -20,6 +20,8 @@ from vesta_agent.app import Vesta
 from vesta_agent.ha_events import CONTEXT_KEY
 from vesta_agent.roster import Roster
 
+pytestmark = pytest.mark.usefixtures("one_reminder")      # its cards are read with a reminder on them
+
 OWNER, FM = 111, 222
 GROUP, FM_CHAT = -100123, 222
 SUMMARY = "🔓 Laundry door unlocked\nLaundry lock is unlocked\nHeld 1min"

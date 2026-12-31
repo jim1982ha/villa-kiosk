@@ -60,9 +60,9 @@ The decision is one of:
   priority reaches (as the first alert), with the villa system's latest words and claim.
 - `new`: the roles its priority reaches (rules.yaml `people_roles`) get the message, the asked role's
   (`chase.asks`) with the ladder buttons;
-  a P1 or P2 also becomes a fault in the Kiosk's Open issues. An alert the desk chases (asked, reminded,
-  escalated) tells its automation's run to send it no more (`vesta_alert_quiet`): the desk's one reminder and
-  escalation take the place of the rule's repeats, told again at a repeat that still comes. The villa's rule always
+  a P1 or P2 also becomes a fault in the Kiosk's Open issues. An alert the desk chases (asked, then
+  escalated) tells its automation's run to send it no more (`vesta_alert_quiet`): the desk's own chase below
+  takes the place of the rule's repeats, told again at a repeat that still comes. The villa's rule always
   sends the first alert itself, and its end still reaches the desk, which says it on the alert's card.
 - P3 goes to the store with state `digest`; the reports skill picks it up for its daily digest (at that job's time in its skill.yaml). P4 is logged only.
 
@@ -79,7 +79,7 @@ included (it is rewritten with the incident's number as soon as the desk knows i
 Every timing and role below is a setting (rules.yaml, or the villa's own `villa.rules.yaml` / its helpers): when a
 person asks, read the value in force, never quote a number from here.
 
-- After `reask_minutes` (rules.yaml `behaviour`) without reply: one reminder to the role the chase asks
+- After `reask_minutes` (rules.yaml `behaviour`; 0: no reminder) without reply: one reminder to the role the chase asks
   (`chase.asks`) alone, with the buttons.
 - After `escalate_minutes`: escalation to `chase.escalates_to`, the incident assigned to them. It rings.
   Never for an alert whose priority reached them from the start (`people_roles`: a P1): nobody is left to tell.

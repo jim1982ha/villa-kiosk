@@ -96,6 +96,21 @@ def test_the_villas_own_reminder_mid_visit_is_never_sent_again_by_vesta(tmp_path
     assert not [t for _c, t, _k in v.tg.sent if "Reminder sent" in t or "No answer after" in t]
 
 
+def test_a_p2_visit_reminds_nobody_then_reaches_the_owner_once_with_its_picture(tmp_path, kiosk, media):
+    # owner, 2027-01-01: "I don't want any reminded after 15min for the FM"
+    from test_visit_story import copy, evening
+    v = villa(tmp_path, kiosk)
+    evening(v, media, "P2")
+    n = len(v.tg.sent)
+    for t in (20, 40):
+        play(v, lambda v, t=t: tick(v, t))
+    assert len(v.tg.sent) == n, "no reminder"
+    for t in (70, 120, 600):
+        play(v, lambda v, t=t: tick(v, t))
+    assert len(v.tg.sent) == n + 1 and v.tg.sent[-1][0] == OWNER
+    assert (OWNER, copy(v, OWNER, 1)["mid"]) in v.tg.with_photo
+
+
 # ---------------------------------------------------------------------------------------------- a room's sound
 def test_a_sound_alone_opens_nothing_and_a_sound_in_an_open_visit_adds_its_own_line(tmp_path, kiosk, media):
     v = villa(tmp_path, kiosk)
@@ -149,7 +164,7 @@ def test_the_limits_tab_shows_and_sets_the_villas_own_reminder_delay(tmp_path):
     Store(v.s.store_path).cache_put("villa_params", {"at": "2026-11-06T18:00:00+00:00",
                                                      "states": {eid: "20.0", other: "3"},
                                                      "helpers": [{"entity_id": eid, "helper_type": "input_number",
-                                                                  "min": 1, "max": 240},
+                                                                  "min": 0, "max": 240},
                                                                  {"entity_id": other, "helper_type": "input_number"}]})
 
     async def go():
@@ -171,8 +186,8 @@ def test_the_limits_tab_shows_and_sets_the_villas_own_reminder_delay(tmp_path):
             await agent
     row, bad, over, ok, again = asyncio.run(go())
     # one value: the villa's, which the alert desk and the villa's own automation both read
-    assert row["value"] == 20 and row["id"]["villa"] == eid and (row["lo"], row["hi"]) == (1, 240), row
-    assert eid in row["also"] and "15" in row["also"], row["also"]
+    assert row["value"] == 20 and row["id"]["villa"] == eid and (row["lo"], row["hi"]) == (0, 240), row
+    assert eid in row["also"] and re.search(r"\b0\b", row["also"]), row["also"]
     assert bad >= 400 and over >= 400, "only a behaviour's own helper, within its bounds"
     assert ok == 200 and Writer.calls == [("input_number", "set_value", {"entity_id": eid, "value": 25})], Writer.calls
     assert again[0]["value"] == 25 and kept_params(Store(v.s.store_path)).behaviour("reask_minutes") == 25

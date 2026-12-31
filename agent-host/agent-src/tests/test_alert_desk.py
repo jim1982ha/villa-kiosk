@@ -81,6 +81,7 @@ def test_abandoned_escalates_to_the_owner(store):
     assert res["send"][0]["to"] == "owner"
 
 
+@pytest.mark.usefixtures("one_reminder")
 def test_an_opened_only_rule_closes_through_the_ladder(store):
     # critical_watchdog never sends "resolved": Done must close it
     ev = event(blueprint="critical_watchdog", rule="automation.critical_watchdog_devices",
@@ -183,7 +184,7 @@ def test_the_desk_reads_the_villas_parameters_kept_ten_minutes_and_never_crashes
     def down():
         raise RuntimeError("Home Assistant does not answer")
     assert live_params(down, store, now=t0 + timedelta(hours=2)).boolean("maintenance_mode", True) is False   # the last copy
-    assert live_params(down, Store(str(tmp_path / "empty.sqlite")), defaults=desk.DEFAULTS).behaviour("reask_minutes") == 15  # the desk's own
+    assert live_params(down, Store(str(tmp_path / "empty.sqlite")), defaults=desk.DEFAULTS).behaviour("reask_minutes") == 0  # the desk's own
 
 
 def test_a_repeated_alert_says_since_when_in_the_villas_time(store, monkeypatch):
@@ -845,6 +846,7 @@ def _who(msgs):
     return sorted((m["to"], bool(m.get("keyboard")), bool(m.get("first_in_line"))) for m in msgs)
 
 
+@pytest.mark.usefixtures("one_reminder")
 def test_every_notice_of_a_p1_reaches_its_priority_and_only_the_asked_role_gets_the_buttons(store):
     # owner, 2026-10-13: "consistently to any P1, P2, P3" — a P1's reminder and its reopening in the Cockpit reached
     # the facility manager alone, while the owner had the first alert. A reminder is the asked role's again (owner,
@@ -861,6 +863,7 @@ def test_every_notice_of_a_p1_reaches_its_priority_and_only_the_asked_role_gets_
     assert _who(desk.tick(store, T0 + timedelta(minutes=185))["send"]) == both
 
 
+@pytest.mark.usefixtures("one_reminder")
 def test_a_p2_stays_with_the_facility_manager_and_a_p3_is_never_chased(store):
     iid = desk.intake(store, event(), T0, occupancy_reader=lambda: "occupied")["incident_id"]
     assert _who(desk.tick(store, T0 + timedelta(minutes=16))["send"]) == [("fm", True, True)]

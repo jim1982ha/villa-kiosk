@@ -26,6 +26,8 @@ from vesta_agent.layout import head_text
 from vesta_agent.ha_events import CONTEXT_KEY
 from vesta_agent.roster import Roster
 
+pytestmark = pytest.mark.usefixtures("one_reminder")      # its cards are read with a reminder on them
+
 OWNER, FM = 111, 222
 GROUP, FM_CHAT = -100123, 222
 RULE = "automation.critical_condition_phase"

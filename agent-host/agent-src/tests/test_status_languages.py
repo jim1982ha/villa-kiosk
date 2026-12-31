@@ -21,6 +21,8 @@ from vesta_agent.policy import LANGUAGES
 from vesta_shared import status_words
 from vesta_agent.roster import Roster
 
+pytestmark = pytest.mark.usefixtures("one_reminder")      # its cards are read with a reminder on them
+
 GROUP, FM_DE, FM_FR = -100123, 222, 333
 RULE = "automation.critical_condition_phase"
 SUMMARY = "⚡ Phase C high\nPhase C 4580 W\nAbove 4000 W, Held 15min"

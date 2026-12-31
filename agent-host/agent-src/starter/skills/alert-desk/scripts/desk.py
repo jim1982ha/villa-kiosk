@@ -2473,11 +2473,12 @@ def closes_soon(inc: dict, now: datetime, due: datetime, params: VillaParams) ->
 def chase(store: Store, inc: dict, now: datetime, out: dict, params: VillaParams, zone: str | None) -> None:
     """⚠️ ONE CHASE (architecture review 2026-11-09, card 5): open alert `inc`'s reminder and escalation, timed in one
     place. Nobody of the asked role received it: escalated now. Asked and quiet for reask_minutes (quiet_since): ONE
-    reminder, never a second (reminded) — the villa's own already sent, the chase goes on from its moment. Reminded and
-    still unanswered at escalate_minutes: escalated, once, and nothing rings on a timer after it (owner, 2026-12-31: "once
+    reminder, never a second (reminded) — the villa's own already sent, the chase goes on from its moment. ⚠️ AT 0, NO
+    REMINDER AT ALL (owner, 2027-01-01: "I don't want any reminded after 15min for the FM"). Still unanswered at
+    escalate_minutes, reminded or not: escalated, once, and nothing rings on a timer after it (owner, 2026-12-31: "once
     it has reached the owner, stop ringing the phone regularly"). ⚠️ NEVER TO SOMEONE WHO HAS IT ALREADY (owner,
     2026-12-31, #402: "P1 shouldn't generate any escalation since owner is receiving the alert the first time"): an
-    alert whose priority reaches the escalation role from the start is reminded, never escalated by time. Each move only if the alert is still where it was read (store.move):
+    alert whose priority reaches the escalation role from the start is never escalated by time. Each move only if the alert is still where it was read (store.move):
     taken on in the Cockpit meanwhile, it is chased no more."""
     p = notes_of(inc)
     reask, escal = params.behaviour("reask_minutes"), params.behaviour("escalate_minutes")
@@ -2500,7 +2501,10 @@ def chase(store: Store, inc: dict, now: datetime, out: dict, params: VillaParams
         inc = {**inc, "state": Incident.REASKED, "reasked_at": sent.isoformat()}
     # quiet for that long, or not quiet at all until the escalation would be due: never put off for ever
     due = min(quiet_since(inc, p) + timedelta(minutes=reask), asked + timedelta(minutes=max(escal, reask)))
-    if inc["state"] == Incident.ASKED and now >= due and not closes_soon(inc, now, due, params) and \
+    # a reminder that waited for the alert to go quiet (quiet_since) keeps its escalation as long after it as before
+    call = max(asked + timedelta(minutes=escal), (moment(inc.get("reasked_at")) or asked)
+               + timedelta(minutes=max(escal - reask, 0))) if reask else asked + timedelta(minutes=escal)
+    if reask and inc["state"] == Incident.ASKED and now >= due and not closes_soon(inc, now, due, params) and \
             store.move(inc["id"], (Incident.ASKED,), Incident.REASKED, reasked_at=now.isoformat()):
         if sent:
             # reminded already (asked again since: its return, a reopening): one reminder per alert, never two
@@ -2517,14 +2521,10 @@ def chase(store: Store, inc: dict, now: datetime, out: dict, params: VillaParams
                             # the duration as both apps word one (timeutil.lasting: "1 h 30 min", never "90 min")
                             **about(inc, asked_now))
         out["reasked"].append(inc["id"])
-    # a reminder that waited for the alert to go quiet (quiet_since) keeps its escalation as long after it as before
-    elif inc["state"] == Incident.REASKED and CHASE["escalates_to"] not in recipients(inc["severity"]) and \
-            now - asked >= timedelta(minutes=escal) and \
-            now - (moment(inc.get("reasked_at")) or asked) >= timedelta(minutes=max(escal - reask, 0)) and \
-            not closes_soon(inc, now, max(asked + timedelta(minutes=escal), (moment(inc.get("reasked_at")) or asked)
-                                      + timedelta(minutes=max(escal - reask, 0))), params) and \
-            store.move(inc["id"], (Incident.REASKED,), Incident.ESCALATED, escalated_at=now.isoformat(),
-                       assignee=CHASE["escalates_to"]):
+    elif (inc["state"] == Incident.REASKED or not reask) and CHASE["escalates_to"] not in recipients(inc["severity"]) and \
+            now >= call and not closes_soon(inc, now, call, params) and \
+            store.move(inc["id"], (inc["state"],), Incident.ESCALATED, escalated_at=now.isoformat(),
+                       same={k: inc[k] for k in ("severity", "asked_at")}, assignee=CHASE["escalates_to"]):
         # who was alerted and when, then the step itself (owner, 2026-12-31, #402): how long it waited is not said
         said = say("alerted_then", role=role_in(CHASE["asks"]), at=moment_label(asked, zone or "UTC"), step=STEP_SLOT)
         escalate(inc["id"], inc["severity"], out, about(inc, said))

@@ -22,6 +22,8 @@ from vesta_agent import app
 from vesta_agent.ha_events import CONTEXT_KEY
 from vesta_agent.roster import Roster
 
+pytestmark = pytest.mark.usefixtures("one_reminder")      # its cards are read with a reminder on them
+
 SHIPPED_STOP_FINISH_S = app.STOP_FINISH_S
 OWNER, FM = 111, 222
 GROUP, FM_CHAT = -100123, 222
