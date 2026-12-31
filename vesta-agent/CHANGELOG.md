@@ -1,3 +1,9 @@
+## 0.12.623
+
+- **An alert already open no longer rings again every few hours after its automation was restarted.** VESTA told the
+  restarted automation to stay quiet once, then no more, so it started ringing again (#403, at 20:52 and 22:52). VESTA
+  now keeps it quiet for as long as the alert is open, also when someone took it with Open Ticket.
+
 ## 0.12.622
 
 - **A P1 alert is never escalated any more: you have it from the start.** The Facility Manager still gets one reminder

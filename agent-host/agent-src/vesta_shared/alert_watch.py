@@ -470,8 +470,10 @@ CLEARS, GIVES_UP = "clears", "gives_up"
 CLEARED_LATE, GAVE_UP_LATE = "cleared_late", "gave_up_late"
 HELD_OFF = "held_off"
 #: What a repeat of an open alert brings that its record keeps: Home Assistant's latest words and what it claims
+#: (its run too: ⚠️ A REPEAT MAY COME FROM ANOTHER RUN — owner, 2026-12-31, #403: started again by a reload, it was told
+#: to stay quiet once and never again, the alert still naming the run before it: it rang every 2h)
 REPEAT_FIELDS = ("message", "summary", "label", "claim", "bad_states", "mode", "state", "entities", "priority",
-                 "severity", "reason")
+                 "severity", "reason", "ha_incident")
 #: What a rule restating itself changes on its open alert: how it is judged from now on — never its words
 RESTATE_FIELDS = ("claim", "bad_states", "mode", "entities")
 #: What a rule giving up while its problem is still there leaves on its open alert: how the desk judges it from now on

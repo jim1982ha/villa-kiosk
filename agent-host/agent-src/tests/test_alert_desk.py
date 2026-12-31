@@ -1221,6 +1221,27 @@ def _quiets(res) -> list[str]:
     return [a["run"] for a in res["actions"] if a.get("action") == R.QUIET_RULE]
 
 
+@pytest.mark.parametrize("taken", [False, True])
+def test_a_rule_started_again_is_kept_quiet_for_as_long_as_its_alert_is_open(store, taken):
+    # owner, 2026-12-31, live #403: a reload gave its automation a new run, told to stay quiet once and never again: it
+    # rang at 20:52, then at 22:52; taken with Open Ticket, it was not told at all
+    iid = desk.intake(store, event(priority="P1"), T0, occupancy_reader=lambda: "occupied")["incident_id"]
+    if taken:
+        assert Problems(store).taken_in_kiosk(store.last_task(f"incident:{iid}")["id"], "JM") is not None
+    new = event(started=1790009000, priority="P1")
+    res = desk.intake(store, new, T0 + timedelta(minutes=180), occupancy_reader=lambda: "occupied")
+    assert res["incident_id"] == iid and _quiets(res) == [new["incident_id"]]
+    told = [m for m in range(185, 305, 5) if _quiets(desk.tick(store, T0 + timedelta(minutes=m))) == [new["incident_id"]]]
+    assert told == list(range(190, 305, 10))
+    # an alert open since before this version still names the run before the reload (#403): kept quiet all the same
+    store.note(iid, {"ha_incident": event()["incident_id"]})
+    assert _quiets(desk.tick(store, T0 + timedelta(minutes=310))) == [new["incident_id"]]
+    store.note(iid, {"ha_incident": new["incident_id"]})
+    # and its own end closes it
+    end = desk.intake(store, event(started=1790009000, phase="resolved"), T0 + timedelta(minutes=315))
+    assert end["incident_id"] == iid
+
+
 @pytest.mark.parametrize("was", ["P2", "P3"])
 def test_an_open_alert_saved_as_a_p1_rings_the_owner_at_once(store, was):
     # review, 2026-12-31: nobody is escalated a P1 by time, so the owner, not told of the P2, must hear of it here

@@ -447,11 +447,11 @@ WAITING = "alert-desk:waiting"
 
 
 def in_hand(inc: dict) -> bool:
-    """VESTA has alert `inc` in hand: chased (asked, reminded, escalated), or closed "Not a problem" while it lasts. A
-    visit chased is not (the villa hears of it through its own script: visit_told)."""
+    """VESTA has alert `inc` in hand: chased (asked, reminded, escalated), taken with Open Ticket (its rule started
+    again would ring for it), or closed "Not a problem" while it lasts. A visit is not (the villa hears of it through its own script: visit_told)."""
     if moment(W.lasting_since(inc)) is not None:
         return True
-    return inc.get("state") in Incident.CHASED and not notes_of(inc).get(VISIT)
+    return inc.get("state") in (*Incident.CHASED, Incident.TAKEN) and not notes_of(inc).get(VISIT)
 
 
 def _touched(out: dict) -> list[int]:
@@ -515,8 +515,8 @@ def still_ours(store: Store, now: datetime, out: dict) -> None:
     at a time, it repeats by itself again once VESTA is not heard."""
     for inc in [*store.incidents(open_only=True), *W.awaiting(store)]:
         p = notes_of(inc)
-        rule, run = str(inc["rule_id"] or ""), str(p.get("ha_incident") or "")
-        if not run or p.get(QUIETED) != run or not run.startswith(f"{rule}-") or moment(W.lasting_since(inc)) is not None:
+        rule, run = str(inc["rule_id"] or ""), str(p.get(QUIETED) or "")      # the run last told, whichever sent it
+        if not run or not run.startswith(f"{rule}-") or moment(W.lasting_since(inc)) is not None:
             continue
         told = moment(p.get(QUIETED_AT)) if p.get(QUIETED_AT) else None
         if told is None or now - told >= timedelta(minutes=R.QUIET_RENEW_MIN):
