@@ -1,3 +1,7 @@
+## 2.496.1134
+
+- VESTA opened while the villa's system restarts now follows every change once that system is running again. Before, it read the devices once and then stayed as it was until the page was refreshed: the weather station read "Unavailable" for over an hour.
+
 ## 2.496.1133
 
 - **Who opened a ticket stays on the same line as its name.** When both fit, they share the line, on a phone too. When the device's name is too long, it is cut with "…" so the pill stays in view; the link under it says the name in full.

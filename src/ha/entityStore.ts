@@ -180,11 +180,12 @@ export class EntityStore {
    *  pass stops at its next turn (never a second whole read beside the new connection's own, never one on a closed
    *  store). */
   private pass = 0;
-  /** Settles once connect()'s subscriptions are registered — what the
+  /** Settles once connect()'s first try is over, signed in or not: what the
    *  on-connected pass waits for, so the states are read AFTER the
-   *  subscription and no change can fall between them. */
+   *  subscriptions are asked for and no change can fall between them. */
   private subscribed: Promise<void> = Promise.resolve();
   private offVisibility: () => void = () => {};
+  private listening = false;
 
   constructor(ws: HAWebSocket = new HAWebSocket(), opts: EntityStoreOptions = {}) {
     this.ws = ws;
@@ -297,9 +298,8 @@ export class EntityStore {
       this.set({ connection });
       // ── EVERY (RE)CONNECT, ONE PASS (round 10, 2.496.160) ────────────────
       // States, config and registry, after the subscriptions are in place:
-      // HAWebSocket re-sends them itself right after reporting "connected"
-      // on a reconnect, and the pass's first step waits a turn for that (and
-      // for connect()'s own on the first connect).
+      // HAWebSocket sends them itself right after reporting "connected", at
+      // every sign-in, and the pass's first step waits a turn for that.
       if (connection === "connected") void this.onConnected();
     };
     this.ws.onServiceError = (error, target) =>
@@ -325,28 +325,12 @@ export class EntityStore {
     let done: () => void = () => {};
     this.subscribed = new Promise<void>((r) => { done = r; });
     try {
+      // ⚠️ LISTENED FOR BEFORE THE FIRST TRY (owner, 2026-12-31: a page opened while the villa's system restarted read
+      // every state 90s later, then never another change: the weather station "Unavailable" for over an hour). The
+      // first try failed, so what follows it was never asked, and the retry re-asks only what is listed here.
+      const asked = this.listen();
       await this.ws.connect();
-      await this.ws.subscribeEvents("state_changed", (event) => {
-        const ns = (event as StateChangedEvent).data?.new_state;
-        if (!ns) return;
-        const seen = this.byDesign.see(ns);   // a device asleep by design: as it last reported
-        // React, once per window; a report that can wait does so a little, for company
-        this.batch.push(seen, canWait(seen.entity_id, this.state.entities[seen.entity_id]?.state, seen.state));
-        this.notify(seen);       // the 3D layer, now
-      });
-      // A rename, a new Area assignment, a device moved between areas —
-      // every kiosk session follows the moment HA reports it. COALESCED:
-      // each refresh is a full entity-registry fetch (1,582 rows on a real
-      // villa) and HA emits these in bursts (field telemetry: ~25 refetches
-      // in 33 minutes, twice within one second).
-      const onRegistryChanged = () => {
-        clearTimeout(this.registryTimer);
-        this.registryTimer = setTimeout(() => { void this.refreshRegistry(); }, this.registryDebounceMs);
-      };
-      for (const eventType of REGISTRY_EVENTS) {
-        this.ws.subscribeEvents(eventType, onRegistryChanged)
-          .catch((err) => devLog(`[HA] subscribe ${eventType} failed`, err));
-      }
+      await asked;
     } catch (err) {
       this.set({ lastError: (err as Error).message });
       throw err;
@@ -354,6 +338,34 @@ export class EntityStore {
       done();
     }
   };
+
+  /** The villa's changes this store follows, listed once: HAWebSocket asks for them at every sign-in. */
+  private listen(): Promise<unknown> {
+    if (this.listening) return Promise.resolve();
+    this.listening = true;
+    const states = this.ws.subscribeEvents("state_changed", (event) => {
+      const ns = (event as StateChangedEvent).data?.new_state;
+      if (!ns) return;
+      const seen = this.byDesign.see(ns);   // a device asleep by design: as it last reported
+      // React, once per window; a report that can wait does so a little, for company
+      this.batch.push(seen, canWait(seen.entity_id, this.state.entities[seen.entity_id]?.state, seen.state));
+      this.notify(seen);       // the 3D layer, now
+    });
+    // A rename, a new Area assignment, a device moved between areas —
+    // every kiosk session follows the moment HA reports it. COALESCED:
+    // each refresh is a full entity-registry fetch (1,582 rows on a real
+    // villa) and HA emits these in bursts (field telemetry: ~25 refetches
+    // in 33 minutes, twice within one second).
+    const onRegistryChanged = () => {
+      clearTimeout(this.registryTimer);
+      this.registryTimer = setTimeout(() => { void this.refreshRegistry(); }, this.registryDebounceMs);
+    };
+    for (const eventType of REGISTRY_EVENTS) {
+      this.ws.subscribeEvents(eventType, onRegistryChanged)
+        .catch((err) => devLog(`[HA] subscribe ${eventType} failed`, err));
+    }
+    return states;
+  }
 
   private async onConnected(): Promise<void> {
     const pass = ++this.pass;
