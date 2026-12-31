@@ -1,3 +1,12 @@
+## 0.12.614
+
+- **An alert's title says one thing: where it stands.** `(new)`, `(escalation)`, `(cleared)` or `(closed)`, always last: "#12-P1, Owner (new)". "(watch)" is now "(cleared)".
+- **No more "(to: …)" at the bottom of a Telegram message.** The title already says who gets it. The VESTA Kiosk's card still shows it.
+- **A device that goes off, answers and goes off again no longer fills the chat.** Its card stays as it is, with no "Still there: 20 times", and the villa's repeated message is removed. A new device, new words or another priority still updates the card. The villa's own message may still ring before it is removed, and a higher or lower reading alone does not change the card.
+- **An alert sent while the VESTA Agent was not connected is no longer lost.** After a restart of the villa's system or a lost connection, the Agent looks for what it missed, and asks again for about 20 minutes if the villa's system is not ready.
+- **The end of a water leak goes on the leak's own card**, even when the villa's system restarted in between.
+- The restart message no longer reads "restarted., FM".
+
 ## 0.12.613
 
 - **An escalated alert keeps "Owner (escalation)" in the owner's chat until it closes.** When the problem cleared, its title there changed to "FM (watch)" for the length of the watch, as if the message had been meant for the Facility Manager. The Facility Manager's own chat still says "FM". Who receives each alert does not change.
