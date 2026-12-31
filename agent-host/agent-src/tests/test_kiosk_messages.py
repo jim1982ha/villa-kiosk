@@ -45,13 +45,13 @@ def agent(tmp_path, kiosk):
     return v
 
 
-async def alert(v, context="RUN-1", mid=500):
+async def alert(v, context="RUN-1", mid=500, summary=None):
     """Home Assistant's alert in the group, then its rule's event: VESTA takes the alert over."""
     await v.on_ha_event("telegram_sent", {"chat_id": GROUP, "message_id": mid, "bot": BOT, CONTEXT_KEY: context})
     await v.on_ha_event("vesta_critical_event", {
         "blueprint": "critical_condition", "rule_id": "automation.critical_condition_laundry",
         "incident_id": "automation.critical_condition_laundry-1", "phase": "opened", "severity": "critical",
-        "label": "Laundry door unlocked", "entities": ["lock.laundry"], "summary": SUMMARY,
+        "label": "Laundry door unlocked", "entities": ["lock.laundry"], "summary": summary or SUMMARY,
         "timestamp": datetime.now(timezone.utc).isoformat(), CONTEXT_KEY: context})
 
 

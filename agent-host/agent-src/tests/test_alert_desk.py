@@ -99,10 +99,24 @@ def test_routing_by_blueprint(store):
     assert {s["to"] for s in trip["send"]} == {"owner", "fm"}            # P1: both chats
 
 
-def test_a_repeat_inside_the_cooldown_is_counted_not_sent(store):
+def test_a_repeat_saying_something_new_inside_the_cooldown_is_counted_not_sent(store):
     desk.intake(store, event(started=1), T0, occupancy_reader=lambda: "occupied")
-    res = desk.intake(store, event(started=2), T0 + timedelta(minutes=5), occupancy_reader=lambda: "occupied")
+    res = desk.intake(store, {**event(started=2), "summary": "Another phase"}, T0 + timedelta(minutes=5),
+                      occupancy_reader=lambda: "occupied")
     assert res["decision"] == "counted" and res["send"] == []
+    assert store.incident(res["incident_id"])["count"] == 2
+
+
+def test_a_blink_is_not_counted_however_long_it_goes_on_and_a_new_priority_is_no_blink(store):
+    iid = desk.intake(store, event(started=1, priority="P2"), T0, occupancy_reader=lambda: "occupied")["incident_id"]
+    for n in range(1, 30):                                    # every 20 minutes for 10 hours
+        res = desk.intake(store, event(started=1 + n, priority="P2"), T0 + timedelta(minutes=20 * n),
+                          occupancy_reader=lambda: "occupied")
+        assert (res["decision"], res["send"], res["incident_id"]) == ("blinked", [], iid)
+    assert store.incident(iid)["count"] == 1 and store.incident(iid)["closed_at"] is None
+    worse = desk.intake(store, event(started=40, priority="P1"), T0 + timedelta(minutes=590),
+                        occupancy_reader=lambda: "occupied")
+    assert worse["decision"] == "counted" and store.incident(iid)["severity"] == "P1"
 
 
 def test_villa_silent_follows_the_engine_connection_beat(store):
@@ -1091,7 +1105,7 @@ def test_a_renamed_rule_that_sends_its_permanent_number_keeps_its_alert(store):
     first = desk.intake(store, event(rule_uid="1789", entities=("lock.front_door",)), T0, occupancy_reader=lambda: "x")
     again = desk.intake(store, event(rule="automation.front_door_renamed", rule_uid="1789", entities=("lock.front_door",)),
                         T0 + timedelta(minutes=40), occupancy_reader=lambda: "x")
-    assert again["incident_id"] == first["incident_id"] and again["decision"] in ("repeat", "counted"), again
+    assert again["incident_id"] == first["incident_id"] and again["decision"] == "blinked", again
     assert store.incident(first["incident_id"])["rule_id"] == "automation.front_door_renamed"   # its name now
 
 
@@ -1358,11 +1372,11 @@ def test_maintenance_mode_is_the_kiosks_switch_and_lets_only_p1_through(store, t
     kiosk_told.save(pack, "maintenance", False)
     assert desk.intake(store, event(rule="automation.critical_condition_back_door", entities=("lock.back",)), T0,
                        occupancy_reader=lambda: "occupied")["decision"] == "new"
-    # an alert already open carries on as before (the Kiosk's promise): its repeat is counted, never held
+    # an alert already open carries on as before (the Kiosk's promise): its repeat is its own, never held
     kiosk_told.save(pack, "maintenance", True)
     again = desk.intake(store, event(rule="automation.critical_condition_back_door", entities=("lock.back",)),
                         T0 + timedelta(minutes=1), occupancy_reader=lambda: "occupied")
-    assert again["decision"] in ("counted", "repeat") and again["incident_id"] is not None
+    assert again["decision"] == "blinked" and again["incident_id"] is not None
 
 
 def test_a_button_that_says_it_closes_is_exactly_one_whose_answer_closes_the_alert(store):
@@ -1372,3 +1386,46 @@ def test_a_button_that_says_it_closes_is_exactly_one_whose_answer_closes_the_ale
         iid = desk.intake(store, event(entities=(f"sensor.example_{option}",)), T0)["incident_id"]
         desk.reply(store, iid, option, "owner", T0 + timedelta(minutes=7), name="Owner")
         assert bool(store.incident(iid).get("closed_at")) is bool(b.get("closes")), option
+
+
+@pytest.mark.parametrize("first, second, decision", [
+    ("Pump 1 is off\nSince 12:05", "Pump 2 is off\nSince 12:09", "counted"),            # another device, both watched
+    ("Pump 1 is off\nSince 12:05", "Pump 1 is off\nSince 12:09", "blinked"),
+    ("Phase C high\n9410 W at 31/12/2026 10:19", "Phase C high\n9,650.5 W at 01/01/2027 00:10", "blinked"),
+    ("Tank low\n12% left", "Tank low\n11.5 % left", "blinked"),
+])
+def test_a_number_in_a_devices_name_is_never_taken_for_a_reading(store, first, second, decision):
+    both = ("switch.pump_1", "switch.pump_2")
+    desk.intake(store, {**event(started=1, entities=both), "summary": first}, T0, occupancy_reader=lambda: "occupied")
+    again = desk.intake(store, {**event(started=2, entities=both), "summary": second}, T0 + timedelta(minutes=4),
+                        occupancy_reader=lambda: "occupied")
+    assert again["decision"] == decision
+
+
+@pytest.mark.parametrize("minutes, decision", [(119, "blinked"), (121, "repeat")])
+def test_a_blink_ends_with_the_cooldown(store, minutes, decision):
+    desk.intake(store, event(started=1), T0, occupancy_reader=lambda: "occupied")
+    again = desk.intake(store, event(started=2), T0 + timedelta(minutes=minutes), occupancy_reader=lambda: "occupied")
+    assert again["decision"] == decision
+
+
+def test_a_second_restart_of_the_villas_system_is_never_a_blink(store):
+    said = dict(blueprint="critical_system", rule="automation.critical_system_guard", entities=("automation.example",))
+    iid = desk.intake(store, event(started=1, **said), T0, occupancy_reader=lambda: "occupied")["incident_id"]
+    desk.intake(store, event(started=2, **said), T0 + timedelta(hours=3), occupancy_reader=lambda: "occupied")
+    assert store.incident(iid)["count"] == 2
+
+
+def test_an_end_naming_every_sensor_ends_the_not_a_problem_too(store):
+    # review, 2026-12-31: #1 (two sensors) closed "Not a problem", #2 (one of them) open; the end of both closed #2 and
+    # left #1's "Not a problem" in force: the next leak of both was recorded in silence
+    both, one = ("binary_sensor.leak_a", "binary_sensor.leak_b"), ("binary_sensor.leak_a",)
+    def at(minutes, **kw):
+        return desk.intake(store, event(**kw), T0 + timedelta(minutes=minutes), occupancy_reader=lambda: "occupied")
+    first = at(0, started=1, entities=both)["incident_id"]
+    desk.reply(store, first, "not_a_problem", "owner", T0 + timedelta(minutes=5), name="Owner")
+    second = at(10, started=2, entities=one)["incident_id"]
+    assert second != first
+    at(20, started=99, entities=both, phase="resolved")
+    again = at(200, started=3, entities=both)
+    assert again["incident_id"] not in (None, first) and again["send"]

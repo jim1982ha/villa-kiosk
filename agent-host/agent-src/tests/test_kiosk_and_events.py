@@ -205,6 +205,50 @@ def test_the_websocket_listens_to_its_event_types_and_sends_nothing_else():
     asyncio.run(go())
 
 
+def test_a_connection_lost_then_back_says_since_when_a_first_one_does_not(monkeypatch):
+    # owner's 10-day check, 2026-12-31: the villa's system restarted, its alert came 2 s before the agent listened again
+    from datetime import datetime, timezone
+    from vesta_agent import ha_events
+    monkeypatch.setattr(ha_events, "BACKOFF_START", 0.05)
+
+    async def go():
+        opened, said, back = [], [], asyncio.Event()
+
+        async def ws_handler(req):
+            ws = web.WebSocketResponse()
+            await ws.prepare(req)
+            await ws.send_json({"type": "auth_required"})
+            await ws.receive_json()
+            await ws.send_json({"type": "auth_ok"})
+            opened.append(1)
+            if len(opened) == 1:
+                await asyncio.sleep(0.2)
+                assert not said
+                await ws.close()                         # the villa's system restarts
+                return ws
+            async for _m in ws:
+                pass
+            return ws
+
+        async def told(since):
+            said.append(since)
+            back.set()
+
+        async def handler(_et, _data):
+            pass
+        app = web.Application()
+        app.router.add_get("/api/websocket", ws_handler)
+        runner, url = await _serve(app)
+        stop, began = asyncio.Event(), datetime.now(timezone.utc)
+        task = asyncio.create_task(HaEvents(url, "ha-TEST", handler, lambda: None, back=told).run(stop))
+        await asyncio.wait_for(back.wait(), 10)
+        stop.set()
+        await asyncio.wait_for(task, 10)
+        await runner.cleanup()
+        assert len(said) == 1 and said[0] < began        # from before the cut was noticed
+    asyncio.run(go())
+
+
 def test_a_refused_token_is_said_plainly_retried_and_stops_on_request(caplog):
     async def go():
         async def ws_handler(req):

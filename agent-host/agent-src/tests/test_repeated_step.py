@@ -23,6 +23,7 @@ from test_kiosk_messages import GROUP, FM_CHAT, OWNER, alert, tick
 from test_one_message_per_incident import shown
 
 STILL = "Still-there alert sent"
+CAMERAS = ("gate", "path", "door", "garden")
 
 
 @pytest.fixture
@@ -52,7 +53,7 @@ async def four_cameras(v):
     """The villa's rule alerting, then alerting again three times within its cooldown (one camera each), the Kiosk's
     fault brought up to date after each (the repair, as the engine's 5-minute pass may run between them)."""
     for n in range(4):
-        await alert(v, context=f"RUN-{n + 1}", mid=500 + n)
+        await alert(v, context=f"RUN-{n + 1}", mid=500 + n, summary=f"Seen by the {CAMERAS[n]} camera")
         await v.tickets.repair()
 
 
@@ -100,6 +101,33 @@ def test_the_villas_rule_alerting_again_in_a_row_is_one_line_with_its_count(agen
     # the fault's story in the Cockpit: one line, counted
     noted = fault_lines(kiosk)
     assert [n for n in noted if STILL in n] == ["Still-there alert sent, 3 times (to: FM)"], noted
+
+
+def test_a_device_blinking_changes_nothing_on_its_card(agent, kiosk):
+    # owner, 2026-12-31 (#398): a relay going off, answering, off again was "Still there: 20 times", a new card each time
+    scenario(agent, lambda v: alert(v, context="RUN-1", mid=500, summary="Relay off\nSince 12:05"))
+    before = {chat: latest(agent, chat) for chat in (GROUP, FM_CHAT)}
+    sent, edits = len(agent.tg.sent), len(agent.tg.edits)
+    for n in range(3):
+        scenario(agent, lambda v, n=n: alert(v, context=f"RUN-{n + 2}", mid=501 + n, summary=f"Relay off\nSince 12:{10 + n}"))
+    assert {chat: latest(agent, chat) for chat in (GROUP, FM_CHAT)} == before
+    assert agent.thread.shown(1)[GROUP]["mid"] == 500                         # its card stays where it is...
+    assert {(GROUP, m) for m in (501, 502, 503)} <= {tuple(d) for d in agent.tg.deleted}      # ...the villa's copies go
+    assert len(agent.tg.sent) == sent
+    assert {before[GROUP]} >= {e[2] for e in agent.tg.edits[edits:]}          # looked for (is it still there?), never changed
+    assert [h["stage"] for h in agent.state.incident_history(1)] == ["new"]
+    # another thing said is new: told on the card, counted from here
+    scenario(agent, lambda v: alert(v, context="RUN-9", mid=509, summary="Relay off, pump running\nSince 12:20"))
+    assert STILL in status(latest(agent, GROUP)) and "pump running" in latest(agent, GROUP)
+
+
+def test_a_blink_never_takes_the_only_message_of_a_chat_whose_card_was_deleted(agent, kiosk):
+    # review, 2026-12-31: the card deleted in Telegram by a person, then a blink: the villa's message went too
+    scenario(agent, lambda v: alert(v, context="RUN-1", mid=500, summary="Relay off\nSince 12:05"))
+    agent.tg.gone.add((GROUP, 500))
+    scenario(agent, lambda v: alert(v, context="RUN-2", mid=501, summary="Relay off\nSince 12:10"))
+    assert (GROUP, 501) not in {tuple(d) for d in agent.tg.deleted}
+    assert agent.thread.shown(1)[GROUP]["mid"] == 501
 
 
 @pytest.mark.parametrize("reminded", [True, False], ids=["a-reminder-after", "the-repeat-last"])

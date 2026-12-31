@@ -1,12 +1,19 @@
-"""What the villa handed to the agent while it was not listening, taken in when it starts: its alerts, and what people
+"""What the villa handed to the agent while it was not listening, taken in when it listens again (its start, or its
+connection to the villa back): its alerts, and what people
 sent on Telegram (a message, a command, a file, a button pressed).
 
 ⚠️ A RESTART LOST AN ALERT (owner's end-to-end test, 2026-10-30): the test lock's alert was handed over at 00:43:24,
 while the agent was restarting for an update (stopped 00:43:15, listening again 00:43:33). The villa's own message went
 out (an alert never waits on the agent), but no incident was opened: no number, no buttons, no chase, an orphan line
 on the tablet. Home Assistant keeps no events for a listener that was away; it keeps each automation run's trace. So
-at start the agent reads the runs of every rule that hands alerts over (the rules whose config names the event),
-since its last beat before it stopped, and takes in each handover found there as the socket would have delivered it.
+the agent reads the runs of every automation that ran since it last heard the villa, and takes in each handover found
+there as the socket would have delivered it.
+
+⚠️ EVERY AUTOMATION THAT RAN, NEVER THOSE FOUND BY THEIR CONFIG (owner's 10-day check, 2026-12-31): an automation on a
+blueprint names only the blueprint, the event is in the blueprint's own file; looked for in the configs, the one
+automation written without a blueprint was caught up and every critical one was not (8 restart messages lost).
+⚠️ A LOST CONNECTION TOO (same day): the villa's system restarted at 13:04:10, its alert came at 13:04:12, the agent
+listened again at 13:04:14. The agent itself had not stopped, so nothing was looked for.
 
 ⚠️ A PRESS OR A QUESTION DURING A RESTART WAS LOST TOO (architecture review, round 9): a Done pressed on an alert during
 an update's 20 seconds kept the card's buttons and its reminders, and a question typed then got no answer and no word.
@@ -21,6 +28,7 @@ the other way finds it taken.
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
@@ -28,6 +36,8 @@ from vesta_shared.limits import limit
 from vesta_shared.timeutil import moment
 
 from .ha_events import CONTEXT_KEY
+
+log = logging.getLogger("vesta")
 
 EVENT = "vesta_critical_event"
 #: How many recent runs of one rule are listed (the trace store keeps fewer: Home Assistant's stored_traces, 5 by default)
@@ -41,10 +51,14 @@ _OWN = ("event_type", "event_types", "friendly_name", "icon", "device_class")
 PAGE = 200
 
 
+#: How long to wait, in seconds, before each new try at reading what was missed: about 20 minutes in all
+READ_AGAIN_S = (10, 30, 60, 120, 300, 600)
+
+
 def catch_up_hours() -> float:
     return limit("alerts.catch_up_hours", 6, unit="hours", group="read", lo=1, hi=48,
-                 says="How far back the agent looks, when it starts, for alerts the villa handed it and Telegram "
-                      "messages sent to it while it was stopped (an update, a restart).",
+                 says="How far back the agent looks, when it starts or is connected again, for alerts the villa handed "
+                      "it and Telegram messages sent to it meanwhile (an update, a restart).",
                  reached="An alert handed over before that is not taken in; the villa's own message was sent anyway.",
                  told="")
 
@@ -95,23 +109,37 @@ def alerts(reader, since: datetime, until: datetime) -> list[Missed]:
     """Every handover an automation run fired in (since, until], its run's context beside its data (CONTEXT_KEY, as
     ha_events copies it: the villa's message of that run is the incident's)."""
     found: list[Missed] = []
-    for rule in reader.rules_mentioning([EVENT]):
-        if rule.get("kind") != "automation":
+    for eid in ran_since(reader, since):
+        try:
+            found += _handovers(reader, eid, since, until)
+        except Exception as e:  # noqa: BLE001 — one automation's runs unread (none kept) never hide the others' alerts
+            log.info("The runs of %s could not be read (%s)", eid, type(e).__name__)
+    return found
+
+
+def ran_since(reader, since: datetime) -> list[str]:
+    """The villa's automations that ran after `since`, by their own last run."""
+    ids = [e for e in reader.all_entity_ids(fresh=True) if e.startswith("automation.")]
+    last = {e: moment(((s or {}).get("attributes") or {}).get("last_triggered")) for e, s in reader.states(ids).items()}
+    return sorted(e for e, at in last.items() if at is not None and at > since)
+
+
+def _handovers(reader, eid: str, since: datetime, until: datetime) -> list[Missed]:
+    """Every handover automation `eid`'s runs of (since, until] fired."""
+    found: list[Missed] = []
+    listed = reader.tool("ha_get_automation_traces", {"automation_id": eid, "limit": RUNS_LISTED})
+    for run in (listed.get("traces") if isinstance(listed, dict) else None) or []:
+        start = moment((run.get("timestamp") or {}).get("start"))
+        if start is None or not since < start <= until or not run.get("run_id"):
             continue
-        eid = rule["entity_id"]
-        listed = reader.tool("ha_get_automation_traces", {"automation_id": eid, "limit": RUNS_LISTED})
-        for run in (listed.get("traces") if isinstance(listed, dict) else None) or []:
-            start = moment((run.get("timestamp") or {}).get("start"))
-            if start is None or not since < start <= until or not run.get("run_id"):
-                continue
-            detail = reader.tool("ha_get_automation_traces",
-                                 {"automation_id": eid, "run_id": run["run_id"], "sections": "actions"})
-            context = None
-            for step in (detail.get("action_trace") if isinstance(detail, dict) else None) or []:
-                context = context or ((step.get("variables") or {}).get("context") or {}).get("id")
-                result = step.get("result") or {}
-                if result.get("event") == EVENT and isinstance(result.get("event_data"), dict):
-                    found.append(Missed(start, EVENT, {**result["event_data"], **({CONTEXT_KEY: context} if context else {})}))
+        detail = reader.tool("ha_get_automation_traces",
+                             {"automation_id": eid, "run_id": run["run_id"], "sections": "actions"})
+        context = None
+        for step in (detail.get("action_trace") if isinstance(detail, dict) else None) or []:
+            context = context or ((step.get("variables") or {}).get("context") or {}).get("id")
+            result = step.get("result") or {}
+            if result.get("event") == EVENT and isinstance(result.get("event_data"), dict):
+                found.append(Missed(start, EVENT, {**result["event_data"], **({CONTEXT_KEY: context} if context else {})}))
     return found
 
 

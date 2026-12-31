@@ -12,7 +12,7 @@
         <blockquote><i>⚠️ New alert</i></blockquote>
 
     Its first line says whom it is to after its title (owner, 2026-12-08: "To:" joins the title, as message_layout.
-    head_line writes it), and its bottom line is ONE line, where it stands, with no "Status:" above it (owner,
+    head_line writes it; a title's closing full stop goes first, never "restarted., FM": owner, 2026-12-31), and its bottom line is ONE line, where it stands, with no "Status:" above it (owner,
     2026-12-07: "remove the message `Status`"), as the agent's own (message_layout.framed).
 
     "To:" follows the rule's priority when it passes one (vm_priority 'P1'…'P4': whom the VESTA Agent's alert desk
@@ -88,7 +88,7 @@
 {%- set vm_w = vm_w | replace('{time}', vm_at) if vm_at else vm_w | replace(' on {time}', '') -%}
 {%- set vm_s = vm_icons[vm_g] ~ ' ' ~ (vm_s or vm_w) -%}
 {%- endif -%}
-<b>{{ vm_escape(vm_title) }}{% if vm_r %}, {{ vm_escape(vm_r) }}{% endif %}{% if vm_struck | default(false) %}{{ vm_over_title }}{% endif %}</b>
+<b>{{ vm_escape((vm_title | default('', true) | string | trim).rstrip('.') if vm_r else vm_title) }}{% if vm_r %}, {{ vm_escape(vm_r) }}{% endif %}{% if vm_struck | default(false) %}{{ vm_over_title }}{% endif %}</b>
 {%- if vm_t %}
 <blockquote>{% if vm_struck | default(false) %}<s>{{ vm_escape(vm_t) }}</s>{% else %}{{ vm_escape(vm_t) }}{% endif %}</blockquote>
 {%- endif %}

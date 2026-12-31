@@ -248,6 +248,16 @@ def to_tail(whom: str, lang: str = "en") -> str:
     return (w["to"] if w else " (to: {who})").format(who=whom)
 
 
+#: The end of a line that says whom (`to_tail`), in any language.
+_TAIL = re.compile("(?:" + "|".join(re.escape(to_tail("\0", lang)).replace(re.escape("\0"), "[^()]+")
+                                    for lang in ("en", *WORDS)) + ")$")
+
+
+def without_whom(line: str) -> str:
+    """A Status line without its "(to: …)" (`to_tail`), whatever its language: for a message whose title says whom."""
+    return _TAIL.sub("", line)
+
+
 def sep(lang: str = "en") -> str:
     """Between a step and the desk's words on a bottom line (notice.STEP_SEP in English)."""
     w = _w(lang)

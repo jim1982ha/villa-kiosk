@@ -846,10 +846,10 @@ def test_a_reopened_alert_counts_its_own_alerts_from_its_return(tmp_path):
     ev = {"blueprint": "critical_binary_trip", "rule_id": "automation.example_trip", "incident_id": "t-1",
           "phase": "opened", "label": "Leak", "entities": ["binary_sensor.example_leak"], "summary": "Leak"}
     desk.intake(store, ev, t0)
-    desk.intake(store, {**ev, "incident_id": "t-1b"}, t0 + timedelta(minutes=1))          # its first run: 2 alerts
+    desk.intake(store, {**ev, "incident_id": "t-1b", "summary": "Leak, kitchen"}, t0 + timedelta(minutes=1))          # its first run: 2 alerts
     desk.intake(store, {**ev, "phase": "resolved"}, t0 + timedelta(minutes=10))
     desk.intake(store, {**ev, "incident_id": "t-2"}, t0 + timedelta(minutes=14))          # back: the same number
-    out = desk.intake(store, {**ev, "incident_id": "t-2"}, t0 + timedelta(minutes=15))
+    out = desk.intake(store, {**ev, "incident_id": "t-2", "summary": "Leak, laundry"}, t0 + timedelta(minutes=15))
     (said,) = {m["status"] for m in out["ha_messages"]}
     assert said.startswith("Still there: 2 times since ") and said.endswith("18:34"), said
     assert json.loads(store.incident(1)["occurrences"])[0]["count"] == 2

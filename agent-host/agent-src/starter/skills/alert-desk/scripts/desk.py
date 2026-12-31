@@ -561,14 +561,13 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
     # problem as before?") — ⚠️ THE KIOSK'S SWITCH (owner, 2026-10-29; vesta_shared.maintenance.takes_up, the gate
     # every door asks): no longer a villa helper no screen showed. Only a NEW alert is held: one already open carries on
     # as before (its promise)
-    h = W.hear(store, ev, now, opens=lambda: takes_up(sev))
+    h = W.hear(store, ev, now, opens=lambda: takes_up(sev), blinks=lambda inc: blinks(inc, ev, now, sev, route))
     if h.verdict == W.LASTING:
         return still_lasting(store, h.incident, ev, now, out, params)
     if h.verdict == W.HELD_OFF:
         out["decision"] = "maintenance_mode"; store.audit("alert-desk", "suppressed_maintenance", ev); return out
     if h.verdict == W.OPEN:
         cur = h.incident
-        last = moment_key(h.last_seen)[0]
         out["incident_id"] = cur["id"]
         # ⚠️ WHAT IT SAYS NOW (owner, 2026-10-13, the house pump's #5: "last confirmed: 2026-10-01" every morning while
         # Home Assistant's own message said 2026-10-11): a repeat carries the alert's latest words, claim and priority
@@ -576,10 +575,18 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
         # ⚠️ EXPECTED WHILE NOBODY IS IN (owner, 2026-11-12, #167-P2): held, or no longer — before any repeat is told
         if cur["state"] == Incident.HELD or (cur["state"] in Incident.CHASED and does(sev, route) == "chase"):
             hold = expected(store, notes_of(cur), now, client)
-            if hold:
+            if hold and not (h.blinked and cur["state"] == Incident.HELD):
                 return held(store, cur, hold, now, out, zone, context=ev.get("_context_id"))
-            if cur["state"] == Incident.HELD:
+            if not hold and cur["state"] == Incident.HELD:
                 return unheld(store, cur, now, route, out, context=ev.get("_context_id"))
+        if h.blinked:
+            # ⚠️ A BLINK CHANGES NOTHING (owner, 2026-12-31, #398: a relay going off, answering, off again was "Still
+            # there: 20 times", a new card each time): not counted, no card redrawn, the villa's own message taken away
+            # where a card stands
+            out["ha_messages"] = [R.ha_message(cur["id"], details(notes_of(cur), cur["rule_id"]), ev.get("_context_id"),
+                                               stage="still", unchanged=True)]
+            out["decision"] = "blinked"
+            return out
         # the villa's time, written as every message writes one ("Mon 05/10/2026 08:00"): it showed "2026-10-03T00:00", UTC
         # since THIS run began: a reopened alert counts from its return, never from its first run (#125-P1)
         since = since_in(villa_time(cur.get("reopened_at") or cur["opened_at"], zone or "UTC"))
@@ -590,7 +597,7 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
         # ⚠️ THE RULE ALERTED AGAIN, NOT A REMINDER (owner, 2026-10-17, #45: "Reminder sent 11:38 to Owner & FM" — the
         # load had moved from phase C to phase B and the villa's rule alerted again; a reminder is the desk's own chase)
         out["ha_messages"] = [R.ha_message(cur["id"], context=ev.get("_context_id"), stage="still", **about(cur, status))]
-        if (moment_key(now)[0] - last) < timedelta(minutes=route["cooldown_min"]):
+        if _inside_cooldown(h.last_seen, now, route):
             out["decision"] = "counted"  # repeat inside the cooldown: no message of the desk's own
             return out
         out["decision"] = "repeat"
@@ -620,6 +627,31 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
     out["send"] += tell(sev, "new", incident=iid, ladder=route.get("ladder", True), text=text)
     _ladder(store, iid, ev, now, sev, route, out)
     return out
+
+
+def _inside_cooldown(last_seen: str, now: datetime, route: dict) -> bool:
+    """Is a repeat at `now` within its route's cooldown_min of when its alert was last seen?"""
+    return (moment_key(now)[0] - moment_key(last_seen)[0]) < timedelta(minutes=route["cooldown_min"])
+
+
+#: A date, a time of day, or a reading with its unit: what moves in an alert's words while it says the same thing.
+MOVES = re.compile(r"\b\d{1,4}[/-]\d{1,2}[/-]\d{1,4}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b"
+                   r"|(?<![\w.])-?\d+(?:[.,]\d+)*\s?(?:%|°\s?[CF]?|(?:[kM]?W|kWh|VA|V|A|[KMG]i?B|ppm|hPa|lx|min|ms|s|h|d)\b)")
+
+
+def _said_of(p: dict) -> tuple:
+    """What an alert (its event, or its incident's notes `p`) says, its readings and times aside (MOVES): its words and
+    its devices. ⚠️ A NUMBER IN A NAME STAYS (review, 2026-12-31): "Pump 2 is off" after "Pump 1 is off", both watched
+    by one automation, was the same thing said, and its message was taken away."""
+    words = MOVES.sub("", str(p.get("summary") or p.get("message") or ""))
+    return " ".join(words.split()), frozenset(named_in(p) or ())
+
+
+def blinks(inc: dict, ev: dict, now: datetime, sev: str, route: dict) -> bool:
+    """Does alert `ev` only blink open alert `inc` (as it stood before): back within its cooldown at the same priority,
+    saying the same thing (_said_of), of a kind that can blink (rules.yaml `blinks`)? Seen at each blink, so a device blinking for hours stays one alert."""
+    return (route.get("blinks", True) and inc["severity"] == sev and _inside_cooldown(inc["last_seen_at"], now, route)
+            and _said_of(notes_of(inc)) == _said_of(ev))
 
 
 def expected(store: Store, p: dict, now: datetime, client) -> demand.Hold | None:

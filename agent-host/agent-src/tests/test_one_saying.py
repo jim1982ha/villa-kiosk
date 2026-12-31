@@ -70,18 +70,18 @@ def test_the_heading_names_the_incident_first_and_what_was_sent_to_whom(tmp_path
     # it stands (owner, 2026-10-13: in the same block, and "To:" says roles, never names)
     text = v.tg.sent[-1][1]
     # its title says whom this copy went to (owner, 2026-11-12), on the one first line (owner, 2026-12-07)
-    assert text.split("\n")[0] == "#21, Owner (existing)", text
+    assert text.split("\n")[0] == "#21, Owner (escalation)", text
     # its own step on its one bottom line: what, when, to whom (owner, 2026-10-16); Telegram shows where it stands
     # alone (owner, 2026-12-07)
-    assert re.fullmatch(r"⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, x \(to: Owner\)", last_line(text)), text
+    assert re.fullmatch(r"⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, x", last_line(text)), text
     assert "Alert sent" not in text and "Status:" not in text, text
     # the VESTA UI card tells every step before it, a dash per line, whoever it went to (the incident's one story)
     status_block = "\n".join(story(v, OWNER, 21))
     assert re.fullmatch(r"- Alert sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: FM\)\n"
                         r"- Reminder sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: FM\)\n"
-                        r"⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, x \(to: Owner\)", status_block), status_block
+                        r"⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, x", status_block), status_block
     # the FM's chat keeps its reminder: the escalation was not meant for it (owner, 2026-11-20, live #201)
-    assert re.fullmatch(r"⚙️ Reminder sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, Reminder \(to: FM\)",
+    assert re.fullmatch(r"⚙️ Reminder sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, Reminder",
                         last_line(v.thread.shown(21)[FM]["text"])), v.thread.shown(21)[FM]["text"]
     assert not any(w in text for w in ("For:", "First time seen", ", to ", "Follow Up", "-------"))
 
@@ -235,7 +235,7 @@ def test_one_incident_one_picture_in_every_chat_of_the_same_people(tmp_path):
     text = shown[FM]
     # whom this copy went to (owner, 2026-11-12: the reminder, to the FM), never a name (owner, 2026-10-13)
     assert text.startswith("#5, FM (existing)\n") and \
-        re.search(r"\n⚙️ Reminder sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, No answer after 15min \(to: FM\)$", text), text
+        re.search(r"\n⚙️ Reminder sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, No answer after 15min$", text), text
     # the group: neither sent the reminder nor edited, its buttons kept (owner, 2026-11-20, live #201)
     first_group = next(t for c, t, _ in v.tg.sent if c == GROUP)
     assert not [c for c, _, _ in v.tg.sent[3:] if c == GROUP] and first_group.startswith("#5, Owner & FM (new)\n")

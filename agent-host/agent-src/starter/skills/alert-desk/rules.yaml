@@ -3,7 +3,8 @@
 # agent's own villa-silent watch) are matched by rule id prefix. First match wins.
 # Severity: P1 owner and FM now, P2 FM now, P3 FM digest, P4 report only.
 # cooldown_min: a repeat of the same rule on the same entity inside the cooldown
-# is counted, not re-sent.
+# is counted, not re-sent. One that says nothing new (same words, readings and times aside, same devices, same
+# priority) changes nothing at all: a device going off and on. `blinks: false`: a kind whose every alert is news.
 #
 # Nothing here names a device. The entity comes with the event.
 
@@ -33,6 +34,7 @@ routes:
   - blueprint: critical_system
     severity: P2
     cooldown_min: 720  # How long after an alert of a guarded automation found off or missing a repeat on the same device is counted, not sent again.
+    blinks: false  # each one is a restart of the villa's system: news every time, never a device going off and on
   - prefix: critical_internet
     severity: P1
     cooldown_min: 30  # How long after the villa-silent alert (no contact with the villa's system) a repeat is counted, not sent again.

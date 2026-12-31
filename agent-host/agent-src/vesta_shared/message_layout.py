@@ -39,8 +39,9 @@ from .message_format import (AND, MARK_ICONS, OVER_WORD, ROLE_SHORT, ROLE_WORDS,
 from .messaging import tg_len
 
 #: An alert's first line: "#9-P2, Owner & FM (existing)" (`head_line`; one sent before 2026-12-07, its "To:" on the
-#: line under it: "#9-P2 (existing)").
-INCIDENT_TITLE = re.compile(r"#\d+(?:-P\d)?(?:, [^\n]+?)? \((new|existing|watch|closed)\)")
+#: line under it: "#9-P2 (existing)"). An escalated one still open says no word (`head_line`): group 1 is None.
+INCIDENT_TITLE = re.compile(r"#\d+(?:-P\d)?(?:(?:, [^\n]+?)? \((new|existing|cleared|watch|closed)\)"
+                            rf"|, [^\n]*{re.escape(WHY_ESCALATION)}[^\n(]*)")
 
 
 #: ⚠️ WHAT STANDS BEFORE THE BOTTOM LINE — ONE LINE BREAK, NO EMPTY LINE (owner, 2026-10-25: "remove the skipped line
@@ -85,10 +86,21 @@ def bottom_at(text: str, after: int = 0) -> int | None:
     return at if any(last.startswith(f"{m} ") for m in marks) else None
 
 
+#: A stage a title says in another word than its key. ⚠️ "(cleared)", NEVER "(watch)" (owner, 2026-12-31, #399): the
+#: line under it says "Cleared at 12:30: back to normal. Watch 1h.". The key stays "watch" (records, the tablet's stage).
+SHOWN_WORD = {"watch": "cleared"}
+
+
+def stage_said(shown: str | None) -> str | None:
+    """The stage a title's word says (SHOWN_WORD read back); "watch" itself in a title sent before 2026-12-31."""
+    return next((k for k, w in SHOWN_WORD.items() if w == shown), shown)
+
+
 def title_with(title: str, word: str | None) -> str:
-    """A title with where its message stands, the ONE way a title says it: "#9-P2 (existing)", "#92-P2 (closed)", and
-    the villa's own message that is over, "🔔 Visitor at Parking Doorbell (closed)" (OVER_WORD)."""
-    return f"{title} ({word})" if word else title
+    """A title with where its message stands (`word`: its stage), the ONE way a title says it: "#9-P2 (existing)",
+    "#92-P2 (cleared)" (SHOWN_WORD), "#92-P2 (closed)", and the villa's own message that is over, "🔔 Visitor at Parking
+    Doorbell (closed)" (OVER_WORD)."""
+    return f"{title} ({SHOWN_WORD.get(word, word)})" if word else title
 
 
 def head_line(title: str, to: str | None, word: str | None = None) -> str:
@@ -98,8 +110,15 @@ def head_line(title: str, to: str | None, word: str | None = None) -> str:
 
     ⚠️ "To:" IN THE TITLE (owner, 2026-12-07: "move the To: … line into the first line … #287-P1, Owner & FM (closed)";
     2026-12-08: every message, a title with no "#N-Pn" too): a message read its title, then "To: Owner & FM" on a line
-    of its own. A title's closing full stop goes before whom ("… on 11/10/2026, FM")."""
+    of its own. A title's closing full stop goes before whom ("… on 11/10/2026, FM").
+
+    ⚠️ ONE STATE, LAST (owner, 2026-12-31: "Owner (new), Owner (escalation), Owner (cleared), Owner (closed)" — the same
+    for the FM or both): "#398-P2, Owner (escalation) (existing)" said two. An escalated alert's state is its escalation
+    while it is open ("Owner & FM (escalation)"), then "(cleared)" or "(closed)" alone. `split_head` reads it back."""
     title = (title or "").strip()
+    if word and WHY_ESCALATION in (to or ""):
+        to = to.replace(WHY_ESCALATION, "")
+        word = WHY_ESCALATION.strip(" ()") if word == "existing" else word
     return title_with(f"{title.rstrip('.')}, {to.strip()}" if to and to.strip() else title, word)
 
 
@@ -111,15 +130,21 @@ def _heading() -> re.Pattern:
     one = "|".join(re.escape(w) for w in sorted({*ROLE_SHORT.values(), *ROLE_WORDS.values()}, key=len, reverse=True))
     one = rf"(?:{one})(?:{re.escape(WHY_ESCALATION)})?"
     whom = rf"{one}(?:{re.escape(AND)}{one})*|this chat|digest|log"
-    words = "|".join(re.escape(w) for w in sorted({"new", "existing", "watch", "closed", OVER_WORD}))
+    words = "|".join(re.escape(w) for w in sorted({"new", "existing", "watch", *SHOWN_WORD.values(), "closed", OVER_WORD}))
     return re.compile(rf"(.*\S), ({whom})(?: \(({words})\))?")
 
 
 def split_head(line: str) -> tuple[str, str, str | None] | None:
     """(title, whom, word) of a first line written by head_line ("🔔 Visitor at Parking Doorbell, Owner & FM (closed)"
-    → ("🔔 Visitor at Parking Doorbell", "Owner & FM", "closed")); None for a line that does not say whom."""
+    → ("🔔 Visitor at Parking Doorbell", "Owner & FM", "closed")); None for a line that does not say whom. An escalated
+    alert's line without a word is an "existing" one (head_line)."""
     m = _heading().fullmatch((line or "").strip())
-    return (m.group(1), m.group(2), m.group(3)) if m else None
+    if not m:
+        return None
+    title, whom, word = m.groups()
+    if word is None and WHY_ESCALATION in whom and re.fullmatch(r"#\d+(?:-P\d)?", title):
+        word = "existing"
+    return title, whom, stage_said(word)
 
 
 def _head_lines(lines: list[str]) -> int:

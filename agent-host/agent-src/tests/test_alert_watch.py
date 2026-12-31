@@ -1,6 +1,6 @@
 """A closed alert's watch, one owner (vesta_shared.alert_watch; architecture review, 2026-10-26: "a closed alert says
 'it did not come back' when it did"). Every close goes through one operation that carries or drops the watch, and every
-reader asks it: the desk's closing words and its reopening of the same number, the Cockpit's confirmsBy, the "(watch)"
+reader asks it: the desk's closing words and its reopening of the same number, the Cockpit's confirmsBy, the "(cleared)"
 title, the watch's last word. Driven through the desk (close → time → event), never by seeding a close's notes — except
 for the records older versions already wrote. Invented entities."""
 from __future__ import annotations
@@ -43,7 +43,7 @@ def watchdog():
 
 
 def seen(store, iid, now):
-    """What each reader says of closed `iid` at `now`: (until, the Cockpit's confirmsBy, the "(watch)" title)."""
+    """What each reader says of closed `iid` at `now`: (until, the Cockpit's confirmsBy, the "(cleared)" title)."""
     task = store.last_task(f"incident:{iid}")
     return (W.until(store.incident(iid)), task and Problems(store).confirms_by(task, now=now),
             Incidents(store.path).watching(iid, now))
@@ -79,7 +79,7 @@ def test_the_villa_back_online_is_never_told_it_did_not_come_back_when_it_did(tm
 
 def test_a_close_older_versions_watched_ends_without_saying_it_did_not_come_back(tmp_path):
     # a villa-silent close written by an older desk, with the watch every open alert carried: its alert came back as
-    # #2 during that watch — the watch ends, nothing false is said, and its title stops being "(watch)"
+    # #2 during that watch — the watch ends, nothing false is said, and its title stops being "(cleared)"
     store = Store(str(tmp_path / "s.sqlite"))
     first = store.new_incident(SILENT, "critical_internet---villa_silent", "agent", "P1", {"message": "x"}, T0.isoformat())
     store.note(first, {Notes.WATCH_MINUTES: 240.0}, state="recovered", closed_at=(T0 + timedelta(minutes=47)).isoformat())
@@ -201,7 +201,7 @@ def test_a_watch_an_older_desk_carried_still_reads(tmp_path):
 
 
 def test_a_watch_nobody_ended_is_watched_as_long_as_the_desk_leaves_it(tmp_path, monkeypatch):
-    # the "(watch)" title kept a day typed in the engine; the desk leaves a watch after alerts.late_close_days
+    # the "(cleared)" title kept a day typed in the engine; the desk leaves a watch after alerts.late_close_days
     store = Store(str(tmp_path / "s.sqlite"))
     iid = desk.intake(store, door(), T0, occupancy_reader=lambda: "occupied")["incident_id"]
     desk.intake(store, door(phase="resolved"), T0)

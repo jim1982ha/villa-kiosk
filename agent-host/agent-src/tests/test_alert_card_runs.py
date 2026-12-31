@@ -85,7 +85,7 @@ def same_line(a: str, b: str) -> bool:
 
 def to_of(text: str) -> str:
     """Whom an alert's copy is to, as its title says it: "#1-P2, FM (existing)" → "FM" (owner, 2026-12-07)."""
-    return re.fullmatch(r"#\S+, (.+) \((?:new|existing|watch|closed)\)", title(text)).group(1)
+    return re.fullmatch(r"#\S+, (.+?)(?: \((?:new|existing|cleared|closed)\))?", title(text)).group(1)
 
 
 def test_to_follows_the_priority_never_the_chat_the_rule_posts_in(agent):
@@ -107,11 +107,14 @@ def test_an_escalated_alert_names_the_owner_in_his_group_until_it_is_closed(agen
     rule(agent, "opened", 1, 500)
     tick(agent, 20)
     tick(agent, 50)
+    # one state at a time (owner, 2026-12-31, #398): "(escalation)" while open, then "(cleared)", "(closed)"
+    assert title(card(agent, GROUP)) == "#1-P2, Owner (escalation)"
+    assert title(card(agent, FM_CHAT)) == "#1-P2, FM (existing)"
     rule(agent, "resolved", 1, None)
-    assert title(card(agent, GROUP)) == "#1-P2, Owner (escalation) (watch)"
-    assert title(card(agent, FM_CHAT)) == "#1-P2, FM (watch)"
+    assert title(card(agent, GROUP)) == "#1-P2, Owner (cleared)"
+    assert title(card(agent, FM_CHAT)) == "#1-P2, FM (cleared)"
     tick(agent, 400)
-    assert title(card(agent, GROUP)) == "#1-P2, Owner (escalation) (closed)"
+    assert title(card(agent, GROUP)) == "#1-P2, Owner (closed)"
     assert title(card(agent, FM_CHAT)) == "#1-P2, FM (closed)"
 
 
@@ -122,7 +125,7 @@ def test_an_answer_in_the_group_never_widens_to(agent):
     run(agent.on_ha_event("telegram_callback", {"id": "cb", "data": "i:1:done", "chat_id": GROUP, "user_id": OWNER,
                                                 "message": {"message_id": 500, "chat": {"id": GROUP}}, "bot": BOT}))
     assert agent.tg.toasts, "a press on the rule's own copy, taken over, is the agent's to answer"
-    assert "(watch)" in card(agent, GROUP).split("\n")[0], card(agent, GROUP)     # closed, watched (owner, 2026-10-25)
+    assert "(cleared)" in card(agent, GROUP).split("\n")[0], card(agent, GROUP)     # closed, watched (owner, 2026-10-25)
     assert to_of(card(agent, GROUP)) == "FM", card(agent, GROUP)
     # the VESTA UI card tells every step, each to whom it went: the FM's alone
     hist = agent.notices.history_lines(1)
@@ -306,7 +309,7 @@ def test_the_late_all_clear_of_an_alert_the_desk_closed_leaves_its_cards_as_they
 
 def test_not_a_problem_is_closed_at_once_and_its_rules_repeats_are_lines_of_its_card(agent):
     # owner, 2026-11-21 (#210: "Shouldn't it become closed directly?"): the Cockpit put its fault under Closed at once
-    # while Telegram said "(watch)" for 1h. Closed at once, no watch, the same on both
+    # while Telegram said "(cleared)" for 1h. Closed at once, no watch, the same on both
     rule(agent, "opened", 1, 500, priority="P1")
     run(agent.on_ha_event("telegram_callback", {"id": "cb", "data": "i:1:not_a_problem", "chat_id": GROUP,
                                                 "user_id": OWNER, "message": {"message_id": 500, "chat": {"id": GROUP}},
@@ -378,7 +381,7 @@ def test_a_run_that_came_back_starts_at_a_back_at_line_and_a_reminder_carries_it
     assert set(agent.thread.shown(1)) == {GROUP, FM_CHAT}
     back = card(agent, GROUP)
     assert back.startswith("#1-P2, FM (existing)\n")
-    assert re.fullmatch(rf"Back at {T}, 2nd time in 7 days \(to: FM\)",
+    assert re.fullmatch(rf"Back at {T}, 2nd time in 7 days",
                         status(back).removeprefix("⚙️ ")), status(back)
     before = card(agent, GROUP)
     tick(agent, 20)                                     # the reminder: to the FM alone
@@ -387,7 +390,7 @@ def test_a_run_that_came_back_starts_at_a_back_at_line_and_a_reminder_carries_it
     assert card(agent, GROUP) == before and card(agent, FM_CHAT) != before
     group = card(agent, FM_CHAT)                        # the FM's copy tells it
     # point 1: the bottom line says its own step — never "Reminder: no answer after 15min" alone under 18:03
-    assert re.fullmatch(rf"⚙️ Reminder sent {T}, No answer after 15min \(to: FM\)", status_lines(agent, FM_CHAT)[-1]), group
+    assert re.fullmatch(rf"⚙️ Reminder sent {T}, No answer after 15min", status_lines(agent, FM_CHAT)[-1]), group
     lines = status_lines(agent, FM_CHAT)
     # ... and is told once: the history above it stops before it (drawn as it stood before this step)
     assert sum("Reminder sent" in ln for ln in lines) == 1, lines
@@ -403,7 +406,7 @@ def test_a_run_that_came_back_starts_at_a_back_at_line_and_a_reminder_carries_it
     fm_before = card(agent, FM_CHAT)
     tick(agent, 50)                                     # the escalation: to the owner — in the group, not the FM's chat
     lines = status_lines(agent, GROUP)
-    assert re.fullmatch(rf"⚙️ Escalation sent {T}, No answer from FM, 50min after the alert \(to: Owner\)", lines[-1]), lines
+    assert re.fullmatch(rf"⚙️ Escalation sent {T}, No answer from FM, 50min after the alert", lines[-1]), lines
     # the VESTA UI card, everyone's, tells every step before it, the FM's reminder too; the group's message never
     # showed the reminder (owner, 2026-11-20, live #201); the escalation leaves the FM's copy as it was
     assert re.fullmatch(rf"- Alert sent {T} \(to: FM\)", lines[0]) and lines[2].startswith("- Back at "), lines
@@ -531,3 +534,23 @@ def test_a_new_number_of_an_alert_seen_this_week_says_so_on_its_card(agent):
     rule(agent, "opened", 2, 500)
     hist = agent.notices.history_lines(old + 1)
     assert re.fullmatch(rf"- Alert sent {T}, 2nd time in 7 days \(to: FM\)", hist[0]), hist
+
+
+def test_an_end_naming_every_sensor_goes_on_the_card_of_the_one_that_was_wet(agent):
+    # owner, 2026-12-31, live #388: the kitchen sensor's leak, the villa's system restarted while it was wet (its run
+    # has another id after it), then the rule's "2 of 2 back to normal" for both its sensors stayed a message of its
+    # own, without the alert's number, never closed
+    leak, both = ["binary_sensor.kitchen_leak"], ["binary_sensor.laundry_leak", "binary_sensor.kitchen_leak"]
+    rule(agent, "opened", 1, 500, priority="P1", entities=leak, rule_uid="77")
+    rule(agent, "resolved", 2, 501, priority="P1", entities=both, rule_uid="77")
+    assert title(card(agent, GROUP)) == "#1-P1, Owner & FM (cleared)"
+    assert bottom(card(agent, GROUP)).startswith("✅ Cleared"), card(agent, GROUP)
+
+
+def test_an_end_of_other_sensors_leaves_the_alert_open(agent):
+    # the same rule's end that does not name the wet sensor, and another rule's end that does: neither ends it
+    leak, other = ["binary_sensor.kitchen_leak"], ["binary_sensor.laundry_leak", "binary_sensor.garage_leak"]
+    rule(agent, "opened", 1, 500, priority="P1", entities=leak, rule_uid="77")
+    rule(agent, "resolved", 2, None, priority="P1", entities=other, rule_uid="77")
+    rule(agent, "resolved", 3, None, priority="P1", entities=leak + other, rule_uid="78", rule_id="automation.other")
+    assert title(card(agent, GROUP)) == "#1-P1, Owner & FM (new)"

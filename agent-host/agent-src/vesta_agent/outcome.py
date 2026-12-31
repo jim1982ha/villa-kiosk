@@ -579,6 +579,12 @@ class Outcome:
             found, repeated_in = await self.closed.villa_messages(int(iid), h, found)
             out += [(c, self.notices.went_to(int(iid), c, told, also) if self.notices else set(told or ()))
                     for c in repeated_in]
+        if h.get("unchanged") and self.thread is not None:
+            # ⚠️ A BLINK CHANGES NOTHING (owner, 2026-12-31, #398: "Still there: 20 times"): each card stays as it is
+            held_in = [(c, m) for c, m in found if await self.thread.leaves_card(int(iid), c, m, look=True)]
+            found = [x for x in found if x not in held_in]
+            if held_in and not found:
+                return out
         for chat, mid in found:
             # Home Assistant's own alert, taken over: the incident's text, the earlier messages' times, its buttons
             kb = self.buttons.keyboard(int(iid), chat, skill_name) if skill_name and self.buttons.open(iid) else None

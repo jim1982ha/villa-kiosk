@@ -66,7 +66,7 @@ def test_a_villa_press_vesta_missed_at_start_is_never_answered_late_by_vesta(tmp
     late = missed_at_start.Missed(datetime.now(timezone.utc) - timedelta(hours=1), "telegram_callback", q)
     n = len(v.tg.sent)
     play(v, lambda v: v._too_late(late))
-    assert len(v.tg.sent) == n, "no 'VESTA was restarting when you pressed …' for the villa's own button"
+    assert len(v.tg.sent) == n, "no 'VESTA was not connected when you pressed …' for the villa's own button"
 
 
 # ---------------------------------------------------------------------------------------------- owner: pending

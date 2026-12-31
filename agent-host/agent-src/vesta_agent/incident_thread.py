@@ -704,14 +704,25 @@ class IncidentThread:
         rec = self.state.incident_message(iid, chat)
         return bool(rec and rec.get("mid") and not rec.get("gone") and int(rec["mid"]) != int(mid))
 
-    async def leaves_card(self, iid: int | str, chat: int, mid: int) -> bool:
-        """The villa's own message `mid` in `chat` about incident `iid`, closed already, never replaces the chat's card:
+    async def leaves_card(self, iid: int | str, chat: int, mid: int, look: bool = False) -> bool:
+        """The villa's own message `mid` in `chat` about incident `iid` (closed already, or only blinking) never replaces the chat's card:
         it goes (`_retire`), remembered as replaced so it is never taken over. False when the chat holds no live card of
-        it (`holds`: the caller takes `mid` over as its card there)."""
+        it (`holds`: the caller takes `mid` over as its card there).
+
+        ⚠️ `look`: IS THE CARD STILL THERE? (review, 2026-12-31): deleted in its chat by a person, then its device
+        blinked, and the villa's message went too: the open alert had no message left. The card is shown again as it is
+        (Telegram changes nothing); told it is gone, it is recorded so."""
         async with self._lock(iid):
             if not self.holds(iid, chat, mid):
                 return False
             rec = self.state.incident_message(iid, chat)
+            if look and self.edit and rec.get("text") and rec["mid"] != UNSENT_MID:
+                kb = rec.get("kb") if rec.get("buttons") and not rec.get("settled") else None
+                said = await (self.edit(chat, rec["mid"], rec["text"], kb) if kb else self.edit(chat, rec["mid"], rec["text"]))
+                if said is GONE:
+                    log.info("%s in chat %s: message %s is no longer there", iid, chat, rec["mid"])
+                    self.state.set_incident_message(iid, chat, {**rec, "gone": True})
+                    return False
             gone = await self._retire(iid, chat, mid)
             log.info("%s in chat %s: the villa's message %s %s, its card %s kept", iid, chat, mid,
                      "deleted" if gone else "now a pointer" if self.edit else "kept", rec["mid"])

@@ -43,9 +43,9 @@ class Incidents:
         return bool((self._get(iid) or {}).get("closed_at"))
 
     def watching(self, iid: int, now: datetime | None = None) -> bool:
-        """Is closed incident `iid` still watched (its copies titled "(watch)", owner 2026-10-25)? The one answer
+        """Is closed incident `iid` still watched (its copies titled "(cleared)", owner 2026-10-25)? The one answer
         (vesta_shared.alert_watch.watching), the one the desk's last word and the Cockpit's confirmsBy read.
-        ⚠️ A DAY TYPED HERE (architecture review, 2026-10-26): a watch nobody ended was "(watch)" for one day written
+        ⚠️ A DAY TYPED HERE (architecture review, 2026-10-26): a watch nobody ended was "(cleared)" for one day written
         here, while the desk left it after its own setting (alerts.late_close_days)."""
         inc = self._get(iid)
         return bool(inc) and alert_watch.watching(inc, now)

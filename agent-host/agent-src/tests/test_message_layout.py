@@ -100,10 +100,16 @@ def test_a_message_written_from_its_parts_reads_back_to_the_same_parts():
             ("🔔 Visitor at Parking Doorbell", "Owner & FM", "Someone is at the door.", "⚠️ New alert", None),
             ("🔔 Visitor at Parking Doorbell", "FM", "Someone is at the door.\nNobody answered.",
              "✅ Opened at 15:35:55 at the gate", "closed"),
-            ("#9-P2", "Owner (escalation) & FM", "🚪 Gate relay released\nWhat to do: check it.", "⚙️ Still open",
+            ("#9-P2", "Owner & FM (escalation)", "🚪 Gate relay released\nWhat to do: check it.", "⚙️ Still open",
              "existing")]:
         sent = F.framed(title, to, text, bottom, word)
         assert F.read_back(sent) == (F.title_with(title, word), to, text.split("\n"), [bottom]), sent
+    # one state, last, whoever was escalated to (owner, 2026-12-31)
+    assert [F.head_line("#9-P2", "Owner (escalation) & FM", w) for w in ("existing", "watch", "closed")] == \
+        ["#9-P2, Owner & FM (escalation)", "#9-P2, Owner & FM (cleared)", "#9-P2, Owner & FM (closed)"]
+    # …and one sent before says its two: still an alert's title, its state the last
+    assert F.INCIDENT_TITLE.fullmatch("#9-P2, Owner (escalation) (watch)")
+    assert F.split_head("#9-P2, Owner (escalation) (watch)") == ("#9-P2", "Owner (escalation)", "watch")
     # a message sent before 2026-12-08 ("To:" under its title, "Status:" above its lines) reads as the same parts
     assert F.read_back("🔔 Visitor\nTo: FM\nSomeone is at the door.\nStatus:\n- Alert sent\n⚠️ New alert") == (
         "🔔 Visitor", "FM", ["Someone is at the door."], ["- Alert sent", "⚠️ New alert"])

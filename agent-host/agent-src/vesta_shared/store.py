@@ -403,8 +403,9 @@ class Store:
         self.db.commit()
         return c.lastrowid
 
-    def touch_incident(self, iid: int, at: str | None = None):
-        self.db.execute("UPDATE incidents SET count=count+1, last_seen_at=? WHERE id=?", (at or _now(), iid))
+    def touch_incident(self, iid: int, at: str | None = None, counted: bool = True):
+        """Incident `iid` seen again at `at`: one more time of it, unless it only blinked (`counted` False)."""
+        self.db.execute("UPDATE incidents SET count=count+?, last_seen_at=? WHERE id=?", (int(counted), at or _now(), iid))
         self.db.commit()
 
     def update_incident(self, iid: int, **fields):

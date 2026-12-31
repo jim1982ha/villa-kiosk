@@ -26,7 +26,7 @@ def test_need_help_is_said_once_in_every_chat_and_on_the_tablet(tmp_path, chat, 
     for c, words in said.items():
         lines = status(v, c)
         assert sum(words in ln for ln in lines) == 1, (c, lines)
-    assert status(v, GROUP)[-1].endswith(": Owner is asked to act. (to: Owner)"), status(v, GROUP)
+    assert status(v, GROUP)[-1].endswith(": Owner is asked to act."), status(v, GROUP)
     card = k.messages["incident:1"]["status"]                       # the tablet's card, in English
     assert sum("Need help at" in ln for ln in card) == 1 and card[-1].endswith("Owner is asked to act."), card
     # once something follows, the press keeps its own line: who asked for help is never lost

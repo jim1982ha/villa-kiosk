@@ -77,6 +77,12 @@ def test_home_assistants_layout_is_the_agents_layout_and_style():
         assert "Status:" not in plain and "To:" not in plain
 
 
+def test_a_titles_full_stop_goes_before_the_name():
+    # owner, 2026-12-31: "The villa's system restarted., FM"
+    first = _render("♻️ The villa's system restarted.", "FM", "Left off: x.", "⚠️ New alert").split("\n")[0]
+    assert html.unescape(first) == "<b>♻️ The villa's system restarted, FM</b>"
+
+
 def test_to_is_a_role_the_rule_names_else_every_role_as_an_alert_card_says_it():
     # owner, 2026-10-13: a role — never a name. Architecture review, 2026-10-17: said as the agent's alert card says it
     # ("Owner & FM"), however the rule wrote it. Owner, 2026-11-03: the villa-wide "VESTA alert audience" helper is

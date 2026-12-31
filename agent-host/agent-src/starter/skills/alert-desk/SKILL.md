@@ -52,7 +52,8 @@ decides alone to act on the villa.
 
 The decision is one of:
 - `maintenance_mode`: the villa's maintenance mode is on (the VESTA Kiosk's switch, Advanced Settings › System), nothing sent unless P1.
-- `counted`: the same automation on the same entity is already open and inside its cooldown. Nothing sent.
+- `counted`: the same automation on the same entity is already open and inside its cooldown, and says something new. Its card is updated, nothing sent.
+- `blinked`: the same, saying nothing new (readings and times aside). Nothing changes: not counted, its card as it was, the villa's repeated message removed.
 - `repeat`: open and past the cooldown: one "still there, N times since" message to the roles its
   priority reaches (as the first alert), with the villa system's latest words and claim.
 - `new`: the roles its priority reaches (rules.yaml `people_roles`) get the message, the asked role's

@@ -259,7 +259,7 @@ def settle(incident: int, note: str, mark: str | None = None, note_in: dict | No
 def ha_message(incident: int, text: str, context: str | None, stage: str | None = None, status: str | None = None,
                status_in: dict | None = None, messages=None, takes=None, at: str | None = None,
                alone: bool = False, as_it_stands: bool = False, after_close: bool = False,
-               since: str | None = None) -> dict:
+               since: str | None = None, unchanged: bool = False) -> dict:
     """Home Assistant's own messages of the automation run `context` (the event's context) become `incident`'s
     messages, rewritten as `text` under the incident's heading, like every other notice about it (`stage`: STAGES;
     `status_in`: as `message`'s). A message about an incident closed already is `closed_already`'s.
@@ -274,6 +274,9 @@ def ha_message(incident: int, text: str, context: str | None, stage: str | None 
     no chat's message taken over or sent — ⚠️ A VISIT THAT ENDED WHILE VESTA WAS AWAY (owner's drill, 2026-11-07, #138):
     the villa's cards are final, VESTA records the visit and the tablet shows its one card.
 
+    `unchanged`: the run says nothing its alert's card does not say already (a device blinking): a chat holding a card
+    keeps it as it is and the run's message goes; a chat holding none takes the message over, its only copy.
+
     `since`: since when its problem lasts (ISO), a lasting repeat's: its Status line counts the repeats from it
     (`closed_already` passes it). `as_it_stands`, `after_close`: AN OLDER DESK'S SHAPE ONLY (before 2026-12-13), kept so
     a starter skill edited on a villa (updates keep it) still runs on this engine — its message about an alert closed
@@ -282,7 +285,7 @@ def ha_message(incident: int, text: str, context: str | None, stage: str | None 
     m = {"incident_id": int(incident), "text": text, "context": context,
          **({"status": status, **_in("status_in", status_in)} if status else {}),
          **({"as_it_stands": True} if as_it_stands else {}), **({"after_close": True} if after_close else {}),
-         **({"since": str(since)} if since else {})}
+         **({"since": str(since)} if since else {}), **({"unchanged": True} if unchanged else {})}
     if messages is not None:
         m["messages"] = [[int(c), int(mid)] for c, mid in messages]
     if takes:

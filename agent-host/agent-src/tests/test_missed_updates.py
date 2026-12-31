@@ -91,8 +91,8 @@ def test_a_press_older_than_the_limit_gets_one_line_instead(tmp_path, monkeypatc
     catch_up(v, NOW - timedelta(minutes=25))
     assert handled == []
     said = [t for _, t, _ in v.tg.sent]
-    assert said == ["VESTA was restarting when you pressed Done on #7; press it again.",
-                    "VESTA was restarting when you sent this; send it again if you still need an answer."]
+    assert said == ["VESTA was not connected when you pressed Done on #7; press it again.",
+                    "VESTA was not connected when you sent this; send it again if you still need an answer."]
     catch_up(v, NOW - timedelta(minutes=25))                              # never said twice
     assert len(v.tg.sent) == 2
 

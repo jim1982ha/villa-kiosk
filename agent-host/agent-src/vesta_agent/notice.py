@@ -242,7 +242,7 @@ class Notices:
         self.began = began or (lambda _iid: None)
         # until when an open visit is monitored (incidents.Incidents.monitored_until, ISO): its bottom line says it
         self.monitored_until = monitored_until or (lambda _iid: None)
-        # whether a closed incident is still watched (incidents.Incidents.watching): its copies read "(watch)", then
+        # whether a closed incident is still watched (incidents.Incidents.watching): its copies read "(cleared)", then
         # "(closed)" once the desk said its watch is over (owner, 2026-10-25)
         self.watching = watching or (lambda _iid: False)
         # how many times an incident alerted in AGAIN_DAYS, as its skill stored it (problems.incident_runs): a "back"
@@ -486,7 +486,9 @@ class Notices:
         mine = set(chat_roles or ())
         says_whom = bool(step) and said["stage"] in STEPS and STEPS[said["stage"]].timed
         if step and (says_whom or not mine or step & mine):
-            return audience_why(step, wanted)
+            # an escalation says so whatever its priority reaches (owner, 2026-12-31: "Owner (escalation)"; a P1, sent to
+            # the owner from the start, read "Owner (existing)" over "Escalation sent")
+            return audience_why(step, set(ROLE_WORDS) - step if said["stage"] == ESCALATED_STAGE else wanted)
         history = self.state.incident_history(incident) if history is None else history
         if mine:
             sent = set(also or ()) & set(ROLE_WORDS)
@@ -697,7 +699,7 @@ class Notices:
         if stage and (STEPS[stage].title if stage in STEPS else EXISTING) != "closed":
             return STEPS[stage].title if stage in STEPS else EXISTING
         try:
-            # a closing step says what every other copy says: "(watch)" while it is watched (owner, 2026-10-25)
+            # a closing step says what every other copy says: "(cleared)" while it is watched (owner, 2026-10-25)
             if stage or self.closed(int(incident)):
                 return "watch" if self.watching(int(incident)) else "closed"
         except Exception:  # noqa: BLE001 — the heading is written without it, never not at all

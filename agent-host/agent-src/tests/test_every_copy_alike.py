@@ -64,7 +64,7 @@ def test_alert_201_each_chat_reads_its_own_bottom_line_the_card_every_step(tmp_p
     # tells every step before it (architecture review 2026-12-14, item 2: one story per incident)
     group = status(v, GROUP)
     assert kinds(group[:-1]) == ["Alert", "Reminder"] and group[-1].startswith("⚙️ Escalation sent ") and \
-        group[-1].endswith("(to: Owner)"), group
+        "(to: " not in group[-1], group
     assert "Reminder sent" in status(v, FM)[-1], status(v, FM)
     rule(v, "resolved", 1, 501, t0 + timedelta(minutes=70))          # cleared, watched: every copy says it
     assert status(v, GROUP)[-1].startswith("✅ Cleared ") and status(v, FM)[-1].startswith("✅ Cleared "), \
@@ -94,7 +94,7 @@ def test_alert_201_each_chat_reads_its_own_bottom_line_the_card_every_step(tmp_p
     # the card tells every step, whoever it went to; each chat's bottom line says the close
     assert kinds(fm[:-1]) == kinds(group[:-1]) == ["Alert", "Reminder", "Escalation", "Cleared", "Back"], fm
     for chat in (GROUP, FM):
-        assert v.thread.shown(1)[chat]["text"].split("\n")[0].endswith(("(watch)", "(closed)")), \
+        assert v.thread.shown(1)[chat]["text"].split("\n")[0].endswith(("(cleared)", "(closed)")), \
             v.thread.shown(1)[chat]["text"]
 
 

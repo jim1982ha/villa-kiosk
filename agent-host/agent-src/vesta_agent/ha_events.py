@@ -28,6 +28,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable
 
 import aiohttp
@@ -56,6 +57,7 @@ WATCHED = "watched_changed"
 CONTEXT_KEY = "_context_id"
 BACKOFF_START = 5
 BACKOFF_MAX = 300
+HEARTBEAT_S = 30
 def beat_seconds() -> int:
     """How often the beat is written while the socket is up (the alert desk's "villa silent" reads its age)."""
     return limit("villa.beat_seconds", 60, unit="seconds", group="read", lo=10, hi=300,
@@ -76,7 +78,7 @@ def websocket_url(ha_url: str) -> str:
 class HaEvents:
     def __init__(self, ha_url: str, token: str, handler: Callable[[str, dict], Awaitable[None]],
                  beat: Callable[[], None], headers: dict | None = None, event_types=EVENT_TYPES,
-                 watch: tuple[str, ...] = ()):
+                 watch: tuple[str, ...] = (), back: Callable[[datetime], Awaitable[None]] | None = None):
         self.url = websocket_url(ha_url)
         self.token = token
         self.handler = handler
@@ -85,6 +87,10 @@ class HaEvents:
         self.event_types = tuple(event_types)
         self.watch = tuple(watch)
         self.connected = asyncio.Event()
+        #: told when a connection that was lost is back, with the moment the villa was last surely heard: what was
+        #: handed over in between is looked for (missed_at_start.py)
+        self.back = back
+        self._lost_at: datetime | None = None
 
     async def run(self, stop: asyncio.Event) -> None:
         delay = BACKOFF_START
@@ -110,6 +116,9 @@ class HaEvents:
             except Exception as e:  # noqa: BLE001
                 # never the URL or the token: only what kind of failure it was
                 log.warning("Home Assistant events: connection lost (%s), retry in %d s", type(e).__name__, delay)
+            if self.connected.is_set():
+                # a dead socket is noticed up to two heartbeats late: looked for from before it (taken in once each)
+                self._lost_at = datetime.now(timezone.utc) - timedelta(seconds=2 * HEARTBEAT_S)
             self.connected.clear()
             try:
                 await asyncio.wait_for(stop.wait(), timeout=delay)
@@ -120,7 +129,7 @@ class HaEvents:
     async def _session(self, stop: asyncio.Event) -> None:
         timeout = aiohttp.ClientTimeout(total=None, connect=20, sock_read=None)
         async with aiohttp.ClientSession(timeout=timeout, headers=self.headers) as http:
-            async with http.ws_connect(self.url, heartbeat=30, max_msg_size=4 * 1024 * 1024) as ws:
+            async with http.ws_connect(self.url, heartbeat=HEARTBEAT_S, max_msg_size=4 * 1024 * 1024) as ws:
                 first = await ws.receive_json(timeout=20)
                 if first.get("type") != "auth_required":
                     raise ConnectionError("unexpected first message")
@@ -141,6 +150,9 @@ class HaEvents:
                 self.connected.set()
                 log.info("Home Assistant events: listening to %s", ", ".join(self.event_types))
                 self.beat()
+                lost, self._lost_at = self._lost_at, None
+                if lost is not None and self.back is not None:
+                    background.run(self.back(lost), "ha events back")
                 beat_task = asyncio.create_task(self._beats(stop))
                 try:
                     while not stop.is_set():

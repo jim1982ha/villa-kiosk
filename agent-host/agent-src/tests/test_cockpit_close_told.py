@@ -1,5 +1,5 @@
 """A person's close in the Cockpit is told as a Telegram close is (architecture review 23, cards 1 and 2): the alert desk
-says it in every chat and on the tablet's card, with the watch its close wrote, under "(watch)"; a return within that
+says it in every chat and on the tablet's card, with the watch its close wrote, under "(cleared)"; a return within that
 watch keeps the alert's number. The engine told it itself before: "✅ Done in the Cockpit on … (Luc)." under "(closed)",
 no watch, and a return 2 minutes later opened a new number. Synthetic villa; ids and names invented."""
 from __future__ import annotations
@@ -27,9 +27,9 @@ def test_a_done_in_the_cockpit_is_told_with_its_watch_in_every_chat_and_on_the_t
     assert re.fullmatch(rf"✅ Terminé dans le Cockpit (?:le|à) {T} \(Luc\)\. Surveillance 4h\.", status(v, FM_FR)[-1]), \
         status(v, FM_FR)
     for chat in (GROUP, FM_FR):
-        assert re.match(r"#1-P2, [^\n]+ \(watch\)\n", v.thread.shown(1)[chat]["text"]), v.thread.shown(1)[chat]["text"]
+        assert re.match(r"#1-P2, [^\n]+ \(cleared\)\n", v.thread.shown(1)[chat]["text"]), v.thread.shown(1)[chat]["text"]
     card = k.messages["incident:1"]
-    assert (card.get("title") or card.get("head")) == "#1-P2 (watch)", card
+    assert (card.get("title") or card.get("head")) == "#1-P2 (cleared)", card
     assert re.fullmatch(rf"✅ Done in the Cockpit (?:on|at) {T} \(Luc\)\. Watch 4h\.", card["status"][-1]), card["status"]
     # told once: the desk's next look says nothing more of it
     before = list(v.tg.edits)

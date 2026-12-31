@@ -16,12 +16,12 @@ Cockpit's kept a stale "clear since"). Here once: the desk and the Cockpit never
 
 ⚠️ ONE WATCH, NOT FIVE READINGS OF TWO SETTINGS (architecture review, 2026-10-26: "a closed alert says 'it did not come
 back' when it did"): the alert desk said "Watch 4h" from reopen_hours, reopened an alert from reopen_hours, carried
-max(clear_minutes, reopen_hours) for the Cockpit's "VESTA confirms by", kept the "(watch)" title a hard-coded day past
+max(clear_minutes, reopen_hours) for the Cockpit's "VESTA confirms by", kept the "(cleared)" title a hard-coded day past
 it, and four closes each wrote it or not. The villa-silent alert closed "back online" kept the watch every open alert
 carried, although a new outage opens a NEW number: 40 minutes later #2 opened, and 4 hours after its close #1 said
 "Closed on …: it did not come back within 4h." Here: the desk carries its two settings (terms) once, every close goes
 through `close` — who closed it, whether it can come back — and every reader (the desk's words and reopening, the
-Cockpit's confirmsBy, the "(watch)" title, the watch's last word) asks the length that close wrote.
+Cockpit's confirmsBy, the "(cleared)" title, the watch's last word) asks the length that close wrote.
 
 The words stay the desk's (words.yaml); nothing here holds a setting: the terms are the desk's, the late days a limit.
 Every moment compared here is read aware (timeutil.moment): the villa writes some in UTC, some in its zone.
@@ -146,13 +146,29 @@ def _back(store: Store, key: str, now: datetime) -> dict | None:
     return closed[-1] if closed else None
 
 
+def _covered(store: Store, ev: dict) -> dict | None:
+    """The oldest open incident of all-clear `ev`'s rule whose every device it names, if any.
+
+    ⚠️ AN END NAMES EVERY SENSOR, ITS ALERT THE WET ONE (owner, 2026-12-31, #388): the kitchen sensor's leak, a restart
+    of the villa's system while it was wet (its run had another id after it), then "2 of 2 back to normal" for both
+    sensors: neither the run nor the key matched, and the villa's message stayed beside the card, without its number."""
+    named = {e for e in str(ev.get("entity_id") or "").split(",") if e}
+    rules = {k.partition("|")[0] for k in keys(ev) if k} - {""}
+    for inc in store.incidents(open_only=True):
+        rule, _, devices = str(inc.get("key") or "").partition("|")
+        if rule in rules and devices and set(devices.split(",")) <= named:
+            return inc
+    return None
+
+
 def standing(store: Store, ev: dict, now: datetime) -> Standing:
     """Where event `ev` (the desk's normalised event: its phase, rule, device, permanent number, run) stands at `now`.
     Reads only — `file` brings the incident found under the alert's names up to date.
 
     An alert (opened): OPEN — its incident open under either name; LASTING — closed "Not a problem" and its problem
     lasts (`lasting`), inside its watch or after it; BACK — closed and watched still; NEW.
-    An end (resolved, abandoned): OPEN — its run's open incident, else its alert's; LATE — its run closed within
+    An end (resolved, abandoned): OPEN — its run's open incident, else its alert's, else (an all-clear) its rule's open
+    one whose devices it all names (`_covered`); LATE — its run closed within
     late_close_days; NEW. Either way `ends` is the alert closed "Not a problem" whose problem this all-clear ends.
     Any other phase (restated) reads only OPEN.
 
@@ -167,8 +183,13 @@ def standing(store: Store, ev: dict, now: datetime) -> Standing:
         if row is not None:
             return Standing(OPEN, dict(row), _filed=key)
     if end:
+        # ⚠️ ITS OWN RUN FIRST, AND THE "NOT A PROBLEM" ALWAYS ENDS (review, 2026-12-31): the rule's open alert took the
+        # end of another run, and the alert closed "Not a problem" stayed so: the next leak was recorded in silence
+        ends = _accepted(store, names) if all_clear(ev) else None
         late = closed_of_run(store, ev.get("ha_incident"), now)
-        return Standing(LATE if late else NEW, late, ends=_accepted(store, names) if all_clear(ev) else None)
+        if late is None and all_clear(ev) and (inc := _covered(store, ev)):
+            return Standing(OPEN, inc, ends=ends)
+        return Standing(LATE if late else NEW, late, ends=ends)
     if ev.get("phase", "opened") != "opened":
         return Standing(NEW)
     accepted = _accepted(store, names)
@@ -296,7 +317,7 @@ def close(store: Store, iid: int, state: str, now_iso: str, *, by: Close | None 
     holds, reads = bool(by and by.holds), bool(by and by.read_again)
     minutes = None
     # ⚠️ NOT A PROBLEM IS CLOSED AT ONCE (owner, 2026-11-21, #210: "Shouldn't it become closed directly?"): the
-    # Cockpit put its fault under Closed while Telegram said "(watch)" for 1h. Its repeats are the problem lasting
+    # Cockpit put its fault under Closed while Telegram said "(cleared)" for 1h. Its repeats are the problem lasting
     # (`holds`), never a coming back: no watch
     if can_come_back and not holds:
         minutes = length(t, reads and can_read_again(store.incident(iid))) if t else p.get(Notes.WATCH_MINUTES)
@@ -337,7 +358,7 @@ def until(inc) -> datetime | None:
     """Until when closed incident `inc` is watched — back within it, it reopens under its own number: its close plus its
     watch. None for an incident open, or one not watched.
     ⚠️ ONE ANSWER (owner, 2026-10-25: Telegram's last update "should match more or less with the time the Fault has
-    disappeared from the Watchlist"): the Kiosk fault's confirmsBy, the card's "(watch)" title, the desk's reopening and
+    disappeared from the Watchlist"): the Kiosk fault's confirmsBy, the card's "(cleared)" title, the desk's reopening and
     its last word all read it here."""
     inc = dict(inc) if inc is not None else {}
     watch = notes_of(inc).get(Notes.WATCH_MINUTES)
@@ -463,24 +484,28 @@ class Heard:
     this message changed it (None: NEW, HELD_OFF) — for an end of one closed already, as it stands after; `notes`: its
     notes as this message wrote them (a repeat, a restating, a giving up, a coming back); `last_seen`: a repeat's, when
     its alert was seen before this one (store moment); `lasted`: the alert closed "Not a problem" whose problem this
-    all-clear ended (its next alert is a new occurrence)."""
+    all-clear ended (its next alert is a new occurrence); `blinked`: a repeat that brings nothing new (hear's `blinks`):
+    not counted, nothing to tell."""
     verdict: str
     incident: dict | None = None
     notes: dict | None = None
     last_seen: str | None = None
     lasted: dict | None = None
+    blinked: bool = False
 
 
 def _fields(ev: dict, names) -> dict:
     return {k: ev[k] for k in names if ev.get(k) is not None}
 
 
-def hear(store: Store, ev: dict, now: datetime, opens=None) -> Heard:
+def hear(store: Store, ev: dict, now: datetime, opens=None, blinks=None) -> Heard:
     """THE meaning of villa message `ev` (the desk's normalised event: an alert, an end — resolved, abandoned — or a
     restating) for its alert at `now`, its record already brought up to date — ONE place answers "a new alert, one
     back, one still lasting, one ending, one ending after a close", as `look` does for a look at its devices.
     `opens`: the desk's gate for a new alert (a call answering whether one opens now; None: always) — asked only for an
-    alert new or back. The desk keeps every word, every send, the close and the chase.
+    alert new or back. `blinks`: the desk's answer to "does this repeat of open alert `inc` bring nothing new?" (a call
+    given the alert as it stood; None: every repeat counts). The desk keeps every word, every send, the close and the
+    chase.
 
     ⚠️ ONE ANSWER, FOUR ENTRANCES (architecture review 2026-12-13, item 5): the desk's intake, all-clear, giving up and
     restating each asked `standing`, filed the incident and made their own sequence of record changes; the desk and
@@ -490,6 +515,8 @@ def hear(store: Store, ev: dict, now: datetime, opens=None) -> Heard:
     if phase in ENDS:
         if st.verdict == OPEN:
             inc = file(store, st, ev)
+            if st.ends is not None:
+                lasted(store, st.ends)
             if phase == "resolved" or all_clear(ev):
                 return Heard(CLEARS, inc)
             # ⚠️ "STOPPED WATCHING" IS NOT "STILL NOT CLEAR" (architecture review 22): still there, the desk judges it
@@ -513,10 +540,13 @@ def hear(store: Store, ev: dict, now: datetime, opens=None) -> Heard:
         lasted_again(store, st.incident, now)
         return Heard(LASTING, st.incident)
     if st.verdict == OPEN:
-        # its alert again: counted, and what it says now on it — whatever was seen clearing is not over
+        # its alert again: counted unless it only blinked, and what it says now on it — whatever was seen clearing is
+        # not over
         inc = file(store, st, ev)
-        store.touch_incident(inc["id"], now.isoformat())
-        return Heard(OPEN, inc, repeated(store, inc["id"], _fields(ev, REPEAT_FIELDS)), last_seen=inc["last_seen_at"])
+        blinked = bool(blinks and blinks(inc))
+        store.touch_incident(inc["id"], now.isoformat(), counted=not blinked)
+        return Heard(OPEN, inc, repeated(store, inc["id"], _fields(ev, REPEAT_FIELDS)), last_seen=inc["last_seen_at"],
+                     blinked=blinked)
     if opens is not None and not opens():
         return Heard(HELD_OFF)
     if st.verdict == BACK:
@@ -654,7 +684,7 @@ def look(store: Store, inc, now: datetime, there: bool | None, wait_minutes: flo
 
 # ---------------------------------------------------------------------------------------------------- the watch's end
 def watching(inc, now: datetime | None = None) -> bool:
-    """Is closed `inc` still watched — its copies titled "(watch)" (owner, 2026-10-25)? Until the desk says its watch is
+    """Is closed `inc` still watched — its copies titled "(cleared)" (owner, 2026-10-25)? Until the desk says its watch is
     over (Notes.WATCH_OVER, written with this close's moment), at its first look past `until`; a watch nobody ended
     (the desk stopped) is over `late_close_days` after it, as the desk leaves it."""
     end = until(inc)

@@ -32,7 +32,7 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from vesta_shared.message_format import CLOSED_STAGES, MARK_ICONS, STAGE_ICONS, TO, UNTITLED
-from vesta_shared.message_layout import INCIDENT_TITLE, STATUS_BREAK, framed, parts as shape_parts, status_head, title_with
+from vesta_shared.message_layout import INCIDENT_TITLE, STATUS_BREAK, framed, parts as shape_parts, stage_said, status_head, title_with
 from vesta_shared import status_words
 from vesta_shared.messaging import split_message, telegram_message_chars, tg_len
 from vesta_shared.timeutil import first_moment, moment_label
@@ -106,7 +106,7 @@ def head_of(h) -> dict | None:
     title, to, history = lines[0], (lines[1] if len(lines) > 1 else TO), lines[2:]
     to = to[len(TO):] if to.startswith(TO) else to.removeprefix(TO.strip()).strip()
     m = INCIDENT_TITLE.fullmatch(title)
-    return head(title[:-len(f" ({m.group(1)})")] if m else title, to, m.group(1) if m else None,
+    return head(title[:-len(f" ({m.group(1)})")] if m and m.group(1) else title, to, stage_said(m.group(1)) if m else None,
                 day=_day_of(history) if m else None)
 
 
@@ -204,9 +204,13 @@ def body_shown(p: dict, h: dict | None) -> str:
 def bottom(p: dict, h: dict | None = None) -> str:
     """A message's ONE bottom line, as every copy's Telegram message shows it (owner, 2026-12-07): where it stands
     (stage_line). A problem closed "Not a problem" and still there says so on it (closed_already.ClosedAlready: "✅ Not a
-    problem on … (Owner). Still there on …"), its repeats a line of the incident's story the tablet tells."""
+    problem on … (Owner). Still there on …"), its repeats a line of the incident's story the tablet tells.
+
+    ⚠️ NO "(to: FM)" UNDER A TITLE THAT SAYS IT (owner, 2026-12-31, #398: "irrelevant and redundant"): an alert's title
+    names whom its copy is to. The tablet's card keeps it: it lists every step, each to its own (kiosk_messages)."""
     h = head_of(p.get("head")) if h is None else h
-    return status_shown(h, [stage_line(h, (p.get("status") or "").strip(), p.get("mark"))])[0]
+    line = status_shown(h, [stage_line(h, (p.get("status") or "").strip(), p.get("mark"))])[0]
+    return status_words.without_whom(line) if h and h.get("word") and h.get("to") else line
 
 
 def render(p: dict, limit: int | None = None) -> str:

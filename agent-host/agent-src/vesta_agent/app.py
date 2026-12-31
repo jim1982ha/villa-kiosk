@@ -787,7 +787,19 @@ class Vesta:
         telegram = self.state.updates_recorded(now)
         if span is None:
             return 0
-        found = await asyncio.to_thread(missed_at_start.missed, self.reader, *span, telegram)
+        # ⚠️ ASKED AGAIN UNTIL IT ANSWERS (review, 2026-12-31): right after a restart of the villa's system its history is
+        # often not ready; one failed read lost every alert of that gap for good
+        for wait in (*missed_at_start.READ_AGAIN_S, None):
+            try:
+                found = await asyncio.to_thread(missed_at_start.missed, self.reader, *span, telegram)
+                break
+            except Exception as e:  # noqa: BLE001
+                if wait is None:
+                    raise
+                log.info("What was missed could not be read (%s): again in %d s", type(e).__name__, wait)
+                await asyncio.sleep(wait)
+                await connected.wait()
+        now = datetime.now(timezone.utc)
         late = timedelta(minutes=missed_at_start.catch_up_minutes())
         for m in found:
             if m.event_type == missed_at_start.EVENT:
@@ -821,12 +833,12 @@ class Vesta:
             p = press.from_telegram(q, int(cid), None, parts, silent)
             label = next((b.get("text") for row in p.rows for b in row if b.get("callback_data") == data), None) or "a button"
             on = f" on {self.incidents.name(parts[0])}" if kind == button_data.ALERT else ""
-            await self.delivery.send(p.chat, f"VESTA was restarting when you pressed {label}{on}; press it again.",
+            await self.delivery.send(p.chat, f"VESTA was not connected when you pressed {label}{on}; press it again.",
                                      reply_to=p.mid)
             return
         got = self.judge(intake.from_telegram(m.event_type, q))
         if got.action == "converse" and got.chat is not None:
-            await self.delivery.send(got.chat, "VESTA was restarting when you sent this; send it again if you still "
+            await self.delivery.send(got.chat, "VESTA was not connected when you sent this; send it again if you still "
                                                "need an answer.", reply_to=q.get("id"))
 
     def beat(self) -> None:
@@ -1365,7 +1377,8 @@ class Vesta:
         tasks = [asyncio.create_task(self.scheduler.run(stop))]
         if self.s.ha_url and self.s.ha_token:
             events = HaEvents(self.s.ha_url, self.s.ha_token, self.on_ha_event, self.beat, headers=self.cf_headers,
-                              watch=tuple(villa_recipients.HELPERS.values()))
+                              watch=tuple(villa_recipients.HELPERS.values()),
+                              back=lambda since: self._safe(self.catch_up(events.connected, since.isoformat())))
             tasks.append(asyncio.create_task(events.run(stop)))
             tasks.append(asyncio.create_task(self._safe(self.catch_up(events.connected, last_heard))))
         if self.kiosk.enabled:
