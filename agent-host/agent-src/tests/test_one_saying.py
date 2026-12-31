@@ -73,13 +73,13 @@ def test_the_heading_names_the_incident_first_and_what_was_sent_to_whom(tmp_path
     assert text.split("\n")[0] == "#21, Owner (escalation)", text
     # its own step on its one bottom line: what, when, to whom (owner, 2026-10-16); Telegram shows where it stands
     # alone (owner, 2026-12-07)
-    assert re.fullmatch(r"⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, x", last_line(text)), text
+    assert re.fullmatch(r"⚙️ Escalation sent at (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, x", last_line(text)), text
     assert "Alert sent" not in text and "Status:" not in text, text
     # the VESTA UI card tells every step before it, a dash per line, whoever it went to (the incident's one story)
     status_block = "\n".join(story(v, OWNER, 21))
     assert re.fullmatch(r"- Alert sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: FM\)\n"
                         r"- Reminder sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: FM\)\n"
-                        r"⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, x", status_block), status_block
+                        r"⚙️ Escalation sent at (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, x", status_block), status_block
     # the FM's chat keeps its reminder: the escalation was not meant for it (owner, 2026-11-20, live #201)
     assert re.fullmatch(r"⚙️ Reminder sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, Reminder",
                         last_line(v.thread.shown(21)[FM]["text"])), v.thread.shown(21)[FM]["text"]

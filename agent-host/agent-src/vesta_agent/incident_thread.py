@@ -88,6 +88,9 @@ class PlainWords:
     def heading(self, chat: int, incident: int | None = None) -> str | None:
         return None
 
+    def split_in(self, said: dict) -> None:
+        return None
+
     def split(self, said: dict) -> None:
         return None
 
@@ -213,6 +216,7 @@ class IncidentThread:
         self._translations = translations or (lambda: None)
         self._wanted: dict[tuple[str, int], tuple] = {}  # (incident, chat) → its words still to translate, once recorded
         self.mirror = mirror
+        self.worded: Callable[[dict], dict] = lambda b: b      # alert_buttons.AlertButtons.worded, once it is built
         # a copy's picture replaced (delivery.Delivery.edit_media: a telegram.Said), and every copy the thread sends
         # (delivery.Delivery.send_said: the id, or why not — `deliver`, `resend`, `picture`); with `edit` and `delete`, the one
         # adapter to the chats (Telegram's client in the engine, the tests' fake Telegram)
@@ -431,6 +435,7 @@ class IncidentThread:
         self.mirror(kiosk_messages.of_parts(kiosk_messages.thread_key(iid), parts, keyboard=keyboard,
                                             photo=kiosk_messages.photo_b64(photo), quiet=not step.rings(),
                                             step=self.words.split(said) if isinstance(said, dict) else None,
+                                            words_in=self.words.split_in(said) if isinstance(said, dict) else None,
                                             takes=self.state.incident_runs(iid),
                                             photos=photos(self.state, iid) if str(iid).isdigit() else None))
 
@@ -468,7 +473,7 @@ class IncidentThread:
         for b in (b for row in rows for b in row):
             if b.get("callback_data") not in seen:
                 seen.add(b.get("callback_data"))
-                out.append(b)
+                out.append(self.worded(b))
         return {"inline_keyboard": [out]} if out else None
 
     def tell_open(self, open_incidents) -> int:

@@ -126,9 +126,9 @@ def test_a_held_alert_asked_once_people_were_in_quiets_its_rule_once(store):
     asked = desk.tick(store, T0 + timedelta(hours=7), client=villa)
     assert store.incident(res["incident_id"])["state"] == Incident.ASKED
     assert quiets(asked) == [overdue()["incident_id"]]
-    # chased from now (reminded, escalated): never told again
+    # chased from now (reminded, escalated): told again at each look past its time, never twice at one
     for h in (8, 9, 12, 24):
-        assert quiets(desk.tick(store, T0 + timedelta(hours=h), client=villa)) == []
+        assert quiets(desk.tick(store, T0 + timedelta(hours=h), client=villa)) == [overdue()["incident_id"]]
 
 
 def test_a_held_alert_asked_at_its_rules_repeat_quiets_its_rule(store):

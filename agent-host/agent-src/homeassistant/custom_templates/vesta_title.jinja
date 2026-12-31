@@ -1,0 +1,58 @@
+{#- VESTA alert text: the one rule for the words of every alert the villa's blueprints send (owner, 2026-12-31: "show the
+    relevant entity name in-line with the text … applicable to all possible case in a graceful way"). Copy to
+    /config/custom_templates/, then call the action homeassistant.reload_custom_templates.
+
+    Used by INCLUDE, always "ignore missing": without this file the blueprint writes its own plainer text, so an alert
+    never depends on it. Give it:
+      vt_label    the alert's title, "<icon> <problem>: <what to do>". A word in braces is where the device's name goes:
+                  "📡 {Device} offline: check its power". Without braces it goes after the problem, "on <device>".
+      vt_watched  every entity watched      vt_bad   the ones with the problem now: [[entity, its value or ''], …]
+      vt_limit    "over 6200 W", or ''      vt_for   "for 10min", or ''
+      vt_named    true: always name the device, even when only one is watched
+      vt_break    between several devices below the title (", " when not given)
+    and it writes:
+      one device        💧 Water leak on Kitchen Leak: close the water now
+      several           💧 Water leak on 2 devices: close the water now / Kitchen Leak, Laundry Leak
+      a value           🔥 Mains overload on Phase C: switch off an appliance / 6554 W, over 6200 W for 5min
+      no value          🔓 Entrance unlocked for 10min: lock it (how long goes with the problem, never after the action)
+    A device the title names already, or the only one watched, is not named again. Several readings of one device say
+    which (♨️ Onsen pump tripped: check it / Overheating). -#}
+{%- macro vt_dev(e) -%}
+{%- if expand(e) | count == 0 -%}{{ e.split('.')[-1] | replace('---', ' ') | replace('_', ' ') | capitalize }}
+{%- else -%}{{ (device_attr(e, 'name_by_user') or device_attr(e, 'name') or state_attr(e, 'friendly_name') or e) | string | replace('---', ' ') | trim }}
+{%- endif -%}
+{%- endmacro -%}
+{%- macro vt_what(e) -%}
+{%- set d = vt_dev(e) -%}{%- set f = (state_attr(e, 'friendly_name') or '') | string | replace('---', ' ') -%}
+{{- (f[d | length:] if f | lower != d | lower and (f | lower).startswith(d | lower) else f) | trim }}
+{%- endmacro -%}
+{%- set vt_v = namespace(all=[], bad=[], below=[], parts=[], values=false) -%}
+{%- for e in vt_watched | default([], true) -%}{%- set vt_v.all = vt_v.all + [vt_dev(e) | string] -%}{%- endfor -%}
+{%- for e, v in vt_bad | default([], true) -%}
+{%- set vt_v.bad = vt_v.bad + [vt_dev(e) | string] -%}{%- if v | string | trim -%}{%- set vt_v.values = true -%}{%- endif -%}
+{%- endfor -%}
+{%- set vt_devs = vt_v.bad | unique | list -%}
+{%- set vt_same = vt_v.all | count != vt_v.all | unique | list | count -%}
+{%- set vt_l = vt_label | default('', true) | string | trim -%}
+{%- set vt_slot = vt_l | regex_findall('[{]([^{}]*)[}]') -%}
+{%- set vt_who = vt_devs[0] if vt_devs | count == 1 else (vt_devs | count) ~ ' devices' -%}
+{%- set vt_known = vt_devs | count == 1 and vt_slot | count == 0 and vt_who | lower in vt_l | lower -%}
+{%- set vt_say = vt_devs | count > 0 and not vt_known and (vt_slot | count > 0 or vt_named | default(false) or vt_v.all | unique | list | count > 1) -%}
+{%- set vt_v.parts = [] -%}
+{%- for p in vt_l.split(': ', 1) -%}
+{%- set vt_v.parts = vt_v.parts + [(p | replace('{' ~ vt_slot[0] ~ '}', vt_who) if vt_slot | count > 0 and vt_say else p) | regex_replace('[{}]', '')] -%}
+{%- endfor -%}
+{%- set vt_p = vt_v.parts -%}
+{%- set vt_f = vt_for | default('', true) | string | trim -%}
+{%- set vt_m = vt_limit | default('', true) | string | trim -%}
+{%- set vt_beside = vt_v.values or vt_m != '' -%}
+{%- for e, v in vt_bad | default([], true) -%}
+{%- set vt_row = [vt_dev(e) if vt_devs | count > 1 else '', vt_what(e) if vt_same else '', v | string | trim] | select | join(' ') -%}
+{%- if vt_row | trim -%}{%- set vt_v.below = vt_v.below + [vt_row] -%}{%- endif -%}
+{%- endfor -%}
+{%- set vt_b = [vt_v.below | join(vt_break | default(', ', true)), vt_m] | select | join(', ') -%}
+{%- if vt_beside and vt_f -%}{%- set vt_b = (vt_b ~ ' ' ~ vt_f) | trim -%}{%- endif -%}
+{{- vt_p[0] }}{% if vt_say and vt_slot | count == 0 %} on {{ vt_who }}{% endif %}{% if vt_f and not vt_beside %} {{ vt_f }}{% endif %}{% if vt_p | count > 1 %}: {{ vt_p[1] }}{% endif %}
+{%- if vt_b %}
+{{ vt_b[:1] | upper ~ vt_b[1:] }}
+{%- endif %}

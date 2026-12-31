@@ -54,11 +54,17 @@ def problem_title_chars() -> int:
                  reached="The name is cut; how often it came back is always kept.", told="")
 
 
+#: How long a problem had lasted, before its action in an alert's first line (the villa's vesta_title.jinja)
+_LASTED = re.compile(r" (?:for \d+(?:s|min|h|d)(?: \d+(?:min|h))?|since \d\d:\d\d)(?=: )")
+
+
 def headline(s: str) -> str:
     """What a person reads as the name of a problem: the first line of its text, with no rule code (no_code) and no
     leading emoji or symbol (the 🚨 of an alert). An alert's text has several lines (what tripped, its limit, held);
-    only the first names it."""
+    only the first names it, without how long it had lasted ("Entrance unlocked for 10min: lock it" is "Entrance
+    unlocked: lock it"): a repeat of the alert says a longer time, and it is the same problem."""
     s = (s or "").strip().splitlines()[0] if (s or "").strip() else ""
+    s = _LASTED.sub("", s)
     s = re.sub(r"^[^\w(\"'\[]+", "", s)          # 🚨 before the rule code, or alone
     return re.sub(r"^[^\w(\"']+", "", no_code(s)).strip()
 

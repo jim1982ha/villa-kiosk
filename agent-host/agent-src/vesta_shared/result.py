@@ -392,14 +392,20 @@ def tell_villa(incident: int, script: str, fields: dict) -> dict:
 #: The action of a rule told to stop repeating its alert (quiet_rule), and the event it is told by: the villa's VESTA
 #: rules listen for it while they repeat (critical_condition: its repeat wait).
 QUIET_RULE, QUIET_EVENT = "rule.quiet", "vesta_alert_quiet"
+#: For how long a rule is quiet each time it is told while VESTA has its alert, and how often it is told again: the desk
+#: looks every 5 minutes, so every 10 (a look a second early still counts); two missed tellings, or an update's restart,
+#: fit inside
+QUIET_FOR_MIN, QUIET_RENEW_MIN = 35, 9
 
 
-def quiet_rule(incident: int, rule_id: str, run: str) -> dict:
+def quiet_rule(incident: int, rule_id: str, run: str, minutes: int | None = None) -> dict:
     """The villa's rule `rule_id` told that VESTA has its alert `incident` in hand (chased, or closed "Not a problem"):
     its run `run` (the event's incident_id) sends that alert again no more, until the problem is over — its end still
-    told to VESTA, which says it on the alert's card. ⚠️ NEVER IN THE
+    told to VESTA, which says it on the alert's card. `minutes`: quiet for so long only, unless told again; None: until
+    the problem is over. ⚠️ NEVER IN THE
     CRITICAL PATH: an event the rule hears while it waits anyway — unheard (VESTA away, an older rule), the rule
     repeats as before. Only an automation, only a run it named."""
     if not str(rule_id).startswith("automation.") or not str(run).startswith(f"{rule_id}-"):
         raise ValueError("a rule is told about one of its own runs")
-    return {"action": QUIET_RULE, "incident_id": int(incident), "rule_id": str(rule_id), "run": str(run)}
+    return {"action": QUIET_RULE, "incident_id": int(incident), "rule_id": str(rule_id), "run": str(run),
+            **({"minutes": int(minutes)} if minutes else {})}

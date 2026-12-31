@@ -406,7 +406,7 @@ def test_a_run_that_came_back_starts_at_a_back_at_line_and_a_reminder_carries_it
     fm_before = card(agent, FM_CHAT)
     tick(agent, 50)                                     # the escalation: to the owner — in the group, not the FM's chat
     lines = status_lines(agent, GROUP)
-    assert re.fullmatch(rf"⚙️ Escalation sent {T}, No answer from FM, 50min after the alert", lines[-1]), lines
+    assert re.fullmatch(rf"⚙️ FM alerted at {T}, Escalation sent at {T}", lines[-1]), lines
     # the VESTA UI card, everyone's, tells every step before it, the FM's reminder too; the group's message never
     # showed the reminder (owner, 2026-11-20, live #201); the escalation leaves the FM's copy as it was
     assert re.fullmatch(rf"- Alert sent {T} \(to: FM\)", lines[0]) and lines[2].startswith("- Back at "), lines
@@ -432,7 +432,7 @@ def test_only_a_later_step_says_itself_on_the_bottom_line():
     at = datetime(2026, 10, 16, 18, 20, tzinfo=timezone.utc)
     assert n.bottom("reminder", {"fm"}, "No answer after 15min", at) == \
         "Reminder sent 16/10/2026 18:20, No answer after 15min (to: FM)"
-    assert n.bottom("escalated", {"owner"}, "", at) == "Escalation sent 16/10/2026 18:20 (to: Owner)"
+    assert n.bottom("escalated", {"owner"}, "", at) == "Escalation sent at 16/10/2026 18:20 (to: Owner)"
     for stage in ("new", "closed", "update", "pressed", None):
         assert n.bottom(stage, {"owner", "fm"}, "Cleared on 16/10/2026 18:20.", at) == "Cleared on 16/10/2026 18:20."
 

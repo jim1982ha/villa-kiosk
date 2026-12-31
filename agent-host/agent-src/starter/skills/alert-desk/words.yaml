@@ -30,17 +30,18 @@ no_answer:
   ja: "{after}経っても応答なし"
   ko: "{after} 동안 응답 없음"
 
-no_answer_after_alert:
-  en: "No answer from {role}, {after} after the alert"
-  fr: "Pas de réponse de {role}, {after} après l'alerte"
-  id: "Tidak ada jawaban dari {role}, {after} setelah peringatan"
-  de: "Keine Antwort von {role}, {after} nach der Meldung"
-  es: "Sin respuesta de {role}, {after} después de la alerta"
-  it: "Nessuna risposta da {role}, {after} dopo l'avviso"
-  nl: "Geen antwoord van {role}, {after} na de melding"
-  zh: "警报后{after}，{role}仍无回复"
-  ja: "通知から{after}経っても{role}から応答なし"
-  ko: "경보 후 {after} 동안 {role} 응답 없음"
+# {at}: when they were alerted; {step}: the step itself, written by VESTA ("Escalation sent at 17:49")
+alerted_then:
+  en: "{role} alerted at {at}, {step}"
+  fr: "{role} alerté à {at}, {step}"
+  id: "{role} diberi tahu pukul {at}, {step}"
+  de: "{role} alarmiert um {at}, {step}"
+  es: "{role} avisado a las {at}, {step}"
+  it: "{role} avvisato alle {at}, {step}"
+  nl: "{role} gewaarschuwd om {at}, {step}"
+  zh: "{at} 已通知{role}，{step}"
+  ja: "{at} {role}に通知、{step}"
+  ko: "{at} {role}에게 알림, {step}"
 
 not_delivered:
   en: "Not delivered to {asked}: Telegram refused every chat of theirs. Over to {to}."

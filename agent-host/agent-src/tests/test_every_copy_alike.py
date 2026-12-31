@@ -63,7 +63,7 @@ def test_alert_201_each_chat_reads_its_own_bottom_line_the_card_every_step(tmp_p
     # the owner's group says its own escalation; the FM's never the escalation, its reminder still; the VESTA UI card
     # tells every step before it (architecture review 2026-12-14, item 2: one story per incident)
     group = status(v, GROUP)
-    assert kinds(group[:-1]) == ["Alert", "Reminder"] and group[-1].startswith("⚙️ Escalation sent ") and \
+    assert kinds(group[:-1]) == ["Alert", "Reminder"] and group[-1].startswith("⚙️ FM alerted at ") and "Escalation sent at " in group[-1] and \
         "(to: " not in group[-1], group
     assert "Reminder sent" in status(v, FM)[-1], status(v, FM)
     rule(v, "resolved", 1, 501, t0 + timedelta(minutes=70))          # cleared, watched: every copy says it

@@ -283,7 +283,7 @@ STEPS: dict[str, Step] = {
     # number (owner, 2026-10-18), and its card and the digest said "(again: 3 times in 7 days)" while Telegram said New
     "new": Step("Alert sent", "new", timed=False, starts_run=True, line="Alert sent {at}{times} (to: {who})", rings=True),
     "reminder": Step("Reminder sent", "existing", timed=True, rings=True),
-    "escalated": Step("Escalation sent", "existing", timed=True, rings=True),
+    "escalated": Step("Escalation sent", "existing", timed=True, rings=True, line="{sent} at {at} (to: {who})"),
     "update": Step("Update sent", "existing", timed=False),
     "back": Step("Back: alert sent", "existing", timed=True, starts_run=True,
                  line="Back at {at}{times} (to: {who})", rings=True),
@@ -330,6 +330,11 @@ LASTING_LISTED = 6
 #: The words a moment follows in a Status line when it is a day ("Cleared on 08/11 09:20") and when it is a time alone
 #: ("Cleared at 05:23": timeutil.status_moments); status_words.ON has each language's.
 ON = ("on", "at")
+
+
+#: Where a skill's words want the step they are said with, when it is not first: "FM alerted at 17:00, {step}" reads "FM
+#: alerted at 17:00, Escalation sent at 17:49" (owner, 2026-12-31, #402). Words without it follow the step.
+STEP_SLOT = "{step}"
 
 
 def rings(stage: str | None, mark: str | None = None) -> bool:

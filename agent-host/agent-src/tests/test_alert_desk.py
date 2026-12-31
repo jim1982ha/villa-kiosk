@@ -933,7 +933,7 @@ def test_the_chase_roles_are_said_as_set_never_as_written_in_the_desk(store, mon
     desk.tick(store, T0 + timedelta(minutes=16))
     out = desk.tick(store, T0 + timedelta(minutes=50))
     (esc,) = [m for m in out["send"] if m["to"] == "fm"]
-    assert esc["status"].startswith("No answer from Owner, "), esc
+    assert esc["status"].startswith("Owner alerted at "), esc
     assert store.incident(iid)["assignee"] == "fm"
     iid2 = desk.intake(store, event(rule="automation.critical_condition_back_door"), T0,
                        occupancy_reader=lambda: "occupied")["incident_id"]
@@ -1225,9 +1225,57 @@ def test_raised_back_to_a_chase_quiets_its_rule_once(store):
     assert store.incident(iid)["state"] == "digest"
     res = desk.intake(store, event(phase="restated", priority="P2"), T0 + timedelta(minutes=5))
     assert store.incident(iid)["state"] == "asked" and _quiets(res) == [event()["incident_id"]]
-    # reminded, escalated: never told again
-    for minutes in (30, 60, 120, 240):
-        assert _quiets(desk.tick(store, T0 + timedelta(minutes=minutes))) == []
+    assert [a["minutes"] for a in res["actions"] if a.get("action") == R.QUIET_RULE] == [R.QUIET_FOR_MIN]
+
+
+def test_a_quiet_rule_is_told_again_while_vesta_has_the_alert_so_a_stopped_agent_never_leaves_it_silent(store):
+    # owner, 2026-12-31: told once, a rule repeated no more even with VESTA stopped for good
+    iid = desk.intake(store, event(), T0, occupancy_reader=lambda: "occupied")["incident_id"]
+    run = event()["incident_id"]
+    told = [m for m in range(5, 65, 5) if _quiets(desk.tick(store, T0 + timedelta(minutes=m))) == [run]]
+    assert told == [10, 20, 30, 40, 50, 60] and R.QUIET_FOR_MIN > 2 * R.QUIET_RENEW_MIN
+    # taken with Open Ticket: nobody is chased, and the villa's repeats stay quiet as before
+    assert Problems(store).taken_in_kiosk(store.last_task(f"incident:{iid}")["id"], "JM") is not None
+    assert _quiets(desk.tick(store, T0 + timedelta(minutes=70))) == [run]
+    # "Not a problem": told once, until the problem is over
+    res = desk.reply(store, iid, "not_a_problem", "owner", T0 + timedelta(minutes=75), name="Owner")
+    assert [(a["run"], "minutes" in a) for a in res["actions"] if a.get("action") == R.QUIET_RULE] == [(run, False)]
+    assert _quiets(desk.tick(store, T0 + timedelta(minutes=95))) == []
+
+
+def test_an_alert_taken_with_open_ticket_rings_once_when_it_becomes_p1(store):
+    iid = desk.intake(store, event(priority="P2"), T0, occupancy_reader=lambda: "occupied")["incident_id"]
+    Problems(store).taken_in_kiosk(store.last_task(f"incident:{iid}")["id"], "JM")
+    assert store.incident(iid)["state"] == "taken"
+    res = desk.intake(store, event(started=2, priority="P1"), T0 + timedelta(minutes=30), occupancy_reader=lambda: "occupied")
+    assert res["decision"] == "raised" and {s["to"] for s in res["send"]} == {"owner", "fm"}
+    assert {s["stage"] for s in res["send"]} == {"stronger"} and store.incident(iid)["state"] == "taken"   # still theirs
+    again = desk.intake(store, event(started=3, priority="P1"), T0 + timedelta(minutes=35), occupancy_reader=lambda: "occupied")
+    assert again["decision"] != "raised" and not desk.tick(store, T0 + timedelta(minutes=120))["reasked"]
+
+
+@pytest.mark.parametrize("ends", ["stands", "over", "cannot_tell", "all_clear"])
+def test_an_alert_of_maintenance_mode_is_taken_up_when_the_mode_ends_if_it_still_stands(store, monkeypatch, ends):
+    # owner, 2026-12-31: a P2 its rule sends only once was lost: no number, no reminder, for a problem still there
+    mode = {"on": True}
+    monkeypatch.setattr(desk, "takes_up", lambda sev: sev == "P1" or not mode["on"])
+    villa = Villa(**{"lock.front_door": [(T0 - timedelta(minutes=10), "unlocked")]})
+    res = desk.intake(store, event(), T0, occupancy_reader=lambda: "occupied")
+    assert res["decision"] == "maintenance_mode" and not res["send"]
+    assert _tick(store, villa, 10)["waited"] == [] and store.incidents(open_only=False) == []       # the mode still on
+    if ends == "all_clear":
+        desk.intake(store, event(phase="resolved"), T0 + timedelta(minutes=20))
+    read = {"stands": True, "over": False, "cannot_tell": None, "all_clear": True}[ends]
+    monkeypatch.setattr(desk, "still_there", lambda inc, client, now=None: desk.Read(read, []))
+    mode["on"] = False
+    out = _tick(store, villa, 60)
+    if ends in ("over", "all_clear"):
+        assert out["waited"] == [] and not out["send"] and store.incidents(open_only=False) == []
+    else:
+        (iid,) = out["waited"]
+        assert store.incident(iid)["state"] == "asked" and "new" in {s["stage"] for s in out["send"]}
+        assert [m["incident_id"] for m in out["ha_messages"]] == [iid]
+    assert _tick(store, villa, 65)["waited"] == []                                  # once
 
 
 def test_lowered_then_raised_is_one_task_reopened_saying_why(store):
@@ -1252,7 +1300,7 @@ def test_the_desks_durations_are_worded_as_both_apps_word_one(store, monkeypatch
     reminder = desk.tick(store, T0 + timedelta(minutes=91), params)
     assert reminder["reasked"] == [iid] and reminder["send"][0]["status"] == "No answer after 1h 30min"
     escalated = desk.tick(store, T0 + timedelta(minutes=151), params)
-    assert escalated["escalated"] == [iid] and escalated["send"][0]["status"] == "No answer from FM, 2h 31min after the alert"
+    assert escalated["escalated"] == [iid] and escalated["send"][0]["status"] == "FM alerted at 01/10/2026 09:00, {step}"
     monkeypatch.setitem(desk.RULES["siren"], "window_min", 90)
     monkeypatch.setattr(desk, "siren_minutes", lambda: 120)
     from test_siren_request import event as visit
@@ -1429,3 +1477,46 @@ def test_an_end_naming_every_sensor_ends_the_not_a_problem_too(store):
     at(20, started=99, entities=both, phase="resolved")
     again = at(200, started=3, entities=both)
     assert again["incident_id"] not in (None, first) and again["send"]
+
+
+@pytest.fixture
+def mode(monkeypatch):
+    """Maintenance mode, on until `mode["on"] = False`; every alert still stands when read."""
+    m = {"on": True}
+    monkeypatch.setattr(desk, "takes_up", lambda sev: sev == "P1" or not m["on"])
+    monkeypatch.setattr(desk, "still_there", lambda inc, client, now=None: desk.Read(None, []))
+    return m
+
+
+def _mode_ends(store, mode, minutes=60):
+    mode["on"] = False
+    return _tick(store, Villa(**{"lock.front_door": [(T0 - timedelta(minutes=10), "unlocked")]}), minutes)
+
+
+def test_an_alert_of_maintenance_mode_gets_a_message_of_its_own(store, mode):
+    # review, 2026-12-31: taking over the villa's message of hours before, it rang nobody
+    desk.intake(store, {**event(), "_context_id": "ctx-old"}, T0, occupancy_reader=lambda: "occupied")
+    out = _mode_ends(store, mode)
+    assert out["send"] and all(m.get("context") is None for m in out["ha_messages"])
+
+
+def test_an_alert_taken_up_during_maintenance_mode_is_not_taken_up_again_after_it(store, mode):
+    # review, 2026-12-31: the P2 kept lowered the same alert, now P1; and reopened one closed since
+    desk.intake(store, event(started=1, priority="P2"), T0, occupancy_reader=lambda: "occupied")
+    iid = desk.intake(store, event(started=2, priority="P1"), T0 + timedelta(minutes=10),
+                      occupancy_reader=lambda: "occupied")["incident_id"]
+    assert _mode_ends(store, mode)["waited"] == [] and store.incident(iid)["severity"] == "P1"
+
+
+@pytest.mark.parametrize("true_still", [True, False])
+def test_a_rule_that_gives_up_during_maintenance_mode_ends_the_alert_only_when_its_problem_is_over(store, mode, true_still):
+    desk.intake(store, event(), T0, occupancy_reader=lambda: "occupied")
+    desk.intake(store, {**event(phase="abandoned"), "still_true": true_still}, T0 + timedelta(minutes=30))
+    assert bool(_mode_ends(store, mode)["waited"]) is true_still
+
+
+def test_an_all_clear_naming_every_sensor_ends_the_alert_of_one_kept_in_maintenance_mode(store, mode):
+    desk.intake(store, event(started=1), T0, occupancy_reader=lambda: "occupied")
+    desk.intake(store, event(phase="resolved", started=2, entities=("lock.front_door", "lock.back_door")),
+                T0 + timedelta(minutes=30))
+    assert _mode_ends(store, mode)["waited"] == []

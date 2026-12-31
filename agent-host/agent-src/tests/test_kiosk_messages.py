@@ -90,6 +90,9 @@ def test_an_alert_it_took_over_is_kept_and_a_reminder_replaces_it(agent, kiosk):
     assert len(kiosk.pushed) > 1, "each step was pushed, the Kiosk replaced"
     scenario(agent, lambda v: tick(v, 50))
     assert any("Escalation sent" in line for line in kiosk.messages["incident:1"]["status"])
+    # the one line Telegram says, whom it went to left to the title (owner, 2026-12-31)
+    last = kiosk.messages["incident:1"]["status"][-1]
+    assert last.startswith("⚙️ FM alerted at ") and "Escalation sent at " in last and "(to:" not in last, last
 
 
 def test_a_press_that_closes_it_is_the_records_new_state(agent, kiosk):

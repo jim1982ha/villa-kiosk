@@ -46,6 +46,11 @@ def quieted(res) -> bool:
     return any(isinstance(a, dict) and a.get("action") == "rule.quiet" for a in res["actions"])
 
 
+def until_over(res) -> bool:
+    """Its Automation is told to stay quiet with no end but the problem's own."""
+    return any(a.get("action") == "rule.quiet" and "minutes" not in a for a in res["actions"] if isinstance(a, dict))
+
+
 @pytest.mark.parametrize("place", [mf.ON_TELEGRAM, mf.ON_TABLET])
 @pytest.mark.parametrize("option, kind", [("done", DONE), ("not_a_problem", NOT_A_PROBLEM)])
 def test_a_button_close_keeps_its_kinds_promise(store, place, option, kind):
@@ -55,7 +60,7 @@ def test_a_button_close_keeps_its_kinds_promise(store, place, option, kind):
     assert inc["reply"] == mf.done_in(place, "JM", kind)
     assert W.stage(inc, T0 + timedelta(minutes=6)) == (W.LASTING if kind.holds else W.AWAITING_READ)
     assert (store.last_task(f"incident:{iid}")["status"] == TASK_NOT_A_PROBLEM) == kind.holds
-    assert not quieted(res)              # chased, its Automation's run was told at its opening: never twice
+    assert until_over(res) == kind.holds  # told for a while at its opening; a close that holds: until it is over
     # its Automation repeats it: held, a line of its card; a Done's alert back within its watch opens again
     again = desk.intake(store, event(), T0 + timedelta(minutes=30), occupancy_reader=lambda: "occupied")
     assert (again["decision"] == "lasting") == kind.holds
@@ -73,9 +78,9 @@ def test_a_cockpit_close_keeps_its_kinds_promise(store, kind):
     assert inc["reply"] == mf.done_in(mf.IN_COCKPIT, "JM", kind)
     assert W.stage(inc, T0 + timedelta(minutes=6)) == (W.LASTING if kind.holds else W.AWAITING_READ)
     assert (store.last_task(f"incident:{iid}")["status"] == TASK_NOT_A_PROBLEM) == kind.holds
-    # told by the desk at its next look, as on Telegram; its Automation's run, told at its opening, not told twice
+    # told by the desk at its next look, as on Telegram; its Automation told to stay quiet if it holds
     out = desk.tick(store, T0 + timedelta(minutes=6))
-    assert out["cockpit_closed"] == [iid] and not quieted(out)
+    assert out["cockpit_closed"] == [iid] and until_over(out) == kind.holds
 
 
 @pytest.mark.parametrize("option, kind", [("done", DONE), ("not_a_problem", NOT_A_PROBLEM)])

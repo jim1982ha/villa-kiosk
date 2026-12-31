@@ -16,7 +16,7 @@ from helpers import make_agent
 from ha_fake import FakeHA, tool
 from telegram_fake import BOT
 from vesta_agent.roster import Roster
-from vesta_shared.result import QUIET_EVENT
+from vesta_shared.result import QUIET_EVENT, QUIET_FOR_MIN
 
 OWNER, FM, GROUP = 111, 222, -100123
 RULE = "automation.critical_condition_example_door"
@@ -74,10 +74,12 @@ def quiets() -> list[dict]:
 def test_not_a_problem_on_telegram_tells_the_rules_run_to_stop_until_the_problem_is_over(agent):
     alert(agent, 1)
     # chased by VESTA from its first message: its rule's run repeats it no more, VESTA reminds (owner, 2026-12-12)
-    assert quiets() == [{"rule_id": RULE, "incident_id": f"{RULE}-1"}], quiets()
+    timed = {"rule_id": RULE, "incident_id": f"{RULE}-1", "for_minutes": QUIET_FOR_MIN}
+    assert quiets() == [timed], quiets()
     press(agent)
-    # the close that holds keeps it so (the run heard it for the rest of the run): never told twice
-    assert quiets() == [{"rule_id": RULE, "incident_id": f"{RULE}-1"}], quiets()
+    # the close that holds: told once more, with no end but the problem's own (owner, 2026-12-31: a stopped agent never
+    # leaves an alert silent, but "Not a problem" stays silent)
+    assert quiets() == [timed, {"rule_id": RULE, "incident_id": f"{RULE}-1"}], quiets()
 
 
 def test_a_done_tells_the_rule_nothing_more(agent):
@@ -92,13 +94,14 @@ def test_a_repeat_tells_it_again_however_late(agent):
     press(agent)
     # Home Assistant restarted: the same problem under another run, which never heard the first
     alert(agent, 2)
-    # (the first run told once: chased, its "Not a problem" kept it so)
-    assert [q["incident_id"] for q in quiets()] == [f"{RULE}-1", f"{RULE}-2"]
+    # (the first run told for a while, then by its "Not a problem" until the problem is over)
+    assert [q["incident_id"] for q in quiets()] == [f"{RULE}-1", f"{RULE}-1", f"{RULE}-2"]
+    assert "for_minutes" not in quiets()[-1]
     # a repeat that still gets through hours later, and the next a day after it (the event unheard): told again
     now = datetime.now(timezone.utc)
     assert repeat_at(agent, 2, now + timedelta(hours=20)) == "lasting"
     assert repeat_at(agent, 2, now + timedelta(hours=40)) == "lasting"
-    assert [q["incident_id"] for q in quiets()] == [f"{RULE}-1"] + [f"{RULE}-2"] * 3, quiets()
+    assert [q["incident_id"] for q in quiets()] == [f"{RULE}-1"] * 2 + [f"{RULE}-2"] * 3, quiets()
 
 
 def repeat_at(v, run_no: int, at: datetime) -> str:
@@ -115,7 +118,7 @@ def repeat_at(v, run_no: int, at: datetime) -> str:
     return res.get("decision")
 
 
-def test_not_a_problem_in_the_cockpit_keeps_the_rule_quiet_without_telling_it_twice(tmp_path):
+def test_not_a_problem_in_the_cockpit_tells_the_rule_once_to_stay_quiet_until_it_is_over(tmp_path):
     from test_cockpit_languages import villa
     from test_cockpit_close_told import told
     v, k, uid = villa(tmp_path)                       # chased from its first message: its run told then
@@ -126,4 +129,5 @@ def test_not_a_problem_in_the_cockpit_keeps_the_rule_quiet_without_telling_it_tw
     assert run(v.tickets.repair())["handed"] == 1
     told(v, now + timedelta(minutes=1))
     told(v, now + timedelta(minutes=6))
-    assert quiets() == [], quiets()
+    (q,) = quiets()
+    assert "for_minutes" not in q

@@ -494,16 +494,17 @@ class Actions:
             return False
 
     # ------------------------------------------------------------------ a rule told to stop repeating
-    async def quiet_rule(self, rule_id: str, run: str) -> bool:
+    async def quiet_rule(self, rule_id: str, run: str, minutes: int | None = None) -> bool:
         """The villa's rule `rule_id` told its run `run` need not send its alert again while the problem lasts: VESTA
         chases it, or a person closed it "Not a problem" (result.quiet_rule, the alert desk's). ONE event, result.QUIET_EVENT, naming only an
-        automation's own run: it acts on no device, and a rule that does not hear it repeats as before. ⚠️ GATED HERE,
+        automation's own run and for how many `minutes` (none: until the problem is over): it acts on no device, and a rule that does not hear it repeats as before. ⚠️ GATED HERE,
         NEVER BY THE AI; recorded like every other call."""
         from vesta_shared.result import QUIET_EVENT
         if not str(rule_id).startswith("automation.") or not str(run).startswith(f"{rule_id}-"):
             self.state.log("refused", {"system": True, "event": QUIET_EVENT, "rule": rule_id, "reason": "not its run"})
             return False
-        data = {"rule_id": str(rule_id), "incident_id": str(run)}
+        data = {"rule_id": str(rule_id), "incident_id": str(run),
+                **({"for_minutes": int(minutes)} if minutes else {})}
         try:
             await asyncio.to_thread(self.writer_factory().fire_event, QUIET_EVENT, data)
             self.state.log("executed", {"system": True, "event": QUIET_EVENT, **data})

@@ -93,7 +93,7 @@ def test_each_chat_keeps_only_the_latest_message_and_it_recalls_the_alert(agent)
     assert agent.tg.sent[-1][2], "the reminder carries the buttons"
     tick(agent, 50)                            # the escalation replaces Home Assistant's alert in the owner's chat
     (grp,) = shown(agent, GROUP)
-    assert re.fullmatch(r"Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, No answer from FM, 50min after the alert",
+    assert re.fullmatch(r"FM alerted at (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, Escalation sent at (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d",
                         status(grp)) and SUMMARY in grp
     # the escalation rings (owner, 2026-12-31): sent again with its sound, the copy it replaces taken away
     assert (GROUP, 500) in agent.tg.deleted and agent.tg.sent[-1][0] != FM_CHAT
@@ -222,8 +222,8 @@ def test_every_notice_has_one_heading_with_the_incidents_history(agent):
     # in the owner's chat: "To:" names whom this copy went to (owner, 2026-11-12); its "Status:" the first alert, the
     # FM's, and its own steps (owner, 2026-11-20, live #201: each chat its own lines)
     assert re.fullmatch(r"#7, Owner \(escalation\)\nStill stopped\n"
-                        r"⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d", later), later
-    assert re.fullmatch(r"- Alert sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: FM\)\n⚙️ Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d",
+                        r"⚙️ Escalation sent (?:on|at) (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d", later), later
+    assert re.fullmatch(r"- Alert sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d \(to: FM\)\n⚙️ Escalation sent (?:on|at) (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d",
                         "\n".join(story(agent, owner_chat, 7))), story(agent, owner_chat, 7)
     # the FM's copy is left as it was: the escalation was not meant for it (owner, 2026-11-20, live #201)
     assert agent.thread.shown(7)[FM_CHAT]["text"] == first, agent.thread.shown(7)[FM_CHAT]["text"]
@@ -316,12 +316,13 @@ def test_a_button_the_skill_renames_still_answers_the_alert(agent):
     path = os.path.join(agent.skills.dir, "alert-desk", "skill.yaml")
     spec = yaml.safe_load(open(path, encoding="utf-8"))
     spec["buttons"][0]["label"] = "Fait"
+    del spec["buttons"][0]["icon"]
     with open(path, "w", encoding="utf-8") as fh:
         yaml.safe_dump(spec, fh, allow_unicode=True)
     ha_alert(agent)
     tick(agent, 20)
     kb = agent.tg.sent[-1][2]["inline_keyboard"][0]
-    assert [b["text"] for b in kb] == ["Fait", "Not a problem", "Open Ticket", "Need help"]
+    assert [b["text"] for b in kb] == ["Fait", "👌", "🎫", "🆘"]
     iid = kb[0]["callback_data"].split(":")[1]
     run(agent.on_ha_event("telegram_callback", {"id": "cb", "data": kb[0]["callback_data"], "chat_id": FM_CHAT,
                                                 "user_id": FM, "bot": BOT,
@@ -588,13 +589,13 @@ def test_an_alerts_first_line_names_whom_its_bottom_lines_step_went_to(agent):
         for c in (GROUP, OWNER, FM_CHAT):
             text = shown(agent, c)[-1]
             title = text.split("\n")[0]
-            whom = "Owner (escalation)" if status(text).startswith("Escalation sent ") else "Owner & FM (existing)"
+            whom = "Owner (escalation)" if "Escalation sent " in status(text) else "Owner & FM (existing)"
             assert title == f"#1-P1, {whom}" and "(to: " not in text, (c, text)      # said once, by the title
     villa_alert(agent, "automation.critical_water_leak", "critical_binary_trip")          # P1: owner and FM
     for m in (20, 40, 60):
         tick(agent, m)
     # the escalation went to the owner alone: his copies say so, the FM's keeps its reminder to both
-    assert status(shown(agent, OWNER)[-1]).startswith("Escalation sent ")
+    assert "Escalation sent " in status(shown(agent, OWNER)[-1])
     assert shown(agent, OWNER)[-1].startswith("#1-P1, Owner (escalation)\n")
     agree()
     # the villa's rule alerts again, saying more: its still-there, taken over in the owner's group, went to the owner and the FM

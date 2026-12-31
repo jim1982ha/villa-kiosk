@@ -29,13 +29,27 @@ class AlertIntake:
 
         ⚠️ ONCE EACH, WHICHEVER WAY IT CAME: the socket, or the catch-up at start (missed_at_start.py); BY ITS MOMENT TOO:
         a rule's repeat ("still there") is a new handover under the same incident id and phase."""
-        if event.get("incident_id") and event.get("timestamp") and self.state.alert_seen(
-                f"{event['incident_id']}:{event.get('phase') or ''}:{event['timestamp']}"):
+        if (k := self.key(event)) and self.state.alert_known(k):
             log.info("Alert already taken in: %s (%s)", event.get("label") or event.get("rule_id"), event.get("phase"))
             return False
+        if k:
+            # kept until handled to its end (state.alerts_unfinished), and before it counts as taken in
+            self.state.alert_begun(k, event)
+            self.state.alert_seen(k)
+        await self.read(event)
+        return True
+
+    @staticmethod
+    def key(event: dict) -> str | None:
+        """A handover's own name: its incident, its phase and its moment; None when it does not say them."""
+        if event.get("incident_id") and event.get("timestamp"):
+            return f"{event['incident_id']}:{event.get('phase') or ''}:{event['timestamp']}"
+        return None
+
+    async def read(self, event: dict) -> None:
+        """`event`'s visit and devices as the villa has them now."""
         await self._visit_now(event)
         await self._names(event)
-        return True
 
     async def _visit_now(self, event: dict) -> None:
         """A visit's step with its record as the villa holds it NOW (`visit.now`: who holds it, each chat's card, the

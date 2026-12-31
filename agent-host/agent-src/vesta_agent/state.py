@@ -16,6 +16,7 @@ from typing import Any, Iterable
 from vesta_shared import agent_records
 from vesta_shared.ha_client import error_chars
 from vesta_shared.limits import limit
+from vesta_shared.timeutil import moment_key
 
 SCHEMA = """
 create table if not exists approvals(
@@ -736,6 +737,10 @@ class State:
 
     # The villa's handovers taken in (app.on_critical), by their own `incident_id` and phase: one taken in live is never
     # taken in again by the catch-up at start (missed_at_start.py). Kept the villa messages' hours, as their messages are.
+    def alert_known(self, key: str) -> bool:
+        """Whether this handover was taken in already."""
+        return self.get(f"alertseen:{key}") is not None
+
     def alert_seen(self, key: str, at: datetime | None = None) -> bool:
         """Whether this handover was taken in already; it counts as taken in from now."""
         now = at or utcnow()
@@ -750,6 +755,23 @@ class State:
             self.db.execute("delete from kv where k like 'alertseen:%' and v < ?", (cutoff,))
             self.db.commit()
         return False
+
+    # An alert taken in and not handled to its end yet: kept whole, so a stop in the middle, or a handling that failed,
+    # is taken up again (app.unfinished_alerts). ⚠️ SEEN IS NOT DONE (owner, 2026-12-31): marked as taken in before the
+    # alert desk ran, one whose handling was cut by a restart was skipped by the catch-up and never got its number.
+    # `decided`: what each skill's script decided of it ({skill: result}), kept before it is carried out: handled again,
+    # the decision is carried out, never made a second time (the desk would read the alert as a blink of itself)
+    def alert_begun(self, key: str, event: dict, tries: int = 0, decided: dict | None = None) -> None:
+        self.put(f"alertopen:{key}", json.dumps({"event": event, "tries": tries, "decided": decided or {}}))
+
+    def alert_done(self, key: str) -> None:
+        self.drop(f"alertopen:{key}")
+
+    def alerts_unfinished(self) -> dict[str, dict]:
+        """{key: {event, tries, decided}} of every alert taken in and not handled to its end, oldest first (each by the
+        villa's own moment: a try rewrites its row)."""
+        rows = {k[10:]: json.loads(v) for k, v in self.kv_prefix("alertopen:").items()}
+        return dict(sorted(rows.items(), key=lambda r: moment_key(r[1]["event"].get("timestamp"))))
 
     # People's Telegram updates taken in (app.on_ha_event), by their own id (missed_at_start.key): one taken in live is
     # never taken in again by the catch-up at start, nor one the catch-up took (or answered "too late") at the next start.

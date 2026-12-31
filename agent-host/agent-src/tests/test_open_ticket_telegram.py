@@ -20,6 +20,8 @@ from vesta_shared.store import Incident, Store
 from test_one_message_per_incident import FM, FM_CHAT, GROUP, OWNER, ha_alert, tick
 
 ORDER = ["Done", "Not a problem", "Open Ticket", "Need help"]
+#: the same buttons as Telegram shows them, each its icon (owner, 2026-12-31: "use the icons only model")
+ICONS = ["✅", "👌", "🎫", "🆘"]
 
 
 def run(coro):
@@ -63,7 +65,9 @@ def fault(v):
 def test_telegram_offers_the_tablets_four_buttons_in_its_order(agent):
     ha_alert(agent)
     tick(agent, 20)                                              # the reminder, with the buttons, in the FM's chat
-    assert last_keyboard(agent, FM_CHAT) == ORDER
+    assert last_keyboard(agent, FM_CHAT) == ICONS
+    # the tablet has room for the words: its card names each button, in the same order
+    assert [b["label"] for b in agent.kiosk.messages["incident:1"]["buttons"]] == ORDER
 
 
 def test_open_ticket_takes_the_alert_on_as_the_kiosks_own_does(agent):
@@ -89,7 +93,7 @@ def test_open_ticket_takes_the_alert_on_as_the_kiosks_own_does(agent):
         assert "Open Ticket" not in bottom(texts[-1]) and "Status:" not in texts[-1], texts[-1]
         assert not any("Open Ticket" in ln for ln in story(agent, chat)), story(agent, chat)
     assert not [h for h in agent.state.incident_history(1) if h.get("label") == "Open Ticket"]
-    assert last_keyboard(agent, FM_CHAT) == ["Done", "Need help"]
+    assert last_keyboard(agent, FM_CHAT) == ["✅", "🆘"]
     # no longer chased: no reminder, no escalation
     before = len(agent.tg.sent)
     tick(agent, 70)
@@ -116,7 +120,7 @@ def test_the_kiosk_unreachable_is_said_and_nothing_changes(agent):
     assert inc["state"] != Incident.TAKEN
     texts = [t for c, _m, t in agent.tg.edits if c == FM_CHAT]
     assert status(texts[-1]) == "The VESTA Kiosk cannot be reached: open the ticket in VESTA."
-    assert last_keyboard(agent, FM_CHAT) == ORDER                # the buttons back, as before the press
+    assert last_keyboard(agent, FM_CHAT) == ICONS                # the buttons back, as before the press
 
 
 def test_a_buttons_until_and_takes_are_read_and_checked():
@@ -135,7 +139,7 @@ def test_need_help_after_the_take_on_brings_back_no_button_that_no_longer_applie
     assert agent.tg.toasts[-1][1] == "Need help: noted."
     # the owner is asked to act, with the buttons that still apply (the press's own chat settled by its answer)
     asked = [k for c, _t, k in agent.tg.sent if c in (OWNER, GROUP) and k][-1]
-    assert [b["text"] for b in asked["inline_keyboard"][0]] == ["Done", "Need help"]
+    assert [b["text"] for b in asked["inline_keyboard"][0]] == ["✅", "🆘"]
 
 
 

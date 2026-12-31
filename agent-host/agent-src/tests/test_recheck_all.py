@@ -388,6 +388,25 @@ def test_the_logbook_kept_between_ticks_counts_as_a_whole_read_and_reads_only_th
     assert kept.whole
 
 
+def test_the_logbook_kept_is_saved_every_half_hour_and_counts_the_same_in_between(tmp_path):
+    # villa, 2026-12-31: saved at every tick, its 6.7 MB were about half of the 150 MB an hour written to the disk
+    sys.path.insert(0, os.path.join(SKILL, "scripts"))
+    recheck = _recheck_module()
+    relay = "switch.example_relay"
+    rows = [{"entity_id": relay, "state": s, "when": (NOW + timedelta(minutes=m)).isoformat()}
+            for m in range(-600, 60, 7) for s in ("unavailable", "on")]
+    cli, store = _Logbook(rows), Store(str(tmp_path / "s.sqlite"))
+    saved = []
+    put = store.cache_put
+    store.cache_put = lambda k, v: (saved.append(at), put(k, v))
+    for at in range(0, 65, 5):
+        now = NOW + timedelta(minutes=at)
+        got = recheck.loopbook(store, cli, now, 3)
+        whole = [r for r in rows if datetime.fromisoformat(r["when"]) < now]
+        assert sorted(r["when"] for r in got.rows) == sorted(r["when"] for r in whole)
+    assert saved == [0, 30, 60]
+
+
 @pytest.mark.parametrize("rule,eid,level,stays", [
     ("PM-BATTERY-LOW", BAT_LOW, "22", True), ("PM-BATTERY-LOW", BAT_LOW, "25", True), ("PM-BATTERY-LOW", BAT_LOW, "26", False),
     ("PM-BATTERY-CRIT", BAT_CRIT, "15", True), ("PM-BATTERY-CRIT", BAT_CRIT, "16", False)])

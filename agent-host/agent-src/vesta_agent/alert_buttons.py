@@ -40,6 +40,7 @@ class AlertButtons:
         self.skills = skills
         self.incidents = incidents      # the alert desk's incidents, as the engine reads them (built once, by app)
         self.thread = thread            # incident_thread.IncidentThread: what each chat shows of an incident
+        thread.worded = self.worded     # the tablet's card and every sentence name a button by its words
         self.run_job = run_job          # (skill, command, timeout, values, origin) -> result: the on_reply hook
         self._pressing: set[str] = set()   # the incidents whose press is being handled now (one at a time, anywhere)
 
@@ -60,11 +61,23 @@ class AlertButtons:
         return [b for b in self.of(skill) if not (taken and b.get("until") == "taken")]
 
     def keyboard(self, iid: int, chat: int, skill_name: str) -> dict:
-        """The buttons of incident `iid`, for a message to `chat` from `skill_name` (whose on_reply answers them)."""
+        """The buttons of incident `iid`, for a message to `chat` from `skill_name` (whose on_reply answers them): each its
+        icon alone (skill.yaml `icon`; owner, 2026-12-31: a phone cut "Not a problem" short), its label where it has
+        none and on the tablet (chat 0)."""
         self.state.set_alert_skill(iid, chat, skill_name)
-        return {"inline_keyboard": [[{"text": b["label"], "callback_data": button_data.make(button_data.ALERT, iid, b["option"])}
+        return {"inline_keyboard": [[{"text": (b.get("icon") if chat else None) or b["label"], "callback_data": button_data.make(button_data.ALERT, iid, b["option"])}
                                      for b in self.offered(self.skills.get(skill_name), iid)], *self._siren_row(iid, chat),
                                     *self._photos_row(iid, chat)]}
+
+    def worded(self, button: dict) -> dict:
+        """An alert's button as its words say it, whatever a chat shows on it (its icon); any other button as it is."""
+        kind, parts = button_data.read(str(button.get("callback_data") or ""))
+        if kind != button_data.ALERT or len(parts) != 2:
+            return button
+        name = self.state.alert_skill_anywhere(parts[0])
+        label = next((b["label"] for b in self.of(self.skills.get(name) if name else None) if b["option"] == parts[1]
+                      and b.get("icon") == button.get("text")), None)
+        return {**button, "text": label} if label else button
 
     def _siren_row(self, iid: int, chat: int) -> list[list[dict]]:
         """⚠️ THE SIREN'S QUESTION ON THE ALERT ITSELF (owner, 2026-11-08, visit #154): while it waits, "🚨 Sound siren"

@@ -34,7 +34,6 @@ import sys
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
 
-import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 from vesta_shared.store import Incident, Notes, Store, alerted_states, notes_of  # noqa: E402  (PYTHONPATH is set by the engine)
@@ -44,6 +43,7 @@ from vesta_shared import villa_contact  # noqa: E402  (when the villa was last h
 from vesta_shared import close_kind as CK  # noqa: E402  (what each kind of close by a person promises: one owner)
 from vesta_shared.params import VillaParams  # noqa: E402
 from vesta_shared import occupancy as occupancy_now  # noqa: E402  (the villa's "empty" sensor: the Kiosk's pick)
+from vesta_shared.yaml_read import load as read_yaml  # noqa: E402
 from vesta_shared.maintenance import takes_up  # noqa: E402  (the villa's maintenance mode: the Kiosk's; the one gate)
 from vesta_shared.timeutil import day_time_label, moment, moment_key, moment_label, villa_time  # noqa: E402
 from vesta_shared.problems import AGAIN_DAYS, Problems, again_days, incident_runs, problem_name  # noqa: E402  (a problem's lifecycle: one owner)
@@ -53,7 +53,7 @@ from vesta_shared import script  # noqa: E402  (client, store, settings, zone: o
 from vesta_shared import skill_settings  # noqa: E402  (rules.yaml, the villa's on top)
 from vesta_shared.messaging import incident_tag  # noqa: E402
 from vesta_shared import message_format as mf  # noqa: E402  (where a Done was given: ON_TELEGRAM, ON_TABLET)
-from vesta_shared.message_format import PRESSED, ROLE_SHORT, acted, closing  # noqa: E402  ("<what> on <time> (<who>)", "Cleared on <time>.": one wording each)
+from vesta_shared.message_format import PRESSED, ROLE_SHORT, STEP_SLOT, acted, closing  # noqa: E402  ("<what> on <time> (<who>)", "Cleared on <time>.": one wording each)
 from vesta_shared import status_words as SW  # noqa: E402  (the same frames in every language a chat reads)
 from vesta_shared import kiosk_words  # noqa: E402
 from vesta_shared import automation_words as AW  # noqa: E402  (an automation in words: one writer)
@@ -89,12 +89,12 @@ def _params(params: VillaParams | None) -> VillaParams:
 # word ("done…"): a button renamed on one side would have become "Noted from …", the alert open and buttonless.
 # Owner, 2026-10-10: Not found and Mute removed, "too complex for now".
 with open(os.path.join(SKILL, "skill.yaml"), encoding="utf-8") as _fh:
-    BUTTONS = {b["option"]: b for b in (yaml.safe_load(_fh) or {}).get("buttons") or []}
+    BUTTONS = {b["option"]: b for b in (read_yaml(_fh) or {}).get("buttons") or []}
 # ⚠️ EACH CHAT'S STATUS IN ITS OWN LANGUAGE (owner, 2026-10-23): what the desk says on a card is ITS words, so their
 # translations are its own too — words.yaml, one entry per thing said, one line per language. The engine writes the
 # step, the moment and "(to: …)" around them in the chat's language and picks the desk's version for it.
 with open(os.path.join(SKILL, "words.yaml"), encoding="utf-8") as _fh:
-    WORDS = yaml.safe_load(_fh) or {}
+    WORDS = read_yaml(_fh) or {}
 
 
 class Said(str):
@@ -435,6 +435,11 @@ alert_keys = W.keys
 
 #: The rule's run last told to go quiet for an alert (quiet_rules): the desk's own note, so a run is told once
 QUIETED = "quieted_run"
+#: ...when it was last told (told again while VESTA has the alert: still_ours), and the run told for as long as its
+#: problem lasts ("Not a problem")
+QUIETED_AT, QUIETED_OVER = "quieted_at", "quieted_until_over"
+#: The alerts that came during maintenance mode and were not taken up: {alert key: {ev, at}} (waited)
+WAITING = "alert-desk:waiting"
 
 
 def in_hand(inc: dict) -> bool:
@@ -456,7 +461,7 @@ def _touched(out: dict) -> list[int]:
     return ids
 
 
-def quiet_rules(store: Store, out: dict, heard: tuple | None = None) -> dict:
+def quiet_rules(store: Store, out: dict, now: datetime, heard: tuple | None = None) -> dict:
     """Desk result `out` made (intake, tick, reply): every alert it touched that VESTA now has in hand (in_hand) has its
     rule's run told to send it again no more (result.quiet_rule), ONCE per run (QUIETED) — the problem's end still
     reaches VESTA, which says it on the alert's card. Not in hand, nothing: the rule repeats as before. `heard`:
@@ -488,11 +493,94 @@ def quiet_rules(store: Store, out: dict, heard: tuple | None = None) -> dict:
         run = str((hrun if iid == hid else None) or p.get("ha_incident") or "")
         if not rule.startswith("automation.") or not run.startswith(f"{rule}-"):
             continue
-        if iid != hid and p.get(QUIETED) == run:
+        over = moment(W.lasting_since(inc)) is not None      # a person's "Not a problem": until the problem is over
+        if iid != hid and p.get(QUIETED_OVER if over else QUIETED) == run:
             continue                                   # told already, and nothing says that run missed it
-        out.setdefault("actions", []).append(R.quiet_rule(iid, rule, run))
-        store.note(iid, {QUIETED: run})
+        out.setdefault("actions", []).append(R.quiet_rule(iid, rule, run, None if over else R.QUIET_FOR_MIN))
+        store.note(iid, {QUIETED: run, QUIETED_AT: now.isoformat(), **({QUIETED_OVER: run} if over else {})})
     return out
+
+
+def still_ours(store: Store, now: datetime, out: dict) -> None:
+    """Every alert whose rule was told to go quiet for a while (quiet_rules) and that is not over: told again every
+    QUIET_RENEW_MIN, whoever has it now (asked, taken with Open Ticket, a Done not read again yet).
+
+    ⚠️ A STOPPED AGENT NEVER LEAVES AN ALERT SILENT (owner, 2026-12-31): told once, a rule repeated no more until its
+    problem was over, even with VESTA stopped for good an hour later: no reminder from anyone. Told for QUIET_FOR_MIN
+    at a time, it repeats by itself again once VESTA is not heard."""
+    for inc in [*store.incidents(open_only=True), *W.awaiting(store)]:
+        p = notes_of(inc)
+        rule, run = str(inc["rule_id"] or ""), str(p.get("ha_incident") or "")
+        if not run or p.get(QUIETED) != run or not run.startswith(f"{rule}-") or moment(W.lasting_since(inc)) is not None:
+            continue
+        told = moment(p.get(QUIETED_AT)) if p.get(QUIETED_AT) else None
+        if told is None or now - told >= timedelta(minutes=R.QUIET_RENEW_MIN):
+            out.setdefault("actions", []).append(R.quiet_rule(inc["id"], rule, run, R.QUIET_FOR_MIN))
+            store.note(inc["id"], {QUIETED_AT: now.isoformat()})
+
+
+def _wait(store: Store, ev: dict, now: datetime) -> None:
+    """Alert `ev`, not taken up during maintenance mode, kept until the mode ends (waited)."""
+    kept = store.cache_get(WAITING) or {}
+    kept[alert_keys(ev)[0]] = {"ev": ev, "at": now.isoformat()}
+    store.cache_put(WAITING, kept)
+
+
+def _waits_no_more(store: Store, ev: dict) -> None:
+    """Alert `ev` is over, or taken up another way (its rule says it again, or worse): nothing left to take up when
+    maintenance mode ends. An end counts for its own run, and for its rule's alerts whose devices it all names
+    (alert_watch._covered: an end names every sensor, its alert the wet one). A rule that gives up with the problem
+    still there ends nothing: the alert keeps waiting, with what that last event says to read it again by."""
+    kept = store.cache_get(WAITING) or {}
+    if not kept:
+        return
+    names = {k for k in alert_keys(ev) if k}
+    rules, run = {k.partition("|")[0] for k in names}, ev.get("ha_incident")
+    named = {e for e in str(ev.get("entity_id") or "").split(",") if e}
+    ends = ev["phase"] != "opened"
+
+    def same(key: str, old: dict) -> bool:
+        rule, _, devices = key.partition("|")
+        return key in names or ends and (bool(run) and old.get("ha_incident") == run
+                                         or rule in rules and bool(devices) and set(devices.split(",")) <= named)
+    mine = {k for k, v in kept.items() if same(k, v["ev"])}
+    if not mine:
+        return
+    if ends and not W.all_clear(ev):
+        read_by = {f: ev[f] for f in ("mode", "bad_states", "claim") if ev.get(f)}
+        store.cache_put(WAITING, {k: {**v, "ev": {**v["ev"], **read_by}} if k in mine else v for k, v in kept.items()})
+        return
+    store.cache_put(WAITING, {k: v for k, v in kept.items() if k not in mine})
+
+
+def waited(store: Store, now: datetime, client, out: dict, params: VillaParams | None, zone: str | None) -> list[int]:
+    """Maintenance mode over: each alert that came meanwhile and still stands is taken up now, as it would have been
+    (_intake); one that is over is recorded and never sent (the Kiosk's promise). One the desk cannot read is taken up.
+
+    ⚠️ A P2 SENT ONLY ONCE WAS LOST (owner, 2026-12-31): not taken up during the mode, and its rule never says it again."""
+    kept = store.cache_get(WAITING) or {}
+    ready = {k: v for k, v in kept.items() if takes_up(priority(v["ev"], route_for(v["ev"]["rule_id"], v["ev"].get("blueprint"))))}
+    if not ready or client is None:
+        return []
+    taken = []
+    for key, v in ready.items():
+        # a message of its own: the villa's was sent hours ago, and taken over it would ring nobody
+        ev = {**v["ev"], "_context_id": None}
+        try:
+            there = still_there({"rule_id": ev["rule_id"], "entity_id": ev.get("entity_id", ""),
+                                 "payload": json.dumps(ev)}, client, now).there
+        except Exception:  # noqa: BLE001 — unread: told, never lost
+            there = None
+        if there is False:
+            store.audit("alert-desk", "maintenance_over_gone", ev)
+        res = _intake(store, ev, now, params, occupancy, zone, client) if there is not False else {}
+        store.cache_put(WAITING, {k: w for k, w in (store.cache_get(WAITING) or {}).items() if k != key})
+        for k, more in res.items():
+            if isinstance(more, list):
+                out.setdefault(k, []).extend(more)
+        if res.get("incident_id"):
+            taken.append(res["incident_id"])
+    return taken
 
 
 def still_lasting(store: Store, inc: dict, ev: dict, now: datetime, out: dict,
@@ -527,7 +615,8 @@ def intake(store: Store, ev: dict, now: datetime, params: VillaParams | None = N
     the rule's own alert (phase "opened") says its run is still repeating."""
     out = _intake(store, ev, now, params, occupancy_reader, zone, client)
     e = normalise(ev)
-    return quiet_rules(store, out, (out.get("incident_id"), e.get("ha_incident")) if e["phase"] == "opened" else None)
+    return quiet_rules(store, out, now,
+                       (out.get("incident_id"), e.get("ha_incident")) if e["phase"] == "opened" else None)
 
 
 def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, occupancy_reader, zone: str | None,
@@ -548,6 +637,8 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
         # a visit's step names its visit; one that does not is nothing (recorded), never an alert
         store.audit("alert-desk", "step_without_visit", {"rule": ev.get("rule_id")})
         return {"send": [], "actions": [], "incident_id": None, "decision": "phase_unknown"}
+    if ev["phase"] in ("resolved", "abandoned"):
+        _waits_no_more(store, ev)
     if ev["phase"] == "resolved":
         return resolved(store, ev, now, params, zone)
     if ev["phase"] == "abandoned":
@@ -567,7 +658,9 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
     if h.verdict == W.LASTING:
         return still_lasting(store, h.incident, ev, now, out, params)
     if h.verdict == W.HELD_OFF:
+        _wait(store, ev, now)
         out["decision"] = "maintenance_mode"; store.audit("alert-desk", "suppressed_maintenance", ev); return out
+    _waits_no_more(store, ev)                              # taken up now: never a second time when the mode ends
     if h.verdict == W.OPEN:
         cur = h.incident
         out["incident_id"] = cur["id"]
@@ -586,7 +679,7 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
                 return held(store, cur, hold, now, out, zone, context=ev.get("_context_id"))
             if not hold and cur["state"] == Incident.HELD:
                 return unheld(store, cur, now, route, out, context=ev.get("_context_id"))
-        if worse(was, sev) and cur["state"] in Incident.CHASED:
+        if worse(was, sev) and cur["state"] in (*Incident.CHASED, Incident.TAKEN):
             return raised(store, cur, now, route, out, context=ev.get("_context_id"))
         if h.blinked:
             # ⚠️ A BLINK CHANGES NOTHING (owner, 2026-12-31, #398: a relay going off, answering, off again was "Still
@@ -652,12 +745,15 @@ def worse(was: str, sev: str) -> bool:
 def raised(store: Store, inc: dict, now: datetime, route: dict, out: dict, context: str | None = None) -> dict:
     """Open, chased alert `inc` alerted again at a higher priority: ⚠️ WORSE RINGS (owner, 2026-12-31): a P2 become a P1
     was a quiet line of its card. Told to everyone its new priority reaches, its chase from the start again unless a
-    person answered already (`reply`)."""
-    if not inc.get("reply"):
+    person answered already (`reply`). ⚠️ TAKEN WITH OPEN TICKET TOO (owner, 2026-12-31): it rings once, its ticket and
+    who has it unchanged, nobody chased."""
+    taken = inc["state"] == Incident.TAKEN
+    if not inc.get("reply") and not taken:
         store.move(inc["id"], Incident.CHASED, Incident.ASKED, asked_at=now.isoformat(), assignee=CHASE["asks"])
     said = about(inc, say("raised", priority=inc["severity"]))
     out["ha_messages"] = [R.ha_message(inc["id"], context=context, stage="stronger", **said)]
-    out["send"] += tell(inc["severity"], "stronger", incident=inc["id"], ladder=route.get("ladder", True), chased=True, **said)
+    out["send"] += tell(inc["severity"], "stronger", incident=inc["id"], ladder=route.get("ladder", True) and not taken,
+                        chased=not taken, **said)
     out["decision"] = "raised"
     return out
 
@@ -2013,6 +2109,7 @@ def visit_intake(store: Store, ev: dict, now: datetime, params: VillaParams | No
         return out
     if inc is None:
         if not takes_up(sev):
+            # not kept for the mode's end (waited): a visit is a moment, over by then; one still going on sends its next step
             out["decision"] = "maintenance_mode"; store.audit("alert-desk", "suppressed_maintenance", ev); return out
         key = alert_keys({**ev, "entity_id": VISIT})[0]
         # opened when the villa sent it, whenever VESTA takes it over (a restart in between: owner's drill #134, its
@@ -2197,7 +2294,7 @@ def reply(store: Store, iid: int, option: str, sender_role: str, now: datetime, 
           name: str | None = None, place: str = mf.ON_TELEGRAM) -> dict:
     """A person's answer to incident `iid` (_reply), its rule told once VESTA has it in hand (quiet_rules: a "Not a
     problem" that holds)."""
-    return quiet_rules(store, _reply(store, iid, option, sender_role, now, params, name, place))
+    return quiet_rules(store, _reply(store, iid, option, sender_role, now, params, name, place), now)
 
 
 def _reply(store: Store, iid: int, option: str, sender_role: str, now: datetime, params: VillaParams | None,
@@ -2401,11 +2498,8 @@ def chase(store: Store, inc: dict, now: datetime, out: dict, params: VillaParams
                                       + timedelta(minutes=max(escal - reask, 0))), params) and \
             store.move(inc["id"], (Incident.REASKED,), Incident.ESCALATED, escalated_at=now.isoformat(),
                        assignee=CHASE["escalates_to"]):
-        # ⚠️ THE WAIT SINCE THE ALERT, AS IT WENT (owner's screenshot, 2026-11-15, live #177: "after 45min" when 89
-        # minutes had gone; owner, 2026-11-23, #225: "30min after the reminder" in the owner's chat, which never lists
-        # the facility manager's reminder): the minutes from the alert the role was asked with to now
-        said = say("no_answer_after_alert", role=role_in(CHASE["asks"]),
-                   after=lasting_in((now - asked).total_seconds() // 60 * 60))
+        # who was alerted and when, then the step itself (owner, 2026-12-31, #402): how long it waited is not said
+        said = say("alerted_then", role=role_in(CHASE["asks"]), at=moment_label(asked, zone or "UTC"), step=STEP_SLOT)
         escalate(inc["id"], inc["severity"], out, about(inc, said))
         out["escalated"].append(inc["id"])
 
@@ -2440,8 +2534,10 @@ def quiet_since(inc: dict, p: dict) -> datetime:
 
 def tick(store: Store, now: datetime, params: VillaParams | None = None, client=None, zone: str | None = None) -> dict:
     """Every 5 minutes (_tick), the rules of the alerts it touched told once VESTA has them in hand (quiet_rules: a held
-    alert asked now, a "Not a problem" in the Cockpit)."""
-    return quiet_rules(store, _tick(store, now, params, client, zone))
+    alert asked now, a "Not a problem" in the Cockpit), those told before told again (still_ours)."""
+    out = quiet_rules(store, _tick(store, now, params, client, zone), now)
+    still_ours(store, now, out)
+    return out
 
 
 def _tick(store: Store, now: datetime, params: VillaParams | None, client, zone: str | None) -> dict:
@@ -2455,6 +2551,7 @@ def _tick(store: Store, now: datetime, params: VillaParams | None, client, zone:
                                                       terms(params))
         out["rule_gone"] = rule_gone(store, now, client, params.behaviour("clear_minutes"), out)
         out["visits_over"] = visits_over(store, now, client, out, params, zone)
+    out["waited"] = waited(store, now, client, out, params, zone)
     out["cockpit_closed"] = cockpit_closes(store, out, terms(params))
     out["watch_over"] = watch_over(store, now, out, zone)
     out["helped"] = help_alerts(store, now, out, terms(params))

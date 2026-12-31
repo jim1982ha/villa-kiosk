@@ -21,6 +21,8 @@ from typing import Callable
 
 import yaml
 
+from .yaml_read import load as read_yaml
+
 log = logging.getLogger("vesta")
 
 WORDS = "words.yaml"
@@ -66,7 +68,7 @@ def file(skill: str, name: str = WORDS) -> dict:
         return got[1]
     try:
         with open(path, encoding="utf-8") as f:
-            data = yaml.safe_load(f) or {}
+            data = read_yaml(f) or {}
     except (OSError, yaml.YAMLError) as e:
         log.warning("Skill %s: %s could not be read (%s): its words are left out", skill, name, e)
         data = {}

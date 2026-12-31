@@ -756,6 +756,9 @@ def _buttons(raw) -> list[dict]:
             raise SkillError(f"buttons[{i}]: mark {mark!r} is not one of {', '.join(sorted(MARK_ICONS))}")
         if option in {x["option"] for x in out}:
             raise SkillError(f"buttons[{i}]: option {option} is given twice")
+        icon = b.get("icon")
+        if icon is not None and not (isinstance(icon, str) and 0 < len(icon.strip()) <= 4):
+            raise SkillError(f"buttons[{i}]: icon must be one icon, shown alone on Telegram")
         labels = b.get("labels")
         if labels is not None and not (isinstance(labels, dict) and all(
                 isinstance(k, str) and isinstance(v, str) and 0 < len(v.strip()) <= 30 for k, v in labels.items())):
@@ -769,6 +772,7 @@ def _buttons(raw) -> list[dict]:
         out.append({"option": option, "label": label, "mark": mark, "closes": closes,
                     # a take-on says the press in every chat ("Ticket opened by JM"): its line is that step's
                     "tells": closes or tells or takes, "takes": takes, **({"until": until} if until else {}),
+                    **({"icon": icon.strip()} if icon else {}),
                     **({"labels": {k: v.strip() for k, v in labels.items()}} if labels else {})})
     return out
 

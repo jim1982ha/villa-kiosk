@@ -1116,7 +1116,7 @@ def test_the_escalations_words_stay_on_its_own_line_and_say_what_the_settings_wa
     escalation = [i for i, x in enumerate(status) if x.startswith("- Escalation sent")]
     seen = [i for i, x in enumerate(status) if x.startswith("- Seen at Waterwall Buddha")]
     assert len(escalation) == 1 and seen and escalation[0] < seen[-1], status
-    assert re.fullmatch(rf"- Escalation sent {TICKET_RE}: No answer from FM, 1h 10min after the alert \(to: Owner\)",
+    assert re.fullmatch(rf"- Escalation sent (?:on|at) .*\d\d:\d\d \(to: Owner\)",
                         status[escalation[0]]), status
     assert not [x for x in status if x.startswith("- No answer")], status
 

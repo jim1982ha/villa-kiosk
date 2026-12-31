@@ -28,6 +28,8 @@ from typing import Any, Iterable
 
 import yaml
 
+from .yaml_read import load as read_yaml
+
 FILE = "limits.yaml"
 #: What a limit is about, in the order the page shows them
 GROUPS = {
@@ -69,7 +71,7 @@ def values(p: str | None = None) -> dict[str, Any]:
     if _cache["path"] != p or _cache["mtime"] != m:
         try:
             with open(p, encoding="utf-8") as f:
-                data = yaml.safe_load(f) or {}
+                data = read_yaml(f) or {}
         except (OSError, yaml.YAMLError):
             data = {}
         _cache.update(path=p, mtime=m, values=data if isinstance(data, dict) else {})

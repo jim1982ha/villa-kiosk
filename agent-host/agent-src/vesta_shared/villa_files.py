@@ -88,11 +88,11 @@ def villa_values(rules: dict, said: dict, buttons: list) -> dict:
 
 def shipped_values() -> dict:
     """villa_values of the released alert desk (the starter folder): the first-install values the villa's files hold."""
-    import yaml
+    from .yaml_read import load as read_yaml
     read = {}
     for key, path in (("rules", ALERT_DESK_RULES), ("said", ALERT_DESK_WORDS), ("skill", ALERT_DESK_SKILL)):
         with open(path, encoding="utf-8") as f:
-            read[key] = yaml.safe_load(f) or {}
+            read[key] = read_yaml(f) or {}
     return villa_values(read["rules"], read["said"], read["skill"].get("buttons") or [])
 
 

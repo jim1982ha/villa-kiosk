@@ -231,6 +231,9 @@ DAY_SETTLE_MINUTES = limit("recheck.day_settle_minutes", 15, unit="minutes", gro
 #: a day. The rows a count needs are kept (the restarts, and every row of an entity that went offline), and each tick
 #: reads only the minutes since the last one: the same count as a whole read (test_recheck_all).
 LOOPBOOK = "pm-loopbook"
+#: ...saved this often, the minutes since read again at each tick: saved at every tick, its 6.7 MB were about half of
+#: what the agent wrote to the villa's disk (villa, 2026-12-31: 150 MB an hour)
+LOOPBOOK_SAVED_EVERY = timedelta(minutes=30)
 #: The offline devices' past kept between ticks (vesta_shared.history_memory), for since when each is offline.
 HISTORY_KEPT = "pm-offline-history"
 
@@ -376,7 +379,8 @@ def loopbook(store, client, now: datetime, days: int):
     kept = store.cache_get(LOOPBOOK) or {}
     since = kept.get("end")
     since_at = datetime.fromisoformat(since) if since else None
-    if since_at is None or since_at <= start or since_at > now:
+    fresh = since_at is None or since_at <= start or since_at > now
+    if fresh:
         book = client.logbook_read(start, now, now=now)
         rows = book.rows
     else:
@@ -385,7 +389,8 @@ def loopbook(store, client, now: datetime, days: int):
     rows = [r for r in rows if before(start, r.get("when"), or_same=True)]
     went = {r.get("entity_id") for r in rows if is_offline(r.get("state"))}
     rows = [r for r in rows if r.get("domain") == "homeassistant" or r.get("entity_id") in went]
-    store.cache_put(LOOPBOOK, {"end": book.reach.isoformat(), "rows": rows})
+    if fresh or now - since_at >= LOOPBOOK_SAVED_EVERY:
+        store.cache_put(LOOPBOOK, {"end": book.reach.isoformat(), "rows": rows})
     return Logbook(rows, start, now, None if book.whole else book.reach)
 
 

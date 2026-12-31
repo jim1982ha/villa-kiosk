@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 
-import yaml
+from .yaml_read import load as read_yaml
 
 VILLA_PREFIX = "villa."          # skills.VILLA_PREFIX: a skill's file the villa owns, kept by updates
 
@@ -34,7 +34,7 @@ def merge(shipped, villa, first: tuple[str, ...] = (), key: str | None = None):
 def _read(skill_dir: str, name: str) -> dict:
     try:
         with open(os.path.join(skill_dir, name), encoding="utf-8") as f:
-            data = yaml.safe_load(f) or {}
+            data = read_yaml(f) or {}
         return data if isinstance(data, dict) else {}
     except OSError:
         return {}

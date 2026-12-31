@@ -37,7 +37,7 @@ named who a message was for. The skill now writes only what happened; this write
 """
 from __future__ import annotations
 
-from vesta_shared.message_format import (ON_TELEGRAM, PRESSED_STAGE, ROLE_WORDS, STEPS, UNTITLED,
+from vesta_shared.message_format import (ON_TELEGRAM, PRESSED_STAGE, ROLE_WORDS, STEP_SLOT, STEPS, UNTITLED,
                                          audience, audience_why, folds)
 from vesta_shared import status_words
 from vesta_shared.limits import limit
@@ -437,6 +437,17 @@ class Notices:
             parts = {**parts, "story": self.story_lines(int(incident), self.left(int(incident), parts.get("said")))}
         return self.restatus(0, parts)
 
+    def split_in(self, said: dict) -> dict:
+        """The words of a step (`said`) in each other language, whole: those that hold the step (STEP_SLOT) with it
+        written in, as `bottom` does. What the tablet's card shows in its own language."""
+        out = {}
+        for lang, words in (said.get("status_in") or {}).items():
+            if isinstance(words, str) and STEP_SLOT in words and said.get("at"):
+                words = status_words.without_whom(self.bottom(said.get("stage"), said.get("roles") or (), words,
+                                                              moment(said["at"]), said.get("incident"), lang))
+            out[lang] = words
+        return out
+
     def until(self, incident: int) -> str | None:
         """Until when open visit `incident` is monitored, as a moment is written in the villa's time ("07/11/2026
         06:40"; layout.status_shown shortens it by the alert's day); None for any other incident."""
@@ -652,6 +663,9 @@ class Notices:
         to = status_words.to_tail(who, lang)
         if not status:
             return line, ""
+        if STEP_SLOT in status:
+            # the words hold the step: one line, nothing apart — and no "(to: Owner)", which its title says
+            return status.replace(STEP_SLOT, status_words.without_whom(line)), ""
         return (line.removesuffix(to), f"{status}{to}") if line.endswith(to) else (line, status)
 
     def split(self, said: dict) -> tuple[str, str] | None:

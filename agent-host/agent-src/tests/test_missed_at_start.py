@@ -5,7 +5,9 @@ Synthetic villa; ids invented."""
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 from ha_fake import FakeHA
 from helpers import make_agent
@@ -124,3 +126,146 @@ def test_what_was_missed_is_asked_for_again_until_the_villa_answers(tmp_path, mo
         return real(*a, **kw)
     monkeypatch.setattr(v.reader, "all_entity_ids", not_ready)
     assert catch_up(v, NOW - timedelta(minutes=5)) == 1 and len(taken_in(v)) == 1
+
+
+def test_an_alert_whose_handling_was_cut_is_handled_again_and_one_that_always_fails_is_given_up(tmp_path, monkeypatch):
+    # owner, 2026-12-31: marked as taken in before the alert desk ran, one cut by a restart never got its number
+    from vesta_agent import app
+    v = agent(tmp_path, [])
+    ran, answers = [], []
+
+    async def job(sk, cmd, timeout=None, values=None, origin=None, decided=None, told=None):
+        ran.append(cmd)
+        got = answers.pop(0)
+        if isinstance(got, BaseException):
+            raise got
+        return got
+    monkeypatch.setattr(v, "run_code_job", job)
+    monkeypatch.setattr(v.skills, "handlers", lambda what: [(SimpleNamespace(name="alert-desk"), "desk.py")])
+    ev = {**handover("i-cut"), "timestamp": NOW.isoformat()}
+    answers[:] = [asyncio.CancelledError(), {"decision": "new"}]
+    try:
+        asyncio.run(v.on_critical(ev))                                     # the agent stopped in the middle
+    except asyncio.CancelledError:
+        pass
+    assert asyncio.run(v.unfinished_alerts()) == 1 and len(ran) == 2
+    assert asyncio.run(v.unfinished_alerts()) == 0 and len(ran) == 2       # handled: never again
+    # a script that had nothing to say ended; one that stopped did not, and is tried ALERT_TRIES times, no more
+    answers[:] = [{}]
+    asyncio.run(v.on_critical({**ev, "incident_id": "i-silent"}))
+    assert asyncio.run(v.unfinished_alerts()) == 0
+    ran.clear()
+    answers[:] = [app.Stopped() for _ in range(10)]
+    asyncio.run(v.on_critical({**ev, "incident_id": "i-fails"}))
+    for _ in range(6):
+        asyncio.run(v.unfinished_alerts())
+    assert len(ran) == 1 + app.ALERT_TRIES and v.state.alerts_unfinished() == {}
+
+
+def desk_agent(tmp_path, monkeypatch, answers: list, ran: list):
+    """An agent whose alert desk answers `answers` in turn, each kept and then carried out as run_code_job does;
+    an answer (result, "cut") is cut after it was decided and before it was carried out."""
+    v = agent(tmp_path, [])
+    sent = []
+
+    async def carry(res, skill=None, origin=None, later=None):
+        sent.append(res)
+        return {}
+
+    async def job(sk, cmd, timeout=None, values=None, origin=None, decided=None, told=None):
+        with open(values["event"], encoding="utf-8") as f:
+            ran.append(json.load(f)["phase"])
+        res = answers.pop(0)
+        cut = isinstance(res, tuple)
+        res = res[0] if cut else res
+        if isinstance(res, BaseException):
+            raise res
+        decided(res)
+        if cut:
+            raise asyncio.CancelledError()
+        await carry(res)
+        told()
+        if res.get("cut_after"):
+            raise asyncio.CancelledError()
+        return res
+    monkeypatch.setattr(v, "run_code_job", job)
+    monkeypatch.setattr(v.outcome, "carry_out", carry)
+    monkeypatch.setattr(v.skills, "handlers", lambda what: [(SimpleNamespace(name="alert-desk"), "desk.py")])
+    return v, sent
+
+
+def cut_short(v, ev) -> None:
+    try:
+        asyncio.run(v.on_critical(ev))
+    except asyncio.CancelledError:
+        pass
+
+
+def test_an_alert_decided_and_not_told_is_told_at_the_next_try_without_being_decided_twice(tmp_path, monkeypatch):
+    # review, 2026-12-31: decided again, the desk read it as a blink of itself and nobody was told
+    ran = []
+    v, told = desk_agent(tmp_path, monkeypatch, [({"decision": "counted", "send": ["P1"]}, "cut")], ran)
+    cut_short(v, {**handover("i-cut"), "timestamp": NOW.isoformat()})
+    assert told == [] and ran == ["opened"]
+    assert asyncio.run(v.unfinished_alerts()) == 1
+    assert [t["send"] for t in told] == [["P1"]] and ran == ["opened"]
+    assert asyncio.run(v.unfinished_alerts()) == 0 and len(told) == 1
+
+
+def test_an_unfinished_alert_is_handled_before_its_own_all_clear_never_after(tmp_path, monkeypatch):
+    # review, 2026-12-31: handled again after its all-clear, it opened an alert for a problem already over
+    ran = []
+    v, _told = desk_agent(tmp_path, monkeypatch, [asyncio.CancelledError(), {"decision": "new"}, {"decision": "closed"}], ran)
+    cut_short(v, {**handover("i-1"), "timestamp": NOW.isoformat()})
+    asyncio.run(v.on_critical({**handover("i-1", "resolved"), "timestamp": (NOW + timedelta(minutes=1)).isoformat()}))
+    assert ran == ["opened", "opened", "resolved"] and v.state.alerts_unfinished() == {}
+    assert asyncio.run(v.unfinished_alerts()) == 0 and len(ran) == 3
+
+
+def test_an_alert_told_before_the_stop_is_not_told_again(tmp_path, monkeypatch):
+    # review, 2026-12-31: stopped while the tablet's faults were saved, after Telegram had it, it came a second time
+    ran = []
+    v, sent = desk_agent(tmp_path, monkeypatch, [{"decision": "new", "cut_after": True}], ran)
+    cut_short(v, {**handover("i-told"), "timestamp": NOW.isoformat()})
+    assert len(sent) == 1 and asyncio.run(v.unfinished_alerts()) == 0 and len(sent) == 1
+
+
+def test_an_alert_closed_since_the_stop_is_not_told_as_back(tmp_path, monkeypatch):
+    ran = []
+    v, sent = desk_agent(tmp_path, monkeypatch, [({"decision": "reopened", "incident_id": 7, "send": ["Back"]}, "cut")], ran)
+    cut_short(v, {**handover("i-back"), "timestamp": NOW.isoformat()})
+    monkeypatch.setattr(v.outcome.buttons, "open", lambda iid: False)          # closed with Done meanwhile
+    asyncio.run(v.unfinished_alerts())
+    assert sent == [] and v.state.alerts_unfinished() == {}
+
+
+def test_an_alert_told_is_not_told_again_when_the_agent_stops_during_the_kiosks_saves(tmp_path, monkeypatch):
+    # review, 2026-12-31: the real run, stopped in the Kiosk's saves after Telegram had the alert — at its first try,
+    # and at the try after a stop
+    from vesta_agent import app
+    v = agent(tmp_path, [])
+    sent = []
+
+    async def carry(res, skill=None, origin=None, later=None):
+        sent.append(res["send"])
+
+    async def stopped(later):
+        raise asyncio.CancelledError()
+    answer = SimpleNamespace(ok=True, error=None, result=lambda: {"decision": "new", "send": ["P1"]})
+    monkeypatch.setattr(app.script_run, "run_command", lambda *a, **k: answer)
+    monkeypatch.setattr(v.outcome, "carry_out", carry)
+    monkeypatch.setattr(v.outcome, "finish", stopped)
+    monkeypatch.setattr(v.skills, "handlers", lambda what: [(SimpleNamespace(name="alert-desk"), "desk.py")])
+    ev = {**handover("i-saves"), "timestamp": NOW.isoformat()}
+    cut_short(v, ev)
+    assert sent == [["P1"]] and v.state.alerts_unfinished() == {}
+    # decided, stopped before it was told, then stopped again in the saves of the next try
+    again = {**ev, "incident_id": "i-again"}
+    key = v.intake.key(again)
+    v.state.alert_begun(key, again, 0, {"alert-desk": {"decision": "new", "send": ["P1"]}})
+    for _ in range(2):
+        try:
+            asyncio.run(v.unfinished_alerts())
+        except asyncio.CancelledError:
+            pass
+    assert len(sent) == 2 and v.state.alerts_unfinished() == {}

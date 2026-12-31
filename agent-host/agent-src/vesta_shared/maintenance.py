@@ -2,7 +2,7 @@
 2026-10-29: "Put it on the tablet, for the Owner only … a small 'Maintenance' mark in the top bar, so nobody forgets it").
 
 While it is on the alert desk takes up only urgent (P1) alerts; any other new one is recorded in the audit and not
-taken up (no number, no chase, no fault). ⚠️ THE KIOSK'S SWITCH, NOT A VILLA HELPER: the desk read a helper of the
+taken up (no number, no chase, no fault) before the mode ends, and then only if it still stands (desk.waited). ⚠️ THE KIOSK'S SWITCH, NOT A VILLA HELPER: the desk read a helper of the
 villa's system before (params "maintenance_mode") that no screen showed — nobody could see or reach it. The Kiosk now
 hands it over in its answer to every heartbeat (agent-contract.json `heartbeat.answer.maintenance`), as it hands the
 devices asleep by design (vesta_shared.asleep); the agent writes what it was last told beside its knowledge pack
@@ -24,7 +24,7 @@ def takes_up(severity: str | None, pack_path: str | None = None) -> bool:
     (P1), any other only while maintenance mode is off. THE ONE GATE, asked by every door that opens a problem: the
     alert desk's intake and Problems.record (the night check and the 5-minute recheck). A problem already open carries
     on as before; one not taken up is audited and opens nothing, so one still standing when the mode ends is found new
-    by the next check and taken up then, and one gone meanwhile is never sent afterwards (the Kiosk's promise,
+    by the next check and taken up then (an alert of an automation, sent once: kept by the desk, desk.waited), and one gone meanwhile is never sent afterwards (the Kiosk's promise,
     MaintenanceMode.tsx).
 
     ⚠️ EVERY DOOR, NOT ONE (architecture review round 7, card 1): only the desk asked; the recheck's device-offline

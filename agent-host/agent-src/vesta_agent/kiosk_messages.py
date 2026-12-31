@@ -91,7 +91,7 @@ def roles_of(to: str) -> list[str]:
 
 def of_parts(key: str, p: dict, *, keyboard: dict | None = None, photo: str | None = None, to: str | None = None,
              takes: list[str] | None = None, photos: list[dict] | None = None,
-             step: tuple[str, str] | None = None, quiet: bool = False) -> dict:
+             step: tuple[str, str] | None = None, quiet: bool = False, words_in: dict | None = None) -> dict:
     """The record of a message drawn as `layout` parts `p`: its title and "To:", the Status lines (the incident's story,
     `p["story"]`: notice.Notices.everyone, then where it stands), its stage, the words it was drawn in besides English
     when the agent holds them, its buttons. `to`: the "To:"
@@ -110,7 +110,7 @@ def of_parts(key: str, p: dict, *, keyboard: dict | None = None, photo: str | No
     # the pill (the fault's monitoredUntil) says it there, so the tablet's state is the stage's words alone
     status = layout.stage_line({**h, "until": None}, bottom, p.get("mark")) if h else bottom
     languages: dict = {}
-    for code, words in (said.get("status_in") or {}).items():
+    for code, words in ((words_in if words_in is not None else said.get("status_in")) or {}).items():
         if isinstance(words, str) and words.strip():
             languages[code] = {"status": layout.status_shown(h, [words.strip()], code, p.get("story"))
                                if h else [words.strip()]}
