@@ -1,3 +1,9 @@
+## 0.12.621
+
+- A closed alert is now struck through from its title to its bottom line, so a glance at Telegram tells it is over. The
+  same goes for a doorbell message once it is over. An alert only "(cleared)", still watched in case it comes back, is
+  not struck. Alerts closed before this version keep their look.
+
 ## 0.12.620
 
 - **Every button of an alert on Telegram is an icon, all on one line**: ✅ Done, 👌 Not a problem, 🎫 Open Ticket, 🆘 Need help, 📷 All photos. While VESTA asks about the siren, the owner's copy also ends with 🔕 No siren and 🚨 Sound siren. As before, one press on 🚨 by the owner sounds the siren.
