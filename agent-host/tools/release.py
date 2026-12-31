@@ -205,8 +205,9 @@ def _texts(dirs: tuple[str, ...], pattern: str) -> dict[str, str]:
 
 
 def changed_files() -> list[str]:
-    return (git("diff", "--name-only", f"origin/{BRANCH}").split()
-            + git("ls-files", "--others", "--exclude-standard", "agent-host").split())
+    # the same list before and after staging: new files of every folder, and a renamed file under both its names
+    return (git("diff", "--name-only", "--no-renames", f"origin/{BRANCH}").split()
+            + git("ls-files", "--others", "--exclude-standard").split())
 
 
 def picked_tests(changed: list[str]) -> list[str]:
@@ -216,8 +217,9 @@ def picked_tests(changed: list[str]) -> list[str]:
 
 def fingerprint() -> str:
     """One hash of what the changed files (changed_files: the same list for `tests` and for `ship`, so a new file
-    reads the same before and after it is staged) hold now, but what ship itself writes."""
-    h = hashlib.sha256()
+    reads the same before and after it is staged) hold now, and of the agent-dev they sit on, but what ship itself
+    writes."""
+    h = hashlib.sha256(git("rev-parse", f"origin/{BRANCH}").encode())
     for f in sorted(set(changed_files()) - set(SHIP_WRITES)):
         p = ROOT / f
         h.update(f.encode() + b"\0" + (p.read_bytes() if p.is_file() else b"(gone)") + b"\0")
@@ -326,7 +328,12 @@ def _github(path: str) -> dict | None:
         return None
 
 
-def ci_run(sha: str, deadline: float, poll_seconds: float) -> dict | None:
+#: ⚠️ ONE CALL A MINUTE, NEVER MORE: GitHub allows 60 an hour without a login, for this computer as a whole. Asked every
+#: 15 s, two releases used them up and the Kiosk's backport was refused (retro, 2026-12-31).
+CI_POLL_S = 60
+
+
+def ci_run(sha: str, deadline: float, poll_seconds: float = CI_POLL_S) -> dict | None:
     """The CI run (agent-host.yaml) of `sha` once it has ended; None when GitHub cannot be read or the time is up — the
     wait for main then says what happened."""
     while time.monotonic() < deadline:
@@ -450,7 +457,7 @@ def ship(message: str | None, dry_run: bool, wait_minutes: float, poll_seconds: 
     print(f"  pushed to {BRANCH}; CI runs every gate, then publishes. Following its run…")
 
     deadline = time.monotonic() + wait_minutes * 60
-    run = ci_run(git("rev-parse", "HEAD").strip(), deadline, poll_seconds)
+    run = ci_run(git("rev-parse", "HEAD").strip(), deadline)
     if run and run.get("conclusion") != "success":
         print(f"❌ CI {run.get('conclusion')}: {', '.join(failed_steps(run)) or 'see the run'}\n   {run.get('html_url')}")
         return 1

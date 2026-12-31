@@ -91,6 +91,17 @@ class WhatARunOwes(unittest.TestCase):
         self.assertFalse(release.green("abc", {"files": "abc", "ok": False}) or release.green("abd", {"files": "abc", "ok": True})
                          or release.green("abc", None))
 
+    def test_following_a_run_for_half_an_hour_leaves_github_calls_for_the_other_releases(self):
+        now, asked = [0.0], []
+        def ask(path):
+            asked.append(path)
+            return {"workflow_runs": [{"path": ".github/workflows/agent-host.yaml", "status": "in_progress"}]}
+        with mock.patch.object(release, "_github", ask), \
+                mock.patch.object(release.time, "monotonic", lambda: now[0]), \
+                mock.patch.object(release.time, "sleep", lambda s: now.__setitem__(0, now[0] + s)):
+            self.assertIsNone(release.ci_run("abc", 30 * 60))
+        self.assertLessEqual(len(asked), 30)
+
     def test_a_run_that_does_not_end_is_stopped_with_what_it_started(self):
         began = time.monotonic()
         code, said = release.bounded([sys.executable, "-c", "import subprocess, sys, time; "
