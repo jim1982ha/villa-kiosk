@@ -1,3 +1,7 @@
+## 0.12.616
+
+- **Your critical devices are read again, really this time.** 0.12.615 said so, but its request was refused: the Agent's own link to the villa's system did not offer what it asked for. Until you install this, the Agent keeps the last list it knew. The same goes for every automation kept in a package file: the Agent can read what it watches and does.
+
 ## 0.12.615
 
 - **A P1 nobody answers keeps ringing.** The call to the owner after 45 minutes now rings, also when the owner already has the alert. A P1 then rings again every hour, for the owner and the Facility Manager, until someone presses a button or the problem ends. A P2 stops after the call to the owner.
