@@ -931,7 +931,7 @@ function VillaScene({
 
   return (
     <>
-      <canvas ref={canvasRef} className="babylon-canvas" />
+      <canvas ref={canvasRef} className="babylon-canvas" role="img" aria-label="3D view of the villa" />
       {!sceneFail && (model.kind === "loading" || model.kind === "reconnecting") && (
         <VillaLoading reconnecting={model.kind === "reconnecting"}
           progress={model.kind === "loading" ? model.progress : 0} />

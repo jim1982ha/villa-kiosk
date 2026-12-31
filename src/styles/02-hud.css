@@ -169,10 +169,10 @@
      every theme (owner, 2026-10-01): var(--accent) / var(--text-on-accent),
      the pair .hud-group .icon-btn.active paints. */
   background: var(--accent); color: var(--text-on-accent);
-  font-family: var(--font-ui); font-size: 11px; font-weight: 700; letter-spacing: 0.01em;
+  font-family: var(--font-ui); font-size: 12px; font-weight: 700; letter-spacing: 0.01em;
   line-height: 1; text-box: trim-both cap alphabetic;
 }
-/* two letters as large as one: they fit both circles (they were 9 and 8px, under the 11px a person can read) */
+/* two letters as large as one: they fit both circles (12px, as every smallest text) */
 .role-glyph.two { letter-spacing: 0; }
 /* Its menu open: the badge keeps its circle (owner, 2026-10-22: "it shouldn't change shape"). The shared
    .icon-btn.active plate is a green rounded square, and green on green the circle vanished into it: the open state
@@ -394,9 +394,9 @@
   color: var(--tone, var(--text-primary));
 }
 /* ⚠️ THE WORD INSIDE ITS TILE (owner, 2026-12-17, a phone: "Empty" ran to the tile's rounded edges): at 11px it was
-   ~36px wide, wider than the phone's 32px button (05-layout.css: a 42px tile), so it reached the tile's corners. 10px,
-   one step under the scale's 2xs on purpose, and a hair tighter: ~30px, inside the button on every rail */
-.hud-presence-word { font-size: 10px; font-weight: 700; line-height: 1; letter-spacing: -0.02em; white-space: nowrap;
+   ~36px wide, wider than the phone's 32px button (05-layout.css: a 42px tile), so it reached the tile's corners. 12px
+   where the tile is 50px (36px wide, in a 40px button); 10px in the phone's tile only (05-layout.css) */
+.hud-presence-word { font-size: 12px; font-weight: 700; line-height: 1; letter-spacing: -0.02em; white-space: nowrap;
   max-width: 100%; color: var(--text-primary); }
 
 /* The brand icon's "go home" button (see HUD.tsx's .hud-brand +

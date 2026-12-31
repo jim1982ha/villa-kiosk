@@ -445,7 +445,7 @@
      the 32px: 18 + 2 + 10 = 30 (its word "Empty", ~30px wide at 10px: 02-hud.css .hud-presence-word, owner
      2026-12-17, so no side padding here). The 44px touch area is .icon-btn::before. */
   .hud-left-col .hud-stack .icon-btn { height: auto; min-height: 0; aspect-ratio: 1; padding: 0; }
-  .hud-presence-word { white-space: nowrap; }
+  .hud-presence-word { font-size: 10px; }
   /* Rooms' floor pill ("1F") moves out by the 4px its button lost each side, onto the tile's edge, so it covers the
      grid icon's corner as it did on the 40px button. */
   .hud-left-col .hud-rooms-btn { --rooms-pill-in: -3px; }

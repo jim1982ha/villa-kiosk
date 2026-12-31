@@ -276,7 +276,7 @@ export function RainGauge({ r }: { r: Readings }) {
         <g className="tube-ticks">{ticks.map((t) => <line key={t.v} x1="34" y1={t.y} x2="42" y2={t.y} />)}</g>
         <path d="M 44 12 L 44 244 Q 44 256 56 256 L 76 256 Q 88 256 88 244 L 88 12" className="tube-glass" />
         <rect x="48" y={253 - fillH} width="36" height={fillH} rx="1.5" className="tube-water" />
-        <text x="66" y="8" className="tube-unit">{u}</text>
+        <text x="66" y="10" className="tube-unit">{u}</text>
       </svg>
       <div className="weather-gauge-read">
         {r.rainMonth !== undefined && <div><span>This month</span><b>{f1(r.rainMonth)} {u}</b></div>}

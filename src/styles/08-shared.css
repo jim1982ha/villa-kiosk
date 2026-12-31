@@ -347,7 +347,7 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
    line's colour at an icon's size, like the icons beside it */
 .source-role-badge {
   display: inline-grid; place-items: center; flex: 0 0 auto; box-sizing: border-box; border-radius: 50%;
-  border: 1.6px solid currentColor; font-size: 11px; font-weight: 700; line-height: 1; letter-spacing: 0;
+  border: 1.6px solid currentColor; font-size: 12px; font-weight: 700; line-height: 1; letter-spacing: 0;
 }
 .source-role-badge.two { letter-spacing: -0.03em; }
 /* A problem's icon in its SEVERITY (config/attention.attentionSeverity — the one rule the Cockpit button, the

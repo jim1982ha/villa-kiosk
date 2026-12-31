@@ -226,7 +226,7 @@ def refused(remaining: str) -> str:
         raise urllib.error.HTTPError("u", 403, "no", {"x-ratelimit-remaining": remaining,
                                                       "x-ratelimit-reset": str(int(time.time()) + 100)}, None)
     keep, release.urllib.request.urlopen = release.urllib.request.urlopen, urlopen
-    keep_git, release.git = release.git, lambda *_a, **_k: "https://github.com/o/r.git"
+    keep_git, release.git = release.git, lambda *_a, **_k: "git@github.com:o/r.git"
     try:
         return release.ci_state("abc")
     finally:

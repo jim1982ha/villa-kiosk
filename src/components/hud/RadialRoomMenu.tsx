@@ -28,7 +28,7 @@ export function rowLabelWidth(label: string): number {
   if (!pen) pen = document.createElement("canvas").getContext("2d");
   if (!pen) return label.length * 7;
   const css = getComputedStyle(document.documentElement);
-  pen.font = `600 ${css.getPropertyValue("--text-2xs").trim() || "11px"} ${css.getPropertyValue("--font-ui").trim() || "sans-serif"}`;
+  pen.font = `600 ${css.getPropertyValue("--text-2xs").trim() || "12px"} ${css.getPropertyValue("--font-ui").trim() || "sans-serif"}`;
   return pen.measureText(label).width + 3;
 }
 
