@@ -74,12 +74,13 @@ def quiets() -> list[dict]:
 def test_not_a_problem_on_telegram_tells_the_rules_run_to_stop_until_the_problem_is_over(agent):
     alert(agent, 1)
     # chased by VESTA from its first message: its rule's run repeats it no more, VESTA reminds (owner, 2026-12-12)
-    timed = {"rule_id": RULE, "incident_id": f"{RULE}-1", "for_minutes": QUIET_FOR_MIN}
+    timed = {"rule_id": RULE, "incident_id": f"{RULE}-1", "for_minutes": QUIET_FOR_MIN,
+             "entities": ["lock.example_door"], "priority": "P1"}     # what the villa keeps of it (vesta_repeat.jinja)
     assert quiets() == [timed], quiets()
     press(agent)
     # the close that holds: told once more, with no end but the problem's own (owner, 2026-12-31: a stopped agent never
     # leaves an alert silent, but "Not a problem" stays silent)
-    assert quiets() == [timed, {"rule_id": RULE, "incident_id": f"{RULE}-1"}], quiets()
+    assert quiets() == [timed, {k: v for k, v in timed.items() if k != "for_minutes"}], quiets()
 
 
 def test_a_done_tells_the_rule_nothing_more(agent):

@@ -36,7 +36,7 @@ a reminder, an escalation and a person's Need help ring (message_format.rings, t
 once. Every other step is told quietly: its copy edited in place where the chat holds one, else sent without a sound.
 
 ⚠️ WHOEVER MUST ACT NOW IS RUNG (owner, 2026-12-12, "one ringing rule"; 2026-12-31): an escalation rings, in a chat that
-holds the alert already too: a P1's owner had it from the start, and their call at 45 minutes made no sound.
+holds the alert already too (a Need help on a P1, which its owner has from the start).
 """
 from __future__ import annotations
 

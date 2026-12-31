@@ -391,14 +391,14 @@ def test_the_villas_message_taken_over_is_the_desks_copy_in_that_chat(agent):
     heads = {c: r["text"].split("\n")[0] for c, r in agent.thread.shown(1).items()}
     assert heads == {GROUP: "#1-P1, Owner & FM (new)", OWNER: "#1-P1, Owner & FM (new)",
                      FM_CHAT: "#1-P1, Owner & FM (new)"}, heads
-    # a later step of the desk's (its reminder, to the FM; its escalation, to the owner) replaces the older copy where it
-    # lands — the taken-over one as any other: one copy per chat, still
+    # a later step of the desk's (its reminder, to the FM) replaces the older copy where it lands: one copy per chat, still;
+    # the owner has a P1 from the start, so nothing more comes to them (owner, 2026-12-31, #402)
     tick(agent, 20)
     assert agent.tg.deleted == [(FM_CHAT, 1002)], "the owner is not reminded: their copies stay as they were"
     tick(agent, 50)
-    assert sorted(agent.tg.deleted) == sorted([(GROUP, 500), (OWNER, 1001), (FM_CHAT, 1002)]), agent.tg.deleted
-    assert all(len(shown(agent, c)) == 1 and said in status(shown(agent, c)[0])
-               for c, said in ((GROUP, "Escalation sent"), (OWNER, "Escalation sent"), (FM_CHAT, "Reminder sent")))
+    assert agent.tg.deleted == [(FM_CHAT, 1002)], agent.tg.deleted
+    assert all(len(shown(agent, c)) == 1 and said in shown(agent, c)[0]
+               for c, said in ((GROUP, "New alert"), (OWNER, "New alert"), (FM_CHAT, "Reminder sent")))
 
 
 def test_to_follows_the_priority_a_p3_in_the_owners_group_is_never_to_owner(agent):
@@ -592,15 +592,14 @@ def test_an_alerts_first_line_names_whom_its_bottom_lines_step_went_to(agent):
         for c in (GROUP, OWNER, FM_CHAT):
             text = shown(agent, c)[-1]
             title = text.split("\n")[0]
-            whom = "Owner (escalation)" if "Escalation sent " in status(text) else \
+            whom = "Owner & FM (new)" if "New alert" in text else \
                 "FM (existing)" if "Reminder sent " in status(text) else "Owner & FM (existing)"
             assert title == f"#1-P1, {whom}" and "(to: " not in text, (c, text)      # said once, by the title
     villa_alert(agent, "automation.critical_water_leak", "critical_binary_trip")          # P1: owner and FM
     for m in (20, 40, 60):
         tick(agent, m)
-    # the escalation went to the owner alone: his copies say so, the FM's keeps its reminder
-    assert "Escalation sent " in status(shown(agent, OWNER)[-1])
-    assert shown(agent, OWNER)[-1].startswith("#1-P1, Owner (escalation)\n")
+    # the reminder went to the FM alone: their copy says so, the owner's keep the first alert
+    assert "Reminder sent " in status(shown(agent, FM_CHAT)[-1])
     agree()
     # the villa's rule alerts again, saying more: its still-there, taken over in the owner's group, went to the owner and the FM
     villa_alert(agent, "automation.critical_water_leak", "critical_binary_trip", context="RUN-2", mid=501, more=" and open")

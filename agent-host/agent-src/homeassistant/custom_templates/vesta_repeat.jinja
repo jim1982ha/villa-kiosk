@@ -1,0 +1,19 @@
+{#- VESTA repeat: is this alert one VESTA already has in hand? The one rule for every blueprint that may send an alert a
+    second time by itself: a run started again by a restart or a reload, a daily or weekly check (owner, 2026-12-31:
+    "once it has reached the owner, stop ringing the phone regularly"). Copy to /config/custom_templates/, then call the
+    action homeassistant.reload_custom_templates.
+
+    Used by INCLUDE, always "ignore missing", for telegram_bot.send_message's disable_notification. Give it:
+      vr_rule      the automation sending         vr_entities  the entities its vesta_critical_event names
+      vr_priority  the priority it sends with
+    and it writes "true" (send it without a sound) only when sensor.vesta_alerts_in_hand holds the same automation, the
+    same entities and a priority at least as high, still valid. Anything else (another device, a higher priority, VESTA
+    stopped, the sensor or this file missing) writes nothing: the alert rings. The alert itself is always sent. -#}
+{%- set vr = namespace(held=false) -%}
+{%- set vr_named = [vr_entities] if vr_entities is string else vr_entities | default([], true) | list -%}
+{%- for a in state_attr('sensor.vesta_alerts_in_hand', 'alerts') or [] -%}
+{%- if a[0] == vr_rule and a[1] | sort == vr_named | sort and a[2] <= vr_priority and a[3] > now().timestamp() -%}
+{%- set vr.held = true -%}
+{%- endif -%}
+{%- endfor -%}
+{{- 'true' if vr.held else '' -}}

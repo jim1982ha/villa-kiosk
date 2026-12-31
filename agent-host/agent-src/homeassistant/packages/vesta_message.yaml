@@ -101,3 +101,33 @@ template:
           follow: >-
             {%- set f = state_attr('sensor.vesta_agent_values', 'follow') -%}{{ f if f is mapping else {"blueprints": {"critical_binary_trip": "P1", "critical_condition": "P2", "critical_presence_guard": "P1", "critical_schedule": "P2", "critical_system": "P2", "critical_watchdog": "P1"}, "critical_": "P1", "other": "P2"} }}
         # END CHATS BY PRIORITY
+  # The alerts VESTA has in hand (owner, 2026-12-31, #403: an automation started again by a reload rang 3h later for an
+  # alert already open): each [rule, entities, priority, until], from VESTA's vesta_alert_quiet, told again every 10min
+  # while the alert is open and forgotten 35min after the last one (VESTA stopped), or as soon as VESTA or
+  # the villa says it is over. Read by custom_templates/vesta_repeat.jinja only. "Not a problem" (no for_minutes) is never kept.
+  - triggers:
+      - trigger: event
+        event_type: vesta_alert_quiet
+      - trigger: event
+        event_type: vesta_critical_event
+    sensor:
+      - name: VESTA alerts in hand
+        unique_id: vesta_alerts_in_hand
+        default_entity_id: sensor.vesta_alerts_in_hand
+        icon: mdi:hand-back-right-outline
+        state: ok
+        attributes:
+          alerts: >-
+            {%- set d = trigger.event.data -%}
+            {%- set told = trigger.event.event_type == 'vesta_alert_quiet' -%}
+            {%- set named = d.get('entities') or [] -%}
+            {%- set ended = d.get('phase') not in ['opened', 'restated'] -%}
+            {%- set ns = namespace(kept=[]) -%}
+            {%- for a in this.attributes.get('alerts') or [] if a[3] > now().timestamp() -%}
+            {%- set same = a[0] == d.get('rule_id') and (a[1] | sort == named | sort if told else (ended and (not named or a[1] | select('in', named) | list | count > 0))) -%}
+            {%- if not same -%}{%- set ns.kept = ns.kept + [a] -%}{%- endif -%}
+            {%- endfor -%}
+            {%- if told and named and d.get('priority') and d.get('for_minutes', 0) | float(0) > 0 -%}
+            {%- set ns.kept = ns.kept + [[d.rule_id, named | list, d.priority, (now().timestamp() + d.for_minutes | float * 60) | int]] -%}
+            {%- endif -%}
+            {{ ns.kept }}

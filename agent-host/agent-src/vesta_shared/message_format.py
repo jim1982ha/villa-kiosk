@@ -342,8 +342,8 @@ def rings(stage: str | None, mark: str | None = None) -> bool:
 
     ⚠️ RING ONLY FOR WHAT CHANGES THE PICTURE (owner, 2026-11-08, visit #154: the card, a separate siren question and a
     reminder all rang for one visit): the first alert, its return, a stronger step and the one reminder ring (STEPS
-    `rings`), and an escalation, wherever it goes: ⚠️ THE OWNER'S CALL RINGS (owner, 2026-12-31): a P1's reached a chat
-    holding the alert already without a sound, 45 minutes into a leak. The siren's question rings too. How a message of a
+    `rings`), and an escalation, wherever it goes: ⚠️ THE OWNER'S CALL RINGS (owner, 2026-12-31), also in a chat
+    holding the alert already (a Need help). The siren's question rings too. How a message of a
     step goes in a chat is vesta_agent/incident_thread.py's (Step.rings), which reads this. Every other step (a
     still-there repeat, a reopening, an answer, a close) is told quietly: sent without a sound or edited in place."""
     s = STEPS.get(stage or "")

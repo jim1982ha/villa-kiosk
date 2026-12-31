@@ -853,11 +853,12 @@ def test_every_notice_of_a_p1_reaches_its_priority_and_only_the_asked_role_gets_
     both = [("fm", True, True), ("owner", False, False)]
     reminder = desk.tick(store, T0 + timedelta(minutes=16))
     assert reminder["reasked"] == [iid] and _who(reminder["send"]) == [("fm", True, True)]
-    escalated = desk.tick(store, T0 + timedelta(minutes=46))
-    assert escalated["escalated"] == [iid] and _who(escalated["send"]) == [("owner", True, False)]
+    # the owner has it from the start: never escalated to them by time (owner, 2026-12-31, #402)
+    later = [desk.tick(store, T0 + timedelta(minutes=t)) for t in (46, 47, 180)]
+    assert [(r["escalated"], r["send"]) for r in later] == [([], [])] * 3 and store.incident(iid)["assignee"] == "fm"
     p = json.loads(store.incident(iid)["payload"])
     store.update_incident(iid, state="asked", payload=json.dumps({**p, "kiosk_reopened": "Owner"}))
-    assert _who(desk.tick(store, T0 + timedelta(minutes=50))["send"]) == both
+    assert _who(desk.tick(store, T0 + timedelta(minutes=185))["send"]) == both
 
 
 def test_a_p2_stays_with_the_facility_manager_and_a_p3_is_never_chased(store):
@@ -929,6 +930,7 @@ def test_the_chase_roles_are_said_as_set_never_as_written_in_the_desk(store, mon
     # "No answer from FM", "the owner is asked to act" named the chase's roles as shipped; a villa that asks the owner
     # first would read the wrong people
     monkeypatch.setattr(desk, "CHASE", {"asks": "owner", "escalates_to": "fm"})
+    monkeypatch.setitem(desk.RULES, "people_roles", {"owner": ["P1", "P2"], "fm": []})
     iid = desk.intake(store, event(), T0, occupancy_reader=lambda: "occupied")["incident_id"]
     assert store.incident(iid)["assignee"] == "owner"
     desk.tick(store, T0 + timedelta(minutes=16))
@@ -949,7 +951,7 @@ def test_a_rule_restating_itself_changes_how_its_open_alert_is_judged_and_sends_
     # claim it was raised with, so 6000 W on the phase kept it open for ever
     old = "{{ 'true' }}"
     new = "{{ 'false' }}"
-    iid = desk.intake(store, event(claim=old), T0, occupancy_reader=lambda: "occupied")["incident_id"]
+    iid = desk.intake(store, event(claim=old, priority="P1"), T0, occupancy_reader=lambda: "occupied")["incident_id"]
     out = desk.intake(store, event(phase="restated", claim=new, priority="P1"), T0 + timedelta(hours=3),
                       occupancy_reader=lambda: "occupied")
     assert out["decision"] == "restated" and out["incident_id"] == iid
@@ -1217,6 +1219,26 @@ def test_a_rule_saved_at_a_lower_priority_stops_the_chase_without_alerting_again
 
 def _quiets(res) -> list[str]:
     return [a["run"] for a in res["actions"] if a.get("action") == R.QUIET_RULE]
+
+
+@pytest.mark.parametrize("was", ["P2", "P3"])
+def test_an_open_alert_saved_as_a_p1_rings_the_owner_at_once(store, was):
+    # review, 2026-12-31: nobody is escalated a P1 by time, so the owner, not told of the P2, must hear of it here
+    iid = desk.intake(store, event(priority=was), T0, occupancy_reader=lambda: "occupied")["incident_id"]
+    res = desk.intake(store, event(phase="restated", priority="P1"), T0 + timedelta(minutes=5))
+    assert res["incident_id"] == iid and {m["to"] for m in res["send"]} == {"owner", "fm"}
+    assert {m["stage"] for m in res["send"]} == {"stronger"}
+    # saved again as it is: nothing more
+    assert not desk.intake(store, event(phase="restated", priority="P1"), T0 + timedelta(minutes=6))["send"]
+
+
+def test_an_alert_that_is_closed_is_no_longer_in_hand_at_the_villa(store):
+    # review, 2026-12-31: most blueprints send no all-clear, so the same problem back could come without a sound
+    iid = desk.intake(store, event(), T0, occupancy_reader=lambda: "occupied")["incident_id"]
+    store.update_incident(iid, state="resolved", closed_at=(T0 + timedelta(minutes=12)).isoformat())
+    over = [a for a in desk.tick(store, T0 + timedelta(minutes=15))["actions"] if a.get("action") == R.QUIET_RULE]
+    assert [(a["rule_id"], a["run"], a["entities"]) for a in over] == [(event()["rule_id"], "", event()["entities"])]
+    assert _quiets(desk.tick(store, T0 + timedelta(minutes=20))) == [], "said once"
 
 
 def test_raised_back_to_a_chase_quiets_its_rule_once(store):

@@ -113,12 +113,12 @@ people_roles:
   digest: [P3]
 chase:
   asks: fm               # asked to answer (Done / Need help); also told every step of an alert they are chased for
-  escalates_to: owner    # told when nobody answers, or when help is asked (the buttons go with it)
+  escalates_to: owner    # told when nobody answers (never when people_roles sent them the alert from the start: a P1), or when help is asked (the buttons go with it)
 # The alert desk's timings (vesta_shared.params.behaviour): a villa helper input_number.vesta_<name> overrides
 # one; a villa's own villa.rules.yaml may change them too (kept by updates). Moved here from the shared library.
 behaviour:
   reask_minutes: 15            # How long the Facility Manager has to answer an alert before being asked again.
-  escalate_minutes: 45         # How long after the Facility Manager was first asked, still with no answer, the owner is told.
+  escalate_minutes: 45         # How long after the Facility Manager was first asked, still with no answer, the owner is told. Never for a P1: the owner has it from the start.
   one_cause_minutes: 60        # How long equipment stopped by a restart is only listed on the restart's alert before it gets an alert of its own.
   reading_moved_percent: 20    # From how much a repeated alert's reading must have moved for its card to show the new one.
   villa_silent_minutes: 30     # How long without contact with the villa's system before the villa is called silent (a P1 alert).

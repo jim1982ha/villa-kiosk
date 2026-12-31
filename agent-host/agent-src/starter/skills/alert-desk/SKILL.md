@@ -82,6 +82,7 @@ person asks, read the value in force, never quote a number from here.
 - After `reask_minutes` (rules.yaml `behaviour`) without reply: one reminder to the role the chase asks
   (`chase.asks`) alone, with the buttons.
 - After `escalate_minutes`: escalation to `chase.escalates_to`, the incident assigned to them. It rings.
+  Never for an alert whose priority reached them from the start (`people_roles`: a P1): nobody is left to tell.
 - After that nothing rings on a timer, whatever the priority: the alert stays open on its card.
 - Only one chase may run: the agent's. The villa system's `vesta_task_actions` ignores these
   events (they never carry `task_text`).

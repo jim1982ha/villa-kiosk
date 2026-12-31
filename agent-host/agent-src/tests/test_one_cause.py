@@ -115,7 +115,8 @@ def leak(store, prio):
 def test_an_ongoing_alert_rings_no_more_once_it_has_reached_the_owner(store, prio):
     # owner, 2026-12-31, live #402 and #403: "once it has reached the owner, stop ringing the phone regularly"
     iid = leak(store, prio)
-    assert rings(store, iid, 5, 3 * 24 * 60) == [(15, "fm"), (45, "owner")]
+    # a P1 reached the owner from the start: reminded, never escalated (owner, #402: "P1 shouldn't generate any escalation")
+    assert rings(store, iid, 5, 3 * 24 * 60) == [(15, "fm")] + ([(45, "owner")] if prio == "P2" else [])
     assert store.incident(iid)["closed_at"] is None, "still open on its card"
 
 
@@ -170,7 +171,7 @@ def rung(res, iid):
 
 def test_a_villa_unreadable_after_one_clear_look_never_silences_a_leak(store):
     # review, 2026-12-31: one clear reading, then nothing readable: no reminder, no call, for ever
-    villa, iid = Villa(), leak(store, "P1")
+    villa, iid = Villa(), leak(store, "P2")
     store.note(iid, {"claim": "x"})
     villa.val = "false"
     desk.tick(store, m(3), client=villa)
@@ -191,7 +192,7 @@ def test_a_listed_pump_is_never_held_for_ever_by_one_clear_look(store):
 
 
 @pytest.mark.parametrize("reads", ["true", "false"])
-def test_a_p1_that_goes_off_and_on_is_still_reminded_and_escalated(store, reads):
+def test_a_p1_that_goes_off_and_on_is_still_reminded_once(store, reads):
     villa, iid = Villa(), leak(store, "P1")
     store.note(iid, {"claim": "x"})
     villa.val, stages = reads, []
@@ -200,14 +201,14 @@ def test_a_p1_that_goes_off_and_on_is_still_reminded_and_escalated(store, reads)
                    if s["incident_id"] == iid and s["stage"] != "still"]
         if store.incident(iid)["closed_at"] is None:
             alert(store, m(t + 2), "critical_binary_trip", "leak", "P1", "Water leak\nClose the valve", n)
-    assert stages[:2] == ["reminder", "escalated"] and stages.count("reminder") == stages.count("escalated") == 1, stages
+    assert stages == ["reminder"], stages
 
 
 def test_a_problem_that_becomes_a_p1_rings_and_is_chased_again(store):
     iid = leak(store, "P2")
     res = alert(store, m(3), "critical_binary_trip", "leak", "P1", "Water leak\nClose the valve", 2)
     assert res["incident_id"] == iid and set(rung(res, iid)) == {"owner", "fm"}
-    assert rings(store, iid, 5, 120) == [(20, "fm"), (50, "owner")]
+    assert rings(store, iid, 5, 120) == [(20, "fm")]
     again = alert(store, m(121), "critical_binary_trip", "leak", "P1", "Water leak\nClose the valve", 3)
     assert not rung(again, iid), "the same priority again is quiet"
 

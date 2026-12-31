@@ -492,7 +492,7 @@ class Outcome:
                 elif kind == QUIET_RULE:
                     # chased by VESTA, or "Not a problem": the rule repeats its alert no more (actions.quiet_rule)
                     await self.actions.quiet_rule(str(a.get("rule_id") or ""), str(a.get("run") or ""),
-                                                  a.get("minutes"))
+                                                  a.get("minutes"), a.get("entities"), a.get("priority"))
                 elif kind == TAKE_ON and str(a.get("incident_id") or "").isdigit():
                     # Open Ticket on Telegram (owner, 2026-11-05): the Kiosk's own take-on, or a plain answer and the
                     # buttons back — never a press that looks taken and is not

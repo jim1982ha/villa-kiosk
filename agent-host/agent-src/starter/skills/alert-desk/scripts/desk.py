@@ -500,7 +500,8 @@ def quiet_rules(store: Store, out: dict, now: datetime, heard: tuple | None = No
         over = moment(W.lasting_since(inc)) is not None      # a person's "Not a problem": until the problem is over
         if iid != hid and p.get(QUIETED_OVER if over else QUIETED) == run:
             continue                                   # told already, and nothing says that run missed it
-        out.setdefault("actions", []).append(R.quiet_rule(iid, rule, run, None if over else R.QUIET_FOR_MIN))
+        out.setdefault("actions", []).append(R.quiet_rule(iid, rule, run, None if over else R.QUIET_FOR_MIN,
+                                                          p.get("entities"), inc["severity"]))
         store.note(iid, {QUIETED: run, QUIETED_AT: now.isoformat(), **({QUIETED_OVER: run} if over else {})})
     return out
 
@@ -519,8 +520,23 @@ def still_ours(store: Store, now: datetime, out: dict) -> None:
             continue
         told = moment(p.get(QUIETED_AT)) if p.get(QUIETED_AT) else None
         if told is None or now - told >= timedelta(minutes=R.QUIET_RENEW_MIN):
-            out.setdefault("actions", []).append(R.quiet_rule(inc["id"], rule, run, R.QUIET_FOR_MIN))
+            out.setdefault("actions", []).append(R.quiet_rule(inc["id"], rule, run, R.QUIET_FOR_MIN,
+                                                              p.get("entities"), inc["severity"]))
             store.note(inc["id"], {QUIETED_AT: now.isoformat()})
+    # ⚠️ OVER IS SAID TO THE VILLA TOO (review, 2026-12-31): most blueprints send no all-clear, so an alert VESTA closed
+    # stayed "in hand" there up to QUIET_FOR_MIN, and the same problem back within it could come without a sound
+    for inc in store.incidents(open_only=False):
+        if not inc.get("closed_at") or QUIETED_AT not in (inc.get("payload") or "") or W.awaiting_read(inc):
+            continue
+        p = notes_of(inc)
+        told = moment(p.get(QUIETED_AT)) if p.get(QUIETED_AT) else None
+        if told is None:
+            continue
+        # (a "Not a problem" told the villa so already: quiet_rules)
+        if now - told < timedelta(minutes=R.QUIET_FOR_MIN) and p.get("entities") and not p.get(QUIETED_OVER) and \
+                str(inc["rule_id"] or "").startswith("automation."):
+            out.setdefault("actions", []).append(R.in_hand_no_more(inc["id"], inc["rule_id"], p["entities"]))
+        store.note(inc["id"], {QUIETED_AT: None})
 
 
 def _wait(store: Store, ev: dict, now: datetime) -> None:
@@ -1582,7 +1598,9 @@ def _automations_by_uid(client) -> dict[str, str] | None:
 
 def restated(store: Store, ev: dict, now: datetime) -> dict:
     """The rule restated what it claims now (it was saved, reloaded, or the villa's system started): its open alert is
-    judged from now by that claim (seen_again), at that priority. Nothing is sent to anyone.
+    judged from now by that claim (seen_again), at that priority. Nothing is sent to anyone, unless it was saved at a
+    higher priority: ⚠️ WORSE RINGS HERE TOO (review, 2026-12-31: a P2 saved as a P1 is escalated to nobody, a P1 having
+    reached the owner from the start; this one had not), as when the rule alerts again higher (raised).
 
     ⚠️ AN ALERT JUDGED BY A LIMIT THAT IS GONE (owner, 2026-10-17, #45): the mains overload rule went from 4000 to
     6200 W while its alert was open; the save cancelled the rule's run, so no all-clear ever came, and the desk kept
@@ -1598,6 +1616,10 @@ def restated(store: Store, ev: dict, now: datetime) -> dict:
     # ⚠️ SAVED AT A LOWER PRIORITY, STILL CHASED (owner, 2026-10-19: "is it possible to lower a priority?"): the rule
     # saved with P3 changed the number only; the FM was still reminded until the rule alerted again
     _reprioritised(store, cur, p, sev, now, route, out)
+    now_is = dict(store.incident(cur["id"]))
+    if worse(cur["severity"], sev) and now_is["state"] in (*Incident.CHASED, Incident.TAKEN) and cause_id(now_is) is None:
+        raised(store, now_is, now, route, out)
+        out.pop("ha_messages", None)                 # the rule sent no message of its own to take over
     store.audit("alert-desk", "restated", {"incident": cur["id"], "priority": sev})
     return out
 
@@ -2453,7 +2475,9 @@ def chase(store: Store, inc: dict, now: datetime, out: dict, params: VillaParams
     place. Nobody of the asked role received it: escalated now. Asked and quiet for reask_minutes (quiet_since): ONE
     reminder, never a second (reminded) — the villa's own already sent, the chase goes on from its moment. Reminded and
     still unanswered at escalate_minutes: escalated, once, and nothing rings on a timer after it (owner, 2026-12-31: "once
-    it has reached the owner, stop ringing the phone regularly"). Each move only if the alert is still where it was read (store.move):
+    it has reached the owner, stop ringing the phone regularly"). ⚠️ NEVER TO SOMEONE WHO HAS IT ALREADY (owner,
+    2026-12-31, #402: "P1 shouldn't generate any escalation since owner is receiving the alert the first time"): an
+    alert whose priority reaches the escalation role from the start is reminded, never escalated by time. Each move only if the alert is still where it was read (store.move):
     taken on in the Cockpit meanwhile, it is chased no more."""
     p = notes_of(inc)
     reask, escal = params.behaviour("reask_minutes"), params.behaviour("escalate_minutes")
@@ -2494,7 +2518,8 @@ def chase(store: Store, inc: dict, now: datetime, out: dict, params: VillaParams
                             **about(inc, asked_now))
         out["reasked"].append(inc["id"])
     # a reminder that waited for the alert to go quiet (quiet_since) keeps its escalation as long after it as before
-    elif inc["state"] == Incident.REASKED and now - asked >= timedelta(minutes=escal) and \
+    elif inc["state"] == Incident.REASKED and CHASE["escalates_to"] not in recipients(inc["severity"]) and \
+            now - asked >= timedelta(minutes=escal) and \
             now - (moment(inc.get("reasked_at")) or asked) >= timedelta(minutes=max(escal - reask, 0)) and \
             not closes_soon(inc, now, max(asked + timedelta(minutes=escal), (moment(inc.get("reasked_at")) or asked)
                                       + timedelta(minutes=max(escal - reask, 0))), params) and \

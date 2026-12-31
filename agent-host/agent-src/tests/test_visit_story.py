@@ -205,19 +205,19 @@ def told(v):
     return [d for dom, svc, d in Writer.calls if dom == "script" and svc == SCRIPT.split(".")[1]]
 
 
-def evening(v, media):
-    """06/11 18:19–18:37, step by step; returns the visit."""
+def evening(v, media, prio="P1"):
+    """06/11 18:19–18:37, step by step, sent with priority `prio`; returns the visit."""
     vi = Visit(media=media)
     vi.add("motion", PARKING, "18:19:58")
     vi.add("motion", PARKING, "18:20:16", photo=True)
-    play(v, send(vi.event("opened")))
+    play(v, send({**vi.event("opened"), "priority": prio}))
     for kind, eid, hms, extra in (("motion", PARKING, "18:34:10", {}), ("motion", ENTRANCE, "18:34:47", {"photo": True}),
                                   ("motion", WATERWALL, "18:34:55", {"photo": True}),
                                   ("lock", LOCK, "18:35:40", {"how": "lock"}),
                                   ("motion", DOOR_MOTION, "18:35:41", {"photo": True}), ("relock", LOCK, "18:36:32", {}),
                                   ("inside", LIVING, "18:36:50", {"photo": True, "area": "Living Room"})):
         vi.add(kind, eid, hms, **extra)
-        play(v, send(vi.event()))
+        play(v, send({**vi.event(), "priority": prio}))
     return vi
 
 
@@ -633,22 +633,31 @@ def test_one_reminder_only_once_the_visit_is_quiet_and_it_rings_while_quiet_step
 
 
 def test_a_visits_escalation_rings_with_its_picture(tmp_path, kiosk, media):
-    # a visit's escalation (no answer after 45min) to the owner, who has its card from the start (owner's screenshot,
-    # 2026-11-08, live #154 at 09:35: the card sent again as text, its picture lost): it rings (owner, 2026-12-31), its
-    # picture kept, one card in the chat
+    # a P2 visit's escalation (no answer after 45min) to the owner (owner's screenshot, 2026-11-08, live #154 at 09:35:
+    # the card sent as text, its picture lost): it rings (owner, 2026-12-31), its picture kept, one card in the chat
     v = villa(tmp_path, kiosk)
-    evening(v, media)
+    evening(v, media, "P2")
     play(v, lambda v: tick(v, 20))
     reminders = [(c, m) for m, (c, t, _k) in enumerate(v.tg.sent, start=1001) if "Reminder sent" in t]
     assert reminders and all(x in v.tg.with_photo for x in reminders), "the reminder sent again with the visit's picture"
     n = len(v.tg.sent)
     assert not kiosk.messages["incident:1"].get("quiet"), "the reminder rings on the tablet too"
     play(v, lambda v: tick(v, 70))
-    assert len(v.tg.sent) == n + 1 and v.tg.sent[-1][0] == OWNER, "sent again, to the owner alone"
+    assert len(v.tg.sent) == n + 1 and v.tg.sent[-1][0] == OWNER, "sent to the owner alone"
     assert "Escalation sent" in "\n".join(lines(v, OWNER, 1)) and (OWNER, copy(v, OWNER, 1)["mid"]) in v.tg.with_photo
     assert not kiosk.messages["incident:1"].get("quiet")
     # and the siren's question never a card of its own on the tablet
     assert list(kiosk.messages) == ["incident:1"], list(kiosk.messages)
+
+
+def test_a_p1_visit_is_reminded_and_never_escalated(tmp_path, kiosk, media):
+    # the owner has a P1's card from the start (owner, 2026-12-31, #402)
+    v = villa(tmp_path, kiosk)
+    evening(v, media)
+    play(v, lambda v: tick(v, 20))
+    n = len(v.tg.sent)
+    play(v, lambda v: tick(v, 70))
+    assert len(v.tg.sent) == n and "Escalation sent" not in "\n".join(lines(v, OWNER, 1))
 
 
 def test_a_visits_step_is_acknowledged_to_the_villa_before_any_telegram_work(tmp_path, kiosk, media):
@@ -1109,7 +1118,7 @@ def test_the_escalations_words_stay_on_its_own_line_and_say_what_the_settings_wa
     # "No answer from FM after 45min" LAST, under it, beside "Escalation sent 12:27" — one event twice, out of its
     # time; and "after 45min" when 89 minutes had gone: it says the wait since the alert, as it went
     v = villa(tmp_path, kiosk)
-    vi = evening(v, media)
+    vi = evening(v, media, "P2")
     play(v, lambda v: tick(v, 20), lambda v: tick(v, 70))
     later = (datetime.now(timezone.utc) + timedelta(minutes=75)).isoformat()
     vi.steps.append({"seq": len(vi.steps) + 1, "kind": "motion", "entity_id": WATERWALL, "name": NAMES[WATERWALL],

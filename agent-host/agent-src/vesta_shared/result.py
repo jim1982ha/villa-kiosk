@@ -398,14 +398,29 @@ QUIET_RULE, QUIET_EVENT = "rule.quiet", "vesta_alert_quiet"
 QUIET_FOR_MIN, QUIET_RENEW_MIN = 35, 9
 
 
-def quiet_rule(incident: int, rule_id: str, run: str, minutes: int | None = None) -> dict:
+def quiet_rule(incident: int, rule_id: str, run: str, minutes: int | None = None, entities: list | None = None,
+               priority: str | None = None) -> dict:
     """The villa's rule `rule_id` told that VESTA has its alert `incident` in hand (chased, or closed "Not a problem"):
     its run `run` (the event's incident_id) sends that alert again no more, until the problem is over — its end still
     told to VESTA, which says it on the alert's card. `minutes`: quiet for so long only, unless told again; None: until
     the problem is over. ⚠️ NEVER IN THE
     CRITICAL PATH: an event the rule hears while it waits anyway — unheard (VESTA away, an older rule), the rule
-    repeats as before. Only an automation, only a run it named."""
+    repeats as before. Only an automation, only a run it named. `entities`, `priority`: the alert's, which the villa
+    keeps for those minutes (sensor.vesta_alerts_in_hand): a run that starts again, which this one's quiet cannot reach,
+    then sends the same alert without a sound (owner, 2026-12-31, #403: it rang 3h after a reload)."""
     if not str(rule_id).startswith("automation.") or not str(run).startswith(f"{rule_id}-"):
         raise ValueError("a rule is told about one of its own runs")
     return {"action": QUIET_RULE, "incident_id": int(incident), "rule_id": str(rule_id), "run": str(run),
-            **({"minutes": int(minutes)} if minutes else {})}
+            **({"minutes": int(minutes)} if minutes else {}),
+            **({"entities": [str(e) for e in ([entities] if isinstance(entities, str) else entities)]} if entities else {}),
+            **({"priority": str(priority)} if priority else {})}
+
+
+def in_hand_no_more(incident: int, rule_id: str, entities: list | str) -> dict:
+    """The villa told that VESTA's alert `incident` of rule `rule_id` on `entities` is closed: it leaves
+    sensor.vesta_alerts_in_hand, so the same problem back rings. No run is named: no rule's repeats are touched (a run
+    hears only its own, critical_condition's repeat wait)."""
+    if not str(rule_id).startswith("automation."):
+        raise ValueError("only an automation's alert")
+    return {"action": QUIET_RULE, "incident_id": int(incident), "rule_id": str(rule_id), "run": "",
+            "entities": [str(e) for e in ([entities] if isinstance(entities, str) else entities)]}
