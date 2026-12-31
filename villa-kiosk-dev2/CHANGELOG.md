@@ -1,3 +1,9 @@
+## 2.496.1137
+
+- On a computer, the smallest words (chart axes, counts, small labels) are a little larger: 12px, as on a phone or tablet already. The letters of a profile are 12px everywhere.
+- On a phone, the word "Empty" under the house icon keeps its size, because a larger one touches the edge of its button.
+- A screen reader now says what the 3D view is.
+
 ## 2.496.1136
 
 - **A device with a ticket in progress shows it as a card in its window**, where it was an underlined text. Folded, it is
