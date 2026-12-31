@@ -1,3 +1,7 @@
+## 0.12.613
+
+- **An escalated alert keeps "Owner (escalation)" in the owner's chat until it closes.** When the problem cleared, its title there changed to "FM (watch)" for the length of the watch, as if the message had been meant for the Facility Manager. The Facility Manager's own chat still says "FM". Who receives each alert does not change.
+
 ## 0.12.612
 
 - **A change to who gets the messages is followed within seconds.** When you add or remove someone in the VESTA Kiosk (Settings › Messages › Who gets the messages) and save, the VESTA Agent follows at once: its messages, its buttons and its People card. Before, someone you removed could still get its messages and use its buttons for up to 5 minutes.

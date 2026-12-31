@@ -464,7 +464,9 @@ class Notices:
         """THE "To:" of a copy of `incident`, the one answer every heading reads (heading, retitle, everyone).
 
         A copy whose bottom line is a step sent to roles (`said`: layout.step_said) names those roles — the same as its
-        "(to: …)". Else a chat's copy (`chat_roles`: the roles it gets) names whom THAT copy went to — `also` (the roles
+        "(to: …)". A step whose line says no "(to: …)" (untimed: a close) names them only in the chats it was for (owner,
+        2026-12-31, #397: cleared after its escalation, the owner's group read "FM (watch)", then "Owner (escalation)
+        (closed)"). Else a chat's copy (`chat_roles`: the roles it gets) names whom THAT copy went to — `also` (the roles
         of the notice being sent) when it is for the chat, else the latest step of its `history` the chat's roles got
         (owner, 2026-11-12: "To: FM" on the facility manager's still-there, "To: Owner (escalation)" on the owner's
         escalation). Everyone's (the tablet's card, or a chat no step went to yet): every role the incident went to and
@@ -481,10 +483,11 @@ class Notices:
         reach = self._reach(incident)
         wanted = self._wanted(reach) if reach is not None else None
         step = set(said.get("roles") or ()) & set(ROLE_WORDS) if isinstance(said, dict) and said.get("stage") else set()
-        if step:
+        mine = set(chat_roles or ())
+        says_whom = bool(step) and said["stage"] in STEPS and STEPS[said["stage"]].timed
+        if step and (says_whom or not mine or step & mine):
             return audience_why(step, wanted)
         history = self.state.incident_history(incident) if history is None else history
-        mine = set(chat_roles or ())
         if mine:
             sent = set(also or ()) & set(ROLE_WORDS)
             sent = sent if sent & mine else next((r for h in reversed(history) if (r := self._roles(h)) & mine), set())

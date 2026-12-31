@@ -101,6 +101,20 @@ def test_to_follows_the_priority_never_the_chat_the_rule_posts_in(agent):
     assert to_of(card(agent, FM_CHAT)) == "FM"
 
 
+def test_an_escalated_alert_names_the_owner_in_his_group_until_it_is_closed(agent):
+    # owner, 2026-12-31, live #397-P2: escalated to the owner's group at 08:30, cleared at 10:50 — the group's title
+    # turned to "FM (watch)", the all-clear's own recipient, then back to "Owner (escalation) (closed)"
+    rule(agent, "opened", 1, 500)
+    tick(agent, 20)
+    tick(agent, 50)
+    rule(agent, "resolved", 1, None)
+    assert title(card(agent, GROUP)) == "#1-P2, Owner (escalation) (watch)"
+    assert title(card(agent, FM_CHAT)) == "#1-P2, FM (watch)"
+    tick(agent, 400)
+    assert title(card(agent, GROUP)) == "#1-P2, Owner (escalation) (closed)"
+    assert title(card(agent, FM_CHAT)) == "#1-P2, FM (closed)"
+
+
 def test_an_answer_in_the_group_never_widens_to(agent):
     # owner, 2026-10-17: a copy for no role (the answer to a press, in its own chat) is about the roles the incident
     # already reached — Done pressed in the group the owner reads must not turn a P2's "To: FM" into "Owner & FM"
