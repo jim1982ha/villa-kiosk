@@ -656,10 +656,17 @@ class McpClient(HABase):
                 span = min(span * 2, max_span)
         return rows, (at if at < end else None)           # the call cap: nothing read after `at`
 
+    #: The kinds of helper whose state says all the Agent reads of one: a helper of these written in a package file is
+    #: read from its state. Not schedule: its hours are not in its state, and a schedule with none reads "never runs".
+    HELPERS_BY_STATE = ("input_number", "input_text", "input_boolean", "input_select", "input_datetime", "counter")
+    #: What a helper's record says, as its state's attributes name it.
+    HELPER_FIELDS = ("min", "max", "step", "unit_of_measurement", "options")
+
     def helpers(self):
+        """⚠️ A HELPER WRITTEN IN A PACKAGE FILE COUNTS TOO (2027-01-01): ha-mcp's list named only those made on screen, so
+        a villa whose helpers live in files (owner, 2026-10-18) had its reminder delay and its tariff read by nobody."""
         helpers = []
-        for t in ("input_number", "input_text", "input_boolean", "input_select", "input_datetime",
-                  "counter", "schedule", "person", "zone"):
+        for t in (*self.HELPERS_BY_STATE, "schedule", "person", "zone"):
             offset = 0
             while True:
                 try:
@@ -674,8 +681,19 @@ class McpClient(HABase):
                 if not body.get("has_more"):
                     break
                 offset = body.get("next_offset") or offset + 500
+        # this read failing fails the whole: a list without the files' helpers would be kept over the last whole copy
+        listed = {h.get("entity_id") for h in helpers}
+        helpers += [{"entity_id": e, "helper_type": e.split(".", 1)[0]} for e in self.all_entity_ids(fresh=True)
+                    if e.split(".", 1)[0] in self.HELPERS_BY_STATE and e not in listed]
         ids = [h["entity_id"] for h in helpers if h.get("entity_id")]
         st = self.states(ids) if ids else {}
+        for h in helpers:
+            said = (st.get(h.get("entity_id")) or {}).get("attributes") or {}
+            for k in self.HELPER_FIELDS:
+                if h.get(k) is None and said.get(k) is not None:
+                    h[k] = said[k]
+            if not h.get("name") and said.get("friendly_name"):
+                h["name"] = said["friendly_name"]
         return helpers, {eid: s.get("state") for eid, s in st.items()}
 
     def automation_configs(self, text):

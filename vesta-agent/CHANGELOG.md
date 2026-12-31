@@ -1,3 +1,10 @@
+## 0.12.625
+
+- **VESTA Agent now reads the villa's settings that are written in its package files**, not only those made on screen.
+  "VESTA reminder after" and the electricity price are two of them: changing one there now reaches the Agent, within ten
+  minutes, and the Limits tab shows the villa's value.
+- **Energy reports can show costs** when the electricity price is written in a package file.
+
 ## 0.12.624
 
 - **The Facility Manager gets no reminder any more.** An alert rings them once, when it starts. A P2 with no answer
