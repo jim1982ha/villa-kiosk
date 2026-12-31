@@ -12,6 +12,7 @@ from helpers import bottom, make_agent, story
 from ha_fake import FakeHA, tool
 from kiosk_fake import FakeKiosk
 from telegram_fake import BOT
+from vesta_agent import background
 from vesta_agent.ha_events import CONTEXT_KEY
 from vesta_agent.roster import Roster
 from vesta_shared.store import Store
@@ -21,7 +22,12 @@ RULE = "automation.critical_condition_door"
 
 
 def run(coro):
-    return asyncio.run(coro)
+    """`coro`, then the tablet's card pushed: a push still on its way when a slow machine read the card failed the test."""
+    async def go():
+        got = await coro
+        await background.idle("kiosk push")
+        return got
+    return asyncio.run(go())
 
 
 def rule(v, phase: str, n: int, mid: int, at: datetime):

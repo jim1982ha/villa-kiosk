@@ -1,3 +1,8 @@
+## 0.12.620
+
+- **Every button of an alert on Telegram is an icon, all on one line**: ✅ Done, 👌 Not a problem, 🎫 Open Ticket, 🆘 Need help, 📷 All photos. While VESTA asks about the siren, the owner's copy also ends with 🔕 No siren and 🚨 Sound siren. As before, one press on 🚨 by the owner sounds the siren.
+- Alerts already open get these buttons when VESTA Agent starts, without a sound and without a new message.
+
 ## 0.12.619
 
 - **"All photos" is now the icon 📷, on the same line as the other buttons** of an alert on Telegram: ✅ 👌 🎫 🆘 📷. It sends every photo, as before.

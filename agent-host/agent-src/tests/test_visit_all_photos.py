@@ -43,6 +43,7 @@ def test_all_photos_sends_every_photo_of_the_visit_in_its_one_order_in_the_chat_
     play(v, send(vi.event()))
     (button,), rows = _photos_button(v, OWNER)
     assert [b["text"] for b in rows[0]] == ["✅", "👌", "🎫", "🆘", "📷"], "the last of one line of icons (owner, 2026-12-31)"
+    assert v.buttons.worded(button)["text"] == "All photos", "a sentence naming it says its words"
     assert all(b["kind"] != button_data.PHOTOS for b in kiosk.messages["incident:1"].get("buttons") or []), \
         "the tablet shows every photo: no such button there"
     mid = copy(v, OWNER)["mid"]

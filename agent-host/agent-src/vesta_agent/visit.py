@@ -750,8 +750,8 @@ class Visits:
                       buttons: dict | None = None, waiting: str = "", waiting_in: dict | None = None) -> int:
         """Approval request `aid` (the siren's) asked within visit `iid`, ON the visit's card in each of `chats` (the
         owner's): "Siren offered to the Owner at 18:35: waiting for your answer" a line of its story, told again once the
-        request is decided (decided), and its two buttons (`buttons`: {"y"|"n": {label, labels}}, the desk's words) on a
-        row of their own (alert_buttons.AlertButtons) while it waits. The question rings: the card sent again there — a
+        request is decided (decided), and its two buttons (`buttons`: {"y"|"n": {label, labels}}, the desk's words) at the
+        end of its line of buttons (alert_buttons.AlertButtons) while it waits. The question rings: the card sent again there — a
         chat where this result just put the card (IncidentThread.shown_now) has it edited quietly instead, and an owner
         chat without the card gets the card first, with the question on it. How many owner chats show it.
 
@@ -840,7 +840,7 @@ class Visits:
     async def _line(self, iid: int, said: str, said_in: dict, tail: str = "", tail_in: dict | None = None,
                     rekey: bool = False, skip=(), like: dict | None = None) -> dict:
         """The siren's line of visit `iid`'s story, `tail` after it (its other languages' in `tail_in`, else `tail`),
-        every copy but those in `skip` edited; `rekey`: their buttons drawn again (the siren's row comes or goes).
+        every copy but those in `skip` edited; `rekey`: their buttons drawn again (the siren's buttons come or go).
         Returns each chat's heading — `like` ({chat: chat}): a chat about to get another's copy, headed as it."""
         heads = self.notices.observe(iid, [{"key": SIREN_LINE, "note": said + tail,
                                             "note_in": {k: t + (tail_in or {}).get(k, tail) for k, t in said_in.items()}}],

@@ -30,6 +30,12 @@ BEFORE_BUTTONS = [{"option": "done", "label": "Done", "mark": None, "closes": Tr
 RETIRED = {"not_found", "mute"}
 
 
+def icon_of(words: str) -> str:
+    """The icon a button's `words` start with ("📷 All photos" → "📷"), alone; words with none, as they are."""
+    first = words.split()[0]
+    return words if any(c.isalnum() for c in first) else first
+
+
 class AlertButtons:
     def __init__(self, *, state, skills, incidents: Incidents, thread, run_job: Callable[..., Awaitable] | None = None,
                  facts=None, siren: Callable[[int, int], dict | None] | None = None):
@@ -68,11 +74,18 @@ class AlertButtons:
         row = [{"text": (b.get("icon") if chat else None) or b["label"],
                 "callback_data": button_data.make(button_data.ALERT, iid, b["option"])}
                for b in self.offered(self.skills.get(skill_name), iid)]
-        return {"inline_keyboard": [[*row, *self._photos_button(iid, chat)], *self._siren_row(iid, chat)]}
+        return {"inline_keyboard": [[*row, *self._photos_button(iid, chat), *self._siren_buttons(iid, chat)]]}
 
     def worded(self, button: dict) -> dict:
         """An alert's button as its words say it, whatever a chat shows on it (its icon); any other button as it is."""
         kind, parts = button_data.read(str(button.get("callback_data") or ""))
+        if kind in (button_data.APPROVAL, button_data.PHOTOS) and parts:
+            # the siren's question and a visit's photos: their words as the desk gave them, less the icon
+            said = (((self.state.visit_siren(parts[0]) or {}).get("buttons") or {}).get(parts[-1]) if kind == button_data.APPROVAL
+                    else self.state.visit_photos(parts[0]).get("button")) or {}
+            label = str(said.get("label") or "")
+            return {**button, "text": label.removeprefix(icon_of(label)).strip() or label} \
+                if label and icon_of(label) == button.get("text") else button
         if kind != button_data.ALERT or len(parts) != 2:
             return button
         name = self.state.alert_skill_anywhere(parts[0])
@@ -80,33 +93,31 @@ class AlertButtons:
                       and b.get("icon") == button.get("text")), None)
         return {**button, "text": label} if label else button
 
-    def _siren_row(self, iid: int, chat: int) -> list[list[dict]]:
+    def _siren_buttons(self, iid: int, chat: int) -> list[dict]:
         """⚠️ THE SIREN'S QUESTION ON THE ALERT ITSELF (owner, 2026-11-08, visit #154): while it waits, "🚨 Sound siren"
-        and "No siren" on a row of their own under a visit's card, in the chat's language (the desk's words: visit.Visits
-        .offered keeps them) — in the chats it was asked in only (the owner's; never a facility manager's copy, never the
+        and "🔕 No siren" end the visit's one line of buttons, each its icon (owner, 2026-12-31: "all icon only … all in 1
+        row"), the siren's the very last, beside no everyday button (the desk's words: visit.Visits.offered keeps them) — in the chats it was asked in only (the owner's; never a facility manager's copy, never the
         tablet: kiosk_messages.of_parts). They are the approval's own buttons (button_data.APPROVAL): only an owner's own
         press sounds the siren (actions.decide). Gone once it is decided, expired or withdrawn (no longer pending)."""
         q = self.siren(iid, chat) if self.siren is not None else None
         if not q:
             return []
         b, lang = q["buttons"], self.thread.words.lang(chat) if hasattr(self.thread.words, "lang") else "en"
-        return [[{"text": ((b.get(yn) or {}).get("labels") or {}).get(lang) or (b.get(yn) or {}).get("label") or word,
-                  "callback_data": button_data.make(button_data.APPROVAL, q["id"], yn)}
-                 for yn, word in (("y", "Sound siren"), ("n", "No siren"))]]
+        return [{"text": icon_of(((b.get(yn) or {}).get("labels") or {}).get(lang) or (b.get(yn) or {}).get("label") or word),
+                 "callback_data": button_data.make(button_data.APPROVAL, q["id"], yn)}
+                for yn, word in (("n", "🔕 No siren"), ("y", "🚨 Sound siren"))]
 
     def _photos_button(self, iid: int, chat: int) -> list[dict]:
         """⚠️ EVERY PHOTO OF A VISIT, ON ASK (owner, 2026-11-07): the card's picture holds at most visit.sheet_tiles small
         tiles; a visit with two photos or more gets a button that sends them all, whole, in the chat pressed (visit.Visits
-        .album), the last of the alert's one line of buttons: the icon the desk's words start with ("📷 All photos":
+        .album), on the alert's one line of buttons: the icon the desk's words start with ("📷 All photos":
         result.sheet `button`), as the others show theirs (owner, 2026-12-31); words with no icon, in the chat's language."""
         rec = self.state.visit_photos(iid)
         b = rec.get("button") or {}
         if not b.get("label") or len(rec.get("photos") or []) + len(self.state.visit_snaps(iid)) < 2:
             return []
         lang = self.thread.words.lang(chat) if hasattr(self.thread.words, "lang") else "en"
-        words = (b.get("labels") or {}).get(lang) or b["label"]
-        first = words.split()[0]
-        return [{"text": words if any(c.isalnum() for c in first) else first,
+        return [{"text": icon_of((b.get("labels") or {}).get(lang) or b["label"]),
                  "callback_data": button_data.make(button_data.PHOTOS, iid)}]
 
     def still(self, iid: int | str, chat: int) -> dict | None:

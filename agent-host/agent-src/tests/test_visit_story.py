@@ -294,8 +294,12 @@ def test_the_siren_question_is_on_the_owners_card_never_a_message_of_its_own(tmp
     (ap,) = v.state.approvals_in("pending")
     assert not [t for _c, t, _k in v.tg.sent if t.startswith("Approval")], "no message of its own"
     owner_kb, fm_kb = (v.state.incident_message(1, c).get("kb") for c in (OWNER, FM))
-    assert siren_row(owner_kb) == [("🚨 Sound siren", f"a:{ap['id']}:y"), ("No siren", f"a:{ap['id']}:n")], owner_kb
-    assert [len(r) for r in owner_kb["inline_keyboard"] if siren_row({"inline_keyboard": [r]})] == [2], "a row of its own"
+    assert siren_row(owner_kb) == [("🔕", f"a:{ap['id']}:n"), ("🚨", f"a:{ap['id']}:y")], owner_kb
+    # owner, 2026-12-31, live #404: three lines, words among icons. One line of icons, the siren's the very last
+    shown = [[b["text"] for b in r] for r in owner_kb["inline_keyboard"]]
+    assert len(shown) == 1 and shown[0][:4] == ["✅", "👌", "🎫", "🆘"] and shown[0][-2:] == ["🔕", "🚨"], shown
+    # a sentence naming a pressed button says its words, never its icon
+    assert [v.buttons.worded(b)["text"] for b in owner_kb["inline_keyboard"][0]][-2:] == ["No siren", "Sound siren"]
     assert siren_row(fm_kb) == [], "the facility manager's copy never carries it"
     assert not [b for b in kiosk.messages["incident:1"].get("buttons") or [] if b["kind"] == "a"], "nor the tablet's"
     # it rang: the owner's card was sent again with it (the lock rang again later), never silently
@@ -544,7 +548,7 @@ def test_an_owner_chat_without_the_card_gets_the_card_with_the_question_never_a_
     (ap,) = v.state.approvals_in("pending")
     assert not [t for _c, t, _k in v.tg.sent if t.startswith("Approval")], "no message of its own"
     mine = copy(v, OWNER2)
-    assert mine and siren_row(mine.get("kb")) == [("🚨 Sound siren", f"a:{ap['id']}:y"), ("No siren", f"a:{ap['id']}:n")]
+    assert mine and siren_row(mine.get("kb")) == [("🔕", f"a:{ap['id']}:n"), ("🚨", f"a:{ap['id']}:y")]
     assert mine["text"].startswith("#1-P1, Owner & FM (new)\n") and "Someone opened the " in mine["text"]
     assert any(siren_row(k) for c, _t, k in v.tg.sent if c == OWNER2) and (OWNER2, mine["mid"]) not in v.tg.silent
     assert siren_row(copy(v, FM).get("kb")) == [] and siren_row(copy(v, OWNER).get("kb"))
@@ -578,8 +582,7 @@ def test_a_siren_question_whose_card_is_owed_waits_and_its_buttons_work_once_it_
     down["on"] = False
     asyncio.run(v.thread.catch_up())
     mine = copy(v, OWNER2)
-    assert mine and mine.get("mid") and siren_row(mine.get("kb")) == [("🚨 Sound siren", f"a:{ap['id']}:y"),
-                                                                     ("No siren", f"a:{ap['id']}:n")]
+    assert mine and mine.get("mid") and siren_row(mine.get("kb")) == [("🔕", f"a:{ap['id']}:n"), ("🚨", f"a:{ap['id']}:y")]
     assert not [c for c in Writer.calls if c[0] == "switch"], "nothing sounds without a press"
     play(v, press_siren(v, OWNER2, OWNER2, ap["id"]))
     assert [c[:2] for c in Writer.calls if c[0] == "switch"] == [("switch", "turn_on")]

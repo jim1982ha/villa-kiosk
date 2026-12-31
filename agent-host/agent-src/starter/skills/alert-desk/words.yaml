@@ -858,7 +858,8 @@ visit_siren_waiting:
   ja: "ご返答待ち"
   ko: "답변 대기 중"
 
-# the siren's question as two buttons on the owner's copy of the visit's card, on their own row
+# the siren's question as two buttons on the owner's copy of the visit's card: Telegram shows the icon each starts with,
+# at the end of the alert's one line of buttons (owner, 2026-12-31)
 visit_siren_sound:
   en: "🚨 Sound siren"
   fr: "🚨 Déclencher la sirène"
@@ -872,16 +873,16 @@ visit_siren_sound:
   ko: "🚨 사이렌 울리기"
 
 visit_siren_no:
-  en: "No siren"
-  fr: "Pas de sirène"
-  id: "Tanpa sirene"
-  de: "Keine Sirene"
-  es: "Sin sirena"
-  it: "Nessuna sirena"
-  nl: "Geen sirene"
-  zh: "不拉响警报"
-  ja: "サイレンなし"
-  ko: "사이렌 없음"
+  en: "🔕 No siren"
+  fr: "🔕 Pas de sirène"
+  id: "🔕 Tanpa sirene"
+  de: "🔕 Keine Sirene"
+  es: "🔕 Sin sirena"
+  it: "🔕 Nessuna sirena"
+  nl: "🔕 Geen sirene"
+  zh: "🔕 不拉响警报"
+  ja: "🔕 サイレンなし"
+  ko: "🔕 사이렌 없음"
 
 # A "has not run" alert of a device that runs only when people are in (vesta_shared.demand), raised while nobody was
 # there to use it: held — nobody asked, on the tablet's Watch — until people have been in for {need} since {since}
