@@ -692,11 +692,37 @@ class McpClient(HABase):
             offset = body["config_next_offset"]
         out = []
         for eid in dict.fromkeys(ids):
-            got = self.tool("ha_config_get_automation", {"identifier": eid})
-            cfg = got.get("config") if isinstance(got, dict) else None
+            cfg = self.automation_config(eid)
             if isinstance(cfg, dict):
                 out.append({**cfg, "entity_id": eid})
         return out
+
+    def automation_config(self, eid: str) -> dict | None:
+        """Automation `eid`'s configuration, wherever the villa keeps it: made on screen, or in a package file.
+
+        ⚠️ A PACKAGE'S AUTOMATION IS NOT IN THE EDITOR (owner's villa, 2026-12-31: its alert automations moved to a
+        package file, and "The critical devices could not be read"): the villa's system answers "not found" for it, so it
+        is read from the package files by its permanent id. In neither: the refusal, as before."""
+        try:
+            got = self.tool("ha_config_get_automation", {"identifier": eid})
+        except HAError:
+            uid = str(((self.states([eid]).get(eid) or {}).get("attributes") or {}).get("id") or "")
+            found = self._package_automations().get(uid) if uid else None
+            if found is None:
+                raise
+            return found
+        cfg = got.get("config") if isinstance(got, dict) else None
+        return cfg if isinstance(cfg, dict) else None
+
+    def _package_automations(self) -> dict[str, dict]:
+        """The automations of the villa's package files by their permanent id, read once per client."""
+        if getattr(self, "_packaged", None) is None:
+            body = self.tool("ha_config_get_yaml", {"yaml_path": "automation", "file": "packages/*.yaml",
+                                                    "include_content": False, "include_parsed": True})
+            rows = [a for m in (body.get("matches") or []) for a in (m.get("parsed") or [])
+                    if isinstance(m.get("parsed"), list)]
+            self._packaged = {str(a["id"]): a for a in rows if isinstance(a, dict) and a.get("id")}
+        return self._packaged
 
     def rules_mentioning(self, texts):
         # one search per text, read on while it says has_more (a rule on a later page would be missed in silence), then
@@ -717,9 +743,11 @@ class McpClient(HABase):
                 offset = body["config_next_offset"]
         out = []
         for eid, kind in found.items():
-            got = (self.tool("ha_config_get_automation", {"identifier": eid}) if kind == "automation"
-                   else self.tool("ha_config_get_script", {"script_id": eid}))
-            cfg = got.get("config") if isinstance(got, dict) else None
+            if kind == "automation":
+                cfg = self.automation_config(eid)
+            else:
+                got = self.tool("ha_config_get_script", {"script_id": eid})
+                cfg = got.get("config") if isinstance(got, dict) else None
             if isinstance(cfg, dict):
                 out.append({"entity_id": eid, "kind": kind, "config": cfg})
         return out

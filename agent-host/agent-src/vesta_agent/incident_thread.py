@@ -32,11 +32,11 @@ changed five modules. The thread is handed the step (`Step`) with the message, a
 without its sound, from the chat's record it holds; it remembers where one result put a card (`one_result`).
 
 ⚠️ RING ONLY FOR WHAT CHANGES THE PICTURE (owner, 2026-11-08, visit #154): the first alert, its return, a stronger step,
-the one reminder and a person's Need help ring (message_format.rings, the step's table); the siren's question rings
+a reminder, an escalation and a person's Need help ring (message_format.rings, the step's table); the siren's question rings
 once. Every other step is told quietly: its copy edited in place where the chat holds one, else sent without a sound.
 
-⚠️ WHOEVER MUST ACT NOW IS RUNG (owner, 2026-12-12, "one ringing rule"): a handover (an escalation) is an edit where the
-chat holds the alert already, and rings where it does not — it is theirs to act on now (message_format.hands_over).
+⚠️ WHOEVER MUST ACT NOW IS RUNG (owner, 2026-12-12, "one ringing rule"; 2026-12-31): an escalation rings, in a chat that
+holds the alert already too: a P1's owner had it from the start, and their call at 45 minutes made no sound.
 """
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ import asyncio
 import logging
 
 from vesta_shared.limits import limit
-from vesta_shared.message_format import hands_over, rings
+from vesta_shared.message_format import rings
 from vesta_shared.messaging import incident_tag
 from vesta_shared.status_words import pick
 
@@ -115,13 +115,10 @@ class Step(NamedTuple):
     stage: str | None = None
     mark: str | None = None
 
-    def rings(self, held: bool) -> bool:
-        """Does this message ring in a chat — `held`: the chat holds a copy of the alert this message replaces in place
-        (the tablet's card always is)? A step that rings rings everywhere; a handover rings only where nothing is held;
-        every other step never (see the module's note)."""
-        if self.incident is None or rings(self.stage, self.mark):
-            return True
-        return hands_over(self.stage) and not held
+    def rings(self) -> bool:
+        """Does this message ring? A step that rings rings in every chat and on the tablet; every other step never (see
+        the module's note)."""
+        return self.incident is None or rings(self.stage, self.mark)
 
 
 #: A message about no incident: it rings, never an edit
@@ -247,8 +244,8 @@ class IncidentThread:
         # here, then a quiet one arriving before the housekeeping, sent it silently and the missed ring was gone
         owed = self.state.incident_message(iid, chat) or {}
         ring_owed = bool(owed.get("owed") and (owed.get("unsent") or {}).get("rings"))
-        rings_here = step.rings(held=False) or ring_owed
-        if editable and not ring_owed and not step.rings(held=True):
+        rings_here = step.rings() or ring_owed
+        if editable and not ring_owed and not step.rings():
             # ⚠️ A QUIET STEP IS AN EDIT (owner, 2026-11-08, live #154): a chat that shows the alert already gets its
             # copy edited in place, its picture kept — never sent again (restep)
             mid = await self.restep(iid, chat, {**parts, "limit": limit}, keyboard)
@@ -429,10 +426,10 @@ class IncidentThread:
         from .visit import photos
         said = parts.get("said")
         # ⚠️ AN ALERT'S CARD: ITS POP-UP ONLY WHEN IT RINGS (owner, 2026-11-08, visit #154): the tablet holds the alert's
-        # card (replaced in place), so a step rings there as in a chat holding its copy — a handover is quiet there
+        # card (replaced in place), so a step rings there as in every chat
         step = Step(iid, said.get("stage") if isinstance(said, dict) else None, parts.get("mark"))
         self.mirror(kiosk_messages.of_parts(kiosk_messages.thread_key(iid), parts, keyboard=keyboard,
-                                            photo=kiosk_messages.photo_b64(photo), quiet=not step.rings(held=True),
+                                            photo=kiosk_messages.photo_b64(photo), quiet=not step.rings(),
                                             step=self.words.split(said) if isinstance(said, dict) else None,
                                             takes=self.state.incident_runs(iid),
                                             photos=photos(self.state, iid) if str(iid).isdigit() else None))

@@ -1,3 +1,15 @@
+## 0.12.615
+
+- **A P1 nobody answers keeps ringing.** The call to the owner after 45 minutes now rings, also when the owner already has the alert. A P1 then rings again every hour, for the owner and the Facility Manager, until someone presses a button or the problem ends. A P2 stops after the call to the owner.
+- **One cause, one alert.** When a restart of the villa's system leaves scheduled equipment stopped, such as a pump, it is listed on the restart's alert. If it is still stopped an hour later, or once the restart's alert is closed, it gets its own alert. A P1 always has its own.
+- **A repeated alert whose reading moved a lot updates its card, without a sound.** From a fifth higher or lower than what the card shows, for example 6300 W to 9400 W. It is a setting.
+- **Your critical devices are read again.** The Agent had stopped reading that list, and kept the last one it knew, since its automation moved to a package file.
+- **An automation's name no longer shows "[package]".**
+- **A P2 that becomes a P1 rings**, and its reminders start again.
+- **A P1 that goes off and on is still reminded and passed to the owner.** Until now each return put the reminder off again.
+- After a lost connection to the villa's system, the Agent tries again within seconds, even after several cuts.
+- When you install this, a P1 still open with no answer rings within a few minutes. Press Done or "Not a problem" on it first if it is settled.
+
 ## 0.12.614
 
 - **An alert's title says one thing: where it stands.** `(new)`, `(escalation)`, `(cleared)` or `(closed)`, always last: "#12-P1, Owner (new)". "(watch)" is now "(cleared)".

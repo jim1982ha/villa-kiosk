@@ -12,13 +12,15 @@ import re
 
 #: what parts a blueprint's prefix from the automation's own name ("Critical --- Pool leak")
 PREFIX = "---"
+#: how the villa marks, in its own list, an automation kept in a package file: never part of its name (owner, 2026-12-31)
+PACKAGE = re.compile(r"\s*\[package\]\s*$", re.I)
 
 
 def name(alias, entity_id: str | None = None) -> str:
     """The automation's own name: its alias without a blueprint's prefix ("Critical --- Pool leak" → "Pool leak"); no
     alias (or the entity id given as one): its entity id's object id in words ("pool_leak_watch" → "Pool leak watch").
     The first letter is a capital, the rest as written."""
-    text = str(alias or "").strip()
+    text = PACKAGE.sub("", str(alias or "")).strip()
     if not text or text == entity_id:
         text = str(entity_id or "").split(".", 1)[-1].replace("_", " ")
     if PREFIX in text:

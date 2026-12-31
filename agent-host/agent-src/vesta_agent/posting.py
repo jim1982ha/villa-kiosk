@@ -120,7 +120,7 @@ class Poster:
         mid = await self.send(chat, shown, keyboard=keyboard, document=document, photo=photo,
                               origin=origin, **({"reply_to": reply_to} if reply_to else {}),
                               # no thread: no copy to edit, so the step rings as where nothing is held
-                              **({} if step.rings(held=False) else {"silent": True}))
+                              **({} if step.rings() else {"silent": True}))
         if keep:
             self._keep(keep, kiosk_messages.note(keep, str((p.get("head") or {}).get("title") or ""), to, text, parts=p,
                                                  keyboard=keyboard, photo=photo, document=document, language=language))

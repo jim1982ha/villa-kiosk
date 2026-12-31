@@ -1,5 +1,5 @@
-"""A person's Need help forwarded to the escalation role rings; a plain escalation rings only where the chat holds no
-copy of the alert (owner, 2026-12-12). The thread decides it, handed the step (architecture review 2026-12-13, item 3):
+"""A person's Need help forwarded to the escalation role rings; a plain escalation rings in every chat too
+(owner, 2026-12-31). The thread decides it, handed the step (architecture review 2026-12-13, item 3):
 what each chat of the fake Telegram and the tablet's card show. Synthetic chats; ids invented."""
 import asyncio
 
@@ -16,10 +16,9 @@ from vesta_shared.message_format import rings
 HELD, BARE = -100500, 222          # a chat that holds the alert's copy, one that holds none
 
 
-def test_need_help_escalation_rings():
-    assert rings("escalated", "help")
-    assert not rings("escalated")
-    assert rings("new")
+def test_an_escalation_rings_with_or_without_a_persons_need_help():
+    assert rings("escalated", "help") and rings("escalated") and rings("new")
+    assert not rings("still")
 
 
 def _thread(tmp_path):
@@ -51,10 +50,10 @@ def test_each_step_rings_or_not_in_each_chat_and_on_the_tablet(tmp_path):
 
     n = len(tg.sent)
     _step(th, HELD, "escalated")
-    assert len(tg.sent) == n, "a handover where the chat holds the alert: an edit"
-    assert cards[-1].get("quiet"), "the tablet holds the card: quiet there"
+    assert len(tg.sent) == n + 1 and (HELD, tg.next_id) not in tg.silent, "an escalation rings where the alert is held too"
+    assert "quiet" not in cards[-1], "and on the tablet"
     _step(th, 333, "escalated")
-    assert tg.sent[-1][0] == 333 and (333, tg.next_id) not in tg.silent, "a handover to a chat without a copy rings"
+    assert tg.sent[-1][0] == 333 and (333, tg.next_id) not in tg.silent, "and in a chat without a copy"
 
     _step(th, HELD, "escalated", "help")
     assert tg.sent[-1][0] == HELD and (HELD, tg.next_id) not in tg.silent, "a person's Need help rings, sent again"

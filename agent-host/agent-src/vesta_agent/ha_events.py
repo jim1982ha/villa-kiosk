@@ -117,6 +117,8 @@ class HaEvents:
                 # never the URL or the token: only what kind of failure it was
                 log.warning("Home Assistant events: connection lost (%s), retry in %d s", type(e).__name__, delay)
             if self.connected.is_set():
+                # it was connected: the next try soon, never the wait an earlier outage had grown to
+                delay = BACKOFF_START
                 # a dead socket is noticed up to two heartbeats late: looked for from before it (taken in once each)
                 self._lost_at = datetime.now(timezone.utc) - timedelta(seconds=2 * HEARTBEAT_S)
             self.connected.clear()

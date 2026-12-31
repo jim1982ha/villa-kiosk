@@ -14,3 +14,8 @@ def test_the_one_writer():
     assert AW.quoted(RID, RID) == "'Example leak watch'"                      # the id given as its name: never shown
 
 
+
+
+def test_the_mark_of_a_package_files_automation_is_never_said():
+    assert AW.quoted("critical_condition---bore_pump [package]") == "'Bore pump'"
+    assert AW.name("Pool leak [spare]") == "Pool leak [spare]"

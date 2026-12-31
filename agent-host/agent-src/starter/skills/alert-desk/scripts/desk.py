@@ -345,7 +345,9 @@ def details(payload: dict, rule_id: str) -> str:
     repeats it (owner, 2026-10-09: a chat keeps only an incident's latest message, so each one says everything).
     ⚠️ NO "WHAT TO DO" LINE (owner, 2026-12-18: "remove the redundant line … useless information"): the route's advice
     under the alert's words is gone from every card; an older card edited later is rebuilt from here, without it."""
-    return payload.get("message") or rule_id
+    text = payload.get("message") or rule_id
+    # the alerts it stands for (rules.yaml one_cause), each once, under its own words
+    return "\n".join([text, *(f"• {x}" for x in dict.fromkeys((payload.get(Notes.AFFECTED) or {}).values()))])
 
 
 def reaches(sev: str) -> list[str]:
@@ -571,7 +573,12 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
         out["incident_id"] = cur["id"]
         # ⚠️ WHAT IT SAYS NOW (owner, 2026-10-13, the house pump's #5: "last confirmed: 2026-10-01" every morning while
         # Home Assistant's own message said 2026-10-11): a repeat carries the alert's latest words, claim and priority
+        was = cur["severity"]
         cur = _restated(store, cur, h.notes, sev, now, route, out)
+        if cause_id(cur) is not None:
+            if cause := cause_open(store, cur, sev, now):
+                return explained(store, cur, cause, now, out, params, context=ev.get("_context_id"))
+            return explained_no_more(store, cur, route, now, out, context=ev.get("_context_id"))
         # ⚠️ EXPECTED WHILE NOBODY IS IN (owner, 2026-11-12, #167-P2): held, or no longer — before any repeat is told
         if cur["state"] == Incident.HELD or (cur["state"] in Incident.CHASED and does(sev, route) == "chase"):
             hold = expected(store, notes_of(cur), now, client)
@@ -579,6 +586,8 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
                 return held(store, cur, hold, now, out, zone, context=ev.get("_context_id"))
             if not hold and cur["state"] == Incident.HELD:
                 return unheld(store, cur, now, route, out, context=ev.get("_context_id"))
+        if worse(was, sev) and cur["state"] in Incident.CHASED:
+            return raised(store, cur, now, route, out, context=ev.get("_context_id"))
         if h.blinked:
             # ⚠️ A BLINK CHANGES NOTHING (owner, 2026-12-31, #398: a relay going off, answering, off again was "Still
             # there: 20 times", a new card each time): not counted, no card redrawn, the villa's own message taken away
@@ -607,13 +616,19 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
         return out
     if h.verdict == W.BACK:
         return reopen(store, h.incident, ev, now, sev, route, out, zone=zone, notes=h.notes)
-    hold = expected(store, ev, now, client) if does(sev, route) == "chase" else None
+    chases = does(sev, route) == "chase"
+    cause = explains(store, ev, sev, now) if chases else None
+    hold = expected(store, ev, now, client) if chases and cause is None else None
     iid = store.new_incident(key, rule_id, eid, sev, ev, now.isoformat())
     carry_to(store, iid, sev, ev)
     # its watch known from the start: a close in the Cockpit before the next tick (architecture review 23, card 1: back
     # 2 minutes later, it opened a new number)
     W.carry(store, iid, terms(params))
     out["incident_id"] = iid
+    if cause:
+        # its number, its task and its fault (on the tablet's Watch), no card of its own: its cause's card lists it
+        Problems(store).reopen_task("incident", iid, rule_id, eid, problem_name(ev["message"])["headline"])
+        return explained(store, store.incident(iid), cause, now, out, params, context=ev.get("_context_id"), new=True)
     if hold:
         # its number, its task and its fault (on the tablet's Watch), nobody asked: expected while nobody is in
         title = problem_name(ev["message"])["headline"]
@@ -629,6 +644,24 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
     return out
 
 
+def worse(was: str, sev: str) -> bool:
+    """Is priority `sev` a higher one than `was`?"""
+    return was in PRIORITIES and sev in PRIORITIES and PRIORITIES.index(sev) < PRIORITIES.index(was)
+
+
+def raised(store: Store, inc: dict, now: datetime, route: dict, out: dict, context: str | None = None) -> dict:
+    """Open, chased alert `inc` alerted again at a higher priority: ⚠️ WORSE RINGS (owner, 2026-12-31): a P2 become a P1
+    was a quiet line of its card. Told to everyone its new priority reaches, its chase from the start again unless a
+    person answered already (`reply`)."""
+    if not inc.get("reply"):
+        store.move(inc["id"], Incident.CHASED, Incident.ASKED, asked_at=now.isoformat(), assignee=CHASE["asks"])
+    said = about(inc, say("raised", priority=inc["severity"]))
+    out["ha_messages"] = [R.ha_message(inc["id"], context=context, stage="stronger", **said)]
+    out["send"] += tell(inc["severity"], "stronger", incident=inc["id"], ladder=route.get("ladder", True), chased=True, **said)
+    out["decision"] = "raised"
+    return out
+
+
 def _inside_cooldown(last_seen: str, now: datetime, route: dict) -> bool:
     """Is a repeat at `now` within its route's cooldown_min of when its alert was last seen?"""
     return (moment_key(now)[0] - moment_key(last_seen)[0]) < timedelta(minutes=route["cooldown_min"])
@@ -636,7 +669,7 @@ def _inside_cooldown(last_seen: str, now: datetime, route: dict) -> bool:
 
 #: A date, a time of day, or a reading with its unit: what moves in an alert's words while it says the same thing.
 MOVES = re.compile(r"\b\d{1,4}[/-]\d{1,2}[/-]\d{1,4}\b|\b\d{1,2}:\d{2}(?::\d{2})?\b"
-                   r"|(?<![\w.])-?\d+(?:[.,]\d+)*\s?(?:%|°\s?[CF]?|(?:[kM]?W|kWh|VA|V|A|[KMG]i?B|ppm|hPa|lx|min|ms|s|h|d)\b)")
+                   r"|(?<![\w.])(?P<n>-?\d+(?:[.,]\d+)*)\s?(?:%|°\s?[CF]?|(?:[kM]?W|kWh|VA|V|A|[KMG]i?B|ppm|hPa|lx|(?P<lasting>min|ms|s|h|d))\b)")
 
 
 def _said_of(p: dict) -> tuple:
@@ -647,11 +680,132 @@ def _said_of(p: dict) -> tuple:
     return " ".join(words.split()), frozenset(named_in(p) or ())
 
 
+def _readings(p: dict) -> list[float]:
+    """The readings an alert's words give, in their order: a number with its unit, never a time, a date or
+    how long it lasts (that grows by itself: no worse for it)."""
+    found = [m.group("n") for m in MOVES.finditer(str(p.get("summary") or p.get("message") or ""))
+             if m.group("n") and not m.group("lasting")]
+    return [float(n.replace(",", "")) if re.fullmatch(r"-?\d{1,3}(?:,\d{3})+(?:\.\d+)?", n) else
+            float(n.replace(",", ".", 1)) if re.fullmatch(r"-?\d+(?:[.,]\d+)?", n) else 0.0 for n in found]
+
+
+def _moved(told: dict, now_says: dict) -> bool:
+    """Did a reading move by reading_moved_percent since the card's (owner, 2026-12-31: a load gone from 6300 W to 9400 W
+    left the card at 6300)? Of the larger of the two, so up and down count alike."""
+    share = _params(None).behaviour("reading_moved_percent") / 100
+    a, b = _readings(told), _readings(now_says)
+    return len(a) != len(b) or any(abs(x - y) >= share * max(abs(x), abs(y)) > 0 for x, y in zip(a, b))
+
+
 def blinks(inc: dict, ev: dict, now: datetime, sev: str, route: dict) -> bool:
     """Does alert `ev` only blink open alert `inc` (as it stood before): back within its cooldown at the same priority,
     saying the same thing (_said_of), of a kind that can blink (rules.yaml `blinks`)? Seen at each blink, so a device blinking for hours stays one alert."""
     return (route.get("blinks", True) and inc["severity"] == sev and _inside_cooldown(inc["last_seen_at"], now, route)
-            and _said_of(notes_of(inc)) == _said_of(ev))
+            and _said_of(notes_of(inc)) == _said_of(ev) and not _moved(notes_of(inc), ev))
+
+
+def explains(store: Store, ev: dict, sev: str, now: datetime) -> dict | None:
+    """The open alert that explains alert `ev`, starting now at `sev` (rules.yaml one_cause), or None. ⚠️ ONE CAUSE, ONE
+    ALERT (owner, 2026-12-31: a power cut, then an alert for each pump it stopped) — and never a P1 hidden by one."""
+    if sev == PRIORITIES[0]:
+        return None
+    for rule in RULES.get("one_cause") or []:
+        if ev.get("blueprint") not in (rule.get("explains") or ()):
+            continue
+        for inc in store.incidents(open_only=True):
+            p, seen = notes_of(inc), moment(inc["last_seen_at"])
+            if p.get(Notes.BLUEPRINT) == rule.get("cause") and inc["state"] in Incident.CHASED and seen is not None \
+                    and timedelta(0) <= now - seen <= timedelta(minutes=rule["within_min"]):
+                return dict(inc)
+    return None
+
+
+def cause_id(inc: dict) -> int | None:
+    """The alert that stands for held alert `inc`, or None: an alert of its own, or held for another reason."""
+    return (notes_of(inc).get(Notes.HELD) or {}).get("cause") if inc["state"] == Incident.HELD else None
+
+
+def cause_open(store: Store, inc: dict, sev: str, now: datetime) -> dict | None:
+    """The alert that stands for `inc`, while it does: still open, `inc` no P1, its one_cause_minutes not over."""
+    h = notes_of(inc).get(Notes.HELD) or {}
+    cause = store.incident(h.get("cause"))
+    if sev == PRIORITIES[0] or cause is None or cause.get("closed_at") or cause["state"] not in Incident.CHASED \
+            or now >= moment(h["until"]):
+        return None
+    return dict(cause)
+
+
+def explained(store: Store, inc: dict, cause: dict, now: datetime, out: dict, params: VillaParams | None,
+              context: str | None = None, new: bool = False) -> dict:
+    """Alert `inc` listed on the card of `cause`, nobody asked for it on its own (HELD: its fault on the tablet's Watch).
+    The villa's own message of it becomes that card (a repeat's goes). Its time over, or its cause closed: an alert of
+    its own (explained_no_more)."""
+    out["decision"] = "explained"
+    if not new:
+        out["ha_messages"] = [R.ha_message(cause["id"], context=context, stage="still", unchanged=True,
+                                           **about(cause, say("also_affected")))]
+        return out
+    wait = _params(params).behaviour("one_cause_minutes")
+    said = say("explained", name=f"#{cause['id']}", wait=lasting_in(wait * 60))
+    store.note(inc["id"], {Notes.HELD: {"cause": cause["id"], "until": (now + timedelta(minutes=wait)).isoformat(),
+                                        "since": now.isoformat(), "words": str(said)}})
+    store.update_incident(inc["id"], state=Incident.HELD)
+    store.note(cause["id"], {Notes.AFFECTED: {**(notes_of(cause).get(Notes.AFFECTED) or {}), str(inc["id"]): _headline(inc)}})
+    out["ha_messages"] = [R.ha_message(cause["id"], context=context, stage="still",
+                                       **about(store.incident(cause["id"]), say("also_affected")))]
+    out["actions"].append(R.faults_changed())
+    return out
+
+
+def unlisted(store: Store, inc: dict) -> dict | None:
+    """Alert `inc` off its cause's card (over, or an alert of its own now): that alert, None when it is closed or none."""
+    cause = store.incident(cause_id(inc)) if cause_id(inc) is not None else None
+    if cause is None:
+        return None
+    left = {k: v for k, v in (notes_of(cause).get(Notes.AFFECTED) or {}).items() if k != str(inc["id"])}
+    store.note(cause["id"], {Notes.AFFECTED: left})
+    return None if cause.get("closed_at") else dict(store.incident(cause["id"]))
+
+
+def relisted(store: Store, cause: dict, out: dict) -> None:
+    """At each look, open alert `cause` lists only what it still stands for: an alert closed since, wherever it was
+    (the desk's own look, the Cockpit), or one of its own now, is off its card; one back to normal is said on it."""
+    listed = notes_of(cause).get(Notes.AFFECTED) or {}
+    now_are = {k: store.incident(int(k)) for k in listed}
+    kept = {k: v for k, v in listed.items() if now_are[k] and not now_are[k].get("closed_at")
+            and now_are[k]["state"] in (Incident.HELD, Incident.TAKEN)}
+    if kept == listed:
+        return
+    store.note(cause["id"], {Notes.AFFECTED: kept})
+    if any(now_are[k] and now_are[k].get("closed_at") for k in listed if k not in kept):
+        out["send"] += tell(cause["severity"], "still", incident=cause["id"],
+                            **about(store.incident(cause["id"]), say("one_recovered")))
+
+
+def _headline(inc: dict) -> str:
+    return problem_name(str(notes_of(inc).get("message") or inc["rule_id"]))["headline"]
+
+
+def explained_no_more(store: Store, inc: dict, route: dict, now: datetime, out: dict, context: str | None = None) -> dict:
+    """Alert `inc`, listed on its cause's card until now and still there: an alert of its own from here, asked as any."""
+    unlisted(store, inc)
+    store.note(inc["id"], drop=(Notes.HELD,))
+    if (now_does := does(inc["severity"], route)) != "chase":
+        # lowered meanwhile: nobody is asked, as for any alert of its priority (_reprioritised)
+        store.update_incident(inc["id"], state=Incident.DIGEST if now_does == "digest" else Incident.LOGGED)
+        Problems(store).settle(f"incident:{inc['id']}", note=f"Lowered to {inc['severity']}.")
+        out["actions"].append(R.faults_changed())
+        out["incident_id"], out["decision"] = inc["id"], now_does
+        return out
+    store.move(inc["id"], (Incident.HELD,), Incident.ASKED, asked_at=now.isoformat(), assignee=CHASE["asks"])
+    inc = store.incident(inc["id"])
+    said = say("explained_over")
+    out["send"] += tell(inc["severity"], "new", incident=inc["id"], ladder=route.get("ladder", True), **about(inc, said))
+    if context:
+        out["ha_messages"] = [R.ha_message(inc["id"], context=context, stage="new", **about(inc, said))]
+    out["actions"].append(R.faults_changed())
+    out["incident_id"], out["decision"] = inc["id"], "unheld"
+    return out
 
 
 def expected(store: Store, p: dict, now: datetime, client) -> demand.Hold | None:
@@ -717,6 +871,15 @@ def unheld(store: Store, inc: dict, now: datetime, route: dict, out: dict, conte
 
 def still_held(store: Store, inc: dict, now: datetime, client, out: dict, zone: str | None) -> None:
     """At each look, a held alert: still expected — its words kept up to date — or asked now (unheld). Unread: as it is."""
+    if cause_id(inc) is not None:
+        # read as over already: it closes by itself once that lasted (seen_again), never told for its last minutes
+        due = min(now, moment((notes_of(inc).get(Notes.HELD) or {})["until"]))
+        if cause_open(store, inc, inc["severity"], now) is None and not closes_soon(inc, now, due, _params(None)):
+            sub = {"actions": [], "send": []}
+            explained_no_more(store, inc, route_for(inc["rule_id"], notes_of(inc).get(Notes.BLUEPRINT)), now, sub)
+            out["send"] += sub["send"]
+            out["actions"] += [a for a in sub["actions"] if a not in out["actions"]]
+        return
     if client is None:
         return
     hold = expected(store, notes_of(inc), now, client)
@@ -877,6 +1040,12 @@ def resolved(store: Store, ev: dict, now: datetime, params: VillaParams | None =
     if away:
         # the villa's cards are final: its close said on the tablet's card alone (the settle above), no chat touched
         store.audit("alert-desk", "resolved", {"incident": inc["id"], "away": True})
+        return out
+    if cause := unlisted(store, inc):
+        # it had no card of its own: its cause's card lists it no more, and takes the villa's all-clear
+        out["ha_messages"] = [R.ha_message(cause["id"], context=ev.get("_context_id"), stage="still",
+                                           **about(cause, say("one_recovered")))]
+        store.audit("alert-desk", "resolved", {"incident": inc["id"]})
         return out
     # Home Assistant's all-clear takes the incident's number and the original alert, and replaces its older ones
     # its status in the desk's words, as every other end says it (never "✅ <the alert's name> — resolved after …")
@@ -2154,8 +2323,8 @@ def escalate(iid: int, sev: str, out: dict, said: dict, *, stage: str = "escalat
     """⚠️ ONE ESCALATION (architecture review 2026-11-09, card 5): alert `iid` handed on to the chase's escalates_to,
     told to them with the buttons, `said` its words — the chase's own (chase: nobody of the asked role received it, or
     no answer in time), Need help (need_help), a fault's help alert (help_alerts), the rule giving up (abandoned: its
-    `stage` "still"). Each caller writes the alert's state as its own moment needs; the message is this one. Told to a
-    role that already has the alert, the engine makes it a quiet Status line (incident_thread.Step.rings)."""
+    `stage` "still"). Each caller writes the alert's state as its own moment needs; the message is this one. It rings,
+    also where the alert stands already (incident_thread.Step.rings)."""
     out["send"] += tell(sev, stage, incident=iid, escalate=True, mark=mark, **said)
 
 
@@ -2168,6 +2337,14 @@ def reminded(p: dict) -> tuple[datetime | None, bool]:
         return moment(p.get(REMINDED)), False
     villa = moment((p.get(VISIT) or {}).get("reminded_at"))
     return villa, villa is not None
+
+
+def closes_soon(inc: dict, now: datetime, due: datetime, params: VillaParams) -> bool:
+    """Is a ring due at `due` for alert `inc` held back at `now`: what it claims reads over, and it closes by itself in a
+    few minutes. ⚠️ NEVER FOR LONG (review, 2026-12-31: one clear reading, then the villa's system unreadable, and a
+    leak was never reminded again): only while that close is still ahead, and one clear_minutes at most."""
+    at = moment(W.closes_at(inc))
+    return at is not None and now < at and now < due + timedelta(minutes=params.behaviour("clear_minutes"))
 
 
 def chase(store: Store, inc: dict, now: datetime, out: dict, params: VillaParams, zone: str | None) -> None:
@@ -2187,6 +2364,9 @@ def chase(store: Store, inc: dict, now: datetime, out: dict, params: VillaParams
                                                                  to=role_in(CHASE["escalates_to"]))))
         out["escalated"].append(inc["id"])
         return
+    if inc["state"] == Incident.ESCALATED:
+        ring_again(store, inc, p, now, out, params)
+        return
     if inc["state"] not in (Incident.ASKED, Incident.REASKED):
         return
     asked = datetime.fromisoformat(inc["asked_at"])
@@ -2195,7 +2375,9 @@ def chase(store: Store, inc: dict, now: datetime, out: dict, params: VillaParams
             store.move(inc["id"], (Incident.ASKED,), Incident.REASKED, reasked_at=sent.isoformat()):
         # the villa reminded already: VESTA's chase goes on from there, never sending that reminder again
         inc = {**inc, "state": Incident.REASKED, "reasked_at": sent.isoformat()}
-    if inc["state"] == Incident.ASKED and now - quiet_since(inc, p) >= timedelta(minutes=reask) and \
+    # quiet for that long, or not quiet at all until the escalation would be due: never put off for ever
+    due = min(quiet_since(inc, p) + timedelta(minutes=reask), asked + timedelta(minutes=max(escal, reask)))
+    if inc["state"] == Incident.ASKED and now >= due and not closes_soon(inc, now, due, params) and \
             store.move(inc["id"], (Incident.ASKED,), Incident.REASKED, reasked_at=now.isoformat()):
         if sent:
             # reminded already (asked again since: its return, a reopening): one reminder per alert, never two
@@ -2215,6 +2397,8 @@ def chase(store: Store, inc: dict, now: datetime, out: dict, params: VillaParams
     # a reminder that waited for the alert to go quiet (quiet_since) keeps its escalation as long after it as before
     elif inc["state"] == Incident.REASKED and now - asked >= timedelta(minutes=escal) and \
             now - (moment(inc.get("reasked_at")) or asked) >= timedelta(minutes=max(escal - reask, 0)) and \
+            not closes_soon(inc, now, max(asked + timedelta(minutes=escal), (moment(inc.get("reasked_at")) or asked)
+                                      + timedelta(minutes=max(escal - reask, 0))), params) and \
             store.move(inc["id"], (Incident.REASKED,), Incident.ESCALATED, escalated_at=now.isoformat(),
                        assignee=CHASE["escalates_to"]):
         # ⚠️ THE WAIT SINCE THE ALERT, AS IT WENT (owner's screenshot, 2026-11-15, live #177: "after 45min" when 89
@@ -2226,11 +2410,31 @@ def chase(store: Store, inc: dict, now: datetime, out: dict, params: VillaParams
         out["escalated"].append(inc["id"])
 
 
+def ring_again(store: Store, inc: dict, p: dict, now: datetime, out: dict, params: VillaParams) -> None:
+    """⚠️ A P1 NOBODY ANSWERS KEEPS RINGING (owner, 2026-12-31: a leak at 02:00 rang until 02:45, then never again with the
+    water still running): escalated and still without an answer, one of chase.repeats rings again every
+    ring_again_minutes, for everyone its priority reaches and the asked role, until a button or its end. A Need help is an
+    answer (its `reply`)."""
+    if inc["severity"] not in (CHASE.get("repeats") or ()) or inc.get("reply"):
+        return
+    last = max(t for t in (moment(inc.get("escalated_at")), moment(p.get(Notes.RANG_AT)), moment(inc["opened_at"])) if t)
+    due = last + timedelta(minutes=params.behaviour("ring_again_minutes"))
+    if now < due or closes_soon(inc, now, due, params):
+        return
+    store.note(inc["id"], {Notes.RANG_AT: now.isoformat()})
+    since = moment(inc.get("asked_at")) or last
+    out["send"] += tell(inc["severity"], "reminder", incident=inc["id"], chased=True,
+                        **about(inc, say("no_answer", after=lasting_in((now - since).total_seconds() // 60 * 60))))
+    out["reasked"].append(inc["id"])
+
+
 def quiet_since(inc: dict, p: dict) -> datetime:
-    """When incident `inc` (its notes `p`) last changed: asked, or its latest step since — a repeat of its alert, a
-    visit's step. ⚠️ ONE REMINDER, ONLY WHEN QUIET (owner, 2026-11-08, visit #154: the reminder rang at 15 minutes while
-    the visit was still growing step by step): the reminder waits until reask_minutes passed with no new step."""
-    times = [moment(t) for t in (inc.get("asked_at"), inc.get("last_seen_at"), (p.get(VISIT) or {}).get("last_at"))]
+    """When incident `inc` (its notes `p`) last changed: asked, or a visit's latest step since. ⚠️ ONE REMINDER, ONLY WHEN QUIET (owner, 2026-11-08, visit #154: the reminder rang at 15 minutes while
+    the visit was still growing step by step): the reminder waits until reask_minutes passed with no new step.
+    ⚠️ A REPEAT IS NO STEP (review, 2026-12-31: a P1 going off and on every 8 minutes was never quiet: no reminder, no
+    escalation, for hours)."""
+    visit = p.get(VISIT)
+    times = [moment(t) for t in (inc.get("asked_at"), *((inc.get("last_seen_at"), visit.get("last_at")) if visit else ()))]
     return max(t for t in times if t)
 
 
@@ -2255,6 +2459,9 @@ def _tick(store: Store, now: datetime, params: VillaParams | None, client, zone:
     out["watch_over"] = watch_over(store, now, out, zone)
     out["helped"] = help_alerts(store, now, out, terms(params))
     for inc in store.incidents(open_only=True):
+        if notes_of(inc).get(Notes.AFFECTED):
+            relisted(store, inc, out)
+            inc = store.incident(inc["id"])          # what it says from here on lists what is left
         p = notes_of(inc)
         carry_to(store, inc["id"], inc["severity"], p)     # an incident of an older desk gets it at the next tick
         W.carry(store, inc["id"], watch_terms(inc, terms(params)), p)   # a close in the Cockpit knows its watch at once

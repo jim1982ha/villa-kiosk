@@ -264,12 +264,11 @@ class _Book(HABase):
     def all_entity_ids(self):
         return [*self.runs, "automation.example_lights"]
 
-    def tool(self, name, args):
-        assert name == "ha_config_get_automation"
+    def automation_config(self, eid):
         bp, alias = {"automation.example_door": ("critical_condition", "critical_condition---entrance_unlocked"),
                      "automation.example_pump": ("critical_schedule", "critical_schedule---garden_pump")}.get(
-            args["identifier"], ("motion_light", "Lights"))
-        return {"config": {"alias": alias, "use_blueprint": {"path": f"vesta/{bp}.yaml"}}}
+            eid, ("motion_light", "Lights"))
+        return {"alias": alias, "use_blueprint": {"path": f"vesta/{bp}.yaml"}}
 
     def states(self, entity_ids):
         return {e: {"state": "on"} for e in entity_ids}

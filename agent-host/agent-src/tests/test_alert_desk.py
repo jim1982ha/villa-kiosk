@@ -116,7 +116,7 @@ def test_a_blink_is_not_counted_however_long_it_goes_on_and_a_new_priority_is_no
     assert store.incident(iid)["count"] == 1 and store.incident(iid)["closed_at"] is None
     worse = desk.intake(store, event(started=40, priority="P1"), T0 + timedelta(minutes=590),
                         occupancy_reader=lambda: "occupied")
-    assert worse["decision"] == "counted" and store.incident(iid)["severity"] == "P1"
+    assert worse["decision"] == "raised" and worse["send"] and store.incident(iid)["severity"] == "P1"
 
 
 def test_villa_silent_follows_the_engine_connection_beat(store):

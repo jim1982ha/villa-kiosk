@@ -1190,13 +1190,12 @@ def automation_able(client, eid: str, start: datetime, end: datetime) -> dict:
     {"text", "can": "nothing" (it switches nothing) | "changes" (the actions in "changes") | "unproven"}: the page sorts
     by "can", never by the words."""
     try:
-        body = client.tool("ha_config_get_automation", {"identifier": eid}) or {}
+        cfg = client.automation_config(eid) or {}
     except Exception as e:  # noqa: BLE001 — said, never guessed
         return {"text": f"its configuration could not be read ({type(e).__name__}): not proven either way",
                 "can": "unproven", "changes": []}
-    cfg = body.get("config") if isinstance(body.get("config"), dict) else body
-    scope = _scope(cfg if isinstance(cfg, dict) else {})
-    if isinstance(cfg, dict) and cfg.get("use_blueprint"):
+    scope = _scope(cfg)
+    if cfg.get("use_blueprint"):
         # ⚠️ A BLUEPRINT IS READ, ITS INPUTS FILLED (owner, 2026-10-12: five automations said "could not be read"): the
         # blueprint's own actions, each {"__input__": name} replaced by this automation's input or the default
         made = _from_blueprint(client, cfg["use_blueprint"] or {})

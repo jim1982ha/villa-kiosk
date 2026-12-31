@@ -17,6 +17,7 @@ from .limits import limit
 READ_TOOLS = {
     "ha_get_state", "ha_get_entity", "ha_get_device", "ha_search", "ha_eval_template", "ha_get_history",
     "ha_get_logs", "ha_get_automation_traces", "ha_config_get_automation", "ha_config_get_script",
+    "ha_config_get_yaml",
     "ha_config_list_helpers",
     "ha_list_floors_areas", "ha_get_camera_image", "ha_get_todo", "ha_get_overview", "ha_get_system_health",
     "ha_get_integration",
@@ -35,14 +36,17 @@ READ_ACTIONS = {"ha_manage_blueprints": ("action", {"get"}), "ha_manage_energy_p
                 "ha_manage_pipeline": ("action", {"list"})}
 #: Arguments pinned to these values. ha_get_logs can read other apps' container logs (source "supervisor"), which may
 #: print secrets: only the logbook and the system log.
-ARG_VALUES: dict[str, dict[str, set]] = {"ha_get_logs": {"source": {"logbook", "system"}}}
+ARG_VALUES: dict[str, dict[str, set]] = {"ha_get_logs": {"source": {"logbook", "system"}},
+                                         # the automations of the villa's package files, no other key of any file
+                                         "ha_config_get_yaml": {"yaml_path": {"automation"}, "file": {"packages/*.yaml"}}}
 #: Arguments never sent (ha_get_logs `slug`: another app's log).
 ARG_FORBIDDEN: dict[str, set] = {"ha_get_logs": {"slug"}}
 #: The only arguments a tool may be sent, whoever asks.
 #: ⚠️ AN INTEGRATION'S STATE, NEVER ITS SETTINGS (owner, 2026-10-30: VESTA could not tell the ZBT-2 "is not plugged in",
 #: the integration's own reason): ha_get_integration lists the villa's integrations and one by its entry, nothing else —
 #: its options, schema, subentries and diagnostics can hold keys and passwords.
-ARG_ONLY: dict[str, set] = {"ha_get_integration": {"entry_id", "query", "exact_match", "limit", "offset"}}
+ARG_ONLY: dict[str, set] = {"ha_get_integration": {"entry_id", "query", "exact_match", "limit", "offset"},
+                            "ha_config_get_yaml": {"yaml_path", "file", "include_content", "include_parsed"}}
 #: What of a tool's answer is handed on: for each list or record of it (`entry`, `entries`), only these fields. An
 #: integration's entry answers its options even when not asked for them.
 _INTEGRATION_KEPT = {"entry_id", "domain", "title", "state", "reason", "error_reason_translation_key", "disabled_by",

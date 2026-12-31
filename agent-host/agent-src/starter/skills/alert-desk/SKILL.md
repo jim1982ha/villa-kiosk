@@ -53,7 +53,9 @@ decides alone to act on the villa.
 The decision is one of:
 - `maintenance_mode`: the villa's maintenance mode is on (the VESTA Kiosk's switch, Advanced Settings › System), nothing sent unless P1.
 - `counted`: the same automation on the same entity is already open and inside its cooldown, and says something new. Its card is updated, nothing sent.
-- `blinked`: the same, saying nothing new (readings and times aside). Nothing changes: not counted, its card as it was, the villa's repeated message removed.
+- `explained`: equipment stopped by a restart of the villa's system, listed on the restart's own alert (`one_cause` in rules.yaml). Never a P1. Still there after `one_cause_minutes`, or once that alert is closed, it becomes an alert of its own.
+- `raised`: an open alert back at a higher priority: it rings, and its chase starts again.
+- `blinked`: the same, saying nothing new (times aside, readings moved by less than `reading_moved_percent`). Nothing changes: not counted, its card as it was, the villa's repeated message removed.
 - `repeat`: open and past the cooldown: one "still there, N times since" message to the roles its
   priority reaches (as the first alert), with the villa system's latest words and claim.
 - `new`: the roles its priority reaches (rules.yaml `people_roles`) get the message, the asked role's
@@ -79,7 +81,8 @@ person asks, read the value in force, never quote a number from here.
 
 - After `reask_minutes` (rules.yaml `behaviour`) without reply: one reminder to the role the chase asks
   (`chase.asks`), with the buttons.
-- After `escalate_minutes`: escalation to `chase.escalates_to`, the incident assigned to them.
+- After `escalate_minutes`: escalation to `chase.escalates_to`, the incident assigned to them. It rings.
+- Still nobody after that, for a priority in `chase.repeats` (P1): it rings again every `ring_again_minutes`, until a button is pressed or it ends.
 - Only one chase may run: the agent's. The villa system's `vesta_task_actions` ignores these
   events (they never carry `task_text`).
 - Villa silent: no contact with the villa's system for `villa_silent_minutes` opens one P1 incident to both chats;

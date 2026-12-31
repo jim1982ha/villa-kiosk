@@ -55,7 +55,7 @@ from vesta_shared.result import WHOLE_DEVICE  # noqa: E402  (what a whole device
 from vesta_shared.message_layout import document, for_the_ai, split_title  # noqa: E402  (the one shape: title, To:, sections)
 from vesta_shared.store import Incident, Store  # noqa: E402
 from vesta_shared.timeutil import day_label, said  # noqa: E402  (the one day format; a stored time in words)
-from vesta_shared.problems import Problems, alert_line  # noqa: E402  (what is still open: one owner; an alert's line)
+from vesta_shared.problems import Problems, alert_line, held_words  # noqa: E402  (what is still open: one owner; an alert's line)
 from vesta_shared.limits import limit  # noqa: E402  (every limit, set on the Limits tab)
 
 DIGEST_OPEN_LINES = limit("reports.digest_open_lines", 8, unit="lines", group="text", lo=1, hi=200,
@@ -136,7 +136,7 @@ def fm_daily(pack: KnowledgePack, store: Store, as_of: date) -> str:
                                                            "title": p["title"]} for p in new], group_from, words)))
     if noted or held:
         sections.append(("Also noted (no action needed yet)", [f"- {p['title']}" for p in view["new"] if p["incident"] in noted]
-                         + [f"- {alert_line(p)} (held: expected while nobody is in)" for p in held]))
+                         + [f"- {alert_line(p)} ({held_words(store.incident(p['incident'])) or 'held'})" for p in held]))
     if open_now:
         # ⚠️ AN ALERT'S NUMBER, TO FIND ITS MESSAGE: it is closed with Done under that message — a typed "#9 done" closes
         # nothing (no reply ever did). It used to print task numbers; a maintenance finding is closed in the VESTA Kiosk. (Owner, 2026-10-11: the

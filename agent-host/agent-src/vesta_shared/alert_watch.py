@@ -47,7 +47,7 @@ ABANDONED = "abandoned"
 #: What a run's end takes with it, whichever way it reopens (came back, still there, reopened in the Cockpit).
 #: ⚠️ A RUN'S "CLEAR SINCE" ENDS WITH IT (villa's #54, 2026-10-18): main power back at 11:30:15 was closed at 11:30:17 —
 #: the "back to normal since 10:40" of the run closed at 10:50 was still on the incident
-RUN_NOTES = (CLEAR_SINCE, SILENT_TOLD, Notes.LASTING, CHECK, Notes.CLOSED_BY)
+RUN_NOTES = (CLEAR_SINCE, Notes.CLOSES_AT, SILENT_TOLD, Notes.LASTING, CHECK, Notes.CLOSED_BY)
 #: What an alert back brings to its new run: Home Assistant's latest words, states and run
 BACK_FIELDS = ("mode", "bad_states", "state", "ha_incident", "message", "summary", "entities")
 
@@ -229,7 +229,7 @@ def file(store: Store, st: Standing, ev: dict) -> dict | None:
 # ------------------------------------------------------------------------------------------------- an open run's clearing
 def repeated(store: Store, iid: int, notes: dict) -> dict:
     """Open alert `iid` fired again, bringing `notes`: whatever was seen clearing is not over. Its notes as written."""
-    return store.note(iid, notes, drop=(CLEAR_SINCE,))
+    return store.note(iid, notes, drop=(CLEAR_SINCE, Notes.CLOSES_AT))
 
 
 def holds(store: Store, inc) -> bool:
@@ -545,7 +545,9 @@ def hear(store: Store, ev: dict, now: datetime, opens=None, blinks=None) -> Hear
         inc = file(store, st, ev)
         blinked = bool(blinks and blinks(inc))
         store.touch_incident(inc["id"], now.isoformat(), counted=not blinked)
-        return Heard(OPEN, inc, repeated(store, inc["id"], _fields(ev, REPEAT_FIELDS)), last_seen=inc["last_seen_at"],
+        # a blink leaves its words as its card shows them: a reading that creeps up is measured from what was told
+        said = tuple(f for f in REPEAT_FIELDS if not (blinked and f in ("message", "summary")))
+        return Heard(OPEN, inc, repeated(store, inc["id"], _fields(ev, said)), last_seen=inc["last_seen_at"],
                      blinked=blinked)
     if opens is not None and not opens():
         return Heard(HELD_OFF)

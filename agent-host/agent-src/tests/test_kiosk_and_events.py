@@ -273,3 +273,32 @@ def test_a_refused_token_is_said_plainly_retried_and_stops_on_request(caplog):
     asyncio.run(go())
     assert any("refused the VESTA Agent token" in r.message for r in caplog.records)
     assert not any("wrong" in r.message for r in caplog.records)
+
+
+def test_a_cut_after_a_long_outage_is_reconnected_soon(monkeypatch):
+    # the wait grew at each lost connection and never went back: after a few restarts, a cut left alerts unheard for minutes
+    from vesta_agent import ha_events
+    waits = []
+
+    async def go():
+        stop = asyncio.Event()
+        ev = HaEvents("http://x", "ha-TEST", lambda *_: None, lambda: None)
+        cuts = iter([False, False, False, True, True])
+
+        async def session(_stop):
+            if next(cuts):
+                ev.connected.set()
+            raise ConnectionError("cut")
+
+        async def wait_for(aw, timeout):
+            aw.close()
+            waits.append(timeout)
+            if len(waits) == 5:
+                stop.set()
+            raise asyncio.TimeoutError
+        monkeypatch.setattr(ev, "_session", session)
+        monkeypatch.setattr(ha_events.asyncio, "wait_for", wait_for)
+        await ev.run(stop)
+    asyncio.run(go())
+    start = ha_events.BACKOFF_START
+    assert waits[:3] == [start, start * 2, start * 4] and waits[3:] == [start, start]

@@ -170,14 +170,13 @@ class Ctx:
             return cached
         rules: dict[str, dict] = {}
         bps = alert_blueprints()
-        if bps and hasattr(self.cli, "all_entity_ids") and hasattr(self.cli, "tool"):
+        if bps and hasattr(self.cli, "all_entity_ids") and hasattr(self.cli, "automation_config"):
             for eid in [e for e in self.cli.all_entity_ids() if e.startswith("automation.")]:
                 try:
-                    body = self.cli.tool("ha_config_get_automation", {"identifier": eid}) or {}
+                    conf = self.cli.automation_config(eid) or {}
                 except Exception:  # noqa: BLE001 — an automation that cannot be read is not a VESTA rule here
                     continue
-                conf = body.get("config", body) if isinstance(body, dict) else {}
-                path = str(((conf or {}).get("use_blueprint") or {}).get("path") or "")
+                path = str((conf.get("use_blueprint") or {}).get("path") or "")
                 hit = next((bp for bp in bps if bp in path), None)
                 if hit:
                     rules[eid] = {"alias": str(conf.get("alias") or eid), "blueprint": hit, "run_when": run_when(conf)}

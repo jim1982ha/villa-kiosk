@@ -209,6 +209,9 @@ def test_each_automation_says_what_it_is_able_to_do():
     }
 
     class C:
+        def automation_config(self, eid):
+            return self.tool("ha_config_get_automation", {"identifier": eid})["config"]
+
         def tool(self, name, args):
             if name == "ha_config_get_automation":
                 return configs[args["identifier"]]
@@ -328,6 +331,9 @@ class _Around(_WithControl):
         names = {"switch.a": "Heater Relay", "switch.spa": "Spa Relay"}
         return {i: {"state": "1.7", "attributes": {"friendly_name": names.get(i, "Heater Power"),
                                                    "unit_of_measurement": "W"}} for i in ids}
+
+    def automation_config(self, eid):
+        return self.tool("ha_config_get_automation", {"identifier": eid})["config"]
 
     def tool(self, name, args):
         if name == "ha_config_get_automation":
@@ -476,6 +482,9 @@ def test_an_automation_made_from_a_blueprint_says_what_it_acts_on():
                       {"action": "notify.notify", "data": {"message": {"__input__": "level"}}}]}
 
     class C(_Around):
+        def automation_config(self, eid):
+            return self.tool("ha_config_get_automation", {"identifier": eid})["config"]
+
         def tool(self, name, args):
             if name == "ha_config_get_automation":
                 return {"config": {"use_blueprint": {"path": "fan.yaml", "input": {"fan": "switch.spa"}}}}

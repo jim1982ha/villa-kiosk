@@ -629,10 +629,10 @@ def test_one_reminder_only_once_the_visit_is_quiet_and_it_rings_while_quiet_step
     assert reminders() == sent
 
 
-def test_steps_that_change_nothing_seen_never_ring(tmp_path, kiosk, media):
+def test_a_visits_escalation_rings_with_its_picture(tmp_path, kiosk, media):
     # a visit's escalation (no answer after 45min) to the owner, who has its card from the start (owner's screenshot,
-    # 2026-11-08, live #154 at 09:35: the card sent again as text, its picture lost): an edit in place, no sound, its
-    # picture kept, its pop-up quiet on the tablet
+    # 2026-11-08, live #154 at 09:35: the card sent again as text, its picture lost): it rings (owner, 2026-12-31), its
+    # picture kept, one card in the chat
     v = villa(tmp_path, kiosk)
     evening(v, media)
     play(v, lambda v: tick(v, 20))
@@ -641,9 +641,9 @@ def test_steps_that_change_nothing_seen_never_ring(tmp_path, kiosk, media):
     n = len(v.tg.sent)
     assert not kiosk.messages["incident:1"].get("quiet"), "the reminder rings on the tablet too"
     play(v, lambda v: tick(v, 70))
-    assert len(v.tg.sent) == n, "nothing sent again"
+    assert len(v.tg.sent) == n + 1 and v.tg.sent[-1][0] == OWNER, "sent again, to the owner alone"
     assert "Escalation sent" in "\n".join(lines(v, OWNER, 1)) and (OWNER, copy(v, OWNER, 1)["mid"]) in v.tg.with_photo
-    assert kiosk.messages["incident:1"].get("quiet") is True
+    assert not kiosk.messages["incident:1"].get("quiet")
     # and the siren's question never a card of its own on the tablet
     assert list(kiosk.messages) == ["incident:1"], list(kiosk.messages)
 

@@ -95,8 +95,8 @@ def test_each_chat_keeps_only_the_latest_message_and_it_recalls_the_alert(agent)
     (grp,) = shown(agent, GROUP)
     assert re.fullmatch(r"Escalation sent (?:\d\d/\d\d(?:/\d{4})? )?\d\d:\d\d, No answer from FM, 50min after the alert",
                         status(grp)) and SUMMARY in grp
-    # an escalation does not ring (owner, 2026-11-08): the owner's copy edited in place, never sent again
-    assert (GROUP, 500) not in agent.tg.deleted and (GROUP, 500) in {(c, m) for c, m, _t in agent.tg.edits}
+    # the escalation rings (owner, 2026-12-31): sent again with its sound, the copy it replaces taken away
+    assert (GROUP, 500) in agent.tg.deleted and agent.tg.sent[-1][0] != FM_CHAT
     assert len(shown(agent, FM_CHAT)) == 1     # the FM's reminder is untouched by the owner's message
 
 
@@ -622,15 +622,15 @@ def test_done_pressed_on_an_open_alert_reads_watched_with_its_close_in_every_cha
     assert last_kb == {GROUP: None, OWNER: None, FM_CHAT: None}, last_kb      # its buttons gone in every chat
 
 
-def test_a_handover_rings_where_the_alert_was_not_yet(agent):
+def test_an_escalation_rings_in_every_chat_it_goes_to(agent):
     # owner, 2026-12-12 ("one ringing rule": whoever must act now is rung): the escalation reaches the owner's own chat,
-    # which held no copy of the alert — it is theirs to act on now, so it arrives with its sound; the group, which held
-    # the villa's copy, gets it edited in place, quietly
+    # which held no copy of the alert, and (2026-12-31) the group, which held the villa's: each gets it with its sound
     ha_alert(agent)
     tick(agent, 20)
     tick(agent, 50)
     ids = {i: c for i, (c, _t, _kb) in enumerate(agent.tg.sent, start=1001)}
     owners = [i for i, c in ids.items() if c == OWNER]
     assert owners and len(shown(agent, OWNER)) == 1, "the owner's chat gets the alert, one message"
-    assert all((OWNER, i) not in agent.tg.silent for i in owners), "a handover to a chat without a copy rings"
-    assert not [i for i, c in ids.items() if c == GROUP], "the group's copy is edited, never sent again"
+    assert all((OWNER, i) not in agent.tg.silent for i in owners), "it rings in the owner's chat"
+    group = [i for i, c in ids.items() if c == GROUP]
+    assert len(group) == 1 and (GROUP, group[0]) not in agent.tg.silent and len(shown(agent, GROUP)) == 1, "and the group's"
