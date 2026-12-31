@@ -238,7 +238,12 @@ MCPURL=$MCPURL2
 # (agent-src/tests/fixtures); an HA MCP release that changes it fails here, before
 # it can reach the Yellow. (0.9.1: a list where 8.5.0 takes one string, and the
 # first approved action on the villa failed.)
-live=$(docker exec -i -e MCPURL="$MCPURL" vesta-ct /opt/vesta/ha-mcp/bin/python - <<'EOF' 2>&1
+# ⚠️ EVERY TOOL THE AGENT CALLS IS OFFERED BY THIS SERVER (villa, 2026-12-31: 0.12.615 asked for one that ha-mcp only
+# offers when switched on; the tests' stand-in server had it).
+NEEDED=$(docker exec -w /opt/vesta/agent vesta-ct /opt/vesta/agent/.venv/bin/python -c '
+from vesta_shared.read_guard import READ_ACTIONS, READ_TOOLS, WRITE_TOOLS
+print(",".join(sorted(READ_TOOLS | WRITE_TOOLS | set(READ_ACTIONS))))' 2>&1 | tail -1)
+live=$(docker exec -i -e MCPURL="$MCPURL" -e NEEDED="$NEEDED" vesta-ct /opt/vesta/ha-mcp/bin/python - <<'EOF' 2>&1
 import json, os, urllib.request
 def post(body):
     r = urllib.request.Request(os.environ["MCPURL"], json.dumps(body).encode(),
@@ -249,9 +254,17 @@ post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVer
 raw = post({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 data = [l[5:] for l in raw.splitlines() if l.startswith("data:")]
 tools = json.loads(data[0] if data else raw)["result"]["tools"]
+names = {t["name"] for t in tools}
+print("NOT OFFERED:", ",".join(sorted(set(os.environ["NEEDED"].split(",")) - names)) or "none")
+print("FILE TOOLS:", ",".join(sorted(names & {"ha_list_files", "ha_read_file", "ha_write_file", "ha_delete_file",
+                                              "ha_config_set_yaml"})) or "none")
 print(json.dumps(next(t for t in tools if t["name"] == "ha_call_service")["inputSchema"], sort_keys=True))
 EOF
 )
+grep -q "ha_get_state" <<<"$NEEDED" && grep -q "^NOT OFFERED: none$" <<<"$live" && ok "the server offers every tool the agent calls" \
+  || bad "a tool the agent calls is not offered: $(grep "NOT OFFERED" <<<"$live") $(cut -c1-300 <<<"$NEEDED")"
+grep -q "^FILE TOOLS: none$" <<<"$live" && ok "the server offers no tool that lists, reads, writes or deletes a file" \
+  || bad "the server offers file tools: $(grep "FILE TOOLS" <<<"$live")"
 saved=$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])), sort_keys=True))' \
         "$(dirname "$0")/../agent-src/tests/fixtures/ha_mcp_ha_call_service.schema.json")
 [ "$(tail -1 <<<"$live")" = "$saved" ] && ok "ha_call_service takes the arguments the agent's tests check" \

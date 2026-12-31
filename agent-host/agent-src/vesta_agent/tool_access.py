@@ -53,7 +53,8 @@ HA_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
                                       "ha_config_get_category", "ha_get_zone", "ha_config_list_groups",
                                       "ha_config_list_helpers", "ha_get_entity_exposure", "ha_get_integration")),
     "automations": ("Automations and scripts", ("ha_config_get_automation", "ha_get_automation_traces",
-                                                "ha_config_get_script", "ha_config_get_scene", "ha_list_services")),
+                                                "ha_config_get_script", "ha_config_get_scene", "ha_list_services",
+                                                "ha_config_get_yaml")),
     "cameras": ("Cameras", ("ha_get_camera_image",)),
     "logs": ("Logs and health", ("ha_get_logs", "ha_get_system_health")),
     "lists": ("Lists and calendars", ("ha_get_todo", "ha_config_get_calendar_events")),
@@ -66,6 +67,7 @@ NOTES = {
     "ha_get_automation_traces": "needs an administrator account",
     "ha_config_get_automation": "needs an administrator account",
     "ha_config_get_script": "needs an administrator account",
+    "ha_config_get_yaml": "needs an administrator account · only the automations of the villa's package files",
     "ha_get_camera_image": "shows images of the villa",
 }
 

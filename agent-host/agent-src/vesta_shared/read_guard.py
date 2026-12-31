@@ -39,6 +39,8 @@ READ_ACTIONS = {"ha_manage_blueprints": ("action", {"get"}), "ha_manage_energy_p
 ARG_VALUES: dict[str, dict[str, set]] = {"ha_get_logs": {"source": {"logbook", "system"}},
                                          # the automations of the villa's package files, no other key of any file
                                          "ha_config_get_yaml": {"yaml_path": {"automation"}, "file": {"packages/*.yaml"}}}
+#: Arguments that must be said: left out, ha_config_get_yaml reads the main configuration file.
+ARG_REQUIRED: dict[str, set] = {"ha_config_get_yaml": {"yaml_path", "file"}}
 #: Arguments never sent (ha_get_logs `slug`: another app's log).
 ARG_FORBIDDEN: dict[str, set] = {"ha_get_logs": {"slug"}}
 #: The only arguments a tool may be sent, whoever asks.
@@ -138,6 +140,8 @@ def refused(name: str, args: dict | None, known: set | None = None, reads=None) 
                   or (only is not None and k not in only)})
     if bad:
         return f"Argument not allowed for {name}: {', '.join(bad)}."
+    if missing := sorted(ARG_REQUIRED.get(name, set()) - set(args)):
+        return f"{name} refused: say its {', '.join(missing)}."
     if why := logbook_too_wide(name, args):
         return why
     for k, allowed in ARG_VALUES.get(name, {}).items():

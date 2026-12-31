@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from vesta_agent.tool_access import fm_default, group_of
 from vesta_shared.ha_client import HAError, McpClient
 from vesta_shared.read_guard import read_only_refusal
 
@@ -44,5 +45,10 @@ def test_an_automation_is_read_wherever_the_villa_keeps_it(monkeypatch):
 def test_only_the_automations_of_the_package_files_may_be_read():
     ok = {"yaml_path": "automation", "file": "packages/*.yaml", "include_content": False, "include_parsed": True}
     assert read_only_refusal("ha_config_get_yaml", ok) is None
-    for bad in ({**ok, "file": "secrets.yaml"}, {**ok, "yaml_path": "http"}):
+    for bad in ({**ok, "file": "secrets.yaml"}, {**ok, "yaml_path": "http"}, {"yaml_path": "automation"}):
         assert read_only_refusal("ha_config_get_yaml", bad), bad
+
+
+def test_the_facility_manager_has_the_package_automations_only_with_the_other_automations():
+    assert group_of("ha_config_get_yaml") == group_of("ha_config_get_automation")
+    assert not fm_default(group_of("ha_config_get_yaml"))

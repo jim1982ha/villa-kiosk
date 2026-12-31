@@ -106,6 +106,12 @@ def sidecar_settings(o: options.Options, path: str) -> dict:
         "HA_MCP_DISABLE_UPDATE_CHECK": "1",
         "FASTMCP_CHECK_FOR_UPDATES": "off",
         "FASTMCP_SHOW_SERVER_BANNER": "false",
+        # ⚠️ THE VILLA'S PACKAGE FILES ARE READ, NOTHING ELSE OF ITS FILES (villa, 2026-12-31: "Unknown tool:
+        # 'ha_config_get_yaml'", the critical devices list could not be read). ha-mcp offers that read-only tool only
+        # with its file tools; the four that list, read, write or delete a file stay off.
+        "ENABLE_BETA_FEATURES": "true",
+        "HAMCP_ENABLE_FILESYSTEM_TOOLS": "true",
+        "DISABLED_TOOLS": "ha_list_files,ha_read_file,ha_write_file,ha_delete_file",
     }}
 
 
