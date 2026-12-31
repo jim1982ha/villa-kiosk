@@ -1,3 +1,15 @@
+## 0.12.622
+
+- **A P1 alert is never escalated any more: you have it from the start.** The Facility Manager still gets one reminder
+  after 15min. A P2 still reaches you after 45min without an answer. "Need help" still reaches you at once, and so does
+  an alert Telegram could not deliver to the Facility Manager.
+- **An open alert whose automation is saved at a higher priority rings at once** for everyone that priority reaches.
+- **An alert already open no longer rings again because its automation was restarted** (a restart, or a saved
+  change) or because its daily or weekly check ran again: the message comes without a sound. It still rings for another
+  device, a higher priority, a problem that ended and came back, or when VESTA Agent has been
+  stopped for more than 35min. This part needs the villa's
+  updated blueprints and package file.
+
 ## 0.12.621
 
 - A closed alert is now struck through from its title to its bottom line, so a glance at Telegram tells it is over. The
