@@ -1,3 +1,11 @@
+## 0.12.629
+
+- **An alert still open is not sent again when its automation is saved or reloaded.** Your two open doors were sent three
+  times on 1 January, twice without a sound. VESTA Agent now understands an automation that says "already sent": it keeps
+  the one message as it is. This takes effect once the villa's blueprints are updated too.
+- **It is still sent, and rings, when it matters:** VESTA Agent stopped for more than 35min, a higher priority, or a problem
+  that ended and came back.
+
 ## 0.12.628
 
 - **"Not a problem" no longer hides an alert that gets worse.** Its card opens again as soon as its priority rises, with
