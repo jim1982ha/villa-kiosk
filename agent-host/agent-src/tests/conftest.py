@@ -78,6 +78,46 @@ def _no_anthropic_from_a_test(monkeypatch):
     monkeypatch.setattr(runner, "LINK", None)
 
 
+# ⚠️ A TEST READS THE TABLET'S CARD ONCE IT HAS ARRIVED (retro, 2027-01-01). A card is pushed in the background: read on a slow
+# machine, or after a loop closed under the push, it was the one before, and the same test stopped three releases
+# (2026-12-17, 12-28, 12-31) with nothing wrong. Waited for here, for every test, never by each test's own `run`.
+import asyncio  # noqa: E402
+
+_asyncio_run = asyncio.run
+
+
+def _run_to_the_last_push(main, **kw):
+    from vesta_agent import background
+
+    async def whole():
+        got = await main
+        await background.idle("kiosk push")
+        return got
+    return _asyncio_run(whole(), **kw)
+
+
+asyncio.run = _run_to_the_last_push
+
+
+# Run as if it were later (`release.py tests`; tests/later/sitecustomize.py says why): the scripts a skill runs start in
+# an environment of their own (skills.script_env), so the moved date is handed on here.
+DAYS_AHEAD = os.environ.get("VESTA_TESTS_DAYS_AHEAD")
+
+
+@pytest.fixture(autouse=True)
+def _scripts_run_on_the_same_day(monkeypatch):
+    if DAYS_AHEAD:
+        from vesta_agent import skills
+        real = skills.script_env
+
+        def env(*a, **k):
+            e = real(*a, **k)
+            path = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "later"), *filter(None, [e.get("PYTHONPATH")])]
+            return {**e, "VESTA_TESTS_DAYS_AHEAD": DAYS_AHEAD, "PYTHONPATH": os.pathsep.join(path)}
+        monkeypatch.setattr(skills, "script_env", env)
+    yield
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "wording_unchecked(why): a test whose messages are not held to tests/wording.py "
                                        "(it feeds a broken wording on purpose, to see it rewritten or refused)")

@@ -31,7 +31,8 @@ for the store: exit 0 = published, 1 = CI failed (the failed step is named), 3 =
 refused. The tests run once, in CI: never run `gates` or the whole suite locally before a ship; run
 `$PY agent-host/tools/release.py tests`, which picks the test files naming a file you changed or a file that uses it
 (owner, 2026-11-11), stops after 20min, and leaves a stamp: `ship` refuses until that run is green for the files as
-they stand (retro, 2026-12-25). Run tests in the foreground; never end a turn waiting on a background run.
+they stand (retro, 2026-12-25). They run as if 400 days later (`tests/later/`), CI on today's date: date a sample record from
+now, never by hand. Run tests in the foreground; never end a turn waiting on a background run.
 
 **The gates** (listed once, in `release.py`): the Kiosk is untouched (`check_isolation.sh`), the app manifest
 (`check_manifest.py`), no word of one villa in a tracked file (`check_villa_words.py`: hashes, never the words), the workflow files read

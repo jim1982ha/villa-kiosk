@@ -256,6 +256,13 @@ def read_stamp() -> dict | None:
         return None
 
 
+#: ⚠️ RUN AS IF IT WERE LATER (owner, 2027-01-01: "fix this so it doesn't appear again"): CI runs every test on today's
+#: date; here the picked ones run on a day further off than anything the villa keeps, so a date that will go stale is
+#: seen when it is written, not on the release a year on. One run each, none added.
+DAYS_AHEAD = 400
+LATER = ["env", f"VESTA_TESTS_DAYS_AHEAD={DAYS_AHEAD}", f"PYTHONPATH={ROOT / SRC / 'tests' / 'later'}"]
+
+
 def run_tests() -> int:
     """Only what the owner's rule asks (2026-11-11), picked here and not by a search typed by hand (retro, 2026-12-23:
     684 tests, 5min 20s, for a change CI tested whole again). Stopped after RUN_LIMIT_S; how it ended is kept for
@@ -268,7 +275,7 @@ def run_tests() -> int:
     print(f"{len(files)} test files name a changed file or a file that uses one: "
           f"{' '.join(Path(f).name for f in files)}", flush=True)
     ran_on = fingerprint()            # before the run: a file edited while it runs is not stamped as tested
-    code, said = bounded([PY, "-m", "pytest", *(str(ROOT / f) for f in files), "-q", "-p", "no:cacheprovider",
+    code, said = bounded([*LATER, PY, "-m", "pytest", *(str(ROOT / f) for f in files), "-q", "-p", "no:cacheprovider",
                           "-n", "4"], ROOT / SRC)
     sys.stdout.write(said)
     _stamp_path().write_text(json.dumps({"files": ran_on, "ok": code == 0}))
