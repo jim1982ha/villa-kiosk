@@ -64,22 +64,22 @@ const CHIP_COUNTS: { label: string; health: RoomHealth; note: string }[] = [
     note: "Something in the room needs attention: an alarm, a critical device gone silent or an open fault, shown before grey" },
 ];
 
-/** The six status colours, as every pill, history bar, switch and 3D object paints them (utils/stateColors
+/** The status colours, as every pill, history bar, switch and 3D object paints them (utils/stateColors
  *  STATUS_COLOR, read here so the legend cannot describe another colour). ⚠️ ONE MEANING PER COLOUR (owner,
- *  2026-11-13; swapped 2026-11-15; the colour code's seven rules 2026-11-22): green is "the device is alive, and
- *  reporting the usual state", red "in use" and nothing else, amber "needs attention" (an error too), what is urgent
+ *  2026-11-13; swapped 2026-11-15; the colour code's seven rules 2026-11-22): green is "on, or all well", red
+ *  "at rest" and nothing else (owner, 2027-01-01), grey offline, amber "needs attention" (an error too), what is urgent
  *  pulsing. */
 const STATUS_ITEMS: { label: string; swatch: string; note: string }[] = [
-  { label: "Usual", swatch: STATUS_COLOR.usual, note: "Alive, in its usual state: off, closed, locked, no motion, no leak, disarmed" },
-  { label: "On / active", swatch: STATUS_COLOR.active,
-    note: "In use, nothing wrong: on, open, unlocked (a critical door too, its problem is its amber \"!\"), motion seen, occupied, armed. A switch or padlock is filled red while in use, green at rest" },
+  { label: "On, or all well", swatch: STATUS_COLOR.active,
+    note: "On, open, unlocked (a critical door too, its problem is its amber \"!\"), motion seen, occupied, armed. Also a sensor finding nothing wrong: no leak, connected" },
+  { label: "Off", swatch: STATUS_COLOR.rest, note: "Off, closed, locked, no motion, empty, disarmed. It is never a problem: a problem is amber" },
   // ONE entry for the one meaning (owner, 2026-11-15): moving, and a cover part of the way open (panelRules.PARTIALLY_OPEN);
   // a player playing or paused too (owner, 2026-12-12)
   { label: "In between", swatch: STATUS_COLOR.transitional,
     note: "Moving (opening, closing, locking, arming), a curtain, blind or shutter partly open, a player playing or paused, a ticket in progress" },
   { label: "Needs attention", swatch: STATUS_COLOR.warn,
     note: "A leak or smoke, a jammed lock, a fault, a critical device offline, the \"!\" of a critical door left unlocked, an action that failed. What is urgent pulses: act now" },
-  { label: "Unavailable", swatch: STATUS_COLOR.unavailable, note: "No contact with the device, or with the villa's system" },
+  { label: "Offline", swatch: STATUS_COLOR.unavailable, note: "No contact with the device, or with the villa's system" },
   { label: "No value", swatch: STATUS_COLOR.noValue, note: "The device answers with no value to give right now" },
   // the same empty track, said apart (stateColors.NOT_KEPT_COLOR)
   { label: "Not kept", swatch: NOT_KEPT_COLOR, note: "A history older than the villa's system keeps" },

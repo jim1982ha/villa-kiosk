@@ -85,8 +85,8 @@ export default function AskDialog({
     <Window kind="question" label={title} onClose={onCancel} className="panel-modal ask-dialog" layer="panel-modal-backdrop"
       zIndex="var(--z-modal-screen)" style={{ maxWidth: 420 }}>
       <WindowHeader title={title} />
-      {/* ⚠️ NO EMPTY BODY (owner, 2026-12-06): a question whose title says it all ("Turn off 2 lights?") stood over a
-          blank band before its buttons */}
+      {/* a question always says more under it (utils/question `message`); a dialog that asks only for a name has none, and
+          no blank band before its buttons (owner, 2026-12-06) */}
       {(message || input) && <div className="modal-body">
         {message && <p style={{ margin: input ? "0 0 14px" : 0 }}>{message}</p>}
         {input && (

@@ -19,7 +19,7 @@ const h = React.createElement;
 const { useDeviceCommand } = await import("@/hooks/useDeviceCommand");
 const { useOptimisticToggle } = await import("@/hooks/useOptimisticToggle");
 const { deviceSwitch, switchAsk } = await import("@/utils/devicePower");
-const { bulkWords } = await import("@/config/activeDevices");
+const { bulkMessage, bulkWords } = await import("@/config/activeDevices");
 const { NOT_SENT } = await import("@/ha/serviceOutcome");
 const { default: AskDialog } = await import("@/components/common/AskDialog");
 
@@ -31,7 +31,7 @@ const PATHS = {
   "the lock window's Unlock (DeviceAction)": { ask: () => switchAsk({ domain: "lock", service: "unlock" }, { label: LABEL }) },
   // BulkToggle: its own question over the devices it switches; over locks alone, turning on is an unlock
   "a list's Unlock over its locks (CommandButton)": {
-    ask: () => ({ question: `${bulkWords([ID], true)}?`, confirmLabel: "Unlock" }) },
+    ask: () => ({ question: `${bulkWords([ID], true)}?`, message: bulkMessage([ID], true, () => LABEL, () => true), confirmLabel: "Unlock" }) },
   // useDeviceRows: deviceSwitch's answer; the switch is optimistic (useOptimisticToggle)
   "a list row's padlock (EntityRowToggle)": { optimistic: true, ask: (s) => deviceSwitch(lockE(s), ID, { label: LABEL }).ask },
   // useOpenPanelActions: the same answer
@@ -73,6 +73,18 @@ ck("the window's button, the row's padlock and the linked switch ask the same wo
    device.every((s) => s.question === "Unlock Front door?" && s.label === "Confirm"), device.map((s) => s.question));
 ck("the list's button asks its own question for what it switches", seen["a list's Unlock over its locks (CommandButton)"].question === "Unlock 1 lock?",
    seen["a list's Unlock over its locks (CommandButton)"].question);
+ck("every question says under it what unlocking means (owner, 2027-01-01), the list's which locks too",
+   device.every((s) => s.drawn?.props.message === "Anyone can open it until it is locked again.")
+   && seen["a list's Unlock over its locks (CommandButton)"].drawn?.props.message === "Anyone can open Front door until it is locked again.",
+   all.map((s) => s.drawn?.props.message));
+{
+  const name = (id) => id.split(".")[1];
+  const isLock = (id) => id.startsWith("lock.") || id === "switch.gate";       // a relay placed as a lock is a lock
+  const said = [[["light.a", "light.b"], false], [["light.a", "fan.b", "light.c", "light.d", "light.e", "lock.f"], true],
+    [["lock.a", "switch.gate"], true], [["lock.a"], false]].map(([ids, on]) => bulkMessage(ids, on, name, isLock));
+  ck("  ...a list's Turn all on/off names its devices, three then how many more; every lock it unlocks is named",
+     said.join(" | ") === "a and b. | a, b, c and 2 more. Anyone can open f until it is locked again. | Anyone can open a and gate until they are locked again. | a.", said);
+}
 ck("every unlock is felt the same, once, firm (haptics' success)", all.every((s) => s.sent === 1 && s.felt.join() === "[14,40,14]"), all.map((s) => s.felt));
 ck("every path waits once sent, and stops waiting when the lock moves", all.every((s) => s.waiting === true && s.after === false),
    all.map((s) => [s.waiting, s.after]));

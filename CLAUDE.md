@@ -30,7 +30,8 @@ the proxy (`ship` runs it when the proxy is staged). Never move it under `tests/
   `villa-kiosk/CHANGELOG.md`, and that heading is the version. Exit 0 means the
   store offers it; anything else is not shipped. CI runs every check before the image is built. Before `ship`, run
   `python3 tools/release.py tests`: it picks and runs the test files that name a file you changed (owner, 2026-11-11),
-  and `ship` refuses until it is green for the files as they stand. Never the whole suite.
+  and `ship` refuses until it is green for the files as they stand. Never the whole suite. They run as if 400 days
+  later (`tests/later/`), CI on today's date: a sample record is dated from today (`tests/sample_dates.py`).
 - Commit messages: a subject of at most 72 characters, a blank line, then the body.
 
 ## Hard rules

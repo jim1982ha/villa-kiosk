@@ -32,7 +32,7 @@ import { Storeys } from "./storeys";
 import { STATUS_COLOR3 } from "./colors";
 import { ROOM_GLOW_ALPHA_INDEX } from "./seeThroughOrder";
 
-// ⚠️ THE TABLE'S "ON, DOING SOMETHING" (red since 2026-11-15, owner: usual green, active red, needs attention amber):
+// ⚠️ THE TABLE'S "ON, DOING SOMETHING" (green since 2027-01-01, owner; needs attention amber):
 // someone there or a door open is in use, never an alarm. The status table's own value.
 const GLOW_COLOR = STATUS_COLOR3.active;
 // …and a leak's or smoke's room, an alarm, in the table's amber of "needs attention" (setActive's `alarm`), pulsing as

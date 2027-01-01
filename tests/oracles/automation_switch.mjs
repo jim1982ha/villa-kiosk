@@ -77,12 +77,12 @@ async function deviceWindow(role, autoState, { automationId = AUTO, linked = tru
 }
 
 const owner = await deviceWindow("owner", "on");
-const OFF = "var(--switch-off)", ON = "var(--status-active)";
+const OFF = "var(--status-rest)", ON = "var(--status-active)";
 ck("the owner: the automation's row, named, right under the linked entity's row",
    owner.words.includes("|Ceiling relay |(linked entity)|Ceiling schedule |(automation)|"), owner.words);
 {
   const auto = switchNamed(owner.html, "Ceiling schedule"), link = switchNamed(owner.html, "Ceiling relay");
-  ck("  ...with the linked entity's switch, on (red) while the automation is enabled",
+  ck("  ...with the linked entity's switch, on (green) while the automation is enabled",
      auto?.checked === "true" && auto.label === "Ceiling schedule: on" && auto.fill === ON && !auto.disabled
      && link?.checked === "true" && link.fill === ON, { auto, link });
 }
@@ -90,7 +90,7 @@ ck("  ...a tap on it turns the automation off", owner.tap().join() === `automati
 {
   const off = await deviceWindow("owner", "off");
   const auto = switchNamed(off.html, "Ceiling schedule");
-  ck("  ...and a disabled one (grey) on", auto?.checked === "false" && auto.label === "Ceiling schedule: off" && auto.fill === OFF
+  ck("  ...and a disabled one (red) on", auto?.checked === "false" && auto.label === "Ceiling schedule: off" && auto.fill === OFF
      && off.tap().join() === `automation.turn_on ${AUTO}`, auto);
 }
 {

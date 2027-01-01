@@ -90,8 +90,9 @@ Keep this file short: add a rule only when the owner states one, and remove rule
   are said in the (?) (owner, 2026-12-07). The strip's time is a pill; a ticket's reads "opened by …, on …", and its (?)
   says when the problem began if that is another moment (owner, 2026-12-30).
 - Status colours come from one table; amber means "needs attention", and pulsing means "act now" (owner, 2026-11-15:
-  the alarm purple merged into amber). The app's own errors are amber, like anything that needs attention; red means
-  only "in use" (owner, 2026-11-22).
+  the alarm purple merged into amber). The app's own errors are amber, like anything that needs attention; on,
+  open, seen and unlocked are green, off, closed, clear and locked red, offline grey, for every device alike, and a
+  sensor finding nothing wrong is green (owner, 2027-01-01).
 - Works on iPhone and Android alike; controls that stop fitting wrap as a group, except the top and bottom bars: one
   row, slid left and right (owner, 2026-12-11), and a window's tabs and the Inbox's filters: one line, sharing it
   (owner, 2026-12-13).

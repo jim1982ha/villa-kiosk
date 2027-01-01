@@ -199,7 +199,7 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
 
   // ── The room glow: the 3D view's routing, its inputs read as the 3D view reads them (motionRoutingOf), every
   // sensor as it stands now. The pictures draw no cones (no hasBeam): a camera's detector glows the camera's room. Its
-  // colour is the status table's: a room in use red, an alarm's room amber (RoomHighlight).
+  // colour is the status table's: a room in use green, an alarm's room amber (RoomHighlight).
   const linked = useMemo(() => linkedIndex(config.entityMap), [config.entityMap]);
   // ⚠️ READ AGAIN ONLY WHEN A SENSOR'S "ON" CHANGES (speed audit): `entities` is a new object at every push from the
   // villa's system. A sensor not "on" lights nothing (motionLit), and of a sensor motionRoutingOf reads only its id,

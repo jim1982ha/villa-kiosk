@@ -23,22 +23,23 @@ export const isNoHistory = (state: string): boolean => state === NOT_KEPT || sta
  * colour code for every status"). The same table paints the state pill, the history bar, the On button, the 3D
  * object, the map, the Cockpit, the presence tile, the camera's bar and the "Map colours & keys" legend.
  *
- *   usual         green        alive, in its usual state: off, closed, locked, clear, disarmed, docked, idle
- *   active        red          on, doing something, nothing wrong: on, open, unlocked, motion seen, occupied, armed
+ *   active        green        on, doing something, nothing wrong: on, open, unlocked, motion seen, occupied, armed
+ *   rest          red          at rest: off, closed, locked, clear, disarmed, docked, idle, nobody there
+ *   usual         green        all well, with no on or off to say: no leak, connected, a reading in its range
  *   transitional  blue         in between: moving (opening, closing, locking, arming, returning), a cover partly open,
  *                              a player playing or paused (owner, 2026-12-12)
  *   warn          amber        needs attention: an alarm (a leak, smoke, jammed, a fault word), a critical device
  *                              offline, a critical door unlocked
- * ⚠️ SWAPPED (owner, 2026-11-15): active was green and the alarm red before; a lock was its own exception (locked green,
- *  unlocked amber or red) and follows the table now like every device. The same day the alarm's own colour merged into
- *  amber: urgency is no colour, what is urgent PULSES (deviceActivity.URGENT_MARKS, 08-shared.css urgent-pulse).
+ * ⚠️ ON IS GREEN, OFF IS RED, OFFLINE IS GREY (owner, 2027-01-01, every device alike: "put unlocked in green"). From
+ *  2026-11-15 on was red and off green, and a toggle's off grey: the grey of offline. "usual" was both "off" and "no
+ *  leak", so the two are two meanings now: a sensor finding nothing wrong is never the red of a light off. A lock
+ *  follows the table like every device. An alarm is amber: urgency is no colour, what is urgent PULSES (deviceActivity.URGENT_MARKS, 08-shared.css urgent-pulse).
  *   unavailable   light grey   lost contact ("unavailable"), a plain colour, never striped
  *   noValue       empty track  nothing to show: "unknown", blank, "none", and history no longer kept
  *
- * ⚠️ ONE COLOUR IS "THE DEVICE IS ALIVE, AND REPORTING THE USUAL STATE" (owner, 2026-11-13), never a judgement: where a
- * state is a problem, its usual state is that colour and the problem amber. ⚠️ USUAL AND ACTIVE INVERTED (owner, the
- * same evening: "consistently and globally invert" the two): the swap is these two lines and their tokens
- * (--status-usual, --status-active), nothing else. Until 2.496.792 "active" was green for
+ * ⚠️ A COLOUR IS NEVER A JUDGEMENT of on or off (owner, 2026-11-13): where a state is a problem, its other state is
+ * "usual" and the problem amber. To change a colour, change its token (--status-active, --status-rest…), nothing
+ * else. Until 2.496.792 "active" was green for
  * on and "idle" the empty track for off, so a light off, a curtain closed and a sensor with no value were one colour;
  * 2.496.792 then gave a closed curtain the Access control category's colour ("shut"). ⚠️ A CATEGORY COLOUR (--cat-*)
  * IS NEVER A STATUS: it is a device's identity, on its icon tile only. Stripes are not a colour either: a chart's
@@ -51,6 +52,7 @@ export const isNoHistory = (state: string): boolean => state === NOT_KEPT || sta
 export const STATUS_COLOR = {
   usual: "var(--status-usual)",
   active: "var(--status-active)",
+  rest: "var(--status-rest)",
   /** A device DOING something on request, neither of the two rest states it sits between and emphatically not a
    *  fault: without it every transitional state fell onto lost contact's colour, so a lock's history read "lost
    *  contact" for the second or two it spent motoring. See TRANSITIONAL_STATES. */
@@ -83,9 +85,9 @@ export type ThemeName = "light" | "dark";
  * shades on a dark map. babylon/colors follows the theme in force (syncStatusTheme).
  */
 export const STATUS_HEX_BY_THEME: Record<ThemeName, Record<StatusKey, string>> = {
-  //            --status-usual --status-active --status-pending --status-warning --status-lost --status-off
-  light: { usual: "#34845A", active: "#B24232", transitional: "#2B67C0", warn: "#B8801F", unavailable: "#9A9F98", noValue: "#D8D3C7" },
-  dark: { usual: "#4FC07E", active: "#E2685A", transitional: "#6A9BEC", warn: "#E0A93A", unavailable: "#C9CCC6", noValue: "#333833" },
+  //            --status-usual --status-active --status-rest --status-pending --status-warning --status-lost --status-off
+  light: { usual: "#34845A", active: "#34845A", rest: "#B24232", transitional: "#2B67C0", warn: "#B8801F", unavailable: "#9A9F98", noValue: "#D8D3C7" },
+  dark: { usual: "#4FC07E", active: "#4FC07E", rest: "#E2685A", transitional: "#6A9BEC", warn: "#E0A93A", unavailable: "#C9CCC6", noValue: "#333833" },
 };
 /** The light theme's: what reads before any theme is known (EntityCategories' fallbacks before the stylesheet). */
 export const STATUS_HEX: Record<StatusKey, string> = STATUS_HEX_BY_THEME.light;
@@ -122,7 +124,7 @@ const HIDDEN_STATUS: StatusRule = (key) => (key === "warn" ? "usual" : key);
 const CRITICAL_STATUS: StatusRule = (key) => criticalStatus(key, true);
 
 /** The rule of a device with these facts (hidden wins: it is no device anywhere). The COLOUR of every state it shows;
- *  a critical door left unlocked is red like any unlocked door here, its alarm raised apart
+ *  a critical door left unlocked is green like any unlocked door here, its alarm raised apart
  *  (deviceActivity.ownReadingOf `status`, owner 2026-11-15). */
 export function statusRule(facts: { critical: boolean; hidden: boolean }): StatusRule {
   return facts.hidden ? HIDDEN_STATUS : facts.critical ? CRITICAL_STATUS : PLAIN_STATUS;
@@ -156,29 +158,30 @@ export const TRANSITIONAL_STATES: ReadonlySet<string> = new Set([
 /** States whose meaning is the same in every domain they are used in. */
 const UNIVERSAL_STATES: Record<string, StatusKey> = {
   on: "active",
-  off: "usual",
+  off: "rest",
   // presence / connectivity
   home: "active",
-  not_home: "usual",
+  not_home: "rest",
   detected: "active",
+  // a text sensor's own word ("no fault", fine weather): all well. A motion sensor says on and off.
   clear: "usual",
   connected: "usual",
   // media / capture
   // ⚠️ PLAYING AND PAUSED ARE "IN BETWEEN", BLUE (owner, 2026-12-12: "the Playing colour shall be the same colour as the
   // Partial Open or Locking / Unlocking colour for consistency", then Paused "Blue, like Playing", no new colour): a
-  // player in the middle of something, playing or held, as a cover partly open; "on" (its power) stays red, "off" green
+  // player in the middle of something, playing or held, as a cover partly open; "on" (its power) is active, "off" at rest
   playing: "transitional",
   recording: "active",
   streaming: "active",
   paused: "transitional",
-  standby: "usual",
-  idle: "usual",
+  standby: "rest",
+  idle: "rest",
   // motion
   running: "active",
   active: "active",
   cleaning: "active",
   mowing: "active",
-  docked: "usual",
+  docked: "rest",
   // Known-bad readings. Deliberately the same list of words
   // utils/deviceActivity.ts already treats as an alert on the map badge and
   // the device list — one device reporting "fault" must not be a red badge
@@ -205,16 +208,16 @@ const UNIVERSAL_STATES: Record<string, StatusKey> = {
 
 /** Where a domain reads a state differently from the universal table. */
 const DOMAIN_STATES: Record<string, Record<string, StatusKey>> = {
-  // A lock follows the table like every device (owner, 2026-11-15): locked its usual state, unlocked in use (active),
+  // A lock follows the table like every device (owner, 2026-11-15): locked at rest, unlocked in use (active),
   // critical or not; jammed the alarm (UNIVERSAL_STATES). `open` here is the latch being held open, NOT a cover's
   // "open" — the one state whose meaning genuinely inverts between two domains, and the reason this table has to be
   // domain-aware at all.
-  lock: { locked: "usual", unlocked: "active", open: "active" },
+  lock: { locked: "rest", unlocked: "active", open: "active" },
   // part of the way open (panelRules.PARTIALLY_OPEN): the moving colour (owner, 2026-11-15)
-  cover: { open: "active", closed: "usual", partially_open: "transitional" },
-  valve: { open: "active", closed: "usual" },
+  cover: { open: "active", closed: "rest", partially_open: "transitional" },
+  valve: { open: "active", closed: "rest" },
   alarm_control_panel: {
-    disarmed: "usual",
+    disarmed: "rest",
     armed_home: "active",
     armed_away: "active",
     armed_night: "active",
@@ -229,9 +232,8 @@ const DOMAIN_STATES: Record<string, Record<string, StatusKey>> = {
     eco: "active", electric: "active", gas: "active", heat_pump: "active",
     high_demand: "active", performance: "active",
   },
-  // A pending update is news, not a fault — the map badge treats it the same
-  // way (classifyDeviceActivity's "info"), so neither shouts.
-  update: { on: "active", off: "usual" },
+  // "idle" is a camera connected and showing its picture (classifyDeviceActivity), never one at rest
+  camera: { idle: "usual" },
 };
 
 /**
@@ -275,7 +277,7 @@ export function historyStateColor(entityId: string, rule: StatusRule): (state: s
 }
 
 /** The meaning of a switchable device's power button (a light, a fan, a switch, a player): its switch's position read
- *  from the table, as its history bar reads "on" and "off" — on active, off usual; a position the device cannot say
+ *  from the table, as its history bar reads "on" and "off" — on active, off at rest; a position the device cannot say
  *  (devicePower "unknown": no value, or moving) its state's own meaning. ⚠️ THE BIG ON BUTTON FOLLOWS THE STATE (owner,
  *  2026-11-13): it wore the device's category colour when on. */
 export function powerStatus(position: "on" | "off" | "unknown", state: string | undefined, entityId: string): StatusKey {
@@ -296,7 +298,7 @@ export function powerStatus(position: "on" | "off" | "unknown", state: string | 
  *  custom properties `--state` / `--state-ink`: `--on-status` on the strong fills (white; dark in the dark theme), dark on the amber and the light grey
  *  (healthPill's inks), the text's own on no value. */
 const STATE_INK: Record<StatusKey, string> = {
-  usual: "var(--on-status)", active: "var(--on-status)", transitional: "var(--on-status)", warn: "#17191A", unavailable: "#17191A",
+  usual: "var(--on-status)", active: "var(--on-status)", rest: "var(--on-status)", transitional: "var(--on-status)", warn: "#17191A", unavailable: "#17191A",
   noValue: "var(--text-primary)",
 };
 export function stateFill(key: StatusKey): Record<string, string> {
@@ -304,13 +306,13 @@ export function stateFill(key: StatusKey): Record<string, string> {
 }
 
 /** ⚠️ A WORDED BUTTON THAT MOVES A DEVICE WEARS WHERE IT LEADS (owner, 2026-11-22: "I expect to see the Lock Door
- *  button in green because that's the colour of Locked state, and similarly for all other similar button"): "Lock door"
- *  the locked green, "Unlock door…" and "Turn on" the in-use red, "Turn off" and "Close" the resting green, "Open" red;
+ *  button in green because that's the colour of Locked state, and similarly for all other similar button"): "Lock
+ *  door", "Turn off" and "Close" the resting red, "Unlock door…", "Turn on" and "Open" the in-use green (2027-01-01);
  *  its icon shows that same end (a closed padlock on "Lock door"). Drawn tinted and outlined in it (`.action`,
  *  03-panels.css), never filled: a filled button is the state now (a list's switch and padlock, the chosen mode). A
  *  command that leads to no state (a blind's Stop) is plain. `target` is the state as the villa's system names it.
  *  A list heading's Turn all on/off over switches is the exception the owner chose (2026-12-09, BulkToggle): it wears
- *  the switches' own state, grey all off, red one on. */
+ *  the switches' own state, at rest all off, active one on. */
 export function leadsTo(entityId: string, target: string, rule: StatusRule): Record<string, string> {
   return { "--leads": STATUS_COLOR[rule(statusKeyFor(target, entityId))] };
 }
@@ -318,6 +320,7 @@ export function leadsTo(entityId: string, target: string, rule: StatusRule): Rec
 export const STATUS_PILL_CLASS: Record<StatusKey, string> = {
   usual: "usual",
   active: "active",
+  rest: "rest",
   transitional: "transitional",
   /** A device's "needs attention" is always urgent (an alarm, a critical device silent: an open fault is no state of
    *  the device), so its pill is the urgent one: amber, pulsing (03-panels `.status-pill.danger`). */
@@ -330,11 +333,11 @@ export const STATUS_PILL_CLASS: Record<StatusKey, string> = {
  * A binary_sensor's meaning. When it has a PROBLEM state — its device class's (leak, smoke, gas, tamper, a low
  * battery…: deviceCondition.windowProblemState) — that state needs attention (amber, urgent) and the OTHER one is the device alive in
  * its usual state: "usual", green. Without one (presence, motion, a door, a plug, a running pump): on is active, off
- * usual. Unavailable/unknown keep their own meaning.
+ * at rest. Unavailable/unknown keep their own meaning.
  *
  * ⚠️ "NO LEAK" WAS GREY (owner, 2026-10-05): a leak sensor reporting no leak read "Off / idle", as if switched off,
  * when it is watching and finding nothing — the state an owner wants to see. ⚠️ AND AN OPEN DOOR OR A DETECTION IS
- * ACTIVE, NOT RED (owner, 2026-11-13): it was red in its window since 2026-10-26; red is an alarm.
+ * ACTIVE, never an alarm (owner, 2026-11-13).
  */
 export function binaryStatus(state: string, alertState?: string): StatusKey {
   const plain = statusKeyFor(state, "binary_sensor");
@@ -347,9 +350,12 @@ export function binaryStatus(state: string, alertState?: string): StatusKey {
  *  accents, which carry no status meaning (as MergedReadings' series). */
 const SERIES = ["var(--accent)", "var(--accent-warm)", "var(--accent-strong)", "var(--accent-teal)"];
 
-/** The meaning a state word has wherever it is used (the transitional and universal tables), or undefined: a word
- *  only a device of its own uses ("sunny", "charging"). */
-function knownStatus(state: string): StatusKey | undefined {
+/** The meaning a state word has for this device (its domain's table, then the transitional and universal ones, as
+ *  statusKeyFor: a band says what the pill above it says), or undefined: a word only a device of its own uses ("sunny",
+ *  "charging"). */
+function knownStatus(state: string, entityId: string): StatusKey | undefined {
+  const own = DOMAIN_STATES[domainOf(entityId)]?.[state];
+  if (own) return own;
   return TRANSITIONAL_STATES.has(state) ? "transitional" : UNIVERSAL_STATES[state];
 }
 
@@ -359,7 +365,7 @@ function knownStatus(state: string): StatusKey | undefined {
  * meaning's colour (a "disconnected" is amber here as everywhere), any other a series colour in first-seen order,
  * cycling if there are more distinct words than colours.
  */
-export function paletteColorFor(states: string[]): (state: string) => string {
+export function paletteColorFor(states: string[], entityId: string): (state: string) => string {
   const map = new Map<string, string>();
   let i = 0;
   for (const s of states) {
@@ -368,7 +374,7 @@ export function paletteColorFor(states: string[]): (state: string) => string {
     // dark green inside its green bar (owner's screenshot). They are the one
     // meaning every chart shows in the legend's colour — see paintState.
     if (UNKNOWN_STATES.has(s) || map.has(s)) continue;
-    const known = knownStatus(s);
+    const known = knownStatus(s, entityId);
     map.set(s, known ? STATUS_COLOR[known] : SERIES[i++ % SERIES.length]);
   }
   return paintState((state: string) => map.get(state) ?? "var(--text-dim)");

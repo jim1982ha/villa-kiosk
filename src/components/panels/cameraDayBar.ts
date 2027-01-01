@@ -8,7 +8,7 @@
 // ⚠️ THIS BAR'S SUBJECT IS REACHABILITY, so an `unavailable` row is the signal, not noise: the camera's own is what
 // "offline" is for, and the motion sensor's stops a sensor that went offline while reading `on` from painting motion for
 // the whole outage. Its history is the camera's own reachability layered with its MOTION sensor's on/off (its linked
-// entity when that detects presence, BinarySensorClasses.cameraMotionId): offline / online / motion /
+// entity when that detects presence, BinarySensorClasses.cameraMotionId): offline / online / clear / motion /
 // motion-unavailable. It was an inline closure in CameraPanel.tsx, where 2.496.179 painted a lost motion sensor green.
 
 import { contactOf } from "@/utils/deviceHealth";
@@ -18,16 +18,17 @@ import { cellAt, cellBackground, type Cell } from "@/utils/timelineCells";
 import { villaTime, wallClock } from "@/utils/villaClock";
 import { fmtChartStamp, mergeStateHistories } from "./chartUtils";
 
-type CameraBarState = "offline" | "online" | "motion" | "motion-unavailable";
+type CameraBarState = "offline" | "online" | "clear" | "motion" | "motion-unavailable";
 
-/** The hours the bar spans: its history, and the red marks' pictures a tap can open. */
+/** The hours the bar spans: its history, and the motion marks' pictures a tap can open. */
 export const CAMERA_BAR_HOURS = 24;
 
 /** The height (px) of a linked sensor's strip under the bar (the frame's, BasePanel). */
 export const LINKED_STRIP_PX = 16;
 
-/** `online` is the resting state: the camera being fine is not news, so it is neither painted nor listed. */
-export const CAMERA_BAR_BASELINE = ["online"];
+/** The resting states: up and seeing nothing (`clear`), or up with no motion sensor to say (`online`): not news, so
+ *  neither painted nor listed. */
+export const CAMERA_BAR_BASELINE = ["online", "clear"];
 
 /** The bar's state at one instant, from each series' state then. */
 function cameraBarState(camera: string | undefined, motion: string | undefined, hasMotion: boolean): CameraBarState {
@@ -37,7 +38,8 @@ function cameraBarState(camera: string | undefined, motion: string | undefined, 
   // camera's resting state and was painted green — an outage of the thing
   // this bar exists to report, shown as all-clear.
   if (hasMotion && contactOf(motion) === "lost") return "motion-unavailable";
-  return "online";
+  // "No motion" only when its sensor says so: one with no value to give says nothing
+  return hasMotion && motion === "off" ? "clear" : "online";
 }
 
 /** The bar's whole history, from the two raw state histories. */
@@ -52,7 +54,7 @@ export function cameraBarHistory(
 
 /** The bar's states, as its tooltip says them: these states are synthesized here. */
 const WORDS: Record<string, string> = {
-  online: "Online", offline: "Camera unavailable", motion: "Motion", "motion-unavailable": "Motion sensor unavailable",
+  online: "Online", clear: "No motion", offline: "Camera unavailable", motion: "Motion", "motion-unavailable": "Motion sensor unavailable",
 };
 export const cameraBarWords = (s: string): string => WORDS[s] ?? s;
 
@@ -65,8 +67,8 @@ export const cameraBarColour = (rule: StatusRule) => (s: string): string => (
   s === "motion" ? STATUS_COLOR.active
     // the camera unreachable, or its motion part lost: its device's rule (amber for a critical one)
     : s === "offline" || s === "motion-unavailable" ? STATUS_COLOR[rule("unavailable")]
-      // a camera up and recording is alive in its usual state: the usual green, never the empty track
-      : STATUS_COLOR.usual
+      // up and seeing nothing: a motion sensor's "clear", at rest; no motion sensor: all well. Never the empty track
+      : s === "clear" ? STATUS_COLOR.rest : STATUS_COLOR.usual
 );
 
 /** What stands on the player look's line: what the camera SAW. Its own reachability colours the line. */
@@ -107,7 +109,7 @@ export function playerHours(start: number, end: number): { label: string; frac: 
 }
 
 /** What a tap at a fraction (0–1) of the player look's line picks: [from, to) in epoch ms, the slice under it, reaching
- *  back to where its run of raised slices began (one red rectangle, one moment seen: the picture of what the camera saw
+ *  back to where its run of raised slices began (one motion rectangle, one moment seen: the picture of what the camera saw
  *  then, cameraMarks.markIn); null over bare track.
  *  ⚠️ A FINGER'S REACH (owner, 2026-12-14: "It's hard to click on a red rectangle in the bar"): a tap beside a red
  *  rectangle, within `reach` (a fraction of the line: a fingertip's width), picks the nearest one, as if tapped on it. */

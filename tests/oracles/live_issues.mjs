@@ -963,7 +963,7 @@ console.log("\n  one line per problem (owner, 2026-10-17: \"#49 · One mains pha
   const { DeviceIssues } = await import("@/components/panels/DeviceWindowPieces");
   const { PanelActionsProvider, NO_PANEL_ACTIONS } = await import("@/components/panels/PanelActionsContext");
   const opened = [];
-  const faults = { ids: ["climate.example_master_ac"], open() {}, editTicket() {}, raiseTicket() {}, openSchedule: () => opened.push("schedule") };
+  const faults = { ids: ["climate.example_master_ac"], showCard() {}, editTicket() {}, raiseTicket() {}, openSchedule: () => opened.push("schedule") };
   const windowRaw = await markup(h(PanelActionsProvider, { value: { ...NO_PANEL_ACTIONS, faults } }, h(DeviceIssues)));
   ck("  ...its device's window: \"Maintenance late: Clean AC filters\", a link, no Log and no card",
      /<button type="button" class="fm-text-link">Maintenance late: Clean AC filters<\/button>/.test(windowRaw)
@@ -980,7 +980,7 @@ console.log("\n  one line per problem (owner, 2026-10-17: \"#49 · One mains pha
   globalThis.window = globalThis.window ?? { location: { pathname: "/" } };
   const world = await pretendVilla({ role: "owner" });
   const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
-  const faults = { ids: ["lock.example_gate"], open() {}, editTicket() {}, raiseTicket() {}, showTicket() {}, openSchedule() {} };
+  const faults = { ids: ["lock.example_gate"], showCard() {}, editTicket() {}, raiseTicket() {}, showTicket() {}, openSchedule() {} };
   const windowOf = (el, f = faults) => markup(h(PanelActionsProvider, { value: { ...NO_PANEL_ACTIONS, may: { edit: true, reportFault: true }, faults: f } }, el));
   const drawn = await windowOf(h(DeviceIssues));
   const strip = /fm-record-strip strip-(\w+)/.exec((await markup(h(TicketsTab, { onOpenEntity() {}, deviceOptions: [] }))))?.[1];

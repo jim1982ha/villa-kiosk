@@ -9,7 +9,7 @@
 // (the discrete-history counterpart of the numeric charts' crosshair tooltip).
 //
 // ⚠️ THE HISTORY BAND, NOTHING ELSE (architecture review, 2026-12-13: "the camera's bar in its own part"): the camera's
-// player look, its moment and its red marks' tap are CameraBar's (cameraDayBar.ts), which shares this band's cells, look
+// player look, its moment and its motion marks' tap are CameraBar's (cameraDayBar.ts), which shares this band's cells, look
 // and tooltip (useBandCells, useBandLook, BandTip) and draws the band itself on its side rail.
 
 import { useMemo } from "react";

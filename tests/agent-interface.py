@@ -25,6 +25,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from sample_dates import days_ago
+
 try:
     from aiohttp import web
     from aiohttp.test_utils import TestClient, TestServer
@@ -298,25 +300,25 @@ async def main() -> None:
     before_disk = (TMP / "data" / "fm-data.json").read_text()
     for what, name, record in (
         ("a fault marked resolved with no resolution date", "tickets",
-         {"id": "t9", "title": "x", "status": "resolved", "openedAt": "2026-09-28T00:00:00Z", "photoIds": []}),
+         {"id": "t9", "title": "x", "status": "resolved", "openedAt": days_ago(3, 8), "photoIds": []}),
         ("a fault with a status the Kiosk does not know", "tickets",
-         {"id": "t9", "title": "x", "status": "done", "openedAt": "2026-09-28T00:00:00Z", "photoIds": []}),
+         {"id": "t9", "title": "x", "status": "done", "openedAt": days_ago(3, 8), "photoIds": []}),
         ("a cost whose amount is text", "costs",
-         {"id": "k9", "at": "2026-09-28T00:00:00Z", "amountIdr": "150000", "label": "x",
+         {"id": "k9", "at": days_ago(3, 8), "amountIdr": "150000", "label": "x",
           "category": "minor", "photoIds": []}),
         ("a cost in a category the Kiosk does not know", "costs",
-         {"id": "k9", "at": "2026-09-28T00:00:00Z", "amountIdr": 5, "label": "x",
+         {"id": "k9", "at": days_ago(3, 8), "amountIdr": 5, "label": "x",
           "category": "urgent", "photoIds": []}),
         ("a completion tied to no schedule and no fault", "completions",
-         {"id": "c9", "scheduleId": "", "at": "2026-09-28T00:00:00Z", "by": "x", "photoIds": []}),
+         {"id": "c9", "scheduleId": "", "at": days_ago(3, 8), "by": "x", "photoIds": []}),
     ):
         status, body = await agent_put(with_record(name, record), rev)
         ck(f"{what}: 400, named in the answer, nothing written",
            status == 400 and "invalid Facility record" in body.get("error", "")
            and (TMP / "data" / "fm-data.json").read_text() == before_disk, (status, body))
     status, body = await agent_put(with_record("tickets", {
-        "id": "t9", "title": "x", "status": "resolved", "openedAt": "2026-09-28T00:00:00Z",
-        "resolvedAt": "2026-09-28T02:00:00Z", "photoIds": []}), rev)
+        "id": "t9", "title": "x", "status": "resolved", "openedAt": days_ago(3, 8),
+        "resolvedAt": days_ago(3, 10), "photoIds": []}), rev)
     ck("  ...the same fault WITH its resolution date is stored", status == 200, (status, body))
     rev = body.get("rev", rev)
     stored = json.loads((TMP / "data" / "fm-data.json").read_text())
@@ -1125,7 +1127,7 @@ async def main() -> None:
        (status, status2) == (200, 200) and [a["seq"] for a in await woken()] == [last], await woken())
     _, doc = await jget("/agent/v1/fm-data", bearer())
     t = next(x for x in doc["data"]["tickets"] if x["id"] == "t9")
-    t["status"], t["resolvedAt"], t["updates"] = "resolved", "2026-10-30T09:30:00Z", [*t["updates"], {"at": "2026-10-30T09:30:00Z", "status": "resolved",
+    t["status"], t["resolvedAt"], t["updates"] = "resolved", days_ago(0, 0), [*t["updates"], {"at": days_ago(0, 0), "status": "resolved",
                                                              "kind": "cleared", "photoIds": []}]
     r = await put("/agent/v1/fm-data", headers=bearer(), json={"data": doc["data"], "rev": doc["rev"]})
     ck("  ...the Agent's own write never wakes it again", r.status == 200 and [a["seq"] for a in await woken()] == [last],

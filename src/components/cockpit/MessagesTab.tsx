@@ -53,7 +53,7 @@ import Button from "@/components/common/Button";
  *  cards"): whole under Issues (`opened`, no `onToggle`: the card itself is not pressed, its buttons are); a notification
  *  or a report folded until tapped, opened in its place and brought into view. A device window's warning brings its
  *  issue into view too. The look is RecordCard's alone, here only which card it is. */
-export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntity, onEditTicket, onRaiseTicket, onOpenTab, focused, watch }: {
+export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntity, onEditTicket, onRaiseTicket, onOpenTab, focused, leads, watch }: {
   item: MessageItem;
   opened: boolean;
   onToggle?: () => void;
@@ -66,12 +66,15 @@ export function InboxCard({ item, opened, onToggle, canManage, work, onOpenEntit
   onRaiseTicket: (entityId: string) => void;
   /** A link line's tab opened (CardView `linksTo`: the Schedule tab of "2 maintenance tasks late"). */
   onOpenTab: (tab: LinkTab) => void;
+  /** A link's card: marked. */
   focused?: boolean;
+  /** The first of the marked cards: the one brought into view. */
+  leads?: boolean;
   /** A ring or a visit (messagesModel.visitOf) and the camera that took its main photo, which this profile may watch
    *  (visitCamera): its Watch live, after its own buttons. None: no Watch live. */
   watch?: { record: Announcement; camera: VisitCamera } | null;
 }) {
-  const ref = useInView<HTMLDivElement>(!!focused || (opened && !!onToggle), "start");
+  const ref = useInView<HTMLDivElement>(!!leads || (opened && !!onToggle), "start");
   const live = watch ? <WatchLive camera={watch.camera} onOpenEntity={onOpenEntity} /> : null;
   if (item.kind === "issue" && item.card.linksTo) {
     const { linksTo } = item.card;
@@ -259,7 +262,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
     <InboxCard key={i.key} item={i} opened={whole || item?.key === i.key} canManage={canManage} work={work}
       onToggle={whole ? undefined : () => setSelected(item?.key === i.key ? null : i.key)}
       onOpenEntity={onOpenEntity} onEditTicket={onEditTicket} onRaiseTicket={onRaiseTicket} onOpenTab={(t) => work.guarded(() => onOpenTab(t))}
-      focused={marked(i)} watch={watchOf(i)} />
+      focused={marked(i)} leads={marked(i) && look?.keys[0] === i.key} watch={watchOf(i)} />
   );
 
   return (

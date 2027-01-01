@@ -8,7 +8,7 @@
 //                    the room; colour follows hs/kelvin, intensity follows
 //                    brightness, off = dark.
 //   fan           -> no tint: its blades turn while on (fanRigs).
-//   lock          -> its status colour (green locked, red unlocked, amber
+//   lock          -> its status colour (red locked, green unlocked, amber
 //                    breathing when it needs attention) diffuse+emissive tint
 //                    (skipped on a pose mesh — see below, its pose already
 //                    shows the state).

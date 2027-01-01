@@ -187,7 +187,7 @@ const OPENING_DEVICE_CLASSES: ReadonlySet<string> = new Set([
 /** binary_sensor device_classes whose "on" means someone or something is THERE (a DETECTION: its "on" is the device in
  *  use, config/deviceCondition, and it glows its room on the map), and the id words that say so when the villa's system
  *  reports no class. ⚠️ ONE RULE FOR THE PAGE AND THE ADD-ON (architecture review, 2026-12-13): ha-commands.json
- *  `detection`, which the add-on reads to pair each camera with its motion sensor (a red mark's picture) — this table's
+ *  `detection`, which the add-on reads to pair each camera with its motion sensor (a motion mark's picture) — this table's
  *  `detects` flags were a copy only the page could read. */
 export const MOTION_DEVICE_CLASSES: ReadonlySet<string> = new Set(HA_COMMANDS.detection.deviceClasses);
 /** The id words that name a motion detector when HA reports no device_class.

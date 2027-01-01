@@ -200,7 +200,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     onOpenEntity!(cameraIds[next]);
   };
   // Refs so the swipe listener below (registered once, not on every render)
-  // always reads the LATEST zoomed/step without needing to re-attach. Set where a red mark's picture is known
+  // always reads the LATEST zoomed/step without needing to re-attach. Set where a motion mark's picture is known
   // (below): a sideways step is the pictures' while one is shown, the cameras' only over the live feed.
   const zoomedRef = useRef(false);
   const sideStepRef = useRef(stepCamera);
@@ -257,7 +257,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
   // that gate exists because a one-finger drag is also how you pan a zoomed
   // feed, and a key press competes with nothing.
   //
-  // (Modifier keys and a focused text field are left alone — useArrowStep.) Asked below, with a red mark's picture.
+  // (Modifier keys and a focused text field are left alone — useArrowStep.) Asked below, with a motion mark's picture.
 
   // Swipe left/right on the feed itself cycles cameras. Gated on NOT zoomed: a single-finger
   // drag is already a complete no-op in useMediaZoom until the feed is zoomed
@@ -330,7 +330,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
     };
   }, []);
 
-  // ── A red mark's picture (cameraMarks, owner 2026-12-13: "click on each red rectangle to see the snapshot") ──
+  // ── A motion mark's picture (cameraMarks, owner 2026-12-13: "click on each red rectangle to see the snapshot") ──
   // A tap on the bar opens the picture taken in that slice, over the live view; its arrows step through the camera's
   // other pictures of the day, and Back to live (or Escape, or Back) closes it. The list is asked at the tap: the
   // picture of a mark that has just stood up is in it.
@@ -480,7 +480,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
             <Button on="photo" icon={<ZoomOut size={16} />} className="camera-zoom-pill" onClick={zoom.reset}
               tip="Reset zoom" label="Reset zoom"> Zoomed in, tap to reset</Button>
           )}
-          {/* a red mark's picture is shown: when it was taken, and the way back to the live view */}
+          {/* a motion mark's picture is shown: when it was taken, and the way back to the live view */}
           {mark && (
             <Button on="photo" icon={<X size={16} />} className="camera-zoom-pill" onClick={() => setShown(null)}
               tip="Back to live" label="Back to live"> Seen {momentWords(mark.at)}, tap for live</Button>
@@ -519,7 +519,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
               <Unavailable label="Camera stream unavailable." onRetry={() => setAttempt((n) => n + 1)} />
             </div>
           )}
-          {/* A red mark's picture over the live view (cameraMarks). A tap on the picture is the feed's (it shows and hides
+          {/* A motion mark's picture over the live view (cameraMarks). A tap on the picture is the feed's (it shows and hides
               the controls, "tap for live" among them); a press on an arrow is a control's, and restarts the countdown. */}
           {mark && shown !== null && (
             <div className="camera-mark-view">

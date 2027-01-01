@@ -29,7 +29,7 @@ import { alertStateFor, binarySensorClassInfo, isMotionSensor } from "./BinarySe
  *
  * ⚠️ IN USE IS NO ERROR (owner, 2026-10-26: "reserve the ! for devices that are really in error"): it was the red "!"
  * of a leak on the map, and a line in "Needs attention". Its badge wears the plain dot now and it is calm in the rooms
- * and the Cockpit; its window keeps red (windowProblemState, owner the same day: "keep red there").
+ * and the Cockpit; its window wears "on" (windowProblemState).
  */
 export type DeviceCondition = "wrong" | "inUse" | "rest" | "lost" | "noValue";
 
@@ -77,13 +77,13 @@ export function glowsRoom(entityId: string, deviceClass: string | undefined): bo
 }
 
 /** Whether its room's glow is an alarm (a leak, smoke: its "on" is WRONG), amber, rather than a room in use (someone
- *  there, a door open), red — the status table's warn and active (owner, 2026-11-13: one colour code; 2026-11-15: the
+ *  there, a door open), green — the status table's warn and active (owner, 2026-11-13: one colour code; 2026-11-15: the
  *  alarm is amber). */
 export function glowIsAlarm(entityId: string, deviceClass: string | undefined): boolean {
   return binaryCondition(entityId, deviceClass, "on") === "wrong";
 }
 
-/** THE WINDOW'S PROJECTION: the state a binary sensor's window and history bar paint red (binaryLook), its class's own
+/** THE WINDOW'S PROJECTION: the state a binary sensor's window and history bar paint amber (binaryLook), its class's own
  *  problem state when that state is WRONG (a leak, smoke, a low battery, connectivity off): never a class in use (a door,
  *  a detection, a "…_pir" with no class: inUseClass, as the map reads it). ⚠️ IN USE IS ACTIVE, NOT RED (owner, 2026-11-13: one colour code for every status, red is an
  *  alarm): an open door, a detection were red in their window since 2026-10-26 ("keep red there") while calm on the map

@@ -42,10 +42,10 @@ export default function CameraBar({ cameraId, motionId, shownAt, onPick }: {
   return <PlayerLine data={history} status={status} colorFor={colorFor} shownAt={shownAt} onPick={onPick} />;
 }
 
-/** How far beside a red rectangle a tap still opens it: half a finger's 44 px. */
+/** How far beside a motion rectangle a tap still opens it: half a finger's 44 px. */
 const FINGER_REACH_PX = 22;
 
-/** What a tap on the bar opens: the red rectangle under it or within a fingertip of it (pickOnBar). */
+/** What a tap on the bar opens: the motion rectangle under it or within a fingertip of it (pickOnBar). */
 const tapOnBar = (onPick: (from: number, to: number) => void) =>
   (cells: readonly Cell[], frac: number, lengthPx: number) => {
     const got = pickOnBar(cells, frac, lengthPx > 0 ? FINGER_REACH_PX / lengthPx : 0);

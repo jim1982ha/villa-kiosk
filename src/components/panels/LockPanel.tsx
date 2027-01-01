@@ -32,7 +32,7 @@ export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
   // motor reports for a second or two, and "jammed" — was announced as a red
   // "UNLOCKED": an alarming claim about a door that was in fact busy securing
   // itself. Reporting the state HA actually sent is both truer and shorter.
-  // its state in its colour (its device's rule): unlocked red, a critical lock's lost contact amber, as everywhere
+  // its state in its colour (its device's rule): unlocked green, a critical lock's lost contact amber, as everywhere
   const rule = useStatusRule();
   // A deadbolt is the SLOWEST device class in the villa — a Z-Wave/Zigbee
   // lock routinely takes seconds to report back, and unlike a light there is
@@ -75,7 +75,7 @@ export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
       {/* both the one large action (DeviceAction): same look, same behaviour (architecture review 2026-12-06) */}
       {buttons.map((b, n) => {
         const Icon = b === "lock" ? Lock : Unlock;
-        // the colour of where it leads (owner, 2026-11-22): "Lock door" the locked green, "Unlock door…" the unlocked red
+        // the colour of where it leads (owner, 2026-11-22): "Lock door" the locked red, "Unlock door…" the unlocked green
         const leads = leadsTo(mapping.entityId, b === "lock" ? "locked" : "unlocked", rule);
         return (
           <div key={b} className={n ? "mt" : undefined}>

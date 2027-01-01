@@ -852,6 +852,21 @@ console.log("\n  where a case's card lives (caseHome):");
   ck("  ...a closed alert: its card under Issues (Closed), marked",
      J(caseHome({ alert: 60 }, FM, closedLists)) === J({ tab: "messages", filter: "issues", target: { kind: "cards", keys: ["closed:t-60"] } })
      && messagesView({ ...closedLists, filter: "issues", selected: null }).closed.some((i) => i.key === "closed:t-60"));
+  // owner, 2027-01-01: the header of a pump's open issue opened the Cockpit on an old closed card of the same pump
+  const of = (key, entityId, extra = {}) => card(key, { entityId, lines: [line(`l:${key}`)], ...extra });
+  const old = { look: "closed", nextCheck: null };
+  const pump = { open: [of("pump", "sensor.pump"), of("lamp", "light.lamp")], watched: [of("watch:lamp", "light.lamp", { look: "watched" })],
+    closed: [of("closed:2", "sensor.pump", old), of("closed:1", "sensor.pump", old), of("closed:3", "light.other", old)], announcements: [] };
+  const keys = (ask, lists) => caseHome(ask, FM, lists)?.target.keys.join();
+  const itself = (x) => x;
+  ck("an open issue asked for from its device's window, or a device with one: that card alone, never its old closed ones",
+     keys({ card: "pump" }, pump) === "pump" && keys({ devices: ["sensor.pump"], deviceOf: itself }, pump) === "pump",
+     [keys({ card: "pump" }, pump), keys({ devices: ["sensor.pump"], deviceOf: itself }, pump)]);
+  ck("  ...several devices with an open issue: each one's open card", keys({ devices: ["sensor.pump", "light.lamp", "light.other"], deviceOf: itself }, pump) === "pump,lamp");
+  ck("  ...a device with two open cards: both marked", keys({ devices: ["sensor.pump"], deviceOf: itself }, { ...pump, open: [pump.open[0], of("alert:pump", "sensor.pump")] }) === "pump,alert:pump");
+  ck("  ...nothing open any more: its newest closed card alone",
+     keys({ devices: ["sensor.pump"], deviceOf: itself }, { ...pump, open: [], watched: [] }) === "closed:2");
+  ck("  ...a card gone since: nowhere to land (the Inbox as it opens)", caseHome({ card: "gone" }, FM, pump) === null);
 }
 {
   const placed = (a, watched = []) => messagePlaces({ open: [], watched, announcements: [a] }).of(a);

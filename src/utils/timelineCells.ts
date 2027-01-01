@@ -207,11 +207,11 @@ export function timelineLegend(
     else if (!same.label.split(" / ").includes(label)) same.label += ` / ${label}`;
   }
   // ⚠️ OFF BEFORE ON, IN EVERY LEGEND (owner, 2026-12-11: "for all the legends … always show the `off` state before the
-  // `on` state"): the entries follow the status table's order (LEGEND_ORDER: the usual state, then in use, then on the
+  // `on` state"): the entries follow the status table's order (LEGEND_ORDER: at rest, then all well or in use, then on the
   // way, needs attention, lost contact, no value), whatever the band painted first. An entry is ranked by the colour it
   // is painted (a lock's Locked before its Unlocked), and where that colour is the window's own hue (a sensor in words)
   // or two entries share one (a hidden device's alarm painted as its usual state), by what its state means
-  // (statusKeyFor: "off" usual, "on" in use); otherwise in the order it first appears.
+  // (statusKeyFor: "off" at rest, "on" in use); otherwise in the order it first appears.
   const byColour = (color: string) => LEGEND_ORDER.indexOf(color);
   const byMeaning = (state: string) => LEGEND_ORDER.indexOf(STATUS_COLOR[statusKeyFor(state)]);
   const rank = (l: { state: string; color: string }) => { const c = byColour(l.color); return c < 0 ? byMeaning(l.state) : c; };
@@ -221,5 +221,5 @@ export function timelineLegend(
 }
 
 /** The order of a legend's entries, by status (STATUS_COLOR): off, on, moving, attention, lost, no value. */
-const LEGEND_ORDER: readonly string[] = [STATUS_COLOR.usual, STATUS_COLOR.active, STATUS_COLOR.transitional,
+const LEGEND_ORDER: readonly string[] = [STATUS_COLOR.rest, STATUS_COLOR.usual, STATUS_COLOR.active, STATUS_COLOR.transitional,
   STATUS_COLOR.warn, STATUS_COLOR.unavailable, STATUS_COLOR.noValue];

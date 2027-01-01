@@ -30,7 +30,7 @@ const OFFLINE = "sensor.example_study_temperature";    // its state is in, and i
 const EARLY = ["light.example_living_ceiling", "light.example_living_lamp", "light.example_kitchen_spot"];
 
 /** A window's actions for a profile that manages Facility work: its issue line shows the device's open cards. */
-const managing = (id) => ({ ...NO_PANEL_ACTIONS, faults: { ids: [id], open() {}, editTicket() {}, raiseTicket() {} } });
+const managing = (id) => ({ ...NO_PANEL_ACTIONS, faults: { ids: [id], showCard() {}, editTicket() {}, raiseTicket() {} } });
 /** How many times `words` is said in `s`, whatever its case. */
 const times = (s, words) => s.toLowerCase().split(words.toLowerCase()).length - 1;
 

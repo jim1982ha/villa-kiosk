@@ -20,7 +20,7 @@ console.log("  a light, a switch, a fan:");
   ck("a light on: \"On\" in use, its switch on, thrown by its own toggle, its controls filled in use",
      pill(on) === "On|active|active" && on.power.on && on.power.flip?.service === "toggle"
      && JSON.stringify(on.fill) === JSON.stringify(stateFill("active")) && on.nowOn === undefined, on);
-  ck("a switch off: \"Off\" at rest, its power button leading to in use", pill(off) === "Off|usual|usual" && !off.power.on
+  ck("a switch off: \"Off\" at rest, its power button leading to in use", pill(off) === "Off|rest|rest" && !off.power.on
      && off.power.leads["--leads"] === STATUS_COLOR.active, off);
   const fan = win("power", e("fan.a", "on", { percentage: 40 }));
   ck("a fan on: \"On\", its speed shown (its switch on)", pill(fan) === "On|active|active" && fan.power.on);
@@ -42,7 +42,7 @@ console.log("  a TV:");
      && paused.nowOn.activity.tone === yt.nowOn.activity.tone && paused.pill.status === "active", paused);
   const bare = win("power", tv("on")), standby = win("power", tv("standby", "HDMI 1")), input = win("power", tv("on", "HDMI 1"));
   ck("on with no source: \"On\", no Now on row; in standby \"Off\" whatever its source; an input wears its HDMI tile",
-     pill(bare) === "On|active|active" && bare.nowOn === undefined && pill(standby) === "Off|usual|usual" && standby.nowOn === undefined
+     pill(bare) === "On|active|active" && bare.nowOn === undefined && pill(standby) === "Off|rest|rest" && standby.nowOn === undefined
      && input.nowOn?.source === "HDMI 1" && input.nowOn.logo?.title === "HDMI 1");
   const box = win("power", e("switch.tv_box", "on", { source: "Netflix", supported_features: 1 }));
   const mute = win("power", e("media_player.radio", "playing", { source: "Spotify", supported_features: 4 }));
@@ -69,7 +69,7 @@ console.log("  a lock, a cover:");
 {
   const lock = (state) => win("lock", e("lock.door", state));
   ck("a lock: Locked at rest, Unlocked in use, Jammed the urgent amber, Unlocking moving; its bolt with it",
-     pill(lock("locked")) === "Locked|usual|usual" && lock("locked").bolt === "thrown"
+     pill(lock("locked")) === "Locked|rest|rest" && lock("locked").bolt === "thrown"
      && pill(lock("unlocked")) === "Unlocked|active|active" && lock("unlocked").bolt === "open"
      && pill(lock("jammed")) === "Jammed|warn|danger" && lock("jammed").bolt === "jammed"
      && pill(lock("unlocking")) === "Unlocking|transitional|transitional" && lock("unlocking").bolt === "moving",
@@ -80,7 +80,7 @@ console.log("  a lock, a cover:");
   const cover = (state, pos, drag) => win("cover", e("cover.blind", state, pos === undefined ? {} : { current_position: pos }), undefined, PLAIN_STATUS, drag);
   ck("a cover: Open, Partially open (40%) moving, Closed; the slider's position while dragged; none reported: as it says",
      pill(cover("open", 100)) === "Open|active|active" && pill(cover("open", 40)) === "Partially open (40%)|transitional|transitional"
-     && pill(cover("closed", 0)) === "Closed|usual|usual" && cover("open", 100, 30).pill.text === "Partially open (30%)"
+     && pill(cover("closed", 0)) === "Closed|rest|rest" && cover("open", 100, 30).pill.text === "Partially open (30%)"
      && pill(cover("open")) === "Open|active|active",
      [pill(cover("open", 100)), pill(cover("open", 40)), pill(cover("closed", 0))]);
 }

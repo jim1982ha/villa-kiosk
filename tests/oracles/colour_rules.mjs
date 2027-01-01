@@ -1,5 +1,5 @@
 // ONE COLOUR PER MEANING, ON EVERY SURFACE (owner, 2026-11-13: "one colour code for every status"). The table is
-// utils/stateColors STATUS_COLOR: usual green ("the device is alive, and reporting the usual state"), active red,
+// utils/stateColors STATUS_COLOR: active green (on), rest red (off), usual green ("all well": no leak, connected) (owner, 2027-01-01),
 // moving blue, needs attention amber (an alarm included since 2026-11-15: urgency is a pulse, never a colour), lost
 // contact a light grey, nothing to show the empty track. This drives the states of every kind of device through it by
 // value, holds the 3D object's colours, the pills and the theme tokens to the same six meanings, and a device type
@@ -19,34 +19,34 @@ const { windowStatusOf } = await import("@/config/deviceCondition");
 const { presenceOf, presenceStateWords, stageStatus, stageColor } = await import("@/config/presence");
 const { default: PowerToggle } = await import("@/components/panels/PowerToggle");
 
-const KEYS = ["usual", "active", "transitional", "warn", "unavailable", "noValue"];
+const KEYS = ["usual", "active", "rest", "transitional", "warn", "unavailable", "noValue"];
 const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
 
-console.log("  every kind of device, its usual state green and its on/open state red:");
+console.log("  every kind of device, its on/open state green and its off/closed state red:");
 // [domain or entity id, state, meaning]
 const TABLE = [
-  ["light", "off", "usual"], ["light", "on", "active"],
-  ["fan", "off", "usual"], ["fan", "on", "active"],
-  ["switch", "off", "usual"], ["switch", "on", "active"],
-  ["humidifier", "off", "usual"], ["humidifier", "on", "active"],
-  ["cover", "closed", "usual"], ["cover", "open", "active"], ["cover", "opening", "transitional"], ["cover", "closing", "transitional"],
-  ["valve", "closed", "usual"], ["valve", "open", "active"],
+  ["light", "off", "rest"], ["light", "on", "active"],
+  ["fan", "off", "rest"], ["fan", "on", "active"],
+  ["switch", "off", "rest"], ["switch", "on", "active"],
+  ["humidifier", "off", "rest"], ["humidifier", "on", "active"],
+  ["cover", "closed", "rest"], ["cover", "open", "active"], ["cover", "opening", "transitional"], ["cover", "closing", "transitional"],
+  ["valve", "closed", "rest"], ["valve", "open", "active"],
   ["cover", "partially_open", "transitional"],
-  ["lock", "locked", "usual"], ["lock", "unlocked", "active"], ["lock", "open", "active"], ["lock", "locking", "transitional"],
+  ["lock", "locked", "rest"], ["lock", "unlocked", "active"], ["lock", "open", "active"], ["lock", "locking", "transitional"],
   ["lock", "unlocking", "transitional"], ["lock", "jammed", "warn"],
-  ["alarm_control_panel", "disarmed", "usual"], ["alarm_control_panel", "armed_away", "active"],
+  ["alarm_control_panel", "disarmed", "rest"], ["alarm_control_panel", "armed_away", "active"],
   ["alarm_control_panel", "arming", "transitional"], ["alarm_control_panel", "triggered", "warn"],
-  ["media_player", "off", "usual"], ["media_player", "idle", "usual"], ["media_player", "paused", "transitional"],
+  ["media_player", "off", "rest"], ["media_player", "idle", "rest"], ["media_player", "paused", "transitional"],
   ["media_player", "playing", "transitional"], ["media_player", "buffering", "transitional"],
-  ["vacuum", "docked", "usual"], ["vacuum", "cleaning", "active"], ["vacuum", "returning", "transitional"],
-  ["climate", "off", "usual"], ["climate", "cool", "active"],
-  ["person", "not_home", "usual"], ["person", "home", "active"],
+  ["vacuum", "docked", "rest"], ["vacuum", "cleaning", "active"], ["vacuum", "returning", "transitional"],
+  ["climate", "off", "rest"], ["climate", "cool", "active"],
+  ["person", "not_home", "rest"], ["person", "home", "active"],
   ["sensor", "fault", "warn"], ["sensor", "21.5", "usual"],
 ];
 const bad = TABLE.filter(([d, s, want]) => statusKeyFor(s, d) !== want).map(([d, s, want]) => ({ d, s, want, got: statusKeyFor(s, d) }));
 ck("each domain's states read the meaning the rule gives them", bad.length === 0, bad);
 {
-  // owner, 2026-11-15: a cover part of the way open is its own state, in the moving colour; fully open active, closed usual
+  // owner, 2026-11-15: a cover part of the way open is its own state, in the moving colour; fully open active, closed at rest
   const { coverState } = await import("@/utils/panelRules");
   const { deviceWindowState } = await import("@/config/windowState");
   const coverPill = (id, state, position, rule) =>
@@ -56,30 +56,38 @@ ck("each domain's states read the meaning the rule gives them", bad.length === 0
      && coverState("open", undefined) === "open"
      && coverPill("cover.<room>_curtain", "open", 47, PLAIN_STATUS).tone === STATUS_PILL_CLASS.transitional
      && coverPill("cover.<room>_curtain", "open", 100, PLAIN_STATUS).tone === STATUS_PILL_CLASS.active
-     && coverPill("cover.<room>_curtain", "closed", 0, PLAIN_STATUS).tone === STATUS_PILL_CLASS.usual);
+     && coverPill("cover.<room>_curtain", "closed", 0, PLAIN_STATUS).tone === STATUS_PILL_CLASS.rest);
 }
 ck("  ...the same by a full entity id as by its domain (a lock's \"open\", its latch held, is in use as a cover's open)",
    statusKeyFor("open", "lock.<room>_door") === "active" && statusKeyFor("open", "cover.<room>_blind") === "active"
-   && statusKeyFor("locked", "lock.<room>_door") === "usual");
+   && statusKeyFor("locked", "lock.<room>_door") === "rest");
 
 // [device class, state, meaning]: a problem class's problem state amber and its other state green; a class in use
-// (motion, occupancy, a door) on red and off green, never amber
+// (motion, occupancy, a door) on green and off red, never amber
 const BINARY = [
-  ["motion", "on", "active"], ["motion", "off", "usual"],
-  ["occupancy", "on", "active"], ["occupancy", "off", "usual"],
-  ["door", "on", "active"], ["door", "off", "usual"],
+  ["motion", "on", "active"], ["motion", "off", "rest"],
+  ["occupancy", "on", "active"], ["occupancy", "off", "rest"],
+  ["door", "on", "active"], ["door", "off", "rest"],
   ["moisture", "on", "warn"], ["moisture", "off", "usual"],
   ["smoke", "on", "warn"], ["gas", "on", "warn"], ["tamper", "on", "warn"],
   ["connectivity", "off", "warn"], ["connectivity", "on", "usual"],
-  ["plug", "on", "active"], ["plug", "off", "usual"],
+  ["plug", "on", "active"], ["plug", "off", "rest"],
 ];
 const binBad = BINARY.map(([dc, s, want]) => ({ dc, s, want,
   got: windowStatusOf({ entity_id: "binary_sensor.<room>_sensor", state: s, attributes: { device_class: dc } }) }))
   .filter((r) => r.got !== r.want);
-ck("a binary sensor: a problem marked by its class is amber, its other state green; in use red, at rest green",
+ck("a binary sensor: a problem marked by its class is amber, its other state green; in use green, at rest red",
    binBad.length === 0, binBad);
 ck("  ...the problem state needs attention whichever state it is (\"off\" for a lost link)",
    binaryStatus("off", "off") === "warn" && binaryStatus("on", "off") === "usual" && binaryStatus("on", "on") === "warn");
+
+{
+  // one device, one colour: its plain window's band says what the pill above it says, whatever its domain
+  const pairs = [["camera.x", "idle"], ["update.x", "on"], ["update.x", "off"], ["valve.x", "closed"], ["alarm_control_panel.x", "disarmed"], ["sensor.x", "clear"]];
+  const off = pairs.filter(([id, s]) => paletteColorFor([s], id)(s) !== STATUS_COLOR[statusKeyFor(s, id)]);
+  ck("a plain window's band and its pill agree; a camera showing its picture and a sensor saying \"clear\" are all well, green",
+     off.length === 0 && statusKeyFor("idle", "camera") === "usual" && statusKeyFor("clear", "sensor") === "usual", off);
+}
 
 console.log("\n  no contact, no value, and a device nobody has seen yet:");
 const anyDomain = ["light", "lock", "cover", "binary_sensor", "sensor", "lawn_mower", "water_heater", undefined];
@@ -95,20 +103,20 @@ ck("a domain never seen falls back to a meaning, never throws: mowing active, re
    + "no value, any other word usual", !threw && unseen.join() === "active,transitional,warn,noValue,usual", threw ?? unseen);
 ck("  ...and a history bar paints it in a colour of the table", Object.values(STATUS_COLOR).includes(historyStateColor("lawn_mower.x", PLAIN_STATUS)("docked")));
 
-console.log("\n  the table: six meanings, six colours, none a category's:");
-ck("STATUS_COLOR has exactly the six meanings (owner, 2026-11-15: the alarm is amber)", JSON.stringify(Object.keys(STATUS_COLOR).sort()) === JSON.stringify([...KEYS].sort()),
+console.log("\n  the table: seven meanings, six colours (on and all well share the green), none a category's:");
+ck("STATUS_COLOR has exactly the seven meanings", JSON.stringify(Object.keys(STATUS_COLOR).sort()) === JSON.stringify([...KEYS].sort()),
    Object.keys(STATUS_COLOR));
 const tokens = Object.values(STATUS_COLOR);
-ck("  ...six distinct theme tokens", new Set(tokens).size === 6 && tokens.every((t) => /^var\(--[\w-]+\)$/.test(t)), tokens);
+ck("  ...seven distinct theme tokens", new Set(tokens).size === 7 && tokens.every((t) => /^var\(--[\w-]+\)$/.test(t)), tokens);
 ck("  ...none of them a category colour (--cat-*): a category is a device's identity, never a state",
    tokens.every((t) => !t.includes("--cat-")), tokens);
 ck("  ...history no longer kept is the empty track, as no value", NOT_KEPT_COLOR === STATUS_COLOR.noValue);
-ck("the 3D object's colours have the same six keys, six distinct colours",
+ck("the 3D object's colours have the same seven keys, six distinct colours",
    JSON.stringify(Object.keys(STATUS_COLOR3).sort()) === JSON.stringify([...KEYS].sort())
    && new Set(Object.values(STATUS_COLOR3).map((c) => c.toHexString())).size === 6, Object.keys(STATUS_COLOR3));
-ck("the pills have the same six keys, six distinct classes, each drawn by the stylesheet",
+ck("the pills have the same seven keys, seven distinct classes, each drawn by the stylesheet",
    JSON.stringify(Object.keys(STATUS_PILL_CLASS).sort()) === JSON.stringify([...KEYS].sort())
-   && new Set(Object.values(STATUS_PILL_CLASS)).size === 6
+   && new Set(Object.values(STATUS_PILL_CLASS)).size === 7
    && Object.values(STATUS_PILL_CLASS).every((c) => src("styles/03-panels.css").includes(`.status-pill.${c} {`)),
    STATUS_PILL_CLASS);
 
@@ -123,15 +131,15 @@ for (const [name, b] of Object.entries(THEMES)) {
   const own = (t) => val(b, t) ?? val(BASE, t);
   const vals = tokens.map((t) => own(t.slice(6, -1)));
   const cats = [...BASE.matchAll(/--(cat-[\w-]+):/g)].map((m) => own(m[1]));
-  if (vals.some((v) => !v) || new Set(vals).size !== 6 || cats.includes(own("status-usual"))) themeBad.push({ name, vals, cats });
+  if (vals.some((v) => !v) || new Set(vals).size !== 6 || own("status-active") !== own("status-usual") || cats.includes(own("status-usual"))) themeBad.push({ name, vals, cats });
 }
-ck("every theme gives the six meanings six colours, its usual colour none of its category colours", themeBad.length === 0, themeBad);
+ck("every theme gives the seven meanings six colours, on and all well the same green, none of its category colours", themeBad.length === 0, themeBad);
 {
   // owner, 2026-11-15: every colour of a meaning defined ONE time — the light theme's tokens, and the one mirror the 3D
   // colours, the baked pills and the badge marks read (stateColors.STATUS_HEX), the same values
   // ...and every theme's (owner, 2026-11-22, colour code rule 7: the 3D villa and the room numbers in each theme's shade)
   const { STATUS_HEX, STATUS_HEX_BY_THEME } = await import("@/utils/stateColors");
-  const TOKEN = { usual: "status-usual", active: "status-active", transitional: "status-pending", warn: "status-warning",
+  const TOKEN = { usual: "status-usual", active: "status-active", rest: "status-rest", transitional: "status-pending", warn: "status-warning",
     unavailable: "status-lost", noValue: "status-off" };
   const blocks = { light: BASE, ...THEMES };
   const off = Object.entries(blocks).flatMap(([name, b]) => Object.entries(TOKEN)
@@ -167,17 +175,17 @@ ck("no status colour is the alarm's old violet, in any theme: the alarm is the a
 console.log("\n  the villa's presence, the On button, a critical device:");
 const st = { sensorId: "sensor.<villa>_stage", order: [["home", "Someone home"], ["quiet", "Waiting for indoor quiet"],
   ["settle", "Settling"], ["empty", "Empty"]], now: "home", since: null };
-ck("presence stages: someone home active, every stage on its way moving, empty usual",
-   ["home", "quiet", "settle", "empty"].map((s) => stageStatus(st, s)).join() === "active,transitional,transitional,usual"
+ck("presence stages: someone home active, every stage on its way moving, empty at rest",
+   ["home", "quiet", "settle", "empty"].map((s) => stageStatus(st, s)).join() === "active,transitional,transitional,rest"
    && stageColor(st, "home") === STATUS_COLOR.active, ["home", "quiet", "settle", "empty"].map((s) => stageStatus(st, s)));
 ck("  ...a stage it does not list: lost contact grey when unavailable, else no value",
    stageStatus(st, "unavailable") === "unavailable" && stageStatus(st, "unknown") === "noValue");
 const villa = (s) => presenceOf("binary_sensor.<villa>_empty", { "binary_sensor.<villa>_empty": { entity_id: "binary_sensor.<villa>_empty", state: s, attributes: {} } });
-ck("  ...the villa empty usual, occupied active, lost grey, unknown no value; its band says the same",
-   villa("on").tone === "usual" && villa("off").tone === "active" && villa("unavailable").tone === "unavailable"
-   && villa("unknown").tone === "noValue" && presenceStateWords("on").tone === "usual" && presenceStateWords("off").tone === "active");
-ck("the On button's meaning comes from the table: on active, off usual, no value or moving its state's",
-   powerStatus("on", "on", "light.x") === "active" && powerStatus("off", "off", "fan.x") === "usual"
+ck("  ...the villa empty at rest, occupied active, lost grey, unknown no value; its band says the same",
+   villa("on").tone === "rest" && villa("off").tone === "active" && villa("unavailable").tone === "unavailable"
+   && villa("unknown").tone === "noValue" && presenceStateWords("on").tone === "rest" && presenceStateWords("off").tone === "active");
+ck("the On button's meaning comes from the table: on active, off at rest, no value or moving its state's",
+   powerStatus("on", "on", "light.x") === "active" && powerStatus("off", "off", "fan.x") === "rest"
    && powerStatus("on", "on", "switch.x") === "active" && powerStatus("unknown", "unknown", "light.x") === "noValue"
    && powerStatus("unknown", "opening", "cover.x") === "transitional");
 // owner, 2026-11-13: the window's pill says the state; the power button names its action. Since 2026-11-22 (colour
@@ -193,19 +201,19 @@ const button = (on) => draw(h(PowerToggle, { on, leads: leadsTo("light.x", on ? 
 ck("  ...the power button says what a tap does in words, in the colour of where it leads, never a category's",
    button(true).includes("Turn off") && button(false).includes("Turn on")
    && [button(true), button(false)].every((b) => /class="big-toggle action"/.test(b) && !/--cat-|--device-/.test(b))
-   && button(true).includes(`--leads:${STATUS_COLOR.usual}`) && button(false).includes(`--leads:${STATUS_COLOR.active}`), button(true));
-ck("  ...every action wears where it leads: Lock door and Close green, Unlock door and Open red",
-   leadsTo("lock.x", "locked", PLAIN_STATUS)["--leads"] === STATUS_COLOR.usual && leadsTo("lock.x", "unlocked", PLAIN_STATUS)["--leads"] === STATUS_COLOR.active
-   && leadsTo("cover.x", "closed", PLAIN_STATUS)["--leads"] === STATUS_COLOR.usual && leadsTo("cover.x", "open", PLAIN_STATUS)["--leads"] === STATUS_COLOR.active);
+   && button(true).includes(`--leads:${STATUS_COLOR.rest}`) && button(false).includes(`--leads:${STATUS_COLOR.active}`), button(true));
+ck("  ...every action wears where it leads: Lock door and Close red, Unlock door and Open green",
+   leadsTo("lock.x", "locked", PLAIN_STATUS)["--leads"] === STATUS_COLOR.rest && leadsTo("lock.x", "unlocked", PLAIN_STATUS)["--leads"] === STATUS_COLOR.active
+   && leadsTo("cover.x", "closed", PLAIN_STATUS)["--leads"] === STATUS_COLOR.rest && leadsTo("cover.x", "open", PLAIN_STATUS)["--leads"] === STATUS_COLOR.active);
 ck("  ...a window's controls read the state from its pill: stateFill of the pill's meaning, the theme's own ink on the strong fills (white, dark in the dark theme), dark on amber",
    JSON.stringify(deviceWindowState("power", { entity_id: "light.x", state: "on", attributes: {} }, { entityId: "light.x" }, PLAIN_STATUS).fill) === JSON.stringify(stateFill("active"))
    && JSON.stringify(deviceWindowState("lock", { entity_id: "lock.x", state: "jammed", attributes: {} }, { entityId: "lock.x" }, PLAIN_STATUS).fill) === JSON.stringify(stateFill("warn"))
    && stateFill("usual")["--state"] === STATUS_COLOR.usual && stateFill("active")["--state-ink"] === "var(--on-status)"
    && stateFill("warn")["--state-ink"] === "#17191A");
 const light = (state) => ({ entity_id: "light.x", state, attributes: {} });
-ck("  ...and every window's pill says the state the same way: On active, Off usual, an A/C's mode in its words",
+ck("  ...and every window's pill says the state the same way: On active, Off at rest, an A/C's mode in its words",
    JSON.stringify(controlPill("light.x", light("on"), "on", PLAIN_STATUS)) === JSON.stringify({ text: "On", tone: STATUS_PILL_CLASS.active })
-   && JSON.stringify(controlPill("fan.x", light("off"), "off", PLAIN_STATUS)) === JSON.stringify({ text: "Off", tone: STATUS_PILL_CLASS.usual })
+   && JSON.stringify(controlPill("fan.x", light("off"), "off", PLAIN_STATUS)) === JSON.stringify({ text: "Off", tone: STATUS_PILL_CLASS.rest })
    && controlPill("climate.x", { entity_id: "climate.x", state: "cool", attributes: {} }, null, PLAIN_STATUS).tone === STATUS_PILL_CLASS.active);
 {
   const tv = (state, source) => ({ entity_id: "media_player.example_tv", state, attributes: source === undefined ? {} : { source } });
@@ -289,7 +297,7 @@ ck("a critical device: lost contact needs attention (amber); every other meaning
    && KEYS.filter((k) => k !== "unavailable").every((k) => criticalStatus(k, true) === k));
 ck("a text sensor's words: a word the table knows takes its meaning (\"disconnected\" amber), others a series colour, "
    + "never a status", (() => {
-     const p = paletteColorFor(["sunny", "disconnected", "cloudy"]);
+     const p = paletteColorFor(["sunny", "disconnected", "cloudy"], "sensor.x");
      return p("disconnected") === STATUS_COLOR.warn && !tokens.includes(p("sunny")) && !tokens.includes(p("cloudy"))
        && p("unavailable") === STATUS_COLOR.unavailable && p("unknown") === STATUS_COLOR.noValue;
    })());
@@ -312,7 +320,7 @@ for (const f of tsFiles(root)) {
 ck("no .ts/.tsx outside the table names a status or category token as a colour: read STATUS_COLOR "
    + "(utils/stateColors) for a state, categoryColor for a device's identity", leaks.length === 0, leaks);
 
-// a room's glow: an alarm amber, a room in use red (owner, 2026-11-13; the alarm amber since 2026-11-15)
+// a room's glow: an alarm amber, a room in use green (owner, 2026-11-13; the alarm amber since 2026-11-15)
 {
   const { motionRouting, motionLit, motionChanges, NOTHING_LIT } = await import("@/babylon/motionRouting");
   const at = (entityId, deviceClass) => motionRouting({ entityId, deviceClass, on: true, type: "binary_sensor", room: "Laundry",
@@ -324,7 +332,7 @@ ck("no .ts/.tsx outside the table names a status or category token as a colour: 
      leak.rooms[0]?.alarm === true && !motion.rooms[0]?.alarm && again.length === 1 && again[0].on && again[0].alarm === true
      && motionChanges(NOTHING_LIT, calm).rooms[0]?.alarm === undefined, { leak, motion, again });
 }
-// ⚠️ THE COLOUR CODE'S RULES (owner, 2026-11-22): a colour says what is true now (1), red only "in use" (2), a control
+// ⚠️ THE COLOUR CODE'S RULES (owner, 2026-11-22): a colour says what is true now (1), red only "at rest" (2), a control
 // quiet at rest (3), brand green never a state (6)
 {
   const read = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
@@ -333,7 +341,7 @@ ck("no .ts/.tsx outside the table names a status or category token as a colour: 
      /\.btn\.action \{\s*background: color-mix\(in srgb, var\(--leads\) 18%/.test(css)
      && (read("components/panels/CoverPanel.tsx").match(/look="action"/g) ?? []).length === 2
      && /look="action"/.test(read("components/panels/PlayPause.tsx")) && /big-toggle action/.test(read("components/panels/DeviceAction.tsx")) && /<DeviceAction /.test(read("components/panels/LockPanel.tsx")));
-  ck("rule 2: red is only \"in use\": no app red (--status-danger), no second green (--status-on), no red button",
+  ck("rule 2: red is only \"at rest\": no app red (--status-danger), no second green (--status-on), no red button",
      !/--status-danger|--status-on\b/.test(css.replace(/\/\*[\s\S]*?\*\//g, "")) && !/\.btn\.danger|\.danger:hover/.test(css));
   {
     // the switch as drawn, a toggle and a padlock, off and on: the fill it wears (SwitchFace.switchFill)
@@ -341,14 +349,17 @@ ck("no .ts/.tsx outside the table names a status or category token as a colour: 
     const { switchA11y } = await import("@/utils/switchWords");
     const { switchNamed } = await import("../consistency/screen.mjs");
     const fill = (id, on) => switchNamed(draw(h(SwitchFace, { entityId: id, isOn: on, ...switchA11y(id, "Pick", on) })), "Pick")?.fill;
+    const unsure = (c) => switchNamed(draw(h(SwitchFace, { entityId: "switch.x", isOn: false, unsure: c, ...switchA11y("switch.x", "Pick", false) })), "Pick")?.fill;
+    ck("rule 3: a linked switch offline is the grey of offline, never the red of off; on its way, blue",
+       unsure("lost") === STATUS_COLOR.unavailable && unsure("ok") === STATUS_COLOR.transitional && unsure("no-value") === STATUS_COLOR.noValue);
     const got = { off: fill("switch.x", false), on: fill("switch.x", true), locked: fill("lock.x", false), open: fill("lock.x", true) };
     // and no rule of the styles paints a switch itself otherwise (its knob is its own; 2.496.1018 filled a window's in its band's colour)
     const painted = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
       .filter(([, sel, body]) => sel.split(",").some((one) => /summary-entity-(toggle|lock)[^\s]*\s*$/.test(one.trim())) && /(^|[;\s])background(-color)?\s*:/.test(body)
         && !/(^|[;\s])background(-color)?\s*:\s*var\(--switch-fill\)\s*;/.test(body))
       .map(([, sel]) => sel.trim());
-    ck("rule 3: a switch grey when off, red when on (owner, 2026-12-09); a padlock in its state's colour, green locked, red open; never another fill",
-       got.off === "var(--switch-off)" && got.on === "var(--status-active)" && got.locked === "var(--status-usual)"
+    ck("rule 3: a switch red when off, green when on, a padlock red locked, green open (owner, 2027-01-01); never another fill",
+       got.off === "var(--status-rest)" && got.on === "var(--status-active)" && got.locked === "var(--status-rest)"
        && got.open === "var(--status-active)" && painted.length === 0, { got, painted });
   }
   ck("rule 6: a strip that reports a state takes the status colours: all well green, in between blue, never the brand's",
@@ -360,7 +371,7 @@ ck("no .ts/.tsx outside the table names a status or category token as a colour: 
   const { default: ProblemLine } = await import("@/components/common/ProblemLine");
   const notice = draw(h(NoticeView, { tone: "error", children: "Could not save" }));
   ck("an error notice wears the amber of every problem, never a red",
-     notice.includes("var(--status-warning)") && !/--status-(danger|active)/.test(notice), notice);
+     notice.includes("var(--status-warning)") && !/--status-(danger|rest)/.test(notice), notice);
   const css = readFileSync(new URL("../../src/styles/08-shared.css", import.meta.url), "utf8");
   const line = draw(h(ProblemLine, { children: "Could not save" }));
   ck("  ...and so does an error line (ProblemLine)",
