@@ -79,8 +79,6 @@ export default function SpendTab(
   const month = recap.month;
 
   const b = budgetStatus(data.costs, month, terms);
-  // the month's entries, newest first, ten a page as every long list
-  const entries = usePaged([...b.entries].sort((a, c) => Date.parse(c.at) - Date.parse(a.at)), PAGE_CARDS);
   const amountIdr = parseAmount(amount);
 
   /** The form's fields emptied: whenever the form closes (saved, cancelled, or its entry gone from the month). */
@@ -94,16 +92,18 @@ export default function SpendTab(
   // One form for a new entry and a correction, same reasoning as the fault form.
   const editor = useListEditor(b.entries.map((c) => c.id), resetForm);
   const editingId = editor.editing;
+  // the month's entries, newest first, ten a page as every long list
+  const entries = usePaged([...b.entries].sort((a, c) => Date.parse(c.at) - Date.parse(a.at)), PAGE_CARDS,
+    { form: editor.inRow((c) => [c.id]), of: month });
 
-  const openEditor = (c: FmCost) => {
-    editor.edit(c.id);
+  const openEditor = (c: FmCost) => editor.edit(c.id, () => {
     setLabel(c.label);
     setAmount(String(c.amountIdr));
     setNote(c.note ?? "");
     setCategory(c.category);
     setPhotoIds(c.photoIds);
     selectDevice(c.entityId ?? "", c.deviceLabel ?? "");
-  };
+  });
 
   const form = (
     <FmForm title={editingId ? "Edit spend entry" : "Record maintenance spend"}>
@@ -158,6 +158,8 @@ export default function SpendTab(
             // ⚠️ A NEW ENTRY IS NEVER SAVED OUT OF SIGHT (owner, 2026-12-06): it is this month's, so the tab goes back
             // to this month when another was chosen; the same month keeps its recap
             if (!editingId && month !== defaultMonth()) recap.setMonth(defaultMonth());
+            // ...and to its first page, where the newest is
+            if (!editingId) entries.go(0);
           }}
       />
     </FmForm>
@@ -179,7 +181,7 @@ export default function SpendTab(
           <div className="fm-cap-total"><span className="muted">{COST_CATEGORY_NAMES.major}</span><strong>{money(b.majorSpend)}</strong></div>
           <div className="fm-cap-total"><span className="muted">Total</span><strong>{money(b.totalSpend)}</strong></div>
           {editor.addButton && (
-            <Button icon={<Plus size={16} />} className="fm-cap-record" onClick={editor.add}> Record spend</Button>
+            <Button icon={<Plus size={16} />} className="fm-cap-record" onClick={() => editor.add()}> Record spend</Button>
           )}
         </div>
         {b.cap > 0 && (
@@ -193,6 +195,7 @@ export default function SpendTab(
 
       {/* a new entry's form here; an edit's in its entry's place, below (FmForm) */}
       {editor.adding && form}
+      {editor.drawn(() => form)}
 
       <div className="fm-list">
         {b.entries.length === 0 && <EmptyLine>No spend recorded for {monthLabel(month)}.</EmptyLine>}
@@ -213,7 +216,7 @@ export default function SpendTab(
               <span className="fm-clause">{COST_CATEGORY_NAMES[c.category]}</span>
               <AgentMark record={c} />
             </>} />
-        ), () => form))}
+        )))}
       </div>
       <Pager paged={entries} />
 
@@ -232,7 +235,7 @@ export default function SpendTab(
             {kept ? ` ${kept}` : ""}
           </InfoTip></span>
         <div style={{ minWidth: 130 }}>
-          <Dropdown value={month} ariaLabel="Month" onChange={recap.setMonth}
+          <Dropdown value={month} ariaLabel="Month" onChange={(m) => entries.guarded(() => recap.setMonth(m))}
             options={recap.months.map((m) => ({ value: m, label: monthLabel(m) }))} />
         </div>
         <div className="fm-statement-buttons">
@@ -246,7 +249,7 @@ export default function SpendTab(
 
       {/* The month's recap (its buttons sit with the Month, just above): its saved copies, the statements saved before the
           two were one among them (fmTypes.recapKind) */}
-      <SavedDocumentsList kind="recap" onOpen={recap.reopen} />
+      <SavedDocumentsList kind="recap" onOpen={(doc) => entries.guarded(() => recap.reopen(doc))} />
     </div>
   );
 }

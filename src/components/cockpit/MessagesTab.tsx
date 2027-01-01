@@ -184,8 +184,10 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
   const showFilter = (f: MessagesFilter) => { if (f !== filter) work.endStaging(); setChosen(true); setFilter(f); setLook(null); onFilter?.(f); };
   const pickFilter = (f: MessagesFilter) => leave(() => showFilter(f))();
   useEffect(() => {
-    if (!chosen) setFilter((f) => followingFilter(f, unread, {}, unreadReports, unreadVisits));
-  }, [chosen, unread, unreadReports, unreadVisits]);
+    // ...and a card's form opened under a filter is a choice of it: a message arriving took the form away
+    if (work.staging) setChosen(true);
+    else if (!chosen) setFilter((f) => followingFilter(f, unread, {}, unreadReports, unreadVisits));
+  }, [chosen, !work.staging, unread, unreadReports, unreadVisits]);
   // ⚠️ THE UNREAD ON THE FILTERS (owner, 2026-12-06, option A2): what was unread in the first draw (the opening marks it
   // all read), on each filter until it is looked at (unreadBadges); opened while the messages are still coming
   // (nothing is counted yet), in the draw that has them all (the provider marks them right after it)
@@ -206,11 +208,13 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the villa's time zone: its alerts' moments are written in it
     [open, watched, closed, kept, villa, ticketAlerts, filter, selected, villaTimeZone()]);
   // ⚠️ OPEN ISSUES IN PAGES OF TEN, AS THE OTHERS (owner, 2026-12-06: "long lists are pages of ten")
-  const issuesPaged = usePaged(view.issues, PAGE_CARDS);
+  // ...its pages and folds asking before a card's form under it goes, and following that card (common/Paged)
+  const form = work.inRow((i: MessageItem, cardKey) => cardKey.startsWith(`${i.key}|`));
+  const issuesPaged = usePaged(view.issues, PAGE_CARDS, { form, of: filter });
   // ⚠️ THE VILLA'S RINGS AND VISITS, PAGES OF TEN (owner, 2026-12-06, option B1)
-  const visitsPaged = usePaged(view.visits, PAGE_CARDS);
-  const paged = usePaged(view.notifications);
-  const reportsPaged = usePaged(view.reports);
+  const visitsPaged = usePaged(view.visits, PAGE_CARDS, { form, of: filter });
+  const paged = usePaged(view.notifications, PAGE_ROWS, { of: filter });
+  const reportsPaged = usePaged(view.reports, PAGE_ROWS, { of: filter });
   // ⚠️ A LINK TAKES YOU TO ITS CARD ONCE, THEN LETS YOU GO (review of 2026-12-14): a warning's or a link's card was
   // marked again, its page and filter forced again, and "no longer open" said again, each time the Inbox came back.
   // The landing (screen Landing, its filter and cards decided before the move: messagesModel.caseHome) is taken once:
@@ -227,8 +231,8 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per landing
   }, [landing?.asked]);
   const marked = (i: MessageItem) => !!look && look.keys.includes(i.key);
-  // ...on its card's page, its folded section opened, a notification or a report opened: after usePaged, so its reset to
-  // the first page when the cards are listed (they are empty under another filter) comes first and this one last
+  // ...on its card's page, its folded section opened, a notification or a report opened: once its filter shows, which
+  // starts each list at its first page
   useEffect(() => {
     if (!look || look.filter !== filter || brought?.asked === look.asked) return;
     const pageTo = (list: MessageItem[], pager: { go: (n: number) => void }, size: number) => {
@@ -281,7 +285,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
         )}
       </div>
       {showsIssues && (
-        <ListSection title="Open issues" count={view.openCount} open={folds.issues} onToggle={() => work.guarded(() => fold("issues"))}
+        <ListSection title="Open issues" count={view.openCount} open={folds.issues} onToggle={() => issuesPaged.guarded(() => fold("issues"))}
           tip={canManage ? <FaultTiming /> : undefined}>
           {issuesPaged.page.map(card)}
           {/* ⚠️ NEVER "NOTHING" OVER A TICKET IN PROGRESS (review of 2026-12-14: the top bar said "1 thing needs attention"):
@@ -290,7 +294,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
           {view.openCount === 0 ? <EmptyLine>{inProgress > 0
             ? <>Nothing else needs attention. {countOf(inProgress, "ticket")} in progress{canManage
               ? <>, <TextLink onGo={() => work.guarded(() => onOpenTab("tickets"))}>in the Tickets tab</TextLink></> : ""}.</>
-            : "Nothing needs attention."}</EmptyLine> : <Pager paged={{ ...issuesPaged, go: (to) => work.guarded(() => issuesPaged.go(to)) }} />}
+            : "Nothing needs attention."}</EmptyLine> : <Pager paged={issuesPaged} />}
         </ListSection>
       )}
       {showsNotes && (
@@ -304,7 +308,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
       {/* the villa's rings and visits, listed here alone (owner, 2026-12-06, option B1; 2026-12-14: never also under
           Notifications or Issues), the waiting first */}
       {showsVisits && (
-        <ListSection title="Visits" count={view.visits.length} open={folds.visits} onToggle={() => fold("visits")}>
+        <ListSection title="Visits" count={view.visits.length} open={folds.visits} onToggle={() => visitsPaged.guarded(() => fold("visits"))}>
           {visitsPaged.page.map(card)}
           {view.visits.length === 0 ? <EmptyLine>No ring or visit yet.</EmptyLine> : <Pager paged={visitsPaged} />}
         </ListSection>
@@ -323,13 +327,13 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
       {/* a problem's later life, with the issues and always there, empty or not (owner, 2026-10-28) */}
       {showsIssues && (
         <>
-          <FoldedList title="Watch" rows={view.watched} open={folds.watch} show={sectionShow(brought?.watch)}
+          <FoldedList title="Watch" rows={view.watched} open={folds.watch} form={form} show={sectionShow(brought?.watch)}
             onToggle={() => fold("watch")} empty="Nothing is being watched."
             tip="Problems right again, cleared problems VESTA still watches, and alerts VESTA holds because they are expected: VESTA closes each at the time on its card if all is still well, and asks about a held alert once it is no longer expected; a problem back before then is open again as the same problem.">
             {card}
           </FoldedList>
           {/* what is finished (placeOf, closedCards): faults and alerts that ended, requests answered or over; folded, last */}
-          <FoldedList title="Closed" rows={view.closed} open={folds.closed} show={sectionShow(brought?.closed)}
+          <FoldedList title="Closed" rows={view.closed} open={folds.closed} form={form} show={sectionShow(brought?.closed)}
             onToggle={() => fold("closed")} empty="Nothing closed yet."
             tip="Finished: faults and alerts that ended, and messages that asked something and were answered or are over (a request approved, refused or expired). Rings and visits are under Visits.">
             {card}

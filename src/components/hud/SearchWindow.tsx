@@ -53,9 +53,9 @@ export default function SearchWindow({ scenes, onClose, onGoToRoom, onOpenEntity
   });
   const nothing = query.trim() && !found.rooms.length && !found.devices.length && !found.scenes.length;
   // ⚠️ LONG LISTS ARE PAGES OF TEN (rules: Design), each section its own pages (common/Paged)
-  const rooms = usePaged(found.rooms);
-  const devices = usePaged(found.devices);
-  const sceneList = usePaged(found.scenes);
+  const rooms = usePaged(found.rooms, undefined, { of: query });
+  const devices = usePaged(found.devices, undefined, { of: query });
+  const sceneList = usePaged(found.scenes, undefined, { of: query });
 
   // ⚠️ ONE HEADING FOR EVERY SECTION (UX review, 2026-12-06: Scenes was a spaced-capitals eyebrow tight under the box,
   // Rooms a plain bold heading): the typed results' summary-section heading, its spacing between sections

@@ -14,11 +14,12 @@
 import { useState, type ReactNode } from "react";
 import { Ban, BellOff, Check, ClipboardCheck, LifeBuoy, Pause, Pencil, Play, RotateCcw, Wrench } from "lucide-react";
 import { useFmData } from "@/fm/FmDataContext";
-import { useWindowLeave } from "@/components/common/Window";
+import { useListEditor, type ListEditor } from "./ListEditor";
 import { WORK_ACTIONS, helpLine, type WorkAction, type WorkActionKind } from "@/fm/deviceWork";
 import type { HelpAsked } from "@/fm/fmEngine";
 import type { FmTicket, FmTicketStatus } from "@/fm/fmTypes";
 import type { Question } from "@/utils/question";
+import type { RowForm } from "@/components/common/Paged";
 import { carryOut, pressOutcome, type RaisedFault, type WorkGo } from "@/fm/workPress";
 import { useAskFirst } from "@/hooks/useAskFirst";
 import { momentText } from "@/utils/dateText";
@@ -38,19 +39,27 @@ export interface CardWork {
   /** `action` pressed on the card: its outcome (fm/workPress.pressOutcome) carried out. */
   press: (cardKey: string, action: WorkAction, opts?: PressOpts) => void;
   /** The stage change whose form is open, and on which card. */
-  staging: { key: string; tickets: FmTicket[]; to: FmTicketStatus } | null;
+  staging: (Stage & { key: string }) | null;
   endStaging: () => void;
   /** `act` when it takes an open stage form's card away (a fold, a page, another tab): the window asks first while
    *  something is typed in the form (common/Window), then the form closes and `act` runs. No form open: `act` at once. */
   guarded: (act: () => void) => void;
+  /** The open form as a list's pages see it (common/Paged); `within`: is this button's card (`cardKey`) the row's? */
+  inRow: <T>(within: (row: T, cardKey: string) => boolean) => RowForm<T>;
 }
 
-export function useCardWork(): CardWork {
+/** What a stage form moves, and to where. */
+export interface Stage { tickets: FmTicket[]; to: FmTicketStatus }
+
+/** `list`: the editor of the list the cards are in, whose one open form the stage form is too (the Tickets tab); a list
+ *  with no other form has its own. */
+export function useCardWork(list?: ListEditor<Stage>): CardWork {
   const fm = useFmData();
   const [problem, setProblem] = useState<{ key: string; text: string } | null>(null);
-  const [staging, setStaging] = useState<CardWork["staging"]>(null);
-  // a stage form holding something typed is not lost to another one opening: the window asks first (common/Window)
-  const leave = useWindowLeave();
+  // a stage form holding something typed is not lost to another form opening: asked first (ListEditor `leave`)
+  const own = useListEditor<Stage>([]);
+  const { under, openUnder, leave, close } = list ?? own;
+  const staging = under && { key: under.key, ...under.what };
   return {
     problemFor: (key) => (problem?.key === key ? problem.text : null),
     press: (key, a, opts = {}) => {
@@ -59,7 +68,7 @@ export function useCardWork(): CardWork {
         // the button of the form that is open closes it, as a task's Log does; another one takes its place
         const open = staging?.key === key && staging.to === o.to;
         const tickets = o.ids.map((id) => fm.data.tickets.find((t) => t.id === id)).filter((t): t is FmTicket => !!t);
-        leave(() => setStaging(open ? null : { key, to: o.to, tickets }))();
+        if (open) leave(() => {}); else openUnder(key, { to: o.to, tickets });
         return;
       }
       // ⚠️ THE CARD'S OTHER BUTTONS ASK BEFORE ITS FORM IS LOST (owner, 2026-12-23: the stage form is under its card):
@@ -67,21 +76,21 @@ export function useCardWork(): CardWork {
       // under it. The window's one question first (common/Window), then the form goes and the button acts
       // ...and a form opened elsewhere (Edit Ticket, Open Ticket with no record: the Tickets tab, from any card) takes it
       // away from any card; a write, only from its own
-      const losing = (act: () => void, anyCard = false) =>
-        (staging && (anyCard || staging.key === key) ? leave(() => { setStaging(null); act(); })() : act());
-      if (o.does === "go") { losing(() => opts.onOpen?.(o.go), true); return; }
+      if (o.does === "go") { leave(() => opts.onOpen?.(o.go)); return; }
       if (o.does !== "write") return;
       // a write, and why it did not land on its card; on success the records say it: the card leaves its list, or
       // shows its Need help
-      losing(() => void (async () => {
+      const write = () => void (async () => {
         setProblem(null);
         const { done, note: why } = await carryOut(o.write, { ...fm, send: backendFetch });
         if (!done && why) setProblem({ key, text: why });
-      })());
+      })();
+      if (staging?.key === key) leave(write); else write();
     },
     staging,
-    endStaging: () => setStaging(null),
-    guarded: (act) => (staging ? leave(() => { setStaging(null); act(); })() : act()),
+    endStaging: close,
+    guarded: leave,
+    inRow: (within) => ({ holds: (row) => !!staging && within(row, staging.key), leave }),
   };
 }
 
