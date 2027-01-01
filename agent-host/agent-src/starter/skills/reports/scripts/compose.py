@@ -177,7 +177,7 @@ def owner_weekly(pack: KnowledgePack, store: Store, energy: dict, page: bool = F
     cost = f", {fmt_money(energy['total_cost'], energy['currency'])}" if energy.get("total_cost") else ""
     return document(title(pack.villa, "weekly", date.fromisoformat(energy["end"])), "", [
         ("Energy this week", [f"- {kwh}{vs}{cost}."]),
-        ("Alerts and problems", [f"- {n['alerts']} alert(s), {n['p1']} critical, {n['alerts_open']} still open; "
+        ("Alerts and problems", [f"- {n['alerts']} alert(s) this week, {n['p1']} critical; {n['alerts_open']} still open in all; "
                                  f"{n['open_tasks']} maintenance problem(s) open.",
                                  "- All quiet." if quiet else "- Details in the attached page." if page
                                  else "- The facility manager has the details in their weekly page."])])

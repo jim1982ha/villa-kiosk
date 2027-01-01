@@ -186,9 +186,8 @@ class Ctx:
 
     def incidents(self) -> list[dict]:
         if self._incidents is None:
-            s, e = self.s_dt.astimezone(timezone.utc).isoformat(), self.e_dt.astimezone(timezone.utc).isoformat()
             # every run of an alert, a reopened one's included (store.incident_occurrences, architecture review 24)
-            self._incidents = [i for i in self.store.incident_occurrences() if s <= (i.get("opened_at") or "") < e]
+            self._incidents = self.store.incident_occurrences(self.s_dt, self.e_dt)
         return list(self._incidents)
 
     def rule_states(self) -> dict:
@@ -390,7 +389,10 @@ def s_kpis(c: Ctx) -> dict:
     off = c.offline()
     return {"open_tasks": len(items), "new": sum(1 for t in items if (villa_date(t["since"], c.Z) or c.start) >= c.start),
             "carried": sum(1 for t in items if (villa_date(t["since"], c.Z) or c.start) < c.start),
-            "alerts": len(inc) + len(c.ha_alerts()), "alerts_open": sum(1 for i in inc if not i.get("closed_at")),
+            "alerts": len(inc) + len(c.ha_alerts()),
+            # ⚠️ STILL OPEN, WHENEVER IT STARTED (architecture review, 2027-01-01): only the alerts that started in the
+            # week were counted: a leak open for ten days read "0 still open" above the to-do list that named it
+            "alerts_open": sum(1 for t in c.tasks() if t["incident"]),
             # the owner's Monday lines read these four (compose.owner_weekly), never a count of their own
             "p1": sum(1 for i in inc if i.get("severity") == "P1"),
             "kwh": _r(c.energy.get("total_kwh")), "vs_prev_pct": _r(c.energy.get("total_vs_prev_pct")),

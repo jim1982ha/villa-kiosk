@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .limits import limit
-from .timeutil import before, moment
+from .timeutil import before, moment, moment_key
 
 #: What this process wrote to a store's cache, {key: characters}: the end of a script's "reads" line (script.say_reads).
 SAVED: dict[str, int] = {}
@@ -478,12 +478,13 @@ class Store:
         return value
 
     def incidents(self, open_only: bool = True) -> list[dict]:
-        q = "SELECT * FROM incidents" + (" WHERE closed_at IS NULL" if open_only else "") + " ORDER BY opened_at"
-        return [dict(r) for r in self.db.execute(q)]
+        q = "SELECT * FROM incidents" + (" WHERE closed_at IS NULL" if open_only else "") + " ORDER BY id"
+        return sorted((dict(r) for r in self.db.execute(q)), key=lambda r: moment_key(r["opened_at"]))
 
     def incidents_of_key(self, key: str) -> list[dict]:
         """Every incident of one alert (its rule and device), open or closed, oldest first."""
-        return [dict(r) for r in self.db.execute("SELECT * FROM incidents WHERE key=? ORDER BY opened_at", (key,))]
+        return sorted((dict(r) for r in self.db.execute("SELECT * FROM incidents WHERE key=? ORDER BY id", (key,))),
+                      key=lambda r: moment_key(r["opened_at"]))
 
     def incident(self, iid: int) -> dict | None:
         r = self.db.execute("SELECT * FROM incidents WHERE id=?", (iid,)).fetchone()
@@ -512,10 +513,15 @@ class Store:
         self.update_incident(iid, closed_at=None, reply=None, reopened_at=at, occurrences=json.dumps(past), count=1,
                              last_seen_at=at)
 
-    def incident_occurrences(self) -> list[dict]:
+    def incident_occurrences(self, since=None, until=None) -> list[dict]:
         """Every run of every incident as its own row — an incident reopened "Back again" is as many alerts as it had
         runs (architecture review 24: 145 drops in a week read as one alert, opened on the 1st): the earlier runs with
-        their own opening, closing and outcome, the current one as the incident row says it."""
+        their own opening, closing and outcome, the current one as the incident row says it. `since`, `until`: only the
+        runs that opened from the one and before the other (a stored moment or a datetime).
+
+        ⚠️ THE PERIOD IS JUDGED HERE, BY THE MOMENT (architecture review, 2027-01-01): a visit's moment is stored in the
+        villa's time, an alert's in UTC, and the report compared them as text with its bounds: a break-in of Sunday
+        18:00 was missing from that week, which read "All quiet"."""
         out = []
         for i in self.incidents(open_only=False):
             for o in json.loads(i.get("occurrences") or "[]"):
@@ -526,7 +532,8 @@ class Store:
                 out.append({**i, "opened_at": o["opened_at"], "closed_at": o.get("closed_at"), "state": o.get("state"),
                             "reply": None, "payload": payload})
             out.append({**i, "opened_at": i.get("reopened_at") or i["opened_at"]})
-        return sorted(out, key=lambda r: r["opened_at"])
+        return sorted((r for r in out if (since is None or before(since, r["opened_at"], or_same=True))
+                       and (until is None or before(r["opened_at"], until))), key=lambda r: moment_key(r["opened_at"]))
 
     def count_incidents(self, rule_id: str, since_iso: str) -> int:
         """How many times `rule_id` alerted since `since_iso` — every run, a reopened incident's included."""
@@ -536,10 +543,13 @@ class Store:
         """{rule: how many times it alerted since `since_iso`}, every run counted, in one read of the incidents still
         open or touched since then."""
         counts: dict[str, int] = {}
+        # the rows to look at, by their text and a day wider than asked (a moment's zone moves it less than a day); which
+        # runs count, by the moment
+        wide = (moment(since_iso) - timedelta(days=1)).astimezone(timezone.utc).isoformat()
         for i in self.db.execute("SELECT rule_id, opened_at, reopened_at, occurrences FROM incidents "
-                                 "WHERE closed_at IS NULL OR closed_at >= ? OR last_seen_at >= ?", (since_iso, since_iso)):
+                                 "WHERE closed_at IS NULL OR closed_at >= ? OR last_seen_at >= ?", (wide, wide)):
             runs = [o["opened_at"] for o in json.loads(i["occurrences"] or "[]")] + [i["reopened_at"] or i["opened_at"]]
-            n = sum(1 for r in runs if r >= since_iso)
+            n = sum(1 for r in runs if before(since_iso, r, or_same=True))
             if n:
                 counts[i["rule_id"]] = counts.get(i["rule_id"], 0) + n
         return counts

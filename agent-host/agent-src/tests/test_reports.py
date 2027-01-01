@@ -7,6 +7,7 @@ import sys
 
 from helpers import PYTHONPATH, STARTER_SKILLS
 from vesta_shared.ha_client import HABase  # noqa: E402
+from vesta_shared.store import Store  # noqa: E402
 
 COMPOSE = os.path.join(STARTER_SKILLS, "reports", "scripts", "compose.py")
 # ⚠️ THE SCRIPTS' FOLDER, FOR EVERY TEST OF THIS FILE (2026-10-19): facts.py imports its sibling playbook.py, and only
@@ -30,7 +31,7 @@ def test_a_step_without_its_input_stops_and_says_what_to_run(tmp_path):
 # ---------------------------------------------------------------- the weekly and monthly pages (facts → page)
 import json  # noqa: E402
 import shutil  # noqa: E402
-from datetime import datetime, timedelta, timezone  # noqa: E402
+from datetime import date, datetime, timedelta, timezone  # noqa: E402
 
 FACTS = os.path.join(STARTER_SKILLS, "reports", "scripts", "facts.py")
 START = datetime(2026, 9, 7, tzinfo=timezone.utc)                     # an invented villa, UTC, 28 days of data
@@ -654,14 +655,14 @@ def test_the_owners_weekly_line_says_the_pages_own_figures(tmp_path):
     week = {"start": "2026-09-28", "end": "2026-10-04", "total_kwh": None}
     kpis = {"alerts": 7, "p1": 3, "alerts_open": 4, "open_tasks": 5}
     text = compose.owner_weekly(pack, store, week, kpis=kpis)
-    assert "- 7 alert(s), 3 critical, 4 still open; 5 maintenance problem(s) open." in text
+    assert "- 7 alert(s) this week, 3 critical; 4 still open in all; 5 maintenance problem(s) open." in text
     assert "- The facility manager has the details in their weekly page." in text
     assert compose.OWNER_FIGURES == tuple(kpis)
     quiet = compose.owner_weekly(pack, store, week, kpis={"alerts": 2, "p1": 0, "alerts_open": 0, "open_tasks": 0})
-    assert "- 2 alert(s), 0 critical, 0 still open; 0 maintenance problem(s) open." in quiet and "- All quiet." in quiet
+    assert "- 2 alert(s) this week, 0 critical; 0 still open in all; 0 maintenance problem(s) open." in quiet and "- All quiet." in quiet
     # a facts.json from an older facts.py (no p1): the figure is named missing, never counted here
     older = compose.owner_weekly(pack, store, week, kpis={"alerts": 7, "alerts_open": 4, "open_tasks": 5})
-    assert "- 7 alert(s), n/a critical, 4 still open; 5 maintenance problem(s) open." in older
+    assert "- 7 alert(s) this week, n/a critical; 4 still open in all; 5 maintenance problem(s) open." in older
 
 
 def test_the_weekly_page_counts_its_alerts_as_the_monday_lines_do(tmp_path):
@@ -675,7 +676,7 @@ def test_the_weekly_page_counts_its_alerts_as_the_monday_lines_do(tmp_path):
             "vs_prev_pct": 4, "offline": 0, "offline_critical": 0}
     said = lambda k: " ".join(re.sub(r"<[^>]+>", " ", compose.page(
         {"zone": "UTC", "order": ["kpis"], "sections": {"kpis": k}}, {})).split())
-    assert "7 alerts 2 critical, 1 still open" in said(kpis) and "critical alert" not in said(kpis)
+    assert "7 alerts 2 critical, 1 still open in all" in said(kpis) and "critical alert" not in said(kpis)
     assert "0 alerts none this week" in said({**kpis, "alerts": 0, "alerts_open": 0, "p1": 0})
 
 
@@ -703,7 +704,7 @@ def test_the_owners_monday_lines_carry_the_weekly_page_they_point_to(tmp_path, m
     assert compose.main(base) == 0
     out = _json.loads(capsys.readouterr().out)
     assert out["attachment"] == "fm_weekly.html" and "attached page" in out["message"]["text"]
-    assert "- 1 alert(s), 0 critical, 1 still open; 2 maintenance problem(s) open." in out["message"]["text"]
+    assert "- 1 alert(s) this week, 0 critical; 1 still open in all; 2 maintenance problem(s) open." in out["message"]["text"]
     assert compose.main(base + ["--finish", "owner", "--no-ai", "no credit."]) == 0
     sent = _json.loads(capsys.readouterr().out)["send"][0]
     assert sent["attachment"] == "fm_weekly.html" and "attached page" in sent["text"]
@@ -756,7 +757,7 @@ def test_an_alert_that_came_back_counts_each_run_in_the_week(tmp_path):
     end = (c.e_dt - timedelta(days=1)).date().isoformat()
     text = compose.owner_weekly(c.pack, store, {"start": c.s_dt.date().isoformat(), "end": end, "total_kwh": None},
                                 kpis=kpis)
-    assert "3 alert(s), 3 critical, 1 still open" in text                                 # …are the Monday lines'
+    assert "3 alert(s) this week, 3 critical; 1 still open in all" in text                                 # …are the Monday lines'
 
 
 def test_an_alerts_lasted_column_is_said_as_both_apps_say_a_duration(tmp_path):
@@ -926,3 +927,61 @@ def test_one_battery_through_its_steps_reads_the_same_on_its_fault_its_cockpit_t
     assert opened == [] and tasks == [] and out["faults_changed"]
     row = page(now + timedelta(minutes=2), 26)
     assert row["pct"] == 26 and not row.get("night"), row
+
+
+def _week_figures(store, start, monkeypatch, zone="Asia/Singapore"):
+    """The weekly page's figures (facts.s_kpis) and the owner's Monday lines for the week from `start`."""
+    sys.path.insert(0, os.path.join(STARTER_SKILLS, "reports", "scripts"))
+    from zoneinfo import ZoneInfo
+    import compose
+    import facts
+    Z = ZoneInfo(zone)
+    end = start + timedelta(days=6)
+    c = facts.Ctx.__new__(facts.Ctx)
+    c.store, c.Z, c.start, c.end = store, Z, start, end
+    c.s_dt = datetime(start.year, start.month, start.day, tzinfo=Z)
+    c.e_dt, c.energy, c._incidents = c.s_dt + timedelta(days=7), {}, None
+    c.ha_alerts, c.offline = (lambda: []), (lambda: [])
+    monkeypatch.setattr(facts, "todo", lambda ctx: [])
+    kpis = facts.s_kpis(c)
+    pack = type("P", (), {"villa": "V", "time_zone": zone})()
+    return kpis, compose.owner_weekly(pack, store, {"end": end.isoformat()}, kpis=kpis)
+
+
+def test_a_sunday_evening_visit_is_in_that_weeks_report(tmp_path, monkeypatch):
+    # architecture review, 2027-01-01: a visit's moment is stored in the villa's time and was compared as text with the
+    # week's bounds in UTC: a visit of Sunday 18:00 was in no "week ending Sunday", which read "All quiet"
+    store = Store(str(tmp_path / "s.db"))
+    iid = store.new_incident("k", "automation.gate", "lock.gate", "P1", {"message": "Gate opened"},
+                             "2026-12-27T18:00:00+08:00")
+    store.update_incident(iid, closed_at="2026-12-27T10:30:00+00:00", state="resolved")
+    kpis, text = _week_figures(store, date(2026, 12, 21), monkeypatch)
+    assert (kpis["alerts"], kpis["p1"]) == (1, 1) and "All quiet" not in text
+    kpis, text = _week_figures(store, date(2026, 12, 28), monkeypatch)
+    assert (kpis["alerts"], kpis["p1"]) == (0, 0) and "All quiet" in text
+
+
+def test_an_alert_open_since_last_week_is_still_open(tmp_path, monkeypatch):
+    # architecture review, 2027-01-01: "still open" counted the alerts that STARTED in the week: a leak open for ten days
+    # read "0 still open", on the page whose to-do list named it
+    store = Store(str(tmp_path / "s.db"))
+    store.new_incident("k", "automation.leak", "binary_sensor.leak", "P1", {"message": "Pool leak"}, "2026-12-20T02:00:00+00:00")
+    kpis, text = _week_figures(store, date(2026, 12, 28), monkeypatch)
+    assert "- 0 alert(s) this week, 0 critical; 1 still open in all;" in text and "All quiet" not in text
+    import re
+    import compose
+    page = compose.page({"zone": "UTC", "order": ["kpis"], "sections": {"kpis": kpis}}, {})
+    assert "0 alerts 1 still open in all" in " ".join(re.sub(r"<[^>]+>", " ", page).split())
+
+
+def test_runs_are_counted_and_ordered_by_their_moment(tmp_path):
+    store = Store(str(tmp_path / "s.db"))
+    store.new_incident("a", "automation.a", "x", "P2", {}, "2026-12-27T12:00:00+08:00")      # 04:00 UTC: the first
+    store.new_incident("b", "automation.b", "x", "P2", {}, "2026-12-27T05:00:00+00:00")
+    assert [i["rule_id"] for i in store.incidents()] == ["automation.a", "automation.b"]
+    assert [i["rule_id"] for i in store.incident_occurrences()] == ["automation.a", "automation.b"]
+    assert store.incident_counts("2026-12-27T04:30:00+00:00") == {"automation.b": 1}
+    # one closed since, its moments written in the villa's time: still looked at, and counted by the moment
+    iid = store.new_incident("c", "automation.c", "x", "P2", {}, "2026-12-26T23:50:00-05:00")   # 04:50 UTC
+    store.update_incident(iid, closed_at="2026-12-26T23:55:00-05:00", last_seen_at="2026-12-26T23:55:00-05:00", state="resolved")
+    assert store.incident_counts("2026-12-27T04:30:00+00:00") == {"automation.b": 1, "automation.c": 1}
