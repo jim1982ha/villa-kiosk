@@ -1,3 +1,13 @@
+## 0.12.626
+
+- **The pumps' running hours are checked again every night when their schedules are written in package files.** VESTA
+  Agent did not see those schedules: Knowledge › Devices said "No schedule linked to it" for each pump, and the check was
+  off.
+- **An alert reopened in VESTA after "Not a problem" rings again when its problem comes back.** Once it was closed, the
+  same problem back within 35min came without a sound.
+- **An alert on hold no longer rings each time its automation repeats it.** It rings at its start; VESTA asks the Facility
+  Manager by itself when its time comes. It still rings at once if it becomes a P1.
+
 ## 0.12.625
 
 - **VESTA Agent now reads the villa's settings that are written in its package files**, not only those made on screen.

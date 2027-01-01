@@ -397,6 +397,7 @@ class McpClient(HABase):
         self.write = bool(write) and os.environ.get("VESTA_HA_READ_ONLY") != "1"
         self.mcp = session or McpSession(url or os.environ.get("VESTA_HA_MCP_URL", ""))
         self._all_ids: list[str] | None = None
+        self._files: dict[str, dict[str, dict]] = {}       # what the villa's package files hold, per key (_packaged)
 
     # ------------------------------------------------------------------ core
     def tool(self, name: str, args: dict, partial: bool = False) -> Any:
@@ -657,7 +658,7 @@ class McpClient(HABase):
         return rows, (at if at < end else None)           # the call cap: nothing read after `at`
 
     #: The kinds of helper whose state says all the Agent reads of one: a helper of these written in a package file is
-    #: read from its state. Not schedule: its hours are not in its state, and a schedule with none reads "never runs".
+    #: read from its state. Not schedule: its hours are not in its state, they are read from its file (_packaged).
     HELPERS_BY_STATE = ("input_number", "input_text", "input_boolean", "input_select", "input_datetime", "counter")
     #: What a helper's record says, as its state's attributes name it.
     HELPER_FIELDS = ("min", "max", "step", "unit_of_measurement", "options")
@@ -683,8 +684,12 @@ class McpClient(HABase):
                 offset = body.get("next_offset") or offset + 500
         # this read failing fails the whole: a list without the files' helpers would be kept over the last whole copy
         listed = {h.get("entity_id") for h in helpers}
-        helpers += [{"entity_id": e, "helper_type": e.split(".", 1)[0]} for e in self.all_entity_ids(fresh=True)
-                    if e.split(".", 1)[0] in self.HELPERS_BY_STATE and e not in listed]
+        unlisted = [e for e in self.all_entity_ids(fresh=True) if e not in listed]
+        helpers += [{"entity_id": e, "helper_type": e.split(".", 1)[0]} for e in unlisted
+                    if e.split(".", 1)[0] in self.HELPERS_BY_STATE]
+        # a schedule in no file read stays out: one without its hours would read "never runs"
+        filed = self._packaged("schedule") if any(e.startswith("schedule.") for e in unlisted) else {}
+        helpers += [{**filed[e], "entity_id": e, "helper_type": "schedule"} for e in unlisted if e in filed]
         ids = [h["entity_id"] for h in helpers if h.get("entity_id")]
         st = self.states(ids) if ids else {}
         for h in helpers:
@@ -720,27 +725,45 @@ class McpClient(HABase):
 
         ⚠️ A PACKAGE'S AUTOMATION IS NOT IN THE EDITOR (owner's villa, 2026-12-31: its alert automations moved to a
         package file, and "The critical devices could not be read"): the villa's system answers "not found" for it, so it
-        is read from the package files by its permanent id. In neither: the refusal, as before."""
+        is read from the package files by its permanent id. In neither: the refusal, as before. Once the files are read
+        they are asked first (2027-01-01: the monthly report was refused once for each of the villa's 56 automations)."""
+        def filed() -> dict | None:
+            uid = str(((self.states([eid]).get(eid) or {}).get("attributes") or {}).get("id") or "")
+            return self._packaged("automation").get(uid) if uid else None
         try:
+            if "automation" in self._files and (found := filed()) is not None:
+                return found
             got = self.tool("ha_config_get_automation", {"identifier": eid})
         except HAError:
-            uid = str(((self.states([eid]).get(eid) or {}).get("attributes") or {}).get("id") or "")
-            found = self._package_automations().get(uid) if uid else None
-            if found is None:
+            if (found := filed()) is None:
                 raise
             return found
         cfg = got.get("config") if isinstance(got, dict) else None
         return cfg if isinstance(cfg, dict) else None
 
-    def _package_automations(self) -> dict[str, dict]:
-        """The automations of the villa's package files by their permanent id, read once per client."""
-        if getattr(self, "_packaged", None) is None:
-            body = self.tool("ha_config_get_yaml", {"yaml_path": "automation", "file": "packages/*.yaml",
-                                                    "include_content": False, "include_parsed": True})
-            rows = [a for m in (body.get("matches") or []) for a in (m.get("parsed") or [])
-                    if isinstance(m.get("parsed"), list)]
-            self._packaged = {str(a["id"]): a for a in rows if isinstance(a, dict) and a.get("id")}
-        return self._packaged
+    def _packaged(self, key: str) -> dict[str, dict]:
+        """What the villa's package files hold under `key` (read_guard.PACKAGE_KEYS), read once per client: an automation
+        by its permanent id, a helper by its entity id. ⚠️ ONE READER (architecture review, 2027-01-01): ha-mcp names only
+        what is made on screen, and each kind kept in files had been missed in its turn (the automations, the reminder
+        and the tariff, then every pump's schedule: "No schedule linked to it")."""
+        if key not in self._files:
+            try:
+                body = self.tool("ha_config_get_yaml", {"yaml_path": key, "file": "packages/*.yaml",
+                                                        "include_content": False, "include_parsed": True})
+            except HAError as e:
+                if " failed: " not in str(e):
+                    raise
+                log.warning("The villa's package files could not be read (%s): %s", key, e)
+                body = {}                 # refused (no such tool, no right to it): its other settings are still read
+            found: dict[str, dict] = {}
+            for m in body.get("matches") or []:
+                said = m.get("parsed")
+                if isinstance(said, list):
+                    found.update({str(a["id"]): a for a in said if isinstance(a, dict) and a.get("id")})
+                elif isinstance(said, dict) and key != "automation":
+                    found.update({f"{key}.{k}": v for k, v in said.items() if isinstance(v, dict)})
+            self._files[key] = found
+        return self._files[key]
 
     def rules_mentioning(self, texts):
         # one search per text, read on while it says has_more (a rule on a later page would be missed in silence), then

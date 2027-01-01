@@ -67,7 +67,7 @@ NOTES = {
     "ha_get_automation_traces": "needs an administrator account",
     "ha_config_get_automation": "needs an administrator account",
     "ha_config_get_script": "needs an administrator account",
-    "ha_config_get_yaml": "needs an administrator account · only the automations of the villa's package files",
+    "ha_config_get_yaml": "needs an administrator account · only the automations and schedules of the villa's package files",
     "ha_get_camera_image": "shows images of the villa",
 }
 

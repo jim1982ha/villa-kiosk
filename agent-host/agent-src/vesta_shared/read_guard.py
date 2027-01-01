@@ -34,11 +34,12 @@ WRITE_TOOLS = {"ha_call_service", "ha_call_event"}
 #: assistant (it ACTS: "turn on the light" turns it on).
 READ_ACTIONS = {"ha_manage_blueprints": ("action", {"get"}), "ha_manage_energy_prefs": ("mode", {"get"}),
                 "ha_manage_pipeline": ("action", {"list"})}
+#: What may be read of the villa's package files: these keys, no other key of any file.
+PACKAGE_KEYS = {"automation", "schedule"}
 #: Arguments pinned to these values. ha_get_logs can read other apps' container logs (source "supervisor"), which may
 #: print secrets: only the logbook and the system log.
 ARG_VALUES: dict[str, dict[str, set]] = {"ha_get_logs": {"source": {"logbook", "system"}},
-                                         # the automations of the villa's package files, no other key of any file
-                                         "ha_config_get_yaml": {"yaml_path": {"automation"}, "file": {"packages/*.yaml"}}}
+                                         "ha_config_get_yaml": {"yaml_path": PACKAGE_KEYS, "file": {"packages/*.yaml"}}}
 #: Arguments that must be said: left out, ha_config_get_yaml reads the main configuration file.
 ARG_REQUIRED: dict[str, set] = {"ha_config_get_yaml": {"yaml_path", "file"}}
 #: Arguments never sent (ha_get_logs `slug`: another app's log).

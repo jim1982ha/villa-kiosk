@@ -116,12 +116,13 @@ def quiets(res) -> list[str]:
     return [a["run"] for a in res["actions"] if isinstance(a, dict) and a.get("action") == "rule.quiet"]
 
 
-def test_a_held_alert_asked_once_people_were_in_quiets_its_rule_once(store):
+def test_a_held_alert_quiets_its_rule_from_its_start(store):
     # architecture review, 2026-12-14, item 4: asked at last, its rule was never told VESTA chases it — one more repeat
     learned(store)
     villa = Villa([T0 - timedelta(days=2)], [(T0 - timedelta(days=3), "on")])
     res = desk.intake(store, overdue(), T0, client=villa, occupancy_reader=lambda: "empty")
-    assert res["decision"] == "held" and quiets(res) == []                # held: its rule repeats as before
+    assert res["decision"] == "held" and quiets(res) == [overdue()["incident_id"]]
+    # (owner, 2026-12-31: an alert that reached them rings no more by itself; on hold, VESTA asks when its time comes)
     villa.empty.append((T0 + timedelta(hours=1), "off"))
     asked = desk.tick(store, T0 + timedelta(hours=7), client=villa)
     assert store.incident(res["incident_id"])["state"] == Incident.ASKED
@@ -188,3 +189,26 @@ def test_the_night_check_does_not_call_an_empty_day_short_for_a_device_that_runs
                              follows=True) == []
     assert [f.rule_id for f in rules.power_rules(asset, PUMP, series, day, params, expected, None,
                                                  occupied={day: "occupied"}, follows=True)] == ["PM-EXPECTED-SILENT"]
+
+
+@pytest.mark.parametrize("phase", ["restated", "opened"])
+def test_an_alert_on_hold_raised_to_p1_rings_at_once(store, phase):
+    # review, 2027-01-01: on hold, its rule's repeats silent, a P2 become a P1 was told to nobody
+    learned(store)
+    villa = Villa([T0 - timedelta(days=2)], [(T0 - timedelta(days=3), "on")])
+    iid = desk.intake(store, overdue(), T0, client=villa, occupancy_reader=lambda: "empty")["incident_id"]
+    assert store.incident(iid)["state"] == Incident.HELD
+    later = T0 + timedelta(minutes=30)
+    res = desk.intake(store, {**overdue(), "phase": phase, "priority": "P1"}, later, client=villa,
+                      occupancy_reader=lambda: "empty")
+    assert {s["to"] for s in res["send"]} >= {"owner", "fm"} and {s["stage"] for s in res["send"]} == {"stronger"}
+    assert store.incident(iid)["state"] == Incident.ASKED
+    # told once, then an alert as any other P1: no second ring at the next look
+    assert not desk.tick(store, later + timedelta(minutes=5), client=villa)["send"]
+
+
+def test_a_p1_is_never_put_on_hold(store):
+    learned(store)
+    villa = Villa([T0 - timedelta(days=2)], [(T0 - timedelta(days=3), "on")])
+    res = desk.intake(store, {**overdue(), "priority": "P1"}, T0, client=villa, occupancy_reader=lambda: "empty")
+    assert res["decision"] == "new" and {s["to"] for s in res["send"]} >= {"owner", "fm"}

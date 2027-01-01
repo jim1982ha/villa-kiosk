@@ -1134,7 +1134,7 @@ still off; an investigation calling a sensor with no value "stopped reporting").
   its promise once: `read_again` (read again after the desk's wait, watched as every close) and `holds` (held while
   the problem lasts: never watched, repeats recorded only, its Automation told to go quiet, its task NOT_A_PROBLEM).
   Telegram's and the VESTA UI's buttons hand over `of_button`, the Cockpit's steps `of_step` (`kiosk.gestures`'
-  `close`); an alert the desk CHASES tells its Automation the same from its first message (`desk.quiet_rules`, once per result and per run: chased,
+  `close`); an alert the desk CHASES tells its Automation the same from its first message (`vesta_shared/in_hand.py`, once per result and per run: chased, on hold,
   or closed Not a problem; owner, 2026-12-12 — VESTA's reminder and escalation replace the rule's repeats; the villa still sends the
   alert itself, and unheard the rule repeats as before); `alert_watch.close(by=)`, `Problems.close_incident(by=)`, `person_done(kind=)`, `closed_in_kiosk(kind=)`,
   `message_format.done_in` and `kiosk_words.closed` take the kind (before: `lasting=` here, `read_again=` there, a
@@ -1915,3 +1915,14 @@ anything, and rewrite the rules that bind it; an imported skill naming `every_5_
   answers local programs (`UI.allowed`), so a script there can use the page; the Home Assistant app accepts the
   Ingress gateway alone. A skill file changed through another Home Assistant app runs with the same limits, not
   switched off. The real separation is checked in the built image only (`tests/container_test.sh`, sections 1, 5, 6).
+
+## What the villa is told of an alert in hand; the villa's package files: one owner each (architecture review, 2027-01-01)
+
+- **`vesta_shared/in_hand.py`.** Which alerts are in hand is the alert desk's (`desk.in_hand`: chased, on hold, taken, Not a
+  problem while it lasts). Which run was told, for how long, when again and when it is over is this module's (`told` after
+  any result, `looked` at the 5-minute look), with its three notes. `UNTIL_OVER` says what the LAST telling was: a
+  reopened alert told for a while again clears it, so its close is said to the villa and the problem back rings. An alert
+  on hold (held_while_expected, or listed on another's card) is in hand: its rule's repeats no longer ring.
+- **`McpClient._packaged(key)`.** The one reader of the villa's package files (`read_guard.PACKAGE_KEYS`: automation,
+  schedule). ha-mcp names only what is made on screen: helpers whose state says all are read from it (HELPERS_BY_STATE),
+  a schedule's hours from its file. A new kind kept in files is a key here, never a second reader.

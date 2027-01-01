@@ -107,3 +107,56 @@ def test_an_alert_vesta_closed_rings_when_it_comes_back():
     over = R.in_hand_no_more(403, RULE, ["s.a"])
     v.hears("vesta_alert_quiet", rule_id=over["rule_id"], entities=over["entities"])
     assert not v.silent("s.a") and v.silent("s.b")
+
+
+# ------------------------------------------------------------------------------ the desk and the villa's files together
+def _life(tmp_path, first):
+    """An alert answered `first`, reopened in VESTA 1min later, and the villa hearing all the desk tells it."""
+    from test_alert_desk import BAD, T0, Villa as Devices, desk, event
+    from vesta_shared.problems import Problems
+    from vesta_shared.store import Store
+    store, villa = Store(str(tmp_path / "s.sqlite")), Villa()
+    devices = Devices(**{"lock.front_door": [(T0 - timedelta(minutes=10), "unlocked")]})
+    alert = event(mode="state", bad_states=BAD, priority="P2")
+
+    def hear(res, minutes):
+        villa.now = T0 + timedelta(minutes=minutes)
+        for a in res["actions"]:
+            if a.get("action") == R.QUIET_RULE:
+                villa.hears(R.QUIET_EVENT, rule_id=a["rule_id"], incident_id=a["run"], entities=a["entities"],
+                            priority=a.get("priority"), **({"for_minutes": a["minutes"]} if "minutes" in a else {}))
+        return res
+
+    def look(minutes):
+        devices.now = T0 + timedelta(minutes=minutes)
+        return hear(desk.tick(store, devices.now, client=devices), minutes)
+    iid = hear(desk.intake(store, alert, T0, occupancy_reader=lambda: "occupied"), 0)["incident_id"]
+    hear(desk.reply(store, iid, first, "fm", T0 + timedelta(minutes=6)), 6)
+    Problems(store).reopened_in_kiosk(store.last_task(f"incident:{iid}")["id"], by="Wayan")
+    look(20)
+    return store, villa, devices, look, hear, iid, alert
+
+
+@pytest.mark.parametrize("first", ["not_a_problem", "done"])
+def test_an_alert_reopened_then_over_rings_when_its_problem_comes_back(tmp_path, first):
+    # 2027-01-01: reopened after "Not a problem", its close was never said to the villa: back within 35min, no sound
+    from test_alert_desk import T0
+    store, villa, devices, look, _, iid, alert = _life(tmp_path, first)
+    here = dict(rule=alert["rule_id"], priority="P2")
+    assert villa.silent("lock.front_door", **here)                       # reopened and asked: in hand
+    devices.timeline["lock.front_door"].append((T0 + timedelta(minutes=21), "locked"))
+    for m in range(25, 60, 5):
+        look(m)
+        if store.incident(iid)["closed_at"]:
+            break
+    assert store.incident(iid)["closed_at"]
+    look(m + 5)
+    assert not villa.silent("lock.front_door", **here)
+
+
+def test_a_second_not_a_problem_is_told_until_the_problem_is_over_again(tmp_path):
+    from test_alert_desk import T0, desk
+    store, _, _, _, hear, iid, _ = _life(tmp_path, "not_a_problem")
+    res = hear(desk.reply(store, iid, "not_a_problem", "fm", T0 + timedelta(minutes=22)), 22)
+    (told,) = [a for a in res["actions"] if a.get("action") == R.QUIET_RULE]
+    assert told["run"] and "minutes" not in told

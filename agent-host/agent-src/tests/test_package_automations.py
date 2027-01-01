@@ -40,11 +40,16 @@ def test_an_automation_is_read_wherever_the_villa_keeps_it(monkeypatch):
     with pytest.raises(HAError):
         c.automation_config("automation.nowhere")
     assert s.calls.count("ha_config_get_yaml") == 1
+    # the files read, they are asked first: no refused request for each automation kept there
+    asked = s.calls.count("ha_config_get_automation")
+    assert c.automation_config("automation.packaged") == CFG and s.calls.count("ha_config_get_automation") == asked
+    assert c.automation_config("automation.on_screen")["alias"] == "y"
 
 
-def test_only_the_automations_of_the_package_files_may_be_read():
+def test_only_the_automations_and_schedules_of_the_package_files_may_be_read():
     ok = {"yaml_path": "automation", "file": "packages/*.yaml", "include_content": False, "include_parsed": True}
     assert read_only_refusal("ha_config_get_yaml", ok) is None
+    assert read_only_refusal("ha_config_get_yaml", {**ok, "yaml_path": "schedule"}) is None
     for bad in ({**ok, "file": "secrets.yaml"}, {**ok, "yaml_path": "http"}, {"yaml_path": "automation"}):
         assert read_only_refusal("ha_config_get_yaml", bad), bad
 

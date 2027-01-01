@@ -48,6 +48,7 @@ from vesta_shared.maintenance import takes_up  # noqa: E402  (the villa's mainte
 from vesta_shared.timeutil import day_time_label, moment, moment_key, moment_label, villa_time  # noqa: E402
 from vesta_shared.problems import AGAIN_DAYS, Problems, again_days, incident_runs, problem_name  # noqa: E402  (a problem's lifecycle: one owner)
 from vesta_shared import result as R  # noqa: E402  (what the engine is asked to do: its shape)
+from vesta_shared import in_hand as IH  # noqa: E402  (what the villa is told of the alerts in hand: one owner)
 from vesta_shared import alert_routes as routes  # noqa: E402  (whom an alert reaches: the villa's values read it alike)
 from vesta_shared import script  # noqa: E402  (client, store, settings, zone: one set-up)
 from vesta_shared import skill_settings  # noqa: E402  (rules.yaml, the villa's on top)
@@ -212,7 +213,7 @@ def cockpit_closes(store: Store, out: dict, t: dict | None = None) -> list[int]:
     """Every alert a person closed in the Cockpit since the last look (Notes.KIOSK_CLOSED: Problems.person_done), told
     as a Telegram close is (closed_said): its buttons go in every chat, its line says who, when and its watch. `t`: the
     desk's terms, for a close made before they were carried. A "Not a problem" there quiets its rule as on Telegram
-    (quiet_rules, once the tick's result is made). Their ids."""
+    (IH.looked, once the tick's result is made). Their ids."""
     told = []
     for inc in store.incidents(open_only=False):
         if f'"{Notes.KIOSK_CLOSED}"' not in (inc.get("payload") or ""):
@@ -437,106 +438,18 @@ def occupancy(client=None) -> str:
 alert_keys = W.keys
 
 
-#: The rule's run last told to go quiet for an alert (quiet_rules): the desk's own note, so a run is told once
-QUIETED = "quieted_run"
-#: ...when it was last told (told again while VESTA has the alert: still_ours), and the run told for as long as its
-#: problem lasts ("Not a problem")
-QUIETED_AT, QUIETED_OVER = "quieted_at", "quieted_until_over"
 #: The alerts that came during maintenance mode and were not taken up: {alert key: {ev, at}} (waited)
 WAITING = "alert-desk:waiting"
 
 
 def in_hand(inc: dict) -> bool:
-    """VESTA has alert `inc` in hand: chased (asked, reminded, escalated), taken with Open Ticket (its rule started
-    again would ring for it), or closed "Not a problem" while it lasts. A visit is not (the villa hears of it through its own script: visit_told)."""
+    """VESTA has alert `inc` in hand: chased (asked, reminded, escalated), on hold (VESTA asks by itself when its time
+    comes: owner, 2026-12-31, "once it has reached the owner, stop ringing the phone regularly"), taken with Open Ticket,
+    or closed "Not a problem" while it lasts. A visit is not (the villa hears of it through its own script: visit_told).
+    What the villa is then told, and when: vesta_shared.in_hand."""
     if moment(W.lasting_since(inc)) is not None:
         return True
-    return inc.get("state") in (*Incident.CHASED, Incident.TAKEN) and not notes_of(inc).get(VISIT)
-
-
-def _touched(out: dict) -> list[int]:
-    """Every incident desk result `out` names: its own, and each one its messages, actions, settles or id lists name."""
-    ids: list[int] = []
-    for v in [[out.get("incident_id")]] + [v for v in out.values() if isinstance(v, list)]:
-        for x in v:
-            i = x.get("incident_id") if isinstance(x, dict) else x
-            if isinstance(i, int) and not isinstance(i, bool) and i not in ids:
-                ids.append(i)
-    return ids
-
-
-def quiet_rules(store: Store, out: dict, now: datetime, heard: tuple | None = None) -> dict:
-    """Desk result `out` made (intake, tick, reply): every alert it touched that VESTA now has in hand (in_hand) has its
-    rule's run told to send it again no more (result.quiet_rule), ONCE per run (QUIETED) — the problem's end still
-    reaches VESTA, which says it on the alert's card. Not in hand, nothing: the rule repeats as before. `heard`:
-    (incident, run) of the rule's own alert this result answers — a repeat that got through is a run that never heard
-    (Home Assistant restarted it, or the event was lost): told again, whatever was sent before. `out`, its actions added.
-
-    ⚠️ DECIDED ONCE, WHATEVER MADE IT IN HAND (architecture review, 2026-12-14, item 4): each way an alert became chased
-    had to remember to say so, and two forgot — a held alert asked once people were in, one raised back to a chase — so
-    the rule rang one more repeat before it heard.
-
-    ⚠️ VESTA'S REMINDERS, NOT THE RULE'S REPEATS (owner, 2026-12-12, "one ringing rule": "repeats nobody answered ring
-    as reminders on VESTA's schedule"): the rule's repeat was a new message that rang every 30 minutes saying "New
-    alert". ⚠️ THE VILLA SENDS THE ALERT ITSELF, ALWAYS (owner, 2026-12-12: "critical alerts received on telegram
-    without any agent working: this is a must have. But the agent can re-write an existing notification as soon as the
-    critical alert could have been sent"): told only once VESTA has the alert the villa already sent; never heard (VESTA
-    away), the rule repeats and says its all-clear as before — nothing on the villa waits for this.
-
-    ⚠️ NOT A PROBLEM STOPS THE REPEATS UNTIL THE PROBLEM IS OVER (owner, 2026-11-21: the door left unlocked on purpose
-    was still sent to Telegram every 30 minutes by its rule; owner, 2026-11-23, #225: a day later it started again,
-    the door still unlocked on purpose). The run heard it for the rest of the run (the rule's repeat wait); a repeat
-    that still comes tells it again: one repeat at most gets through."""
-    hid, hrun = heard or (None, None)
-    for iid in _touched(out):
-        inc = store.incident(iid)
-        if not inc or not in_hand(dict(inc)):
-            continue
-        p = notes_of(inc)
-        rule = str(inc["rule_id"] or "")
-        run = str((hrun if iid == hid else None) or p.get("ha_incident") or "")
-        if not rule.startswith("automation.") or not run.startswith(f"{rule}-"):
-            continue
-        over = moment(W.lasting_since(inc)) is not None      # a person's "Not a problem": until the problem is over
-        if iid != hid and p.get(QUIETED_OVER if over else QUIETED) == run:
-            continue                                   # told already, and nothing says that run missed it
-        out.setdefault("actions", []).append(R.quiet_rule(iid, rule, run, None if over else R.QUIET_FOR_MIN,
-                                                          p.get("entities"), inc["severity"]))
-        store.note(iid, {QUIETED: run, QUIETED_AT: now.isoformat(), **({QUIETED_OVER: run} if over else {})})
-    return out
-
-
-def still_ours(store: Store, now: datetime, out: dict) -> None:
-    """Every alert whose rule was told to go quiet for a while (quiet_rules) and that is not over: told again every
-    QUIET_RENEW_MIN, whoever has it now (asked, taken with Open Ticket, a Done not read again yet).
-
-    ⚠️ A STOPPED AGENT NEVER LEAVES AN ALERT SILENT (owner, 2026-12-31): told once, a rule repeated no more until its
-    problem was over, even with VESTA stopped for good an hour later: no reminder from anyone. Told for QUIET_FOR_MIN
-    at a time, it repeats by itself again once VESTA is not heard."""
-    for inc in [*store.incidents(open_only=True), *W.awaiting(store)]:
-        p = notes_of(inc)
-        rule, run = str(inc["rule_id"] or ""), str(p.get(QUIETED) or "")      # the run last told, whichever sent it
-        if not run or not run.startswith(f"{rule}-") or moment(W.lasting_since(inc)) is not None:
-            continue
-        told = moment(p.get(QUIETED_AT)) if p.get(QUIETED_AT) else None
-        if told is None or now - told >= timedelta(minutes=R.QUIET_RENEW_MIN):
-            out.setdefault("actions", []).append(R.quiet_rule(inc["id"], rule, run, R.QUIET_FOR_MIN,
-                                                              p.get("entities"), inc["severity"]))
-            store.note(inc["id"], {QUIETED_AT: now.isoformat()})
-    # ⚠️ OVER IS SAID TO THE VILLA TOO (review, 2026-12-31): most blueprints send no all-clear, so an alert VESTA closed
-    # stayed "in hand" there up to QUIET_FOR_MIN, and the same problem back within it could come without a sound
-    for inc in store.incidents(open_only=False):
-        if not inc.get("closed_at") or QUIETED_AT not in (inc.get("payload") or "") or W.awaiting_read(inc):
-            continue
-        p = notes_of(inc)
-        told = moment(p.get(QUIETED_AT)) if p.get(QUIETED_AT) else None
-        if told is None:
-            continue
-        # (a "Not a problem" told the villa so already: quiet_rules)
-        if now - told < timedelta(minutes=R.QUIET_FOR_MIN) and p.get("entities") and not p.get(QUIETED_OVER) and \
-                str(inc["rule_id"] or "").startswith("automation."):
-            out.setdefault("actions", []).append(R.in_hand_no_more(inc["id"], inc["rule_id"], p["entities"]))
-        store.note(inc["id"], {QUIETED_AT: None})
+    return inc.get("state") in (*Incident.CHASED, Incident.TAKEN, Incident.HELD) and not notes_of(inc).get(VISIT)
 
 
 def _wait(store: Store, ev: dict, now: datetime) -> None:
@@ -631,12 +544,12 @@ PHASES = ("opened", "resolved", "abandoned", "restated", "step")
 
 def intake(store: Store, ev: dict, now: datetime, params: VillaParams | None = None, occupancy_reader=occupancy,
            zone: str | None = None, client=None) -> dict:
-    """An alert from Home Assistant (_intake), its rules told what VESTA has in hand once it is decided (quiet_rules):
+    """An alert from Home Assistant (_intake), its rules told what VESTA has in hand once it is decided (IH.told):
     the rule's own alert (phase "opened") says its run is still repeating."""
     out = _intake(store, ev, now, params, occupancy_reader, zone, client)
     e = normalise(ev)
-    return quiet_rules(store, out, now,
-                       (out.get("incident_id"), e.get("ha_incident")) if e["phase"] == "opened" else None)
+    return IH.told(store, out, now, in_hand,
+                   (out.get("incident_id"), e.get("ha_incident")) if e["phase"] == "opened" else None)
 
 
 def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, occupancy_reader, zone: str | None,
@@ -694,12 +607,12 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
             return explained_no_more(store, cur, route, now, out, context=ev.get("_context_id"))
         # ⚠️ EXPECTED WHILE NOBODY IS IN (owner, 2026-11-12, #167-P2): held, or no longer — before any repeat is told
         if cur["state"] == Incident.HELD or (cur["state"] in Incident.CHASED and does(sev, route) == "chase"):
-            hold = expected(store, notes_of(cur), now, client)
+            hold = expected(store, notes_of(cur), sev, now, client)
             if hold and not (h.blinked and cur["state"] == Incident.HELD):
                 return held(store, cur, hold, now, out, zone, context=ev.get("_context_id"))
-            if not hold and cur["state"] == Incident.HELD:
+            if not hold and cur["state"] == Incident.HELD and not rings_worse(cur, was, sev):
                 return unheld(store, cur, now, route, out, context=ev.get("_context_id"))
-        if worse(was, sev) and cur["state"] in (*Incident.CHASED, Incident.TAKEN):
+        if rings_worse(cur, was, sev):
             return raised(store, cur, now, route, out, context=ev.get("_context_id"))
         if h.blinked:
             # ⚠️ A BLINK CHANGES NOTHING (owner, 2026-12-31, #398: a relay going off, answering, off again was "Still
@@ -731,7 +644,7 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
         return reopen(store, h.incident, ev, now, sev, route, out, zone=zone, notes=h.notes)
     chases = does(sev, route) == "chase"
     cause = explains(store, ev, sev, now) if chases else None
-    hold = expected(store, ev, now, client) if chases and cause is None else None
+    hold = expected(store, ev, sev, now, client) if chases and cause is None else None
     iid = store.new_incident(key, rule_id, eid, sev, ev, now.isoformat())
     carry_to(store, iid, sev, ev)
     # its watch known from the start: a close in the Cockpit before the next tick (architecture review 23, card 1: back
@@ -762,13 +675,26 @@ def worse(was: str, sev: str) -> bool:
     return was in PRIORITIES and sev in PRIORITIES and PRIORITIES.index(sev) < PRIORITIES.index(was)
 
 
+def rings_worse(inc: dict, was: str, sev: str) -> bool:
+    """Alert `inc`, `was` its priority, at `sev` now: does that ring (raised)? One chased or taken, whenever it is worse;
+    one on hold, once it is a P1: never held (expected)."""
+    if inc["state"] == Incident.HELD:
+        return worse(was, sev) and sev == PRIORITIES[0] and cause_id(inc) is None
+    return worse(was, sev) and inc["state"] in (*Incident.CHASED, Incident.TAKEN)
+
+
 def raised(store: Store, inc: dict, now: datetime, route: dict, out: dict, context: str | None = None) -> dict:
     """Open, chased alert `inc` alerted again at a higher priority: ⚠️ WORSE RINGS (owner, 2026-12-31): a P2 become a P1
     was a quiet line of its card. Told to everyone its new priority reaches, its chase from the start again unless a
-    person answered already (`reply`). ⚠️ TAKEN WITH OPEN TICKET TOO (owner, 2026-12-31): it rings once, its ticket and
+    person answered already (`reply`); on hold, asked from now. ⚠️ TAKEN WITH OPEN TICKET TOO (owner, 2026-12-31): it rings once, its ticket and
     who has it unchanged, nobody chased."""
     taken = inc["state"] == Incident.TAKEN
-    if not inc.get("reply") and not taken:
+    if inc["state"] == Incident.HELD:
+        store.note(inc["id"], drop=(Notes.HELD,))
+        store.move(inc["id"], (Incident.HELD,), Incident.ASKED, asked_at=now.isoformat(), assignee=CHASE["asks"])
+        out["actions"].append(R.faults_changed())          # its fault leaves the tablet's Watch
+        inc = dict(store.incident(inc["id"]))
+    elif not inc.get("reply") and not taken:
         store.move(inc["id"], Incident.CHASED, Incident.ASKED, asked_at=now.isoformat(), assignee=CHASE["asks"])
     said = about(inc, say("raised", priority=inc["severity"]))
     out["ha_messages"] = [R.ha_message(inc["id"], context=context, stage="stronger", **said)]
@@ -924,11 +850,11 @@ def explained_no_more(store: Store, inc: dict, route: dict, now: datetime, out: 
     return out
 
 
-def expected(store: Store, p: dict, now: datetime, client) -> demand.Hold | None:
+def expected(store: Store, p: dict, sev: str, now: datetime, client) -> demand.Hold | None:
     """Whether an alert (its event, or its incident's notes `p`) is expected now: a reason held while expected
     (HELD_REASONS) about a device that runs only when people are in, people in for less than it needs since its last run
-    (vesta_shared.demand.hold, read through `client`). None — an alert as any other — otherwise, or when unread."""
-    if client is None or p.get("reason") not in HELD_REASONS:
+    (vesta_shared.demand.hold, read through `client`), and never a P1 (`sev`), as explains. None — an alert as any other — otherwise, or when unread."""
+    if client is None or sev == PRIORITIES[0] or p.get("reason") not in HELD_REASONS:
         return None
     return demand.hold(store, client, occupancy_now.sensor(), (named_in(p) or [""])[0], now)
 
@@ -998,7 +924,7 @@ def still_held(store: Store, inc: dict, now: datetime, client, out: dict, zone: 
         return
     if client is None:
         return
-    hold = expected(store, notes_of(inc), now, client)
+    hold = expected(store, notes_of(inc), inc["severity"], now, client)
     if hold:
         sub = {"actions": [], "send": []}
         held(store, inc, hold, now, sub, zone)
@@ -1617,7 +1543,7 @@ def restated(store: Store, ev: dict, now: datetime) -> dict:
     # saved with P3 changed the number only; the FM was still reminded until the rule alerted again
     _reprioritised(store, cur, p, sev, now, route, out)
     now_is = dict(store.incident(cur["id"]))
-    if worse(cur["severity"], sev) and now_is["state"] in (*Incident.CHASED, Incident.TAKEN) and cause_id(now_is) is None:
+    if rings_worse(now_is, cur["severity"], sev):
         raised(store, now_is, now, route, out)
         out.pop("ha_messages", None)                 # the rule sent no message of its own to take over
     store.audit("alert-desk", "restated", {"incident": cur["id"], "priority": sev})
@@ -2318,9 +2244,9 @@ def cameras_near(recent: list[dict]) -> list[str]:
 
 def reply(store: Store, iid: int, option: str, sender_role: str, now: datetime, params: VillaParams | None = None,
           name: str | None = None, place: str = mf.ON_TELEGRAM) -> dict:
-    """A person's answer to incident `iid` (_reply), its rule told once VESTA has it in hand (quiet_rules: a "Not a
+    """A person's answer to incident `iid` (_reply), its rule told once VESTA has it in hand (IH.told: a "Not a
     problem" that holds)."""
-    return quiet_rules(store, _reply(store, iid, option, sender_role, now, params, name, place), now)
+    return IH.told(store, _reply(store, iid, option, sender_role, now, params, name, place), now, in_hand)
 
 
 def _reply(store: Store, iid: int, option: str, sender_role: str, now: datetime, params: VillaParams | None,
@@ -2542,11 +2468,8 @@ def quiet_since(inc: dict, p: dict) -> datetime:
 
 
 def tick(store: Store, now: datetime, params: VillaParams | None = None, client=None, zone: str | None = None) -> dict:
-    """Every 5 minutes (_tick), the rules of the alerts it touched told once VESTA has them in hand (quiet_rules: a held
-    alert asked now, a "Not a problem" in the Cockpit), those told before told again (still_ours)."""
-    out = quiet_rules(store, _tick(store, now, params, client, zone), now)
-    still_ours(store, now, out)
-    return out
+    """Every 5 minutes (_tick), the villa told what VESTA has in hand now, has still, and has no more (IH.looked)."""
+    return IH.looked(store, _tick(store, now, params, client, zone), now, in_hand)
 
 
 def _tick(store: Store, now: datetime, params: VillaParams | None, client, zone: str | None) -> dict:
