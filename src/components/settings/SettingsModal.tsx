@@ -245,7 +245,7 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
           on={v.highlightInteractive} onChange={(highlightInteractive) => slice.set({ highlightInteractive })}
           icon={<MousePointerClick size={16} />} label="Selectable Glow" />
         {can("editConfig") && (
-          <OnOffToggle ariaLabel="Room glow and camera cones" title="Room glow and camera cones, on every device"
+          <OnOffToggle ariaLabel="Room Glow and Camera Cones" title="Room Glow and Camera Cones, on every device"
             on={v.roomGlowAndCones} onChange={(roomGlowAndCones) => slice.set({ roomGlowAndCones })}
             icon={<Radar size={16} />} label="Room Glow" tip={<>
               Illuminates the room when a sensor is triggered: red for a detection, green for an open door, amber for

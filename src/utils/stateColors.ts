@@ -9,7 +9,7 @@ import { contactOf, UNKNOWN_STATES } from "./deviceHealth";
  *  state the device was in, and never "unknown" or "unavailable" — historySource opens a window with it, a history
  *  bar paints it NOT_KEPT_COLOR and words it NOT_KEPT_WORDS (owner, 2026-10-20). */
 export const NOT_KEPT = "\u0000not_kept";
-export const NOT_KEPT_WORDS = "No longer kept";
+export const NOT_KEPT_WORDS = "Not Retained";
 /** A history's stretch BEFORE the device's first record (a sensor added this afternoon): not a state either, worded
  *  NO_RECORD_WORDS, painted NOT_KEPT_COLOR (owner, 2026-10-24: the presence chart's time before its stage sensor
  *  existed was the grey of "Empty", and read as an empty villa). */

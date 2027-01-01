@@ -1,14 +1,14 @@
 {
   "_what": "The villa's settings, written down ONCE (architecture review round 17, 2026-11-03): the settings every tablet shares (device-config.json) that hold one value each. The Kiosk's app builds from each row its default (AppConfig DEFAULT_CONFIG), how it reads the villa's copy and its empty (deviceConfig SHARED_KEYS) and the name a change from another tablet is told by (configSlice SETTING_NAMES): src/config/villaSettings.ts. The add-on's server (rootfs/usr/bin/supervisor-proxy.py) reads its defaults and bounds here instead of copies. Before, one setting was written in eight places, and a bound copied into the server could drift from the app's. `kind`: number (any finite number), int (a whole number from `min` to `max`; a number out of range is kept at the nearest bound, a fraction as its whole part), text, entity (an entity id as agent-contract.json `entityPattern` names one, or \"\" for none), switch (true or false), record (an object, read over `default`). A value of another kind is not kept: the setting reads its default. The app (src/config/villaSettings.ts keptVillaValue) and the server (supervisor-proxy.py _villa_keep, on every save) keep a value by the same rule (owner approved, 2026-11-20). `name`: what the setting's control is called on screen. tests/oracles/shared_config_keys.mjs and tests/store-doors.py read it.",
   "settings": {
-    "latitude": {"kind": "number", "default": 0, "name": "The villa's location"},
-    "longitude": {"kind": "number", "default": 0, "name": "The villa's location"},
-    "northOffsetDeg": {"kind": "number", "default": 0, "name": "Model north offset"},
-    "presenceSensor": {"kind": "entity", "default": "", "name": "Villa presence"},
-    "recordsKeptDays": {"kind": "int", "default": 365, "min": 0, "max": 3650, "name": "Days records are kept"},
-    "roomGlowAndCones": {"kind": "switch", "default": true, "name": "Room glow"},
-    "maintenanceMode": {"kind": "switch", "default": false, "name": "Maintenance mode"},
-    "fmContract": {"kind": "record", "default": {"monthlyCap": 0, "warnAtPercent": 0}, "name": "Spend settings"}
+    "latitude": {"kind": "number", "default": 0, "name": "Villa Location"},
+    "longitude": {"kind": "number", "default": 0, "name": "Villa Location"},
+    "northOffsetDeg": {"kind": "number", "default": 0, "name": "Model North Offset"},
+    "presenceSensor": {"kind": "entity", "default": "", "name": "Villa Presence"},
+    "recordsKeptDays": {"kind": "int", "default": 365, "min": 0, "max": 3650, "name": "Record Retention (Days)"},
+    "roomGlowAndCones": {"kind": "switch", "default": true, "name": "Room Glow"},
+    "maintenanceMode": {"kind": "switch", "default": false, "name": "Maintenance Mode"},
+    "fmContract": {"kind": "record", "default": {"monthlyCap": 0, "warnAtPercent": 0}, "name": "Spend Parameters"}
   },
   "_fullScreenSeconds": "How long a full-screen announcement holds the screen (device-config.json `fullScreen`: [{title, seconds}]): whole seconds from `min` to `max`; `default` is a newly picked one's, and the time an older Kiosk's one time for all is read as when it was not one the field took. An item with another time is left out, by the app and the server alike. `slider`: what Settings › Messages' slider picks (owner, 2026-12-19: \"a consistent slider … by steps of 5sec, between 5 and 60sec\"); a time kept outside it stays as it is until the slider is moved.",
   "fullScreenSeconds": {"default": 60, "min": 1, "max": 600, "slider": {"min": 5, "max": 60, "step": 5}},

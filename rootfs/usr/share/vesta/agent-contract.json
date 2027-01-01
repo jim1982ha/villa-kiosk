@@ -835,7 +835,7 @@
       "label": "Owner",
       "short": "Owner",
       "initials": "O",
-      "description": "Everything at a glance: protection, energy, water, internet.",
+      "description": "Overview: security, energy, water and internet.",
       "reads": {
         "domains": "all",
         "deniedTypes": [],
@@ -847,7 +847,7 @@
       "label": "Facility Manager",
       "short": "FM",
       "initials": "FM",
-      "description": "On-site view: device health, batteries, what needs attention.",
+      "description": "On-site operations: device status, batteries and open faults.",
       "formerLabels": ["Facility manager"],
       "reads": {
         "domains": ["light", "climate", "lock", "camera", "cover", "fan", "binary_sensor", "sensor", "media_player", "switch", "input_boolean", "assist_satellite", "sun", "scene", "weather", "image"],
@@ -860,7 +860,7 @@
       "label": "Guest",
       "short": "Guest",
       "initials": "G",
-      "description": "Enjoy the villa: comfort, lights, music and doors.",
+      "description": "Comfort, lighting, music and door control.",
       "reads": {
         "domains": ["light", "climate", "lock", "cover", "fan", "binary_sensor", "sensor", "media_player", "switch", "input_boolean", "assist_satellite", "sun", "scene", "weather"],
         "deniedTypes": ["camera", "binary_sensor"],
