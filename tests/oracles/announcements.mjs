@@ -546,7 +546,7 @@ ck("full screen, the night look: its title, all it says, its photo large, its bu
    && fullHtml.includes(">🔔 Visitor at Gate A</h2>")
    && /class="photo-row photo-row-lead"><figure class="photo-tile">[\s\S]*?<img src="\/announcement-photo\/x\.jpg"/.test(fullHtml)
    && fullHtml.includes("Gate A</p>") && fullHtml.includes("⚠️ New alert") && fullHtml.includes(">🔓 Unlock</button>")
-   && /aria-label="Close, it closes by itself in 24s"/.test(fullHtml) && fullHtml.includes(">Closes in 24s<"), fullHtml);
+   && /aria-label="Close. Closes automatically in 24s"/.test(fullHtml) && fullHtml.includes(">Closes in 24s<"), fullHtml);
 ck("  ...no \"To:\" line: whom Telegram sent it to, never who is looking (it read \"To: FM\" on the owner's tablet)",
    !/To: FM/.test(fullHtml));
 const nightRing = /class="announcement-night-left" stroke-dasharray="([\d.]+) ([\d.]+)"/.exec(fullHtml);

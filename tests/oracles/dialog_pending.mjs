@@ -195,7 +195,7 @@ console.log("\n  a half-typed number writes nothing:");
 
 console.log("\n  a number that is none is said (it went back to the one before with no word):");
 {
-  const LINE = '"Latitude" needs a number: the one before was kept.';
+  const LINE = 'Invalid value for "Latitude": a number is required. The previous value was kept.';
   const typed = (text) => act(() => lat.set(text, null, LINE));
   await render(app(h(Advanced)));
   const before = config.latitude;

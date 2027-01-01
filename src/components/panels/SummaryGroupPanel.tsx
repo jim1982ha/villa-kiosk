@@ -134,7 +134,7 @@ export default function SummaryGroupPanel({
           room's most-used shortcut needed a scroll. One tap sets the room, so they lead; the devices follow. */}
       {!!roomScenes?.length && (
         <div className="summary-room-scenes" ref={scenesRef}>
-          <div className="section-title">Scenes for this room</div>
+          <div className="section-title">Room Scenes</div>
           <div className="summary-room-scenes-row">
             {roomScenes.map((s) => (
               <Button icon={<Sparkles size={16} />} key={s.entityId} disabled={!canControl}
@@ -143,9 +143,9 @@ export default function SummaryGroupPanel({
           </div>
         </div>
       )}
-      {rows.length === 0 && <EmptyLine>No devices in this group.</EmptyLine>}
+      {rows.length === 0 && <EmptyLine>No Devices in This Group</EmptyLine>}
       {splits && (
-        <SegmentedGroup ariaLabel="Group by" className="summary-grouping" active={grouping} onChange={setGrouping} options={[
+        <SegmentedGroup ariaLabel="Group By" className="summary-grouping" active={grouping} onChange={setGrouping} options={[
           { key: "room", label: <><MapPin size={16} /> Per Room</> },
           { key: "floor", label: <><Building2 size={16} /> Per Floor</> },
         ]} />
@@ -159,7 +159,7 @@ export default function SummaryGroupPanel({
         <>
           {/* what each heading means is behind its (i), which a tap opens: it was a hover text (UI scan, 2026-11-10) */}
           <div className="summary-offmap-heading">
-            <TipTitle title="Not on the map" tip="The villa's system has these devices, but the villa's 3D model has no object for them." />
+            <TipTitle title="Not on the Map" tip="These devices exist in the villa's system, but the villa's 3D model contains no object for them." />
           </div>
           {renderRooms(offMap)}
         </>
@@ -167,7 +167,7 @@ export default function SummaryGroupPanel({
       {notInHa.length > 0 && (
         <>
           <div className="summary-offmap-heading summary-notinha-heading">
-            <TipTitle title={NOT_IN_HA} tip="The villa's 3D model has objects named after these devices, but the villa's system has no such device: it was removed there, or renamed. Update the model, or add the device back." />
+            <TipTitle title={NOT_IN_HA} tip="The villa's 3D model contains objects named after these devices, but the devices do not exist in the villa's system: they were removed or renamed. Update the model, or add the devices again." />
           </div>
           {renderRooms(notInHa)}
         </>

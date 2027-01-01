@@ -129,10 +129,10 @@ console.log("\n  Advanced Settings, the add-on out of reach:");
   await act(() => sleep(PUSHED));                    // the push is scheduled once the edit has rendered
   ck("the relabel stays on this tablet, and the Facility's words say it is only here",
      label("light.a") === "Hall light" && cfg.saveProblem === UNSAVED_LINE, { shows: label("light.a"), said: cfg.saveProblem });
-  raised = [UNSAVED_LINE, '"Latitude" needs a number: the one before was kept.'];
+  raised = [UNSAVED_LINE, 'Invalid value for "Latitude": a number is required. The previous value was kept.'];
   await render(tree());
   ck("  ...one notice for it, however many say the same words, beside any other problem",
-     JSON.stringify(said()) === JSON.stringify([UNSAVED_LINE, '"Latitude" needs a number: the one before was kept.']), said());
+     JSON.stringify(said()) === JSON.stringify([UNSAVED_LINE, 'Invalid value for "Latitude": a number is required. The previous value was kept.']), said());
   ck("  ...a line raised by name passes by itself, one a store holds stands while it is true",
      notices[0].props.passes === false && notices[1].props.passes === true, notices.map((n) => n.props.passes));
   raised = [];

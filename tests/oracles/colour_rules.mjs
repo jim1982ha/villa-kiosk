@@ -200,7 +200,7 @@ const controlPill = (id, entity, power, rule) => {
 const { stateFill, leadsTo } = await import("@/utils/stateColors");
 const button = (on) => draw(h(PowerToggle, { on, leads: leadsTo("light.x", on ? "off" : "on", PLAIN_STATUS), onClick: () => {} }));
 ck("  ...the power button says what a tap does in words, in the colour of where it leads, never a category's",
-   button(true).includes("Turn off") && button(false).includes("Turn on")
+   button(true).includes("Turn Off") && button(false).includes("Turn On")
    && [button(true), button(false)].every((b) => /class="big-toggle action"/.test(b) && !/--cat-|--device-/.test(b))
    && button(true).includes(`--leads:${STATUS_COLOR.rest}`) && button(false).includes(`--leads:${STATUS_COLOR.active}`), button(true));
 ck("  ...every action wears where it leads: Lock door and Close red, Unlock door and Open green",

@@ -62,7 +62,7 @@ export function typedNumber<W>(
   return {
     value: (field.value as string | undefined) ?? stored,
     onChange: (e: ChangeEvent<HTMLInputElement>) =>
-      field.set(e.target.value, write(e.target.value), `"${name}" needs ${needs}: the one before was kept.`),
+      field.set(e.target.value, write(e.target.value), `Invalid value for "${name}": ${needs} is required. The previous value was kept.`),
     onBlur: field.flush,
     onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter") field.flush(); },
   };

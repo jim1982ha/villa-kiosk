@@ -103,7 +103,7 @@ function NowView({ station, r }: { station: WeatherStation; r: Readings }) {
       {r.t !== undefined && (
         <div className="weather-feels">
           <div>
-            <div className="eyebrow">How it feels</div>
+            <div className="eyebrow">Comfort Level</div>
             <div className="weather-headline">{comfortHeadline(r.t, r.dew, r.wind)}</div>
           </div>
           <div className="weather-big">{f1(r.t)}°</div>
@@ -154,7 +154,7 @@ function NowView({ station, r }: { station: WeatherStation; r: Readings }) {
             </div>
           </Tile>
         )}
-        {(r.rainToday !== undefined || r.rate !== undefined) && <Tile title="Rain gauge" k="rain"><RainGauge r={r} /></Tile>}
+        {(r.rainToday !== undefined || r.rate !== undefined) && <Tile title="Rain Gauge" k="rain"><RainGauge r={r} /></Tile>}
         {(r.uv !== undefined || r.solar !== undefined) && <Tile title="Sun & UV" k="uv"><SunUv r={r} peak={uvPeak} /></Tile>}
       </div>
 
@@ -279,8 +279,8 @@ export function RainGauge({ r }: { r: Readings }) {
         <text x="66" y="10" className="tube-unit">{u}</text>
       </svg>
       <div className="weather-gauge-read">
-        {r.rainMonth !== undefined && <div><span>This month</span><b>{f1(r.rainMonth)} {u}</b></div>}
-        {r.rainYear !== undefined && <div><span>This year</span><b>{f1(r.rainYear)} {u}</b></div>}
+        {r.rainMonth !== undefined && <div><span>This Month</span><b>{f1(r.rainMonth)} {u}</b></div>}
+        {r.rainYear !== undefined && <div><span>This Year</span><b>{f1(r.rainYear)} {u}</b></div>}
       </div>
     </div>
     </div>
@@ -330,7 +330,7 @@ export function SunUv({ r, peak }: { r: Readings; peak: { v: number; t: number }
         </>
       )}
       <div className="weather-uv-foot">
-        {peak && <div><span>Peak today</span><b>{f0(peak.v)} at {fmtChartTime(peak.t)}</b></div>}
+        {peak && <div><span>Peak Today</span><b>{f0(peak.v)} at {fmtChartTime(peak.t)}</b></div>}
         {r.solar !== undefined && (
           <div>
             <span>Sunshine</span>

@@ -101,7 +101,7 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
   };
   const quiet = press(false);
   ck("a press on a quiet siren sounds nothing: it asks, naming the camera",
-     quiet.calls.length === 0 && quiet.asked.length === 1 && quiet.asked[0].confirmLabel === "Sound siren"
+     quiet.calls.length === 0 && quiet.asked.length === 1 && quiet.asked[0].confirmLabel === "Activate Siren"
      && quiet.asked[0].message.includes("Example Gate Camera"), quiet);
   quiet.asked[0].run();
   ck("  ...and only the person's yes sounds it, once", JSON.stringify(quiet.calls) === JSON.stringify(["siren.turn_on siren.cam_siren"]), quiet.calls);

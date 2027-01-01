@@ -48,7 +48,7 @@ export function useHistoryRange(
 ): { range: HistoryRange; picker: ReactNode } {
   const { key, picker } = useSegmentedChoice(
     RANGES.map((r) => ({ key: r.key, label: r.label, title: r.title, disabled: greyed.includes(r.key) })),
-    DEFAULT_KEY, "History range", layout, useContext(SharedRange));
+    DEFAULT_KEY, "History Range", layout, useContext(SharedRange));
   return { range: historyRange(key), picker };
 }
 
@@ -124,7 +124,7 @@ export function HistoryHeader({ title, picker, step, about, note }: { title: str
  *  device panel's header and the Weather and Energy windows' chart heads (owner, 2026-10-20). ⚠️ AND ITS (i) (owner,
  *  2026-11-05): what the chart shows and what it may not (chartUtils.chartAbout), on every chart, the app's one (i). */
 export function ChartStep({ words, about }: { words: string; about: string }) {
-  return <span className="chart-step"><span className="chart-step-sep"> · </span>{words}<InfoTip label="What this chart shows" className="chart-about">{about}</InfoTip></span>;
+  return <span className="chart-step"><span className="chart-step-sep"> · </span>{words}<InfoTip label="Chart Description" className="chart-about">{about}</InfoTip></span>;
 }
 
 /** Where the villa's system's finer record begins (historySource.keptFrom, read once an hour), for a chart's (i);

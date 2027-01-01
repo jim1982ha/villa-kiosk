@@ -41,27 +41,27 @@ import type { Category } from "@/types/scene.types";
  *  beside the fault's amber; every "needs attention" mark is amber now, and what must be acted on now pulses
  *  (deviceActivity.URGENT_MARKS), drawn here with the same pulse (`urgent`, 08-shared.css). */
 const BADGE_ITEMS: { label: string; state: DeviceSurfaceState; mark?: BadgeMark; linkPill?: LinkPill; note: string; pulse?: boolean }[] = [
-  { label: "Off", state: "off", note: "Plain square, icon in the device's colour, resting" },
-  { label: "On", state: "active", note: "Tinted in the device's colour, on, or working" },
-  { label: "Bottom-right pill", state: "off", linkPill: "on",
-    note: "The device linked to it, filled when on, hollow when off, or its own problem with the same marks" },
-  { label: "Top-right dot", state: "active", mark: "active", note: "In use, motion seen, a door open, a lock unlocked" },
+  { label: "Off", state: "off", note: "Plain square, icon in the device's colour: inactive" },
+  { label: "On", state: "active", note: "Square in the device's colour: on or in operation" },
+  { label: "Bottom-Right Pill", state: "off", linkPill: "on",
+    note: "Linked device: filled when on, hollow when off, or its own fault with the same marks" },
+  { label: "Top-Right Dot", state: "active", mark: "active", note: "In use, motion detected, door open, lock unlocked" },
   { label: "Amber \"!\"", state: "off", mark: "fault",
-    note: "Something needs attention: an open fault, or an alarm (a leak, smoke, a low battery, a jammed lock, a critical door left unlocked)" },
-  { label: "Amber \"?\"", state: "unavailable", mark: "critical", note: "A critical device has gone silent" },
+    note: "Attention required: an open fault, or an alarm (leak, smoke, low battery, jammed lock, critical door left unlocked)" },
+  { label: "Amber \"?\"", state: "unavailable", mark: "critical", note: "A critical device is not responding" },
   { label: "Pulsing", state: "active", mark: "alarm", pulse: true,
-    note: "Act now: an alarm, or a critical device gone silent. An open fault does not pulse" },
-  { label: "Grey \"?\"", state: "unavailable", mark: "lost", note: "No contact, the square is faded" },
-  { label: "Grey \"z\"", state: "off", mark: "asleep", note: "Asleep by design, its last report is shown" },
+    note: "Immediate action required: an alarm, or a critical device not responding. An open fault does not pulse" },
+  { label: "Grey \"?\"", state: "unavailable", mark: "lost", note: "Not responding, the square is faded" },
+  { label: "Grey \"z\"", state: "off", mark: "asleep", note: "Standby between reports, the last report is shown" },
   { label: "Blue \"…\"", state: "off", mark: "moving", note: "Moving, locking, opening, closing" },
 ];
 
 /** A room chip: its number's colour is the room's health (summaryLook.roomHealth → colors.healthPill). */
 const CHIP_COUNTS: { label: string; health: RoomHealth; note: string }[] = [
-  { label: "Green number", health: "ok", note: "All right, every device is reporting and nothing needs attention" },
-  { label: "Grey number", health: "unavailable", note: "No contact with a device in the room" },
-  { label: "Amber number", health: "alert",
-    note: "Something in the room needs attention: an alarm, a critical device gone silent or an open fault, shown before grey" },
+  { label: "Green Number", health: "ok", note: "Normal: all devices are reporting and none requires attention" },
+  { label: "Grey Number", health: "unavailable", note: "A device in the room is not responding" },
+  { label: "Amber Number", health: "alert",
+    note: "Attention required in the room: an alarm, a critical device not responding or an open fault. Takes priority over grey" },
 ];
 
 /** The status colours, as every pill, history bar, switch and 3D object paints them (utils/stateColors
@@ -70,19 +70,19 @@ const CHIP_COUNTS: { label: string; health: RoomHealth; note: string }[] = [
  *  "at rest, or detected" and nothing else (owner, 2027-01-01), grey offline, amber "needs attention" (an error too), what is urgent
  *  pulsing. */
 const STATUS_ITEMS: { label: string; swatch: string; note: string }[] = [
-  { label: "On, or all well", swatch: STATUS_COLOR.active,
-    note: "On, open, unlocked (a critical door too, its problem is its amber \"!\"), armed. Also nothing to report: no motion, villa empty, no leak, connected" },
-  { label: "Off, or detected", swatch: STATUS_COLOR.rest, note: "Off, closed, locked, disarmed. Also motion detected, villa occupied. It is never a problem: a problem is amber" },
+  { label: "On or Normal", swatch: STATUS_COLOR.active,
+    note: "On, open, unlocked (including a critical door, whose alarm is the amber \"!\"), armed. Also normal conditions: no motion, villa empty, no leak, connected" },
+  { label: "Off or Detected", swatch: STATUS_COLOR.rest, note: "Off, closed, locked, disarmed. Also motion detected, villa occupied. Red never indicates a fault: a fault is amber" },
   // ONE entry for the one meaning (owner, 2026-11-15): moving, and a cover part of the way open (panelRules.PARTIALLY_OPEN);
   // a player playing or paused too (owner, 2026-12-12)
-  { label: "In between", swatch: STATUS_COLOR.transitional,
+  { label: "In Transition", swatch: STATUS_COLOR.transitional,
     note: "Moving (opening, closing, locking, arming), a curtain, blind or shutter partly open, a player playing or paused, a ticket in progress" },
-  { label: "Needs attention", swatch: STATUS_COLOR.warn,
-    note: "A leak or smoke, a jammed lock, a fault, a critical device offline, the \"!\" of a critical door left unlocked, an action that failed. What is urgent pulses: act now" },
-  { label: "Offline", swatch: STATUS_COLOR.unavailable, note: "No contact with the device, or with the villa's system" },
-  { label: "No value", swatch: STATUS_COLOR.noValue, note: "The device answers with no value to give right now" },
+  { label: "Requires Attention", swatch: STATUS_COLOR.warn,
+    note: "A leak or smoke, a jammed lock, a fault, a critical device offline, the \"!\" of a critical door left unlocked, a failed action. Urgent items pulse: immediate action required" },
+  { label: "Offline", swatch: STATUS_COLOR.unavailable, note: "The device or the villa's system is not responding" },
+  { label: "No Value", swatch: STATUS_COLOR.noValue, note: "The device responds but provides no current value" },
   // the same empty track, said apart (stateColors.NOT_KEPT_COLOR)
-  { label: "Not kept", swatch: NOT_KEPT_COLOR, note: "A history older than the villa's system keeps" },
+  { label: "Not Retained", swatch: NOT_KEPT_COLOR, note: "History older than the retention period of the villa's system" },
 ];
 
 /** The badges' size: one step of the top bar's Smaller and Bigger, and of this tab's. Clamped to the shared
@@ -108,7 +108,7 @@ export function shownFamilies(role: Role | null, access: Pick<DeviceAccess, "fam
 }
 
 /** The tab's name, in Advanced Settings and in Settings alike. */
-export const MAP_KEYS_TAB = "Map keys";
+export const MAP_KEYS_TAB = "Map Keys";
 
 /** What the Map keys tab needs from the page: the families to list, which view is shown, the two ways out of it. */
 export interface MapKeysProps {
@@ -134,17 +134,17 @@ export default function MapKeys({ listable, onListCategory, onShowTips, has3d }:
   return (
     <>
         {/* the badges' size: a guest's only way to it (its top bar has no Smaller and Bigger: permissions.simpleTopBar) */}
-        <div className="section-title">Badge size</div>
+        <div className="section-title">Badge Size</div>
         <div className="map-size">
-          <Button icon={<Minus size={18} />} label="Smaller badges" onClick={() => size.step(false)} disabled={!size.canSmaller}> Smaller</Button>
+          <Button icon={<Minus size={18} />} label="Smaller Badges" onClick={() => size.step(false)} disabled={!size.canSmaller}> Smaller</Button>
           <span className="map-size-value">{Math.round(size.scale * 100)}%</span>
-          <Button icon={<Plus size={18} />} label="Bigger badges" onClick={() => size.step(true)} disabled={!size.canBigger}> Bigger</Button>
+          <Button icon={<Plus size={18} />} label="Larger Badges" onClick={() => size.step(true)} disabled={!size.canBigger}> Larger</Button>
         </div>
-        <div className="section-title">Device category (badge colour when on)</div>
+        <div className="section-title">Device Category (Badge Colour When On)</div>
         <p className="muted body-text" style={{ marginTop: 4 }}>
-          A device's badge is plain at rest, its icon in its category
-          colour, the whole square takes the colour once it is on. The list
-          icon beside a category lists its devices.
+          The badge of an inactive device is plain, with its icon in the category
+          colour. The whole square takes the colour when the device is on. The list
+          icon beside a category displays its devices.
         </p>
         <div className="legend-grid">
           {CATEGORY_ORDER.map((c) => (
@@ -163,10 +163,10 @@ export default function MapKeys({ listable, onListCategory, onShowTips, has3d }:
           ))}
         </div>
 
-        <div className="section-title">On the map (badge state)</div>
+        <div className="section-title">Badge Status on the Map</div>
         <p className="muted body-text" style={{ marginTop: 4 }}>
-          The square says what a device does. The top-right pill is the
-          device itself: what is wrong with it, the most urgent first.
+          The square indicates the device's activity. The top-right pill indicates
+          the device's own condition, the most urgent first.
         </p>
         <div className="legend-grid">
           {BADGE_ITEMS.map((b) => (
@@ -190,15 +190,15 @@ export default function MapKeys({ listable, onListCategory, onShowTips, has3d }:
         </div>
 
         {/* Drawn from the same owner as the chip's number: healthPill. */}
-        <div className="section-title">Room chips (zoomed out)</div>
+        <div className="section-title">Room Chips (Zoomed Out)</div>
         <p className="muted body-text" style={{ marginTop: 4 }}>
-          A room's name with its number of devices. The number's colour says
-          whether the room is all right.
-          Rooms too close together share one chip: it shows the busiest room,
+          A chip displays the room's name and its number of devices. The number's
+          colour indicates the room's status.
+          Rooms located close together share one chip: it displays the busiest room,
           with a small "+3" on its bottom edge for the other rooms. Tap the +3
-          to see every room, each with its own number, and the "−" to fold it
-          again. The +3 takes the colour of anything wrong in the rooms it
-          hides. {has3d ? "Tap a room's line to go to that room." : "Tap a room's line to show its controls."}
+          to display every room, each with its own number, and the "−" to collapse
+          the list. The +3 takes the colour of any abnormal status in the rooms it
+          hides. {has3d ? "Tap a room's line to go to that room." : "Tap a room's line to display its controls."}
         </p>
         <div className="legend-grid">
           {CHIP_COUNTS.map((n) => (
@@ -219,9 +219,9 @@ export default function MapKeys({ listable, onListCategory, onShowTips, has3d }:
             ⚠️ THE PICTURES HAVE THEIR OWN KEYS (owner, 2026-12-06): this told a pictures device how to fly and walk.
             Their buttons' keys are PictureView's PictureButton: an arrow moves, Enter taps, holding Enter holds. */}
         {has3d ? (<>
-        <div className="section-title">Moving around with a keyboard</div>
+        <div className="section-title">Keyboard Navigation</div>
         <p className="muted body-text" style={{ marginTop: 4 }}>
-          Bird's-eye view, hold a key to keep moving{config.naturalScrolling ? " (Natural scroll is on)" : " (Natural scroll is off)"}:
+          Bird's-eye view, hold a key for continuous movement{config.naturalScrolling ? " (Natural scroll: active)" : " (Natural scroll: inactive)"}:
         </p>
         <div className="legend-keys">
           {overviewKeyHelp(config.naturalScrolling).map((k) => (
@@ -229,19 +229,19 @@ export default function MapKeys({ listable, onListCategory, onShowTips, has3d }:
           ))}
         </div>
         <p className="muted body-text">
-          Walking: ↑ ↓ or W S walk, ← → or A D turn, Q / E step sideways, Shift + ↑ ↓ look up or down.
+          First-person view: ↑ ↓ or W S walk, ← → or A D turn, Q / E step sideways, Shift + ↑ ↓ look up or down.
         </p>
         </>) : (<>
-        <div className="section-title">Using a keyboard</div>
+        <div className="section-title">Keyboard Navigation</div>
         <p className="muted body-text" style={{ marginTop: 4 }}>
-          Arrow keys move between badges and room chips, Enter taps the one you are on, holding Enter holds it.
+          Arrow keys move between badges and room chips, Enter taps the selected one, holding Enter performs a press and hold.
         </p>
         </>)}
 
-        <div className="section-title">Status colours</div>
+        <div className="section-title">Status Colours</div>
         <p className="muted body-text" style={{ marginTop: 4 }}>
-          One colour for each meaning, on a device's status pill, its history bar and its On button.
-          A striped period in a bar mixed several states, in their colours.
+          Each colour has one meaning, on a device's status pill, its history bar and its On button.
+          A striped period in a bar contains several states, in their respective colours.
         </p>
         <div className="legend-grid">
           {STATUS_ITEMS.map((s) => (
@@ -255,7 +255,7 @@ export default function MapKeys({ listable, onListCategory, onShowTips, has3d }:
           ))}
         </div>
         <div className="map-keys-tips">
-          <Button icon={<Lightbulb size={18} aria-hidden />} onClick={onShowTips} label="Show the tips again">Show the tips again</Button>
+          <Button icon={<Lightbulb size={18} aria-hidden />} onClick={onShowTips} label="Show Quick Reference">Show Quick Reference</Button>
         </div>
     </>
   );

@@ -49,12 +49,12 @@ export default function BadgeColorModal({ current, categoryColor, onChange, onCl
     // (Settings/Config Editor): top-anchored, edge-to-edge, square corners.
     // This is a short picker, same category as the device panel itself, so it
     // should get the same small centered rounded card on phones.
-    <Window kind="question" label="Icon colour" onClose={onClose} className="panel-modal"
+    <Window kind="question" label="Icon Colour" onClose={onClose} className="panel-modal"
       layer="panel-modal-backdrop" zIndex="var(--z-panel-modal)">
-      <WindowHeader title="Icon colour" />
+      <WindowHeader title="Icon Colour" />
 
       <div className="modal-body">
-        <div className="swatches" role="group" aria-label="Icon colour">
+        <div className="swatches" role="group" aria-label="Icon Colour">
           {SWATCHES.map(({ hex, name }) => (
             <Swatch key={hex} colour={hex} name={name} on={current?.toLowerCase() === hex.toLowerCase()}
               onPick={() => pickAndClose(hex)} />
@@ -65,7 +65,7 @@ export default function BadgeColorModal({ current, categoryColor, onChange, onCl
 
         <div className="row" style={{ gap: 12, marginTop: 16, alignItems: "center" }}>
           <Button icon={<RotateCcw size={16} />} onClick={() => pickAndClose(null)} style={{ marginLeft: "auto" }}>
-            Category default</Button>
+            Category Default</Button>
         </div>
       </div>
 
