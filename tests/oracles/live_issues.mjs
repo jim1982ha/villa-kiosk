@@ -36,7 +36,7 @@ const counted = (records, villa) => { const w = openOf(records, villa); return {
 console.log("  a card's buttons are its faults' only (fm/deviceWork, architecture review 2026-10-16):");
 const item = (id, kind, entityId, extra = {}) => ({ id, kind, title: id, detail: "", entityId, device: { key: deviceOf(entityId), label: "dev" }, ...extra });
 // a card's buttons as the owner reads them: "label → the records it acts on [what it asks first]"
-const said = (acts) => acts.map((a) => `${a.label} → ${[...a.ids].sort().join(",")}${a.step.kind === "close" ? (a.step.ask ? ` [${a.step.ask.question} / ${a.step.ask.confirmLabel}]` : " [closes as pressed]") : ""}${a.step.kind === "stage" ? ` (${a.step.to})` : ""}`);
+const said = (acts) => acts.map((a) => `${a.label} → ${[...a.ids].sort().join(",")}${a.step.kind === "close" ? (a.step.ask ? ` [${a.step.ask.question} ${a.step.ask.message} / ${a.step.ask.confirmLabel}]` : " [closes as pressed]") : ""}${a.step.kind === "stage" ? ` (${a.step.to})` : ""}`);
 // owner, 2026-10-30: Done · Need help · Open Ticket on every issue card, one Done closing everything on it; owner,
 // 2026-11-05: in the order Done · Not a problem · Open Ticket · Need help, on the tablet and on Telegram
 const OV_DONE = "[closes as pressed]", TK_CLOSE = "[Close this ticket? Nothing was done, no cost is recorded. / No action needed]";
@@ -458,10 +458,10 @@ ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets
     { ...rec("k2", "sensor.pump_power", "in_progress"), openedAt: "2026-09-02T10:00:00.000Z" }];
   const counts = counted(pumpWork);
   const pumpRecap = buildMonthlyRecap({ fm: fm(pumpWork), month: "2026-09", villaName: "V", readiness: null, openWork: openOf(pumpWork) });
-  const openLine = pumpRecap.split("\n").find((l) => l.startsWith("- Open faults:")) ?? "";
+  const openLine = pumpRecap.split("\n").find((l) => l.startsWith("- Open faults (at recap date):")) ?? "";
   ck("the recap's open figures equal the Tickets tab's cards: one device, one fault card, one ticket card — never the four records",
      counts.faults === 1 && counts.tickets === 1 && W.ticketsByDevice(pumpWork, deviceOf).length === 1
-     && openLine.includes(`Open faults: **${counts.faults}**`) && openLine.includes(`Tickets in progress: **${counts.tickets}**`)
+     && openLine.includes(`Open faults (at recap date): **${counts.faults}**`) && openLine.includes(`Tickets in progress: **${counts.tickets}**`)
      && !/\*\*2\*\*/.test(openLine), openLine);
   ck("  ...and the per-record figures stay per record: nothing is resolved here, and the engine's table no longer counts open work",
      E.ticketStats(pumpWork).resolved === 0 && !("open" in E.ticketStats(pumpWork)) && !("inProgress" in E.ticketStats(pumpWork)));
@@ -622,10 +622,11 @@ ck("  ...and no figures above them (in progress, mean resolution, closed with no
   ck("  ...and nothing of it left on the section's title line", !/Open a ticket<\/button>/.test(msg)
      && !JSX.elements(tab, "ListSection").some((s) => JSX.propText(s, "actions") !== null));
   const { WORK_ACTIONS } = await import("@/fm/deviceWork");
-  const wb = JSX.parseTsx("components/fm/WorkButtons.tsx");
+  const { WorkButton } = await import("@/components/fm/WorkButtons");
+  const seen1 = ([card, tab]) => card === tab && /lucide-wrench/.test(card) && /Open Ticket/.test(card);
   ck("  ...the Tickets tab's Open Ticket: the card's words and wrench, defined once (WorkButton, the card's buttons draw it too)",
      WORK_ACTIONS.raiseTicket.label === "Open Ticket" && WORK_ACTIONS.openTicket.label === WORK_ACTIONS.raiseTicket.label
-     && JSX.elements(wb, "WorkButton").length === 1 && JSX.propText(JSX.elements(wb, "WorkButton")[0], "kind") === "a.kind");
+     && seen1(["openTicket", "raiseTicket"].map((kind) => draw(h(WorkButton, { kind, onClick: () => {} })))));
   const shared = readFileSync(new URL("../../src/styles/08-shared.css", import.meta.url), "utf8");
   const modals = readFileSync(new URL("../../src/styles/04-modals.css", import.meta.url), "utf8");
   const { FILTERS } = await import("@/messages/messagesModel");
@@ -670,7 +671,7 @@ ck("  ...and no figures above them (in progress, mean resolution, closed with no
 // what each button names (its stage, its records), with no status or rule of its own
 ck("a card draws what cardActions says (no rule of its own)",
    JSX.propText(icButtons, "actions") === "line.actions" && JSX.propText(icButtons, "asked") === "line.asked"
-   && !/closeTickets|InlineConfirm|in_progress"|"resolved"/.test(ov + tt));
+   && !/closeTickets|AskDialog|in_progress"|"resolved"/.test(ov + tt));
 // ⚠️ ONE CARRIER OF EVERY STEP (architecture review round 6, 2026-10-30): each tab wrote its own Need help, failure line
 // and stage form, and neither said what a Need help did. Both hand their buttons the one useCardWork; neither writes a
 // step, nor opens a stage form, itself
@@ -683,10 +684,10 @@ ck("both tabs carry out their buttons' steps through the one useCardWork, never 
 console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
 {
   const { default: WorkButtons } = await import("@/components/fm/WorkButtons");
-  const work = (asking, problem = null) => ({ asking, problemFor: (key) => (key === "device:x" ? problem : null), press: () => {},
-    cancel: () => {}, staging: null, endStaging: () => {} });
-  const drawButtons = (actions, asking = null, extra = {}) => draw(h(WorkButtons,
-    { actions, cardKey: "device:x", work: work(asking, extra.problem ?? null), ...extra }));
+  const work = (problem = null) => ({ problemFor: (key) => (key === "device:x" ? problem : null), press: () => {},
+    staging: null, endStaging: () => {} });
+  const drawButtons = (actions, extra = {}) => draw(h(WorkButtons,
+    { actions, cardKey: "device:x", work: work(extra.problem ?? null), ...extra }));
   const ovActs = W.overviewActions([{ id: "a", stage: "fault" }]), tkActs = W.ticketActions([{ id: "a", stage: "ticket" }]);
   // the words a row shows, wide (every label in full) or narrow (the one words): both are drawn, the row's width
   // shows one (07-facility.css .work-short)
@@ -694,12 +695,12 @@ console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
     : /<span class="work-short">[^<]*<\/span>/g, "")).replace(/\[icon\]\|?/g, "[icon] ");
   // owner, 2026-11-05 ("Status on top"): each a segment of the card's bar, the main action first, in green
   ck("an issue card: Done, Not a problem, Open Ticket, then Need help (owner, 2026-11-05), each with its icon, in the card's bar, Done first and green, named for a screen reader",
-     /^<button type="button" class="btn fm-bar-main"[^>]*><svg[^>]*lucide-check/.test(drawButtons(ovActs, null, { name: "Pump" }))
+     /^<button type="button" class="btn fm-bar-main"[^>]*><svg[^>]*lucide-check/.test(drawButtons(ovActs, { name: "Pump" }))
      && (drawButtons(ovActs).match(/fm-bar-main/g) ?? []).length === 1 && /^<button type="button" class="btn fm-bar-main"/.test(drawButtons(tkActs))
      && !/fm-bar-main/.test(drawButtons(W.closedActions({ id: "r", stage: "closed" }, "open")))
-     && seen(drawButtons(ovActs, null, { name: "Pump" })) === "|[icon] Done|[icon] Not a problem|[icon] Open Ticket|[icon] Need help|"
+     && seen(drawButtons(ovActs, { name: "Pump" })) === "|[icon] Done|[icon] Not a problem|[icon] Open Ticket|[icon] Need help|"
      // its words are its name (owner, 2026-12-06: one wording on every screen, no short word beside it to hide)
-     && /aria-label="Done “Pump”"/.test(drawButtons(ovActs, null, { name: "Pump" })) && /<span class="work-words">Open Ticket<\/span>/.test(drawButtons(ovActs))
+     && /aria-label="Done “Pump”"/.test(drawButtons(ovActs, { name: "Pump" })) && /<span class="work-words">Open Ticket<\/span>/.test(drawButtons(ovActs))
      && !/aria-label="Open Ticket"/.test(drawButtons(ovActs)), seen(drawButtons(ovActs)));
   // owner, 2026-11-04 (iPhone screenshot): "use 1 word label and icon in the button … open/edit a ticket shall also
   // appear on the same line"; ⚠️ owner, 2026-12-06: "one word per button on every screen": Ignore, Dismiss, Help and a
@@ -751,22 +752,12 @@ console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
   }
   ck("  ...a ticket: Close, Edit, No action needed and Need help, each with its icon; a closed record: Reopen",
      seen(drawButtons(tkActs)) === "|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|" && seen(drawButtons(W.closedActions({ id: "r", stage: "closed" }, "open"))) === "|[icon] Reopen|", seen(drawButtons(tkActs)));
-  // each close asks the question of the button pressed (owner, 2026-11-04: Not a problem a button of its own, no
-  // longer a second yes under Done's question; tests/oracles/not_a_problem.mjs)
-  const asked = (kind, key = "device:x") => ({ key, kind });
-  // owner, 2026-11-05: its question on a line of its own, then [the main action][Cancel], the main action first
-  ck("  ...the button pressed asks ITS question in place of the buttons: the ticket's No action needed; Done and Not a problem have none (owner, 2026-11-07)",
-     seen(drawButtons(ovActs, asked("done"))) === "|[icon] Done|[icon] Not a problem|[icon] Open Ticket|[icon] Need help|"
-     && seen(drawButtons(ovActs, asked("notAProblem"))) === "|[icon] Done|[icon] Not a problem|[icon] Open Ticket|[icon] Need help|"
-     && /^<div class="fm-record-ask"><svg[\s\S]*?<\/svg><span>Close this ticket\?[^<]*<\/span><\/div><button type="button" class="btn fm-bar-main">No action needed<\/button><button type="button" class="btn">Cancel<\/button>$/.test(drawButtons(tkActs, asked("closeTicket")))
-     && seen(drawButtons(tkActs, asked("closeTicket"))) === "|[icon] Close this ticket? Nothing was done, no cost is recorded.|No action needed|Cancel|",
-     [seen(drawButtons(ovActs, asked("done"))), seen(drawButtons(ovActs, asked("notAProblem"))), seen(drawButtons(tkActs, asked("closeTicket")))]);
   {
     // what a press does, on the drawn buttons themselves (WorkButtons draws with no hook: called, its tree is read)
     const calls = [];
     // each button hands its own action to the one carrier (useCardWork.press), whose outcome is fm/workPress's
     const { pressOutcome } = await import("@/fm/workPress");
-    const pressing = { ...work(null), press: (key, a, opts) => { const o = pressOutcome(a, opts);
+    const pressing = { ...work(), press: (key, a, opts) => { const o = pressOutcome(a, opts);
       calls.push(o.does === "write" ? [o.write.kind, o.write.ids.join(), !!o.write.work, !!o.write.lasting] : [o.does]); } };
     const tree = WorkButtons({ actions: ovActs, cardKey: "device:x", work: pressing });
     const buttons = [];
@@ -778,14 +769,13 @@ console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
     ck("  ...Not a problem closes as pressed, as lasting with no work (owner, 2026-11-04); Done closes as pressed, as work done (owner, 2026-11-07): no question first",
        JSON.stringify(calls) === JSON.stringify([["close", "a", false, true], ["close", "a", true, false]]), calls);
   }
-  ck("  ...another card's question leaves this one's buttons; a card with nothing to act on draws nothing",
-     seen(drawButtons(tkActs, asked("closeTicket", "device:y"))) === "|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|" && drawButtons([]) === "");
+  ck("  ...a card with nothing to act on draws nothing", drawButtons([]) === "");
   const { momentText } = await import("@/utils/dateText");
   const at = "2026-10-30T09:20:00.000Z";
   ck("  ...a Need help that stands is said above the buttons, when and by whom; a step that did not land, under them",
-     seen(drawButtons(tkActs, null, { asked: { at, by: "Owner" } })) === `|🆘 Need help asked ${momentText(at)} (Owner)|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|`
-     && seen(drawButtons(tkActs, null, { problem: "Not saved." })) === "|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|Not saved.|",
-     [seen(drawButtons(tkActs, null, { asked: { at, by: "Owner" } })), seen(drawButtons(tkActs, null, { problem: "Not saved." }))]);
+     seen(drawButtons(tkActs, { asked: { at, by: "Owner" } })) === `|🆘 Need help asked ${momentText(at)} (Owner)|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|`
+     && seen(drawButtons(tkActs, { problem: "Not saved." })) === "|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|Not saved.|",
+     [seen(drawButtons(tkActs, { asked: { at, by: "Owner" } })), seen(drawButtons(tkActs, { problem: "Not saved." }))]);
 }
 
 console.log("\n  a Need help pressed is said on its card, and asked once (architecture review round 6, 2026-10-30):");
@@ -850,7 +840,7 @@ console.log("\n  every button, pressed (fm/workPress: one outcome per press, on 
   const { pressOutcome, carryOut } = await import("@/fm/workPress");
   const outcome = (a, opts) => { const o = pressOutcome(a, opts);
     return o.does === "write" ? `write ${o.write.kind}${o.write.ids ? ` ${o.write.ids.join(",")}` : ""}${o.write.work ? " work" : ""}${o.write.lasting ? " lasting" : ""}`
-      : o.does === "stage" ? `stage ${o.ids.join(",")} → ${o.to}` : o.does === "go" ? `go ${o.go.to} ${o.go.id}` : o.does === "ask" ? `ask "${o.confirmLabel}"` : o.does; };
+      : o.does === "stage" ? `stage ${o.ids.join(",")} → ${o.to}` : o.does === "go" ? `go ${o.go.to} ${o.go.id}` : o.does === "ask" ? `ask "${o.ask.confirmLabel}"` : o.does; };
   const pressAll = (acts) => acts.map((a) => `${a.label}: ${outcome(a)}`).join(" | ");
   ck("an issue card's fault: Done closes it as work done, Not a problem closes it while it lasts, Open Ticket opens the stage form, Need help writes its step",
      pressAll(W.overviewActions([{ id: "a", stage: "fault" }])) === "Done: write close a work | Not a problem: write close a lasting | Open Ticket: stage a → in_progress | Need help: write help a",

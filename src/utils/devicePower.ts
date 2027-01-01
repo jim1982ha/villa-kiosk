@@ -21,7 +21,8 @@
 
 import type { HassEntity } from "@/types/ha.types";
 import type { SwitchPosition } from "@/utils/entityState";
-import { alwaysAsks, flipService, powerPosition, type SwitchAsk } from "./domainRules";
+import { alwaysAsks, flipService, powerPosition } from "./domainRules";
+import type { Question } from "./question";
 
 interface DevicePower {
   /** "unknown": not observed (unavailable, a lock in motion) — no switch. */
@@ -50,8 +51,6 @@ export { POWER_DOMAINS } from "./domainRules";
 // answered here, and every place that throws a switch renders this answer
 // (hooks/useAskFirst).
 
-export type { SwitchAsk };
-
 /** What the owner's device settings say about asking (EntityMapping). */
 interface AskPolicy {
   label?: string;
@@ -63,7 +62,7 @@ interface AskPolicy {
  * Should a person be asked before sending `action`? Some always ask (domainRules.alwaysAsks: unlocking, sounding a
  * siren); anything else asks only when the owner flagged the device. null = act now.
  */
-export function switchAsk(action: { domain: string; service: string } | null, policy: AskPolicy = {}): SwitchAsk | null {
+export function switchAsk(action: { domain: string; service: string } | null, policy: AskPolicy = {}): Question | null {
   if (!action) return null;
   const name = policy.label?.trim() || "this device";
   // Unlocking a door and sounding a siren always ask, stopping a siren never does (domainRules.alwaysAsks); anything
@@ -82,7 +81,7 @@ export function switchAsk(action: { domain: string; service: string } | null, po
 
 export interface DeviceSwitch extends DevicePower {
   /** Ask before throwing it the other way; null = a tap acts at once. */
-  ask: SwitchAsk | null;
+  ask: Question | null;
 }
 
 /**

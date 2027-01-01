@@ -8,24 +8,22 @@
 // second press. A choice among several (a mode, a speed) is DeviceChoice. Its command is every device button's
 // (useDeviceCommand), so it can ask first too (a list's "Turn all on/off"); a window's large action is DeviceAction.
 //
-// ⚠️ IT ASKS IN THE SCENES' SMALL DIALOG (owner, 2026-12-06: "one way of asking are you sure?"): its question took
-// the button's place, and a list's header squeezed "Turn off 2 lights? ✕ Turn off" into its title bar. The button
-// stays put; the question is drawn by its command (useDeviceCommand, as a dialog). The two steps stay useAskFirst's,
-// so a question the devices have since made wrong closes rather than sending what was not read.
+// ⚠️ THE BUTTON STAYS PUT (owner, 2026-12-06: "one way of asking are you sure?"): its question took its place, and a
+// list's header squeezed "Turn off 2 lights? ✕ Turn off" into its title bar. Its command asks (useDeviceCommand).
 
 import Button, { type ButtonProps } from "@/components/common/Button";
 import { useDeviceCommand } from "@/hooks/useDeviceCommand";
-import type { SwitchAsk } from "@/utils/devicePower";
+import type { Question } from "@/utils/question";
 
 export default function CommandButton({ watch, send, ask = null, ...button }: {
   /** What the device reports that this command moves (its state, its position): any change ends the waiting. */
   watch: unknown;
   /** Send it, handing the command's outcome back: a refused one ends the waiting at once. */
   send: () => unknown;
-  /** Ask before sending (useDeviceCommand), in the app's one question dialog; a `firm` one (an unlock) is felt so. */
-  ask?: SwitchAsk | null;
+  /** Ask before sending (useDeviceCommand), in the app's one question dialog. */
+  ask?: Question | null;
 } & Omit<ButtonProps, "type" | "onClick" | "busy">) {
-  const command = useDeviceCommand({ ask, watch, send, where: "dialog" });
+  const command = useDeviceCommand({ ask, watch, send });
   return (
     <>
       <Button busy={command.pending} onClick={command.request} {...button} />

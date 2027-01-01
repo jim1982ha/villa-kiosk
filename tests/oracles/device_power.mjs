@@ -138,10 +138,10 @@ ck("the lock panel: lock and unlock both through switchAsk and the hook; nothing
      && ["jammed", "moving", "unknown"].every((b) => lockButtons(b).join() === "lock,unlock")
      && /const buttons = lockButtons\(bolt\);/.test(lp) && /\{buttons\.map\(\(b, n\) =>/.test(lp));
 }
-ck("the linked switch: deviceSwitch with the linked device's own flag, asked by a dialog the panels cannot skip",
+ck("the linked switch: deviceSwitch with the linked device's own flag, asked by the page, which the panels cannot skip",
    /deviceSwitch\(entities\[entityId\], entityId, \{ label, requireConfirm \}\)/.test(op)
    && /useSwitchRow\(linkedEntityId, linkedEntityId \? config\.entityMap\[linkedEntityId\]\?\.requireConfirm/.test(op)
-   && /useDeviceCommand\(\{ ask: power\?\.ask \?\? null,[^}]*send: toggle\.toggle, where: "dialog" \}\)/.test(op)
+   && /useDeviceCommand\(\{ ask: power\?\.ask \?\? null,[^}]*send: toggle\.toggle \}\)/.test(op)
    && /toggle: linkedAsk\.request,/.test(op));
 ck("no switch site reads requireConfirm for itself any more",
    [row, pt, lp, cf, sg].every((t) => !/requireConfirm \?/.test(t)) && !/mapping\.requireConfirm\) return false/.test(src("utils/quickAction.ts")));

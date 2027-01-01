@@ -25,12 +25,12 @@
 //
 // ⚠️ A DEVICE COMMAND LIKE ANY OTHER (architecture review, 2026-12-06): it asked through useAskFirst with its own
 // drawing and an ordinary tap feel (an unlock too), and showed no waiting. It is now useDeviceCommand's: the same
-// question, feel and waiting look as the window's buttons, the question under the row.
+// question, feel and waiting look as the window's buttons.
 
 import { useCallback } from "react";
 import { useOptimisticToggle } from "@/hooks/useOptimisticToggle";
 import { useDeviceCommand } from "@/hooks/useDeviceCommand";
-import type { SwitchAsk } from "@/utils/devicePower";
+import type { Question } from "@/utils/question";
 import SwitchFace from "./SwitchFace";
 import { switchA11y } from "@/utils/switchWords";
 
@@ -45,22 +45,22 @@ interface Props {
    *  reverts at once (see useOptimisticToggle). */
   onToggle: () => unknown;
   /** devicePower.deviceSwitch's `ask`: unlocking, or a device the owner set
-   *  to "ask before switching". The question opens under the row, and the
+   *  to "ask before switching". The
    *  switch moves only on Confirm (2.496.259 — one tap here unlocked a door). */
-  ask?: SwitchAsk | null;
+  ask?: Question | null;
 }
 
 export default function EntityRowToggle({ entityId, actualOn, label, onToggle, ask = null }: Props) {
   const send = useCallback(() => onToggle(), [onToggle]);
   const { isOn, toggle } = useOptimisticToggle(entityId, actualOn, send);
-  const command = useDeviceCommand({ ask, watch: actualOn, send: toggle, where: "inline" });
+  const command = useDeviceCommand({ ask, watch: actualOn, send: toggle });
 
   return (
     <>
     {/* the toggle, or a lock's padlock (SwitchFace) */}
     <SwitchFace entityId={entityId} isOn={isOn} onClick={command.request} aria-busy={command.pending || undefined}
       {...switchA11y(entityId, label, isOn)} />
-    {command.question && <div className="summary-entity-confirm">{command.question}</div>}
+    {command.question}
     </>
   );
 }

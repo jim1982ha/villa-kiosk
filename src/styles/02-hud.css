@@ -705,7 +705,7 @@
 .summary-entity-row.is-notinha .summary-entity-name,
 .summary-entity-row.is-notinha .summary-entity-state { color: var(--status-lost-ink); }
 .summary-entity-row {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 10px;
   border-radius: var(--radius-squircle); background: var(--bg-input);
 }
 /* A device the villa's system has lost contact with wears the WHOLE tile in "no contact" (owner, 2026-10-19: only
@@ -725,11 +725,8 @@
 }
 .summary-entity-row.is-lost.is-critical .summary-entity-state { color: var(--status-warning-ink); }
 /* ⚠️ BASIS 0, NOT auto (owner, 2026-10-12: on a phone "Outdoor Terrace Light
-   Terrace" pushed its switch onto a second line, alone at the left). The row
-   wraps — only so the switch's "Unlock …?" can open on its own line — and a
-   wrapping row places an item at its BASIS before shrinking it: with `auto`
-   that was the full name's width, so a long name wrapped the switch instead of
-   ending in "…". From 0 the button only grows into the space the switch leaves. */
+   Terrace" pushed its switch onto a second line, alone at the left): from 0 the
+   button only grows into the space the switch leaves, a long name ending in "…". */
 .summary-entity-main {
   flex: 1 1 0; min-width: 0;
   display: flex; align-items: center; gap: 12px;
@@ -767,9 +764,6 @@
      (SwitchFace.switchFill), the only one: never recoloured per place. The knob white, its position saying off or on. */
   background: var(--switch-fill); transition: background 0.15s ease;
 }
-/* The row switch's "Unlock …?" — on its own line under the row, full width
-   (EntityRowToggle; the row wraps only while it is open). */
-.summary-entity-confirm { flex: 1 1 100%; padding: 0 12px 12px; }
 .summary-entity-toggle .knob {
   position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
   border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.35);

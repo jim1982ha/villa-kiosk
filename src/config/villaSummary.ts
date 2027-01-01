@@ -47,7 +47,7 @@ export interface LockFacts {
   jammed: string[];
   /** Locking or unlocking: on its way, neither rest state observed. */
   moving: string[];
-  /** Contact lost (unavailable): the devices-online list's — never counted as a door fact as well. */
+  /** Contact lost (unavailable): on the devices-online list too, and a door nobody can confirm here. */
   lost: string[];
   /** The device answers but the lock gives no value ("unknown") — never counted as unlocked, because that is a claim
    *  about a door. */
@@ -58,7 +58,14 @@ export interface LockFacts {
 export const LOCK_FACT_WORDS: Record<"jammed" | "moving" | "lost" | "unknown", string> = {
   jammed: "Jammed", moving: "Moving", lost: "Unavailable", unknown: "Unknown",
 };
-export interface OnOffFacts { ids: string[]; on: string[] }
+export interface OnOffFacts {
+  ids: string[];
+  on: string[];
+  /** Contact lost (isOffline), or no value ("unknown"), as LockFacts splits them: nobody knows whether it is on, so it
+   *  is never counted as off. */
+  lost: string[];
+  unknown: string[];
+}
 interface ClimateFacts {
   ids: string[];
   /** Running (not off, not unavailable). */
@@ -128,7 +135,9 @@ export function lockFacts(placed: PlacedKinds, allowed?: Allowed): LockFacts | n
 
 export function lightFacts(placed: PlacedKinds, allowed?: Allowed): OnOffFacts | null {
   const lights = scoped(placed.inFamily("light"), allowed);
-  return lights.length ? { ids: idsOf(lights), on: idsOf(lights.filter(onNow(placed))) } : null;
+  return lights.length
+    ? { ids: idsOf(lights), on: idsOf(lights.filter(onNow(placed))), lost: idsOf(lights.filter((e) => isOffline(e))),
+        unknown: idsOf(lights.filter((e) => contactOf(e.state) === "no-value")) } : null;
 }
 
 export function climateFacts(placed: PlacedKinds, allowed?: Allowed): ClimateFacts | null {

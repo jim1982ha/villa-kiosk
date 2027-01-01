@@ -1,3 +1,23 @@
+## 2.496.1142
+
+- **One confirmation popup everywhere.** Whatever asks "are you sure?" now asks in the small popup the scenes use, with
+  the same two buttons: a lock or any device set to ask, in its window and in a list; a ticket's "No action needed"; a
+  task, a saved document or a room being removed; "Delete all" tasks; "Log Out All"; the telemetry's "Clear". Before,
+  some asked inside the window, under the row or in the card's bar.
+- The button that deletes stays plain; every other answer is green.
+- A question closes by itself when the device changes while it is open (someone else unlocked the door).
+- **The window behind the popup is blurred,** as the villa is: over a device's window or a list it stayed sharp.
+- On a keyboard, Tab reaches the popup's answer when it is open over a window.
+
+## 2.496.1140
+
+- **Readiness no longer passes a door or a light nobody can read.** With both locks unavailable it said "All 0 locks
+  secured"; it now warns "2 unavailable". The Lights tile does the same: "2 Unavailable" in place of "All Off".
+- **An older month's Recap no longer shows zeros for records already deleted.** Faults closed with no action are kept
+  90 days: past that, the Recap says so and leaves the count out. The same for work and spend past their own limit.
+- **The Recap's due dates count calendar days.** A task due yesterday evening said "Due today"; it now says "1 day overdue".
+- The Recap's "Open faults" line says it is the count at the recap's date.
+
 ## 2.496.1139
 
 - **The Schedule tab and the monthly Recap count the same open faults as Cockpit › Open issues.** A fault whose device

@@ -43,12 +43,12 @@ import InfoTip from "@/components/common/InfoTip";
 import BinButton from "@/components/common/BinButton";
 import IconButton from "@/components/common/IconButton";
 import { useAskFirst } from "@/hooks/useAskFirst";
+import type { Question } from "@/utils/question";
 import ErasableRow, { opensCard } from "./ErasableRow";
 import EvidenceRow from "./EvidenceRow";
 import { RecordNotes } from "./RecordMeta";
 import { PageLink } from "@/components/messages/AnnouncementContent";
 import { StatusFold } from "./CardStatus";
-import Button from "@/components/common/Button";
 
 /** A Settings card's remove, a small round bin at the right of its strip (owner, 2026-11-06: ONE remove icon on every
  *  card, the bin; it had been an ✕ on a card taking a thing off a list). `label` is its tooltip and its accessible
@@ -56,9 +56,9 @@ import Button from "@/components/common/Button";
 export interface CardRemove { label: string; run: () => void }
 
 /** ⚠️ A CARD'S BIN ASKS FIRST (owner, 2026-11-10: a task's bin and a saved document's deleted at one press, nothing to
- *  take it back): the bin at the end of its bar; pressed, the bar becomes its question (CardAsk) and the second press
- *  removes. `label` names what goes ("Remove Generator service"), `question` says what is kept. */
-export interface CardBin { label: string; question: string; confirmLabel?: string; run: () => unknown }
+ *  take it back): the bin at the end of its bar. `label` names what goes ("Remove Generator service"), `ask` what is
+ *  asked, and what is kept. */
+export interface CardBin { label: string; ask: Question; run: () => unknown }
 
 /** A card's state: its words and its tone's class (fm/tone pillClass, MOVING_PILL, QUIET_PILL). */
 export interface RecordStatus { text: string; tone: string }
@@ -182,21 +182,6 @@ export function RecordGroup({ children, actions }: { children: ReactNode; action
       <div className="fm-record-group">{children}</div>
       {actions && <ActionsRow>{actions}</ActionsRow>}
     </div>
-  );
-}
-
-/** ⚠️ A CARD'S QUESTION TAKES ITS BAR (owner, 2026-11-05): "Close this ticket? Nothing was done, …" on a line of
- *  its own, then the bar [the main action][Cancel], the main action first as everywhere on the card. */
-export function CardAsk({ question, icon, confirmLabel, onConfirm, onCancel }: {
-  question: ReactNode; icon?: ReactNode; confirmLabel: ReactNode;
-  onConfirm: () => void | Promise<void>; onCancel: () => void;
-}) {
-  return (
-    <>
-      <div className="fm-record-ask">{icon}<span>{question}</span></div>
-      <Button className="fm-bar-main" onClick={() => { void onConfirm(); }}>{confirmLabel}</Button>
-      <Button onClick={onCancel}>Cancel</Button>
-    </>
   );
 }
 
@@ -401,19 +386,10 @@ function PartHead({ lead, number, status, check, about, when, tone }: {
   );
 }
 
-/** A bar ending in a bin that asks first: the two steps of every switch that asks (hooks/useAskFirst), so no card
- *  keeps an "am I asking" of its own. Pressed, the bar becomes the question; the second press removes. */
+/** A bar ending in a bin that asks first (hooks/useAskFirst), so no card keeps an "am I asking" of its own. */
 function BinnedBar({ bin, children }: { bin: CardBin; children: ReactNode }) {
-  const { asking, request, confirm, cancel } = useAskFirst(
-    { question: bin.question, confirmLabel: bin.confirmLabel ?? "Remove" }, () => { void bin.run(); });
-  return (
-    <ActionsRow>
-      {asking
-        ? <CardAsk question={asking.question} icon={<Trash2 size={16} aria-hidden="true" />}
-            confirmLabel={asking.confirmLabel} onConfirm={confirm} onCancel={cancel} />
-        : <>{children}<BinButton label={bin.label} onPress={request} /></>}
-    </ActionsRow>
-  );
+  const { request, question } = useAskFirst(bin.ask, () => { void bin.run(); });
+  return <><ActionsRow>{children}<BinButton label={bin.label} onPress={request} /></ActionsRow>{question}</>;
 }
 
 export default function RecordCard({ title, status, statusTip, lead, number, device, room, when, onHoldWhen, check, origin, pills,

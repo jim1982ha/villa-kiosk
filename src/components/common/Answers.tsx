@@ -6,9 +6,8 @@
 // (pills, a glyph and a word each), a form window's footer (pills, words alone), the question box (its own footer),
 // a Cockpit form's end (outlined boxes, glyphs), a question in place (outlined boxes, no glyph) and Advanced Settings'
 // tools. Each chose its own glyphs, its own Cancel and whether a second press could send twice. Here once: Cancel is
-// the ✕ and its word (the ✕ alone on a phone), the answer its glyph and its word, in the accent, or in red when it
-// cannot be taken back. A card's question keeps its bar (fm/RecordCard CardAsk): the main action first, as on
-// every card.
+// the ✕ and its word (the ✕ alone on a phone), the answer its glyph and its word, in the accent, or plain when it
+// deletes.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, X } from "lucide-react";
@@ -25,7 +24,7 @@ export interface Answer {
   disabled?: boolean;
   /** Its word while its press is on its way ("Saving…"). */
   busy?: ReactNode;
-  /** It cannot be taken back: a plain button, never the highlighted main answer (it is the question's own asking). */
+  /** It deletes: a plain button, never the highlighted main answer. */
   danger?: boolean;
   /** Its glyph says it alone (Save): its word hides on a phone, as Cancel's does. */
   terse?: boolean;

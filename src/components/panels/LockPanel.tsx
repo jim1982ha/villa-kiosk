@@ -46,12 +46,12 @@ export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
   // unlock always, a lock only when the owner set "ask before switching".
   // They name their direction rather than flipping, so a re-lock stays a lock.
   // Each waits on the raw state string, not just `locked`, so an intermediate
-  // "locking"/"unlocking" report ends the waiting as soon as the motor moves; an
-  // unlock, the consequential one, is felt differently (useDeviceCommand).
+  // "locking"/"unlocking" report ends the waiting as soon as the motor moves
+  // (useDeviceCommand).
   const lock = useDeviceCommand({ ask: switchAsk({ domain: "lock", service: "lock" }, mapping), watch: entity?.state,
-    send: () => HAServices.lockDoor(ws, mapping.entityId), where: "below" });
+    send: () => HAServices.lockDoor(ws, mapping.entityId) });
   const unlock = useDeviceCommand({ ask: switchAsk({ domain: "lock", service: "unlock" }, mapping), watch: entity?.state,
-    send: () => HAServices.unlockDoor(ws, mapping.entityId), where: "below" });
+    send: () => HAServices.unlockDoor(ws, mapping.entityId) });
 
   return (
     <BasePanel

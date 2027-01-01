@@ -82,7 +82,7 @@ export default function FacilitySections({
   const { entities, haConfig } = useHA();
   const { config, resolvedRooms } = useConfig();
   const { role } = useProfile();
-  const { data, ready } = useFmData();
+  const { data, ready, retention } = useFmData();
   // the villa's devices, role-blind — the pickers offer every device to the people who record work
   const { devices } = useVillaModel();
 
@@ -105,8 +105,8 @@ export default function FacilitySections({
   const terms = useFmTerms();
   const { openWork } = view;
   const villaName = resolveSiteTitle(config, haConfig?.location_name);
-  const inputs = useMemo((): DocumentInputs => ({ fm: data, terms, readiness, villaName, openWork }),
-    [data, terms, readiness, villaName, openWork]);
+  const inputs = useMemo((): DocumentInputs => ({ fm: data, terms, retention, readiness, villaName, openWork }),
+    [data, terms, retention, readiness, villaName, openWork]);
   const deviceOptions = useMemo(
     () => buildDeviceOptions(devices, config.entityMap, entities, resolvedRooms),
     [devices, config.entityMap, entities, resolvedRooms],

@@ -17,6 +17,7 @@ import { useConfig } from "@/config/ConfigContext";
 import { useProfile } from "@/auth/ProfileContext";
 import { roleCan } from "@/auth/permissions";
 import AskDialog from "@/components/common/AskDialog";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 import { addRoom, removeRoom as roomRemoved } from "@/config/mappingEdits";
 import type { TeleportPoint, Vec3 } from "@/types/scene.types";
 import type { SceneManager } from "@/babylon/SceneManager";
@@ -39,9 +40,9 @@ export default function TeleportMenu({ manager, currentFloor, onClose, onTelepor
   const { config, update } = useConfig();
   // A to Z, as the ring lists them (roomDial.roomsInOrder)
   const points = roomsInOrder(config.teleportPoints);
-  /** Which in-app dialog is open, if any — see AskDialog for why these are not
-   *  `prompt`/`confirm`/`alert`. `null` means none. */
-  const [ask, setAsk] = useState<{ kind: "add" } | { kind: "remove"; name: string } | null>(null);
+  /** The new room's name is being asked (AskDialog's field). */
+  const [adding, setAdding] = useState(false);
+  const removing = useConfirmDialog();
   // ⚠️ THE ROOMS ARE THE OWNER'S TO ADD AND REMOVE (owner, 2026-11-10: "only for the owner"): the list is shared by
   // every screen, and only a profile that may change the shared setup sends it (config/DeviceConfigSync's own gate).
   // Anyone else's "Add room here" stayed on that one device and was replaced at the next sync with no word, so the two
@@ -106,7 +107,7 @@ export default function TeleportMenu({ manager, currentFloor, onClose, onTelepor
     const clash = room.clash(config);
     if (clash) return clash;
     update(room.edit);
-    setAsk(null);
+    setAdding(false);
   };
 
   const removeRoom = (name: string) => {
@@ -116,25 +117,16 @@ export default function TeleportMenu({ manager, currentFloor, onClose, onTelepor
 
   return (
     <>
-    {ask?.kind === "add" && (
+    {adding && (
       <AskDialog
         title="Add room"
         input={{ label: "Name this room or viewpoint", placeholder: "e.g. Kitchen" }}
         confirmLabel="Add"
         onConfirm={addRoomHere}
-        onCancel={() => setAsk(null)}
+        onCancel={() => setAdding(false)}
       />
     )}
-    {ask?.kind === "remove" && (
-      <AskDialog
-        title="Remove room"
-        message={`Remove "${ask.name}"? This only deletes the saved viewpoint, not the room itself.`}
-        confirmLabel="Remove"
-        danger
-        onConfirm={() => { removeRoom(ask.name); setAsk(null); }}
-        onCancel={() => setAsk(null)}
-      />
-    )}
+    {removing.dialog}
     <Window kind="content" label="Rooms" onClose={onClose} className="settings-modal">
       <WindowHeader focus title="Rooms" icon={<MapPin size={22} />} />
       {/* ⚠️ A CLICK BESIDE THE ROOMS CLOSES THEM (owner, 2026-12-06: "the same way other modals close when clicking
@@ -152,12 +144,13 @@ export default function TeleportMenu({ manager, currentFloor, onClose, onTelepor
               {/* beside the card's button, never in it: a miss flew the camera to the room, and no key reached it */}
               {mayEdit && (
                 <Button on="photo" className="tp-card-bin" icon={<Trash2 />} label={`Remove room ${p.name}`}
-                  onClick={() => setAsk({ kind: "remove", name: p.name })} />
+                  onClick={() => removing.ask({ question: `Remove ${p.name}?`, message: "Only the saved viewpoint goes, not the room itself.",
+                    confirmLabel: "Remove", danger: true, run: () => removeRoom(p.name) })} />
               )}
             </div>
           ))}
           {mayEdit && (
-            <button type="button" className="tp-card tp-add" onClick={() => setAsk({ kind: "add" })} data-tip="Add current viewpoint as a room">
+            <button type="button" className="tp-card tp-add" onClick={() => setAdding(true)} data-tip="Add current viewpoint as a room">
               <Plus size={26} />
               <span>Add room here</span>
             </button>

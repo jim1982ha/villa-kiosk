@@ -13,7 +13,7 @@
 import type { HassEntity } from "@/types/ha.types";
 import { isOffline, NOT_IN_HA } from "@/utils/deviceHealth";
 import { ISSUE_SOURCES, type IssueSource } from "./issueSource";
-import { lockFacts, lightFacts, climateFacts, placedKinds } from "@/config/villaSummary";
+import { lockFacts, lightFacts, climateFacts, placedKinds, LOCK_FACT_WORDS } from "@/config/villaSummary";
 import { locksGroup, lightsGroup, type SummaryGroup } from "@/config/summaryGroups";
 import type { EntityMapping } from "@/types/scene.types";
 import { AirVent, Cctv, WifiOff } from "lucide-react";
@@ -41,6 +41,13 @@ export const VERDICT_WORDS: Record<CheckState, string> = {
   warn: "Ready, with things worth fixing",
   fail: "Not ready",
 };
+
+/** The devices a check could not read, in words: "1 not reporting" (no value), "2 unavailable" (contact lost: the summary
+ *  tiles' word, LOCK_FACT_WORDS). */
+const unreadWords = (f: { unknown: readonly string[]; lost: readonly string[] }) => [
+  f.unknown.length ? `${f.unknown.length} not reporting` : "",
+  f.lost.length ? `${f.lost.length} ${LOCK_FACT_WORDS.lost.toLowerCase()}` : "",
+];
 
 export interface ReadinessCheck {
   id: string;
@@ -239,17 +246,19 @@ export function buildReadiness(
   //
   // ⚠️ ONE WORD PER FACT, ONE COUNT PER FACT (architecture review, 2026-10-19): a jammed, a moving and an unavailable
   // lock were all "not reporting" here while the alarm check named the same lock "Jammed" — and the unavailable one
-  // was counted here AND under "All devices reporting". A lock whose contact is LOST is that check's alone; this one
-  // names what the lock itself said: unlocked, jammed, moving, or no value to give.
+  // was counted here AND under "All devices reporting".
+  //
+  // ⚠️ A LOCK NOBODY CAN READ NEVER PASSES (architecture review, 2027-01-01): a lost lock was left out of this check
+  // altogether, so with both locks unavailable it read "Pass: All 0 locks secured" before a guest's arrival. It is
+  // named by its own fact here ("1 unavailable", the tile's word), and still counted as a device under that check.
   if (locks) {
-    const notLocked = [...locks.unlocked, ...locks.jammed, ...locks.moving, ...locks.unknown];
+    const notLocked = [...locks.unlocked, ...locks.jammed, ...locks.moving, ...locks.unknown, ...locks.lost];
     const parts = [
       locks.unlocked.length ? `${locks.unlocked.length} unlocked` : "",
       locks.jammed.length ? `${locks.jammed.length} jammed` : "",
       locks.moving.length ? `${locks.moving.length} moving` : "",
-      locks.unknown.length ? `${locks.unknown.length} not reporting` : "",
+      ...unreadWords(locks),
     ].filter(Boolean);
-    const answering = locks.ids.length - locks.lost.length;
     // a lock in alarm (its one status: jammed, or a critical door unlocked, the Cockpit's red line about it) fails the
     // check, as the alarm check fails for every other device: this check is that lock's alone
     const lockAlarm = alarms.some((a) => a.kind === "alarm" && !!a.entityId && lockIds.has(a.entityId));
@@ -258,7 +267,7 @@ export function buildReadiness(
       label: "Doors locked",
       state: notLocked.length === 0 ? "pass" : lockAlarm ? "fail" : "warn",
       detail: notLocked.length === 0
-        ? `All ${countOf(answering, "lock")} secured.`
+        ? `All ${countOf(locks.ids.length, "lock")} secured.`
         : `${parts.join(", ")}.`,
       entityIds: notLocked,
       // every lock, as the summary tile opens them (summaryGroups) — not only the failing ones
@@ -269,13 +278,15 @@ export function buildReadiness(
   // ── Lights off (a lit empty villa is burned Direct Expense) ──────────────
   const lights = lightFacts(placedParts);
   if (lights) {
-    const lit = lights.on.length;
+    // a light nobody can read is not an unlit one: the check passes only when every light was read (as the doors')
+    const lit = lights.on.length, unproven = [...lights.on, ...lights.unknown, ...lights.lost];
     checks.push({
       id: "lights",
       label: "Lights off before arrival",
-      state: lit === 0 ? "pass" : "warn",
-      detail: lit === 0 ? "All lights off." : `${lit} still on.`,
-      entityIds: lights.on,
+      state: unproven.length === 0 ? "pass" : "warn",
+      detail: unproven.length === 0 ? "All lights off."
+        : `${[lit ? `${lit} still on` : "", ...unreadWords(lights)].filter(Boolean).join(", ")}.`,
+      entityIds: unproven,
       opens: target("View lights", lightsGroup(lights)),
     });
   }

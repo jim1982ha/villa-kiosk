@@ -48,10 +48,10 @@ export default function BulkToggle({ devices, looks, words: shown }: { devices: 
     : anyOn ? leadsTo(devices[0].entity_id, "on", deviceLook(devices[0].entity_id, looks).statusRule)
       : { "--leads": "var(--switch-off-ink)" }) as CSSProperties;
   // Always asked (many devices from one tap), sent and waited on as every device button (useDeviceCommand): it waits
-  // until one of the devices it switches says so; an unlock is felt as the lock window's.
+  // until one of the devices it switches says so.
   return (
     <CommandButton look="action" style={leads} icon={icon} label={words} tip={words} watch={changing.join()}
-      ask={{ question: `${words}?`, confirmLabel, firm: locks && !anyOn }}
+      ask={{ question: `${words}?`, confirmLabel }}
       send={() => allSent(bulkSwitchPlan(devices.map((e) => e.entity_id), !anyOn)
         .map((call) => callService(call.domain, call.service, {}, { entity_id: call.entityIds })))}>
       {shown}

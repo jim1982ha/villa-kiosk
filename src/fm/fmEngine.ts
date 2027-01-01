@@ -13,7 +13,7 @@ import {
   type FmCompletion, type FmCost, type FmData, type FmSchedule, type FmTicket, type FmTicketUpdate, type FmWhoChange,
 } from "./fmTypes";
 import { docDate, monthYear } from "@/utils/dateText";
-import { addLocalDays, DAY_MS, HOUR_MS, localMonthStart } from "@/utils/localDay";
+import { addLocalDays, DAY_MS, HOUR_MS, localMidnight, localMonthStart } from "@/utils/localDay";
 import { villaTime, wallClock } from "@/utils/villaClock";
 import { fmtDuration } from "@/components/panels/chartUtils";
 import type { Tone } from "./tone";
@@ -114,11 +114,13 @@ export const DUE_WORDS: Record<DueState, { word: string; tone: Tone }> = {
 /** How a task stands, as a sentence WITHOUT its date — "3 days overdue", "Due today", "Due in 12 days", "No completion
  *  recorded yet". The date is the reader's: a screen appends it in its locale (shortDate), a document in the fixed
  *  form (dateText.docDate). ⚠️ The sentence lived in the Schedule tab alone; the recap said "Overdue by 3d". */
-export function dueLine(st: Pick<ScheduleStatus, "state" | "daysUntilDue">): string {
+export function dueLine(st: Pick<ScheduleStatus, "state" | "dueAt">, now = Date.now()): string {
   if (st.state === "never") return "No completion recorded yet";
-  const d = Math.round(st.daysUntilDue ?? 0);
+  // ⚠️ CALENDAR DAYS AT THE VILLA (architecture review, 2027-01-01): it rounded 24-hour spans, so a task due yesterday
+  // evening read "Due today (by 31/12/2026)" in a recap made the next morning, and so did one due tomorrow at dawn
+  const d = Math.round((localMidnight(st.dueAt ?? now) - localMidnight(now)) / DAY_MS);
   if (d < 0) return `${countOf(Math.abs(d), "day")} overdue`;
-  if (d === 0) return "Due today";
+  if (d === 0) return st.state === "overdue" ? "Was due today" : "Due today";
   return `Due in ${countOf(d, "day")}`;
 }
 
@@ -596,6 +598,13 @@ export interface FmRetention { clearedDays: number; repairedDays: number; record
 export function recordsKeptNote(r: FmRetention | null, what: string): string | null {
   return r && r.recordsDays > 0
     ? `${what} older than ${r.recordsDays} days is no longer kept (Advanced Settings › System).` : null;
+}
+
+/** What the server no longer holds whole of a period: its faults closed with no action, its repairs, its work and spend
+ *  (each kept its own time, FmRetention). Nothing missing when kept for ever or not said (an older add-on). */
+export function periodGone(r: FmRetention | null | undefined, period: TicketWindow, now = Date.now()): { cleared: boolean; repaired: boolean; records: boolean } {
+  const gone = (days: number) => days > 0 && period.start < now - days * DAY_MS;
+  return { cleared: !!r && gone(r.clearedDays), repaired: !!r && gone(r.repairedDays), records: !!r && gone(r.recordsDays) };
 }
 
 /**

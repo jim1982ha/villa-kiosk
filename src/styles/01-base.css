@@ -783,16 +783,12 @@ button {
 /* An ACTION that moves a device (look "action"): drawn in 03-panels.css with the power button, in the colour of the
    state it leads to (stateColors.leadsTo). */
 .btn:disabled { opacity: 0.4; pointer-events: none; }
-/* ⚠️ THE ONE GROUP OF BUTTONS (owner, 2026-11-10: one definition): a footer's answers, a form's end, a question in
-   place and a footer's left-hand controls were four classes with four gaps. Buttons side by side, wrapping as a
-   group; `.end` holds them at the right, `.below` sets them under what they answer; what a question says sits at
-   their left (.btn-row-says). */
+/* ⚠️ THE ONE GROUP OF BUTTONS (owner, 2026-11-10: one definition): a footer's answers, a form's end and a
+   footer's left-hand controls were classes with as many gaps. Buttons side by side, wrapping as a
+   group; `.end` holds them at the right, `.below` sets them under what they answer. */
 .btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
 .btn-row.end { justify-content: flex-end; }
 .btn-row.below { margin-top: 12px; }
-.btn-row-says { margin-right: auto; }
-/* a question's two answers (common/InlineConfirm): one unit, never split across lines */
-.btn-pair { display: inline-flex; align-items: center; gap: 10px; flex: 0 0 auto; margin-left: auto; }
 
 /* Shared "glass" chrome — translucent panel background + backdrop blur —
    used by every floating HUD/modal-adjacent piece over the 3D scene. One

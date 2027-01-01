@@ -11,7 +11,7 @@
 
 import type { ReactNode } from "react";
 import { Power } from "lucide-react";
-import type { SwitchAsk } from "@/utils/devicePower";
+import type { Question } from "@/utils/question";
 import { useDeviceCommand } from "@/hooks/useDeviceCommand";
 import DeviceAction from "./DeviceAction";
 
@@ -29,10 +29,10 @@ interface Props {
    *  before throwing it": always for an unlock, and whenever the owner set
    *  "ask before switching" (EntityMapping.requireConfirm, an explicit opt-in
    *  for a door release or gate motor modelled as a plain switch). First tap
-   *  shows the inline confirm instead of acting. quickAction.isQuickToggle
+   *  asks (useDeviceCommand) instead of acting. quickAction.isQuickToggle
    *  reads the same answer, so a tap on such a device's map badge opens this
    *  panel rather than acting. */
-  ask?: SwitchAsk | null;
+  ask?: Question | null;
   /** The smaller button that sits in a row beside the device's other choices (PowerSection). */
   compact?: boolean;
 }
@@ -58,7 +58,7 @@ export default function PowerToggle({ on, leads, onClick, ask = null, compact = 
   // ⚠️ "TURNING ON…" UNTIL IT IS (owner, 2026-12-21: a TV answered 70 s after its Turn on, and the button had gone back
   // to "Turn on" after 4 s, so the tap looked lost): the button says what it is doing until the device says it moved,
   // for up to POWER_WAIT_MS. A device that answers at once ends it at once; a refused command ends it at once too.
-  const command = useDeviceCommand({ ask, watch: on, send: onClick, where: "inline", waitMs: POWER_WAIT_MS });
+  const command = useDeviceCommand({ ask, watch: on, send: onClick, waitMs: POWER_WAIT_MS });
   const label = command.pending ? (on ? "Turning off…" : "Turning on…") : (on ? "Turn off" : "Turn on");
   return <DeviceAction command={command} leads={leads} compact={compact}
     icon={<Power size={compact ? 20 : 24} />} label={label} />;

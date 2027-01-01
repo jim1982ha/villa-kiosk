@@ -77,7 +77,8 @@ export function useLongPress(
       justFired.current = false;
       return true;
     },
-    onPointerDown: (e) => start(e.clientX, e.clientY),
+    // a press in a dialog the row asked from is not on the row (React hands it on: common/DialogLayer)
+    onPointerDown: (e) => { if (e.currentTarget.contains(e.target as Node)) start(e.clientX, e.clientY); },
     onPointerUp: cancel,
     onPointerLeave: cancel,
     onPointerCancel: cancel,

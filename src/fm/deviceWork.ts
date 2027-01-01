@@ -11,6 +11,7 @@
 // still clear one problem by itself (its record closes; the ticket stays while another is in progress).
 // Pure — tests/oracles/live_issues.mjs drives it by value.
 
+import type { Question } from "@/utils/question";
 import type { FmTicket, FmTicketStatus } from "./fmTypes";
 import { helpIsLatest, stageOf, standingHelp, type FmStage, type HelpAsked } from "./fmEngine";
 import AGENT_CONTRACT from "../../rootfs/usr/share/vesta/agent-contract.json" with { type: "json" };
@@ -99,9 +100,9 @@ type WorkStep =
   | { kind: "visit"; option: string }
   /** `work`: the records are resolved as work done (a completion with who did it, in Recent work, as a Done on Telegram
    *  records it: the Agent's resolve_ticket); without, closed with no action (no completion, no cost). `lasting`: closed
-   *  with no action as "Not a problem while it lasts" (FmTicketUpdate.lasting). `ask`: the question asked in place of
-   *  the buttons before it closes, and its yes; none: it closes as pressed. */
-  | { kind: "close"; ask?: { question: string; confirmLabel: string }; work?: true; lasting?: true };
+   *  with no action as "Not a problem while it lasts" (FmTicketUpdate.lasting). `ask`: the question asked
+   *  before it closes, and its yes; none: it closes as pressed. */
+  | { kind: "close"; ask?: Question; work?: true; lasting?: true };
 
 /** ⚠️ ONE WORDING PER ACTION, ON EVERY SCREEN (owner, 2026-12-06): a narrow card said "Ignore", "Dismiss", "Help" and
  *  "Ticket" (Open Ticket and Edit Ticket alike) where a wide one said the label in full (owner, 2026-11-04: one word under
@@ -151,7 +152,7 @@ export const WORK_ACTIONS: Record<WorkActionKind, WorkActionSpec> = {
   // Ticket card, the `Done` shall be renamed to `Close`"): it said Done, as the Inbox's (2026-10-30), until then
   ticketDone: { label: "Close", step: { kind: "stage", to: "resolved" } },
   // what it records in its words (owner, 2026-11-01): "Close" read as the normal end of a ticket, beside Done
-  closeTicket: { label: NO_ACTION_NEEDED, step: { kind: "close", ask: { question: "Close this ticket? Nothing was done, no cost is recorded.", confirmLabel: NO_ACTION_NEEDED } } },
+  closeTicket: { label: NO_ACTION_NEEDED, step: { kind: "close", ask: { question: "Close this ticket?", message: "Nothing was done, no cost is recorded.", confirmLabel: NO_ACTION_NEEDED } } },
   reopen: { label: "Reopen", step: { kind: "stage", to: "open" } },
   // a ticket VESTA cleared by itself: a ticket again, never a fault nobody took on (faultConfirm.closedTold)
   reopenTicket: { label: "Reopen", step: { kind: "stage", to: "in_progress" } },

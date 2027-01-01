@@ -229,8 +229,8 @@ function RecordsKept() {
   );
 }
 
-/** "Log Out All": immediately signs every device out — a lost tablet, a PIN someone saw. Two-tap confirm, same idiom
- *  as Facility's "Delete all" buttons: this signs the person clicking it out too, so it's worth pausing on. At the
+/** "Log Out All": immediately signs every device out — a lost tablet, a PIN someone saw. It asks first
+ *  (AskFirstButton): this signs the person clicking it out too, so it's worth pausing on. At the
  *  header's right since 2026-10-24 (owner: Back took its footer place, where Settings' "Advanced Settings" opener is). */
 function LogoutAll({ onResult }: { onResult: (ok: boolean) => void }) {
   const { logoutAll } = useProfile();
@@ -239,7 +239,8 @@ function LogoutAll({ onResult }: { onResult: (ok: boolean) => void }) {
   return (
     <AskFirstButton on="tools" icon={<LogOut size={18} aria-hidden />} label="Log Out All"
       tip={null} shortOnPhone
-      confirmLabel="Log out every device?" onConfirm={async () => onResult(await logoutAll())}>Log Out All</AskFirstButton>
+      ask={{ question: "Log out every device?", message: "This one too: each signs in again with its PIN.", confirmLabel: "Log out all" }}
+      onConfirm={async () => onResult(await logoutAll())}>Log Out All</AskFirstButton>
   );
 }
 

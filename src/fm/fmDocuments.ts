@@ -14,9 +14,9 @@
 // document unchanged, needs no viewer, and stays readable if it is ever
 // archived as plain text years later for a dispute.
 
-import { budgetStatus, capNotes, closedTicketStats, completionsInMonth, dueLine, DUE_WORDS, fmAttention, monthBounds, monthKey, monthLabel, recordLife, scheduleBoard, STAGE_WORDS, ticketStats, workedBy } from "./fmEngine";
+import { budgetStatus, capNotes, closedTicketStats, completionsInMonth, dueLine, DUE_WORDS, periodGone, fmAttention, monthBounds, monthKey, monthLabel, recordLife, recordsKeptNote, scheduleBoard, STAGE_WORDS, ticketStats, workedBy } from "./fmEngine";
 import { COST_CATEGORY_NAMES, NO_FM_TERMS, type FmData, type FmTerms } from "./fmTypes";
-import type { BudgetStatus } from "./fmEngine";
+import type { BudgetStatus, FmRetention } from "./fmEngine";
 import { AVAILABILITY_CHECK_LABEL, CHECK_WORDS, VERDICT_WORDS, type ReadinessResult } from "./readiness";
 import type { OpenWork } from "@/config/attention";
 import { docDate, momentText } from "@/utils/dateText";
@@ -42,6 +42,8 @@ interface RecapInput {
   readiness?: ReadinessResult | null;
   /** The owner's contract terms (cap, currency, category names). */
   terms?: FmTerms;
+  /** How long the server keeps the record; null or absent: not said, every figure is given. */
+  retention?: FmRetention | null;
   /** The recap date — "as at recap date" in the standing and readiness sections. The clock, unless a test passes one. */
   now?: number;
 }
@@ -150,13 +152,19 @@ export function buildMonthlyRecap(input: RecapInput): string {
     "operational status only: maintenance, spend, faults and device uptime.",
   ));
 
+  // ⚠️ A RECORD ALREADY DELETED IS NOT A ZERO (architecture review, 2027-01-01): a fault closed with no action is kept 90
+  // days, so September's recap read "10 with no action" in October and "0" in January. What the server no longer holds
+  // whole is not counted, and said: the faults in §3, the work in §1, the spend in §2
+  const gone = periodGone(input.retention, monthBounds(month), now);
+  const kept = (what: string) => `_${recordsKeptNote(input.retention ?? null, what)}_`;
+
   // ── 1. Preventive maintenance ─────────────────────────────────────────────
   L.push(`## 1. Preventive maintenance`);
   // Scheduled work only: a fault's resolution is filed as a completion with
   // no schedule and printed here as "(removed task)" — it is in §3.
   const done = completionsInMonth(fm, month).filter(({ completion: c }) => !c.ticketId);
   if (done.length === 0) {
-    L.push(`_No maintenance recorded in this period._`);
+    L.push(gone.records ? kept("Work") : `_No maintenance recorded in this period._`);
   } else {
     L.push(`| Date | Task | Clause | By | Evidence | Note |`);
     L.push(`|---|---|---|---|---|---|`);
@@ -164,6 +172,7 @@ export function buildMonthlyRecap(input: RecapInput): string {
       L.push(`| ${docDate(c.at)} | ${cell(s?.title ?? "(removed task)")} | ${cell(s?.clause ?? "—")} `
         + `| ${cell(workedBy(c))} | ${countOf(c.photoIds.length, "photo")} | ${cell(c.note ?? "")} |`);
     }
+    if (gone.records) L.push("", kept("Work"));
   }
   L.push("");
 
@@ -193,7 +202,7 @@ export function buildMonthlyRecap(input: RecapInput): string {
       // title containing "|" silently split into extra table columns. Caught
       // by rendering this output as an actual table instead of raw text.
       L.push(`| ${cell(s.title)} | ${everyWords(s.everyDays)} | `
-        + `${st.last ? docDate(st.last.at) : "—"} | ${w.tone === "danger" ? `**${w.word}**` : w.word} | ${dueLine(st)}${by} |`);
+        + `${st.last ? docDate(st.last.at) : "—"} | ${w.tone === "danger" ? `**${w.word}**` : w.word} | ${dueLine(st, now)}${by} |`);
     }
   }
   L.push("");
@@ -206,7 +215,8 @@ export function buildMonthlyRecap(input: RecapInput): string {
   L.push("");
   // ⚠️ THE SPEND STATEMENT IS THIS SECTION (owner, 2026-11-05: one document, in the Spend tab): what the statement said
   // of a month with no spend, the recap says
-  L.push(...(b.entries.length ? spendTable(b, terms) : ["_No spend recorded in this period._"]));
+  L.push(...(b.entries.length ? spendTable(b, terms) : gone.records ? [] : ["_No spend recorded in this period._"]));
+  if (gone.records) L.push("", kept("Spend"));
   L.push("");
 
   // ── 3. Faults ──────────────────────────────────────────────────────────────
@@ -230,10 +240,16 @@ export function buildMonthlyRecap(input: RecapInput): string {
   // a ticket"): "Resolved this month" and its mean counted every closed fault, beside "Tickets in progress", and read
   // as ticket figures. The faults' line counts every record; the tickets' line only the closed tickets (closedTicketStats)
   const taken = closedTicketStats(fm.tickets, monthBounds(month));
-  L.push(`- Open faults: **${open.faults.length}** · Tickets in progress: **${open.tickets.length}** (one per device, as Inbox › Open `
+  // ⚠️ "AT RECAP DATE", AS §4 AND §5 SAY IT (architecture review, 2027-01-01): this line is now's, the table below the
+  // month's end: November's recap made in January read "Open faults: 0" above a fault's "Open"
+  L.push(`- Open faults (at recap date): **${open.faults.length}** · Tickets in progress: **${open.tickets.length}** (one per device, as Inbox › Open `
     + `issues and Tickets count them)`);
-  L.push(`- Faults closed this month: **${stats.resolved}** with work done, **${stats.closedWithoutAction}** with no action`);
-  if (stats.meanResolutionHours !== null) {
+  const closed = [gone.repaired ? "" : `**${stats.resolved}** with work done`,
+    gone.cleared ? "" : `**${stats.closedWithoutAction}** with no action`].filter(Boolean);
+  if (closed.length) L.push(`- Faults closed this month: ${closed.join(", ")}`);
+  if (gone.cleared) L.push(`- Faults closed with no action older than ${input.retention!.clearedDays} days are no longer kept: this month's are not counted.`);
+  if (gone.repaired) L.push(`- Faults closed with work done older than ${input.retention!.repairedDays} days are no longer kept: this month's are not counted.`);
+  if (stats.meanResolutionHours !== null && !gone.repaired) {
     // Named when it covers fewer faults than the closed count says, so the two
     // figures cannot be read as describing the same set when they do not.
     const covers = stats.meanCoversTickets === stats.resolved
@@ -241,7 +257,9 @@ export function buildMonthlyRecap(input: RecapInput): string {
         + `carry no usable time)`;
     L.push(`- Mean time from a fault raised to its fix this month: **${fmtDuration(stats.meanResolutionHours * 3_600_000)}**${covers}`);
   }
-  L.push(`- Tickets closed this month (opened with Open Ticket): **${taken.resolved + taken.closedWithoutAction}**`
+  // the tickets closed with no action went with their faults: only the count still held whole
+  if (!gone.repaired) L.push(`- Tickets closed this month (opened with Open Ticket)${gone.cleared ? ", with work done" : ""}: `
+    + `**${taken.resolved + (gone.cleared ? 0 : taken.closedWithoutAction)}**`
     + (taken.meanResolutionHours !== null ? ` · mean time from Open Ticket to done: **${fmtDuration(taken.meanResolutionHours * 3_600_000)}**` : ""));
   L.push("");
   if (inMonth.length) {
@@ -255,7 +273,7 @@ export function buildMonthlyRecap(input: RecapInput): string {
     }
     L.push("");
   } else {
-    L.push(`_No faults opened or resolved in this period._`);
+    L.push(gone.cleared || gone.repaired ? `_No fault of this period is still kept._` : `_No faults opened or resolved in this period._`);
     L.push("");
   }
 

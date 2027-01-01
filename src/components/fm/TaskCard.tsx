@@ -7,7 +7,7 @@
 
 import type { ReactNode } from "react";
 import { DUE_WORDS, shortDate, workedBy, type ScheduleStatus } from "@/fm/fmEngine";
-import { everyWords } from "@/fm/scheduleDraft";
+import { TASK_REMOVED_KEEPS, everyWords } from "@/fm/scheduleDraft";
 import { momentText } from "@/utils/dateText";
 import { pillClass, toneClass, type Tone } from "@/fm/tone";
 import AgentMark from "./AgentMark";
@@ -38,7 +38,7 @@ export default function TaskCard({ status: st, room, actions, onRemove }: {
         <AgentMark record={st.schedule} />
       </>}
       actions={actions}
-      bin={{ label: `Remove ${st.schedule.title}`, question: "Remove this task? Completions already logged against it are kept.",
-        run: onRemove }} />
+      bin={{ label: `Remove ${st.schedule.title}`, run: onRemove,
+        ask: { question: `Remove ${st.schedule.title}?`, message: TASK_REMOVED_KEEPS, confirmLabel: "Remove", danger: true } }} />
   );
 }
