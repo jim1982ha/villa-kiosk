@@ -11,7 +11,7 @@
 import InfoTip from "@/components/common/InfoTip";
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { Pager, usePaged, PAGE_CARDS } from "./Paged";
+import { Pager, usePaged, PAGE_CARDS, type RowForm } from "./Paged";
 import SegmentedGroup from "./SegmentedGroup";
 import { withCount } from "@/utils/countBadge";
 import EmptyLine from "@/components/common/EmptyLine";
@@ -80,7 +80,7 @@ export function ListSection({ title, count, summary, views, open, onToggle, tip,
   );
 }
 
-export default function FoldedList<T>({ title, rows, children, tip, empty, open, onToggle, show, guard }: {
+export default function FoldedList<T>({ title, rows, children, tip, empty, open, onToggle, show, form }: {
   /** Its name, before the count: "Closed", "Recent work". */
   title: string;
   /** Its (i): what it keeps, and for how long (owner, 2026-10-22: never a visible line under it). */
@@ -97,25 +97,26 @@ export default function FoldedList<T>({ title, rows, children, tip, empty, open,
   /** A row asked for by its place in `rows` (a link to it: the Tickets tab's shown ticket): its fold opened (its own
    *  fold), its page shown; `asked` tells one request from the next. */
   show?: { at: number; asked: string };
-  /** Its own fold and pages taking a row away, asked first (a card's stage form typed in: WorkButtons `guarded`). */
-  guard?: (act: () => void) => void;
+  /** The form open in the list: while a row holds it the list is unfolded at its page, and folding or paging asks first. */
+  form?: RowForm<T>;
 }) {
   const [ownOpen, setOwnOpen] = useState(false);
-  const paged = usePaged(rows, PAGE_CARDS);
+  const paged = usePaged(rows, PAGE_CARDS, { form });
   useEffect(() => {
     if (!show || show.at < 0) return;
     setOwnOpen(true);
     paged.go(Math.floor(show.at / PAGE_CARDS));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per request
   }, [show?.asked, show?.at]);
-  const shown = open ?? ownOpen;
-  const asked = guard ?? ((act: () => void) => act());
+  const shown = paged.holding || (open ?? ownOpen);
+  // a list unfolded only by its form is folded by the form closing: the screen's own flag already says folded
+  const toggle = () => { if (!onToggle) setOwnOpen(!shown); else if (open === shown) onToggle(); };
   return (
-    <ListSection title={title} count={rows.length} open={shown} onToggle={onToggle ?? (() => asked(() => setOwnOpen((v) => !v)))}
+    <ListSection title={title} count={rows.length} open={shown} onToggle={() => paged.guarded(toggle)}
       tip={tip ? <InfoTip label={`About ${title}`}>{tip}</InfoTip> : undefined}>
       {paged.page.map(children)}
       {/* its count is in its title: the pager only past a page (owner, 2026-11-03) */}
-      {rows.length === 0 ? <EmptyLine>{empty}</EmptyLine> : <Pager paged={{ ...paged, go: (to) => asked(() => paged.go(to)) }} />}
+      {rows.length === 0 ? <EmptyLine>{empty}</EmptyLine> : <Pager paged={paged} />}
     </ListSection>
   );
 }

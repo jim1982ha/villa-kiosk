@@ -39,7 +39,7 @@ import { openerIntent } from "./useOpenerName";
 import { useSuperadmin } from "@/auth/SuperadminGate";
 import type { DeviceOption } from "./DeviceSearchPicker";
 import { closedTold } from "@/fm/faultConfirm";
-import WorkButtons, { CardStage, WorkButton, useCardWork } from "./WorkButtons";
+import WorkButtons, { CardStage, WorkButton, useCardWork, type Stage } from "./WorkButtons";
 import type { WorkGo } from "@/fm/workPress";
 import FoldedList from "@/components/common/FoldedList";
 import { Pager, usePaged, PAGE_CARDS } from "@/components/common/Paged";
@@ -67,8 +67,6 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
   // "Other", opening nothing — the hidden device has no window. Which card, its room and its pill are the record card's
   // one answer (VillaDevices.recordCard), the Open issues' too (architecture review item 7, 2026-11-14)
   const { cardOfRecord } = useVillaModel().devices;
-  /** Every card's buttons carried out: Done's form, Need help, Close's question, Reopen's form (WorkButtons). */
-  const work = useCardWork();
   // VESTA's own timing, read again every minute as the Inbox's cards are (cockpit/useVillaAttention): a closed ticket
   // going from being confirmed to Closed
   const cadence = useAgent().status?.cadence ?? null;
@@ -76,8 +74,6 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
   const cardOf = useTicketView();
 
   const tickets = useMemo(() => ticketsByDevice(data.tickets, cardOfRecord), [data.tickets, cardOfRecord]);
-  // ⚠️ IN PAGES OF TEN, AS CLOSED (owner, 2026-12-06: "long lists are pages of ten"); a card is a device's tickets
-  const paged = usePaged(tickets, PAGE_CARDS);
   // ⚠️ THE CLOSED ONES ARE A SECTION OF THEIR OWN, FOLDED AND PAGED (owner, 2026-10-14): the VESTA Agent clears several
   // a day. Latest closed first; the server drops them after their retention window (supervisor-proxy _fm_expire).
   // ...THE TICKETS', NOT EVERY RECORD'S (owner, 2026-11-01): a fault the VESTA Agent cleared with nobody taking it on was
@@ -86,24 +82,25 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
   // tickets in progress, saying when it closes, as the Inbox's Watch said it, never under Closed at the same time
   const closed = useMemo(() => closedTicketsNow(data, cadence, now), [data, cadence, now]);
   const confirming = useMemo(() => confirmingTickets(data, cadence, now), [data, cadence, now]);
-  // the record open as its form, among the records this tab lists (ListEditor): reopened by VESTA, erased on another
+  // the one form open in this tab, among the records it lists (ListEditor): reopened as a fault, erased on another
   // tablet, it leaves the list and its form closes
   const listed = useMemo(() => [...tickets.flatMap((g) => g.records), ...confirming.map((c) => c.ticket), ...closed].map((t) => t.id),
     [tickets, confirming, closed]);
   // the superadmin code given by holding a card's pill, for the one form it opens: gone as soon as that form has it, so
   // no later Edit opens unlocked
   const [unlocked, setUnlocked] = useState<{ id: string; token: string } | null>(null);
-  const editor = useListEditor(listed);
+  const editor = useListEditor<Stage>(listed);
+  /** Every card's buttons carried out: Done's form, Need help, Close's question, Reopen's form (WorkButtons). */
+  const work = useCardWork(editor);
+  // ⚠️ IN PAGES OF TEN, AS CLOSED (owner, 2026-12-06: "long lists are pages of ten"); a card is a device's tickets
+  const paged = usePaged(tickets, PAGE_CARDS, { form: editor.inRow((g) => [g.key, ...g.records.map((t) => t.id)]) });
   useEffect(() => { if (unlocked && editor.editing === unlocked.id) setUnlocked(null); }, [unlocked, editor.editing]);
   const { authorize } = useSuperadmin();
   /** ⚠️ A CARD'S PILL HELD CHANGES WHO OPENED IT, AS IN ITS FORM (owner, 2026-12-31: held on the card, it erased the ticket). */
   const rename = (t: FmTicket, pill: string | undefined) => void authorize(openerIntent(pill)).then((token) => {
     if (!token) return;
-    setUnlocked({ id: t.id, token });
-    editor.edit(t.id);
+    editor.edit(t.id, () => setUnlocked({ id: t.id, token }));
   });
-  /** The "Open a ticket" form, above the tickets: closed, or open (pointed at a device when one was named). */
-  const [raising, setRaising] = useState<{ entity?: string } | null>(null);
   // ⚠️ A LINK OPENS THE TICKET'S CARD, NOT ITS FORM (review of 2026-12-14): in view and marked, on its page, its Closed
   // unfolded; editing is its Edit button. Its place in Closed is read once, at the landing: the list moving under
   // it never unfolds Closed again
@@ -118,15 +115,13 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
       if (at >= 0) paged.go(Math.floor(at / PAGE_CARDS));
     };
     if (target?.kind === "edit") {
-      // its form opens in its card's place: on that card's page
-      pageOf(target.record);
+      // its form opens in its card's place, the list on that card's page
       editor.edit(target.record);
     } else if (target?.kind === "ticket") {
       setShown({ id: target.id, closedAt: closed.findIndex((t) => t.id === target.id), asked: landing.asked });
       pageOf(target.id);
     } else if (target?.kind === "raise") {
-      // the form keeps what was typed while the rest re-renders
-      setRaising({ entity: target.device });
+      editor.add(target.device);
     }
     onLanded();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per landing
@@ -143,14 +138,13 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
     // list (ListEditor)
     return editor.inPlace(t.id,
       <TicketCard key={t.id} ticket={t} actions={actions} framed={framed} stated={stated} focused={isShown([t])} erasable
-        onOpenEntity={onOpenEntity} onRename={(pill) => rename(t, pill)} />,
-      () => <FaultForm editing={t} tone={stripTone(cardFace(cardOf(t)).status)} unlocked={unlocked?.id === t.id ? unlocked.token : undefined} deviceOptions={deviceOptions} onDone={editor.close} />);
+        onOpenEntity={onOpenEntity} onRename={(pill) => rename(t, pill)} />);
   };
 
   /** ⚠️ EVERY TAB'S BUTTONS DO THE SAME (architecture review, 2026-11-13; fm/workPress): a press that opens a form the
    *  card does not hold opens it here, as the Inbox's card opens it in this tab: a ticket's own form in its card's
    *  place, the ticket form pointed at a device above the tickets. */
-  const open = (go: WorkGo) => (go.to === "editTicket" ? editor.edit(go.id) : setRaising({ entity: go.id }));
+  const open = (go: WorkGo) => (go.to === "editTicket" ? editor.edit(go.id) : editor.add(go.id));
 
   /** A ticket in progress: ONE card — every record taken on with it, its pill on the first, its buttons inside at the
    *  bottom (owner, 2026-10-14: the device's name above it said again what its chip says; the pill and the buttons sat
@@ -177,12 +171,19 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
     <div className="fm-stack">
       {/* the tab's own button, at the right of its first line: the one Open Ticket (WorkButton) */}
       <div className="tickets-toolbar">
-        <WorkButton kind="raiseTicket" onClick={() => setRaising({})} />
+        <WorkButton kind="raiseTicket" onClick={() => editor.add()} />
       </div>
-      {raising && (
-        <FaultForm key={raising.entity ?? "new"} presetEntity={raising.entity} deviceOptions={deviceOptions}
-          onDone={() => setRaising(null)} />
+      {/* the "Open a ticket" form, pointed at a device when one was named; closed, the newest tickets (the one just
+          opened among them) are the page shown */}
+      {editor.adding && (
+        <FaultForm key={editor.about ?? "new"} presetEntity={editor.about} deviceOptions={deviceOptions}
+          onDone={(saved) => { editor.close(); if (saved) paged.go(0); }} />
       )}
+      {editor.drawn((id) => {
+        const t = data.tickets.find((x) => x.id === id);
+        return t && <FaultForm editing={t} tone={stripTone(cardFace(cardOf(t)).status)} unlocked={unlocked?.id === id ? unlocked.token : undefined}
+          deviceOptions={deviceOptions} onDone={editor.close} />;
+      })}
 
       {/* the tab's count and this line are the tickets in progress; those being confirmed are listed after, uncounted */}
       {tickets.length === 0 && (
@@ -193,7 +194,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         </span>} />
       )}
       {tickets.length > 0 && <div className="fm-list">{paged.page.map(ticket)}</div>}
-      {tickets.length > 0 && <Pager paged={{ ...paged, go: (to) => work.guarded(() => paged.go(to)) }} />}
+      {tickets.length > 0 && <Pager paged={paged} />}
       {/* closed, VESTA still confirming: its Watch line ("Closes 02:00") as its state, as the Inbox's Watch card, and the
           Reopen Closed gives it (review of 2026-12-14: a person's own ticket waited till the nightly check without it) */}
       {confirming.length > 0 && <div className="fm-list">{confirming.map((c) => (
@@ -204,7 +205,7 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         </InView>
       ))}</div>}
 
-      <FoldedList title="Closed" rows={closed} empty="No ticket closed yet." show={closedShow} guard={work.guarded}
+      <FoldedList title="Closed" rows={closed} empty="No ticket closed yet." show={closedShow} form={editor.inRow((t: FmTicket) => [t.id, `closed:${t.id}`])}
         tip="Finished tickets, the latest closed first. A ticket reopened is a fault again, in Inbox › Open issues; one VESTA cleared by itself is a ticket in progress again.">
         {(t) => (
           // reopened, it is a fault again, back in Open issues, or a ticket again (closedTold) (the VESTA Agent reads it, never guesses)

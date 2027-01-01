@@ -26,10 +26,9 @@ import RecentWorkList from "./RecentWorkList";
 import RecordCard from "./RecordCard";
 import TaskCard from "./TaskCard";
 import { formatMoney } from "@/utils/money";
-import { useListEditor } from "./ListEditor";
 import LogCompletion from "./LogCompletion";
 import { WorkButton } from "./WorkButtons";
-import ScheduleEditor, { useScheduleForm, type ScheduleForm } from "./ScheduleEditor";
+import ScheduleEditor, { logOf, useScheduleForm, type ScheduleForm } from "./ScheduleEditor";
 import { ListSection } from "@/components/common/FoldedList";
 
 /** A figure at the top of the board; with `onGo` it opens the list it counts (owner, 2026-12-23), as a readiness check's
@@ -52,7 +51,11 @@ export default function TodayTab({ onOpenFaults, onOpenTab }: {
     <>
       <TaskBoard form={form} onOpenFaults={onOpenFaults} onOpenTab={onOpenTab} />
       {/* folded at first, as Recent work (owner, 2026-11-05): Add a task behind its name */}
-      <ListSection title="Maintenance schedule" open={scheduleOpen} onToggle={() => setScheduleOpen((v) => !v)}>
+      <ListSection title="Maintenance schedule" open={scheduleOpen} onToggle={() => {
+        const fold = () => setScheduleOpen((v) => !v);
+        // a new task's form is in it: asked before it is folded away
+        if (form.editor.adding) form.editor.leave(fold); else fold();
+      }}>
         <ScheduleEditor form={form} />
       </ListSection>
     </>
@@ -67,8 +70,9 @@ function TaskBoard({ form, onOpenFaults, onOpenTab }: { form: ScheduleForm } & P
   const terms = useFmTerms();
   // every task, the paused ones last (fmEngine.scheduleCards): a paused task's card is where it is resumed
   const board = scheduleCards(data);
-  // the task whose Log is open (ListEditor): paused or erased on another tablet, its form closes
-  const log = useListEditor(board.filter((s) => s.schedule.enabled).map((s) => s.schedule.id));
+  const { editor } = form;
+  /** Its Log is open, under its card. */
+  const logging = (s: (typeof board)[number]) => editor.editing === logOf(s.schedule.id);
 
   if (data.schedules.length === 0) {
     // work already logged (a task done, since removed) is part of the record: listed UNDER the empty-state message,
@@ -108,27 +112,30 @@ function TaskBoard({ form, onOpenFaults, onOpenTab }: { form: ScheduleForm } & P
       </div>
 
       <div className="fm-list">
-        {board.map((s) => form.editor.inPlace(s.schedule.id, (
+        {board.map((s) => editor.inPlace(s.schedule.id, (
           <Fragment key={s.schedule.id}>
           {/* THE task's one card (TaskCard): Log (a running task's), Pause or Resume, Edit and the bin in its bar; its
               Edit opens the task form in its place (useScheduleForm) */}
           <TaskCard status={s} room={roomOf(s.schedule)} onRemove={() => removeSchedule(s.schedule.id)}
             actions={<>
               {s.schedule.enabled && (
-                <WorkButton kind="logTask" main onClick={() => (log.editing === s.schedule.id ? log.close() : log.edit(s.schedule.id))} />
+                <WorkButton kind="logTask" main onClick={() => (logging(s) ? editor.leave(() => {}) : editor.edit(logOf(s.schedule.id)))} />
               )}
               <WorkButton kind={s.schedule.enabled ? "pauseTask" : "resumeTask"}
-                onClick={() => void updateSchedule(s.schedule.id, { enabled: !s.schedule.enabled })} />
+                onClick={() => {
+                  const turn = () => void updateSchedule(s.schedule.id, { enabled: !s.schedule.enabled });
+                  // paused, its Log goes
+                  if (logging(s)) editor.leave(turn); else turn();
+                }} />
               <WorkButton kind="editTask" onClick={() => form.startEdit(s.schedule)} ariaLabel={`Edit ${s.schedule.title}`} />
             </>} />
           {/* ⚠️ ITS LOG UNDER ITS CARD (owner, 2026-11-01: a form opened away from what it was asked on): it was drawn
               under Recent work, below every task */}
-          {log.editing === s.schedule.id && (
-            <LogCompletion scheduleId={s.schedule.id} onClose={log.close} />
-          )}
+          {logging(s) && <LogCompletion scheduleId={s.schedule.id} onClose={editor.close} />}
           </Fragment>
-        ), () => form.form))}
+        )))}
       </div>
+      {form.task !== null && editor.drawn(() => form.form)}
 
       {/* What has actually been done, under what is still due. Completions
           were previously logged and then never shown anywhere. */}

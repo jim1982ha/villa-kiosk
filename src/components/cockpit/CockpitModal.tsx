@@ -11,8 +11,8 @@
 
 import type { Landing, LandingAsk } from "@/pages/screen";
 import type { MessagesFilter } from "@/messages/messagesModel";
-import Window, { WindowHeader } from "@/components/common/Window";
-import { useEffect, useMemo } from "react";
+import Window, { useWindowLeave, WindowHeader } from "@/components/common/Window";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { Inbox, RefreshCw } from "lucide-react";
 import { useHA } from "@/ha/HAStateStore";
 import { useConfig } from "@/config/ConfigContext";
@@ -114,18 +114,29 @@ export default function CockpitModal({
         {recordLine && <p className="muted body-text">{recordLine}</p>}
         {held && <p className="muted body-text">{held}</p>}
         {shownTab !== "messages" ? (
-          <FacilitySections tab={shownTab} onOpenEntity={onOpenEntity} landing={landed} onLanded={onLanded}
-            onTab={onTab} onOpenFaults={openFaults} />
+          <AskFirst>{(leave) => (
+            <FacilitySections tab={shownTab} onOpenEntity={(id) => leave(() => onOpenEntity(id))()} landing={landed} onLanded={onLanded}
+              onTab={(t) => leave(() => onTab(t))()} onOpenFaults={(devices) => leave(() => openFaults(devices))()} />
+          )}</AskFirst>
         ) : (
-          <MessagesTab onOpenEntity={onOpenEntity} doors={doors} onRaiseTicket={raiseTicket}
-            onEditTicket={editTicket} onReportProblem={onReportProblem} onOpenTab={onTab}
-            landing={landed} onLanded={onLanded} lastFilter={inboxFilter} onFilter={onInboxFilter} />
+          // its other ways to a tab ask by themselves (a card's stage form: WorkButtons)
+          <AskFirst>{(leave) => (
+            <MessagesTab onOpenEntity={(id) => leave(() => onOpenEntity(id))()} doors={doors} onRaiseTicket={raiseTicket}
+              onEditTicket={editTicket} onReportProblem={onReportProblem} onOpenTab={onTab}
+              landing={landed} onLanded={onLanded} lastFilter={inboxFilter} onFilter={onInboxFilter} />
+          )}</AskFirst>
         )}
       </div>
 
       <ModalFooter onClose={onClose} />
     </Window>
   );
+}
+
+/** What takes a tab away from inside it (a device's name, a figure of Schedule's first line) asks first while something
+ *  is typed in the tab, as the tab strip does (owner, 2027-01-01). Inside the window, whose question it is. */
+function AskFirst({ children }: { children: (leave: (act: () => void) => () => void) => ReactNode }) {
+  return children(useWindowLeave());
 }
 
 /** The updates the villa's system has waiting (firmware, add-ons, this one included): its header button, nothing when

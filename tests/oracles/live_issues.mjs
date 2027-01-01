@@ -406,7 +406,7 @@ ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets
    /<FoldedList title="Closed" rows=\{closed\}/.test(ticketsTab) && /<FoldedList title="Recent work" rows=\{rows\}/.test(recent)
    && !/usePaged|<Pager|\.slice\(0, limit\)/.test(recent) && !/\.slice\(0, limit\)/.test(ticketsTab)
    // the tickets in progress are paged ten cards a time (owner, 2026-12-06), the tab's one pager; Closed stays FoldedList's
-   && (ticketsTab.match(/usePaged\(/g) ?? []).length === 1 && /usePaged\(tickets, PAGE_CARDS\)/.test(ticketsTab)
+   && (ticketsTab.match(/usePaged\(/g) ?? []).length === 1 && /usePaged\(tickets, PAGE_CARDS\b/.test(ticketsTab)
    && /paged\.page\.map\(ticket\)/.test(ticketsTab));
 
 // a ticket's card AS DRAWN (pill on the title line, buttons inside on the right): tests/oracles/cockpit_cards.mjs; its
@@ -590,19 +590,8 @@ ck("  ...and no figures above them (in progress, mean resolution, closed with no
      // ...and each says what it is about, its device's link at the end in parentheses
      && ["Gate lock squeaks (Gate)", "Gate lock jams when closing (Gate)"].every((w) => text(group).replaceAll("|", "").includes(w)), { states, group: text(group), strips });
 }
-// owner, 2026-11-02: "Move the Open Ticket button from the Inbox page to the Tickets page"
-{
-  const tab = JSX.parseTsx("components/fm/TicketsTab.tsx");
-  const bar = JSX.elements(tab, "div").find((d) => JSX.propText(d, "className") === '"tickets-toolbar"');
-  const label = bar ? JSX.elements(bar, "WorkButton") : [];
-  const form = JSX.elements(tab, "FaultForm").find((f) => JSX.propText(f, "presetEntity") !== null);
-  ck("  ...its first line: Open Ticket, in the cards' words and wrench, opening the one \"Open a ticket\" form above the tickets",
-     label.length === 1 && JSX.propText(label[0], "kind") === '"raiseTicket"' && JSX.propText(label[0], "onClick") === "() => setRaising({})"
-     && !!form && JSX.propText(form, "presetEntity") === "raising.entity" && JSX.guardsOf(form).join() === "raising");
-  ck("  ...pointed at a device when asked (a device window's Open Ticket, an Inbox card): FacilitySections hands the Cockpit's request on",
-     /landing=\{landing\} onLanded=\{onLanded\}/.test(readFileSync(new URL("../../src/components/fm/FacilitySections.tsx", import.meta.url), "utf8"))
-     && /setRaising\(\{ entity: target\.device \}\)/.test(tt));
-}
+// owner, 2026-11-02: "Move the Open Ticket button from the Inbox page to the Tickets page": pressed, and asked for from a
+// device window, in tests/oracles/open_form_kept.mjs
 // owner, 2026-10-31: the Issues' button on the filters' line, at its right; wrapping whole. Open Ticket left it for the
 // Tickets tab (owner, 2026-11-02): a guest's "Report a problem" is the one left
 {
@@ -677,7 +666,7 @@ ck("a card draws what cardActions says (no rule of its own)",
 // step, nor opens a stage form, itself
 ck("both tabs carry out their buttons' steps through the one useCardWork, never a step of their own",
    // the Inbox's one is its list's (MessagesTab), handed down to every issue card's buttons
-   [MT, tt].every((f) => /useCardWork\(\)/.test(f)) && !/useCardWork\(\)/.test(ov)
+   [MT, tt].every((f) => /useCardWork\(/.test(f)) && !/useCardWork\(/.test(ov)
    && [ov, MT, tt].every((f) => !/helpTickets|addTicket|advanceTickets|FaultStageModal|setStaging/.test(f))
    && [icButtons, ...JSX.elements(JSX.parseTsx("components/fm/TicketsTab.tsx"), "WorkButtons")].every((b) => JSX.propText(b, "work") === "work"));
 

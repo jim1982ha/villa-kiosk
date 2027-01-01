@@ -16,7 +16,7 @@
 // a rest. A cap with no affordance is not a small list; it is a list lying
 // about its size.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PAGE_ROWS, pageOf, clampPage, type PageView } from "./paging";
 import { countOf } from "@/utils/countOf";
@@ -27,19 +27,35 @@ import Button from "@/components/common/Button";
 // callers keep one import.
 export { PAGE_CARDS } from "./paging";
 
-export function usePaged<T>(rows: T[], size = PAGE_ROWS): PageView<T> & {
+/** The form open in a list, as its pages see it (fm/ListEditor): which row holds it, and a way out of that row, asked
+ *  first while something is typed in it. */
+export interface RowForm<T> {
+  holds: (row: T) => boolean;
+  leave: (act: () => void) => void;
+}
+
+/** ⚠️ A LIST THAT CHANGES BY ITSELF NEVER MOVES ITS READER (owner, 2027-01-01): an entry added or closed elsewhere sent
+ *  every list back to its first page, and a form open on another page went with what was typed in it. The page stays
+ *  (clamped when the list gets shorter), and follows the row whose form is open (`form`). `of`: what the list is about
+ *  (the words searched, the month): another one starts again at the first page. */
+export function usePaged<T>(rows: T[], size = PAGE_ROWS, { form, of }: { form?: RowForm<T>; of?: string } = {}): PageView<T> & {
   go: (to: number) => void;
+  /** A row of this list holds the open form. */
+  holding: boolean;
+  /** `act`, which takes the rows away (another page, the fold, another month): asked first when one holds a form. */
+  guarded: (act: () => void) => void;
 } {
-  const [pageNo, setPageNo] = useState(0);
-  // ⚠️ BACK TO THE FIRST PAGE WHEN THE DATA CHANGES UNDER THE READER. Keyed on
-  // length, like `useTruncated`, for the same reason: identity churn from a
-  // re-render must not move a page the reader chose. The CLAMP in `pageOf`
-  // covers the same hazard from the other side, and is the executable half.
-  useEffect(() => { setPageNo(0); }, [rows.length]);
-  const view = pageOf(rows, size, pageNo);
+  const [chosen, setChosen] = useState({ pageNo: 0, of });
+  const at = form ? rows.findIndex(form.holds) : -1;
+  const pageNo = at >= 0 ? Math.floor(at / size) : chosen.of === of ? chosen.pageNo : 0;
+  // kept, so the page stays where the form was once it closes
+  if (pageNo !== chosen.pageNo || of !== chosen.of) setChosen({ pageNo, of });
+  const guarded = (act: () => void) => (form && at >= 0 ? form.leave(act) : act());
   return {
-    ...view,
-    go: (to) => setPageNo(clampPage(to, rows.length, size)),
+    ...pageOf(rows, size, pageNo),
+    go: (to) => guarded(() => setChosen({ pageNo: clampPage(to, rows.length, size), of })),
+    holding: at >= 0,
+    guarded,
   };
 }
 

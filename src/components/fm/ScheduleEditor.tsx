@@ -23,6 +23,9 @@ import ProblemLine from "@/components/common/ProblemLine";
 import Button from "@/components/common/Button";
 import AskFirstButton from "@/components/common/AskFirstButton";
 
+/** A task's Log as the editor knows it, beside the task's own form (its id). */
+export const logOf = (taskId: string) => `log:${taskId}`;
+
 /** The task form, ONE for a new task and a task's Edit: what it has open (ListEditor: erased on another tablet, its form
  *  closes and Add a task is back), and the form itself, drawn where it was asked (a new task's under Add a task, an
  *  edit's in its card's place on the board). */
@@ -32,9 +35,11 @@ export function useScheduleForm() {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   /** Why the last save was refused — the draft is kept (2.496.252). */
   const [formError, setFormError] = useState<string | null>(null);
-  // the task open as its form (ListEditor): erased on another tablet, its form closes and Add a task is back
-  const editor = useListEditor(data.schedules.map((s) => s.id), () => { setFormError(null); setDraft(EMPTY); });
-  const editingId = editor.editing;
+  // the one form open in the Schedule tab (ListEditor): a task's, erased on another tablet, closes and Add a task is back;
+  // a running task's Log, paused or erased there, closes too
+  const editor = useListEditor(data.schedules.flatMap((s) => (s.enabled ? [s.id, logOf(s.id)] : [s.id])),
+    () => { setFormError(null); setDraft(EMPTY); });
+  const editingId = data.schedules.some((s) => s.id === editor.editing) ? editor.editing : null;
 
   const rooms = [...new Set(
     config.teleportPoints.map((p) => p.name).filter(Boolean),
@@ -46,8 +51,8 @@ export function useScheduleForm() {
   const write = scheduleWrite(draft, editingId);
   const valid = write.ok;
 
-  const startAdd = () => { setDraft(EMPTY); editor.add(); };
-  const startEdit = (s: FmSchedule) => { setDraft(toDraft(s)); editor.edit(s.id); };
+  const startAdd = () => editor.add();
+  const startEdit = (s: FmSchedule) => editor.edit(s.id, () => setDraft(toDraft(s)));
 
   const save = async () => {
     if (!write.ok) { setFormError(write.problem); return; }
@@ -98,7 +103,8 @@ export function useScheduleForm() {
     </FmForm>
   );
 
-  return { editor, startAdd, startEdit, form };
+  /** `task`: the task whose own form is open (never its Log). */
+  return { editor, task: editingId, startAdd, startEdit, form };
 }
 
 /** The task form's state and its drawing (useScheduleForm), held by the Schedule tab for its board and this section. */
@@ -107,13 +113,13 @@ export type ScheduleForm = ReturnType<typeof useScheduleForm>;
 /** The folded "Maintenance schedule" section's content: Add a task and a new task's form, and Delete all. ⚠️ NO SECOND
  *  LIST OF THE TASKS (owner, 2026-12-14: one card per task, on the board, with Log, Pause and Edit together): every task
  *  was drawn here again, with its Pause and Edit, under the board's card of it. */
-export default function ScheduleEditor({ form: { editor, startAdd, form } }: { form: ScheduleForm }) {
+export default function ScheduleEditor({ form: { editor, task, startAdd, form } }: { form: ScheduleForm }) {
   const { data, removeAllSchedules } = useFmData();
   return (
     <div className="fm-stack">
       {/* the description and "Add a task" on one line (owner, 2026-10-14) */}
       <div className="fm-desc-row">
-        {editor.addButton && (
+        {!editor.adding && task === null && (
           <Button icon={<Plus size={16} />} onClick={startAdd}> Add a task</Button>
         )}
         <InfoTip label="About the tasks">

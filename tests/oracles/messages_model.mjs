@@ -514,7 +514,7 @@ const reportLine = listed(onReports.reports[0]);
 ck("  ...folded: its title in its strip and its first words", text(nameOf(reportLine)) === "|Rapport|" && reportLine.includes('<span class="fm-card-folded">Trois choses</span>'), reportLine);
 const sections = elements(parseTsx("components/cockpit/MessagesTab.tsx"), "ListSection").map((e) => propText(e, "title"));
 ck("the tab draws a Reports section, its lines from the model's reports",
-   sections.includes('"Reports"') && /reportsPaged = usePaged\(view\.reports\)/.test(tab), sections);
+   sections.includes('"Reports"') && /reportsPaged = usePaged\(view\.reports\b/.test(tab), sections);
 
 
 // ── VESTA's card in place of the villa's own message (tickets 26-27 of "One inbox", owner 2026-10-28: "update the

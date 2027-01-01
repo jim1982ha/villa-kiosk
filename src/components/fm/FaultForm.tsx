@@ -43,7 +43,8 @@ export default function FaultForm({ editing, tone, unlocked, presetEntity, devic
   /** The villa's real devices, built once by the caller (FacilitySections / Messages) — a form deriving its own
    *  list is how a picker came to offer entries no other screen showed. */
   deviceOptions: DeviceOption[];
-  onDone: () => void;
+  /** `saved`: false when it was cancelled. */
+  onDone: (saved: boolean) => void;
 }) {
   const { addTicket, updateTicket } = useFmData();
   const place = useRecordPlace();
@@ -107,7 +108,7 @@ export default function FaultForm({ editing, tone, unlocked, presetEntity, devic
     </label>
   );
   return (
-    <FmForm title={heading} when={editing && (opener?.pill ?? momentText(faultBegan(editing)))} tone={tone} onHoldWhen={onHold} onCancel={onDone}>
+    <FmForm title={heading} when={editing && (opener?.pill ?? momentText(faultBegan(editing)))} tone={tone} onHoldWhen={onHold} onCancel={() => onDone(false)}>
       {/* editing, its title first, as its card says it (owner, 2026-12-30); opening one, the device it is about */}
       {editing ? <>{titleField}{opener?.typed != null && <OpenerName typed={opener.typed} setTyped={opener.setTyped} />}{deviceField}</>
         : <>{deviceField}{titleField}<OpenerName optional typed={who} setTyped={setWho} /></>}
@@ -123,7 +124,7 @@ export default function FaultForm({ editing, tone, unlocked, presetEntity, devic
         <EvidenceRow photoIds={photoIds} onChange={setPhotoIds} />
       </div>
       <FormActions
-        error={formError} onCancel={onDone} disabled={!title.trim()}
+        error={formError} onCancel={() => onDone(false)} disabled={!title.trim()}
         saveLabel={editing ? "Save changes" : "Open Ticket"}
         onSave={async () => {
           // the title left as shown is the record's own, kept as stored (VESTA keeps it up to date)
@@ -143,7 +144,7 @@ export default function FaultForm({ editing, tone, unlocked, presetEntity, devic
           // description never rewrites the record's history.
           const { done, note: why } = editing ? await updateTicket(editing.id, fields, renamed) : await addTicket(fields, { asTicket: true, who });
           // Closed only when saved or queued: a refused save used to throw away what was typed (2.496.252).
-          if (done) onDone(); else setFormError(why);
+          if (done) onDone(true); else setFormError(why);
         }}
       />
     </FmForm>
