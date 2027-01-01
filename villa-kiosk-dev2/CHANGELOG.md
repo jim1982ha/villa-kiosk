@@ -1,3 +1,8 @@
+## 2.496.1144
+
+- **Clear is green, detected is red.** A motion, presence, sound or vibration sensor is green while it sees nothing and red when it detects something; the camera's bar, cone and frame, and the glow of a room where someone is seen, follow. Doors, locks and switches keep their colours.
+- **The villa: Empty is green, Occupied is red.**
+
 ## 2.496.1143
 
 - **A card's name opens that very card in the Cockpit.** Pressed in a device's window, the name of an open issue could
