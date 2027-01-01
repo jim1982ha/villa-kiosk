@@ -23,9 +23,11 @@ export const isNoHistory = (state: string): boolean => state === NOT_KEPT || sta
  * colour code for every status"). The same table paints the state pill, the history bar, the On button, the 3D
  * object, the map, the Cockpit, the presence tile, the camera's bar and the "Map colours & keys" legend.
  *
- *   active        green        on, doing something, nothing wrong: on, open, unlocked, motion seen, occupied, armed
- *   rest          red          at rest: off, closed, locked, clear, disarmed, docked, idle, nobody there
- *   usual         green        all well, with no on or off to say: no leak, connected, a reading in its range
+ *   active        green        on, doing something, nothing wrong: on, open, unlocked, armed
+ *   detected      red          a detector sees something: motion, someone there, a sound (its "Clear" is usual, green:
+ *                              owner, 2027-01-01, "Clear and detected colour need to be inverted")
+ *   rest          red          at rest: off, closed, locked, disarmed, docked, idle, a person away
+ *   usual         green        all well, with no on or off to say: no leak, no motion, connected, a reading in its range
  *   transitional  blue         in between: moving (opening, closing, locking, arming, returning), a cover partly open,
  *                              a player playing or paused (owner, 2026-12-12)
  *   warn          amber        needs attention: an alarm (a leak, smoke, jammed, a fault word), a critical device
@@ -53,6 +55,7 @@ export const STATUS_COLOR = {
   usual: "var(--status-usual)",
   active: "var(--status-active)",
   rest: "var(--status-rest)",
+  detected: "var(--status-detected)",
   /** A device DOING something on request, neither of the two rest states it sits between and emphatically not a
    *  fault: without it every transitional state fell onto lost contact's colour, so a lock's history read "lost
    *  contact" for the second or two it spent motoring. See TRANSITIONAL_STATES. */
@@ -85,9 +88,9 @@ export type ThemeName = "light" | "dark";
  * shades on a dark map. babylon/colors follows the theme in force (syncStatusTheme).
  */
 export const STATUS_HEX_BY_THEME: Record<ThemeName, Record<StatusKey, string>> = {
-  //            --status-usual --status-active --status-rest --status-pending --status-warning --status-lost --status-off
-  light: { usual: "#34845A", active: "#34845A", rest: "#B24232", transitional: "#2B67C0", warn: "#B8801F", unavailable: "#9A9F98", noValue: "#D8D3C7" },
-  dark: { usual: "#4FC07E", active: "#4FC07E", rest: "#E2685A", transitional: "#6A9BEC", warn: "#E0A93A", unavailable: "#C9CCC6", noValue: "#333833" },
+  //            --status-usual --status-active --status-rest --status-detected --status-pending --status-warning --status-lost --status-off
+  light: { usual: "#34845A", active: "#34845A", rest: "#B24232", detected: "#B24232", transitional: "#2B67C0", warn: "#B8801F", unavailable: "#9A9F98", noValue: "#D8D3C7" },
+  dark: { usual: "#4FC07E", active: "#4FC07E", rest: "#E2685A", detected: "#E2685A", transitional: "#6A9BEC", warn: "#E0A93A", unavailable: "#C9CCC6", noValue: "#333833" },
 };
 /** The light theme's: what reads before any theme is known (EntityCategories' fallbacks before the stylesheet). */
 export const STATUS_HEX: Record<StatusKey, string> = STATUS_HEX_BY_THEME.light;
@@ -162,7 +165,7 @@ const UNIVERSAL_STATES: Record<string, StatusKey> = {
   // presence / connectivity
   home: "active",
   not_home: "rest",
-  detected: "active",
+  detected: "detected",
   // a text sensor's own word ("no fault", fine weather): all well. A motion sensor says on and off.
   clear: "usual",
   connected: "usual",
@@ -298,7 +301,7 @@ export function powerStatus(position: "on" | "off" | "unknown", state: string | 
  *  custom properties `--state` / `--state-ink`: `--on-status` on the strong fills (white; dark in the dark theme), dark on the amber and the light grey
  *  (healthPill's inks), the text's own on no value. */
 const STATE_INK: Record<StatusKey, string> = {
-  usual: "var(--on-status)", active: "var(--on-status)", rest: "var(--on-status)", transitional: "var(--on-status)", warn: "#17191A", unavailable: "#17191A",
+  usual: "var(--on-status)", active: "var(--on-status)", rest: "var(--on-status)", detected: "var(--on-status)", transitional: "var(--on-status)", warn: "#17191A", unavailable: "#17191A",
   noValue: "var(--text-primary)",
 };
 export function stateFill(key: StatusKey): Record<string, string> {
@@ -321,6 +324,7 @@ export const STATUS_PILL_CLASS: Record<StatusKey, string> = {
   usual: "usual",
   active: "active",
   rest: "rest",
+  detected: "detected",
   transitional: "transitional",
   /** A device's "needs attention" is always urgent (an alarm, a critical device silent: an open fault is no state of
    *  the device), so its pill is the urgent one: amber, pulsing (03-panels `.status-pill.danger`). */
@@ -332,17 +336,18 @@ export const STATUS_PILL_CLASS: Record<StatusKey, string> = {
 /**
  * A binary_sensor's meaning. When it has a PROBLEM state — its device class's (leak, smoke, gas, tamper, a low
  * battery…: deviceCondition.windowProblemState) — that state needs attention (amber, urgent) and the OTHER one is the device alive in
- * its usual state: "usual", green. Without one (presence, motion, a door, a plug, a running pump): on is active, off
- * at rest. Unavailable/unknown keep their own meaning.
+ * its usual state: "usual", green. A detector's (`detects`: motion, presence, a sound) on is detected, red, and its
+ * off usual, green. Any other (a door, a plug, a running pump): on is active, off at rest. Unavailable/unknown keep their own meaning.
  *
  * ⚠️ "NO LEAK" WAS GREY (owner, 2026-10-05): a leak sensor reporting no leak read "Off / idle", as if switched off,
- * when it is watching and finding nothing — the state an owner wants to see. ⚠️ AND AN OPEN DOOR OR A DETECTION IS
- * ACTIVE, never an alarm (owner, 2026-11-13).
+ * when it is watching and finding nothing — the state an owner wants to see. ⚠️ AN OPEN DOOR IS ACTIVE AND A
+ * DETECTION detected, never an alarm (owner, 2026-11-13).
  */
-export function binaryStatus(state: string, alertState?: string): StatusKey {
+export function binaryStatus(state: string, alertState?: string, detects = false): StatusKey {
   const plain = statusKeyFor(state, "binary_sensor");
   if (state !== "on" && state !== "off") return plain;
   if (alertState === "on" || alertState === "off") return state === alertState ? "warn" : "usual";
+  if (detects) return state === "on" ? "detected" : "usual";
   return plain;
 }
 

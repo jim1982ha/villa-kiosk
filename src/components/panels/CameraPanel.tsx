@@ -494,8 +494,8 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
         <div
           ref={setViewport}
           className={`camera-viewport${motionActive ? " camera-detecting" : ""}${fit ? " camera-fit" : ""}`}
-          // motion seen is "on, doing something", never an alarm (owner, 2026-11-13: the camera's motion marks were red)
-          style={{ ["--detect-color" as string]: STATUS_COLOR.active }}
+          // motion seen, in the colour of its marks on the bar
+          style={{ ["--detect-color" as string]: STATUS_COLOR.detected }}
           // the picture: a tap on it shows or hides the controls, a press on a button over it restarts their countdown
           // (cameraChrome, the one place that says which)
           {...{ [CHROME_PICTURE_ATTR]: "" }}

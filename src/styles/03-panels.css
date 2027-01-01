@@ -187,6 +187,7 @@ button[aria-busy="true"] { animation: command-waiting 0.9s ease-in-out infinite;
 .status-pill.usual { background: color-mix(in srgb, var(--status-usual) 20%, transparent); color: var(--status-usual-ink); }
 .status-pill.active { background: color-mix(in srgb, var(--status-active) 20%, transparent); color: var(--status-active-ink); }
 .status-pill.rest { background: color-mix(in srgb, var(--status-rest) 22%, transparent); color: var(--status-rest-ink); }
+.status-pill.detected { background: color-mix(in srgb, var(--status-detected) 22%, transparent); color: var(--status-detected-ink); }
 /* Mid-transition (locking, opening, arming…). Named for the status meaning it
    paints rather than "pending", which on .big-toggle above means something
    else entirely — a tap acknowledged but not yet confirmed by the villa's system. This one is

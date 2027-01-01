@@ -28,17 +28,17 @@ const TABLE = [
   ["binary_sensor", "binary_sensor.batt", "battery", "on", "wrong", "warn"],
   ["binary_sensor", "binary_sensor.ap", "connectivity", "off", "wrong", "warn"],
   ["binary_sensor", "binary_sensor.ap", "connectivity", "on", "rest", "usual"],
-  ["binary_sensor", "binary_sensor.hall", "motion", "on", "inUse", "active"],
-  ["binary_sensor", "binary_sensor.hall", "motion", "off", "rest", "rest"],
-  ["binary_sensor", "binary_sensor.desk", "occupancy", "on", "inUse", "active"],
-  // a presence sensor has no problem state: in use on the map, active in its window
-  ["binary_sensor", "binary_sensor.home", "presence", "on", "inUse", "active"],
+  ["binary_sensor", "binary_sensor.hall", "motion", "on", "inUse", "detected"],
+  ["binary_sensor", "binary_sensor.hall", "motion", "off", "rest", "usual"],
+  ["binary_sensor", "binary_sensor.desk", "occupancy", "on", "inUse", "detected"],
+  // a presence sensor has no problem state: in use on the map, detected in its window
+  ["binary_sensor", "binary_sensor.home", "presence", "on", "inUse", "detected"],
   ["binary_sensor", "binary_sensor.door", "door", "on", "inUse", "active"],
   ["binary_sensor", "binary_sensor.door", "door", "off", "rest", "rest"],
   ["binary_sensor", "binary_sensor.pane", "window", "on", "inUse", "active"],
   ["binary_sensor", "binary_sensor.bolt", "lock", "on", "inUse", "active"],
   // no class: its id names a detection ("…_pir") or nothing (a bare "on" is a problem, as ever)
-  ["binary_sensor", "binary_sensor.garden_pir", undefined, "on", "inUse", "active"],
+  ["binary_sensor", "binary_sensor.garden_pir", undefined, "on", "inUse", "detected"],
   ["binary_sensor", "binary_sensor.thing", undefined, "on", "wrong", "warn"],
   ["binary_sensor", "binary_sensor.plug", "plug", "on", "rest", "active"],
   ["binary_sensor", "binary_sensor.leak", "moisture", "unavailable", "lost", "unavailable"],
@@ -105,7 +105,7 @@ const pillOk = (s) => (MOVING.has(s.row) ? s.pill === "moving"
 // owner, 2026-11-04: "always consistent with the device status": a sensor pulses exactly when its window is amber or
 // active, a lock is tinted its window's status (active unlocked, amber jammed, blue on its way, grey lost)
 // owner, 2026-11-13: "I used to see it blinking": a sensor on pulses in its window's colour, a detection too
-const meshOk = (s) => (s.mesh.kind === "pulse" ? s.mesh.on === (s.windowWant === "warn" || s.windowWant === "active")
+const meshOk = (s) => (s.mesh.kind === "pulse" ? s.mesh.on === (["warn", "active", "detected"].includes(s.windowWant))
     && (!s.mesh.on || s.mesh.tone === s.windowWant)
   : s.mesh.kind === "tint" ? s.mesh.tone === s.windowWant
   : true);
@@ -130,9 +130,9 @@ console.log("\n  the window says the status, one colour per meaning (owner, 2026
 ck("its pill and history bar read the status the table says: amber only when wrong, in use active, a lock unlocked active",
    miss((s) => s.window === s.windowWant && s.windowOf === s.windowWant).length === 0,
    miss((s) => s.window === s.windowWant && s.windowOf === s.windowWant));
-ck("  ...so in use is calm everywhere: active in the window, the plain dot on the map, no Cockpit line (a door, motion)",
+ck("  ...so in use is calm everywhere: active (a door) or detected in the window, the plain dot on the map, no Cockpit line (a door, motion)",
    ["binary_sensor/door door on", "binary_sensor/motion hall on", "binary_sensor garden_pir on"]
-     .every((r) => { const s = seen.find((x) => x.row === r); return s && s.window === "active" && s.mark === "active" && s.health === "ok" && !s.cockpit; }));
+     .every((r) => { const s = seen.find((x) => x.row === r); return s && s.window === (r.includes("door") ? "active" : "detected") && s.mark === "active" && s.health === "ok" && !s.cockpit; }));
 
 // owner, 2026-11-13: 2.496.792's "shut" category colour went; a curtain and a fan read as a light: at rest off, active on
 console.log("\n  a curtain and a fan: closed or off at rest, open or on active, moving teal, lost its grey:");

@@ -410,7 +410,7 @@ function VillaView({ setSceneEntityIds, notices }: {
       const text = room ? `Motion detected · ${room}` : `Motion detected · ${label}`;
       // said at once, unless an open alert covers it already; one arriving within MOTION_HOLD_MS takes it back (above)
       if (motionCoveredRef.current(id)) return;
-      const message: AppNoticeMessage = { text, tone: "active" };
+      const message: AppNoticeMessage = { text, tone: "detected" };
       const now = Date.now();
       recentMotion.current = [...recentMotion.current.filter((r) => now - r.at <= MOTION_HOLD_MS), { id, message, at: now }];
       raiseNotice(message);

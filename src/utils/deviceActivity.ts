@@ -331,7 +331,7 @@ export function classifyDeviceActivity({ type, entity: s, condition }: Pick<Devi
  *   * `tint` — a lock's whole-mesh colour: its window's status colour (red locked, green unlocked, blue on its way,
  *     amber jammed, grey out of contact, amber for a critical one), breathing while amber (colour code rule 5, owner
  *     2026-11-22: urgent pulses wherever it shows);
- *   * `pulse` — a sensor's pulse, in its window's colour, while it is on (a detection, a door open: active; a leak,
+ *   * `pulse` — a sensor's pulse, in its window's colour, while it is on (a detection: detected, a door open: active; a leak,
  *     smoke: the alarm's amber), and a critical sensor gone silent, amber as its pill (colour code rule 4, owner
  *     2026-11-22: a device speaks with one voice; it was a still grey). ⚠️ IT PULSED ONLY RED (owner, 2026-11-13: "I used to see it blinking"): a detection was
  *     red in its window until the colour code made it "on, nothing wrong", and its object went still;
@@ -369,7 +369,7 @@ export function meshLookFor(entityId: string, source: LookSource): MeshLook {
     case "lock":
       return { kind: "tint", tone: quiet ? "rest" : status };
     case "binary_sensor":
-      return { kind: "pulse", on: !quiet && (status === "warn" || (kind !== "unavailable" && status === "active")),
+      return { kind: "pulse", on: !quiet && (status === "warn" || (kind !== "unavailable" && (status === "active" || status === "detected"))),
         unavailable: !quiet && kind === "unavailable" && status !== "warn", tone: status };
     case "switch":
     case "media_player":

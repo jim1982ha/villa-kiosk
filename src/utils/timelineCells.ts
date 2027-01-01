@@ -221,5 +221,5 @@ export function timelineLegend(
 }
 
 /** The order of a legend's entries, by status (STATUS_COLOR): off, on, moving, attention, lost, no value. */
-const LEGEND_ORDER: readonly string[] = [STATUS_COLOR.rest, STATUS_COLOR.usual, STATUS_COLOR.active, STATUS_COLOR.transitional,
+const LEGEND_ORDER: readonly string[] = [STATUS_COLOR.rest, STATUS_COLOR.usual, STATUS_COLOR.active, STATUS_COLOR.detected, STATUS_COLOR.transitional,
   STATUS_COLOR.warn, STATUS_COLOR.unavailable, STATUS_COLOR.noValue];

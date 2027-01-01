@@ -421,9 +421,9 @@ A lock never implies a door is open when its real state isn't known.
   for `__open`, a full-width one for `__closed`) and different widths — the
   pipeline handles it. Detailed/high-poly catalog assets are fine.
 
-### 3. Camera view cones (the green beam)
+### 3. Camera view cones (the red beam)
 
-A camera shows a green beam only when **all** of these hold:
+A camera shows a red beam only when **all** of these hold:
 
 1. The entity maps to at least one mesh in the model.
 2. That piece carries a **rotation** in SweetHome 3D — the beam points where

@@ -67,12 +67,12 @@ const CHIP_COUNTS: { label: string; health: RoomHealth; note: string }[] = [
 /** The status colours, as every pill, history bar, switch and 3D object paints them (utils/stateColors
  *  STATUS_COLOR, read here so the legend cannot describe another colour). ⚠️ ONE MEANING PER COLOUR (owner,
  *  2026-11-13; swapped 2026-11-15; the colour code's seven rules 2026-11-22): green is "on, or all well", red
- *  "at rest" and nothing else (owner, 2027-01-01), grey offline, amber "needs attention" (an error too), what is urgent
+ *  "at rest, or detected" and nothing else (owner, 2027-01-01), grey offline, amber "needs attention" (an error too), what is urgent
  *  pulsing. */
 const STATUS_ITEMS: { label: string; swatch: string; note: string }[] = [
   { label: "On, or all well", swatch: STATUS_COLOR.active,
-    note: "On, open, unlocked (a critical door too, its problem is its amber \"!\"), motion seen, occupied, armed. Also a sensor finding nothing wrong: no leak, connected" },
-  { label: "Off", swatch: STATUS_COLOR.rest, note: "Off, closed, locked, no motion, empty, disarmed. It is never a problem: a problem is amber" },
+    note: "On, open, unlocked (a critical door too, its problem is its amber \"!\"), armed. Also nothing to report: no motion, villa empty, no leak, connected" },
+  { label: "Off, or detected", swatch: STATUS_COLOR.rest, note: "Off, closed, locked, disarmed. Also motion detected, villa occupied. It is never a problem: a problem is amber" },
   // ONE entry for the one meaning (owner, 2026-11-15): moving, and a cover part of the way open (panelRules.PARTIALLY_OPEN);
   // a player playing or paused too (owner, 2026-12-12)
   { label: "In between", swatch: STATUS_COLOR.transitional,
