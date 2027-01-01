@@ -46,7 +46,7 @@ async function onlyOnButton(role, onlyOn) {
   console.error = () => {};
   try {
     const html = renderToString(React.createElement(App, { world }));
-    return /<button[^>]*aria-label="Only on[^"]*"[^>]*>/.exec(html)?.[0] ?? "";
+    return /<button[^>]*aria-label="Only On[^"]*"[^>]*>/.exec(html)?.[0] ?? "";
   } finally {
     console.error = err;
   }
@@ -206,7 +206,7 @@ console.log("\n  a badge in trouble stays, on or not (owner, 2026-12-30 and 2026
     ["a critical camera offline", e(cam, "unavailable"), critical(cam), true],
     ["  ...another camera offline (a still grey \"?\"; owner, 2026-12-31)", e(cam, "unavailable"), NO_MARKS, true, false],
     ["a critical sensor offline", e(leak, "unavailable", { device_class: "moisture" }), critical(leak), true],
-    ["an open fault or a ticket (a still \"!\"; owner, 2026-12-31)", e(cam, "idle"), marks({ faults: new Set([cam]) }), true, false],
+    ["an Open Fault or a ticket (a still \"!\"; owner, 2026-12-31)", e(cam, "idle"), marks({ faults: new Set([cam]) }), true, false],
     ["  ...on a device out of contact", e(cam, "unavailable"), marks({ faults: new Set([cam]) }), true, false],
     ["  ...one hidden in the villa's system", e(cam, "idle"), marks({ faults: new Set([cam]), isHidden: (id) => id === cam }), false],
     ["a camera asleep by design (the \"z\")", asleep(e(cam, "unavailable")), NO_MARKS, false],

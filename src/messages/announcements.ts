@@ -480,8 +480,8 @@ export type PressOutcome = "sent" | "withdrawn" | "failed";
 /** The words under a pressed button. */
 export const PRESS_SAID: Record<PressOutcome, string> = {
   sent: "Sent",
-  withdrawn: "No longer offered",
-  failed: "Not sent, try again",
+  withdrawn: "No Longer Available",
+  failed: "Send Failed, Retry",
 };
 
 /** A row of buttons after its presses: the buttons still offered, and what the row says.

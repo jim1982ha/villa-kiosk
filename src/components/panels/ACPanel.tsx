@@ -53,10 +53,10 @@ export default function ACPanel({ entity, mapping, onClose }: PanelProps) {
 
       <div className="temp-stepper">
         {/* at the end of the device's range the button that would change nothing is off */}
-        <button onClick={() => nudge(-1)} aria-label="Lower target temperature" aria-busy={pending || undefined}
+        <button onClick={() => nudge(-1)} aria-label="Lower Target Temperature" aria-busy={pending || undefined}
           disabled={next(-1) === target.value}><Minus size={26} /></button>
         <div className="target">{fmtTemp(target.value, unit)}</div>
-        <button onClick={() => nudge(1)} aria-label="Raise target temperature" aria-busy={pending || undefined}
+        <button onClick={() => nudge(1)} aria-label="Raise Target Temperature" aria-busy={pending || undefined}
           disabled={next(1) === target.value}><Plus size={26} /></button>
       </div>
 
@@ -69,8 +69,8 @@ export default function ACPanel({ entity, mapping, onClose }: PanelProps) {
 
       {fanModes.length > 0 && (
         <div className="field">
-          <label className="eyebrow">Fan speed</label>
-          <DeviceChoice label="Fan speed" active={typeof a?.fan_mode === "string" ? a.fan_mode : null}
+          <label className="eyebrow">Fan Speed</label>
+          <DeviceChoice label="Fan Speed" active={typeof a?.fan_mode === "string" ? a.fan_mode : null}
             send={(f) => HAServices.setFanMode(ws, mapping.entityId, f)}
             options={fanModes.map((f) => ({ key: f, label: prettyState(f) }))} />
         </div>

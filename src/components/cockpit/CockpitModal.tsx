@@ -107,7 +107,7 @@ export default function CockpitModal({
         <span className="cockpit-theme"><InterfaceTheme /></span>
         <UpdatesWaiting doors={doors} />
       </WindowHeader>
-      {tabs.length > 1 && <ModalTabs tabs={tabs} active={shownTab} onSelect={onTab} label="Cockpit sections" panelId="cockpit-panel"
+      {tabs.length > 1 && <ModalTabs tabs={tabs} active={shownTab} onSelect={onTab} label="Cockpit Sections" panelId="cockpit-panel"
         counts={{ tickets: issues.inProgress }} />}
 
       <div className="modal-body" {...(tabs.length > 1 ? tabPanel("cockpit-panel", tabs.find((t) => t.id === shownTab)?.label) : {})}>
@@ -151,9 +151,9 @@ function UpdatesWaiting({ doors }: { doors: Doors }) {
     [entities, hiddenInHaEntityIds, config.entityMap, doors.updates]);
   if (updates.length === 0) return null;
   return (
-    <InfoTip label={`${countOf(updates.length, "update")} available`} trigger={<RefreshCw size={18} />}
+    <InfoTip label={`${countOf(updates.length, "update")} Available`} trigger={<RefreshCw size={18} />}
       asButton={{ count: formatCountBadge(updates.length) }}>
-      <strong className="info-pop-title">Updates available for</strong>
+      <strong className="info-pop-title">Updates Available</strong>
       {updates.map((n) => <div key={n}>{n}</div>)}
     </InfoTip>
   );

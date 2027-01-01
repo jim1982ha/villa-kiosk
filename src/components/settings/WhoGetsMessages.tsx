@@ -63,16 +63,16 @@ export function useRecipientLists({ languages, onLanguages }: Props) {
     const send = (changes: readonly ListChange[]) => async () => {
       const { ws: now, getEntitiesSnapshot: snapshot } = latest.current;
       const text = textOf(withChanges(villaIds(list.entityId, snapshot()), changes));
-      if (text === null) return `The ${who}'s list is full: take someone off it first.`;
+      if (text === null) return `The ${who}'s list is full. Remove a recipient first.`;
       const sent = await HAServices.setText(now, list.entityId, text);
-      return sent.ok ? null : `The ${who}'s list could not be saved: try again.`;
+      return sent.ok ? null : `The ${who}'s list could not be saved. Retry.`;
     };
     const change = (id: string, on: boolean) => {
       const villa = villaIds(list.entityId);
       const changes = heldChanges(villa, heldOf(list.role), { id, on });
       const next = withChanges(villa, changes);
       if (textOf(next) === null) {
-        setProblem(`The ${who}'s list is full: take someone off it first.`);
+        setProblem(`The ${who}'s list is full. Remove a recipient first.`);
         return;
       }
       setProblem(null);
@@ -102,13 +102,13 @@ export default function WhoGetsMessages(props: Props) {
             {/* its add on the line of its name, opening there (owner, 2026-11-04; common/AddOnLine) */}
             {!onVilla ? <span className="body-text recipients-role-name">{who}</span> : (
               <AddOnLine title={<span className="body-text recipients-role-name">{who}</span>} words="Add"
-                label={`Add a chat or phone to ${who}`}>
-                {(done) => <EntityPicker domains={["notify"]} startOpen compact placeholder="Add a chat or phone…"
+                label={`Add chat or phone to ${who}`}>
+                {(done) => <EntityPicker domains={["notify"]} startOpen compact placeholder="Add chat or phone…"
                   onChange={(id) => { done(); add(id); }} />}
               </AddOnLine>
             )}
             {!onVilla ? (
-              <span className="muted body-text">This list is not on the villa yet.</span>
+              <span className="muted body-text">This list is not available in the villa's system.</span>
             ) : ids.length > 0 && (
               // ⚠️ EACH CHAT THE COCKPIT'S CARD (owner, 2026-11-06): its name in the strip with its id after it, quiet
               // (common/IdText NamedId: the card has no id line; its list is the line above it), the language VESTA writes to it its one field (owner, 2026-11-03: named once, short; 2026-11-06 "Language":
@@ -119,12 +119,12 @@ export default function WhoGetsMessages(props: Props) {
                   <RecordCard key={id} title={<NamedId name={name(id)} id={id} />} lead={<MessageCircle size={16} aria-hidden />}
                     body={
                       <CardField label="Language">
-                        <Dropdown className="recipients-language" ariaLabel={`The language ${name(id)} reads VESTA's messages in`}
+                        <Dropdown className="recipients-language" ariaLabel={`Language of VESTA's messages for ${name(id)}`}
                           value={languages[id] ?? "en"} onChange={(code) => setLanguage(id, code)}
                           options={Object.entries(CHAT_LANGUAGES).map(([code, words]) => ({ value: code, label: words }))} />
                       </CardField>
                     }
-                    remove={{ label: `Take ${name(id)} off the ${who}'s list`, run: () => remove(id) }} />
+                    remove={{ label: `Remove ${name(id)} from the ${who}'s list`, run: () => remove(id) }} />
                 ))}
               </div>
             )}

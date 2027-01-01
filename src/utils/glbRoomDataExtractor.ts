@@ -85,7 +85,7 @@ export function missingImagesMessage(glb: ArrayBuffer): string | null {
   if (!broken.length) return null;
   return `${broken.length === 1 ? "an image" : `${broken.length} images`} of the model `
     + `${broken.length === 1 ? "is" : "are"} missing (${broken.slice(0, 3).join(", ")}${broken.length > 3 ? "…" : ""}), so it `
-    + "cannot be shown. Export the model again.";
+    + "cannot be displayed. Export the model again.";
 }
 
 /**

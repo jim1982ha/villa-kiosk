@@ -127,7 +127,7 @@ async function postUploadOnce(
   } catch (e) {
     throw new TransientUploadError(
       (e as Error)?.name === "AbortError"
-        ? `Upload stalled, no response from the server within ${fmtDuration(timeoutMs)}.`
+        ? `Upload timed out: no response from the server within ${fmtDuration(timeoutMs)}.`
         : `Upload failed: ${(e as Error)?.message || "network error"}`,
     );
   } finally {
@@ -181,7 +181,7 @@ async function postUploadRequest(
         // because "it stalled" and "it stalled three times over three minutes"
         // are different problems for whoever reads it.
         if (e instanceof TransientUploadError) {
-          throw new Error(`${e.message} Gave up after ${attempts} attempts.`);
+          throw new Error(`${e.message} Upload cancelled after ${attempts} attempts.`);
         }
         throw e;
       }

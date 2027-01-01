@@ -114,9 +114,9 @@ export function sceneMessage(info: HaSceneInfo): string {
   const n = info.memberEntityIds.length;
   const devices = countOf(n, "device");
   const rooms = info.rooms;
-  if (n === 0) return "This scene sets nothing. Running it changes nothing.";
-  if (rooms.length === 0) return `This sets ${devices} at once. It cannot be undone.`;
-  if (rooms.length === 1) return `This sets ${devices} in ${rooms[0]}. It cannot be undone.`;
-  return `This sets ${devices} across ${rooms.length} rooms `
-    + `(${rooms.join(", ")}). It cannot be undone.`;
+  if (n === 0) return "This scene contains no settings. Running it has no effect.";
+  if (rooms.length === 0) return `This scene sets ${devices} simultaneously. The action cannot be undone.`;
+  if (rooms.length === 1) return `This scene sets ${devices} in ${rooms[0]}. The action cannot be undone.`;
+  return `This scene sets ${devices} across ${rooms.length} rooms `
+    + `(${rooms.join(", ")}). The action cannot be undone.`;
 }

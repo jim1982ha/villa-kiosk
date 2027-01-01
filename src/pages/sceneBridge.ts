@@ -59,7 +59,7 @@ export function sceneOrders(a: SceneAsk, now: SceneNow): SceneOrder[] {
     case "floor":
       return now.hasFloor(a.floor)
         ? [{ do: "floor", floor: a.floor }]
-        : [{ do: "notice", text: `Floor ${a.floor} isn't modelled yet, coming soon.` }];
+        : [{ do: "notice", text: `Floor ${a.floor} is not available in the 3D model.` }];
     // A floor chip only decides what the SCENE does, and it must PRESERVE the current view mode:
     //   • Overview  → switch to that storey and frame the whole floor (this
     //                 device's saved bird's-eye default, or the auto-fit).

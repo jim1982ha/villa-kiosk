@@ -71,7 +71,7 @@ export default function ConnectionBanner() {
   if (!show && late && connection === "connected" && !villaRead) {
     return (
       <NoticeView tone="unavailable" icon={<WifiOff size={16} />} leaves="lasts">
-        Reading the villa&rsquo;s devices, slow connection…
+        Loading the villa&rsquo;s devices, slow connection…
       </NoticeView>
     );
   }
@@ -84,7 +84,7 @@ export default function ConnectionBanner() {
   if (show === "opening") {
     return (
       <NoticeView tone="unavailable" icon={<WifiOff size={16} />} leaves="lasts">
-        Can&rsquo;t reach the villa&rsquo;s system, retrying…
+        Villa&rsquo;s system not responding, retrying…
       </NoticeView>
     );
   }
@@ -93,7 +93,7 @@ export default function ConnectionBanner() {
       <span className="conn-banner-full">
         Disconnected, reconnecting…
         {" "}
-        <span className="muted">Controls won&rsquo;t respond until this clears.</span>
+        <span className="muted">Controls are not available until reconnection.</span>
       </span>
       <span className="conn-banner-short">Reconnecting to the villa…</span>
     </NoticeView>

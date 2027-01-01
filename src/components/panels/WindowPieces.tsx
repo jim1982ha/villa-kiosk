@@ -38,14 +38,14 @@ export function DataWindow({ title, icon, live, picker, className, onClose, now,
   const back = <BackButton onClick={() => setView("now")} label={title} wordless />;
   return (
     <BasePanel
-      title={view === "now" ? title : "History and trends"}
+      title={view === "now" ? title : "History and Trends"}
       icon={view === "now" ? icon : back}
       className={`summary-group-modal data-window${className ? ` ${className}` : ""}`}
       history={false}
       onClose={onClose}
       headerActions={view === "now" ? live : picker}
       footerLeading={view === "now" && (
-        <Button icon={<LineChartIcon size={18} />} onClick={() => setView("history")}> History and trends</Button>
+        <Button icon={<LineChartIcon size={18} />} onClick={() => setView("history")}> History and Trends</Button>
       )}
     >
       <div ref={topRef} />

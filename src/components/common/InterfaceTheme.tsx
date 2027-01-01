@@ -22,10 +22,10 @@ export default function InterfaceTheme() {
   return (
     <>
       <span className="settings-inline-label">Interface</span>
-      <SegmentedGroup ariaLabel="Interface theme" layout="natural" active={config.theme} onChange={(theme) => update({ theme })} options={[
+      <SegmentedGroup ariaLabel="Interface Theme" layout="natural" active={config.theme} onChange={(theme) => update({ theme })} options={[
         { key: "light", title: "Light interface theme", label: <Sun size={17} /> },
         { key: "dark", title: "Dark interface theme", label: <Moon size={17} /> },
-        { key: "auto", title: "Follows the system's light or dark setting", label: <Monitor size={17} /> },
+        { key: "auto", title: "Automatic, following the device's light or dark setting", label: <Monitor size={17} /> },
       ]} />
     </>
   );

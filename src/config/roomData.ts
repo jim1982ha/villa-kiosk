@@ -41,10 +41,10 @@ export function readRoomData(text: string): ParsedRoomData {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new Error("Not valid room-data JSON.");
+    throw new Error("Invalid room data file: not valid JSON.");
   }
   const obj = (raw && typeof raw === "object" ? raw : {}) as { rooms?: unknown; entities?: unknown };
-  if (!Array.isArray(obj.rooms)) throw new Error("Not a room-data file (it has no \"rooms\" list).");
+  if (!Array.isArray(obj.rooms)) throw new Error("Invalid room data file: the \"rooms\" list is missing.");
 
   const rooms: ParsedRoom[] = [];
   for (const r of obj.rooms as Record<string, unknown>[]) {
@@ -72,7 +72,7 @@ export function readRoomData(text: string): ParsedRoomData {
     }
   }
 
-  if (obj.rooms.length > 0 && rooms.length === 0) throw new Error("No named rooms found in that room-data file.");
+  if (obj.rooms.length > 0 && rooms.length === 0) throw new Error("Invalid room data file: no named rooms found.");
   return { rooms, entities };
 }
 

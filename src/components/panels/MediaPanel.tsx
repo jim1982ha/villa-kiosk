@@ -20,7 +20,7 @@ export default function MediaPanel({ entity, mapping, onClose }: PanelProps) {
       {/* POWER, not activity: a paused or idle TV is on (devicePower, in the frame). */}
       <ControlFrame entity={entity} mapping={mapping} state={state}>
 
-          {title && <p className="body-text center mt">Now playing: {title}</p>}
+          {title && <p className="body-text center mt">Now Playing: {title}</p>}
 
           {state.power.on && !state.nowOn && canPlayPause(entity, mapping.entityId) && (
             <div className="row-buttons mt">

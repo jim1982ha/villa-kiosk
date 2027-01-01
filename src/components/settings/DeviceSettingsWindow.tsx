@@ -50,8 +50,8 @@ export default function DeviceSettingsWindow({ entityId, onClose }: {
   const name = useEntityLabel()(entityId);
   return (
     <PendingFields pending={own.pending}>
-    <Window kind="content" label={`${name} settings`} onClose={exit} className="settings-modal device-settings-window">
-      <WindowHeader focus title={`${name} settings`} icon={<SlidersHorizontal size={22} />} />
+    <Window kind="content" label={`${name} Configuration`} onClose={exit} className="settings-modal device-settings-window">
+      <WindowHeader focus title={`${name} Configuration`} icon={<SlidersHorizontal size={22} />} />
       <div className="modal-body">
         <DeviceSettingsFields entityId={entityId} />
       </div>
@@ -76,7 +76,7 @@ export function DeviceSettingsFields({ entityId }: { entityId: string }) {
   const roomField = (
     // ⚠️ WHERE THE ROOM IS CHANGED IS ITS (i) (owner, 2026-12-15: "Remove the redundant text for the room and show the
     // description as tooltip of an (i) icon instead"): the field says the room alone, as every other field its value
-    <CardField label="Room" tip="The room is changed in the villa's system, not here.">
+    <CardField label="Room" tip="The room is maintained in the villa's system.">
       <div className="device-settings-room" aria-readonly="true">
         <span>{room || "None"}</span>
       </div>
@@ -91,7 +91,7 @@ export function DeviceSettingsFields({ entityId }: { entityId: string }) {
             {roomField}
             <ShowTogether entityId={entityId} />
             {/* a device not on the map: its "3D object" field alone, as its card in Devices */}
-            <Fold title="More"><CardField label={OBJECT_FIELD}><ObjectsField {...objects} /></CardField></Fold>
+            <Fold title="Additional Parameters"><CardField label={OBJECT_FIELD}><ObjectsField {...objects} /></CardField></Fold>
           </>
         )}
       {objectEdits.dialog}
@@ -111,7 +111,7 @@ function MappedFields({ entityId, mapping, objects, room }: {
       {f.label}
       {room}
       <ShowTogether entityId={entityId} />
-      <Fold title="More">
+      <Fold title="Additional Parameters">
         {f.object}{f.type}{f.category}{f.intensity}{f.linked}{f.automation}
         <ConfirmToggle m={m} draftField={draftField} />
       </Fold>
@@ -129,17 +129,17 @@ function ShowTogether({ entityId }: { entityId: string }) {
   const mates = group ? [group.primaryEntityId, ...group.memberEntityIds].filter((id) => id !== entityId) : [];
   return (
     <>
-      <CardField label="Show together with" tip={<>
-        Devices that are really one, such as a sensor for temperature and humidity, shown as one badge on the map. The
-        first device keeps the badge; the others show in its window.
+      <CardField label="Grouped With" tip={<>
+        Devices representing a single unit, such as a temperature and humidity sensor, displayed as one badge on the
+        map. The first device holds the badge; the others are listed in its window.
       </>}>
         <div className="group-members">
           {mates.map((id) => (
-            <RemovablePill key={id} label={nameOf(id)} tip={id} removeLabel={`No longer show with ${nameOf(id)}`}
+            <RemovablePill key={id} label={nameOf(id)} tip={id} removeLabel={`Remove from group: ${nameOf(id)}`}
               onRemove={() => { const e = showApartEdit(config.deviceGroups, entityId, id); if (e) edit(e); }} />
           ))}
           <div className="group-members-add">
-            <EntityPicker exclude={entityId} placeholder="Pick a device to show with this one…"
+            <EntityPicker exclude={entityId} placeholder="Select a device to group…"
               onChange={(id) => edit(showTogetherEdit(config.deviceGroups, entityId, id, newGroupId()))} />
           </div>
         </div>

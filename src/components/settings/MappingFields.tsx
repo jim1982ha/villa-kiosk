@@ -79,14 +79,14 @@ export function useMappingFieldParts({ entryKey, entityId, mapping, entity, obje
     // device not on the map shows it alone, so the field is at the same place on both lists' cards
     object: <CardField label={OBJECT_FIELD}><ObjectsField {...objects} /></CardField>,
     type: (
-      <CardField label="Type" tip="What kind of device this is: it decides the window that opens for it.">
+      <CardField label="Type" tip="The device type, which determines the window displayed for the device.">
         <Dropdown<EntityType> value={m.type} ariaLabel="Type"
           onChange={(type) => draftField({ type })}
           options={ENTITY_DOMAINS.map((t) => ({ value: t, label: t }))} />
       </CardField>
     ),
     category: (
-      <CardField label="Category" tip="Which of the map's filter groups this device belongs to.">
+      <CardField label="Category" tip="The map filter group to which the device is assigned.">
         <Dropdown<Category> value={effectiveCategory(subjectOf(entityId, m, entity))}
           // `categoryPicked` records that this was CHOSEN. Without it the pick
           // round-trips through the legacy-default discard and the dropdown
@@ -97,7 +97,7 @@ export function useMappingFieldParts({ entryKey, entityId, mapping, entity, obje
       </CardField>
     ),
     label: (
-      <CardField label="Name" tip="The name shown for this device. Leave it empty to use the device's own name.">
+      <CardField label="Name" tip="The display name of the device. If blank, the device's own name is used.">
         {/* Written after the one pause once typing stops (config/dialogSettings), or at once on leaving the field. */}
         <input placeholder={named.placeholder} aria-label="Name"
           value={label.value ?? named.value}
@@ -106,7 +106,7 @@ export function useMappingFieldParts({ entryKey, entityId, mapping, entity, obje
       </CardField>
     ),
     intensity: m.type === "light" && (
-      <CardField label="Intensity" tip="This light's glow on the map, more or less than its live brightness and the Light effect strength setting give it. 0% changes nothing.">
+      <CardField label="Intensity" tip="Adjustment of this light's glow on the map, relative to its live brightness and the Light Effect Strength setting. 0% applies no adjustment.">
         {/* its value right of its track, as a Settings slider's on a wide screen (.setting-row-value) */}
         <div className="card-slider">
           <input type="range" min={-100} max={100} step={5} value={pct}
@@ -116,7 +116,7 @@ export function useMappingFieldParts({ entryKey, entityId, mapping, entity, obje
             }}
             onMouseUp={intensity.flush}
             onTouchEnd={intensity.flush}
-            aria-label={`Intensity override for ${entityId}`} />
+            aria-label={`Intensity adjustment for ${entityId}`} />
           <span className="setting-row-value">{pct > 0 ? "+" : ""}{pct}%</span>
         </div>
       </CardField>
@@ -125,22 +125,22 @@ export function useMappingFieldParts({ entryKey, entityId, mapping, entity, obje
     // EntityMapping.linkedEntityId. What it drives follows what it is: a switch gets an on/off in the device's
     // window, a motion sensor linked to a camera drives its beam; every one is the badge's bottom-right pill.
     linked: (
-      <CardField label="Linked entity">
+      <CardField label="Linked Entity">
         <EntityPicker value={m.linkedEntityId}
           onChange={(id) => draftField({ linkedEntityId: id })}
           onClear={() => draftField({ linkedEntityId: undefined })}
           allowCustom
-          placeholder={m.type === "camera" ? "Linked entity, its motion sensor or a switch…" : "Linked entity, a switch or a sensor…"} />
+          placeholder={m.type === "camera" ? "Select a motion sensor or switch…" : "Select a switch or sensor…"} />
       </CardField>
     ),
     // The villa's automation that runs this device (EntityMapping.automationId, owner 2026-12-11): an on/off for it in
     // the device's window, under the linked entity's row.
     automation: (
-      <CardField label="Automation" tip={`An automation of the villa that runs this device: the device's window shows a switch to turn it on or off, under the linked entity. Shown to: ${AUTOMATION_SWITCHERS}.`}>
+      <CardField label="Automation" tip={`The villa automation controlling this device. An on/off switch for it is displayed in the device's window, under the linked entity. Available to: ${AUTOMATION_SWITCHERS}.`}>
         <EntityPicker value={m.automationId} domains={["automation"]}
           onChange={(id) => draftField({ automationId: id })}
           onClear={() => draftField({ automationId: undefined })}
-          placeholder="An automation…" />
+          placeholder="Select an automation…" />
       </CardField>
     ),
   };
@@ -150,7 +150,7 @@ export function useMappingFieldParts({ entryKey, entityId, mapping, entity, obje
 const AUTOMATION_SWITCHERS = ROLE_ORDER.filter((r) => maySwitchDomain(r, "automation")).map((r) => ROLE_LABELS[r]).join(", ");
 
 /** The "3D object" field's name: a device's card in Devices, on the map or not. */
-export const OBJECT_FIELD = "3D object";
+export const OBJECT_FIELD = "3D Object";
 
 export interface ObjectsFieldProps {
   entityId: string;
@@ -196,13 +196,13 @@ export function ObjectsField({ entityId, objects, links, onAdd, onMoveTo, onGive
           const remapped = o !== entityId;
           return (
             <div key={o} className="object-row">
-              <div className="object-model" aria-readonly="true" data-tip={`Originally: ${nameOf(o)}`}>
+              <div className="object-model" aria-readonly="true" data-tip={`Original device: ${nameOf(o)}`}>
                 {/* its name alone (owner, 2026-12-15: "remove the in the 3D model redundant text"): the cube says it */}
                 <ObjectName name={o} />
               </div>
               <div className="object-device">
                 <EntityPicker exclude={entityId} value={remapped ? entityId : undefined}
-                  placeholder="Edit entity…"
+                  placeholder="Select entity…"
                   onChange={(to) => onMoveTo(entityId, to)}
                   onClear={remapped && onGiveBack ? () => onGiveBack(o, entityId) : undefined} />
               </div>
@@ -215,11 +215,11 @@ export function ObjectsField({ entityId, objects, links, onAdd, onMoveTo, onGive
   return (
     <div className="group-members">
       <div className="group-members-add">
-        <SearchPicker placeholder="Add a 3D object…" onPick={(o) => onAdd(o, entityId)}
-          empty={links.shows.size === 0 ? "No 3D model loaded yet." : undefined}
+        <SearchPicker placeholder="Add 3D object…" onPick={(o) => onAdd(o, entityId)}
+          empty={links.shows.size === 0 ? "No 3D model loaded." : undefined}
           rows={(q) => objectOffers(q, links, entityId).map(({ object, shows }) => ({
             key: object, label: <ObjectName name={object} />,
-            side: shows === null ? "shows nothing yet" : `shows ${nameOf(shows)}, moves it here`,
+            side: shows === null ? "Not assigned" : `Assigned to ${nameOf(shows)}, will be reassigned`,
           }))} />
       </div>
     </div>
@@ -234,9 +234,9 @@ export function ObjectsField({ entityId, objects, links, onAdd, onMoveTo, onGive
 export function ConfirmToggle({ m, draftField }: { m: EntityMapping; draftField: (change: Partial<EntityMapping>) => void }) {
   if (!offersAskSetting(m.entityId)) return null;
   return (
-    <OnOffToggle compact ariaLabel="Confirm before toggling" className="config-confirm" on={!!m.requireConfirm}
+    <OnOffToggle compact ariaLabel="Confirm Before Switching" className="config-confirm" on={!!m.requireConfirm}
       onChange={(requireConfirm) => draftField({ requireConfirm })}
-      title="Confirm before toggling: a tap on its badge opens its window, and its on/off asks first"
-      icon={<ShieldCheck size={16} />} label="Confirm before toggling" />
+      title="Confirm Before Switching: selecting the badge opens the window, and on/off requires confirmation"
+      icon={<ShieldCheck size={16} />} label="Confirm Before Switching" />
   );
 }

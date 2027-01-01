@@ -39,7 +39,7 @@ const item = (id, kind, entityId, extra = {}) => ({ id, kind, title: id, detail:
 const said = (acts) => acts.map((a) => `${a.label} → ${[...a.ids].sort().join(",")}${a.step.kind === "close" ? (a.step.ask ? ` [${a.step.ask.question} ${a.step.ask.message} / ${a.step.ask.confirmLabel}]` : " [closes as pressed]") : ""}${a.step.kind === "stage" ? ` (${a.step.to})` : ""}`);
 // owner, 2026-10-30: Done · Need help · Open Ticket on every issue card, one Done closing everything on it; owner,
 // 2026-11-05: in the order Done · Not a problem · Open Ticket · Need help, on the tablet and on Telegram
-const OV_DONE = "[closes as pressed]", TK_CLOSE = "[Close this ticket? Nothing was done, no cost is recorded. / No action needed]";
+const OV_DONE = "[closes as pressed]", TK_CLOSE = "[Close Ticket? The ticket is closed without work performed or cost recorded. / No Action Needed]";
 // owner, 2026-11-04: Not a problem is a button of its own, after Need help, its label short, its meaning in its question
 // owner, 2026-11-04: "When I click 'ignore' I don't want to see the confirmation message since it's redundant"
 const NAP = "[closes as pressed]";
@@ -69,7 +69,7 @@ ck("  ...a problem on no device has nothing to open a ticket for: no button", ca
 // ⚠️ owner, 2026-12-06: a late task's line had its device's Done, which raised a fault and closed it, the task still late;
 // owner, 2026-12-14: one card per task, on the Schedule tab, its Log there; Open issues says the late tasks in one link line
 {
-  const link = { id: "schedule:late", kind: "schedule", title: "2 maintenance tasks late", linksTo: "schedule" };
+  const link = { id: "schedule:late", kind: "schedule", title: "2 maintenance tasks requiring attention", linksTo: "schedule" };
   const groups = groupAttention([link, item("unavailable:sensor.pump_power", "unavailable", "sensor.pump_power")]);
   const cards = groups.map((g) => cockpitCard(g, null));
   const lateCard = cards.find((c) => c.linksTo), pump = cards.find((c) => !c.linksTo);
@@ -89,7 +89,7 @@ const P = await import("@/fm/workPress");
 const J = JSON.stringify;
 const lockActs = cardActions(lock), byKind = (acts, kind) => acts.find((a) => a.kind === kind);
 const raisedHere = (id) => ({ title: "Lock: Unlocked", entityId: id, photoIds: [] });
-ck("  ...pressed, Open Ticket opens the Tickets tab's ticket form pointed at the device (the one \"Open a ticket\" form, owner 2026-11-02); Done and Need help raise it in one write, at the device's place",
+ck("  ...pressed, Open Ticket opens the Tickets tab's ticket form pointed at the device (the one \"Open Ticket\" form, owner 2026-11-02); Done and Need help raise it in one write, at the device's place",
    J(P.pressOutcome(byKind(lockActs, "raiseTicket"))) === J({ does: "go", go: { to: "raiseTicket", id: "lock.door" } })
    && J(P.pressOutcome(byKind(lockActs, "doneNew"), { raised: raisedHere })) === J({ does: "write", write: { kind: "raise", fault: raisedHere("lock.door"), then: "done" } })
    && J(P.pressOutcome(byKind(lockActs, "helpNew"), { raised: raisedHere })) === J({ does: "write", write: { kind: "raise", fault: raisedHere("lock.door"), then: "help" } })
@@ -97,12 +97,12 @@ ck("  ...pressed, Open Ticket opens the Tickets tab's ticket form pointed at the
    && JSX.propText(icButtons, "onOpen") !== null && JSX.propText(icButtons, "raised") === "(entityId) => raisedFor({ title: card.title, lines: [line] }, place(entityId, card.title))"
    && /onRaiseTicket=\{onRaiseTicket\}/.test(MT) && !/<FaultForm /.test(MT));
 // owner, 2026-10-30: the Tickets tab's "Mark resolved" is the Inbox's Done (work done, its form kept), with Need help
-ck("a ticket in progress (Tickets): Close (its resolve form; owner, 2026-11-04), No action needed, Need help, never Not a problem (owner, 2026-11-04) — each on every record of it, its own Close question",
+ck("a Ticket in Progress (Tickets): Close (its resolve form; owner, 2026-11-04), No Action Needed, Need help, never Not a problem (owner, 2026-11-04) — each on every record of it, its own Close question",
    said(W.ticketActions([{ id: "a", stage: "ticket" }, { id: "b", stage: "ticket" }])).join(" | ")
-   === `Close → a,b (resolved) | No action needed → a,b ${TK_CLOSE} | Need help → a,b`
+   === `Close → a,b (resolved) | No Action Needed → a,b ${TK_CLOSE} | Need help → a,b`
    && W.WORK_ACTIONS.ticketDone.label === "Close" && W.ticketActions([{ id: "a", stage: "ticket" }])[3].step.kind === "help"
    // owner, 2026-12-30: a ticket of one record has its Edit next to Close; of several, each record its own (TicketsTab)
-   && said(W.ticketActions([{ id: "a", stage: "ticket" }])).join(" | ") === `Close → a (resolved) | Edit → a | No action needed → a ${TK_CLOSE} | Need help → a`);
+   && said(W.ticketActions([{ id: "a", stage: "ticket" }])).join(" | ") === `Close → a (resolved) | Edit → a | No Action Needed → a ${TK_CLOSE} | Need help → a`);
 ck("  ...a closed record: Reopen, on it alone — and nothing else on a record that is not where the card expects it",
    said(W.closedActions({ id: "r", stage: "closed" }, "open")).join() === "Reopen → r (open)"
    && W.closedActions({ id: "r", stage: "fault" }, "open").length === 0 && W.ticketActions([{ id: "f", stage: "fault" }]).length === 0
@@ -116,7 +116,7 @@ ck("open → fault, in progress → ticket, resolved → closed",
    E.stageOf({ status: "open" }) === "fault" && E.stageOf({ status: "in_progress" }) === "ticket" && E.stageOf({ status: "resolved" }) === "closed");
 ck("  ...a status this build does not know is a FAULT — never hidden, never closed", E.stageOf({ status: "escalated" }) === "fault" && E.stageOf({}) === "fault");
 const odd = fm([{ ...rec("z", "lock.door"), status: "escalated" }]);
-ck("  ...counted as an open fault, listed on the Overview, absent from Tickets",
+ck("  ...counted as an Open Fault, listed on the Overview, absent from Tickets",
    counted(odd.tickets).faults === 1 && E.fmAttention(odd).unresolved.length === 1
    && W.ticketsByDevice(odd.tickets, deviceOf).length === 0);
 
@@ -166,11 +166,11 @@ console.log("\n  ONE card per device, on the Overview and in Tickets, and the co
      tickets.map((t) => [t.key, t.records.map((r) => r.id)]));
   ck("  ...the Tickets card's buttons are its records', the Overview card's each its problem's",
      said(W.ticketActions(tickets.find((t) => t.key === "device:sensor.pump_power").records.map(W.workRecord))).join(" | ")
-       === `Close → p2 (resolved) | Edit → p2 | No action needed → p2 ${TK_CLOSE} | Need help → p2`
+       === `Close → p2 (resolved) | Edit → p2 | No Action Needed → p2 ${TK_CLOSE} | Need help → p2`
      && said(cardActions(overview.find((g) => g.key === "device:sensor.pump_power"))).join(" | ")
        === `Done → p1 ${OV_DONE} | Not a problem → p1 ${NAP} | Open Ticket → p1 (in_progress) | Need help → p1 | Done → p2 ${OV_DONE} | Edit Ticket → p2 | Need help → p2`,
      said(cardActions(overview.find((g) => g.key === "device:sensor.pump_power"))));
-  ck("  ...Tickets lists the device whose ticket was opened last first, never an open fault or a closed record",
+  ck("  ...Tickets lists the device whose ticket was opened last first, never an Open Fault or a closed record",
      tickets.map((t) => t.key).join() === "item:fault:n2,device:lock.back,device:sensor.pump_power", tickets.map((t) => t.key));
 }
 
@@ -200,18 +200,18 @@ const OWNER = { facility: true }, GUEST = { facility: false };
 const open = { ...START, nav: { ...START.nav, panel: { entityId: "light.a" } } };
 const raised = screenReducer(open, { type: "reportFault" }, OWNER);
 const raiseOf = (s) => (s.landing?.target?.kind === "raise" ? s.landing.target.device : null);
-ck("a device's wrench (owner/facility): Tickets, Open a ticket pointed at it", raised.cockpitTab === "tickets" && raiseOf(raised) === "light.a");
+ck("a device's wrench (owner/facility): Tickets, Open Ticket pointed at it", raised.cockpitTab === "tickets" && raiseOf(raised) === "light.a");
 const raise = (device) => ({ type: "land", home: { tab: "tickets", target: { kind: "raise", device } } });
 const carded = screenReducer(START, raise("light.b"), OWNER);
-ck("an Inbox card's Open Ticket for a device with no record: Tickets, Open a ticket pointed at it; a guest's, nothing",
+ck("an Inbox card's Open Ticket for a device with no record: Tickets, Open Ticket pointed at it; a guest's, nothing",
    carded.cockpitTab === "tickets" && raiseOf(carded) === "light.b" && screenReducer(START, raise("light.b"), GUEST) === START);
 const editAsk = { type: "land", home: { tab: "tickets", target: { kind: "edit", record: "b" } } };
 const edit = screenReducer(START, editAsk, OWNER);
-ck("an open issue's Edit ticket: the Tickets tab, that record's form", edit.cockpitTab === "tickets" && edit.landing?.target?.record === "b");
+ck("an open issue's Edit Ticket: the Tickets tab, that record's form", edit.cockpitTab === "tickets" && edit.landing?.target?.record === "b");
 ck("  ...dropped once the form has it, and when the Cockpit closes",
    screenReducer(edit, { type: "landed" }, OWNER).landing === null
    && screenReducer(edit, { type: "closeWindow", window: "cockpit" }, OWNER).landing === null);
-ck("a guest's Report a problem: the guest form, on no device", screenReducer(START, { type: "reportProblem" }, GUEST).guestReportFor === "");
+ck("a guest's Report a Fault: the guest form, on no device", screenReducer(START, { type: "reportProblem" }, GUEST).guestReportFor === "");
 ck("  ...and a guest cannot be sent to the Tickets tab", screenReducer(START, editAsk, GUEST).landing === null);
 
 console.log("\n  the alert's number, as Telegram writes it (owner, 2026-10-14):");
@@ -233,8 +233,8 @@ ck("a fault from a VESTA Agent alert carries \"#5\" for its card's strip, its wo
   const head = (f) => ({ number: f.number, status: f.status.map((x) => x.text).join(" · "), when: f.when, who: f.who });
   const [row] = groupAttention(attentionOf({ devices: devicesOf(), entities: {}, entityMap: {}, resolvedRooms: {}, fmData: fm([taken]) }).attentionItems);
   const inbox = cardFace(cockpitCard(row, null)).parts[0];
-  ck("  ...the Tickets card of a ticket in progress has its Inbox card's head: its alert's name, its state, its time, who moved it",
-     JSON.stringify(head(ticketFace(taken))) === JSON.stringify(head(inbox)) && inbox.number === "#5-P2" && inbox.status[0]?.text === "Ticket in progress"
+  ck("  ...the Tickets card of a Ticket in Progress has its Inbox card's head: its alert's name, its state, its time, who moved it",
+     JSON.stringify(head(ticketFace(taken))) === JSON.stringify(head(inbox)) && inbox.number === "#5-P2" && inbox.status[0]?.text === "Ticket in Progress"
      && ticketFace(taken).title === "House Pump Power has not run", [head(ticketFace(taken)), head(inbox)]);
   const [closed] = closedCards(fm([shut]), null, new Date("2026-10-15T00:00:00.000Z"),
     { devices: devicesOf(), entities: {}, entityMap: {}, resolvedRooms: {}, may: () => true });
@@ -303,14 +303,14 @@ const lineSources = (g) => cockpitCard(g, null).lead;
 const nightStates = { "sensor.example_temperature": ent("sensor.example_temperature", "unavailable"), "sensor.example_battery": ent("sensor.example_battery", "unavailable") };
 const night = groupAttention(attentionOf({ devices: devicesOf({ unavailable: ["sensor.example_temperature"], folding: new Map([["sensor.example_battery", "sensor.example_temperature"]]), entities: nightStates }), entities: nightStates, entityMap: {}, resolvedRooms: {}, fmData: fm([agentRec({ id: "n1", entityId: "sensor.example_battery", origin: "night", title: "Example offline" })]) }).attentionItems)[0];
 // the offline device grey ("lost"), its fault amber (owner, 2026-10-22: badge proposal 2 — both were amber)
-ck("  ...an offline device and its night check's fault: ONE line, two icons — Live grey (no contact), Maintenance check amber (a fault)",
+ck("  ...an offline device and its night check's fault: ONE line, two icons — Live grey (no contact), Maintenance Check amber (a fault)",
    JSON.stringify(lineSources(night)) === JSON.stringify({ sources: ["live", "night"], severities: ["lost", "warn"] }),
    lineSources(night));
 const I = await import("@/components/fm/sourceIcons");
 const drawn = draw(h(I.SourceIcons, lineSources(night)));
 ck("  ...drawn one under the other, each in its severity's colour, named for a screen reader",
    (drawn.match(/<svg/g) || []).length === 2 && /cockpit-attention-lost[\s\S]*cockpit-attention-warn/.test(drawn)
-   && !/cockpit-attention-(fault|unavailable|alarm|critical|schedule)/.test(drawn) && /aria-label="Live and Maintenance check"/.test(drawn), drawn);
+   && !/cockpit-attention-(fault|unavailable|alarm|critical|schedule)/.test(drawn) && /aria-label="Live and Maintenance Check"/.test(drawn), drawn);
 const people = draw(h(I.SourceIcons, { sources: ["owner", "fm", "guest"], severities: ["warn"] }));
 ck("  ...a profile is the top bar's badge: its letters in a circle (O, FM, G), in the line's colour",
    /source-role-badge cockpit-attention-icon cockpit-attention-warn"[^>]*>O</.test(people)
@@ -339,9 +339,9 @@ const readyWith = (tickets) => ready(tickets);
 const mixedOpen = readyWith([agentRec({ id: "n1", origin: "night", entityId: "x.n1" }), agentRec({ id: "n2", origin: "night", entityId: "x.n2" }),
   agentRec({ id: "a1", alertNumber: 5, entityId: "x.a1" }), { ...rec("g", "x.g"), reportedBy: "guest" },
   { ...rec("t", "x.t"), status: "in_progress" }, { ...rec("r", "x.r"), status: "resolved", resolvedAt: "2026-10-14T09:00:00Z" }]);
-ck("4 faults and 1 ticket: \"4 open faults · 1 ticket in progress\" (owner, 2026-11-01: never one inside the other), where to deal with each, and the faults' source icons",
-   mixedOpen.label === "4 open faults · 1 ticket in progress"
-   && mixedOpen.detail === 'Check the faults in Inbox › Open issues, or the tickets in Tickets.'
+ck("4 faults and 1 ticket: \"4 Open Faults · 1 Ticket in Progress\" (owner, 2026-11-01: never one inside the other), where to deal with each, and the faults' source icons",
+   mixedOpen.label === "4 Open Faults · 1 Ticket in Progress"
+   && mixedOpen.detail === 'Review the faults in Inbox › Open Issues and the tickets in Tickets.'
    && mixedOpen.sources.join() === "guest,alert,night", mixedOpen);   // the legend's order: the Kiosk's, then the Agent's
 // ⚠️ COUNTED AS DRAWN, PER DEVICE (architecture review, 2026-10-15): the pump's two faults taken on together are ONE
 // ticket card in Tickets, so one open ticket — not "2 open tickets" over one card
@@ -349,23 +349,23 @@ const pumpBy = (devs) => ready([{ ...rec("p1", "switch.pump"), status: "in_progr
   { ...rec("p2", "sensor.pump_power"), status: "in_progress" }, rec("p3", "sensor.pump_temp")],
   { ...noDevices, ...foldedBy(devs), cardOfRecord: devs });
 const onePump = pumpBy((id) => (id.includes("pump") ? "switch.pump" : id));
-ck("  ...counted per device, as drawn: one device's 2 tickets + 1 fault = \"1 open fault · 1 ticket in progress\"",
-   onePump.label === "1 open fault · 1 ticket in progress" && onePump.state === "warn", onePump);
-ck("  ...and three devices are three", pumpBy((id) => id).label === "1 open fault · 2 tickets in progress", pumpBy((id) => id));
+ck("  ...counted per device, as drawn: one device's 2 tickets + 1 fault = \"1 Open Fault · 1 Ticket in Progress\"",
+   onePump.label === "1 Open Fault · 1 Ticket in Progress" && onePump.state === "warn", onePump);
+ck("  ...and three devices are three", pumpBy((id) => id).label === "1 Open Fault · 2 Tickets in Progress", pumpBy((id) => id));
 // the Recap files a record as every screen does — by the record's device (VillaDevices.recordCard: a list of several sensors
 // included), never by its raw field looked up as one entity (review "One answer per question" #1, 2026-10-19)
 const byRecord = ready([rec("m1", "sensor.gone,sensor.pump_power"), rec("m2", "sensor.pump_power")],
   { ...noDevices, recordCard: recordCardOf({ deviceOf: (id) => id, isHidden: () => false, has: (id) => id === "sensor.pump_power" }) },
   { "sensor.pump_power": { entity_id: "sensor.pump_power", state: "5", attributes: {} } });
-ck("  ...a fault naming several sensors counts on its device's card", byRecord.label === "1 open fault", byRecord);
+ck("  ...a fault naming several sensors counts on its device's card", byRecord.label === "1 Open Fault", byRecord);
 const onlyFaults = readyWith([agentRec({ id: "n1", origin: "night" })]);
-ck("  ...one fault, no ticket: singular, no ticket said, and only Open issues", onlyFaults.label === "1 open fault"
-   && onlyFaults.detail === 'Check the faults in Inbox › Open issues.', onlyFaults);
+ck("  ...one fault, no ticket: singular, no ticket said, and only Open Issues", onlyFaults.label === "1 Open Fault"
+   && onlyFaults.detail === 'Review the faults in Inbox › Open Issues.', onlyFaults);
 const onlyTickets = readyWith([{ ...rec("t", "x.y"), status: "in_progress" }]);
-ck("  ...tickets only: no icon, only Tickets", onlyTickets.detail === 'Check the tickets in Tickets.' && onlyTickets.label === "1 ticket in progress" && onlyTickets.sources.length === 0, onlyTickets);
+ck("  ...tickets only: no icon, only Tickets", onlyTickets.detail === 'Review the tickets in Tickets.' && onlyTickets.label === "1 Ticket in Progress" && onlyTickets.sources.length === 0, onlyTickets);
 const allClear = readyWith([]);
-ck("  ...nothing open: the goal is met, and said once", allClear.state === "pass" && allClear.label === "No open faults or tickets"
-   && allClear.detail === "Nothing to deal with.", allClear);
+ck("  ...nothing open: the goal is met, and said once", allClear.state === "pass" && allClear.label === "No Open Faults or Tickets"
+   && allClear.detail === "No action required.", allClear);
 {
   // owner, 2026-12-28: what needs fixing comes first, on the page and in the saved documents (one list)
   const { forDocuments } = await import("@/fm/readiness");
@@ -384,17 +384,17 @@ ck("  ...nothing open: the goal is met, and said once", allClear.state === "pass
   const drawn = draw(h(ReadinessChecks, { readiness: result, label: (id) => id, onOpenEntity: () => {}, onOpenCheck: () => {}, onGo: () => {} }));
   // owner, 2026-11-05: "faults" opens Inbox › Open issues on them, "tickets" the Tickets tab; the icons before "faults"
   ck("  ...the Recap draws those icons in the line, before \"faults\", and its two words open their place",
-     text(drawn).includes('|Check the |G|[icon]|[icon]| |faults| in Inbox › Open issues, or the |tickets| in Tickets.|')
+     text(drawn).includes('|Review the |G|[icon]|[icon]| |faults| in Inbox › Open Issues and the |tickets| in Tickets.|')
      && (drawn.match(/<button type="button" class="fm-text-link">(faults|tickets)<\/button>/g) ?? []).length === 2
      && JSON.stringify(mixedOpen.goes) === JSON.stringify([{ word: "faults", to: { place: "faults", ids: ["x.n1", "x.n2", "x.a1", "x.g"] } },
        { word: "tickets", to: { place: "tickets" } }]), text(drawn));
   // owner, 2026-11-05: "always expanded (remove the capability to collapse the card)"
   ck("  ...the checks are always shown under their verdict: nothing folds",
-     text(drawn).includes("|Ready, with things worth fixing|0 of 1 checks passing|") && drawn.includes("4 open faults")
+     text(drawn).includes("|Ready with Observations|0 of 1 checks passing|") && drawn.includes("4 Open Faults")
      && !/aria-expanded|fm-headline-toggle/.test(drawn.replace(/<button type="button" class="info-trigger"[^>]*>/g, "")), text(drawn));
   // owner, 2026-11-05: "show the device pills concerned by either the Ticket or Faults … never duplicate device"
   const pump = pumpBy((id) => (id.includes("pump") ? "switch.pump" : id));
-  ck("  ...its devices as chips, as All devices reporting's: each device once (a pump's ticket and fault are one chip)",
+  ck("  ...its devices as chips, as All Devices Reporting's: each device once (a pump's ticket and fault are one chip)",
      mixedOpen.entityIds.join() === "x.n1,x.n2,x.a1,x.g,x.t" && pump.entityIds.join() === "switch.pump"
      && (drawn.match(/class="fm-entity-chip"/g) ?? []).length === 5 && !mixedOpen.linksTo, [mixedOpen.entityIds, pump.entityIds]);
 }
@@ -402,8 +402,8 @@ ck("  ...nothing open: the goal is met, and said once", allClear.state === "pass
 const recent = readFileSync(new URL("../../src/components/fm/RecentWorkList.tsx", import.meta.url), "utf8");
 const ticketsTab = readFileSync(new URL("../../src/components/fm/TicketsTab.tsx", import.meta.url), "utf8");
 const ticketCardFile = readFileSync(new URL("../../src/components/fm/TicketCard.tsx", import.meta.url), "utf8");
-ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets' Closed and Schedule's Recent work",
-   /<FoldedList title="Closed" rows=\{closed\}/.test(ticketsTab) && /<FoldedList title="Recent work" rows=\{rows\}/.test(recent)
+ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets' Closed and Schedule's Recent Work",
+   /<FoldedList title="Closed" rows=\{closed\}/.test(ticketsTab) && /<FoldedList title="Recent Work" rows=\{rows\}/.test(recent)
    && !/usePaged|<Pager|\.slice\(0, limit\)/.test(recent) && !/\.slice\(0, limit\)/.test(ticketsTab)
    // the tickets in progress are paged ten cards a time (owner, 2026-12-06), the tab's one pager; Closed stays FoldedList's
    && (ticketsTab.match(/usePaged\(/g) ?? []).length === 1 && /usePaged\(tickets, PAGE_CARDS\b/.test(ticketsTab)
@@ -436,8 +436,8 @@ ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets
   const pill = (t) => { const s = E.STAGE_WORDS[E.stageOf(t)]; return { text: s.word, tone: pillClass(s.tone) }; };
   const taken = { ...rec("w", "x.y", "in_progress"), openedAt: "2026-09-10T10:00:00.000Z" };
   const closed = { ...rec("z", "x.y", "resolved"), openedAt: "2026-09-11T10:00:00.000Z", resolvedAt: "2026-09-12T10:00:00.000Z" };
-  ck("a ticket in progress is \"In progress\" in the warning tone, a closed one \"Resolved\" in the ok tone, an open fault's word is \"Open\"",
-     pill(taken).text === "In progress" && pill(taken).tone === "tone-warn" && pill(closed).text === "Resolved" && pill(closed).tone === "tone-ok"
+  ck("a Ticket in Progress is \"In Progress\" in the warning tone, a closed one \"Resolved\" in the ok tone, an Open Fault's word is \"Open\"",
+     pill(taken).text === "In Progress" && pill(taken).tone === "tone-warn" && pill(closed).text === "Resolved" && pill(closed).tone === "tone-ok"
      && E.STAGE_WORDS.fault.word === "Open", [pill(taken), pill(closed)]);
   const recap = buildMonthlyRecap({ fm: fm([taken, closed]), month: "2026-09", villaName: "V", readiness: null, openWork: openOf([taken, closed]) });
   const row = (t) => recap.split("\n").find((l) => l.includes(`| ${t.title} |`)) ?? "";
@@ -448,7 +448,7 @@ ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets
   const stageSaid = (t) => cardFace(ticketCard(t)).status.map((x) => x.text).join();
   ck("  ...the Tickets tab's pill is the table's word (its card's head: cockpitCard.ticketCard), no word of its own",
      stageSaid(taken) === E.STAGE_WORDS.ticket.card
-     && !/"In progress"|"Resolved"|due-soon/.test(ticketsTab), stageSaid(taken));
+     && !/"In Progress"|"Resolved"|due-soon/.test(ticketsTab), stageSaid(taken));
 
   // THE RECAP'S OPEN FIGURES ARE THE TICKETS TAB'S CARDS (architecture review, 2026-10-19): the pump's power and energy
   // sensors are one device with two faults nobody took on and two records taken on together — ONE card with Open
@@ -468,11 +468,11 @@ ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets
 }
 const spendTab = readFileSync(new URL("../../src/components/fm/SpendTab.tsx", import.meta.url), "utf8");
 const todayTab = readFileSync(new URL("../../src/components/fm/TodayTab.tsx", import.meta.url), "utf8");
-ck("ONE card for every Cockpit list (architecture review, 2026-10-15): Overview, Tickets, Schedule, Spend, Recent work draw RecordCard, nothing of their own",
+ck("ONE card for every Cockpit list (architecture review, 2026-10-15): Overview, Tickets, Schedule, Spend, Recent Work draw RecordCard, nothing of their own",
    [ticketCardFile, recent, spendTab, todayTab].every((f) => /<RecordCard /.test(f)) && /<RecordCard\s/.test(ov)
    && !/<ErasableRow|<RecordMeta|fm-document-link|className=\{`fm-row state-/.test(ticketsTab + ticketCardFile + recent + spendTab + todayTab)
    && !/cockpit-attention-(item|row|detail|actions)/.test(ov));
-ck("  ...and Recent work is the SCHEDULED work: a ticket's repair is told on its closed card",
+ck("  ...and Recent Work is the SCHEDULED work: a ticket's repair is told on its closed card",
    /\.filter\(\(c\) => completionSource\(data, c\)\.kind === "schedule"\)/.test(recent)
    && /const work = data\.completions\.find\(\(c\) => c\.ticketId === t\.id && c\.costId\);/.test(ticketCardFile));
 
@@ -543,7 +543,7 @@ ck("  ...a fault the Agent told nothing about has none (no line drawn)",
 ck("  ...a noted line is never a status change: \"Reopened by Owner\" still read under it",
    N.statusSteps(reopenedThenTold).every((u) => u.kind !== "noted") && /^Reopened \| By Owner, on /.test(drawnMove(N.faultMove(reopenedThenTold), (a) => a.slice(11, 16))),
    N.faultMove(reopenedThenTold));
-ck("  ...and each one is a line of the ticket's Status in the Tickets tab, with its time",
+ck("  ...and each one is a line of the ticket's Status see Tickets, with its time",
    N.faultHistory(told).map((x) => `${x.note} (${x.at.slice(11, 16)})`).join("|") === "Escalation sent to Owner (08:49)|🆘 Need help pressed by Fabien (09:10)",
    N.faultHistory(told));
 {
@@ -558,7 +558,7 @@ const src = (p) => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf
 const tt = src("components/fm/TicketsTab.tsx");
 // what ticketsByDevice lists is checked by value above ("Tickets lists the device whose ticket was opened last first");
 // here, that the tab draws it (its figures above the cards went: owner, 2026-11-03)
-ck("the Tickets tab draws ticketsByDevice (the tickets in progress, by device) and Closed",
+ck("the Tickets tab draws ticketsByDevice (the Tickets in Progress, by device) and Closed",
    /ticketsByDevice\(data\.tickets, cardOfRecord\)/.test(tt) && !/Raise a fault/.test(tt));
 // owner, 2026-11-03: "Remove the redundant line with the high level numbers above the list of opened tickets": no figures
 ck("  ...and no figures above them (in progress, mean resolution, closed with no action, the kept record)",
@@ -585,7 +585,7 @@ ck("  ...and no figures above them (in progress, mean resolution, closed with no
   // ...each strip naming the device, what each is about under it (owner, 2026-12-31)
   ck("a ticket's card says its state once: two records of one lock in one card, its stage on the first record alone, no row without words",
      /Gate lock jams when closing/.test(group) && /Gate lock squeaks/.test(group) && states === 1
-     && (text(group).match(/Ticket in progress/g) ?? []).length === 1
+     && (text(group).match(/Ticket in Progress/g) ?? []).length === 1
      && /fm-record-origin-pill[\s\S]*fm-record-when/.test(strips[1] ?? "") && strips.length === 2 && strips.every((x) => !/Gate lock (squeaks|jams)/.test(x) && /class="fm-record-name">Gate</.test(x))
      // ...and each says what it is about, its device's link at the end in parentheses
      && ["Gate lock squeaks (Gate)", "Gate lock jams when closing (Gate)"].every((w) => text(group).replaceAll("|", "").includes(w)), { states, group: text(group), strips });
@@ -602,13 +602,13 @@ ck("  ...and no figures above them (in progress, mean resolution, closed with no
   const actions = bar ? JSX.elements(bar, "div").find((d) => cls(d) === '"messages-toolbar-actions"') : undefined;
   const open = actions ? JSX.elements(actions, "WorkButton") : [];
   // owner, 2026-11-10: the filters are the app's one choice control (SegmentedGroup), each segment its words' width
-  ck("the filters' line: the filters (the one choice control), then at its right a guest's Report a problem; never Open Ticket, nor its form",
+  ck("the filters' line: the filters (the one choice control), then at its right a guest's Report a Fault; never Open Ticket, nor its form",
      !!bar && JSX.tagOf(kids[0]) === "SegmentedGroup" && JSX.propText(kids[0], "layout") === '"natural"' && !!actions
-     && open.length === 0 && /Report a problem/.test(actions.getText()) && !/raiseTicket|<FaultForm /.test(msg),
+     && open.length === 0 && /Report a Fault/.test(actions.getText()) && !/raiseTicket|<FaultForm /.test(msg),
      kids.map((k) => k.getText().slice(0, 50)));
   ck("  ...only while the issues are listed, for a profile that reports and does not manage",
      !!actions && JSX.guardsOf(actions).join() === "showsIssues,!canManage,canReport", actions && JSX.guardsOf(actions));
-  ck("  ...and nothing of it left on the section's title line", !/Open a ticket<\/button>/.test(msg)
+  ck("  ...and nothing of it left on the section's title line", !/Open Ticket<\/button>/.test(msg)
      && !JSX.elements(tab, "ListSection").some((s) => JSX.propText(s, "actions") !== null));
   const { WORK_ACTIONS } = await import("@/fm/deviceWork");
   const { WorkButton } = await import("@/components/fm/WorkButtons");
@@ -697,7 +697,7 @@ console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
   ck("  ...on a narrow row, the same words under its icon, in the same order, Open Ticket and Edit Ticket kept apart",
      seen(drawButtons(ovActs), true) === "|[icon] Done|[icon] Not a problem|[icon] Open Ticket|[icon] Need help|"
      && seen(drawButtons(W.overviewActions([{ id: "a", stage: "ticket" }])), true) === "|[icon] Done|[icon] Edit Ticket|[icon] Need help|"
-     && seen(drawButtons(tkActs), true) === "|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|"
+     && seen(drawButtons(tkActs), true) === "|[icon] Close|[icon] Edit|[icon] No Action Needed|[icon] Need help|"
      && Object.values(W.WORK_ACTIONS).every((s) => !("short" in s)),
      [seen(drawButtons(ovActs), true), seen(drawButtons(tkActs), true)]);
   // owner, 2026-10-31 (iPhone screenshot): Open Ticket wrapped under Done · Need help. Measured on that screenshot, a
@@ -739,8 +739,8 @@ console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
        && (fac.match(/container(-type|-name)?:/g) ?? []).length === 1,
        { pad, iconGap, hair, full, narrowBelow, tiles, room360: room(360) });
   }
-  ck("  ...a ticket: Close, Edit, No action needed and Need help, each with its icon; a closed record: Reopen",
-     seen(drawButtons(tkActs)) === "|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|" && seen(drawButtons(W.closedActions({ id: "r", stage: "closed" }, "open"))) === "|[icon] Reopen|", seen(drawButtons(tkActs)));
+  ck("  ...a ticket: Close, Edit, No Action Needed and Need help, each with its icon; a closed record: Reopen",
+     seen(drawButtons(tkActs)) === "|[icon] Close|[icon] Edit|[icon] No Action Needed|[icon] Need help|" && seen(drawButtons(W.closedActions({ id: "r", stage: "closed" }, "open"))) === "|[icon] Reopen|", seen(drawButtons(tkActs)));
   {
     // what a press does, on the drawn buttons themselves (WorkButtons draws with no hook: called, its tree is read)
     const calls = [];
@@ -762,8 +762,8 @@ console.log("\n  the buttons, drawn — ONE close-with-confirm for both tabs:");
   const { momentText } = await import("@/utils/dateText");
   const at = "2026-10-30T09:20:00.000Z";
   ck("  ...a Need help that stands is said above the buttons, when and by whom; a step that did not land, under them",
-     seen(drawButtons(tkActs, { asked: { at, by: "Owner" } })) === `|🆘 Need help asked ${momentText(at)} (Owner)|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|`
-     && seen(drawButtons(tkActs, { problem: "Not saved." })) === "|[icon] Close|[icon] Edit|[icon] No action needed|[icon] Need help|Not saved.|",
+     seen(drawButtons(tkActs, { asked: { at, by: "Owner" } })) === `|🆘 Need help requested ${momentText(at)} (Owner)|[icon] Close|[icon] Edit|[icon] No Action Needed|[icon] Need help|`
+     && seen(drawButtons(tkActs, { problem: "Not saved." })) === "|[icon] Close|[icon] Edit|[icon] No Action Needed|[icon] Need help|Not saved.|",
      [seen(drawButtons(tkActs, { asked: { at, by: "Owner" } })), seen(drawButtons(tkActs, { problem: "Not saved." }))]);
 }
 
@@ -785,18 +785,18 @@ console.log("\n  a Need help pressed is said on its card, and asked once (archit
     fmData: d }).attentionItems).find((g) => g.items.some((i) => i.ticketId === "a")), null).lines.map((l) => (l.move ? drawnMove(l.move, momentText) : ""));
   ck("pressed on the Inbox: its card's pill says who asked and when, no line repeats it, and no second Need help",
      inbox(before).asked === null && inbox(after).asked === null
-     && pillOf(after).includes(`Need help asked by Owner, on ${momentText(at)}`)
+     && pillOf(after).includes(`Need help requested by Owner, on ${momentText(at)}`)
      && said(inbox(before).actions).some((x) => x.startsWith("Need help")) && !said(inbox(after).actions).some((x) => x.startsWith("Need help")),
      [inbox(after).asked, pillOf(after), said(inbox(after).actions)]);
   ck("  ...the Tickets tab's card the same, from the same records",
      W.helpAsked(ticket(after)) === null
-     && said(W.ticketActions(ticket(after))).join(" | ") === `Close → b (resolved) | Edit → b | No action needed → b ${TK_CLOSE}`
+     && said(W.ticketActions(ticket(after))).join(" | ") === `Close → b (resolved) | Edit → b | No Action Needed → b ${TK_CLOSE}`
      && said(W.ticketActions(ticket(before))).some((x) => x.startsWith("Need help")), said(W.ticketActions(ticket(after))));
   // a step after the press (a ticket opened on it): the pill says that step, so the line says the help still standing
   const later = { ...after, tickets: after.tickets.map((t) => (t.id !== "b" ? t : { ...t, updates: [...t.updates,
     { at: "2026-10-30T09:30:00.000Z", status: "in_progress", photoIds: [], by: "owner" }] })) };
-  ck("  ...once something moved it after the press, the pill says that, and the line \"🆘 Need help asked <when> (Owner)\" says the help",
-     W.helpLine(W.helpAsked(ticket(later)), momentText) === `🆘 Need help asked ${momentText(at)} (Owner)`, W.helpAsked(ticket(later)));
+  ck("  ...once something moved it after the press, the pill says that, and the line \"🆘 Need help requested <when> (Owner)\" says the help",
+     W.helpLine(W.helpAsked(ticket(later)), momentText) === `🆘 Need help requested ${momentText(at)} (Owner)`, W.helpAsked(ticket(later)));
   // a record that joined the card since: Need help asks about it alone
   const joined = { ...after, tickets: [...after.tickets, rec("c", "sensor.pump_power")] };
   ck("  ...a record nobody asked about yet brings Need help back, for it alone",
@@ -837,8 +837,8 @@ console.log("\n  every button, pressed (fm/workPress: one outcome per press, on 
   ck("  ...its ticket: Edit Ticket opens that ticket's form, on any tab drawing it",
      outcome(W.overviewActions([{ id: "t", stage: "ticket" }]).find((a) => a.kind === "editTicket")) === "go editTicket t");
   const tk = W.ticketActions([{ id: "t", stage: "ticket" }]);
-  ck("a Tickets card: Close opens its resolve form, No action needed asks first and closes with nothing done on its yes, Need help writes its step",
-     pressAll(tk) === "Close: stage t → resolved | Edit: go editTicket t | No action needed: ask \"No action needed\" | Need help: write help t"
+  ck("a Tickets card: Close opens its resolve form, No Action Needed asks first and closes with nothing done on its yes, Need help writes its step",
+     pressAll(tk) === "Close: stage t → resolved | Edit: go editTicket t | No Action Needed: ask \"No Action Needed\" | Need help: write help t"
      && outcome(tk[2], { confirmed: true }) === "write close t", pressAll(tk));
   ck("  ...and never Not a problem, whatever its records", !W.ticketActions([{ id: "t", stage: "ticket" }, { id: "f", stage: "fault" }]).some((a) => a.kind === "notAProblem"));
   ck("a closed record's Reopen opens the stage form back to open", pressAll(W.closedActions({ id: "r", stage: "closed" }, "open")) === "Reopen: stage r → open");
@@ -910,19 +910,19 @@ console.log("\n  one line per problem (owner, 2026-10-17: \"#49 · One mains pha
   const { default: FaultForm } = await import("@/components/fm/FaultForm");
   const tickets = await shown(h(TicketsTab, { onOpenEntity() {}, deviceOptions: [] }));
   const today = await shown(h(TodayTab));
-  ck("the screens say each record's stage as stageOf does: Tickets lists the ticket in progress only (never the open fault nor the "
-     + "reopened ex-ticket), Closed the closed ticket alone (never a fault closed untaken); Today counts 2 open faults, 1 ticket",
+  ck("the screens say each record's stage as stageOf does: Tickets lists the Ticket in Progress only (never the Open Fault nor the "
+     + "reopened ex-ticket), Closed the closed ticket alone (never a fault closed untaken); Today counts 2 Open Faults, 1 ticket",
      tickets.includes("|Gate lock jams when closing") && !/Pool pump not running|Kitchen counter light dead/.test(tickets)
-     && tickets.includes("|Closed (1)|") && today.includes("|2|open faults|1|ticket in progress|"), [tickets, today]);
+     && tickets.includes("|Closed (1)|") && today.includes("|2|Open Faults|1|Ticket in Progress|"), [tickets, today]);
   // owner, 2026-11-01: a record is called a ticket only while it is one, or closed as one; a reopened ex-ticket is a fault
   const heading = async (editing) => /^\|([^|]*)\|/.exec(await shown(h(FaultForm, { editing, deviceOptions: [], onDone() {} })))?.[1];
   const byId = (id) => world.fm.data.tickets.find((t) => t.id === id);
   const said = {};
   for (const id of ["t-212", "t-213", "t-hood", "t-was-ticket", "t-reopened"]) said[id] = await heading(byId(id));
   said.none = await heading(undefined);
-  ck("the form's heading says Edit ticket for a ticket or a closed ticket (its life: recordLife) and Edit fault for anything else",
-     JSON.stringify(said) === JSON.stringify({ "t-212": "Edit ticket", "t-213": "Edit fault", "t-hood": "Edit fault",
-       "t-was-ticket": "Edit ticket", "t-reopened": "Edit fault", none: "Open a ticket" }), said);
+  ck("the form's heading says Edit Ticket for a ticket or a closed ticket (its life: recordLife) and Edit Fault for anything else",
+     JSON.stringify(said) === JSON.stringify({ "t-212": "Edit Ticket", "t-213": "Edit Fault", "t-hood": "Edit Fault",
+       "t-was-ticket": "Edit Ticket", "t-reopened": "Edit Fault", none: "Open Ticket" }), said);
 }
 {
   // owner, 2026-12-14: "so we never see double reports or faults or cards, for a single case": a task is ONE card, on the
@@ -943,10 +943,10 @@ console.log("\n  one line per problem (owner, 2026-10-17: \"#49 · One mains pha
   ck("the Schedule tab: each task ONE card, the paused one too; Log on each running task, Pause or Resume and Edit on every one",
      titles.every((t) => times(board, t) === 1) && times(board, "Log") === 2 && times(board, "Pause") === 2 && times(board, "Resume") === 1
      && titles.every((t) => raw.split(`aria-label="Edit ${t}"`).length === 2)
-     && times(board, "Maintenance schedule") === 1, board);
+     && times(board, "Maintenance Schedule") === 1, board);
   const inbox = await shown(h(MessagesTab, { onOpenEntity() {}, doors: { facility: true, reportFault: false }, onRaiseTicket() {},
     onEditTicket() {}, onReportProblem() {}, onOpenTab() {}, landing: { tab: "messages", filter: "issues", asked: 1 }, onLanded() {} }));
-  ck("  ...and Open issues: the late task ONE line with its count, never its card", times(inbox, "1 maintenance task late") === 1
+  ck("  ...and Open Issues: the late task ONE line with its count, never its card", times(inbox, "1 maintenance task requiring attention") === 1
      && !titles.some((t) => inbox.includes(t)), inbox);
   // its device's window: a link line to the Schedule tab, never the task's card (owner, 2026-12-14: "links ... when relevant")
   const { DeviceIssues } = await import("@/components/panels/DeviceWindowPieces");
@@ -954,8 +954,8 @@ console.log("\n  one line per problem (owner, 2026-10-17: \"#49 · One mains pha
   const opened = [];
   const faults = { ids: ["climate.example_master_ac"], showCard() {}, editTicket() {}, raiseTicket() {}, openSchedule: () => opened.push("schedule") };
   const windowRaw = await markup(h(PanelActionsProvider, { value: { ...NO_PANEL_ACTIONS, faults } }, h(DeviceIssues)));
-  ck("  ...its device's window: \"Maintenance late: Clean AC filters\", a link, no Log and no card",
-     /<button type="button" class="fm-text-link">Maintenance late: Clean AC filters<\/button>/.test(windowRaw)
+  ck("  ...its device's window: \"Maintenance Due: Clean AC filters\", a link, no Log and no card",
+     /<button type="button" class="fm-text-link">Maintenance Due: Clean AC filters<\/button>/.test(windowRaw)
      && !/fm-record-card|\|Log\|/.test(windowRaw + text(windowRaw)), windowRaw);
 }
 {
@@ -973,8 +973,8 @@ console.log("\n  one line per problem (owner, 2026-10-17: \"#49 · One mains pha
   const windowOf = (el, f = faults) => markup(h(PanelActionsProvider, { value: { ...NO_PANEL_ACTIONS, may: { edit: true, reportFault: true }, faults: f } }, el));
   const drawn = await windowOf(h(DeviceIssues));
   const strip = /fm-record-strip strip-(\w+)/.exec((await markup(h(TicketsTab, { onOpenEntity() {}, deviceOptions: [] }))))?.[1];
-  ck("a device's ticket in progress: one folded line saying its stage and what it is about, never a link",
-     /aria-expanded="false"/.test(drawn) && /Ticket in progress · [^<]*jams when closing/.test(drawn) && !/fm-text-link|fm-record-card/.test(drawn), drawn);
+  ck("a device's Ticket in Progress: one folded line saying its stage and what it is about, never a link",
+     /aria-expanded="false"/.test(drawn) && /Ticket in Progress · [^<]*jams when closing/.test(drawn) && !/fm-text-link|fm-record-card/.test(drawn), drawn);
   ck("  ...in the colour of its card's strip on the Tickets tab, no button inside the line's own button",
      strip === "moving" && drawn.includes(`panel-ticket-fold strip-${strip}`) && (drawn.match(/<button/g) ?? []).length === 1, [strip, drawn]);
   ck("  ...the footer leaves the ticket to it: no second Open Ticket",

@@ -34,12 +34,12 @@ console.log("  the window, as drawn:");
 const A = ticket("a", "Water under the bath"), B = ticket("b", "Replace the sensor battery");
 const alone = await windowOf([A]);
 ck("a red device with its ticket: one line, the issue card's, and no second Open Ticket",
-   alone.lines.length === 1 && /Ticket in progress/.test(alone.lines[0]) && !alone.openTicket, alone);
+   alone.lines.length === 1 && /Ticket in Progress/.test(alone.lines[0]) && !alone.openTicket, alone);
 const two = await windowOf([A, B]);
 ck("  ...with a second, different ticket: each on one line", two.lines.length === 2
    && [A, B].every((t) => two.lines.filter((l) => l.includes(t.title)).length === 1) && !two.openTicket, two);
 const quiet = await windowOf([A, B], { red: false });
-ck("the device reading right: its tickets' lines alone", quiet.lines.length === 2 && quiet.lines.every((l) => /^Ticket in progress · /.test(l)) && !quiet.openTicket, quiet);
+ck("the device reading right: its tickets' lines alone", quiet.lines.length === 2 && quiet.lines.every((l) => /^Ticket in Progress · /.test(l)) && !quiet.openTicket, quiet);
 const bare = await windowOf([], { red: false });
 ck("nothing open: no line, Open Ticket offered", bare.lines.length === 0 && bare.openTicket, bare);
 

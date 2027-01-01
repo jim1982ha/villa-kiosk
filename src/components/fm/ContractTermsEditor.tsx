@@ -47,33 +47,33 @@ export default function ContractTermsEditor() {
       // ⚠️ THE BUTTON SAYS ITS NAME, THE CAP STANDS BESIDE IT (UI scan, 2026-12-23): both were inside the one pill, and
       // on a phone each broke over two lines, side by side, in a pill twice the height of every other button.
       <div className="fm-terms-line">
-        <Button icon={<Settings2 size={16} />} onClick={start}>Spend settings</Button>
+        <Button icon={<Settings2 size={16} />} onClick={start}>Spend Parameters</Button>
         <span className="muted">
           {terms.monthlyCap > 0
-            ? `minor spend capped at ${formatMoney(terms.monthlyCap, terms.currency)} a month`
-            : "no monthly cap"}
+            ? `Minor spend cap: ${formatMoney(terms.monthlyCap, terms.currency)} per month`
+            : "No Monthly Cap"}
         </span>
       </div>
     );
   }
   return (
     // its explanation is its (i), never a paragraph (owner, 2026-10-22)
-    <FmForm title={<span className="with-tip">Spend settings
-        <InfoTip label="About the spend settings">
-          Shared by every device. {terms.currency
-            ? <>Amounts are in {terms.currency}, the villa's currency.</>
-            : <>No currency is set for the villa, so amounts show as plain numbers.</>}
-          {" "}Spend is recorded as Minor (routine work, counted against the cap) or Major (larger work, always outside
+    <FmForm title={<span className="with-tip">Spend Parameters
+        <InfoTip label="Spend Parameters Information">
+          Applies to all devices. {terms.currency
+            ? <>Amounts are stated in {terms.currency}, the villa's currency.</>
+            : <>No currency is defined for the villa; amounts are displayed without a currency.</>}
+          {" "}Spend is recorded as Minor (routine work, included in the cap) or Major (larger work, always excluded from
           the cap).
         </InfoTip>
       </span>}>
       <div className="slider-pair">
         <label className="named-field">
-          <span>Monthly cap on minor spend{terms.currency ? ` (${terms.currency})` : ""}</span>
-          <input value={cap} inputMode="numeric" onChange={(e) => setCap(e.target.value)} placeholder="No cap" />
+          <span>Monthly Cap on Minor Spend{terms.currency ? ` (${terms.currency})` : ""}</span>
+          <input value={cap} inputMode="numeric" onChange={(e) => setCap(e.target.value)} placeholder="No Cap" />
         </label>
         <label className="named-field">
-          <span>Warn when the month reaches (% of the cap)</span>
+          <span>Warning Threshold (% of Cap)</span>
           <input value={warnAt} inputMode="numeric" onChange={(e) => setWarnAt(e.target.value)} placeholder={String(WARN_DEFAULT_PERCENT)} />
         </label>
       </div>
@@ -81,7 +81,7 @@ export default function ContractTermsEditor() {
           sits with Cancel and Save, drawn as they are (owner, 2026-10-14) */}
       <FormActions onCancel={() => setOpen(false)} onSave={save} saveLabel="Save"
         extra={cap.trim() !== "" && (
-          <Button icon={<Trash2 size={16} aria-hidden />} onClick={() => setCap("")}> Remove cap</Button>
+          <Button icon={<Trash2 size={16} aria-hidden />} onClick={() => setCap("")}> Remove Cap</Button>
         )} />
     </FmForm>
   );

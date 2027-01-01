@@ -61,7 +61,7 @@ export default function RoomChoiceSheet({
 }) {
   return (
     <BasePanel
-      title="Which room?"
+      title="Select Room"
       icon={<MapPin size={22} />}
       onClose={onClose}
     >

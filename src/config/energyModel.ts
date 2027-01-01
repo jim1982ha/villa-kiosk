@@ -171,11 +171,11 @@ export function typicalDay(days: readonly (number | undefined)[]): number | unde
 const QUIET_BELOW = 0.8;
 const BUSY_ABOVE = 1.2;
 export function todayHeadline(soFar: number, typical: number | undefined, dayFraction: number, clock: string): string {
-  if (typical === undefined || !(typical > 0)) return `${fmtKwh(soFar)} kWh so far today.`;
+  if (typical === undefined || !(typical > 0)) return `${fmtKwh(soFar)} kWh recorded today.`;
   const pct = Math.round((soFar / typical) * 100);
   const pace = soFar / (typical * Math.max(0.01, dayFraction));
-  const word = pace < QUIET_BELOW ? "A quiet day" : pace > BUSY_ABOVE ? "A busy day" : "A usual day";
-  return `${word}, ${pct}% of a typical one by ${clock}.`;
+  const word = pace < QUIET_BELOW ? "Low consumption" : pace > BUSY_ABOVE ? "High consumption" : "Normal consumption";
+  return `${word}, ${pct}% of a typical day by ${clock}.`;
 }
 
 /** A day that stood out: at least this many times a typical one. */

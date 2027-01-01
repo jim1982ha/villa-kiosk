@@ -79,22 +79,22 @@ export function missingAdvice(inModel: boolean, seen: MissingSeen): string {
   if (typeof seen === "number") {
     // ⚠️ VESTA'S WORDS AND MOMENT (architecture review 2026-10-31 #1): "last seen" gave another time than Telegram's
     // "missing from the villa's system since"
-    return `The villa's system no longer has this device: it has been missing since ${momentText(seen)}; `
+    return `This device is no longer registered in the villa's system: missing since ${momentText(seen)}; `
       + (inModel
-        ? "its device may have been removed from the villa's system: check that it is still connected there. "
-          + "If it comes back with another name, point this object at it with Edit."
+        ? "it may have been removed from the villa's system. Verify that it is still connected. "
+          + "If it is registered again under another name, assign this object to it with Edit."
         : "it was renamed or removed in the villa's system.");
   }
   if (seen === null) {
     return inModel
       ? "The villa's system has no record of this device. Rename or remove its object in the 3D model, "
-        + "or point it at another device with Edit."
+        + "or assign it to another device with Edit."
       : "The villa's system has no record of this device: it was renamed or removed there.";
   }
   return inModel
-    ? "The villa's system does not have this device. If it was removed there, check that it is still connected; "
-      + "otherwise rename or remove its object in the 3D model, or point it at another device with Edit."
-    : "The villa's system does not have this device: it was renamed or removed there.";
+    ? "This device is not registered in the villa's system. If it was removed there, verify that it is still connected; "
+      + "otherwise rename or remove its object in the 3D model, or assign it to another device with Edit."
+    : "This device is not registered in the villa's system: it was renamed or removed there.";
 }
 
 /** The villa's system does not have `id` — answered only once the villa has been read whole (`villaRead`, the store's

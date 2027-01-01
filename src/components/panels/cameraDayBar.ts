@@ -54,7 +54,7 @@ export function cameraBarHistory(
 
 /** The bar's states, as its tooltip says them: these states are synthesized here. */
 const WORDS: Record<string, string> = {
-  online: "Online", clear: "No motion", offline: "Camera unavailable", motion: "Motion", "motion-unavailable": "Motion sensor unavailable",
+  online: "Online", clear: "No Motion", offline: "Camera Unavailable", motion: "Motion", "motion-unavailable": "Motion Sensor Unavailable",
 };
 export const cameraBarWords = (s: string): string => WORDS[s] ?? s;
 

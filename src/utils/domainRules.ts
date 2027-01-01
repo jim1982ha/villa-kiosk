@@ -51,8 +51,8 @@ const MEDIA_POWERED = new Set(["on", "idle", "playing", "paused", "buffering"]);
 
 /** What unlocking means, said before it is done; `names` when the question does not name them. */
 export const unlockedMeans = (names: readonly string[] = []): string => (names.length < 2
-  ? `Anyone can open ${names[0] ?? "it"} until it is locked again.`
-  : `Anyone can open ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} until they are locked again.`);
+  ? `${names[0] ?? "The door"} can be opened by any person until it is locked again.`
+  : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} can be opened by any person until they are locked again.`);
 
 const ON_OFF = { quickTap: true, rowSwitch: true, counted: true, askSetting: true, flip: "toggle" } as const;
 
@@ -87,7 +87,7 @@ const RULES: Readonly<Record<string, DomainRule>> = {
     flip: { on: "turn_on", off: "turn_off" }, counted: true,
     // ⚠️ A SIREN NEEDS A PERSON'S OWN PRESS MADE FOR THAT SOUNDING (CLAUDE.md): sounding one always asks, whatever
     // the device's setting says; stopping it never does (as the camera's own siren button).
-    alwaysAsks: (service, name) => (service === "turn_on" ? { question: `Sound ${name}?`, message: "It sounds out loud where it is.", confirmLabel: "Sound siren" } : null),
+    alwaysAsks: (service, name) => (service === "turn_on" ? { question: `Activate ${name}?`, message: "The siren sounds at its location.", confirmLabel: "Activate Siren" } : null),
     // the owner's, as a camera's own siren (ha-commands.json cameraControls)
     needs: "controlCameras",
   },

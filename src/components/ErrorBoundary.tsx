@@ -33,8 +33,8 @@ export default class ErrorBoundary extends Component<Props, State> {
     if (!captured) return this.props.children;
     return (
       <ErrorReport
-        title="Something went wrong"
-        hint="The app hit an unexpected error while rendering. Copy the details below and send them over so it can be diagnosed."
+        title="Processing Error"
+        hint="An unexpected error occurred while rendering. Copy the details below and submit them for diagnosis."
         detail={buildReport(captured)}
         actions={<Button onClick={reopen}>Reload</Button>}
       />

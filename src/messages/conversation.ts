@@ -85,32 +85,32 @@ export type AskOutcome = "sent" | "offline" | "busy" | "failed";
 
 /** The line under the box when a question did not go. */
 export const ASK_SAID: Record<Exclude<AskOutcome, "sent">, string> = {
-  offline: "VESTA is not running: nobody can answer now.",
-  busy: "Too many questions at once: wait a minute.",
-  failed: "Not sent, try again.",
+  offline: "VESTA is not running. Questions cannot be processed.",
+  busy: "Question limit reached. Retry in one minute.",
+  failed: "Send failed. Retry.",
 };
 
 /** The line under the box when a spoken question was not recorded (hold to talk): the microphone refused, none, or
  *  nothing heard while the button was held. */
 export const TALK_SAID: Record<"refused" | "none" | "silent" | "quiet" | "cut" | "hold", string> = {
-  refused: "The microphone is not allowed: allow it for this page in the browser's settings, then hold to talk again.",
-  none: "No microphone could be used on this device.",
-  silent: "Nothing was recorded: keep holding the button while you speak.",
-  quiet: "Nothing was heard: check that the microphone is on and not muted, then hold to talk again.",
-  cut: "Your question was not sent: the touch was interrupted. Hold to talk again.",
-  hold: "Hold the microphone while you speak, then let go to send.",
+  refused: "Microphone access is denied. Allow it for this page in the browser settings, then retry.",
+  none: "No microphone is available on this device.",
+  silent: "No recording was made. Hold the button for the duration of the question.",
+  quiet: "No sound was detected. Verify that the microphone is on and not muted, then retry.",
+  cut: "The question was not sent: the recording was interrupted. Retry.",
+  hold: "Hold the microphone button to record the question, then release to send.",
 };
 
 /** The line under the box when VESTA's answer could not start aloud by itself (the tablet stopped the page's sound since
  *  the question: the screen locked, a call): Listen plays it. */
-export const LISTEN_SAID = "Tap Listen to hear VESTA's answer.";
+export const LISTEN_SAID = "Select Listen to play the response.";
 
 /** The line under the box when Listen was pressed and the answer's sound could not be played (no longer kept, or the
  *  tablet refused it). */
-export const LISTEN_FAILED = "This answer's sound could not be played.";
+export const LISTEN_FAILED = "Audio playback of this response failed.";
 
 /** What a spoken question's line says until VESTA has heard its words. */
-export const SPOKEN_WAITING = "Spoken question";
+export const SPOKEN_WAITING = "Voice Question";
 
 /** What "New conversation" sends: the command the Agent's gate reads, as on Telegram. */
 export const NEW_CONVERSATION = "/new";

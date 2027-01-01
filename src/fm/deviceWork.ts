@@ -124,7 +124,7 @@ export const NEED_HELP = BUTTONS.need_help;
  *  owner, 2026-11-04); pressed, it closes, no question asked (owner, 2026-11-04). */
 export const NOT_A_PROBLEM = BUTTONS.not_a_problem;
 /** A close with nothing done: its button, and how its close is told (faultConfirm.closedTold). */
-export const NO_ACTION_NEEDED = "No action needed";
+export const NO_ACTION_NEEDED = "No Action Needed";
 
 /** ONE wording per action. */
 export const WORK_ACTIONS: Record<WorkActionKind, WorkActionSpec> = {
@@ -152,7 +152,7 @@ export const WORK_ACTIONS: Record<WorkActionKind, WorkActionSpec> = {
   // Ticket card, the `Done` shall be renamed to `Close`"): it said Done, as the Inbox's (2026-10-30), until then
   ticketDone: { label: "Close", step: { kind: "stage", to: "resolved" } },
   // what it records in its words (owner, 2026-11-01): "Close" read as the normal end of a ticket, beside Done
-  closeTicket: { label: NO_ACTION_NEEDED, step: { kind: "close", ask: { question: "Close this ticket?", message: "Nothing was done, no cost is recorded.", confirmLabel: NO_ACTION_NEEDED } } },
+  closeTicket: { label: NO_ACTION_NEEDED, step: { kind: "close", ask: { question: "Close Ticket?", message: "The ticket is closed without work performed or cost recorded.", confirmLabel: NO_ACTION_NEEDED } } },
   reopen: { label: "Reopen", step: { kind: "stage", to: "open" } },
   // a ticket VESTA cleared by itself: a ticket again, never a fault nobody took on (faultConfirm.closedTold)
   reopenTicket: { label: "Reopen", step: { kind: "stage", to: "in_progress" } },
@@ -190,7 +190,7 @@ export function helpAsked(records: readonly WorkRecord[]): HelpAsked | null {
  *  asked 17:20 (Owner)" (`stamp`: the app's moment, dateText.momentText). Until the VESTA Agent's own line of the
  *  escalation it sent arrives in the card's story, which then says it (standingHelp). */
 export function helpLine(h: HelpAsked, stamp: (at: string) => string): string {
-  return `🆘 ${NEED_HELP} asked ${stamp(h.at)}${h.by ? ` (${h.by})` : ""}`;
+  return `🆘 ${NEED_HELP} requested ${stamp(h.at)}${h.by ? ` (${h.by})` : ""}`;
 }
 
 /**

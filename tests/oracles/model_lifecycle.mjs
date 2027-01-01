@@ -64,7 +64,7 @@ console.log("\n  a normal model, no model, an error:");
   const got = await r.life.load(unpack);
   const s = r.life.snapshot().state;
   ck("the model file answers 404: its error screen, saying to re-upload it, never a spinner",
-     !got.ok && s.kind === "error" && s.code === "MODEL_FETCH_HTTP_404" && /Re-upload/.test(s.message), s);
+     !got.ok && s.kind === "error" && s.code === "MODEL_FETCH_HTTP_404" && /Upload it again/.test(s.message), s);
 }
 {
   const r = rig({ answers: [ok(holding(20 * MB))] });
@@ -102,8 +102,8 @@ console.log("\n  a model too heavy to load:");
   guard.fn();
   const s = r.life.snapshot().state;
   ck("  ...an unpack still running past it: the \"too heavy\" screen with the size, not the spinner",
-     s.kind === "too-heavy" && s.slow && s.bytes > 0 && /still unpacking/.test(tooHeavyLine(s))
-     && /device is too slow/.test(tooHeavyTitle(s)), s);
+     s.kind === "too-heavy" && s.slow && s.bytes > 0 && /not fully processed/.test(tooHeavyLine(s))
+     && /Device Performance Insufficient/.test(tooHeavyTitle(s)), s);
   finish({ meshes: 1 });
   await p;
   ck("  ...and when it does finish after all, the villa is shown", r.life.snapshot().state.kind === "ready");

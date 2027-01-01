@@ -34,7 +34,7 @@ async function topBar(role) {
   console.error = () => {};
   try {
     const html = renderToString(React.createElement(App, { world: await pretendVilla({ role }) }));
-    const row = html.slice(html.indexOf('aria-label="Device category filters"'));
+    const row = html.slice(html.indexOf('aria-label="Device Category Filters"'));
     // the family buttons: the row up to its separator, or its end
     const ends = [row.indexOf('class="hud-cat-sep'), row.indexOf("</div>")].filter((i) => i >= 0);
     const families = [...row.slice(0, Math.min(...ends)).matchAll(/<button([^>]*)>/g)]
@@ -61,7 +61,7 @@ for (const role of ["owner", "ops"]) {
   ck(`${role === "owner" ? "the owner's" : "the facility manager's"} family buttons show or hide the family on the map (pressed while shown), as before`,
      bar.families.length > 0 && bar.families.every((f) => / devices on the map$/.test(f.name) && f.pressed === "true"), bar.families);
   ck("  ...Smaller and Bigger still in the bar, and no (?) any more (\"Map colours and keyboard keys\")",
-     bar.names.includes("Smaller badges") && bar.names.includes("Bigger badges")
+     bar.names.includes("Smaller Badges") && bar.names.includes("Larger Badges")
      && !bar.names.some((n) => /colours/i.test(n)) && !bar.names.includes("Map"), bar.names);
 }
 
@@ -77,17 +77,17 @@ const settings = (role, tab = "general") => drawAs(role, h(SettingsModal, { mana
 for (const role of ["guest", "ops"]) {
   const tabs = tabsOf(await settings(role));
   ck(`${role === "guest" ? "a guest's" : "the facility manager's"} Settings has a Map keys tab (no Advanced Settings to hold it)`,
-     tabs.includes("Map keys"), tabs);
+     tabs.includes("Map Keys"), tabs);
 }
 const guestKeys = text(await settings("guest", "map"));
 ck("  ...a guest's Map keys: the badges' size first (Smaller, 100%, Bigger), then what the colours mean",
-   /\|Badge size\|\[icon\] Smaller\|100%\|\[icon\] Bigger\|/.test(guestKeys) && guestKeys.indexOf("Badge size") < guestKeys.indexOf("Device category"),
+   /\|Badge Size\|\[icon\] Smaller\|100%\|\[icon\] Larger\|/.test(guestKeys) && guestKeys.indexOf("Badge Size") < guestKeys.indexOf("Device Category"),
    guestKeys.slice(0, 600));
 const ownerSettings = tabsOf(await settings("owner"));
-ck("the owner's Settings has no Map keys tab: it is in Advanced Settings", !ownerSettings.includes("Map keys"), ownerSettings);
+ck("the owner's Settings has no Map keys tab: it is in Advanced Settings", !ownerSettings.includes("Map Keys"), ownerSettings);
 globalThis.__APP_VERSION__ = "0";   // Advanced Settings' title says the version (vite defines it)
 const advanced = tabsOf(await drawAs("owner", h(ConfigEditorModal, { onBack() {}, mapKeys })));
-ck("  ...Advanced Settings: Villa, Devices, System, Map keys", ["Villa", "Devices", "System", "Map keys"].every((t) => advanced.includes(t)), advanced);
+ck("  ...Advanced Settings: Villa, Devices, System, Map keys", ["Villa", "Devices", "System", "Map Keys"].every((t) => advanced.includes(t)), advanced);
 
 delete globalThis.document;
 

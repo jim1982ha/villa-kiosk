@@ -658,7 +658,7 @@ function VillaView({ setSceneEntityIds, notices }: {
         <ProblemNotices raised={problems} onDrop={dropProblem} />
         <AnnouncementNotice go={go} />
         <AppNotice message={notice} onExpire={expireNotice} />
-        {nothingOn && <NoticeView tone="info" icon={<ToggleRight size={18} aria-hidden />} leaves="lasts">Nothing is on right now</NoticeView>}
+        {nothingOn && <NoticeView tone="info" icon={<ToggleRight size={18} aria-hidden />} leaves="lasts">No Active Devices</NoticeView>}
       </NoticeStack>
 
       <HUD

@@ -75,7 +75,7 @@ export default function EnergyPanel({ onClose, fallback }: { onClose: () => void
   const loading = <ChartEmpty status={status === "failed" ? "failed" : "loading"} />;
   return (
     <DataWindow title="Energy" icon={<Zap size={22} />} onClose={onClose}
-      live={<LiveNote>Energy dashboard</LiveNote>} picker={picker}
+      live={<LiveNote>Energy Dashboard</LiveNote>} picker={picker}
       now={() => (setup ? <NowView setup={setup} costUnit={costUnit} house={house} colourOf={colourOf} /> : loading)}
       history={() => (setup ? <HistoryView setup={setup} costUnit={costUnit} range={range as EnergyRangeKey} colourOf={colourOf} /> : loading)} />
   );
@@ -122,7 +122,7 @@ function NowView({ setup, costUnit, house, colourOf }: { setup: EnergyWindowSetu
     <div className="weather-now">
       <div className="weather-feels">
         <div>
-          <div className="eyebrow">Today so far</div>
+          <div className="eyebrow">Today to Date</div>
           <div className="weather-headline">{T.headline}</div>
         </div>
         <div className="energy-hero">
@@ -134,8 +134,8 @@ function NowView({ setup, costUnit, house, colourOf }: { setup: EnergyWindowSetu
       <ObservationCards cards={T.cards} />
 
       <div className="weather-tile chart energy-wide">
-        <div className="weather-chart-head"><div className="eyebrow">Today, hour by hour<ChartStep words={aggregationWords(PERIOD_MS.hour, "sum")} about={chartAbout("total", PERIOD_MS.hour)} /></div><div className="fine-print">kWh</div></div>
-        <BarChart label="Energy used today, hour by hour" fmt={kwh} unit="kWh"
+        <div className="weather-chart-head"><div className="eyebrow">Today by Hour<ChartStep words={aggregationWords(PERIOD_MS.hour, "sum")} about={chartAbout("total", PERIOD_MS.hour)} /></div><div className="fine-print">kWh</div></div>
+        <BarChart label="Energy Consumption Today by Hour" fmt={kwh} unit="kWh"
           buckets={todayP.buckets.map((b) => ({ t: b.t, segs: segsOf(b, () => [{ key: "used", label: "Used", v: b.split!.used, cls: "e-used" }]) }))}
           stamp={(t) => fmtStepStamp(t, PERIOD_MS.hour, 24)}
           ticks={energyRange("24h").ticks(hours.length).map((i) => ({ i, label: energyRange("24h").bucketLabel(hours[i]) }))}
@@ -144,10 +144,10 @@ function NowView({ setup, costUnit, house, colourOf }: { setup: EnergyWindowSetu
 
       <div className="weather-tile chart energy-wide">
         <div className="weather-chart-head">
-          <div className="eyebrow">Last 7 days<ChartStep words={aggregationWords(PERIOD_MS.day, "sum")} about={chartAbout("total", PERIOD_MS.day)} /></div>
+          <div className="eyebrow">Last 7 Days<ChartStep words={aggregationWords(PERIOD_MS.day, "sum")} about={chartAbout("total", PERIOD_MS.day)} /></div>
           <div className="fine-print">{fmtKwh(T.weekTotal)} kWh{typical ? ` · typical day ${fmtKwh(typical)}` : ""}</div>
         </div>
-        <BarChart label="Energy used, the last seven days" fmt={kwh} unit="kWh"
+        <BarChart label="Energy Consumption, Last 7 Days" fmt={kwh} unit="kWh"
           buckets={weekP.buckets.map((b, i) => ({ t: b.t, segs: segsOf(b, () => [{ key: "used", label: "Used", v: b.split!.used, cls: standout?.index === i ? "e-standout" : "e-used" }]) }))}
           stamp={(t) => fmtStepStamp(t, PERIOD_MS.day, 168)}
           ticks={days.map((t, i) => ({ i, label: weekdayShort(t) }))} typical={typical}
@@ -156,11 +156,11 @@ function NowView({ setup, costUnit, house, colourOf }: { setup: EnergyWindowSetu
 
       <div className="weather-tile chart energy-wide">
         <div className="weather-chart-head">
-          <div className="eyebrow">Where today&apos;s {fmtKwh(split.used)} kWh went</div>
+          <div className="eyebrow">Breakdown of Today&apos;s {fmtKwh(split.used)} kWh</div>
         </div>
         <Flow split={split} rateKw={rateKw} house={house} colourOf={colourOf} />
         {overlapShows(split) && (
-          <div className="energy-note">The devices add up to more than the grid meter: some are set up beside the meter they belong to. In the villa&apos;s system, in its energy settings, set each one&apos;s upstream device.</div>
+          <div className="energy-note">The device total exceeds the grid meter: some devices are configured beside the meter they belong to. In the energy settings of the villa&apos;s system, set the upstream device of each one.</div>
         )}
       </div>
     </div>
@@ -175,7 +175,7 @@ function NowView({ setup, costUnit, house, colourOf }: { setup: EnergyWindowSetu
 export function Flow({ split, rateKw, house, colourOf }: { split: EnergySplit; rateKw: (id: string | null) => number | undefined; house: string; colourOf: (id: string) => string }) {
   const [hover, setHover] = useState<number | null>(null);
   const tree = flowTree(split, house, colourOf);
-  if (tree.children.length === 0) return <EmptyLine>Nothing recorded yet today.</EmptyLine>;
+  if (tree.children.length === 0) return <EmptyLine>No Records Available for Today</EmptyLine>;
   const L = flowLayout(tree);
   const { W, H, nodeW } = L;
   const colRight = (d: number) => Math.min(W, ...L.boxes.filter((b) => b.depth === d + 1).map((b) => b.x), W);
@@ -190,7 +190,7 @@ export function Flow({ split, rateKw, house, colourOf }: { split: EnergySplit; r
       <DeviceTree groups={deviceGroups(tree)} of={tree.kwh} used={tree.kwh} nowOf={nowOf} />
     </div>
     <div className="spark-wrap energy-flow-wrap" onPointerLeave={() => setHover(null)}>
-    <svg className="energy-flow" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Where the energy went: ${house}, then each device`}>
+    <svg className="energy-flow" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Energy breakdown: ${house}, then each device`}>
       {L.links.map((k) => {
         const x0 = k.from.x + nodeW, x1 = k.to.x, mx = (x0 + x1) / 2;
         const on = hb !== null && (hb.node === k.to.node || hb.node === k.from.node);
@@ -213,7 +213,7 @@ export function Flow({ split, rateKw, house, colourOf }: { split: EnergySplit; r
         );
       })}
     </svg>
-    {hb && <ChartTip x={(hb.x + nodeW + 8) / W} y={(hb.y + Math.max(hb.h, 20)) / H} stamp="today so far"
+    {hb && <ChartTip x={(hb.x + nodeW + 8) / W} y={(hb.y + Math.max(hb.h, 20)) / H} stamp="today to date"
       rows={flowTipRows(hb.node, tree, nowOf(hb.node))} />}
     </div>
     </>
@@ -229,7 +229,7 @@ export function DevicePie({ split, colourOf }: { split: EnergySplit; colourOf: (
   // Before any early return: a hook runs on every render or none.
   const paged = usePaged(slices, PAGE_CARDS);
   const total = slices.reduce((a, s) => a + s.kwh, 0);
-  if (!slices.length) return <EmptyLine>Nothing recorded.</EmptyLine>;
+  if (!slices.length) return <EmptyLine>No Records Available</EmptyLine>;
   const turns = sliceTurns(slices.map((s) => s.kwh));
   const cls = (i: number) => slices[i].cls;
   const R0 = 58, R1 = 92, C = 100;
@@ -239,7 +239,7 @@ export function DevicePie({ split, colourOf }: { split: EnergySplit; colourOf: (
   return (
     <div className="energy-pie">
       <div className="spark-wrap energy-pie-wrap" onPointerLeave={() => setHover(null)}>
-        <svg className="energy-pie-svg" viewBox="0 0 200 200" role="img" aria-label="Every device's share">
+        <svg className="energy-pie-svg" viewBox="0 0 200 200" role="img" aria-label="Share by Device">
           {slices.map((s, i) => (
             <path key={s.id} d={ringArc(turns[i].from, turns[i].to, R0, R1, C)} className={`energy-slice ${cls(i)}${hover === i ? " hover" : ""}`}
               onPointerEnter={() => setHover(i)} onPointerDown={() => setHover(i)} />
@@ -284,15 +284,15 @@ const RANGE_OPTIONS = RANGE_KEYS.map((k) => ({ key: k, label: historyRange(k).la
   disabled: !ENERGY_RANGES.some((r) => r.key === k) }));
 
 const SHAPES = [
-  { key: "list" as const, label: <List size={16} />, title: "As a list" },
-  { key: "pie" as const, label: <PieChart size={16} />, title: "As a pie" },
+  { key: "list" as const, label: <List size={16} />, title: "List View" },
+  { key: "pie" as const, label: <PieChart size={16} />, title: "Pie Chart View" },
 ];
 
 function HistoryView({ setup, costUnit, range: rangeKey, colourOf }: { setup: EnergyWindowSetup; costUnit: string | undefined; range: EnergyRangeKey; colourOf: (id: string) => string }) {
   const range = energyRange(rangeKey);
   // Every device as a list or as HA's pie — the app's one segmented control.
   // The pie first (owner, 2026-10-05: "show the pie chart by default").
-  const { key: shape, picker: shapePicker } = useSegmentedChoice(SHAPES, "pie", "Show every device as", "compact");
+  const { key: shape, picker: shapePicker } = useSegmentedChoice(SHAPES, "pie", "Display Format", "compact");
   const now = Date.now();
   const starts = periodStarts(range.kind, now);
   const { data: answer, status } = useHistorySource({ p: energyRequest(setup, starts[0], range.period) });
@@ -322,7 +322,7 @@ function HistoryView({ setup, costUnit, range: rangeKey, colourOf }: { setup: En
 
       <div className="weather-tile chart energy-wide">
         <div className="weather-chart-head">
-          <div className="eyebrow">{hasCost ? `Energy and cost per ${unit}` : "Energy used, by device"}<ChartStep words={aggregationWords(PERIOD_MS[range.period], "sum")} about={chartAbout("total", PERIOD_MS[range.period])} /></div>
+          <div className="eyebrow">{hasCost ? `Energy and Cost per ${unit}` : "Energy Use by Device"}<ChartStep words={aggregationWords(PERIOD_MS[range.period], "sum")} about={chartAbout("total", PERIOD_MS[range.period])} /></div>
           <div className="fine-print chart-key">
             {series.map((s) => <span key={s.id}><i className={`key ${s.cls}`} />{s.label}</span>)}
             {hasCost && <span><i className="key cost line" />Cost · {formatMoney(costTotal, costUnit)}</span>}
@@ -331,7 +331,7 @@ function HistoryView({ setup, costUnit, range: rangeKey, colourOf }: { setup: En
         {/* ONE chart for the energy and what it cost (owner, 2026-09-26): the
             devices stacked in kWh on the left axis, the cost plotted over them
             on its own right axis, both in one tooltip. */}
-        <BarChart label={hasCost ? `Energy and cost per ${unit}` : "Energy used, by device"} height={220} fmt={kwh} unit="kWh"
+        <BarChart label={hasCost ? `Energy and Cost per ${unit}` : "Energy Use by Device"} height={220} fmt={kwh} unit="kWh"
           line={hasCost ? { values: p.buckets.map((b, i) => (b.state === "pending" ? undefined : costs[i])), label: "Cost", cls: "cost", unit: costUnit, fmt: (v) => formatMoney(v, costUnit) } : undefined}
           buckets={p.buckets.map((b) => ({
             t: b.t,
@@ -342,9 +342,9 @@ function HistoryView({ setup, costUnit, range: rangeKey, colourOf }: { setup: En
 
       <div className="weather-tile chart energy-wide">
         <div className="weather-chart-head">
-          <div className="eyebrow">Every device</div>
+          <div className="eyebrow">All Devices</div>
           <div className="energy-rank-tools">
-            {shape === "list" && <span className="fine-print">share of {fmtKwh(whole.used)} kWh</span>}
+            {shape === "list" && <span className="fine-print">Share of {fmtKwh(whole.used)} kWh</span>}
             {shapePicker}
           </div>
         </div>

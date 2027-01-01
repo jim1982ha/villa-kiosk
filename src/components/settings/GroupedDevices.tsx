@@ -101,7 +101,7 @@ export default function GroupedDevices({ title, tip, start }: {
   const groupOf = (id: string) => groupIn(config.deviceGroups, id);
   const offer: AddOffer = {
     placeOf: (id) => { const g = groupOf(id); return g ? `In group ${entityLabel(g.primaryEntityId)}` : null; },
-    addWords: "Create a group", exactWords: (d) => `Create a group with ${d}`,
+    addWords: "Create Group", exactWords: (d) => `Create Group with ${d}`,
   };
   const createGroup = (primaryEntityId: string) => {
     const id = newGroupId();
@@ -123,16 +123,16 @@ export default function GroupedDevices({ title, tip, start }: {
       <Fold title={title} tip={tip} summary={countOf(config.deviceGroups.length, "group")} views={suggestions.length ? {
         items: [
           { key: "groups", words: countOf(config.deviceGroups.length, "group") },
-          { key: "suggested", words: `${suggestions.length} suggested` },
+          { key: "suggested", words: `${suggestions.length} Suggested` },
         ],
         shown: view, onShow: (k) => setPicked(k as GroupView),
       } : undefined} startOpen={start?.open}>
 
-      <SearchOrAdd query={search} onQuery={typed} placeholder="Search groups, or a device to group…"
+      <SearchOrAdd query={search} onQuery={typed} placeholder="Search groups or add a device…"
         offer={offer} onAdd={createGroup} onFound={showGroup} startOpen={start?.picking} />
       <ProblemLine>{notice}</ProblemLine>
 
-      {view === "groups" && config.deviceGroups.length === 0 && !search.trim() && <EmptyLine>No grouped devices yet.</EmptyLine>}
+      {view === "groups" && config.deviceGroups.length === 0 && !search.trim() && <EmptyLine>No Records Available</EmptyLine>}
 
       {(view === "groups" ? matches : suggested).length === 0 && search.trim() !== "" && (
         <SearchEmpty query={search} noun={view === "groups" ? "group" : "suggested group"} offer={offer} onAdd={createGroup} />
@@ -152,19 +152,19 @@ export default function GroupedDevices({ title, tip, start }: {
                 // the member pills and the "add another" picker share one line, the picker compact at the pills' height
                 <CardField label="Members"><div className="group-members">
                   {group.memberEntityIds.map((id) => (
-                    <RemovablePill key={id} label={entityLabel(id)} tip={id} removeLabel="Remove from group"
+                    <RemovablePill key={id} label={entityLabel(id)} tip={id} removeLabel="Remove from Group"
                       onRemove={() => removeMember(group, id)} />
                   ))}
                   <div className="group-members-add">
                     <EntityPicker
                       onChange={(id) => addMember(group, id)}
-                      placeholder="Add another entity…"
+                      placeholder="Add entity…"
                       // ⚠️ AT THE FIELD'S OWN SIZE (owner, 2026-12-04, the "3D object" row): never the small pills
                     />
                   </div>
                 </div></CardField>
               }
-              remove={{ label: `Delete the group ${entityLabel(group.primaryEntityId)}`, run: () => deleteGroup(group.id) }} />
+              remove={{ label: `Delete group ${entityLabel(group.primaryEntityId)}`, run: () => deleteGroup(group.id) }} />
           ))}
         </div>
       )}
@@ -178,7 +178,7 @@ export default function GroupedDevices({ title, tip, start }: {
               lead={<Sparkles size={16} aria-hidden />}
               actions={
                 <Button icon={<Plus size={16} aria-hidden />} className="fm-bar-main"
-                  onClick={() => acceptSuggestion(s.primaryEntityId, s.memberEntityId)}>Create this group</Button>
+                  onClick={() => acceptSuggestion(s.primaryEntityId, s.memberEntityId)}>Create Group</Button>
               } />
           ))}
         </div>

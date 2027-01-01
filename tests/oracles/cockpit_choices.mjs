@@ -30,17 +30,17 @@ console.log("\n  D2: the readiness check's tab is Readiness (owner, 2026-12-06):
      tabs(readiness).map((t) => t.replace(/ \(\d+\)$/, "")).join(" · ") === "Inbox · Tickets · Schedule · Readiness · Spend", tabs(readiness));
   ck("  ...Readiness holds the readiness check", /\|\d+ of \d+ checks passing\|/.test(text(readiness)), text(readiness).slice(0, 300));
   const spend = text(await cockpit("owner", "spend"));
-  ck("  ...the Spend tab keeps its Monthly recap", spend.includes("|Monthly recap|"), spend.slice(0, 300));
+  ck("  ...the Spend tab keeps its Monthly Recap", spend.includes("|Monthly Recap|"), spend.slice(0, 300));
 }
 
-console.log("\n  E2: a ticket's Close form opens on Close without details (owner, 2026-12-06):");
+console.log("\n  E2: a ticket's Close form opens on Close Without Details (owner, 2026-12-06):");
 {
   const { fm } = await pretendVilla({ role: "ops" });
   const ticket = fm.data.tickets.find((t) => t.status === "in_progress");
   const form = text(await drawAs("ops", h(StageForm, { tickets: [ticket], to: "resolved", onClose: noop })));
   // in place under its card (owner, 2026-12-23), which names the ticket: the form says "Close", then its first button
-  ck("the ticket's Close form: its first button is Close without details, then \"or say what was done, then Close:\" over today's fields",
-     form.includes("Close|[icon] Close without details|or say what was done, then Close:|Who did the work") && !form.includes(faultTitle(ticket)),
+  ck("the ticket's Close form: its first button is Close Without Details, then \"Or enter the work performed, then Close:\" over today's fields",
+     form.includes("Close|[icon] Close Without Details|Or enter the work performed, then Close:|Performed By") && !form.includes(faultTitle(ticket)),
      form.slice(0, 400));
   ck("  ...and its own Close at the bottom, as today", /\|Cancel\|\[icon\]Close\|$/.test(form), form.slice(-80));
   // what the button writes: the cards' own Done (DONE_STEP) through the store's one write, on the pretend villa's record
@@ -53,7 +53,7 @@ console.log("\n  E2: a ticket's Close form opens on Close without details (owner
      t.status === "resolved" && added.length === 1 && added[0].status === "resolved" && !added[0].note && !added[0].who
      && closed.costs.length === fm.data.costs.length, added);
   ck("  ...a ticket being reopened or taken on gets no such button", !text(await drawAs("ops",
-    h(StageForm, { tickets: [ticket], to: "in_progress", onClose: noop }))).includes("without details"));
+    h(StageForm, { tickets: [ticket], to: "in_progress", onClose: noop }))).includes("Without Details"));
 }
 
-done("✅ the Cockpit as chosen: Readiness, Close without details");
+done("✅ the Cockpit as chosen: Readiness, Close Without Details");

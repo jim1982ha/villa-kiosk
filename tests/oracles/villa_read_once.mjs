@@ -101,7 +101,7 @@ ck("a window whose issue line tells another problem (a fault, the device not on 
    whole.managedGone);
 ck("a window whose issue line says the device lost contact says Unavailable once, no \"UNAVAILABLE SINCE\" pill",
    times(whole.managedOffline, "Unavailable") === 1 && !/unavailable since/i.test(whole.managedOffline), whole.managedOffline);
-ck("  ...and still says why it has no controls, in a plain line", /no controls until it reports in again/i.test(whole.managedOffline),
+ck("  ...and still says why it has no controls, in a plain line", /controls are not available until it reports again/i.test(whole.managedOffline),
    whole.managedOffline);
 ck("a profile with no issue line keeps the pill", whole.window.includes("Missing") && whole.whole.includes("Missing"), whole.window);
 

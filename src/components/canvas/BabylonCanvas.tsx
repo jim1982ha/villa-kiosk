@@ -275,15 +275,15 @@ function VillaScene({
       if (cancelled) return;
       if (!result.ok && "status" in result) {
         setSh3dSyncMsg(
-          `Central room data (${roomsPath}) not found (HTTP ${result.status}), room names ` +
-          "weren't refreshed. Re-run the Blender pipeline and upload the .rooms.json in Settings.",
+          `Central room data (${roomsPath}) not found (HTTP ${result.status}). Room names ` +
+          "were not refreshed. Run the Blender pipeline again and upload the .rooms.json file in Settings.",
         );
         return;
       }
       if (!result.ok) {
         if (result.error.name !== "AbortError") {
           console.warn("[BabylonCanvas] central room-data refresh failed", result.error);
-          setSh3dSyncMsg(`Failed to refresh room names from the central .rooms.json: ${result.error.message}`);
+          setSh3dSyncMsg(`Room names could not be refreshed from the central .rooms.json file: ${result.error.message}`);
         }
         return;
       }
@@ -938,9 +938,9 @@ function VillaScene({
       )}
       {!sceneFail && model.kind === "none" && (
         <div className="center-overlay">
-          <div className="body-text">No 3D model loaded yet.</div>
+          <div className="body-text">No 3D Model Loaded</div>
           <ModelOffer canManageModel={canManageModel} beginSwitch={beginSwitch}
-            ask="Ask the owner to set up the villa's 3D model." offer="Upload a villa GLB to start exploring." />
+            ask="The owner profile is required to set up the villa's 3D model." offer="Upload the villa's GLB file to display the 3D view." />
         </div>
       )}
       {!sceneFail && model.kind === "too-heavy" && (
@@ -949,14 +949,14 @@ function VillaScene({
           <div className="muted body-text">{tooHeavyLine(model)}</div>
           {/* a device too slow: no other file helps, so no upload is offered */}
           {!model.slow && <ModelOffer canManageModel={canManageModel} beginSwitch={beginSwitch}
-            ask="Ask the owner to upload a lighter model."
-            offer="Export it again with its geometry compressed, then upload it here." />}
+            ask="The owner profile is required to upload a lighter model."
+            offer="Export the model again with compressed geometry, then upload it here." />}
           {model.slow && <PicturesButton />}
         </div>
       )}
       {(sceneFail === "error" || (!sceneFail && model.kind === "error")) && (
         <ErrorReport
-          title="Failed to load the 3D model"
+          title="3D Model Loading Failed"
           hint={model.kind === "error" && !sceneFail
             ? <span style={{ whiteSpace: "pre-line" }}>{model.message}</span>
             : undefined}
@@ -966,7 +966,7 @@ function VillaScene({
           // manage the model saw no button at all.
           actions={
             <>
-              <Button onClick={() => reopen()}>Try again</Button>
+              <Button onClick={() => reopen()}>Retry</Button>
               <PicturesButton />
               {canManageModel && <Button onClick={() => cbRef.current.onNeedModel()}>Upload Model</Button>}
             </>
@@ -975,13 +975,13 @@ function VillaScene({
       )}
       {sceneFail === "crash-loop" && (
         <ErrorReport
-          title="The villa couldn't be displayed on this device"
+          title="3D View Not Available on This Device"
           hint={
             <>
-              The last try to open the 3D villa on this device stopped before it
-              finished, almost always because the device ran out of memory for this
-              model. So that it does not happen again, VESTA did not try again. The
-              same model can work on a computer or another phone.
+              The last attempt to open the 3D view on this device stopped before
+              completion, in most cases because the device ran out of memory for this
+              model. VESTA did not repeat the attempt, to prevent a recurrence. The
+              same model may work on a computer or another phone.
               {canManageModel && " An Owner can upload a lighter model from Advanced Settings."}
               {" "}For troubleshooting, tap &ldquo;Show technical details&rdquo; below to copy a report.
             </>
@@ -990,12 +990,12 @@ function VillaScene({
           actions={
             <>
               <Button onClick={() => { try3dAgain(); reopen(); }}>
-                Try once more
+                Retry
               </Button>
               <PicturesButton />
               {canManageModel && (
                 <Button onClick={() => { try3dAgain(); cbRef.current.onNeedModel(); }}>
-                  Upload a lighter model
+                  Upload Lighter Model
                 </Button>
               )}
             </>
@@ -1017,7 +1017,7 @@ function VillaScene({
 function PicturesButton() {
   return (
     <Button look="main" onClick={() => switchDeviceView("pictures", { fresh: true })}>
-      Show the villa as pictures
+      Display Villa Pictures
     </Button>
   );
 }
@@ -1055,7 +1055,7 @@ function ModelOffer({ canManageModel, beginSwitch, ask, offer }: {
           live session, so cancelling returns you exactly here rather
           than ending a session the user never asked to end. */}
       <Button look="main" onClick={beginSwitch}>
-        Switch profile
+        Switch Profile
       </Button>
     </>
   );

@@ -34,19 +34,19 @@ export function pressSiren({ sounding, siren, name, ask, callService, sent }: {
 }): void {
   if (sounding) { sent(callService("siren", "turn_off", {}, { entity_id: siren })); return; }
   ask({
-    question: "Sound the siren?",
-    message: `The siren of “${name}” sounds out loud where the camera is.`,
-    confirmLabel: "Sound siren",
+    question: "Activate Siren?",
+    message: `The siren of “${name}” sounds aloud at the camera's location.`,
+    confirmLabel: "Activate Siren",
     run: () => sent(callService("siren", "turn_on", {}, { entity_id: siren })),
   });
 }
 
 /** The moves in the order drawn, each with its icon and words. */
 const MOVES = [
-  { dir: "left", Icon: MoveLeft, words: "Turn left" },
-  { dir: "up", Icon: MoveUp, words: "Turn up" },
-  { dir: "down", Icon: MoveDown, words: "Turn down" },
-  { dir: "right", Icon: MoveRight, words: "Turn right" },
+  { dir: "left", Icon: MoveLeft, words: "Turn Left" },
+  { dir: "up", Icon: MoveUp, words: "Turn Up" },
+  { dir: "down", Icon: MoveDown, words: "Turn Down" },
+  { dir: "right", Icon: MoveRight, words: "Turn Right" },
 ] as const;
 
 export default function CameraDeviceButtons({ cameraId, order }: {
@@ -77,7 +77,7 @@ export default function CameraDeviceButtons({ cameraId, order }: {
       {siren && (
         <Button on="photo" lit={sounding} busy={sirenPending} icon={<Siren />}
           className={`camera-linked-btn camera-siren-btn${sounding ? " alarm" : ""}`}
-          label={sounding ? "Stop the siren" : "Sound the siren"} aria-pressed={sounding} style={order(10)}
+          label={sounding ? "Stop Siren" : "Activate Siren"} aria-pressed={sounding} style={order(10)}
           // the camera named as every screen names it, its title above included
           onClick={() => pressSiren({ sounding, siren, name: labelOf(cameraId), ask, callService, sent: sirenSent })} />
       )}

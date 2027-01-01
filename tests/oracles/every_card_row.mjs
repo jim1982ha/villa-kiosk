@@ -105,16 +105,16 @@ for (const [name, item] of Object.entries(table)) {
      (said.length > 0) === ((item.card.status ?? []).length > 0 || STATED.includes(name))
      && (!said || main.startsWith(`<div class="fm-record-main"><div class="fm-record-state`)) && !strip.includes("fm-record-status")
      && (item.card.status ?? []).every((s) => said.includes(s.text)) && meta === "" && (!fold || !text(fold).startsWith(`|${item.card.room}`))
-     && !/Missing|Unavailable|In progress|Never recorded/.test(text(meta) + text(inside(row, "cockpit-attention-sub-title") || "")), [said, meta, row]);
+     && !/Missing|Unavailable|In Progress|Never Recorded/.test(text(meta) + text(inside(row, "cockpit-attention-sub-title") || "")), [said, meta, row]);
 }
 ck("each kind that has a state says it; a ticket's, its stage, who took it its who line (owner, 2026-11-02/05)", ["offline", "missing", "alarm"]
    .every((k) => (table[k].card.status ?? []).length > 0) && table.ticket.card.lines[0].move?.stage === "ticket"
    && !(table.ticket.card.status ?? []).length, Object.entries(table).map(([k, v]) => [k, v.card.status]));
 {
   const row = draw(h(InboxCard, { item: table.ticket, opened: true, canManage: false, onOpenEntity() {}, onEditTicket() {}, onRaiseTicket() {} }));
-  ck("  ...a ticket's strip blue, in between (owner, 2026-11-22), its first line \"Ticket in progress\" in blue; who opened it in its (?), no line of the card (owner, 2026-12-07)",
-     /fm-record-strip strip-moving"/.test(row) && /fm-record-state strip-moving"><span class="fm-record-status">Ticket in progress</.test(row)
-     && !/fm-record-who|>Opened by/.test(row) && /aria-label="About this card"/.test(row), row);
+  ck("  ...a ticket's strip blue, in between (owner, 2026-11-22), its first line \"Ticket in Progress\" in blue; who opened it in its (?), no line of the card (owner, 2026-12-07)",
+     /fm-record-strip strip-moving"/.test(row) && /fm-record-state strip-moving"><span class="fm-record-status">Ticket in Progress</.test(row)
+     && !/fm-record-who|>Opened by/.test(row) && /aria-label="Record Information"/.test(row), row);
 }
 {
   // owner, 2026-12-14: one card per task, on the Schedule tab; the Inbox says the late tasks in one line, a link to it
@@ -123,25 +123,25 @@ ck("each kind that has a state says it; a ticket's, its stage, who took it its w
   const draws = (canManage) => draw(h(InboxCard, { item: lateLine, opened: true, canManage, onOpenEntity() {}, onEditTicket() {},
     onRaiseTicket() {}, onOpenTab: (t) => tapped.push(t) }));
   const link = draws(true), words = draws(false);
-  ck("the late tasks (one never done, one overdue): ONE line of Open issues with their count, a link, never a card",
-     lateLine.card.title === "2 maintenance tasks late" && lateLine.card.linksTo === "schedule"
-     && !/fm-record-card|<button[^>]*class="btn/.test(link) && /<button type="button" class="fm-text-link">2 maintenance tasks late<\/button>/.test(link)
+  ck("the late tasks (one never done, one overdue): ONE line of Open Issues with their count, a link, never a card",
+     lateLine.card.title === "2 maintenance tasks requiring attention" && lateLine.card.linksTo === "schedule"
+     && !/fm-record-card|<button[^>]*class="btn/.test(link) && /<button type="button" class="fm-text-link">2 maintenance tasks requiring attention<\/button>/.test(link)
      && lateLine.card.lines.every((l) => l.actions.length === 0), link);
-  ck("  ...its words alone for a profile without the Schedule tab", !/button/.test(words) && /2 maintenance tasks late/.test(words), words);
+  ck("  ...its words alone for a profile without the Schedule tab", !/button/.test(words) && /2 maintenance tasks requiring attention/.test(words), words);
   ck("  ...no task is a line of its own", !items.some((i) => i.kind === "schedule" && i.id !== "schedule:late"), items.map((i) => i.id));
 }
 {
   // owner, 2026-11-06: "House Pump Power", a maintenance check's fault nobody had moved, began with its quiet line
   const row = (k) => draw(h(InboxCard, { item: table[k], opened: true, canManage: false, onOpenEntity() {}, onEditTicket() {}, onRaiseTicket() {} }));
   const first = (k) => inside(row(k), "fm-record-state");
-  ck("every kind of card has its first line; a fault nobody moved says \"New fault\", amber as its strip",
-     Object.keys(table).every((k) => first(k) !== "") && /^<div class="fm-record-state strip-warn"><span class="fm-record-status">New fault<\/span>/.test(first("fault"))
+  ck("every kind of card has its first line; a fault nobody moved says \"New Fault\", amber as its strip",
+     Object.keys(table).every((k) => first(k) !== "") && /^<div class="fm-record-state strip-warn"><span class="fm-record-status">New Fault<\/span>/.test(first("fault"))
      && /fm-record-strip strip-warn"/.test(row("fault")), Object.keys(table).map((k) => [k, text(first(k))]));
   // the same fault, moved: its move says where it stands, never "New fault" (a ticket's stage, a reopening)
   ck("every card on Watch, about to be watched or watched until a moment: its state its first line, its (i) after it",
      ["watched", "about to be watched"].every((k) => /^<div class="fm-record-state[^"]*">[\s\S]*Closes [\s\S]*info-tip/.test(first(k))),
      ["watched", "about to be watched"].map((k) => [k, first(k)]));
-  ck("  ...only while nobody moved it: a ticket says its stage, not \"New fault\"", !/New fault/.test(row("ticket")) && !/New fault/.test(row("watched")));
+  ck("  ...only while nobody moved it: a ticket says its stage, not \"New Fault\"", !/New Fault/.test(row("ticket")) && !/New Fault/.test(row("watched")));
 }
 {
   // owner, 2026-11-07: the closed visit #133-P1 drawn as every card, its message's photos a row inside it
@@ -226,7 +226,7 @@ ck("each kind that has a state says it; a ticket's, its stage, who took it its w
   const tones = open.map((c) => c.tone), kept = (t) => open.filter((c) => c.tone === t).map((c) => c.key).join()
     === groups.map((g) => cockpitCard(g, null, new Date(now))).filter((c) => c.tone === t).map((c) => c.key).join();
   const sorted = (ts) => ts.every((t, i) => i === 0 || RANK[ts[i - 1]] <= RANK[t]);
-  ck("Open issues in their colour's order: red, amber, grey; each colour in the grouping's order; no ticket's card (handled)",
+  ck("Open Issues in their colour's order: red, amber, grey; each colour in the grouping's order; no ticket's card (handled)",
      sorted(tones) && ["danger", "warn", "lost"].every((t) => tones.includes(t)) && !tones.includes("handled")
      && ["danger", "warn", "lost"].every(kept)
      && groupAttention(items).some((g) => cockpitCard(g, null, new Date(now)).tone === "handled"), tones);
@@ -249,7 +249,7 @@ console.log("\n  every card of the app, wherever it is drawn:");
     .filter((f) => readFileSync(new URL(f, root), "utf8").includes("<RecordCard"));
   // a card that belongs to no place: every other card has its room line. A new one fails here until it is decided.
   const NO_ROOM = { "cockpit/MessagesTab.tsx": 1 /* a notification or a report */, "fm/ReadinessTab.tsx": 1 /* a villa-wide check */,
-    "fm/SavedDocumentsList.tsx": 1 /* a saved document */, "fm/TicketsTab.tsx": 1 /* "No ticket in progress" */, "fm/TodayTab.tsx": 1 /* "Nothing due" */,
+    "fm/SavedDocumentsList.tsx": 1 /* a saved document */, "fm/TicketsTab.tsx": 1 /* "No Tickets in Progress" */, "fm/TodayTab.tsx": 1 /* "Nothing due" */,
     // Settings' records (owner, 2026-11-06): a full-screen announcement (every tablet's), a chat that gets the messages
     // (a person's phone or group)
     "settings/MessagesSettings.tsx": 1, "settings/WhoGetsMessages.tsx": 1,
@@ -267,7 +267,7 @@ console.log("\n  every card of the app, wherever it is drawn:");
   // owner, 2026-12-07: "remove the line with the room name (for all cards)": its room in its (?)
   ck("  ...its time in its strip, its tags on its quiet line, its room in its (?) (no line)",
      /fm-record-when">01\/01/.test(inside(drawn, "fm-record-strip")) && !inside(drawn, "fm-record-main").includes("01/01/2026")
-     && text(inside(drawn, "fm-record-meta")) === "|tag|" && !/Hall/.test(drawn) && /aria-label="About this card"/.test(drawn), drawn);
+     && text(inside(drawn, "fm-record-meta")) === "|tag|" && !/Hall/.test(drawn) && /aria-label="Record Information"/.test(drawn), drawn);
   const bare = draw(h(RecordCard, { title: "T", when: "01/01/2026 10:00" }));
   ck("  ...a card with no status and no icon still has its strip, its name and its time in it, no first line (one card, every case)",
      /^<div class="fm-record-card"><div class="fm-row fm-record"><div class="fm-record-strip strip-neutral"><span class="fm-record-name">T<\/span><span class="fm-record-when">01\/01\/2026 10:00<\/span><\/div><div class="fm-record-main"><\/div>/.test(bare), bare);
@@ -386,13 +386,13 @@ console.log("\n  a ticket said one way: its card, its notice and its links (arch
   };
   const alarm = issuesOf({ "binary_sensor.leak": entity("binary_sensor.leak", "on", { device_class: "moisture" }) });
   const card = alarm.iss.open.find((c) => c.entityId === "binary_sensor.leak");
-  ck("a ticket's device in alarm: its device's card in Open issues (Edit Ticket), the window's line says its state, its stage and what the ticket is about",
+  ck("a ticket's device in alarm: its device's card in Open Issues (Edit Ticket), the window's line says its state, its stage and what the ticket is about",
      !!card && !card.linksTo && card.lines.some((l) => l.actions.some((a) => a.kind === "editTicket" && a.ids.includes("t9")))
-     && alarm.windowLinks.length === 1 && /^Leak detected.*Ticket in progress · Replace leak sensor battery$/i.test(alarm.windowLinks[0].words) && alarm.windowLinks[0].home?.tab === "tickets",
+     && alarm.windowLinks.length === 1 && /^Leak detected.*Ticket in Progress · Replace leak sensor battery$/i.test(alarm.windowLinks[0].words) && alarm.windowLinks[0].home?.tab === "tickets",
      { card: card && { key: card.key, actions: card.lines.flatMap((l) => l.actions) }, window: alarm.windowLinks });
   const right = issuesOf({ "binary_sensor.leak": entity("binary_sensor.leak", "off", { device_class: "moisture" }) });
-  ck("  ...its device reading right: no card in Open issues, the window's line its stage and the ticket's title",
-     !right.iss.open.some((c) => c.entityId === "binary_sensor.leak") && right.windowLinks.length === 1 && right.windowLinks[0].words === `Ticket in progress · ${taken.title}`,
+  ck("  ...its device reading right: no card in Open Issues, the window's line its stage and the ticket's title",
+     !right.iss.open.some((c) => c.entityId === "binary_sensor.leak") && right.windowLinks.length === 1 && right.windowLinks[0].words === `Ticket in Progress · ${taken.title}`,
      right.windowLinks);
 }
 

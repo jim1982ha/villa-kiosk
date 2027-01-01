@@ -74,8 +74,8 @@ ck("the window's button, the row's padlock and the linked switch ask the same wo
 ck("the list's button asks its own question for what it switches", seen["a list's Unlock over its locks (CommandButton)"].question === "Unlock 1 lock?",
    seen["a list's Unlock over its locks (CommandButton)"].question);
 ck("every question says under it what unlocking means (owner, 2027-01-01), the list's which locks too",
-   device.every((s) => s.drawn?.props.message === "Anyone can open it until it is locked again.")
-   && seen["a list's Unlock over its locks (CommandButton)"].drawn?.props.message === "Anyone can open Front door until it is locked again.",
+   device.every((s) => s.drawn?.props.message === "The door can be opened by any person until it is locked again.")
+   && seen["a list's Unlock over its locks (CommandButton)"].drawn?.props.message === "Front door can be opened by any person until it is locked again.",
    all.map((s) => s.drawn?.props.message));
 {
   const name = (id) => id.split(".")[1];
@@ -83,7 +83,7 @@ ck("every question says under it what unlocking means (owner, 2027-01-01), the l
   const said = [[["light.a", "light.b"], false], [["light.a", "fan.b", "light.c", "light.d", "light.e", "lock.f"], true],
     [["lock.a", "switch.gate"], true], [["lock.a"], false]].map(([ids, on]) => bulkMessage(ids, on, name, isLock));
   ck("  ...a list's Turn all on/off names its devices, three then how many more; every lock it unlocks is named",
-     said.join(" | ") === "a and b. | a, b, c and 2 more. Anyone can open f until it is locked again. | Anyone can open a and gate until they are locked again. | a.", said);
+     said.join(" | ") === "a and b. | a, b, c and 2 more. f can be opened by any person until it is locked again. | a and gate can be opened by any person until they are locked again. | a.", said);
 }
 ck("every unlock is felt the same, once, firm (haptics' success)", all.every((s) => s.sent === 1 && s.felt.join() === "[14,40,14]"), all.map((s) => s.felt));
 ck("every path waits once sent, and stops waiting when the lock moves", all.every((s) => s.waiting === true && s.after === false),
@@ -128,11 +128,11 @@ ck("every one is asked in the app's one dialog, the question its title, the gree
   const asking = all(WorkButtons({ actions: ticketActions([{ id: "t", stage: "ticket" }]), cardKey: "t",
     work: { problemFor: () => null, press: (_k, a, o) => runs.push(`${a.kind} ${o?.confirmed}`) } }), named("AskingWorkButton"))[0];
   const binned = all(RecordCard({ title: "Filter", framed: false, bin: { label: "Remove Filter", run: did("bin"),
-    ask: { question: "Remove Filter?", message: "Completions already logged are kept.", confirmLabel: "Remove", danger: true } } }), named("BinnedBar"))[0];
+    ask: { question: "Remove Filter?", message: "Recorded completions are retained.", confirmLabel: "Remove", danger: true } } }), named("BinnedBar"))[0];
   const BUTTONS = {
-    "a button that deletes (AskFirstButton)": { el: h(AskFirstButton, { ask: { question: "Delete all 3 tasks?", confirmLabel: "Delete all", danger: true }, onConfirm: did("all") }, "Delete all"),
+    "a button that deletes (AskFirstButton)": { el: h(AskFirstButton, { ask: { question: "Delete All 3 tasks?", confirmLabel: "Delete All", danger: true }, onConfirm: did("all") }, "Delete All"),
       press: (t) => all(t, (n) => n.props?.onClick)[0].props.onClick(), does: "all", plain: true },
-    "a ticket's No action needed": { el: asking, press: (t) => all(t, (n) => n.props?.onClick)[0].props.onClick(), does: "closeTicket true" },
+    "a ticket's No Action Needed": { el: asking, press: (t) => all(t, (n) => n.props?.onClick)[0].props.onClick(), does: "closeTicket true" },
     "a card's bin": { el: binned, press: (t) => all(t, (n) => n.type === BinButton)[0].props.onPress(), does: "bin", plain: true },
   };
   for (const [name, b] of Object.entries(BUTTONS)) {
@@ -164,7 +164,7 @@ ck("every one is asked in the app's one dialog, the question its title, the gree
   await act(pressIt);
   await act(() => siren.dialog.props.onConfirm());
   ck("the siren: the one dialog, silent after Cancel, sounded once by the yes",
-     drawn.type === AskDialog && drawn.props.title === "Sound the siren?" && quiet && calls.join() === "siren.turn_on" && siren.dialog === null, calls);
+     drawn.type === AskDialog && drawn.props.title === "Activate Siren?" && quiet && calls.join() === "siren.turn_on" && siren.dialog === null, calls);
 }
 
 // The popup is the card's own only to React: a tap beside it, or a press held on it, is never the card's

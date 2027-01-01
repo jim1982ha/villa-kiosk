@@ -304,8 +304,8 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
       )}
       {pictures.kind === "none" && (
         <div className="picture-view-empty" role="status">
-          <div className="body-text">The pictures of the villa are not ready yet.</div>
-          <div className="muted body-text">They are made the next time {MAKERS} opens VESTA on a computer or phone.</div>
+          <div className="body-text">Villa Pictures Not Available</div>
+          <div className="muted body-text">The pictures are generated the next time {MAKERS} opens VESTA on a computer or phone.</div>
         </div>
       )}
       {pictures.kind === "loading" && (
@@ -386,7 +386,7 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
                     return (
                       <PictureButton key={key} className="picture-chip-toggle" box={box}
                         z={PICTURE_Z + (open ? MAP_Z.openChipPill : MAP_Z.foldedChip)} setRef={reg(key, centreOf(box))}
-                        label={open ? "Show fewer rooms" : `Show ${hidden} more ${hidden === 1 ? "room" : "rooms"}`}
+                        label={open ? "Show Fewer Rooms" : `Show ${hidden} more ${hidden === 1 ? "room" : "rooms"}`}
                         onTap={act(open, () => setOpenChip(open ? null : chip.key))} onHold={hold}
                         onArrow={(a) => moveFocus(key, a)}>
                         <img className={model.toggle.health === "alert" ? "urgent" : undefined} src={img.url} alt="" draggable={false}

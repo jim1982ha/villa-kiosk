@@ -48,7 +48,7 @@ export interface SectionViews {
  *  a folded section's (ListSection `views`: Grouped devices), where none is filled while it is folded. */
 export function SectionViewButtons({ title, views, open = true }: { title: string; views: SectionViews; open?: boolean }) {
   return (
-    <SegmentedGroup layout="compact" className="section-views" ariaLabel={`${title}: which list`}
+    <SegmentedGroup layout="compact" className="section-views" ariaLabel={`${title}: List Selection`}
       active={open ? views.shown : null} onChange={views.onShow}
       options={views.items.map((v) => ({ key: v.key, label: v.words }))} />
   );

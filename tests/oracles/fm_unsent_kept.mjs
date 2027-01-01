@@ -21,7 +21,7 @@ const { SyncedDocument, unsentWorkHeld } = await import("@/utils/syncedDocument"
 const { installDailyAutoReload } = await import("@/utils/autoReload");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const OFFLINE_NOTE = "Saved on this device, it will be sent automatically when the server can be reached.";
+const OFFLINE_NOTE = "Saved on this device. The record will be sent automatically once the server is available.";
 
 /** The browser's storage: it outlives the page. `broken`: every access throws (private mode, a full quota). */
 function browserStorage() {
@@ -140,7 +140,7 @@ console.log("\n  the same fault changed on another device meanwhile: the store's
   ck("  ...this device's rename, which nobody else changed, lands", t1?.title === "Pool pump rattling", t1?.title);
   ck("  ...the fault raised elsewhere meanwhile is kept, in the add-on and on the screen",
      srv.data.tickets.some((t) => t.id === "t2") && fm.data.tickets.some((t) => t.id === "t2"));
-  ck("  ...and the screen says the fault was changed on another device", fm.saveError === "This fault was just changed on another device.",
+  ck("  ...and the screen says the fault was changed on another device", fm.saveError === "This fault was modified on another device.",
      fm.saveError);
   ck("  ...nothing kept any more", kept(storage) === null);
 }

@@ -200,7 +200,7 @@ const controlPill = (id, entity, power, rule) => {
 const { stateFill, leadsTo } = await import("@/utils/stateColors");
 const button = (on) => draw(h(PowerToggle, { on, leads: leadsTo("light.x", on ? "off" : "on", PLAIN_STATUS), onClick: () => {} }));
 ck("  ...the power button says what a tap does in words, in the colour of where it leads, never a category's",
-   button(true).includes("Turn off") && button(false).includes("Turn on")
+   button(true).includes("Turn Off") && button(false).includes("Turn On")
    && [button(true), button(false)].every((b) => /class="big-toggle action"/.test(b) && !/--cat-|--device-/.test(b))
    && button(true).includes(`--leads:${STATUS_COLOR.rest}`) && button(false).includes(`--leads:${STATUS_COLOR.active}`), button(true));
 ck("  ...every action wears where it leads: Lock door and Close red, Unlock door and Open green",
@@ -399,7 +399,7 @@ console.log("\n  one amber for every problem, urgency by a pulse (owner, 2026-11
     attributes: { device_class: "door" } }, "binary_sensor", statusRule({ critical: true, hidden: false }));
   ck("  ...a leak's pill and a critical device's silent pill are amber, the urgent pill",
      leak.status === "warn" && silent.status === "warn" && leak.pill === silent.pill, { leak: leak.pill, silent: silent.pill });
-  ck("only an alarm or a critical device silent is urgent (pulses), on either corner of its badge; an open fault does not",
+  ck("only an alarm or a critical device silent is urgent (pulses), on either corner of its badge; an Open Fault does not",
      isUrgent({ mark: "alarm", linkPill: null }) && isUrgent({ mark: "critical", linkPill: null })
      && isUrgent({ mark: null, linkPill: "alarm" }) && !isUrgent({ mark: "fault", linkPill: "fault" })
      && !isUrgent({ mark: "lost", linkPill: "on" }) && URGENT_MARKS.size === 2);

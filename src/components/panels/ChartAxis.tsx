@@ -22,7 +22,7 @@ export function useChartFit(): ChartFit {
  *  A bar chart has none (always from 0). */
 export function FitMark() {
   const fit = useChartFit();
-  const words = fit === "zero" ? "Axis from 0: tap to fit" : "Axis fitted: tap to show from 0";
+  const words = fit === "zero" ? "Axis from 0: tap to fit to values" : "Axis fitted to values: tap to start from 0";
   return (
     <button type="button" className={`chart-fit-mark ${fit}`} aria-label={words} data-tip={words} onClick={toggleChartFit}>
       {fit === "zero" ? <><ArrowDownToLine size={15} aria-hidden /><span className="chart-fit-zero" aria-hidden>0</span></>
@@ -78,8 +78,8 @@ export default function YAxis({ ticks, frame, side = "left", unit, height, cls, 
   const fromZero = fit === "zero";
   const tap = zoomable ? {
     role: "button", tabIndex: 0,
-    title: fromZero ? "Fit to the values" : "Show from 0",
-    "aria-label": fromZero ? "Y axis from 0: tap to fit it to the values" : "Y axis fitted: tap to show from 0",
+    title: fromZero ? "Fit to Values" : "Start from 0",
+    "aria-label": fromZero ? "Y axis from 0: tap to fit to values" : "Y axis fitted to values: tap to start from 0",
     onClick: toggleChartFit,
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleChartFit(); } },
   } : { "aria-hidden": true as const };

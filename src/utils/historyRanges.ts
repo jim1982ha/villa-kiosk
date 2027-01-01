@@ -35,11 +35,11 @@ const range = (r: Omit<HistoryRange, "grainMs">): HistoryRange => ({ ...r, grain
 export const RANGES: readonly HistoryRange[] = [
   // the title says the period the toggle names (owner, 2026-10-20: "1w" read "Last 7 days"); 1w is hourly (owner,
   // 2026-10-20: five-minute values over a week were 2,016 points a line)
-  range({ key: "1h", label: "1h", hours: 1, title: "Last hour", period: "5minute", totalPeriod: "hour" }),
-  range({ key: "24h", label: "24h", hours: 24, title: "Last 24 hours", period: "5minute", totalPeriod: "hour" }),
-  range({ key: "1w", label: "1w", hours: 168, title: "Last week", period: "hour", totalPeriod: "day" }),
-  range({ key: "1m", label: "1m", hours: 720, title: "Last month", period: "day", totalPeriod: "day" }),
-  range({ key: "1y", label: "1y", hours: 8760, title: "Last year", period: "week", totalPeriod: "week" }),
+  range({ key: "1h", label: "1h", hours: 1, title: "Last Hour", period: "5minute", totalPeriod: "hour" }),
+  range({ key: "24h", label: "24h", hours: 24, title: "Last 24 Hours", period: "5minute", totalPeriod: "hour" }),
+  range({ key: "1w", label: "1w", hours: 168, title: "Last Week", period: "hour", totalPeriod: "day" }),
+  range({ key: "1m", label: "1m", hours: 720, title: "Last Month", period: "day", totalPeriod: "day" }),
+  range({ key: "1y", label: "1y", hours: 8760, title: "Last Year", period: "week", totalPeriod: "week" }),
 ];
 
 /** Every key, in the toggle's order — the one list every history toggle shows. */

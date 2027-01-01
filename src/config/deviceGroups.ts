@@ -690,19 +690,19 @@ export function groupEdit(c: Pick<AppConfig, "deviceGroups">, edit: GroupEdit): 
   const put = (g: DeviceGroup) => upsertGroup(c as AppConfig, g);
   switch (edit.kind) {
     case "create":
-      if (taken.has(edit.primaryEntityId)) return "This entity is already part of another group.";
+      if (taken.has(edit.primaryEntityId)) return "This entity is already assigned to another group.";
       return put({ id: edit.id, primaryEntityId: edit.primaryEntityId, memberEntityIds: [] });
     case "add": {
       const g = c.deviceGroups.find((x) => x.id === edit.groupId);
-      if (!g) return "That group no longer exists.";
+      if (!g) return "The group no longer exists.";
       if (!edit.memberEntityId || edit.memberEntityId === g.primaryEntityId) return withGroups([...c.deviceGroups]);
-      if (taken.has(edit.memberEntityId)) return "This entity is already part of a group.";
+      if (taken.has(edit.memberEntityId)) return "This entity is already assigned to a group.";
       return put({ ...g, memberEntityIds: [...g.memberEntityIds, edit.memberEntityId] });
     }
     case "accept": {
       const existing = c.deviceGroups.find((g) => g.primaryEntityId === edit.primaryEntityId);
-      if (taken.has(edit.memberEntityId)) return "This entity is already part of a group.";
-      if (!existing && taken.has(edit.primaryEntityId)) return "This entity is already part of another group.";
+      if (taken.has(edit.memberEntityId)) return "This entity is already assigned to a group.";
+      if (!existing && taken.has(edit.primaryEntityId)) return "This entity is already assigned to another group.";
       // A primary's second suggestion ADDS to its group rather than making a
       // second, orphaned group under the same primary.
       return put(existing

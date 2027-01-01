@@ -11,7 +11,7 @@ const { ADVANCED_SETTINGS_KEYS } = await import("@/config/configSlice");
 const J = JSON.stringify;
 
 console.log("  whose each setting is:");
-ck("\"Full-screen announcements\" is the villa's: shared with every tablet; drafted by Settings, no longer Advanced Settings",
+ck("\"Full-Screen Announcements\" is the villa's: shared with every tablet; drafted by Settings, no longer Advanced Settings",
    dc.SHARED_CONFIG_KEYS.includes("fullScreen") && !ADVANCED_SETTINGS_KEYS.includes("fullScreen"));
 ck("  ...the retired keys are gone from both", ["fullScreenFor", "ringShownForS"].every((k) => !dc.SHARED_CONFIG_KEYS.includes(k)
    && !ADVANCED_SETTINGS_KEYS.includes(k) && !(k in DEFAULT_CONFIG)));
@@ -92,31 +92,31 @@ console.log("\n  the rows, drawn:");
   const quiet = console.error; console.error = () => {}; // the tooltip's layout effect, said on every server render
   const html = draw(h(PendingFields, { pending: new PendingEdits(() => {}) }, h(FullScreenAnnouncements, { value, onChange: () => {} })));
   console.error = quiet;
-  const fields = [...html.matchAll(/<input[^>]*aria-label="Seconds ([^"]+) fills the screen"[^>]*>/g)]
+  const fields = [...html.matchAll(/<input[^>]*aria-label="Display time of ([^"]+), in seconds"[^>]*>/g)]
     .map((m) => [m[1], /value="(\d+)"/.exec(m[0])?.[1]]);
   // owner, 2026-12-19: a slider from 5 to 60 seconds by steps of 5 (villa-settings.json fullScreenSeconds.slider), not a
   // typed box; a time kept outside it (300) keeps its words, the thumb at the nearest end
   ck("one seconds slider per picked announcement, named for it, at its own time (one kept beyond it at its end)",
      J(fields) === J([["🔔 Visitor", "15"], ["🔥 Overload", "60"]])
-     && [...html.matchAll(/<input[^>]*aria-label="Seconds [^"]+ fills the screen"[^>]*>/g)]
+     && [...html.matchAll(/<input[^>]*aria-label="Display time of [^"]+, in seconds"[^>]*>/g)]
        .every((m) => /type="range"/.test(m[0]) && /min="5"/.test(m[0]) && /max="60"/.test(m[0]) && /step="5"/.test(m[0])),
      fields);
-  ck("  ...each with its bin to delete it", (html.match(/class="icon-quiet fm-record-remove" aria-label="Delete the announcement [^"]+"/g) ?? []).length === 2);
+  ck("  ...each with its bin to delete it", (html.match(/class="icon-quiet fm-record-remove" aria-label="Delete announcement [^"]+"/g) ?? []).length === 2);
   // owner, 2026-11-04: the search box under the list became an add on the list's title line (common/AddOnLine);
   // owner, 2026-11-06: that line sits ABOVE the card, its add a "+ Add" button as Schedule's "Add a task", and the card's
   // heading holds its columns' words only: "Time" over the time, nothing over the ✕; the time and its unit joined, "15s"
   const before = html.slice(0, html.indexOf('<div class="fm-list'));
   ck("  ...the add on the list's title line above the card, a worded \"+ Add\" (no search box until it is pressed)",
-     /<div class="add-line"><span class="add-line-title"><span class="settings-list-title">On every device<\/span><\/span>[\s\S]*<button[^>]*class="btn add-line-button"[^>]*aria-label="Add an announcement"[^>]*><svg[\s\S]*?<\/svg> Add<\/button>/.test(before)
-     && !/placeholder="Add an announcement…"/.test(html), before.slice(-600));
+     /<div class="add-line"><span class="add-line-title"><span class="settings-list-title">On Every Device<\/span><\/span>[\s\S]*<button[^>]*class="btn add-line-button"[^>]*aria-label="Add Announcement"[^>]*><svg[\s\S]*?<\/svg> Add<\/button>/.test(before)
+     && !/placeholder="Add announcement…"/.test(html), before.slice(-600));
   // owner, 2026-11-06: each announcement the Cockpit's card (RecordCard): its title in the strip, its time on screen its
   // one field, its bin at its strip's right (no bar left); no table heading any more
   const firstCard = inside(html, "fm-record-card");
   ck("  ...each announcement a card: its title in its strip, its bin at the strip's right, its time its one field, no bar",
      inside(firstCard, "fm-record-name").includes("🔔 Visitor") && !/settings-list"|settings-list-(head|row)|fs-row/.test(html)
-     && /<span class="eyebrow card-field-label">On screen<\/span><div class="card-slider"><input[^>]*value="15"[^>]*\/><span class="setting-row-value">15s<\/span><\/div>/.test(firstCard)
+     && /<span class="eyebrow card-field-label">Display Time<\/span><div class="card-slider"><input[^>]*value="15"[^>]*\/><span class="setting-row-value">15s<\/span><\/div>/.test(firstCard)
      && /<span class="setting-row-value">300s<\/span>/.test(html)
-     && /aria-label="Delete the announcement [^"]+"[^>]*><svg[^>]*lucide-trash-2[\s\S]*?<\/svg><\/button><\/div>/.test(inside(firstCard, "fm-record-strip"))
+     && /aria-label="Delete announcement [^"]+"[^>]*><svg[^>]*lucide-trash-2[\s\S]*?<\/svg><\/button><\/div>/.test(inside(firstCard, "fm-record-strip"))
      && !/fm-record-actions/.test(firstCard), firstCard);
   ck("  ...no \"Ring shown for\" anywhere", !/Ring shown for/i.test(html));
 }
@@ -136,7 +136,7 @@ console.log("\n  where they are:");
      fs.length === 1 && who.length === 1
      && [...fs, ...who].every((e) => guardsOf(e).includes('can("editConfig")') && allGuards(e).includes('tab === "messages"')),
      [...fs, ...who].map(allGuards));
-  const sw = elements(set, "OnOffToggle").filter((e) => propText(e, "ariaLabel") === '"Full screen on this device"');
+  const sw = elements(set, "OnOffToggle").filter((e) => propText(e, "ariaLabel") === '"Full Screen on This Device"');
   ck("  ...this tablet's switch for every profile that opens Settings, an On | Off, first in the section",
      sw.length === 1 && !allGuards(sw[0]).includes('can("editConfig")') && allGuards(sw[0]).includes('tab === "messages"')
      && fs.length === 1 && sw[0].getStart() < fs[0].getStart()
@@ -144,9 +144,9 @@ console.log("\n  where they are:");
   const tips = elements(set, "TipTitle").map((e) => propText(e, "title"));
   const at = (t) => tips.indexOf(t);
   // owner, 2026-11-03 ("i still don't understand the difference"): the tablet's language after the chats it picks from
-  const lang = '"Language on this device"';
-  ck("  ...one section \"Full-screen announcements\", \"Who gets the messages\" after it, the tablet's language last",
-     at('"Full-screen announcements"') >= 0 && at('"Full-screen announcements"') < at("LISTS_TITLE")
+  const lang = '"Language on This Device"';
+  ck("  ...one section \"Full-Screen Announcements\", \"Who gets the messages\" after it, the tablet's language last",
+     at('"Full-Screen Announcements"') >= 0 && at('"Full-Screen Announcements"') < at("LISTS_TITLE")
      && ((row) => !!row && elements(set, "TipTitle").find((e) => propText(e, "title") === "LISTS_TITLE").getStart() < row.getStart())(
        elements(set, "SettingRow").find((e) => propText(e, "label") === lang)), tips);
   ck("  ...its list written through Settings' one draft, its seconds waiting in that draft's store",

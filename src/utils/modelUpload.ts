@@ -44,12 +44,12 @@ const isJson = (f: File) => f.name.toLowerCase().endsWith(".json");
 export async function planModelUpload(files: readonly File[]): Promise<UploadPlan> {
   const glb = files.find(isGlb);
   const json = files.find(isJson);
-  if (!glb && !json) return { ok: false, message: "Please choose a .glb and/or a .rooms.json file." };
+  if (!glb && !json) return { ok: false, message: "Select a .glb and/or a .rooms.json file." };
 
   const glbBytes = glb ? await glb.arrayBuffer() : null;
   // a model the 3D view would refuse whole is never sent: every tablet would then fail to load the villa
   const broken = glbBytes ? missingImagesMessage(glbBytes) : null;
-  if (broken) return { ok: false, message: `${glb!.name}: ${broken} Nothing was uploaded.` };
+  if (broken) return { ok: false, message: `${glb!.name}: ${broken} No file was uploaded.` };
 
   let roomsText: string;
   let origin: UploadStep["origin"];
@@ -58,7 +58,7 @@ export async function planModelUpload(files: readonly File[]): Promise<UploadPla
     try {
       readRoomData(roomsText);
     } catch (err) {
-      return { ok: false, message: `${json.name}: ${(err as Error).message} Nothing was uploaded.` };
+      return { ok: false, message: `${json.name}: ${(err as Error).message} No file was uploaded.` };
     }
     origin = "picked";
   } else {
@@ -131,8 +131,8 @@ export function uploadReport(outcome: UploadOutcome): { text: string; ok: boolea
     if (glb && outcome.failed.kind === "rooms") {
       return {
         ok: false, reload,
-        text: `The model was uploaded (${fmtBytes(glb.size)}), but its room data was not: ${outcome.failed.message} `
-          + "Every device shows the new model with the previous rooms until you upload it again.",
+        text: `The model was uploaded (${fmtBytes(glb.size)}), but the upload of its room data failed: ${outcome.failed.message} `
+          + "All devices display the new model with the previous rooms until the upload is repeated.",
       };
     }
     return { ok: false, reload, text: outcome.failed.message };

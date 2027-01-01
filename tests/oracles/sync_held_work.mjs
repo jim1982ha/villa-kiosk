@@ -101,7 +101,7 @@ console.log("  j1: a change held offline, then refused by the add-on:");
   srv.down = false;
   await refresh();
   ck("the add-on back and refusing it: taken back on the screen, and said", titles() === "Pool pump noisy [open]"
-     && fm.saveError === "The server refused this change: title too long", { screen: titles(), said: fm.saveError });
+     && fm.saveError === "Change rejected by the server: title too long", { screen: titles(), said: fm.saveError });
   ck("  ...nothing kept for after a reload, nothing held", !storage.map.has(fmUnsentKey("ops")) && !unsentWorkHeld());
   for (let i = 0; i < 4; i++) await refresh();
   ck("  ...sent ONCE: later refreshes send nothing", srv.puts === 1, srv.puts);
@@ -173,7 +173,7 @@ console.log("\n  j7: a fault erased on another device while a tablet held a step
   await refresh(); await refresh();
   ck("the tablet back: the fault stays erased, in the add-on and on the screen", inAddOn(srv) === "" && titles() === "",
      { addOn: inAddOn(srv), screen: titles() });
-  ck("  ...and the tablet says its step was not saved", fm.saveError === "This fault was removed on another device, so this step was not saved.",
+  ck("  ...and the tablet says its step was not saved", fm.saveError === "This fault was deleted on another device. The step was not saved.",
      fm.saveError);
   ck("  ...nothing kept", !storage.map.has(fmUnsentKey("ops")));
 }

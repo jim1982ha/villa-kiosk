@@ -82,7 +82,7 @@ export default function PinPad({
     if (result.kind === "locked") {
       setLockedFor(result.retryAfter);
     } else if (result.kind === "wrong") {
-      setError("Incorrect code, try again.");
+      setError("Incorrect passcode. Retry.");
       setFailCount((c) => c + 1);
     } else if (result.kind === "signIn") {
       setSignIn(true);
@@ -91,7 +91,7 @@ export default function PinPad({
       // options" — is the one actionable message.
       setError(result.text);
     } else {
-      setError("Couldn't reach the passcode service. Check the connection and try again.");
+      setError("The passcode service is not responding. Check the connection and retry.");
     }
   }, [onSubmit, onAccepted]);
 
@@ -141,13 +141,13 @@ export default function PinPad({
 
       <div className="pinpad-status" role="status">
         {locked ? (
-          <ProblemLine>{`Too many attempts, locked for ${fmtDuration(lockedFor * 1000)}`}</ProblemLine>
+          <ProblemLine>{`Too many attempts. Locked for ${fmtDuration(lockedFor * 1000)}`}</ProblemLine>
         ) : signIn ? (
           <SignInAgain />
         ) : error ? (
           <ProblemLine>{error}</ProblemLine>
         ) : busy ? (
-          <span className="muted">Checking…</span>
+          <span className="muted">Verifying…</span>
         ) : (
           " "
         )}
@@ -159,7 +159,7 @@ export default function PinPad({
           else to go otherwise. */}
       {!locked && failCount >= 2 && (
         <p className="pinpad-help muted body-text">
-          {helpText ?? "Don't have the code? Ask whoever manages VESTA for this villa."}
+          {helpText ?? "To obtain the passcode, contact the VESTA administrator of this villa."}
         </p>
       )}
 
@@ -173,7 +173,7 @@ export default function PinPad({
         <button className="pinpad-key" onClick={() => press("0")} disabled={busy || locked}>
           0
         </button>
-        <button className="pinpad-key" onClick={erase} disabled={busy || digits.length === 0} aria-label="Delete last digit">
+        <button className="pinpad-key" onClick={erase} disabled={busy || digits.length === 0} aria-label="Delete Last Digit">
           <Delete size={22} />
         </button>
       </div>

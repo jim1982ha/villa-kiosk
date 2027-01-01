@@ -35,7 +35,7 @@ export function useSceneConfirm(): SceneConfirm {
       // than a detail under one. "This changes 14 devices" is what makes a
       // person read the title again; "Are you sure?" is not.
       message: sceneMessage(chosen),
-      confirmLabel: "Run scene",
+      confirmLabel: "Run Scene",
       run: () => void callService("scene", "turn_on", {}, { entity_id: chosen.entityId }),
     }),
     dialog,

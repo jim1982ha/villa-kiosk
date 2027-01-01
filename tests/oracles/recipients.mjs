@@ -57,8 +57,8 @@ ck("each role picks among the villa's notify entities, never typed",
   const [line] = els(parse("components/settings/WhoGetsMessages.tsx"), "AddOnLine");
   const [ann] = els(parse("components/settings/MessagesSettings.tsx"), "AddOnLine");
   ck("each role's add is the shared icon on its name's line, named for the role, opening into the picker",
-     !!line && prop(line, "label") === "`Add a chat or phone to ${who}`" && /<EntityPicker[^>]*startOpen/.test(view)
-     && /done\(\); add\(id\);/.test(view) && !!ann && prop(ann, "label") === '"Add an announcement"',
+     !!line && prop(line, "label") === "`Add chat or phone to ${who}`" && /<EntityPicker[^>]*startOpen/.test(view)
+     && /done\(\); add\(id\);/.test(view) && !!ann && prop(ann, "label") === '"Add Announcement"',
      line && prop(line, "label"));
 }
 ck("a change is held in the dialog's store and Save sends the list over the villa's text then",

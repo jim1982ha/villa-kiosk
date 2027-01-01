@@ -47,7 +47,7 @@ export default function RemoteWindow({ title, entityId, source, onClose }: {
   const arrow = (k: NavKey, icon: ReactNode, label: string) => nav[k] &&
     <button type="button" className={`dpad-arrow ${k}`} aria-label={label} onClick={() => send(nav[k])}>{icon}</button>;
   return (
-    <Window kind="device" label={`${title} remote`} onClose={onClose} className="panel-modal remote-window"
+    <Window kind="device" label={`${title} Remote`} onClose={onClose} className="panel-modal remote-window"
       layer="panel-modal-backdrop" zIndex="var(--z-panel-modal)">
       <WindowHeader focus title={title} icon={<AppMark source={source} size={52} className="remote-mark" decorative />}
         under={room ? `${room} · Remote` : "Remote"} />
@@ -66,9 +66,9 @@ export default function RemoteWindow({ title, entityId, source, onClose }: {
             )}
             {volume && (
               <div className="rocker" role="group" aria-label="Volume">
-                <button type="button" className="rocker-btn" aria-label="Volume up" disabled={!volume.up} onClick={() => send(volume.up)}><Plus size={24} /></button>
+                <button type="button" className="rocker-btn" aria-label="Volume Up" disabled={!volume.up} onClick={() => send(volume.up)}><Plus size={24} /></button>
                 <span className="rocker-level">{volume.level !== undefined && <b>{volume.level}</b>}<span>Volume</span></span>
-                <button type="button" className="rocker-btn" aria-label="Volume down" disabled={!volume.down} onClick={() => send(volume.down)}><Minus size={24} /></button>
+                <button type="button" className="rocker-btn" aria-label="Volume Down" disabled={!volume.down} onClick={() => send(volume.down)}><Minus size={24} /></button>
               </div>
             )}
           </div>
@@ -112,9 +112,9 @@ function AppStrip({ options, current, onOpen }: { options: string[]; current: st
   const slide = (dir: 1 | -1) => strip.current?.scrollBy({ left: dir * strip.current.clientWidth * 0.8, behavior: scrollBehaviour() });
   return (
     <div className="field remote-apps">
-      <span className="eyebrow">Open an app</span>
+      <span className="eyebrow">Applications</span>
       <div className="app-strip-frame">
-        {!(ends.start && ends.end) && <Button className="app-strip-arrow" label="Earlier apps" icon={<ChevronLeft size={20} />}
+        {!(ends.start && ends.end) && <Button className="app-strip-arrow" label="Previous Applications" icon={<ChevronLeft size={20} />}
           disabled={ends.start} onClick={() => slide(-1)} />}
         <div className="app-strip" ref={strip}>
           {options.map((name) => {
@@ -127,7 +127,7 @@ function AppStrip({ options, current, onOpen }: { options: string[]; current: st
             );
           })}
         </div>
-        {!(ends.start && ends.end) && <Button className="app-strip-arrow" label="More apps" icon={<ChevronRight size={20} />}
+        {!(ends.start && ends.end) && <Button className="app-strip-arrow" label="Next Applications" icon={<ChevronRight size={20} />}
           disabled={ends.end} onClick={() => slide(1)} />}
       </div>
     </div>

@@ -133,7 +133,7 @@ console.log("\n  a removed device's 3D object, pointed at another entity:");
 {
   // pin the caller (2.496.327 tested its rule and asked the wrong list): the screen asks with the MODEL's objects
   const ed = readFileSync(new URL("../../src/components/settings/ConfigEditor.tsx", import.meta.url), "utf8");
-  ck("Advanced Settings asks with the model's objects and re-points them all (\"Point it there\", its one caller)",
+  ck("Advanced Settings asks with the model's objects and re-points them all (\"Assign Entity\", its one caller)",
      /orphans: orphanIds \} = villa\.settings/.test(ed) && /useVillaModel\(\)/.test(ed) && (ed.match(/repointDevice\(/g) ?? []).length === 1
      && /repointDevice\(id, to,/.test(ed) && (ed.match(/pointAt\(id, to\)/g) ?? []).length === 2);
   // owner, 2026-11-06: the pencil that redirected a device's object is gone, with its edit's second caller
@@ -186,7 +186,7 @@ console.log("\n  a device's \"3D object\" field, on a model (owner, 2026-11-06):
      && (l0.byDevice.get("light.example_hall") ?? []).includes(B), Object.fromEntries(l0.byDevice));
   ck("  ...a curtain's poses one object, a lamp's parts one object", J(l0.byDevice.get("cover.example_curtain")) === J(["cover.example_curtain"])
      && J(l0.byDevice.get("fan.example_ceiling")) === J(["Spot"]), [l0.byDevice.get("cover.example_curtain"), l0.byDevice.get("fan.example_ceiling")]);
-  ck("  ...(c) shows nothing, and its search lists it after the objects showing a device, \"shows nothing yet\"",
+  ck("  ...(c) shows nothing, and its search lists it after the objects showing a device, \"Not assigned\"",
      l0.shows.get(C) === null && D.objectOffers("", l0, "light.example_hall")[0].shows !== null
      && D.objectOffers("", l0, "light.example_hall").at(-1).shows === null
      && D.objectOffers("mesh_unnamed", l0, "light.example_hall").map((o) => o.object).join() === C);
@@ -265,7 +265,7 @@ console.log("\n  nothing builds a mapping patch by hand any more:");
      room.edit(later).teleportPoints.map((p) => p.name).join() === "Kitchen,Fitted,Pool,Rooftop");
   const dup = addRoom({ name: "  kitchen ", floor: 1 });
   ck("  ...a name that exists, whatever its case, is refused with its words and changes nothing",
-     dup.clash(base) === '"Kitchen" already exists, remove or rename it first.' && Object.keys(dup.edit(base)).length === 0);
+     dup.clash(base) === '"Kitchen" already exists. Remove or rename it first.' && Object.keys(dup.edit(base)).length === 0);
   ck("  ...and removed by its name whatever the case, the other rooms (fitted ones too) untouched",
      removeRoom("KITCHEN")(later).teleportPoints.map((p) => p.name).join() === "Fitted,Pool");
 }

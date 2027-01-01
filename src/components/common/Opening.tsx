@@ -7,7 +7,7 @@ import DialogLayer from "./DialogLayer";
 export default function Opening() {
   return (
     <DialogLayer className="modal-backdrop">
-      <div className="spinner" role="status" aria-label="Opening…" style={{ margin: "auto" }} />
+      <div className="spinner" role="status" aria-label="Loading…" style={{ margin: "auto" }} />
     </DialogLayer>
   );
 }

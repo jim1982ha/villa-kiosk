@@ -18,12 +18,12 @@ ck("a reason written for a program, not a person, is not shown", terse.outcome =
 ck("a question that went says nothing", (await askVesta("hello", answer(200))).said === undefined);
 
 const rec = { key: "turn:1", seq: 1, buttons: [{ command: "yes", label: "Yes" }], feed: "turn" };
-const busy = await pressOf(rec, "yes", answer(429, "Too many at once: wait a minute."));
-ck("a press refused says the add-on's reason", busy.outcome === "failed" && busy.said === "Too many at once: wait a minute.", busy);
+const busy = await pressOf(rec, "yes", answer(429, "Request limit reached. Retry in one minute."));
+ck("a press refused says the add-on's reason", busy.outcome === "failed" && busy.said === "Request limit reached. Retry in one minute.", busy);
 const presses = pressesOf((a, c) => pressOf(a, c, answer(503, "VESTA is not running.")));
 presses.press(rec, "yes");
 await new Promise((r) => setTimeout(r, 10));
 const row = pressedRow(rec.buttons, presses.get(rec), undefined, presses.whyFailed(rec));
 ck("...and its row of buttons says it, the buttons given back", row.said === "VESTA is not running." && row.buttons.length === 1, row);
-ck("with no reason given, the row still says to try again", pressedRow(rec.buttons, { yes: "failed" }).said === "Not sent, try again");
+ck("with no reason given, the row still says to try again", pressedRow(rec.buttons, { yes: "failed" }).said === "Send Failed, Retry");
 done();

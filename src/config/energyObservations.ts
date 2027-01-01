@@ -81,16 +81,16 @@ export function energyToday(
     const dayCost = week.buckets[standout.index].cost;
     cards.push({
       tone: "caution",
-      title: `${new Date(t).toLocaleDateString(locale, inVillaZone({ weekday: "short" }))}: ${standout.ratio.toFixed(1)}× usual`,
+      title: `${new Date(t).toLocaleDateString(locale, inVillaZone({ weekday: "short" }))}: ${standout.ratio.toFixed(1)}× Typical`,
       detail: `${fmtKwh(daily[standout.index] ?? 0)} kWh${dayCost !== undefined && dayCost > 0 ? `, ${formatMoney(dayCost, costUnit, locale)}` : ""}.`
-        + (rose.length ? ` ${rose.join(" and ")} ran more than usual.` : " No device meter shows why."),
+        + (rose.length ? ` ${rose.join(" and ")} exceeded typical consumption.` : " No device meter accounts for the increase."),
     });
   }
   if (leader && split.used > 0) {
     const typ = deviceTypical(leader.node.id);
     cards.push({
       tone: "neutral",
-      title: `${leader.node.name} leads`,
+      title: `Highest Use: ${leader.node.name}`,
       detail: `${fmtKwh(leader.kwh)} kWh today, ${share(leader.kwh, split.used)}% of the villa`
         + (typ ? ` (about ${fmtKwh(typ)} kWh on a typical day).` : "."),
     });
@@ -98,14 +98,14 @@ export function energyToday(
   if (overlapShows(split)) {
     cards.push({
       tone: "caution",
-      title: "Devices overlap the meter",
-      detail: `They add up to ${fmtKwh(split.overlap)} kWh more than was used: some are set up beside the meter they are part of. Give them an upstream device in the villa's system, in its energy settings.`,
+      title: "Overlapping Device Meters",
+      detail: `The device total exceeds consumption by ${fmtKwh(split.overlap)} kWh: some devices are configured beside the meter that includes them. Assign an upstream device in the energy settings of the villa's system.`,
     });
   } else if (split.used > 0 && split.untracked / split.used > UNTRACKED_SHOWS) {
     cards.push({
       tone: "neutral",
-      title: `${share(split.untracked, split.used)}% untracked`,
-      detail: `${fmtKwh(split.untracked)} of today's ${fmtKwh(split.used)} kWh has no device meter in the villa's system's energy settings.`,
+      title: `${share(split.untracked, split.used)}% Untracked`,
+      detail: `${fmtKwh(split.untracked)} of today's ${fmtKwh(split.used)} kWh is not assigned to a device meter in the energy settings of the villa's system.`,
     });
   }
   return {
@@ -127,6 +127,6 @@ export function historyFigures(
     { label: "Cost", value: p.cost !== undefined ? formatMoney(p.cost, costUnit, locale) : "—" },
     // Over the buckets WITH a reading: a missing hour is not a 0 kWh hour.
     { label: `Per ${unit}`, value: p.readyCount ? `${fmtKwh(p.whole.used / p.readyCount)} kWh` : "—" },
-    { label: `Busiest ${unit}`, value: b?.split ? `${bucketLabel(b.t)} · ${fmtKwh(b.split.used)}` : "—" },
+    { label: `Peak ${unit}`, value: b?.split ? `${bucketLabel(b.t)} · ${fmtKwh(b.split.used)}` : "—" },
   ];
 }

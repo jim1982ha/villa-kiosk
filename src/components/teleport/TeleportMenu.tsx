@@ -97,7 +97,7 @@ export default function TeleportMenu({ manager, currentFloor, onClose, onTelepor
   // find.
   /** Returns a rejection string for AskDialog, or nothing on success. */
   const addRoomHere = (name: string): string | void => {
-    if (!manager) return "The scene is not ready yet.";
+    if (!manager) return "The 3D view is not available yet.";
     // config/mappingEdits.addRoom: the name kept as typed, a clash (whatever its case) refused — and the list built
     // from the config as it is when the edit runs, never the one this menu captured.
     // Rejected INLINE rather than through a second dialog: the native flow was
@@ -119,8 +119,8 @@ export default function TeleportMenu({ manager, currentFloor, onClose, onTelepor
     <>
     {adding && (
       <AskDialog
-        title="Add room"
-        input={{ label: "Name this room or viewpoint", placeholder: "e.g. Kitchen" }}
+        title="Add Room"
+        input={{ label: "Room or Viewpoint Name", placeholder: "e.g. Kitchen" }}
         confirmLabel="Add"
         onConfirm={addRoomHere}
         onCancel={() => setAdding(false)}
@@ -143,21 +143,21 @@ export default function TeleportMenu({ manager, currentFloor, onClose, onTelepor
               </button>
               {/* beside the card's button, never in it: a miss flew the camera to the room, and no key reached it */}
               {mayEdit && (
-                <Button on="photo" className="tp-card-bin" icon={<Trash2 />} label={`Remove room ${p.name}`}
-                  onClick={() => removing.ask({ question: `Remove ${p.name}?`, message: "Only the saved viewpoint goes, not the room itself.",
+                <Button on="photo" className="tp-card-bin" icon={<Trash2 />} label={`Remove Room ${p.name}`}
+                  onClick={() => removing.ask({ question: `Remove ${p.name}?`, message: "Only the saved viewpoint is removed, not the room itself.",
                     confirmLabel: "Remove", danger: true, run: () => removeRoom(p.name) })} />
               )}
             </div>
           ))}
           {mayEdit && (
-            <button type="button" className="tp-card tp-add" onClick={() => setAdding(true)} data-tip="Add current viewpoint as a room">
+            <button type="button" className="tp-card tp-add" onClick={() => setAdding(true)} data-tip="Add the current viewpoint as a room">
               <Plus size={26} />
-              <span>Add room here</span>
+              <span>Add Room Here</span>
             </button>
           )}
         </div>
       </div>
-      <ModalFooter note="Tap a room to go there and show its controls." onClose={onClose} />
+      <ModalFooter note="Tap a room to go to it and display its controls." onClose={onClose} />
     </Window>
     </>
   );

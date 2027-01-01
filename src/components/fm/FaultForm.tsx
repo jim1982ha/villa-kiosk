@@ -84,10 +84,10 @@ export default function FaultForm({ editing, tone, unlocked, presetEntity, devic
   // A person OPENS A TICKET (owner, 2026-10-14): what they open starts in progress, in the Tickets tab.
   // ...and a record is called a ticket only while it is one, or closed as one (its life: recordLife, owner 2026-11-01)
   const number = editing ? alertNumberOf(editing) : undefined;
-  const heading = !editing ? "Open a ticket" : recordLife(editing).ticket ? "Edit ticket" : "Edit fault";
+  const heading = !editing ? "Open Ticket" : recordLife(editing).ticket ? "Edit Ticket" : "Edit Fault";
   const deviceField = (
     <div className="named-field">
-      <span>Device (search, or type one not listed)</span>
+      <span>Device (Search or Enter Manually)</span>
       <DeviceSearchPicker
         {...device.pickerProps}
         onSelect={(opt) => device.selectDevice(opt.entityId, opt.label)}
@@ -113,19 +113,19 @@ export default function FaultForm({ editing, tone, unlocked, presetEntity, devic
       {editing ? <>{titleField}{opener?.typed != null && <OpenerName typed={opener.typed} setTyped={opener.setTyped} />}{deviceField}</>
         : <>{deviceField}{titleField}<OpenerName optional typed={who} setTyped={setWho} /></>}
       <NotesField
-        label="Details (optional)"
+        label="Details (Optional)"
         value={note}
         onChange={setNote}
-        placeholder="What exactly happens, when it started, anything already tried…"
+        placeholder="Fault description, start time, actions already taken…"
         rows={3}
       />
       <div className="named-field">
-        <span>Photo evidence</span>
+        <span>Photo Evidence</span>
         <EvidenceRow photoIds={photoIds} onChange={setPhotoIds} />
       </div>
       <FormActions
         error={formError} onCancel={() => onDone(false)} disabled={!title.trim()}
-        saveLabel={editing ? "Save changes" : "Open Ticket"}
+        saveLabel={editing ? "Save Changes" : "Open Ticket"}
         onSave={async () => {
           // the title left as shown is the record's own, kept as stored (VESTA keeps it up to date)
           const kept = editing !== undefined && title.trim() === shownTitle;

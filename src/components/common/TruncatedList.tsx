@@ -91,8 +91,8 @@ export function ShowAll<T>({ list, noun, plural = `${noun}s` }: { list: Truncate
           was the gap, in every list this control ends. */}
       <FoldToggle open={list.expanded} onToggle={list.toggle}>
         {list.expanded
-          ? "Show fewer"
-          : `Show all, ${list.hidden} more ${list.hidden === 1 ? noun : plural}`}
+          ? "Show Less"
+          : `Show All, ${list.hidden} more ${list.hidden === 1 ? noun : plural}`}
       </FoldToggle>
     </>
   );

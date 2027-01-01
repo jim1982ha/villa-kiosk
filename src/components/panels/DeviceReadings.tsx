@@ -20,7 +20,7 @@ export default function DeviceReadings({ opened, except = [] }: { opened?: boole
   const list = (readings ?? []).filter((r) => !except.includes(r.id));
   return (
     // ⚠️ ANOTHER DEVICE STARTS AT THE FIRST FEW: its own "Show all" survived a switch to the next camera or reading
-    <ReadingsSection title="Also on this device" noun="reading" opened={opened} resetOn={list.map((r) => r.id).join()}
+    <ReadingsSection title="Additional Readings" noun="reading" opened={opened} resetOn={list.map((r) => r.id).join()}
       rows={list.map((r) => ({ key: r.id, label: r.label, value: r.text, tone: r.tone,
         onOpen: onOpenReading ? () => onOpenReading(r.id) : undefined }))} />
   );

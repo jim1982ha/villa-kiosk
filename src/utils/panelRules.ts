@@ -54,7 +54,7 @@ export function coverState(state: string | undefined, position: unknown): string
 }
 
 export function coverStateLabel(state: string | undefined, position: number | undefined): string {
-  if (state === "open") return typeof position === "number" && position < 100 ? `Partially open (${position}%)` : "Open";
+  if (state === "open") return typeof position === "number" && position < 100 ? `Partially Open (${position}%)` : "Open";
   if (state === "closed") return "Closed";
   return state ?? "Unknown";
 }

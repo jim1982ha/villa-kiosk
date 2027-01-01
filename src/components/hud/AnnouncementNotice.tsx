@@ -121,7 +121,7 @@ export function AnnouncementFullScreenView({ announcement, onDismiss, buttons, t
             <circle cx="42" cy="42" r={RING_R} className="announcement-night-left"
               strokeDasharray={`${(fraction * RING_C).toFixed(2)} ${RING_C.toFixed(2)}`} transform="rotate(-90 42 42)" />
           </svg>
-          <button type="button" onClick={onDismiss} aria-label={`Close, it closes by itself in ${words}`}>
+          <button type="button" onClick={onDismiss} aria-label={`Close. Closes automatically in ${words}`}>
             <X size={26} aria-hidden="true" />
           </button>
         </span>

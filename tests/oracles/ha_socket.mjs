@@ -76,11 +76,11 @@ const { onFailure, NOT_SENT, CommandRefused, failedCommandLine, allSent } = awai
   ws.onServiceError = () => {};
   const lost = new Error("No answer from the server");
   ck("a command that failed names its device in plain words",
-     failedCommandLine(lost, ["Kitchen light"]) === "Kitchen light did not respond. Try again.");
+     failedCommandLine(lost, ["Kitchen light"]) === "Kitchen light did not respond. Retry the command.");
   ck("  ...several devices are the first and a count, none is the villa's system",
-     failedCommandLine(lost, ["Kitchen light", "Hall fan", "Gate"]) === "Kitchen light and 2 others did not respond. Try again."
-     && failedCommandLine(lost, ["Kitchen light", "Hall fan"]) === "Kitchen light and 1 other did not respond. Try again."
-     && failedCommandLine(lost, []) === "The villa's system did not respond. Try again.");
+     failedCommandLine(lost, ["Kitchen light", "Hall fan", "Gate"]) === "Kitchen light and 2 others did not respond. Retry the command."
+     && failedCommandLine(lost, ["Kitchen light", "Hall fan"]) === "Kitchen light and 1 other did not respond. Retry the command."
+     && failedCommandLine(lost, []) === "The villa's system did not respond. Retry the command.");
   ck("  ...and a refusal is never \"did not respond\"",
      failedCommandLine(new CommandRefused("This profile may not send this command."), ["Gate"]) === "This profile may not send this command.");
   const one = await allSent([Promise.resolve({ ok: true }), Promise.resolve({ ok: false, error: lost })]);

@@ -378,10 +378,10 @@ function closingText(c: AttentionItem["closing"], now: Date): string | null {
   if (!c) return null;
   const at = Date.parse(c.at);
   const when = at > now.getTime() ? `closes at about ${clockTime(at)}` : "closes at the next check";
-  if (!c.word) return `Back to normal · ${when} if it stays so`;
+  if (!c.word) return `Back to normal · ${when} if it remains so`;
   const said = sinceText(c.since ?? null, clockTime, docDate);
   const since = said ? ` since ${said}` : "";
-  return `${c.word}${since} · ${when} if it stays ${c.word.toLowerCase()}`;
+  return `${c.word}${since} · ${when} if it remains ${c.word.toLowerCase()}`;
 }
 
 /** One problem's line inside the card. */
@@ -498,7 +498,7 @@ export function rowWhen(card: Pick<CardView, "lines">): string {
 }
 
 /** A card's time pill when nothing says when its problem began. */
-export const TIME_UNKNOWN = "Time unknown";
+export const TIME_UNKNOWN = "Time Unknown";
 
 /** The line a card's row in the Inbox names: its alert's (the first line VESTA holds a message for: issueAsTold puts
  *  the other problems first in the opened card), else its first. ⚠️ AN ALERT LEADS ITS ROW (owner, 2026-10-30), in

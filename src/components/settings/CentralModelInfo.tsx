@@ -21,7 +21,7 @@ export default function CentralModelInfo({
       {cfg && (
         <>
           <div className="row">
-            <span>Latest SH3D plan</span>
+            <span>Latest SH3D Plan</span>
             <span>
               {cfg.rooms_upload?.original_name ? (
                 <>
@@ -52,17 +52,17 @@ export default function CentralModelInfo({
               {/* Fetch = getting the bytes (network or cache); Parse = Babylon
                   building the scene from them. A fast fetch with a still-slow
                   overall load points at the parse, not the network/caching. */}
-              <div className="row"><span>Load time</span><span>fetch {loadedModel.fetchMs}ms · parse {loadedModel.parseMs}ms</span></div>
+              <div className="row"><span>Load Time</span><span>fetch {loadedModel.fetchMs}ms · parse {loadedModel.parseMs}ms</span></div>
               {/* Parse split further: import = Babylon's own SceneLoader call
                   (glTF parse, Draco decode, texture decode + GPU upload) vs.
                   post = this app's own mesh-indexing/structure setup after
                   that. Almost all of parse is normally import. */}
-              <div className="row"><span>&nbsp;&nbsp;↳ parse split</span><span>import {loadedModel.importMs}ms · post {loadedModel.postMs}ms</span></div>
-              <div className="row"><span>Made with</span><span>{loadedModel.pipeline ? `pipeline v${loadedModel.pipeline}` : "an older pipeline (v2.57.4 or before: the model does not say which)"}</span></div>
+              <div className="row"><span>&nbsp;&nbsp;↳ Parse Breakdown</span><span>import {loadedModel.importMs}ms · post {loadedModel.postMs}ms</span></div>
+              <div className="row"><span>Pipeline Version</span><span>{loadedModel.pipeline ? `v${loadedModel.pipeline}` : "v2.57.4 or earlier (not specified in the model)"}</span></div>
               {loadedModel.sha256 && (
                 <div className="row"><span>SHA-256</span><span><code>{loadedModel.sha256}</code></span></div>
               )}
-              <div className="row"><span>From</span><span><code>{loadedModel.url}</code></span></div>
+              <div className="row"><span>Source</span><span><code>{loadedModel.url}</code></span></div>
             </>
           )}
         </>
@@ -71,8 +71,8 @@ export default function CentralModelInfo({
               since the upload left the top bar (2.496.516); a second text for a profile that cannot upload was
               never drawn (this part is only shown with "Upload Model") */}
           <div style={{ marginTop: 8, color: "var(--text-dim)" }}>
-            Upload Model replaces the villa's 3D model on every device. Upload its room file
-            (<code>.rooms.json</code>) with it.
+            Replaces the villa's 3D model on every device. Include the corresponding room file
+            (<code>.rooms.json</code>) in the upload.
           </div>
     </>
   );

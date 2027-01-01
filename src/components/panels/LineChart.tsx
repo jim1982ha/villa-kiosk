@@ -81,7 +81,7 @@ export function ChartEmpty({ status, height, bar }: { status: HistoryStatus; hei
   if (text === null) {
     return <div className={bar ? "state-timeline-skeleton" : "state-timeline-skeleton weather-chart"} style={height ? { height } : undefined} />;
   }
-  return <EmptyLine className={bar ? undefined : "weather-chart-empty"}><span>{text}{status === "failed" && <>{" "}<TextLink onGo={retryFailedHistories}>Try again</TextLink></>}</span></EmptyLine>;
+  return <EmptyLine className={bar ? undefined : "weather-chart-empty"}><span>{text}{status === "failed" && <>{" "}<TextLink onGo={retryFailedHistories}>Retry</TextLink></>}</span></EmptyLine>;
 }
 
 /** The x labels, under the PLOT: start, middle and the end — "now" when the window ends within five minutes of it. In
@@ -188,7 +188,7 @@ export default function LineChart({ lines, window, height = 150, status, label, 
       <ChartUnitLine slider={!!slid} left={{ unit: unit.trim(), cls: lines[0].cls?.split(" ")[0], color: lines[0].color }}
         right={right ? { unit: right.unit?.trim() || right.label, cls: right.cls?.split(" ")[0], color: right.color } : null}
         action={onExpand && (
-          <IconButton small label={`Enlarge: ${label}`} tip="Enlarge the chart" onClick={onExpand}>
+          <IconButton small label={`Enlarge: ${label}`} tip="Enlarge Chart" onClick={onExpand}>
             <Maximize2 size={14} aria-hidden="true" />
           </IconButton>
         )}>
@@ -270,7 +270,7 @@ export default function LineChart({ lines, window, height = 150, status, label, 
               {kept.ribbon.map((r) => <i key={r.from} style={{ left: `${r.from * 100}%`, width: `${(r.to - r.from) * 100}%` }} />)}
             </div>
           )}
-          {nothing && <div className="chart-range-none">Nothing in {rangeWords(on!, ax.step, unit)}. Widen the range, or tap the chip to show all.</div>}
+          {nothing && <div className="chart-range-none">No values in {rangeWords(on!, ax.step, unit)}. Widen the range, or tap the chip to show all.</div>}
         </div>
         {/* The right axis is the colour of the line it measures. */}
         {right && <YAxis zoomable side="right" height={H} frame={H} ticks={g.series[ownAt].ticks}

@@ -80,7 +80,7 @@ export default function LockPanel({ entity, mapping, onClose }: PanelProps) {
         return (
           <div key={b} className={n ? "mt" : undefined}>
             <DeviceAction command={b === "lock" ? lock : unlock} leads={leads}
-              icon={<Icon size={22} />} label={b === "lock" ? "Lock door" : "Unlock door…"} />
+              icon={<Icon size={22} />} label={b === "lock" ? "Lock Door" : "Unlock Door…"} />
           </div>
         );
       })}
@@ -118,8 +118,8 @@ function UnlocksToday({ entityId, stamp }: { entityId: string; stamp?: string })
   const rows = unlocks === "failed" ? [] : unlocks.map((u, i) => ({ key: `${u.at}-${i}`, label: clockTime(u.at),
     value: u.facts.map((f) => (f.words ? `${f.words}: ${f.value}` : f.value)).join(" · ") }));
   return (
-    <ReadingsSection title="Unlocked today" noun="unlock" resetOn={entityId} rows={rows}
-      empty={unlocks === "failed" ? "Today's unlocks could not be read" : "No unlocks today"}
+    <ReadingsSection title="Unlocked Today" noun="unlock" resetOn={entityId} rows={rows}
+      empty={unlocks === "failed" ? "Today's Unlocks Not Available" : "No Unlocks Today"}
       emptyTone={unlocks === "failed" ? "warn" : undefined} />
   );
 }

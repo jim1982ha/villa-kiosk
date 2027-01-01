@@ -157,7 +157,7 @@ export function EditButton({ on, style }: { on?: "photo"; style?: CSSProperties 
   const { may, onEdit } = usePanelActions();
   if (!may.edit) return null;
   return on
-    ? <Button on={on} icon={<Pencil aria-hidden="true" />} label="Edit this device" tip="Edit this device" style={style} onClick={onEdit} />
+    ? <Button on={on} icon={<Pencil aria-hidden="true" />} label="Edit Device" tip="Edit Device" style={style} onClick={onEdit} />
     : <Button onClick={onEdit}>Edit</Button>;
 }
 

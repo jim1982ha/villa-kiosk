@@ -117,29 +117,29 @@ export function confirmParts(c: ConfirmingFault): { did: string; when: string; t
   // other Watch card "Closes 02:00" with its (i)): no moment until the Agent writes it, so its state is the Agent's next
   // look, when it says one
   if (c.awaiting) {
-    return { did: closedWords(c), when: `Closes ${c.lookMinutes ? withinLook({ checkMinutes: c.lookMinutes }) : "at VESTA's next look"}`,
-      tip: "VESTA says at its next look whether this is watched or closed." };
+    return { did: closedWords(c), when: `Closes ${c.lookMinutes ? withinLook({ checkMinutes: c.lookMinutes }) : "at next check"}`,
+      tip: "The next VESTA check determines whether this record is monitored or closed." };
   }
   // held because it is expected (owner, 2026-11-12): VESTA's reason, no moment — it lasts until VESTA says otherwise
   if (c.holds?.expected) {
     return { did: c.holds.said, when: "Expected",
-      tip: "VESTA holds this alert while it is expected: nobody is asked. It becomes an open issue again if it is still there once that changes." };
+      tip: "VESTA holds this alert while it is expected; no action is requested. It reverts to an open issue if the condition persists once it is no longer expected." };
   }
   const by = clockTime(c.at);
   // right again, still open: what it reads now, and what happens if it changes (it is an open issue again)
   if (c.holds) {
-    const stays = c.holds.word ? `stays ${c.holds.word.toLowerCase()}` : "stays so";
+    const stays = c.holds.word ? `remains ${c.holds.word.toLowerCase()}` : "remains normal";
     return {
       did: c.holds.said,
       when: `Closes ${c.due && c.lookMinutes ? withinLook({ checkMinutes: c.lookMinutes }) : by}`,
-      tip: c.due ? `VESTA closes this at its next look if it ${stays}.`
-        : `VESTA closes this at ${by} if it ${stays}; if it changes before then, it is back in Open issues as the same problem.`,
+      tip: c.due ? `VESTA closes this record at its next check if it ${stays}.`
+        : `VESTA closes this record at ${by} if it ${stays}. If the state changes before that time, the record returns to Open Issues.`,
     };
   }
   return {
     did: closedWords(c),
     when: `Closes ${c.due && c.lookMinutes ? withinLook({ checkMinutes: c.lookMinutes }) : by}`,
-    tip: c.due ? "VESTA closes this at its next look if all is still well."
-      : `VESTA closes this at ${by} if all is still well; if the problem is back before then, it reopens as the same problem.`,
+    tip: c.due ? "VESTA closes this record at its next check if the condition remains normal."
+      : `VESTA closes this record at ${by} if the condition remains normal. If the issue recurs before that time, the same record is reopened.`,
   };
 }

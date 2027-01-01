@@ -129,21 +129,21 @@ ck("  ...the notice sends each to the notice model and keeps no memory of its ow
   const no = await eraseMessage(a(5), "tok3", async () => ({ ok: false, status: 403, json: async () => ({ error: "Only the owner may delete." }) }));
   const off = await eraseMessage(a(5), "tok4", async () => { throw new TypeError("Failed to fetch"); });
   const down = await eraseMessage(a(5), "tok5", async () => ({ ok: false, status: 502 }));
-  const gone = await eraseMessage(a(5), "tok6", async () => ({ ok: false, status: 404, json: async () => ({ error: "This message is no longer kept." }) }));
+  const gone = await eraseMessage(a(5), "tok6", async () => ({ ok: false, status: 404, json: async () => ({ error: "This message is no longer available." }) }));
   ck("  ...one already gone is done, never \"could not be reached\" (owner, 2026-12-18)", gone === null, gone);
   ck("  ...one that did not happen answers with its line (it answered nobody): the server's no, or out of reach",
-     no === "The server refused this change: Only the owner may delete."
-     && off === "Not deleted: the server could not be reached, nothing was changed. Try again." && down === off, { no, off, down });
+     no === "Change rejected by the server: Only the owner may delete."
+     && off === "Not deleted: server not responding, no change was made. Retry." && down === off, { no, off, down });
   const tab = src("components/cockpit/MessagesTab.tsx");
   ck("  ...a notification's and a report's card are held to erase them, as every record (RecordCard `erase`), the code asked first (never a button)",
-     /erase=\{\{ title: "Delete message", detail: a\.title, writes: erases\.length, run:/.test(tab) && /eraseMessage\(m, token, backendFetch\)/.test(tab)
+     /erase=\{\{ title: "Delete Message", detail: a\.title, writes: erases\.length, run:/.test(tab) && /eraseMessage\(m, token, backendFetch\)/.test(tab)
      && !/useSuperadminDelete/.test(tab));
   const ctx = src("messages/AnnouncementsContext.tsx");
   ck("  ...and the page's watch hands what is kept to the merge", /\(items, full, first, kept, _got, missed\) =>/.test(ctx)
      && /feedAfter\(s, items, full, first, kept, missed\)/.test(ctx) && /afterRead\(s\.kept, items, full, first, kept\)/.test(ctx));
 }
 const settingsSrc = src("components/settings/MessagesSettings.tsx");
-ck("\"Full-screen announcements\" offers the titles of the villa's own announcements the page holds (never VESTA's cards), never a read of its own",
+ck("\"Full-Screen Announcements\" offers the titles of the villa's own announcements the page holds (never VESTA's cards), never a read of its own",
    /const \{ villa: kept, loaded \} = useAnnouncements\(\);/.test(settingsSrc) && !/fetchAnnouncements/.test(settingsSrc));
 
 console.log("\n  what is on screen, announcement by announcement (owner, 2026-10-29: every notice its few seconds, none replacing another):");
@@ -335,8 +335,8 @@ ck("a photo's words: its camera and its time, the time alone when no camera is n
   ck("a visit's card draws its four photos in one row, in order, the main one first, each labelled camera + time, each a "
      + "button that opens it full size",
      card.includes('<div class="photo-row">') && JSON.stringify(tiles) === JSON.stringify([
-       ["View photo 1 of 4, Entrance lock · 18:35", ID("a"), "Entrance lock · 18:35"], ["View photo 2 of 4, Parking · 18:34", ID("b"), "Parking · 18:34"],
-       ["View photo 3 of 4, Entrance left · 18:34", ID("c"), "Entrance left · 18:34"], ["View photo 4 of 4, Main door · 18:35", ID("d"), "Main door · 18:35"]]),
+       ["View Photo 1 of 4, Entrance lock · 18:35", ID("a"), "Entrance lock · 18:35"], ["View Photo 2 of 4, Parking · 18:34", ID("b"), "Parking · 18:34"],
+       ["View Photo 3 of 4, Entrance left · 18:34", ID("c"), "Entrance left · 18:34"], ["View Photo 4 of 4, Main door · 18:35", ID("d"), "Main door · 18:35"]]),
      [tiles, card]);
   const one = draw(h(AnnouncementContent, { announcement: { ...a(9), title: "Ring", photos: [visitPhotos[1]] } }));
   // (ONE ROW ON EVERY SCREEN, the notice, the Inbox, the issue and the conversation alike: drawn over the pretend villa
@@ -422,7 +422,7 @@ ck("  ...in the column, before the passing notice (a motion notice never replace
   };
   const owner = await seenAs("owner");
   const drawn = owner?.card ? await drawAs("owner", h(OneNotice, { announcement: alert, onDismiss() {}, step: false, card: owner.card, home: owner.home, go() {} })) : "";
-  ck("a ticket's alert: its notice is its ticket's card (its name and its alert's chip), its Open lands on the ticket in the Tickets tab",
+  ck("a ticket's alert: its notice is its ticket's card (its name and its alert's chip), its Open lands on the ticket see Tickets",
      owner?.card?.ticket === "t-212" && /#212-P2/.test(inside(drawn, "fm-record-strip")) && />Open<\/button>/.test(drawn)
      && J(owner.home) === J({ tab: "tickets", target: { kind: "ticket", id: "t-212" } }), { ticket: owner?.card?.ticket, home: owner?.home });
   // owner, 2026-12-14 (the recommended answer): a Guest has no Tickets tab: the alert is an ordinary message, a bell
@@ -546,7 +546,7 @@ ck("full screen, the night look: its title, all it says, its photo large, its bu
    && fullHtml.includes(">🔔 Visitor at Gate A</h2>")
    && /class="photo-row photo-row-lead"><figure class="photo-tile">[\s\S]*?<img src="\/announcement-photo\/x\.jpg"/.test(fullHtml)
    && fullHtml.includes("Gate A</p>") && fullHtml.includes("⚠️ New alert") && fullHtml.includes(">🔓 Unlock</button>")
-   && /aria-label="Close, it closes by itself in 24s"/.test(fullHtml) && fullHtml.includes(">Closes in 24s<"), fullHtml);
+   && /aria-label="Close. Closes automatically in 24s"/.test(fullHtml) && fullHtml.includes(">Closes in 24s<"), fullHtml);
 ck("  ...no \"To:\" line: whom Telegram sent it to, never who is looking (it read \"To: FM\" on the owner's tablet)",
    !/To: FM/.test(fullHtml));
 const nightRing = /class="announcement-night-left" stroke-dasharray="([\d.]+) ([\d.]+)"/.exec(fullHtml);
@@ -586,7 +586,7 @@ ck("a ring's rewrite (its answer, its time out) never takes the screen again: it
    && JSON.stringify(noticeFor(said("🔔 Visitor at Gate A", "⚙️ Still open"), picked, { rewrite: true }))
      === JSON.stringify({ fullScreenMs: null, noticeMs: 10_000 }));
 
-console.log("\n  Settings › Messages › \"Full-screen announcements\": what the villa has announced, never named in code:");
+console.log("\n  Settings › Messages › \"Full-Screen Announcements\": what the villa has announced, never named in code:");
 const { announcedTitles } = await import("@/messages/announcements");
 const kept = [said("🔔 Visitor at Gate A", ""), said("🔥 Overload", "⚠️ New alert"), said("🔔 Visitor at Gate A", "✅ Opened"),
   said("Weekly test", "")];
@@ -640,14 +640,14 @@ console.log("\n  VESTA's words in this tablet's language (ticket 28 of \"One inb
   const settings = readFileSync(new URL("../../src/components/settings/SettingsModal.tsx", import.meta.url), "utf8");
   const { SETTINGS_KEYS } = await import("@/config/configSlice");
   ck("the tablet's own setting, in Settings › Messages, in this dialog's draft (Save / Cancel)",
-     SETTINGS_KEYS.includes("tabletLanguage") && SETTINGS_KEYS.includes("chatLanguages") && /ariaLabel="Language on this device"/.test(settings)
+     SETTINGS_KEYS.includes("tabletLanguage") && SETTINGS_KEYS.includes("chatLanguages") && /ariaLabel="Language on This Device"/.test(settings)
      && /tabletLanguages\(v\.chatLanguages\)/.test(settings));
   // owner, 2026-11-03 ("very badly explained … clearer and also shorter"): nothing to choose, nothing drawn; the chats'
   // column says what their menu is
   const { elements, guardsOf, parseTsx, propText } = await import("../consistency/jsx.mjs");
   // a setting line as every other (architecture review 19 #5: it was a section title over a loose control)
   const pick = elements(parseTsx("components/settings/SettingsModal.tsx"), "SettingRow")
-    .filter((e) => propText(e, "label") === '"Language on this device"');
+    .filter((e) => propText(e, "label") === '"Language on This Device"');
   ck("  ...drawn only while there is a language to choose besides English, title and all",
      pick.length === 1 && guardsOf(pick[0]).includes("languages.length > 1") && !/so far|Only English/.test(settings), pick.map(guardsOf));
   // owner, 2026-11-06: each chat the Cockpit's card, its menu its one field, named as the column was

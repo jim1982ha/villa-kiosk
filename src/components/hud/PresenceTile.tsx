@@ -68,7 +68,7 @@ export function PresenceButton({ presence: p, when, onClick }: { presence: Prese
     <Button on="map" icon={<Icon size={18} aria-hidden />} className="hud-presence-btn" data-presence={p.state}
       // its state's colour: empty green, occupied red, lost grey (owner, 2027-01-01; empty was the rail's plain colour)
       style={{ "--tone": STATUS_COLOR[p.tone] } as React.CSSProperties}
-      tip={`${said}, tap to see why`} label={`${said}. Tap to see why.`} onClick={onClick}>
+      tip={`${said}, tap for details`} label={`${said}. Tap for details.`} onClick={onClick}>
       <span className="hud-presence-word">{SHORT[p.state]}</span>
     </Button>
   );
@@ -87,7 +87,7 @@ function Row({ entityId, name, said, onOpen, tip }: {
       <li><div className="presence-row">
         <span className="with-tip">
           {onOpen ? <button type="button" className="presence-name opens" onClick={() => onOpen(entityId)}>{name}</button> : <span>{name}</span>}
-          <InfoTip label={`About ${name}`}>{tip}</InfoTip>
+          <InfoTip label={`Details: ${name}`}>{tip}</InfoTip>
         </span>
         <span className="muted">{said}</span>
       </div></li>
@@ -118,8 +118,8 @@ export function PresencePanel({ presence: p, when, why, showPeople, showMovement
   const head = presenceHeading(p, when, why.stages, since);
   const opener = (id: string) => (canOpen(id) ? onOpenEntity : undefined);
   return (
-    <Window kind="content" label="Villa presence" onClose={onClose} className="settings-modal">
-      <WindowHeader title="Villa presence" />
+    <Window kind="content" label="Villa Presence" onClose={onClose} className="settings-modal">
+      <WindowHeader title="Villa Presence" />
       <div className="modal-body">
         <div className="presence-now" style={{ "--tone": head.color } as React.CSSProperties}>
           <strong>{head.label}</strong>{head.when ? <span className="muted"> · since {head.when}</span> : null}
@@ -128,24 +128,24 @@ export function PresencePanel({ presence: p, when, why, showPeople, showMovement
         {/* Latest movement before People (owner, 2026-11-03: "Move the latest movement section above the people section") */}
         {showMovement && (
           <>
-            <div className="section-title">Latest movement</div>
+            <div className="section-title">Latest Movement</div>
             {act ? (
               <>
                 {/* ⚠️ NOT A BUTTON, AND NO CHART OF ITS OWN (owner, 2026-10-20: its "Clear" band was read as the
                     villa's; the villa's Occupied / Empty band replaces it, under "now") */}
                 <ul className="presence-list">
                   <Row entityId={act.entityId} name={act.name} tip={act.full || undefined}
-                    said={act.moving ? "moving now" : since(act.at) || "quiet"} />
+                    said={act.moving ? "Motion Detected" : since(act.at) || "No Motion"} />
                 </ul>
               </>
-            ) : <EmptyLine>{why.listsSensors ? "None of the sensors this one watches reports." : "This sensor does not list the sensors it watches."}</EmptyLine>}
+            ) : <EmptyLine>{why.listsSensors ? "None of the monitored sensors is reporting." : "This sensor does not list its monitored sensors."}</EmptyLine>}
           </>
         )}
         {showPeople && (
           <>
-            <div className="section-title">People</div>
-            {why.people === null ? <EmptyLine>This sensor does not list the people it watches.</EmptyLine>
-              : why.people.length === 0 ? <EmptyLine>None of the people this sensor watches is known.</EmptyLine> : (
+            <div className="section-title">Monitored Persons</div>
+            {why.people === null ? <EmptyLine>This sensor does not list its monitored persons.</EmptyLine>
+              : why.people.length === 0 ? <EmptyLine>None of the monitored persons is identified.</EmptyLine> : (
                 <ul className="presence-list">
                   {why.people.map((x) => <Row key={x.entityId} entityId={x.entityId} name={x.name} onOpen={opener(x.entityId)}
                     said={`${x.place}${since(x.since) ? ` · since ${since(x.since)}` : ""}`} />)}
@@ -155,7 +155,7 @@ export function PresencePanel({ presence: p, when, why, showPeople, showMovement
         )}
         {why.settings.length > 0 && (
           <>
-            <div className="section-title">What decides it</div>
+            <div className="section-title">Presence Parameters</div>
             <ul className="presence-list">
               {why.settings.map((x) => <Row key={x.entityId} entityId={x.entityId} name={x.name} onOpen={opener(x.entityId)}
                 said={x.said} tip={x.explain || undefined} />)}

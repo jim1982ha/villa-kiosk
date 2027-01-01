@@ -54,7 +54,7 @@ export default function ReadinessTab({
       {/* ⚠️ SAVE SNAPSHOT AFTER THE LAST CHECK (owner, 2026-11-05): a row of its own at the right, above the snapshots it
           saves; it was in the verdict's card at the top */}
       <div className="fm-save-row">
-        <SaveButton saved={snapshot.saved} label="Save snapshot" icon={<Camera size={16} />}
+        <SaveButton saved={snapshot.saved} label="Save Snapshot" icon={<Camera size={16} />}
           onClick={() => void snapshot.generateAndSave()} />
       </div>
 
@@ -62,7 +62,7 @@ export default function ReadinessTab({
       {snapshot.markdown && (
         <div className="fm-stack">
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <Button onClick={snapshot.close}>Close snapshot</Button>
+            <Button onClick={snapshot.close}>Close Snapshot</Button>
             <Button icon={<Download size={16} />} onClick={snapshot.download}> Download .md</Button>
           </div>
           <MarkdownPreview markdown={snapshot.markdown} />

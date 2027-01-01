@@ -88,10 +88,10 @@ export function Pager<T>({ paged, unit, children }: {
         {children}
         {many && (
           <>
-            <Button disabled={pageNo === 0} onClick={() => go(pageNo - 1)} label="Previous page">
+            <Button disabled={pageNo === 0} onClick={() => go(pageNo - 1)} label="Previous Page">
               <ChevronLeft size={16} aria-hidden />
             </Button>
-            <Button disabled={pageNo >= lastPage} onClick={() => go(pageNo + 1)} label="Next page">
+            <Button disabled={pageNo >= lastPage} onClick={() => go(pageNo + 1)} label="Next Page">
               <ChevronRight size={16} aria-hidden />
             </Button>
           </>

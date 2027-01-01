@@ -373,12 +373,12 @@ async function downscaleToJpeg(file: Blob): Promise<Blob> {
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Couldn't prepare the photo on this device.");
+  if (!ctx) throw new Error("Photo processing failed on this device.");
   ctx.drawImage(bitmap, 0, 0, w, h);
   bitmap.close?.();
   const blob = await new Promise<Blob | null>((res) =>
     canvas.toBlob(res, "image/jpeg", EVIDENCE_QUALITY));
-  if (!blob) throw new Error("Couldn't prepare the photo on this device.");
+  if (!blob) throw new Error("Photo processing failed on this device.");
   return blob;
 }
 
@@ -396,7 +396,7 @@ export async function uploadEvidence(file: Blob): Promise<string> {
   if (!r.ok) {
     // the add-on's own reason, never one guessed from the status (utils/storeSave refusalOf)
     const why = await refusalOf(r);
-    throw new Error(why ? `The server refused this photo: ${why}` : `Upload failed (HTTP ${r.status}).`);
+    throw new Error(why ? `Photo rejected by the server: ${why}` : `Upload failed (HTTP ${r.status}).`);
   }
   return id;
 }

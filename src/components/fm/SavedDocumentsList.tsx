@@ -68,10 +68,10 @@ export function SavedDocumentRows({ kind, docs: all, onOpen, onRemove }: {
           // THE Cockpit card (RecordCard), as every list (owner, 2026-10-22)
           <RecordCard key={doc.id} title={title(doc)} when={saved(doc)}
             status={resultOf(doc)} pills={<AgentMark record={doc} />}
-            bin={{ label: `Delete saved ${noun} for ${title(doc)}`, run: () => onRemove(doc.id),
-              ask: { question: `Delete this saved ${noun}?`, message: "Nothing brings it back.", confirmLabel: "Delete", danger: true } }}
+            bin={{ label: `Delete saved ${noun}: ${title(doc)}`, run: () => onRemove(doc.id),
+              ask: { question: `Delete Saved ${noun}?`, message: "The deletion is permanent.", confirmLabel: "Delete", danger: true } }}
             actions={
-              <Button icon={<Eye size={16} />} onClick={() => onOpen(doc)}> Reopen</Button>
+              <Button icon={<Eye size={16} />} onClick={() => onOpen(doc)}> View</Button>
             } />
         ))}
       </div>

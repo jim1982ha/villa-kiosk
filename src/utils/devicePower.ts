@@ -73,10 +73,10 @@ export function switchAsk(action: { domain: string; service: string } | null, po
   const verb = action.service === "lock" ? "Lock"
     : action.service === "open_cover" ? "Open"
     : action.service === "close_cover" ? "Close"
-    : action.service === "turn_off" ? "Turn off"
-    : action.service === "turn_on" ? "Turn on"
+    : action.service === "turn_off" ? "Turn Off"
+    : action.service === "turn_on" ? "Turn On"
     : null;
-  return { question: verb ? `${verb} ${name}?` : `Switch ${name}?`, message: "It is set to ask before it is switched.", confirmLabel: "Confirm" };
+  return { question: verb ? `${verb} ${name}?` : `Switch ${name}?`, message: "Confirmation is required for this device.", confirmLabel: "Confirm" };
 }
 
 export interface DeviceSwitch extends DevicePower {

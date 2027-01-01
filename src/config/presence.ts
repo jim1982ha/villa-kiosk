@@ -60,7 +60,7 @@ export function presenceOf(sensorId: string, entities: Readonly<Record<string, H
   }
   // the state's NAME and the map's colour for it, not the pair of states nobody can read (that is UNKNOWN_STATES)
   const unknown: PresenceState = "unknown";
-  return { state: unknown, label: "Presence unknown", tone: unknownTone(e?.state), stated: null };
+  return { state: unknown, label: "Presence Unknown", tone: unknownTone(e?.state), stated: null };
 }
 
 /** One state of the picked sensor in the villa's words — "Empty" (on), "Occupied" (off), "Presence unknown" — and its
@@ -69,7 +69,7 @@ export function presenceOf(sensorId: string, entities: Readonly<Record<string, H
 export function presenceStateWords(state: string): { label: string; tone: StatusKey } {
   if (state === "on") return { label: "Empty", tone: "usual" };
   if (state === "off") return { label: "Occupied", tone: "detected" };
-  return { label: "Presence unknown", tone: unknownTone(state) };
+  return { label: "Presence Unknown", tone: unknownTone(state) };
 }
 
 /** A presence that cannot be told, coloured as every state is (stateColors.statusKeyFor): lost contact (unavailable,
