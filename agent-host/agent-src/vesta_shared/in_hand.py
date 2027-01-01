@@ -19,8 +19,9 @@ from .store import Store, notes_of
 from .timeutil import moment
 
 #: An alert's notes of it: the run last told · when it was last told (None once the villa heard it is over) · the run,
-#: when that last telling was for as long as the problem lasts ("Not a problem"), None when it was for a while
-RUN, AT, UNTIL_OVER = "quieted_run", "quieted_at", "quieted_until_over"
+#: when that last telling was for as long as the problem lasts ("Not a problem"), None when it was for a while · False
+#: once a look read that problem over: the villa keeps it no more, until its next alert
+RUN, AT, UNTIL_OVER, KEPT = "quieted_run", "quieted_at", "quieted_until_over", "quieted_kept"
 
 
 def _touched(out: dict) -> list[int]:
@@ -39,7 +40,16 @@ def _tell(store: Store, out: dict, now: datetime, inc, p: dict, run: str) -> Non
     over = moment(W.lasting_since(inc)) is not None
     out.setdefault("actions", []).append(R.quiet_rule(inc["id"], str(inc["rule_id"]), run,
                                                       None if over else R.QUIET_FOR_MIN, p.get("entities"), inc["severity"]))
-    store.note(inc["id"], {RUN: run, AT: now.isoformat(), UNTIL_OVER: run if over else None})
+    if over and p.get("entities"):
+        # after the run's own: that one, with no end, takes the alert out of what the villa keeps
+        out["actions"].append(R.still_in_hand(inc["id"], str(inc["rule_id"]), p["entities"], inc["severity"]))
+    store.note(inc["id"], {RUN: run, AT: now.isoformat(), UNTIL_OVER: run if over else None, KEPT: True})
+
+
+def _which(inc) -> tuple:
+    """What the villa knows alert `inc` by: its automation and its devices."""
+    of = notes_of(inc).get("entities") or []
+    return str(inc["rule_id"] or ""), tuple(sorted([of] if isinstance(of, str) else of))
 
 
 def told(store: Store, out: dict, now: datetime, ours, heard: tuple | None = None) -> dict:
@@ -84,7 +94,8 @@ def told(store: Store, out: dict, now: datetime, ours, heard: tuple | None = Non
 
 def looked(store: Store, out: dict, now: datetime, ours) -> dict:
     """The desk's look every 5 minutes made `out`: what it touched (told); every alert told for a while and not over told
-    again every QUIET_RENEW_MIN, whoever has it now (asked, on hold, taken with Open Ticket, a Done not read again yet);
+    again every QUIET_RENEW_MIN, whoever has it now (asked, on hold, taken with Open Ticket, a Done not read again yet,
+    closed "Not a problem" and still there);
     those over said so.
 
     ⚠️ A STOPPED AGENT NEVER LEAVES AN ALERT SILENT (owner, 2026-12-31): told once, a rule repeated no more until its
@@ -101,15 +112,30 @@ def looked(store: Store, out: dict, now: datetime, ours) -> dict:
             _tell(store, out, now, inc, p, run)
     # ⚠️ OVER IS SAID TO THE VILLA TOO (review, 2026-12-31): most blueprints send no all-clear, so an alert VESTA closed
     # stayed "in hand" there up to QUIET_FOR_MIN, and the same problem back within it could come without a sound
+    still_open = [_which(i) for i in store.incidents(open_only=True)]
     for inc in store.incidents(open_only=False):
         if not inc.get("closed_at") or AT not in (inc.get("payload") or "") or W.awaiting_read(inc):
             continue
         p = notes_of(inc)
         last = moment(p.get(AT)) if p.get(AT) else None
+        there = W.lasting_read(inc, now)
+        if W.lasting(inc, now) and there is not False:
+            # ⚠️ NOT A PROBLEM IS KEPT AT THE VILLA TOO (owner, 2027-01-01): told to its run only, a save or a restart
+            # started another, which rang. Told again by each look that sees it there; one that cannot tell lets it run out.
+            # ⚠️ OVER ONCE, IT IS KEPT NO MORE (review, 2027-01-01): most blueprints send no all-clear, so a pump that
+            # recovered, then failed again around a restart, was told to nobody. Only its next alert (told) keeps it again
+            if there and p.get(UNTIL_OVER) and p.get(KEPT) is not False and p.get("entities") and (
+                    last is None or now - last >= timedelta(minutes=R.QUIET_RENEW_MIN)):
+                out.setdefault("actions", []).append(
+                    R.still_in_hand(inc["id"], str(inc["rule_id"]), p["entities"], inc["severity"]))
+                store.note(inc["id"], {AT: now.isoformat()})
+            continue
+        if there is False and p.get(KEPT) is not False:
+            store.note(inc["id"], {KEPT: False})
         if last is None:
             continue
-        # (last told until its problem is over, the villa keeps nothing of it: vesta_alerts_in_hand)
-        if now - last < timedelta(minutes=R.QUIET_FOR_MIN) and p.get("entities") and not p.get(UNTIL_OVER) and \
+        # (never while another alert of the same devices is open: what the villa keeps is that one's now)
+        if now - last < timedelta(minutes=R.QUIET_FOR_MIN) and p.get("entities") and _which(inc) not in still_open and \
                 str(inc["rule_id"] or "").startswith("automation."):
             out.setdefault("actions", []).append(R.in_hand_no_more(inc["id"], inc["rule_id"], p["entities"]))
         store.note(inc["id"], {AT: None})

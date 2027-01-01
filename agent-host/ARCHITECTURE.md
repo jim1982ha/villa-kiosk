@@ -1927,6 +1927,9 @@ anything, and rewrite the rules that bind it; an imported skill naming `every_5_
   (`desk.unsent`, 2027-01-01): nothing new whatever its age, its new run told. A Done not read again yet is not reopened
   by it. An Agent older than 0.12.629 does not know the field and sends the alert itself past the 2h cooldown: the
   blueprints that say it are saved only once it is installed.
+  "Not a problem" is kept at the villa too while it lasts (`result.still_in_hand`, 2027-01-01): its run hears "until it is
+  over", then an event naming no run keeps the alert for 35min, told again by each look that sees the problem
+  there. A look that reads it over empties it for good (most blueprints send no all-clear): only its next alert keeps it again.
 - **`McpClient._packaged(key)`.** The one reader of the villa's package files (`read_guard.PACKAGE_KEYS`: automation,
   schedule). ha-mcp names only what is made on screen: helpers whose state says all are read from it (HELPERS_BY_STATE),
   a schedule's hours from its file. A new kind kept in files is a key here, never a second reader.

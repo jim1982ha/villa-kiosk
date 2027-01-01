@@ -79,13 +79,10 @@ def test_nothing_told_rings():
     assert not Villa().silent("s.a")
 
 
-def test_vesta_stopped_or_not_a_problem_rings():
+def test_vesta_stopped_rings():
     v = Villa()
     v.told("s.a")
     v.now += timedelta(minutes=R.QUIET_FOR_MIN + 1)
-    assert not v.silent("s.a")
-    v.told("s.a")
-    v.told("s.a", minutes=None)                      # closed "Not a problem": the next problem rings
     assert not v.silent("s.a")
 
 
@@ -175,7 +172,7 @@ def test_a_done_not_read_again_yet_is_not_reopened_by_an_alert_not_sent(tmp_path
     res = desk.intake(store, event(started=1790000420, sent=False, **door), T0 + timedelta(minutes=7),
                       occupancy_reader=lambda: "occupied")
     assert (res["incident_id"], res["send"]) == (iid, []) and store.incident(iid)["closed_at"]
-    runs = lambda res: {a["run"][-10:] for a in res["actions"] if a.get("action") == R.QUIET_RULE}  # noqa: E731
+    runs = lambda res: {a["run"][-10:] for a in res["actions"] if a.get("action") == R.QUIET_RULE and a["run"]}  # noqa: E731
     assert runs(res) == {"1790000420"}
     # still there when it is read again, then "Not a problem": said to the run that is going, never to the one that ended
     from test_alert_desk import Villa as Devices
@@ -207,5 +204,86 @@ def test_a_second_not_a_problem_is_told_until_the_problem_is_over_again(tmp_path
     from test_alert_desk import T0, desk
     store, _, _, _, hear, iid, _ = _life(tmp_path, "not_a_problem")
     res = hear(desk.reply(store, iid, "not_a_problem", "fm", T0 + timedelta(minutes=22)), 22)
-    (told,) = [a for a in res["actions"] if a.get("action") == R.QUIET_RULE]
-    assert told["run"] and "minutes" not in told
+    told, kept = [a for a in res["actions"] if a.get("action") == R.QUIET_RULE]
+    assert told["run"] and "minutes" not in told and not kept["run"]
+
+
+def _left_on_purpose(tmp_path):
+    from test_alert_desk import T0, desk
+    store, villa, devices, look, hear, iid, alert = _life(tmp_path, "not_a_problem")
+    hear(desk.reply(store, iid, "not_a_problem", "fm", T0 + timedelta(minutes=22)), 22)
+    return store, villa, devices, look, hear, iid, alert, dict(rule=alert["rule_id"], priority="P2")
+
+
+def test_not_a_problem_is_not_sent_again_by_a_restart_while_the_door_stays_unlocked(tmp_path):
+    # owner, 2027-01-01: unlocked on purpose, it rang again after each save
+    from test_alert_desk import BAD, T0, desk, event
+    store, villa, _, look, hear, iid, _, here = _left_on_purpose(tmp_path)
+    for m in range(25, 300, 5):
+        look(m)
+        assert villa.silent("lock.front_door", **here), m
+    assert not villa.silent("lock.front_door", rule=here["rule"], priority="P1")      # worse: it rings
+    res = hear(desk.intake(store, event(started=1790009000, sent=False, mode="state", bad_states=BAD, priority="P2"),
+                           T0 + timedelta(minutes=300), occupancy_reader=lambda: "occupied"), 300)
+    assert (res["incident_id"], res["send"], res.get("ha_messages")) == (iid, [], None) and store.incident(iid)["closed_at"]
+    assert res["actions"][0]["run"].endswith("-1790009000") and villa.silent("lock.front_door", **here)
+
+
+@pytest.mark.parametrize("all_clear", [True, False])
+def test_not_a_problem_rings_again_once_the_door_was_locked_or_vesta_stopped(tmp_path, all_clear):
+    from test_alert_desk import BAD, T0, desk, event
+    store, villa, devices, look, hear, _, _, here = _left_on_purpose(tmp_path)
+    look(30)
+    devices.timeline["lock.front_door"].append((T0 + timedelta(minutes=31), "locked"))
+    if all_clear:
+        end = event(mode="state", bad_states=BAD, priority="P2", phase="resolved")
+        villa.now = T0 + timedelta(minutes=32)
+        villa.hears("vesta_critical_event", rule_id=here["rule"], phase="resolved", entities=["lock.front_door"])
+        hear(desk.intake(store, end, villa.now, occupancy_reader=lambda: "occupied"), 32)
+        assert not villa.silent("lock.front_door", **here)
+    look(35)                                          # its all-clear missed, or its blueprint sends none: the look says so
+    assert not villa.silent("lock.front_door", **here)
+    devices.timeline["lock.front_door"].append((T0 + timedelta(minutes=38), "unlocked"))
+    for m in range(40, 90, 5):                        # back, its automation restarted meanwhile: it must be sent
+        look(m)
+        assert not villa.silent("lock.front_door", **here), m
+
+
+def test_one_closed_by_an_older_vesta_is_kept_while_it_lasts_and_never_after_it_was_over(tmp_path):
+    from test_alert_desk import T0
+    store, villa, devices, look, _, iid, _, here = _left_on_purpose(tmp_path)
+    store.note(iid, {"quieted_at": None}, drop=("quieted_kept",))       # as 0.12.629 left it
+    villa.alerts = []
+    look(25)
+    assert villa.silent("lock.front_door", **here)
+    store.note(iid, {"quieted_at": None}, drop=("quieted_kept",))
+    villa.alerts = []
+    devices.timeline["lock.front_door"] += [(T0 + timedelta(minutes=26), "locked"), (T0 + timedelta(minutes=33), "unlocked")]
+    for m in range(30, 60, 5):
+        look(m)
+        assert not villa.silent("lock.front_door", **here), m
+
+
+def test_a_device_that_does_not_answer_is_kept_for_a_while_only(tmp_path):
+    from test_alert_desk import T0
+    _, villa, devices, look, _, _, _, here = _left_on_purpose(tmp_path)
+    look(35)
+    devices.timeline["lock.front_door"].append((T0 + timedelta(minutes=36), "unavailable"))
+    look(40)
+    assert villa.silent("lock.front_door", **here)
+    for m in range(45, 85, 5):
+        look(m)
+    assert not villa.silent("lock.front_door", **here)
+
+
+def test_an_alert_opened_again_soon_after_not_a_problem_stays_known_at_the_villa(tmp_path):
+    from test_alert_desk import BAD, T0, desk, event
+    store, villa, devices, look, hear, iid, _, here = _left_on_purpose(tmp_path)
+    door = dict(mode="state", bad_states=BAD, priority="P2")
+    devices.timeline["lock.front_door"] += [(T0 + timedelta(minutes=23), "locked"), (T0 + timedelta(minutes=25), "unlocked")]
+    hear(desk.intake(store, event(phase="resolved", **door), T0 + timedelta(minutes=24), occupancy_reader=lambda: "occupied"), 24)
+    new = hear(desk.intake(store, event(started=1790002000, **door), T0 + timedelta(minutes=35),
+                           occupancy_reader=lambda: "occupied"), 35)
+    assert new["incident_id"] != iid and new["send"]
+    look(36)
+    assert villa.silent("lock.front_door", **here)

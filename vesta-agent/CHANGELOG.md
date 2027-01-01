@@ -1,3 +1,11 @@
+## 0.12.630
+
+- **"Not a problem" now stays silent when its automation is saved or the villa's system restarts.** A door left unlocked on
+  purpose rang again after each save. It now stays silent until the door is locked again.
+- **It still rings when it matters:** the door is locked, then left unlocked again; the alert gets worse; or VESTA Agent
+  has been stopped for more than 35min when the automation restarts.
+- **The daily and weekly reminders of such an alert** (low battery, pump not run) still come, without a sound.
+
 ## 0.12.629
 
 - **An alert still open is not sent again when its automation is saved or reloaded.** Your two open doors were sent three

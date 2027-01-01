@@ -531,6 +531,9 @@ def still_lasting(store: Store, inc: dict, ev: dict, now: datetime, out: dict,
     alert", at 13:59, 14:29, 14:59."""
     store.audit("alert-desk", "lasting", {"incident": inc["id"], "rule": ev.get("rule_id"),
                                           "run": ev.get("ha_incident")})
+    if unsent(ev):
+        out.update(incident_id=inc["id"], decision="lasting")      # nothing was sent: no line, its new run is told
+        return out
     # ⚠️ ...AND EACH REPEAT IN ITS STATUS (owner, 2026-11-20, #201: "the message needs to reflect the timings of
     # reminders in the status section"): posted again every 30 minutes, the card's Status said nothing new. Its
     # message is a "lasting" step: ONE line, "Still there at 18:46, 11 times since 13:30", counted from the close

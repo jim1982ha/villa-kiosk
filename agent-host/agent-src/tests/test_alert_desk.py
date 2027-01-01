@@ -1284,10 +1284,10 @@ def test_a_quiet_rule_is_told_again_while_vesta_has_the_alert_so_a_stopped_agent
     # taken with Open Ticket: nobody is chased, and the villa's repeats stay quiet as before
     assert Problems(store).taken_in_kiosk(store.last_task(f"incident:{iid}")["id"], "JM") is not None
     assert _quiets(desk.tick(store, T0 + timedelta(minutes=70))) == [run]
-    # "Not a problem": told once, until the problem is over
+    # "Not a problem": its run told once, until the problem is over; the villa keeps the alert a while (no run named)
     res = desk.reply(store, iid, "not_a_problem", "owner", T0 + timedelta(minutes=75), name="Owner")
-    assert [(a["run"], "minutes" in a) for a in res["actions"] if a.get("action") == R.QUIET_RULE] == [(run, False)]
-    assert _quiets(desk.tick(store, T0 + timedelta(minutes=95))) == []
+    assert [(a["run"], "minutes" in a) for a in res["actions"] if a.get("action") == R.QUIET_RULE] == [(run, False), ("", True)]
+    assert run not in _quiets(desk.tick(store, T0 + timedelta(minutes=95)))
 
 
 def test_an_alert_taken_with_open_ticket_rings_once_when_it_becomes_p1(store):

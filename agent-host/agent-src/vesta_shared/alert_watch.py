@@ -433,7 +433,16 @@ def lasting(inc, at: datetime) -> bool:
 def lasted_again(store: Store, inc, at: datetime) -> None:
     """Its rule repeated the alert closed "Not a problem" at `at`: the problem still lasts (lasting counts from here)."""
     held = notes_of(inc).get(Notes.LASTING) or {}
-    store.note(dict(inc)["id"], {Notes.LASTING: {**held, "seen": at.isoformat()}})
+    store.note(dict(inc)["id"], {Notes.LASTING: {**{k: v for k, v in held.items() if k != "over"}, "seen": at.isoformat()}})
+
+
+def lasting_read(inc, now: datetime) -> bool | None:
+    """What the look at `now` read of closed `inc`'s "Not a problem": still there (True), over (False: until it is seen
+    again), None when it could not tell."""
+    held = notes_of(dict(inc) if inc is not None else {}).get(Notes.LASTING) or {}
+    if held.get("over"):
+        return False
+    return True if held.get("seen") and moment(held["seen"]) >= moment(now) else None
 
 
 def lasting_since(inc) -> str | None:
@@ -700,6 +709,8 @@ def look(store: Store, inc, now: datetime, there: bool | None, wait_minutes: flo
         if there:
             lasted_again(store, inc, now)
             return Look(LASTS, at)
+        if there is False:
+            store.note(inc["id"], {Notes.LASTING: {**(notes_of(inc).get(Notes.LASTING) or {}), "over": now.isoformat()}})
         return Look(NOTHING, at)
     if at == AWAITING_READ:
         who = read_again(store, inc)      # once, whatever it reads; taken away meanwhile: its own note stays

@@ -43,7 +43,7 @@ def test_a_pump_that_ran_short_keeps_its_fault_until_a_quiet_night(tmp_path):
 
 def test_fixed_lists_what_ended_never_what_happened_once(tmp_path):
     sys.path.insert(0, os.path.join(STARTER_SKILLS, "reports", "scripts"))
-    import facts
+    facts = _load("facts", os.path.join(STARTER_SKILLS, "reports", "scripts"))
     from datetime import date
     st = Store(str(tmp_path / "s.sqlite"))
     once, _ = st.raise_finding("PM-RUNHOURS", "sensor.p", "power", "2026-10-05", "P4", "Pump ran short", {})
@@ -75,7 +75,7 @@ def test_back_again_is_said_when_the_run_before_began_long_ago(tmp_path):
 
 def test_visits_alike_but_for_their_time_are_one_row_with_its_count_each_person_their_own():
     # an alert's title says when ("… today at 09:17 …"): the same person at the same door is still one row of the report
-    import facts
+    facts = _load("facts", os.path.join(STARTER_SKILLS, "reports", "scripts"))
     row = lambda who, day, hm: {"what": f"{who} opened the Garden door today at {hm}, while the villa was empty",   # noqa: E731
                                 "when": f"2026-12-{day}T{hm}:00+08:00", "when_h": f"{day}/12/2026 {hm}", "lasted": "30min", "outcome": "Done"}
     got = facts._grouped([row("Alice", 24, "09:17"), row("Bob", 24, "10:00"), row("Alice", 26, "11:40")])

@@ -501,7 +501,8 @@ class Actions:
         automation's own run and for how many `minutes` (none: until the problem is over): it acts on no device, and a rule that does not hear it repeats as before. ⚠️ GATED HERE,
         NEVER BY THE AI; recorded like every other call."""
         from vesta_shared.result import QUIET_EVENT
-        over = not run and isinstance(entities, list) and entities       # its alert closed (result.in_hand_no_more)
+        # no run: what the villa keeps of its alert (result.in_hand_no_more, still_in_hand)
+        over = not run and isinstance(entities, list) and entities
         if not str(rule_id).startswith("automation.") or not (over or str(run).startswith(f"{rule_id}-")):
             self.state.log("refused", {"system": True, "event": QUIET_EVENT, "rule": rule_id, "reason": "not its run"})
             return False

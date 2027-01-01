@@ -416,6 +416,13 @@ def quiet_rule(incident: int, rule_id: str, run: str, minutes: int | None = None
             **({"priority": str(priority)} if priority else {})}
 
 
+def still_in_hand(incident: int, rule_id: str, entities: list | str, priority: str) -> dict:
+    """The villa told that alert `incident` of rule `rule_id` on `entities`, closed "Not a problem", still lasts: kept in
+    sensor.vesta_alerts_in_hand for QUIET_FOR_MIN, so its rule started again sends it no more (owner, 2027-01-01: a door
+    left unlocked on purpose rang again after each save). No run is named: the one going heard "until it is over"."""
+    return {**in_hand_no_more(incident, rule_id, entities), "minutes": QUIET_FOR_MIN, "priority": str(priority)}
+
+
 def in_hand_no_more(incident: int, rule_id: str, entities: list | str) -> dict:
     """The villa told that VESTA's alert `incident` of rule `rule_id` on `entities` is closed: it leaves
     sensor.vesta_alerts_in_hand, so the same problem back rings. No run is named: no rule's repeats are touched (a run

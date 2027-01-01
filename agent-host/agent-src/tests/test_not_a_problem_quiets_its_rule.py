@@ -68,7 +68,13 @@ def press(v, option="not_a_problem"):
 
 
 def quiets() -> list[dict]:
-    return [d for t, d in Villa.events if t == QUIET_EVENT]
+    """What the automation's runs were told."""
+    return [d for t, d in Villa.events if t == QUIET_EVENT and "incident_id" in d]
+
+
+def kept() -> list[dict]:
+    """What the villa was told to keep of an alert closed "Not a problem": no run is named."""
+    return [d for t, d in Villa.events if t == QUIET_EVENT and "incident_id" not in d]
 
 
 def test_not_a_problem_on_telegram_tells_the_rules_run_to_stop_until_the_problem_is_over(agent):
@@ -81,6 +87,8 @@ def test_not_a_problem_on_telegram_tells_the_rules_run_to_stop_until_the_problem
     # the close that holds: told once more, with no end but the problem's own (owner, 2026-12-31: a stopped agent never
     # leaves an alert silent, but "Not a problem" stays silent)
     assert quiets() == [timed, {k: v for k, v in timed.items() if k != "for_minutes"}], quiets()
+    # and last, kept at the villa, so its automation started again does not send it (owner, 2027-01-01)
+    assert kept() == [{k: v for k, v in timed.items() if k != "incident_id"}] and Villa.events[-1][1] == kept()[0]
 
 
 def test_a_done_tells_the_rule_nothing_more(agent):
