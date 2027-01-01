@@ -758,8 +758,8 @@ def build_pack(registry: dict, helpers: list[dict], states: dict | None = None,
                  "statistics": "permanent",
                  "agent_feature_store_months": 24,
                  "photos_days": limit("villa.photos_days", 30, unit="days", group="keep", lo=1, hi=3650,
-                                      says="How many days of camera pictures are kept, as the reports' footer says it.",
-                                      reached="Older pictures are gone.", told="person")}
+                                      says="Retention period of camera images stated in the report footer.",
+                                      reached="Earlier images are unavailable.", told="person")}
     pack = KnowledgePack(
         villa=villa or cfg.get("location_name") or "villa",
         time_zone=cfg.get("time_zone") or "UTC",

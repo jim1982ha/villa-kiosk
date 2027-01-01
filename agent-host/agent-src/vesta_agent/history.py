@@ -75,9 +75,8 @@ class History:
         for r in self.db.execute("select id, at, place, what, target, undone_by, before is not null as had_before, "
                                  "after is not null as had_after from changes order by id desc limit ?", (most or limit(
                                      "page.changes_listed", 200, unit="changes", group="keep", lo=20, hi=5000,
-                                     says="How many changes made on the VESTA Agent page Overview › Page changes "
-                                          "lists.",
-                                     reached="Older changes are not listed.", told=""),)):
+                                     says="Number of entries displayed in the change log.",
+                                     reached="Earlier entries are not listed.", told=""),)):
             d = dict(r)
             d["target"] = json.loads(d["target"])
             d["chip"] = self.CHIPS.get(d["place"], "")
@@ -145,17 +144,17 @@ def _say(path: str) -> str:
         return OWN[parts[1]][0]
     if parts[:2] == ["tool_access", "fm"] and len(parts) == 3:
         g = HA_GROUPS.get(parts[2], (OWN.get(parts[2], (parts[2],))[0],))[0]
-        return f"The facility manager may use: {g}"
+        return f"Facility Manager permission: {g}"
     if parts[:2] == ["settings", "jobs"] and len(parts) >= 3:
         return f"{parts[2]}: " + {"profile": "brain", "limit_usd": "limit per run (US$)"}.get(parts[-1], parts[-1]) \
             if len(parts) == 4 else f"AI job {parts[2]}"
     if parts[:2] == ["settings", "skill_brains"] and len(parts) == 3:
-        return f"Brain of the {parts[2]} skill's AI jobs"
+        return f"AI profile, {parts[2]} skill"
     if parts[:2] == ["settings", "skill_ai"] and len(parts) >= 3:
-        return (f"{parts[2]} skill's AI jobs: " + {"brain": "brain", "limit_usd": "limit per run (US$)"}.get(parts[3], parts[3])
-                if len(parts) == 4 else f"Brain and limit of the {parts[2]} skill's AI jobs")
+        return (f"{parts[2]} skill's AI jobs: " + {"brain": "AI profile", "limit_usd": "cost limit per run (US$)"}.get(parts[3], parts[3])
+                if len(parts) == 4 else f"AI profile and cost limit, {parts[2]} skill")
     if parts[:2] == ["settings", "keep"] and len(parts) == 3:
-        return f"Records kept: {parts[2].replace('_', ' ')}"
+        return f"Record retention: {parts[2].replace('_', ' ')}"
     if parts[0] == "languages" and len(parts) == 2:
         return f"{WORDS['languages']} of chat {parts[1]}"
     if parts[0] == "allowed_services" and len(parts) >= 2:

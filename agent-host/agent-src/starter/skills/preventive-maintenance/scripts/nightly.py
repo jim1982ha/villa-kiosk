@@ -62,30 +62,24 @@ import endings as E  # noqa: E402  (how a fault ends: one table, the 5-minute re
 
 # The night check's reading windows written in code, set on the Limits tab (vesta_shared.limits)
 WINDOW_MARGIN_DAYS = limit("night.window_margin_days", 2, unit="days", group="read", lo=0, hi=14,
-                           says="How many extra days of each pump's hourly power are read before the days that set "
-                                "its normal and the days that confirm a finding.",
-                           reached="Days before this window are not read for the night check's power figures.", told="")
+                           says="Additional days of hourly pump power retrieved before the baseline period.",
+                           reached="Earlier days are not retrieved.", told="")
 RAW_POWER_DAYS = limit("night.raw_power_days", 1, unit="days", group="read", lo=1, hi=7,
-                       says="How many days of second-by-second power are read to find each run of a pump and how "
-                            "much it weakened.",
-                       reached="Runs before this window are not judged for weakening.", told="")
+                       says="Period of detailed power data used to identify pump runs and power loss.",
+                       reached="Earlier runs are not analyzed.", told="")
 BATTERY_READ_DAYS = limit("night.battery_read_days", 14, unit="days", group="read", lo=2, hi=90,
-                          says="How many days of daily battery levels the night check reads to see a battery "
-                               "falling.",
-                          reached="A battery's trend is judged on these days only, whatever its trend setting says.",
+                          says="Period of daily battery levels retrieved by the nightly check.",
+                          reached="The battery trend is limited to this period.",
                           told="")
 LEVEL_READ_DAYS = limit("night.level_read_days", 2, unit="days", group="read", lo=1, hi=30,
-                        says="How many days of hourly temperature and humidity the night check reads against each "
-                             "room's maximum.",
-                        reached="Older highs are not looked at.", told="")
+                        says="Period of hourly temperature and humidity data compared with room maximums.",
+                        reached="Earlier values are not included.", told="")
 MIN_RUN_MINUTES = limit("night.min_run_minutes", 30, unit="minutes", group="detect", lo=1, hi=600,
-                        says="The shortest pump run the night check judges for losing power during the run.",
-                        reached="Shorter runs are never judged for weakening; nobody is told.", told="")
+                        says="Minimum pump run duration for power loss analysis.",
+                        reached="Shorter runs are not analyzed.", told="")
 PEOPLE_READ_DAYS = limit("night.people_read_days", 10, unit="days", group="read", lo=1, hi=30,
-                         says="How many days of the villa's empty sensor the night check reads to count, hour by hour, "
-                              "when each device ran with someone in and while the villa was empty.",
-                         reached="Older days are kept from earlier nights; a day before the villa's own history is "
-                                 "never counted.", told="")
+                         says="Period of occupancy data retrieved to analyze device operation by occupancy.",
+                         reached="Earlier days are taken from previous checks.", told="")
 
 STATE_RULES, EVENT_RULES = R.STATE_RULES, R.EVENT_RULES     # every rule described once: rules.RULES
 

@@ -38,8 +38,8 @@ CONTINUE = "Continue exactly where you stopped. Do not repeat what you already w
 
 def status_timeout_s() -> float:
     return limit("chat.status_check_timeout_s", 60, unit="seconds", group="run", lo=5, hi=600,
-                 says="How long the skill check that reads the villa's status before each chat answer may take.",
-                 reached="The AI is told the check could not run just now, and says so if asked.", told="ai")
+                 says="Maximum duration of the villa status check before a chat reply.",
+                 reached="The AI is informed that the status is unavailable.", told="ai")
 
 
 def is_guest(person) -> bool:

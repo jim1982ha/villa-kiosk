@@ -125,8 +125,8 @@ def out_files(out_root: str, runs: int | None = None) -> list[tuple[str, float]]
         recent = sorted((d for d in os.listdir(runs_dir) if os.path.isdir(os.path.join(runs_dir, d))),
                         key=lambda d: os.path.getmtime(os.path.join(runs_dir, d)), reverse=True)[:runs or limit(
                             "skills.test_runs_offered", 10, unit="runs", group="keep", lo=1, hi=200,
-                            says="How many report runs an Offline Test on the Skills tab may read the files of.",
-                            reached="Older runs' files are not offered.", told="")]
+                            says="Number of report runs available as input for an Offline Test.",
+                            reached="Files of earlier runs are not available.", told="")]
     except OSError:
         recent = []
     for d in recent:
@@ -170,8 +170,8 @@ VILLA_PREFIX = "villa."
 #: the files a skill is made of: never deleted from the page (the page hid the button, the server allowed it, review 9)
 REQUIRED_FILES = ("SKILL.md", "skill.yaml")
 #: The events a skill's on_event answers, and how the page names each (when_it_runs).
-HOOK_EVENTS = {"critical_event": "a VESTA automation's critical alert", "voice_message": "a voice message",
-               "answer_aloud": "a spoken answer's voice"}
+HOOK_EVENTS = {"critical_event": "Critical alert", "voice_message": "Voice message",
+               "answer_aloud": "Spoken reply"}
 JOB_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,40}$")
 JOB_TARGETS = ROLES
 
@@ -345,27 +345,26 @@ def when_it_runs(sk: Skill) -> list[dict]:
         # its rhythm is a setting (scheduler.every, jobs.every_minutes): the row says it as it is now, and links to it
         from .scheduler import every
         n = int(every().total_seconds() // 60)
-        acts.append(row(f"every {n} minute{'s' if n != 1 else ''}", script=sk.every_5_min, every=True))
+        acts.append(row(f"Every {n} minute{'s' if n != 1 else ''}", script=sk.every_5_min, every=True))
     acts += [row(HOOK_EVENTS.get(ev, ev), script=cmd) for ev, cmd in sk.on_event.items()]
     if sk.on_reply:
-        acts.append(row("an answer to one of its alerts", script=sk.on_reply))
+        acts.append(row("Response to an alert", script=sk.on_reply))
     if sk.before_answer:
-        acts.append(row("before every answer in a chat", script=sk.before_answer))
+        acts.append(row("Before each chat reply", script=sk.before_answer))
     if sk.reads_history:
-        acts.append(row("when the AI reads a device's history", script=sk.reads_history))
+        acts.append(row("AI retrieval of device history", script=sk.reads_history))
     if sk.translate:
         # ⚠️ THE CHATS' BRAIN, NOT A JOB (owner, 2026-10-23): said as what it uses, never with the "AI job" chip
-        acts.append(row("an alert card in non-english",
-                        note=f"its text put in the chat's language by the AI, with the Chat answers brain and limit "
-                             f"({where('ai')}; what it keeps in {where('translations')})"))
+        acts.append(row("Alert card in another language",
+                        note=f"AI translation with the profile and limit for chat replies "
+                             f"({where('ai')}). Storage: {where('translations')}"))
     # a command skill's row says how it is used, in the skill's own words (`usage`, an example — owner, 2026-10-19:
     # "only when a person writes /proposal" said neither what to write nor when it applies)
     # and its button (`offer`), which is the command typed for the person: the same row, said (0.12.271)
-    pressed = (f" (or presses “{sk.offer['label']}” under a reply that suggests it"
-               + (" or that looked into what happened" if sk.offer_after else "") + ")") if sk.offer else ""
-    acts.append(row("in a chat", note=(f"only when a person writes /{sk.command}{pressed}, for example: {sk.usage}"
-                                       if sk.usage else f"only when a person writes /{sk.command}{pressed}") if sk.command
-                    else "when a person asks about it"))
+    pressed = (f" or button “{sk.offer['label']}”") if sk.offer else ""
+    acts.append(row("Chat request", note=(f"Command /{sk.command}{pressed}. Example: {sk.usage}"
+                                       if sk.usage else f"Command /{sk.command}{pressed}") if sk.command
+                    else "On user request"))
     return acts
 
 
@@ -423,8 +422,8 @@ def parse_skill(name: str, path: str) -> Skill:
         sk.command, sk.also = cmds[0], cmds[1:]
         sk.usage = str(raw.get("usage") or "").strip()[:limit(
             "skills.usage_chars", 200, unit="characters", group="text", lo=40, hi=2000,
-            says="The longest \"how to use it\" line of a skill's command, as Telegram's command menu shows it.",
-            reached="The rest of the line is cut.", told="")]
+            says="Maximum length of a command description in the Telegram command menu.",
+            reached="Excess text is removed.", told="")]
         if raw.get("brain") is not None:
             if str(raw["brain"]) not in BRAINS:
                 raise SkillError(f"brain: {raw['brain']} is not one of {', '.join(BRAINS)}")
@@ -452,8 +451,8 @@ def parse_skill(name: str, path: str) -> Skill:
         sk.offer_after = tuple(t.strip() for t in after)
         sk.offer = {k: v.strip()[:limit(
                 "skills.offer_label_chars", 60, unit="characters", group="text", lo=10, hi=64,
-                says="The longest text of a button a reply offers (\"🔎 Investigate this\").",
-                reached="The rest of the text is cut.", told="")] for k, v in offer.items()}
+                says="Maximum length of a button label in a reply.",
+                reached="Excess text is removed.", told="")] for k, v in offer.items()}
     deliver = raw.get("deliver") or {}
     if deliver:
         if not sk.command:
@@ -1155,8 +1154,8 @@ def validate_script_args(skill: Skill | None, skill_name: str, script: str, args
                 raise ToolError(f"{os.path.basename(v)} does not exist yet in the out folder.")
         elif kind == "text":
             most = limit("skills.text_arg_chars", 200, unit="characters", group="ai", lo=20, hi=5000,
-                         says="The longest text the AI may pass to a skill script as one of its settings.",
-                         reached="That script is not run; the AI is told the text is too long.", told="ai")
+                         says="Maximum length of a text parameter passed by the AI to a skill script.",
+                         reached="The script is not executed; the AI is informed.", told="ai")
             if v.startswith("-") or len(v) > most:
                 raise ToolError(f"{a} takes a short text.")
         final += [a, v]
@@ -1316,9 +1315,8 @@ def injected(settings, skill: Skill, script: str) -> list[str]:
 def script_timeout_s() -> int:
     """How long one skill script may run when its skill names no time of its own."""
     return limit("skills.script_timeout_s", 900, unit="seconds", group="run", lo=30, hi=7200,
-                 says="How long one skill script may run (the AI's, a scheduled job's step) when its skill names no "
-                      "time of its own.",
-                 reached="The script is stopped and counts as failed; the AI or the job is told.", told="ai")
+                 says="Default maximum duration of a skill script.",
+                 reached="The script stops and is recorded as failed; the AI or job is informed.", told="ai")
 
 
 def run_script(settings, skill: Skill, script: str, args: list[str], timeout: int | None = None) -> tuple[int, str, str]:
@@ -1355,9 +1353,8 @@ def run_script(settings, skill: Skill, script: str, args: list[str], timeout: in
             script_user.after_run(settings)
         out, err = (_printed(f) for f in (fout, ferr))
     lines = limit("errors.script_stderr_lines", 5, unit="lines", group="ai", lo=1, hi=200,
-                  says="Lines of a failed script's own error output kept with its answer (what the AI and the page "
-                       "read).",
-                  reached="Only the last lines are kept.", told="")
+                  says="Number of error output lines provided with the result of a failed script.",
+                  reached="The last lines are retained.", told="")
     return p.returncode, (out or "").strip(), "\n".join((err or "").strip().splitlines()[-lines:])
 
 

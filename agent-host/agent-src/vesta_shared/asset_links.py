@@ -22,13 +22,11 @@ FILE = "asset_links.yaml"
 #: it takes, what it is used for). The page's words, the one table: the page keeps no copy.
 ROLES: dict[str, tuple[str, str, str, str]] = {
     "schedule": ("schedule", "Schedule", "schedule",
-                 "The hours it should run each day: the night check compares them with the hours it ran (the run-hours "
-                 "check), and a device with one counts as a motor."),
-    "baseline": ("baseline_helper", "Normal power", "input_number",
-                 "Its normal running power: above a share of it the device counts as running, for the night check and "
-                 "the energy figures, and a device with one counts as a motor."),
-    "counter": ("counter", "Run hours", "counter",
-                "A count of its hours of running: a device with one counts as a motor."),
+                 "Planned daily operating hours, compared nightly with actual hours. Sets the device type to Motor."),
+    "baseline": ("baseline_helper", "Normal Power", "input_number",
+                 "Nominal operating power, used to determine whether the device is running. Sets the device type to Motor."),
+    "counter": ("counter", "Operating Hours", "counter",
+                "Cumulative operating hours. Sets the device type to Motor."),
 }
 
 #: what the file says of itself, above the choices

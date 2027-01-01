@@ -65,9 +65,8 @@ def not_kept(what: str, kept_from_words: str, days: float) -> str:
 def figure_period(start: datetime, end: datetime) -> str:
     """Hourly figures for up to a week, a figure a day beyond (a month of hours is 720 lines to read)."""
     days = limit("history.hourly_figures_days", 7, unit="days", group="read", lo=1, hi=90,
-                 says="For a period older than the detail kept, up to how many days the long-term figures are read one "
-                      "an hour; a longer period gets one a day.",
-                 reached="A longer period is read one figure a day.", told="ai")
+                 says="Maximum period for which long-term statistics are retrieved as hourly values.",
+                 reached="Longer periods are retrieved as daily values.", told="ai")
     return "hour" if (end - start) <= timedelta(days=days) else "day"
 
 

@@ -203,10 +203,9 @@ def live_params(client, store, max_age_minutes: float | None = None, now=None,
     now = now or datetime.now(timezone.utc)
     if max_age_minutes is None:
         max_age_minutes = limit("params.cache_minutes", 10, unit="minutes", group="keep", lo=0, hi=1440,
-                                says="How long the skills reuse the villa's settings (its helpers) before reading them "
-                                     "again.",
-                                reached="They are read again; if the villa's system does not answer, the last copy is "
-                                        "used, however old.", told="")
+                                says="Interval for retrieval of villa settings (helpers) by the skills.",
+                                reached="Settings are retrieved again; the last copy is used if the villa's system "
+                                        "is not available.", told="")
     kept = store.cache_get(PARAMS_CACHE) or {}
     try:
         fresh = kept and now - datetime.fromisoformat(kept["at"]) < timedelta(minutes=max_age_minutes)

@@ -47,7 +47,7 @@ def test_a_skill_switched_off_on_the_page_is_off_for_the_agent_and_undone(ui):
         return st, rows, hist, st2
     st, rows, hist, st2 = call(ui, fn)
     assert st == 200 and next(r for r in rows if r["name"] == "villa-concierge")["off"]
-    assert hist[0]["place"] == "Skills" and hist[0]["what"] == "villa-concierge switched off"
+    assert hist[0]["place"] == "Skills" and hist[0]["what"] == "villa-concierge deactivated"
     assert st2 == 200 and "villa-concierge" not in Policy.load(ui.policy_path).skills_off
 
 
@@ -237,7 +237,7 @@ def test_rules_tools_are_served_from_the_agents_list(ui):
     assert {r["key"] for r in t["roles"]} >= {"cameras", "create_ticket"}
     # each row says which tab its switch comes from (owner, 2026-10-19: the 11 rows mixed the two tabs unsaid)
     by = {r["key"]: r["from"] for r in t["roles"]}
-    assert by["cameras"] == "Villa system tools" and by["create_ticket"] == "Agent tools"
+    assert by["cameras"] == "Villa System Tools" and by["create_ticket"] == "Agent Tools"
     assert "(${g.from})" in page_js()                          # and the table draws it beside the name
     shutil.rmtree(ui.data_dir)
 
@@ -294,7 +294,7 @@ def test_add_them_sets_every_missing_ai_job_with_its_starter_values_in_one_recor
     assert s["skill_ai"] == {"reports": {"brain": "auto", "limit_usd": 2.0}} and "jobs" not in s
     assert all(j["skill_ai"] == {"brain": "auto", "limit_usd": 2.0} for j in jobs)
     assert s["web_search"] is True and \
-        hist[0]["what"] == "AI jobs added: fm-daily, fm-weekly, owner-monthly"
+        hist[0]["what"] == "AI jobs configured: fm-daily, fm-weekly, owner-monthly"
 
 
 def test_switch_on_turns_each_kind_of_tool_on_where_its_switch_is(ui):
@@ -335,7 +335,7 @@ def test_the_rules_form_says_every_switch_on_or_off_and_writes_the_files_shape_b
     # the page's history says the change from what was in force: off (left out) to on, and nothing for a group written
     # as its default
     from vesta_agent.history import policy_change
-    assert policy_change("", "tool_access:\n  fm:\n    cameras: true\n") == "The facility manager may use: Cameras: off → on"
+    assert policy_change("", "tool_access:\n  fm:\n    cameras: true\n") == "Facility Manager permission: Cameras: off → on"
     assert policy_change("", "tool_access:\n  fm:\n    cameras: false\n    logs: true\n") == "comments or layout only"
     assert yaml.safe_load(apply_form("", to_form(""))) in (None, {})                       # nothing written by default
 

@@ -640,7 +640,7 @@ visit_home:
 # "Same time as the last 4 evenings (18:18–18:33)": the part of the day of the visit's start, each from the villa's
 # hour `starts_at_hour` (to the next one's)
 same_time_morning:
-  starts_at_hour: 5  # The villa's hour (0 to 23) from which a visit's start counts as morning in its "same time" line.
+  starts_at_hour: 5  # Start hour (0 to 23) of the morning period in recurrence notes.
   en: "Same time as the last {n} mornings ({span})"
   fr: "Même heure que les {n} derniers matins ({span})"
   id: "Jam yang sama seperti {n} pagi terakhir ({span})"
@@ -652,7 +652,7 @@ same_time_morning:
   ja: "直近 {n} 回の朝と同じ時刻（{span}）"
   ko: "최근 {n}번의 아침과 같은 시간 ({span})"
 same_time_afternoon:
-  starts_at_hour: 12  # The villa's hour (0 to 23) from which a visit's start counts as afternoon in its "same time" line.
+  starts_at_hour: 12  # Start hour (0 to 23) of the afternoon period in recurrence notes.
   en: "Same time as the last {n} afternoons ({span})"
   fr: "Même heure que les {n} derniers après-midi ({span})"
   id: "Jam yang sama seperti {n} siang terakhir ({span})"
@@ -664,7 +664,7 @@ same_time_afternoon:
   ja: "直近 {n} 回の午後と同じ時刻（{span}）"
   ko: "최근 {n}번의 오후와 같은 시간 ({span})"
 same_time_evening:
-  starts_at_hour: 17  # The villa's hour (0 to 23) from which a visit's start counts as evening in its "same time" line.
+  starts_at_hour: 17  # Start hour (0 to 23) of the evening period in recurrence notes.
   en: "Same time as the last {n} evenings ({span})"
   fr: "Même heure que les {n} derniers soirs ({span})"
   id: "Jam yang sama seperti {n} sore terakhir ({span})"
@@ -676,7 +676,7 @@ same_time_evening:
   ja: "直近 {n} 回の夕方と同じ時刻（{span}）"
   ko: "최근 {n}번의 저녁과 같은 시간 ({span})"
 same_time_night:
-  starts_at_hour: 22  # The villa's hour (0 to 23) from which a visit's start counts as night in its "same time" line.
+  starts_at_hour: 22  # Start hour (0 to 23) of the night period in recurrence notes.
   en: "Same time as the last {n} nights ({span})"
   fr: "Même heure que les {n} dernières nuits ({span})"
   id: "Jam yang sama seperti {n} malam terakhir ({span})"

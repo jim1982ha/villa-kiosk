@@ -100,7 +100,7 @@ def test_a_schedule_chosen_on_the_page_is_the_one_the_night_check_reads_none_swi
     assert BY_KIND["links"].chosen(s.config_dir) == {SLUG: {"schedule": OTHER}}
     (change,) = files.history.rows(5)
     assert change["place"] == "Knowledge" and change["what"] == \
-        "Example pool pump: Schedule set to Example filtration hours (found by name: Example pump plan)"
+        "Example pool pump: Schedule set to Example filtration hours (detected: Example pump plan)"
     assert KnowledgePack.load(s.pack_path).assets[SLUG]["schedule"] == OTHER
     assert _expected(monkeypatch, s.pack_path)[0]["monday"] == 4.0
 
@@ -116,7 +116,7 @@ def test_a_schedule_chosen_on_the_page_is_the_one_the_night_check_reads_none_swi
     assert _row(card)["links"]["schedule"]["source"] == "guessed"
     assert BY_KIND["links"].chosen(s.config_dir) == {}
     assert _expected(monkeypatch, s.pack_path)[0]["monday"] == 4.0
-    assert files.history.rows(5)[0]["what"] == "Example pool pump: Schedule back to the one found, Example pump plan"
+    assert files.history.rows(5)[0]["what"] == "Example pool pump: detected Schedule restored, Example pump plan"
 
     # Undo (Overview › Page changes) puts the None back, through the same writer
     files.undo(files.history.rows(5)[0]["id"])

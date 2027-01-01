@@ -145,8 +145,8 @@ class ChatJobs:
         updated "went quiet"): only a job's waiting message was kept, a question being answered lived in memory only."""
         async with self.work.kept(Item(ANSWER, ANSWER_NAME, chat=int(chat), asked=" ".join(str(asked).split())[:limit(
             "jobs.asked_chars", 80, unit="characters", group="text", lo=20, hi=2000,
-            says="How much of a question an answer in progress shows on the Overview.",
-            reached="The rest of the question is cut.", told="")])):
+            says="Maximum length of a request displayed for a reply in progress.",
+            reached="Excess text is removed.", told="")])):
             yield
 
     async def recover(self) -> int:

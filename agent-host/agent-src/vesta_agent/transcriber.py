@@ -91,16 +91,14 @@ DOWN = "Voice messages can't be written out right now. Please write it."
 def timeout_s() -> int:
     """The one clock of a voice message: from the skill preparing its audio to the last attempt's answer."""
     return limit("voice.timeout_s", 120, unit="seconds", group="run", lo=20, hi=600,
-                 says="How long a voice message may take to be written out: the skill preparing it, then each way "
-                      "of writing it out in turn, each with the time left.",
-                 reached="The voice message is not understood; the person is told.", told="person")
+                 says="Maximum duration of voice message transcription, all methods.",
+                 reached="The message is not transcribed; the user is informed.", told="person")
 
 
 def connect_s() -> float:
     return limit("voice.whisper_connect_s", 3, unit="seconds", group="run", lo=1, hi=30,
-                 says="How long the Agent waits to reach the speech-to-text service (Whisper) directly with a voice "
-                      "message (never more than the voice message has left).",
-                 reached="The voice message goes to the next way of writing it out.", told="")
+                 says="Maximum connection time to the speech-to-text service (Whisper).",
+                 reached="The next transcription method is used.", told="")
 
 
 class Heard(NamedTuple):

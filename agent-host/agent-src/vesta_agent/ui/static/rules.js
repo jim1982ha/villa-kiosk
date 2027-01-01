@@ -41,18 +41,18 @@ export function rulesFile(doc) {
   const probs = h("div");
   // the one file editor (viewer.fileEditor), as a skill's files: formatted by default, Tab indents, one save
   const toFix = h("div");
-  const shown = (list) => fill(toFix, list.length ? problemsBox(list, "To fix in this file:") : null);
+  const shown = (list) => fill(toFix, list.length ? problemsBox(list, "Errors in policy.yaml:") : null);
   // after a save the box says what is still to fix in the file as saved, not what was when the page opened
   const ed = fileEditor("policy.yaml", async (text, rev) => {
     const res = await api("PUT", "api/policy/text", { text, rev });
     if (res && res.problems) shown(res.problems);
     return res;
   }, probs);
-  setBar({ save: () => ed.save("policy.yaml saved. The agent uses it within seconds."), discard: () => rules("file"),
-           idle: "Everything, including what the forms do not show." });
+  setBar({ save: () => ed.save("Changes Saved Successfully"), discard: () => rules("file"),
+           idle: "Complete file, including parameters not available in the forms." });
   shown(doc.problems);
   fill($view, toFix, probs,
-    card("policy.yaml", "Comments start with #. Every save is checked with the agent's own rules first.",
+    card("policy.yaml", "Lines starting with # are comments. The file is validated before saving.",
       h("div", { class: "file-bar" }, ed.view.toggle), ed.ta, ed.view.box));
   ed.set(doc.text, doc.rev);
 }
@@ -67,11 +67,11 @@ export function rulesForms(doc, jobs = [], tools = null) {
   // owner, 2026-10-07: the switch came first, and a line repeated what the (i) says); how long an Approve button
   // works sits with the services that ask for one (Allowed actions)
   const acting = cardWith(toggle(f.act_enabled, (v) => { f.act_enabled = v; markDirty(); }, W("act_enabled")), place("acting"),
-    `Off: the agent informs only, and never offers to do anything. On: it may act, within the agent rules below; every action still goes through "${place("actions")}".`,
+    `Inactive: information only, no actions proposed. Active: actions permitted as defined in ${place("actions")}.`,
     // what the owner must watch in the villa's critical automations (owner, 2026-10-17, after the 14:41 alert storm: a
     // newer rule template reached an older Agent; 2026-10-18, in his words: what to pay attention to, never the inside —
     // and the #41/#55 entity-ID change, which the desk now closes itself: desk.rule_gone)
-    h("div", { class: "muted" }, "Install VESTA Agent updates as soon as they're offered: an update to the villa's critical automations may need the matching Agent. Changing a critical automation's entity ID closes its open alert; its title can change freely."));
+    h("div", { class: "muted" }, "Install VESTA Agent updates when available: critical automations may require the corresponding version. Changing the entity ID of a critical automation closes its open alert; changing its title has no effect."));
 
   // the AI
   const sel = (opts, value, set, label) => dropdown(Object.entries(opts), value, (v) => { set(v); markDirty(); }, label);
@@ -94,21 +94,20 @@ export function rulesForms(doc, jobs = [], tools = null) {
   // the month's ceiling: computed when the (i) of "Limit (US$)" opens, from the limits as they are on the page
   const limitNote = () => {
     const n = jobs.reduce((s, j) => s + ((pairOf(j.skill) || {}).limit_usd || 0) * j.runs_per_month, 0);
-    return `The most ONE reply or ONE run may cost: one chat reply, or one run of a job, not a monthly budget. At their limits, `
-      + `the scheduled runs cost at most about ${usd(n)} a month. Chat replies, and reports asked for in a chat, come on top: `
-      + "see the Costs tab for what was really spent.";
+    return `Maximum cost per chat reply or job run; not a monthly budget. Maximum monthly cost of scheduled runs: approximately ${usd(n)}, `
+      + "excluding chat replies and reports requested in a chat. Actual cost: Costs tab.";
   };
   // a line of the table (core.table): its cells, each a node, nodes, or {v, cls, colspan}
   const drawAi = () => aiBody.replaceChildren(
     tableRow([
       // its brain also puts the alert cards in each chat's language (owner, 2026-10-23: "fully integrated … 'inside'
       // the Chat answers", never a job of its own); its line says only "replies in the chats" (owner, 2026-10-23)
-      [h("b", {}, "Chat answers"), h("div", { class: "muted" }, "replies in the chats")],
-      sel(PROFILES, f.settings.profile, (v) => (f.settings.profile = v), "Brain"),
-      limitInput(f.settings.reply_limit_usd, (v) => (f.settings.reply_limit_usd = v), W("settings.reply_limit_usd"), "for each reply"),
+      [h("b", {}, "Chat Replies"), h("div", { class: "muted" }, "All chats")],
+      sel(PROFILES, f.settings.profile, (v) => (f.settings.profile = v), "AI Profile"),
+      limitInput(f.settings.reply_limit_usd, (v) => (f.settings.reply_limit_usd = v), W("settings.reply_limit_usd"), "per reply"),
       // the chats' own setting, on the chats' line (owner, 2026-10-06): their tools are "everything switched on, by
       // role" — said in the (i) of its "AI tools" column
-      // the menu on the line of the brain and the limit, its name under it like theirs ("for each reply"); "Forget
+      // the menu on the line of the brain and the limit, its name under it like theirs ("per reply"); "Forget
       // Translations" is the Knowledge tab's (owner, 2026-10-30: the Rules tab holds only what policy.yaml holds)
       { cls: "with-caption", v: [
         sel(SCHEMA.resets, f.settings.conversation_reset, (v) => (f.settings.conversation_reset = v), W("settings.conversation_reset")),
@@ -120,20 +119,20 @@ export function rulesForms(doc, jobs = [], tools = null) {
     const its = jobs.filter((j) => j.skill === skill);
     const pair = pairOf(skill);
     const what = [h("b", {}, `${skill} skill`),
-      ...its.map((j) => h("div", { class: "muted small" }, `${j.name} · ${j.when_words}${j.on_request ? ", or when asked in a chat" : ""}`))];
+      ...its.map((j) => h("div", { class: "muted small" }, `${j.name} · ${j.when_words}${j.on_request ? ", or on request" : ""}`))];
     // ⚠️ WHO ASKS DECIDES, NEVER THE SKILL (owner, 2026-10-10): on schedule everything switched on; asked for in a
     // chat, what that person may use there. Its skill's list is shown on the skill's page, as what it uses.
-    const got = { cls: "tools-got", v: h("span", { class: "muted" }, "By who asks") };
+    const got = { cls: "tools-got", v: h("span", { class: "muted" }, "Based on requester role") };
     if (!pair) {
-      return tableRow([what, { colspan: 2, v: none("Not set: its AI jobs do not run.") }, got,
-        { cls: "x", v: button("icon", { title: "Set this skill's AI jobs", onclick: () => {
+      return tableRow([what, { colspan: 2, v: none("Not configured: AI jobs not executed") }, got,
+        { cls: "x", v: button("icon", { title: "Configure AI Jobs", onclick: () => {
           f.settings.skill_ai[skill] = { ...its[0].skill_default }; drawAi(); markDirty(); } }, "+") }]);
     }
     return tableRow([what,
-      sel(PROFILES, pair.brain, (v) => (own(skill).brain = v), `Brain of the ${skill} skill's AI jobs`),
-      limitInput(pair.limit_usd, (v) => (own(skill).limit_usd = v), `Limit per run of the ${skill} skill's AI jobs (USD)`, "for each run"),
+      sel(PROFILES, pair.brain, (v) => (own(skill).brain = v), `AI profile, ${skill} skill`),
+      limitInput(pair.limit_usd, (v) => (own(skill).limit_usd = v), `Limit per run (US$), ${skill} skill`, "per run"),
       got,
-      { cls: "x", v: button("icon", { title: "Stop this skill's AI jobs", onclick: () => {
+      { cls: "x", v: button("icon", { title: "Remove AI Job Configuration", onclick: () => {
         delete f.settings.skill_ai[skill];
         // an older file's entries for them go too, or they would still be read
         for (const j of its) if (f.settings.jobs) delete f.settings.jobs[j.name];
@@ -142,9 +141,9 @@ export function rulesForms(doc, jobs = [], tools = null) {
         drawAi(); markDirty(); } }, "×") }]);
   }
   drawAi();
-  const ai = card(place("ai"), "Which brain answers the chats and runs each skill's AI jobs, and the most ONE reply or ONE run may cost (one chat reply, or one run of any AI job of a skill, not a monthly budget; one brain and one limit for all the AI jobs of a skill), and which tools a report gets: what the person who asks may use (on schedule, everything switched on). A reply that reaches its limit stops and offers Continue; a report that reaches it is still sent with what is done. A skill that is not set does not run its AI jobs.",
-    table(["Chat or skill", "Brain", withInfo("Limit (US$)", limitNote),
-      withInfo(place("tools"), `Every answer and every report gets the tools switched on in ${where("tools")}, by the role of the person who asks: the owner everything, the facility manager (and anyone in a group listed for the facility manager) less what ${where("tools")} refuses them. A report on schedule gets everything switched on. A skill's own list limits nothing: the AI works without what a run lacks.`),
+  const ai = card(place("ai"), "AI profile and cost limit for chat replies and for the AI jobs of each skill. At the limit, a chat reply stops and offers Continue; a report is issued with the completed content. AI jobs of skills not configured are not executed.",
+    table(["Function", "AI Profile", withInfo("Limit (US$)", limitNote),
+      withInfo(place("tools"), `Tools available per run, based on the requester's role (${where("tool_roles")}). Owner and scheduled reports: all active tools. Facility Manager, including groups listed for that role: active tools permitted for the role.`),
       ""], aiBody, { cls: "ai", widths: ["30%", "22%", "15%", null, "44"] }));
   const missing = jobs.filter((j) => !j.skill_ai).map((j) => j.name);      // the agent's answer (server._jobs)
 
@@ -155,12 +154,12 @@ export function rulesForms(doc, jobs = [], tools = null) {
   // a role's pill on ONE line (owner, 2026-11-03: "rename Facility Manager to FM if the pill width can't fit Facility
   // Manager on 1 line"): its long words while they fit, else the alert card's short ones (server._people role_short)
   const peopleRows = (doc.people || []).map((p) => [p.name, fitWords(chip(p.role), p.role, p.role_short), p.language]);
-  const people = card(W("people"), `Set in ${doc.lists_where}, each chat with its language. Every chat in its lists gets the messages of its list's role, in its language, and acts with that role: a person's private chat, or a group, where everyone acts with the group's role; a chat in both lists has both. A person must have sent /start to the bot once before it can write to them. The agent reads the lists and never edits them.`,
+  const people = card(W("people"), `Maintained in ${doc.lists_where}; read-only on this page. Each chat receives the messages of its assigned role, in its language. All members of a group act with the role of the group; a chat in both lists holds both roles. Prerequisite: the user has sent /start to the bot.`,
     peopleRows.length
       ? table(["Name", "Role", "Language"], peopleRows, { widths: ["40%", "30%", null] })
       : none(doc.lists_read
-        ? `None. The lists name no Telegram chat: the agent answers nobody and posts nowhere. Set them in ${doc.lists_where}.`
-        : `None. Empty until the lists are set in ${doc.lists_where}.`, "p"));
+        ? `No Telegram chats assigned. Messages are not sent or answered. Maintenance: ${doc.lists_where}.`
+        : `No lists available. Maintenance: ${doc.lists_where}.`, "p"));
 
   // devices: chosen from the villa's own, by name (owner, 2026-10-01: "free form text inputs are not
   // suitable"). A box like a menu shows what is chosen; it opens a list with a search and a checkbox per
@@ -169,7 +168,7 @@ export function rulesForms(doc, jobs = [], tools = null) {
     const box = h("div", { class: "picker" });
     const shown = h("button", { type: "button", class: "picker-box", "aria-haspopup": "listbox" });
     const panel = h("div", { class: "picker-panel" });
-    const search = h("input", { type: "search", placeholder: "Search by name, room or id…", "aria-label": "Search devices" });
+    const search = h("input", { type: "search", placeholder: "Search by Name, Room or ID", "aria-label": "Search Devices" });
     const list = h("div", { class: "picker-list", role: "listbox", "aria-multiselectable": String(!one) });
     const pool = ENT.list.filter((e) => !domains || domains.includes(e.id.split(".")[0]));
     const label = (id) => (ENT.byId[id] ? ENT.byId[id].name : id);
@@ -177,13 +176,13 @@ export function rulesForms(doc, jobs = [], tools = null) {
       const cur = get();
       shown.replaceChildren(cur.length
         ? h("span", { class: "picker-chosen" }, cur.map((id) => chip(label(id), ENT.byId[id] ? "" : "alert", id)))
-        : none(one ? "None, choose one…" : "None, choose…"),
+        : none(one ? "Select Device" : "Select Devices"),
         h("span", { class: "caret" }, "▾"));
     };
     const drawList = () => {
       const cur = get();
       const q = search.value.trim().toLowerCase();
-      const rows = [...cur.filter((id) => !ENT.byId[id]).map((id) => ({ id, name: id, area: "not found in the villa's system" })),
+      const rows = [...cur.filter((id) => !ENT.byId[id]).map((id) => ({ id, name: id, area: "Not found in the villa's system" })),
                     ...pool].filter((e) => !q || `${e.name} ${e.area} ${e.id}`.toLowerCase().includes(q));
       list.replaceChildren(...rows.slice(0, 300).map((e) => {
         const on = cur.includes(e.id);
@@ -199,8 +198,8 @@ export function rulesForms(doc, jobs = [], tools = null) {
         markDirty(); drawShown();
         if (one) close(); else drawList();
       }));
-      if (!rows.length) list.append(none("No device matches.", "p"));
-      if (rows.length > 300) list.append(h("p", { class: "muted" }, `${rows.length - 300} more: type to narrow the list.`));
+      if (!rows.length) list.append(none("No Matching Devices", "p"));
+      if (rows.length > 300) list.append(h("p", { class: "muted" }, `${rows.length - 300} additional records. Refine the search.`));
     };
     let float = null;
     function close() { if (float) float.close(); }
@@ -213,8 +212,8 @@ export function rulesForms(doc, jobs = [], tools = null) {
     });
     search.addEventListener("input", () => { drawList(); if (float) float.place(); });
     panel.append(search, list,
-      one ? null : h("div", { class: "picker-foot" }, h("span", { class: "muted" }, "Tick as many as needed."),
-                                                    button("", { onclick: close }, "Done")));
+      one ? null : h("div", { class: "picker-foot" }, h("span", { class: "muted" }, "Multiple selection permitted"),
+                                                    button("", { onclick: close }, "Confirm")));
     drawShown();
     box.append(shown);
     return box;
@@ -230,11 +229,11 @@ export function rulesForms(doc, jobs = [], tools = null) {
     const dom = (row[0] || "").split(".")[0];
     const l = listOf[dom];
     // a kind of device that never acts at once (policy.NO_DIRECT_DOMAINS): said here, before the save refuses it
-    if (row[1] === "direct" && dom && (SCHEMA.no_direct || []).includes(dom)) return chip(`never at once for ${dom}`, "alert");
+    if (row[1] === "direct" && dom && (SCHEMA.no_direct || []).includes(dom)) return chip(`Direct execution not permitted: ${dom}`, "alert");
     if (row[1] !== "listed") return none();                 // nothing to choose (its line is left out on a phone)
-    if (!l) return chip(`no list for ${dom || "this service"}`, "alert");
+    if (!l) return chip(`No device list: ${dom || "service"}`, "alert");
     const first = svcRows.find(([k, r]) => r === "listed" && k.split(".")[0] === dom);
-    if (first && first !== row) return h("span", { class: "muted small" }, `same list as ${first[0]}`);
+    if (first && first !== row) return h("span", { class: "muted small" }, `Shared list: ${first[0]}`);
     const box = many(l.key, l.domains);
     box.title = l.hint;
     return box;
@@ -244,41 +243,41 @@ export function rulesForms(doc, jobs = [], tools = null) {
   const ttl = field(W("approval_ttl_minutes").replace(/ \(minutes\)$/, ""),
     h("input", { type: "number", ...bounds("approval_ttl_minutes"), value: f.approval_ttl_minutes, "aria-label": W("approval_ttl_minutes"),
                  oninput: on((t) => (f.approval_ttl_minutes = num(t.value))) }), null,
-    [h("span", {}, "min"), infoButton(W("approval_ttl_minutes"), "An Approve or Refuse button older than this does nothing: the person asks again.")]);
-  const services = cardWith(ttl, place("actions"), "One line per service of the villa's system, and who decides. Anything not listed is refused. Restarts, shell commands, toggles and the like are refused whatever this says. For \"Owner or Facility Manager approval required (Selected devices only)\", select the devices on the same line: the agent asks for approval for those. Any other device of that kind it will not act on at all: it answers that the device is not on the list, and no approval request is sent.",
+    [h("span", {}, "min"), infoButton(W("approval_ttl_minutes"), "Validity period of Approve and Refuse buttons. After expiry, a new request is required.")]);
+  const services = cardWith(ttl, place("actions"), "Authorization by service of the villa's system. Services not listed are refused; restarts, shell commands and toggles are always refused. For \"Owner or Facility Manager approval required (Selected devices only)\", select the devices on the same line: approval is requested for these devices only, and actions on other devices of the same type are refused.",
     ...editTable(svcRows, {
-      add: "Add a service", blank: () => ["", "any"], per: 10,      // 10 lines a page (owner, 2026-10-06)
+      add: "Add Service", blank: () => ["", "any"], per: 10,      // 10 lines a page (owner, 2026-10-06)
       changed: () => { f.allowed_services = Object.fromEntries(svcRows.filter(([k]) => k)); },
-      columns: [{ title: "Service", width: "26%", phone: "ab" }, { title: "Who decides", width: "36%", phone: "cd" }, { title: "Devices it may act on", phone: "ef" }],
+      columns: [{ title: "Service", width: "26%", phone: "ab" }, { title: "Authorization", width: "36%", phone: "cd" }, { title: "Permitted Devices", phone: "ef" }],
       cell: (row, k, touched, refresh) => [
         () => h("input", { type: "text", value: row[0], placeholder: "light.turn_on", "aria-label": "Service",
                            oninput: (e) => { row[0] = e.target.value.trim(); touched(); }, onchange: refresh }),
-        () => dropdown(ruleChoices, row[1], (v) => { row[1] = v; touched(); refresh(); }, "Who decides"),
+        () => dropdown(ruleChoices, row[1], (v) => { row[1] = v; touched(); refresh(); }, "Authorization"),
         () => devicesCell(row),
       ][k](),
     }));
 
-  const devices = card(place("protected"), "Devices that need more care than the agent rules above give them.",
+  const devices = card(place("protected"), "Device-specific restrictions in addition to the permitted actions.",
     h("div", { class: "grid" },
-      field(W("owner_only_entities"), many("owner_only_entities", SCHEMA.actionable), "An action on these waits for the owner's Approve, whoever asks (locks, the gate, the siren)."),
-      field(W("excluded_entities"), many("excluded_entities", null), "Never acted on, never reported (a test device)."),
+      field(W("owner_only_entities"), many("owner_only_entities", SCHEMA.actionable), "Actions require Owner approval regardless of requester, for example locks, gate, siren."),
+      field(W("excluded_entities"), many("excluded_entities", null), "Excluded from actions and reports, for example test devices."),
       // the VESTA Kiosk's "Asleep between reports" and the hidden devices are the Knowledge tab's (owner, 2026-10-30)
       field(W("siren_entity"), picker(() => (f.siren_entity ? [f.siren_entity] : []), (v) => (f.siren_entity = v[0] || null), SCHEMA.siren_domains, true),
-            "The siren the alert desk may ask the owner to sound."),
+            "Activated from alerts after Owner approval."),
       field(W("siren_auto_off_min"), h("input", { type: "number", ...bounds("siren_auto_off_min"), value: f.siren_auto_off_min, oninput: on((t) => (f.siren_auto_off_min = num(t.value))) }))));
 
   const save = async () => {
     const res = await saveWith(probs, () => api("PUT", "api/policy/form", { form: f, rev: doc.rev }),
-                               "Saved. The agent uses the new agent rules within seconds.");
+                               "Changes Saved Successfully");
     if (!res) return;
     doc = { ...doc, ...res, problems: res.problems || [] };
-    fill(toFix, doc.problems.length ? problemsBox(doc.problems, "To fix in this file:") : null);   // as the file now stands
+    fill(toFix, doc.problems.length ? problemsBox(doc.problems, "Errors in policy.yaml:") : null);   // as the file now stands
   };
   const toFix = h("div");
   acting.id = "rules-acting"; services.id = "rules-services";
-  setBar({ save, discard: () => rules("forms"), idle: "Changes apply within seconds, no restart." });
+  setBar({ save, discard: () => rules("forms"), idle: "Changes take effect within seconds. Restart not required." });
   const canUse = tools ? toolsCard(f, tools, () => rules("forms")) : null;
-  fill(toFix, doc.problems.length ? problemsBox(doc.problems, "To fix in this file:") : null);
+  fill(toFix, doc.problems.length ? problemsBox(doc.problems, "Errors in policy.yaml:") : null);
   fill($view, toFix, probs,
     jobsBanner(missing, () => rules("forms")),
     inOrder("rules", { acting, people, actions: services, protected: devices, ai, tools: canUse }));   // places.ORDER
@@ -298,24 +297,24 @@ export function toolsCard(f, t, reload) {
   const toolCard = (on, set, title, parts, disabled = false) =>
     toggleCard(on, (v) => { set(v); markDirty(); draw(); }, title, parts, disabled);
   // counted over a setting's days (page.tool_usage_days), said as they are now: the server's number, no copy here
-  const used = (n) => (n ? chip(`used ${n}× in the ${lastDays(t.usage_days)}`, "gray") : null);
+  const used = (n) => (n ? chip(`Used ${n}× · ${lastDays(t.usage_days)}`, "gray") : null);
   // the Home Assistant tools tab's (i), worked out when it opens: the count follows the switches
   const haInfo = () => {
     const on = new Set(f.ha_read_tools);
-    return (t.count ? `${[...on].filter((n) => t.groups.some((g) => g.tools.some((x) => x.name === n))).length} of ${t.count} tools on. ` : "The list is not read yet. ")
-      + (t.read_at ? `From the villa's system${t.server ? " (" + t.server + ")" : ""}, read ${t.read_at}.` : "The agent reads it when it starts.");
+    return (t.count ? `${[...on].filter((n) => t.groups.some((g) => g.tools.some((x) => x.name === n))).length} of ${t.count} tools active. ` : "Tool list not yet loaded. ")
+      + (t.read_at ? `Source: villa's system${t.server ? " (" + t.server + ")" : ""}. Last update: ${t.read_at}.` : "Loaded at agent startup.");
   };
   const ha = () => {
     const on = new Set(f.ha_read_tools);
     const refresh = button("", { onclick: async () => {
-      refresh.disabled = true; refresh.textContent = "Reading…";
-      try { Object.assign(t, await api("POST", "api/tools/refresh")); toast("The list was read again."); }
-      catch (e) { tell("Not read", reasons(e)); }
+      refresh.disabled = true; refresh.textContent = "Processing…";
+      try { Object.assign(t, await api("POST", "api/tools/refresh")); toast("Tool List Updated Successfully"); }
+      catch (e) { tell("Update Failed", reasons(e)); }
       draw();
-    } }, "Read the list again");
+    } }, "Refresh List");
     // how many are on, and where the list comes from: the (i) of the tab (haInfo), not a line here (owner, 2026-10-08)
     const head = h("div", { class: "tools-head" },
-      t.new_off ? chip(`${plural(t.new_off, "new tool", "new tools")} since an update, off`, "warn") : null, refresh);
+      t.new_off ? chip(`New Tools, Inactive (${t.new_off})`, "warn") : null, refresh);
     // every tool in its group's order, 16 cards a page (four rows of four); a group's heading where its cards start
     const lines = t.groups.flatMap((g) => g.tools.map((x) => ({ g, x })));
     const list = h("div");
@@ -329,18 +328,18 @@ export function toolsCard(f, t, reload) {
             meta: [h("code", {}, x.name), x.note ? chip(x.note, "gray") : null, used(x.used)] }));
       }
       list.replaceChildren(...parts.map(({ g, cards }) =>
-        group(g.label, `${g.tools.filter((y) => on.has(y.name)).length} of ${g.tools.length} on`, h("div", { class: "tool-grid" }, cards))));
+        group(g.label, `${g.tools.filter((y) => on.has(y.name)).length} of ${g.tools.length} active`, h("div", { class: "tool-grid" }, cards))));
     }, 16, ["‹ Previous", "Next ›", "tools"]);
     pages.redraw();
     const groups = [list, pages.nav];
-    const unknown = t.unknown.length ? problemsBox(t.unknown.map((n) => `${n}: named in the file, but the villa's system has no such tool.`), "Not in the villa's system:") : null;
+    const unknown = t.unknown.length ? problemsBox(t.unknown.map((n) => n), "Tools in policy.yaml not found in the villa's system:") : null;
     // locked, not wrong: quiet pills (the rules: red means "needs attention")
-    const never = t.never.length ? folded("Never available", `${plural(t.never.length, "tool", "tools")} that change the villa's system, locked by the agent, whatever is chosen here`, false,
+    const never = t.never.length ? folded("Restricted Tools", `${plural(t.never.length, "tool", "tools")} modifying the villa's system, permanently locked`, false,
       h("div", { class: "chips" }, t.never.map((x) => chip(x.title, "gray", x.description)))) : null;
     return [head, unknown, ...groups, never];
   };
   const own = () => {
-    const kinds = [["choose", "You choose", null], ["elsewhere", "Set elsewhere", null], ["always", "Always on", "the agent cannot work without them"]];
+    const kinds = [["choose", "Configurable", null], ["elsewhere", "Maintained in Other Sections", null], ["always", "Mandatory", "required for agent operation"]];
     return kinds.map(([kind, title, sub]) => group(sub ? `${title},` : title, sub,
       h("div", { class: "tool-grid" }, t.own.filter((x) => x.kind === kind).map((x) => {
         // the form says on/off for each (policy_doc.to_form): where the file keeps it is the agent's business
@@ -348,14 +347,14 @@ export function toolsCard(f, t, reload) {
         const set = (v) => { f.agent_tools[x.key] = v; };
         // "set elsewhere": a link to each section that decides it (owner, 2026-10-06)
         const words = x.kind === "elsewhere"
-          ? h("div", { class: "muted" }, "Decided by ", jump("rules-acting", place("acting")), " and ", jump("rules-services", place("actions")), ": every action goes through those rules.")
+          ? h("div", { class: "muted" }, "Maintained in ", jump("rules-acting", place("acting")), " and ", jump("rules-services", place("actions")), ".")
           : h("div", { class: "muted" }, x.description);
         return toolCard(on, set, x.label, { words, meta: [h("code", {}, x.code), used(x.used)] },
           kind !== "choose");
       }))));
   };
   // what a role changes: the (i) of its tab (owner, 2026-10-08: a paragraph above the table became a tooltip)
-  const ROLES_INFO = `When a person writes, the AI only gets the tools their role allows; in a group listed for the facility manager, never more than the facility manager's; in a private chat, the person's own role. A tool switched off in ${place("ha_tools")} or ${place("agent_tools")} is off for everyone. Guests (in VESTA): answers only, from what VESTA shows the guest: no action, no camera, nobody's presence; the Guest column is what a guest keeps.`;
+  const ROLES_INFO = `AI tools available by requester role. Groups listed for the Facility Manager: limited to Facility Manager permissions. Private chats: role of the user. Tools inactive in ${place("ha_tools")} or ${place("agent_tools")} are unavailable to all roles. Guests (VESTA only): information displayed to guests; no actions, cameras or presence data.`;
   const roles = () => {
     const fm = f.tool_access.fm;             // group → allowed, as the form says it (policy_doc.to_form)
     return [
@@ -366,14 +365,14 @@ export function toolsCard(f, t, reload) {
           // what a guest's run keeps of this row: the agent's own answer (tool_access.allowed_for), never decided here
           g.guest.length
             ? toggle(true, null, `${g.label}: guest`, { disabled: true, title: g.guest.join(", ") })
-            : Object.assign(none(), { title: "Not given to a guest" })]),
+            : Object.assign(none(), { title: "Not available to guests" })]),
         { cls: "roles", widths: [null, { width: "18%", cls: "owner" }, { width: "18%", cls: "fm" }, { width: "14%", cls: "guest" }] })];
     // (owner, 2026-10-20: the line about who approves an action is "Allowed actions"' own — not this table's)
   };
   const tabs = tabbed("tools", [["ha", place("ha_tools"), haInfo, ha], ["own", place("agent_tools"), null, own],
                                 ["roles", place("tool_roles"), ROLES_INFO, roles]]);
   draw = tabs.redraw;
-  const c = card(place("tools"), "Each tool the AI may call. A tool switched off does not exist for it, in chats and in reports. Changes count at the next message.", tabs.bar, tabs.body);
+  const c = card(place("tools"), "Tools available to the AI in chats and reports. Inactive tools are not accessible. Changes apply from the next message.", tabs.bar, tabs.body);
   c.id = "rules-tools";
   return c;
 }

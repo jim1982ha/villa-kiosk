@@ -37,8 +37,8 @@ class AiOutage:
         now = datetime.now(timezone.utc)
         last = self.state.owner_told(problem)
         again = limit("notices.owner_repeat_hours", 12, unit="hours", group="text", lo=1, hi=168,
-                      says="How often the owner is told again that the AI cannot answer (no credit, a refused key).",
-                      reached="Not told again before this many hours.", told="")
+                      says="Minimum interval between notifications to the owner of AI unavailability.",
+                      reached="The notification is not repeated within this interval.", told="")
         if last and now - datetime.fromisoformat(last) < timedelta(hours=again):
             return
         self.state.mark_owner_told(problem, now.isoformat())

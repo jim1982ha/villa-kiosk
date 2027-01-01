@@ -269,8 +269,8 @@ class McpSession:
 # each the villa's limit (vesta_shared.limits), read when a reading starts
 def read_timeout_s() -> float:
     return limit("villa.read_timeout_s", 90, unit="seconds", group="read", lo=10, hi=600,
-                 says="How long the agent waits for the villa's system to answer one read.",
-                 reached="That read fails: the AI is told \"The villa's system did not answer\", a skill's step fails.",
+                 says="Maximum waiting time for a response from the villa's system.",
+                 reached="Retrieval fails; the AI or skill is informed.",
                  told="ai")
 
 
@@ -279,9 +279,8 @@ def slow_request_s() -> float:
     logged): a request to Home Assistant, VESTA or Telegram slower than this is one warning line, and a run of a
     skill slower than this says where its time went (vesta_agent.timings)."""
     return limit("logs.slow_request_s", 5, unit="seconds", group="run", lo=1, hi=600,
-                 says="How long one request to Home Assistant, VESTA or Telegram, or one run of a skill, may take "
-                      "before the Agent's log says how long it took.",
-                 reached="One line in the Agent's log naming it and its time; nothing else changes.", told="")
+                 says="Minimum duration of a request or skill run recorded as slow in the agent log.",
+                 reached="One log entry is created; processing is not affected.", told="")
 
 
 def slow(who: str, what: str, seconds: float, logger) -> None:
@@ -293,61 +292,58 @@ def slow(who: str, what: str, seconds: float, logger) -> None:
 
 def history_page() -> int:
     return limit("history.page_rows", 1000, unit="readings", group="read", lo=100, hi=1000,
-                 says="Readings a skill asks for in one page of a device's history (the villa's system gives 1,000 at "
-                      "most).",
-                 reached="The skill reads the next page, or a shorter slice of time.", told="")
+                 says="Number of readings per history page (system maximum: 1,000).",
+                 reached="Further readings are retrieved with the next page or a shorter period.", told="")
 
 
 def history_first_slice() -> timedelta:
     return timedelta(hours=limit("history.first_slice_hours", 6, unit="hours", group="read", lo=1, hi=48,
-                                 says="The first stretch of time a skill reads of a device's history in one go.",
-                                 reached="A busy stretch is halved, a quiet one doubled.", told=""))
+                                 says="Initial period per history retrieval.",
+                                 reached="The period is halved for high data volume and doubled for low data "
+                                         "volume.", told=""))
 
 
 def history_min_slice() -> timedelta:
     return timedelta(minutes=limit("history.min_slice_minutes", 5, unit="minutes", group="read", lo=1, hi=60,
-                                   says="The shortest stretch a skill halves a busy history down to before paging "
-                                        "through it.",
-                                   reached="That stretch is read page after page.", told=""))
+                                   says="Minimum period per history retrieval before paging.",
+                                   reached="The period is retrieved page by page.", told=""))
 
 
 def history_max_slice() -> timedelta:
     return timedelta(days=limit("history.max_slice_days", 2, unit="days", group="read", lo=1, hi=10,
-                                says="The longest stretch of a quiet device's history a skill reads in one go.",
-                                reached="The next stretch starts there.", told=""))
+                                says="Maximum period per history retrieval.",
+                                reached="The remaining period is retrieved separately.", told=""))
 
 
 def history_max_calls() -> int:
     return limit("history.max_calls", 400, unit="reads", group="read", lo=10, hi=5000,
-                 says="Reads of the villa's system one device's history may take (a 10-day read of a meter reporting "
-                      "every second fits).",
-                 reached="The reading stops there; the skill says the period was read only up to that moment.",
+                 says="Maximum retrievals per device history.",
+                 reached="Retrieval stops; the period covered is reported.",
                  told="person")
 
 
 def history_batch_entities() -> int:
     return limit("history.batch_entities", 25, unit="devices", group="read", lo=1, hi=100,
-                 says="How many devices' histories a skill asks for together, in one read of the villa's system.",
-                 reached="The next devices are asked for in another read.", told="")
+                 says="Number of devices per history retrieval.",
+                 reached="Further devices are retrieved separately.", told="")
 
 
 def history_slice_pages() -> int:
     return limit("history.slice_pages", 20, unit="pages", group="read", lo=1, hi=200,
-                 says="Pages read of the shortest stretch of a very busy device's history.",
-                 reached="The reading stops there and says how far it got.", told="person")
+                 says="Maximum pages for the shortest history period.",
+                 reached="Retrieval stops; the period covered is reported.", told="person")
 
 
 def error_chars() -> int:
     return limit("errors.detail_chars", 300, unit="characters", group="text", lo=50, hi=5000,
-                 says="How much of an error's own text is kept when a read or a script fails.",
-                 reached="The rest of the error's text is cut.", told="")
+                 says="Maximum length of stored error details.",
+                 reached="Excess text is removed.", told="")
 
 
 def error_short_chars() -> int:
     return limit("errors.short_detail_chars", 200, unit="characters", group="text", lo=50, hi=5000,
-                 says="How much of an error's text a short failure note keeps (a template, a list that could not be "
-                      "read).",
-                 reached="The rest of the error's text is cut.", told="")
+                 says="Maximum length of short error notes.",
+                 reached="Excess text is removed.", told="")
 
 
 def paged(fetch, step: int, max_pages: int) -> tuple[list, bool]:
@@ -450,10 +446,9 @@ class McpClient(HABase):
                                                "max_entities_per_domain": limit(
                                                    "devices.per_domain", 5000, unit="devices", group="read", lo=100,
                                                    hi=50000,
-                                                   says="Devices of one kind (lights, sensors…) the agent lists from "
-                                                        "the villa's system.",
-                                                   reached="Devices of that kind past this number are not known to "
-                                                           "the skills.", told="")})
+                                                   says="Maximum devices per type retrieved from the villa's "
+                                                        "system.",
+                                                   reached="Further devices are not available to the skills.", told="")})
             ids = []
             for dom in (ov.get("domain_stats") or {}).values():
                 ids += [e["entity_id"] for e in dom.get("entities", []) if e.get("entity_id")]
@@ -497,12 +492,11 @@ class McpClient(HABase):
     def statistics(self, entity_ids, start, end, period="hour", types=("mean", "min", "max")):
         out = {}
         page = limit("statistics.page_rows", 1000, unit="rows", group="read", lo=100, hi=1000,
-                     says="How many hourly or daily figures a skill asks for in one page of a device's statistics.",
-                     reached="The skill reads the next page.", told="")
+                     says="Number of hourly or daily values per statistics page.",
+                     reached="Further values are retrieved with the next page.", told="")
         pages = limit("statistics.max_pages", 200, unit="pages", group="read", lo=1, hi=2000,
-                      says="How many pages of a device's statistics a skill reads for one period (how many figures "
-                           "make a page is the next row).",
-                      reached="The reading stops there, without saying so.", told="")
+                      says="Maximum statistics pages per device and period.",
+                      reached="Retrieval stops without notification.", told="")
         ids = list(dict.fromkeys(entity_ids))
         done: dict[str, list[dict]] = {}
         # ⚠️ ONE READ FOR EVERY DEVICE (owner, 2026-10-30: the recheck read each battery's and each level's figures
@@ -889,8 +883,8 @@ class McpClient(HABase):
         # device was counted 20 times by the reconnect check). Rows are kept once each, and the
         # reading stops at the first page that adds nothing.
         page = limit("logbook.page_rows", 1000, unit="lines", group="read", lo=100, hi=1000,
-                     says="Logbook lines a skill asks for in one page (the villa's system gives 500 at most).",
-                     reached="The skill reads the next page.", told="")
+                     says="Number of logbook entries per page (system maximum: 500).",
+                     reached="Further entries are retrieved with the next page.", told="")
 
         def fetch(offset):
             args = {"source": "logbook", "hours_back": hours, "end_time": end.astimezone(timezone.utc).isoformat(),
@@ -903,8 +897,8 @@ class McpClient(HABase):
         # 200 pages is 100,000 rows; a read stopped before the end says where (logbook_cut).
         rows, whole = paged(fetch, page, max_pages=limit(
             "logbook.max_pages", 200, unit="pages", group="read", lo=1, hi=2000,
-            says="Pages of logbook a skill reads for one stretch of time, each of the villa's own page size (500 lines).",
-            reached="The reading stops there and says how far it got.", told="person"))
+            says="Maximum logbook pages per retrieval period (500 entries per page).",
+            reached="Retrieval stops; the period covered is reported.", told="person"))
         out, last = [], start
         for r in rows:
             try:

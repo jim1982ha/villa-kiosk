@@ -46,52 +46,48 @@ log = logging.getLogger("vesta")
 def window_s() -> int:
     """The window the answers and the approval requests of a person or a chat are counted over, in seconds."""
     return 60 * limit("people.count_window_minutes", 60, unit="minutes", group="run", lo=1, hi=1440,
-                      says="The window over which one person's or one chat's AI answers and approval requests are "
-                           "counted.",
-                      reached="An answer or a request older than this no longer counts.", told="")
+                      says="Counting period for AI replies and approval requests per user and chat.",
+                      reached="Earlier replies and requests are not counted.", told="")
 
 
 def answers_per_person() -> int:
     return limit("chat.answers_per_person", 60, unit="answers in the window", group="run", lo=1, hi=10000,
-                 says="AI answers one person may get within the window (people.count_window_minutes), in all their "
-                      "chats, the owner included.",
-                 reached="The person is told once when to ask again, and the owner once per window; their messages are "
-                         "not answered until then.",
+                 says="Maximum AI replies per user, including the owner, within the counting period "
+                      "(people.count_window_minutes).",
+                 reached="Messages are not answered until the period ends. The user and the owner are notified "
+                         "once.",
                  told="person")
 
 
 def answers_per_chat() -> int:
     return limit("chat.answers_per_chat", 120, unit="answers in the window", group="run", lo=1, hi=10000,
-                 says="AI answers one chat may get within the window (people.count_window_minutes), whoever asks in "
-                      "it.",
-                 reached="The chat is told once when to ask again, and the owner once per window; its messages are not "
-                         "answered until then.",
+                 says="Maximum AI replies per chat within the counting period (people.count_window_minutes).",
+                 reached="Messages are not answered until the period ends. The chat and the owner are notified "
+                         "once.",
                  told="person")
 
 
 def requests_per_person() -> int:
     return limit("actions.requests_per_person", 20, unit="requests in the window", group="run", lo=1, hi=10000,
-                 says="Approval requests one person may have sent within the window (people.count_window_minutes), "
-                      "the owner included. A request no person asked for (an alert's, the siren's) is never counted.",
-                 reached="No request is sent; the AI tells the person when to ask again, and the owner is told once per "
-                         "window.", told="person")
+                 says="Maximum approval requests per user, including the owner, within the counting period "
+                      "(people.count_window_minutes). Alert and siren requests are excluded.",
+                 reached="Request not sent. The requester is informed of the next possible time; the owner is "
+                         "notified once per period.", told="person")
 
 
 def requests_per_chat() -> int:
     return limit("actions.requests_per_chat", 40, unit="requests in the window", group="run", lo=1, hi=10000,
-                 says="Approval requests asked from one chat within the window (people.count_window_minutes), whoever "
-                      "asks in it.",
-                 reached="No request is sent; the AI tells the person when to ask again, and the owner is told once per "
-                         "window.", told="person")
+                 says="Maximum approval requests per chat within the counting period (people.count_window_minutes).",
+                 reached="Request not sent. The requester is informed of the next possible time; the owner is "
+                         "notified once per period.", told="person")
 
 
 def daily_usd() -> float:
     """The most the AI may cost in one villa day, every run counted (answers, reports, translations, photo picks)."""
     return limit("ai.daily_spend_usd", 20, unit="US$", group="run", lo=1, hi=10000,
-                 says="The most the AI may cost in one day (the villa's day), every AI run counted: answers, reports, "
-                      "translations of alert cards.",
-                 reached="No AI run starts until the next day: a person who asks reads why, the owner is told, a "
-                         "report is made from its figures, an alert card stays in English. Alerts are sent as ever.",
+                 says="Maximum AI cost per day, including replies, reports and alert translations.",
+                 reached="AI runs are suspended until the next day. Requesters and the owner are notified; reports "
+                         "contain figures only; alert cards remain in English. Alerts are not affected.",
                  told="person")
 
 

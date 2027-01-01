@@ -47,47 +47,43 @@ from .policy import Policy
 #: The groups the page shows Home Assistant's tools in, and the facility manager's switches use. A tool not
 #: named here (a later HA MCP version's) is "other". Keys are policy.yaml's (tool_access.fm.<group>).
 HA_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "states": ("States and history", ("ha_get_state", "ha_get_history", "ha_search", "ha_eval_template",
+    "states": ("States and History", ("ha_get_state", "ha_get_history", "ha_search", "ha_eval_template",
                                       "ha_get_overview", "ha_get_operation_status")),
-    "devices": ("Devices and areas", ("ha_get_entity", "ha_get_device", "ha_list_floors_areas", "ha_config_get_label",
+    "devices": ("Devices and Areas", ("ha_get_entity", "ha_get_device", "ha_list_floors_areas", "ha_config_get_label",
                                       "ha_config_get_category", "ha_get_zone", "ha_config_list_groups",
                                       "ha_config_list_helpers", "ha_get_entity_exposure", "ha_get_integration")),
-    "automations": ("Automations and scripts", ("ha_config_get_automation", "ha_get_automation_traces",
+    "automations": ("Automations and Scripts", ("ha_config_get_automation", "ha_get_automation_traces",
                                                 "ha_config_get_script", "ha_config_get_scene", "ha_list_services",
                                                 "ha_config_get_yaml")),
     "cameras": ("Cameras", ("ha_get_camera_image",)),
-    "logs": ("Logs and health", ("ha_get_logs", "ha_get_system_health")),
-    "lists": ("Lists and calendars", ("ha_get_todo", "ha_config_get_calendar_events")),
+    "logs": ("Logs and System Health", ("ha_get_logs", "ha_get_system_health")),
+    "lists": ("Lists and Calendars", ("ha_get_todo", "ha_config_get_calendar_events")),
     "other": ("Other", ()),
 }
 #: What a person should know before switching a tool on (decision D5: the VESTA Agent user is an administrator).
 NOTES = {
-    "ha_eval_template": "needs an administrator account",
-    "ha_get_logs": "needs an administrator account · the logbook and the villa system's own log, never an app's",
-    "ha_get_automation_traces": "needs an administrator account",
-    "ha_config_get_automation": "needs an administrator account",
-    "ha_config_get_script": "needs an administrator account",
-    "ha_config_get_yaml": "needs an administrator account · only the automations and schedules of the villa's package files",
-    "ha_get_camera_image": "shows images of the villa",
+    "ha_eval_template": "Administrator account required",
+    "ha_get_logs": "Administrator account required · Logbook and villa's system log only",
+    "ha_get_automation_traces": "Administrator account required",
+    "ha_config_get_automation": "Administrator account required",
+    "ha_config_get_script": "Administrator account required",
+    "ha_config_get_yaml": "Administrator account required · Automations and schedules in package files only",
+    "ha_get_camera_image": "Displays images of the villa",
 }
 
 CHOOSE, ELSEWHERE, ALWAYS = "choose", "elsewhere", "always"
 #: Agent tools (the agent's own): key → (label, what it does, kind). `web_search` is Claude's WebSearch.
 OWN: dict[str, tuple[str, str, str]] = {
-    "web_search": ("Web search", "Claude's own search: weather warnings, manuals. Never used to decide an action.", CHOOSE),
-    "create_ticket": ("Raise a fault for the facility manager", "Puts a fault in the Kiosk's Open issues; only a "
-                                                                "person makes it a ticket. Acts on nothing.", CHOOSE),
-    "start_job": ("Start a report when asked in a chat", "\"Send me the weekly report\": runs the report with its own "
-                                                         "brain and limit.", CHOOSE),
-    "agent_status": ("Read what the agent itself did", "For \"what did you do last night?\": jobs run, alerts followed, "
-                                                       "actions, cost.", CHOOSE),
-    "ha_call_service": ("Ask for an action on the villa", f"Decided by \"{title('acting')}\" and \"{title('actions')}\": "
-                                                          "every action goes through those rules.", ELSEWHERE),
-    "read_skill": ("Read a skill's instructions", "", ALWAYS),
-    "run_skill_script": ("Run a skill's script", "Only the commands the skill lets the AI run.", ALWAYS),
-    "save_file": ("Save a file for a skill's script", "A report's sentences, handed to its script.", ALWAYS),
-    "send_message": ("Send a message or a report page", "In a chat it answers only that chat; a report reaches its "
-                                                        "chat with it.", ALWAYS),
+    "web_search": ("Web Search", "Internet search for information such as weather warnings and manuals. Not used to authorize actions.", CHOOSE),
+    "create_ticket": ("Create Fault", "Creates a fault in the open issues of VESTA. Conversion to a ticket requires user action.", CHOOSE),
+    "start_job": ("Start Report on Request", "Executes a report requested in a chat, using the AI profile and cost limit of "
+                                            "its skill.", CHOOSE),
+    "agent_status": ("Agent Activity", "Executed jobs, processed alerts, actions and cost.", CHOOSE),
+    "ha_call_service": ("Request Action", f"Maintained in {title('acting')} and {title('actions')}.", ELSEWHERE),
+    "read_skill": ("Read Skill Instructions", "", ALWAYS),
+    "run_skill_script": ("Execute Skill Script", "Limited to the commands permitted by the skill.", ALWAYS),
+    "save_file": ("Save File", "Stores report text for processing by a skill script.", ALWAYS),
+    "send_message": ("Send Message or Report", "Replies to the requesting chat; issues reports to the assigned chat.", ALWAYS),
 }
 #: What the facility manager's switches cover: the Home Assistant groups, then the own tools they may lose.
 ROLE_GROUPS = [(k, v[0]) for k, v in HA_GROUPS.items()] + [(k, OWN[k][0]) for k, v in OWN.items() if v[2] == CHOOSE]
@@ -141,8 +137,8 @@ def save_list(data_dir: str, server_tools: list[dict], server: str = "", now: da
             "tools": [{"name": t["name"], "title": (t.get("annotations") or {}).get("title") or "",
                        "description": (t.get("description") or "").strip().split("\n")[0][:limit(
         "page.tool_description_chars", 240, unit="characters", group="text", lo=40, hi=4000,
-        says="How much of a tool's description the Rules tab shows under its name.",
-        reached="The description is cut there on the page.")],
+        says="Maximum length of a tool description on the Rules tab.",
+        reached="Excess text is removed.")],
                        "readable": readable(t)} for t in server_tools]}
     tmp = path + ".new"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -229,14 +225,14 @@ ACTS = frozenset({"ha_call_service", "create_ticket", "start_job"})
 #: build a device's id from pieces, or walk every state), so refusing "templates that name a hidden device" would only
 #: look like a rule. Whoever is not the owner does not have the tool: a set, checked where every run's tools are decided.
 #: Each with why, in the words its note on the page ends with (note).
-OWNER_ONLY_WHY = {"ha_eval_template": "its answer is free text, which cannot be held to what another role may see"}
+OWNER_ONLY_WHY = {"ha_eval_template": "free-text result, not restrictable by role"}
 OWNER_ONLY = frozenset(OWNER_ONLY_WHY)
 
 
 def note(name: str) -> str:
     """What a person should know before switching the tool `name` on (NOTES); that it is the owner's alone is said
     from OWNER_ONLY itself, never typed beside it."""
-    return " · ".join(n for n in (NOTES.get(name, ""), f"for the owner only: {OWNER_ONLY_WHY[name]}"
+    return " · ".join(n for n in (NOTES.get(name, ""), f"Owner only: {OWNER_ONLY_WHY[name]}"
                                   if name in OWNER_ONLY else "") if n)
 #: What every job's run has, whatever its skill lists: a job cannot do its work without them (OWN's ALWAYS).
 JOB_BASE = frozenset(k for k, v in OWN.items() if v[2] == ALWAYS)
@@ -280,15 +276,15 @@ def may_start_job(policy: Policy, server_tools: list[dict], person, chat_id: int
 
 
 #: A tool's state on a skill's page, in the agent's words (the page drew "not in the villa's system" itself, review scan 4)
-STATE_WORDS = {"on": "on", "off": "off", "missing": "not in the villa's system", "never": "never available"}
+STATE_WORDS = {"on": "Active", "off": "Inactive", "missing": "Not found in the villa's system", "never": "Restricted"}
 
 
 def where_tools() -> str:
     """Where a skill's tools are switched, and what a tool switched off means for it: said by the agent, drawn by the
     page (the page's own sentence said a tool switched off made the skill "not working" — the rule the owner reversed
     on 2026-10-10)."""
-    return (f"Switched on or off in {where('tools')}, for every skill at once. A tool switched off there is simply gone "
-            "without: the skill runs, and its AI is told what this run lacks.")
+    return (f"Activation is maintained in {where('tools')} and applies to all skills. Skills continue to run without "
+            "inactive tools.")
 
 
 def start_job_off(who: str = "you", lang: str = "en") -> str:
@@ -312,7 +308,7 @@ def health(policy: Policy, server_tools: list[dict] | None, skill, load_problem:
     the skill page counted "N of M not available" itself over a missing or never-readable tool, which `without`
     deliberately leaves out, so the list and the page disagreed on the same skill."""
     if skill is None:
-        problem = load_problem or "switched off"
+        problem = load_problem or "Inactive"
         return {"ok": False, "problem": problem, "line": problem, "without": [], "tools": None, "where_tools": where_tools()}
     without = unavailable(policy, server_tools, skill)
     tools = None if getattr(skill, "tools", None) is None else _tools(policy, _listing(server_tools), skill)
@@ -321,16 +317,15 @@ def health(policy: Policy, server_tools: list[dict] | None, skill, load_problem:
         # `tools:` keeps running on schedule, with nothing of the villa's system to read. Its reports are named here,
         # with what to write, on the skills list and on the skill's page.
         jobs = [str(j.get("name")) for j in getattr(skill, "schedule", None) or [] if j.get("prompt")]
-        line = ("Its skill.yaml lists no tool." if not jobs else
-                f"Its skill.yaml lists no tool: on schedule {', '.join(jobs)} "
-                f"{'reads' if len(jobs) == 1 else 'read'} nothing of the villa's system. Add a tools: line to its "
-                "skill.yaml naming the tools it uses (asked for in a chat, it has the asker's tools as before).")
+        line = ("No tools defined in skill.yaml." if not jobs else
+                f"No tools defined in skill.yaml. Scheduled jobs without access to the villa's system: {', '.join(jobs)}. "
+                "Define the required tools under tools: in skill.yaml. Chat requests use the tools of the requester.")
     elif not tools:
-        line = "None: the AI needs no tool of its own for this skill."
+        line = "No tools required for this skill."
     elif not without:
         line = None
     else:
-        line = "Works without a tool switched off." if len(without) == 1 else f"Works without {len(without)} tools switched off."
+        line = "Operational. 1 tool inactive." if len(without) == 1 else f"Operational. {len(without)} tools inactive."
     return {"ok": True, "problem": None, "line": line, "without": without, "tools": tools, "where_tools": where_tools()}
 
 
@@ -393,10 +388,10 @@ def unavailable(policy: Policy, server_tools: list[dict] | None, skill, allowed:
         said = f"\"{name}\"" if own else f"\"{name}\" ({t})"
         if state == "off":
             out.append({"tool": t, "label": name, "fix": "own" if own else "ha",
-                        "why": f"It uses {said}, switched off in {where('tools')}."})
+                        "why": f"{said}: inactive in {where('tools')}."})
         elif state == "on" and allowed is not None and t not in allowed:
             out.append({"tool": t, "label": name, "fix": None,
-                        "why": f"{said} is not one of this run's tools (who asked, or who it reports to, decides)."})
+                        "why": f"{said}: not permitted for the role of the requester or recipient."})
     return out
 
 

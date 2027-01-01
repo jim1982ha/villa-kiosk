@@ -122,8 +122,8 @@ def _answer(settings, state, skill, script, args, code, out, err, seconds, by) -
     else:
         # every failure counts, whoever ran it (Overview → failures; agent_status)
         kept = limit("errors.script_stderr_chars", 800, unit="characters", group="keep", lo=100, hi=20000,
-                     says="How much of a failed script's own error output is kept (Overview › failures).",
-                     reached="Only its end is kept.", told="")
+                     says="Maximum length of stored error output for failed scripts.",
+                     reached="The end of the output is retained.", told="")
         state.log("script_failed", {**record, "stderr": ans.stderr[-kept:]})
         log.warning("Skill %s: %s failed (exit %s)%s", skill.name, script, code,
                     f": {ans.error[:error_chars()]}" if ans.error else "")

@@ -24,9 +24,8 @@ log = logging.getLogger("vesta.request")
 def kept() -> int:
     """The searches a request keeps (a script is told the first ai.web_searches_kept: tools.run_skill_script)."""
     return limit("ai.request_searches_kept", 40, unit="searches", group="keep", lo=1, hi=500,
-                 says="How many web searches one investigation keeps from one step to the next (after Continue, and "
-                      "for its page).",
-                 reached="Older searches of that investigation are forgotten.", told="")
+                 says="Number of web searches retained between the steps of an investigation.",
+                 reached="Earlier searches are removed.", told="")
 
 
 class Searches(list):

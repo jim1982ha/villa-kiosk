@@ -3,13 +3,13 @@
 # change any of them (kept by updates). Moved out of the code (architecture review 7, 2026-10-07).
 behaviour:
   on_threshold_fraction: 0.2    # fraction of running power that counts as "on", the villa's one definition, held equal in every skill: change it with the helper vesta_on_threshold_fraction
-  blocks_per_day: 2             # Into how many blocks a day the pool's filtration is split (a pool's own blocks-a-day helper in the villa's system comes first).
+  blocks_per_day: 2             # Number of daily filtration blocks. A pool-specific helper in the villa's system takes precedence.
 guide:
-  min_period_days: 5            # A period with fewer days of data than this is not compared: the report says its data is incomplete.
+  min_period_days: 5            # Minimum number of days with data for period comparison.
 proposals:
-  unmetered_min_pct: 50         # When this much of the electricity goes through no meter, the report proposes metering the largest circuits.
-  coverage_target_pct: 80       # How much of the electricity the report says that proposed metering would cover.
-  schedule_min_delta_hours: 0.5 # A change of the pool's filtration time smaller than this is not proposed.
-  waste_min_vs_baseline_pct: 60 # A load using this much more than its usual level is proposed as worth a look, when it is also large enough by the two energy minimums.
-  waste_min_kwh: 5              # A load is proposed as worth a look only when it used at least this much energy over the period.
-  waste_min_baseline_kwh: 2     # A load is proposed as worth a look only when its usual level is at least this much, so a tiny load is never named.
+  unmetered_min_pct: 50         # Minimum unmetered share of electricity for a metering proposal.
+  coverage_target_pct: 80       # Target share of electricity covered by proposed metering.
+  schedule_min_delta_hours: 0.5 # Minimum change in filtration time for a schedule proposal.
+  waste_min_vs_baseline_pct: 60 # Minimum increase above usual consumption for a review proposal. Energy minimums also apply.
+  waste_min_kwh: 5              # Minimum energy consumption in the period for a review proposal.
+  waste_min_baseline_kwh: 2     # Minimum usual consumption for a review proposal.

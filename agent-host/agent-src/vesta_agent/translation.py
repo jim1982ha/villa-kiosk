@@ -204,16 +204,14 @@ def names_seconds() -> int:
     # ⚠️ 1 s (owner, 2026-10-23: "make sure none of this is blocking"): the read sits before the alert desk; a slow
     # villa leaves the names already known, never a later alert
     return limit("alerts.names_read_seconds", 1, unit="seconds", group="read", lo=1, hi=60,
-                 says="How long the agent waits, when an alert arrives, for the villa's system to name its devices.",
-                 reached="The names the knowledge pack has are used: a device it does not know may be translated as "
-                         "words on that card.", told="")
+                 says="Maximum waiting time for device names when an alert is received.",
+                 reached="Stored names are used; unknown device names may be translated.", told="")
 
 
 def translate_seconds() -> int:
     return limit("alerts.translate_seconds", 90, unit="seconds", group="ai", lo=10, hi=600,
-                 says="How long the AI may take to put an alert card's own words in a chat's language.",
-                 reached="The card stays in English; the AI is asked those words again once the wait after a "
-                         "failed translation has passed.", told="")
+                 says="Maximum duration of an alert card translation.",
+                 reached="The card remains in English; translation is repeated after the waiting time.", told="")
 
 
 @functools.cache

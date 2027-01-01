@@ -73,7 +73,7 @@ export function fileViewer(ta, path) {
     if (formatted) fill(box, VIEWS[kind](ta.value, settings));
   };
   const toggle = kind ? segmented([["formatted", "View"], ["raw", "Edit"]], page.fileView || "formatted",
-    (v) => { page.fileView = v; show(); }, "Show the file") : null;
+    (v) => { page.fileView = v; show(); }, "Display Mode") : null;
   show();
   return { toggle, box, show, named: (s) => { settings = s || {}; } };
 }

@@ -122,7 +122,7 @@ def test_skills_are_added_edited_and_deleted_while_checked_by_the_agents_parser(
         return out
     out = call(ui, fn)
     assert out["create"] == 200 and "pool-care" in out["listed"]
-    assert out["bad_yaml"][0] == 400 and "switch this skill off" in out["bad_yaml"][1]
+    assert out["bad_yaml"][0] == 400 and "Invalid skill configuration" in out["bad_yaml"][1]
     assert out["bad_py"] == 400 and out["good_py"] == 200 and out["good_yaml"] == 200
     assert out["del_used"] == 400 and out["del_protected"] == 400
     assert out["traversal"] == 400 and out["dotfile"] == 400
@@ -274,14 +274,14 @@ def test_every_write_is_checked_by_its_kind_whoever_writes_it(ui):
     from vesta_agent.ui.changes import PageFiles, Refused
     page = PageFiles(ui, History(ui.history_path))
     for place in ("Undo", "Import"):
-        with pytest.raises(Refused, match="cannot be read as YAML"):
+        with pytest.raises(Refused, match="Invalid YAML"):
             page.text_change(place, "x", {"kind": "policy"}, "people: [")
         with pytest.raises(Refused, match="line 1"):
             page.text_change(place, "x", {"kind": "file", "skill": "reports", "path": "scripts/compose.py"}, "def (:\n")
-        with pytest.raises(Refused, match="not valid YAML"):
+        with pytest.raises(Refused, match="Invalid YAML"):
             page.text_change(place, "x", {"kind": "file", "skill": "reports", "path": "reports.yaml"}, "a: [")
     text, r = page.policy_now()
-    with pytest.raises(Refused, match="changed since you opened it"):
+    with pytest.raises(Refused, match="Concurrent change detected"):
         page.text_change("Rules", "x", {"kind": "policy"}, text, base_rev="an-old-version")
     page.text_change("Rules", "x", {"kind": "policy"}, text, base_rev=r)          # the current version: written
 
@@ -333,23 +333,23 @@ def test_a_skill_file_made_offline_is_imported_as_claude_imports_one(ui):
         return got, listed, again.status, (await again.json())["problems"][0]
     (status, body), listed, again, why = call(ui, fn)
     assert status == 200 and body["name"] == "pool-care"
-    assert body["notes"] == ["Kept, not run until skill.yaml declares them: check.py."]     # only declared scripts run
+    assert body["notes"] == ["Scripts not declared in skill.yaml, not executed: check.py."]     # only declared scripts run
     folder = os.path.join(ui.skills_dir, "pool-care")
     assert sorted(os.listdir(folder)) == ["SKILL.md", "references", "scripts", "skill.yaml"]   # no Mac junk
     assert yaml.safe_load(open(os.path.join(folder, "skill.yaml")))["description"].startswith("Keeps the pool clean")
     assert listed["pool-care"]["ok"] and "Keeps the pool clean" in listed["pool-care"]["description"]
     assert again == 409 and "already exists" in why                                     # never replaced
     js = (Path(__file__).resolve().parents[1] / "vesta_agent" / "ui" / "static" / "skills.js").read_text()
-    assert '"New skill"), importSkillButton()' in js and '"Import skill")' in js           # beside New skill
+    assert '"Create Skill"), importSkillButton()' in js and '"Import Skill")' in js           # beside New skill
 
 
 @pytest.mark.parametrize("entries, says", [
-    ({"x/SKILL.md": "# no front matter\n"}, "no description"),
+    ({"x/SKILL.md": "# no front matter\n"}, "missing in SKILL.md: description"),
     ({"x/README.md": "hi"}, "SKILL.md is missing"),
-    ({"x/SKILL.md": "---\nname: Bad Name\ndescription: d\n---\n"}, "cannot be a skill here"),
+    ({"x/SKILL.md": "---\nname: Bad Name\ndescription: d\n---\n"}, "Invalid skill name"),
     ({"x/SKILL.md": "---\nname: x\ndescription: d\n---\n", "x/../evil.py": "1"}, "Unexpected file"),
     ({"x/SKILL.md": "---\nname: x\ndescription: d\n---\n", "x/skill.yaml": "schedule:\n  - when: noon\n    prompt: p\n"},
-     "would switch this skill off"),
+     "Invalid skill configuration"),
 ])
 def test_a_skill_file_that_cannot_be_a_skill_here_is_refused_and_nothing_is_written(ui, entries, says):
     async def fn(c):

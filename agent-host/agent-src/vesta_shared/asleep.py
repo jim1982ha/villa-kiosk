@@ -32,9 +32,8 @@ from .past import History
 from .timeutil import lasting
 
 LAST_REAL_DAYS = limit("asleep.last_real_days", 7, unit="days", group="read", lo=1, hi=60,
-                       says="How far back the history is read to find the last real state of a device that sleeps by "
-                            "design (unavailable between its reports).",
-                       reached="Older than this, it is said to have sent no report for that long.", told="person")
+                       says="Period searched for the last recorded state of devices with intermittent reporting.",
+                       reached="The device is displayed without a report for this period.", told="person")
 
 
 def listed(pack_path: str | None = None) -> frozenset[str]:

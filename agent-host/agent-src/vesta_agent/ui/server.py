@@ -89,15 +89,15 @@ NEW_SKILL_YAML = """description: What this skill is for, in one line.
 def last_day_hours() -> int:
     """How far back Overview's scheduled jobs go (owner, 2026-10-24: "the last 24 hours" was written, not set)."""
     return limit("page.last_day_hours", 24, unit="hours", group="text", lo=1, hi=168,
-                 says="How far back Overview lists the scheduled jobs the agent ran.",
-                 reached="Older runs are not listed there.", told="")
+                 says="Period of scheduled jobs displayed on the Overview tab.",
+                 reached="Earlier runs are not listed.", told="")
 
 
 def tool_usage_days() -> int:
     """How far back Rules › AI tools counts each tool's uses ("used N× in D days")."""
     return limit("page.tool_usage_days", 7, unit="days", group="text", lo=1, hi=90,
-                 says="How far back Rules › AI tools counts how often each tool was used.",
-                 reached="Older uses are not counted.", told="")
+                 says="Period for calculation of tool usage on the Rules tab.",
+                 reached="Earlier use is not counted.", told="")
 
 
 class UI:
@@ -162,12 +162,12 @@ class UI:
     async def guard(self, request: web.Request, handler):
         if request.remote not in self.allowed:
             log.warning("UI: refused a connection from %s (only Home Assistant's sidebar may connect)", request.remote)
-            return web.json_response({"problems": ["Open the VESTA Agent from the villa's system sidebar."]}, status=403)
+            return web.json_response({"problems": ["Access permitted only from the sidebar of the villa's system."]}, status=403)
         # A write must come from this page's own script: a JSON body and our header. A form
         # posted by another site (with the admin's Home Assistant session) carries neither.
         if request.method not in ("GET", "HEAD") and (
                 request.headers.get("X-Vesta-UI") != "1" or request.content_type != "application/json"):
-            return web.json_response({"problems": ["Refused: not sent by the VESTA Agent page."]}, status=403)
+            return web.json_response({"problems": ["Request refused: unauthorized source."]}, status=403)
         try:
             resp = await handler(request)
         except Refused as e:
@@ -286,7 +286,7 @@ class UI:
         from ..policy import LANGUAGES
         lang = (await request.json()).get("lang")
         if lang is not None and lang not in LANGUAGES:
-            raise Refused(["No such language."])
+            raise Refused(["Language not found."])
         if not os.path.exists(self.s.state_path):
             return web.json_response({"forgot": 0, "kept": {}})
         st = State(self.s.state_path)
@@ -304,7 +304,7 @@ class UI:
         settings["skill_ai"] = {**(settings.get("skill_ai") or {}),
                                 **{j["skill"]: dict(j["skill_default"]) for j in missing}}
         names = [j["name"] for j in missing]
-        self.files.edit_policy({"settings": settings}, f"AI jobs added: {', '.join(names)}")
+        self.files.edit_policy({"settings": settings}, f"AI jobs configured: {', '.join(names)}")
         return web.json_response({"ok": True, "added": names})
 
     # ------------------------------------------------------------------ what the AI cost
@@ -432,7 +432,7 @@ class UI:
         body = await request.json()
         slug, kind = body.get("slug"), body.get("kind")
         if not isinstance(slug, str) or not slug or not (kind is None or isinstance(kind, str)):
-            raise Refused(["No device or kind sent."])
+            raise Refused(["Required field missing: device or device type."])
         return web.json_response(kinds.save(self.s, self.files, slug, kind))
 
     async def links_put(self, request):
@@ -441,7 +441,7 @@ class UI:
         body = await request.json()
         slug, role, value = body.get("slug"), body.get("role"), body.get("value")
         if not isinstance(slug, str) or not slug or not isinstance(role, str) or not (value is None or isinstance(value, str)):
-            raise Refused(["No device or link sent."])
+            raise Refused(["Required field missing: device or assignment."])
         return web.json_response(links.save(self.s, self.files, slug, role, value))
 
     # ------------------------------------------------------------------ limits
@@ -451,16 +451,16 @@ class UI:
     async def limits_put(self, request):
         body = await request.json()
         if not isinstance(body.get("id"), dict) or "value" not in body:
-            raise Refused(["No limit sent."])
+            raise Refused(["Required field missing: limit."])
         if isinstance(body["id"].get("villa"), str):
             # a value the villa sets itself (its helper wins over the skill's): the agent sets it there, the page holds
             # no access to the villa
             res = await requests_box.ask(self.s.data_dir, "villa_setting",
                                          {"entity_id": body["id"]["villa"], "value": body["value"]}, timeout=45)
             if res is None:
-                raise Refused(["The agent did not answer: it is stopped, or waiting for a setting (see its log)."], 503)
+                raise Refused(["Agent not responding: stopped or configuration incomplete. Refer to the agent log."], 503)
             if not res.get("ok"):
-                raise Refused([res.get("error") or "The villa's system did not take it."], 502)
+                raise Refused([res.get("error") or "Value rejected by the villa's system."], 502)
             return web.json_response({"ok": True})
         return web.json_response(self.limits.save(body["id"], body["value"]))
 
@@ -469,14 +469,14 @@ class UI:
         text, _ = self.files.policy_now()
         form = body.get("form")
         if not isinstance(form, dict):
-            raise Refused(["No form sent."])
+            raise Refused(["Required data missing: form."])
         return web.json_response(self.files.save_policy(self.files.form_policy(apply_form(text, form)),
                                                         str(body.get("rev") or "")))
 
     async def policy_text(self, request):
         body = await request.json()
         if not isinstance(body.get("text"), str):
-            raise Refused(["No text sent."])
+            raise Refused(["Required data missing: text."])
         return web.json_response(self.files.save_policy(body["text"], str(body.get("rev") or "")))
 
     # ------------------------------------------------------------------ skills
@@ -515,7 +515,7 @@ class UI:
         name = str(body.get("name") or "")
         path = self.files.skill_dir(name, must_exist=False)
         if os.path.exists(path):
-            raise Refused([f"A skill {name} already exists."], 409)
+            raise Refused([f"Skill already exists: {name}."], 409)
         os.makedirs(os.path.join(path, "scripts"))
         _write(os.path.join(path, "SKILL.md"), NEW_SKILL_MD.format(name=name).encode())
         _write(os.path.join(path, "skill.yaml"), NEW_SKILL_YAML.encode())
@@ -533,17 +533,17 @@ class UI:
         try:
             data = base64.b64decode(str(body.get("data") or ""), validate=True)
         except (binascii.Error, ValueError):
-            raise Refused(["Not a skill file."]) from None
+            raise Refused(["Invalid skill file."]) from None
         if len(data) > MAX_SETUP:
-            raise Refused(["This file is too large for a skill."])
+            raise Refused(["Maximum file size exceeded."])
         try:
             got = setup_copy.read_skill(data)
         except setup_copy.NotASkill as e:
             raise Refused([str(e)]) from None
         name = got["name"]
         if os.path.exists(self.files.skill_dir(name, must_exist=False)):
-            raise Refused([f"A skill {name} already exists. Delete it first, or rename the skill in its file."], 409)
-        setup_copy.install_skill(self.files, name, got["files"], f"{name} imported from a skill file", "Skills")
+            raise Refused([f"Skill already exists: {name}. Delete the existing skill or rename the imported skill."], 409)
+        setup_copy.install_skill(self.files, name, got["files"], f"{name} imported from skill file", "Skills")
         # its scripts do not start by themselves: switched off until the owner switches it on (setup_copy.hold)
         held = self.skills.own_scripts(name)
         if held:
@@ -558,11 +558,11 @@ class UI:
         # Moved aside, not erased: a dot folder is never loaded, and a mistake can be undone (Overview › Page changes).
         dest = to_trash(self.s.skills_dir, path, name)
         log.info("UI: skill %s deleted (kept in skills/%s)", name, TRASH)
-        self.files.folder_change("Skills", f"{name} deleted (kept in skills/{TRASH})", name, dest, None)
+        self.files.folder_change("Skills", f"{name} deleted (copy in skills/{TRASH})", name, dest, None)
         # a deleted skill is no longer switched off either (owner, 2026-10-20: a deleted test skill stayed in skills_off)
         off = to_form(self.files.policy_now()[0])["skills_off"]
         if name in off:
-            self.files.edit_policy({"skills_off": [x for x in off if x != name]}, f"{name} no longer switched off: deleted",
+            self.files.edit_policy({"skills_off": [x for x in off if x != name]}, f"{name} removed from inactive skills: deleted",
                                    "Skills")
         return web.json_response({"deleted": name, "kept_in": f"{TRASH}/{os.path.basename(dest)}"})
 
@@ -578,11 +578,11 @@ class UI:
         rel = self.files.rel(request.query.get("path", ""))
         data = _read(os.path.join(folder, rel))
         if len(data) > MAX_FILE:
-            raise Refused(["This file is too large for the editor."])
+            raise Refused(["Maximum file size for editing exceeded."])
         try:
             text = data.decode("utf-8")
         except UnicodeDecodeError:
-            raise Refused(["Not a text file: it cannot be edited here."]) from None
+            raise Refused(["Unsupported file type: text files only."]) from None
         # a skill's document names its settings, never their numbers: the page shows each with its value now, a link
         # to its row on the Limits tab (viewer.markdownView, core.setting)
         names = (await asyncio.to_thread(self.limits.names, request.match_info["name"])
@@ -596,10 +596,10 @@ class UI:
         body = await request.json()
         content = body.get("content")
         if not isinstance(content, str):
-            raise Refused(["No content sent."])
+            raise Refused(["Required data missing: file content."])
         data = content.encode("utf-8")
         if len(data) > MAX_FILE:
-            raise Refused(["This file is too large."])
+            raise Refused(["Maximum file size exceeded."])
         self.files.text_change("Skills", lambda before: f"{name} › {file_change(rel, before, content)}",
                           {"kind": "file", "skill": name, "path": rel.replace(os.sep, "/")}, content,
                           base_rev=str(body.get("rev") or ""))
@@ -610,9 +610,9 @@ class UI:
         name = request.match_info["name"]
         rel = self.files.rel(request.query.get("path", ""))
         if not os.path.isfile(os.path.join(self.files.skill_dir(name), rel)):
-            raise Refused([f"No file {rel}."], 404)
+            raise Refused([f"File not found: {rel}."], 404)
         if rel in REQUIRED_FILES:
-            raise Refused([f"{rel} is part of every skill: edit it, or delete the skill."])
+            raise Refused([f"Mandatory file, deletion not permitted: {rel}."])
         self.files.text_change("Skills", f"{name} › {rel} deleted", {"kind": "file", "skill": name, "path": rel}, None)
         log.info("UI: skill %s, %s deleted", name, rel)
         return web.json_response({"deleted": rel})
@@ -636,17 +636,17 @@ class UI:
         """"Read the list again": the agent asks HA MCP (the page itself never talks to Home Assistant)."""
         res = await requests_box.ask(self.s.data_dir, "refresh_tools", {}, timeout=45)
         if res is None:
-            raise Refused(["The agent did not answer: it is stopped, or waiting for a setting (see its log)."], 503)
+            raise Refused(["Agent not responding: stopped or configuration incomplete. Refer to the agent log."], 503)
         if not res.get("ok"):
-            raise Refused([res.get("error") or "The villa's system did not answer."], 502)
+            raise Refused([res.get("error") or "The villa's system is not responding."], 502)
         return await self.tools(_request)
 
     async def tool_on(self, request):
         """A skill's "Switch … on": the tool it needs, switched on where tool_access says its switch is."""
         tool = str((await request.json()).get("tool") or "")
         if not tool:
-            raise Refused(["No tool named."])
-        self.files.edit_policy(tool_access.switch_on(to_form(self.files.policy_now()[0]), tool), f"{tool_access.label(tool)} switched on", "Skills")
+            raise Refused(["Required field missing: tool."])
+        self.files.edit_policy(tool_access.switch_on(to_form(self.files.policy_now()[0]), tool), f"{tool_access.label(tool)} activated", "Skills")
         return web.json_response({"ok": True})
 
 
@@ -700,7 +700,7 @@ class UI:
         on = bool((await request.json()).get("on"))
         doc = to_form(self.files.policy_now()[0])
         off = [x for x in doc["skills_off"] if x != name] + ([] if on else [name])
-        res = self.files.edit_policy({"skills_off": sorted(set(off))}, f"{name} switched {'on' if on else 'off'}", "Skills")
+        res = self.files.edit_policy({"skills_off": sorted(set(off))}, f"{name} {'activated' if on else 'deactivated'}", "Skills")
         log.info("UI: skill %s switched %s", name, "on" if on else "off")
         return web.json_response(res)
 
@@ -713,9 +713,9 @@ class UI:
         sk = self.skills.all(include_off=True).get(name)
         spec = (sk.scripts.get(script) if sk else None)
         if not spec:
-            raise Refused([f"{script} is not a script of {name}."])
+            raise Refused([f"Script not found in {name}: {script}."])
         if command is not None and command not in (spec.commands or {}):
-            raise Refused([f"{command} is not a command of {script}."])
+            raise Refused([f"Command not found in {script}: {command}."])
         text = switch_command(folder, spec, command, on)          # skills.py writes the villa's choice, not this page
         rel = VILLA_CHOICES
         path = os.path.join(folder, rel)
@@ -723,7 +723,7 @@ class UI:
         if text is None and before is None:
             return web.json_response({"ok": True})
         label = f"{script}{' ' + command if command else ''}"
-        self.files.text_change("Skills", f"{name} › {label} switched {'on' if on else 'off'} for the AI",
+        self.files.text_change("Skills", f"{name} › {label} {'activated' if on else 'deactivated'}",
                           {"kind": "file", "skill": name, "path": rel}, text)
         log.info("UI: skill %s, %s switched %s", name, label, "on" if on else "off")
         return web.json_response({"ok": True})
@@ -743,8 +743,8 @@ class UI:
                 rows.append({"here": here[i1 + k] if i1 + k < i2 else None,
                              "release": there[j1 + k] if j1 + k < j2 else None, "same": tag == "equal"})
         cap = limit("page.compare_rows", 4000, unit="lines", group="text", lo=100, hi=100000,
-                    says="How many lines Skills › Compare shows of a skill file beside the release's.",
-                    reached="Lines after it are not shown in the comparison.")
+                    says="Number of lines displayed in the version comparison.",
+                    reached="Further lines are not displayed.")
         return web.json_response({"rows": rows[:cap], "engine": __version__})
 
     async def skill_keep(self, request):
@@ -758,9 +758,9 @@ class UI:
         name = request.match_info["name"]
         self.files.skill_dir(name)
         if self.skills.release_state(name)["state"] != "edited":
-            raise Refused([f"{name} is not an edited starter skill."])
+            raise Refused([f"Skill {name} is not a modified standard skill."])
         dest = self.skills.take_release(name)
-        self.files.folder_change("Skills", f"{name}: the release's version taken (the edited one kept in skills/{TRASH})",
+        self.files.folder_change("Skills", f"{name}: standard version restored (modified version in skills/{TRASH})",
                             name, dest, "present")
         log.info("UI: skill %s replaced by the release's version", name)
         return web.json_response({"ok": True})
@@ -784,7 +784,7 @@ class UI:
         if state == "done":
             return web.json_response(data)
         if state == "gone":
-            raise Refused(["This try's answer is gone: the agent restarted, or it was read already. Run it again."], 404)
+            raise Refused(["Test result no longer available. Execute the test again."], 404)
         return web.json_response({"pending": True, "started": state == "running"})
 
     # ------------------------------------------------------------------ changes made on these pages
@@ -798,7 +798,7 @@ class UI:
         try:
             cid = int(request.match_info["id"])
         except ValueError:
-            raise Refused(["No such change."], 404) from None
+            raise Refused(["Change not found."], 404) from None
         self.files.undo(cid)
         return web.json_response({"ok": True})
 
@@ -819,9 +819,9 @@ class UI:
         try:
             data = base64.b64decode(str(body.get("zip") or ""), validate=True)
         except (binascii.Error, ValueError):
-            raise Refused(["Not a setup file."]) from None
+            raise Refused(["Invalid configuration file."]) from None
         if len(data) > MAX_SETUP:
-            raise Refused(["This file is too large for a setup."])
+            raise Refused(["Maximum file size exceeded."])
         try:
             setup = setup_copy.read(data)
         except setup_copy.NotASetup as e:
@@ -830,7 +830,7 @@ class UI:
         if not body.get("apply"):
             return web.json_response(preview)
         if body.get("fingerprint") != preview["fingerprint"]:
-            raise Refused(["Something changed since the preview: look at it again before applying."], 409)
+            raise Refused(["Data changed after the preview. Review the import again."], 409)
         setup_copy.apply(self.files, setup, preview)      # changes.PageFiles: the same checks and history
         log.info("UI: setup imported (%s changes)", sum(1 for r in preview["rows"] if r["change"] != "same"))
         return web.json_response({"ok": True})

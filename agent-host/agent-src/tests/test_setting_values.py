@@ -59,9 +59,9 @@ def test_a_scheduled_jobs_time_is_a_limit_the_skill_page_links_to(ui):
     assert r["value"] == "07:00" and r["kind"] == "time" and r["group"] == "skills"
     assert get(ui, "/api/skills/reports")["acts"][0]["ref"] == ref
     status, body = put(ui, r["id"], "25:00")
-    assert status == 400 and body["problems"] == ["A time is HH:MM (every day), Mon HH:MM (each week) or D HH:MM (each month)."]
+    assert status == 400 and body["problems"] == ["Invalid time. Format: HH:MM (every day), Mon HH:MM (each week) or D HH:MM (each month)."]
     assert put(ui, r["id"], "06:30")[0] == 200
-    assert get(ui, "/api/skills/reports")["acts"][0]["when"] == "every day at 06:30"
+    assert get(ui, "/api/skills/reports")["acts"][0]["when"] == "Daily at 06:30"
     with open(os.path.join(ui.skills_dir, "reports", "skill.yaml"), encoding="utf-8") as f:
         assert yaml.safe_load(f)["schedule"][0]["when"] == "06:30"
 

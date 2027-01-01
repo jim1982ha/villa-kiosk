@@ -10,13 +10,13 @@
 
 defaults:
   severity: P3
-  cooldown_min: 60  # How long after an alert a repeat on the same device is counted, not sent again, for an alert whose kind below sets no time of its own.
+  cooldown_min: 60  # Default period in which repeated alerts for the same device are counted and not sent.
   ladder: true          # Done / Need help with the chase (reask_minutes, then escalate_minutes)
 
 routes:
   - blueprint: critical_binary_trip
     severity: P1
-    cooldown_min: 30  # How long after a tripped-sensor alert (a water leak, for one) a repeat on the same device is counted, not sent again.
+    cooldown_min: 30  # Repeat suppression period: safety sensor alerts, for example water leak.
   - blueprint: critical_presence_guard
     severity: P1
     intrusion: true  # its visits may offer the siren (desk.visit_siren); a visit groups its own signals, so no cooldown
@@ -24,25 +24,25 @@ routes:
     # title says the stage, as the villa saw it at the step
   - blueprint: critical_condition
     severity: P2
-    cooldown_min: 120  # How long after an alert of a device in a wrong state a repeat on the same device is counted, not sent again.
+    cooldown_min: 120  # Repeat suppression period: devices in an incorrect state.
   - blueprint: critical_watchdog
     severity: P1  # a critical device that stopped answering (a lock, an access point, a leak sensor): owner and FM (owner, 2026-11-26)
-    cooldown_min: 240  # How long after an alert of a device that stopped answering a repeat on the same device is counted, not sent again.
+    cooldown_min: 240  # Repeat suppression period: devices not responding.
   - blueprint: critical_schedule
     severity: P2
-    cooldown_min: 720  # How long after an alert of equipment that did not run as scheduled a repeat on the same device is counted, not sent again.
+    cooldown_min: 720  # Repeat suppression period: equipment not run as scheduled.
   - blueprint: critical_system
     severity: P2
-    cooldown_min: 720  # How long after an alert of a guarded automation found off or missing a repeat on the same device is counted, not sent again.
+    cooldown_min: 720  # Repeat suppression period: monitored automations inactive or missing.
     blinks: false  # each one is a restart of the villa's system: news every time, never a device going off and on
   - prefix: critical_internet
     severity: P1
-    cooldown_min: 30  # How long after the villa-silent alert (no contact with the villa's system) a repeat is counted, not sent again.
+    cooldown_min: 30  # Repeat suppression period: no contact with the villa's system.
   - prefix: critical_
     severity: P2
   - prefix: maintenance_
     severity: P3
-    cooldown_min: 1440  # How long after a maintenance alert of the villa's automations a repeat on the same device is counted, not sent again.
+    cooldown_min: 1440  # Repeat suppression period: maintenance alerts.
   - prefix: roi_
     severity: P4
     ladder: false
@@ -51,7 +51,7 @@ routes:
     ladder: false
   - prefix: PM-
     severity: P3        # findings from the preventive-maintenance batch
-    cooldown_min: 1440  # How long after a finding of the night check a repeat on the same device is counted, not sent again.
+    cooldown_min: 1440  # Repeat suppression period: nightly check findings.
 
 # A VESTA rule whose kind (blueprint) has no route above, and which names no priority itself: by its name — its
 # entity id without "automation." — starting with `critical_`, else the rest (owner, 2026-10-19: "if the alert name
@@ -66,8 +66,8 @@ unrouted:
 siren:
   # The siren never fires on a single signal. Two independent signals inside
   # the window, no known phone home, and one explicit human approval.
-  window_min: 5  # How close together two independent signals must come for the siren to be proposed (no known phone home, and the owner approving).
-  min_signals: 2  # How many independent signals inside the siren's window are needed; the siren never fires on a single one.
+  window_min: 5  # Maximum interval between independent signals for a siren proposal. Conditions: no known phone at home and owner approval.
+  min_signals: 2  # Minimum number of independent signals required for a siren proposal.
   # The villa's one "is it empty?" is the VESTA Kiosk's pick (Settings › Villa: on = empty, the sensor its presence
   # tile follows), handed to the agent at every heartbeat (vesta_shared.occupancy). No pick: never empty, no siren.
   # The human step is the owner's Approve button (the siren is an owner-only device in
@@ -104,7 +104,7 @@ held_while_expected:
 one_cause:
   - cause: critical_system        # the villa's system restarted, most often after a power cut
     explains: [critical_schedule]
-    within_min: 30  # How long after a restart of the villa's system equipment found stopped is listed on the restart's own alert.
+    within_min: 30  # Period after a restart of the villa's system in which stopped equipment is listed on the restart alert.
 
 people_roles:
   # role -> which severities reach that chat: every message about an alert, from the first to its close
@@ -117,13 +117,13 @@ chase:
 # The alert desk's timings (vesta_shared.params.behaviour): a villa helper input_number.vesta_<name> overrides
 # one; a villa's own villa.rules.yaml may change them too (kept by updates). Moved here from the shared library.
 behaviour:
-  reask_minutes: 0             # How long the Facility Manager has to answer an alert before being asked again, once. 0: never asked again.
-  escalate_minutes: 45         # How long after the Facility Manager was first asked, still with no answer, the owner is told. Never for a P1: the owner has it from the start.
-  one_cause_minutes: 60        # How long equipment stopped by a restart is only listed on the restart's alert before it gets an alert of its own.
-  reading_moved_percent: 20    # From how much a repeated alert's reading must have moved for its card to show the new one.
-  villa_silent_minutes: 30     # How long without contact with the villa's system before the villa is called silent (a P1 alert).
-  alert_fatigue_per_month: 20  # An automation alerting more often than this, unanswered, is named as one to retune.
-  reopen_hours: 4              # An alert that comes back within this long after its incident closed reopens it ("Back again") instead of starting a new one.
-  clear_minutes: 10            # How long what an alert reported must stay gone before the alert is ended (read again every few minutes).
-  same_time_minutes: 30        # How close to a visit's start time (either side) an earlier alert of the same automation counts as "the same time" ("Same time as the last 4 evenings").
-  same_time_days: 3            # On how many earlier days of the last week the same automation must have alerted at about the same time for a visit to say so.
+  reask_minutes: 0             # Response time of the Facility Manager before a single reminder. 0: no reminder.
+  escalate_minutes: 45         # Response time of the Facility Manager before escalation to the owner. Not applicable to P1 alerts, which are sent to the owner immediately.
+  one_cause_minutes: 60        # Period in which equipment stopped by a restart is listed on the restart alert before a separate alert is created.
+  reading_moved_percent: 20    # Minimum change in the reading of a repeated alert for an update of the alert card.
+  villa_silent_minutes: 30     # Period without contact with the villa's system before a P1 alert is created.
+  alert_fatigue_per_month: 20  # Maximum number of unanswered alerts per automation before a threshold review is proposed.
+  reopen_hours: 4              # Period after closure in which a recurring alert reopens the existing incident.
+  clear_minutes: 10            # Period without the alert condition required for closure of the alert.
+  same_time_minutes: 30        # Tolerance before and after the start time of a visit for comparison with earlier alerts.
+  same_time_days: 3            # Minimum number of days in the last week with an alert at a similar time for a recurrence note.

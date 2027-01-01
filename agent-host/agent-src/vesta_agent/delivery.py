@@ -50,8 +50,8 @@ TYPING_EVERY_S = 5.5
 def photos_per_reply() -> int:
     """The camera pictures a reply carries, the last ones looked at."""
     return limit("telegram.photos_per_reply", 4, unit="pictures", group="text", lo=1, hi=10,
-                 says="Camera pictures one reply carries (the last ones the AI looked at).",
-                 reached="Earlier pictures of that reply are not sent; nobody is told.", told="")
+                 says="Number of camera images per reply.",
+                 reached="Earlier images are not sent.", told="")
 
 
 NO_PICTURE = "\n\n(The camera picture could not be sent.)"

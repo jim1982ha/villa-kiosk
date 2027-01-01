@@ -52,26 +52,26 @@ def every() -> timedelta:
     skills' guides could not be changed): read at every tick, so a change counts from the next one; the VESTA Kiosk's
     "Next check" follows it (the heartbeat's cadence, app.Vesta._cadence)."""
     return timedelta(minutes=limit("jobs.every_minutes", 5, unit="minutes", group="run", lo=1, hi=60,
-                                   says="How often the skills' frequent checks run: the alert reminders, the open "
-                                        "faults read again, which devices are offline.",
-                                   reached="A longer time: those checks and VESTA's Next check come less often.",
+                                   says="Interval of recurring checks: alert reminders, open faults and offline "
+                                        "devices.",
+                                   reached="Longer intervals delay these checks and the next check displayed in "
+                                           "VESTA.",
                                    told=""))
 
 
 def window() -> timedelta:
     """How late a scheduled job still runs: a restart inside it does not lose the job, nor run it twice."""
     return timedelta(minutes=limit("jobs.catch_up_minutes", 30, unit="minutes", group="run", lo=5, hi=720,
-                                   says="How late a scheduled job still runs when the agent was stopped at its time "
-                                        "(an update, a restart).",
-                                   reached="Later than this, that day's run is skipped.", told=""))
+                                   says="Maximum delay for execution of a scheduled job after agent downtime.",
+                                   reached="The run of that day is skipped.", told=""))
 
 
 def pack_at() -> str:
     """When the villa's device list (the knowledge pack) is rebuilt each night, villa time: before the night's checks
     read it. A setting (owner, 2026-10-24: "01:30" written in a guide could not be changed)."""
     return limit("pack.rebuild_at", "01:30", unit="villa time", group="read",
-                 says="When the villa's device list is rebuilt each night, before the night's checks read it.",
-                 reached="Set after a skill's nightly check, that check reads the previous night's list.", told="")
+                 says="Time of the nightly device list update.",
+                 reached="If set after a nightly check, that check uses the previous list.", told="")
 
 
 # what a person reads for the engine's own jobs (owner, 2026-10-20: "knowledge pack" named nothing on the page)
@@ -190,9 +190,8 @@ class Scheduler:
         """A skill's frequent check (skill.yaml `every_5_min`), run once."""
         return self.run_code(sk, sk.every_5_min, limit(
             "jobs.five_minute_timeout_s", 300, unit="seconds", group="run", lo=30, hi=3600,
-            says="How long one of the skills' frequent checks (the alert reminders, the open faults, the offline "
-                 "devices) may run.",
-            reached="It is stopped and counts as failed.", told="person"))
+            says="Maximum duration of a recurring check.",
+            reached="The check stops and is recorded as failed.", told="person"))
 
     def frequent_now(self, which) -> list[str]:
         """The frequent check of each skill `which(skill)` picks, started now rather than at its next tick (a Need help

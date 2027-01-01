@@ -137,8 +137,8 @@ KV_FAMILIES: dict[str, str] = {
 def phrases_kept() -> int:
     """How many sentence patterns' translations are kept (State.keep_translation)."""
     return limit("alerts.translations_kept", 5000, unit="translations", group="keep", lo=100, hi=100000,
-                 says="How many translated sentence patterns of the alert cards are kept, every language together.",
-                 reached="The oldest ones go: a card that needs one again has it translated again.", told="")
+                 says="Number of stored alert translations, all languages.",
+                 reached="Oldest translations are removed and recreated when required.", told="")
 
 
 def _fp_of(v: str) -> str | None:
@@ -157,9 +157,8 @@ def utcnow() -> datetime:
 def kiosk_copies_bytes() -> int:
     """How much the tablet's kept turns, and the copies owed to it, may take each in the agent's store."""
     return limit("state.kiosk_copies_mb", 30, unit="MB", group="run", lo=1, hi=1000,
-                 says="How much VESTA's answers kept for an edit, and the copies owed to it, may take each in "
-                      "the agent's store (camera pictures included).",
-                 reached="The oldest go first: an older answer edited after a restart loses its pictures.") * 1_000_000
+                 says="Maximum storage for reply copies retained for VESTA, including camera images.",
+                 reached="Oldest copies are removed; images of earlier replies are unavailable after a restart.") * 1_000_000
 
 
 class State:
@@ -731,9 +730,8 @@ class State:
     @staticmethod
     def ha_sent_keep_h() -> int:
         return limit("alerts.villa_messages_kept_hours", 24, unit="hours", group="keep", lo=1, hi=720,
-                     says="How long the agent remembers the villa's own Telegram alerts, to put its alert story under "
-                          "them.",
-                     reached="An older one of the villa's alerts gets its story in a new message.", told="")
+                     says="Retention period of original alert messages for assignment of the alert history.",
+                     reached="The history of earlier alerts is sent as a new message.", told="")
 
     # The villa's handovers taken in (app.on_critical), by their own `incident_id` and phase: one taken in live is never
     # taken in again by the catch-up at start (missed_at_start.py). Kept the villa messages' hours, as their messages are.

@@ -89,9 +89,8 @@ def fingerprint(instructions: str, rules: str) -> str:
 
 def retry_hours() -> int:
     return limit("alerts.translate_retry_hours", 24, unit="hours", group="ai", lo=1, hi=720,
-                 says="How long a line of an alert card the AI could not translate into a language waits before the "
-                      "AI is asked again.",
-                 reached="Until then that line stays in English in that language.", told="")
+                 says="Waiting time before a failed alert translation is repeated.",
+                 reached="The text remains in English until then.", told="")
 
 
 class Phrases:

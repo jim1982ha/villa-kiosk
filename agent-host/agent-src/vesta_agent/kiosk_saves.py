@@ -108,9 +108,8 @@ class SavesRefused:
         once. Nothing in a villa with no owner chat."""
         now = now or datetime.now(timezone.utc)
         after = limit("kiosk.refused_minutes", 30, unit="minutes", group="run", lo=5, hi=1440,
-                      says="How long VESTA may refuse every save of the VESTA Agent before the owner is told on "
-                           "Telegram.",
-                      reached="The owner is told once, and once again when the saves work.", told="person")
+                      says="Duration of refused transfers to VESTA before the owner is notified on Telegram.",
+                      reached="The owner is notified once, and again after restoration.", told="person")
         r, told = self.run, self.state.get(TOLD_OPEN)
         if not Routing(self.policy()).target("owner"):
             return

@@ -12,14 +12,14 @@ export const brain = (p, m) => [p ? (PROFILES[p] || p).replace(/ \(.*/, "") : nu
 // repeating what the pill opens.
 export function runWhat(r) {
   // a reply names its person; a job, or an alert card's translation (kind "translation"), its row's words
-  const label = r.kind === "chat" ? `Reply to ${r.person || "someone"}` : r.job;
+  const label = r.kind === "chat" ? `Chat reply: ${r.person || "unidentified user"}` : r.job;
   const steps = r.steps || [];
   // the steps' pill on the title's line (owner, 2026-10-19: "show the pills X steps on the same line as Reply to…"),
   // after the chat it came from and at the line's right end (owner, 2026-10-20)
   return h("div", { class: "what" },
     h("div", { class: "what-head" }, h("b", {}, label),
       r.kind === "chat" && r.chat ? h("span", { class: "muted" }, r.chat) : null,
-      steps.length || r.asked ? moreButton(steps.length ? plural(steps.length, "step", "steps") : "Whole question") : null));
+      steps.length || r.asked ? moreButton(steps.length ? plural(steps.length, "step", "steps") : "Full Request") : null));
 }
 
 // Under a run, across the table: what was asked, whole, then each step in a line — its number, its tool, and the
@@ -33,7 +33,7 @@ export function runMore(r) {
     steps.length ? h("ol", { class: "steps" },
       // the step's number first (owner, 2026-10-20), the table across the run's whole width
       h("li", { class: "steps-head" }, h("span", { class: "step-n" }, "#"), h("span", {}, "Skill"), h("span", {}, "Tool"),
-        h("span", {}, "What it did")),
+        h("span", {}, "Operation")),
       steps.map((x) => h("li", { title: x.raw || null },
         h("span", { class: "step-n" }, String(x.n)), h("span", { class: "step-skill" }, x.skill || DASH),
         chip(x.tool, "gray"), h(x.code ? "code" : "span", { class: "step-sum" }, x.summary || "")))) : null);
@@ -49,13 +49,13 @@ export async function costs(days = 7) {
   placed(...(days === 7 ? [] : [String(days)]));
   const c = await api("GET", `api/costs?days=${days}`);
   PROFILES = c.profiles || {};
-  if (c.none) return fill($view, card("Costs", "The agent has not recorded anything yet (it has not run in agent mode)."));
+  if (c.none) return fill($view, card("Costs", "No Records Available"));
   const period = dropdown(PERIODS, days, (v) => costs(Number(v)), "Period");
   // the figures as the agent adds them up (status.costs: period, runs_count, per_run, busiest, activity), never here
   const busiest = c.busiest || { day: null, cost: 0 };
   const kpis = figures([[capital(lastDays(days)), usd(c.period)], ["Runs", String(c.runs_count)],
-    ["Per run", usd(c.per_run || 0)],
-    [busiest.day ? `Busiest day (${busiest.said})` : "Busiest day", usd(busiest.cost)],
+    ["Cost per Run", usd(c.per_run || 0)],
+    [busiest.day ? `Highest Daily Cost (${busiest.said})` : "Highest Daily Cost", usd(busiest.cost)],
     // then what the agent did in the same period (owner, 2026-10-22: moved here from Overview's fixed 24 hours),
     // counted by the agent (status.figures, its AI cost left out: the first figure says it), never here
     ...(c.activity || [])]);
@@ -75,7 +75,7 @@ export async function costs(days = 7) {
     const max = c.axis.top, ticks = c.axis.ticks, slot = (W - L) / n;
     const y = (v) => T + H - (v / max) * H;
     const every = n <= 7 ? 1 : Math.ceil(n / 8);
-    return svg("svg", { viewBox: `0 0 ${W} ${T + H + 22}`, class: "bars", role: "img", "aria-label": "Cost per day, US$" },
+    return svg("svg", { viewBox: `0 0 ${W} ${T + H + 22}`, class: "bars", role: "img", "aria-label": "Cost per Day (US$)" },
       ...ticks.map((v) => svg("line", { x1: L, x2: W, y1: y(v).toFixed(1), y2: y(v).toFixed(1), class: v ? "grid" : "base" })),
       ...ticks.map((v, i) => svg("text", { x: L - 6, y: (y(v) + 3.5).toFixed(1), class: "axis", "text-anchor": "end" }, c.axis.labels[i])),
       ...c.by_day.map((d, i) => {
@@ -91,47 +91,47 @@ export async function costs(days = 7) {
   };
   fill(chart, drawChart());
   measured(chart, () => fill(chart, drawChart()));
-  const groupTable = (rows, title) => paged([title, { v: "Runs", cls: "num" }, { v: "Tokens in", cls: "num" }, { v: "Tokens out", cls: "num" },
-    { v: "Cost", cls: "num" }, { v: "Per run", cls: "num" }], rows.map((g) => [g.name.replace(/^claude-/, ""), { v: g.runs, cls: "num" },
+  const groupTable = (rows, title) => paged([title, { v: "Runs", cls: "num" }, { v: "Input Tokens", cls: "num" }, { v: "Output Tokens", cls: "num" },
+    { v: "Cost", cls: "num" }, { v: "Cost per Run", cls: "num" }], rows.map((g) => [g.name.replace(/^claude-/, ""), { v: g.runs, cls: "num" },
     { v: g.recorded ? ktok(g.tokens_in) : none(), cls: "num" }, { v: g.recorded ? ktok(g.tokens_out) : none(), cls: "num" }, { v: usd(g.cost), cls: "num" }, { v: usd(g.cost / g.runs), cls: "num" }]));
   const runRows = c.runs.map((r) => ({ more: (r.steps || []).length || r.asked ? runMore(r) : null, cells: [
     { v: r.at, cls: "nowrap" },
     runWhat(r),
-    r.without_ai ? "Without the AI" : r.no_result ? none() : brain(r.profile, r.model),
+    r.without_ai ? "Without AI" : r.no_result ? none() : brain(r.profile, r.model),
     usedSkills(r.skills),
     { v: r.tokens_in === null || r.tokens_in === undefined ? none() : `${ktok((r.tokens_in || 0) + (r.cache_read || 0) + (r.cache_write || 0))} / ${ktok(r.tokens_out)}`, cls: "num" },
-    { v: r.interrupted && !r.cost ? "not reported" : usd(r.cost), cls: "num" },
+    { v: r.interrupted && !r.cost ? "Not reported" : usd(r.cost), cls: "num" },
     r.without_ai ? madeWithoutAi(r.without_ai)
       // a run that ended without sending its report (agent_records.JOB_NO_RESULT): the agent's words of why
-      : r.no_result ? h("span", { class: "chips one-line" }, infoButton("Not sent", r.no_result.why), chip("not sent", "alert"))
+      : r.no_result ? h("span", { class: "chips one-line" }, infoButton("Not Sent", r.no_result.why), chip("Not Sent", "alert"))
       // the (!) a failed run has, its words in the tooltip (owner, 2026-10-15: "a single (!) icon, the details in tooltip")
       // a run cut before its end: by a restart of the agent, or stopped at its own time limit (a visit's photo choice;
       // owner, 2026-11-16: those read "a restart" when nothing had restarted)
-      : r.interrupted ? alertButton("Stopped before its end", () => h("div", {}, h("b", {}, "Stopped before its end."),
-        h("div", { class: "tooltip-detail" }, "It was still working when it was stopped: by a restart of the agent, or at its own time limit. Anthropic reports a run's cost when it ends, so this one's is not here: the Anthropic Console has it.")))
-      : r.stopped ? chip("stopped at its limit", "alert") : r.error ? alertButton("This run failed", () => h("div", {}, h("b", {}, r.cause ? `This run failed: ${r.cause}.` : "This run failed."),
+      : r.interrupted ? alertButton("Run Interrupted", () => h("div", {}, h("b", {}, "Run Interrupted"),
+        h("div", { class: "tooltip-detail" }, "Cause: agent restart or time limit. Cost not reported for interrupted runs; refer to the Anthropic Console.")))
+      : r.stopped ? chip("Limit Reached", "alert") : r.error ? alertButton("Run Failed", () => h("div", {}, h("b", {}, r.cause ? `Run Failed: ${r.cause}` : "Run Failed"),
       r.what_to_do ? h("div", {}, r.what_to_do) : null, h("div", { class: "tooltip-detail" }, r.error))) : ""] }));
   fill($view,
     // the period's selector on the title's line, on the right (owner, 2026-10-06); the figures straight under it, no
     // line between (owner, 2026-10-22: the separator under the title row went); the chart below its own separator
-    cardWith(period, place("cost"), "As the Anthropic API reported it for each run: a chat reply, or a run of an AI job. Tokens in count what the agent re-read from its cache too. Everything on this tab follows the period chosen here.",
+    cardWith(period, place("cost"), "Cost reported by the Anthropic API for chat replies and AI jobs. Input tokens include cached tokens. The selected period applies to the entire tab.",
       kpis, h("div", { class: "divided" }, heading(place("cost_day")), chart)),
     // ⚠️ TWO CARDS OF TWO TABS (owner, 2026-10-08): "By job" and "By model" are one question asked two ways, and so
     // are "Every run" and the tools those runs used — each pair is one card, its tab kept when the period changes
     tabbedCard(`${place("cost_split")} · ${lastDays(days)}`, "spend", [
-      ["job", place("by_job"), "Chat replies (the alert cards put in a chat's language, which use their brain, apart: Chat replies › alert translation), and each AI job, named by its skill (reports › fm-daily).", () => groupTable(c.by_job, "Job")],
-      ["model", place("by_model"), "Which model ran each reply and each job.", () => groupTable(c.by_model, "Model")]]),
+      ["job", place("by_job"), "Cost of chat replies and of each AI job by skill. Alert translations are listed separately.", () => groupTable(c.by_job, "Job")],
+      ["model", place("by_model"), "Cost by AI model.", () => groupTable(c.by_model, "Model")]]),
     tabbedCard(`${place("runs")} · ${lastDays(days)}`, "runs", [
-      ["runs", place("every_run"), `${plural(c.runs_count, "run", "runs")}, newest first. Open a run's steps to see what was asked, whole, and each tool it used (recorded from agent 0.6.42 on).`,
-        () => paged(["When", "What", "Brain · model", "Skills", { v: "Tokens in / out", cls: "num" }, { v: "Cost", cls: "num" }, ""],
+      ["runs", place("every_run"), `${plural(c.runs_count, "run", "runs")}, most recent first. Expand a run to display the full request and the tools used.`,
+        () => paged(["Date", "Run", "Profile · Model", "Skills", { v: "Tokens (In / Out)", cls: "num" }, { v: "Cost", cls: "num" }, ""],
                     runRows, 10,
                     // the columns named, the row's cells at their top (a long question no longer centres the others);
                     // When on one line (owner, 2026-10-20: the Tools called column's room went to it)
                     { cls: "runs", widths: ["14%", null, "12%", "14%", "11%", "9%", "44"], nav: NEWEST_FIRST })],
-      ["tools", place("tools_called"), `Each tool the AI called, in how many runs and how many times. A tool never called is a candidate to switch off (${where("tools")}).`,
+      ["tools", place("tools_called"), `Number of runs and calls per AI tool. Unused tools can be deactivated in ${where("tools")}.`,
         () => (c.tools && c.tools.length ? paged(["Tool", { v: "Runs", cls: "num" }, { v: "Calls", cls: "num" }],
           c.tools.map((t) => [h("code", {}, t.tool), { v: t.runs, cls: "num" }, { v: t.calls, cls: "num" }]))
-          : none("No tool recorded in this period yet.", "p"))]]));
+          : none("No Records for Selected Period", "p"))]]));
 }
 
 // A job its code steps made when the AI could not run (owner, 2026-10-07): the figures and charts were sent, said
@@ -140,10 +140,10 @@ export async function costs(days = 7) {
 export function madeWithoutAi(w) {
   const ok = w.sent > 0 && !w.failed;
   return h("span", { class: "chips one-line" },
-    infoButton(ok ? "Made without the AI" : "Not made", ok
-      ? `${w.why} The report was still made from its figures and charts, and sent saying so; VESTA's readings are missing.`
-      : `${w.why} Its figures could not be made either${w.failed ? ` (${w.failed} failed)` : ""}${w.sent ? "; part of it was sent" : ""}.`),
-    chip(ok ? "without the AI" : "not made", ok ? "warn" : "alert"));
+    infoButton(ok ? "Generated Without AI" : "Not Generated", ok
+      ? `${w.why} Report issued with figures and charts only; AI analysis not included.`
+      : `${w.why} Figures not generated${w.failed ? ` (${w.failed} failed)` : ""}${w.sent ? "; report partially issued" : ""}.`),
+    chip(ok ? "Without AI" : "Not Generated", ok ? "warn" : "alert"));
 }
 
 // the skills a run used, in order, as the agent lists them (status.costs: the one it was started for, then those the AI

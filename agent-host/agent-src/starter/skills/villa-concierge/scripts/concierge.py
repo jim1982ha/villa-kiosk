@@ -33,8 +33,8 @@ from vesta_shared import occupancy  # noqa: E402  (the villa's "empty" sensor: t
 
 # ------------------------------------------------------------------ status
 SHOW = limit("chat.names_per_line", 12, unit="names", group="ai", lo=1, hi=500,
-             says="Names listed on each line of the villa status the AI reads before answering in a chat.",
-             reached="The others are counted: 'and N more'.", told="ai")
+             says="Number of names per line in the villa status provided to the AI.",
+             reached="Further names are displayed as a count.", told="ai")
 def _names(items: list[str]) -> str:
     return "; ".join(items[:SHOW]) + (f"; and {len(items) - SHOW} more" if len(items) > SHOW else "")
 

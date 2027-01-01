@@ -90,7 +90,7 @@ def rows(settings) -> dict:
     for slug, mine in chosen.items():
         if not (pack and slug in pack.assets):
             out.append({"slug": slug, "name": slug, "area": "", "gone": True,
-                        "run_hours": {"on": False, "why": "No longer among the villa's devices.", "at": None},
+                        "run_hours": {"on": False, "why": "Device not found.", "at": None},
                         "links": {r: link(r, v or None, None, "chosen") for r, v in mine.items()}})
     out.sort(key=lambda r: (r["name"].lower(), r["slug"]))
     return {"rows": out, "roles": [[k, name, domain, words] for k, (_f, name, domain, words) in asset_links.ROLES.items()],
@@ -101,12 +101,12 @@ def save(settings, files: PageFiles, slug: str, role: str, value: str | None) ->
     """One device's link chosen (`value`: a helper's id, or "" for None), or back to the one found by name (None): written,
     recorded in Page changes, undoable. The card's answer (rows), with `what`: the sentence recorded."""
     if role not in asset_links.ROLES:
-        raise Refused([f"{role!r} is not a link ({', '.join(asset_links.ROLES)})."])
+        raise Refused([f"Invalid assignment: {role!r} ({', '.join(asset_links.ROLES)})."])
     now = rows(settings)
     row = row_of(now, slug)
     names = dict((i, n) for i, n in now["options"][role])
     if value and value not in names:
-        raise Refused([f"No such {asset_links.ROLES[role][2]} helper among the villa's helpers."])
+        raise Refused([f"Helper not found ({asset_links.ROLES[role][2]})."])
     links = asset_links.parse(_read(settings.choice_path("links")).decode("utf-8"))
     mine = links.setdefault(slug, {})
     if value is None:
@@ -122,10 +122,10 @@ def save(settings, files: PageFiles, slug: str, role: str, value: str | None) ->
     if value is None and row["gone"]:
         what = f"{row['name']}: {link} removed"
     elif value is None:
-        what = (f"{row['name']}: {link} back to the one found, {guess}" if guess
-                else f"{row['name']}: {link} back to the one found, none found")
+        what = (f"{row['name']}: detected {link} restored, {guess}" if guess
+                else f"{row['name']}: detected {link} restored, none")
     elif value == "":
         what = f"{row['name']}: {link} set to None"
     else:
-        what = f"{row['name']}: {link} set to {names[value]}" + (f" (found by name: {guess})" if guess else "")
+        what = f"{row['name']}: {link} set to {names[value]}" + (f" (detected: {guess})" if guess else "")
     return saved(settings, files, "links", what, asset_links.text_of(links), rows)

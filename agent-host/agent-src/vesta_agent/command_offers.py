@@ -44,8 +44,8 @@ TYPED = "telegram_command"
 def question_max() -> int:
     """A question kept for a press (a Telegram message is at most 4,096)."""
     return limit("chat.offered_question_chars", 3500, unit="characters", group="ai", lo=200, hi=4000,
-                 says="How much of a question an \"Investigate this\" button keeps for the investigation it starts.",
-                 reached="The rest of the question is not passed on; nobody is told.", told="")
+                 says="Maximum length of a request transferred to an investigation.",
+                 reached="Excess text is not transferred.", told="")
 
 
 def subject(reads: list[dict], tools=()) -> str:

@@ -18,15 +18,14 @@ from .past import changed_at
 
 def settled_minutes() -> float:
     return limit("history.settled_minutes", 10, unit="minutes", group="read", lo=1, hi=120,
-                 says="How recent a device's history is still read again on every pass of a job that runs every few "
-                      "minutes (older readings are kept from the last pass).",
-                 reached="Readings older than this are taken from the last pass, not read again.", told="")
+                 says="Period of recent history refreshed at each recurring job run.",
+                 reached="Earlier readings are taken from the previous run.", told="")
 
 
 def kept_rows() -> int:
     return limit("history.kept_rows", 5000, unit="readings", group="read", lo=100, hi=100000,
-                 says="Readings of one device a job that runs every few minutes keeps between two passes.",
-                 reached="A busier device is read whole again on every pass.", told="")
+                 says="Number of readings per device retained between recurring job runs.",
+                 reached="Complete history is retrieved at each run.", told="")
 
 
 def _from(rows: list[dict], start: datetime) -> list[dict]:

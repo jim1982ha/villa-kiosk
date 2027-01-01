@@ -494,9 +494,8 @@ class Store:
     def runs_kept_days() -> int:
         """How long an incident's earlier runs are kept (the monthly report reads a month back)."""
         return limit("alerts.runs_kept_days", 40, unit="days", group="keep", lo=7, hi=3650,
-                     says="How long the earlier times an alert came back are kept with it (the monthly report reads a "
-                          "month back).",
-                     reached="Older times are forgotten: the monthly report cannot count them.", told="")
+                     says="Retention period of previous occurrences of an alert, used in the monthly report.",
+                     reached="Earlier occurrences are removed and not counted.", told="")
 
     def reopen_incident(self, iid: int, at: str, message: str | None = None) -> None:
         """Incident `iid`, closed, open again at `at`: the run that ended is kept as an occurrence (opened, closed, how,

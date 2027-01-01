@@ -38,16 +38,15 @@ FOLLOW_EVERY_S = 5
 
 def follow_for_s() -> float:
     return limit("actions.follow_seconds", 90, unit="seconds", group="run", lo=10, hi=900,
-                 says="How long an approved action is watched for the device to get there (a curtain still moving).",
-                 reached="The request then says done or not done, as the device stands.", told="person")
+                 says="Monitoring period after an approved action, until the device reaches the requested state.",
+                 reached="The request is closed as completed or not completed, based on the device state.", told="person")
 
 
 def decided_for() -> timedelta:
     """How far back the AI is told of decided requests (the waiting ones, whatever their age, until they expire)."""
     return timedelta(hours=limit("ai.decided_requests_hours", 2, unit="hours", group="ai", lo=1, hi=168,
-                                 says="How far back the AI is told what became of approval requests before it "
-                                      "answers.",
-                                 reached="Older decided requests are not in front of it.", told=""))
+                                 says="Period of completed approval requests provided to the AI.",
+                                 reached="Earlier requests are not provided.", told=""))
 
 #: What a decided request says under its line: what, when, then who — written by message_format.acted, as a pressed
 #: button's line and the Cockpit's steps are (one writer, architecture review 2026-10-19); the tail is each state's own.
@@ -338,8 +337,8 @@ class Approvals:
         waiting = [a for a in self.state.approvals_in("pending") if datetime.fromisoformat(a["expires_at"]) > now]
         decided = self.state.approvals_decided_since((now - decided_for()).isoformat())[:limit(
             "ai.decided_requests_shown", 5, unit="requests", group="ai", lo=1, hi=100,
-            says="How many recently decided approval requests the AI is told about before it answers.",
-            reached="Older decided requests are not in front of it; nobody is told.", told="")]
+            says="Number of completed approval requests provided to the AI.",
+            reached="Earlier requests are not provided.", told="")]
         lines = [f"- waiting: {a['action'].get('plain', '?')} (asked {self._at(a['created_at'])})" for a in waiting] \
             or ["- nothing is waiting for approval"]
         for a in decided:

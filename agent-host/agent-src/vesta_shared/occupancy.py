@@ -46,10 +46,8 @@ FEATURE = ("villa", "occupied")
 def min_days() -> int:
     """How many earlier days in the same state a normal needs before it is judged on them alone."""
     return limit("occupancy.min_days", 5, unit="days", group="detect", lo=2, hi=30,
-                 says="How many days of the same kind (occupied, or empty) are needed before a day is compared only "
-                      "with days of its own kind.",
-                 reached="With fewer, a day is compared with every earlier day, and only a use occupancy cannot "
-                         "explain is said (less while occupied, more while empty).", told="")
+                 says="Minimum number of comparable days (occupied or empty) for comparison by occupancy.",
+                 reached="All earlier days are used; only deviations not explained by occupancy are reported.", told="")
 
 
 def sensor(pack_path: str | None = None) -> str | None:

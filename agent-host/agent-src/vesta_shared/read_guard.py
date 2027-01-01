@@ -97,9 +97,8 @@ def kept(name: str, body):
 def logbook_villa_hours() -> float:
     """How many hours of the whole villa's logbook one call may read (the AI's, and a script's slice)."""
     return limit("logbook.villa_window_hours", 6, unit="hours", group="read", lo=1, hi=48,
-                 says="How many hours of the whole villa's logbook may be read in one go (one device's logbook has no "
-                      "such window); a longer period is read in slices of this size.",
-                 reached="The AI's longer read is refused with the reason; a skill reads on, slice after slice.",
+                 says="Maximum period per retrieval of the complete villa logbook.",
+                 reached="AI requests for longer periods are refused; skills retrieve consecutive periods.",
                  told="ai")
 
 

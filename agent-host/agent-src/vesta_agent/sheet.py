@@ -41,14 +41,14 @@ def snaps_folder() -> str:
 
 def tile_px() -> int:
     return limit("visit.sheet_tile_px", 480, unit="pixels", group="text", lo=160, hi=1280,
-                 says="How wide one photo of a visit's Telegram picture is (the strongest step's is twice as wide).",
-                 reached="Each photo is shrunk to it.", told="")
+                 says="Width of each photo in the Telegram visit image. The main photo has double width.",
+                 reached="Photos are reduced to this width.", told="")
 
 
 def photo_bytes() -> int:
     return limit("visit.photo_bytes", 3000000, unit="bytes", group="read", lo=100000, hi=20000000,
-                 says="The largest photo file of a visit that is put in its Telegram picture.",
-                 reached="That photo is left out of the picture; VESTA still shows it.", told="")
+                 says="Maximum size of a visit photo included in the Telegram image.",
+                 reached="The photo is excluded from the image and remains available in VESTA.", told="")
 
 
 #: The only picture formats ever decoded (the cameras' frames are JPEG; a camera's still may be PNG). ⚠️ ALWAYS PASSED

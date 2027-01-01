@@ -23,10 +23,10 @@ function timePicker(r, set) {
   const write = () => set(`${at.every === "day" ? "" : at.on + " "}${at.hour}:${at.minute}`);
   const box = h("div", { class: "when-pick" });
   const draw = () => fill(box,
-    r.picks ? dropdown([["day", "Every day"], ["week", "Each week"], ["month", "Each month"]], at.every, (v) => {
+    r.picks ? dropdown([["day", "Daily"], ["week", "Weekly"], ["month", "Monthly"]], at.every, (v) => {
       at.every = v; at.on = v === "week" ? r.picks.weekdays[0][0] : v === "month" ? r.picks.days[0] : "";
       draw(); write();
-    }, `${r.name}, how often`) : null,
+    }, `${r.name}, frequency`) : null,
     at.every === "week" ? dropdown(r.picks.weekdays, at.on, (v) => { at.on = v; write(); }, `${r.name}, day of the week`) : null,
     at.every === "month" ? dropdown(r.picks.days.map((d) => [d, `Day ${d}`]), at.on, (v) => { at.on = v; write(); }, `${r.name}, day of the month`) : null,
     h("span", { class: "when-time" },
@@ -64,22 +64,22 @@ function row(r, probs, again) {
   const save = button("", { disabled: true, onclick: async () => {
     save.disabled = true;
     if (await saveNow(probs, () => api("PUT", "api/limits", { id: r.id, value }),
-                      `Saved: ${r.name} = ${said(r, value)}`, `${r.name} not saved:`)) again();
+                      `Changes Saved Successfully: ${r.name} = ${said(r, value)}`, `Save failed: ${r.name}`)) again();
     else save.disabled = false;
   } }, "Save");
   const field = input(r, (v) => { value = v; save.disabled = same(v, r.value) || v === null; });
   if (r.kind === "measured") save.hidden = true;
-  const bounds = [r.lo !== null && r.lo !== undefined ? `from ${r.lo}` : "", r.hi !== null && r.hi !== undefined ? `to ${r.hi}` : ""].filter(Boolean).join(" ");
+  const bounds = [r.lo !== null && r.lo !== undefined ? `Min. ${r.lo}` : "", r.hi !== null && r.hi !== undefined ? `Max. ${r.hi}` : ""].filter(Boolean).join(" · ");
   // ⚠️ LOW ROWS (owner, 2026-10-20): what happens when it is reached is part of the limit's description, and the
   // value's unit, bounds and Save sit on the value's own line. Who is told has its own column (owner, 2026-10-22: the
   // pill sat at the end of the "Reached:" sentence), still a pill, grey when nobody is
   return [
     // the limit's words: on a phone they take the card's width, read from the left (app.css, td.words)
     { cls: "words", v: h("div", { class: "limit-what", "data-ref": r.ref },
-      h("b", {}, r.label), " ", infoButton(r.name, `${r.name}, written at ${(r.where || []).join(", ")}`),
-      r.reached ? h("div", { class: "limit-reached" }, `Reached: ${r.reached}`) : null,
+      h("b", {}, r.label), " ", infoButton(r.name, `Parameter: ${r.name}. Source: ${(r.where || []).join(", ")}`),
+      r.reached ? h("div", { class: "limit-reached" }, `At limit: ${r.reached}`) : null,
       h("div", { class: "muted small" }, r.also,
-        same(r.value, r.default) ? "" : ` Changed from its usual ${said(r, r.default)}.`)) },
+        same(r.value, r.default) ? "" : ` Default value: ${said(r, r.default)}.`)) },
     r.told ? chip(r.told, r.told_chip) : none(),                   // its status: limits_tab.TOLD
     h("div", { class: "limit-value" }, field, r.unit ? h("span", { class: "muted" }, r.unit) : null,
       bounds ? h("span", { class: "muted small" }, bounds) : null, save),
@@ -97,7 +97,7 @@ export async function limits() {
   if (focus) { SEARCH = focus.name; FILTER = focus.name.toLowerCase(); page.tabs.limits = focus.group; }
   const probs = h("div");
   const again = () => limits();
-  const table = (list) => paged(["Limit", "Who is told", "Value"], list.map((r) => row(r, probs, again)), 10,
+  const table = (list) => paged(["Limit", "Notification", "Value"], list.map((r) => row(r, probs, again)), 10,
     { cls: "limits", widths: ["50%", "14%", "36%"] });
   const match = (r) => !FILTER || `${r.label} ${r.name} ${r.section} ${r.also}`.toLowerCase().includes(FILTER);
   // ⚠️ A SEARCH COUNTS IN EVERY TAB (owner, 2026-10-23: "reopen" found nothing — its limit sat in Skill settings while
@@ -109,7 +109,7 @@ export async function limits() {
     const list = rows.filter(match);
     if (focus) list.sort((a, b) => (b === focus) - (a === focus));           // the row asked for comes first
     return [key, counted(title, list.length), (data.group_info || {})[key] || null,
-      () => (list.length ? table(list) : none("No limit here matches the search.", "p")), list.length];
+      () => (list.length ? table(list) : none("No Matching Records", "p")), list.length];
   });
   const bar = h("div"), body = h("div");
   const draw = () => {
@@ -121,11 +121,11 @@ export async function limits() {
     bar.replaceChildren(tabs.bar); body.replaceChildren(tabs.body);
   };
   draw();
-  const search = searchBox("Search the limits", SEARCH, (text) => { SEARCH = text; FILTER = SEARCH.trim().toLowerCase(); draw(); });
+  const search = searchBox("Search Limits", SEARCH, (text) => { SEARCH = text; FILTER = SEARCH.trim().toLowerCase(); draw(); });
   // opened from a value elsewhere (core.setting): Back on the title's line, to that place as it was (core.goBack)
-  const lead = `Every limit on what the agent reads, tells and keeps, in one place: ${data.rows.length} in all. Each value is saved where the agent reads it, a limit of the agent's code in ${data.file}, a skill's setting in that skill's files, an agent rule in policy.yaml, so the Rules and Skills tabs show the same value. A change counts from the next answer or the next run.`;
+  const lead = `Processing, notification and retention limits of the agent (${data.rows.length}). Values are stored in ${data.file}, the skill files or policy.yaml, and are shared with the Rules and Skills tabs. Changes apply from the next reply or run.`;
   fill($view, cardWith(backButton(), "Limits", lead,
-    data.problems.length ? problemsBox(data.problems, "Limits the page could not read:") : null,
+    data.problems.length ? problemsBox(data.problems, "Limits not loaded:") : null,
     search, probs, bar, body));
   const lit = focus && [...$view.querySelectorAll("[data-ref]")].find((el) => el.dataset.ref === focus.ref)?.closest("tr");
   if (lit) {

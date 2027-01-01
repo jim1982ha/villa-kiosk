@@ -260,9 +260,8 @@ def test_an_imported_skill_with_scripts_runs_nothing_until_the_owner_switches_it
         return r.status, await r.json()
     status, got = _page(s, imported)
     assert status == 200 and got["off"] is True
-    assert got["notes"][0] == ("pool-care is switched off: it brings its own scripts (tick.py), and a script is a "
-                               "program that runs inside the agent. None of them runs until you switch the skill on, "
-                               "with the switch beside its name. Switch it on only if you trust where the file came from.")
+    assert got["notes"][0] == ("Skill pool-care is inactive: it contains scripts executed inside the agent (tick.py). "
+                               "Activate the skill only if the source of the file is trusted.")
     assert "—" not in got["notes"][0]
     assert _started_by_the_scheduler(s) == ["garden: tick.py"]          # five minutes later: not the imported one
 
@@ -306,8 +305,8 @@ def test_a_setup_brings_its_own_skills_switched_off_and_the_released_ones_as_the
     assert status == 200
     rows = {r["what"]: r for r in prev["rows"] if r["kind"] == "skill"}
     assert rows["pool-care"]["detail"].endswith(
-        "switched off until you switch it on in Skills: it brings its own scripts (tick.py)")
-    assert "switched off" not in rows["reports"]["detail"]              # a released skill, as released
+        "Inactive until activated in Skills: contains scripts (tick.py)")
+    assert "Inactive until" not in rows["reports"]["detail"]              # a released skill, as released
     assert bring(True, prev["fingerprint"])[0] == 200
     on = Skills(there.skills_dir, off=lambda: there.policy().skills_off).all()
     assert "reports" in on and "pool-care" not in on

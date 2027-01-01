@@ -78,9 +78,9 @@ def rules_problems(text: str) -> list[str]:
     try:
         return policy_problems(yaml.safe_load(text) if text and text.strip() else {})
     except yaml.YAMLError as e:
-        return [f"The file cannot be read as YAML: {e}. Until it is fixed, the agent keeps the last rules it could read."]
+        return [f"Invalid YAML: {e}. The last valid rules remain in effect until corrected."]
     except Exception as e:  # noqa: BLE001 — named on the page, never an error 500 (architecture review 17)
-        return [f"The file holds a value the agent cannot read ({type(e).__name__}): check the values written by hand."]
+        return [f"Invalid field value ({type(e).__name__}). Verify manually entered values."]
 
 
 class Refused(Exception):
@@ -136,27 +136,27 @@ class PageFiles:
 
     def skill_dir(self, name: str, must_exist: bool = True) -> str:
         if not SKILL_NAME.match(name or ""):
-            raise Refused(["A skill name is lower-case letters, digits, - and _ (for example pool-care)."])
+            raise Refused(["Invalid skill name. Permitted characters: lower-case letters, digits, - and _ (example: pool-care)."])
         path = os.path.join(self.s.skills_dir, name)
         if must_exist and not os.path.isdir(path):
-            raise Refused([f"No skill {name}."], 404)
+            raise Refused([f"Skill not found: {name}."], 404)
         return path
 
     def rel(self, path: str) -> str:
         """A file inside a skill: each part a plain file name, at most 4 levels deep."""
         parts = (path or "").split("/")
         if not path or len(parts) > 4 or not all(FILE_NAME.match(p) for p in parts):
-            raise Refused([f"{path!r} is not a file name this editor accepts (letters, digits, . - _; no leading dot)."])
+            raise Refused([f"Invalid file name: {path!r}. Permitted characters: letters, digits, . - _; no leading dot."])
         return os.path.join(*parts)
 
     def check_skill(self, name: str, folder: str) -> None:
         """The skill as the agent would read it, from a copy with the change applied."""
         if not os.path.isfile(os.path.join(folder, "SKILL.md")) or not os.path.isfile(os.path.join(folder, "skill.yaml")):
-            raise Refused(["A skill needs both SKILL.md and skill.yaml."])
+            raise Refused(["Required files missing: SKILL.md and skill.yaml."])
         try:
             parse_skill(name, folder)
         except (SkillError, yaml.YAMLError, OSError) as e:
-            raise Refused([f"The agent would switch this skill off: {e}"]) from None
+            raise Refused([f"Invalid skill configuration: {e}"]) from None
 
     def change(self, name: str, rel: str, content: bytes | None) -> None:
         """Write (or delete, content None) one file of a skill, only if the skill still loads after."""
@@ -226,10 +226,10 @@ class PageFiles:
     def check_rev(self, target: dict, before: str | None, base_rev: str) -> None:
         name = "policy.yaml" if target["kind"] == "policy" else target.get("path") or target["kind"]
         if before is None and base_rev:
-            raise Refused([f"{name} was deleted since you opened it."], 409)
+            raise Refused([f"File deleted by another user or process: {name}."], 409)
         if before is not None and base_rev != rev(before.encode("utf-8")):
-            raise Refused([f"{name} changed since you opened it (another window, Studio Code Server). Reload it "
-                           "to see the current file; your change was not saved."], 409)
+            raise Refused([f"Concurrent change detected in {name}. Changes not saved. Reload the file to "
+                           "display the current version."], 409)
 
     def check_text(self, target: dict, text: str) -> None:
         """What a text of this kind must be before it is written: the rules without problems, a script that
@@ -248,12 +248,12 @@ class PageFiles:
             try:
                 compile(text, rel, "exec")
             except SyntaxError as e:
-                raise Refused([f"{rel}, line {e.lineno}: {e.msg}. Not saved."]) from None
+                raise Refused([f"Syntax error in {rel}, line {e.lineno}: {e.msg}. Changes not saved."]) from None
         if rel.endswith((".yaml", ".yml")):
             try:
                 yaml.safe_load(text)
             except yaml.YAMLError as e:
-                raise Refused([f"{rel} is not valid YAML: {e}"]) from None
+                raise Refused([f"Invalid YAML in {rel}: {e}"]) from None
 
     def folder_change(self, place: str, what: str, skill: str, before: str | None, after: str | None) -> None:
         """A skill folder created, deleted, replaced or imported (the move is the caller's): recorded. `before` is
@@ -266,31 +266,30 @@ class PageFiles:
         old = ch["before"]
         if ch["after"] is None:                         # deleted: it comes back from the trash
             if os.path.exists(path) or not old or not os.path.isdir(old):
-                raise Refused([f"{name} cannot come back: a skill of that name exists, or its copy is gone."], 409)
+                raise Refused([f"Restoration not possible: skill {name} already exists or its copy is unavailable."], 409)
             shutil.move(old, path)
-            self.folder_change("Undo", f"Undo: {ch['what']}", name, None, "present")
+            self.folder_change("Undo", f"Reversal: {ch['what']}", name, None, "present")
             return
         if not os.path.isdir(path) or (old and not os.path.isdir(old)):
-            raise Refused(["The skill or its previous copy is gone: nothing to put back."], 409)
+            raise Refused(["Restoration not possible: skill or previous copy unavailable."], 409)
         dest = to_trash(self.s.skills_dir, path, name)
         if old:
             shutil.move(old, path)
-        self.folder_change("Undo", f"Undo: {ch['what']}", name, dest, "present" if old else None)
+        self.folder_change("Undo", f"Reversal: {ch['what']}", name, dest, "present" if old else None)
 
     def undo(self, cid: int) -> None:
         """Undo one recorded change: from where it left the text or the folder, never over a later change."""
         ch = self.history.get(cid)
         if ch and ch["undone_by"]:
-            raise Refused(["Already undone."], 409)
+            raise Refused(["Change already reversed."], 409)
         if not ch or not undoable(ch):
-            raise Refused(["This change cannot be undone here."], 404)
+            raise Refused(["This change cannot be reversed."], 404)
         t = ch["target"]
         if t["kind"] in TEXT_KINDS:
             # ⚠️ ONLY FROM WHERE THE CHANGE LEFT IT, the same rule for every text (history.py)
             if self.text_now(t) != ch["after"]:
-                raise Refused(["Something changed since (another save, or Studio Code Server): undo the later "
-                               "change first."], 409)
-            self.text_change("Undo", f"Undo: {ch['what']}", t, ch["before"])
+                raise Refused(["Subsequent change detected. Reverse the later change first."], 409)
+            self.text_change("Undo", f"Reversal: {ch['what']}", t, ch["before"])
         elif t["kind"] == "folder":
             self.undo_folder(t["skill"], ch)
         self.history.mark_undone(cid, max(r["id"] for r in self.history.rows(1)))

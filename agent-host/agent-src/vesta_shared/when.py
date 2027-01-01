@@ -94,11 +94,11 @@ class Spec:
     def words(self) -> str:
         """The schedule as the VESTA Agent page says it."""
         if self.weekday is not None:
-            return f"every {DAY_NAMES[self.weekday]} at {self.time}"
+            return f"Weekly, {DAY_NAMES[self.weekday]} at {self.time}"
         if self.day is not None:
-            short = ", or on the last day of a shorter month" if self.day > 28 else ""
-            return f"on day {self.day} of each month at {self.time}{short}"
-        return f"every day at {self.time}"
+            short = " (last day in shorter months)" if self.day > 28 else ""
+            return f"Monthly, day {self.day} at {self.time}{short}"
+        return f"Daily at {self.time}"
 
     def picked(self) -> dict:
         """Its parts as the page's pickers hold them (Limits: a job's time is picked, never typed): `every` "day", "week"

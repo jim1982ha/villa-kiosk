@@ -33,12 +33,12 @@ from .yaml_read import load as read_yaml
 FILE = "limits.yaml"
 #: What a limit is about, in the order the page shows them
 GROUPS = {
-    "read": "Reading the villa's data",
-    "ai": "What the AI receives",
-    "run": "One AI run",
-    "detect": "What counts as a problem",
-    "text": "Text and messages",
-    "keep": "How long things are kept",
+    "read": "Data Retrieval",
+    "ai": "AI Input",
+    "run": "AI Execution",
+    "detect": "Problem Detection",
+    "text": "Text and Messages",
+    "keep": "Data Retention",
 }
 
 _cache: dict[str, Any] = {"path": None, "mtime": None, "values": {}}
@@ -210,9 +210,9 @@ def check(d: Declared, v) -> str | None:
     if _fits(v, d.default, d.lo, d.hi):
         return None
     if isinstance(d.default, list):
-        return f"{d.key} is a list of words."
+        return f"Invalid value for {d.key}: list of words required."
     if is_time(d.default):
-        return f"{d.key} is a time of day, HH:MM."
+        return f"Invalid value for {d.key}: time required (HH:MM)."
     rng = " and ".join(x for x in (f"at least {d.lo}" if d.lo is not None else "",
                                    f"at most {d.hi}" if d.hi is not None else "") if x)
     return f"{d.key} must be a number" + (f", {rng}" if rng else "") + "."

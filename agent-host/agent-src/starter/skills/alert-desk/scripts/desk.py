@@ -68,8 +68,8 @@ from vesta_shared import visit_state as VS  # noqa: E402  (where a visit stands:
 from vesta_shared import demand  # noqa: E402  (a device that runs only when people are in: the night check's verdict)
 
 FATIGUE_WINDOW_DAYS = limit("alerts.fatigue_window_days", 30, unit="days", group="detect", lo=1, hi=365,
-                            says="Days over which an automation's alerts are counted to propose retuning it.",
-                            reached="Older alerts do not count.", told="person")
+                            says="Period used to count alerts per automation for threshold review.",
+                            reached="Earlier alerts are not counted.", told="person")
 
 SKILL = os.path.dirname(HERE)
 # rules.yaml with the villa's own villa.rules.yaml on top (kept by updates): a villa's route comes FIRST, so it
@@ -2158,8 +2158,9 @@ def visit_intake(store: Store, ev: dict, now: datetime, params: VillaParams | No
     was = notes_of(store.incident(iid)).get(VISIT_LINES) or {}
     # at most 9: what the sheet's landscape grid holds (sheet.cells), Telegram cropping a taller picture
     shown = int(limit("visit.sheet_tiles", 9, unit="photos", group="text", lo=1, hi=9,
-                      says="How many of a visit's photos its Telegram picture shows: the strongest step's, then the latest.",
-                      reached="The others are on the alert's card in VESTA; the Status says how many.", told="person"))
+                      says="Number of photos in the Telegram visit image: the main photo and the most recent "
+                           "photos.",
+                      reached="Further photos are available in VESTA; their number is stated.", told="person"))
     # the visit's photos, in the one order and with the ones the picture shows marked (visit_state.ordered); how many
     # it leaves out is the engine's count, the siren's snapshots with them (result.sheet `more`)
     photos = VS.ordered(VS.photos_of(v), shown)

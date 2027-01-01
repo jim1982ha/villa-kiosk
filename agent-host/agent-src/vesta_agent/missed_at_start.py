@@ -57,19 +57,17 @@ READ_AGAIN_S = (10, 30, 60, 120, 300, 600)
 
 def catch_up_hours() -> float:
     return limit("alerts.catch_up_hours", 6, unit="hours", group="read", lo=1, hi=48,
-                 says="How far back the agent looks, when it starts or is connected again, for alerts the villa handed "
-                      "it and Telegram messages sent to it meanwhile (an update, a restart).",
-                 reached="An alert handed over before that is not taken in; the villa's own message was sent anyway.",
+                 says="Period for recovery of alerts and messages received during agent downtime.",
+                 reached="Earlier alerts are not recovered; the original message of the villa's system is not "
+                         "affected.",
                  told="")
 
 
 def catch_up_minutes() -> int:
     """How old a press or a question sent during a stop may be and still be acted on at start."""
     return limit("telegram.catch_up_minutes", 15, unit="minutes", group="read", lo=1, hi=360,
-                 says="How old a button press or a question sent while the agent was restarting may be and still be "
-                      "acted on when it is back.",
-                 reached="Older, it is not acted on: the person is told to press the button again or to send the "
-                         "question again.", told="person")
+                 says="Maximum age of button actions and requests processed after agent downtime.",
+                 reached="Not processed; the user is requested to repeat the action.", told="person")
 
 
 @dataclass

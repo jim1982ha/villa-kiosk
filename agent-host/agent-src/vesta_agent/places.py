@@ -26,21 +26,21 @@ TABS = {"overview": "Overview", "rules": "Rules", "knowledge": "Knowledge", "ski
 #: key → (the title the page shows, the place it sits in: a top tab, or "Tab › Card")
 PLACES: dict[str, tuple[str, str]] = {
     # Overview
-    "last_day": ("The last {hours} hours", "Overview"),
-    "changes": ("Page changes", "Overview"),
-    "setup": ("Copy the setup", "Overview"),
-    "setup_out": ("Download this villa's setup", "Overview › Copy the setup"),
-    "setup_in": ("Import a setup", "Overview › Copy the setup"),
+    "last_day": ("Scheduled Jobs (Last {hours} Hours)", "Overview"),
+    "changes": ("Change Log", "Overview"),
+    "setup": ("Configuration Transfer", "Overview"),
+    "setup_out": ("Export Configuration", "Overview › Configuration Transfer"),
+    "setup_in": ("Import Configuration", "Overview › Configuration Transfer"),
     # Rules
-    "acting": ("Acting on the villa", "Rules"),
-    "ai": ("AI brains and limits", "Rules"),
-    "people": ("People", "Rules"),
-    "actions": ("Allowed actions", "Rules"),
-    "protected": ("Protected devices", "Rules"),
-    "tools": ("AI tools", "Rules"),
-    "ha_tools": ("Villa system tools", "Rules › AI tools"),
-    "agent_tools": ("Agent tools", "Rules › AI tools"),
-    "tool_roles": ("Tools by role", "Rules › AI tools"),
+    "acting": ("Action Authorization", "Rules"),
+    "ai": ("AI Profiles and Limits", "Rules"),
+    "people": ("Users and Roles", "Rules"),
+    "actions": ("Permitted Actions", "Rules"),
+    "protected": ("Protected Devices", "Rules"),
+    "tools": ("AI Tools", "Rules"),
+    "ha_tools": ("Villa System Tools", "Rules › AI Tools"),
+    "agent_tools": ("Agent Tools", "Rules › AI Tools"),
+    "tool_roles": ("Role Permissions", "Rules › AI Tools"),
     # Knowledge: each device the agent reads power or energy for, what it is (its kind: vesta_shared.asset_kinds) and the
     # helpers that belong to it (its links: vesta_shared.asset_links), guessed or chosen. ⚠️ ONE LIST (owner, 2026-11-11:
     # "Device kinds" and "Device links" were two tabs of the same devices, "too intricate"; owner, 2026-10-28: a picker,
@@ -51,22 +51,22 @@ PLACES: dict[str, tuple[str, str]] = {
     # the alert cards' sentences kept translated (phrases.py), and Forget Translations
     "translations": ("Translations", "Knowledge"),
     # Skills (owner, 2026-10-08: short names like the others — "Skill tools" beside "AI tools" and "Agent tools")
-    "skill_about": ("About", "Skills"),
+    "skill_about": ("General Information", "Skills"),
     "skill_files": ("Files", "Skills"),
-    "skill_compare": ("Compare", "Skills"),
+    "skill_compare": ("Version Comparison", "Skills"),
     # "{skill}": the open skill's name (owner, 2026-10-08: "When the reports skill runs"), left out where no skill is
-    "skill_when": ("When the {skill} skill runs", "Skills › About"),
-    "skill_commands": ("Skill commands", "Skills › About"),
-    "skill_tools": ("Skill tools", "Skills › About"),
+    "skill_when": ("{skill} Execution Triggers", "Skills › General Information"),
+    "skill_commands": ("Skill Commands", "Skills › General Information"),
+    "skill_tools": ("Skill Tools", "Skills › General Information"),
     # Costs
-    "cost": ("AI cost", "Costs"),
-    "cost_day": ("Per day", "Costs › AI cost"),
-    "cost_split": ("Cost breakdown", "Costs"),
-    "by_job": ("By job", "Costs › Cost breakdown"),
-    "by_model": ("By model", "Costs › Cost breakdown"),
-    "runs": ("AI runs", "Costs"),
-    "every_run": ("Every run", "Costs › AI runs"),
-    "tools_called": ("Tools called", "Costs › AI runs"),
+    "cost": ("AI Cost", "Costs"),
+    "cost_day": ("Cost per Day", "Costs › AI Cost"),
+    "cost_split": ("Cost Breakdown", "Costs"),
+    "by_job": ("By Job", "Costs › Cost Breakdown"),
+    "by_model": ("By Model", "Costs › Cost Breakdown"),
+    "runs": ("AI Runs", "Costs"),
+    "every_run": ("Run Register", "Costs › AI Runs"),
+    "tools_called": ("Tool Usage", "Costs › AI Runs"),
 }
 
 
@@ -83,7 +83,7 @@ assert all(k in PLACES for keys in ORDER.values() for k in keys), "an ordered se
 
 
 def title(key: str, **names: str) -> str:
-    """A place's title; a {slot} is filled from `names`, or left out with its space ("When the skill runs")."""
+    """A place's title; a {slot} is filled from `names`, or left out with its space ("Execution Triggers")."""
     return re.sub(r"\{(\w+)\} ?", lambda m: f"{names[m.group(1)]} " if names.get(m.group(1)) else "", PLACES[key][0])
 
 

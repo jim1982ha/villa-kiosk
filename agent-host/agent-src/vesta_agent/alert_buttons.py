@@ -222,8 +222,8 @@ class AlertButtons:
             # `text`: the label, for a skill.yaml from before `buttons` (its on_reply reads `--text {text}`)
             await self.run_job(skill, skill.on_reply, limit(
                 "alerts.reply_hook_timeout_s", 120, unit="seconds", group="run", lo=10, hi=1800,
-                says="How long a skill may take to handle a button pressed under an alert.",
-                reached="That handling stops and counts as failed; the press itself is recorded.", told="person"), {"incident": iid, "option": button["option"], "text": label,
+                says="Maximum processing time of a skill per alert button action.",
+                reached="Processing stops and is recorded as failed; the button action is recorded.", told="person"), {"incident": iid, "option": button["option"], "text": label,
                                                              "role": person.role, "name": name,
                                                              # where it was pressed: its Done says so ("Done on the tablet")
                                                              "place": place or ON_TELEGRAM}, Origin(chat))

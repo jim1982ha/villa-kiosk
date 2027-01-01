@@ -142,24 +142,22 @@ CONVERSATION_RESETS = ("daily_04_00", "after_8h_silence", "never")
 def reset_at() -> str:
     """The daily reset's time, villa time ("daily_04_00": the stored choice keeps its first name)."""
     return limit("chat.reset_at", "04:00", unit="villa time", group="ai",
-                 says="When a chat's earlier messages are forgotten each day, with \"Delete conversation context at\" "
-                      "set to the daily reset.",
-                 reached="Messages before it are not given to the AI any more.", told="")
+                 says="Time of the daily conversation reset.",
+                 reached="Earlier messages are no longer provided to the AI.", told="")
 
 
 def silence_reset_hours() -> int:
     """The silence after which a chat starts afresh ("after_8h_silence")."""
     return limit("chat.silence_reset_hours", 8, unit="hours", group="ai", lo=1, hi=168,
-                 says="After this long without a message, a chat's earlier messages are forgotten, with \"Delete "
-                      "conversation context at\" set to the silence.",
-                 reached="Messages before the silence are not given to the AI any more.", told="")
+                 says="Period of inactivity before conversation reset.",
+                 reached="Earlier messages are no longer provided to the AI.", told="")
 
 
 def reset_words() -> dict[str, str]:
     """The choices of "Delete conversation context at", as the page shows them: their times are settings now
     (owner, 2026-10-24: "04:00" and "8 hours" were written in the words)."""
-    return {"daily_04_00": f"Every day at {reset_at()}", "after_8h_silence": f"After {lasting(silence_reset_hours() * 3600)} of silence",
-            "never": "Never (/new only)"}
+    return {"daily_04_00": f"Daily at {reset_at()}", "after_8h_silence": f"After {lasting(silence_reset_hours() * 3600)} of inactivity",
+            "never": "Manual only (/new)"}
 
 
 def value_words(path: str, value) -> str | None:
@@ -193,14 +191,13 @@ KEEP = {
 #: What each of KEEP keeps, in the words the Limits tab shows on its row (owner, 2026-10-31: every row says in full
 #: what it controls; "How long the agent keeps: files days." did not). housekeeping.py deletes by these, nightly.
 KEEP_SAYS = {
-    "runs_days": "How long each AI run is kept for the Costs tab and its list of every run.",
-    "records_days": "How long the agent's other records are kept: refusals, voice messages, decided approvals, "
-                    "Continue offers and the history of changes made on this page.",
-    "conversations_days": "How long the AI's conversation transcripts are kept (a conversation resumes for a day at "
-                          "most).",
-    "files_days": "How long report pages, alert copies and files VESTA saved are kept on the villa's disk before the "
-                  "nightly clean-up deletes them; skills put in the trash are deleted then too.",
-    "daily_figures_months": "How long the skills keep each device's daily figures, from which its normal is learned.",
+    "runs_days": "Retention period of AI runs on the Costs tab.",
+    "records_days": "Retention period of other agent records: refusals, voice messages, completed approvals, "
+                    "Continue offers and the change log.",
+    "conversations_days": "Retention period of AI conversation transcripts. Conversations can be resumed for one day at most.",
+    "files_days": "Retention period of report pages, alert copies, saved files and deleted skills on the villa's disk, "
+                  "until nightly clean-up.",
+    "daily_figures_months": "Retention period of daily figures per device, used to calculate baseline values.",
 }
 #: The agent's two numbers, name: (default, lowest, highest) — the ONE table the check below, the Limits tab's rows and
 #: the Rules tab's inputs read (architecture review P: the bounds were written in all three).
@@ -210,8 +207,8 @@ NUMBERS = {
 }
 #: What each of NUMBERS does, as the Limits tab's row says it (the Rules tab's short title is WORDS, beside its input)
 NUMBERS_SAYS = {
-    "approval_ttl_minutes": "How long the Approve and Refuse buttons of a request keep working after it is sent.",
-    "siren_auto_off_min": "How long a siren the agent switched on sounds before the agent switches it off.",
+    "approval_ttl_minutes": "Validity period of the Approve and Refuse buttons of a request.",
+    "siren_auto_off_min": "Maximum duration of a siren activated by the agent.",
 }
 
 DEFAULTS = {"act_enabled": False, **{k: d for k, (d, _lo, _hi) in NUMBERS.items()}}
@@ -520,7 +517,7 @@ RULE_WORDS = {
     "owner": f"{ROLE_WORDS['owner']} approval required",
     "any": f"{ROLE_WORDS['owner']} or {ROLE_WORDS['fm']} approval required",
     "listed": f"{ROLE_WORDS['owner']} or {ROLE_WORDS['fm']} approval required (Selected devices only)",
-    "direct": "At once, no approval required",
+    "direct": "Immediate execution, no approval required",
 }
 RULES = tuple(RULE_WORDS)
 ENTITY_LISTS = {"owner_only_entities": None, "excluded_entities": None, "switch_entities": "switch",
@@ -532,10 +529,10 @@ SIREN_DOMAINS = ("switch", "siren")
 ACTIONABLE = ("lock", "cover", "switch", "light", "fan", "climate", "script", "scene", "button", "input_button",
               "siren", "input_boolean", "media_player", "valve", "water_heater", "vacuum", "alarm_control_panel")
 _LIST_WORDS = {
-    "switch_entities": ("Switches it may turn on or off", 'Only for the switch lines set to "… approval required (Selected devices only)".'),
-    "scene_allowlist": ("Scenes it may start", "A scene can do anything: add one only after reading it."),
-    "script_allowlist": ("Scripts it may run", "Same care as scenes."),
-    "button_allowlist": ("Buttons it may press", "Never a restart button."),
+    "switch_entities": ("Permitted Switches", 'Applies to switch services set to "… approval required (Selected devices only)".'),
+    "scene_allowlist": ("Permitted Scenes", "A scene may control any device. Verify its content before adding."),
+    "script_allowlist": ("Permitted Scripts", "A script may control any device. Verify its content before adding."),
+    "button_allowlist": ("Permitted Buttons", "Restart buttons are not permitted."),
 }
 
 
@@ -548,31 +545,31 @@ _LIST_WORDS = {
 #: (places.py), so the history and the page cannot call it two things.
 FIELDS: dict[str, tuple[str, bool, str | None]] = {
     "settings": (title("ai"), True, None),                   # its keys carry their own part
-    "settings.profile": ("Brain for chat answers", True, "ai"),
-    "settings.reply_limit_usd": ("Limit per reply (US$)", True, "ai"),
-    "settings.web_search": ("Web search", True, "ai"),
-    "settings.conversation_reset": ("Delete conversation context at", True, "ai"),
-    "settings.skill_ai": ("Brain and limit of a skill's AI jobs", True, "ai"),
-    "settings.keep": ("How long records are kept", True, "keep"),
-    "act_enabled": ("The agent may act on the villa", True, None),
-    "approval_ttl_minutes": ("Approve buttons work for (minutes)", True, None),
+    "settings.profile": ("AI Profile for Chat Replies", True, "ai"),
+    "settings.reply_limit_usd": ("Cost Limit per Reply (US$)", True, "ai"),
+    "settings.web_search": ("Web Search", True, "ai"),
+    "settings.conversation_reset": ("Conversation Reset", True, "ai"),
+    "settings.skill_ai": ("AI Profile and Cost Limit by Skill", True, "ai"),
+    "settings.keep": ("Record Retention", True, "keep"),
+    "act_enabled": ("Permit Actions on the Villa", True, None),
+    "approval_ttl_minutes": ("Approval Validity (minutes)", True, None),
     # an older file's chat languages, its People rows, then its one chat per role: who is who and each chat's language
     # are the VESTA Kiosk's (owner, 2026-11-03); read for nothing, dropped by the page's next save (policy_doc.kiosk_moved)
-    "languages": (f"{title('people')}: language (now set in VESTA)", False, None),
-    "people": (f"{title('people')} (VESTA's lists)", False, None),
-    "chats": ("Chats (now VESTA's lists)", False, None),
+    "languages": (f"{title('people')}: language (maintained in VESTA)", False, None),
+    "people": (f"{title('people')} (maintained in VESTA)", False, None),
+    "chats": ("Chats (maintained in VESTA)", False, None),
     "allowed_services": (title("actions"), True, "actions"),
-    "owner_only_entities": ("Only the owner may approve", True, None),
-    "excluded_entities": ("Left alone", True, None),
+    "owner_only_entities": ("Owner Approval Only", True, None),
+    "excluded_entities": ("Excluded Devices", True, None),
     "siren_entity": ("Siren", True, None),
-    "siren_auto_off_min": ("Siren stops after (minutes)", True, None),
+    "siren_auto_off_min": ("Siren Auto-Off (minutes)", True, None),
     **{k: (_LIST_WORDS[k][0], True, None) for k in _LIST_WORDS},
     "ha_read_tools": (title("ha_tools"), True, "tools"),
     "agent_tools": (title("agent_tools"), True, "tools"),
     "tool_access": (title("tool_roles"), True, "tools"),
-    "skills_off": ("Skills switched off", True, "tools"),
-    "notify_recipients": ("Who is notified", False, None),      # edited in the file itself
-    "system_actions": ("What the agent's own code may do", False, None),
+    "skills_off": ("Inactive Skills", True, "tools"),
+    "notify_recipients": ("Notification Recipients", False, None),      # edited in the file itself
+    "system_actions": ("System Actions", False, None),
 }
 SECTIONS = {k for k in FIELDS if "." not in k}
 #: sections an older agent wrote and this one no longer reads: never "misspelt" (they were the agent's own), dropped
@@ -626,7 +623,7 @@ def problems(raw: Any) -> list[str]:
     if raw is None:
         return []
     if not isinstance(raw, dict):
-        return ["The file must be a set of sections (name: value), not a list or a single value."]
+        return ["Invalid file structure: sections (name: value) required."]
     return read_policy(raw)[1]
 
 

@@ -15,7 +15,7 @@ export async function knowledge() {
   const v = await api("GET", "api/knowledge");           // the tab in one answer (server.knowledge_view)
   const sections = { devices: devicesCard(v), asleep: asleepCard(v.asleep), translations: translationsCard(v) };
   // in the page, not behind a (i) (owner, 2026-10-15): hiding is done in the villa's system, not here (knowledge_pack)
-  fill($view, h("p", { class: "muted" }, "Devices hidden in the villa's system are ignored by the agent: left out of the villa status, the reports, what the AI is told and every list of this tab."),
+  fill($view, h("p", { class: "muted" }, "Devices hidden in the villa's system are excluded from villa status, reports, AI data and all lists on this tab."),
     ...inOrder("knowledge", sections));
 }
 
@@ -31,9 +31,9 @@ export async function knowledge() {
 let DEVICE_SEARCH = "";
 let DEVICE_SHOW = "all";
 // a helper deleted or renamed in the villa's system (architecture review 20, card 3: it read as its id, "Set by you")
-const GONE = "No longer in the villa's system";
+const GONE = "Not found in the villa's system";
 // where a kind or a link comes from: your choice lit, what the agent found quiet
-const setBy = (chosen, found = "Found by name") => chip(chosen ? "Set by you" : found, chosen ? "" : "gray");
+const setBy = (chosen, found = "Detected by Name") => chip(chosen ? "Set Manually" : found, chosen ? "" : "gray");
 
 function devicesCard(v) {
   const probs = h("div"), list = h("div");
@@ -53,24 +53,24 @@ function devicesCard(v) {
       .sort((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug));
   };
   const info = () => h("div", { class: "tip-doc" },
-    ...part("Which devices are listed",
-      h("p", {}, `Every device that measures its own power or energy (a smart plug, a relay with a meter, a power meter): ${devices().length} on this villa. Devices hidden in the villa's system are left out.`)),
-    ...part("Kind: what the device is", items(v.kinds.kinds.map(([, name, words]) => {
+    ...part("Scope",
+      h("p", {}, `Devices with a power or energy measurement: ${devices().length}. Hidden devices are excluded.`)),
+    ...part("Device Type", items(v.kinds.kinds.map(([, name, words]) => {
       const at = words.indexOf(": ");
       return at < 0 ? [`${name}:`, words] : [`${name} (${words.slice(0, at).toLowerCase()}):`, words.slice(at + 2)];
     }))),
-    ...part("Run hours: checked or not",
-      h("p", {}, "Checked: each night, the hours the device ran are compared with its schedule, and running much longer or shorter is reported (often the first sign of wear, a leak or a blockage). It needs a Motor or Appliance kind, a schedule linked, and that schedule used by an automation that is switched on. When it is not checked, the line says why.")),
-    ...part("Links: the villa's helpers that belong to the device", items(roles().map((r) => [`${r.name}:`, r.words]))),
-    ...part("Where a kind or a link comes from", items([
-      ["Found by name:", "the agent's guess, from the device's name, or what the villa's system says it is made of."],
-      ["Set by you:", "your choice, which always wins. \"Use the one found\" undoes it."],
-      [`${GONE}:`, "the helper was deleted or renamed there; pick another, or None."]])),
-    ...part("To change", h("p", {}, "Press Edit on the device, then pick in its lists. It applies from the next night check and report.")));
+    ...part("Operating Hours Monitoring",
+      h("p", {}, "Operating hours are compared nightly with the assigned schedule; significant deviations are reported. Requirements: type Motor or Appliance, and a schedule assigned and used by an active automation. The reason is displayed for devices not monitored.")),
+    ...part("Assignments", items(roles().map((r) => [`${r.name}:`, r.words]))),
+    ...part("Value Source", items([
+      ["Detected by Name:", "determined from the device name or its data in the villa's system."],
+      ["Set Manually:", "takes precedence over the detected value. Restore Detected Value removes it."],
+      [`${GONE}:`, "helper deleted or renamed; select another helper or None."]])),
+    ...part("Maintenance", h("p", {}, "Select Edit to change the type or assignments. Changes apply from the next nightly check and report.")));
 
   // a choice saved at once, then the tab read again: a kind or a link changes the run-hours check too (ui/links.py)
   const save = async (d, path, body) => {
-    const res = await saveNow(probs, () => api("PUT", path, { slug: d.slug, ...body }), (r) => `Saved: ${r.what}`, `${d.name} not saved:`);
+    const res = await saveNow(probs, () => api("PUT", path, { slug: d.slug, ...body }), (r) => `Changes Saved Successfully: ${r.what}`, `Save failed: ${d.name}`);
     if (!res) return;
     try { Object.assign(v, await api("GET", "api/knowledge")); } catch { /* the line keeps what it showed */ }
     refresh(d.slug);
@@ -78,32 +78,32 @@ function devicesCard(v) {
   // a kind's or a link's list, and under it where it comes from and, for a choice, the way back to what was found
   const choice = (input, chosen, gone, undo, { helperGone = false, nothing = false, found = undefined } = {}) => h("div", { class: "link-cell" }, input,
     h("span", { class: "chips" }, helperGone ? chip(GONE, "warn") : nothing ? null : setBy(chosen, found),
-      chosen ? button("", { onclick: undo }, gone ? "Remove" : "Use the one found") : null));
+      chosen ? button("", { onclick: undo }, gone ? "Remove" : "Restore Detected Value") : null));
 
   // the line's pieces, each a box filled again after a save, so the line and its open editor stay where they are
   const boxes = new Map();
   // where a guessed kind came from (knowledge_pack.kind_and_why, ui/kinds.py's source; architecture review 20, card 4)
-  const kindFrom = (k) => (k.source === "system" ? "From the villa's system" : k.source === "link" ? `From its ${k.link} link` : "Found by name");
+  const kindFrom = (k) => (k.source === "system" ? "Villa's System" : k.source === "link" ? `Derived from ${k.link}` : "Detected by Name");
   const kindCell = (d) => (!d.kind ? none()
     : [h("div", {}, kindName(d.kind.kind)),
-      d.kind.gone ? chip("No longer found", "warn") : setBy(d.kind.chosen, kindFrom(d.kind))]);
+      d.kind.gone ? chip("Not Found", "warn") : setBy(d.kind.chosen, kindFrom(d.kind))]);
   const checkCell = (d) => {
     const rh = d.link?.run_hours;
     if (!rh) return none();
-    return [chip(rh.on ? "Checked" : "Not checked", rh.on ? "" : "gray"), h("div", { class: "muted small" }, rh.why)];
+    return [chip(rh.on ? "Monitored" : "Not Monitored", rh.on ? "" : "gray"), h("div", { class: "muted small" }, rh.why)];
   };
   const editor = (d) => {
     const fields = [];
     if (d.kind) {
       const k = d.kind;
-      fields.push(field("Kind", choice(d.kind.gone ? h("span", {}, kindName(k.kind))
-        : dropdown(v.kinds.kinds.map(([key, name]) => [key, key === k.guess ? `${name} (the one found)` : name]), k.kind, (val) => save(d, "api/kinds", { kind: val }), `${d.name}, kind`),
+      fields.push(field("Device Type", choice(d.kind.gone ? h("span", {}, kindName(k.kind))
+        : dropdown(v.kinds.kinds.map(([key, name]) => [key, key === k.guess ? `${name} (detected)` : name]), k.kind, (val) => save(d, "api/kinds", { kind: val }), `${d.name}, device type`),
         k.chosen, k.gone, () => save(d, "api/kinds", { kind: null }), { found: kindFrom(k) })));
     }
     if (d.link) {
       for (const role of roles()) {
         const l = d.link.links[role.k] || { value: null, source: "none" };
-        const opts = [["", "None"], ...(v.links.options[role.k] || []).map(([i, n]) => [i, i === l.guess ? `${n} (found by name)` : n])];
+        const opts = [["", "None"], ...(v.links.options[role.k] || []).map(([i, n]) => [i, i === l.guess ? `${n} (detected)` : n])];
         if (l.value && !opts.some(([i]) => i === l.value)) opts.push([l.value, `${l.name || l.value} (${GONE.toLowerCase()})`]);
         fields.push(field(withInfo(role.name, role.words), choice(
           d.link.gone ? h("span", {}, l.name || l.value || DASH) : dropdown(opts, l.value || "", (val) => save(d, "api/links", { role: role.k, value: val }), `${d.name}, ${role.name}`),
@@ -125,7 +125,7 @@ function devicesCard(v) {
     fill(b.kind, kindCell(d)); fill(b.check, checkCell(d)); fill(b.editor, editor(d));
     return { cells: [[h("b", {}, d.name), d.area ? h("span", { class: "muted" }, ` ${d.area}`) : null,
       d.kind?.parts ? h("div", { class: "muted small" }, d.kind.parts) : null,
-      d.gone ? h("div", {}, chip("No longer found", "warn")) : null], b.kind, b.check, moreButton("Edit")], more: b.editor };
+      d.gone ? h("div", {}, chip("Not Found", "warn")) : null], b.kind, b.check, moreButton("Edit")], more: b.editor };
   };
   const views = h("div");
   const draw = () => {
@@ -135,15 +135,15 @@ function devicesCard(v) {
     const found = all.filter((d) => !q || `${d.name} ${d.area} ${d.slug}`.toLowerCase().includes(q));
     const shown = found.filter((d) => DEVICE_SHOW === "all" || (DEVICE_SHOW === "on") === d.checked);
     const on = found.filter((d) => d.checked).length;
-    fill(views, all.length ? segmented([["all", `All (${found.length})`], ["on", `Checked (${on})`], ["off", `Not checked (${found.length - on})`]],
-      DEVICE_SHOW, (k) => { DEVICE_SHOW = k; draw(); }, "Which devices") : null);
-    fill(list, shown.length ? paged(["Device", "Kind", withInfo("Run hours", "Whether the night check compares the hours it ran with its schedule, and why not."), ""],
+    fill(views, all.length ? segmented([["all", `All (${found.length})`], ["on", `Monitored (${on})`], ["off", `Not Monitored (${found.length - on})`]],
+      DEVICE_SHOW, (k) => { DEVICE_SHOW = k; draw(); }, "Device Filter") : null);
+    fill(list, shown.length ? paged(["Device", "Device Type", withInfo("Operating Hours", "Nightly comparison of operating hours with the assigned schedule."), ""],
       shown.map(row), 10, { widths: ["32%", "22%", null, "96px"], nav: ["‹ Previous", "Next ›", "devices"] })
-      : none(!all.length ? (v.kinds.built ? "No device with a power or energy reading." : "The agent has not read the villa's devices yet.")
-        : "No device matches.", "p"));
+      : none(!all.length ? (v.kinds.built ? "No Devices with Power or Energy Measurement" : "Device List Not Yet Loaded")
+        : "No Matching Devices", "p"));
   };
   draw();
-  const search = devices().length ? searchBox("Search the devices", DEVICE_SEARCH, (text) => { DEVICE_SEARCH = text; draw(); }) : null;
+  const search = devices().length ? searchBox("Search Devices", DEVICE_SEARCH, (text) => { DEVICE_SEARCH = text; draw(); }) : null;
   const c = card(place("devices"), info, h("div", { class: "toolbar" }, search, views), probs, list);
   c.id = "knowledge-devices";
   return c;
@@ -153,7 +153,7 @@ function devicesCard(v) {
 // ⚠️ THE KIOSK'S LIST, SHOWN HERE (owner, 2026-10-21): one list, kept in the VESTA Kiosk; the agent reads it
 // (vesta_shared.asleep) and never edits it, so it is shown, never offered as a field to change
 function asleepCard(rows) {
-  return card(place("asleep"), "Set in VESTA (Advanced Settings › Devices › Asleep between reports). The agent never reports these devices offline and reads their last real state.",
+  return card(place("asleep"), "Maintained in VESTA (Advanced Settings › Devices › Asleep between reports). Excluded from offline reporting; the last recorded state applies.",
     rows.length ? h("div", { class: "chips" }, rows.map((r) => chip(r.name, "", r.id))) : none("None"));
 }
 
@@ -164,23 +164,23 @@ function asleepCard(rows) {
 function translationsCard(v) {
   const box = h("div");
   const draw = () => {
-    if (!v.translations) return fill(box, none("No skill puts its alert cards in the chats' language.", "p"));
+    if (!v.translations) return fill(box, none("No Skills with Alert Translation", "p"));
     const langs = Object.entries(v.translations).filter(([, n]) => n > 0);
     fill(box,
       langs.length
-        ? h("ul", {}, langs.map(([k, n]) => h("li", { class: "block" }, `${(v.languages || {})[k] || k}: ${plural(n, "sentence kept", "sentences kept")}`)))
-        : none("No translation kept yet.", "p"),
-      button("", { disabled: !langs.length, onclick: forget }, "Forget Translations"));
+        ? h("ul", {}, langs.map(([k, n]) => h("li", { class: "block" }, `${(v.languages || {})[k] || k}: ${plural(n, "stored phrase", "stored phrases")}`)))
+        : none("No Stored Translations", "p"),
+      button("", { disabled: !langs.length, onclick: forget }, "Delete Translations"));
   };
   async function forget() {
-    if (!(await ask({ title: "Forget every translation?", ok: "Forget", danger: true,
-      text: "The next alert cards are translated again by the AI, at the cost of each run." }))) return;
+    if (!(await ask({ title: "Delete All Translations?", ok: "Delete", danger: true,
+      text: "Subsequent alert cards will be retranslated by the AI. AI run costs apply." }))) return;
     try {
       const res = await api("POST", "api/translations/forget", { lang: null });
       v.translations = res.kept; draw();
-      toast(`${plural(res.forgot, "translation", "translations")} forgotten.`);
-    } catch (e) { tell("Not forgotten", reasons(e)); }
+      toast(`Translations Deleted (${res.forgot})`);
+    } catch (e) { tell("Deletion Failed", reasons(e)); }
   }
   draw();
-  return card(place("translations"), "The sentences of the alert cards the AI put in each chat's language, kept so the next card with the same sentence costs nothing. Forget them after changing how the cards are worded: the next cards are translated again, at the cost of each run.", box);
+  return card(place("translations"), "Stored alert card phrases by language, reused to avoid repeated AI cost. Delete after a change to alert card wording.", box);
 }

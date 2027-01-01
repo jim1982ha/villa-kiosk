@@ -46,25 +46,25 @@ def verdict(asset: dict, found: bool | None, blocks: bool | None = None, unused:
     None: not judged, or used). `name`: the schedule's name, else its id."""
     ents = asset.get("entities") or {}
     if not ents.get("power") and not ents.get("energy"):
-        return Verdict(False, "no_reading", "It measures neither power nor energy.")
+        return Verdict(False, "no_reading", "No power or energy measurement.")
     kind = asset.get("kind", "appliance")
     if kind in NOT_JUDGED:
-        return Verdict(False, "kind", f"Its kind, {KINDS[kind][0]}, is never checked.")
+        return Verdict(False, "kind", f"Device type {KINDS[kind][0]} is not monitored.")
     schedule = asset.get("schedule")
     if not schedule:
-        return Verdict(False, "no_schedule", "No schedule linked to it.")
+        return Verdict(False, "no_schedule", "No schedule assigned.")
     said = name or schedule
     if found is False:
-        return Verdict(False, "gone", f"Its schedule, {said}, is no longer in the villa's system.")
+        return Verdict(False, "gone", f"Schedule {said} not found in the villa's system.")
     if blocks is False:
-        return Verdict(False, "no_blocks", f"Its schedule, {said}, has no time blocks.")
+        return Verdict(False, "no_blocks", f"Schedule {said} contains no time blocks.")
     if unused:
         # ⚠️ SAID SO THE OWNER SEES WHY (owner, 2026-11-11: "why does the Onsen pump appear in Run-hours check off?"): the
         # automation by its name in the villa, and that it is switched off
         users = [u.split(".", 1)[-1] for u in unused]
-        return Verdict(False, "unused", f"Its schedule, {said}, is used only by the automation{'s' if len(users) > 1 else ''} "
-                                        f"{', '.join(users)}, switched off.")
-    return Verdict(True, "on", f"Against {said}.")
+        return Verdict(False, "unused", f"Schedule {said} is used only by inactive automation{'s' if len(users) > 1 else ''}: "
+                                        f"{', '.join(users)}.")
+    return Verdict(True, "on", f"Schedule: {said}")
 
 
 def entry(asset: dict, v: Verdict) -> dict:

@@ -41,7 +41,7 @@ def row_of(card: dict, slug: str) -> dict:
     """The row of device `slug` on a choice card (this one, or the links'): refused when the card does not list it."""
     row = next((r for r in card["rows"] if r["slug"] == slug), None)
     if row is None:
-        raise Refused([f"No device {slug} in the agent's list of the villa's devices."], 404)
+        raise Refused([f"Device not found: {slug}."], 404)
     return row
 
 
@@ -82,7 +82,7 @@ def save(settings, files: PageFiles, slug: str, kind: str | None) -> dict:
     """One device's kind set (`kind`), or back to the guess (None): written, recorded in Page changes, undoable. The
     card's answer (rows), with `what`: the sentence recorded."""
     if kind is not None and kind not in asset_kinds.KINDS:
-        raise Refused([f"{kind!r} is not a kind ({', '.join(asset_kinds.KINDS)})."])
+        raise Refused([f"Invalid device type: {kind!r} ({', '.join(asset_kinds.KINDS)})."])
     row = row_of(rows(settings), slug)
     text = _read(settings.choice_path("kinds")).decode("utf-8")
     kinds = asset_kinds.parse(text)
@@ -92,8 +92,8 @@ def save(settings, files: PageFiles, slug: str, kind: str | None) -> dict:
         kinds[slug] = kind
     name = asset_kinds.KINDS
     if slug in kinds:
-        what = f"{row['name']} set to {name[kind][0]}" + (f" (guessed {name[row['guess']][0]})" if row["guess"] else "")
+        what = f"{row['name']}: device type set to {name[kind][0]}" + (f" (detected: {name[row['guess']][0]})" if row["guess"] else "")
     else:
-        what = (f"{row['name']} back to the one found, {name[row['guess']][0]}" if row["guess"]
-                else f"{row['name']}: its kind removed (no longer among the villa's devices)")
+        what = (f"{row['name']}: detected device type restored, {name[row['guess']][0]}" if row["guess"]
+                else f"{row['name']}: device type removed (device not found)")
     return saved(settings, files, "kinds", what, asset_kinds.text_of(kinds), rows)

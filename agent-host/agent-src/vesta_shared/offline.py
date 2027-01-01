@@ -32,9 +32,8 @@ def watched_kinds() -> list[str]:
     their 5-minute recheck, the reports' offline table and the chat's villa status all read this one list."""
     return limit("offline.watched_kinds", ["power", "energy", "security", "level", "runtime", "water", "generation",
                                            "battery", "network"], unit="kinds", group="detect",
-                 says="Kinds of device watched for going offline: by the night check, in the reports and in the chat's "
-                      "villa status.",
-                 reached="A device of another kind is never called offline.", told="")
+                 says="Device types monitored for outages.",
+                 reached="Other device types are not reported as offline.", told="")
 
 
 #: What a history row says when the device gave no reading: what "offline since" walks back over
@@ -61,9 +60,8 @@ def device_answers(pack, entity_ids, states_of, now=None) -> bool:
 
 def history_days() -> int:
     return limit("offline.history_days", 7, unit="days", group="read", lo=1, hi=60,
-                 says="How far back a device offline is read in the villa's history, to say since when it really is "
-                      "offline (a restart of the villa's system restarts each device's own clock).",
-                 reached="One offline for longer reads \"offline for over\" this long.", told="")
+                 says="Period searched to determine the start of a device outage.",
+                 reached="Longer outages are displayed as exceeding this period.", told="")
 
 
 def offline_since(history, since: dict[str, datetime], now: datetime, over: set | None = None,

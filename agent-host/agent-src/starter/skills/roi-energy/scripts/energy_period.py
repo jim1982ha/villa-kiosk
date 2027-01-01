@@ -41,20 +41,21 @@ import vesta_shared.energy_setup as E  # noqa: E402  (the Energy settings' rule,
 from vesta_shared.limits import limit  # noqa: E402  (every limit, set on the Limits tab)
 
 BASELINE_DAYS = limit("energy.baseline_days", 30, unit="days", group="read", lo=7, hi=365,
-                      says="How many days before a period are read to give each device its usual daily energy.",
-                      reached="Older days do not count in the usual figure.", told="")
+                      says="Reference period before the reporting period for usual daily energy per device.",
+                      reached="Earlier days are not included.", told="")
 MOVERS = limit("energy.movers", 5, unit="devices", group="ai", lo=1, hi=100,
-               says="How many devices are listed as having changed most since the previous period.",
-               reached="Smaller changes are not listed as changes (every device stays in the full list).", told="")
+               says="Number of devices listed with the largest changes compared with the previous period.",
+               reached="Further devices appear in the complete list only.", told="")
 MOVER_MIN_KWH = limit("energy.mover_min_kwh", 1, unit="kWh", group="detect", lo=0, hi=1000,
-                      says="Smallest change in a device's energy since the previous period that counts as a change.",
-                      reached="Smaller changes are not listed as changes.", told="")
+                      says="Minimum change in energy per device compared with the previous period.",
+                      reached="Smaller changes are not listed.", told="")
 HEADLINE_LOADS = limit("energy.headline_loads", 3, unit="devices", group="text", lo=1, hi=20,
-                       says="How many of the largest consumers the energy headline names.", reached="The others are not named there.",
+                       says="Number of largest consumers in the energy headline.", reached="Further consumers are not listed in the "
+                                                                                                    "headline.",
                        told="")
 LOADS_PRINTED = limit("energy.loads_printed", 8, unit="devices", group="ai", lo=1, hi=500,
-                      says="How many consumers the energy figures hand the AI, largest first.",
-                      reached="The AI never sees the smaller ones, and is not told they exist.", told="")
+                      says="Number of largest consumers provided to the AI.",
+                      reached="Smaller consumers are not provided; the AI is not informed.", told="")
 
 
 def period_bounds(period: str, end: date, start: date | None) -> tuple[date, date]:

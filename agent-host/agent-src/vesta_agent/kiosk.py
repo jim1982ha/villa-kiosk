@@ -75,20 +75,20 @@ def fault_title_chars() -> int:
 
 def update_note_chars() -> int:
     return limit("kiosk.update_note_chars", 500, unit="characters", group="text", lo=100, hi=5000,
-                 says="The longest note added to a fault's update in VESTA.",
-                 reached="The rest of the note is cut, with no mark.", told="")
+                 says="Maximum length of a note in a fault update.",
+                 reached="Excess text is removed.", told="")
 
 
 def who_chars() -> int:
     return limit("kiosk.who_chars", 80, unit="characters", group="text", lo=20, hi=500,
-                 says="The longest name of who acted, shown on a fault's update.",
-                 reached="The rest of the name is cut.", told="")
+                 says="Maximum length of a user name in a fault update.",
+                 reached="Excess text is removed.", told="")
 
 
 def kiosk_timeout_s() -> float:
     return limit("kiosk.timeout_s", 30, unit="seconds", group="run", lo=5, hi=600,
-                 says="How long the agent waits for VESTA to answer.",
-                 reached="That exchange fails: a fault not recorded is said so; the next try comes later.",
+                 says="Maximum waiting time for a response from VESTA.",
+                 reached="The transfer fails and is repeated later; unrecorded faults are reported.",
                  told="person")
 
 def inbox_timeout_s() -> float:
@@ -96,16 +96,14 @@ def inbox_timeout_s() -> float:
     Kiosk's own hold (the agreement's conversation.waitSeconds), and a margin."""
     return float(agreement.section("conversation").get("waitSeconds") or 0) + limit(
         "kiosk.inbox_margin_s", 15, unit="seconds", group="run", lo=5, hi=120,
-        says="How much longer than VESTA's own hold the agent waits for its answer when collecting the "
-             "questions asked in it.",
-        reached="The read is tried again; a question is never lost (VESTA keeps it).", told="")
+        says="Additional waiting time for retrieval of requests from VESTA.",
+        reached="Retrieval is repeated; requests are retained in VESTA.", told="")
 
 
 def origin_every_s() -> float:
     return limit("kiosk.origin_every_s", 300, unit="seconds", group="run", lo=30, hi=86400,
-                 says="How often the agent asks VESTA for its public address (the link on an alert's number "
-                      "in Telegram).",
-                 reached="A changed address reaches the links at the next read; meanwhile the last one known stays.",
+                 says="Interval for retrieval of the public VESTA address used in alert links.",
+                 reached="The last known address remains in use until the next retrieval.",
                  told="")
 
 
@@ -115,16 +113,14 @@ ORIGIN_PATH = "/agent/public-origin"
 
 def message_timeout_s() -> float:
     return limit("kiosk.message_timeout_s", 10, unit="seconds", group="run", lo=2, hi=120,
-                 says="How long the agent waits for VESTA to keep a message it is sent.",
-                 reached="That copy is not kept by VESTA yet; Telegram's message is unaffected, and the copy is "
-                         "sent again (kiosk.message_retry_s).", told="")
+                 says="Maximum waiting time for storage of a message in VESTA.",
+                 reached="The transfer is repeated (kiosk.message_retry_s); Telegram is not affected.", told="")
 
 
 def message_retry_s() -> float:
     return limit("kiosk.message_retry_s", 300, unit="seconds", group="run", lo=30, hi=3600,
-                 says="How often a message VESTA did not keep (unreachable, restarting, refused) is sent to "
-                      "it again.",
-                 reached="The copy is sent again; the newest copy of each message, never an older one.", told="")
+                 says="Interval for repeated transfer of messages not stored in VESTA.",
+                 reached="The latest version of the message is transferred again.", told="")
 
 
 class KioskError(RuntimeError):
@@ -939,8 +935,8 @@ class Kiosk:
                                             headers={"Content-Type": "text/html; charset=utf-8"},
                                             timeout=aiohttp.ClientTimeout(total=limit(
                     "kiosk.document_timeout_s", 60, unit="seconds", group="run", lo=10, hi=600,
-                    says="How long the agent waits for VESTA to store a fault's page.",
-                    reached="The page is not kept with the fault; the fault itself is.", told=""))) as r:
+                    says="Maximum waiting time for storage of a fault page in VESTA.",
+                    reached="The page is not stored; the fault is not affected.", told=""))) as r:
                 if r.status == 200:
                     return did
                 log.warning("The Kiosk did not keep the document: it answered %s%s", r.status,

@@ -223,8 +223,8 @@ MISSING_RULE = R.MISSING            # read by gone_missing, not in READS
 #: How long after midnight a finished day's statistics are taken as complete before its day rules are read over it:
 #: the villa's system writes an hour's figures a few minutes after the hour.
 DAY_SETTLE_MINUTES = limit("recheck.day_settle_minutes", 15, unit="minutes", group="read", lo=0, hi=180,
-                           says="Minutes after midnight before a finished day's figures are read again for its faults.",
-                           reached="Until then a fault judged on a finished day keeps the verdict of the day before.",
+                           says="Waiting time after midnight before completed-day figures are checked again.",
+                           reached="The result of the previous day remains valid until then.",
                            told="")
 #: The logbook rows kept between two readings of the reconnect loops (store cache): one villa-wide read of
 #: `reconnect_days` takes about 9 s for ~15,000 rows (villa, 2026-10-20) — every 5 minutes that would be 288 such reads

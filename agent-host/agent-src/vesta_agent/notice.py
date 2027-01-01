@@ -71,9 +71,8 @@ def history_kept() -> int:
     """An incident's history kept: its first notice, a line counting those dropped, and the latest ones (review 28:
     after 20 notices the first alert vanished without a word)."""
     return limit("alerts.history_lines", 20, unit="lines", group="text", lo=4, hi=500,
-                 says="Lines of an alert's story kept (sent, reminded, escalated…): the first always, then the latest. "
-                      "The same on the VESTA card and on the fault in the Cockpit.",
-                 reached="The ones between are counted in a \"… N earlier notices\" line.", told="person")
+                 says="Number of history lines displayed per alert: the first line and the most recent lines.",
+                 reached="Intermediate lines are displayed as a count.", told="person")
 
 
 def note_press(state, incident: int, label: str, name: str, mark: str | None = None, closes: bool = False,

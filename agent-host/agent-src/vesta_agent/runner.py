@@ -49,8 +49,8 @@ SERVER = "vesta"                # the name of each run's MCP server: its tools a
 def max_steps() -> int:
     """The tools one run used, as the Costs tab shows them (a report uses about 20)."""
     return limit("costs.steps_kept", 40, unit="steps", group="keep", lo=5, hi=1000,
-                 says="The steps of one AI run kept for the Costs tab.",
-                 reached="Later steps of that run are not listed.", told="")
+                 says="Number of steps stored per AI run.",
+                 reached="Further steps are not listed.", told="")
 # the tools that use a skill, their `skill` argument naming it (tools.Toolbox: read_skill, run_skill_script)
 SKILL_TOOLS = ("read_skill", "run_skill_script")
 
@@ -196,15 +196,15 @@ def step(name: str, args) -> dict:
 def arg_chars() -> int:
     """One argument value as a run's record keeps it (a file's content, a message's text: their start)."""
     return limit("costs.arg_chars", 300, unit="characters", group="keep", lo=40, hi=20000,
-                 says="How much of each value a step of a run used is kept for the Costs tab.",
-                 reached="The rest is cut, with \"…\".", told="person")
+                 says="Maximum length of each parameter value stored per run step.",
+                 reached="Excess text is removed.", told="person")
 
 
 def arg_items() -> int:
     """The items of a list argument kept (a service call's entities)."""
     return limit("costs.arg_items", 25, unit="items", group="keep", lo=5, hi=1000,
-                 says="How many items of a list a step of a run used are kept for the Costs tab.",
-                 reached="Later items are not kept.", told="")
+                 says="Number of list items stored per run step.",
+                 reached="Further items are not stored.", told="")
 
 
 def _bounded(v, depth: int = 0):
@@ -240,8 +240,8 @@ def make_guard(allowed: set[str], state, who: str, searched: list | None = None)
             if name == WEB_SEARCH and searched is not None:
                 searched.append(str(((input_data or {}).get("tool_input") or {}).get("query") or "")[:limit(
                     "ai.web_search_chars", 160, unit="characters", group="keep", lo=40, hi=2000,
-                    says="How much of the text of each web search is kept as a source on a page the AI writes.",
-                    reached="The rest of the words is cut.", told="")])
+                    says="Maximum length of web search text retained as a source.",
+                    reached="Excess text is removed.", told="")])
             return {}
         if name not in denied:
             denied.append(name)
@@ -330,8 +330,8 @@ def _scrub_each(v, secrets: list[str]):
 
 def asked_chars() -> int:
     return limit("costs.asked_chars", 2000, unit="characters", group="keep", lo=200, hi=50000,
-                 says="How much of a question is kept with its run, as the Costs tab shows it.",
-                 reached="The rest of the question is not kept.", told="")
+                 says="Maximum length of a request stored with its run.",
+                 reached="Excess text is not stored.", told="")
 
 
 def kept_asked(asked: str | None, secrets: list[str]) -> str | None:

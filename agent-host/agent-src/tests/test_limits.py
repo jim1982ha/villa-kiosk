@@ -66,10 +66,10 @@ def test_the_tab_lists_the_code_the_skills_and_the_rules(ui):
     src = {r["id"]["src"] for r in data["rows"]}
     assert src == {"code", "skill", "shared", "policy", "measured"} and data["problems"] == []
     kept = next(r for r in data["rows"] if r["id"]["src"] == "measured")
-    assert kept["value"] == "not measured yet" and "purge_keep_days" in kept["also"]
+    assert kept["value"] == "Not yet measured" and "purge_keep_days" in kept["also"]
     pm = next(r for r in data["rows"] if r["id"].get("skill") == "preventive-maintenance"
               and r["id"]["path"] == ["behaviour", "baseline_days"])
-    assert pm["value"] == 30 and "to learn each piece of equipment's normal" in pm["label"]
+    assert pm["value"] == 30 and "calculate baseline values of equipment" in pm["label"]
     assert "Skills › preventive-maintenance › Files › settings.yaml" in pm["also"]
     assert "input_number.vesta_baseline_days" in pm["also"]               # a helper wins: said where it applies
     reply = next(r for r in data["rows"] if r["id"] == {"src": "policy", "path": ["settings", "reply_limit_usd"]})
@@ -181,7 +181,7 @@ def test_what_counts_as_running_is_one_row_and_its_save_changes_every_skill(ui):
     with open(os.path.join(ui.skills_dir, "reports", "villa.reports.yaml"), "w") as fh:
         fh.write("behaviour:\n  on_threshold_fraction: 0.3\n")
     row = next(r for r in _rows(ui)["rows"] if r["name"].endswith("on_threshold_fraction"))
-    assert row["value"] == 0.5 and "Today they differ" in row["also"] and "reports 0.3" in row["also"]
+    assert row["value"] == 0.5 and "Current values differ" in row["also"] and "reports 0.3" in row["also"]
 
 
 def test_the_ais_read_skill_tool_gives_each_named_setting_its_value(tmp_path):
@@ -202,16 +202,16 @@ def test_a_choice_is_said_in_its_words_and_a_share_stays_within_0_and_1(ui):
     share = next(r for r in rows if r["unit"] == "share (0 to 1)" and r["id"]["src"] == "skill")
     assert share["lo"] == 0 and share["hi"] == 1, share
     st, body = _put(ui, share["id"], 5)
-    assert st == 400 and "a share, from 0 to 1" in body["problems"][0], body
+    assert st == 400 and "value from 0 to 1 required" in body["problems"][0], body
     assert _put(ui, share["id"], 0.5)[0] == 200
 
     async def fn(c):
         return (await (await c.get("/api/history")).json())["changes"]
     whats = [r["what"] for r in call(ui, fn) if r["place"] == "Limits"]
-    assert any(w == "settings.conversation_reset: Every day at 04:00 → After 8h of silence" for w in whats), whats
+    assert any(w == "settings.conversation_reset: Daily at 04:00 → After 8h of inactivity" for w in whats), whats
     assert any(" → 0.5" in w and ": → 0.5" not in w for w in whats), whats            # a skill's save says its value before
     js = (Path(__file__).resolve().parents[1] / "vesta_agent" / "ui" / "static" / "limits.js").read_text()
-    assert "`Saved: ${r.name} = ${said(r, value)}`" in js
+    assert "`Changes Saved Successfully: ${r.name} = ${said(r, value)}`" in js
 
 
 
@@ -241,4 +241,4 @@ def test_a_limit_that_tells_nobody_is_not_marked_as_needing_attention(ui):
     rows = [r for r in _rows(ui)["rows"] if r["told"]]
     chips = {r["told_chip"] for r in rows}
     assert chips == {"", "gray"}, chips
-    assert {r["told"] for r in rows if r["told_chip"] == "gray"} == {"Nobody is told"}
+    assert {r["told"] for r in rows if r["told_chip"] == "gray"} == {"None"}

@@ -73,9 +73,8 @@ REPLACED_KEPT = 50
 
 def owed_for() -> timedelta:
     return timedelta(hours=limit("telegram.edit_retry_hours", 2, unit="hours", group="text", lo=1, hi=72,
-                                 says="How long a message Telegram refused to update is tried again (its buttons "
-                                      "removed, its status written).",
-                                 reached="It is given up: that copy keeps its old text and buttons.", told=""))
+                                 says="Period for repeated update of a Telegram message after refusal.",
+                                 reached="The message retains its previous text and buttons.", told=""))
 
 
 class PlainWords:

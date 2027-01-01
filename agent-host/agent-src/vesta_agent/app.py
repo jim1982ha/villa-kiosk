@@ -140,8 +140,8 @@ STOP_FINISH_S = 5.0
 def photo_max_bytes() -> int:
     """The largest photo the AI is shown: the Anthropic API takes an image of at most 5 MB."""
     return limit("telegram.photo_bytes", 5242880, unit="bytes", group="ai", lo=102400, hi=5242880,
-                 says="The largest photo a person sends that the AI looks at (the AI takes 5 MB at most).",
-                 reached="The photo is not looked at; the person is asked to send it again or describe it.",
+                 says="Maximum size of photos analyzed by the AI (AI maximum: 5 MB).",
+                 reached="Photo not analyzed; the user is requested to resend or describe it.",
                  told="person")
 
 
@@ -555,8 +555,8 @@ class Vesta:
                     # "Scheduled jobs run" read the claim and said "run at 02:00" of a night check that stopped at once
                     self.work.verdict(FAILED, f"{command.split()[0] if command.split() else '?'} stopped: {ans.error or 'no output'}"[:limit(
                         "jobs.failure_line_chars", 160, unit="characters", group="text", lo=40, hi=2000,
-                        says="The longest line saying why a scheduled job stopped (Overview › Scheduled jobs run).",
-                        reached="The rest of the line is cut.", told="")])
+                        says="Maximum length of a job failure reason.",
+                        reached="Excess text is removed.", told="")])
                 res = ans.result() if ans.ok else Stopped()
                 if ans.ok and decided is not None:
                     decided(res)
@@ -623,14 +623,14 @@ class Vesta:
                             "--store", self.s.store_path, "--zone", self.s.timezone],
                            cwd=self.s.shared_dir, env=script_env(self.s), capture_output=True, text=True, timeout=limit(
                                "pack.build_timeout_s", 900, unit="seconds", group="run", lo=60, hi=7200,
-                               says="How long the nightly reading of the villa's devices (the skills' list of what "
-                                    "exists) may take.",
-                               reached="It stops; the skills keep yesterday's list and the failure is logged.",
+                               says="Maximum duration of the nightly device list update.",
+                               reached="The update stops; the previous list remains in use and the failure is "
+                                       "logged.",
                                told="person"))
         ok = p.returncode == 0
         kept = limit("errors.pack_stderr_chars", 400, unit="characters", group="keep", lo=100, hi=20000,
-                     says="How much of the device list's own error output is kept when it fails.",
-                     reached="Only its end is kept.", told="")
+                     says="Maximum length of stored error output for the device list.",
+                     reached="The end of the output is retained.", told="")
         self.state.log("pack", {"ok": ok, "stderr": scrub((p.stderr or "")[-kept:], self.s.secrets()) if not ok else ""})
         log.info("Knowledge pack %s", "built" if ok else "FAILED (see the state log)")
         if ok:
@@ -710,9 +710,8 @@ class Vesta:
         `settle` seconds (a rename of ten entities is one reading, not ten)."""
         if settle is None:
             settle = limit("pack.registry_settle_s", 60, unit="seconds", group="run", lo=0, hi=3600,
-                           says="How long after the last change to the villa's devices (hidden, renamed, added, "
-                                "deleted) the agent reads them again.",
-                           reached="Each further change waits this long again; one reading follows the last.", told="")
+                           says="Waiting time after the last device change before the device list is updated.",
+                           reached="Each further change restarts the waiting time.", told="")
         self._devices_due = time.monotonic() + settle
         if self._devices_task is None or self._devices_task.done():
             self._devices_task = background.run(self._devices_when_still(), "devices read")
@@ -856,8 +855,8 @@ class Vesta:
                         self.state.alert_begun(key, event, int(row.get("tries") or 0), decided)
                 res = await self.run_code_job(sk, cmd, limit(
                     "alerts.hook_timeout_s", 300, unit="seconds", group="run", lo=30, hi=3600,
-                    says="How long a skill may take to handle one alert of the villa's own VESTA automations.",
-                    reached="That handling stops and counts as failed; the villa's own alert was already sent.",
+                    says="Maximum processing time of a skill per alert.",
+                    reached="Processing stops and is recorded as failed; the original alert has already been sent.",
                     told="person"), {"event": path}, decided=keep,
                     told=lambda name=sk.name: self._told(key, done, name))
                 ended = ended and not isinstance(res, Stopped)
@@ -1431,8 +1430,8 @@ class Vesta:
                              by=script_run.PAGE)
         return {"ok": ans.ok, "exit": ans.code, "verdict": ans.verdict, "verdict_words": ans.verdict_words, "seconds": ans.seconds,
                 "output": ans.stdout[:limit("page.try_output_chars", 60000, unit="characters", group="text", lo=1000, hi=1000000,
-                                            says="How much of a script's output Skills › Try shows.",
-                                            reached="The rest of the output is not shown on the page.")],
+                                            says="Maximum length of script output displayed for an Offline Test.",
+                                            reached="Excess output is not displayed.")],
                 "error": ans.error}
 
     def nightly_at(self) -> str | None:

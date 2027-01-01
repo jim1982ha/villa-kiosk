@@ -51,8 +51,8 @@ def timeout_s() -> int:
     # 45 s, not 15 (owner, 2026-11-16: half the runs cut at 15 s, no frame chosen, no rectangle): the message never
     # waits for it (visit.pick_wait_s), a choice that comes later replaces the photo shown
     return limit("visit.photo_pick_timeout_s", 45, unit="seconds", group="run", lo=3, hi=120,
-                 says="How long the AI may take to choose the best of a step's burst of photos.",
-                 reached="The photo most different from the first is kept instead (no AI).", told="")
+                 says="Maximum duration of photo selection by the AI.",
+                 reached="The photo with the largest difference from the first is selected.", told="")
 
 
 def _grey(p):

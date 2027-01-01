@@ -6,7 +6,7 @@
   function report(msg) {
     try {
       var el = document.getElementById("pageerror");
-      if (el) { el.hidden = false; el.textContent = "The page met an error: " + msg + " (written to the app's log)."; }
+      if (el) { el.hidden = false; el.textContent = "Page error: " + msg + ". Recorded in the application log."; }
       if (sent++ < 5) {
         fetch("api/client-error", { method: "POST", headers: { "Content-Type": "application/json", "X-Vesta-UI": "1" },
           body: JSON.stringify({ message: String(msg).slice(0, 300), agent: navigator.userAgent.slice(0, 120) }) });
@@ -21,7 +21,7 @@
       // blocks on purpose (seen on the villa, 2026-10-01: "page error: error").
       var src = t.src || t.href || "";
       if (!src || src.indexOf(location.origin) !== 0) return;
-      report("could not load " + src.split("/").pop());
+      report("resource not loaded: " + src.split("/").pop());
       return;
     }
     // The browser's notice that a layout watcher deferred a callback is not a failure (the page draws fine).

@@ -45,24 +45,24 @@ from .policy_doc import existing_off
 # ⚠️ WHAT THE EXPORT OFFERS, IN ITS WORDS (architecture review 9): the page typed these and one named a card that no
 # longer existed ("The AI", "allowed lists"). key → (the words, the note under them, ticked at first), in order.
 PART_WORDS = {
-    "skills": ("The skills, every file", None, True),
-    "villa_files": ("This villa's own choices inside the skills",
-                    "the skills' villa.* files: e.g. which speech-to-text to use, the villa's extra report entries, the "
-                    "commands switched off on the Skills tab. Untick to send the skills as released, without them.", True),
-    "ai": (f"{title('ai')}: brains, spending limits, when the conversation context is deleted, web search", None, True),
-    "actions": (f"{title('actions')}: each service and who decides", None, True),
-    "tools": (f"{title('tools')}: tool switches, per role, skills switched off", None, True),
+    "skills": ("Skills (all files)", None, True),
+    "villa_files": ("Villa-Specific Skill Settings",
+                    "villa.* files, for example speech-to-text service, additional report entries and inactive "
+                    "commands. Clear the selection to export standard skills.", True),
+    "ai": (f"{title('ai')}: AI profiles, cost limits, conversation reset, web search", None, True),
+    "actions": (f"{title('actions')}: services and authorization", None, True),
+    "tools": (f"{title('tools')}: tool activation, role permissions, inactive skills", None, True),
     "keep": (WORDS["settings.keep"], None, True),
-    "limits": ("The Limits tab's values", "the limits written in the agent's code; those inside the skills and the "
-               "agent rules go with them", True),
+    "limits": ("Limits", "Agent limits. Skill and rule limits are included in the "
+               "respective sections.", True),
     # ticked at first (owner, 2026-10-20): "copy this villa as it is" includes its standing rules
-    "instructions": ("instructions.md", "your standing instructions for the agent", True),
+    "instructions": ("instructions.md", "Standing instructions for the agent", True),
 }
 PARTS = tuple(PART_WORDS)
 #: what never leaves a villa: (words, note)
-STAYS = (("Who gets the messages, and each chat's language", "each villa's own, set in VESTA"),
-         ("Devices: protected, left alone, the devices each service may act on, the siren", "entity ids are this villa's"),
-         ("Keys and tokens", "never in any file the page makes"), ("Records, transcripts, costs", None))
+STAYS = (("Message recipients and chat languages", "Maintained in VESTA"),
+         ("Device assignments: protected, excluded and permitted devices, siren", "Specific to this villa"),
+         ("Keys and tokens", "Not exported"), ("Records, transcripts and costs", None))
 
 
 def offer() -> dict:
@@ -106,7 +106,7 @@ def _entries(data: bytes, refused, what: str) -> list[tuple[str, bytes]]:
         raise refused(f"Not {what}.") from None
     infos = [i for i in z.infolist() if not i.is_dir() and not _junk(i.filename)]
     if len(infos) > MAX_FILES or sum(i.file_size for i in infos) > MAX_UNPACKED:
-        raise refused(f"This file is too large for {what}.")
+        raise refused(f"Maximum file size exceeded for {what}.")
     return [(i.filename, z.read(i)) for i in infos]
 
 
@@ -146,21 +146,20 @@ def read_skill(data: bytes) -> dict:
         rel = path[len(root):] if path.startswith(root) else None
         parts = (rel or "").split("/")
         if rel is None or not 1 <= len(parts) <= 4 or not all(FILE_NAME.match(x) for x in parts):
-            raise NotASkill(f"Unexpected file in the skill: {path}")
+            raise NotASkill(f"Unexpected file in skill: {path}")
         files[rel] = body
     if "SKILL.md" not in files:
         raise NotASkill(f"Not {what}: SKILL.md is missing.")
     try:
         meta = _front(files["SKILL.md"].decode("utf-8"))
     except UnicodeDecodeError:
-        raise NotASkill("SKILL.md is not text.") from None
+        raise NotASkill("Invalid SKILL.md: text file required.") from None
     name = str(meta.get("name") or root.rstrip("/")).strip()
     if not SKILL_NAME.match(name):
-        raise NotASkill(f"The skill's name \"{name}\" cannot be a skill here: lower-case letters, digits, - and _.")
+        raise NotASkill(f"Invalid skill name \"{name}\". Permitted characters: lower-case letters, digits, - and _.")
     description = " ".join(str(meta.get("description") or "").split())
     if not description:
-        raise NotASkill("SKILL.md says no description (its front matter's `description`): the agent could not tell "
-                        "when to use it.")
+        raise NotASkill("Required field missing in SKILL.md: description.")
     notes = []
     if "skill.yaml" not in files:
         files["skill.yaml"] = yaml.safe_dump({"description": description}, allow_unicode=True, sort_keys=False).encode()
@@ -173,7 +172,7 @@ def read_skill(data: bytes) -> dict:
     idle = sorted(p.split("/", 1)[1] for p in files if p.startswith("scripts/") and p.count("/") == 1
                   and p.split("/", 1)[1] not in declared)
     if idle:
-        notes.append(f"Kept, not run until skill.yaml declares them: {', '.join(idle)}.")
+        notes.append(f"Scripts not declared in skill.yaml, not executed: {', '.join(idle)}.")
     return {"name": name, "files": files, "notes": notes}
 
 
@@ -210,13 +209,12 @@ def install_skill(pf, name: str, files: dict[str, bytes], why: str, place: str =
 # switched off (policy.yaml skills_off, the page's own switch): the owner switches it on, on the Skills tab.
 def held_note(name: str, scripts: list[str]) -> str:
     """What the page says of an imported skill that starts switched off."""
-    return (f"{name} is switched off: it brings its own scripts ({', '.join(scripts)}), and a script is a program "
-            f"that runs inside the agent. None of them runs until you switch the skill on, with the switch beside "
-            f"its name. Switch it on only if you trust where the file came from.")
+    return (f"Skill {name} is inactive: it contains scripts executed inside the agent ({', '.join(scripts)}). "
+            f"Activate the skill only if the source of the file is trusted.")
 
 
 #: the same, in a setup's list of changes (one row a skill)
-HELD_DETAIL = "switched off until you switch it on in Skills: it brings its own scripts ({scripts})"
+HELD_DETAIL = "Inactive until activated in Skills: contains scripts ({scripts})"
 
 
 def hold(pf, names: list[str], place: str) -> None:
@@ -225,7 +223,7 @@ def hold(pf, names: list[str], place: str) -> None:
     off = to_form(pf.policy_now()[0])["skills_off"]
     new = sorted(set(off) | set(names))
     if new != sorted(off):
-        pf.edit_policy({"skills_off": new}, f"{', '.join(sorted(names))} switched off: imported with scripts", place)
+        pf.edit_policy({"skills_off": new}, f"{', '.join(sorted(names))} deactivated: imported with scripts", place)
 
 
 # ---------------------------------------------------------------------- out
@@ -305,29 +303,29 @@ def read(data: bytes) -> dict:
     """The setup file, checked: only skill folders, rules.yaml, limits.yaml, instructions.md and setup.json; each path a plain
     name (no folder outside, no hidden file); sizes bounded. Raises NotASetup."""
     out = {"meta": None, "rules": None, "instructions": None, "limits": None, "skills": {}}
-    for filename, body in _entries(data, NotASetup, "a setup file (a .zip made by \"Download the setup\")"):
+    for filename, body in _entries(data, NotASetup, "a configuration file (.zip created by Export Configuration)"):
         parts = filename.split("/")
         if filename == "setup.json":
             out["meta"] = json.loads(body.decode("utf-8"))
         elif filename == "rules.yaml":
             rules = yaml.safe_load(body.decode("utf-8")) or {}
             if not isinstance(rules, dict):
-                raise NotASetup("rules.yaml is not a set of sections.")
+                raise NotASetup("Invalid structure: rules.yaml.")
             out["rules"] = rules
         elif filename == "instructions.md":
             out["instructions"] = body.decode("utf-8")
         elif filename == code_limits.FILE:
             lim = yaml.safe_load(body.decode("utf-8")) or {}
             if not isinstance(lim, dict):
-                raise NotASetup(f"{code_limits.FILE} is not a list of limits.")
+                raise NotASetup(f"Invalid structure: {code_limits.FILE}.")
             out["limits"] = lim
         elif len(parts) >= 3 and parts[0] == "skills" and SKILL_NAME.match(parts[1]) and len(parts) <= 6 \
                 and all(FILE_NAME.match(x) for x in parts[2:]):
             out["skills"].setdefault(parts[1], {})["/".join(parts[2:])] = body
         else:
-            raise NotASetup(f"Unexpected file in the setup: {filename}")
+            raise NotASetup(f"Unexpected file in configuration: {filename}")
     if not isinstance(out["meta"], dict):
-        raise NotASetup("Not a setup file: setup.json is missing.")
+        raise NotASetup("Invalid configuration file: setup.json missing.")
     return out
 
 
@@ -372,12 +370,12 @@ def preview(settings, skills, setup: dict, server_tools: list[dict] | None) -> d
             theirs = {k: hashlib.sha256(v).hexdigest() for k, v in files.items() if not os.path.basename(k).startswith(VILLA_PREFIX)}
             differ = sorted(k for k in set(mine) | set(theirs) if mine.get(k) != theirs.get(k))
             if name not in have and not os.path.isdir(os.path.join(settings.skills_dir, name)):
-                change, detail = "added", "a skill this villa does not have"
+                change, detail = "added", "New skill"
             elif not differ:
                 change, detail = "same", "identical"
             else:
                 change, detail = "replaced", f"{len(differ)} file{'s' if len(differ) > 1 else ''} differ" + (
-                    "; this villa's own villa.* files are kept" if name in have and any(
+                    "; villa.* files retained" if name in have and any(
                         os.path.basename(k).startswith(VILLA_PREFIX) for k in skill_files(have[name].path)) else "")
             # scripts this villa does not run yet: a new skill's, or a replaced one's changed code
             held = skills.own_scripts(name, folder) if change == "added" or (change == "replaced" and any(
@@ -388,19 +386,19 @@ def preview(settings, skills, setup: dict, server_tools: list[dict] | None) -> d
             try:
                 parsed[name] = parse_skill(name, folder)
             except (SkillError, yaml.YAMLError, OSError) as e:
-                misfits.append(f"{name}: the agent would switch this skill off here ({e}).")
+                misfits.append(f"{name}: invalid skill configuration ({e}).")
     current = _policy_raw(settings.policy_path)
     known = _known(skills, setup)
     merged = _merged_rules(current, setup["rules"], known)
-    misfits += [f"The setup switches off {n}, a skill this villa does not have: left out." for n in unknown_off(setup["rules"], known)]
+    misfits += [f"Inactive skill {n} not found at this villa: entry not imported." for n in unknown_off(setup["rules"], known)]
     if setup.get("limits"):
         from .limits_tab import LimitsTab
         tab = LimitsTab(settings, None)
         ok, why = tab.fitting(setup["limits"])
-        misfits += [f"The Limits tab's values: {w}" for w in why]
+        misfits += [f"Limits: {w}" for w in why]
         diff = tab.changes(ok)
-        rows.append({"what": "The Limits tab's values", "kind": "limits", "change": "changed" if diff else "same",
-                     "detail": "; ".join(f"{k}: {a} → {b}" for k, (a, b) in sorted(diff.items())) or "identical"})
+        rows.append({"what": "Limits", "kind": "limits", "change": "changed" if diff else "same",
+                     "detail": "; ".join(f"{k}: {a} → {b}" for k, (a, b) in sorted(diff.items())) or "No differences"})
     if setup["rules"]:
         for label, keys in ((WORDS["settings"], [("settings", k) for k in AI_SETTINGS + OLD_AI_SETTINGS]),
                             (WORDS["settings.keep"], [("settings", "keep")]),
@@ -413,13 +411,13 @@ def preview(settings, skills, setup: dict, server_tools: list[dict] | None) -> d
             before, after = yaml.safe_dump(pick(current)), yaml.safe_dump(pick(merged))
             rows.append({"what": label, "kind": "rules", "change": "same" if before == after else "changed",
                          "detail": "identical" if before == after else policy_change(before, after)})
-        misfits += [f"The agent rules: {p}" for p in policy_problems(merged)]
+        misfits += [f"Agent rules: {p}" for p in policy_problems(merged)]
         pol = Policy(merged)
         for svc, rule in (merged.get("allowed_services") or {}).items():
             dom = svc.split(".")[0]
             if rule == "listed" and not pol.lists.get(dom):
-                misfits.append(f"{title('actions')} names {svc} with \"{RULE_WORDS['listed']}\": this villa's "
-                               f"{dom} list is empty, so the agent will refuse it until devices are added.")
+                misfits.append(f"{title('actions')} : {svc} set to \"{RULE_WORDS['listed']}\", but the "
+                               f"{dom} list is empty. Actions are refused until devices are added.")
     if setup["instructions"] is not None:
         try:
             with open(settings.instructions_path, encoding="utf-8") as f:
@@ -427,7 +425,7 @@ def preview(settings, skills, setup: dict, server_tools: list[dict] | None) -> d
         except OSError:
             mine = ""
         rows.append({"what": "instructions.md", "kind": "instructions", "change": "same" if mine == setup["instructions"] else "changed",
-                     "detail": "your standing instructions for the agent"})
+                     "detail": "Standing instructions for the agent"})
     pol = Policy(merged)
     listed = tool_access.listing(server_tools)
     jobs = pol.job_settings(job_owners(parsed), job_starters(parsed))   # its skill's one brain and limit per run
@@ -435,12 +433,12 @@ def preview(settings, skills, setup: dict, server_tools: list[dict] | None) -> d
         for t in sk.tools or []:
             # one reading of a tool's state (tool_access.tool_state): this wrote its own "not on the server" test
             if tool_access.tool_state(pol, listed, t)[0] == "missing":
-                misfits.append(f"{name} uses {t}, which the villa's system does not have: the AI goes without it.")
+                misfits.append(f"{name}: tool {t} not found in the villa's system; the skill runs without it.")
         for b in tool_access.unavailable(pol, server_tools, sk):
-            misfits.append(f"{name} will work without a tool switched off here: {b['why']}")
+            misfits.append(f"{name}: tool unavailable. {b['why']}")
         for _, job in ai_jobs({name: sk}):
             if job["name"] not in jobs:
-                misfits.append(f"{name}'s AI job {job['name']} is not set in {where('ai')}: it will not run until it is (Add them).")
+                misfits.append(f"{name}'s AI job {job['name']} is not configured in {where('ai')} and will not be executed.")
     try:
         with open(settings.policy_path, "rb") as f:
             policy_now = f.read()
@@ -463,8 +461,8 @@ def apply(pf, setup: dict, prev: dict) -> None:
         if name not in changed:
             continue
         replaced = os.path.isdir(os.path.join(s.skills_dir, name))
-        install_skill(pf, name, files, f"{name} {'replaced' if replaced else 'added'} from a setup"
-                      + (f" (the previous one kept in skills/{TRASH})" if replaced else ""))
+        install_skill(pf, name, files, f"{name} {'replaced' if replaced else 'added'} by configuration import"
+                      + (f" (previous version in skills/{TRASH})" if replaced else ""))
     if setup["rules"] and any(r["kind"] == "rules" and r["change"] != "same" for r in prev["rows"]):
         from .policy_doc import apply_form, to_form
         text, r = pf.policy_now()
@@ -472,17 +470,17 @@ def apply(pf, setup: dict, prev: dict) -> None:
         form = {k: merged[k] for k in ("settings", *ACTION_SECTIONS, *TOOL_SECTIONS) if k in merged}
         if "settings" in form:
             form["settings"] = {**to_form(text)["settings"], **form["settings"]}
-        pf.save_policy(apply_form(text, form), r, "Import", "Rules from a setup: " + policy_change(text, apply_form(text, form)))
+        pf.save_policy(apply_form(text, form), r, "Import", "Rules by configuration import: " + policy_change(text, apply_form(text, form)))
     if setup.get("limits") and any(r["kind"] == "limits" and r["change"] != "same" for r in prev["rows"]):
         from .limits_tab import LimitsTab
         tab = LimitsTab(s, pf)
         ok, _ = tab.fitting(setup["limits"])
         new = {k: b for k, (_a, b) in tab.changes(ok).items()}
-        tab.write(new, "Import", "The Limits tab's values from a setup: " + ", ".join(f"{k} → {v}" for k, v in sorted(new.items())))
+        tab.write(new, "Import", "Limits by configuration import: " + ", ".join(f"{k} → {v}" for k, v in sorted(new.items())))
     # last, after the setup's own rules (their skills_off would put a held skill back on)
     held = sorted(r["what"] for r in prev["rows"] if r["kind"] == "skill" and r.get("held") and r["what"] in changed)
     if held:
         hold(pf, held, "Import")
     if setup["instructions"] is not None and "instructions.md" in changed:
         # undoable like any text (Overview › Page changes): it was recorded as a kind Undo did not know
-        pf.text_change("Import", "instructions.md from a setup", {"kind": "instructions"}, setup["instructions"])
+        pf.text_change("Import", "instructions.md by configuration import", {"kind": "instructions"}, setup["instructions"])

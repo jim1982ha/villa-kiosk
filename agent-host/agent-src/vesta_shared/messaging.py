@@ -15,17 +15,16 @@ from .limits import limit
 def telegram_message_chars() -> int:
     """The longest message the agent sends in one piece (Telegram's own maximum is 4,096)."""
     return limit("telegram.message_chars", 4096, unit="characters", group="text", lo=500, hi=4096,
-                 says="The longest message sent in one piece in Telegram (Telegram's own maximum is 4,096).",
-                 reached="A longer message is sent as several, in order; an edited message is cut with \"…\".",
+                 says="Maximum length of a Telegram message (Telegram maximum: 4,096).",
+                 reached="Longer messages are divided; edited messages are shortened.",
                  told="person")
 
 
 def telegram_caption_chars() -> int:
     """A photo's or a file's caption (Telegram takes 1,024)."""
     return limit("telegram.caption_chars", 1000, unit="characters", group="text", lo=200, hi=1024,
-                 says="The longest text sent with a photo or a file (Telegram takes 1,024).",
-                 reached="The rest of the text follows as its own message; an investigation's summary is written to "
-                         "fit.", told="person")
+                 says="Maximum length of text sent with a photo or file (Telegram maximum: 1,024).",
+                 reached="Remaining text is sent as a separate message.", told="person")
 
 
 #: The values when a script starts — a skill script reads them once; the engine calls the functions at each use
@@ -49,9 +48,8 @@ def problem_title_chars() -> int:
     """THE longest name of a problem, on every surface (architecture review P, 2026-10-27: eight settings cut the same
     title — the Kiosk fault's, the task's, the alert's, the morning message's, the chat's — each its own way)."""
     return limit("problems.title_chars", 160, unit="characters", group="text", lo=40, hi=1000,
-                 says="The longest name of a problem: the Cockpit's fault, the morning message, the reports and the "
-                      "chat's villa status all show the same one.",
-                 reached="The name is cut; how often it came back is always kept.", told="")
+                 says="Maximum length of a problem title in VESTA, messages and reports.",
+                 reached="Excess text is removed; the occurrence count is retained.", told="")
 
 
 #: How long a problem had lasted, before its action in an alert's first line (the villa's vesta_title.jinja)

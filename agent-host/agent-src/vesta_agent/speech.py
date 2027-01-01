@@ -41,9 +41,8 @@ MIME = "audio/mpeg"
 def speak_s() -> int:
     # its own clock, apart from a voice message's one (transcriber.timeout_s): saying an answer is a separate job
     return limit("speech.timeout_s", 60, unit="seconds", group="run", lo=10, hi=300,
-                 says="How long the Agent waits for the villa's voice to say an answer to a question spoken in "
-                      "VESTA (reading the voice settings, then making the sound).",
-                 reached="The answer stays in words; it says it could not be spoken.", told="person")
+                 says="Maximum waiting time for a spoken reply in VESTA.",
+                 reached="The reply is displayed as text with a corresponding note.", told="person")
 
 
 class Said(NamedTuple):

@@ -24,7 +24,7 @@ from vesta_shared import limits
 from vesta_shared.daily import VILLA_WIDE
 from vesta_shared.when import PICKS, SHAPES, Spec
 
-from ..places import where
+from ..places import title, where
 from ..policy import DEFAULT_BEHAVIOUR, KEEP, KEEP_SAYS, NUMBERS, NUMBERS_SAYS, PROFILES, Policy, reset_words, value_words
 from .changes import Refused, _read
 from .policy_doc import _yaml
@@ -34,9 +34,8 @@ SKILL_GROUP, POLICY_GROUP = "skills", "rules"
 
 
 #: What a villa-wide setting (vesta_shared.daily.VILLA_WIDE) is, on its one row
-WIDE_WORDS = {"on_threshold_fraction": "The share of a device's usual peak power above which it counts as running, for "
-                                       "the whole villa: one value for every skill, so a device runs or not the same "
-                                       "way in every message and report."}
+WIDE_WORDS = {"on_threshold_fraction": "Share of the usual peak power above which a device is considered running. "
+                                       "Applies to all skills."}
 
 #: A setting's unit, read from its own name (owner, 2026-10-23: "always show the units in the value column"): ONE rule
 #: for every skill's and every rule's number, so a new setting shows its unit without anyone listing it. The counts a
@@ -45,8 +44,8 @@ COUNTS = {"min_signals": "signals", "starts_min": "starts", "cycle_min_runs": "r
           "ordinary_hide_over": "periods", "state_lane_max": "states", "integration_down_devices": "devices",
           "reconnect_events": "drops", "battery_trend_min_points": "readings", "show": "batteries",
           "circuits_show": "rows", "group_from": "items", "days_context_min": "days", "days_context": "days",
-          "min_days_for_baseline": "days", "alert_fatigue_per_month": lambda: f"times in {limits.values().get('alerts.fatigue_window_days', 30)} days", "noise_per_hour": "changes an hour",
-          "blocks_per_day": "blocks a day", "battery_trend_drop_per_day": "points a day", "timeout": "seconds", "web_searches_max": "searches"}
+          "min_days_for_baseline": "days", "alert_fatigue_per_month": lambda: f"times in {limits.values().get('alerts.fatigue_window_days', 30)} days", "noise_per_hour": "changes per hour",
+          "blocks_per_day": "blocks per day", "battery_trend_drop_per_day": "points per day", "timeout": "seconds", "web_searches_max": "searches"}
 #: The unit of a share: a number from 0 to 1, its bounds the unit's own (review L, 2026-10-25: a share took 5)
 SHARE = "share (0 to 1)"
 _UNITS = ((r"(?:^|_)usd$", "US$"), (r"(?:^|_)at_hour$", "o'clock"), (r"(?:^|_)kwh$", "kWh"), (r"_w$", "W"), (r"(?:^|_)pct(?:_above)?$", "%"),
@@ -64,13 +63,13 @@ def unit_of(key: str) -> str:
     return next((u for pat, u in _UNITS if re.search(pat, key)), "")
 # "Agent rules", never "Rules" alone (owner, 2026-10-22): a "rule" read as one of the villa's automations; these are
 # policy.yaml's values, the Rules tab's, and the group's (i) says so
-GROUP_TITLES = {**limits.GROUPS, SKILL_GROUP: "Skill settings", POLICY_GROUP: "Agent rules"}
-GROUP_INFO = {POLICY_GROUP: "The agent's own rules (policy.yaml), the same values the Rules tab shows: never one of the villa's automations."}
+GROUP_TITLES = {**limits.GROUPS, SKILL_GROUP: "Skill Settings", POLICY_GROUP: "Agent Rules"}
+GROUP_INFO = {POLICY_GROUP: "Parameters of policy.yaml, shared with the Rules tab. Automations of the villa are not included."}
 #: Who is told when a limit is reached: the pill's words and its status, a NAME of the page's one status table
 #: (core.js STATUS: "" fine, "gray" quiet), never a colour or a CSS class.
 #: ⚠️ NOBODY TOLD IS NOT A PROBLEM (owner's UI scan, 2026-11-10): the page painted that pill red, found by its words
 #: ("Nobody…"); red is for what needs attention, and the look is said here, beside the words.
-TOLD = {"person": ("The person is told", ""), "ai": ("Only the AI is told", ""), "": ("Nobody is told", "gray")}
+TOLD = {"person": ("User", ""), "ai": ("AI Only", ""), "": ("None", "gray")}
 
 
 def told(key: str) -> dict:
@@ -223,8 +222,8 @@ class LimitsTab:
         # a value set for a limit the code no longer has (an older agent's, or one merged into another): said
         for key in sorted(set(file_values) - set(declared)):
             now = limits.RETIRED.get(key)
-            problems.append(f"{key} is set in {limits.FILE} but no longer read"
-                            + (f": {now} does its job now, set it there." if now else "."))
+            problems.append(f"{key} in {limits.FILE} is obsolete"
+                            + (f". Replaced by {now}." if now else "."))
         for key in sorted(declared):
             d = declared[key]
             value = file_values.get(key, d.default)
@@ -237,7 +236,7 @@ class LimitsTab:
                         # a time of day is picked (limits.js timePicker): its parts, read once (when.Spec)
                         **({"at": Spec.parse(value).picked()} if limits.is_time(d.default) else {}),
                         "unit": d.unit, "lo": d.lo, "hi": d.hi, "reached": d.reached, **told(d.told),
-                        "also": "Only here: this limit is written in the agent's code, and set on this tab.",
+                        "also": "Maintained on this tab only.",
                         "where": [s for s in d.sites]})
         from vesta_shared.params import kept_params
         from vesta_shared.store import Store
@@ -260,9 +259,9 @@ class LimitsTab:
         for key, value in (values or {}).items():
             d = declared.get(str(key))
             if d is None:
-                why.append(f"{key}: no such limit in this agent's code, left out.")
+                why.append(f"Limit not found: {key}. Value not imported.")
             elif (bad := limits.check(d, value)) is not None:
-                why.append(f"{bad} Left out.")
+                why.append(f"{bad} Value not imported.")
             else:
                 ok[str(key)] = value
         return ok, why
@@ -314,22 +313,20 @@ class LimitsTab:
                 said = _comment(lines, line) if line is not None else ""
                 also = f"Also in Skills › {skill} › Files › {villa_fn if over is not None else fn}."
                 if over is not None:
-                    also += f" Changed for this villa in {villa_fn} (the skill's own value: {shipped})."
+                    also += f" Villa-specific value in {villa_fn}; standard value: {shipped}."
                 if own:
                     # ⚠️ SAID BEFORE IT IS DONE (architecture review, 2026-10-20): a save here writes the skill's own
                     # file — the skill becomes the villa's copy and its updates wait (skills.py: "edited")
-                    also += (" Saving it here makes this skill your own copy: its updates then wait for you in "
-                             f"Skills › {skill} › Compare.")
+                    also += (" Saving marks the skill as modified and suspends its updates "
+                             f"(Skills › {skill} › {title('skill_compare')}).")
                 villa_set = self._villa_setting(path)
                 if villa_set:
                     # ⚠️ ONE VALUE (owner, 2026-11-06): the villa's own helper wins, so it is the value shown and set
                     value = villa_set["value"]
-                    also = (f"Set on the villa: its helper {villa_set['entity_id']} holds it, read by the skills and "
-                            f"the villa's own automations; saving here changes that helper. The skill's own value, "
-                            f"used without it: {value_of(over, shipped)}.")
+                    also = (f"Stored in helper {villa_set['entity_id']}, used by skills and automations. Saving updates "
+                            f"the helper. Value without helper: {value_of(over, shipped)}.")
                 elif path[0] == "behaviour":
-                    also += (f" If the villa's system has a helper input_number.vesta_{path[-1]}, that helper's value "
-                             "wins over this one.")
+                    also += (f" Helper input_number.vesta_{path[-1]}, if present, takes precedence.")
                 if name == "brain":
                     kind, choices = "choice", list(PROFILES)
                 else:
@@ -367,18 +364,17 @@ class LimitsTab:
             values = {r["section"]: r["value"] for r in each}
             first = each[0]
             differ = len(set(values.values())) > 1
-            also = (f"Saved in every skill that reads it: {', '.join(sorted(values))} (each one's villa file, kept by "
+            also = (f"Stored in all skills using this parameter: {', '.join(sorted(values))} (each one's villa file, kept by "
                     "updates).")
             if differ:
-                also += " Today they differ: " + ", ".join(f"{s} {v}" for s, v in sorted(values.items())) + \
-                        ". Saving here sets them all."
-            also += (f" If the villa's system has a helper input_number.vesta_{key}, that helper's value wins over "
-                     "this one.")
+                also += " Current values differ: " + ", ".join(f"{s} {v}" for s, v in sorted(values.items())) + \
+                        ". Saving applies one value to all."
+            also += (f" Helper input_number.vesta_{key}, if present, takes precedence.")
             villa = next((r["id"]["villa"] for r in each if r["id"].get("villa")), None)
             if villa:
                 also = next(r["also"] for r in each if r["id"].get("villa"))
             out.append({**first, "id": {"src": "shared", "key": key, **({"villa": villa} if villa else {})},
-                        "section": "every skill", "name": f"behaviour › {key}",
+                        "section": "All Skills", "name": f"behaviour › {key}",
                         "label": WIDE_WORDS.get(key, key.replace("_", " ")),
                         "value": max(values.values(), key=list(values.values()).count) if differ else first["value"],
                         "also": also, "where": sorted(w for r in each for w in r["where"])})
@@ -405,7 +401,7 @@ class LimitsTab:
             rows.append({"alias": job.get("name"),
                          "id": {"src": "skill", "skill": skill, "file": "skill.yaml", "path": ["schedule", i, "when"]},
                          "group": SKILL_GROUP, "section": skill, "name": f"skill.yaml › schedule.{i}.when",
-                         "label": f"When {what} runs.",
+                         "label": f"Execution time of {what}.",
                          "value": job["when"], "default": job["when"], "kind": "time", "choices": None, "unit": "villa time",
                          # ⚠️ PICKED, NEVER TYPED (owner's UI scan, 2026-11-10: the row was a text box, its three
                          # shapes explained in its label): how often, which day, the hour and the minute, each from a
@@ -415,8 +411,8 @@ class LimitsTab:
                          "at": Spec.parse(job["when"]).picked() if Spec.valid(job["when"]) else None,
                          "picks": None if job.get("kiosk") is not None else PICKS,
                          "lo": None, "hi": None, "reached": "", "told": "",
-                         "also": (f"Also in Skills › {skill} › Files › skill.yaml. Saving it here makes this skill your "
-                                  f"own copy: its updates then wait for you in Skills › {skill} › Compare."),
+                         "also": (f"Also in Skills › {skill} › Files › skill.yaml. Saving marks the skill as modified "
+                                  f"and suspends its updates (Skills › {skill} › {title('skill_compare')})."),
                          "where": [f"{skill}/skill.yaml"]})
         return rows
 
@@ -456,17 +452,17 @@ class LimitsTab:
         from vesta_shared.knowledge_pack import KnowledgePack
         pack = KnowledgePack.read(self.s.pack_path)
         days = pack.detailed_days if pack else None
-        value = f"{days:.1f} days" if days is not None else "not measured yet"
+        value = f"{days:.1f} days" if days is not None else "Not yet measured"
         return [{"id": {"src": "measured", "key": "detailed_history_days"}, "group": "keep", "section": "villa",
-                 "name": "detailed history kept (measured)",
-                 "label": "How long the villa's system keeps every change and its logbook, measured each night (the "
-                          "oldest change it still holds); older periods are read from its long-term figures.",
+                 "name": "Detailed History Retention (measured)",
+                 "label": "Retention period of detailed history and logbook in the villa's system, measured nightly. "
+                          "Earlier periods use long-term statistics.",
                  "value": value, "default": value, "kind": "measured", "choices": None, "unit": "", "lo": None,
-                 "hi": None, "reached": "Before it, only long-term figures of measured values remain (one an hour); "
-                                        "doors, locks and switches have none.", **told("person"),
-                 "also": "Set in the villa's own configuration (recorder: purge_keep_days; 10 days when it says "
-                         "nothing). The agent measures it and never changes it.",
-                 "where": ["the villa's device list, refreshed each night and when the agent starts after an update"]}]
+                 "hi": None, "reached": "Hourly statistics only for measured values; no data for doors, locks and "
+                                        "switches.", **told("person"),
+                 "also": "Maintained in the configuration of the villa's system (recorder: purge_keep_days; default 10 days). "
+                         "Read-only.",
+                 "where": ["device list, updated nightly and after agent updates"]}]
 
     def _skill_pairs(self, raw: dict) -> dict[str, tuple[dict | None, dict]]:
         """{skill with AI jobs: (the brain and limit per run its jobs run with — None when not set, its starter pair)}."""
@@ -489,23 +485,22 @@ class LimitsTab:
         rows = [
             (["settings", "profile"], st.get("profile", DEFAULT_BEHAVIOUR["profile"]), DEFAULT_BEHAVIOUR["profile"],
              "choice", list(PROFILES), None, None, ai,
-             "How deeply the AI thinks for a chat answer (its brain), and when it puts an alert card's text in a "
-             "chat's language."),
+             "AI profile for chat replies and alert card translation."),
             (["settings", "reply_limit_usd"], st.get("reply_limit_usd", DEFAULT_BEHAVIOUR["reply_limit_usd"]),
              DEFAULT_BEHAVIOUR["reply_limit_usd"], "number", None, 0.05, None, ai,
-             "The most one chat answer, or one translation of an alert card's text, may cost. When it is reached, "
-             "the answer stops and offers Continue, and the card stays in English."),
+             "Maximum cost per chat reply or alert card translation. At the limit, the reply stops and offers "
+             "Continue; the card remains in English."),
             (["settings", "conversation_reset"], st.get("conversation_reset", DEFAULT_BEHAVIOUR["conversation_reset"]),
              DEFAULT_BEHAVIOUR["conversation_reset"], "choice", [[k, w] for k, w in reset_words().items()], None, None, ai,
-             "When the AI forgets a chat's earlier messages and starts afresh."),
+             "Time at which the message history of a chat is cleared for the AI."),
         ]
         # one brain and one limit per run for all the AI jobs of a skill (owner, 2026-10-20)
         for skill, (pair, start) in self._skill_pairs(raw).items():
             if pair:
                 rows.append((["settings", "skill_ai", skill, "brain"], pair["brain"], start["brain"], "choice",
-                             list(PROFILES), None, None, ai, f"The brain every AI job of the {skill} skill runs with."))
+                             list(PROFILES), None, None, ai, f"AI profile for AI jobs of the {skill} skill."))
                 rows.append((["settings", "skill_ai", skill, "limit_usd"], pair["limit_usd"], start["limit_usd"], "number",
-                             None, 0.05, None, ai, f"The most one run of any AI job of the {skill} skill may cost."))
+                             None, 0.05, None, ai, f"Maximum cost per AI job run of the {skill} skill."))
         keep = st.get("keep") if isinstance(st.get("keep"), dict) else {}
         for k, (default, lo, hi) in KEEP.items():
             rows.append((["settings", "keep", k], keep.get(k, default), default, "number", None, lo, hi,
@@ -531,17 +526,17 @@ class LimitsTab:
             return self._save_policy(list(rid.get("path") or []), value)
         if src == "shared":
             return self._save_shared(str(rid.get("key") or ""), value)
-        raise Refused(["Unknown limit."])
+        raise Refused(["Limit not found."])
 
     def _save_shared(self, key: str, value) -> dict:
         """A villa-wide setting: written in every skill that has it, each through its own checked, recorded save."""
         if key not in VILLA_WIDE:
-            raise Refused([f"No villa-wide setting {key}."])
+            raise Refused([f"Parameter not found: {key}."])
         skills = [(s, fn) for s in self.skills() for fn in self.setting_files(s)
                   if _get(yaml.safe_load(_read(os.path.join(self.s.skills_dir, s, fn)).decode("utf-8") or "") or {},
                           ["behaviour", key]) is not None]
         if not skills:
-            raise Refused([f"No skill has the setting {key}."])
+            raise Refused([f"Parameter not found in any skill: {key}."])
         for s, fn in skills:
             self._save_skill(s, fn, ["behaviour", key], value)
         return {"ok": True}
@@ -550,7 +545,7 @@ class LimitsTab:
         declared, _ = limits.scan(self.roots())
         d = declared.get(key)
         if d is None:
-            raise Refused([f"No limit {key} in the agent's code."])
+            raise Refused([f"Limit not found: {key}."])
         if why := limits.check(d, value):
             raise Refused([why])
         text = _read(self.path).decode("utf-8")
@@ -561,25 +556,25 @@ class LimitsTab:
 
     def _save_skill(self, skill: str, fn: str, path: list, value) -> dict:
         if skill not in self.skills() or fn not in self.setting_files(skill) or not path:
-            raise Refused(["No such skill setting."])
+            raise Refused(["Skill parameter not found."])
         folder = os.path.join(self.s.skills_dir, skill)
         shipped = _get(yaml.safe_load(_read(os.path.join(folder, fn)).decode("utf-8") or "") or {}, path)
         if shipped is None:
-            raise Refused([f"{skill} › {fn} has no setting {'.'.join(map(str, path))}."])
+            raise Refused([f"{skill} › {fn} parameter not found: {'.'.join(map(str, path))}."])
         if _number(shipped) and not (_number(value) and (shipped < 0 or value >= 0)):
             raise Refused([f"{'.'.join(map(str, path))} must be a number" + (" of at least 0." if shipped >= 0 else ".")])
         if _number(shipped) and unit_of(str(path[-1])) == SHARE and value > 1:
-            raise Refused([f"{'.'.join(map(str, path))} is a share, from 0 to 1."])
+            raise Refused([f"{'.'.join(map(str, path))}: value from 0 to 1 required."])
         if isinstance(shipped, list) and not _words(value):
-            raise Refused([f"{'.'.join(map(str, path))} is a list of words."])
+            raise Refused([f"{'.'.join(map(str, path))}: list of words required."])
         if path[-1] == "brain" and value not in PROFILES:
-            raise Refused([f"The brain is one of: {', '.join(PROFILES)}."])
+            raise Refused([f"Invalid AI profile. Permitted values: {', '.join(PROFILES)}."])
         if path[0] == "schedule" and path[-1] == "when":
             if not (isinstance(value, str) and Spec.valid(value)):
-                raise Refused([f"A time is {SHAPES}."])
+                raise Refused([f"Invalid time. Format: {SHAPES}."])
             value = value.strip()
         elif isinstance(shipped, str) and path[-1] != "brain":
-            raise Refused([f"{'.'.join(map(str, path))} is not set on this tab."])
+            raise Refused([f"{'.'.join(map(str, path))}: not maintained on this tab."])
         own = fn == "skill.yaml" or any(isinstance(k, int) for k in path)
         target = fn if own else "villa." + fn
         text = _read(os.path.join(folder, target)).decode("utf-8")
@@ -597,7 +592,7 @@ class LimitsTab:
             # never a half one the agent would refuse
             pair = dict(self._skill_pairs(yaml.safe_load(text or "") or {}).get(path[2], (None, {}))[0] or {})
             if not pair:
-                raise Refused([f"The {path[2]} skill's AI jobs are not set: set them in {where('ai')} first."])
+                raise Refused([f"AI jobs of skill {path[2]} not configured. Configure in {where('ai')}."])
             path, value = [path[0], path[1], path[2]], {**pair, path[3]: value}
         new = self.files.form_policy(set_in(text, path, value))
         key = ".".join(map(str, path))

@@ -55,8 +55,8 @@ BACK_FIELDS = ("mode", "bad_states", "state", "ha_incident", "message", "summary
 def late_close_days() -> float:
     """How long after an alert closed it is still matched: the villa's late all-clear, a watch nobody ended."""
     return limit("alerts.late_close_days", 1, unit="days", group="detect", lo=0, hi=30,
-                 says="How recently an alert must have closed for the villa's own all-clear to be matched to it.",
-                 reached="An older all-clear starts no thread and is not matched.", told="")
+                 says="Maximum time after alert closure for assignment of an all-clear.",
+                 reached="Later all-clear messages are not assigned.", told="")
 
 
 # --------------------------------------------------------------------------------------------- which alert, which run

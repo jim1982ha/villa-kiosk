@@ -154,11 +154,11 @@ def report(state, store_path: str, hours: int = 24, now: datetime | None = None,
         except Exception as e:  # noqa: BLE001 — a status answer never fails on the store
             incidents.append({"error": type(e).__name__})
     events_shown = limit("ai.status_events", 60, unit="events", group="ai", lo=10, hi=2000,
-                         says="The latest things the agent did that the AI is shown when asked what it did.",
-                         reached="Older ones are not shown (their counts stay whole).", told="")
+                         says="Number of agent activities provided to the AI.",
+                         reached="Earlier activities are omitted; totals remain complete.", told="")
     incidents_shown = limit("ai.status_incidents", 40, unit="alerts", group="ai", lo=5, hi=1000,
-                            says="The latest alerts the AI is shown when asked what the agent did.",
-                            reached="Older ones are not shown (their counts stay whole).", told="")
+                            says="Number of alerts included in agent activity provided to the AI.",
+                            reached="Earlier alerts are omitted; totals remain complete.", told="")
     return {"since": since.isoformat(), "until": now.isoformat(), "scheduled_jobs": jobs,
             "counts": counts, "figures": figures(records, cost), "ai_cost_usd": round(cost, 3),
             "events": events[-events_shown:], "incidents": incidents[-incidents_shown:]}
@@ -267,8 +267,8 @@ def costs(state, days: int = 30, now: datetime | None = None, zone=None, chat_la
             "by_job": group("job"), "by_model": group("model"),
             "runs": sorted(runs + made, key=lambda r: moment_key(r["at"]), reverse=True)[:limit(
                 "costs.runs_listed", 300, unit="runs", group="keep", lo=20, hi=5000,
-                says="The latest runs the Costs tab lists one by one.",
-                reached="Older runs are not listed (the totals still count them).", told="")],
+                says="Number of runs listed on the Costs tab.",
+                reached="Earlier runs are not listed; totals remain complete.", told="")],
             # the Costs tab's "Tools in this period": each tool, how many runs used it and how many times
             "tools": _tool_counts(runs),
             # what the agent did in the period, on the line of the figures above (owner, 2026-10-22: moved from
@@ -303,8 +303,8 @@ def steps_of(recorded, name_of=None) -> list[dict]:
 def summary_chars() -> int:
     """A step's line; the page ellipsizes it to its width, the tooltip has the rest."""
     return limit("costs.step_chars", 160, unit="characters", group="text", lo=40, hi=2000,
-                 says="The longest line describing one step of a run on the Costs tab.",
-                 reached="The line ends with \"…\".", told="person")
+                 says="Maximum length of a run step description on the Costs tab.",
+                 reached="Excess text is removed.", told="person")
 
 
 def step_summary(tool: str, args: dict, name_of=None) -> str:
@@ -465,8 +465,8 @@ def _plural(word: str) -> str:
 
 def _short(v, most: int | None = None) -> str:
     most = most or limit("costs.step_value_chars", 40, unit="characters", group="text", lo=10, hi=500,
-                         says="The longest value of one setting a step's line on the Costs tab shows.",
-                         reached="The value ends with \"…\".", told="person")
+                         says="Maximum length of a parameter value displayed per run step.",
+                         reached="Excess text is removed.", told="person")
     text = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False, default=str)
     return text if len(text) <= most else text[:most - 1] + "…"
 

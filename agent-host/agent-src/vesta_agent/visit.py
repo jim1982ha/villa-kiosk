@@ -139,22 +139,20 @@ def _drop_file(path) -> None:
 
 def pick_wait_s() -> int:
     return limit("visit.photo_pick_wait_s", 4, unit="seconds", group="run", lo=0, hi=30,
-                 says="How long a visit's message waits for the best of a step's burst of photos to be chosen.",
-                 reached="The message goes with the step's last photo; the chosen one replaces it once known.", told="")
+                 says="Maximum waiting time for photo selection before the visit message is sent.",
+                 reached="The last photo is sent and replaced after selection.", told="")
 
 
 def look_again_s() -> int:
     return limit("visit.photo_look_again_s", 6, unit="seconds", group="run", lo=0, hi=30,
-                 says="When none of a step's burst of photos shows anything moving, VESTA looks through that camera once "
-                      "more this long after the step (a camera's picture lags a few seconds behind the movement).",
-                 reached="The step keeps that later photo when it differs from the burst's first; otherwise none.", told="")
+                 says="Waiting time before an additional camera image when no movement is detected.",
+                 reached="The image is retained if it differs from the first image.", told="")
 
 
 def look_again_within_s() -> int:
     return limit("visit.photo_look_again_within_s", 60, unit="seconds", group="run", lo=0, hi=600,
-                 says="How recent a step must be for VESTA to look through its camera again when its photos showed "
-                      "nothing moving.",
-                 reached="An older step (VESTA was away when it came) keeps no photo.", told="")
+                 says="Maximum age of a visit step for an additional camera image.",
+                 reached="Earlier steps remain without a photo.", told="")
 
 
 def photos(state, iid) -> list[dict]:

@@ -507,32 +507,29 @@ def _italic(key: str, text: str, struck: bool = False, origin: str | None = None
 def dump(obj: Any) -> str:
     return json.dumps(obj, default=str)[:limit(
         "errors.telegram_answer_chars", 500, unit="characters", group="keep", lo=100, hi=20000,
-        says="How much of Telegram's answer is kept in the log when Telegram refuses something.",
-        reached="The rest is cut.", told="")]
+        says="Maximum length of a Telegram error response stored in the log.",
+        reached="Excess text is removed.", told="")]
 
 
 def download_max_bytes() -> int:
     return limit("telegram.download_bytes", 20971520, unit="bytes", group="ai", lo=1048576, hi=20971520,
-                 says="The largest file a person sends that the agent fetches (Telegram serves a bot 20 MB at most).",
-                 reached="The file is not fetched; the person is told.", told="person")
+                 says="Maximum size of files received from users (Telegram maximum: 20 MB).",
+                 reached="File not retrieved; the user is informed.", told="person")
 
 
 def toast_chars() -> int:
     return limit("telegram.toast_chars", 190, unit="characters", group="text", lo=20, hi=200,
-                 says="The longest short notice shown at the top of Telegram after a button press (Telegram's own "
-                      "maximum is 200).",
-                 reached="The rest of the notice is cut.", told="")
+                 says="Maximum length of a notice displayed after a button action (Telegram maximum: 200).",
+                 reached="Excess text is removed.", told="")
 
 
 def retry_wait_max_s() -> int:
     return limit("telegram.retry_wait_max_s", 30, unit="seconds", group="run", lo=0, hi=300,
-                 says="The longest the agent waits when Telegram asks it to slow down (\"too many requests, retry in 3s\") "
-                      "before sending the message again.",
-                 reached="A longer wait is not made: that message is not sent, and the agent's log says so.", told="")
+                 says="Maximum waiting time when Telegram limits transmission.",
+                 reached="The message is not sent; the failure is logged.", told="")
 
 
 def retry_pause_s() -> int:
     return limit("telegram.retry_pause_s", 2, unit="seconds", group="run", lo=0, hi=60,
-                 says="How long the agent waits before sending a message a second time when Telegram did not answer "
-                      "(a network blip, Telegram busy).",
-                 reached="A longer pause: such a message arrives that much later.", told="")
+                 says="Waiting time before repeated transmission when Telegram does not respond.",
+                 reached="The message is delayed by this time.", told="")

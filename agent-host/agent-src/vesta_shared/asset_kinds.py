@@ -23,12 +23,11 @@ FILE = "asset_kinds.yaml"
 #: The kinds, in the order the page offers them, each with its name and what it changes (the page's words, the one
 #: table: the page keeps no copy)
 KINDS: dict[str, tuple[str, str]] = {
-    "motor": ("Motor", "A pump, a fan or a compressor: the night check watches how long and how often it runs, "
-                         "and the reports chart its running power."),
-    "appliance": ("Appliance", "Anything else that uses power: the night check reads its power, without the motor "
-                                 "checks."),
-    "lighting": ("Lighting", "A light circuit: counted in the energy figures only, never checked at night."),
-    "meter": ("Meter", "A meter, one of its phases or a total: counted in the energy figures only, never checked at night."),
+    "motor": ("Motor", "Pump, fan or compressor: operating duration and frequency monitored nightly; operating power "
+                         "included in reports."),
+    "appliance": ("Appliance", "Other power consumer: power monitored nightly, excluding motor checks."),
+    "lighting": ("Lighting", "Lighting circuit: included in energy figures only."),
+    "meter": ("Meter", "Meter, phase or total: included in energy figures only."),
 }
 
 #: what the file says of itself, above the choices

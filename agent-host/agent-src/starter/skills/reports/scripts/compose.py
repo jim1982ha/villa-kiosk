@@ -59,13 +59,11 @@ from vesta_shared.problems import Problems, alert_line, held_words  # noqa: E402
 from vesta_shared.limits import limit  # noqa: E402  (every limit, set on the Limits tab)
 
 DIGEST_OPEN_LINES = limit("reports.digest_open_lines", 8, unit="lines", group="text", lo=1, hi=200,
-                          says="How many open problems the Facility Manager's morning message lists (open alerts are "
-                               "always all listed).",
-                          reached="Further open problems are not listed and no 'and N more' is said.", told="")
+                          says="Number of open problems listed in the daily digest. Open alerts are always listed.",
+                          reached="Further problems are not listed or counted.", told="")
 SUBJECT_CHARS = limit("reports.subject_chars", 60, unit="characters", group="text", lo=20, hi=400,
-                      says="The longest name of what a problem is about, when the villa's device list does not name "
-                           "it.",
-                      reached="A longer name is cut.", told="")
+                      says="Maximum length of a subject name not included in the device list.",
+                      reached="Excess text is removed.", told="")
 from vesta_shared.page import bars, line, linked, number, pairs, say, templates  # noqa: E402  (the charts, the numbers, the sentences: shared)
 
 TPL = templates(os.path.join(HERE, ".."))       # this skill's templates/, then the shared head (vesta_shared.page)

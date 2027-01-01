@@ -151,7 +151,7 @@ def test_a_skill_works_without_a_tool_switched_off_and_the_ai_is_told(agent):
     policy_edit(agent, ha_read_tools=["ha_get_state", "ha_get_camera_image"])        # ha_get_history off
     sk, job = _report(agent)
     (b,) = tool_access.unavailable(agent.policy(), agent.server_tools, sk)
-    assert b["tool"] == "ha_get_history" and b["fix"] == "ha" and "switched off" in b["why"]
+    assert b["tool"] == "ha_get_history" and b["fix"] == "ha" and "inactive" in b["why"]
     run(agent.jobs.run(sk, job))
     assert len(agent.runs) == 1                                                      # the report ran
     tb = agent.toolbox(tool_access.allowed_for(agent.policy(), agent.server_tools, "owner", OWNER_CHAT))
@@ -372,7 +372,7 @@ def test_whether_a_skill_works_is_one_answer():
     said = tool_access.where_tools()
     assert tool_access.health(None, [], None, "skill.yaml: bad") == {"ok": False, "problem": "skill.yaml: bad", "line": "skill.yaml: bad",
                                                                      "without": [], "tools": None, "where_tools": said}
-    assert tool_access.health(None, [], None)["problem"] == "switched off"
+    assert tool_access.health(None, [], None)["problem"] == "Inactive"
     server = [{"name": "ha_get_state", "annotations": {"readOnlyHint": True, "title": "Get state"}},
               {"name": "ha_get_history", "annotations": {"readOnlyHint": True, "title": "Get history"}}]
     sk = SimpleNamespace(tools=["ha_get_state", "ha_get_history"])
@@ -380,19 +380,19 @@ def test_whether_a_skill_works_is_one_answer():
     # a loaded skill works: what it goes without is said, never "not working" (owner, 2026-10-10)
     assert h["ok"] and h["problem"] is None and [w["tool"] for w in h["without"]] == ["ha_get_history"]
     # the list's one line (architecture review 8: the page parsed "It needs…" out of the sentence)
-    assert h["line"] == "Works without a tool switched off."
+    assert h["line"] == "Operational. 1 tool inactive."
     # every tool as a row the page draws, its state in the agent's words
     assert [(t["tool"], t["label"], t["state"], t["on"], t["words"]) for t in h["tools"]] == [
-        ("ha_get_state", "Get state", "on", True, "on"), ("ha_get_history", "Get history", "off", False, "off")]
+        ("ha_get_state", "Get state", "on", True, "Active"), ("ha_get_history", "Get history", "off", False, "Inactive")]
     # where tools are switched, and what a switched-off one means: the skill runs (owner, 2026-10-10), said by the agent
-    assert said.startswith(f"Switched on or off in {where('tools')}") and "the skill runs" in said and "not working" not in said
+    assert said.startswith(f"Activation is maintained in {where('tools')}") and "continue to run" in said and "not working" not in said
     assert h["where_tools"] == said
     assert tool_access.health(Policy({"ha_read_tools": ["ha_get_state"]}), server, SimpleNamespace(tools=["ha_get_state", "ha_get_history"]))["line"] \
         == h["line"]
     all_on = tool_access.health(Policy({"ha_read_tools": ["ha_get_state", "ha_get_history"]}), server, sk)
     assert all_on["line"] is None and all_on["without"] == [] and all(t["on"] for t in all_on["tools"])    # nothing to say
-    assert tool_access.health(Policy({}), server, SimpleNamespace(tools=None))["line"] == "Its skill.yaml lists no tool."
-    assert tool_access.health(Policy({}), server, SimpleNamespace(tools=[]))["line"] == "None: the AI needs no tool of its own for this skill."
+    assert tool_access.health(Policy({}), server, SimpleNamespace(tools=None))["line"] == "No tools defined in skill.yaml."
+    assert tool_access.health(Policy({}), server, SimpleNamespace(tools=[]))["line"] == "No tools required for this skill."
 
 
 # ---------------------------------------------------------------- architecture review 14: one turn

@@ -186,21 +186,21 @@ export async function api(method, path, body, { file = false } = {}) {
   try { data = await r.json(); } catch { /* an empty answer */ }
   if (!r.ok) {
     const problems = Array.isArray(data.problems) && data.problems.length ? data.problems
-      : [r.status === 401 || r.status === 403 ? "Your session in the villa's system has ended: reload the page." : `The agent answered with error ${r.status}.`];
+      : [r.status === 401 || r.status === 403 ? "Session expired. Reload the page." : `Agent error ${r.status}.`];
     throw Object.assign(new Error("refused"), { problems, status: r.status });
   }
   return data;
 }
 
-const UNREACHABLE = "The VESTA Agent could not be reached (the connection dropped, or the app is restarting). Reload the page, then try again.";
+const UNREACHABLE = "VESTA Agent unavailable: connection lost or application restarting. Reload the page and retry.";
 
 // The reasons of any error, in words: a refusal's own, or what went wrong.
-export const reasons = (e) => (e && Array.isArray(e.problems) && e.problems.length ? e.problems : [String(e || "Something went wrong.")]);
+export const reasons = (e) => (e && Array.isArray(e.problems) && e.problems.length ? e.problems : [String(e || "Operation failed.")]);
 
 // ⚠️ ONE SAVE (review 7: three copies; UI scan 2026-11-10: three more, the rows saved at once): send it, clear the
 // problems and say so — or show why it was not saved, in view. `okText`: the words, or (answer) => the words;
 // `title`: the refusal's heading. Returns the answer, null when it was refused.
-export async function saveNow(probs, send, okText, title = "Not saved:") {
+export async function saveNow(probs, send, okText, title = "Save failed:") {
   try {
     const res = await send();
     fill(probs); toast(typeof okText === "function" ? okText(res) : okText);
@@ -314,7 +314,7 @@ export function note(status, title, words = null, actions = null) {
     actions ? h("div", { class: "actions" }, actions) : null);
 }
 export const bullets = (list) => h("ul", {}, list.map((l) => h("li", {}, l)));
-export function problemsBox(list, title = "Not saved:") {
+export function problemsBox(list, title = "Save failed:") {
   if (!list || !list.length) return null;
   return note("alert", title, bullets(list));
 }
@@ -638,8 +638,8 @@ export function popup(title, body, info = null) {
 
 export function markDirty() { page.dirty = true; showBar(); }
 export async function guard() {
-  return !page.dirty || ask({ title: "Unsaved changes", text: "Leave without saving? Your changes will be lost.",
-                         ok: "Leave without saving", cancel: "Stay", danger: true });
+  return !page.dirty || ask({ title: "Unsaved Changes", text: "Unsaved changes will be discarded.",
+                         ok: "Discard Changes", cancel: "Cancel", danger: true });
 }
 window.addEventListener("beforeunload", (e) => { if (page.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
@@ -662,11 +662,11 @@ export function jobsBanner(names, after) {
   if (!names || !names.length) return null;
   const btn = button("primary", { onclick: async () => {
     btn.disabled = true;
-    try { await api("POST", "api/jobs/missing", {}); toast("AI jobs added. Change their skill's brain or limit under Rules."); after(); }
-    catch (e) { btn.disabled = false; tell("Not added", e.problems); }
-  } }, "Add them");
-  return note("warn", `${plural(names.length, "AI job is", "AI jobs are")} not set: ${names.length > 1 ? "they don't" : "it doesn't"} run.`,
-    h("div", { class: "muted" }, names.join(", "), ": their skill needs a brain and a spending limit per run."), btn);
+    try { await api("POST", "api/jobs/missing", {}); toast(`AI jobs configured. Profile and limit: ${where("ai")}.`); after(); }
+    catch (e) { btn.disabled = false; tell("Configuration Failed", e.problems); }
+  } }, "Apply Default Settings");
+  return note("warn", `${plural(names.length, "AI job", "AI jobs")} not configured and not executed`,
+    h("div", { class: "muted" }, names.join(", "), ". Required: AI profile and cost limit per run."), btn);
 }
 
 // `place`: the tab's own place in it, as the address keeps it (placed); none: the tab as it opens
@@ -678,7 +678,7 @@ export function go(tab, place = []) {
   document.querySelector(".tab-file").classList.toggle("on", tab === "rules-file");
   // ⚠️ A TAB THAT FAILS SAYS WHY (architecture review 9): an error left "Loading…" on screen for good
   Promise.resolve().then(() => page.views[tab](...place)).catch((e) => {          // filled by app.js: the tabs
-    if (page.current === tab) fill($view, problemsBox(reasons(e), "This tab could not be shown:"));
+    if (page.current === tab) fill($view, problemsBox(reasons(e), "Tab not available:"));
   });
 }
 // ⚠️ A VALUE A PERSON CAN CHANGE LOOKS LIKE ONE (owner, 2026-10-23: "highlight all the limits and values that can be
@@ -688,7 +688,7 @@ export function go(tab, place = []) {
 // plain text, never a link to the wrong row.
 export function setting(text, ref) {
   if (!ref) return String(text);
-  return h("a", { href: "#limits", class: "setting", title: "Change it on the Limits tab", "data-limit": ref,
+  return h("a", { href: "#limits", class: "setting", title: "Edit in Limits", "data-limit": ref,
     onclick: async (e) => {
       e.preventDefault();
       if (!(await guard())) return;

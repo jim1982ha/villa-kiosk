@@ -58,14 +58,14 @@ ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 def job_messages() -> int:
     """How many messages the AI of one job's run may send (send_message; one version per language counts once)."""
     return limit("ai.job_messages", 4, unit="messages", group="ai", lo=1, hi=20,
-                 says="How many messages the AI may send in one run of a report (a version per language counts once).",
-                 reached="A further message is refused, and the AI is told the report has sent all it may.", told="ai")
+                 says="Maximum messages sent by the AI per report run. Language versions count as one message.",
+                 reached="Further messages are refused; the AI is informed.", told="ai")
 
 
 def save_max_bytes() -> int:
     return limit("ai.save_file_bytes", 65536, unit="bytes", group="ai", lo=1024, hi=10485760,
-                 says="The largest file the AI may save for a skill to read (a report's sentences, notes).",
-                 reached="The save is refused; the AI is told the most it may write.", told="ai")
+                 says="Maximum size of a file saved by the AI for skill processing.",
+                 reached="File not saved; the AI is informed of the maximum size.", told="ai")
 
 
 log = logging.getLogger("vesta.tools")
@@ -74,9 +74,8 @@ log = logging.getLogger("vesta.tools")
 def part_chars() -> int:
     """One part of a long tool answer: about 15,000 tokens, under the SDK's 25,000-token cut of a tool answer."""
     return limit("ai.tool_answer_chars", 60000, unit="characters", group="ai", lo=5000, hi=90000,
-                 says="How much of the answer of one of its tools the AI receives at once (the AI's own tools stop "
-                      "near 100,000 characters).",
-                 reached="The rest is served as part 2, 3…, only if the AI asks for it.", told="ai")
+                 says="Maximum length of a tool result provided to the AI in one part.",
+                 reached="Remaining content is provided in further parts on request.", told="ai")
 
 
 def ai_read_defaults(name: str, args: dict, known: set) -> dict:
@@ -92,20 +91,18 @@ def ai_read_defaults(name: str, args: dict, known: set) -> dict:
         stats = a.get("source") == "statistics"
         if unset("limit"):
             a["limit"] = (limit("ai.statistics_rows", 100, unit="figures", group="ai", lo=1, hi=1000,
-                                says="Hourly or daily figures the AI receives in one statistics read when it does "
-                                     "not ask for a number.",
-                                reached="The AI gets the OLDEST figures of the period and is told more exist; it is "
-                                        "not made to read on.", told="ai")
+                                says="Default number of hourly or daily values per AI retrieval.",
+                                reached="The earliest values of the period are provided; the AI is informed that "
+                                        "further values exist.", told="ai")
                           if stats else
                           limit("ai.history_rows", 100, unit="readings", group="ai", lo=1, hi=1000,
-                                says="Readings of a device the AI receives in one history read when it does not ask "
-                                     "for a number.",
-                                reached="The AI gets the NEWEST readings and is told more exist; it is not made to "
-                                        "read on: a week can be answered from its last hours.", told="ai"))
+                                says="Default number of history records per AI retrieval.",
+                                reached="The most recent records are provided; the AI is informed that further "
+                                        "records exist.", told="ai"))
         if "limit" in known and a.get("limit") is not None:
             least = limit("ai.history_min_rows", 1, unit="rows", group="ai", lo=1, hi=1000,
-                          says="The fewest readings or figures the AI may ask for in one read.",
-                          reached="A smaller number asked for is raised to this one.", told="")
+                          says="Minimum number of records per AI retrieval.",
+                          reached="Lower values are raised to this minimum.", told="")
             try:
                 if int(a["limit"]) < least:
                     a["limit"] = least
@@ -114,25 +111,24 @@ def ai_read_defaults(name: str, args: dict, known: set) -> dict:
         if unset("start_time"):
             if stats:
                 days = limit("ai.statistics_default_days", 30, unit="days", group="ai", lo=1, hi=3650,
-                             says="How far back the AI reads a device's long-term figures when it does not say from "
-                                  "when.",
-                             reached="Older figures are not read.", told="ai")
+                             says="Default period for AI retrieval of long-term statistics.",
+                             reached="Earlier statistics are not retrieved.", told="ai")
                 a["start_time"] = f"{days * 24}h"
             else:
                 hours = limit("ai.history_default_hours", 24, unit="hours", group="ai", lo=1, hi=240,
-                              says="How far back the AI reads a device's history when it does not say from when.",
-                              reached="Older readings are not read.", told="ai")
+                              says="Default period for AI retrieval of device history.",
+                              reached="Earlier readings are not retrieved.", told="ai")
                 a["start_time"] = f"{hours}h"
     elif name == "ha_get_logs" and (a.get("source") or "logbook") == "logbook" and unset("limit"):
         a["limit"] = limit("ai.logbook_rows", 50, unit="lines", group="ai", lo=1, hi=500,
-                           says="Logbook lines the AI receives in one read when it does not ask for a number (the "
-                                "villa's system gives 500 at most).",
-                           reached="The AI gets the newest lines and is told more exist; it is not made to read on.",
+                           says="Default number of logbook entries per AI retrieval (system maximum: 500).",
+                           reached="The most recent entries are provided; the AI is informed that further entries "
+                                   "exist.",
                            told="ai")
     elif name == "ha_search" and unset("limit"):
         a["limit"] = limit("ai.search_results", 10, unit="results", group="ai", lo=1, hi=200,
-                           says="How many devices one search of the AI returns when it does not ask for a number.",
-                           reached="Further matches are not listed; the AI is told more exist.", told="ai")
+                           says="Default number of devices returned per AI search.",
+                           reached="Further results are not listed; the AI is informed that they exist.", told="ai")
     return a
 
 # What the AI's reads may ask of the villa's system: vesta_shared.read_guard, the one guard for every caller.
@@ -214,9 +210,9 @@ def with_held_since(text: str, history, now: datetime) -> str:
                 find(v, k)
     find(body)
     most = limit("ai.state_since_entities", 20, unit="entities", group="ai", lo=1, hi=100,
-                 says="For how many devices of one reading the AI is told since when each has really been in its "
-                      "state (read from the history, so a restart of the villa's system does not reset it).",
-                 reached="A larger read gives the AI the villa's system's own last-changed times only.", told="")
+                 says="Maximum devices per retrieval for which the actual start time of the current state is "
+                      "determined from history.",
+                 reached="The last-changed time of the villa's system is provided instead.", told="")
     if not records or len(records) > most:
         return text
     held = {}
@@ -480,8 +476,8 @@ class Toolbox:
             "type": "integer", "minimum": 1, "description": "Part of a long answer to read (1 by default)."}
         desc = (t.get("description") or name)[:limit(
             "ai.tool_description_chars", 4000, unit="characters", group="ai", lo=500, hi=20000,
-            says="How much of the villa's system's own explanation of each of its reading tools the AI is given.",
-            reached="The end of the explanation (where its paging advice often is) is not given.", told="")]
+            says="Maximum length of a system tool description provided to the AI.",
+            reached="Excess text is not provided.", told="")]
 
         @tool(name, desc, schema, reads=True)
         async def handler(args: dict) -> dict:
@@ -755,12 +751,11 @@ class Toolbox:
 
     def _status(self):
         most = limit("ai.status_hours", 168, unit="hours", group="ai", lo=24, hi=8760,
-                     says="How far back the AI may look at what the agent itself did (\"what did you do last night?\").",
-                     reached="A longer look back is shortened to this; the AI's tool says the most.", told="ai")
+                     says="Maximum period for AI retrieval of agent activity.",
+                     reached="Longer periods are reduced to this maximum.", told="ai")
         default = min(most, limit("ai.status_default_hours", 24, unit="hours", group="ai", lo=1, hi=8760,
-                                  says="How far back the AI looks at what the agent itself did when the question says "
-                                       "no period.",
-                                  reached="Earlier records are read only when the question asks for them.", told=""))
+                                  says="Default period for AI retrieval of agent activity.",
+                                  reached="Earlier records are retrieved on explicit request only.", told=""))
         schema = {"type": "object", "properties": {
             "hours": {"type": "integer", "description": f"How far back, in hours (default {default}, at most {most})."}}}
 
@@ -871,8 +866,8 @@ class Toolbox:
             # the investigation page refuses to be made without the pages behind what the AI read on the web
             run_s = replace(self.s, web_searches=json.dumps(self.searched[:limit(
                 "ai.web_searches_kept", 20, unit="searches", group="ai", lo=1, hi=200,
-                says="How many web searches of one answer are handed to a skill's page as its sources.",
-                reached="Later searches are not listed among the page's sources.", told="")])
+                says="Number of web searches per reply listed as page sources.",
+                reached="Further searches are not listed.", told="")])
                             if self.searched else "",
                             web_search_on="1" if self.include_web else "", asker=(origin.role if origin else None) or "")
             ans = await asyncio.to_thread(script_run.run, run_s, self.state, skill, sc, final, by=script_run.AI)

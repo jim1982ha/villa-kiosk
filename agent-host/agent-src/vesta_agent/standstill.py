@@ -31,15 +31,14 @@ TOLD_OPEN = "standstill:told"
 
 def standstill_s() -> float:
     return limit("agent.standstill_s", 10, unit="seconds", group="run", lo=2, hi=120,
-                 says="How long the VESTA Agent must stand still, doing nothing else, for it to count.",
-                 reached="It is noted in the log; the owner is told when it keeps happening.", told="")
+                 says="Minimum duration of agent inactivity recorded as a standstill.",
+                 reached="Recorded in the log; the owner is notified if recurrent.", told="")
 
 
 def quiet_s() -> float:
     return 60 * limit("agent.standstill_quiet_minutes", 15, unit="minutes", group="run", lo=5, hi=1440,
-                      says="How long the VESTA Agent must not stand still to be said to run normally again: longer than "
-                           "a few of its regular checks, so that one fast check is not the end.",
-                      reached="Its standstills are over; the owner is told, when told of them.", told="")
+                      says="Duration without standstill required to confirm normal operation.",
+                      reached="The standstill is closed; the owner is informed if previously notified.", told="")
 
 
 class Standstill:
@@ -76,8 +75,8 @@ class Standstill:
         `agent.standstill_quiet_minutes` after it: told once. Nothing in a villa with no owner chat."""
         at = time.monotonic() if at is None else at
         after = limit("agent.standstill_minutes", 30, unit="minutes", group="run", lo=5, hi=1440,
-                      says="How long the VESTA Agent may keep standing still before the owner is told on Telegram.",
-                      reached="The owner is told once, and once again when it runs normally.", told="person")
+                      says="Duration of repeated agent standstill before the owner is notified on Telegram.",
+                      reached="The owner is notified once, and again when normal operation resumes.", told="person")
         if not Routing(self.policy()).target("owner"):
             return
         told = self.state.get(TOLD_OPEN)
