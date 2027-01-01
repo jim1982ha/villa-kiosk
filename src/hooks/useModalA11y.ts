@@ -38,6 +38,9 @@ function focusableWithin(root: HTMLElement): HTMLElement[] {
       || el === document.activeElement);
 }
 
+/** The dialogs open now, the last opened last: only that one answers Tab. */
+const openDialogs: HTMLElement[] = [];
+
 /**
  * @param onClose  Called on Escape. Passing it here means a dialog gets
  *                 Escape + focus handling from ONE hook rather than wiring
@@ -83,6 +86,8 @@ export function useModalA11y(onClose?: () => void) {
     const node = ref.current;
     if (!node) return;
 
+    openDialogs.push(node);
+
     // Whatever had focus before this opened — restored on close so a keyboard
     // user lands back on the control they activated, not at the top of the
     // document.
@@ -110,7 +115,9 @@ export function useModalA11y(onClose?: () => void) {
         if (!dismissTop()) onCloseRef.current();
         return;
       }
-      if (e.key !== "Tab") return;
+      // ⚠️ ONLY THE TOP DIALOG'S (2027-01-01): the window under a question hears the key first, saw the focus outside itself
+      // and took it, and the question put it back on its first button: Tab never reached Confirm
+      if (e.key !== "Tab" || openDialogs[openDialogs.length - 1] !== node) return;
       const items = focusableWithin(node);
       if (items.length === 0) {
         // Nothing to cycle through — keep focus on the dialog rather than
@@ -133,12 +140,11 @@ export function useModalA11y(onClose?: () => void) {
       }
     };
 
-    // Capture phase: a dialog nested inside another (the badge colour picker
-    // over a device panel) must handle its own Tab/Escape before the parent's
-    // listener sees it.
+    // Capture phase: before any control inside handles the key itself.
     document.addEventListener("keydown", onKeyDown, true);
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
+      openDialogs.splice(openDialogs.indexOf(node), 1);
       // Only restore if the element is still around and focusable — a dialog
       // opened from a row that has since re-rendered away would otherwise
       // throw or focus a detached node.

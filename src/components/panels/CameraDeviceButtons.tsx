@@ -20,7 +20,7 @@ import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { usePendingAck } from "@/hooks/usePendingAck";
 import CommandButton from "./CommandButton";
 import Button from "@/components/common/Button";
-import type { Question } from "@/hooks/useConfirmDialog";
+import type { Asked } from "@/hooks/useConfirmDialog";
 
 /** What a press on the siren's button does (sounding: whether it sounds now): stopping it at once, never asked;
  *  sounding it only once the person confirms, the question naming the camera (CLAUDE.md: the siren needs a person's own
@@ -28,13 +28,13 @@ import type { Question } from "@/hooks/useConfirmDialog";
  *  the in-flight look starts with a command, not with a press. Pure: tests/oracles/panel_rules.mjs presses it. */
 export function pressSiren({ sounding, siren, name, ask, callService, sent }: {
   sounding: boolean; siren: string; name: string;
-  ask: (q: Question) => void;
+  ask: (q: Asked) => void;
   callService: (domain: string, service: string, data: Record<string, unknown>, target: { entity_id: string }) => unknown;
   sent: (outcome: unknown) => void;
 }): void {
   if (sounding) { sent(callService("siren", "turn_off", {}, { entity_id: siren })); return; }
   ask({
-    title: "Sound the siren?",
+    question: "Sound the siren?",
     message: `The siren of “${name}” sounds out loud where the camera is.`,
     confirmLabel: "Sound siren",
     run: () => sent(callService("siren", "turn_on", {}, { entity_id: siren })),

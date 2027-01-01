@@ -15,7 +15,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { useConfig } from "@/config/ConfigContext";
 import { useFmData } from "@/fm/FmDataContext";
 import type { FmSchedule } from "@/fm/fmTypes";
-import { EMPTY_SCHEDULE_DRAFT as EMPTY, scheduleToDraft as toDraft, draftDays, scheduleWrite, SCHEDULE_PRESETS, type ScheduleDraft as Draft } from "@/fm/scheduleDraft";
+import { EMPTY_SCHEDULE_DRAFT as EMPTY, TASK_REMOVED_KEEPS, scheduleToDraft as toDraft, draftDays, scheduleWrite, SCHEDULE_PRESETS, type ScheduleDraft as Draft } from "@/fm/scheduleDraft";
 import FormActions from "./FormActions";
 import FmForm from "./FmForm";
 import { useListEditor } from "./ListEditor";
@@ -132,7 +132,8 @@ export default function ScheduleEditor({ form: { editor, startAdd, form } }: { f
           tasks: one task has its own delete on its card (no "Delete all 1 tasks?"). */}
       {data.schedules.length > 1 && (
         <div className="row" style={{ justifyContent: "flex-end" }}>
-          <AskFirstButton icon={<Trash2 size={16} />} confirmLabel={`Delete all ${data.schedules.length} tasks?`}
+          <AskFirstButton icon={<Trash2 size={16} />} ask={{ question: `Delete all ${data.schedules.length} tasks?`,
+            message: TASK_REMOVED_KEEPS, confirmLabel: "Delete all", danger: true }}
             onConfirm={removeAllSchedules}> Delete all</AskFirstButton>
         </div>
       )}

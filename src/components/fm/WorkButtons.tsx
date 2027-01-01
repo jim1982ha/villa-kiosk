@@ -2,7 +2,7 @@
 // A card's buttons for its faults and tickets — the Inbox's and the Tickets tab's (architecture review, 2026-10-16).
 // WHICH buttons, on which records and with which question is fm/deviceWork's answer, and what a press does is
 // fm/workPress's (both tested by value); this draws them and CARRIES OUT that outcome, for every tab alike: a question
-// asked in place of the buttons, a write (its failure said under the card), the stage form (StageForm, drawn under the
+// asked first (useAskFirst), a write (its failure said under the card), the stage form (StageForm, drawn under the
 // card by CardStage), or a form the card does not hold, opened by the tab (`onOpen`). A Need help that stands says so.
 //
 // ⚠️ EACH TAB CARRIED OUT ITS OWN STEPS (architecture review round 6, 2026-10-30): the Inbox's card and the Tickets tab
@@ -18,10 +18,11 @@ import { useWindowLeave } from "@/components/common/Window";
 import { WORK_ACTIONS, helpLine, type WorkAction, type WorkActionKind } from "@/fm/deviceWork";
 import type { HelpAsked } from "@/fm/fmEngine";
 import type { FmTicket, FmTicketStatus } from "@/fm/fmTypes";
+import type { Question } from "@/utils/question";
 import { carryOut, pressOutcome, type RaisedFault, type WorkGo } from "@/fm/workPress";
+import { useAskFirst } from "@/hooks/useAskFirst";
 import { momentText } from "@/utils/dateText";
 import StageForm from "./StageForm";
-import { CardAsk } from "./RecordCard";
 import { backendFetch } from "@/auth/sessionLost";
 import ProblemLine from "@/components/common/ProblemLine";
 import Button from "@/components/common/Button";
@@ -30,16 +31,12 @@ import Button from "@/components/common/Button";
  *  record; `onOpen`, the form a raise or an edit opens (the tab's). `confirmed`: its question was answered yes. */
 interface PressOpts { raised?: (entityId: string) => RaisedFault; onOpen?: (go: WorkGo) => void; confirmed?: boolean }
 
-/** The presses of one list's cards, carried out — one per list, keyed by card, so a second card's question puts the
- *  first one's buttons back. */
+/** The presses of one list's cards, carried out — one per list, keyed by card. */
 export interface CardWork {
-  /** The card whose close question is being asked, and which button asked it (No action needed). */
-  asking: { key: string; kind: WorkActionKind } | null;
   /** Why the last step on this card did not land; null when it did, or none was tried. */
   problemFor: (cardKey: string) => string | null;
   /** `action` pressed on the card: its outcome (fm/workPress.pressOutcome) carried out. */
   press: (cardKey: string, action: WorkAction, opts?: PressOpts) => void;
-  cancel: () => void;
   /** The stage change whose form is open, and on which card. */
   staging: { key: string; tickets: FmTicket[]; to: FmTicketStatus } | null;
   endStaging: () => void;
@@ -50,17 +47,14 @@ export interface CardWork {
 
 export function useCardWork(): CardWork {
   const fm = useFmData();
-  const [asking, setAsking] = useState<CardWork["asking"]>(null);
   const [problem, setProblem] = useState<{ key: string; text: string } | null>(null);
   const [staging, setStaging] = useState<CardWork["staging"]>(null);
   // a stage form holding something typed is not lost to another one opening: the window asks first (common/Window)
   const leave = useWindowLeave();
   return {
-    asking,
     problemFor: (key) => (problem?.key === key ? problem.text : null),
     press: (key, a, opts = {}) => {
       const o = pressOutcome(a, opts);
-      if (o.does === "ask") { setProblem(null); setAsking({ key, kind: o.kind }); return; }
       if (o.does === "stage") {
         // the button of the form that is open closes it, as a task's Log does; another one takes its place
         const open = staging?.key === key && staging.to === o.to;
@@ -78,15 +72,13 @@ export function useCardWork(): CardWork {
       if (o.does === "go") { losing(() => opts.onOpen?.(o.go), true); return; }
       if (o.does !== "write") return;
       // a write, and why it did not land on its card; on success the records say it: the card leaves its list, or
-      // shows its Need help. A close ends its card's question.
+      // shows its Need help
       losing(() => void (async () => {
         setProblem(null);
         const { done, note: why } = await carryOut(o.write, { ...fm, send: backendFetch });
-        if (o.write.kind === "close") setAsking(null);
         if (!done && why) setProblem({ key, text: why });
       })());
     },
-    cancel: () => setAsking(null),
     staging,
     endStaging: () => setStaging(null),
     guarded: (act) => (staging ? leave(() => { setStaging(null); act(); })() : act()),
@@ -155,6 +147,13 @@ export function WorkButton({ kind, onClick, main = false, ariaLabel }: {
   );
 }
 
+/** A work button whose press asks first (No action needed), as every button that does (hooks/useAskFirst). Its question
+ *  goes with it: a card that no longer offers it, or is gone, asks nothing. */
+function AskingWorkButton({ ask, onYes, ...look }: { ask: Question; onYes: () => void } & Omit<Parameters<typeof WorkButton>[0], "onClick">) {
+  const { request, question } = useAskFirst(ask, onYes);
+  return <><WorkButton {...look} onClick={request} />{question}</>;
+}
+
 /** ⚠️ A CARD'S STAGE FORM, UNDER THE CARD (owner, 2026-12-23: Open Ticket on an alert's card and a ticket's Close opened
  *  a separate window, the Cockpit's other forms in place): Open Ticket's, Close's and Reopen's form (StageForm) in the
  *  Cockpit forms' one frame, drawn by whatever draws the card, right after it. `holds`: is this card's the button
@@ -166,7 +165,7 @@ export function CardStage({ work, holds }: { work: CardWork; holds: (cardKey: st
 }
 
 /** ⚠️ THE MAIN ACTION, FIRST AND GREEN (owner, 2026-11-05, the "Status on top" card): Done on a fault, Close on a
- *  ticket, the first segment of the card's bar and of its question's (fm/deviceWork lists it first). It was Edit Ticket
+ *  ticket, the first segment of the card's bar (fm/deviceWork lists it first). It was Edit Ticket
  *  in the accent (2026-11-04); the strip now says a ticket is in progress, in that green. */
 const MAIN: Partial<Record<WorkActionKind, true>> = { done: true, doneNew: true, ticketDone: true };
 
@@ -188,17 +187,13 @@ export default function WorkButtons({ actions, cardKey, work, onOpen, raised, as
   const problem = work.problemFor(cardKey);
   const after = problem && <ProblemLine className="fm-row-confirm">{problem}</ProblemLine>;
   if (actions.length === 0) return after || null;
-  const confirming = work.asking?.key === cardKey ? actions.find((a) => a.kind === work.asking?.kind) : undefined;
-  if (confirming && confirming.step.kind === "close" && confirming.step.ask) {
-    const { question, confirmLabel } = confirming.step.ask;
-    return <CardAsk question={question} confirmLabel={confirmLabel} icon={ICON[confirming.kind]}
-      onConfirm={() => work.press(cardKey, confirming, { confirmed: true })} onCancel={work.cancel} />;
-  }
-  const buttons = actions.map((a) => (
-    <WorkButton key={a.kind} kind={a.kind} main={!!MAIN[a.kind]}
-      ariaLabel={a.step.kind === "close" && name ? `${a.label} “${name}”` : undefined}
-      onClick={() => work.press(cardKey, a, { raised, onOpen })} />
-  ));
+  const buttons = actions.map((a) => {
+    const look = { kind: a.kind, main: !!MAIN[a.kind], ariaLabel: a.step.kind === "close" && name ? `${a.label} “${name}”` : undefined };
+    const first = pressOutcome(a);
+    return first.does === "ask"
+      ? <AskingWorkButton key={a.kind} {...look} ask={first.ask} onYes={() => work.press(cardKey, a, { confirmed: true })} />
+      : <WorkButton key={a.kind} {...look} onClick={() => work.press(cardKey, a, { raised, onOpen })} />;
+  });
   return (
     <>
       {/* what a Need help did, on the card it was pressed on: the same line on the Inbox and the Tickets tab */}

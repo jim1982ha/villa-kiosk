@@ -75,3 +75,6 @@ export function scheduleWrite(draft: ScheduleDraft, editingId: string | null): S
   const fields: Fields = { title, clause: draft.clause.trim() || undefined, everyDays, room: draft.room || undefined };
   return editingId ? { ok: true, kind: "edit", id: editingId, patch: fields } : { ok: true, kind: "add", fields: { ...fields, enabled: true } };
 }
+
+/** What is kept when a task is removed, one or all (fmCommands removeSchedule, removeAllSchedules): said where it is asked. */
+export const TASK_REMOVED_KEEPS = "Completions already logged are kept.";

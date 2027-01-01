@@ -288,7 +288,7 @@ export function useObjectEdits(onMoved?: (to: string) => void) {
     const name = nameRef.current(id), toName = nameRef.current(to);
     const objects = objectsRef.current.get(id) ?? [];
     ask({
-      title: "Move to another entity?",
+      question: "Move to another entity?",
       message: `${name}'s ${objects.length === 1 ? "3D object" : "3D objects"} (${objects.join(", ")}) and settings move to ${toName} (${to}). ${id} leaves the map.`,
       confirmLabel: "Move it",
       run: () => pointAt(id, to),

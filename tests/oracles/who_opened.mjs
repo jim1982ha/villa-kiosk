@@ -176,7 +176,7 @@ const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
   const { act, React, render } = mountRoot();
   globalThis.window.HTMLIFrameElement = class {};   // the pretend villa's window is not the global one
   await render(React.createElement(() => { span = held.type(held.props); return null; }));
-  await act(async () => { span.props.onPointerDown({ clientX: 0, clientY: 0, stopPropagation: () => { kept = true; } }); await new Promise((r) => setTimeout(r, 750)); });
+  await act(async () => { span.props.onPointerDown({ currentTarget: { contains: () => true }, clientX: 0, clientY: 0, stopPropagation: () => { kept = true; } }); await new Promise((r) => setTimeout(r, 750)); });
   ck("  ...a ticket's, held, does its own, who opened it, and never its card's either", kept && ran === 1, [kept, ran]);
 }
 

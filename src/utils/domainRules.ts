@@ -22,16 +22,7 @@ import type { Capability } from "@/auth/permissions";
 import { isUnavailable } from "@/utils/deviceHealth";
 import { switchPosition, type SwitchPosition } from "@/utils/entityState";
 import { domainOf } from "./entityDomain";
-
-/** The question asked before a switch is thrown, and the word of its danger button. */
-export interface SwitchAsk {
-  /** "Unlock Front door?" */
-  question: string;
-  /** The answer's word. */
-  confirmLabel: string;
-  /** A consequential command (an unlock): its tap is felt differently from an ordinary one (useDeviceCommand). */
-  firm?: boolean;
-}
+import type { Question } from "./question";
 
 interface DomainRule {
   /** Which way its switch sits. Default: entityState.switchPosition (off states off, anything else on). */
@@ -41,7 +32,7 @@ interface DomainRule {
   flip?: { on: string; off: string } | "toggle";
   /** For the service about to be sent: a question asked whatever the device's own setting says, null to never ask
    *  (whatever it says), or undefined to leave it to the setting ("Confirm before toggling"). */
-  alwaysAsks?: (service: string, name: string) => SwitchAsk | null | undefined;
+  alwaysAsks?: (service: string, name: string) => Question | null | undefined;
   /** A tap on its badge throws its switch at once (a long press opens its window). */
   quickTap?: boolean;
   /** A device list's row carries its switch, and a heading's "Turn all on/off" sends to it. */
@@ -73,8 +64,8 @@ const RULES: Readonly<Record<string, DomainRule>> = {
     // unlocked is "on", the state a person acts on (entityState.switchPosition reads the bolt)
     flip: { on: "unlock", off: "lock" }, rowSwitch: true, counted: true,
     // Unlocking always asks: it opens a door, and nothing on screen shows whether anyone is standing there. The
-    // question says what; the answer is "Confirm" (owner, 2026-11-15), felt firm wherever it is asked.
-    alwaysAsks: (service, name) => (service === "unlock" || service === "open" ? { question: `Unlock ${name}?`, confirmLabel: "Confirm", firm: true } : undefined),
+    // question says what; the answer is "Confirm" (owner, 2026-11-15).
+    alwaysAsks: (service, name) => (service === "unlock" || service === "open" ? { question: `Unlock ${name}?`, confirmLabel: "Confirm" } : undefined),
   },
   cover: {
     // Open (or partly open) is "on", the state a person acts on; a cover in motion is unknown, like a lock.
@@ -123,7 +114,7 @@ export function flipService(entityId: string, on: boolean, exact = false): { dom
 
 /** The question asked before sending `action` whatever the device's own setting says; null: never asked, whatever
  *  it says; undefined: the setting decides. */
-export function alwaysAsks(action: { domain: string; service: string }, name: string): SwitchAsk | null | undefined {
+export function alwaysAsks(action: { domain: string; service: string }, name: string): Question | null | undefined {
   return RULES[action.domain]?.alwaysAsks?.(action.service, name);
 }
 

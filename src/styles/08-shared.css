@@ -546,7 +546,7 @@ body:has(.camera-fullscreen) .vesta-notice.below-camera { display: none; }
      layout's phone tier (05-layout.css); a 641-720px screen — a tablet in
      portrait — has room for the words, and showed bare glyphs (2.496.257). */
   /* only a button that HAS a hideable word goes square (a plain "Close" keeps its word), wherever it stands: a
-     footer, a form's end, a question in place */
+     footer, a form's end */
   .btn:has(> .btn-label) { width: var(--touch-min); padding: 0; }
   .btn-label { display: none; }
   .btn:has(> .btn-mark) { position: relative; }

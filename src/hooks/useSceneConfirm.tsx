@@ -30,7 +30,7 @@ export function useSceneConfirm(): SceneConfirm {
   const { ask, dialog } = useConfirmDialog();
   return {
     ask: (chosen) => ask({
-      title: `Run “${chosen.name}”?`,
+      question: `Run “${chosen.name}”?`,
       // ⚠️ THE COUNT IS THE WHOLE REASON TO ASK, so it is the message rather
       // than a detail under one. "This changes 14 devices" is what makes a
       // person read the title again; "Are you sure?" is not.

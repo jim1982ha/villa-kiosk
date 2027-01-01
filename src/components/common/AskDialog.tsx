@@ -50,7 +50,7 @@ interface Props {
   cancelLabel?: string;
   /** It only tells: one button and no Cancel — that is the `alert()` shape. */
   notice?: boolean;
-  /** Paints the confirm button as destructive (`.btn.danger`). */
+  /** It deletes: a plain button, never the green main one (Answers). */
   danger?: boolean;
   /**
    * Return a string to REJECT: the dialog stays open, the text is kept, and the
@@ -82,7 +82,7 @@ export default function AskDialog({
     // small centred card on a phone. Without it these fall through to the base
     // `.modal` rules, which are written for long full-screen sheets and would
     // render a two-line question edge-to-edge with square corners.
-    <Window kind="question" label={title} onClose={onCancel} className="panel-modal" layer="panel-modal-backdrop"
+    <Window kind="question" label={title} onClose={onCancel} className="panel-modal ask-dialog" layer="panel-modal-backdrop"
       zIndex="var(--z-modal-screen)" style={{ maxWidth: 420 }}>
       <WindowHeader title={title} />
       {/* ⚠️ NO EMPTY BODY (owner, 2026-12-06): a question whose title says it all ("Turn off 2 lights?") stood over a

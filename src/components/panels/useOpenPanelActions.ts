@@ -62,7 +62,7 @@ function useSwitchRow(entityId: string | undefined, requireConfirm: boolean | un
   const send = useCallback(
     () => (entityId ? HAServices.power(ws, entities[entityId], entityId) : undefined), [ws, entityId, entities]);
   const toggle = useOptimisticToggle(entityId, power?.position === "on", send);
-  const ask = useDeviceCommand({ ask: power?.ask ?? null, watch: power?.position, send: toggle.toggle, where: "dialog" });
+  const ask = useDeviceCommand({ ask: power?.ask ?? null, watch: power?.position, send: toggle.toggle });
   return { label, power, toggle, ask };
 }
 
@@ -94,8 +94,7 @@ export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, r
   // when HA lost it. deviceSwitch adds whether to ask first: a linked lock's
   // unlock, or a linked device the owner set to "ask before switching".
   // The panel row and the camera's rail both draw this switch; the question
-  // is asked by the page, as a dialog, so neither can skip it and the
-  // camera's narrow rail needs no room for an inline prompt.
+  // is drawn by the page, so neither can skip it.
   // ⚠️ A DEVICE COMMAND LIKE ANY OTHER (architecture review, 2026-12-06): it asked through useAskFirst with no feel,
   // no waiting and a `danger` answer of the page's own drawing; the question, feel and waiting are useDeviceCommand's.
   const linkedEntityId = activePanel?.mapping.linkedEntityId;

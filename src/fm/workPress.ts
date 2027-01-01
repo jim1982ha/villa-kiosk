@@ -1,6 +1,6 @@
 // src/fm/workPress.ts
 // WHAT A WORK BUTTON'S PRESS DOES (architecture review, 2026-11-13): "this action pressed on this card" turned into its
-// outcome, for every tab that draws work buttons alike: a question asked in place of the buttons, a write (a close, a
+// outcome, for every tab that draws work buttons alike: a question asked first, a write (a close, a
 // Need help, a fault raised with the press, a press on the villa's own visit card), the stage form to open, or a
 // form the card does not hold (the ticket form for a device, a ticket's own form). fm/deviceWork says WHICH buttons a
 // card has and the step each names; this says what pressing one does; components/fm/WorkButtons only carries it out.
@@ -12,7 +12,8 @@
 import type { FmSaveOutcome } from "./fmSave";
 import type { FmTicket, FmTicketStatus } from "./fmTypes";
 import { DONE_STEP } from "./fmCommands";
-import type { WorkAction, WorkActionKind } from "./deviceWork";
+import type { WorkAction } from "./deviceWork";
+import type { Question } from "@/utils/question";
 import { PRESS_SAID, pressVisit } from "@/messages/announcements";
 
 /** The fault a card with no record raises for its device (cockpit/IssueCard.raisedFor). */
@@ -33,8 +34,8 @@ export interface WorkGo { to: "raiseTicket" | "editTicket"; id: string }
 
 /** What a press does. */
 export type PressOutcome =
-  /** its question, in place of the card's buttons; its yes is the same press `confirmed` */
-  | { does: "ask"; kind: WorkActionKind; question: string; confirmLabel: string }
+  /** its question (WorkButtons asks it); its yes is the same press `confirmed` */
+  | { does: "ask"; ask: Question }
   | { does: "write"; write: WorkWrite }
   /** the stage form (StageForm, under its card) on the records, to `to` */
   | { does: "stage"; ids: readonly string[]; to: FmTicketStatus }
@@ -49,7 +50,7 @@ export function pressOutcome(a: WorkAction, opts: { confirmed?: boolean; raised?
   switch (step.kind) {
     case "close":
       // a close with a question asks it first (No action needed); one without closes as pressed (Done, Not a problem)
-      if (step.ask && !opts.confirmed) return { does: "ask", kind: a.kind, ...step.ask };
+      if (step.ask && !opts.confirmed) return { does: "ask", ask: step.ask };
       return { does: "write", write: { kind: "close", ids: a.ids, ...(step.work ? { work: true as const } : {}),
         ...(step.lasting ? { lasting: true as const } : {}) } };
     case "help": return { does: "write", write: { kind: "help", ids: a.ids } };

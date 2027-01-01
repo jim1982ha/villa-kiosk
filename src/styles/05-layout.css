@@ -548,8 +548,8 @@
      round it with its own green Close a thumb under the device's, at times half covered by it. A form opened from a
      card ("Open a ticket", "Close") was a sheet at the top, the Cockpit and its Close still bright under it.
      While a window or a device is open over another, the one under is not drawn (it is back when the upper one
-     closes). The form keeps the height of what it holds (owner, 2026-10-22). A question keeps what it asks about in
-     view. */
+     closes). The form keeps the height of what it holds (owner, 2026-10-22). Under a question it stays,
+     blurred (04-modals.css). */
   .modal-backdrop:has(~ .modal-backdrop > .modal:is(.window-device, .window-content)) > .modal { visibility: hidden; }
 
   /* (Config table is card-styled at all widths now — see the base rules.) */

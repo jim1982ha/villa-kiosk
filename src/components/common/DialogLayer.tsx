@@ -14,8 +14,9 @@
 // is drawn here, in the app's shell (`.app-root`, the box sized to the real
 // screen — see 01-base.css), whoever opens it.
 //
-// Nothing else changes: React still sees the dialog where it was written
-// (its clicks reach the same handlers), the Back/Escape stack is
+// ⚠️ A TAP BESIDE THE DIALOG IS THE DIALOG'S ALONE (2027-01-01): React still sees the dialog where it was written, so
+// the tap that closes a card's question went on to the card and opened it; it stops here, as one on the dialog itself
+// does (common/Window). A press held on it never starts the card's hold (hooks/useLongPress). The Back/Escape stack is
 // useModalA11y's, and a dialog opened later is appended later, so it stands
 // over the one that opened it.
 //
@@ -43,7 +44,7 @@ export default function DialogLayer({ className, onClick, style, children }: {
   children: ReactNode;
 }) {
   usePageZoom();   // a window may be enlarged with two fingers, the villa behind it is not
-  const backdrop = <div className={className} onClick={onClick} style={style}>{children}</div>;
+  const backdrop = <div className={className} onClick={(e) => { e.stopPropagation(); onClick?.(e); }} style={style}>{children}</div>;
   const into = host();
   return into ? createPortal(backdrop, into) : backdrop;
 }

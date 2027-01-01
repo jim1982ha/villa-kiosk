@@ -228,7 +228,7 @@ export default function TelemetryPanel() {
         {/* it erases what nothing brings back: it asks first, as every such button (owner, 2026-11-10) */}
         <AskFirstButton on="tools" icon={<Trash2 size={16} aria-hidden />} label="Clear" shortOnPhone
           tip="Erase every event the server keeps. Copy or Download first if you want to keep them."
-          confirmLabel="Erase every event?" onConfirm={() => load(true)} disabled={busy}>Clear</AskFirstButton>
+          ask={{ question: "Erase every event?", message: "Nothing brings them back.", confirmLabel: "Erase", danger: true }} onConfirm={() => load(true)} disabled={busy}>Clear</AskFirstButton>
         {/* THIS device, right now, and the frame-cost probe — one "Diagnose" menu (owner, 2026-10-14), each result
             copied where the button was pressed.
             The device report is the one ErrorReport shows after a crash — same builder, so the two cannot describe
