@@ -573,6 +573,9 @@ class Outcome:
             # named the card its reminder had replaced; taken over, the live copy was deleted for a message gone
             found = [(c, m) for c, m in found
                      if self.thread is None or not self.thread.replaced(int(iid), c, m)]
+            # ⚠️ NEVER ANOTHER ALERT'S CARD (review, 2027-01-02): two alerts of one run share its messages; the second took
+            # the first one's over, and the first was gone from the chat
+            found = [(c, m) for c, m in found if not self.state.others_card(int(iid), c, m)]
         out = []
         if late:
             # the villa's message of it goes where a chat holds a card, which stays its one message; a lasting repeat

@@ -397,7 +397,7 @@ async function save(dlg, body, ids) {
   dlg.removeEventListener("cancel", stay); dlg.close();
   // the words of each refusal are taken before the page holds the file as it is now
   if (res.clash) SAID = { kind: "clash", rows: res.clash.map((c) => ({ ...c, mine: edits[c.id]?.[c.k], edited: c.k in (edits[c.id] || {}) })) };
-  else if (res.ok) SAID = { kind: "saved", n: res.saved.length, name: by[res.saved[0]]?.n, kept: res.kept };
+  else if (res.ok) SAID = { kind: "saved", n: res.saved.length, name: by[res.saved[0]]?.n, kept: res.kept, unlogged: res.unlogged };
   else SAID = { kind: "refused", ...res };
   if (res.autos) take(res);
   if (res.ok) edits = {};
@@ -411,12 +411,12 @@ function said() {
   const moved = (c) => h("p", {}, h("b", {}, `${by[c.id]?.n}, ${named(by[c.id], c.k)}`), `: ${shownValue(by[c.id], c.k, c.was)} → ${shownValue(by[c.id], c.k, c.now)}`);
   if (s.kind === "saved") return note(s.kept.length ? "warn" : "", "Changes Saved Successfully",
     h("div", {}, s.kept.length ? [h("p", {}, "Concurrent changes retained:"), s.kept.filter((c) => by[c.id]).map(moved)] : null,
-      h("p", {}, `${s.n > 1 ? `${s.n} automations` : s.name} restarted and validated. Reversal: ${where("changes")}.`)), close);
+      h("p", {}, `${s.n > 1 ? `${s.n} automations` : s.name} restarted and validated. ${s.unlogged ? "Change Log entry not recorded: reversal not available." : `Reversal: ${where("changes")}.`}`)), close);
   if (s.kind === "refused") {
     const first = s.invalid?.[0], id = first?.id || s.refused?.[0], after = h("p", {}, `${s.written ? (s.restored ? "Previous version restored. " : "Previous version not restored: verify the package file. ") : ""}Unsaved changes retained.`);
     const why = s.invalid ? s.invalid.map((x) => h("p", {}, `${by[x.id].n}, ${named(by[x.id], x.k)}: ${x.why}`))
       : s.refused ? [h("p", {}, `Not running after the save: ${s.refused.map((i) => by[i]?.n).join(", ")}.`), s.why ? h("p", {}, s.why) : null] : h("p", {}, s.error || "No reason provided.");
-    return note("alert", id ? `Save Failed: ${by[id].n} Rejected` : "Save Failed", h("div", {}, why, after), [id ? openButton(id, first?.k) : null, close]);
+    return note("alert", s.unknown ? "Save Result Unknown" : id ? `Save Failed: ${by[id].n} Rejected` : "Save Failed", h("div", {}, why, after), [id ? openButton(id, first?.k) : null, close]);
   }
   const names = [...new Set(s.rows.map((c) => by[c.id]?.n))].join(", "), mine = s.rows.filter((c) => c.edited && by[c.id]), other = s.rows.filter((c) => !c.edited && by[c.id]);
   const keep = (theirs) => { mine.forEach((c) => put(by[c.id], c.k, theirs ? before(by[c.id], c.k) : c.mine)); SAID = null; draw(); };

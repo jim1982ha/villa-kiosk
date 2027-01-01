@@ -282,10 +282,37 @@ def test_a_reload_that_failed_is_not_a_save(desk):
     assert desk.villa.files == was and desk.history.rows() == []
 
 
+@pytest.mark.parametrize("fails", ["empty answer", "step"])
+def test_whatever_fails_once_a_file_is_written_puts_it_back(desk, fails):
+    was, s, steps = dict(desk.villa.files), seen(desk), []
+
+    def step(n):
+        steps.append(n)
+        if fails == "step" and n == 2:
+            raise OSError("disk full")
+    if fails == "empty answer":
+        tool, desk.ha.tool = desk.ha.tool, lambda name, args: (
+            tool(name, args) and None if args.get("confirm_token") and len(desk.villa.writes) == 0 else tool(name, args))
+    res = desk.save({"1": {"limit": 150}}, s, step)
+    assert not res["ok"] and res["written"] and res["restored"] and desk.villa.files == was and desk.history.rows() == []
+
+
+def test_a_save_the_change_log_did_not_take_is_still_a_save(desk, monkeypatch):
+    import sqlite3
+    s = seen(desk)
+
+    def locked(*a):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(desk.history, "record", locked)
+    res = desk.save({"1": {"limit": 150}}, s)
+    assert res["ok"] and res["unlogged"] and "limit: 150" in desk.villa.files["packages/one.yaml"]
+
+
+@pytest.mark.parametrize("check", ["errors", "unavailable"])
 @pytest.mark.parametrize("restarts", [True, False])
-def test_a_configuration_error_elsewhere_stops_a_save_only_when_nothing_restarted(desk, restarts):
+def test_a_configuration_not_verified_stops_a_save_only_when_nothing_restarted(desk, restarts, check):
     was, s = dict(desk.villa.files), seen(desk)
-    desk.villa.says, desk.villa.restarts = {"config_check": "errors", "config_check_errors": "light: bad"}, restarts
+    desk.villa.says, desk.villa.restarts = {"config_check": check, f"config_check_{'errors' if check == 'errors' else 'error'}": "light: bad"}, restarts
     res = desk.save({"1": {"limit": 150}}, s)
     assert res["ok"] is restarts
     if not restarts:
@@ -321,6 +348,11 @@ def test_a_blueprint_that_cannot_be_read_hides_its_own_automations_only(desk):
     desk.villa.unread = True
     r = desk.read()
     assert [a["n"] for a in r["autos"]] == ["pool_pump", "well_pump"] and r["unread"] == ["shared/other.yaml"]
+
+
+def test_a_number_sign_inside_a_text_is_no_comment(desk):
+    desk.villa.files["packages/one.yaml"] = ONE.replace("Alerts under 100W.", '"Pump #2, see alert #12."')
+    assert desk.save({"1": {"description": "Pump 2."}}, seen(desk))["ok"]
 
 
 def test_a_save_that_would_lose_a_comment_is_refused(desk):

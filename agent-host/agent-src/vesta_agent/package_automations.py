@@ -35,7 +35,7 @@ log = logging.getLogger("vesta.automations")
 KEY = "automation"
 ENTITY = re.compile(r"[a-z_]+\.[a-z0-9_]+")
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d:[0-5]\d")
-COMMENT = re.compile(r"(?:^|\s)#.*$")
+COMMENT = re.compile(r"(?:^|(?<=\s))#[^\n]*", re.M)
 #: how ha-mcp ends a preview it cut (200 lines)
 CUT = "... diff truncated"
 UNITS = {"days": 86400, "hours": 3600, "minutes": 60, "seconds": 1}
@@ -128,7 +128,9 @@ def edited(text: str, edits: dict[str, dict]) -> str:
 
 
 def _comments(text: str) -> list[str]:
-    return [m[0].strip() for ln in text.split("\n") if (m := COMMENT.search(ln))]
+    """Every comment of this YAML text; a "#" inside a value is none."""
+    values = [(t.start_mark.index, t.end_mark.index) for t in yaml.scan(text) if isinstance(t, yaml.ScalarToken)]
+    return [m[0].strip() for m in COMMENT.finditer(text) if not any(a <= m.start() < b for a, b in values)]
 
 
 # ------------------------------------------------------------------ what the page shows
@@ -429,7 +431,7 @@ class PackageAutomations:
                 except Uncommented as e:
                     return {"ok": False, "error": f"The change removes a comment from {file}: {e}. Edit this automation in the file."}
         step(1)
-        written, why, unsure = [], {}, None
+        written, why, unsure, unlogged = [], {}, None, False
         back = lambda said: self._back(files, new, written, ran, step, said)  # noqa: E731
         try:
             for file, text in new.items():
@@ -439,32 +441,39 @@ class PackageAutomations:
                         if isinstance(x, dict) and x.get("domain", KEY) == KEY}
                 if said.get("reload_error"):
                     raise HAError(f"Automations not restarted: {said['reload_error']}")
-                unsure = unsure or (str(said.get("config_check_errors") or "configuration errors")
-                                    if said.get("config_check") == "errors" else None)
+                if said.get("config_check") in ("errors", "unavailable"):
+                    unsure = unsure or str(said.get("config_check_errors") or said.get("config_check_error") or "not verified")
+            step(2)
+            bad = self._loaded(list(edits))
+            old = self._not_restarted(list(edits), since) if unsure and not bad else []
         except Changed:
             written.pop()
             return back({"error": "Concurrent change detected in the package file."})
-        except HAError as e:
-            log.warning("automations not saved: %s", e)
-            return back({"error": str(e)})
-        step(2)
-        if bad := self._loaded(list(edits)):
+        except Exception as e:  # noqa: BLE001 — ⚠️ WHATEVER FAILS ONCE A FILE IS WRITTEN PUTS IT BACK: a file left changed was told as not saved
+            log.warning("automations not saved: %s: %s", type(e).__name__, e)
+            return back({"error": str(e) if isinstance(e, HAError) else f"Processing error ({type(e).__name__})."})
+        if bad:
             return back({"refused": bad, "why": next((why[i] for i in bad if why.get(i)), None)})
-        if unsure and (old := self._not_restarted(list(edits), since)):
+        if old:
             # ⚠️ A CONFIGURATION WITH AN ERROR ANYWHERE CAN SKIP THE RESTART AND SAY NOTHING: the previous settings then still
             # run, "on", while the file and the page say the new ones
-            return back({"refused": old, "why": f"Configuration of the villa's system contains errors: {unsure}"})
+            return back({"refused": old, "why": f"Automation not restarted. Configuration check of the villa's system: {unsure}"})
         for i, e in edits.items():
             was, name = _own(autos[i]), _name(autos[i])
             path = autos[i]["use_blueprint"]["path"]
             line = what(i) if what else f"{name}: " + "; ".join(
                 f"{(DESCRIPTION if k == 'description' else fields[path][k])['n']}: "
                 f"{words(fields[path].get(k), was.get(k))} → {words(fields[path].get(k), v)}" for k, v in e.items())
-            if self.history:
-                self.history.record(place, line, {"kind": "automation", "id": i, "name": name},
-                                    json.dumps({k: was.get(k) for k in e}), json.dumps(e))
+            try:
+                if self.history:
+                    self.history.record(place, line, {"kind": "automation", "id": i, "name": name},
+                                        json.dumps({k: was.get(k) for k in e}), json.dumps(e))
+            except Exception:  # noqa: BLE001 — the villa runs the new settings: saved, its line missing and said so
+                log.exception("a saved change is not in the change log")
+                unlogged = True
         # from what was read and written: a villa that stops answering now has saved all the same
-        return {"ok": True, "saved": list(edits), "kept": kept, "autos": self._rows(self.built({**files, **new}), ran)}
+        return {"ok": True, "saved": list(edits), "kept": kept, "unlogged": unlogged,
+                "autos": self._rows(self.built({**files, **new}), ran)}
 
     def _not_restarted(self, ids: list[str], since: dict[str, str]) -> list[str]:
         try:
@@ -491,7 +500,7 @@ class PackageAutomations:
                     log.error("%s is restored, its automations not restarted: %s", file, done["reload_error"])
                     ok = False
                     break
-                except (HAError, Changed) as e:
+                except Exception as e:  # noqa: BLE001 — told as not restored, never lost
                     log.error("the previous version of %s could not be restored: %s", file, e)
                     if isinstance(e, Changed) or self.clock.monotonic() >= until:
                         ok, changed = False, True
@@ -509,7 +518,7 @@ class PackageAutomations:
         i = str(ch["target"]["id"])
         before, after = json.loads(ch["before"]), json.loads(ch["after"])
         res = self.save({i: before}, {i: after}, step, only_these=True, place="Undo", what=lambda _: f"Reversal: {ch['what']}")
-        if res.get("ok"):
+        if res.get("ok") and not res["unlogged"]:
             self.history.mark_undone(cid, max(r["id"] for r in self.history.rows(1)))
         elif res.get("clash"):
             res = {"ok": False, "error": "Subsequent change detected. Reverse the later change first."}

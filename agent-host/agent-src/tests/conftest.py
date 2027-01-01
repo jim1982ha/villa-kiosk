@@ -107,6 +107,10 @@ DAYS_AHEAD, STARTED = os.environ.get("VESTA_TESTS_DAYS_AHEAD"), os.environ.get("
 @pytest.fixture(autouse=True)
 def _scripts_run_on_the_same_day(monkeypatch):
     if DAYS_AHEAD:
+        # a test that empties the environment as the agent does at start (runner.clean_environ) took the moved date from
+        # every test after it on its worker: a report's figures read as 400 days old, by chance (2027-01-02)
+        monkeypatch.setenv("VESTA_TESTS_DAYS_AHEAD", DAYS_AHEAD)
+        monkeypatch.setenv("VESTA_TESTS_STARTED", STARTED)
         from vesta_agent import skills
         real = skills.script_env
 

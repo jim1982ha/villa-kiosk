@@ -802,6 +802,18 @@ class State:
             self.db.execute("delete from kv where k like 'hasent:%' and v < ?", (cutoff,))
             self.db.commit()
 
+    def set_ha_sent(self, context_id: str, sent) -> None:
+        """This alert's messages of the run `context_id`, and no other alert's of the same run (missed_at_start.py)."""
+        for k in self.kv_prefix(f"hasent:{context_id}:"):
+            self.drop(k)
+        for chat, mid in sent:
+            self.note_ha_sent(context_id, chat, mid)
+
+    def others_card(self, incident: int | str, chat: int, mid: int) -> bool:
+        """Is message `mid` of `chat` the card of another incident than `incident`?"""
+        return any(k.endswith(f":{chat}") and k.split(":")[1] != str(incident) and int(json.loads(v).get("mid") or 0) == int(mid)
+                   for k, v in self.kv_prefix("incthread:").items())
+
     def ha_sent(self, context_id: str) -> list[tuple[int, int]]:
         """(chat, message id) of every message Home Assistant sent in this automation run."""
         out = []

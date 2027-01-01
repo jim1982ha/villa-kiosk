@@ -165,7 +165,9 @@ def test_need_help_reaches_the_owner_with_the_buttons_to_answer(agent):
         "it rings: a new message, its buttons there"
     (fm,) = shown(agent, FM_CHAT)
     # the same sentence in every chat (2026-10-11); the owner's copy, the escalation, says its step first (2026-10-16)
-    assert status(owner["text"]).endswith(", " + status(fm))
+    # each message says the minute it was sent: the two may fall either side of one (2027-01-02, 19:58 and 19:59)
+    untimed = lambda said: re.sub(r"\d\d:\d\d", "", said)  # noqa: E731
+    assert untimed(status(owner["text"])).endswith(", " + untimed(status(fm)))
     # the Kiosk's card tells the same story, through the wiring the app gives its tickets (owner, 2026-10-14), from the
     # alert sent on (ticket 19 of "One inbox") — and Telegram's Status the same events in the same words: the press,
     # then the escalation; never an "Update sent" (architecture review, 2026-10-15)

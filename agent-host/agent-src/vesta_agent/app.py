@@ -734,6 +734,7 @@ class Vesta:
             # change the socket missed)
             return await asyncio.to_thread(self.read_recipients)
         if event_type == "vesta_critical_event":
+            await self._safe(self._sent_before_listening(data))
             return await self.on_critical(data)
         if event_type == "vesta_message":
             # the villa's own message, in each chat's language afterwards (owner, 2026-10-24); never awaited by the villa
@@ -758,6 +759,15 @@ class Vesta:
         if event_type == "telegram_callback":
             return await self.handle_callback(data)
         return await self.handle_message(event_type, data)
+
+    async def _sent_before_listening(self, event: dict) -> None:
+        """An alert heard live within a minute of a connection coming back, its message not: the villa sent it just
+        before, so its number is read from the run (the gap the catch-up does not see: the alert itself was heard)."""
+        ctx, since = event.get(CONTEXT_KEY), getattr(self, "_listening_since", None)
+        if not ctx or since is None or time.monotonic() - since > 60 or self.state.ha_sent(str(ctx)):
+            return
+        for chat, mid in await asyncio.to_thread(missed_at_start.run_sent, self.reader, event, datetime.now(timezone.utc)):
+            self.state.note_ha_sent(str(ctx), chat, mid)
 
     async def on_critical(self, event: dict) -> None:
         """One handover at a time, in the order they came.
@@ -896,6 +906,7 @@ class Vesta:
         was not listening, taken in in time order (missed_at_start.py) through the socket's own handlers. A press or a
         message older than telegram.catch_up_minutes is not acted on: the person is told (_too_late). How many."""
         await connected.wait()
+        self._listening_since = time.monotonic()
         now = datetime.now(timezone.utc)
         span = missed_at_start.window(last_heard, now)
         # ⚠️ NOT AT THE FIRST START OF AN ENGINE THAT RECORDS THEM (round 9): the engine before kept no record of the updates
@@ -920,8 +931,8 @@ class Vesta:
         for m in found:
             if m.event_type == missed_at_start.EVENT:
                 log.info("Alert handed over while the agent was not listening: %s", m.data.get("label") or m.data.get("rule_id"))
-                for chat, mid in m.sent if m.data.get(CONTEXT_KEY) else ():
-                    self.state.note_ha_sent(str(m.data[CONTEXT_KEY]), chat, mid)
+                if m.sent and m.data.get(CONTEXT_KEY):         # none in the trace: what was heard live stays
+                    self.state.set_ha_sent(str(m.data[CONTEXT_KEY]), m.sent)
                 await self.on_critical(m.data)
             elif now - m.at > late:
                 await self._too_late(m)
@@ -1410,8 +1421,11 @@ class Vesta:
                                   siren=self.policy().siren_entity)
 
         def step(n: int) -> None:
-            if rid:
-                requests_box.step(self.s.data_dir, rid, n)
+            try:
+                if rid:
+                    requests_box.step(self.s.data_dir, rid, n)
+            except OSError:
+                log.warning("the page cannot be told how far the save is", exc_info=True)     # the save itself goes on
         try:
             if do == "read":
                 return await asyncio.to_thread(desk.read)

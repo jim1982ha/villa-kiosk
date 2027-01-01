@@ -138,22 +138,39 @@ def _handovers(reader, eid: str, since: datetime, until: datetime) -> list[Misse
         if start is None or not since < start <= until or not run.get("run_id"):
             continue
         detail = reader.tool("ha_get_automation_traces",
-                             {"automation_id": eid, "run_id": run["run_id"], "sections": "actions"})
-        context, sent, first = None, [], len(found)
+                             # every step's own variables: one that repeats the step before it is left out otherwise
+                             {"automation_id": eid, "run_id": run["run_id"], "sections": "actions", "deduplicate": False})
+        # ⚠️ EACH ALERT ITS OWN MESSAGES: one run may send and hand over several (a watchdog naming each device offline at
+        # a restart). An alert's are those sent since the alert before it; what is sent after the last is the last one's
+        context, sent, last = None, [], None
         for step in (detail.get("action_trace") if isinstance(detail, dict) else None) or []:
             context = context or ((step.get("variables") or {}).get("context") or {}).get("id")
-            sent += [m for m in _sent(step.get("variables")) if m not in sent]
             result = step.get("result") or {}
+            sent += _sent(result, step.get("variables"))
             if result.get("event") == EVENT and isinstance(result.get("event_data"), dict):
-                found.append(Missed(start, EVENT, {**result["event_data"], **({CONTEXT_KEY: context} if context else {})}))
-        for m in found[first:]:
-            m.sent = sent          # the whole run's: a message sent after the handover is the incident's too
+                last = Missed(start, EVENT, {**result["event_data"], **({CONTEXT_KEY: context} if context else {})}, sent)
+                sent = []
+                found.append(last)
+        if last is not None:
+            last.sent = last.sent + sent
     return found
 
 
-def _sent(variables) -> list[tuple[int, int]]:
-    """(chat, message id) of each Telegram message a step's variables hold the answer of: telegram_bot's own answer,
-    {"chats": [{"chat_id", "message_id"}]}, under whatever name the automation keeps it."""
+def run_sent(reader, event: dict, now: datetime) -> list[tuple[int, int]]:
+    """What the villa sent for an alert heard live just after a lost connection: its message may have gone out before."""
+    for m in _handovers(reader, str(event.get("rule_id") or ""), now - timedelta(minutes=10), now):
+        if all(m.data.get(k) == event.get(k) for k in (CONTEXT_KEY, "incident_id", "phase")):
+            return m.sent
+    return []
+
+
+def _sent(result: dict, variables) -> list[tuple[int, int]]:
+    """(chat, message id) of what this step itself sent on Telegram: the answer it was given, {"chats": [{"chat_id",
+    "message_id"}]}, under whatever name the automation keeps it. Never read from a step that only holds the answer of
+    another (the loop around it shows the last one's, before the first is sent)."""
+    call = result.get("params") or {}
+    if call.get("domain") != "telegram_bot" or not str(call.get("service")).startswith("send_"):
+        return []
     out = []
     for v in (variables.values() if isinstance(variables, dict) else ()):
         for c in (v.get("chats") if isinstance(v, dict) else None) or ():
