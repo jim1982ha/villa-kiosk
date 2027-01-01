@@ -164,7 +164,7 @@ ck("every one is asked in the app's one dialog, the question its title, the gree
   await act(pressIt);
   await act(() => siren.dialog.props.onConfirm());
   ck("the siren: the one dialog, silent after Cancel, sounded once by the yes",
-     drawn.type === AskDialog && drawn.props.title === "Sound the siren?" && quiet && calls.join() === "siren.turn_on" && siren.dialog === null, calls);
+     drawn.type === AskDialog && drawn.props.title === "Activate Siren?" && quiet && calls.join() === "siren.turn_on" && siren.dialog === null, calls);
 }
 
 // The popup is the card's own only to React: a tap beside it, or a press held on it, is never the card's

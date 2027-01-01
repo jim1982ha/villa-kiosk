@@ -27,7 +27,7 @@ export function failedCommandLine(error: Error, names: readonly string[]): strin
   if (error instanceof CommandRefused) return error.message;
   const who = names.length === 0 ? "The villa's system"
     : names.length === 1 ? names[0] : `${names[0]} and ${countOf(names.length - 1, "other")}`;
-  return `${who} did not respond. Try again.`;
+  return `${who} did not respond. Retry the command.`;
 }
 
 /** Several commands sent as one press (a whole group switched, one call per kind of device): failed when any did. */

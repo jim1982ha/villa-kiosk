@@ -71,8 +71,8 @@ export default function UnavailableNotice({ entityId, issueLineShown = true }: P
   if (told) return <p className="muted body-text center">{NO_CONTROLS}</p>;
   return (
     <StatusPill tone={tone} icon={AlertTriangle} info={{
-      label: "Why this device has no controls",
-      text: `Contact with this device is lost. ${NO_CONTROLS}`,
+      label: "Controls Not Available",
+      text: `This device is not responding. ${NO_CONTROLS}`,
     }}>
       UNAVAILABLE{since ? ` SINCE ${statusMoment(since, Date.now())}` : ""}
     </StatusPill>
@@ -81,14 +81,14 @@ export default function UnavailableNotice({ entityId, issueLineShown = true }: P
 
 /** Why a device that lost contact has no controls: the pill's (i), or its plain line under the issue line that says
  *  the lost contact already. */
-const NO_CONTROLS = "Its real state isn't known: no controls until it reports in again.";
+const NO_CONTROLS = "Its actual state is unknown. Controls are not available until it reports again.";
 
 /** The id the villa's system knows a device by, small, under a window's words: what whoever fixes it searches for
  *  there or in Edit. One line for this notice and the plain window (GenericPanel). */
 export function IdLine({ entityId }: { entityId: string }) {
   return (
     <p className="fine-print under center">
-      Its id in the villa's system: <code>{entityId}</code>
+      Identifier in the villa's system: <code>{entityId}</code>
     </p>
   );
 }

@@ -26,11 +26,11 @@ export default function NowOn({ row, entity, entityId, title, onRemote }: {
   return (
     <div className="now-on mt">
       {remote
-        ? <button type="button" className="now-on-remote" aria-label={`Open the remote of ${title}`} data-tip="Remote"
+        ? <button type="button" className="now-on-remote" aria-label={`Open Remote: ${title}`} data-tip="Remote"
             onClick={onRemote}>{mark}</button>
         : mark}
       <div className="now-on-text">
-        <span className="now-on-label">Now on</span>
+        <span className="now-on-label">Source</span>
         <span className="now-on-name">{row.source}</span>
       </div>
       {row.player

@@ -195,12 +195,12 @@ function HUD({
   // the gear's menu ("Cockpit (9)"), so its first screen never said a problem was open. The same element sits in the
   // roomy screen's right-hand group and beside the phone's gear; the menu's Cockpit row is gone with it.
   // ⚠️ A GUEST READS "Report" (owner, 2026-12-06): what a guest does there is report a problem (MessagesTab).
-  const cockpitSaid = captions ? "Report a problem, villa status at a glance" : "Open Cockpit, villa status at a glance";
+  const cockpitSaid = captions ? "Report a problem, villa status overview" : "Open Cockpit, villa status overview";
   const cockpitButton = (
     <Button on="map" icon={robot ? <Bot size={24} /> : <TriangleAlert size={24} />}
       className={`${robot ? "agent-btn" : ""}${HEALTH_CLASS[cockpit.level]}`.trim() || undefined}
       onClick={onOpenCockpit}
-      tip={(cockpit.summary || (captions ? cockpitSaid : "Cockpit, villa status at a glance"))
+      tip={(cockpit.summary || (captions ? cockpitSaid : "Cockpit, villa status overview"))
         + (robot ? ` · ${agentTitle}` : "") + unreadSaid}
       label={`${cockpitSaid}${robot ? ` (${agentTitle})` : ""}${unreadSaid}`}
       count={cockpit.count > 0 ? formatCountBadge(cockpit.count) : null}
@@ -422,7 +422,7 @@ function HUD({
               className="hud-home-btn"
               {...homeButtonProps}
               data-tip={holdTip(HOME)}
-              aria-label="Go to this device's default overview view"
+              aria-label="Open this device's default view"
               aria-describedby="home-btn-hint"
             >
               {/* Sized to very nearly fill .hud-home-btn (--hud-pill-h): the
@@ -459,12 +459,12 @@ function HUD({
         {homeFlash && (
           <div className="overview-hint hud-home-hint">
             {homeFlash === "applied"
-              ? "Jumped to this device's default view."
+              ? "Default view of this device displayed."
               : homeFlash === "saved"
-                ? "Default view updated for this device, it'll open here every reload."
+                ? "Default view updated for this device. It opens at every reload."
                 : homeFlash === "unavailable"
-                  ? "Switch to the bird's-eye view first to set a default."
-                  : "No default view saved yet, long-press (or right-click) to set one."}
+                  ? "Setting a default view requires the bird's-eye view."
+                  : "No default view saved. Press and hold (or right-click) to set one."}
           </div>
         )}
 
@@ -474,7 +474,7 @@ function HUD({
           <div
             className="hud-group hud-group-scroll slide-row"
             role="toolbar"
-            aria-label="Device category filters"
+            aria-label="Device Category Filters"
           >
             {visibleCategories.map((cat) => {
               const hidden = config.hiddenCategories.includes(cat);
@@ -513,7 +513,7 @@ function HUD({
             <span className="hud-cat-sep" aria-hidden="true" />
             <Button on="map" icon={<ToggleRight size={24} />} className="hud-only-on" lit={config.onlyOn}
               onClick={() => update({ onlyOn: !config.onlyOn })}
-              tip="Show what is on or needs your attention" label="Only on: show what is on or needs your attention" caption={caption("Only on")}
+              tip="Show devices that are on or require attention" label="Only On: show devices that are on or require attention" caption={caption("Only On")}
               aria-pressed={config.onlyOn} />
           </div>
 
@@ -530,10 +530,10 @@ function HUD({
               its own chip chrome (padding/border/background), which read as
               a stray blank rounded box sitting between the category row and
               the overflow button. */}
-          {!simple && <div className="hud-group hud-labelsize-group" role="toolbar" aria-label="Badge size">
-            <Button on="map" icon={<Minus size={24} />} className="hud-labelsize-btn" label="Smaller badges"
+          {!simple && <div className="hud-group hud-labelsize-group" role="toolbar" aria-label="Badge Size">
+            <Button on="map" icon={<Minus size={24} />} className="hud-labelsize-btn" label="Smaller Badges"
               onClick={() => size.step(false)} disabled={!size.canSmaller} />
-            <Button on="map" icon={<Plus size={24} />} className="hud-labelsize-btn" label="Bigger badges"
+            <Button on="map" icon={<Plus size={24} />} className="hud-labelsize-btn" label="Larger Badges"
               onClick={() => size.step(true)} disabled={!size.canBigger} />
           </div>}
         </div>
@@ -561,7 +561,7 @@ function HUD({
             <span className="maintenance-mark" role="status">
               <Wrench size={16} aria-hidden="true" /><span className="maintenance-mark-word">Maintenance</span>
               {/* its (i): a tap opens it on every phone and tablet, the switch's own words */}
-              <InfoTip label="Maintenance mode is on: what it does"><MaintenanceModeExplained /></InfoTip>
+              <InfoTip label="Maintenance Mode Description"><MaintenanceModeExplained /></InfoTip>
             </span>
           )}
           <div className="hud-right-inline hud-group">
@@ -595,7 +595,7 @@ function HUD({
                   aria-haspopup="menu" aria-expanded={account.open} caption={caption("Account")}
                   icon={<span aria-hidden="true" className={`role-glyph${ROLE_INITIALS[role].length > 1 ? " two" : ""}`}>{ROLE_INITIALS[role]}</span>} />
                 {account.open && (
-                  <Menu className="hud-menu" label="Settings and profile" onClose={() => account.setOpen(false)}>
+                  <Menu className="hud-menu" label="Settings and Profile" onClose={() => account.setOpen(false)}>
                     {accountRows(() => account.setOpen(false))}
                   </Menu>
                 )}
@@ -627,7 +627,7 @@ function HUD({
               tip="Menu" label="Menu" aria-haspopup="menu" aria-expanded={menuOpen}
               icon={<Settings size={24} />} caption={caption("Menu")} />
             {menuOpen && (
-              <Menu className="hud-menu" label="Settings and profile" onClose={() => setMenuOpen(false)}>
+              <Menu className="hud-menu" label="Settings and Profile" onClose={() => setMenuOpen(false)}>
                 {/* Settings first on the phone's menu (owner, 2026-11-21: "move the Settings line right above Cockpit");
                     the roomy screen's account menu keeps Settings, Rooms, Logout */}
                 {settingsRow(() => setMenuOpen(false))}
@@ -660,12 +660,12 @@ function HUD({
                       Map keys, a tab of the settings, now; the title is the row's name only */}
                   <span className="hud-menu-stepper-name">
                     <Scaling size={18} aria-hidden="true" />
-                    <span>Badge size</span>
+                    <span>Badge Size</span>
                   </span>
                   <div className="row" style={{ gap: 6 }}>
-                    <Button on="map" role="menuitem" icon={<Minus size={16} />} label="Smaller badges"
+                    <Button on="map" role="menuitem" icon={<Minus size={16} />} label="Smaller Badges"
                       onClick={() => size.step(false)} disabled={!size.canSmaller} />
-                    <Button on="map" role="menuitem" icon={<Plus size={16} />} label="Bigger badges"
+                    <Button on="map" role="menuitem" icon={<Plus size={16} />} label="Larger Badges"
                       onClick={() => size.step(true)} disabled={!size.canBigger} />
                   </div>
                 </div>}
@@ -677,7 +677,7 @@ function HUD({
                   onClick={() => { setMenuOpen(false); onToggleViewMode(); }}
                 >
                   {viewMode === "overview" ? <PersonStanding size={18} /> : <MapIcon size={18} />}
-                  <span>{viewMode === "overview" ? "First-person view" : "Bird's-eye view"}</span>
+                  <span>{viewMode === "overview" ? "First-Person View" : "Bird's-Eye View"}</span>
                 </button>}
                 {/* Settings, then Logout — the rows the desktop's account
                     menu holds too (accountRows). */}

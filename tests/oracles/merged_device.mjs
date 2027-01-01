@@ -74,7 +74,7 @@ const app = await withinVilla(world, null);
 const withinVillaSync = (piece) => React.cloneElement(app, { piece });
 
 /** The words of "Also on this device" and after (the list is the window's last section). */
-const also = (w) => w.slice(w.indexOf("Also on this device"));
+const also = (w) => w.slice(w.indexOf("Additional Readings"));
 
 const before = (w, a, b) => w.includes(a) && w.indexOf(a) < w.indexOf(b);
 const count = (w, re) => (w.match(re) ?? []).length;
@@ -88,20 +88,20 @@ console.log("  a merged temperature + humidity sensor, its battery and signal on
      && before(w, "Last 24 hours", "Cellar temperature|┄| Cellar humidity"), w);
   const parts = deviceReadings(TEMP, folding, facts.partsOf, entities);
   ck("  ...its battery and signal under Also on this device, the humidity not a second time",
-     parts.join() === [BATTERY, HUM, SIGNAL].join() && also(w).startsWith("Also on this device (2)"), { parts, also: also(w) });
+     parts.join() === [BATTERY, HUM, SIGNAL].join() && also(w).startsWith("Additional Readings (2)"), { parts, also: also(w) });
 }
 
 console.log("  a merged plug (its switch and its power meter), its energy meter on the same device:");
 {
   const fromPump = windowOf(PUMP), fromPower = windowOf(POWER), w = fromPump.words;
   ck("its badge and its power reading open the same window", fromPump.html === fromPower.html);
-  ck("  ...its switch first", before(w, "Turn on", "Pool pump power"), w);
+  ck("  ...its switch first", before(w, "Turn On", "Pool pump power"), w);
   ck("  ...its power reading", w.includes("|120|W|Pool pump power|"), w);
   const power = w.indexOf("|120|W|Pool pump power|");
   ck("  ...the switch's day, then the power with its own graph under it", count(w, /last 24 hours/gi) === 2
      && w.indexOf("Last 24 hours") < power && w.indexOf("Last 24 hours", power) > power, w);
   ck("  ...its energy under Also on this device, the power not a second time",
-     also(w).startsWith("Also on this device (1)"), also(w));
+     also(w).startsWith("Additional Readings (1)"), also(w));
 }
 
 done("✅ a merged device opens one window: its controls, its readings' graph together, the rest under Also on this device");

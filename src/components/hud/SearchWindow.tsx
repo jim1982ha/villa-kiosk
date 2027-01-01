@@ -76,10 +76,10 @@ export default function SearchWindow({ scenes, onClose, onGoToRoom, onOpenEntity
       <WindowHeader title="Search" icon={<Search size={22} />} />
       <div className="modal-body">
         {/* ⚠️ A SENTENCE, NOT AN EYEBROW (owner, 2026-12-06): under the title it was drawn in capitals */}
-        {role && <p className="muted body-text">What the {ROLE_LABELS[role]} profile may control</p>}
+        {role && <p className="muted body-text">Items the {ROLE_LABELS[role]} profile may control</p>}
         <SearchPicker text={{ value: query, onChange: setQuery }} rows={() => []} onPick={() => {}} startOpen
-          placeholder="Search devices, rooms and scenes" clear={!!query && { label: "Clear the search", run: () => setQuery("") }} />
-        {nothing && <EmptyLine>Nothing found for “{query.trim()}”.</EmptyLine>}
+          placeholder="Search devices, rooms and scenes" clear={!!query && { label: "Clear Search", run: () => setQuery("") }} />
+        {nothing && <EmptyLine>No Matching Records for “{query.trim()}”</EmptyLine>}
         {/* an empty box: the scenes first, then the rooms */}
         {!query.trim() && scenesShown}
         {found.rooms.length > 0 && (

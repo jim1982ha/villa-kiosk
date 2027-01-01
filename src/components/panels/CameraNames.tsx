@@ -81,7 +81,7 @@ export default function CameraNames({ ids, current, labelOf, onPick }: {
       {/* both kept in place while the row overflows, each hidden at its own end: the row never shifts under a finger */}
       {place.overflows && (
         <Button on="photo" className={`camera-names-arrow${place.before ? "" : " is-away"}`} icon={<ChevronLeft aria-hidden="true" />}
-          label="Earlier cameras" onClick={() => page(-1)} />
+          label="Previous Cameras" onClick={() => page(-1)} />
       )}
       <div className="camera-names slide-row" role="group" aria-label="Cameras" ref={rowRef} onScroll={measure} onWheel={onWheel}>
         {ids.map((id) => (
@@ -94,7 +94,7 @@ export default function CameraNames({ ids, current, labelOf, onPick }: {
       </div>
       {place.overflows && (
         <Button on="photo" className={`camera-names-arrow${place.after ? "" : " is-away"}`} icon={<ChevronRight aria-hidden="true" />}
-          label="More cameras" onClick={() => page(1)} />
+          label="Next Cameras" onClick={() => page(1)} />
       )}
     </div>
   );

@@ -59,7 +59,7 @@ export default function PowerToggle({ on, leads, onClick, ask = null, compact = 
   // to "Turn on" after 4 s, so the tap looked lost): the button says what it is doing until the device says it moved,
   // for up to POWER_WAIT_MS. A device that answers at once ends it at once; a refused command ends it at once too.
   const command = useDeviceCommand({ ask, watch: on, send: onClick, waitMs: POWER_WAIT_MS });
-  const label = command.pending ? (on ? "Turning off…" : "Turning on…") : (on ? "Turn off" : "Turn on");
+  const label = command.pending ? (on ? "Turning Off…" : "Turning On…") : (on ? "Turn Off" : "Turn On");
   return <DeviceAction command={command} leads={leads} compact={compact}
     icon={<Power size={compact ? 20 : 24} />} label={label} />;
 }

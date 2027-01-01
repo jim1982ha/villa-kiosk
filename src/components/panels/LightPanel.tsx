@@ -42,12 +42,12 @@ export default function LightPanel({ entity, mapping, onClose }: PanelProps) {
 
   const temperature = supportsTemp && (
     <div className="field">
-      <label className="eyebrow">Colour temperature · {kelvin.value}K</label>
+      <label className="eyebrow">Colour Temperature · {kelvin.value}K</label>
       <input
         type="range"
         min={entity?.attributes.min_color_temp_kelvin ?? 2700}
         max={entity?.attributes.max_color_temp_kelvin ?? 6500}
-        aria-label="Colour temperature" aria-valuetext={`${kelvin.value}K`}
+        aria-label="Colour Temperature" aria-valuetext={`${kelvin.value}K`}
         {...kelvin.rangeProps}
       />
     </div>

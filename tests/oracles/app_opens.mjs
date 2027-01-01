@@ -76,7 +76,7 @@ function villaView(who, { html, threw, said }) {
 const owner = villaView("the owner, on a 3D device", await open("owner"));
 // (a guest's summaries list only devices on the map, which a 3D device knows once its model is shown: none yet)
 ck("  ...the summaries over the bottom bar, the lights among them", has(owner, "summary-bar") && text(owner).includes("|Lights|"));
-ck("  ...the 3D view's own controls (first person)", owner.includes('aria-label="Switch to first-person view"'));
+ck("  ...the 3D view's own controls (first person)", owner.includes('aria-label="Switch to First-Person View"'));
 // the Facility Manager sees every family, so every summary (owner, 2026-12-11: "the display shall be handled fully and
 // consistently for all profiles")
 const fm = villaView("the Facility Manager, on a 3D device", await open("ops"));
@@ -96,7 +96,7 @@ villaView("a guest, on a 3D device", await open("guest"));
 // this device given the villa pictures (Advanced Settings' Pictures view, saved)
 switchDeviceView("pictures");
 const pictures = villaView("the owner, on a device shown the villa pictures", await open("owner"));
-ck("  ...the pictures, not the 3D view (no first person)", !pictures.includes('aria-label="Switch to first-person view"'));
+ck("  ...the pictures, not the 3D view (no first person)", !pictures.includes('aria-label="Switch to First-Person View"'));
 ck("  ...the summaries over the bottom bar, the lights among them", has(pictures, "summary-bar") && text(pictures).includes("|Lights|"));
 
 done("✅ the whole app opens on its villa view: owner, Facility Manager, guest, a villa not yet read whole, and the villa pictures");

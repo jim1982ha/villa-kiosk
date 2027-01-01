@@ -30,8 +30,8 @@ export default function UpdateBanner() {
   return (
     <NoticeView tone="info" icon={<RefreshCw size={16} />} leaves="tapped" onTap={tap}>
       {waitsForSave
-        ? "A new version of VESTA is ready: it loads once you save or cancel your changes"
-        : "A new version of VESTA is ready, tap to reload"}
+        ? "A new version of VESTA is available: it loads once changes are saved or cancelled"
+        : "New version of VESTA available, tap to reload"}
     </NoticeView>
   );
 }

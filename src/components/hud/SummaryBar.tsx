@@ -121,7 +121,7 @@ function Tile({ t, onOpen, menu, lone = false }: {
       onClick={onOpen}
       aria-haspopup={menu ? "menu" : undefined}
       aria-expanded={menu ? menu.open : undefined}
-      data-tip={`${t.label}: ${t.value}, ${menu ? "tap to choose one" : lone ? "tap to open it" : "tap to see & control everything it includes"}`}
+      data-tip={`${t.label}: ${t.value}, ${menu ? "tap to select one" : lone ? "tap to open it" : "tap to view and control all included devices"}`}
     >
       <span className="summary-tile-icon">
         <Icon size={20} />
@@ -199,7 +199,7 @@ function CameraMenu({ t, onOpenEntity }: { t: SummaryTile; onOpenEntity: (entity
         .map((c): TileMenuItem => ({
           id: c.id, name: c.name, icon: t.icon, current: c.last,
           attention: c.lost ? LOCK_FACT_WORDS.lost : undefined,
-          tip: c.last ? "Watched last on this device" : undefined,
+          tip: c.last ? "Last viewed on this device" : undefined,
         }))}
       onPick={onOpenEntity}
     >
@@ -296,7 +296,7 @@ export default function SummaryBar({ onOpenEntity, scenes }: Props) {
 
   return (
     <>
-      <div className="summary-bar" ref={trackSummaryBar} role="toolbar" aria-label="Quick controls and summaries">
+      <div className="summary-bar" ref={trackSummaryBar} role="toolbar" aria-label="Controls and Summaries">
         {deviceTiles.map((t) => {
           const lone = loneDevice(t);
           if (lone) return <Tile key={t.id} t={t} lone onOpen={() => onOpenEntity(lone)} />;

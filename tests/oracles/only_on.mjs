@@ -46,7 +46,7 @@ async function onlyOnButton(role, onlyOn) {
   console.error = () => {};
   try {
     const html = renderToString(React.createElement(App, { world }));
-    return /<button[^>]*aria-label="Only on[^"]*"[^>]*>/.exec(html)?.[0] ?? "";
+    return /<button[^>]*aria-label="Only On[^"]*"[^>]*>/.exec(html)?.[0] ?? "";
   } finally {
     console.error = err;
   }

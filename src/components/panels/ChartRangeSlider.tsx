@@ -40,10 +40,10 @@ export function RangeChip({ range, step, unit, state, kept, onClear }: {
   range: ValueRange; step: number; unit: string; state: "ready" | "loading" | "failed"; kept?: string; onClear: () => void;
 }) {
   const words = rangeWords(range, step, unit);
-  const note = state === "loading" ? ", loading the detail" : state === "failed" ? ", couldn't load the detail: shown in full" : "";
+  const note = state === "loading" ? ", loading details" : state === "failed" ? ", details not available: shown in full" : "";
   return (
     <button type="button" className={`chart-range-chip${state === "ready" ? "" : ` ${state}`}`} onClick={onClear}
-      aria-busy={state === "loading" || undefined} aria-label={`Only ${words}${kept ? `, ${kept}` : ""}${note}. Tap to show all`} data-tip="Show all">
+      aria-busy={state === "loading" || undefined} aria-label={`Only ${words}${kept ? `, ${kept}` : ""}${note}. Tap to show all`} data-tip="Show All">
       {state === "failed" ? <AlertTriangle size={11} aria-hidden /> : <Filter size={11} aria-hidden />}
       <span>{words}</span>
       {kept && <span className="chart-range-chip-kept">· {kept}</span>}
@@ -97,9 +97,9 @@ export default function ChartRangeSlider({ axis, extent, top, bottom, height, ra
   const limited = (k: "lo" | "hi") => range !== null && Number.isFinite(range[k]);
   const thumb = (k: "lo" | "hi", y: number) => (
     <div className="chart-range-thumb" data-k={k} style={{ top: y }} role="slider" tabIndex={0}
-      aria-label={k === "hi" ? "Highest value kept" : "Lowest value kept"} aria-orientation="vertical"
+      aria-label={k === "hi" ? "Maximum Value" : "Minimum Value"} aria-orientation="vertical"
       aria-valuemin={axis.lo} aria-valuemax={axis.hi} aria-valuenow={at[k]}
-      aria-valuetext={limited(k) ? `${fmtLimit(at[k], axis.step)}${unit}` : k === "hi" ? "No upper limit" : "No lower limit"}
+      aria-valuetext={limited(k) ? `${fmtLimit(at[k], axis.step)}${unit}` : k === "hi" ? "No Upper Limit" : "No Lower Limit"}
       onKeyDown={(e) => {
         const r = keyMove(range, k, e.key, axis, extent);
         if (r) { e.preventDefault(); onChange(r); }

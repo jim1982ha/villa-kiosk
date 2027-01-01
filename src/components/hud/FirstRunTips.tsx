@@ -77,7 +77,7 @@ export default function FirstRunTips({ onClose, places }: {
   const lights = useVillaModel().accessFor(role).family("light");
   const one = locks?.entityIds.length === 1;
   const doors = locks?.canControl ? (one ? "lock or unlock the door" : "lock or unlock the doors")
-    : one ? "see whether the door is locked" : "see whether the doors are locked";
+    : one ? "view the door's lock status" : "view the doors' lock status";
   // ── THE WHOLE DIALOG CONTRACT, NOT HALF OF IT (2.433.0) ──────────────────
   // This called `useBackToClose` directly and had no focus trap, no Escape and
   // no focus restore — it did one quarter of what every other surface sharing
@@ -108,9 +108,9 @@ export default function FirstRunTips({ onClose, places }: {
     // big empty area below instead of centered like every other popup.
     // ⚠️ AS TALL AS ITS TIPS (UX review, 2026-12-06: a phone's card was mostly empty under four short tips): a few
     // lines read and acknowledged, a question box's own size (Window kind "question"), never a window of content's
-    <Window kind="question" label="Quick tips" onClose={dismiss} className="panel-modal"
+    <Window kind="question" label="Quick Reference" onClose={dismiss} className="panel-modal"
       layer="panel-modal-backdrop first-run-backdrop">
-      <WindowHeader title="Quick tips" />
+      <WindowHeader title="Quick Reference" />
       <div className="modal-body">
         <ul className="first-run-tip-list">
           {lights && (
@@ -122,42 +122,42 @@ export default function FirstRunTips({ onClose, places }: {
           {/* ⚠️ Rooms is its grid icon alone now (owner, 2026-12-06: "Remove the 'Rooms' text from the Rooms icon") */}
           <li>
             <LayoutGrid size={18} />
-            <span>Tap <strong>Rooms</strong> (this grid) {ROOMS.tap}. On a floor, {tapAndHold(FLOOR)}. Hold <strong>Rooms</strong> {ROOMS.hold}.</span>
+            <span>Tap <strong>Rooms</strong> (grid icon) {ROOMS.tap}. On a floor, {tapAndHold(FLOOR)}. Hold <strong>Rooms</strong> {ROOMS.hold}.</span>
           </li>
           <li>
             <Search size={18} />
-            <span>Tap <strong>Search</strong> to find any device, room or scene. On a phone it is in the menu.</span>
+            <span>Tap <strong>Search</strong> to find a device, room or scene. On a phone, it is located in the menu.</span>
           </li>
           <li>
             <ToggleRight size={18} />
-            <span>Tap <strong>Only on</strong> in the top bar to see what is on or needs your attention.</span>
+            <span>Tap <strong>Only On</strong> in the top bar to display devices that are on or require attention.</span>
           </li>
           {locks && (
             <li>
               <Lock size={18} />
-              <span>Tap <strong>{locks.label}</strong> on the bar at the bottom to {doors}.</span>
+              <span>Tap <strong>{locks.label}</strong> in the bottom bar to {doors}.</span>
             </li>
           )}
           {!guest && (<>
             <li>
               <Hand size={18} />
               <span>Press and hold {joinedOr(holds).map((it, i) => typeof it === "string" ? it
-                : it.proper ? <strong key={i}>{it.words}</strong> : it.words)} to do more.</span>
+                : it.proper ? <strong key={i}>{it.words}</strong> : it.words)} for additional actions.</span>
             </li>
             <li>
               <Info size={18} />
               {/* ⚠️ THE (?) LEFT THE TOP BAR (owner, 2026-12-06): what the colours mean is the settings' Map keys tab,
                   in Advanced Settings for a profile that opens it (MapKeys) */}
-              <span>What the map's colours mean is in <strong>Settings</strong>{roleCan(role, "editConfig")
+              <span>The map's colours are described in <strong>Settings</strong>{roleCan(role, "editConfig")
                 ? <>, <strong>Advanced Settings</strong></> : null}, <strong>{MAP_KEYS_TAB}</strong>.</span>
             </li>
           </>)}
         </ul>
       </div>
-      <ModalFooter onClose={dismiss} closeLabel="Got it, thanks" leading={guest ? (
+      <ModalFooter onClose={dismiss} closeLabel="Close" leading={guest ? (
         <label className="first-run-off">
           <input type="checkbox" checked={off} onChange={(e) => setOff(e.target.checked)} />
-          <span>Don't show again</span>
+          <span>Do Not Show Again</span>
         </label>
       ) : undefined} />
     </Window>

@@ -181,8 +181,8 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
         <button
           className="panel-badge-btn"
           onClick={() => setColorOpen(true)}
-          data-tip="Change icon colour"
-          aria-label="Change icon colour"
+          data-tip="Change Icon Colour"
+          aria-label="Change Icon Colour"
         >
           {badgeImg}
         </button>
@@ -357,7 +357,7 @@ function VideoFrame({ label, entityId, offline, look, onClose }: {
       {readingsOpen && hasReadings && (
         <>
           <div className="camera-picker-backdrop" onClick={closeReadings} />
-          <div className="hud-menu camera-readings-menu" role="dialog" aria-label="Also on this device" style={menuPlace}>
+          <div className="hud-menu camera-readings-menu" role="dialog" aria-label="Additional Readings" style={menuPlace}>
             <DeviceReadings opened />
           </div>
         </>
@@ -384,7 +384,7 @@ function VideoFrame({ label, entityId, offline, look, onClose }: {
           <div className="camera-window-controls">
             {hasReadings && (
               <Button ref={readingsBtn} on="photo" lit={readingsOpen} icon={<ListTree aria-hidden="true" />}
-                label="Also on this device" aria-expanded={readingsOpen} style={vOrder(3)}
+                label="Additional Readings" aria-expanded={readingsOpen} style={vOrder(3)}
                 onClick={() => setReadingsOpen((o) => !o)} />
             )}
             <EditButton on="photo" style={vOrder(4)} />

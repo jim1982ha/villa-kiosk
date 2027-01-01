@@ -37,7 +37,7 @@ const asked = [];
 const screen = shown(await read(presenceWatched(EMPTY, given), port([WHO], asked)));
 ck("the people this profile is not given are not asked for", !asked.includes(WHO) && asked.includes(MOTION), asked);
 ck("the latest movement says its room and its time, not the sensor's name",
-  screen.includes(momentText(quiet)) && /Hall/.test(screen) && !/Hall motion|quiet/.test(screen), screen);
+  screen.includes(momentText(quiet)) && /Hall/.test(screen) && !/Hall motion|No Motion/.test(screen), screen);
 ck("the heading says its time", screen.includes(`since ${momentText(home)}`), screen);
 
 const partial = await read([MOTION, STAGE], port([STAGE]));
@@ -45,7 +45,7 @@ ck("one history refused: the others keep their time", partial(MOTION)?.at === qu
 
 const none = shown(() => null);
 ck("a sensor in no room: its own name", shown(() => null, {}).includes("Hall motion"));
-ck("no time known: \"quiet\", never \"since\" and nothing", /quiet/.test(none) && !/since/.test(none), none);
+ck("no time known: \"No Motion\", never \"since\" and nothing", /No Motion/.test(none) && !/since/.test(none), none);
 // the other window that reads one history: a device the villa no longer has ("last seen", useLastSeen)
 const { missingAdvice } = await import("@/utils/deviceHealth");
 const gone = await loadHistory(port(["lock.example_gone"]), { seen: { kind: "lastSeen", ids: ["lock.example_gone"] } }, now);

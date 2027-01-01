@@ -41,7 +41,7 @@ export default function BulkToggle({ devices, looks, words: shown }: { devices: 
   const isLock = (id: string) => looks.typeOf(id) === "lock";
   const locks = devices.every((e) => isLock(e.entity_id));
   const icon = locks ? (anyOn ? <Lock size={18} /> : <Unlock size={18} />) : (anyOn ? <PowerOff size={18} /> : <Power size={18} />);
-  const confirmLabel = locks ? (anyOn ? "Lock" : "Unlock") : (anyOn ? "Turn off" : "Turn on");
+  const confirmLabel = locks ? (anyOn ? "Lock" : "Unlock") : (anyOn ? "Turn Off" : "Turn On");
   // over locks, the colour of where it leads, as a window's button (stateColors.leadsTo; owner, 2026-11-22): "Lock" the
   // resting red, "Unlock…" the in-use green. ⚠️ OVER SWITCHES, AS THE SWITCHES UNDER IT (owner, 2026-12-09: "to keep it
   // consistent, adjust also the background colour of the TURN ALL ON circle buttons"): at rest while

@@ -470,7 +470,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
       rootRef,
       // ⚠️ THE CROSS OVER A PICTURE GOES BACK TO LIVE (owner, 2026-12-22: "clicking on the bottom … cross (close icon),
       // shall not leave the camera modal fully, but just go back to the live stream view"), as "tap for live" does
-      closeTo: mark ? { label: "Back to live", go: () => setShown(null) } : undefined,
+      closeTo: mark ? { label: "Return to Live View", go: () => setShown(null) } : undefined,
       // Exiting zoom used to add a button to .camera-controls, shifting every icon there the instant you zoomed in: a
       // pill under the names instead, out of the way of the cluster the user is about to reach for.
       underNames: (zoom.zoomed || mark) && (
@@ -478,12 +478,12 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
           {/* the zoom is the live feed's: not said while a picture stands over it */}
           {zoom.zoomed && !mark && (
             <Button on="photo" icon={<ZoomOut size={16} />} className="camera-zoom-pill" onClick={zoom.reset}
-              tip="Reset zoom" label="Reset zoom"> Zoomed in, tap to reset</Button>
+              tip="Reset Zoom" label="Reset Zoom"> Zoomed, tap to reset</Button>
           )}
           {/* a motion mark's picture is shown: when it was taken, and the way back to the live view */}
           {mark && (
             <Button on="photo" icon={<X size={16} />} className="camera-zoom-pill" onClick={() => setShown(null)}
-              tip="Back to live" label="Back to live"> Seen {momentWords(mark.at)}, tap for live</Button>
+              tip="Return to Live View" label="Return to Live View"> Seen {momentWords(mark.at)}, tap for live</Button>
           )}
         </>
       ),
@@ -516,7 +516,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
               and open it again. Outside the zoom layer, which takes every press on the picture for its gestures. */}
           {connected && !lost && mode === "failed" && (
             <div className="camera-loading">
-              <Unavailable label="Camera stream unavailable." onRetry={() => setAttempt((n) => n + 1)} />
+              <Unavailable label="Camera Stream Not Available" onRetry={() => setAttempt((n) => n + 1)} />
             </div>
           )}
           {/* A motion mark's picture over the live view (cameraMarks). A tap on the picture is the feed's (it shows and hides
@@ -530,9 +530,9 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
               <img key={mark.name} src={cameraMarkUrl(mapping.entityId, mark.name)} alt={`${mapping.label}, ${momentWords(mark.at)}`}
                 className={shape ? "as-feed" : undefined} style={shape ? { ["--feed-shape" as string]: shape } : undefined} />
               {/* on the picture's sides, clear of the names above and the bar below */}
-              <Button on="photo" icon={<ChevronLeft />} label="Earlier picture" className="camera-mark-step prev"
+              <Button on="photo" icon={<ChevronLeft />} label="Previous Picture" className="camera-mark-step prev"
                 disabled={shown === 0} onClick={() => stepPicture(-1)} />
-              <Button on="photo" icon={<ChevronRight />} label="Later picture" className="camera-mark-step next"
+              <Button on="photo" icon={<ChevronRight />} label="Next Picture" className="camera-mark-step next"
                 disabled={shown >= marks.list.length - 1} onClick={() => stepPicture(1)} />
             </div>
           )}
@@ -555,7 +555,7 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
           {/* its sound, off until tapped (soundOn) — only a video feed that carries one (hasSound) */}
           {(mode === "webrtc" || mode === "hls") && hasSound && (
             <Button on="photo" lit={soundOn} icon={soundOn ? <Volume2 /> : <VolumeX />} className="camera-sound-btn"
-              label={soundOn ? "Mute" : "Sound on"} aria-pressed={soundOn} style={vOrder(11)} onClick={toggleSound} />
+              label={soundOn ? "Mute" : "Unmute"} aria-pressed={soundOn} style={vOrder(11)} onClick={toggleSound} />
           )}
         </>
       ),
@@ -565,15 +565,15 @@ export default function CameraPanel({ mapping, onClose, pinContinuous, onOpenEnt
         <>
           {/* the camera's latest picture (openLatest); kept while a picture is shown, so no button moves under a finger */}
           {hasMarks && (
-            <Button on="photo" icon={<Images />} label="Latest picture" style={vOrder(3)} onClick={openLatest} />
+            <Button on="photo" icon={<Images />} label="Latest Picture" style={vOrder(3)} onClick={openLatest} />
           )}
           {fitMatters && (
             <Button on="photo" lit={fit} icon={fit ? <Shrink /> : <Expand />} aria-pressed={fit}
-              label={fit ? "Actual size" : "Fit to screen"} style={vOrder(2)} onClick={toggleFit} />
+              label={fit ? "Actual Size" : "Fit to Screen"} style={vOrder(2)} onClick={toggleFit} />
           )}
           {fullscreenSupported && (
             <Button on="photo" icon={isFs ? <Minimize2 /> : <Maximize2 />}
-              label={isFs ? "Exit fullscreen" : "Fullscreen"}
+              label={isFs ? "Exit Full Screen" : "Full Screen"}
               style={vOrder(2)} onClick={toggleFullscreen} />
           )}
         </>
@@ -634,7 +634,7 @@ function Unavailable({ label, onRetry }: { label: string; onRetry?: () => void }
       {onRetry && (
         // a button over the picture: a press restarts the controls' countdown, never toggles them (cameraChrome)
         <Button on="photo" icon={<RotateCw size={16} aria-hidden />} style={{ margin: "8px auto 0" }}
-          onClick={onRetry}> Try again</Button>
+          onClick={onRetry}> Retry</Button>
       )}
     </div>
   );
