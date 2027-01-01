@@ -178,9 +178,13 @@ ck("  ...a notification, folded: the same card: its title and when it came in it
     active: "messages", onSelect() {}, label: "x", counts: { tickets: n } }));
   ck("the Tickets tab says how many are in progress: \"Tickets (3)\"; none, its name alone",
      strip(3).includes("<span>Tickets (3)</span>") && strip(0).includes("<span>Tickets</span>") && strip(3).includes("<span>Inbox</span>"), strip(3));
-  const modalSrc = readFileSync(new URL("../../src/components/cockpit/CockpitModal.tsx", import.meta.url), "utf8");
-  ck("  ...counted as the tab's own \"in progress\" figure is (openCounts), on the window's strip",
-     /openCounts\(data\.tickets, cardOfRecord\)\.tickets/.test(modalSrc) && /counts=\{\{ tickets: ticketsOpen \}\}/.test(modalSrc));
+  // the window's own strip, in the pretend villa (one ticket in progress); every reader's figure: open_counts.mjs
+  const { default: CockpitModal } = await import("@/components/cockpit/CockpitModal");
+  const { doorsFor } = await import("@/auth/doors");
+  const noop = () => {};
+  const shown = draw(h(CockpitModal, { onClose: noop, onOpenEntity: noop, doors: doorsFor("owner", true), tab: "messages", onTab: noop,
+    landing: null, onLanded: noop, onLand: noop, inboxFilter: null, onInboxFilter: noop, onReportProblem: noop }));
+  ck("  ...the Cockpit's own strip says it", shown.includes("<span>Tickets (1)</span>"), text(shown).slice(0, 300));
 }
 
 console.log("\n  the window and the tab read the model:");

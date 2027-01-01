@@ -50,10 +50,10 @@ function villa(states, fmData = EMPTY_FM_DATA, may = () => true) {
     sign: issueSeverity(view.attentionGroups, [CAM], devices.deviceOf),
     // what its window lists under "Also on this device", and the Recap's "All devices reporting"
     also: deviceReadings(CAM, folding, facts.partsOf, entities),
-    recap: buildReadiness(entities, fmData, view, entityMap).checks.find((c) => c.id === "devices-online"),
+    recap: buildReadiness(entities, view, entityMap).checks.find((c) => c.id === "devices-online"),
     // the monthly recap's "Device availability" section, made from the same readiness
     monthly: monthlySection(buildMonthlyRecap({ fm: fmData, month: "2026-11", villaName: "V", now: Date.parse("2026-11-14T10:00:00Z"),
-      readiness: buildReadiness(entities, fmData, view, entityMap), cardOfRecord: () => undefined })) };
+      readiness: buildReadiness(entities, view, entityMap), openWork: view.openWork })) };
 }
 const monthlySection = (doc) => {
   const lines = doc.split("\n"), at = lines.findIndex((l) => l.startsWith("## 4. Device availability"));

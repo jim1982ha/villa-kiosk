@@ -833,6 +833,32 @@ export function attentionOf(opts: AttentionInputs): Pick<VillaProblems, "attenti
 /** An open fault on Watch (attentionOf's `clearing`): its line, and its Watch card's fields (fm/faultStanding). */
 export interface OnWatch { item: AttentionItem; fault: ConfirmingFault }
 
+/** One card's faults nobody has taken on, or its tickets in progress. */
+export interface OpenCard {
+  /** The card (deviceWorkKey), as Open issues and the Tickets tab draw it. */
+  key: string;
+  /** The device it opens; absent for a record on no device, or on a hidden one. */
+  device?: string;
+  items: AttentionItem[];
+}
+
+/** What is open, one entry per card: `faults` nobody has taken on, `tickets` in progress. */
+export interface OpenWork { faults: OpenCard[]; tickets: OpenCard[] }
+
+/** ⚠️ THE ONE COUNT OF WHAT IS OPEN (architecture review, 2027-01-01: the Schedule and the recap counted the records, so a
+ *  fault on Watch was "1 open fault" there and nowhere else): a fault on Watch (`clearing`) is counted nowhere, a ticket
+ *  in progress is counted whatever its device reads. Every record not closed is a line (attentionOf), on a card of its
+ *  own when no device stands for it, so none is left out. Pure. */
+export function openWork(items: readonly AttentionItem[], clearing: readonly OnWatch[]): OpenWork {
+  const cards = (stage: FmStage, of: readonly AttentionItem[]): OpenCard[] =>
+    groupByDevice(of.filter((i) => i.kind === "fault" && i.stage === stage), (i) => deviceWorkKey(i.device?.key, i.id))
+      .map(({ key, items: on }) => ({ key, ...(on[0].device ? { device: on[0].device.key } : {}), items: on }));
+  return { faults: cards("fault", items), tickets: cards("ticket", [...items, ...clearing.map((c) => c.item)]) };
+}
+
+/** The devices of these cards, each once. */
+export const openDevices = (cards: readonly OpenCard[]): string[] => [...new Set(cards.flatMap((c) => c.device ?? []))];
+
 /** The villa's problems, role-blind — what the villa model holds. Nothing
  *  counts or shows these directly: a profile's view is attentionFor's. */
 export interface VillaProblems {
@@ -852,6 +878,8 @@ export interface VillaAttention extends VillaProblems {
   /** One row per device (groupAttention) — what the badge, the phone menu and
    *  the Cockpit list COUNT and show. */
   attentionGroups: AttentionGroup[];
+  /** What is open for this profile: every count of faults and tickets reads it. */
+  openWork: OpenWork;
   /** May this profile be shown `entityId` in a list or a picker: not hidden in the villa's system, and the profile may
    *  open it. Every list of devices of the profile's passes it. */
   shows: (entityId: string) => boolean;
@@ -901,6 +929,7 @@ export function attentionFor(att: VillaProblems, may: (entityId: string) => bool
     ...(att.held ? { held: att.held } : {}),
     clearing,
     attentionGroups,
+    openWork: openWork(attentionItems, clearing),
     shows,
     raises,
   };

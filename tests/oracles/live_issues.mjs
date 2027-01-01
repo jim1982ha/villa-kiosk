@@ -13,7 +13,7 @@ import { devicesOf } from "../consistency/devices.mjs";
 const E = await import("@/fm/fmEngine");
 const W = await import("@/fm/deviceWork");
 const { cockpitCard } = await import("@/config/cockpitCard");
-const { groupAttention, attentionOf } = await import("@/config/attention");
+const { groupAttention, attentionOf, openWork } = await import("@/config/attention");
 // a card as the Overview draws it (cockpitCard) — its buttons, the records its Close reaches, its lines' words
 const cardActions = (g) => cockpitCard(g, null).lines.flatMap((l) => l.actions);
 const cardRecords = (g) => cockpitCard(g, null).lines.flatMap((l) => l.records.map((r) => r.id));
@@ -25,6 +25,13 @@ const rec = (id, entityId, status = "open") => ({ id, title: `fault ${id}`, stat
 const fm = (tickets) => ({ schedules: [], completions: [], costs: [], tickets, savedDocuments: [] });
 // the pump's power and energy sensors are ONE device; the lock is another
 const deviceOf = (id) => (id === "sensor.pump_energy" ? "sensor.pump_power" : id);
+const PUMP_FOLD = new Map([["sensor.pump_energy", "sensor.pump_power"]]);
+// what every screen counts as open (attention.openWork), one per card, and those counts
+const openOf = (records, { folding = PUMP_FOLD, entities = {} } = {}) => {
+  const { attentionItems, clearing } = attentionOf({ devices: devicesOf({ folding, entities }), entities, entityMap: {}, resolvedRooms: {}, fmData: fm(records) });
+  return openWork(attentionItems, clearing);
+};
+const counted = (records, villa) => { const w = openOf(records, villa); return { faults: w.faults.length, tickets: w.tickets.length }; };
 
 console.log("  a card's buttons are its faults' only (fm/deviceWork, architecture review 2026-10-16):");
 const item = (id, kind, entityId, extra = {}) => ({ id, kind, title: id, detail: "", entityId, device: { key: deviceOf(entityId), label: "dev" }, ...extra });
@@ -110,7 +117,7 @@ ck("open → fault, in progress → ticket, resolved → closed",
 ck("  ...a status this build does not know is a FAULT — never hidden, never closed", E.stageOf({ status: "escalated" }) === "fault" && E.stageOf({}) === "fault");
 const odd = fm([{ ...rec("z", "lock.door"), status: "escalated" }]);
 ck("  ...counted as an open fault, listed on the Overview, absent from Tickets",
-   W.openCounts(odd.tickets, deviceOf).faults === 1 && E.fmAttention(odd).unresolved.length === 1
+   counted(odd.tickets).faults === 1 && E.fmAttention(odd).unresolved.length === 1
    && W.ticketsByDevice(odd.tickets, deviceOf).length === 0);
 
 console.log("\n  Mark in progress: one ticket per device, each fault its own record:");
@@ -145,16 +152,16 @@ console.log("\n  ONE card per device, on the Overview and in Tickets, and the co
     { ...rec("d1", "lock.back", "in_progress"), openedAt: at(3) }, { ...rec("z", "lock.back", "resolved"), resolvedAt: at(5) }];
   const overview = groupAttention(attentionOf({ devices: devicesOf({ folding }), entities: {}, entityMap: {}, resolvedRooms: {}, fmData: fm(records) }).attentionItems);
   const tickets = W.ticketsByDevice(records, fold);
-  const counts = W.openCounts(records, fold);
+  const counts = counted(records, { folding });
   const has = (g, kind) => cardActions(g).some((a) => a.kind === kind);
   ck("the counts are the cards: devices with a fault nobody took on; in progress = Tickets cards; open = issue cards with a Done",
      counts.faults === overview.filter((g) => cardRecords(g).some((r) => E.stageOf(records.find((x) => x.id === r)) === "fault")).length && counts.tickets === tickets.length
-     && counts.total === overview.filter((g) => has(g, "done")).length
-     && JSON.stringify(counts) === JSON.stringify({ faults: 3, tickets: 3, total: 5 }), { counts, overview: overview.map((g) => g.key), tickets: tickets.map((t) => t.key) });
+     && overview.filter((g) => has(g, "done")).length === 5
+     && JSON.stringify(counts) === JSON.stringify({ faults: 3, tickets: 3 }), { counts, overview: overview.map((g) => g.key), tickets: tickets.map((t) => t.key) });
   ck("  ...each record's card is the same device in both: a Tickets card holds exactly its Overview card's tickets",
      tickets.every((t) => { const g = overview.find((o) => o.key === t.key);
        return g && cardRecords(g).filter((id) => E.stageOf(records.find((r) => r.id === id)) === "ticket").sort().join() === t.records.map((r) => r.id).sort().join(); })
-     && records.filter(E.isTicketOpen).every((t) => overview.find((g) => g.key === W.recordWorkKey(t, fold))?.items
+     && records.filter((t) => !E.isTicketResolved(t)).every((t) => overview.find((g) => g.key === W.recordWorkKey(t, fold))?.items
        .some((i) => (i.fault ?? i).ticketId === t.id)),
      tickets.map((t) => [t.key, t.records.map((r) => r.id)]));
   ck("  ...the Tickets card's buttons are its records', the Overview card's each its problem's",
@@ -182,8 +189,8 @@ console.log("\n  a fault naming several sensors sits on ONE card, on every scree
      records.every((t) => W.recordWorkKey(t, of) === "device:sensor.pump_power") && tickets.map((t) => t.key).join() === "device:sensor.pump_power"
      && overview.some((g) => g.key === "device:sensor.pump_power" && cardRecords(g).length === 2),
      { tickets: tickets.map((t) => t.key), overview: overview.map((g) => [g.key, cardRecords(g)]) });
-  ck("  ...counted once: one device with a fault and a ticket", JSON.stringify(W.openCounts(records, of)) === JSON.stringify({ faults: 1, tickets: 1, total: 1 }),
-     W.openCounts(records, of));
+  ck("  ...counted once: one device with a fault and a ticket", JSON.stringify(counted(records, { folding, entities })) === JSON.stringify({ faults: 1, tickets: 1 }),
+     counted(records, { folding, entities }));
   ck("  ...and with its device offline, the fault knows it (it joins the device's Unavailable line)",
      attentionOf({ devices: devicesOf({ folding, entities }), entities, entityMap: {}, resolvedRooms: {}, fmData: fm(records.slice(0, 1)) }).attentionItems.find((i) => i.id === "fault:m1")?.offline === true);
 }
@@ -322,10 +329,11 @@ const noDevices = { ids: [], unavailable: [], partlyLost: [], healthOf: () => ({
   has: () => false, ...foldedBy((id) => id),
   cardOfRecord: (id) => id, isCritical: () => false, isHidden: () => false };
 // the Recap reads ONE profile view: its devices and the problems the Overview lists for it (attention items)
-const ready = (tickets, devs = noDevices) => {
+const ready = (tickets, devs = noDevices, entities = {}) => {
   const data = fm(tickets);
-  const view = { devices: devs, attentionItems: attentionOf({ devices: devs, entities: {}, entityMap: {}, resolvedRooms: {}, fmData: data }).attentionItems };
-  return buildReadiness({}, data, view, {}).checks.find((c) => c.id === "tickets");
+  const view = { devices: devs, attentionItems: attentionOf({ devices: devs, entities, entityMap: {}, resolvedRooms: {}, fmData: data }).attentionItems };
+  view.openWork = openWork(view.attentionItems, view.clearing ?? []);
+  return buildReadiness({}, view, {}).checks.find((c) => c.id === "tickets");
 };
 const readyWith = (tickets) => ready(tickets);
 const mixedOpen = readyWith([agentRec({ id: "n1", origin: "night", entityId: "x.n1" }), agentRec({ id: "n2", origin: "night", entityId: "x.n2" }),
@@ -344,10 +352,11 @@ const onePump = pumpBy((id) => (id.includes("pump") ? "switch.pump" : id));
 ck("  ...counted per device, as drawn: one device's 2 tickets + 1 fault = \"1 open fault · 1 ticket in progress\"",
    onePump.label === "1 open fault · 1 ticket in progress" && onePump.state === "warn", onePump);
 ck("  ...and three devices are three", pumpBy((id) => id).label === "1 open fault · 2 tickets in progress", pumpBy((id) => id));
-// the Recap files a record as every screen does — by the record's device (cardOfRecord: a list of several sensors
+// the Recap files a record as every screen does — by the record's device (VillaDevices.recordCard: a list of several sensors
 // included), never by its raw field looked up as one entity (review "One answer per question" #1, 2026-10-19)
 const byRecord = ready([rec("m1", "sensor.gone,sensor.pump_power"), rec("m2", "sensor.pump_power")],
-  { ...noDevices, cardOfRecord: (id) => (id.includes("pump") ? "sensor.pump_power" : id) });
+  { ...noDevices, recordCard: recordCardOf({ deviceOf: (id) => id, isHidden: () => false, has: (id) => id === "sensor.pump_power" }) },
+  { "sensor.pump_power": { entity_id: "sensor.pump_power", state: "5", attributes: {} } });
 ck("  ...a fault naming several sensors counts on its device's card", byRecord.label === "1 open fault", byRecord);
 const onlyFaults = readyWith([agentRec({ id: "n1", origin: "night" })]);
 ck("  ...one fault, no ticket: singular, no ticket said, and only Open issues", onlyFaults.label === "1 open fault"
@@ -363,7 +372,8 @@ ck("  ...nothing open: the goal is met, and said once", allClear.state === "pass
   const lost = { ...noDevices, ids: ["alarm_control_panel.x"], unavailable: ["alarm_control_panel.x"], isCritical: () => true };
   const data = fm([rec("w", "x.w")]);
   const view = { devices: lost, attentionItems: attentionOf({ devices: noDevices, entities: {}, entityMap: {}, resolvedRooms: {}, fmData: data }).attentionItems };
-  const all = buildReadiness({}, data, view, {}, [{ name: "Costs", bytes: 90, limit: 100, percent: 90, rolls: false }]);
+  view.openWork = openWork(view.attentionItems, view.clearing ?? []);
+  const all = buildReadiness({}, view, {}, [{ name: "Costs", bytes: 90, limit: 100, percent: 90, rolls: false }]);
   const states = (r) => r.checks.map((c) => c.state).join();
   ck("  ...failures first, then warnings, then what passed; the saved documents too",
      states(all) === "fail,warn,warn,pass" && states(forDocuments(all)) === "fail,warn,pass" && all.overall === "fail" && all.passed === 1, states(all));
@@ -429,7 +439,7 @@ ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets
   ck("a ticket in progress is \"In progress\" in the warning tone, a closed one \"Resolved\" in the ok tone, an open fault's word is \"Open\"",
      pill(taken).text === "In progress" && pill(taken).tone === "tone-warn" && pill(closed).text === "Resolved" && pill(closed).tone === "tone-ok"
      && E.STAGE_WORDS.fault.word === "Open", [pill(taken), pill(closed)]);
-  const recap = buildMonthlyRecap({ fm: fm([taken, closed]), month: "2026-09", villaName: "V", readiness: null, cardOfRecord: deviceOf });
+  const recap = buildMonthlyRecap({ fm: fm([taken, closed]), month: "2026-09", villaName: "V", readiness: null, openWork: openOf([taken, closed]) });
   const row = (t) => recap.split("\n").find((l) => l.includes(`| ${t.title} |`)) ?? "";
   ck("  ...the recap's Status column says the SAME word as the pill, for both", row(taken).includes(`| ${pill(taken).text} |`)
      && row(closed).includes(`| ${pill(closed).text} |`) && !/\| in progress \|/.test(recap), [row(taken), row(closed)]);
@@ -446,8 +456,8 @@ ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets
   const pumpWork = [rec("f1", "sensor.pump_energy"), rec("f2", "sensor.pump_power"),
     { ...rec("k1", "sensor.pump_energy", "in_progress"), openedAt: "2026-09-01T10:00:00.000Z" },
     { ...rec("k2", "sensor.pump_power", "in_progress"), openedAt: "2026-09-02T10:00:00.000Z" }];
-  const counts = W.openCounts(pumpWork, deviceOf);
-  const pumpRecap = buildMonthlyRecap({ fm: fm(pumpWork), month: "2026-09", villaName: "V", readiness: null, cardOfRecord: deviceOf });
+  const counts = counted(pumpWork);
+  const pumpRecap = buildMonthlyRecap({ fm: fm(pumpWork), month: "2026-09", villaName: "V", readiness: null, openWork: openOf(pumpWork) });
   const openLine = pumpRecap.split("\n").find((l) => l.startsWith("- Open faults:")) ?? "";
   ck("the recap's open figures equal the Tickets tab's cards: one device, one fault card, one ticket card — never the four records",
      counts.faults === 1 && counts.tickets === 1 && W.ticketsByDevice(pumpWork, deviceOf).length === 1

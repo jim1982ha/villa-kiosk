@@ -16,9 +16,10 @@ import InfoTip from "@/components/common/InfoTip";
 import { Fragment, useState, type ReactNode } from "react";
 import { CalendarClock } from "lucide-react";
 import { useFmData } from "@/fm/FmDataContext";
-import { useCardRoom, useVillaModel } from "@/config/VillaModel";
-import { openCounts } from "@/fm/deviceWork";
-import { budgetStatus, scheduleCards, fmAttention, isTicketOpen, stageOf } from "@/fm/fmEngine";
+import { useCardRoom } from "@/config/VillaModel";
+import { openDevices } from "@/config/attention";
+import { useVillaAttention } from "@/components/cockpit/useVillaAttention";
+import { budgetStatus, scheduleCards, fmAttention } from "@/fm/fmEngine";
 import { COST_CATEGORY_NAMES } from "@/fm/fmTypes";
 import { useFmTerms } from "@/fm/useFmTerms";
 import RecentWorkList from "./RecentWorkList";
@@ -61,7 +62,8 @@ export default function TodayTab({ onOpenFaults, onOpenTab }: {
 function TaskBoard({ form, onOpenFaults, onOpenTab }: { form: ScheduleForm } & Parameters<typeof TodayTab>[0]) {
   const { data, removeSchedule, updateSchedule } = useFmData();
   const roomOf = useCardRoom();
-  const { cardOfRecord } = useVillaModel().devices;
+  // a fault waits in Open issues until someone takes it on; then it is a ticket (owner, 2026-10-14)
+  const { faults, tickets } = useVillaAttention().openWork;
   const terms = useFmTerms();
   // every task, the paused ones last (fmEngine.scheduleCards): a paused task's card is where it is resumed
   const board = scheduleCards(data);
@@ -89,19 +91,14 @@ function TaskBoard({ form, onOpenFaults, onOpenTab }: { form: ScheduleForm } & P
 
   // The ONE attention rule (fmEngine.fmAttention): late tasks, not due-soon.
   const attention = fmAttention(data).lateTasks;
-  // a fault waits on the Overview until someone takes it on; then it is a ticket (owner, 2026-10-14)
-  // counted per device, as the Overview and Tickets draw them (openCounts)
-  const open = openCounts(data.tickets, cardOfRecord);
-  const faultDevices = [...new Set(data.tickets.filter((t) => isTicketOpen(t) && stageOf(t) === "fault" && t.entityId)
-    .flatMap((t) => cardOfRecord(t.entityId!) ?? []))];
 
   return (
     <div className="fm-stack">
       <div className="fm-summary">
         <Stat n={attention.length} label={attention.length === 1 ? "task needs attention" : "tasks need attention"} tone={attention.length ? "bad" : "good"} />
-        <Stat n={open.faults} label={open.faults === 1 ? "open fault" : "open faults"} tone={open.faults ? "warn" : "good"}
-          onGo={open.faults ? () => onOpenFaults(faultDevices) : undefined} />
-        <Stat n={open.tickets} label={open.tickets === 1 ? "ticket in progress" : "tickets in progress"} onGo={open.tickets ? () => onOpenTab("tickets") : undefined} />
+        <Stat n={faults.length} label={faults.length === 1 ? "open fault" : "open faults"} tone={faults.length ? "warn" : "good"}
+          onGo={faults.length ? () => onOpenFaults(openDevices(faults)) : undefined} />
+        <Stat n={tickets.length} label={tickets.length === 1 ? "ticket in progress" : "tickets in progress"} onGo={tickets.length ? () => onOpenTab("tickets") : undefined} />
         {/* The month's money as the Spend tab and the statement say it: the capped category's spend, in the
               villa's currency (useFmTerms), under the category's name. ⚠️ It read "spent this month" over a bare
               Minor figure with no currency (architecture review, 2026-10-19) — the Spend tab's three totals, a step

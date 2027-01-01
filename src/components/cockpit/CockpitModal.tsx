@@ -24,7 +24,6 @@ import ModalTabs, { tabPanel, type ModalTab } from "@/components/common/ModalTab
 import FacilitySections, { FACILITY_TABS, type FacilityTab } from "@/components/fm/FacilitySections";
 import { useFacilityLiveView, useFmData } from "@/fm/FmDataContext";
 import { fmRecordLine, heldLine } from "@/fm/fmSave";
-import { openCounts } from "@/fm/deviceWork";
 import { useVillaModel } from "@/config/VillaModel";
 import MessagesTab from "./MessagesTab";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
@@ -78,16 +77,13 @@ export default function CockpitModal({
   // ⚠️ OPENING THE COCKPIT CLEARS THE UNREAD MARK (owner, 2026-10-31), whichever tab it opens on: everything kept now is
   // read on this tablet (messagesModel.readAtOpening). Once, at the opening: what comes while it is open lights the mark
   // again. Inbox picked its filter from what was unread in its first draw, before this runs (effects run after it).
-  const { opened, homeOf } = useAnnouncements();
+  const { opened, homeOf, issues } = useAnnouncements();
   useEffect(() => opened(), []);
   // ⚠️ THE RECORD'S STATE IS SAID OVER EVERY TAB, THE OVERVIEW'S TOO (architecture review H, 2026-10-23): unread, its
   // faults are missing from "Open issues" as much as from Tickets. A save's problem ("This fault was just changed on
   // another device") is said where every save that did not happen is (hud/ProblemNotices), over this window.
-  const { data, ready, unreachable, heldFor } = useFmData();
-  // the tickets in progress, counted on the Tickets tab's name as its cards are (openCounts: one per device)
-  // a hidden device's ticket its own card, as the tab and Open issues draw it (VillaDevices.cardOfRecord)
-  const { cardOfRecord, deviceOf } = useVillaModel().devices;
-  const ticketsOpen = useMemo(() => openCounts(data.tickets, cardOfRecord).tickets, [data.tickets, cardOfRecord]);
+  const { ready, unreachable, heldFor } = useFmData();
+  const { deviceOf } = useVillaModel().devices;
   const held = heldLine(heldFor);
   const recordLine = fmRecordLine({ ready, unreachable });
   // the landing is the shown tab's alone (a Facility tab's for a profile with them)
@@ -112,7 +108,7 @@ export default function CockpitModal({
         <UpdatesWaiting doors={doors} />
       </WindowHeader>
       {tabs.length > 1 && <ModalTabs tabs={tabs} active={shownTab} onSelect={onTab} label="Cockpit sections" panelId="cockpit-panel"
-        counts={{ tickets: ticketsOpen }} />}
+        counts={{ tickets: issues.inProgress }} />}
 
       <div className="modal-body" {...(tabs.length > 1 ? tabPanel("cockpit-panel", tabs.find((t) => t.id === shownTab)?.label) : {})}>
         {recordLine && <p className="muted body-text">{recordLine}</p>}

@@ -2,7 +2,7 @@
 // A DEVICE'S OPEN WORK — its faults and its tickets — as every screen and count shows it (architecture review,
 // 2026-10-16). ONE card per device: the Overview's Live issues (config/attention.groupAttention, which adds the
 // device's live state to the same card), the Tickets tab's tickets in progress, and the figures
-// that count them (openCounts: Schedule's, the Recap's readiness). ONE table of what a card's buttons do, on which
+// that count them (config/attention.openWork). ONE table of what a card's buttons do, on which
 // records, and what each asks before it closes something.
 //
 // ⚠️ IT WAS BUILT TWICE (until 2.496.393): the Overview grouped on `device:${key}`, the Tickets tab on the bare key, and
@@ -12,7 +12,7 @@
 // Pure — tests/oracles/live_issues.mjs drives it by value.
 
 import type { FmTicket, FmTicketStatus } from "./fmTypes";
-import { helpIsLatest, isTicketOpen, stageOf, standingHelp, type FmStage, type HelpAsked } from "./fmEngine";
+import { helpIsLatest, stageOf, standingHelp, type FmStage, type HelpAsked } from "./fmEngine";
 import AGENT_CONTRACT from "../../rootfs/usr/share/vesta/agent-contract.json" with { type: "json" };
 
 // ── One card per device ──────────────────────────────────────────────────────
@@ -264,21 +264,3 @@ export const workRecord = (t: Pick<FmTicket, "id" | "status" | "updates">): Work
   const help = standingHelp(t);
   return { id: t.id, stage: stageOf(t), ...(help ? { help } : {}), ...(help && helpIsLatest(t) ? { helpInPill: true as const } : {}) };
 };
-
-// ── The counts ───────────────────────────────────────────────────────────────
-
-/** What the Cockpit counts as open, in the unit it DRAWS: cards. `faults` — the devices with a fault nobody has taken
- *  on (each an Overview card); `tickets` — the Tickets tab's cards; `total` — the devices with
- *  anything open (each an issue card with a Done). ⚠️ ONE UNIT (architecture review, 2026-10-15): the pump's two
- *  faults taken on together showed one ticket card under "2 in progress", and readiness said "2 open tickets". The
- *  figures that must stay per record (a repair's mean time, in the monthly recap) are ticketStats'. */
-interface OpenCounts { faults: number; tickets: number; total: number }
-
-export function openCounts(records: readonly FmTicket[], cardOf: CardOf): OpenCounts {
-  const cards = workByDevice(records.filter(isTicketOpen), cardOf).map((d) => d.records.map(workRecord));
-  return {
-    faults: cards.filter((rs) => rs.some((r) => r.stage === "fault")).length,
-    tickets: ticketsByDevice(records, cardOf).length,
-    total: cards.filter((rs) => overviewActions(rs).length > 0).length,
-  };
-}

@@ -42,8 +42,8 @@ export interface CockpitIssues {
    *  Inbox: what the Tickets tab draws, what the notice of a ticket's alert draws and opens (messagesModel.cardOfMessage),
    *  and what a device window's folded line and card of it draw (TicketCard). */
   tickets: CardView[];
-  /** How many tickets in progress this profile is shown, one per device (the Tickets tab's cards): what Open issues'
-   *  empty line says when they are all that is open. */
+  /** How many tickets in progress this profile is shown, one per device (attention.openWork): the Tickets tab's name, the
+   *  top bar's tip, and Open issues' empty line when they are all that is open. */
   inProgress: number;
 }
 
@@ -59,7 +59,7 @@ function watchList(clearing: readonly OnWatch[], fmData: FmData, cadence: AgentC
 
 /** Every card Open issues draws for the profile whose view is `view` (useVillaAttention). `fmData`: the fault
  *  records; `cadence`: the VESTA Agent's own timing (null: it did not say); `now`: the moment the cards are read at. */
-export function cockpitIssues(view: Pick<VillaAttention, "attentionItems" | "devices" | "raises" | "clearing">, opts: {
+export function cockpitIssues(view: Pick<VillaAttention, "attentionItems" | "devices" | "raises" | "clearing" | "openWork">, opts: {
   fmData: FmData;
   cadence: AgentCadence | null;
   now: Date;
@@ -86,8 +86,6 @@ export function cockpitIssues(view: Pick<VillaAttention, "attentionItems" | "dev
   const ticketed = view.attentionItems.filter((i) => !split.inbox.includes(i));
   // ...a ticket whose device is right again: its card says the Watch words (ticketCard `watch`)
   const rightAgain = (view.clearing ?? []).filter((c) => c.item.stage === "ticket");
-  // the tickets in progress this profile is shown, one per device, as the Tickets tab's cards are counted
-  const ticketGroups = groupAttention([...ticketed, ...rightAgain.map((c) => c.item)]);
   const at = now.getTime();
   const tickets = withTickets ? ticketsOf(fmData, view.devices, {
     live: Object.fromEntries(split.tickets.map((c) => [c.ticketId, c.live])),
@@ -108,7 +106,7 @@ export function cockpitIssues(view: Pick<VillaAttention, "attentionItems" | "dev
       tickets,
       // ...the alerts of those same cards, one list: a ticket's alert is never listed in the Inbox while its card is here
       ticketAlerts: [...new Set(tickets.flatMap((c) => c.lines.flatMap((l) => (l.alertNumber !== undefined ? [l.alertNumber] : []))))],
-      inProgress: ticketGroups.length,
+      inProgress: view.openWork.tickets.length,
     } : { ticketAlerts: [], tickets: [], inProgress: 0 }),
   };
 }

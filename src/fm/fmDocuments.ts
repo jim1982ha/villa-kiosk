@@ -18,7 +18,7 @@ import { budgetStatus, capNotes, closedTicketStats, completionsInMonth, dueLine,
 import { COST_CATEGORY_NAMES, NO_FM_TERMS, type FmData, type FmTerms } from "./fmTypes";
 import type { BudgetStatus } from "./fmEngine";
 import { AVAILABILITY_CHECK_LABEL, CHECK_WORDS, VERDICT_WORDS, type ReadinessResult } from "./readiness";
-import { openCounts } from "./deviceWork";
+import type { OpenWork } from "@/config/attention";
 import { docDate, momentText } from "@/utils/dateText";
 import { formatMoney } from "@/utils/money";
 import { fmtDuration } from "@/components/panels/chartUtils";
@@ -33,9 +33,8 @@ interface RecapInput {
   fm: FmData;
   month: string;
   villaName: string;
-  /** The villa's one answer to "which device's card is this record on" (VillaDevices.cardOfRecord: none for a hidden
-   *  device) — the open faults and tickets are counted per card, as the Overview and Tickets count. */
-  cardOfRecord: (field: string) => string | undefined;
+  /** What is open for the profile looking (attention.openWork), per card: the figures §5's readiness counts too. */
+  openWork: OpenWork;
   /** Optional live readiness snapshot, included as the closing section — and the device availability section's
    *  figures (its `availability`: the devices its "All devices reporting" check covers). ⚠️ THE COUNTS CAME TWICE
    *  (architecture review, 2026-10-19): offlineDeviceCount and totalDeviceCount were passed beside the readiness that
@@ -222,16 +221,16 @@ export function buildMonthlyRecap(input: RecapInput): string {
   // the resolution figures are THE MONTH'S, as its table is (architecture review, 2026-10-19: "Resolved (all time)" was
   // the record the server still keeps — September's recap made in January read "Closed without action: 0")
   const stats = ticketStats(fm.tickets, monthBounds(month));
-  // open work counted per DEVICE card, as the Tickets tab and §5 count it (deviceWork.openCounts); the figures that
+  // open work counted per DEVICE card, as the Tickets tab and §5 count it (attention.openWork); the figures that
   // are per record — resolved, the mean — are ticketStats'. ⚠️ This line counted records (architecture review,
   // 2026-10-19): a pump with two faults read "Open: 2" here and "1 detected fault" in §5 of the same recap.
-  const open = openCounts(fm.tickets, input.cardOfRecord);
+  const open = input.openWork;
   L.push(`## 3. Faults and response`);
   // ⚠️ FAULTS AND TICKETS, EACH NAMED (owner, 2026-11-01: "never a ticket unless the user has explicitly clicked on open
   // a ticket"): "Resolved this month" and its mean counted every closed fault, beside "Tickets in progress", and read
   // as ticket figures. The faults' line counts every record; the tickets' line only the closed tickets (closedTicketStats)
   const taken = closedTicketStats(fm.tickets, monthBounds(month));
-  L.push(`- Open faults: **${open.faults}** · Tickets in progress: **${open.tickets}** (one per device, as Inbox › Open `
+  L.push(`- Open faults: **${open.faults.length}** · Tickets in progress: **${open.tickets.length}** (one per device, as Inbox › Open `
     + `issues and Tickets count them)`);
   L.push(`- Faults closed this month: **${stats.resolved}** with work done, **${stats.closedWithoutAction}** with no action`);
   if (stats.meanResolutionHours !== null) {

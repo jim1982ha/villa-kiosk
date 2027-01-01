@@ -99,14 +99,14 @@ export default function FacilitySections({
     void fetchRecordSizes().then((got) => { if (live) setRecords(got); });
     return () => { live = false; };
   }, [tab]);
-  const readiness = useMemo(() => buildReadiness(entities, data, view, config.entityMap, records),
-    [entities, data, view, config.entityMap, records]);
+  const readiness = useMemo(() => buildReadiness(entities, view, config.entityMap, records),
+    [entities, view, config.entityMap, records]);
   // what every document is made from, once (monthlyDocument.DocumentInputs) — the tabs only draw
   const terms = useFmTerms();
-  const { cardOfRecord } = devices;
+  const { openWork } = view;
   const villaName = resolveSiteTitle(config, haConfig?.location_name);
-  const inputs = useMemo((): DocumentInputs => ({ fm: data, terms, readiness, villaName, cardOfRecord }),
-    [data, terms, readiness, villaName, cardOfRecord]);
+  const inputs = useMemo((): DocumentInputs => ({ fm: data, terms, readiness, villaName, openWork }),
+    [data, terms, readiness, villaName, openWork]);
   const deviceOptions = useMemo(
     () => buildDeviceOptions(devices, config.entityMap, entities, resolvedRooms),
     [devices, config.entityMap, entities, resolvedRooms],

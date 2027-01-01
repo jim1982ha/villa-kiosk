@@ -74,7 +74,7 @@ for (const [t, what, want] of [[records[0], "a record naming several entities", 
     resolvedRooms: { "lock.example_shed": "Garden" }, fmData }).attentionItems }, () => true);
   const g = view.attentionGroups.find((x) => x.items.some((i) => i.ticketId === "t5"));
   const card = hiddenDevices.recordCard(t), pill = recordDevicePill(t, { devices: hiddenDevices, entityMap, entities: all });
-  const recap = buildReadiness(all, fmData, view, entityMap).checks.find((c) => c.id === "tickets");
+  const recap = buildReadiness(all, view, entityMap).checks.find((c) => c.id === "tickets");
   ck("a hidden device's record: its Open issues card in the device's room, opening nothing; the Tickets card the same card, room and pill",
      g?.key === card.key && g.entityId === undefined && g.room === "Garden" && recordCardRoom(card, undefined, { "lock.example_shed": "Garden" }) === "Garden"
        && pill.opens === undefined && pill.label === "Shed lock", { g, card, pill });

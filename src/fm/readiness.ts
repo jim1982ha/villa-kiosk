@@ -1,7 +1,7 @@
 // src/fm/readiness.ts
 // "Is the villa ready for the next guest?"
 //
-// Pure: takes the live entity snapshot plus the FM store and returns a list of
+// Pure: takes the live entity snapshot plus one profile's view and returns a list of
 // checks. No React, no network, so the rules can be tested and so the same
 // answer can be rendered in the operator panel, the monthly recap, or (later)
 // an owner-facing summary.
@@ -12,15 +12,12 @@
 
 import type { HassEntity } from "@/types/ha.types";
 import { isOffline, NOT_IN_HA } from "@/utils/deviceHealth";
-import { isTicketOpen, stageOf } from "./fmEngine";
-import { openCounts } from "./deviceWork";
-import { faultSource, ISSUE_SOURCES, type IssueSource } from "./issueSource";
+import { ISSUE_SOURCES, type IssueSource } from "./issueSource";
 import { lockFacts, lightFacts, climateFacts, placedKinds } from "@/config/villaSummary";
 import { locksGroup, lightsGroup, type SummaryGroup } from "@/config/summaryGroups";
 import type { EntityMapping } from "@/types/scene.types";
 import { AirVent, Cctv, WifiOff } from "lucide-react";
-import type { FmData } from "./fmTypes";
-import { lostPartsLine, type VillaAttention } from "@/config/attention";
+import { lostPartsLine, openDevices, type VillaAttention } from "@/config/attention";
 import { labelOf } from "@/config/EntityMap";
 import type { Tone } from "./tone";
 import { countOf } from "@/utils/countOf";
@@ -94,7 +91,7 @@ export const AVAILABILITY_CHECK_LABEL = "All devices reporting";
  *  those it may open, with the villa's fold and critical list) and its problems (the alarms; the faults it is shown).
  *  ⚠️ IT TOOK THE ROLE-BLIND DEVICE LIST BESIDE THE PROFILE'S ALARMS (architecture review, 2026-10-19): the Recap counted
  *  devices offline Open issues did not list for the same person, and every fault record, seen or not. */
-type ReadinessView = Pick<VillaAttention, "devices" | "attentionItems" | "held">;
+type ReadinessView = Pick<VillaAttention, "devices" | "attentionItems" | "held" | "openWork">;
 
 export interface ReadinessResult {
   checks: ReadinessCheck[];
@@ -124,7 +121,6 @@ export interface ReadinessResult {
  */
 export function buildReadiness(
   entities: Record<string, HassEntity>,
-  fm: FmData,
   /** The profile's view (ReadinessView): its devices (config/deviceGroups' villaDevices, through the profile's
    *  filter) and the problems the Cockpit lists for it — the alarms are its items of kind "alarm" (every device the
    *  map paints red: its condition is wrong, config/deviceCondition): the one rule, never a second reading of the
@@ -320,23 +316,16 @@ export function buildReadiness(
   // ── Nothing broken and unresolved ────────────────────────────────────────
   // ⚠️ THE TITLE SAYS WHAT IS FOUND, NOT THE GOAL (owner, 2026-10-14): "No open faults or tickets" stood over "5 still
   // open" — the card contradicted itself. Failing, it counts both and says where each is dealt with.
-  // counted per device, as Open issues and Tickets draw them (openCounts, architecture review 2026-10-15)
-  // ⚠️ THE FAULTS THIS PROFILE IS SHOWN (Open issues': its fault items), not every record (architecture review,
-  // 2026-10-19) — the Recap counted faults about devices the Overview did not list for the same person
-  const shown = new Set(alarms.flatMap((i) => (i.kind === "fault" && i.ticketId ? [i.ticketId] : [])));
-  const records = fm.tickets.filter((t) => shown.has(t.id));
-  const open = openCounts(records, devices.cardOfRecord);
-  const faults = records.filter((t) => stageOf(t) === "fault");
+  // counted per device, as Open issues and Tickets draw them, for this profile (attention.openWork)
+  const { faults, tickets } = view.openWork;
+  const open = { faults: faults.length, tickets: tickets.length, total: faults.length + tickets.length };
   const where = [open.faults ? "the faults in Inbox › Open issues" : "", open.tickets ? "the tickets in Tickets" : ""].filter(Boolean);
   // ⚠️ ITS DEVICES, EACH ONCE (owner, 2026-11-05: "show the device pills concerned by either the Ticket or Faults, the
   // same way there is device pills for All devices reporting … never duplicate"): one per device card, the device its
-  // card opens (VillaDevices.recordCard via cardOfRecord: a record naming several sensors included), as Open issues and
-  // Tickets draw one card per device; a whole-villa fault names no device, and neither does one about a device hidden
-  // in the villa's system (its card opens nothing: architecture review item 7, 2026-11-14, a pill named it and the
-  // faults link opened nothing)
-  const named = (rs: typeof records) => [...new Set(rs.filter((t) => isTicketOpen(t) && t.entityId)
-    .flatMap((t) => { const d = devices.cardOfRecord(t.entityId!); return d === undefined ? [] : [d]; }))];
-  const found = new Set(faults.map(faultSource));
+  // card opens, as Open issues and Tickets draw one card per device; a whole-villa fault names no device, and neither
+  // does one about a device hidden in the villa's system (its card opens nothing: architecture review item 7,
+  // 2026-11-14, a pill named it and the faults link opened nothing)
+  const found = new Set(faults.flatMap((c) => c.items.map((i) => i.source)));
   checks.push({
     id: "tickets",
     // a fault and the ticket it became are both unresolved (owner, 2026-10-14: faults become tickets)
@@ -349,9 +338,9 @@ export function buildReadiness(
     state: open.total === 0 ? "pass" : "warn",   // a fault is a warning, however many (owner, 2026-10-18)
     detail: open.total === 0 ? "Nothing to deal with." : `Check ${where.join(", or ")}.`,
     sources: ISSUE_SOURCES.filter((s) => found.has(s)),
-    entityIds: named(records),
+    entityIds: openDevices([...faults, ...tickets]),
     goes: [
-      ...(open.faults ? [{ word: "faults", to: { place: "faults" as const, ids: named(faults) } }] : []),
+      ...(open.faults ? [{ word: "faults", to: { place: "faults" as const, ids: openDevices(faults) } }] : []),
       ...(open.tickets ? [{ word: "tickets", to: { place: "tickets" as const } }] : []),
     ],
   });

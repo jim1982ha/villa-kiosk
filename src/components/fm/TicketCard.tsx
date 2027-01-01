@@ -3,7 +3,7 @@
 // Taken out of TicketsTab (owner, 2026-12-31: a device with a ticket in progress shows its card in its window, as an
 // issue does), so both draw the same card.
 
-import type { ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 import { useConfig } from "@/config/ConfigContext";
 import { recordDevicePill } from "@/config/attention";
 import { beganSaid, toldStory, cardFace, type CardView } from "@/config/cockpitCard";
@@ -30,7 +30,7 @@ import { SourceIcons } from "./sourceIcons";
  *  (messagesModel.messagePlaces lists it nowhere else). */
 export function useTicketView(): (t: FmTicket) => CardView {
   const { kept, issues } = useAnnouncements();
-  return (t) => issueAsTold(cardOfTicket(issues, t), kept);
+  return useCallback((t) => issueAsTold(cardOfTicket(issues, t), kept), [issues, kept]);
 }
 
 /** One ticket's card. `stated`: the record says its state (its first line, its next check) and who moved it; false for a
