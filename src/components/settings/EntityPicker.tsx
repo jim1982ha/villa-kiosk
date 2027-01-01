@@ -77,12 +77,12 @@ export default function EntityPicker({
       placeholder={selectedLabel ?? placeholder ?? "Search entities…"}
       chosen={selectedLabel !== undefined}
       before={(query) => (allowCustom && ENTITY_ID_RE.test(query.trim()) && !entities[query.trim()]
-        ? { key: query.trim(), label: `Use "${query.trim()}"`, sub: "entity not there yet, will activate when it appears", strong: true }
+        ? { key: query.trim(), label: `Use "${query.trim()}"`, sub: "Entity not found; activated once available", strong: true }
         : null)}
-      empty={Object.keys(entities).length === 0 && !allowCustom ? "Entities show once connected." : undefined}
+      empty={Object.keys(entities).length === 0 && !allowCustom ? "Entities are listed once connected." : undefined}
       // Only when there's actually something TO clear and the caller wants that offered (the shell hides it while
       // the list is open, where it would just sit awkwardly next to an in-progress search).
-      clear={!!onClear && !!value && { label: `Clear selection (was ${value})`, run: onClear }}
+      clear={!!onClear && !!value && { label: `Clear Selection (${value})`, run: onClear }}
     />
   );
 }

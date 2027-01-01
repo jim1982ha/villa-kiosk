@@ -37,16 +37,16 @@ export function FullScreenAnnouncements({ value, onChange }: Props) {
           the add button sat in the head beside "Seconds", over two lines on a phone): the list's add is where every
           list's is (common/AddOnLine: Schedule's "Add a task", Who gets the messages' "Add a chat"), "Time" over the
           time, nothing over the ✕ */}
-      <AddOnLine title={<span className="settings-list-title">On every device</span>} label="Add an announcement" words="Add">
-        {(done) => <SearchPicker compact startOpen placeholder="Add an announcement…"
+      <AddOnLine title={<span className="settings-list-title">On Every Device</span>} label="Add Announcement" words="Add">
+        {(done) => <SearchPicker compact startOpen placeholder="Add announcement…"
           onPick={(t) => { done(); onChange([...value.filter((x) => x.title !== t), { title: t, seconds: FULL_SCREEN_S_DEFAULT }]); }}
           rows={(q) => offered.filter((t) => t.toLowerCase().includes(q.trim().toLowerCase())).map((t) => ({ key: t, label: t }))}
-          empty={offered.length > 0 ? undefined : !loaded ? "Reading what the villa has announced…"
-            : "Nothing else announced yet: each announcement the villa makes is listed here."} />}
+          empty={offered.length > 0 ? undefined : !loaded ? "Loading announcements…"
+            : "No other announcements available. Each announcement issued by the villa is listed here."} />}
       </AddOnLine>
       {/* ⚠️ EACH ANNOUNCEMENT THE COCKPIT'S CARD (owner, 2026-11-06): its title in the strip, its time on screen its
           one field, its bin at its strip's right; it was a row of a table under "Announcement · Time" */}
-      {value.length === 0 ? <EmptyLine>None yet: add one above.</EmptyLine> : (
+      {value.length === 0 ? <EmptyLine>No Records Available</EmptyLine> : (
         <div className="fm-list settings-cards">
           {value.map((f) => (
             <FullScreenCard key={f.title} item={f} onRemove={() => onChange(value.filter((x) => x.title !== f.title))} />
@@ -79,16 +79,16 @@ function FullScreenCard({ item, onRemove }: { item: FullScreenAnnouncement; onRe
   return (
     <RecordCard title={item.title} lead={<Maximize size={16} aria-hidden />}
       body={
-        <CardField label="On screen">
+        <CardField label="Display Time">
           <div className="card-slider">
             <input type="range" min={min} max={max} step={step} value={Math.min(max, Math.max(min, seconds))}
-              aria-label={`Seconds ${item.title} fills the screen`}
+              aria-label={`Display time of ${item.title}, in seconds`}
               onChange={(e) => field.set(e.target.value, secondsWrite(item.title, e.target.value))}
               onPointerUp={field.flush} onKeyUp={field.flush} onBlur={field.flush} />
             <span className="setting-row-value">{seconds}s</span>
           </div>
         </CardField>
       }
-      remove={{ label: `Delete the announcement ${item.title}`, run: onRemove }} />
+      remove={{ label: `Delete announcement ${item.title}`, run: onRemove }} />
   );
 }

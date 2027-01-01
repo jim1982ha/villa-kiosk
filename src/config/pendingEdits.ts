@@ -319,7 +319,7 @@ export class PendingEdits {
       return whole;
     }
     return Promise.all(held.map(async ([key, send]) => {
-      const said = await send().catch(() => "It could not be saved: try again.");
+      const said = await send().catch(() => "The change could not be saved. Retry.");
       if (said === null) this.forget(key);
       return said;
     })).then((said) => {

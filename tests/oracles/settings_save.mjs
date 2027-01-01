@@ -93,7 +93,7 @@ console.log("\n  the villa refuses the list:");
   let ok;
   await act(async () => { ok = await dialog.save(); });
   ck("Save says it and the dialog stays open, the change still waiting", ok === false && dialog.dirty
-     && dialog.problem === "The Owner's list could not be saved: try again.", { ok, problem: dialog.problem });
+     && dialog.problem === "The Owner's list could not be saved. Retry.", { ok, problem: dialog.problem });
   refuse = false;
   await act(async () => { ok = await dialog.save(); });
   ck("  ...Save again sends it", ok === true && sent.length === 2 && sent[1].value === "" && !dialog.dirty && dialog.problem === null, sent);

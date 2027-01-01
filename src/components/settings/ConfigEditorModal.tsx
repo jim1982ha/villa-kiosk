@@ -141,10 +141,10 @@ function NorthOffset({ viewHeadingDeg }: { viewHeadingDeg?: () => number | null 
     // slider half as wide so the coordinates are no longer cut; owner, 2026-11-06: every slider the one SettingSlider,
     // its value at the end of its name's line, Set North a secondary button like every other)
     <div className="villa-location-north">
-      <SettingSlider label="Model north offset" value={settingValue.degrees(deg)} min={0} max={359} step={1} at={deg}
+      <SettingSlider label="Model North Offset" value={settingValue.degrees(deg)} min={0} max={359} step={1} at={deg}
         tip={<>
-          Face the villa's real north side and press Set North, or drag the slider until the shadows match. Only fixes
-          which wall the light comes from: sunrise and sunset times are already right.
+          Face the villa's true north side and press Set North, or adjust the slider until the shadows match. Affects
+          only the direction of sunlight; sunrise and sunset times are not modified.
         </>}
         onChange={(northOffsetDeg) => north.set({ northOffsetDeg })}
         before={
@@ -169,11 +169,11 @@ function PresenceSensor() {
     <>
       {/* one (i) on the section title, the chosen sensor shown in its field like every linked entity (owner,
           2026-10-22: no "Villa empty" sensor label, no "Bound to" line under the field) */}
-      <TipTitle title="Villa presence" tip={<>
-        The on/off sensor that is on when the villa is empty. Shown on every screen as the presence tile under the
-        floors (Occupied, Empty or Unknown); tapping it tells why.
+      <TipTitle title="Villa Presence" tip={<>
+        The on/off sensor that is on when the villa is empty. Displayed on every screen as the presence tile under the
+        floors (Occupied, Empty or Unknown); selecting the tile displays the details.
       </>} />
-      <EntityPicker value={config.presenceSensor} domains={["binary_sensor"]} placeholder="Pick the villa's empty / occupied sensor"
+      <EntityPicker value={config.presenceSensor} domains={["binary_sensor"]} placeholder="Select the empty / occupied sensor"
         onChange={(id) => sensor.set({ presenceSensor: id })} onClear={() => sensor.set({ presenceSensor: "" })} />
     </>
   );
@@ -195,11 +195,11 @@ function PicturesOnThisDevice() {
   };
   return (
     // its own line, the switch at its end, as Maintenance mode (owner, 2026-11-25)
-    <OnOffToggle ariaLabel="The villa as pictures on this device" title="Show the villa as still pictures on this device"
-      on={on} onChange={set} icon={<ImageIcon size={16} />} label="Pictures view" tip={<>
-        A still picture of each floor on this device instead of the 3D villa, as a TV shows it. It shows at once;
-        Save keeps it, Cancel goes back. Only this device: every other one keeps its own. Pictures are made only by a
-        device showing the 3D villa.
+    <OnOffToggle ariaLabel="Pictures View on This Device" title="Display the villa as still pictures on this device"
+      on={on} onChange={set} icon={<ImageIcon size={16} />} label="Pictures View" tip={<>
+        Displays a still picture of each floor instead of the 3D villa, as on a TV. Applied immediately; Save retains
+        the change, Cancel reverts it. Applies to this device only. Pictures are generated only by a device displaying
+        the 3D villa.
       </>} />
   );
 }
@@ -221,9 +221,9 @@ function RecordsKept() {
   // label and field on one line, the field on the right (owner, 2026-10-22): a setting line like every other, its name
   // one line at every width (owner, 2026-11-06), the owner's whole sentence in the section's (i)
   return (
-    <SettingRow className="setting-field" icon={<CalendarClock size={16} />} label={<label htmlFor="records-kept">Days records are kept</label>}>
+    <SettingRow className="setting-field" icon={<CalendarClock size={16} />} label={<label htmlFor="records-kept">Record Retention (Days)</label>}>
       <input id="records-kept" inputMode="numeric" className="field-narrow"
-        {...typedNumber(field, String(config.recordsKeptDays), write, "Days records are kept",
+        {...typedNumber(field, String(config.recordsKeptDays), write, "Record Retention (Days)",
           `a whole number from ${DAYS_KEPT.min} to ${DAYS_KEPT.max}`)} />
     </SettingRow>
   );
@@ -239,7 +239,7 @@ function LogoutAll({ onResult }: { onResult: (ok: boolean) => void }) {
   return (
     <AskFirstButton on="tools" icon={<LogOut size={18} aria-hidden />} label="Log Out All"
       tip={null} shortOnPhone
-      ask={{ question: "Log out every device?", message: "This one too: each signs in again with its PIN.", confirmLabel: "Log out all" }}
+      ask={{ question: "Log Out All Devices?", message: "All devices, including this one, will require a new sign-in with PIN.", confirmLabel: "Log Out All" }}
       onConfirm={async () => onResult(await logoutAll())}>Log Out All</AskFirstButton>
   );
 }
@@ -259,7 +259,7 @@ export function HeaderActions({ glbUpload, logout }: {
     <>
       {/* ⚠️ ONE GROUP IN THE THEME CONTROL'S LOOK (owner, 2026-11-06: Advanced Settings' header buttons were filled
           squares beside Settings' pill): the one tool group (.tool-group), each word hidden on a phone */}
-      <ToolGroup label="The model and the sessions">
+      <ToolGroup label="Model and Sessions">
       {glbUpload && (
         <HoverCard card={<CentralModelInfo addonCfg={glbUpload.addonCfg} loadedModel={glbUpload.loadedModel} />}>
           <UploadModelButton upload={glbUpload} tool tip={null} />
@@ -267,8 +267,8 @@ export function HeaderActions({ glbUpload, logout }: {
       )}
       {logout && (
         <HoverCard card={<>
-          <strong>Log Out All</strong> signs every device out at once, this one too. Use it if a device went missing or a
-          passcode was seen by someone who shouldn't have it.
+          <strong>Log Out All</strong> ends the session of every device immediately, including this one. Recommended
+          when a device is lost or a passcode is disclosed to an unauthorized person.
         </>}>
           {logout}
         </HoverCard>
@@ -342,13 +342,13 @@ function AdvancedSettings({ onBack, viewHeadingDeg, mapKeys }: Props) {
         tabs={TABS}
         active={tab}
         onSelect={setTab}
-        label="Settings sections"
+        label="Settings Sections"
         panelId="advanced-panel"
       />
 
       <div className="modal-body" {...tabPanel("advanced-panel", TABS.find((t) => t.id === tab)?.label)}>
         <UploadProblem upload={glbUpload} />
-        {logoutFailed && <ProblemLine>Could not reach the server, no session was signed out.</ProblemLine>}
+        {logoutFailed && <ProblemLine>The server is not responding. No session was ended.</ProblemLine>}
 
         {tab === "villa" && (
           <>
@@ -358,7 +358,7 @@ function AdvancedSettings({ onBack, viewHeadingDeg, mapKeys }: Props) {
             {/* directly under Maintenance mode, no heading of its own (owner, 2026-12-06); its tip says it is
                 this device's choice only */}
             <PicturesOnThisDevice />
-            <TipTitle title="Villa location" tip="Drives the sun's position, and day and night, for this villa." />
+            <TipTitle title="Villa Location" tip="Determines the sun's position and the day and night cycle of this villa." />
             {/* Latitude, Longitude and the north offset on ONE line where there is room; on a phone the two
                 coordinates share a line and the offset takes the next (owner, 2026-10-22) */}
             <div className="villa-location-row">
@@ -378,21 +378,21 @@ function AdvancedSettings({ onBack, viewHeadingDeg, mapKeys }: Props) {
                 and a "Show all" beneath (`common/TruncatedList`), which
                 answers "how many devices does this villa have" by looking
                 rather than by clicking. */}
-            <ConfigEditor title="Auto-detected entity settings" tip={<>
+            <ConfigEditor title="Detected Device Configuration" tip={<>
               {/* ⚠️ TWO SHORT SENTENCES (owner, 2026-11-06: nine lines no one reads at a glance) */}
-              Every device the 3D villa can show, with its settings. Pick a list above; type in the search to find a
-              device, or to prepare one whose 3D object is not in the model yet.
+              All devices available in the 3D villa, with their configuration. Select a list above; use the search to
+              locate a device or to prepare one whose 3D object is not yet in the model.
             </>} />
 
-            <GroupedDevices title="Grouped devices" tip={<>
-              Several devices that are really one, such as a sensor for temperature and humidity, shown as one badge on
-              the map. The first device keeps the badge; the others show in its window.
+            <GroupedDevices title="Grouped Devices" tip={<>
+              Several devices representing a single unit, such as a temperature and humidity sensor, displayed as one
+              badge on the map. The first device holds the badge; the others are listed in its window.
             </>} />
 
-            <UnavailableByDesign title="Unavailable by design" tip={<>
-              Devices, or parts of one, whose "unavailable" is normal: a battery door sensor that sleeps between
-              reports, or a camera's control it never uses, such as Move to Preset with no preset saved. VESTA shows
-              what each one last reported, or nothing, and never counts it as lost.
+            <UnavailableByDesign title="Unavailable by Design" tip={<>
+              Devices or device functions whose "unavailable" state is normal: a battery door sensor in standby
+              between reports, or an unused camera control, such as Move to Preset with no preset saved. VESTA
+              displays the last reported value, if any, and never counts them as lost.
             </>} />
           </>
         )}
@@ -401,10 +401,10 @@ function AdvancedSettings({ onBack, viewHeadingDeg, mapKeys }: Props) {
 
         {tab === "system" && (
           <>
-            <TipTitle title="Maintenance records" tip={<>
-              How many days faults, tickets, attachments and messages are kept: photos, repaired faults, work done, money
-              spent and messages older than this are deleted. 0 keeps them for ever, up to {DAYS_KEPT.max} days
-              otherwise; a task's latest completion is always kept.
+            <TipTitle title="Maintenance Records" tip={<>
+              Retention period, in days, of faults, tickets, attachments and messages. Older photos, repaired faults,
+              completed work, expenses and messages are deleted. 0 retains them indefinitely; the maximum is {DAYS_KEPT.max}
+              {" "}days otherwise. The latest completion of a task is always retained.
             </>} />
             <RecordsKept />
 
@@ -416,9 +416,9 @@ function AdvancedSettings({ onBack, viewHeadingDeg, mapKeys }: Props) {
                 text, so it is not drawn for a profile it would refuse */}
             {administers && (
               <>
-                <TipTitle title="Device telemetry" tip={<>
-                  What every device that opens VESTA has reported, newest first: load times, errors and pauses.
-                  Copy and Download give every detail; Clear empties the list.
+                <TipTitle title="Device Telemetry" tip={<>
+                  Load times, errors and pauses reported by every device running VESTA, newest first. Copy and
+                  Download include all details; Clear deletes all entries.
                 </>} />
                 <TelemetryPanel />
               </>

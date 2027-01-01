@@ -87,7 +87,7 @@ ck("Ask VESTA where the page cannot record says no hold", asks.every((b) => attr
 console.log("\n  the Quick tips name the buttons with a hold this screen draws:");
 const tipsLine = (html) => /Press and hold (.+?) to do more\./.exec(text(html).replace(/\|/g, ""))?.[1] ?? null;
 const named = (line) => line?.split(/, | or /) ?? [];
-const drawn = [...(home ? ["Home"] : []), "Rooms", ...(familyButtons.length ? ["a family button"] : []),
+const drawn = [...(home ? ["Home"] : []), "Rooms", ...(familyButtons.length ? ["a category button"] : []),
   ...(askTalks ? ["Ask VESTA"] : [])];
 const ownerTips = await drawAs("owner", h(FirstRunTips, { onClose() {}, places: { has3d: !!home, families: familyButtons.length } }));
 const ownerLine = tipsLine(ownerTips);

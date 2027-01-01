@@ -72,7 +72,7 @@ export default function AskDialog({
     // The field is REQUIRED when present: an empty answer is a cancel that
     // looks like a confirm, and the native prompt returning "" for both is
     // exactly the ambiguity this replaces.
-    if (input && !trimmed) { setError("Please enter a name."); return; }
+    if (input && !trimmed) { setError("A name is required."); return; }
     const rejection = onConfirm(trimmed);
     if (typeof rejection === "string") { setError(rejection); return; }
   };

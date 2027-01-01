@@ -238,7 +238,7 @@ export function labelField(
     return { value: withoutFileMarker(entityId, storedLabel), placeholder: "Name" };
   }
   const shown = displayLabelFor(entityId, undefined, friendlyName);
-  return { value: "", placeholder: `${shown}, from ${friendlyName?.trim() ? "its device name" : "its entity id"}` };
+  return { value: "", placeholder: `${shown}, from ${friendlyName?.trim() ? "the device name" : "the entity ID"}` };
 }
 
 /**

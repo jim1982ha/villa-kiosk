@@ -51,7 +51,7 @@ const B = seen("switch.pool_pump", { state: "on",
 // its amber "!", and its window says why in a link line to the Schedule tab, never a second card of the task
 ck("  ...a pump with only late maintenance: its badge keeps the amber \"!\"; its window a link line naming the task, no card",
    B.mark === "fault" && B.markTone === "warn" && B.cardTone === null
-   && JSON.stringify(B.late) === JSON.stringify(["Maintenance late: Clean pool pump filter"]), B);
+   && JSON.stringify(B.late) === JSON.stringify(["Maintenance Overdue: Clean pool pump filter"]), B);
 
 const C = seen("lock.front", { state: "unlocked", tickets: [ticket("t2", "lock.front", "Front door unlocked")] });
 // owner, 2026-10-26: an unlocked door is in use, not an alarm — its alert is the one problem, amber everywhere
@@ -125,7 +125,7 @@ ck("  ...nothing wrong: no mark, no sign, no card", E.mark === null && E.sign ==
   const button = cockpitButtonFor(att, { entities, entityMap, resolvedRooms: { [id]: "Cellar" }, fmData });
   // owner, 2026-12-18 ("why does the room is `other` here"): a hidden device's card says its room, as any card does
   ck("a hidden device: its fault is still a Cockpit card, in the device's room, opening nothing; its late task counted in the late tasks' line",
-     JSON.stringify(cards.map((c) => c.title).sort()) === JSON.stringify(["1 maintenance task late", "Old lock battery low"])
+     JSON.stringify(cards.map((c) => c.title).sort()) === JSON.stringify(["1 maintenance task overdue", "Old lock battery low"])
        && cards.every((c) => c.opens === null) && cards.find((c) => c.title === "Old lock battery low")?.room === "Cellar", cards);
   ck("  ...counted as any problem, and still no badge mark and no window sign: the hidden device itself has none",
      button.count === att.attentionGroups.length && button.level === "warn" && !deviceIssues(att.attentionGroups).amber.has(id)

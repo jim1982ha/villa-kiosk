@@ -116,11 +116,11 @@ export default function TelemetryPanel() {
     try {
       const r = await backendFetch(ingressPath(`telemetry${clear ? "?clear=1" : ""}`),
         { credentials: "same-origin" });
-      if (r.status === 404) { setError("This version of VESTA keeps no telemetry yet."); setEvents([]); return; }
+      if (r.status === 404) { setError("Telemetry is not available in this version of VESTA."); setEvents([]); return; }
       // a refusal says the add-on's own reason (utils/storeSave refusalOf), never one guessed from the status
       if (!r.ok) {
         const why = await refusalOf(r);
-        setError(why ? `The server refused: ${why}` : `Couldn't load telemetry (HTTP ${r.status}).`);
+        setError(why ? `Request rejected by the server: ${why}` : `Loading telemetry failed (HTTP ${r.status}).`);
         // ⚠️ A FAILED READ KEEPS THE LIST ON SCREEN: a Refresh that could not reach the server used to wipe it
         setEvents((e) => e ?? []);
         return;
@@ -135,7 +135,7 @@ export default function TelemetryPanel() {
       // Download are next to the button for keeping it.
       setEvents(clear ? [] : Array.isArray(d.events) ? [...d.events].reverse() : []); // newest first
     } catch {
-      setError("Couldn't reach the server.");
+      setError("The server is not responding.");
       setEvents((e) => e ?? []);
     } finally {
       setBusy(false);
@@ -151,7 +151,7 @@ export default function TelemetryPanel() {
   const asJson = useCallback(() => JSON.stringify(events ?? [], null, 2), [events]);
 
   const copyAll = useCallback(async () => {
-    if (!(await copyText(asJson()))) { setNotice("Could not copy, use Download instead."); return; }
+    if (!(await copyText(asJson()))) { setNotice("Copy failed. Use Download instead."); return; }
     setCopied(true);
     setTimeout(() => setCopied(false), SHORT_NOTICE_MS);
   }, [asJson]);
@@ -161,7 +161,7 @@ export default function TelemetryPanel() {
   /** Copy a diagnostic's result where it was asked for, and say whether it landed. */
   const copyResult = useCallback(async (text: string, what: string) => {
     setNotice(await copyText(text) ? `${what} copied to the clipboard.`
-      : `${what} is ready, the browser refused to copy it automatically, use its Copy button.`);
+      : `${what} is available. Automatic copy was blocked by the browser; use the Copy button.`);
   }, []);
   /** "Diagnose ▾": ONE button for this device's report and the frame-cost probe (owner, 2026-10-14). */
   const [diagOpen, setDiagOpen] = useState(false);
@@ -173,7 +173,7 @@ export default function TelemetryPanel() {
     setDiagOpen(false);
     const text = buildReport(null);
     setSelfReport(text);
-    void copyResult(text, "Device report");
+    void copyResult(text, "Device Report");
   }, [copyResult]);
 
   /** Save to a file — for a log too big to paste comfortably, and so it can be
@@ -195,9 +195,9 @@ export default function TelemetryPanel() {
     setProbeText(null);
     try {
       const rows = await runRegisteredProbe();
-      const text = rows ? formatProbe(rows) : "No scene is loaded to measure.";
+      const text = rows ? formatProbe(rows) : "No scene is loaded for measurement.";
       setProbeText(text);
-      if (rows) void copyResult(text, "Frame-cost probe");
+      if (rows) void copyResult(text, "Frame-Cost Probe");
     } catch (err) {
       setProbeText(`Probe failed: ${(err as Error).message}`);
     } finally {
@@ -214,21 +214,21 @@ export default function TelemetryPanel() {
       {/* ⚠️ ICONS ONLY ON A PHONE (owner, 2026-10-14): six labelled buttons overflowed their pills there; each keeps
           its name as aria-label and title. ⚠️ THE ONE TOOL GROUP (owner, 2026-11-06: outlined squares here, filled squares
           in the header): Advanced Settings' header's look (.tool-group), each word hidden on a phone. */}
-      <ToolGroup label="Device telemetry" className="telemetry-actions">
+      <ToolGroup label="Device Telemetry" className="telemetry-actions">
         <Button on="tools" icon={<RefreshCw size={16} aria-hidden />} label="Refresh"
-          tip="Re-read the events from the server"
+          tip="Reload the events from the server"
           shortOnPhone onClick={() => void load()} disabled={busy}>Refresh</Button>
         <Button on="tools" icon={copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />} label="Copy"
-          tip="Copy every event, every field, as JSON" shortOnPhone onClick={() => void copyAll()} disabled={busy || !events?.length}>
+          tip="Copy all events and fields as JSON" shortOnPhone onClick={() => void copyAll()} disabled={busy || !events?.length}>
           {copied ? "Copied" : "Copy"}
         </Button>
         <Button on="tools" icon={<Download size={16} aria-hidden />} label="Download"
-          tip="Save every event as a .json file"
+          tip="Save all events as a .json file"
           shortOnPhone onClick={downloadAll} disabled={busy || !events?.length}>Download</Button>
         {/* it erases what nothing brings back: it asks first, as every such button (owner, 2026-11-10) */}
         <AskFirstButton on="tools" icon={<Trash2 size={16} aria-hidden />} label="Clear" shortOnPhone
-          tip="Erase every event the server keeps. Copy or Download first if you want to keep them."
-          ask={{ question: "Erase every event?", message: "Nothing brings them back.", confirmLabel: "Erase", danger: true }} onConfirm={() => load(true)} disabled={busy}>Clear</AskFirstButton>
+          tip="Delete all events stored on the server. Use Copy or Download beforehand to retain them."
+          ask={{ question: "Delete All Events?", message: "This action cannot be undone.", confirmLabel: "Delete", danger: true }} onConfirm={() => load(true)} disabled={busy}>Clear</AskFirstButton>
         {/* THIS device, right now, and the frame-cost probe — one "Diagnose" menu (owner, 2026-10-14), each result
             copied where the button was pressed.
             The device report is the one ErrorReport shows after a crash — same builder, so the two cannot describe
@@ -237,20 +237,20 @@ export default function TelemetryPanel() {
             has a console — nor, inside the companion app or an installed PWA, a URL `?debug` can be added to. */}
         <div className="telemetry-diag" ref={diagRef}>
           <Button on="tools" icon={<Stethoscope size={16} aria-hidden />} label="Diagnose"
-            tip="This device's report, or the frame-cost probe" shortOnPhone menu aria-expanded={diagOpen}
+            tip="Device Report or Frame-Cost Probe" shortOnPhone menu aria-expanded={diagOpen}
             disabled={probing} onClick={() => setDiagOpen((o) => !o)}>
             {probing ? "Measuring…" : "Diagnose"}
           </Button>
           {diagOpen && (
             <Menu className="hud-menu telemetry-diag-menu" label="Diagnose" onClose={closeDiag}>
               <button role="menuitem" className="menu-item" onClick={runDevice}
-                data-tip="This device right now, screen, viewport, WebGL caps, loaded model">
-                <Stethoscope size={18} /> <span>This device</span>
+                data-tip="Current state of this device: screen, viewport, WebGL capabilities, loaded model">
+                <Stethoscope size={18} /> <span>Device Report</span>
               </button>
               <button role="menuitem" className="menu-item" onClick={() => void runProbe()}
                 disabled={!probeAvailable()}
-                data-tip="Re-times the frame with the badges, lights, image-based lighting and geometry removed one at a time. About 15 seconds, during which the villa will look wrong.">
-                <Activity size={18} /> <span>Frame-cost probe</span>
+                data-tip="Measures the frame with the badges, lights, image-based lighting and geometry removed one at a time. Duration: about 15 seconds, during which the villa display is altered.">
+                <Activity size={18} /> <span>Frame-Cost Probe</span>
               </button>
             </Menu>
           )}
@@ -260,9 +260,9 @@ export default function TelemetryPanel() {
       {probeText && (
         <div className="field">
           <label className="eyebrow row spread">
-            Frame cost on this device, what each thing was costing
+            Frame Cost on This Device, by Component
             <Button icon={<Copy size={14} />}
-              onClick={() => void copyResult(probeText, "Frame-cost probe")}> Copy</Button>
+              onClick={() => void copyResult(probeText, "Frame-Cost Probe")}> Copy</Button>
           </label>
           <pre className="diag-report">{probeText}</pre>
         </div>
@@ -271,10 +271,10 @@ export default function TelemetryPanel() {
       {selfReport && (
         <div className="field">
           <label className="eyebrow row spread">
-            This device, screen, viewport, WebGL, model
+            Device Report: Screen, Viewport, WebGL, Model
             <span className="row" style={{ gap: 6 }}>
               <Button icon={<Copy size={14} />}
-                onClick={() => void copyResult(selfReport, "Device report")}> Copy</Button>
+                onClick={() => void copyResult(selfReport, "Device Report")}> Copy</Button>
               <Button onClick={() => setSelfReport(null)}>Hide</Button>
             </span>
           </label>
@@ -286,7 +286,7 @@ export default function TelemetryPanel() {
       {events === null && busy && <div className="muted body-text">Loading…</div>}
       {!error && events?.length === 0 && (
         <div className="muted body-text">
-          Nothing reported yet.
+          No Records Available
         </div>
       )}
 

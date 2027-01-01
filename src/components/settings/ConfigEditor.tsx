@@ -132,8 +132,8 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
   // ready the moment a model with an object named after it is uploaded; an id the villa's system does not have yet is
   // prepared too. A device in either list says which, and picking it shows that list narrowed to it.
   const offer: AddOffer = {
-    placeOf: (id) => (config.entityMap[id] ? "On the map" : offMapSet.has(id) ? "Not on the map" : null),
-    addWords: "Prepare it", exactWords: (d) => `Prepare ${d}`, ahead: (id) => `Prepare “${id}”`,
+    placeOf: (id) => (config.entityMap[id] ? "On the Map" : offMapSet.has(id) ? "Not on the Map" : null),
+    addWords: "Prepare", exactWords: (d) => `Prepare ${d}`, ahead: (id) => `Prepare “${id}”`,
   };
   const addDevice = (id: string) => { edit(addMapping(id, entities[id])); setView("on"); setSearch(""); };
   const found = (id: string) => { setView(config.entityMap[id] ? "on" : "off"); setSearch(id); };
@@ -159,8 +159,8 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
       <TipTitle title={title} tip={tip} after={
         <SectionViewButtons title={title} views={{
           items: [
-            { key: "on", words: `${allRows.length} on the map` },
-            { key: "off", words: `${offMap.length} not on the map` },
+            { key: "on", words: `${allRows.length} on the Map` },
+            { key: "off", words: `${offMap.length} Not on the Map` },
           ],
           shown: view, onShow: (k) => setView(k as ListView),
         }} />
@@ -171,9 +171,8 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
           <div>
             <strong>{countOf(staleIds.length, "entity", "entities")} no longer exist{staleIds.length === 1 ? "s" : ""}.</strong>
             <div className="muted body-text" style={{ marginTop: 2 }}>
-              These entities no longer exist and the 3D model no longer
-              names them (they came from an earlier model, or were added by hand).
-              They do nothing except clutter this list.
+              These entities are no longer referenced by the 3D model. They originate from an earlier model or a
+              manual entry and have no function.
             </div>
           </div>
           <Button onClick={removeStale}>
@@ -183,10 +182,10 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
       )}
 
       {/* the list's one field (SearchOrAdd), as every list of Devices and Villa */}
-      <SearchOrAdd query={search} onQuery={setSearch} placeholder="Search, or a device to prepare…"
+      <SearchOrAdd query={search} onQuery={setSearch} placeholder="Search or prepare a device…"
         offer={offer} onAdd={addDevice} onFound={found} />
 
-      {view === "on" && allRows.length === 0 && <EmptyLine>No auto-detected entities yet.</EmptyLine>}
+      {view === "on" && allRows.length === 0 && <EmptyLine>No Records Available</EmptyLine>}
 
       {/* a 3D object whose entity is gone: a card like every device's, its state "No such entity", its one action in
           its bar (owner, 2026-11-06: every record of Settings is the Cockpit's card) */}
@@ -194,14 +193,14 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
         <div className="fm-list settings-cards">
           {orphans.map((id) => (
             <EntityCard key={id} entityId={id}
-              status={{ text: "No such entity", tone: "tone-warn" }}
+              status={{ text: "Entity Not Found", tone: "tone-warn" }}
               // what it means is its state's (i), never a visible paragraph (owner, 2026-10-22)
-              statusTip="A 3D object in the model is named after it, so it shows as missing everywhere. If the entity was renamed, point the object at its new name; otherwise rename or remove the object in the model."
+              statusTip="A 3D object in the model carries this name, so the entity is reported as missing. If the entity was renamed, assign the object to the new name; otherwise rename or remove the object in the model."
               body={<EntityPicker value={repointTo[id]} onChange={(v) => setRepointTo((m) => ({ ...m, [id]: v }))}
-                placeholder="The entity this 3D object is now…" />}
+                placeholder="Select the replacement entity…" />}
               actions={
                 <Button icon={<Link2 size={16} aria-hidden />} className="fm-bar-main"
-                  disabled={!repointTo[id] || repointTo[id] === id} onClick={() => repoint(id)}>Point it there</Button>
+                  disabled={!repointTo[id] || repointTo[id] === id} onClick={() => repoint(id)}>Assign Entity</Button>
               } />
           ))}
         </div>
@@ -234,7 +233,7 @@ export default function ConfigEditor({ title, tip, initialSearch }: { title: str
       {view === "on" && <ShowAll list={shown} noun="entity" plural="entities" />}
 
       {/* the devices no 3D object shows: the same card, its "3D object" field empty; an object picked puts it on the map */}
-      {view === "off" && (offMap.length === 0 ? <EmptyLine>Every device is on the map.</EmptyLine>
+      {view === "off" && (offMap.length === 0 ? <EmptyLine>All devices are on the map.</EmptyLine>
         : narrowed && offFound.length === 0 ? <SearchEmpty query={search} noun="device" offer={offer} onAdd={addDevice} /> : (
         <div className="fm-list settings-cards">
           {offShown.visible.map((id) => (
@@ -288,9 +287,9 @@ export function useObjectEdits(onMoved?: (to: string) => void) {
     const name = nameRef.current(id), toName = nameRef.current(to);
     const objects = objectsRef.current.get(id) ?? [];
     ask({
-      question: "Move to another entity?",
-      message: `${name}'s ${objects.length === 1 ? "3D object" : "3D objects"} (${objects.join(", ")}) and settings move to ${toName} (${to}). ${id} leaves the map.`,
-      confirmLabel: "Move it",
+      question: "Reassign Entity?",
+      message: `${name}'s ${objects.length === 1 ? "3D object" : "3D objects"} (${objects.join(", ")}) and settings will be transferred to ${toName} (${to}). ${id} will be removed from the map.`,
+      confirmLabel: "Reassign",
       run: () => pointAt(id, to),
     });
   }, [ask, pointAt]);

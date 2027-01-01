@@ -35,8 +35,8 @@ export default function UnavailableByDesign({ title, tip, start }: {
   const shown = useMemo(() => ids.filter((id) => deviceMatches(id, search, src)), [ids, search, src]);
   const { hit, marked, listRef } = useSearchHit();
   const offer: AddOffer = {
-    placeOf: (id) => (ids.includes(id) ? "On the list" : null),
-    addWords: "Add to the list", exactWords: (d) => `Add ${d} to the list`,
+    placeOf: (id) => (ids.includes(id) ? "On the List" : null),
+    addWords: "Add to List", exactWords: (d) => `Add ${d} to List`,
   };
   const add = (id: string) => { set(id, true); setSearch(""); hit(id); };
   const showOne = (id: string) => { setSearch(id); hit(id); };
@@ -44,7 +44,7 @@ export default function UnavailableByDesign({ title, tip, start }: {
   // each device an EntityCard (owner, 2026-11-06): its name, its id, its ✕ at its strip's right
   return (
     <Fold title={title} tip={tip} summary={countOf(ids.length, "device")} startOpen={start?.open}>
-      <SearchOrAdd query={search} onQuery={(q) => { setSearch(q); hit(null); }} placeholder="Search, or a device to add…"
+      <SearchOrAdd query={search} onQuery={(q) => { setSearch(q); hit(null); }} placeholder="Search or add a device…"
         offer={offer} onAdd={add} onFound={showOne} startOpen={start?.picking} />
       {shown.length === 0 && search.trim() !== "" && (
         <SearchEmpty query={search} noun="device on the list" offer={offer} onAdd={add} />
@@ -54,7 +54,7 @@ export default function UnavailableByDesign({ title, tip, start }: {
           {shown.map((id) => (
             <EntityCard key={id} entityId={id} lead={<Moon size={16} aria-hidden />}
               tone={marked(id)}
-              remove={{ label: `Take ${name(id)} off Unavailable by design`, run: () => set(id, false) }} />
+              remove={{ label: `Remove ${name(id)} from Unavailable by Design`, run: () => set(id, false) }} />
           ))}
         </div>
       )}

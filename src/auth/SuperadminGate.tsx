@@ -159,7 +159,7 @@ function SuperadminPrompt({
             </div>
             {intent.detail && <p className="superadmin-prompt-detail">{intent.detail}</p>}
             <ProblemLine className="superadmin-prompt-note">
-              No superadmin code is set for this installation, so {intent.change ? "this cannot be changed" : "records cannot be erased"}. It is set in the VESTA app&apos;s options, in the villa&apos;s system.
+              No superadmin code is defined for this installation; {intent.change ? "this cannot be changed" : "records cannot be erased"}. The code is defined in the VESTA app&apos;s options, in the villa&apos;s system.
             </ProblemLine>
             <Button onClick={onCancel}>Close</Button>
           </>
@@ -168,10 +168,10 @@ function SuperadminPrompt({
             // ⚠️ WHAT THE CODE WILL DO IS THE PAD'S OWN TITLE (owner, 2026-12-31: a ticket erased by a code given to correct a
             // name): "Authorisation required" was the large line for both, what differed in small words above the card
             roleLabel={intent.title}
-            subtitle={`${intent.detail ? `${intent.detail.replace(/\.$/, "")}. ` : ""}${intent.change ? "" : "Gone for good, with any photos. "}Enter the ${SUPERADMIN_PIN_LENGTH}-digit superadmin code`}
+            subtitle={`${intent.detail ? `${intent.detail.replace(/\.$/, "")}. ` : ""}${intent.change ? "" : "Permanent deletion, including any photos. "}Enter the ${SUPERADMIN_PIN_LENGTH}-digit superadmin code`}
             length={SUPERADMIN_PIN_LENGTH}
             backLabel="Cancel"
-            helpText={`This code is held by whoever is accountable for the villa's records. It authorises this one ${intent.change ? "change" : "deletion"} and nothing else.`}
+            helpText={`This code is held by the person accountable for the villa's records. It authorises this ${intent.change ? "change" : "deletion"} only.`}
             onSubmit={onSubmit}
             onAccepted={onAccepted}
             onBack={onCancel}

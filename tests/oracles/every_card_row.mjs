@@ -124,10 +124,10 @@ ck("each kind that has a state says it; a ticket's, its stage, who took it its w
     onRaiseTicket() {}, onOpenTab: (t) => tapped.push(t) }));
   const link = draws(true), words = draws(false);
   ck("the late tasks (one never done, one overdue): ONE line of Open issues with their count, a link, never a card",
-     lateLine.card.title === "2 maintenance tasks late" && lateLine.card.linksTo === "schedule"
-     && !/fm-record-card|<button[^>]*class="btn/.test(link) && /<button type="button" class="fm-text-link">2 maintenance tasks late<\/button>/.test(link)
+     lateLine.card.title === "2 maintenance tasks overdue" && lateLine.card.linksTo === "schedule"
+     && !/fm-record-card|<button[^>]*class="btn/.test(link) && /<button type="button" class="fm-text-link">2 maintenance tasks overdue<\/button>/.test(link)
      && lateLine.card.lines.every((l) => l.actions.length === 0), link);
-  ck("  ...its words alone for a profile without the Schedule tab", !/button/.test(words) && /2 maintenance tasks late/.test(words), words);
+  ck("  ...its words alone for a profile without the Schedule tab", !/button/.test(words) && /2 maintenance tasks overdue/.test(words), words);
   ck("  ...no task is a line of its own", !items.some((i) => i.kind === "schedule" && i.id !== "schedule:late"), items.map((i) => i.id));
 }
 {

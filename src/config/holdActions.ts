@@ -38,20 +38,20 @@ export const holdHint = (c: HoldControl) =>
 
 /** The app icon at the top left (hud/useHomeAnchor), on the 3D view. */
 export const HOME: HoldControl = {
-  name: "Home", tap: "for this device's default view", hold: "to set it to the current view", keys: true,
+  name: "Home", tap: "to display this device's default view", hold: "to save the current view as default", keys: true,
   rightClick: true, called: { words: "Home", proper: true },
 };
 
 /** The Rooms button (the grid icon, left column): a tap opens the ring of floors, a hold the Rooms window. */
 export const ROOMS: HoldControl = {
-  name: "Rooms", tap: "for the floors", hold: "for the list of every room", keys: true,
+  name: "Rooms", tap: "to display the floors", hold: "to list all rooms", keys: true,
   called: { words: "Rooms", proper: true },
 };
 
 /** A floor on the Rooms ring (RadialRoomMenu): its own name is its label. */
-export const FLOOR: HoldControl = { tap: "to show this floor", hold: "to list its rooms", keys: true };
+export const FLOOR: HoldControl = { tap: "to display this floor", hold: "to list its rooms", keys: true };
 
-const FAMILY_BUTTON: HoldName = { words: "a family button", proper: false };
+const FAMILY_BUTTON: HoldName = { words: "a category button", proper: false };
 
 /** A family's button in the top bar: a tap shows or hides its devices on the map, a hold lists them. */
 export const family = (label: string, hidden: boolean): HoldControl => ({
@@ -62,7 +62,7 @@ export const family = (label: string, hidden: boolean): HoldControl => ({
 /** Ask VESTA where the page can record (messages/TalkButton): a tap opens the conversation, a hold talks. The hold is
  *  a finger's or the mouse's (the session records while it is down). */
 export const ASK_VESTA: HoldControl = {
-  name: "Ask VESTA", tap: "to open", hold: "to talk", keys: false, called: { words: "Ask VESTA", proper: true },
+  name: "Ask VESTA", tap: "to open", hold: "to speak", keys: false, called: { words: "Ask VESTA", proper: true },
 };
 
 /** Where the buttons with a hold are drawn: the 3D view (the home icon), how many family buttons the top bar has, and

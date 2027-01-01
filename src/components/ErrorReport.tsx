@@ -75,7 +75,7 @@ export default function ErrorReport({ title, hint, detail, actions }: Props) {
 
       <Button onClick={() => setDetailsOpen((o) => !o)}
         style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", gap: 8 }} aria-expanded={detailsOpen}>
-        {detailsOpen ? "Hide" : "Show"} technical details
+        {detailsOpen ? "Hide" : "Show"} Technical Details
       </Button>
 
       {detailsOpen && (
@@ -83,7 +83,7 @@ export default function ErrorReport({ title, hint, detail, actions }: Props) {
           <div>
             <Button look="main" onClick={copy} style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
               {copied ? <Check size={18} /> : <Copy size={18} />}
-              {copied ? "Copied!" : "Copy error details"}
+              {copied ? "Copied" : "Copy Error Details"}
             </Button>
           </div>
 

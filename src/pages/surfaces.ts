@@ -25,7 +25,7 @@ export type Surfaces = Readonly<Record<Surface, boolean>>;
 /** What a window is called on a "Back to …" button. */
 export const SURFACE_LABEL: Readonly<Record<Surface, string>> = {
   rooms: "Rooms", cockpit: "Cockpit", settings: "Settings",
-  configEditor: "Advanced Settings", presence: "Villa presence", vesta: "VESTA",
+  configEditor: "Advanced Settings", presence: "Villa Presence", vesta: "VESTA",
 };
 
 export const NO_SURFACES: Surfaces = {

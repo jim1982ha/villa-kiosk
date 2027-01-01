@@ -120,27 +120,27 @@ const { default: ConfigEditor } = await import("@/components/settings/ConfigEdit
 const { FullScreenAnnouncements } = await import("@/components/settings/MessagesSettings");
 const { default: WhoGetsMessages } = await import("@/components/settings/WhoGetsMessages");
 const { ROLE_LABELS } = await import("@/auth/roles");
-const DEVICES = "Auto-detected entity settings";
+const DEVICES = "Detected Device Configuration";
 /** Devices, the list its title's count `view` shows ("on" the map, "off" it), `search` typed (as a panel's edit opens it). */
 const devices = (view = "on", search) => { globalThis.__view = view; try { return drawIn(h(ConfigEditor, { title: DEVICES, tip: "What it does.", initialSearch: search })); } finally { globalThis.__view = undefined; } };
 
 /** Grouped devices, open, the list its title's count `view` shows ("groups", "suggested"), `search` typed, its field's
  *  list open while `picking` (as a tap opens it). */
 const grouped = (view = "groups", search, picking) =>
-  drawIn(h(GroupedDevices, { title: "Grouped devices", start: { open: true, list: view, search, picking } }));
+  drawIn(h(GroupedDevices, { title: "Grouped Devices", start: { open: true, list: view, search, picking } }));
 /** Unavailable by design, open, `search` typed, its field's list open while `picking`. */
 const asleepList = (search, picking) =>
-  drawIn(h(UnavailableByDesign, { title: "Unavailable by design", start: { open: true, search, picking } }));
+  drawIn(h(UnavailableByDesign, { title: "Unavailable by Design", start: { open: true, search, picking } }));
 // [kind, drawn, its name, its bar's words ("" no bar), its remove's tooltip at its strip's right, or none]
 const KINDS = [
-  ["a device group", grouped(), "Kitchen Temperature", "", "Delete the group Kitchen Temperature"],
-  ["  ...a suggested group, its main action first", grouped("suggested"), "Pool Pump", "Create this group"],   // the device placed first (deviceFolding PLACED_ORDER), never the name that sorts first,
-  ["a device unavailable by design", asleepList(), "Back Door", "", "Take Back Door off Unavailable by design"],
-  ["a device of Devices", devices(), "Pool Pump", "", "Remove Pool Pump's settings"],
+  ["a device group", grouped(), "Kitchen Temperature", "", "Delete group Kitchen Temperature"],
+  ["  ...a suggested group, its main action first", grouped("suggested"), "Pool Pump", "Create Group"],   // the device placed first (deviceFolding PLACED_ORDER), never the name that sorts first,
+  ["a device unavailable by design", asleepList(), "Back Door", "", "Remove Back Door from Unavailable by Design"],
+  ["a device of Devices", devices(), "Pool Pump", "", "Delete configuration of Pool Pump"],
   ["a device not on the map (Devices' second list)", devices("off"), "Ceiling Fan", ""],
-  ["a 3D object whose entity is gone", devices(), "Example Gone Fan", "Point it there"],
-  ["a full-screen announcement", drawIn(h(FullScreenAnnouncements, { value: config.fullScreen, onChange: noop })), "Front gate doorbell", "", "Delete the announcement Front gate doorbell"],
-  ["a chat that gets the messages", drawIn(h(WhoGetsMessages, { languages: {}, onLanguages: noop })), "Example House FM group (notify.example_fm_group)", "", `Take Example House FM group off the ${ROLE_LABELS.ops}'s list`],
+  ["a 3D object whose entity is gone", devices(), "Example Gone Fan", "Assign Entity"],
+  ["a full-screen announcement", drawIn(h(FullScreenAnnouncements, { value: config.fullScreen, onChange: noop })), "Front gate doorbell", "", "Delete announcement Front gate doorbell"],
+  ["a chat that gets the messages", drawIn(h(WhoGetsMessages, { languages: {}, onLanguages: noop })), "Example House FM group (notify.example_fm_group)", "", `Remove Example House FM group from the ${ROLE_LABELS.ops}'s list`],
 ];
 console.log("  every record of Settings is the Cockpit's card:");
 for (const [kind, html, name, action, remove] of KINDS) {
@@ -195,8 +195,8 @@ console.log("\n  the remove icon (owner, 2026-11-06): a press is the button's, S
   };
   const ran = [], opened = [];
   const tree = expand(h(RecordCard, { title: "Kitchen Temperature", onOpen: () => opened.push(1),
-    remove: { label: "Delete the group Kitchen Temperature", run: () => ran.push(1) } }).type({ title: "Kitchen Temperature",
-    onOpen: () => opened.push(1), remove: { label: "Delete the group Kitchen Temperature", run: () => ran.push(1) } }));
+    remove: { label: "Delete group Kitchen Temperature", run: () => ran.push(1) } }).type({ title: "Kitchen Temperature",
+    onOpen: () => opened.push(1), remove: { label: "Delete group Kitchen Temperature", run: () => ran.push(1) } }));
   const button = tree.find((e) => e.type === "button" && /fm-record-remove/.test(e.props.className ?? ""));
   const stopped = [];
   const ev = (k) => ({ stopPropagation: () => stopped.push(k) });
@@ -233,10 +233,10 @@ console.log("\n  one field per list (owner, 2026-11-06): it narrows the list and
   const asleep = (q) => asleepList(q, true);
   const names = (html) => cards(html).map((c) => c.name);
   const SECTIONS = [
-    ["Grouped devices", groups(""), "Search groups, or a device to group…"],
-    ["Unavailable by design", asleep(""), "Search, or a device to add…"],
-    [DEVICES, devices(), "Search, or a device to prepare…"],
-    [`${DEVICES}, not on the map`, devices("off"), "Search, or a device to prepare…"],
+    ["Grouped devices", groups(""), "Search groups or add a device…"],
+    ["Unavailable by design", asleep(""), "Search or add a device…"],
+    [DEVICES, devices(), "Search or prepare a device…"],
+    [`${DEVICES}, not on the map`, devices("off"), "Search or prepare a device…"],
   ];
   for (const [name, html, words] of SECTIONS) {
     // the list's fields: the one shared field, plus the pickers INSIDE its cards (a group's "Add another entity…", a
@@ -249,34 +249,34 @@ console.log("\n  one field per list (owner, 2026-11-06): it narrows the list and
   }
   const kitchen = groups("kitchen");
   ck("Grouped devices: typing narrows the groups, and offers the devices; one in a group says \"In group <its name>\"",
-     JSON.stringify(cards(kitchen).filter((c) => c.bar !== "Create this group").map((c) => c.name)) === JSON.stringify(["Kitchen Temperature"])
+     JSON.stringify(cards(kitchen).filter((c) => c.bar !== "Create Group").map((c) => c.name)) === JSON.stringify(["Kitchen Temperature"])
      && JSON.stringify(offers(kitchen)) === JSON.stringify(["Kitchen Humidity / sensor.example_kitchen_humidity / In group Kitchen Temperature",
        "Kitchen Temperature / sensor.example_kitchen_temperature / In group Kitchen Temperature"]), [names(kitchen), offers(kitchen)]);
   const pool = groups("pool");
-  ck("  ...one in no group \"Create a group\"; no group left: \"No group has '…'\" with the create offer",
-     offers(pool).every((o) => o.endsWith(" / Create a group")) && offers(pool).length === 2
-     && !names(pool).includes("Kitchen Temperature") && /No group has “pool”\./.test(text(pool))
-     && /<button type="button" class="btn">Create a group with Pool Pump Power<\/button>/.test(inside(pool, "search-empty")), [offers(pool), text(inside(pool, "search-empty"))]);
+  ck("  ...one in no group \"Create Group\"; no group left: \"No matching group for '…'\" with the create offer",
+     offers(pool).every((o) => o.endsWith(" / Create Group")) && offers(pool).length === 2
+     && !names(pool).includes("Kitchen Temperature") && /No matching group for “pool”\./.test(text(pool))
+     && /<button type="button" class="btn">Create Group with Pool Pump Power<\/button>/.test(inside(pool, "search-empty")), [offers(pool), text(inside(pool, "search-empty"))]);
   const exact = groups("switch.example_pool_pump");
-  ck("  ...the exact id of a real device in no group: its own row first, \"Create a group with <id>\" (Enter picks it), not repeated",
-     offers(exact)[0] === "! Create a group with switch.example_pool_pump / Pool Pump" && offers(exact).filter((o) => o.includes("switch.example_pool_pump")).length === 1
+  ck("  ...the exact id of a real device in no group: its own row first, \"Create Group with <id>\" (Enter picks it), not repeated",
+     offers(exact)[0] === "! Create Group with switch.example_pool_pump / Pool Pump" && offers(exact).filter((o) => o.includes("switch.example_pool_pump")).length === 1
      && offers(groups("switch.example_no_such_thing")).length === 0, offers(exact));
   ck("  ...cleared: every group again, no suggestion", names(groups("")).includes("Kitchen Temperature") && offers(groups("")).length === 0);
   const door = asleep("door"), lamp = asleep("lamp");
-  ck("Unavailable by design: the same — a device on the list \"On the list\", another \"Add to the list\"; the cards narrowed",
-     JSON.stringify(offers(door)) === JSON.stringify(["Back Door / binary_sensor.example_back_door / On the list"]) && JSON.stringify(names(door)) === JSON.stringify(["Back Door"])
-     && JSON.stringify(offers(lamp)) === JSON.stringify(["Terrace Lamp / light.example_terrace_lamp / Add to the list"]) && names(lamp).length === 0
-     && /No device on the list has “lamp”\./.test(text(lamp)) && />Add Terrace Lamp to the list</.test(lamp), [offers(door), offers(lamp), names(lamp)]);
+  ck("Unavailable by design: the same — a device on the list \"On the List\", another \"Add to List\"; the cards narrowed",
+     JSON.stringify(offers(door)) === JSON.stringify(["Back Door / binary_sensor.example_back_door / On the List"]) && JSON.stringify(names(door)) === JSON.stringify(["Back Door"])
+     && JSON.stringify(offers(lamp)) === JSON.stringify(["Terrace Lamp / light.example_terrace_lamp / Add to List"]) && names(lamp).length === 0
+     && /No matching device on the list for “lamp”\./.test(text(lamp)) && />Add Terrace Lamp to List</.test(lamp), [offers(door), offers(lamp), names(lamp)]);
   // Devices' field narrows the list shown, and prepares a device (it was Bound 3D objects', owner 2026-11-06)
   const at = (q, view) => { globalThis.__view = view; try { return typed("", h(ConfigEditor, { title: DEVICES, initialSearch: q })); } finally { globalThis.__view = undefined; } };
   const pumps = at("pool", "on"), terrace = at("terrace", "on"), prepared = at("light.example_new_lamp", "on"), fan = at("fan", "off");
   ck(`${DEVICES}: the same field narrows the list shown (by a name, a room, or one of its 3D objects)`,
      JSON.stringify(names(pumps)) === JSON.stringify(["Pool Pump", "Pool Pump Power"]) && JSON.stringify(names(at("lamp_kitchen", "on"))) === JSON.stringify(["Terrace Lamp"])
      && JSON.stringify(names(fan)) === JSON.stringify(["Ceiling Fan"]), [names(pumps), names(at("lamp_kitchen", "on")), names(fan)]);
-  ck("  ...and offers its devices: one on the map \"On the map\", one no object shows \"Not on the map\", an id not there yet prepared ahead",
-     JSON.stringify(offers(terrace)) === JSON.stringify(["Terrace Lamp / light.example_terrace_lamp / On the map"])
-     && offers(fan).includes("Ceiling Fan / fan.example_ceiling_fan / Not on the map")
-     && offers(prepared)[0] === "! Prepare “light.example_new_lamp” / not there yet, will activate when it appears", [offers(terrace), offers(fan), offers(prepared)]);
+  ck("  ...and offers its devices: one on the map \"On the Map\", one no object shows \"Not on the Map\", an id not there yet prepared ahead",
+     JSON.stringify(offers(terrace)) === JSON.stringify(["Terrace Lamp / light.example_terrace_lamp / On the Map"])
+     && offers(fan).includes("Ceiling Fan / fan.example_ceiling_fan / Not on the Map")
+     && offers(prepared)[0] === "! Prepare “light.example_new_lamp” / Not found; activated once available", [offers(terrace), offers(fan), offers(prepared)]);
   const { readdirSync } = await import("node:fs");
   const dir = new URL("../../src/components/settings/", import.meta.url);
   const using = readdirSync(dir).filter((f) => /<SearchOrAdd\b/.test(readFileSync(new URL(f, dir), "utf8"))).sort();
@@ -292,15 +292,15 @@ console.log("\n  Devices: its title's counts show its lists:");
   // shown by its group's badge)
   const LISTS = { on: ["Kitchen Temperature", "Pool Pump", "Pool Pump Power"], off: ["Back Door", "Ceiling Fan"] };
   ck("its two counts after its title are the one segmented control, compact, the list shown filled (on the map first)",
-     JSON.stringify(views(head(devices()))) === JSON.stringify([["4 on the map", true], ["2 not on the map", false]])
-     && /^<div class="section-title with-tip">Auto-detected entity settings<span class="title-after"><div class="segmented segmented-compact section-views" role="group" aria-label="Auto-detected entity settings: which list">/.test(head(devices())), [views(head(devices())), head(devices()).slice(0, 200)]);
-  const devicesOf = (html) => cards(html).filter((c) => c.bar !== "Point it there").map((c) => c.name);
+     JSON.stringify(views(head(devices()))) === JSON.stringify([["4 on the Map", true], ["2 Not on the Map", false]])
+     && /^<div class="section-title with-tip">Detected Device Configuration<span class="title-after"><div class="segmented segmented-compact section-views" role="group" aria-label="Detected Device Configuration: List Selection">/.test(head(devices())), [views(head(devices())), head(devices()).slice(0, 200)]);
+  const devicesOf = (html) => cards(html).filter((c) => c.bar !== "Assign Entity").map((c) => c.name);
   ck("  ...each count shows its own list, one at a time",
      Object.entries(LISTS).every(([v, want], i) => { const html = devices(v); const shown = views(head(html)).map(([, s]) => s);
        return shown.filter(Boolean).length === 1 && shown[i] && JSON.stringify(devicesOf(html)) === JSON.stringify(want); }),
      ["on", "off"].map((v) => [views(head(devices(v))), devicesOf(devices(v))]));
   ck("  ...the missing entity's object with the devices on the map, never with those not on it",
-     cards(devices()).some((c) => c.bar === "Point it there") && !cards(devices("off")).some((c) => c.bar === "Point it there"));
+     cards(devices()).some((c) => c.bar === "Assign Entity") && !cards(devices("off")).some((c) => c.bar === "Assign Entity"));
 }
 
 console.log("\n  every card stands out: one edge and shadow, the theme's:");
@@ -327,15 +327,15 @@ console.log("\n  a device of Devices: never folded, no room line, its toggle und
      /card-field-label[^"]*">Type</.test(card) && /card-field-label[^"]*">Name</.test(card) && !/lucide-chevron|aria-expanded|role="button"/.test(inside(card, "device-first-line")), inside(card, "device-first-line"));
   ck("  ...no quiet line (its room)", card !== "" && !/fm-record-meta/.test(card), card);
   // architecture review 2026-12-05: "Show in 3D" is the same On | Off switch as "Confirm before toggling", beside it
-  ck("  ...its id line: the id, then Show in 3D and Confirm before toggling (two On | Off switches); no checkbox, no pencil, no \"3D object: …\"",
+  ck("  ...its id line: the id, then Show in 3D and Confirm Before Switching (two On | Off switches); no checkbox, no pencil, no \"3D Object: …\"",
      /entity-id-text[\s\S]*entity-id-confirm/.test(inside(card, "device-first-line")) && !/type="checkbox"/.test(inside(card, "device-first-line"))
-     && /Show in 3D[\s\S]*Confirm before toggling/.test(inside(card, "entity-id-confirm")) && text(inside(card, "entity-id-text")).replace(/\|/g, "") === "switch.example_pool_pump"
-     && !/lucide-pencil|entity-id-tools|Redirect/.test(html) && !/3D object:/.test(text(html)), inside(card, "device-first-line"));
+     && /Show in 3D[\s\S]*Confirm Before Switching/.test(inside(card, "entity-id-confirm")) && text(inside(card, "entity-id-text")).replace(/\|/g, "") === "switch.example_pool_pump"
+     && !/lucide-pencil|entity-id-tools|Redirect/.test(html) && !/3D Object:/.test(text(html)), inside(card, "device-first-line"));
 }
 
-console.log("\n  a device's \"3D object\" field (owner, 2026-11-21): the model's object, fixed, beside the device that drives it:");
+console.log("\n  a device's \"3D Object\" field (owner, 2026-11-21): the model's object, fixed, beside the device that drives it:");
 {
-  const at = (card) => card.slice(card.indexOf('card-field-label">3D object<'));
+  const at = (card) => card.slice(card.indexOf('card-field-label">3D Object<'));
   // a device on the map with objects: its rows; one with none (or not on the map): the search to add one
   const field = (card) => inside(at(card), "object-rows") || inside(at(card), "group-members");
   if (globalThis.__peek) console.log(field(cards(devices("on", "terrace")).find((c) => c.name === "Terrace Lamp")?.card ?? "").slice(0, 1500));
@@ -346,16 +346,16 @@ console.log("\n  a device's \"3D object\" field (owner, 2026-11-21): the model's
      text(model(lamp)).replace(/\|/g, "") === "[icon]Lamp_Kitchen"
      && /aria-readonly="true"/.test(model(lamp)) && !/<(button|input)/.test(model(lamp))
      && text(model(pump)).replace(/\|/g, "") === "[icon]switch.example_pool_pump", [text(model(lamp)), text(model(pump))]);
-  ck("  ...its hover says which device it showed originally", /data-tip="Originally: Pool Pump"/.test(model(pump))
-     && /data-tip="Originally: Lamp Kitchen"/.test(model(lamp)), [model(pump).slice(0, 200), model(lamp).slice(0, 200)]);
+  ck("  ...its hover says which device it showed originally", /data-tip="Original device: Pool Pump"/.test(model(pump))
+     && /data-tip="Original device: Lamp Kitchen"/.test(model(lamp)), [model(pump).slice(0, 200), model(lamp).slice(0, 200)]);
   // at the right: the device that drives it, a chosen value with its ✕ when re-mapped here, empty with its hint if its own
   const device = (card) => inside(field(card), "object-device");
   const hint = (card) => device(card).match(/placeholder="([^"]*)"/)?.[1]?.replace(/&#x27;/g, "'");
   ck("  ...re-mapped here: this device at the right as a chosen value, with its ✕ (back to the model's own device)",
-     hint(lamp) === "Terrace Lamp" && /config-search-chosen/.test(device(lamp)) && /aria-label="Clear selection/.test(device(lamp)), device(lamp));
-  ck("  ...its own object: the right empty, \"Edit entity…\" (owner, 2026-12-15), no ✕",
-     hint(pump) === "Edit entity…" && !/config-search-chosen/.test(device(pump))
-     && !/aria-label="Clear selection/.test(device(pump)), device(pump));
+     hint(lamp) === "Terrace Lamp" && /config-search-chosen/.test(device(lamp)) && /aria-label="Clear Selection/.test(device(lamp)), device(lamp));
+  ck("  ...its own object: the right empty, \"Select entity…\" (owner, 2026-12-15), no ✕",
+     hint(pump) === "Select entity…" && !/config-search-chosen/.test(device(pump))
+     && !/aria-label="Clear Selection/.test(device(pump)), device(pump));
   const rowsOf = (card) => [...field(card).matchAll(/<button [^>]*class="row picker-option"[^>]*>([\s\S]*?)<\/button>/g)].map((m) => text(m[1].replace(/<wbr\/>/g, "")).replace(/^\||\|$/g, "").replace(/\|/g, " / "));
   globalThis.__open = true;
   const open = cards(devices("on", "terrace")).find((c) => c.name === "Terrace Lamp")?.card ?? "";
@@ -364,14 +364,14 @@ console.log("\n  a device's \"3D object\" field (owner, 2026-11-21): the model's
   const rows = rowsOf(open);
   ck("  ...its search lists the villa's entities, never the device itself",
      rows.length > 0 && rows.some((r) => r.startsWith("Pool Pump / switch.example_pool_pump")) && !rows.some((r) => r.includes("light.example_terrace_lamp")), rows);
-  const objRows = rowsOf(offOpen), firstNothing = objRows.findIndex((r) => r.endsWith("shows nothing yet"));
+  const objRows = rowsOf(offOpen), firstNothing = objRows.findIndex((r) => r.endsWith("Not assigned"));
   ck("  ...a device not on the map's lists the model's objects: those showing a device first, each saying what picking it does",
-     objRows.includes("[icon] / switch.example_pool_pump / shows Pool Pump, moves it here") && firstNothing > 0
+     objRows.includes("[icon] / switch.example_pool_pump / Assigned to Pool Pump, will be reassigned") && firstNothing > 0
      && objRows.every((r) => r.startsWith("[icon] / "))          // each by its cube, as its pill (owner, 2026-11-12)
-     && objRows.slice(firstNothing).every((r) => r.endsWith("shows nothing yet")), objRows);
+     && objRows.slice(firstNothing).every((r) => r.endsWith("Not assigned")), objRows);
   const off = cards(devices("off")).find((c) => c.name === "Ceiling Fan")?.card ?? "";
-  ck("a device not on the map: the same card, its id alone under its name, its \"3D object\" field empty, no box, no bin",
-     text(inside(off, "fm-record-meta")).replace(/\|/g, "") === "fan.example_ceiling_fan" && !/fm-chip-removable|object-row/.test(field(off)) && /placeholder="Add a 3D object…"/.test(field(off))
+  ck("a device not on the map: the same card, its id alone under its name, its \"3D Object\" field empty, no box, no bin",
+     text(inside(off, "fm-record-meta")).replace(/\|/g, "") === "fan.example_ceiling_fan" && !/fm-chip-removable|object-row/.test(field(off)) && /placeholder="Add 3D object…"/.test(field(off))
      && !/type="checkbox"|fm-record-remove/.test(off), off);
   // pin the caller: what the field's add and ✕ write is the edit the model's check drives (mapping_edits.mjs)
   const { elements, parseTsx, propText } = await import("../consistency/jsx.mjs");
@@ -402,7 +402,7 @@ console.log("\n  every card for an entity: its friendly name in its strip, its i
     ck(`${kind}: "${name}" (its entity's name, every screen's) in its strip, "${id}" alone under it`,
        card !== "" && text(inside(card, "fm-record-meta")).replace(/\|/g, "") === id, [cards(html).map((c) => c.name), text(inside(card, "fm-record-meta"))]);
   }
-  const pump = cards(grouped("suggested")).find((c) => c.bar === "Create this group")?.card ?? "";
+  const pump = cards(grouped("suggested")).find((c) => c.bar === "Create Group")?.card ?? "";
   ck("  ...a suggested group: its primary's name, its two ids joined by \"+\"", /\+/.test(text(inside(pump, "fm-record-meta"))) && !/Other|primary/.test(text(inside(pump, "fm-record-meta"))), text(inside(pump, "fm-record-meta")));
   const device = cards(devices()).find((c) => c.name === "Pool Pump")?.card ?? "";
   ck("  ...a device of Devices: its name, its id on its box's line (no second line)", device !== "" && !/fm-record-meta/.test(device), device.slice(0, 200));
@@ -416,10 +416,10 @@ console.log("\n  every card's field: its name in the one column, its control bes
   const FIELDS = [
     ["a device group", grouped(), "Kitchen Temperature", ["Members"]],
     // owner, 2026-11-06: "3D object" first, right under the card's first line, above Type (it was the last)
-    ["a device of Devices (a switch)", devices(), "Pool Pump", ["3D object", "Type", "Category", "Name", "Linked entity", "Automation"]],
-    ["  ...a light, its intensity too", devices("on", "terrace"), "Terrace Lamp", ["3D object", "Type", "Category", "Name", "Intensity", "Linked entity", "Automation"]],
-    ["a device not on the map", devices("off"), "Ceiling Fan", ["3D object"]],
-    ["a full-screen announcement", drawIn(h(FullScreenAnnouncements, { value: config.fullScreen, onChange: noop })), "Front gate doorbell", ["On screen"]],
+    ["a device of Devices (a switch)", devices(), "Pool Pump", ["3D Object", "Type", "Category", "Name", "Linked Entity", "Automation"]],
+    ["  ...a light, its intensity too", devices("on", "terrace"), "Terrace Lamp", ["3D Object", "Type", "Category", "Name", "Intensity", "Linked Entity", "Automation"]],
+    ["a device not on the map", devices("off"), "Ceiling Fan", ["3D Object"]],
+    ["a full-screen announcement", drawIn(h(FullScreenAnnouncements, { value: config.fullScreen, onChange: noop })), "Front gate doorbell", ["Display Time"]],
     ["a chat that gets the messages", drawIn(h(WhoGetsMessages, { languages: {}, onLanguages: noop })), "Example House FM group (notify.example_fm_group)", ["Language"]],
   ];
   for (const [kind, html, name, want] of FIELDS)
@@ -427,7 +427,7 @@ console.log("\n  every card's field: its name in the one column, its control bes
   ck("  ...what a light's fields are for is each name's (i), a tap away: Type, Category, Name, Intensity, Automation",
      JSON.stringify(tipped(devices("on", "terrace"), "Terrace Lamp")) === JSON.stringify(["Type", "Category", "Name", "Intensity", "Automation"]), tipped(devices("on", "terrace"), "Terrace Lamp"));
   const group = cards(grouped()).find((c) => c.name === "Kitchen Temperature")?.card ?? "";
-  ck("  ...a group's members and its \"Add another entity…\" inside its Members field", /card-field-label">Members<\/span><div class="group-members">/.test(group), group);
+  ck("  ...a group's members and its \"Add entity…\" inside its Members field", /card-field-label">Members<\/span><div class="group-members">/.test(group), group);
 }
 
 console.log("\n  Grouped devices: its title's counts show its groups or its suggestions:");
@@ -436,20 +436,20 @@ console.log("\n  Grouped devices: its title's counts show its groups or its sugg
   const head = (html) => inside(html, "with-tip");
   const shown = (html) => cards(html).map((c) => [c.name, c.bar]);
   const groupsHtml = grouped(), suggestedHtml = grouped("suggested");
-  ck("its counts after its title: \"1 group · 1 suggested\", the one segmented control, the groups shown first",
-     JSON.stringify(views(head(groupsHtml))) === JSON.stringify([["1 group", true], ["1 suggested", false]])
-     && /<\/button><span class="title-after"><div class="segmented segmented-compact section-views" role="group" aria-label="Grouped devices: which list">/.test(head(groupsHtml)),
+  ck("its counts after its title: \"1 group · 1 Suggested\", the one segmented control, the groups shown first",
+     JSON.stringify(views(head(groupsHtml))) === JSON.stringify([["1 group", true], ["1 Suggested", false]])
+     && /<\/button><span class="title-after"><div class="segmented segmented-compact section-views" role="group" aria-label="Grouped Devices: List Selection">/.test(head(groupsHtml)),
      [views(head(groupsHtml)), head(groupsHtml).slice(0, 400)]);
   ck("  ...the groups: the groups' cards, no suggestion", JSON.stringify(shown(groupsHtml)) === JSON.stringify([["Kitchen Temperature", ""]]), shown(groupsHtml));
-  ck("  ...the suggested: the suggestion cards, Create this group their main action, no group",
-     JSON.stringify(shown(suggestedHtml)) === JSON.stringify([["Pool Pump", "Create this group"]])
-     && JSON.stringify(views(head(suggestedHtml))) === JSON.stringify([["1 group", false], ["1 suggested", true]]), [shown(suggestedHtml), views(head(suggestedHtml))]);
+  ck("  ...the suggested: the suggestion cards, Create Group their main action, no group",
+     JSON.stringify(shown(suggestedHtml)) === JSON.stringify([["Pool Pump", "Create Group"]])
+     && JSON.stringify(views(head(suggestedHtml))) === JSON.stringify([["1 group", false], ["1 Suggested", true]]), [shown(suggestedHtml), views(head(suggestedHtml))]);
   const typedIn = (q, view) => grouped(view, q);
   ck("  ...the search narrows the list shown (a suggestion found by either of its devices)",
      shown(typedIn("pool pump power", "suggested")).length === 1 && shown(typedIn("pool", "suggested")).length === 1
-     && shown(typedIn("kitchen", "suggested")).length === 0 && /No suggested group has “kitchen”\./.test(text(typedIn("kitchen", "suggested")))
+     && shown(typedIn("kitchen", "suggested")).length === 0 && /No matching suggested group for “kitchen”\./.test(text(typedIn("kitchen", "suggested")))
      && JSON.stringify(shown(typedIn("pool", "groups"))) === "[]", [shown(typedIn("pool", "suggested")), shown(typedIn("kitchen", "suggested"))]);
-  ck("  ...no fold of their own beside \"Show all / Show fewer\" (\"suggested groups\" said nowhere, one fold toggle: the title's)",
+  ck("  ...no fold of their own beside \"Show All / Show Less\" (\"suggested groups\" said nowhere, one fold toggle: the title's)",
      [groupsHtml, suggestedHtml].every((x) => !/suggested group/.test(text(x)) && (x.match(/class="fold-toggle[ "]/g) ?? []).length === 1)
      && !/FoldToggle|showSuggestions/.test(readFileSync(new URL("../../src/components/settings/GroupedDevices.tsx", import.meta.url), "utf8")),
      [groupsHtml, suggestedHtml].map((x) => [text(x).match(/.{0,40}suggested group.{0,40}/)?.[0], (x.match(/class="fold-toggle[ "]/g) ?? []).length]));
@@ -511,12 +511,12 @@ console.log("\n  a device's own settings:");
   const words = (id) => text(drawIn(h(DeviceSettingsFields, { entityId: id })));
   const pump = words("switch.example_pool_pump");
   const at = (w) => pump.indexOf(w);
-  ck("its fields in order: Name, Room, Show together with, More", at("Name") >= 0 && at("Name") < at("Room")
-     && at("Room") < at("Show together with") && at("Show together with") < at("More"), pump);
+  ck("its fields in order: Name, Room, Grouped With, Additional Parameters", at("Name") >= 0 && at("Name") < at("Room")
+     && at("Room") < at("Grouped With") && at("Grouped With") < at("Additional Parameters"), pump);
   ck("  ...its room as the villa resolves it, read only, where it is changed said once, in its (i)",
      pump.includes("|Room|[icon]|Pool|") && !pump.includes("set in the villa's system") && !pump.includes("not here"), pump);
-  ck("  ...\"More\" folded: Type, Category, Linked entity and Automation are not drawn until it is opened",
-     !pump.includes("Type") && !pump.includes("Category") && !pump.includes("Linked entity") && !pump.includes("Automation"), pump);
+  ck("  ...\"Additional Parameters\" folded: Type, Category, Linked entity and Automation are not drawn until it is opened",
+     !pump.includes("Type") && !pump.includes("Category") && !pump.includes("Linked Entity") && !pump.includes("Automation"), pump);
   ck("  ...a device in a group shows the devices it is shown with", words("sensor.example_kitchen_humidity").includes("Kitchen Temperature"));
   const g = config.deviceGroups;
   const applied = (e) => { const r = groupEdit(config, e); return typeof r === "string" ? r : r.deviceGroups; };

@@ -69,7 +69,7 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
         const gated = { pin: true, enabled: true };
         setAccess({ guest: gated, owner: gated, ops: gated });
         if (await signInExpired()) { if (!cancelled) setSignIn(true); return; }
-        if (!cancelled) setGateError("Couldn't load the passcode settings, a passcode will be asked for every profile.");
+        if (!cancelled) setGateError("Loading the passcode settings failed. A passcode is required for every profile.");
       });
     return () => { cancelled = true; };
   }, [role, switching]);
@@ -106,8 +106,8 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
           login(r);
         } else if (res.kind === "signIn") setSignIn(true);
         else if (res.kind === "closed") setGateError(res.text);
-        else if (res.kind === "unavailable") setGateError("Couldn't reach VESTA, please try again.");
-        else setGateError("Couldn't start a session, please try again.");
+        else if (res.kind === "unavailable") setGateError("VESTA is not responding. Retry.");
+        else setGateError("The session could not be started. Retry.");
       }).finally(() => { openingRef.current = false; setOpening(null); });
     } else {
       setPending(r);
@@ -169,7 +169,7 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
             <div className="profile-select">
               <VestaMark size={52} className="profile-mark" />
               <h1 className="profile-title">{resolveSiteTitle(config)}</h1>
-              <p className="profile-sub">Who's using VESTA?</p>
+              <p className="profile-sub">Select Profile</p>
               {signIn ? <SignInAgain className="profile-error" />
                 : <ProblemLine className="profile-error">{gateError}</ProblemLine>}
               <div className="profile-cards">
@@ -189,7 +189,7 @@ export default function ProfileGate({ children }: { children: ReactNode }) {
                       <Icon size={34} aria-hidden="true" />
                       <span className="profile-card-name">{ROLE_LABELS[r]}</span>
                       <span className="profile-card-desc">
-                        {closed ? "No passcode set, not available from here."
+                        {closed ? "No passcode defined. Access not available."
                           : opening === r ? "Signing in…" : ROLE_DESCRIPTIONS[r]}
                       </span>
                     </button>
@@ -219,6 +219,6 @@ function GateLayer({ onClose, children }: { onClose?: () => void; children: Reac
 function SwitchLayer({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   const ref = useModalA11y(onClose);
   return (
-    <div ref={ref} className="auth-screen" role="dialog" aria-modal="true" aria-label="Switch profile">{children}</div>
+    <div ref={ref} className="auth-screen" role="dialog" aria-modal="true" aria-label="Switch Profile">{children}</div>
   );
 }

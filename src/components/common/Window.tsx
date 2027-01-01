@@ -130,7 +130,7 @@ export default function Window({ kind, label, onClose, onEscape, className, laye
         {outside}
       </DialogLayer>
       {asking && (
-        <AskDialog title="Discard what you typed?" message="What you typed here will be lost." confirmLabel="Discard" cancelLabel="Keep"
+        <AskDialog title="Discard Changes?" message="Unsaved entries will be lost." confirmLabel="Discard" cancelLabel="Keep"
           danger onConfirm={discard} onCancel={keep} />
       )}
     </TypedForms.Provider>

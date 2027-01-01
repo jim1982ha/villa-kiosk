@@ -62,9 +62,9 @@ const families = (html) => [...html.matchAll(/aria-label="([^"]+) devices on the
 function villaView(who, { html, threw, said }) {
   console.log(`\n  ${who}:`);
   ck("the app opens (nothing thrown while drawing the first screen)", !threw, threw?.split("\n").slice(0, 3).join(" | "));
-  ck("  ...not the error screen", !text(html).includes("Something went wrong"));
+  ck("  ...not the error screen", !text(html).includes("Processing Error"));
   ck("  ...no part of it gave up with an error", failedBoundaries(html).length === 0, failedBoundaries(html));
-  ck("the villa view, not the profile picker", has(html, "app-root") && !text(html).includes("Who's using VESTA?"));
+  ck("the villa view, not the profile picker", has(html, "app-root") && !text(html).includes("Select Profile"));
   ck("  ...its top bar, the villa's name in it", has(html, "hud-topbar") && text(html).includes("|The Example House|"));
   ck("  ...its bottom bar", has(html, "bottom-bar"));
   ck("  ...the map's slot, loading the villa", mapSlot(html));

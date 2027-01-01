@@ -70,12 +70,12 @@ function EntityMapRow({
   // the map is the same card, its id alone on its first line, its "3D object" field empty.
   return (
     <EntityCard entityId={entryKey} idLine={!mapping} tone={mapping?.disabled ? "device-card-off" : undefined}
-      status={stale ? { text: "No longer exists", tone: "tone-warn" } : undefined}
+      status={stale ? { text: "Entity Not Found", tone: "tone-warn" } : undefined}
       body={mapping
         ? <DeviceFields entryKey={entryKey} mapping={mapping} entity={entity} stale={stale} objects={field} />
         : <CardField label={OBJECT_FIELD}><ObjectsField {...field} /></CardField>}
       // an object the 3D model names is never removed here
-      remove={onRemove && { label: `Remove ${name}'s settings`, run: () => onRemove(entryKey) }} />
+      remove={onRemove && { label: `Delete configuration of ${name}`, run: () => onRemove(entryKey) }} />
   );
 }
 
@@ -88,7 +88,7 @@ function DeviceFields({ entryKey, mapping, entity, stale, objects }: {
   // The show-in-3D toggle is this row's own field; every other field is MappingFields'.
   const { draftField, m } = useMappingDraft(entryKey, mapping);
   return (
-    <div className="device-card" data-tip={stale ? `${m.entityId} no longer exists` : undefined}>
+    <div className="device-card" data-tip={stale ? `${m.entityId} not found` : undefined}>
       <div className="device-first-line">
         <div className="entity-id-display">
           {/* ⚠️ ONE FIRST LINE (owner, 2026-11-05): the id, never more than 2 lines (its whole text on hover), the
@@ -99,9 +99,9 @@ function DeviceFields({ entryKey, mapping, entity, stale, objects }: {
           <span className="entity-id-confirm">
             {/* ⚠️ ONE SWITCH LOOK ON ONE LINE (architecture review, 2026-12-05): "Show in 3D" was a bare checkbox at the
                 line's start beside the "Confirm before toggling" On | Off; both are that switch now, side by side */}
-            <OnOffToggle compact ariaLabel={`Show ${m.entityId} in the 3D view`} className="config-confirm config-show-3d"
+            <OnOffToggle compact ariaLabel={`Display ${m.entityId} in the 3D view`} className="config-confirm config-show-3d"
               on={!m.disabled} onChange={(on) => draftField({ disabled: !on })}
-              title="Show this device in the 3D view (badge, highlight, tap). Turn off for devices modelled but not yet installed."
+              title="Displays this device in the 3D view (badge, highlight, selection). Set to Off for devices modelled but not yet installed."
               icon={<Box size={16} />} label="Show in 3D" />
             <ConfirmToggle m={m} draftField={draftField} />
           </span>

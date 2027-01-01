@@ -13,8 +13,8 @@ import { ingressPath, underIngress } from "@/ha/ingress";
 import { withServiceWorkerBypass } from "@/utils/fetchProgress";
 
 /** What the screens say, and the button. */
-export const SIGN_IN_EXPIRED = "Your remote access sign-in has expired.";
-export const SIGN_IN_AGAIN = "Sign in again";
+export const SIGN_IN_EXPIRED = "The remote access session has expired.";
+export const SIGN_IN_AGAIN = "Sign In Again";
 
 /** Whether a request to VESTA is being redirected away (an access gate's sign-in page) rather than answered: a
  *  same-origin request VESTA answers is never a redirect, so a redirect is the gate. Never inside the villa's own app

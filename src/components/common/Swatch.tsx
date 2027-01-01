@@ -23,9 +23,9 @@ export function OtherColour({ colour, value, onPick }: {
   onPick: (hex: string) => void;
 }) {
   return (
-    <label className="swatch swatch-custom" style={{ background: colour }} data-tip="Another colour">
+    <label className="swatch swatch-custom" style={{ background: colour }} data-tip="Other Colour">
       <Palette size={16} aria-hidden />
-      <input type="color" aria-label="Another colour" value={value} onChange={(e) => onPick(e.target.value)} />
+      <input type="color" aria-label="Other Colour" value={value} onChange={(e) => onPick(e.target.value)} />
     </label>
   );
 }

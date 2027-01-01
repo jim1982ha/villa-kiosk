@@ -215,15 +215,15 @@ ck("  ...and hovering it says when: the nightly check's next run, the Agent's ne
   const line = (closing, now = t1445) => cockpitCard(fault(closing), CADENCE, now).lines[0].closing;
   const waiting = { at: closes.toISOString(), word: "Locked", since: { at: locked.getTime(), before: false } };
   ck("  ...a fault waiting to close says what it reads, since when, and when it closes if it stays so",
-     line(waiting) === `Locked since ${clockTime(locked)} · closes at about ${clockTime(closes)} if it stays locked`
-     && line(waiting, new Date(2026, 9, 21, 14, 50)) === `Locked since ${clockTime(locked)} · closes at the next check if it stays locked`
-     && line({ at: closes.toISOString() }) === `Back to normal · closes at about ${clockTime(closes)} if it stays so`
+     line(waiting) === `Locked since ${clockTime(locked)} · closes at about ${clockTime(closes)} if it remains locked`
+     && line(waiting, new Date(2026, 9, 21, 14, 50)) === `Locked since ${clockTime(locked)} · closes at the next check if it remains locked`
+     && line({ at: closes.toISOString() }) === `Back to normal · closes at about ${clockTime(closes)} if it remains so`
      // the history not read yet: "…", never a time; not said: no time at all
-     && line({ ...waiting, since: "loading" }) === `Locked since … · closes at about ${clockTime(closes)} if it stays locked`
-     && line({ ...waiting, since: null }) === `Locked · closes at about ${clockTime(closes)} if it stays locked`
+     && line({ ...waiting, since: "loading" }) === `Locked since … · closes at about ${clockTime(closes)} if it remains locked`
+     && line({ ...waiting, since: null }) === `Locked · closes at about ${clockTime(closes)} if it remains locked`
      && line(undefined) === null, [line(waiting)]);
   const drawn = draw(h(AttentionCard, { card: cockpitCard(fault(waiting), CADENCE, t1445), onOpenEntity: () => {} }));
-  ck("  ...drawn under its problem's line", drawn.includes(`if it stays locked</span>`), drawn.slice(0, 500));
+  ck("  ...drawn under its problem's line", drawn.includes(`if it remains locked</span>`), drawn.slice(0, 500));
   // ticket 19 of "One inbox" (owner, 2026-10-28): the short story Telegram's Status tells, every line, under its problem
   const story = [{ note: "Alert sent (to: Facility Manager)", at: "2026-10-21T06:40:00Z" },
     { note: "🆘 Need help on Telegram (Wayan)", at: "2026-10-21T06:52:00Z" }];

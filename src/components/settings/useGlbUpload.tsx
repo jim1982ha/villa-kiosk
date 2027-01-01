@@ -26,7 +26,7 @@ import { planModelUpload, runModelUpload, uploadReport, type UploadKind } from "
  *  null while nothing uploads. */
 export function uploadProgress(busy: boolean, pct: number | null, retry: { attempt: number; of: number } | null,
   done = false): { words: string | null; mark: string | null } {
-  if (!busy) return done ? { words: "Uploaded, reloading…", mark: "✓" } : { words: null, mark: null };
+  if (!busy) return done ? { words: "Upload completed, reloading…", mark: "✓" } : { words: null, mark: null };
   if (retry) return { words: `Retrying (${retry.attempt} of ${retry.of})…`, mark: `↻${retry.attempt}` };
   return { words: `Uploading… ${pct ?? 0}%`, mark: `${pct ?? 0}%` };
 }
@@ -149,7 +149,7 @@ function ModelFileInput({ upload }: { upload: ReturnType<typeof useGlbUpload> })
  *  its words, and an upload's progress said on itself (uploadProgress). `tool`: a tool of Advanced Settings' header
  *  group (common/ToolGroup), its words hidden on a phone where the progress stays on its icon; otherwise the screen's
  *  main action, its words at every width. What went wrong is its one line, UploadProblem, where its place puts it. */
-export function UploadModelButton({ upload, tool = false, tip = "Upload a GLB model", style }: {
+export function UploadModelButton({ upload, tool = false, tip = "Upload GLB Model", style }: {
   upload: ReturnType<typeof useGlbUpload>;
   tool?: boolean;
   /** Its one-line hover text; null where a card over it says more (Advanced Settings' header, InfoTip HoverCard). */

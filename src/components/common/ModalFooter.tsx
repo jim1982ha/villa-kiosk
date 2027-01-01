@@ -132,13 +132,13 @@ export default function ModalFooter({
     // VISIBLE WORD: the word is hidden on a phone, and the tooltip (common/Tip) explains the CONSEQUENCE, which the
     // one-word label deliberately does not.
     : <Answers extra={actions} onCancel={cancel}
-        cancelTip={dirty ? "Cancel, undoes every change made here, on every tab, and closes" : "Cancel, closes"}
+        cancelTip={dirty ? "Discards all changes on every tab and closes the window" : "Closes the window"}
         answer={{
           label: "Save", icon: <SaveIcon size={18} aria-hidden />, terse: true, onPress: save,
-          disabled: busy || saving || !dirty, name: dirty ? "Save" : "Nothing to save",
+          disabled: busy || saving || !dirty, name: dirty ? "Save" : "No Changes to Save",
           tip: commit
-            ? (dirty ? "Save, stores your changes, applies them and closes" : "Nothing has been changed yet")
-            : "Everything in this dialog applies as you change it, there is nothing waiting to be saved",
+            ? (dirty ? "Saves and applies all changes and closes the window" : "No changes to save")
+            : "Changes in this window are applied immediately; no save is required",
         }} />;
 
   return (
@@ -176,5 +176,5 @@ export function footerExits(commit: ModalCommit | null, onClose: () => void,
   };
 }
 
-export const SAVED_NOTICE = "All changes saved and applied.";
-export const CANCELLED_NOTICE = "All changes cancelled, nothing was kept.";
+export const SAVED_NOTICE = "Changes Saved Successfully";
+export const CANCELLED_NOTICE = "Changes Discarded";

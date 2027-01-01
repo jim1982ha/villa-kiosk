@@ -133,7 +133,7 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
           modal"): a profile that opens Advanced Settings has it there, one that does not (a guest, the facility
           manager) here — one tab, never both */}
       <ModalTabs tabs={can("editConfig") ? TABS.filter((t) => t.id !== "map") : TABS} active={tab} onSelect={onTab}
-        label="Settings sections" panelId="settings-panel" />
+        label="Settings Sections" panelId="settings-panel" />
 
       <div className="modal-body" {...tabPanel("settings-panel", TABS.find((t) => t.id === tab)?.label)}>
 
@@ -146,22 +146,23 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
         // draft like every option here (Save keeps, Cancel puts back; the seconds wait in the draft's pending store, a
         // list's change is held there until Save sends it to the villa).
         <PendingFields pending={slice.pending}>
-          <TipTitle title="Full-screen announcements" tip={<>
-            The announcements picked here fill the screen of every device where full screen is on, each for its own
-            time, then stay in the Cockpit's Inbox. A device with full screen off shows them under the category bar for
+          <TipTitle title="Full-Screen Announcements" tip={<>
+            The selected announcements are displayed in full screen on every device where full screen is on, each for
+            its own display time, and remain in the Cockpit's Inbox. A device with full screen off displays them under
+            the category bar for
             {" "}{fmtDuration(ANNOUNCEMENT_NOTICE_MS)}.
           </>} />
-          <OnOffToggle ariaLabel="Full screen on this device" title="Let a picked announcement fill the whole screen of this device"
+          <OnOffToggle ariaLabel="Full Screen on This Device" title="Display selected announcements in full screen on this device"
             on={v.ringsFullScreen} onChange={(ringsFullScreen) => slice.set({ ringsFullScreen })}
-            icon={<Maximize size={16} />} label="Full screen on this device" />
+            icon={<Maximize size={16} />} label="Full Screen on This Device" />
           {can("editConfig") && (
             <FullScreenAnnouncements value={v.fullScreen} onChange={(fullScreen) => slice.set({ fullScreen })} />
           )}
           {can("editConfig") && (
             <>
               <TipTitle title={LISTS_TITLE} tip={<>
-                Who gets the villa's alerts and VESTA's messages on Telegram: urgent (P1) alerts go to both lists, P2
-                alerts to the {ROLE_LABELS.ops}. With a list empty, they go to every Telegram chat.
+                Recipients of the villa's alerts and VESTA's messages on Telegram. Urgent (P1) alerts are sent to both
+                lists, P2 alerts to the {ROLE_LABELS.ops}. If a list is empty, they are sent to every Telegram chat.
               </>} />
               <WhoGetsMessages languages={v.chatLanguages} onLanguages={(chatLanguages) => slice.set({ chatLanguages })} />
             </>
@@ -171,9 +172,9 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
               2026-11-03: "very badly explained … clearer and also shorter": NOTHING drawn while there is nothing to
               choose (every chat in English) */}
           {languages.length > 1 && (
-              <SettingRow icon={<Languages size={16} />} label="Language on this device"
-                tip="The language VESTA's messages show in on this device: one of the chats' languages above.">
-                <SegmentedGroup ariaLabel="Language on this device" active={v.tabletLanguage}
+              <SettingRow icon={<Languages size={16} />} label="Language on This Device"
+                tip="The display language of VESTA's messages on this device, selected from the chat languages above.">
+                <SegmentedGroup ariaLabel="Language on This Device" active={v.tabletLanguage}
                   onChange={(code) => slice.set({ tabletLanguage: code })}
                   options={languages.map((code) => (
                     { key: code, title: `VESTA's messages in ${languageName(code)} on this device`, label: languageName(code) }))} />
@@ -187,7 +188,7 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
       {/* RBAC: shared branding — administration, not personal taste. */}
       {can("editConfig") && (
         <label className="named-field">
-          <span>Dashboard title</span>
+          <span>Dashboard Title</span>
           <input
             value={v.siteTitle}
             onChange={(e) => applySiteTitle(e.target.value)}
@@ -206,22 +207,22 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
 
       {/* ⚠️ THE SIZE OF VESTA'S WORDS, FOR THIS DEVICE (owner, 2026-12-28: nobody could make them bigger), and its bars.
           Felt at once, kept by Save as every control here. */}
-      <div className="section-title">Text &amp; bars</div>
+      <div className="section-title">Text &amp; Bars</div>
       <div className="setting-line">
-        <SettingRow icon={<ALargeSmall size={16} />} label="Text size" tip={<>
-          The size of the words in VESTA's windows and bars, on this device. The badges on the map have their own size, in {MAP_KEYS_TAB}.
+        <SettingRow icon={<ALargeSmall size={16} />} label="Text Size" tip={<>
+          The text size of VESTA's windows and bars on this device. The size of the map badges is set in {MAP_KEYS_TAB}.
         </>}>
-          <SegmentedGroup ariaLabel="Text size on this device" active={v.textSize} onChange={(textSize) => slice.set({ textSize })} options={[
+          <SegmentedGroup ariaLabel="Text Size on This Device" active={v.textSize} onChange={(textSize) => slice.set({ textSize })} options={[
             { key: "normal", label: "Normal" },
             { key: "large", label: "Large" },
           ]} />
         </SettingRow>
-        <OnOffToggle ariaLabel="Glass bars" title="The bars and menus over the villa are glass"
+        <OnOffToggle ariaLabel="Glass Bars" title="Transparent bars and menus over the villa"
           on={v.glassBars} onChange={(glassBars) => slice.set({ glassBars })}
-          icon={<GlassWater size={16} />} label="Glass bars" tip="The bars and menus over the villa let it show through. Off makes them solid, on this device." />
-        <OnOffToggle ariaLabel="Summary bar" title="The summary bar at the bottom of the screen"
+          icon={<GlassWater size={16} />} label="Glass Bars" tip="Displays the bars and menus over the villa as transparent. Off displays them as solid. Applies to this device." />
+        <OnOffToggle ariaLabel="Summary Bar" title="Summary Bar at the bottom of the screen"
           on={v.showSummaryBar} onChange={(showSummaryBar) => slice.set({ showSummaryBar })}
-          icon={<PanelBottom size={16} />} label="Summary bar" tip="The row of tiles at the bottom of the screen." />
+          icon={<PanelBottom size={16} />} label="Summary Bar" tip="The row of tiles at the bottom of the screen." />
       </div>
 
       {/* ── Render quality & look ────────────────────────────────────────
@@ -231,7 +232,7 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
           shows its own live value, so resetting a look that's no longer a
           multi-dial preset just means dragging them back — not worth a
           dedicated button. Day/night warmth is handled automatically. */}
-      <div className="section-title">Render quality &amp; look</div>
+      <div className="section-title">Rendering &amp; Appearance</div>
 
       {/* ⚠️ ONE LINE PER SETTING ON A PHONE (owner, 2026-11-03: "show the other menu (toggle, slider, etc) with the same
           layout, for consistency"): each is common/SettingRow. ⚠️ ON A WIDE SCREEN, ONE SET OF COLUMNS FOR THE WHOLE WINDOW
@@ -240,29 +241,29 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
           .setting-line is a GROUP now: its settings fill the columns in order, those a profile does not have leave no gap,
           the choices together, then the sliders. */}
       <div className="setting-line">
-        <OnOffToggle ariaLabel="Blue glow for clickable devices" title="Blue glow around clickable devices"
+        <OnOffToggle ariaLabel="Blue glow for selectable devices" title="Blue glow around selectable devices"
           on={v.highlightInteractive} onChange={(highlightInteractive) => slice.set({ highlightInteractive })}
-          icon={<MousePointerClick size={16} />} label="Clickable glow" />
+          icon={<MousePointerClick size={16} />} label="Selectable Glow" />
         {can("editConfig") && (
           <OnOffToggle ariaLabel="Room glow and camera cones" title="Room glow and camera cones, on every device"
             on={v.roomGlowAndCones} onChange={(roomGlowAndCones) => slice.set({ roomGlowAndCones })}
-            icon={<Radar size={16} />} label="Room glow" tip={<>
-              Light up the room when a sensor triggers: red for a detection, green for an open door, amber for an alarm.
-              Also draw the camera's cone when it sees someone (the devices themselves still glow). It applies to every device.
+            icon={<Radar size={16} />} label="Room Glow" tip={<>
+              Illuminates the room when a sensor is triggered: red for a detection, green for an open door, amber for
+              an alarm. Also displays the camera's cone when a person is detected (the devices themselves still glow).
+              Applies to every device.
             </>} />
         )}
         <OnOffToggle ariaLabel="Natural scrolling" title="Natural scrolling in the bird's-eye view"
           on={v.naturalScrolling} onChange={(naturalScrolling) => slice.set({ naturalScrolling })}
-          icon={<Move size={16} />} label="Natural scroll" />
+          icon={<Move size={16} />} label="Natural Scroll" />
         {/* ⚠️ NO PARAGRAPH UNDER AN OPTION (owner, 2026-10-22): its explanation is ONE (i) on its name (common/InfoTip). */}
-        <SettingRow icon={<MapIcon size={16} />} label="Map look" tipLabel="About the map look" tip={<>
-          Icon: a badge with its reading on a small pill; Card: a coloured card with its icon and reading. The badge
-          size, {settingValue.times(config.entityIconScale)}, is set in {MAP_KEYS_TAB}
+        <SettingRow icon={<MapIcon size={16} />} label="Map Style" tipLabel="About Map Style" tip={<>
+          Icon: a badge with the reading on a small pill. Card: a coloured card with icon and reading. The badge size, {settingValue.times(config.entityIconScale)}, is set in {MAP_KEYS_TAB}
           {simpleTopBar(role) ? "" : " or with the +/- buttons in the top bar"}.
         </>}>
-          <SegmentedGroup ariaLabel="Floating badge style" active={v.badgeStyle} onChange={(badgeStyle) => slice.set({ badgeStyle })} options={[
-            { key: "classic", title: "Icon badge style, the reading sits on a small pill under the icon", label: <><Circle size={16} /> Icon</> },
-            { key: "card", title: "Card badge style, the reading sits inline beside the icon (default)", label: <><CreditCard size={16} /> Card</> },
+          <SegmentedGroup ariaLabel="Map Badge Style" active={v.badgeStyle} onChange={(badgeStyle) => slice.set({ badgeStyle })} options={[
+            { key: "classic", title: "Icon style, with the reading on a small pill under the icon", label: <><Circle size={16} /> Icon</> },
+            { key: "card", title: "Card style, with the reading beside the icon (default)", label: <><CreditCard size={16} /> Card</> },
           ]} />
         </SettingRow>
         {/* the day/night preview override (AppConfig's dayNightPreview) only means anything for BAKED villas, whose
@@ -273,15 +274,15 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
           // them apart.
           // ⚠️ AT THE RIGHT OF ITS NAME ON A PHONE TOO, AS THE INTERFACE THEME SITS IN THE HEADER (owner, 2026-11-16):
           // three icons, their own width (`icon-choice`, 04-modals.css), never the whole line under the name.
-          <SettingRow className="icon-choice" icon={<CloudSun size={16} />} label="Villa lighting" tip={<>
-            Forces this villa's baked day or night look, or follows the real cycle on Auto. It relights the 3D
-            model, unlike the Interface theme in the header, which only recolours the panels.
+          <SettingRow className="icon-choice" icon={<CloudSun size={16} />} label="Villa Lighting" tip={<>
+            Sets the villa to day or night lighting, or follows the actual cycle on Auto. Applies to the 3D model; the
+            Interface Theme in the header applies to the panels only.
           </>}>
-            <SegmentedGroup ariaLabel="Villa lighting" layout="natural"
+            <SegmentedGroup ariaLabel="Villa Lighting" layout="natural"
               active={v.render.dayNightPreview ?? "auto"} onChange={(dayNightPreview) => applyRender({ dayNightPreview })} options={[
-              { key: "day", title: "Light the villa as daytime", label: <Sunrise size={17} /> },
-              { key: "night", title: "Light the villa as night", label: <Moon size={17} /> },
-              { key: "auto", title: "Automatic, the villa follows the real day/night cycle", label: <SunMoon size={17} /> },
+              { key: "day", title: "Day lighting", label: <Sunrise size={17} /> },
+              { key: "night", title: "Night lighting", label: <Moon size={17} /> },
+              { key: "auto", title: "Automatic, following the actual day/night cycle", label: <SunMoon size={17} /> },
             ]} />
           </SettingRow>
         )}
@@ -289,11 +290,11 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
             shine values: on any other the setting would do nothing. Off is the look before it, kept so the two can be
             compared on one device (owner, 2026-12-23) */}
         {(manager?.hasSurfaceShine() ?? false) && (
-          <OnOffToggle ariaLabel="Surface shine" title="Shiny surfaces of the villa reflect the sun and the sky"
+          <OnOffToggle ariaLabel="Surface Gloss" title="Glossy surfaces of the villa reflect the sun and the sky"
             on={v.render.surfaceShine !== false} onChange={(surfaceShine) => applyRender({ surfaceShine })}
-            icon={<Sparkles size={16} />} label="Surface shine" tip={<>
-              Polished and metal surfaces of the 3D model catch the sun and reflect the sky; matt surfaces stay
-              matt. Off shows the villa as it was before, to compare. Updates live.
+            icon={<Sparkles size={16} />} label="Surface Gloss" tip={<>
+              Polished and metal surfaces of the 3D model reflect the sun and the sky; matt surfaces are not affected.
+              Off removes the reflections. Applied immediately.
             </>} />
         )}
       </div>
@@ -302,25 +303,25 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
           (common/SettingSlider, owner 2026-11-06: "Night dimming · / 0.5×" wrapped on a phone) */}
       <div className="setting-line">
         <SettingSlider icon={<SunDim size={16} />} label="Brightness" value={settingValue.times(v.render.exposure)}
-          tip="The overall exposure of the 3D view. Updates live." min={0.6} max={2} step={0.05} at={v.render.exposure}
+          tip="The overall exposure of the 3D view. Applied immediately." min={0.6} max={2} step={0.05} at={v.render.exposure}
           onChange={(exposure) => applyRender({ exposure })} />
-        <SettingSlider icon={<MoonStar size={16} />} label="Night dimming" value={settingValue.times(v.render.nightDimming)}
-          tip="How much the lights on the devices dim at night; a villa with its own night look keeps it as made. Updates live." min={0} max={1} step={0.1} at={v.render.nightDimming}
+        <SettingSlider icon={<MoonStar size={16} />} label="Night Dimming" value={settingValue.times(v.render.nightDimming)}
+          tip="The dimming level of device lights at night. A villa with predefined night lighting is not affected. Applied immediately." min={0} max={1} step={0.1} at={v.render.nightDimming}
           onChange={(nightDimming) => applyRender({ nightDimming })} />
         {/* Light effect strength scales a lit fixture's room illumination in BOTH villa flavours (2.31.0): the floor
             "light pool" decal in baked-lighting villas (babylon/LightPools.ts), the real PointLight's intensity in
             non-baked ones. */}
-        <SettingSlider icon={<Lightbulb size={16} />} label="Light effect strength" value={settingValue.times(v.render.lightPoolIntensity)}
+        <SettingSlider icon={<Lightbulb size={16} />} label="Light Effect Strength" value={settingValue.times(v.render.lightPoolIntensity)}
           min={0.3} max={2} step={0.1} at={v.render.lightPoolIntensity}
           onChange={(lightPoolIntensity) => applyRender({ lightPoolIntensity })} />
       </div>
 
       {/* ── Camera & movement: first-person walk-through comfort (Natural scrolling, a bird's-eye setting, is above). */}
-      <div className="section-title">First-person view</div>
+      <div className="section-title">First-Person View</div>
       <div className="setting-line">
-        <SettingSlider icon={<Eye size={16} />} label="Eye height" value={settingValue.metres(eyeHeight)}
+        <SettingSlider icon={<Eye size={16} />} label="Eye Height" value={settingValue.metres(eyeHeight)}
           min={0.8} max={2.2} step={0.05} at={eyeHeight} onChange={applyEyeHeight} />
-        <SettingSlider icon={<Footprints size={16} />} label="Walk speed" value={settingValue.times(v.walkSpeed)}
+        <SettingSlider icon={<Footprints size={16} />} label="Walking Speed" value={settingValue.times(v.walkSpeed)}
           min={0.3} max={3} step={0.1} at={v.walkSpeed} onChange={applyWalkSpeed} />
       </div>
 

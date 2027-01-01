@@ -33,7 +33,7 @@ export default function SearchOrAdd({ query, onQuery, placeholder, offer, onAdd,
 }) {
   const src = useDeviceSearch();
   const rows = (q: string): SearchRow[] => (offer ? offered(q, src, offer) : []).map((o) => (o.exact || o.ahead
-    ? { key: o.id, label: o.words, sub: o.ahead ? "not there yet, will activate when it appears" : o.name, strong: true }
+    ? { key: o.id, label: o.words, sub: o.ahead ? "Not found; activated once available" : o.name, strong: true }
     : { key: o.id, label: o.name, sub: o.id, side: o.words }));
   const pick = (id: string) => {
     const o = offer && offered(query, src, offer).find((x) => x.id === id);
@@ -43,7 +43,7 @@ export default function SearchOrAdd({ query, onQuery, placeholder, offer, onAdd,
     <div className="search-or-add">
       <SearchPicker text={{ value: query, onChange: onQuery }} rows={rows} onPick={pick} placeholder={placeholder} enterPicks
         startOpen={startOpen}
-        clear={!!query && { label: "Clear the search", run: () => onQuery("") }} />
+        clear={!!query && { label: "Clear Search", run: () => onQuery("") }} />
     </div>
   );
 }
@@ -57,7 +57,7 @@ export function SearchEmpty({ query, noun, offer, onAdd }: {
   const add = offer ? firstToAdd(query, src, offer) : undefined;
   return (
     <div className="search-empty">
-      <EmptyLine>No {noun} has “{query.trim()}”.</EmptyLine>
+      <EmptyLine>No matching {noun} for “{query.trim()}”.</EmptyLine>
       {add && offer && onAdd && (
         <Button onClick={() => onAdd(add.id)}>{offer.exactWords(add.name)}</Button>
       )}

@@ -182,17 +182,17 @@ export function beaufort(kmh: number): string {
  *  orange, red, violet: the published scale, not a theme choice). ONE table:
  *  the words (uvBand) and the Sun & UV tile's scale are both read from it. */
 export const UV_BANDS: readonly { from: number; band: string; advice: string; key: string }[] = [
-  { from: 0, band: "Low", advice: "no protection needed", key: "low" },
-  { from: 3, band: "Moderate", advice: "shade around midday", key: "moderate" },
-  { from: 6, band: "High", advice: "cover up, sunscreen", key: "high" },
-  { from: 8, band: "Very high", advice: "avoid midday sun", key: "very-high" },
-  { from: 11, band: "Extreme", advice: "stay indoors at midday", key: "extreme" },
+  { from: 0, band: "Low", advice: "no protection required", key: "low" },
+  { from: 3, band: "Moderate", advice: "shade advised at midday", key: "moderate" },
+  { from: 6, band: "High", advice: "clothing and sunscreen", key: "high" },
+  { from: 8, band: "Very High", advice: "avoid midday sun", key: "very-high" },
+  { from: 11, band: "Extreme", advice: "remain indoors at midday", key: "extreme" },
 ];
 /** Rain intensity, the meteorological bands (mm/h): under 2.5 light, under
  *  7.6 moderate, under 50 heavy, then violent. The rain gauge's words, the
  *  way UV_BANDS are the Sun & UV tile's. Zero is dry. */
 export function rainBand(mmPerHour: number): { band: string; detail: string } {
-  if (!(mmPerHour > 0)) return { band: "Dry", detail: "not raining now" };
+  if (!(mmPerHour > 0)) return { band: "Dry", detail: "no rainfall" };
   const band = mmPerHour < 2.5 ? "Light rain" : mmPerHour < 7.6 ? "Moderate rain" : mmPerHour < 50 ? "Heavy rain" : "Violent rain";
   return { band, detail: `${mmPerHour.toFixed(1)} mm/h now` };
 }
@@ -227,7 +227,7 @@ export function sunshineFraction(wm2: number): number {
 export function dewComfort(dewC: number): string {
   if (dewC < 10) return "dry";
   if (dewC < 16) return "comfortable";
-  if (dewC < 18) return "a little humid";
+  if (dewC < 18) return "slightly humid";
   if (dewC < 21) return "muggy";
   if (dewC < 24) return "oppressive";
   return "extremely oppressive";
@@ -326,61 +326,61 @@ export function windowAdvice(r: {
   outC?: number; inC?: number; outDewC?: number; inDewC?: number; raining?: boolean; gustKmh?: number;
 }): Advice | null {
   if (r.outC === undefined || r.inC === undefined) return null;
-  if (r.raining) return { tone: "bad", title: "Keep the windows closed", detail: "It is raining." };
+  if (r.raining) return { tone: "bad", title: "Windows: Keep Closed", detail: "Rain in progress." };
   if (r.gustKmh !== undefined && r.gustKmh >= STRONG_GUST_KMH) {
-    return { tone: "bad", title: "Keep the windows closed", detail: `Gusts of ${Math.round(r.gustKmh)} km/h outside.` };
+    return { tone: "bad", title: "Windows: Keep Closed", detail: `Gusts of ${Math.round(r.gustKmh)} km/h outside.` };
   }
   const dewDiff = r.outDewC !== undefined && r.inDewC !== undefined ? r.outDewC - r.inDewC : undefined;
   if (dewDiff !== undefined && dewDiff >= DEW_TOO_HUMID_C) {
-    return { tone: "bad", title: "Keep the windows closed",
-      detail: `Outside is more humid (dew ${f1(r.outDewC!)}° against ${f1(r.inDewC!)}°), opening up would bring the damp in.` };
+    return { tone: "bad", title: "Windows: Keep Closed",
+      detail: `Outside is more humid (dew ${f1(r.outDewC!)}° against ${f1(r.inDewC!)}°), opening the windows would increase indoor humidity.` };
   }
   const cooler = r.inC - r.outC;
   if (cooler >= COOLER_OUTSIDE_C && (dewDiff === undefined || dewDiff <= DEW_TOLERANCE_C)) {
-    const drier = dewDiff !== undefined && dewDiff < 0 ? " and a little drier" : "";
-    return { tone: "good", title: "Open the windows",
-      detail: `${f1(cooler)}° cooler outside${drier}, the house cools without getting damper.` };
+    const drier = dewDiff !== undefined && dewDiff < 0 ? " and slightly drier" : "";
+    return { tone: "good", title: "Windows: Open",
+      detail: `${f1(cooler)}° cooler outside${drier}: opening the windows cools the villa without increasing humidity.` };
   }
   if (-cooler >= COOLER_OUTSIDE_C) {
-    return { tone: "caution", title: "Keep the windows closed",
-      detail: `It is warmer outside (${f1(r.outC)}°) than in (${f1(r.inC)}°).` };
+    return { tone: "caution", title: "Windows: Keep Closed",
+      detail: `It is warmer outside (${f1(r.outC)}°) than inside (${f1(r.inC)}°).` };
   }
-  return { tone: "neutral", title: "Windows: no difference", detail: "Inside and outside are much the same." };
+  return { tone: "neutral", title: "Windows: No Difference", detail: "Indoor and outdoor conditions are comparable." };
 }
 
 /** Will laundry dry outside. Null without the vapour-pressure deficit. */
 export function laundryAdvice(r: { vpdHpa?: number; solarWm2?: number; windKmh?: number; raining?: boolean }): Advice | null {
-  if (r.raining) return { tone: "bad", title: "Laundry: not outside", detail: "It is raining." };
+  if (r.raining) return { tone: "bad", title: "Laundry: Not Outdoors", detail: "Rain in progress." };
   if (r.vpdHpa === undefined) return null;
   const base = r.vpdHpa >= VPD_GOOD_HPA ? 2 : r.vpdHpa >= VPD_SLOW_HPA ? 1 : 0;
   const sun = (r.solarWm2 ?? 0) > DRYING_SUN_WM2, wind = (r.windKmh ?? 0) > DRYING_WIND_KMH;
   const level = Math.min(2, base + (sun ? 1 : 0) + (wind ? 1 : 0));
-  const take = base === 2 ? "a lot of" : base === 1 ? "some" : "little";
-  const help = sun && wind ? ", with sun and wind to help" : sun ? ", with sun to help" : wind ? ", with wind to help" : ", and there is no sun or wind";
+  const take = base === 2 ? "a high amount of" : base === 1 ? "a moderate amount of" : "a low amount of";
+  const help = sun && wind ? ", assisted by sun and wind" : sun ? ", assisted by sun" : wind ? ", assisted by wind" : ", without sun or wind";
   return {
     tone: level === 2 ? "good" : level === 1 ? "caution" : "bad",
-    title: level === 2 ? "Laundry: good" : level === 1 ? "Laundry: slow" : "Laundry: poor",
-    detail: `The air can take up ${take} more water (${f1(r.vpdHpa)} hPa)${help}.`,
+    title: level === 2 ? "Laundry: Good" : level === 1 ? "Laundry: Slow" : "Laundry: Poor",
+    detail: `The air can absorb ${take} moisture (${f1(r.vpdHpa)} hPa)${help}.`,
   };
 }
 
 /** Is it a good time to be outside. */
 export function outdoorsAdvice(r: { raining?: boolean; gustKmh?: number; windKmh?: number; uv?: number }): Advice | null {
   if (r.raining === undefined && r.gustKmh === undefined && r.uv === undefined) return null;
-  if (r.raining) return { tone: "bad", title: "Outdoors: wet", detail: "It is raining." };
+  if (r.raining) return { tone: "bad", title: "Outdoors: Wet", detail: "Rain in progress." };
   if (r.gustKmh !== undefined && r.gustKmh >= STRONG_GUST_KMH) {
-    return { tone: "caution", title: "Outdoors: windy", detail: `Gusts of ${Math.round(r.gustKmh)} km/h, ${beaufort(r.gustKmh).toLowerCase()}.` };
+    return { tone: "caution", title: "Outdoors: Windy", detail: `Gusts of ${Math.round(r.gustKmh)} km/h, ${beaufort(r.gustKmh).toLowerCase()}.` };
   }
   if (r.uv !== undefined && r.uv >= 3) {
     const b = uvBand(r.uv);
-    return { tone: "caution", title: "Outdoors: sun protection", detail: `UV ${Math.round(r.uv)}, ${b.band.toLowerCase()}, ${b.advice}.` };
+    return { tone: "caution", title: "Outdoors: Sun Protection", detail: `UV ${Math.round(r.uv)}, ${b.band.toLowerCase()}, ${b.advice}.` };
   }
   const bits = [r.raining === false ? "Dry" : null,
     r.windKmh !== undefined ? beaufort(r.windKmh).toLowerCase() : null,
     r.gustKmh !== undefined ? `gusts under ${Math.max(5, Math.ceil(r.gustKmh / 5) * 5)} km/h` : null]
     .filter(Boolean).join(", ");
-  const uvText = r.uv !== undefined ? ` UV ${Math.round(r.uv)}, no sun protection.` : "";
-  return { tone: "good", title: "Outdoors: fine", detail: `${bits ? bits.charAt(0).toUpperCase() + bits.slice(1) + "." : ""}${uvText}`.trim() };
+  const uvText = r.uv !== undefined ? ` UV ${Math.round(r.uv)}, no sun protection required.` : "";
+  return { tone: "good", title: "Outdoors: Favourable", detail: `${bits ? bits.charAt(0).toUpperCase() + bits.slice(1) + "." : ""}${uvText}`.trim() };
 }
 
 /** A rain rate in mm/h, from the sensor's own unit (in/h is converted). */
@@ -453,8 +453,8 @@ export function weatherHistoryFigures(x: {
   tMin?: number; tMax?: number; gustMax?: number; gustUnit: string; rainTotal?: number; rainUnit: string; uvMax?: number;
 }): { label: string; value: string }[] {
   return [
-    { label: "Temperature range", value: x.tMin !== undefined && x.tMax !== undefined ? `${f1(x.tMin)}° – ${f1(x.tMax)}°` : "—" },
-    { label: "Strongest gust", value: x.gustMax !== undefined ? `${f1(x.gustMax)} ${x.gustUnit}` : "—" },
+    { label: "Temperature Range", value: x.tMin !== undefined && x.tMax !== undefined ? `${f1(x.tMin)}° – ${f1(x.tMax)}°` : "—" },
+    { label: "Strongest Gust", value: x.gustMax !== undefined ? `${f1(x.gustMax)} ${x.gustUnit}` : "—" },
     { label: "Rain", value: x.rainTotal !== undefined ? `${f1(x.rainTotal)} ${x.rainUnit || "mm"}` : "—" },
     { label: "Highest UV", value: x.uvMax !== undefined ? `${Math.round(x.uvMax)} · ${uvBand(x.uvMax).band.toLowerCase()}` : "—" },
   ];
