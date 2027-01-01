@@ -1,3 +1,10 @@
+## 0.12.627
+
+- **The weekly report counts a Sunday evening alert in its own week.** A visit late on Sunday was missing from that
+  week, which could read "All quiet".
+- **"Still open" counts every alert still open, not only this week's.** An alert open since an earlier week was missing.
+  The Monday message now says: "0 alert(s) this week, 0 critical; 1 still open in all".
+
 ## 0.12.626
 
 - **The pumps' running hours are checked again every night when their schedules are written in package files.** VESTA
