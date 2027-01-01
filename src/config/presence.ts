@@ -20,8 +20,8 @@ export interface Presence {
   state: PresenceState;
   /** The tile's word, and the panel's heading. */
   label: string;
-  /** Its colour, as Map colours & keys says it: someone there active, empty at rest (as a motion sensor's
-   *  clear), lost contact unavailable, no value noValue (stateColors.STATUS_COLOR). */
+  /** Its colour, as Map colours & keys says it: someone there detected, empty usual (as a motion sensor's
+   *  Detected and Clear: owner, 2027-01-01), lost contact unavailable, no value noValue (stateColors.STATUS_COLOR). */
   tone: StatusKey;
   /** When the villa became empty, as the sensor itself states it (its `empty_since` attribute, epoch ms) — only
    *  while it says empty; null otherwise (the history's start of the run answers: presenceSince). */
@@ -55,8 +55,8 @@ export function presenceOf(sensorId: string, entities: Readonly<Record<string, H
   const e = entities[sensorId];
   if (e && (e.state === "on" || e.state === "off")) {
     return e.state === "on"
-      ? { state: "empty", label: "Empty", tone: "rest", stated: statedEmptySince(e) }
-      : { state: "occupied", label: "Occupied", tone: "active", stated: null };
+      ? { state: "empty", label: "Empty", tone: "usual", stated: statedEmptySince(e) }
+      : { state: "occupied", label: "Occupied", tone: "detected", stated: null };
   }
   // the state's NAME and the map's colour for it, not the pair of states nobody can read (that is UNKNOWN_STATES)
   const unknown: PresenceState = "unknown";
@@ -67,8 +67,8 @@ export function presenceOf(sensorId: string, entities: Readonly<Record<string, H
  *  colour, the same as presenceOf's: what the presence window's band says over time (owner, 2026-10-20: the band under
  *  "Latest movement" said "Clear" — a motion sensor's word — while the villa was Occupied). */
 export function presenceStateWords(state: string): { label: string; tone: StatusKey } {
-  if (state === "on") return { label: "Empty", tone: "rest" };
-  if (state === "off") return { label: "Occupied", tone: "active" };
+  if (state === "on") return { label: "Empty", tone: "usual" };
+  if (state === "off") return { label: "Occupied", tone: "detected" };
   return { label: "Presence unknown", tone: unknownTone(state) };
 }
 
@@ -153,8 +153,8 @@ export function presenceHeading(p: Presence, when: string, stages: PresenceStage
   return { label: stages.order[i][1], color: stageColor(stages, stages.now), when: sinceWords(stages.since) };
 }
 
-/** A stage's meaning, as every state's (stateColors.STATUS_COLOR): the first (someone home) active, the last (empty)
- *  at rest, the colour of "clear" in every other band (owner, 2026-10-25: "as used in other mini chart"); each step between them on its way to empty, moving, as a lock locking; a state the
+/** A stage's meaning, as every state's (stateColors.STATUS_COLOR): the first (someone home) detected, red, the last (empty)
+ *  usual, green, the colour of "clear" in every other band (owner, 2026-10-25: "as used in other mini chart"); each step between them on its way to empty, moving, as a lock locking; a state the
  *  sensor does not list: lost contact, or no value, as presenceStateWords says it.
  *  ⚠️ SOMEONE HOME IS NOT AN ALARM (owner, 2026-11-13): the first stage was red ("use the red \"active\" colour",
  *  2026-10-25, when active was red's word), and the steps between amber then teal. An
@@ -162,8 +162,8 @@ export function presenceHeading(p: Presence, when: string, stages: PresenceStage
 export function stageStatus(stages: PresenceStages, state: string): StatusKey {
   const i = stages.order.findIndex(([s]) => s === state), n = stages.order.length;
   if (i < 0) return presenceStateWords(state).tone;
-  if (i === 0 || n < 2) return "active";
-  if (i === n - 1) return "rest";
+  if (i === 0 || n < 2) return "detected";
+  if (i === n - 1) return "usual";
   return "transitional";
 }
 

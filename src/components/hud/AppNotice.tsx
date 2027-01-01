@@ -9,10 +9,10 @@ import { failedCommandLine } from "@/ha/serviceOutcome";
 import { useEntityLabel } from "@/hooks/useEntityLabel";
 import { NoticeView, type NoticeTone } from "./Notice";
 
-/** What to say, and what it is: a sensor triggered ("active"), plain news ("info"), or something that did NOT happen
+/** What to say, and what it is: a sensor triggered ("detected"), plain news ("info"), or something that did NOT happen
  *  ("alert": a number that was none, a delete that failed, a command a device did not take), drawn with every such
  *  line (ProblemNotices). */
-export interface AppNoticeMessage { text: string; tone: Extract<NoticeTone, "active" | "info" | "alert"> }
+export interface AppNoticeMessage { text: string; tone: Extract<NoticeTone, "detected" | "info" | "alert"> }
 
 /** Raise a notice from anywhere under the villa view — a window's Save or Cancel says what it did (owner,
  *  2026-10-20). ⚠️ THROWS OUTSIDE THE VILLA PAGE (architecture review round 3, 2026-12-06): it said nothing there, so
@@ -67,8 +67,8 @@ export default function AppNotice({ message, onExpire }: { message: AppNoticeMes
   if (!message || message.tone === "alert") return null;
   // a sensor's notice belongs to the villa map: never over the fullscreen camera's live picture
   return (
-    <NoticeView key={numberOf(message)} tone={message.tone} icon={message.tone === "active" ? <Activity size={16} /> : <Info size={16} />}
-      leaves="short" onGone={onExpire} belowCamera={message.tone === "active"}>
+    <NoticeView key={numberOf(message)} tone={message.tone} icon={message.tone === "detected" ? <Activity size={16} /> : <Info size={16} />}
+      leaves="short" onGone={onExpire} belowCamera={message.tone === "detected"}>
       {message.text}
     </NoticeView>
   );

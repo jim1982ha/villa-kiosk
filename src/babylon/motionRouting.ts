@@ -8,7 +8,7 @@
 //
 // Pure: tests/oracles/room_glow_switch.mjs drives it (and motionLit / motionChanges, through EntityVisuals' real painter).
 
-import { glowIsAlarm, glowsRoom } from "@/config/deviceCondition";
+import { glowsRoom, glowTone, type GlowTone } from "@/config/deviceCondition";
 import { cameraMotionId } from "@/config/BinarySensorClasses";
 import { roomKey } from "@/config/roomKey";
 import type { EntityMapping, EntityType } from "@/types/scene.types";
@@ -37,8 +37,8 @@ interface MotionRoutingInput {
 
 export interface MotionRouting {
   beams: { cameraId: string; on: boolean }[];
-  /** `alarm`: the glow is an alarm's (amber), else a room in use (green). */
-  rooms: { room: string; on: boolean; alarm?: boolean }[];
+  /** `tone`: the glow's colour, its sensor's own "on" (deviceCondition.glowTone). */
+  rooms: { room: string; on: boolean; tone: GlowTone }[];
 }
 
 /**
@@ -53,10 +53,10 @@ export function motionRouting(i: MotionRoutingInput): MotionRouting {
     const withBeam = i.cameras.filter(i.hasBeam);
     if (withBeam.length) return { beams: withBeam.map((cameraId) => ({ cameraId, on: i.on })), rooms: [] };
     const rooms = i.cameras.map(i.cameraRoom).filter((r): r is string => !!r);
-    return { beams: [], rooms: rooms.map((room) => ({ room, on: i.on })) };
+    return { beams: [], rooms: rooms.map((room) => ({ room, on: i.on, tone: "detected" as const })) };
   }
   if (i.type === "binary_sensor" && i.room && glowsRoom(i.entityId, i.deviceClass)) {
-    return { beams: [], rooms: [{ room: i.room, on: i.on, ...(glowIsAlarm(i.entityId, i.deviceClass) ? { alarm: true } : {}) }] };
+    return { beams: [], rooms: [{ room: i.room, on: i.on, tone: glowTone(i.entityId, i.deviceClass) }] };
   }
   return none;
 }
@@ -114,11 +114,14 @@ export function linkedIndex(entityMap: Readonly<Record<string, EntityMapping>>):
 export interface MotionLit {
   beams: ReadonlySet<string>;
   rooms: ReadonlyMap<string, string>;
-  /** The lit rooms (their keys) one of whose sensors is an alarm: glowing amber, not green. */
-  alarms?: ReadonlySet<string>;
+  /** The lit rooms' colours, by their keys: the strongest of their sensors' (TONE_ORDER). */
+  tones: ReadonlyMap<string, GlowTone>;
 }
 
-export const NOTHING_LIT: MotionLit = { beams: new Set(), rooms: new Map(), alarms: new Set() };
+export const NOTHING_LIT: MotionLit = { beams: new Set(), rooms: new Map(), tones: new Map() };
+
+/** Of two sensors lighting one room, whose colour it wears: an alarm, then someone detected, then a door open. */
+const TONE_ORDER: readonly GlowTone[] = ["warn", "detected", "active"];
 
 /**
  * Everything lit by every sensor's routing as it stands (`current`): a cone or a room is lit while ANY of its sensors
@@ -131,16 +134,17 @@ export const NOTHING_LIT: MotionLit = { beams: new Set(), rooms: new Map(), alar
 export function motionLit(current: Iterable<MotionRouting>): MotionLit {
   const beams = new Set<string>();
   const rooms = new Map<string, string>();
-  const alarms = new Set<string>();
+  const tones = new Map<string, GlowTone>();
   for (const r of current) {
     for (const b of r.beams) if (b.on) beams.add(b.cameraId);
     for (const g of r.rooms) {
       if (!g.on) continue;
-      if (!rooms.has(roomKey(g.room))) rooms.set(roomKey(g.room), g.room);
-      if (g.alarm) alarms.add(roomKey(g.room));
+      const k = roomKey(g.room), held = tones.get(k);
+      if (!rooms.has(k)) rooms.set(k, g.room);
+      if (!held || TONE_ORDER.indexOf(g.tone) < TONE_ORDER.indexOf(held)) tones.set(k, g.tone);
     }
   }
-  return { beams, rooms, alarms };
+  return { beams, rooms, tones };
 }
 
 /**
@@ -154,11 +158,10 @@ export function motionChanges(painted: MotionLit, lit: MotionLit): MotionRouting
   const beams = [...new Set([...painted.beams, ...lit.beams])]
     .filter((id) => painted.beams.has(id) !== lit.beams.has(id))
     .map((cameraId) => ({ cameraId, on: lit.beams.has(cameraId) }));
-  // a room lit both times whose alarm changed is lit again, in its new colour
-  const alarmOf = (m: MotionLit, k: string) => !!m.alarms?.has(k);
+  // a room lit both times whose colour changed is lit again, in its new one
   const rooms = [...new Set([...painted.rooms.keys(), ...lit.rooms.keys()])]
-    .filter((k) => painted.rooms.has(k) !== lit.rooms.has(k) || (lit.rooms.has(k) && alarmOf(painted, k) !== alarmOf(lit, k)))
+    .filter((k) => painted.rooms.has(k) !== lit.rooms.has(k) || (lit.rooms.has(k) && painted.tones.get(k) !== lit.tones.get(k)))
     .map((k) => ({ room: (lit.rooms.get(k) ?? painted.rooms.get(k))!, on: lit.rooms.has(k),
-      ...(alarmOf(lit, k) ? { alarm: true } : {}) }));
+      tone: lit.tones.get(k) ?? painted.tones.get(k) ?? "active" }));
   return { beams, rooms };
 }

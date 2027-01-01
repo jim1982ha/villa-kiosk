@@ -63,8 +63,8 @@ const BINARY_SENSOR_CLASSES: Record<string, BinarySensorClassInfo> = {
   // in error"): a detection, a door or window open, a lock sensor unlocked keeps its red in its WINDOW and history bar
   // (owner, the same day: "keep red there"), but its badge wears the plain dot and it is no line in "Needs attention"
   // (config/deviceCondition: in use on the map and in the Cockpit, windowProblemState in its window).
-  // ⚠️ AND NOW ACTIVE IN ITS WINDOW TOO (owner, 2026-11-13: one colour code for every status, red is an alarm): a
-  // detection or an open door is the green of "on" there (windowProblemState leaves a class in use out, so a class in
+  // ⚠️ AND NOW ACTIVE IN ITS WINDOW TOO (owner, 2026-11-13: one colour code for every status, red is an alarm): an
+  // open door is the green of "on" there, a detection the red of "detected" (windowProblemState leaves a class in use out, so a class in
   // use has no problem state anywhere).
   motion: { icon: Activity, alarmState: "on" },
   moving: { icon: Activity, alarmState: "none" },
@@ -205,6 +205,16 @@ export function isMotionSensor(entityId: string, deviceClass: string | undefined
   if (!isDomain(entityId, "binary_sensor")) return false;
   if (deviceClass) return MOTION_DEVICE_CLASSES.has(deviceClass);
   return MOTION_ID_HINT.test(entityId);
+}
+
+/** Classes that detect something other than a person: "Sound detected", "Vibration detected", "Light detected". */
+const OTHER_DETECTOR_CLASSES: ReadonlySet<string> = new Set(["sound", "vibration", "light"]);
+
+/** Is this binary_sensor a DETECTOR (someone, a sound, a vibration, light): its "on" is "detected", red, its "off"
+ *  "clear", green (owner, 2027-01-01; stateColors.binaryStatus). Colour only: what glows or drives a camera is
+ *  detectsPresence. */
+export function isDetector(entityId: string, deviceClass: string | undefined): boolean {
+  return isMotionSensor(entityId, deviceClass) || (!!deviceClass && OTHER_DETECTOR_CLASSES.has(deviceClass));
 }
 
 /** Is this binary_sensor a door, window or gate contact: by its device_class, or — only when HA reports none — by its

@@ -21,9 +21,9 @@ import "./babylonSideEffects";
 import { CAMERA_BEAM_ALPHA_INDEX } from "./seeThroughOrder";
 import { STATUS_COLOR3 } from "./colors";
 
-// ⚠️ MOTION SEEN IS ACTIVE (owner, 2026-11-13: one colour code for every status): the status table's "in use" green,
+// ⚠️ MOTION SEEN IS "DETECTED" (one colour code for every status): the status table's red for it,
 // as the camera window's motion marks, in the theme in force (colors.syncStatusTheme)
-const BEAM_COLOR = STATUS_COLOR3.active;
+const BEAM_COLOR = STATUS_COLOR3.detected;
 // A wide "spotlight" cone at ROOM scale. Two rounds of feedback shaped this:
 // the original 6m/1.6m combo (2026-07-03, before) read as a long thin streak
 // reaching across multiple rooms, not a beam coming out of the camera — fixed

@@ -599,6 +599,7 @@
 .panel-reading-value.usual { color: var(--status-usual-ink); }
 .panel-reading-value.active { color: var(--status-active-ink); }
 .panel-reading-value.rest { color: var(--status-rest-ink); }
+.panel-reading-value.detected { color: var(--status-detected-ink); }
 .panel-reading-value.transitional { color: var(--status-pending-ink); }
 .panel-reading-value.warn { color: var(--status-warning-ink); }
 .panel-reading-value.danger { color: var(--status-warning-ink); font-weight: 600; }

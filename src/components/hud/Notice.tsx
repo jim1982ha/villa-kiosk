@@ -30,10 +30,10 @@ import { STATUS_COLOR } from "@/utils/stateColors";
 import type { StripTone } from "@/components/fm/RecordCard";
 import { ANNOUNCEMENT_NOTICE_MS, SHORT_NOTICE_MS } from "@/messages/announcements";
 
-export type NoticeTone = "active" | "unavailable" | "alert" | "error" | "info";
+export type NoticeTone = "detected" | "unavailable" | "alert" | "error" | "info";
 
 const TONE: Record<NoticeTone, string> = {
-  active: STATUS_COLOR.active,
+  detected: STATUS_COLOR.detected,
   unavailable: STATUS_COLOR.unavailable,
   alert: STATUS_COLOR.warn,
   error: STATUS_COLOR.warn,

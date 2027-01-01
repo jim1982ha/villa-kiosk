@@ -16,7 +16,7 @@ import type { HassEntity } from "@/types/ha.types";
 import { binaryStatus, statusKeyFor, type StatusKey } from "@/utils/stateColors";
 import { lockBolt } from "@/utils/entityState";
 import { contactOf } from "@/utils/deviceHealth";
-import { alertStateFor, binarySensorClassInfo, isMotionSensor } from "./BinarySensorClasses";
+import { alertStateFor, binarySensorClassInfo, isMotionSensor, isDetector } from "./BinarySensorClasses";
 
 /**
  * One device's reading, as every surface takes it:
@@ -76,20 +76,26 @@ export function glowsRoom(entityId: string, deviceClass: string | undefined): bo
   return on === "inUse" || on === "wrong";
 }
 
-/** Whether its room's glow is an alarm (a leak, smoke: its "on" is WRONG), amber, rather than a room in use (someone
- *  there, a door open), green — the status table's warn and active (owner, 2026-11-13: one colour code; 2026-11-15: the
- *  alarm is amber). */
-export function glowIsAlarm(entityId: string, deviceClass: string | undefined): boolean {
-  return binaryCondition(entityId, deviceClass, "on") === "wrong";
+/** Its room's glow, in the colour its own window says "on" in: an alarm (a leak, smoke), someone detected, or in use (a
+ *  door open). One colour code (owner, 2026-11-13). */
+export function glowTone(entityId: string, deviceClass: string | undefined): GlowTone {
+  const s = binaryWindowStatus(entityId, deviceClass, "on");
+  return s === "warn" || s === "detected" ? s : "active";
 }
+export type GlowTone = Extract<StatusKey, "warn" | "detected" | "active">;
 
 /** THE WINDOW'S PROJECTION: the state a binary sensor's window and history bar paint amber (binaryLook), its class's own
  *  problem state when that state is WRONG (a leak, smoke, a low battery, connectivity off): never a class in use (a door,
  *  a detection, a "…_pir" with no class: inUseClass, as the map reads it). ⚠️ IN USE IS ACTIVE, NOT RED (owner, 2026-11-13: one colour code for every status, red is an
  *  alarm): an open door, a detection were red in their window since 2026-10-26 ("keep red there") while calm on the map
- *  and in the Cockpit; they are the green of "on, doing something" now, there as on the map (conditionOf: in use). */
+ *  and in the Cockpit; an open door is the green of "on" now, a detection the red of "detected" (2027-01-01), in use on the map (conditionOf). */
 export function windowProblemState(entityId: string, deviceClass: string | undefined): string | undefined {
   return inUseClass(entityId, deviceClass) ? undefined : alertStateFor(deviceClass);
+}
+
+/** A binary sensor's state as its window, band and 3D object colour it. */
+export function binaryWindowStatus(entityId: string, deviceClass: string | undefined, state: string): StatusKey {
+  return binaryStatus(state, windowProblemState(entityId, deviceClass), isDetector(entityId, deviceClass));
 }
 
 /** THE STATUS A DEVICE'S WINDOW SAYS, as its pill and history bar colour it: a binary sensor by its class's problem
@@ -100,6 +106,6 @@ export function windowProblemState(entityId: string, deviceClass: string | undef
  *  and the teal "in use" glow on the map (deviceActivity.meshLookFor). */
 export function windowStatusOf(entity: Pick<HassEntity, "entity_id" | "state" | "attributes">): StatusKey {
   return entity.entity_id.startsWith("binary_sensor.")
-    ? binaryStatus(entity.state, windowProblemState(entity.entity_id, entity.attributes?.device_class as string | undefined))
+    ? binaryWindowStatus(entity.entity_id, entity.attributes?.device_class as string | undefined, entity.state)
     : statusKeyFor(entity.state, entity.entity_id);
 }

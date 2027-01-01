@@ -277,7 +277,7 @@ otherwise `__open` for a `cover` and `__off` for everything else.
 
 ### Camera view cones
 
-A camera shows its green beam only when all of these hold:
+A camera shows its red beam only when all of these hold:
 
 1. The entity maps to at least one mesh in the model.
 2. That piece carries a **rotation** in SweetHome 3D. Set the furniture's

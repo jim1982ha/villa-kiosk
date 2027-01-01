@@ -30,14 +30,11 @@ import type { FrameRequests } from "./frameScheduler";
 import { roomKey } from "@/config/roomKey";
 import { Storeys } from "./storeys";
 import { STATUS_COLOR3 } from "./colors";
+import type { GlowTone } from "@/config/deviceCondition";
 import { ROOM_GLOW_ALPHA_INDEX } from "./seeThroughOrder";
 
-// ⚠️ THE TABLE'S "ON, DOING SOMETHING" (green since 2027-01-01, owner; needs attention amber):
-// someone there or a door open is in use, never an alarm. The status table's own value.
-const GLOW_COLOR = STATUS_COLOR3.active;
-// …and a leak's or smoke's room, an alarm, in the table's amber of "needs attention" (setActive's `alarm`), pulsing as
-// every glow does (owner, 2026-11-15: the alarm's own colour merged into amber, urgency is the pulse)
-const ALARM_GLOW_COLOR = STATUS_COLOR3.warn;
+// ⚠️ A ROOM GLOWS IN ITS SENSOR'S OWN COLOUR, the status table's (setActive's `tone`, deviceCondition.glowTone): someone
+// detected red, a door open green, an alarm amber (a leak, smoke). Every glow pulses.
 // This glow is a translucent 3D overlay blended with the floor beneath it, so
 // it can never look pixel-identical to a flat 2D colour, but it should still
 // clearly read as its colour rather than a pale wash. 0.28/0.5
@@ -143,7 +140,7 @@ export class RoomHighlight {
     // Scaling emissiveColor by BASE_ALPHA on top of the alpha blend was a
     // double dilution that made the glow read as a dull, washed-out red
     // instead of the same red as the climate outline / badge alert ring.
-    material.emissiveColor = GLOW_COLOR;
+    material.emissiveColor = STATUS_COLOR3.active;
     material.alpha = 0;
     material.backFaceCulling = false;
     // A film on the floor, never an occluder — see seeThroughOrder.ts. It
@@ -314,11 +311,11 @@ export class RoomHighlight {
    *  Config Editor field — case/whitespace-insensitive). No-op if the name
    *  doesn't match any calibrated room or named viewpoint (e.g. an outdoor
    *  sensor with no Room set). */
-  setActive(roomName: string, on: boolean, alarm = false): void {
+  setActive(roomName: string, on: boolean, tone: GlowTone = "active"): void {
     const key = RoomHighlight.normalise(roomName);
     const entry = this.polyRooms.get(key) ?? this.pointRooms.get(key);
     if (!entry) return;
-    entry.material.emissiveColor = alarm ? ALARM_GLOW_COLOR : GLOW_COLOR;
+    entry.material.emissiveColor = STATUS_COLOR3[tone];
     if (on) this.active.add(key);
     else this.active.delete(key);
     if (!on) entry.material.alpha = 0;

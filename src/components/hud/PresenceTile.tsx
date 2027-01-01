@@ -66,9 +66,8 @@ export function PresenceButton({ presence: p, when, onClick }: { presence: Prese
   const said = p.state === "empty" && when ? `Empty since ${when}` : p.label;
   return (
     <Button on="map" icon={<Icon size={18} aria-hidden />} className="hud-presence-btn" data-presence={p.state}
-      // empty: the rail's own icon colour, as the walk button above it (owner, 2026-11-14: its status colour read as a signal);
-      // occupied and an unknown presence keep their state's colour
-      style={p.state === "empty" ? undefined : { "--tone": STATUS_COLOR[p.tone] } as React.CSSProperties}
+      // its state's colour: empty green, occupied red, lost grey (owner, 2027-01-01; empty was the rail's plain colour)
+      style={{ "--tone": STATUS_COLOR[p.tone] } as React.CSSProperties}
       tip={`${said}, tap to see why`} label={`${said}. Tap to see why.`} onClick={onClick}>
       <span className="hud-presence-word">{SHORT[p.state]}</span>
     </Button>

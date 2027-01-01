@@ -247,8 +247,8 @@ export default function SettingsModal({ manager, onClose, onOpenConfigEditor, ma
           <OnOffToggle ariaLabel="Room glow and camera cones" title="Room glow and camera cones, on every device"
             on={v.roomGlowAndCones} onChange={(roomGlowAndCones) => slice.set({ roomGlowAndCones })}
             icon={<Radar size={16} />} label="Room glow" tip={<>
-              Light up the room in red and draw the camera's cone when presence is detected or a sensor triggers (the
-              devices themselves still glow). It applies to every device.
+              Light up the room when a sensor triggers: red for a detection, green for an open door, amber for an alarm.
+              Also draw the camera's cone when it sees someone (the devices themselves still glow). It applies to every device.
             </>} />
         )}
         <OnOffToggle ariaLabel="Natural scrolling" title="Natural scrolling in the bird's-eye view"

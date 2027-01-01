@@ -19,7 +19,7 @@ const { windowStatusOf } = await import("@/config/deviceCondition");
 const { presenceOf, presenceStateWords, stageStatus, stageColor } = await import("@/config/presence");
 const { default: PowerToggle } = await import("@/components/panels/PowerToggle");
 
-const KEYS = ["usual", "active", "rest", "transitional", "warn", "unavailable", "noValue"];
+const KEYS = ["usual", "active", "rest", "detected", "transitional", "warn", "unavailable", "noValue"];
 const src = (f) => readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8");
 
 console.log("  every kind of device, its on/open state green and its off/closed state red:");
@@ -63,10 +63,11 @@ ck("  ...the same by a full entity id as by its domain (a lock's \"open\", its l
    && statusKeyFor("locked", "lock.<room>_door") === "rest");
 
 // [device class, state, meaning]: a problem class's problem state amber and its other state green; a class in use
-// (motion, occupancy, a door) on green and off red, never amber
+// (a door, a plug) on green and off red; a detector (motion, a sound) detected red and clear green (owner, 2027-01-01)
 const BINARY = [
-  ["motion", "on", "active"], ["motion", "off", "rest"],
-  ["occupancy", "on", "active"], ["occupancy", "off", "rest"],
+  ["motion", "on", "detected"], ["motion", "off", "usual"],
+  ["occupancy", "on", "detected"], ["occupancy", "off", "usual"],
+  ["sound", "on", "detected"], ["vibration", "off", "usual"],
   ["door", "on", "active"], ["door", "off", "rest"],
   ["moisture", "on", "warn"], ["moisture", "off", "usual"],
   ["smoke", "on", "warn"], ["gas", "on", "warn"], ["tamper", "on", "warn"],
@@ -76,7 +77,7 @@ const BINARY = [
 const binBad = BINARY.map(([dc, s, want]) => ({ dc, s, want,
   got: windowStatusOf({ entity_id: "binary_sensor.<room>_sensor", state: s, attributes: { device_class: dc } }) }))
   .filter((r) => r.got !== r.want);
-ck("a binary sensor: a problem marked by its class is amber, its other state green; in use green, at rest red",
+ck("a binary sensor: a problem marked by its class is amber, its other state green; in use green, at rest red; a detector Detected red, Clear green",
    binBad.length === 0, binBad);
 ck("  ...the problem state needs attention whichever state it is (\"off\" for a lost link)",
    binaryStatus("off", "off") === "warn" && binaryStatus("on", "off") === "usual" && binaryStatus("on", "on") === "warn");
@@ -103,20 +104,20 @@ ck("a domain never seen falls back to a meaning, never throws: mowing active, re
    + "no value, any other word usual", !threw && unseen.join() === "active,transitional,warn,noValue,usual", threw ?? unseen);
 ck("  ...and a history bar paints it in a colour of the table", Object.values(STATUS_COLOR).includes(historyStateColor("lawn_mower.x", PLAIN_STATUS)("docked")));
 
-console.log("\n  the table: seven meanings, six colours (on and all well share the green), none a category's:");
-ck("STATUS_COLOR has exactly the seven meanings", JSON.stringify(Object.keys(STATUS_COLOR).sort()) === JSON.stringify([...KEYS].sort()),
+console.log("\n  the table: eight meanings, six colours (on and all well share the green, off and detected the red), none a category's:");
+ck("STATUS_COLOR has exactly the eight meanings", JSON.stringify(Object.keys(STATUS_COLOR).sort()) === JSON.stringify([...KEYS].sort()),
    Object.keys(STATUS_COLOR));
 const tokens = Object.values(STATUS_COLOR);
-ck("  ...seven distinct theme tokens", new Set(tokens).size === 7 && tokens.every((t) => /^var\(--[\w-]+\)$/.test(t)), tokens);
+ck("  ...eight distinct theme tokens", new Set(tokens).size === 8 && tokens.every((t) => /^var\(--[\w-]+\)$/.test(t)), tokens);
 ck("  ...none of them a category colour (--cat-*): a category is a device's identity, never a state",
    tokens.every((t) => !t.includes("--cat-")), tokens);
 ck("  ...history no longer kept is the empty track, as no value", NOT_KEPT_COLOR === STATUS_COLOR.noValue);
-ck("the 3D object's colours have the same seven keys, six distinct colours",
+ck("the 3D object's colours have the same eight keys, six distinct colours",
    JSON.stringify(Object.keys(STATUS_COLOR3).sort()) === JSON.stringify([...KEYS].sort())
    && new Set(Object.values(STATUS_COLOR3).map((c) => c.toHexString())).size === 6, Object.keys(STATUS_COLOR3));
-ck("the pills have the same seven keys, seven distinct classes, each drawn by the stylesheet",
+ck("the pills have the same eight keys, eight distinct classes, each drawn by the stylesheet",
    JSON.stringify(Object.keys(STATUS_PILL_CLASS).sort()) === JSON.stringify([...KEYS].sort())
-   && new Set(Object.values(STATUS_PILL_CLASS)).size === 7
+   && new Set(Object.values(STATUS_PILL_CLASS)).size === 8
    && Object.values(STATUS_PILL_CLASS).every((c) => src("styles/03-panels.css").includes(`.status-pill.${c} {`)),
    STATUS_PILL_CLASS);
 
@@ -131,15 +132,15 @@ for (const [name, b] of Object.entries(THEMES)) {
   const own = (t) => val(b, t) ?? val(BASE, t);
   const vals = tokens.map((t) => own(t.slice(6, -1)));
   const cats = [...BASE.matchAll(/--(cat-[\w-]+):/g)].map((m) => own(m[1]));
-  if (vals.some((v) => !v) || new Set(vals).size !== 6 || own("status-active") !== own("status-usual") || cats.includes(own("status-usual"))) themeBad.push({ name, vals, cats });
+  if (vals.some((v) => !v) || new Set(vals).size !== 6 || own("status-active") !== own("status-usual") || own("status-detected") !== own("status-rest") || cats.includes(own("status-usual"))) themeBad.push({ name, vals, cats });
 }
-ck("every theme gives the seven meanings six colours, on and all well the same green, none of its category colours", themeBad.length === 0, themeBad);
+ck("every theme gives the eight meanings six colours, on and all well the same green, off and detected the same red, none of its category colours", themeBad.length === 0, themeBad);
 {
   // owner, 2026-11-15: every colour of a meaning defined ONE time — the light theme's tokens, and the one mirror the 3D
   // colours, the baked pills and the badge marks read (stateColors.STATUS_HEX), the same values
   // ...and every theme's (owner, 2026-11-22, colour code rule 7: the 3D villa and the room numbers in each theme's shade)
   const { STATUS_HEX, STATUS_HEX_BY_THEME } = await import("@/utils/stateColors");
-  const TOKEN = { usual: "status-usual", active: "status-active", rest: "status-rest", transitional: "status-pending", warn: "status-warning",
+  const TOKEN = { usual: "status-usual", active: "status-active", rest: "status-rest", detected: "status-detected", transitional: "status-pending", warn: "status-warning",
     unavailable: "status-lost", noValue: "status-off" };
   const blocks = { light: BASE, ...THEMES };
   const off = Object.entries(blocks).flatMap(([name, b]) => Object.entries(TOKEN)
@@ -175,15 +176,15 @@ ck("no status colour is the alarm's old violet, in any theme: the alarm is the a
 console.log("\n  the villa's presence, the On button, a critical device:");
 const st = { sensorId: "sensor.<villa>_stage", order: [["home", "Someone home"], ["quiet", "Waiting for indoor quiet"],
   ["settle", "Settling"], ["empty", "Empty"]], now: "home", since: null };
-ck("presence stages: someone home active, every stage on its way moving, empty at rest",
-   ["home", "quiet", "settle", "empty"].map((s) => stageStatus(st, s)).join() === "active,transitional,transitional,rest"
-   && stageColor(st, "home") === STATUS_COLOR.active, ["home", "quiet", "settle", "empty"].map((s) => stageStatus(st, s)));
+ck("presence stages: someone home detected (red), every stage on its way moving, empty green",
+   ["home", "quiet", "settle", "empty"].map((s) => stageStatus(st, s)).join() === "detected,transitional,transitional,usual"
+   && stageColor(st, "home") === STATUS_COLOR.detected, ["home", "quiet", "settle", "empty"].map((s) => stageStatus(st, s)));
 ck("  ...a stage it does not list: lost contact grey when unavailable, else no value",
    stageStatus(st, "unavailable") === "unavailable" && stageStatus(st, "unknown") === "noValue");
 const villa = (s) => presenceOf("binary_sensor.<villa>_empty", { "binary_sensor.<villa>_empty": { entity_id: "binary_sensor.<villa>_empty", state: s, attributes: {} } });
-ck("  ...the villa empty at rest, occupied active, lost grey, unknown no value; its band says the same",
-   villa("on").tone === "rest" && villa("off").tone === "active" && villa("unavailable").tone === "unavailable"
-   && villa("unknown").tone === "noValue" && presenceStateWords("on").tone === "rest" && presenceStateWords("off").tone === "active");
+ck("  ...the villa empty green, occupied red, lost grey, unknown no value; its band says the same",
+   villa("on").tone === "usual" && villa("off").tone === "detected" && villa("unavailable").tone === "unavailable"
+   && villa("unknown").tone === "noValue" && presenceStateWords("on").tone === "usual" && presenceStateWords("off").tone === "detected");
 ck("the On button's meaning comes from the table: on active, off at rest, no value or moving its state's",
    powerStatus("on", "on", "light.x") === "active" && powerStatus("off", "off", "fan.x") === "rest"
    && powerStatus("on", "on", "switch.x") === "active" && powerStatus("unknown", "unknown", "light.x") === "noValue"
@@ -320,17 +321,19 @@ for (const f of tsFiles(root)) {
 ck("no .ts/.tsx outside the table names a status or category token as a colour: read STATUS_COLOR "
    + "(utils/stateColors) for a state, categoryColor for a device's identity", leaks.length === 0, leaks);
 
-// a room's glow: an alarm amber, a room in use green (owner, 2026-11-13; the alarm amber since 2026-11-15)
+// a room's glow: an alarm amber, someone detected red, a door open green (owner, 2026-11-13; the alarm amber since 2026-11-15)
 {
   const { motionRouting, motionLit, motionChanges, NOTHING_LIT } = await import("@/babylon/motionRouting");
   const at = (entityId, deviceClass) => motionRouting({ entityId, deviceClass, on: true, type: "binary_sensor", room: "Laundry",
     cameras: [], hasBeam: () => false, cameraRoom: () => undefined, denied: false, enabled: true });
-  const leak = at("binary_sensor.example_leak", "moisture"), motion = at("binary_sensor.example_motion", "motion");
+  const leak = at("binary_sensor.example_leak", "moisture"), motion = at("binary_sensor.example_motion", "motion"), door = at("binary_sensor.example_door", "door");
+  const { roomKey } = await import("@/config/roomKey");
   const calm = motionLit([motion]), wet = motionLit([motion, leak]);
   const again = motionChanges(calm, wet).rooms;
-  ck("a leak's room glows as an alarm, a detection's as in use; a lit room whose alarm comes is lit again as an alarm",
-     leak.rooms[0]?.alarm === true && !motion.rooms[0]?.alarm && again.length === 1 && again[0].on && again[0].alarm === true
-     && motionChanges(NOTHING_LIT, calm).rooms[0]?.alarm === undefined, { leak, motion, again });
+  ck("a leak's room glows amber, a detection's red, an open door's green; a room lit by two wears the stronger, lit again when it changes",
+     leak.rooms[0]?.tone === "warn" && motion.rooms[0]?.tone === "detected" && door.rooms[0]?.tone === "active"
+     && again.length === 1 && again[0].on && again[0].tone === "warn" && motionLit([door, motion]).tones.get(roomKey("Laundry")) === "detected"
+     && motionChanges(NOTHING_LIT, calm).rooms[0]?.tone === "detected", { leak, motion, again });
 }
 // ⚠️ THE COLOUR CODE'S RULES (owner, 2026-11-22): a colour says what is true now (1), red only "at rest" (2), a control
 // quiet at rest (3), brand green never a state (6)

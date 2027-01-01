@@ -199,7 +199,7 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
 
   // ── The room glow: the 3D view's routing, its inputs read as the 3D view reads them (motionRoutingOf), every
   // sensor as it stands now. The pictures draw no cones (no hasBeam): a camera's detector glows the camera's room. Its
-  // colour is the status table's: a room in use green, an alarm's room amber (RoomHighlight).
+  // colour is the status table's: someone detected red, a door open green, an alarm's room amber (RoomHighlight).
   const linked = useMemo(() => linkedIndex(config.entityMap), [config.entityMap]);
   // ⚠️ READ AGAIN ONLY WHEN A SENSOR'S "ON" CHANGES (speed audit): `entities` is a new object at every push from the
   // villa's system. A sensor not "on" lights nothing (motionLit), and of a sensor motionRoutingOf reads only its id,
@@ -319,8 +319,8 @@ export default function PictureView({ onEntityPicked, onEntityLongPressed, onClu
           <svg className="picture-rooms" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
             {manifest!.rooms.filter((r) => r.floor === floor.floor && lit.rooms.has(roomKey(r.name))).map((r) => (
               <polygon key={r.name} className="picture-room-glow" points={r.pts.map(([u, v]) => `${u},${v}`).join(" ")}
-                fill={lit.alarms?.has(roomKey(r.name)) ? STATUS_COLOR.warn : STATUS_COLOR.active}
-                stroke={lit.alarms?.has(roomKey(r.name)) ? STATUS_COLOR.warn : STATUS_COLOR.active} />
+                fill={STATUS_COLOR[lit.tones.get(roomKey(r.name)) ?? "active"]}
+                stroke={STATUS_COLOR[lit.tones.get(roomKey(r.name)) ?? "active"]} />
             ))}
           </svg>
           {overlayItems.map(({ kind, items }) => (

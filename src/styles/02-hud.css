@@ -386,8 +386,7 @@
 }
 .hud-left-col > * { pointer-events: auto; }
 /* The presence tile (PresenceTile): the rail's width, its icon and one short word; the icon in the map's colour for
-   the state (--tone: green someone there, grey lost contact — utils/stateColors STATUS_COLOR), and EMPTY in the rail's
-   own icon colour, as every other rail button (owner, 2026-11-14: its status colour read as a signal). */
+   the state (--tone: green empty, red someone there, grey lost contact — utils/stateColors STATUS_COLOR). */
 .hud-left-col .hud-presence-btn {
   width: 100%; height: auto; min-height: 44px; padding: 4px 2px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;

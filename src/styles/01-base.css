@@ -295,16 +295,18 @@
   --text-on-accent: #FFFDF9;
 
   /* ⚠️ THE SIX MEANINGS (owner, 2026-11-13: one colour code for every status, utils/stateColors STATUS_COLOR): on or
-     all well green, at rest (off, closed, locked, clear) red (owner, 2027-01-01), moving blue (--status-pending), needs attention amber
+     all well green, at rest (off, closed, locked) or detected (motion) red (owner, 2027-01-01), moving blue (--status-pending), needs attention amber
      (--status-warning), lost contact a light grey, nothing to show the empty track (--bg-input). The alarm
      merged into amber (owner, 2026-11-15): an open fault,
      an alarm and a critical device silent are all amber, and what is urgent pulses (08-shared.css `urgent-pulse`).
      ⚠️ ONE RED, ONE GREEN (owner, 2026-11-22, colour code rule 2): the app's own red for errors and deletes
      (--status-danger) and a switch's own green (--status-on) are gone; an error is amber, a delete plain. Red means
-     only "at rest", never a problem. Green has two names, one value: --status-active (on) is --status-usual. */
+     only "at rest" or "detected", never a problem. Two names, one value: --status-active (on) is --status-usual, and
+     --status-detected is --status-rest. */
   --status-usual: #34845A;
   --status-active: #34845A;
   --status-rest: #B24232;
+  --status-detected: #B24232;
   --status-off: #D8D3C7;
   /* "Moving between two rest states" — see utils/stateColors STATUS_COLOR.
      ⚠️ A CLEAR BLUE (owner, 2026-11-15: the teal "Unlocking" read too close to the green "Locked" once usual became
@@ -326,6 +328,7 @@
   --status-usual-ink: color-mix(in srgb, var(--status-usual) 70%, var(--text-primary));
   --status-active-ink: color-mix(in srgb, var(--status-active) 70%, var(--text-primary));
   --status-rest-ink: color-mix(in srgb, var(--status-rest) 70%, var(--text-primary));
+  --status-detected-ink: color-mix(in srgb, var(--status-detected) 70%, var(--text-primary));
   --status-pending-ink: color-mix(in srgb, var(--status-pending) 70%, var(--text-primary));
   --status-warning-ink: color-mix(in srgb, var(--status-warning) 62%, var(--text-primary));
   /* ⚠️ THE ACCENT'S WORDS ON ITS OWN TINT, THE SAME WAY (UI scan, 2026-12-23): the chosen tab, filter, range or On/Off
@@ -454,6 +457,7 @@
   --status-usual: #4FC07E;
   --status-active: #4FC07E;
   --status-rest: #E2685A;
+  --status-detected: #E2685A;
   --status-off: #333833;
   --status-pending: #6A9BEC;
   --status-warning: #E0A93A;

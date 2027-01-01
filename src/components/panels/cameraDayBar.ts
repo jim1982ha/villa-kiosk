@@ -63,12 +63,12 @@ export const cameraBarWords = (s: string): string => WORDS[s] ?? s;
  *  us failing to reach the camera, while an entity whose STATE is "offline" is a device reporting a fault). Same word,
  *  two vocabularies. */
 export const cameraBarColour = (rule: StatusRule) => (s: string): string => (
-  // ⚠️ MOTION IS ACTIVE (owner, 2026-11-13: one colour code for every status)
-  s === "motion" ? STATUS_COLOR.active
+  // ⚠️ MOTION IS "DETECTED", as its sensor's own band says it (one colour code for every status)
+  s === "motion" ? STATUS_COLOR.detected
     // the camera unreachable, or its motion part lost: its device's rule (amber for a critical one)
     : s === "offline" || s === "motion-unavailable" ? STATUS_COLOR[rule("unavailable")]
-      // up and seeing nothing: a motion sensor's "clear", at rest; no motion sensor: all well. Never the empty track
-      : s === "clear" ? STATUS_COLOR.rest : STATUS_COLOR.usual
+      // up, seeing nothing or with no motion sensor: all well, as a motion sensor's "Clear". Never the empty track
+      : STATUS_COLOR.usual
 );
 
 /** What stands on the player look's line: what the camera SAW. Its own reachability colours the line. */

@@ -13,13 +13,13 @@
 // ⚠️ IN USE IS ACTIVE HERE TOO (owner, 2026-11-13: one colour code for every
 // status): a detection, an open door, a lock sensor unlocked were red here and
 // in its history bar from 2026-10-26 ("keep red there") while in use on the map;
-// they are the green of "on" now, and only a problem (a leak, smoke) is amber.
+// a door open is the green of "on" now, a detection the red of "detected", and only a problem (a leak, smoke) is amber.
 // The two are projections of one condition, side by side in
 // config/deviceCondition (conditionOf for the map, windowProblemState here).
 
-import { windowProblemState } from "./deviceCondition";
+import { binaryWindowStatus, windowProblemState } from "./deviceCondition";
 import { binaryWord } from "./binarySensorWords";
-import { binaryStatus, STATUS_COLOR, STATUS_PILL_CLASS, type StatusKey } from "@/utils/stateColors";
+import { STATUS_COLOR, STATUS_PILL_CLASS, type StatusKey } from "@/utils/stateColors";
 import { prettyState } from "@/utils/entityValue";
 
 interface BinaryLook {
@@ -42,7 +42,7 @@ export function binaryLook(entityId: string, deviceClass: string | undefined): B
   // the class's problem state, amber: a leak, smoke, connectivity off — never an open door or a detection, which are
   // active (deviceCondition.windowProblemState)
   const problem = windowProblemState(entityId, deviceClass);
-  const status = (s: string) => binaryStatus(s, problem);
+  const status = (s: string) => binaryWindowStatus(entityId, deviceClass, s);
   const danger = (s: string) => problem !== undefined && s === problem;
   return {
     problem, status, danger,
