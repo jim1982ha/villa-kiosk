@@ -1,3 +1,13 @@
+## 2.496.1143
+
+- **A card's name opens that very card in the Cockpit.** Pressed in a device's window, the name of an open issue could
+  open the Cockpit on an old closed card of the same device. Every link that opens a card now lands on the one still
+  open; an old closed one only when nothing is open any more, and then the newest.
+- **Every confirmation says what it will do.** "Unlock Gate?" stood alone: the popup now adds "Anyone can open it until
+  it is locked again." "Turn off 5 lights?" names the lights, and a lock among them is always named.
+- **New colours, the same for every device**: on, open, seen and unlocked are green; off, closed, clear and locked are red; offline is grey. Switches, padlocks, labels, history bars, buttons, the 3D villa and "Map colours & keys" all follow. Amber still means "needs attention", blue "moving". A sensor finding nothing wrong ("No leak") stays green.
+- A camera's bar says "No motion" when it is up and sees nothing.
+
 ## 2.496.1142
 
 - **One confirmation popup everywhere.** Whatever asks "are you sure?" now asks in the small popup the scenes use, with
