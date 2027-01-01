@@ -111,6 +111,13 @@ def sidecar_settings(o: options.Options, path: str) -> dict:
         # with its file tools; the four that list, read, write or delete a file stay off.
         "ENABLE_BETA_FEATURES": "true",
         "HAMCP_ENABLE_FILESYSTEM_TOOLS": "true",
+        # ⚠️ ONE WRITE: THE `automation` PART OF A PACKAGE FILE (owner, 2027-01-02, the Automations tab). Offered by ha-mcp
+        # to every caller of this server, so who may ask it is the agent's guard (read_guard.PAGE_TOOLS): the page's Save
+        # alone. ha-mcp previews each write and wants the preview's token back. Its "best practices" key is for an AI that
+        # writes YAML of its own; here the agent's code changes single settings and checks them, so it is not asked.
+        "ENABLE_YAML_CONFIG_EDITING": "true",
+        "ENABLE_YAML_PACKAGES_AUTOMATION": "true",
+        "ENABLE_STRICT_MANDATORY_BPS": "false",
         "DISABLED_TOOLS": "ha_list_files,ha_read_file,ha_write_file,ha_delete_file",
     }}
 

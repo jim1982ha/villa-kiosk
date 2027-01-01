@@ -100,6 +100,9 @@ def tool_usage_days() -> int:
                  reached="Earlier use is not counted.", told="")
 
 
+#: how long the page waits for the agent to take a request of the Automations tab up (core.js `follow` says so at 30 s)
+PAGE_WAITS_S = 25
+
 class UI:
     def __init__(self, settings: Settings, deployment: str = "ha_app"):
         self.s = settings
@@ -131,6 +134,8 @@ class UI:
         r.add_get("/api/knowledge", self.knowledge_view)
         r.add_put("/api/kinds", self.kinds_put)
         r.add_put("/api/links", self.links_put)
+        r.add_post("/api/automations/{do}", self.automations_ask)
+        r.add_get("/api/automations/answers/{rid}", self.automations_answer)
         r.add_get("/api/limits", self.limits_get)
         r.add_put("/api/limits", self.limits_put)
         r.add_get("/api/skills", self.skills_list)
@@ -445,6 +450,26 @@ class UI:
         return web.json_response(links.save(self.s, self.files, slug, role, value))
 
     # ------------------------------------------------------------------ limits
+    async def automations_ask(self, request):
+        """The Automations tab: what it asks of the agent, answered at once with the request to follow."""
+        do = request.match_info["do"]
+        if do not in ("read", "readings", "save"):
+            raise Refused(["Unknown request."], 404)
+        body = await request.json()
+        ask = {"readings": {"ids": list}, "save": {"edits": dict, "seen": dict}}.get(do, {})
+        if bad := [k for k, t in ask.items() if not isinstance(body.get(k), t)]:
+            raise Refused([f"Required field missing: {', '.join(bad)}."])
+        return web.json_response({"pending": requests_box.submit(self.s.data_dir, "automations",
+                                                                 {"do": do, **{k: body[k] for k in ask}}, within=PAGE_WAITS_S)})
+
+    async def automations_answer(self, request):
+        state, data = requests_box.result(self.s.data_dir, request.match_info["rid"])
+        if state == "gone":
+            raise Refused(["Result no longer available. Reload the page."], 404)
+        if state == "done":
+            return web.json_response(data)
+        return web.json_response({"pending": True, "started": state == "running", "step": (data or {}).get("step")})
+
     async def limits_get(self, _request):
         return web.json_response(self.limits.rows())
 
@@ -799,6 +824,9 @@ class UI:
             cid = int(request.match_info["id"])
         except ValueError:
             raise Refused(["Change not found."], 404) from None
+        if ((self.history.get(cid) or {}).get("target") or {}).get("kind") == "automation":
+            # the package file is the villa's: the agent puts it back, the page follows (automations_answer)
+            return web.json_response({"pending": requests_box.submit(self.s.data_dir, "automations", {"do": "undo", "id": cid}, within=PAGE_WAITS_S)})
         self.files.undo(cid)
         return web.json_response({"ok": True})
 

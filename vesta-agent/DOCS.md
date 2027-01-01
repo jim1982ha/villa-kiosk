@@ -42,9 +42,9 @@ rather than overwriting that change. A saved change counts within seconds, no
 restart. The page keeps working while the agent is stopped, so a file that
 stops the agent can be fixed from it.
 
-## What the AI can use
+## AI tools
 
-Rules → **What the AI can use**, three tabs, saved in `policy.yaml`:
+Rules → **AI Tools**, three tabs, saved in `policy.yaml`:
 
 - **Reading Home Assistant** (`ha_read_tools`) — each tool of Home Assistant's
   MCP server, grouped (states and history, devices and areas, automations,
@@ -55,9 +55,9 @@ Rules → **What the AI can use**, three tabs, saved in `policy.yaml`:
   the agent to read the server's list now (it also does at start and nightly).
 - **The agent's own tools** — the ones you choose (web search, faults for the facility manager,
   starting a report from a chat, reading its own activity: `agent_tools`), the
-  one set elsewhere (asking for an action: "What the agent may do"), and the
+  one set elsewhere (asking for an action: "Action Authorization"), and the
   ones always on.
-- **Who may use what** (`tool_access.fm`) — what the facility manager may make
+- **Role Permissions** (`tool_access.fm`) — what the facility manager may make
   the AI use, by group. The owner gets everything switched on. In a group listed
   for the facility manager, never more than the facility manager's; in a private
   chat, the person's own role.
@@ -67,16 +67,23 @@ those switched on: Rules → The AI shows them per job. A skill that needs a too
 switched off is **Not working**: its reports do not run (its chat is told), and
 the AI says plainly which setting stops it.
 
+## Automations
+
+The **Automations** tab lists every automation of `packages/*.yaml` that is built on a blueprint, with its settings and
+the last 24 hours of its sensor. **Save** writes the package file only, never a blueprint: a change made elsewhere
+meanwhile is never overwritten, each edited automation must run again, or every file is put back as it was. Each change is
+in Overview → **Change Log**, with Reverse. A siren cannot be assigned there.
+
 ## Copy the setup to another villa
 
-Overview → **Copy this setup to another villa** downloads one file with the
+Overview → **Configuration Transfer** downloads one file with the
 skills and the shareable part of the rules (the AI, what the agent may do, what
 the AI can use, how long records are kept; `instructions.md` if ticked).
 **Never** in it: people, chat ids, devices and lists, keys and tokens, records.
-On the other villa, **Import a setup** shows every change (added, replaced,
+On the other villa, **Import Configuration** shows every change (added, replaced,
 changed, same) and what does not fit that villa, and writes only on **Apply**;
 a replaced skill is kept in `skills/.trash`, and the villa's own `villa.*`
-files stay. Each change is in **Changes made on these pages**, with Undo.
+files stay. Each change is in the **Change Log**, with Reverse.
 
 ## Starting
 
@@ -147,7 +154,7 @@ someone answers. A person must have sent `/start` to the bot once before it can
 write to them; a chat Telegram refuses is named on the **Overview**.
 **Everyone in a listed group acts with the group's role** there (the facility
 manager's when the group is in both lists), with nothing else to set. The
-VESTA Agent page's **Rules › People** shows the lists read only, each chat with
+VESTA Agent page's **Rules › Users and Roles** shows the lists read only, each chat with
 its language, which is also set in the Kiosk, beside the chat (VESTA Kiosk
 2.496.673 or later); a chat with none reads English. The agent follows a change to the lists at once, no
 restart. The same file holds the owner-only devices, the allowed
@@ -229,7 +236,7 @@ and app updates keep it while still updating the shipped file.
 **AI jobs.** The daily digest, the weekly and the monthly report are the skills'
 AI jobs. All the jobs of one skill run with ONE brain and ONE spending limit
 per run (2 US$ for the reports skill to start with), set on the VESTA Agent page
-→ Rules → **AI brains and limits** (`settings.skill_ai` in `policy.yaml`; an
+→ Rules → **AI Profiles and Limits** (`settings.skill_ai` in `policy.yaml`; an
 older file's brain and limit per job are still read — the skill's starter limit
 in place of the jobs' own — and moved to the skill by the page's next save).
 **A skill that is not set does not run its AI jobs**: the page shows a banner

@@ -31,7 +31,7 @@ import urllib.request
 from .past import History, Logbook, changed_at, until
 from .limits import limit
 from .read_guard import kept as read_guard_kept
-from .read_guard import (READ_ACTIONS, READ_TOOLS, WRITE_TOOLS, logbook_slice, read_only_refusal,  # noqa: F401
+from .read_guard import (PAGE_TOOLS, READ_ACTIONS, READ_TOOLS, WRITE_TOOLS, logbook_slice, read_only_refusal,  # noqa: F401
                          refused)                 # (READ_ACTIONS, READ_TOOLS: read here by name)
 
 
@@ -385,12 +385,14 @@ def _by_start(rows: list[dict]) -> list[dict]:
 
 
 class McpClient(HABase):
-    """The villa through ha-mcp. Read-only unless write=True (the agent's executor only)."""
+    """The villa through ha-mcp. Read-only unless write=True (the agent's executor only) or packages=True (the page's
+    Automations tab only: read_guard.PAGE_TOOLS, and no other write)."""
 
     def __init__(self, url: str | None = None, zone: str | None = None, write: bool = False,
-                 session: McpSession | None = None):
+                 session: McpSession | None = None, packages: bool = False):
         self.zone = zone or os.environ.get("VILLA_TZ") or os.environ.get("TZ") or "UTC"
         self.write = bool(write) and os.environ.get("VESTA_HA_READ_ONLY") != "1"
+        self.packages = bool(packages) and os.environ.get("VESTA_HA_READ_ONLY") != "1"
         self.mcp = session or McpSession(url or os.environ.get("VESTA_HA_MCP_URL", ""))
         self._all_ids: list[str] | None = None
         self._files: dict[str, dict[str, dict]] = {}       # what the villa's package files hold, per key (_packaged)
@@ -399,7 +401,8 @@ class McpClient(HABase):
     def tool(self, name: str, args: dict, partial: bool = False) -> Any:
         """`partial`: a bulk read whose every lookup failed still answers (its `errors` say why), not HAError."""
         # a writing client (the agent's executor) may also call WRITE_TOOLS; every other rule is the readers'
-        if why := refused(name, args) if self.write and name in WRITE_TOOLS else read_only_refusal(name, args):
+        if why := refused(name, args) if (self.write and name in WRITE_TOOLS) or (self.packages and name in PAGE_TOOLS) \
+                else read_only_refusal(name, args):
             raise HAError(why)
         res = self.mcp.call_raw(name, args)
         text = "".join(c.get("text", "") for c in res.get("content", []) if c.get("type") == "text")

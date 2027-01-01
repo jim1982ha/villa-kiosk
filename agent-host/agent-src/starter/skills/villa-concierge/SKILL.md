@@ -121,7 +121,7 @@ words and says so.
    command "to be sure".
 
 What may be asked, by whom, and who approves is the villa's (VESTA Agent page →
-Rules › Allowed actions). The siren is reachable only through the
+Rules › Permitted Actions). The siren is reachable only through the
 alert-desk gate.
 
 ## The two special conversations

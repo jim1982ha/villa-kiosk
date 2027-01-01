@@ -1,5 +1,5 @@
 // VESTA Agent page — the Overview tab: the agent's state, the changes made on these pages, copying the setup.
-import { api, ask, bullets, button, capital, card, chip, fileBase64, fileButton, fill, go, h, heading, jobsBanner, loading, NEWEST_FIRST, none, note, paged, place, plural, problemsBox, reasons, setting, tabbedCard, tell, toast, $view, where } from "./core.js";
+import { api, ask, bullets, button, capital, card, chip, fileBase64, fileButton, fill, follow, go, h, heading, jobsBanner, loading, NEWEST_FIRST, none, note, paged, place, plural, problemsBox, reasons, setting, tabbedCard, tell, toast, $view, where } from "./core.js";
 
 // ---------------------------------------------------------------- overview
 export async function overview() {
@@ -38,7 +38,12 @@ export async function historyCard() {
   const { changes, kept_days: kept } = await api("GET", "api/history");
   const undo = (c) => async () => {
     if (!(await ask({ title: "Reverse Change?", text: c.what, ok: "Reverse" }))) return;
-    try { await api("POST", `api/history/${c.id}/undo`); toast("Change Reversed Successfully"); go("overview"); }
+    try {
+      const r = await api("POST", `api/history/${c.id}/undo`);
+      // an automation's: the agent writes the package file and validates it (package_automations.undo)
+      if (r.pending) { toast("Reversal in progress…"); const done = await follow(r); if (!done.ok) return tell("Reversal Failed", [done.error]); }
+      toast("Change Reversed Successfully"); go("overview");
+    }
     catch (e) { tell("Reversal Failed", reasons(e)); }
   };
   // how long they are kept: the agent rule's value now, a link to its row (core.setting), never a default written here

@@ -8,6 +8,7 @@ command is checked exactly as when the AI asks for it, and nothing is ever sent 
 
   <data>/requests/<id>.json        written by the page: {"kind": ..., ...}
   <data>/requests/<id>.taken.json  the same, renamed by the agent when it starts on it
+  <data>/requests/<id>.step.json   written by the agent while it works: {"step": n} (a save of the Automations tab)
   <data>/requests/<id>.done.json   written by the agent: the answer; the page reads it, then deletes them
 
 ⚠️ A LONG REQUEST IS NEVER ONE OPEN PAGE REQUEST (2026-10-06): through a Cloudflare tunnel a request that has not
@@ -29,7 +30,7 @@ from . import background
 
 log = logging.getLogger("vesta.requests")
 
-KINDS = ("try", "refresh_tools", "villa_setting")
+KINDS = ("try", "refresh_tools", "villa_setting", "automations")
 ID = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 STALE_SECONDS = 300            # a request nobody answered, or an answer nobody read: removed after this
 TAKEN_STALE_SECONDS = 1200     # one being carried out: longer than a try may run (skills.run_script, 900 s)
@@ -68,19 +69,21 @@ def try_of(req: dict) -> tuple[str, str, list[str]]:
 
 
 # ---------------------------------------------------------------------- the page's side
-def submit(data_dir: str, kind: str, payload: dict) -> str:
-    """Leave a request for the agent; its id, for `result`."""
+def submit(data_dir: str, kind: str, payload: dict, within: float | None = None) -> str:
+    """Leave a request for the agent; its id, for `result`. `within`: not taken up in these seconds, it is dropped — the
+    page has said by then that the agent does not answer, and a Save must not run after that."""
     if kind not in KINDS:
         raise ValueError(kind)
     d = folder(data_dir)
     os.makedirs(d, exist_ok=True)
     rid = secrets.token_urlsafe(12)
-    _write(os.path.join(d, f"{rid}.json"), {**payload, "kind": kind, "at": time.time()})
+    _write(os.path.join(d, f"{rid}.json"), {**payload, "kind": kind, "at": time.time(),
+                                            **({"until": time.time() + within} if within else {})})
     return rid
 
 
 def result(data_dir: str, rid: str) -> tuple[str, dict | None]:
-    """("done", answer) — read once, the files removed —, ("running", None), ("waiting", None): not started yet
+    """("done", answer) — read once, the files removed —, ("running", its step or None), ("waiting", None): not started yet
     (the agent is busy starting, stopped, or waiting for a setting), or ("gone", None): no such request."""
     if not ID.match(rid or ""):
         return "gone", None
@@ -95,12 +98,16 @@ def result(data_dir: str, rid: str) -> tuple[str, dict | None]:
         forget(data_dir, rid)
         return "done", data
     if os.path.exists(os.path.join(d, f"{rid}.taken.json")):
-        return "running", None
+        try:
+            with open(os.path.join(d, f"{rid}.step.json"), encoding="utf-8") as f:
+                return "running", json.load(f)
+        except (OSError, ValueError):
+            return "running", None
     return ("waiting", None) if os.path.exists(os.path.join(d, f"{rid}.json")) else ("gone", None)
 
 
 def forget(data_dir: str, rid: str) -> None:
-    for end in (".json", ".taken.json", ".done.json"):
+    for end in (".json", ".taken.json", ".step.json", ".done.json"):
         try:
             os.remove(os.path.join(folder(data_dir), rid + end))
         except OSError:
@@ -153,9 +160,17 @@ def pending(data_dir: str, now: float | None = None) -> list[tuple[str, dict]]:
                 data = json.load(f)
         except (OSError, ValueError):
             continue
+        if isinstance(data, dict) and now > (data.get("until") or now):
+            forget(data_dir, rid)
+            continue
         if isinstance(data, dict) and data.get("kind") in KINDS:
             out.append((rid, data))
     return out
+
+
+def step(data_dir: str, rid: str, n: int) -> None:
+    """How far the agent is with a request, for the page that waits for it."""
+    _write(os.path.join(folder(data_dir), f"{rid}.step.json"), {"step": n})
 
 
 def answer(data_dir: str, rid: str, data: dict) -> None:
@@ -168,15 +183,17 @@ async def serve(data_dir: str, handle, stop: asyncio.Event) -> None:
 
     async def one(rid: str, data: dict) -> None:
         try:
-            res = await handle(data)
+            # `rid`: a handler that works in steps says each one (step)
+            res = await handle({**data, "rid": rid})
         except Exception as e:  # noqa: BLE001 — the page gets a reason, the agent goes on
             log.exception("page request %s failed", data.get("kind"))
             res = {"ok": False, "error": f"The agent could not do it ({type(e).__name__})."}
         taken = os.path.join(folder(data_dir), f"{rid}.taken.json")
         if os.path.exists(taken):                    # the page has not given up on it
             answer(data_dir, rid, res)
+        for end in (taken, os.path.join(folder(data_dir), f"{rid}.step.json")):
             try:
-                os.remove(taken)
+                os.remove(end)
             except OSError:
                 pass
 

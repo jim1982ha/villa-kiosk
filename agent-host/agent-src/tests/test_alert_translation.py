@@ -424,7 +424,7 @@ def test_the_costs_tab_counts_a_translation_with_the_chat_replies_on_its_own_row
     figures = dict(map(tuple, c["activity"]))
     assert figures["Replies written"] == 1 and figures["Reports made"] == 1
     # the page names it by its row's words, never "Reply to someone"
-    assert 'r.kind === "chat" ? `Reply to ${r.person || "someone"}` : r.job' in page_js()
+    assert 'r.kind === "chat" ? `Chat reply: ${r.person || "unidentified user"}` : r.job' in page_js()
 
 
 # ------------------------------------------------------------------ (h) the alert's own names (review, 2026-10-23)

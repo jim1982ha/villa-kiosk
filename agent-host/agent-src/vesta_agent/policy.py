@@ -101,8 +101,8 @@ NO_DIRECT_DOMAINS = ("lock", "cover", "alarm_control_panel", "switch", "script",
 def not_direct(svc: str) -> str:
     """What the owner reads about a rule of the file that marks `svc` (domain.service) as direct, where every problem
     of the file is shown (problems)."""
-    return (f"{svc}: \"{RULE_WORDS['direct']}\" {NOT_DIRECT_SAYS} {svc.split('.')[0]} actions, which never run at "
-            f"once. Until you pick another choice for this line, it is read as \"{RULE_WORDS['any']}\".")
+    return (f"{svc}: \"{RULE_WORDS['direct']}\" {NOT_DIRECT_SAYS} {svc.split('.')[0]} actions. "
+            f"Applied until corrected: \"{RULE_WORDS['any']}\".")
 
 
 #: What marks a problem that is shown but does not stop the file being saved (blocks_save).

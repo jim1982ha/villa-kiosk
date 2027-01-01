@@ -416,7 +416,7 @@ def preview(settings, skills, setup: dict, server_tools: list[dict] | None) -> d
         for svc, rule in (merged.get("allowed_services") or {}).items():
             dom = svc.split(".")[0]
             if rule == "listed" and not pol.lists.get(dom):
-                misfits.append(f"{title('actions')} : {svc} set to \"{RULE_WORDS['listed']}\", but the "
+                misfits.append(f"{title('actions')}: {svc} set to \"{RULE_WORDS['listed']}\", but the "
                                f"{dom} list is empty. Actions are refused until devices are added.")
     if setup["instructions"] is not None:
         try:

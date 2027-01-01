@@ -68,7 +68,7 @@ class History:
 
     #: where a change was made, and its pill's status: a NAME of the page's one status table (core.js STATUS), never
     #: a colour or a CSS class (the page held this table, architecture review 9)
-    CHIPS = {"Rules": "", "Limits": "", "Skills": "warn", "Release": "gray", "Import": "", "Undo": "gray"}
+    CHIPS = {"Rules": "", "Automations": "", "Limits": "", "Skills": "warn", "Release": "gray", "Import": "", "Undo": "gray"}
 
     def rows(self, most: int | None = None) -> list[dict]:
         out = []
@@ -146,7 +146,7 @@ def _say(path: str) -> str:
         g = HA_GROUPS.get(parts[2], (OWN.get(parts[2], (parts[2],))[0],))[0]
         return f"Facility Manager permission: {g}"
     if parts[:2] == ["settings", "jobs"] and len(parts) >= 3:
-        return f"{parts[2]}: " + {"profile": "brain", "limit_usd": "limit per run (US$)"}.get(parts[-1], parts[-1]) \
+        return f"{parts[2]}: " + {"profile": "AI profile", "limit_usd": "cost limit per run (US$)"}.get(parts[-1], parts[-1]) \
             if len(parts) == 4 else f"AI job {parts[2]}"
     if parts[:2] == ["settings", "skill_brains"] and len(parts) == 3:
         return f"AI profile, {parts[2]} skill"

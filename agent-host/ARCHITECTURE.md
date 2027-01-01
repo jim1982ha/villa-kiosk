@@ -1933,3 +1933,18 @@ anything, and rewrite the rules that bind it; an imported skill naming `every_5_
 - **`McpClient._packaged(key)`.** The one reader of the villa's package files (`read_guard.PACKAGE_KEYS`: automation,
   schedule). ha-mcp names only what is made on screen: helpers whose state says all are read from it (HELPERS_BY_STATE),
   a schedule's hours from its file. A new kind kept in files is a key here, never a second reader.
+
+## The Automations tab: the villa's package automations, their settings changed in the file (owner, 2027-01-02)
+
+- `vesta_agent/package_automations.py` reads every automation built on a blueprint in `packages/*.yaml`, checks a value
+  against its blueprint's own selector, and saves: the file read again, a clash told, each file written, each edited
+  automation read back as running, else every file put back. Reversal (Change Log) goes through the same save.
+- The page (`ui/static/automations.js`) asks by `requests_box` kind `automations`; the agent answers, and says each step
+  (`<id>.step.json`). Nothing else may write: `read_guard.PAGE_TOOLS`, `McpClient(packages=True)`.
+- Verified on ha-mcp 8.5.0 and its component's code, on copies of the villa's two files: handing the `automation` part
+  back unchanged leaves the file byte for byte as it was, comments included. ha-mcp's preview diff must show exactly the
+  lines of this save, or nothing is written.
+- ha-mcp's `ENABLE_STRICT_MANDATORY_BPS` is on by default and refuses every write without a key read by an AI: off here.
+- A word YAML reads as something else is quoted when written (`on`, `10:00:00`).
+- A blueprint's sentence, and which settings count in a mode, are in automations.js by the blueprint's file name; one
+  with no sentence shows its description.

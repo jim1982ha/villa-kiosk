@@ -67,9 +67,10 @@ TEXT_KINDS = ("policy", "instructions", "file", "limits", *CHOICE_FILES)
 
 def undoable(ch: dict) -> bool:
     """Whether Undo is offered for this change: the one answer for the Page changes list and the Undo itself
+    ("automation": reversed by the agent, which alone reaches the villa: package_automations.undo)
     (architecture review 8: the page kept its own list and hid Undo for the instructions, which Undo does handle).
     Whether the text is still what the change left is asked at the press (another save may have come since)."""
-    return ch["place"] != "Release" and not ch["undone_by"] and ch["target"]["kind"] in (*TEXT_KINDS, "folder")
+    return ch["place"] != "Release" and not ch["undone_by"] and ch["target"]["kind"] in (*TEXT_KINDS, "folder", "automation")
 
 
 def rules_problems(text: str) -> list[str]:

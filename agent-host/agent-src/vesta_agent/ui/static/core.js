@@ -197,6 +197,20 @@ const UNREACHABLE = "VESTA Agent unavailable: connection lost or application res
 // The reasons of any error, in words: a refusal's own, or what went wrong.
 export const reasons = (e) => (e && Array.isArray(e.problems) && e.problems.length ? e.problems : [String(e || "Operation failed.")]);
 
+// A request the running agent carries out (requests_box.py): `started` is the page's { pending }, its answer asked for
+// until it is there. `onStep`: told each step the agent has reached.
+export async function follow({ pending }, onStep = () => {}) {
+  for (let t0 = Date.now(), lost = 0; ;) {
+    let r;
+    // a dropped connection is not the answer: asked again for a while, the agent is still at work
+    try { r = await api("GET", `api/automations/answers/${encodeURIComponent(pending)}`); lost = 0; }
+    catch (e) { if (e.status !== 0 || ++lost > 20) throw e; await new Promise((ok) => setTimeout(ok, 1000)); continue; }
+    if (!r.pending) return r;
+    if (!r.started && Date.now() - t0 > 30000) return { ok: false, error: "Agent not responding: stopped or configuration incomplete. Refer to the agent log." };
+    if (typeof r.step === "number") onStep(r.step);
+    await new Promise((ok) => setTimeout(ok, 500));
+  }
+}
 // ⚠️ ONE SAVE (review 7: three copies; UI scan 2026-11-10: three more, the rows saved at once): send it, clear the
 // problems and say so — or show why it was not saved, in view. `okText`: the words, or (answer) => the words;
 // `title`: the refusal's heading. Returns the answer, null when it was refused.

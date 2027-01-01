@@ -9,6 +9,7 @@ may ask is decided here, whoever asks.
 """
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 
 from .limits import limit
@@ -24,6 +25,11 @@ READ_TOOLS = {
 }
 #: ha_call_event: the executor's one event, a rule told to stop repeating an alert (actions.Actions.quiet_rule)
 WRITE_TOOLS = {"ha_call_service", "ha_call_event"}
+#: ⚠️ THE ONE WRITE OF A FILE OF THE VILLA'S SYSTEM (owner, 2027-01-02, decision 1 of the Automations tab): the
+#: `automation` part of a package file replaced, on a person's Save there. Only the client vesta_agent.package_automations
+#: is given (McpClient packages=True) may ask it; the AI, a skill's script, a job and the executor never can.
+PAGE_TOOLS = {"ha_config_set_yaml"}
+PACKAGE_FILE = re.compile(r"^packages/[A-Za-z0-9_-]+\.yaml$")
 #: A tool that can also write, allowed for its READ actions only, refused for every other one: {tool: (the argument
 #: that names the action, the values that only read)}. ha_manage_blueprints `get`: what an automation built from a
 #: blueprint can do (investigate's automation_able). ha_manage_energy_prefs mode `get`: the villa's Energy settings
@@ -39,9 +45,11 @@ PACKAGE_KEYS = {"automation", "schedule"}
 #: Arguments pinned to these values. ha_get_logs can read other apps' container logs (source "supervisor"), which may
 #: print secrets: only the logbook and the system log.
 ARG_VALUES: dict[str, dict[str, set]] = {"ha_get_logs": {"source": {"logbook", "system"}},
+                                         "ha_config_set_yaml": {"yaml_path": {"automation"}, "action": {"replace"}},
                                          "ha_config_get_yaml": {"yaml_path": PACKAGE_KEYS, "file": {"packages/*.yaml"}}}
 #: Arguments that must be said: left out, ha_config_get_yaml reads the main configuration file.
-ARG_REQUIRED: dict[str, set] = {"ha_config_get_yaml": {"yaml_path", "file"}}
+ARG_REQUIRED: dict[str, set] = {"ha_config_get_yaml": {"yaml_path", "file"},
+                                "ha_config_set_yaml": {"yaml_path", "file", "action", "content"}}
 #: Arguments never sent (ha_get_logs `slug`: another app's log).
 ARG_FORBIDDEN: dict[str, set] = {"ha_get_logs": {"slug"}}
 #: The only arguments a tool may be sent, whoever asks.
@@ -49,7 +57,9 @@ ARG_FORBIDDEN: dict[str, set] = {"ha_get_logs": {"slug"}}
 #: the integration's own reason): ha_get_integration lists the villa's integrations and one by its entry, nothing else —
 #: its options, schema, subentries and diagnostics can hold keys and passwords.
 ARG_ONLY: dict[str, set] = {"ha_get_integration": {"entry_id", "query", "exact_match", "limit", "offset"},
-                            "ha_config_get_yaml": {"yaml_path", "file", "include_content", "include_parsed"}}
+                            "ha_config_get_yaml": {"yaml_path", "file", "include_content", "include_parsed"},
+                            "ha_config_set_yaml": {"yaml_path", "file", "action", "content", "confirm_token",
+                                                   "MandatoryBPS"}}
 #: What of a tool's answer is handed on: for each list or record of it (`entry`, `entries`), only these fields. An
 #: integration's entry answers its options even when not asked for them.
 _INTEGRATION_KEPT = {"entry_id", "domain", "title", "state", "reason", "error_reason_translation_key", "disabled_by",
@@ -144,6 +154,8 @@ def refused(name: str, args: dict | None, known: set | None = None, reads=None) 
         return f"{name} refused: say its {', '.join(missing)}."
     if why := logbook_too_wide(name, args):
         return why
+    if name in PAGE_TOOLS and not PACKAGE_FILE.match(str(args["file"])):
+        return f"{name} refused: only a package file."
     for k, allowed in ARG_VALUES.get(name, {}).items():
         if k in args and args[k] not in allowed:
             return f"{k} must be one of: {', '.join(sorted(allowed))}."

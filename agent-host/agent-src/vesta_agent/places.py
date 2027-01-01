@@ -20,7 +20,8 @@ import re
 # "limits": the Limits tab (owner, 2026-10-20: every limit on one page, perhaps for a while only — ui/limits_tab.py)
 # "knowledge": what the agent knows of the villa and keeps outside policy.yaml (owner, 2026-10-30: "the Rule tab
 # exclusively contain feature defined in the policy.yaml file", the rest in ONE dedicated tab — ui/static/knowledge.js)
-TABS = {"overview": "Overview", "rules": "Rules", "knowledge": "Knowledge", "skills": "Skills", "costs": "Costs",
+# "automations": the villa's package automations and their settings (owner, 2027-01-02: package_automations.py)
+TABS = {"overview": "Overview", "rules": "Rules", "automations": "Automations", "knowledge": "Knowledge", "skills": "Skills", "costs": "Costs",
         "limits": "Limits"}
 
 #: key → (the title the page shows, the place it sits in: a top tab, or "Tab › Card")
