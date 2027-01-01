@@ -87,7 +87,7 @@ const RULES: Readonly<Record<string, DomainRule>> = {
     flip: { on: "turn_on", off: "turn_off" }, counted: true,
     // ⚠️ A SIREN NEEDS A PERSON'S OWN PRESS MADE FOR THAT SOUNDING (CLAUDE.md): sounding one always asks, whatever
     // the device's setting says; stopping it never does (as the camera's own siren button).
-    alwaysAsks: (service, name) => (service === "turn_on" ? { question: `Sound ${name}?`, message: "The siren sounds at its location.", confirmLabel: "Sound Siren" } : null),
+    alwaysAsks: (service, name) => (service === "turn_on" ? { question: `Activate ${name}?`, message: "The siren sounds at its location.", confirmLabel: "Activate Siren" } : null),
     // the owner's, as a camera's own siren (ha-commands.json cameraControls)
     needs: "controlCameras",
   },

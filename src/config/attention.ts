@@ -51,7 +51,7 @@ function lateTasksLine(tasks: readonly LateTask[]): AttentionItem | null {
   return {
     id: LATE_TASKS_LINE,
     kind: "schedule",
-    title: `${countOf(tasks.length, "maintenance task")} overdue`,
+    title: `${countOf(tasks.length, "maintenance task")} requiring attention`,
     source: "schedule",
     linksTo: "schedule",
     lateTasks: [...tasks],
@@ -395,7 +395,7 @@ export function lateTasksOn(items: readonly AttentionItem[], ids: readonly strin
 }
 
 /** A device window's link line of one of its late tasks, opening the Schedule tab where its card is. */
-export const lateTaskLink = (t: Pick<LateTask, "title">): string => `Maintenance Overdue: ${t.title}`;
+export const lateTaskLink = (t: Pick<LateTask, "title">): string => `Maintenance Due: ${t.title}`;
 
 /** A problem that is about what happened AROUND a device, not about the device: an open visit's fault (its
  *  `monitoredUntil`, which the VESTA Agent writes on a visit's fault only, agent-contract.json ticket.fields). Its

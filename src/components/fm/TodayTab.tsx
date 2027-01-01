@@ -99,7 +99,7 @@ function TaskBoard({ form, onOpenFaults, onOpenTab }: { form: ScheduleForm } & P
   return (
     <div className="fm-stack">
       <div className="fm-summary">
-        <Stat n={attention.length} label={attention.length === 1 ? "Overdue Task" : "Overdue Tasks"} tone={attention.length ? "bad" : "good"} />
+        <Stat n={attention.length} label={attention.length === 1 ? "Task Requiring Attention" : "Tasks Requiring Attention"} tone={attention.length ? "bad" : "good"} />
         <Stat n={faults.length} label={faults.length === 1 ? "Open Fault" : "Open Faults"} tone={faults.length ? "warn" : "good"}
           onGo={faults.length ? () => onOpenFaults(openDevices(faults)) : undefined} />
         <Stat n={tickets.length} label={tickets.length === 1 ? "Ticket in Progress" : "Tickets in Progress"} onGo={tickets.length ? () => onOpenTab("tickets") : undefined} />

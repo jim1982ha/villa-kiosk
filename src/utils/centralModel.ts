@@ -181,7 +181,7 @@ async function postUploadRequest(
         // because "it stalled" and "it stalled three times over three minutes"
         // are different problems for whoever reads it.
         if (e instanceof TransientUploadError) {
-          throw new Error(`${e.message} Upload canceled after ${attempts} attempts.`);
+          throw new Error(`${e.message} Upload cancelled after ${attempts} attempts.`);
         }
         throw e;
       }

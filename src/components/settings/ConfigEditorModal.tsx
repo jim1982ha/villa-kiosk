@@ -239,7 +239,7 @@ function LogoutAll({ onResult }: { onResult: (ok: boolean) => void }) {
   return (
     <AskFirstButton on="tools" icon={<LogOut size={18} aria-hidden />} label="Log Out All"
       tip={null} shortOnPhone
-      ask={{ question: "Log Out All Devices?", message: "All devices, including this one, will require a new sign-in with PIN.", confirmLabel: "Log Out All" }}
+      ask={{ question: "Log Out All Devices?", message: "All devices, including this one, will require a new sign-in with passcode.", confirmLabel: "Log Out All" }}
       onConfirm={async () => onResult(await logoutAll())}>Log Out All</AskFirstButton>
   );
 }
@@ -268,7 +268,7 @@ export function HeaderActions({ glbUpload, logout }: {
       {logout && (
         <HoverCard card={<>
           <strong>Log Out All</strong> ends the session of every device immediately, including this one. Recommended
-          when a device is lost or a passcode is disclosed to an unauthorized person.
+          when a device is lost or a passcode is disclosed to an unauthorised person.
         </>}>
           {logout}
         </HoverCard>

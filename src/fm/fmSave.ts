@@ -53,7 +53,7 @@ export function fmSaveOutcome(r: FmWriteResult, once = false): FmSaveOutcome {
 export function heldLine(labels: string[]): string | null {
   if (!labels.length) return null;
   // a profile's name as it is written everywhere ("Facility Manager", capital M: owner, 2026-10-30), never lower-cased
-  return `Entries by the ${labels.join(" and the ")} are pending on this device. They will be sent when an authorized user signs in.`;
+  return `Entries by the ${labels.join(" and the ")} are pending on this device. They will be sent when an authorised user signs in on this device.`;
 }
 
 /** What this device says when a fault it changed had just been changed on another device, and a field both changed kept

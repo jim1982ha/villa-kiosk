@@ -29,7 +29,7 @@ const siren = (state, policy) => deviceSwitch(e("siren.gate", state), undefined,
 ck("a siren: on while it sounds, sounded by siren.turn_on and stopped by siren.turn_off",
    p("siren.gate", "on").position === "on" && flip(p("siren.gate", "on")) === "siren.turn_off" && flip(p("siren.gate", "off")) === "siren.turn_on");
 ck("sounding a siren always asks, with no setting and with the setting off; stopping it never asks, even with the setting on",
-   siren("off").ask?.question === "Sound Gate siren?" && siren("off", { requireConfirm: false }).ask !== null
+   siren("off").ask?.question === "Activate Gate siren?" && siren("off", { requireConfirm: false }).ask !== null
    && siren("on").ask === null && siren("on", { requireConfirm: true }).ask === null);
 ck("a siren that has never reported (\"unknown\") can be sounded, asked first; one out of contact cannot",
    flip(p("siren.gate", "unknown")) === "siren.turn_on" && siren("unknown").ask !== null && p("siren.gate", "unavailable").flip === null);

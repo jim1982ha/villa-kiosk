@@ -58,7 +58,7 @@ const ROWS: Record<IssueSource, Omit<SourceRow, "source">> = {
     opens: "Within minutes for an offline device; at the nightly check for all other cases",
     // ⚠️ NO COPY OF WHICH PROBLEMS ARE READ AGAIN WHEN (architecture review, 2026-10-15): each card's Next check says
     // it, from the fault itself — the (i) names the clocks, never which problem uses which
-    goes: "When the VESTA Agent no longer detects it. Each card's Next Check states the time of the next control" },
+    goes: "When the VESTA Agent no longer detects it. Each card's Next Check states the time of the next check" },
   chat: { what: "From a Telegram chat with the VESTA Agent (\"Create this fault\")",
     opens: "When Create this fault is selected", goes: "When resolved or closed by a user" },
   // ⚠️ A PERSON RAISES A FAULT OR OPENS A TICKET (owner, 2026-11-01): Done or Need help on a card with no record raises

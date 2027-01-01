@@ -69,7 +69,7 @@ ck("  ...a problem on no device has nothing to open a ticket for: no button", ca
 // ⚠️ owner, 2026-12-06: a late task's line had its device's Done, which raised a fault and closed it, the task still late;
 // owner, 2026-12-14: one card per task, on the Schedule tab, its Log there; Open issues says the late tasks in one link line
 {
-  const link = { id: "schedule:late", kind: "schedule", title: "2 maintenance tasks overdue", linksTo: "schedule" };
+  const link = { id: "schedule:late", kind: "schedule", title: "2 maintenance tasks requiring attention", linksTo: "schedule" };
   const groups = groupAttention([link, item("unavailable:sensor.pump_power", "unavailable", "sensor.pump_power")]);
   const cards = groups.map((g) => cockpitCard(g, null));
   const lateCard = cards.find((c) => c.linksTo), pump = cards.find((c) => !c.linksTo);
@@ -946,7 +946,7 @@ console.log("\n  one line per problem (owner, 2026-10-17: \"#49 · One mains pha
      && times(board, "Maintenance Schedule") === 1, board);
   const inbox = await shown(h(MessagesTab, { onOpenEntity() {}, doors: { facility: true, reportFault: false }, onRaiseTicket() {},
     onEditTicket() {}, onReportProblem() {}, onOpenTab() {}, landing: { tab: "messages", filter: "issues", asked: 1 }, onLanded() {} }));
-  ck("  ...and Open Issues: the late task ONE line with its count, never its card", times(inbox, "1 maintenance task overdue") === 1
+  ck("  ...and Open Issues: the late task ONE line with its count, never its card", times(inbox, "1 maintenance task requiring attention") === 1
      && !titles.some((t) => inbox.includes(t)), inbox);
   // its device's window: a link line to the Schedule tab, never the task's card (owner, 2026-12-14: "links ... when relevant")
   const { DeviceIssues } = await import("@/components/panels/DeviceWindowPieces");
@@ -954,8 +954,8 @@ console.log("\n  one line per problem (owner, 2026-10-17: \"#49 · One mains pha
   const opened = [];
   const faults = { ids: ["climate.example_master_ac"], showCard() {}, editTicket() {}, raiseTicket() {}, openSchedule: () => opened.push("schedule") };
   const windowRaw = await markup(h(PanelActionsProvider, { value: { ...NO_PANEL_ACTIONS, faults } }, h(DeviceIssues)));
-  ck("  ...its device's window: \"Maintenance Overdue: Clean AC filters\", a link, no Log and no card",
-     /<button type="button" class="fm-text-link">Maintenance Overdue: Clean AC filters<\/button>/.test(windowRaw)
+  ck("  ...its device's window: \"Maintenance Due: Clean AC filters\", a link, no Log and no card",
+     /<button type="button" class="fm-text-link">Maintenance Due: Clean AC filters<\/button>/.test(windowRaw)
      && !/fm-record-card|\|Log\|/.test(windowRaw + text(windowRaw)), windowRaw);
 }
 {

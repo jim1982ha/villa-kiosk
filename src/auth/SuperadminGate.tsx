@@ -159,7 +159,7 @@ function SuperadminPrompt({
             </div>
             {intent.detail && <p className="superadmin-prompt-detail">{intent.detail}</p>}
             <ProblemLine className="superadmin-prompt-note">
-              No superadmin code is defined for this installation; {intent.change ? "this cannot be changed" : "records cannot be erased"}. The code is defined in the VESTA app&apos;s options, in the villa&apos;s system.
+              No superadmin code is defined for this installation; {intent.change ? "this cannot be changed" : "records cannot be deleted"}. The code is defined in the VESTA app&apos;s options, in the villa&apos;s system.
             </ProblemLine>
             <Button onClick={onCancel}>Close</Button>
           </>
