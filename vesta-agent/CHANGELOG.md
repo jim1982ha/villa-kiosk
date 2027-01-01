@@ -1,3 +1,10 @@
+## 0.12.632
+
+- **Everything listed under 0.12.631 below reaches the villa with this version.** 0.12.631 was stopped by a release check
+  and never offered.
+- **Only the Automations page can write a package file**, and only its automations: each release now checks this on the
+  built app. The assistant, its skills and its scheduled jobs are refused it.
+
 ## 0.12.631
 
 - **New "Automations" page in VESTA Agent.** It lists the automations kept in the villa's package files, with the settings

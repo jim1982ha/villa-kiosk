@@ -241,8 +241,8 @@ MCPURL=$MCPURL2
 # ⚠️ EVERY TOOL THE AGENT CALLS IS OFFERED BY THIS SERVER (villa, 2026-12-31: 0.12.615 asked for one that ha-mcp only
 # offers when switched on; the tests' stand-in server had it).
 NEEDED=$(docker exec -w /opt/vesta/agent vesta-ct /opt/vesta/agent/.venv/bin/python -c '
-from vesta_shared.read_guard import READ_ACTIONS, READ_TOOLS, WRITE_TOOLS
-print(",".join(sorted(READ_TOOLS | WRITE_TOOLS | set(READ_ACTIONS))))' 2>&1 | tail -1)
+from vesta_shared.read_guard import PAGE_TOOLS, READ_ACTIONS, READ_TOOLS, WRITE_TOOLS
+print(",".join(sorted(READ_TOOLS | WRITE_TOOLS | PAGE_TOOLS | set(READ_ACTIONS))))' 2>&1 | tail -1)
 live=$(docker exec -i -e MCPURL="$MCPURL" -e NEEDED="$NEEDED" vesta-ct /opt/vesta/ha-mcp/bin/python - <<'EOF' 2>&1
 import json, os, urllib.request
 def post(body):
@@ -256,8 +256,7 @@ data = [l[5:] for l in raw.splitlines() if l.startswith("data:")]
 tools = json.loads(data[0] if data else raw)["result"]["tools"]
 names = {t["name"] for t in tools}
 print("NOT OFFERED:", ",".join(sorted(set(os.environ["NEEDED"].split(",")) - names)) or "none")
-print("FILE TOOLS:", ",".join(sorted(names & {"ha_list_files", "ha_read_file", "ha_write_file", "ha_delete_file",
-                                              "ha_config_set_yaml"})) or "none")
+print("FILE TOOLS:", ",".join(sorted(names & {"ha_list_files", "ha_read_file", "ha_write_file", "ha_delete_file"})) or "none")
 print(json.dumps(next(t for t in tools if t["name"] == "ha_call_service")["inputSchema"], sort_keys=True))
 EOF
 )
@@ -265,6 +264,30 @@ grep -q "ha_get_state" <<<"$NEEDED" && grep -q "^NOT OFFERED: none$" <<<"$live" 
   || bad "a tool the agent calls is not offered: $(grep "NOT OFFERED" <<<"$live") $(cut -c1-300 <<<"$NEEDED")"
 grep -q "^FILE TOOLS: none$" <<<"$live" && ok "the server offers no tool that lists, reads, writes or deletes a file" \
   || bad "the server offers file tools: $(grep "FILE TOOLS" <<<"$live")"
+# ⚠️ ONE WRITE OF A FILE, THE AUTOMATIONS PAGE'S (owner, 2027-01-02, decision 1): the server offers it to whoever knows its
+# address, so the image's own clients are asked for it: only the page's may, and only for a package file's automations.
+guard=$(docker exec -i -w /opt/vesta/agent vesta-ct /opt/vesta/agent/.venv/bin/python - <<'EOF' 2>&1 | tail -1
+from vesta_shared.ha_client import McpClient
+from vesta_shared.read_guard import PAGE_TOOLS
+asked = []
+class Session:                                  # stands where the server is: what reaches it was let through
+    def call_raw(self, name, args):
+        asked.append(name)
+        return {"content": []}
+ok = {"yaml_path": "automation", "file": "packages/x.yaml", "action": "replace", "content": "[]"}
+def sent(args, **kw):
+    asked.clear()
+    try:
+        McpClient(session=Session(), **kw).tool("ha_config_set_yaml", args)
+    except Exception:
+        pass
+    return bool(asked)
+print("GUARD:", PAGE_TOOLS == {"ha_config_set_yaml"}, sent(ok, packages=True), sent(ok), sent(ok, write=True),
+      sent({**ok, "file": "configuration.yaml"}, packages=True), sent({**ok, "yaml_path": "shell_command"}, packages=True))
+EOF
+)
+[ "$guard" = "GUARD: True True False False False False" ] && ok "only the Automations page may write, and only a package file's automations" \
+  || bad "who may write a package file: $guard"
 saved=$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])), sort_keys=True))' \
         "$(dirname "$0")/../agent-src/tests/fixtures/ha_mcp_ha_call_service.schema.json")
 [ "$(tail -1 <<<"$live")" = "$saved" ] && ok "ha_call_service takes the arguments the agent's tests check" \
