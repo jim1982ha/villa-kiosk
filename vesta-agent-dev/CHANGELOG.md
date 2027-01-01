@@ -1,3 +1,22 @@
+## 0.12.632
+
+- **Everything listed under 0.12.631 below reaches the villa with this version.** 0.12.631 was stopped by a release check
+  and never offered.
+- **Only the Automations page can write a package file**, and only its automations: each release now checks this on the
+  built app. The assistant, its skills and its scheduled jobs are refused it.
+
+## 0.12.631
+
+- **New "Automations" page in VESTA Agent.** It lists the automations kept in the villa's package files, with the settings
+  of each one's blueprint. Change a delay, a limit, a device or a description, press Save, and VESTA Agent writes the
+  package file, has the villa check it, and restores the previous version if the villa refuses it. Blueprints are never
+  changed from this page. A setting shared by several automations is shown in a red frame and is edited in the blueprint.
+- **Every save is listed in the Change Log**, where it can be reversed.
+- **All pages of VESTA Agent use the same formal wording:** short labels, one name for each thing. The Telegram alerts
+  keep their wording.
+- **One message when the villa restarts, not two.** VESTA Agent was still reconnecting when the villa sent its alert, so it
+  sent its own as well, and "Not a problem" closed only one of them. It now takes over the message already sent.
+
 ## 0.12.630
 
 - **"Not a problem" now stays silent when its automation is saved or the villa's system restarts.** A door left unlocked on
