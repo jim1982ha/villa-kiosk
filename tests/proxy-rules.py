@@ -2116,7 +2116,7 @@ async def _over_http() -> None:
        and all(theirs[w][0] == [] and lock_seq not in theirs[w][1] for w in ("guest", "ops")), theirs)
     ck("  ...a duration is joined", [http._joined_duration(n) for n in (30, 900, 5400, 86400)] == ["30s", "15min", "1h 30min", "24h"])
     ck("  ...the Agent's door, where the right token is never refused, has no notice to show", http._lock_notice(http.AGENT, 900) is None)
-    await http.ANNOUNCED.add(lambda seq: {"seq": seq, "at": "2026-01-01T00:00:00+00:00", "message": "<b>Doorbell</b>",
+    await http.ANNOUNCED.add(lambda seq: {"seq": seq, "at": _dt.now(_tz.utc).isoformat(), "message": "<b>Doorbell</b>",
                                           "key": "ring-for-all"}, http._announcements_with)
     everyone = [[x.get("key") for x in (await (await client.get("/announcements", headers=cookie(r))).json())["announcements"]]
                 for r in http.AUTH_ROLES]

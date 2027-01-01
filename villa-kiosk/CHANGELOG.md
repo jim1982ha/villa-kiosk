@@ -1,4 +1,4 @@
-## 2.496.1138
+## 2.496.1139
 
 - **The Schedule tab and the monthly Recap count the same open faults as Cockpit › Open issues.** A fault whose device
   reads right again, or one expected for now, was still "1 open fault" there.
