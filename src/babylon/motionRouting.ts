@@ -1,10 +1,10 @@
 // src/babylon/motionRouting.ts
 // What a presence detector or a triggered sensor LIGHTS on the map — a camera's detection cone (CameraBeams), or a
-// room's red floor glow (RoomHighlight) — decided as a value before EntityVisuals touches a mesh.
+// room's floor glow (RoomHighlight) — decided as a value before EntityVisuals touches a mesh.
 //
 // ⚠️ ONE SWITCH FOR WHAT THE KIOSK DRAWS (owner, 2026-10-22: Advanced Settings › "Room glow and camera cones",
 // AppConfig.roomGlowAndCones). Off: no floor glow, no cone — only what the kiosk GENERATES on the map. The devices'
-// own 3D objects keep glowing red (meshLookFor's pulse is not routed here), and badges, pills and lists are unchanged.
+// own 3D objects keep glowing (meshLookFor's pulse is not routed here), and badges, pills and lists are unchanged.
 //
 // Pure: tests/oracles/room_glow_switch.mjs drives it (and motionLit / motionChanges, through EntityVisuals' real painter).
 
@@ -37,7 +37,7 @@ interface MotionRoutingInput {
 
 export interface MotionRouting {
   beams: { cameraId: string; on: boolean }[];
-  /** `alarm`: the glow is an alarm's (red), else a room in use (green). */
+  /** `alarm`: the glow is an alarm's (amber), else a room in use (green). */
   rooms: { room: string; on: boolean; alarm?: boolean }[];
 }
 
@@ -114,7 +114,7 @@ export function linkedIndex(entityMap: Readonly<Record<string, EntityMapping>>):
 export interface MotionLit {
   beams: ReadonlySet<string>;
   rooms: ReadonlyMap<string, string>;
-  /** The lit rooms (their keys) one of whose sensors is an alarm: glowing red, not green. */
+  /** The lit rooms (their keys) one of whose sensors is an alarm: glowing amber, not green. */
   alarms?: ReadonlySet<string>;
 }
 

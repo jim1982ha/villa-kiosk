@@ -7,7 +7,7 @@
 // each device its own domain's service, never the first row's to every row (a light command to a switch).
 
 import { domainOf } from "@/utils/entityDomain";
-import { flipService, hasRowSwitch } from "@/utils/domainRules";
+import { flipService, hasRowSwitch, unlockedMeans } from "@/utils/domainRules";
 import { countOf } from "@/utils/countOf";
 
 
@@ -54,12 +54,26 @@ export function bulkWords(ids: readonly string[], turnOn: boolean): string {
     const many = Object.values(KIND).find(([o]) => o === one)![1];
     return countOf(n, one, many);
   };
-  const and = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0]);
   const switched = [...counts.keys()].filter((k) => k !== "lock").map(said);
   const phrases = [
-    ...(switched.length ? [`turn ${turnOn ? "on" : "off"} ${and(switched)}`] : []),
+    ...(switched.length ? [`turn ${turnOn ? "on" : "off"} ${listed(switched)}`] : []),
     ...(counts.has("lock") ? [`${turnOn ? "unlock" : "lock"} ${said("lock")}`] : []),
   ];
   const text = phrases.length ? phrases.join(" and ") : `turn ${turnOn ? "on" : "off"} nothing`;
   return text[0].toUpperCase() + text.slice(1);
+}
+
+/** "a", "a and b", "a, b and c". */
+const listed = (parts: readonly string[]): string =>
+  (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0] ?? "");
+
+/** What its question adds (utils/question `message`): which devices, by name, the first three then how many more. The
+ *  locks it unlocks are all named, in the sentence that says what it means, never folded into "2 more". `ids` and
+ *  `turnOn` as bulkWords; `nameOf` the name on screen; `isLock` what the device is placed as. */
+export function bulkMessage(ids: readonly string[], turnOn: boolean, nameOf: (entityId: string) => string,
+  isLock: (entityId: string) => boolean): string {
+  const unlocked = turnOn ? ids.filter(isLock).map(nameOf) : [];
+  const names = ids.filter((id) => !turnOn || !isLock(id)).map(nameOf);
+  const shown = names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
+  return [...(shown.length ? [`${listed(shown)}.`] : []), ...(unlocked.length ? [unlockedMeans(unlocked)] : [])].join(" ");
 }

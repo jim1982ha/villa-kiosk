@@ -28,7 +28,7 @@ export const CHROME_IDLE_MS = 10_000;
 export const TAP_SLOP_PX = TAP_MOVE_TOL_PX;
 export const TAP_MAX_MS = LONG_PRESS_MS;
 
-/** What a press landed on: the picture itself (the feed, a red mark's picture, the spinner), or anything else in the
+/** What a press landed on: the picture itself (the feed, a motion mark's picture, the spinner), or anything else in the
  *  window (a button over the picture, a camera's name, the bar, the buttons under it). */
 export type PressedOn = "picture" | "control";
 

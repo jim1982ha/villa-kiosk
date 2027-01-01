@@ -86,7 +86,7 @@ export interface DeviceReading {
    *  contact and no value first — its pill, history bar, buttons and 3D object paint it. */
   colour: StatusKey;
   /** Its status as the ALERTS read it: `colour`, except a critical door left unlocked, the alarm (owner, 2026-11-15:
-   *  red like any unlocked door, its alarm unchanged). Its badge's "!", its room's number and the Cockpit's alarms. */
+   *  green like any unlocked door, its alarm unchanged). Its badge's "!", its room's number and the Cockpit's alarms. */
   status: StatusKey;
   /** The status of its lost parts, its rule applied: "warn" for a critical device's (its amber "?", pulsing),
    *  "unavailable" else (the grey "?"); null when no part is lost. */
@@ -328,7 +328,7 @@ export function classifyDeviceActivity({ type, entity: s, condition }: Pick<Devi
  * OFF — its real alert — never did; a media_player glowed on `on` but not on
  * `buffering`. Now the mesh asks classifyDeviceActivity, as the badge does.
  *
- *   * `tint` — a lock's whole-mesh colour: its window's status colour (green locked, red unlocked, blue on its way,
+ *   * `tint` — a lock's whole-mesh colour: its window's status colour (red locked, green unlocked, blue on its way,
  *     amber jammed, grey out of contact, amber for a critical one), breathing while amber (colour code rule 5, owner
  *     2026-11-22: urgent pulses wherever it shows);
  *   * `pulse` — a sensor's pulse, in its window's colour, while it is on (a detection, a door open: active; a leak,
@@ -355,7 +355,7 @@ type MeshLook =
 export function meshLookFor(entityId: string, source: LookSource): MeshLook {
   const r = deviceReadingOf(entityId, source);
   const kind = badgeKindFor(r);
-  // what its window's pill says (a critical door unlocked red, its alarm raised elsewhere: DeviceReading.colour)
+  // what its window's pill says (a critical door unlocked green, its alarm raised elsewhere: DeviceReading.colour)
   const status = r.colour;
   // ⚠️ HIDDEN MEANS HIDDEN (architecture review item 6, 2026-11-14): its object read the raw state, so a hidden leak
   // sensor pulsed red and a hidden lock unlocked glowed amber while no list, badge or card named it. Its object shows no
@@ -367,7 +367,7 @@ export function meshLookFor(entityId: string, source: LookSource): MeshLook {
     case "cover":
       return { kind: "none" };
     case "lock":
-      return { kind: "tint", tone: quiet ? "usual" : status };
+      return { kind: "tint", tone: quiet ? "rest" : status };
     case "binary_sensor":
       return { kind: "pulse", on: !quiet && (status === "warn" || (kind !== "unavailable" && status === "active")),
         unavailable: !quiet && kind === "unavailable" && status !== "warn", tone: status };
@@ -652,7 +652,7 @@ function ownReadingOf(entityId: string, source: LookSource, linkedId?: string, o
   // contact first, whatever the state says (a lost lock is no "unlocked"), then what its window's pill says
   const colour = rule(condition === "lost" ? "unavailable" : condition === "noValue" ? "noValue" : windowStatusOf(entity));
   // ⚠️ A CRITICAL DOOR LEFT UNLOCKED: ITS COLOUR IS AN UNLOCKED DOOR'S, ITS ALARM STILL RAISED (owner, 2026-11-15).
-  // Unlocked is in use (active, red) on every lock — its pill, its history bar, its button, its 3D tint (`colour`);
+  // Unlocked is in use (active, green) on every lock — its pill, its history bar, its button, its 3D tint (`colour`);
   // on the critical list it is still the alarm (owner, 2026-11-13) for what raises one — the Cockpit's card, the
   // villa's health, the Recap's "Doors locked", the badge's "!" (`status`).
   const status: StatusKey = critical && !hidden && source.typeOf(entityId) === "lock" && colour === "active" ? "warn" : colour;

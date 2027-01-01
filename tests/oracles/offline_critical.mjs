@@ -138,12 +138,12 @@ console.log("  a critical device that lost contact is red everywhere, not only o
   ck("  ...the window has that one fact, no second one for \"critical and lost\"",
      !("critical" in win("lock.door").badge));
   // owner, 2026-11-13: "a critical door unlocked" is red, an ordinary one amber; lost, red too (stateColors.criticalStatus)
-  ck("a critical lock's window: unlocked red (active) as every unlocked door, lost the urgent amber; locked usual for both (owner, 2026-11-15)",
+  ck("a critical lock's window: unlocked green (active) as every unlocked door, lost the urgent amber; locked at rest for both",
      lockPill("lock.door", "unlocked", win("lock.door").badge.statusRule).tone === "active"
      && lockPill("sensor.th_humidity", "unlocked", win("sensor.th_humidity").badge.statusRule).tone !== "danger"
      && lockPill("lock.door", "unlocked", PLAIN).tone === "active"
      && lockPill("lock.door", "unavailable", RED).tone === "danger"
-     && lockPill("lock.door", "locked", RED).tone === "usual" && lockPill("lock.door", "locked", PLAIN).tone === "usual");
+     && lockPill("lock.door", "locked", RED).tone === "rest" && lockPill("lock.door", "locked", PLAIN).tone === "rest");
   ck("nothing is red before the list is read", !deviceLook("lock.door", storeLookSource(entities, { ...config, isCritical: () => false })).critical);
 }
 
@@ -239,7 +239,7 @@ console.log("  a hidden device is quiet in 3D too (architecture review item 6, 2
      meshLookFor(LEAK, shown).on && meshLookFor(LEAK, shown).tone === "warn" && meshLookFor(LOCK, shown).tone === "active"
      && meshLookFor(PLUG, shown).on);
   ck("hidden: no pulse, no glow, the lock its rest tint; its look never amber",
-     !meshLookFor(LEAK, hid).on && meshLookFor(LOCK, hid).tone === "usual" && !meshLookFor(PLUG, hid).on
+     !meshLookFor(LEAK, hid).on && meshLookFor(LOCK, hid).tone === "rest" && !meshLookFor(PLUG, hid).on
      && [LEAK, LOCK, PLUG].every((id) => deviceLook(id, hid).status !== "warn" && deviceLook(id, hid).mark === null),
      [LEAK, LOCK, PLUG].map((id) => [meshLookFor(id, hid), deviceLook(id, hid).status]));
 }

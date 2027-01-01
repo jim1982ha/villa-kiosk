@@ -6,7 +6,7 @@
 // appear for other device"): it said the state ("On") in the state's colour while a lock and a blind said theirs in a
 // pill and named their action on the button. The window's pill says the state now (ControlFrame, every window), and
 // this button says what a tap does, as "Unlock door…", in the colour of where it leads (stateColors.leadsTo: "Turn off"
-// the resting green, "Turn on" the in-use red; owner, 2026-11-22: "the colour of Locked state … for all other similar
+// the resting red, "Turn on" the in-use green; owner, 2026-11-22: "the colour of Locked state … for all other similar
 // button").
 
 import type { ReactNode } from "react";

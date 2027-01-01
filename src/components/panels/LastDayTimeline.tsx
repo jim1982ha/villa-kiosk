@@ -63,7 +63,7 @@ export default function LastDayTimeline({
   // (a palette, a caller's colours), a lost stretch is the rule's.
   // (config/reading.entityBand: every band's one reading of its colours and words)
   const rule = useStatusRule();
-  const looks = entityBand(entityId, entities[entityId], rule, colorFor ?? (palette ? paletteColorFor(held) : historyStateColor(entityId, rule)));
+  const looks = entityBand(entityId, entities[entityId], rule, colorFor ?? (palette ? paletteColorFor(held, entityId) : historyStateColor(entityId, rule)));
   // a sensor's reading in words: its usual state in the window's family colour (trendHue); a device's band: the table's
   const paint = trend ? (s: string) => hue(looks.colorFor(s)) : looks.colorFor;
   return (

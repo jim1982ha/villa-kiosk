@@ -24,6 +24,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from sample_dates import days_ago
+
 try:
     from aiohttp.test_utils import TestClient, TestServer
 except ModuleNotFoundError:
@@ -560,10 +562,6 @@ async def main() -> None:
     print("  /fm-data, who opened a ticket:")
     pin_was, proxy._configured_superadmin_pin = proxy._configured_superadmin_pin, lambda: "123456"
     _, body = await call("GET", "/fm-data", ops)
-    # from today: a fixed day went past the days the villa keeps a closed ticket, and the save was refused (2027-01-01)
-    def days_ago(n, hour):
-        return time.strftime(f"%Y-%m-%dT{hour:02d}:00:00Z", time.gmtime(time.time() - n * 86400))
-
     opened = {"id": "tk-opener", "title": "Pump", "status": "in_progress", "openedAt": days_ago(3, 8), "photoIds": [],
               "updates": [{"at": days_ago(3, 8), "status": "in_progress", "photoIds": [], "by": "Owner", "who": "First name"}]}
     bare = {**opened, "id": "tk-bare", "updates": [{k: v for k, v in opened["updates"][0].items() if k != "who"}]}

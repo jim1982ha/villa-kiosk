@@ -13,7 +13,7 @@ import type { LucideIcon } from "lucide-react";
 import InfoTip from "@/components/common/InfoTip";
 
 export default function StatusPill({ tone, icon: Icon, inline = false, info, children }: {
-  /** A `.status-pill` tone (utils/stateColors STATUS_PILL_CLASS): "usual", "active", "transitional", "warn", "danger", "unavailable", "novalue". */
+  /** A `.status-pill` tone (utils/stateColors STATUS_PILL_CLASS): "usual", "active", "rest", "transitional", "warn", "danger", "unavailable", "novalue". */
   tone: string;
   icon?: LucideIcon;
   inline?: boolean;

@@ -276,7 +276,8 @@ export default function BasePanel({ title, entityId, icon, className, headerActi
 function RowBand({ row }: { row: WindowRow }) {
   return (
     <LinkedSensorRow entityId={row.entityId} label={row.label} role={row.role}
-      control={isSwitchRow(row) ? <SwitchFace entityId={row.entityId} isOn={row.switch.isOn} {...linkedSwitchProps(row)} /> : undefined} />
+      control={isSwitchRow(row) ? <SwitchFace entityId={row.entityId} isOn={row.switch.isOn}
+        unsure={row.switch.known ? undefined : row.switch.contact} {...linkedSwitchProps(row)} /> : undefined} />
   );
 }
 

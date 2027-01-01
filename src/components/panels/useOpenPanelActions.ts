@@ -28,7 +28,6 @@ import { useOptimisticToggle } from "@/hooks/useOptimisticToggle";
 import { useDeviceCommand, type DeviceCommand } from "@/hooks/useDeviceCommand";
 import { backLabel, type Screen, type ScreenAction } from "@/pages/screen";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
-import { useVillaModel } from "@/config/VillaModel";
 import type { ActivePanel, OpenDevice } from "@/types/panel.types";
 import type { ReadingRow } from "@/config/readingRows";
 import type { PanelActions } from "./PanelActionsContext";
@@ -78,7 +77,6 @@ export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, r
   const canControl = roleCan(role, "controlEntities");
   // where the device's case lives (messagesModel.caseHome), asked before its warning or a link moves there
   const { homeOf } = useAnnouncements();
-  const { deviceOf } = useVillaModel().devices;
 
   /** A device's reading, opened from the device's panel: Back returns to it. */
   const openReading = useCallback(
@@ -148,7 +146,7 @@ export function useOpenPanelActions({ screen, open: activePanel, go, panelFor, r
       onSetBadgeColor: (hex) => update(patchMapping(activePanel.entityId, { badgeColor: hex ?? undefined }, activePanel.mapping)),
       rows,
       faults: doors.facility ? {
-        ids: header.issueIds, open: () => go({ type: "land", home: homeOf({ devices: header.issueIds, deviceOf }) }),
+        ids: header.issueIds, showCard: (key) => go({ type: "land", home: homeOf({ card: key }) }),
         editTicket: (id) => go({ type: "land", home: { tab: "tickets", target: { kind: "edit", record: id } } }),
         raiseTicket: (id) => go({ type: "land", home: { tab: "tickets", target: { kind: "raise", device: id } } }),
         showTicket: (id) => go({ type: "land", home: homeOf({ ticket: id }) }),

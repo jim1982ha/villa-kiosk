@@ -76,7 +76,7 @@ export function switchAsk(action: { domain: string; service: string } | null, po
     : action.service === "turn_off" ? "Turn off"
     : action.service === "turn_on" ? "Turn on"
     : null;
-  return { question: verb ? `${verb} ${name}?` : `Switch ${name}?`, confirmLabel: "Confirm" };
+  return { question: verb ? `${verb} ${name}?` : `Switch ${name}?`, message: "It is set to ask before it is switched.", confirmLabel: "Confirm" };
 }
 
 export interface DeviceSwitch extends DevicePower {

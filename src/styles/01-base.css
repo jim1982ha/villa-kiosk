@@ -293,23 +293,18 @@
   --text-placeholder: #696F6A;  /* a field's hint, never real information */
   --text-dim: #9AA09B;
   --text-on-accent: #FFFDF9;
-  /* A switch that is OFF, and a "Turn all on" over devices all off: a plain grey, drawn from each theme's own ink, so
-     it reads in every theme from this one line (owner, 2026-12-09: "replace the green colour of the toggle when it's
-     OFF, to make it grey … keep the red active colour", and the Turn all on circles with it). */
-  --switch-off: color-mix(in srgb, var(--text-primary) 45%, transparent);  /* 45%: the white knob 3:1 or more, every theme */
-  /* …its strokes (the Turn all on circle's icon and outline, tinted under it as every .action): the secondary ink */
-  --switch-off-ink: var(--text-secondary);
 
-  /* ⚠️ THE SIX MEANINGS (owner, 2026-11-13: one colour code for every status, utils/stateColors STATUS_COLOR): usual
-     green, active red, moving blue (--status-pending), needs attention amber
-     (--status-warning), lost contact a light grey, nothing to show the empty track (--bg-input). ⚠️ SWAPPED (owner,
-     2026-11-15): active was green and the alarm red before. The same day the alarm merged into amber: an open fault,
+  /* ⚠️ THE SIX MEANINGS (owner, 2026-11-13: one colour code for every status, utils/stateColors STATUS_COLOR): on or
+     all well green, at rest (off, closed, locked, clear) red (owner, 2027-01-01), moving blue (--status-pending), needs attention amber
+     (--status-warning), lost contact a light grey, nothing to show the empty track (--bg-input). The alarm
+     merged into amber (owner, 2026-11-15): an open fault,
      an alarm and a critical device silent are all amber, and what is urgent pulses (08-shared.css `urgent-pulse`).
      ⚠️ ONE RED, ONE GREEN (owner, 2026-11-22, colour code rule 2): the app's own red for errors and deletes
-     (--status-danger) and a switch's own green (--status-on) are gone; an error is amber, a delete plain, a switch red
-     when on. Red means only "in use". */
+     (--status-danger) and a switch's own green (--status-on) are gone; an error is amber, a delete plain. Red means
+     only "at rest", never a problem. Green has two names, one value: --status-active (on) is --status-usual. */
   --status-usual: #34845A;
-  --status-active: #B24232;
+  --status-active: #34845A;
+  --status-rest: #B24232;
   --status-off: #D8D3C7;
   /* "Moving between two rest states" — see utils/stateColors STATUS_COLOR.
      ⚠️ A CLEAR BLUE (owner, 2026-11-15: the teal "Unlocking" read too close to the green "Locked" once usual became
@@ -330,6 +325,7 @@
      ink they are 4.9:1 or better in both themes. The meaning is unchanged. */
   --status-usual-ink: color-mix(in srgb, var(--status-usual) 70%, var(--text-primary));
   --status-active-ink: color-mix(in srgb, var(--status-active) 70%, var(--text-primary));
+  --status-rest-ink: color-mix(in srgb, var(--status-rest) 70%, var(--text-primary));
   --status-pending-ink: color-mix(in srgb, var(--status-pending) 70%, var(--text-primary));
   --status-warning-ink: color-mix(in srgb, var(--status-warning) 62%, var(--text-primary));
   /* ⚠️ THE ACCENT'S WORDS ON ITS OWN TINT, THE SAME WAY (UI scan, 2026-12-23): the chosen tab, filter, range or On/Off
@@ -456,7 +452,8 @@
 
   --on-status: #17191A;
   --status-usual: #4FC07E;
-  --status-active: #E2685A;
+  --status-active: #4FC07E;
+  --status-rest: #E2685A;
   --status-off: #333833;
   --status-pending: #6A9BEC;
   --status-warning: #E0A93A;
@@ -758,7 +755,7 @@ button {
 .media-btn:active { transform: scale(0.94); }
 .media-btn:active, .media-btn.on { background: var(--chip-scrim-strong); }
 .media-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-/* a button with nothing to do says so, as .btn does (a red mark's picture's arrow at the first or last picture looked
+/* a button with nothing to do says so, as .btn does (a motion mark's picture's arrow at the first or last picture looked
    pressable and did nothing: owner, 2026-12-13) */
 .media-btn:disabled { opacity: 0.4; pointer-events: none; }
 @media (hover: hover) {

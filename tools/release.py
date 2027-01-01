@@ -113,7 +113,12 @@ TESTS_DIR = "tests/oracles"
 STAMP = "vesta-tests-stamp.json"
 #: What `ship` itself writes: left out of the fingerprint, or every ship would read "changed since the tests ran".
 SHIP_WRITES = {CHANGELOG, CONFIG, PACKAGE, LOCKFILE}
-PROXY_TESTS = ("The proxy's and the release tool's rules", ["npm", "run", "test:proxy"])
+#: ⚠️ RUN AS IF IT WERE LATER (owner, 2027-01-01: "fix this so it doesn't appear again"): CI runs every test on today's
+#: date; here the picked ones run on a day further off than anything the villa keeps, so a date that will go stale is
+#: seen when it is written, not on the release a year on. One run each, none added.
+DAYS_AHEAD = 400
+LATER = ["env", f"VESTA_TESTS_DAYS_AHEAD={DAYS_AHEAD}", f"PYTHONPATH={ROOT / 'tests' / 'later'}"]
+PROXY_TESTS = ("The proxy's and the release tool's rules", [*LATER, "npm", "run", "test:proxy"])
 TESTS_LIMIT_S = 20 * 60
 
 
@@ -155,9 +160,9 @@ def test_plan(changed: list[str]) -> list[tuple[str, list[str]]]:
     tests = {str(p.relative_to(ROOT)): p.read_text() for p in (ROOT / TESTS_DIR).glob("*.mjs")}
     files = tests_naming(changed, tests)
     plan = [(f"{len(files)} test files name a changed file: {' '.join(Path(f).stem for f in files)}",
-             ["node", "--no-warnings", "--import", "./tests/consistency/register.mjs", "--test",
+             [*LATER, "node", "--no-warnings", "--import", "./tests/consistency/register.mjs", "--test",
               "--test-concurrency=4", *files])] if files else []
-    if any(f.startswith(("rootfs/", "tools/")) or re.fullmatch(r"tests/[^/]+\.py", f) for f in changed):
+    if any(f.startswith(("rootfs/", "tools/")) or re.fullmatch(r"tests/.+\.py", f) for f in changed):
         plan.append(PROXY_TESTS)
     return plan
 

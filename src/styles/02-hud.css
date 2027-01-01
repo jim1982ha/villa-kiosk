@@ -386,7 +386,7 @@
 }
 .hud-left-col > * { pointer-events: auto; }
 /* The presence tile (PresenceTile): the rail's width, its icon and one short word; the icon in the map's colour for
-   the state (--tone: red someone there, grey lost contact — utils/stateColors STATUS_COLOR), and EMPTY in the rail's
+   the state (--tone: green someone there, grey lost contact — utils/stateColors STATUS_COLOR), and EMPTY in the rail's
    own icon colour, as every other rail button (owner, 2026-11-14: its status colour read as a signal). */
 .hud-left-col .hud-presence-btn {
   width: 100%; height: auto; min-height: 44px; padding: 4px 2px;
@@ -760,7 +760,7 @@
 .summary-entity-toggle {
   flex: 0 0 auto; width: var(--row-switch-w); height: 28px; margin-right: 10px;
   border-radius: var(--radius-pill); border: none; cursor: pointer; position: relative;
-  /* ⚠️ GREY WHEN OFF, RED WHEN ON (owner, 2026-12-09; colour code rule 3): the fill the drawn switch carries
+  /* ⚠️ RED WHEN OFF, GREEN WHEN ON (owner, 2027-01-01; colour code rule 3): the fill the drawn switch carries
      (SwitchFace.switchFill), the only one: never recoloured per place. The knob white, its position saying off or on. */
   background: var(--switch-fill); transition: background 0.15s ease;
 }
@@ -771,8 +771,8 @@
 }
 .summary-entity-toggle.on .knob { transform: translateX(20px); }
 /* A lock's padlock in place of the switch (SwitchFace; owner, 2026-11-22): the toggle's size and place, and its rule
-   (colour code rule 3, option B): filled in its state's colour (SwitchFace.switchFill: locked green, as its "Locked"
-   pill and history; unlocked red, open, as a switch that is on), the padlock white. */
+   (colour code rule 3, option B): filled in its state's colour (SwitchFace.switchFill: locked red, as its "Locked"
+   pill and history; unlocked green, open, as a switch that is on), the padlock white. */
 .summary-entity-lock {
   flex: 0 0 auto; width: 48px; height: 28px; margin-right: 10px;
   display: inline-flex; align-items: center; justify-content: center;

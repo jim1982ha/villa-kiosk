@@ -18,8 +18,7 @@ export { healthPill } from "./healthPill";
 
 /** The status vocabulary's colours (utils/stateColors.STATUS_COLOR) for a 3D object, the theme in force's
  *  (syncStatusTheme): a mesh shows the status its device's window shows, in that window's colour (owner, 2026-11-04: "always
- *  consistent with the device status"). It had its own: a locked lock a brighter green than its pill, an unlocked one
- *  a teal glow beside a red "Unlocked". The same keys as STATUS_COLOR, one value each (tests/oracles/colour_rules.mjs). */
+ *  consistent with the device status"). It had its own: a lock its own shades, not its pill's. The same keys as STATUS_COLOR, one value each (tests/oracles/colour_rules.mjs). */
 export const STATUS_COLOR3: Record<StatusKey, Color3> =
   Object.fromEntries(Object.entries(STATUS_HEX_BY_THEME.light).map(([k, hex]) => [k, Color3.FromHexString(hex)])) as Record<StatusKey, Color3>;
 

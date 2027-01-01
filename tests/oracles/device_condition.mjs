@@ -29,12 +29,12 @@ const TABLE = [
   ["binary_sensor", "binary_sensor.ap", "connectivity", "off", "wrong", "warn"],
   ["binary_sensor", "binary_sensor.ap", "connectivity", "on", "rest", "usual"],
   ["binary_sensor", "binary_sensor.hall", "motion", "on", "inUse", "active"],
-  ["binary_sensor", "binary_sensor.hall", "motion", "off", "rest", "usual"],
+  ["binary_sensor", "binary_sensor.hall", "motion", "off", "rest", "rest"],
   ["binary_sensor", "binary_sensor.desk", "occupancy", "on", "inUse", "active"],
   // a presence sensor has no problem state: in use on the map, active in its window
   ["binary_sensor", "binary_sensor.home", "presence", "on", "inUse", "active"],
   ["binary_sensor", "binary_sensor.door", "door", "on", "inUse", "active"],
-  ["binary_sensor", "binary_sensor.door", "door", "off", "rest", "usual"],
+  ["binary_sensor", "binary_sensor.door", "door", "off", "rest", "rest"],
   ["binary_sensor", "binary_sensor.pane", "window", "on", "inUse", "active"],
   ["binary_sensor", "binary_sensor.bolt", "lock", "on", "inUse", "active"],
   // no class: its id names a detection ("…_pir") or nothing (a bare "on" is a problem, as ever)
@@ -43,7 +43,7 @@ const TABLE = [
   ["binary_sensor", "binary_sensor.plug", "plug", "on", "rest", "active"],
   ["binary_sensor", "binary_sensor.leak", "moisture", "unavailable", "lost", "unavailable"],
   ["binary_sensor", "binary_sensor.leak", "moisture", "unknown", "noValue", "noValue"],
-  ["lock", "lock.front", undefined, "locked", "rest", "usual"],
+  ["lock", "lock.front", undefined, "locked", "rest", "rest"],
   ["lock", "lock.front", undefined, "unlocked", "inUse", "active"],
   ["lock", "lock.front", undefined, "open", "inUse", "active"],
   ["lock", "lock.front", undefined, "jammed", "wrong", "warn"],
@@ -134,12 +134,12 @@ ck("  ...so in use is calm everywhere: active in the window, the plain dot on th
    ["binary_sensor/door door on", "binary_sensor/motion hall on", "binary_sensor garden_pir on"]
      .every((r) => { const s = seen.find((x) => x.row === r); return s && s.window === "active" && s.mark === "active" && s.health === "ok" && !s.cockpit; }));
 
-// owner, 2026-11-13: 2.496.792's "shut" category colour went; a curtain and a fan read as a light: usual at rest, active on
-console.log("\n  a curtain and a fan: closed or off usual, open or on active, moving teal, lost its grey:");
-ck("curtain: open active, opening/closing moving, closed usual; fan: on active, off usual; unavailable lost for both",
+// owner, 2026-11-13: 2.496.792's "shut" category colour went; a curtain and a fan read as a light: at rest off, active on
+console.log("\n  a curtain and a fan: closed or off at rest, open or on active, moving teal, lost its grey:");
+ck("curtain: open active, opening/closing moving, closed at rest; fan: on active, off at rest; unavailable lost for both",
    statusKeyFor("open", "cover") === "active" && statusKeyFor("opening", "cover") === "transitional"
-   && statusKeyFor("closing", "cover") === "transitional" && statusKeyFor("closed", "cover") === "usual"
-   && statusKeyFor("on", "fan") === "active" && statusKeyFor("off", "fan") === "usual"
+   && statusKeyFor("closing", "cover") === "transitional" && statusKeyFor("closed", "cover") === "rest"
+   && statusKeyFor("on", "fan") === "active" && statusKeyFor("off", "fan") === "rest"
    && statusKeyFor("unavailable", "cover") === "unavailable" && statusKeyFor("unavailable", "fan") === "unavailable"
    && statusKeyFor("locking", "lock") === "transitional");
 done("✅ one condition per device, projected by every surface");

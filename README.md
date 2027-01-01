@@ -14,7 +14,7 @@ Built with **React + TypeScript + Babylon.js**.
 |---|---|
 | **First-person navigation** | Walk with a touch virtual joystick, look around by dragging, teleport to any room from the dial on a floor button. |
 | **Tap-to-control** | Tap a light/switch/fan to toggle it instantly; long-press any device (or tap a cover/thermostat/camera/sensor/media player, which always opens on a plain tap) for its full control panel. |
-| **Live visual feedback** | Lights glow and illuminate the room; curtains show open/half/closed; fans spin; locks go green/red; leak sensors pulse red. |
+| **Live visual feedback** | Lights glow and illuminate the room; curtains show open/half/closed; fans spin; locks go red (locked) or green (unlocked); leak sensors pulse amber. |
 | **Live HA sync** | WebSocket connection with auto-reconnect; mesh visuals update within ~300 ms of a state change. |
 | **Tap-to-bind** | Wire any imported model to HA by tapping objects and picking the entity — no entity-named meshes required. |
 | **Live cameras** | Full-screen HLS stream, falling back to MJPEG then polled snapshots automatically, via the HA camera proxy. |
@@ -421,9 +421,9 @@ A lock never implies a door is open when its real state isn't known.
   for `__open`, a full-width one for `__closed`) and different widths — the
   pipeline handles it. Detailed/high-poly catalog assets are fine.
 
-### 3. Camera view cones (the red beam)
+### 3. Camera view cones (the green beam)
 
-A camera shows a red beam only when **all** of these hold:
+A camera shows a green beam only when **all** of these hold:
 
 1. The entity maps to at least one mesh in the model.
 2. That piece carries a **rotation** in SweetHome 3D — the beam points where

@@ -121,7 +121,7 @@ function DeviceCards({ lines: all, faults, onOpen }: {
               <span className="panel-issue-fold-words">{foldWords(line.cards)}</span>
             </FoldToggle>
             {shown === line.key && line.cards.map((c) => (
-              <CockpitAttentionRow key={c.key} card={c} canManage work={work} onOpenEntity={faults.open}
+              <CockpitAttentionRow key={c.key} card={c} canManage work={work} onOpenEntity={() => faults.showCard(c.key)}
                 onEditTicket={faults.editTicket} onRaiseTicket={faults.raiseTicket} />
             ))}
           </Fragment>

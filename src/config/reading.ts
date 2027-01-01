@@ -83,7 +83,7 @@ export interface Reading {
  * not lost contact: its device is answering (deviceHealth.contactOf).
  *
  * `rule`: its device's rule (DeviceLook.statusRule, the window's PanelActions.badge.statusRule): a critical device's
- * lost contact and "needs a look" are red, in its pill and its colour; a hidden one's never red or amber.
+ * lost contact and "needs a look" are amber, in its pill and its colour; a hidden one's never amber.
  */
 export function readingOf(
   id: string,
