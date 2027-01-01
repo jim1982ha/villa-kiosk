@@ -91,7 +91,7 @@ ck("  ...the Recap's \"All Devices Reporting\" says so, a warning naming the cam
 // while the weekly check above named the camera
 ck("  ...the monthly recap's \"Device availability\" names it too, its parts in the card's words, still counted as reporting",
    dead.monthly.join("\n") === ["- **1 of 1** devices reporting (100.0%)",
-     "- 1 device partly unavailable, listed under \"Open issues\" in the Cockpit's Inbox:",
+     "- 1 device partly unavailable, listed under \"Open Issues\" in the Cockpit's Inbox:",
      "  - Shed camera: Person detection not answering, the device itself works"].join("\n"), dead.monthly);
 const notShown = villa([ent(CAM, "idle", "Shed camera"), ent(PERSON, "unavailable", "Shed camera Person detection", SINCE)],
   EMPTY_FM_DATA, () => false);

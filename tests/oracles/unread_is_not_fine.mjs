@@ -64,7 +64,7 @@ const recap = (over) => buildMonthlyRecap({ fm: EMPTY_FM_DATA, month: "2026-09",
 let said = recap();
 ck("September's, made in January: no \"0 with no action\" for faults already deleted, and it says why",
    !/\*\*0\*\* with no action/.test(said) && !said.includes("No faults opened or resolved")
-   && said.includes("older than 90 days are no longer kept") && said.includes("**0** with work done"), said);
+   && said.includes("older than 90 days are not retained") && said.includes("**0** with work done"), said);
 said = recap({ month: "2026-12" });
 ck("  ...December's is held whole: both counts, no such line", said.includes("**0** with work done, **0** with no action")
    && !said.includes("no longer kept") && said.includes("No faults opened or resolved"), said);
@@ -72,7 +72,7 @@ for (const [name, retention] of [["not said by the server", null], ["kept for ev
   ck(`  ...${name}: as before`, recap({ retention }).includes("**0** with work done, **0** with no action"));
 said = recap({ month: "2025-11" });
 ck("  ...past all: neither count, nor the tickets', and no \"No maintenance\" or \"No spend recorded\"", !/No maintenance recorded|No spend recorded|Faults closed this month:|Tickets closed this month/.test(said)
-   && said.includes("older than 365 days are no longer kept") && said.includes("Work older than 365 days is not retained")
+   && said.includes("older than 365 days are not retained") && said.includes("Work older than 365 days is not retained")
    && said.includes("Spend older than 365 days is not retained"), said);
 // December begins 31 days before this 1 January (the villa's midnight): held whole on the 90th day after it began, not the 91st
 const begins = monthBounds("2026-12").start, whole = (days) => recap({ month: "2026-12", now: begins + days * DAY_MS }).includes("with no action\n");
