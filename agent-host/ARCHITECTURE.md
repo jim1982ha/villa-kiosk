@@ -1923,6 +1923,10 @@ anything, and rewrite the rules that bind it; an imported skill naming `every_5_
   any result, `looked` at the 5-minute look), with its three notes. `UNTIL_OVER` says what the LAST telling was: a
   reopened alert told for a while again clears it, so its close is said to the villa and the problem back rings. An alert
   on hold (held_while_expected, or listed on another's card) is in hand: its rule's repeats no longer ring.
+  A rule started again by a reload on an alert in hand sends nothing and says `sent: false` in its event
+  (`desk.unsent`, 2027-01-01): nothing new whatever its age, its new run told. A Done not read again yet is not reopened
+  by it. An Agent older than 0.12.629 does not know the field and sends the alert itself past the 2h cooldown: the
+  blueprints that say it are saved only once it is installed.
 - **`McpClient._packaged(key)`.** The one reader of the villa's package files (`read_guard.PACKAGE_KEYS`: automation,
   schedule). ha-mcp names only what is made on screen: helpers whose state says all are read from it (HELPERS_BY_STATE),
   a schedule's hours from its file. A new kind kept in files is a key here, never a second reader.

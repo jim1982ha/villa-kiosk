@@ -1,5 +1,5 @@
-"""An automation that starts again on a problem already there sends its alert without a sound while VESTA has that very
-alert in hand (owner, 2026-12-31, #403: it rang 3h after a reload); anything else rings. The villa's own files, rendered
+"""An automation that starts again on a problem already there does not send its alert again while VESTA has that very
+alert in hand (owner, 2026-12-31, #403: it rang 3h after a reload; 2027-01-01: nor without a sound); anything else rings. The villa's own files, rendered
 as its system does: the sensor of packages/vesta_message.yaml, then custom_templates/vesta_repeat.jinja."""
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ class Villa:
             vr_rule=rule, vr_entities=list(entities), vr_priority=priority) == "true"
 
 
-def test_the_alert_vesta_has_in_hand_comes_again_without_a_sound():
+def test_the_alert_vesta_has_in_hand_is_known_as_such():
     v = Villa()
     v.told("s.a", "s.b")
     assert v.silent("s.b", "s.a")
@@ -135,6 +135,55 @@ def _life(tmp_path, first):
     Problems(store).reopened_in_kiosk(store.last_task(f"incident:{iid}")["id"], by="Wayan")
     look(20)
     return store, villa, devices, look, hear, iid, alert
+
+
+@pytest.mark.parametrize("minutes", [5, 200])
+def test_an_alert_its_automation_did_not_send_again_says_nothing_and_its_new_run_is_kept_quiet(tmp_path, minutes):
+    # 2027-01-01: two open doors sent three times, each time a blueprint was saved; past 2h VESTA would have sent it itself
+    from test_alert_desk import BAD, T0, desk, event
+    from vesta_shared.store import Store
+    store = Store(str(tmp_path / "s.sqlite"))
+    door = dict(mode="state", bad_states=BAD, priority="P2")
+    iid = desk.intake(store, event(**door), T0, occupancy_reader=lambda: "occupied")["incident_id"]
+    res = desk.intake(store, event(started=1790009000, sent=False, **door), T0 + timedelta(minutes=minutes),
+                      occupancy_reader=lambda: "occupied")
+    assert (res["incident_id"], res["send"], res.get("ha_messages")) == (iid, [], None)
+    (told,) = [a for a in res["actions"] if a.get("action") == R.QUIET_RULE]
+    assert told["run"].endswith("-1790009000") and told["minutes"] == R.QUIET_FOR_MIN
+    assert store.incident(iid)["count"] == 1
+
+
+def test_one_not_sent_again_still_rings_when_it_is_worse_or_vesta_has_no_such_alert(tmp_path):
+    from test_alert_desk import BAD, T0, desk, event
+    from vesta_shared.store import Store
+    store = Store(str(tmp_path / "s.sqlite"))
+    door = dict(mode="state", bad_states=BAD, sent=False)
+    new = desk.intake(store, event(priority="P2", **door), T0, occupancy_reader=lambda: "occupied")
+    assert new["decision"] == "new" and new["send"]
+    worse = desk.intake(store, event(started=1790000060, priority="P1", **door), T0 + timedelta(minutes=5),
+                        occupancy_reader=lambda: "occupied")
+    assert worse["send"]
+
+
+def test_a_done_not_read_again_yet_is_not_reopened_by_an_alert_not_sent(tmp_path):
+    from test_alert_desk import BAD, T0, desk, event
+    from vesta_shared.store import Store
+    store = Store(str(tmp_path / "s.sqlite"))
+    door = dict(mode="state", bad_states=BAD, priority="P2")
+    iid = desk.intake(store, event(**door), T0, occupancy_reader=lambda: "occupied")["incident_id"]
+    desk.reply(store, iid, "done", "fm", T0 + timedelta(minutes=6))
+    res = desk.intake(store, event(started=1790000420, sent=False, **door), T0 + timedelta(minutes=7),
+                      occupancy_reader=lambda: "occupied")
+    assert (res["incident_id"], res["send"]) == (iid, []) and store.incident(iid)["closed_at"]
+    runs = lambda res: {a["run"][-10:] for a in res["actions"] if a.get("action") == R.QUIET_RULE}  # noqa: E731
+    assert runs(res) == {"1790000420"}
+    # still there when it is read again, then "Not a problem": said to the run that is going, never to the one that ended
+    from test_alert_desk import Villa as Devices
+    devices = Devices(**{"lock.front_door": [(T0 - timedelta(minutes=10), "unlocked")]})
+    devices.now = T0 + timedelta(minutes=20)
+    desk.tick(store, devices.now, client=devices)
+    assert not store.incident(iid)["closed_at"]
+    assert runs(desk.reply(store, iid, "not_a_problem", "fm", T0 + timedelta(minutes=28))) == {"1790000420"}
 
 
 @pytest.mark.parametrize("first", ["not_a_problem", "done"])

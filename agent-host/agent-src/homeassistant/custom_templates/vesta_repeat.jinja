@@ -3,12 +3,14 @@
     "once it has reached the owner, stop ringing the phone regularly"). Copy to /config/custom_templates/, then call the
     action homeassistant.reload_custom_templates.
 
-    Used by INCLUDE, always "ignore missing", for telegram_bot.send_message's disable_notification. Give it:
+    Used by INCLUDE, always "ignore missing". A run started again by a restart or a reload then sends nothing, and says so
+    to VESTA (sent: false in its vesta_critical_event; owner, 2027-01-01: two open doors were sent three times in one
+    evening). A daily or weekly reminder is sent without a sound (disable_notification). Give it:
       vr_rule      the automation sending         vr_entities  the entities its vesta_critical_event names
       vr_priority  the priority it sends with
-    and it writes "true" (send it without a sound) only when sensor.vesta_alerts_in_hand holds the same automation, the
+    and it writes "true" (VESTA has it) only when sensor.vesta_alerts_in_hand holds the same automation, the
     same entities and a priority at least as high, still valid. Anything else (another device, a higher priority, VESTA
-    stopped, the sensor or this file missing) writes nothing: the alert rings. The alert itself is always sent. -#}
+    stopped, the sensor or this file missing) writes nothing: the alert is sent and rings. -#}
 {%- set vr = namespace(held=false) -%}
 {%- set vr_named = [vr_entities] if vr_entities is string else vr_entities | default([], true) | list -%}
 {%- for a in state_attr('sensor.vesta_alerts_in_hand', 'alerts') or [] -%}

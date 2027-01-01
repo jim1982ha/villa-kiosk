@@ -407,7 +407,7 @@ def quiet_rule(incident: int, rule_id: str, run: str, minutes: int | None = None
     CRITICAL PATH: an event the rule hears while it waits anyway — unheard (VESTA away, an older rule), the rule
     repeats as before. Only an automation, only a run it named. `entities`, `priority`: the alert's, which the villa
     keeps for those minutes (sensor.vesta_alerts_in_hand): a run that starts again, which this one's quiet cannot reach,
-    then sends the same alert without a sound (owner, 2026-12-31, #403: it rang 3h after a reload)."""
+    then does not send the same alert again (owner, 2026-12-31, #403: it rang 3h after a reload)."""
     if not str(rule_id).startswith("automation.") or not str(run).startswith(f"{rule_id}-"):
         raise ValueError("a rule is told about one of its own runs")
     return {"action": QUIET_RULE, "incident_id": int(incident), "rule_id": str(rule_id), "run": str(run),

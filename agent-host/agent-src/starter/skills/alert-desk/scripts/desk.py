@@ -583,6 +583,14 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
     sev = priority(ev, route)
     key = alert_keys(ev)[0]
     out = {"send": [], "actions": [], "incident_id": None, "decision": None}
+    if unsent(ev):
+        st = W.standing(store, ev, now, sev)
+        if st.verdict == W.BACK and W.awaiting_read(st.incident):
+            # a Done not read again yet: that reading says whether it is back, this run is only told (IH.told). It is the
+            # alert's run from now on, or a "Not a problem" after the reading would be told to the run that ended
+            store.note(st.incident["id"], {"ha_incident": ev.get("ha_incident")})
+            out.update(incident_id=st.incident["id"], decision="blinked")
+            return out
     # what this alert means for its record, the record brought up to date (alert_watch.hear: ONE answer to "the same
     # problem as before?") — ⚠️ THE KIOSK'S SWITCH (owner, 2026-10-29; vesta_shared.maintenance.takes_up, the gate
     # every door asks): no longer a villa helper no screen showed. Only a NEW alert is held: one already open carries on
@@ -619,8 +627,9 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
             # ⚠️ A BLINK CHANGES NOTHING (owner, 2026-12-31, #398: a relay going off, answering, off again was "Still
             # there: 20 times", a new card each time): not counted, no card redrawn, the villa's own message taken away
             # where a card stands
-            out["ha_messages"] = [R.ha_message(cur["id"], details(notes_of(cur), cur["rule_id"]), ev.get("_context_id"),
-                                               stage="still", unchanged=True)]
+            if not unsent(ev):
+                out["ha_messages"] = [R.ha_message(cur["id"], details(notes_of(cur), cur["rule_id"]),
+                                                   ev.get("_context_id"), stage="still", unchanged=True)]
             out["decision"] = "blinked"
             return out
         # the villa's time, written as every message writes one ("Mon 05/10/2026 08:00"): it showed "2026-10-03T00:00", UTC
@@ -743,10 +752,18 @@ def _moved(told: dict, now_says: dict) -> bool:
     return len(a) != len(b) or any(abs(x - y) >= share * max(abs(x), abs(y)) > 0 for x, y in zip(a, b))
 
 
+def unsent(ev: dict) -> bool:
+    """Its rule started again (a restart, a reload) on an alert the villa knows VESTA has in hand, and sent nothing
+    (vesta_repeat.jinja; owner, 2027-01-01: two open doors were sent three times in one evening, each time a blueprint was
+    saved). Heard only so this run is told to stay quiet (IH.told): past the cooldown the desk would have sent it itself."""
+    return ev.get("sent") is False
+
+
 def blinks(inc: dict, ev: dict, now: datetime, sev: str, route: dict) -> bool:
     """Does alert `ev` only blink open alert `inc` (as it stood before): back within its cooldown at the same priority,
-    saying the same thing (_said_of), of a kind that can blink (rules.yaml `blinks`)? Seen at each blink, so a device blinking for hours stays one alert."""
-    return (route.get("blinks", True) and inc["severity"] == sev and _inside_cooldown(inc["last_seen_at"], now, route)
+    saying the same thing (_said_of), of a kind that can blink (rules.yaml `blinks`)? Seen at each blink, so a device blinking for hours stays one alert.
+    One its rule did not send (unsent) only blinks, however long after."""
+    return unsent(ev) or (route.get("blinks", True) and inc["severity"] == sev and _inside_cooldown(inc["last_seen_at"], now, route)
             and _said_of(notes_of(inc)) == _said_of(ev) and not _moved(notes_of(inc), ev))
 
 

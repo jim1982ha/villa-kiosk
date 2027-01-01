@@ -1,5 +1,5 @@
 """What the villa is told of the alerts VESTA has in hand: its automation sends such an alert again no more, and one that
-starts again on it sends it without a sound (custom_templates/vesta_repeat.jinja). WHICH alerts are in hand is the alert
+starts again on it sends nothing (custom_templates/vesta_repeat.jinja). WHICH alerts are in hand is the alert
 desk's to say (its `in_hand`, given here as `ours`); which run was told, for how long, when again and when it is over
 are kept here.
 
@@ -67,7 +67,8 @@ def told(store: Store, out: dict, now: datetime, ours, heard: tuple | None = Non
     hid, hrun = heard or (None, None)
     for iid in _touched(out):
         inc = store.incident(iid)
-        if not inc or not ours(dict(inc)):
+        # (a Done not read again yet is told too, as `looked` does, when its rule started again on it)
+        if not inc or not (ours(dict(inc)) or (iid == hid and inc.get("closed_at") and W.awaiting_read(inc))):
             continue
         p = notes_of(inc)
         rule = str(inc["rule_id"] or "")

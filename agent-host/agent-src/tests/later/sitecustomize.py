@@ -12,7 +12,10 @@ if os.environ.get("VESTA_TESTS_DAYS_AHEAD"):
     import datetime as _dt
     import time as _time
     BY = int(os.environ["VESTA_TESTS_DAYS_AHEAD"]) * 86400
-    _now, _now_ns, _started = _time.time, _time.time_ns, _time.time() - 2
+    _now, _now_ns = _time.time, _time.time_ns
+    # When the RUN began, not this process: the first one says it and those it starts inherit it. Taken by each, a file
+    # written more than 2s before the next process started read as 400 days old, by chance (2027-01-01).
+    _started = float(os.environ.setdefault("VESTA_TESTS_STARTED", str(_now() - 2)))
 
     def _or_now(read):
         return lambda secs=None: read(_time.time() if secs is None else secs)

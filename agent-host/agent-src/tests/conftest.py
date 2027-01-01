@@ -101,7 +101,7 @@ asyncio.run = _run_to_the_last_push
 
 # Run as if it were later (`release.py tests`; tests/later/sitecustomize.py says why): the scripts a skill runs start in
 # an environment of their own (skills.script_env), so the moved date is handed on here.
-DAYS_AHEAD = os.environ.get("VESTA_TESTS_DAYS_AHEAD")
+DAYS_AHEAD, STARTED = os.environ.get("VESTA_TESTS_DAYS_AHEAD"), os.environ.get("VESTA_TESTS_STARTED", "")
 
 
 @pytest.fixture(autouse=True)
@@ -113,7 +113,8 @@ def _scripts_run_on_the_same_day(monkeypatch):
         def env(*a, **k):
             e = real(*a, **k)
             path = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "later"), *filter(None, [e.get("PYTHONPATH")])]
-            return {**e, "VESTA_TESTS_DAYS_AHEAD": DAYS_AHEAD, "PYTHONPATH": os.pathsep.join(path)}
+            return {**e, "VESTA_TESTS_DAYS_AHEAD": DAYS_AHEAD, "PYTHONPATH": os.pathsep.join(path),
+                    "VESTA_TESTS_STARTED": STARTED}
         monkeypatch.setattr(skills, "script_env", env)
     yield
 
