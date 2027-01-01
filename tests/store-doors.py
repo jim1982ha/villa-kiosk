@@ -560,8 +560,12 @@ async def main() -> None:
     print("  /fm-data, who opened a ticket:")
     pin_was, proxy._configured_superadmin_pin = proxy._configured_superadmin_pin, lambda: "123456"
     _, body = await call("GET", "/fm-data", ops)
-    opened = {"id": "tk-opener", "title": "Pump", "status": "in_progress", "openedAt": "2026-12-01T08:00:00Z", "photoIds": [],
-              "updates": [{"at": "2026-12-01T08:00:00Z", "status": "in_progress", "photoIds": [], "by": "Owner", "who": "First name"}]}
+    # from today: a fixed day went past the days the villa keeps a closed ticket, and the save was refused (2027-01-01)
+    def days_ago(n, hour):
+        return time.strftime(f"%Y-%m-%dT{hour:02d}:00:00Z", time.gmtime(time.time() - n * 86400))
+
+    opened = {"id": "tk-opener", "title": "Pump", "status": "in_progress", "openedAt": days_ago(3, 8), "photoIds": [],
+              "updates": [{"at": days_ago(3, 8), "status": "in_progress", "photoIds": [], "by": "Owner", "who": "First name"}]}
     bare = {**opened, "id": "tk-bare", "updates": [{k: v for k, v in opened["updates"][0].items() if k != "who"}]}
     others = [t for t in body["data"].get("tickets", [])]
 
@@ -571,20 +575,20 @@ async def main() -> None:
 
     status, _ = await put_tickets(opened, bare)
     ck("a ticket opens with a name, or none, with no code", status == 200, status)
-    change = {"of": opened["updates"][0]["at"], "who": "Second name", "was": "First name", "at": "2026-12-02T08:00:00Z"}
+    change = {"of": opened["updates"][0]["at"], "who": "Second name", "was": "First name", "at": days_ago(2, 8)}
     renamed = {**opened, "whoChanges": [change]}
     status, said = await put_tickets(renamed, bare)
     ck("a corrected name without the code: refused, in words", status == 403 and "superadmin code" in said.get("error", ""), (status, said))
     for what, changed in (("the step's own name", {**opened, "updates": [{**opened["updates"][0], "who": "Second name"}]}),
-                          ("the step moved", {**opened, "updates": [{**opened["updates"][0], "at": "2026-12-01T09:00:00Z"}]}),
+                          ("the step moved", {**opened, "updates": [{**opened["updates"][0], "at": days_ago(3, 9)}]}),
                           ("the step gone", {**opened, "updates": []})):
         status, _ = await put_tickets(changed, bare)
         ck(f"  ...{what}: refused", status == 403, status)
     status, _ = await put_tickets(opened, {**bare, "updates": [{**bare["updates"][0], "who": "A name"}]})
     ck("  ...a name given where there was none: refused", status == 403, status)
     status, _ = await put_tickets({**opened, "title": "Pump, noisy", "updates": opened["updates"] + [
-        {"at": "2026-12-02T09:00:00Z", "status": "resolved", "photoIds": [], "who": "Worker"}],
-        "status": "resolved", "resolvedAt": "2026-12-02T09:00:00Z"}, bare)
+        {"at": days_ago(2, 9), "status": "resolved", "photoIds": [], "who": "Worker"}],
+        "status": "resolved", "resolvedAt": days_ago(2, 9)}, bare)
     ck("  ...the ticket's title, and a new step with its own name: no code", status == 200, status)
     status, _ = await put_tickets(opened, bare)
     ck("  ...a worker's name on a close taken away: refused too", status == 403, status)

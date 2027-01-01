@@ -1,4 +1,4 @@
-## 2.496.1141
+## 2.496.1142
 
 - **One confirmation popup everywhere.** Whatever asks "are you sure?" now asks in the small popup the scenes use, with
   the same two buttons: a lock or any device set to ask, in its window and in a list; a ticket's "No action needed"; a
