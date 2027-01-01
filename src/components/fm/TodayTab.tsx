@@ -51,7 +51,7 @@ export default function TodayTab({ onOpenFaults, onOpenTab }: {
     <>
       <TaskBoard form={form} onOpenFaults={onOpenFaults} onOpenTab={onOpenTab} />
       {/* folded at first, as Recent work (owner, 2026-11-05): Add a task behind its name */}
-      <ListSection title="Maintenance schedule" open={scheduleOpen} onToggle={() => {
+      <ListSection title="Maintenance Schedule" open={scheduleOpen} onToggle={() => {
         const fold = () => setScheduleOpen((v) => !v);
         // a new task's form is in it: asked before it is folded away
         if (form.editor.adding) form.editor.leave(fold); else fold();
@@ -82,11 +82,11 @@ function TaskBoard({ form, onOpenFaults, onOpenTab }: { form: ScheduleForm } & P
       {/* THE Cockpit card, as every other (owner, 2026-10-22: "make it consistent with the rest of the UI") — it was
           a centred block of its own, in larger grey type */}
       <RecordCard lead={<CalendarClock size={16} className="muted" aria-hidden="true" />} title={<span className="with-tip">
-        No maintenance schedule yet
-        <InfoTip label="About the maintenance schedule">
-          Add your property's own recurring maintenance tasks with Add a task below: air conditioning service, pest
-          control, pool and landscaping, whatever your own schedule or agreement calls for. Each task then tracks its
-          own interval, due date and the work done.
+        No Maintenance Schedule Defined
+        <InfoTip label="Maintenance Schedule Information">
+          Use Add Task below to define the recurring maintenance tasks of the property: air conditioning service, pest
+          control, pool and landscaping, as required by the schedule or agreement. Each task records its interval, due
+          date and work performed.
         </InfoTip></span>} />
       <RecentWorkList />
       </div>
@@ -99,16 +99,16 @@ function TaskBoard({ form, onOpenFaults, onOpenTab }: { form: ScheduleForm } & P
   return (
     <div className="fm-stack">
       <div className="fm-summary">
-        <Stat n={attention.length} label={attention.length === 1 ? "task needs attention" : "tasks need attention"} tone={attention.length ? "bad" : "good"} />
-        <Stat n={faults.length} label={faults.length === 1 ? "open fault" : "open faults"} tone={faults.length ? "warn" : "good"}
+        <Stat n={attention.length} label={attention.length === 1 ? "Overdue Task" : "Overdue Tasks"} tone={attention.length ? "bad" : "good"} />
+        <Stat n={faults.length} label={faults.length === 1 ? "Open Fault" : "Open Faults"} tone={faults.length ? "warn" : "good"}
           onGo={faults.length ? () => onOpenFaults(openDevices(faults)) : undefined} />
-        <Stat n={tickets.length} label={tickets.length === 1 ? "ticket in progress" : "tickets in progress"} onGo={tickets.length ? () => onOpenTab("tickets") : undefined} />
+        <Stat n={tickets.length} label={tickets.length === 1 ? "Ticket in Progress" : "Tickets in Progress"} onGo={tickets.length ? () => onOpenTab("tickets") : undefined} />
         {/* The month's money as the Spend tab and the statement say it: the capped category's spend, in the
               villa's currency (useFmTerms), under the category's name. ⚠️ It read "spent this month" over a bare
               Minor figure with no currency (architecture review, 2026-10-19) — the Spend tab's three totals, a step
               away, said more and said it differently. */}
         <Stat n={formatMoney(budgetStatus(data.costs, undefined, terms).minorSpend, terms.currency)}
-          label={`${COST_CATEGORY_NAMES.minor} spend this month`} onGo={() => onOpenTab("spend")} />
+          label={`${COST_CATEGORY_NAMES.minor} Spend This Month`} onGo={() => onOpenTab("spend")} />
       </div>
 
       <div className="fm-list">

@@ -59,7 +59,7 @@ ck("offline since before the close: no open issue while it lasts", live(held, "2
 ck("  ...offline again after it: a new problem", live(held, "2026-11-02T11:00:00.000Z").length === 1);
 ck("  ...a plain close hides nothing (Watch does, from the Agent's cadence only)", live(plain, "2026-11-01T01:00:00.000Z").length === 1);
 
-console.log("  the Recap's checks (owner, 2026-11-04: \"Doors locked · 1 unlocked\" of a door closed Not a problem):");
+console.log("  the Recap's checks (owner, 2026-11-04: \"Doors Locked · 1 unlocked\" of a door closed Not a problem):");
 {
   const { attentionOf, attentionFor } = await import("@/config/attention");
   const { buildReadiness } = await import("@/fm/readiness");
@@ -72,7 +72,7 @@ console.log("  the Recap's checks (owner, 2026-11-04: \"Doors locked · 1 unlock
     return r.checks.find((c) => c.id === "devices-online");
   };
   const before = recap(held, "2026-11-01T01:00:00.000Z"), after = recap(held, "2026-11-02T11:00:00.000Z");
-  ck("held as not a problem: the Recap counts it in no check, as Open issues lists it nowhere",
+  ck("held as not a problem: the Recap counts it in no check, as Open Issues lists it nowhere",
      before.state === "pass" && before.entityIds.length === 0, before);
   // the owner's door: unlocked, its fault closed Not a problem; an unlocked lock is no open issue of its own
   const door = (state, changed) => {
@@ -86,7 +86,7 @@ console.log("  the Recap's checks (owner, 2026-11-04: \"Doors locked · 1 unlock
   ck("  ...the door closed Not a problem, unlocked since before: no \"1 unlocked\"; unlocked again after it: counted",
      door("unlocked", "2026-11-01T01:00:00.000Z")?.state !== "warn" && door("unlocked", "2026-11-02T11:00:00.000Z")?.detail === "1 unlocked.",
      [door("unlocked", "2026-11-01T01:00:00.000Z"), door("unlocked", "2026-11-02T11:00:00.000Z")?.detail]);
-  ck("  ...offline again after the close: counted, as Open issues lists it again; a plain close holds nothing",
+  ck("  ...offline again after the close: counted, as Open Issues lists it again; a plain close holds nothing",
      after.state === "warn" && after.entityIds.join() === "switch.pump"
      && recap(plain, "2026-11-01T01:00:00.000Z").entityIds.join() === "switch.pump", [after, recap(plain, "2026-11-01T01:00:00.000Z")]);
 }
@@ -111,7 +111,7 @@ ck("  ...after Done on an Inbox card that offers Done on a record; never on a ca
    [order(W.overviewActions([{ id: "a", stage: "fault" }])), order(W.ticketActions([{ id: "a", stage: "ticket" }]))]);
 // architecture review 23: the Inbox card of a device whose ticket is in progress offered it, and closed that ticket
 // as "Not a problem while it lasts"; one rule now, the same on both tabs
-ck("  ...never while the device has a ticket in progress, on its Inbox card as on its Tickets card",
+ck("  ...never while the device has a Ticket in Progress, on its Inbox card as on its Tickets card",
    order(W.overviewActions([{ id: "a", stage: "fault" }, { id: "b", stage: "ticket" }])) === "done · editTicket · needHelp"
    && order(W.overviewActions([{ id: "b", stage: "ticket" }])) === "done · editTicket · needHelp"
    && !W.ticketActions([{ id: "b", stage: "ticket" }]).some((a) => a.kind === "notAProblem"),

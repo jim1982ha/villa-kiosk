@@ -6599,14 +6599,14 @@ async def vesta_ask_handler(request: web.Request) -> web.Response:
         longest = int(CONVERSATION_LIMITS.get("question") or 0)
         if not CONVERSATION_PROFILES or set(body) != {"text"} or not isinstance(text, str) or not text.strip() \
                 or len(text) > longest:
-            return web.json_response({"error": f"A question is words, at most {longest} characters."}, status=400)
+            return web.json_response({"error": f"Enter a question of at most {longest} characters."}, status=400)
     profile = _role_for(request)
     if profile not in CONVERSATION_PROFILES:
         return _forbidden("This profile does not talk to VESTA.")
     if not _vesta_online():
         return web.json_response({"error": "VESTA is not running."}, status=503)
     if _asked_lately(await asyncio.to_thread(ASKED.items), profile, time.time()) >= ASKS_PER_MINUTE:
-        return web.json_response({"error": "Too many questions at once: wait a minute."}, status=429)
+        return web.json_response({"error": "Question limit reached. Retry in one minute."}, status=429)
     at = _now_iso()
     # a spoken one: the inbox names its sound, the thread shows it as spoken until the Agent writes the words heard
     if data is not None:
@@ -6655,11 +6655,11 @@ async def vesta_press_handler(request: web.Request) -> web.Response:
         return _forbidden("A guest gets answers only: this button is for the owner or the facility manager.")
     held = [*await asyncio.to_thread(MESSAGED.items), *await asyncio.to_thread(CONVERSED.items)]
     if not _offers(held, body["key"], body["command"], profile):
-        return web.json_response({"error": "This button is no longer offered."}, status=409)
+        return web.json_response({"error": "This action is no longer available."}, status=409)
     if not _vesta_online():
         return web.json_response({"error": "VESTA is not running."}, status=503)
     if _asked_lately(await asyncio.to_thread(ASKED.items), profile, time.time()) >= ASKS_PER_MINUTE:
-        return web.json_response({"error": "Too many at once: wait a minute."}, status=429)
+        return web.json_response({"error": "Request limit reached. Retry in one minute."}, status=429)
     at = _now_iso()
     ask = await ASKED.add(lambda seq: {"seq": seq, "at": at, "profile": profile,
                                        "press": {"key": body["key"], "kind": kind, "id": bid}})
@@ -6839,7 +6839,7 @@ async def message_erase_handler(request: web.Request) -> web.Response:
     if not _consume_elevation(body.get("elevation")):
         return _forbidden("Deleting a record requires a fresh superadmin authorisation for that specific action.")
     if not await feed.remove(seq):
-        return web.json_response({"error": "This message is no longer kept."}, status=404)
+        return web.json_response({"error": "This message is no longer available."}, status=404)
     return web.json_response({"ok": True})
 
 
@@ -6891,10 +6891,10 @@ async def announcement_press_handler(request: web.Request) -> web.Response:
         return web.json_response({"error": "a press names a key and a command, nothing else"}, status=400)
     items = await asyncio.to_thread(ANNOUNCED.items)
     if not _offers_button(items, body["key"], body["command"]):
-        return web.json_response({"error": "This button is no longer offered."}, status=409)
+        return web.json_response({"error": "This action is no longer available."}, status=409)
     if not await _fire_press(request.app, {"command": body["command"], "key": body["key"],
                                            "by": _profile_label(_role_for(request))}):
-        return web.json_response({"error": "The villa's system was not reached."}, status=502)
+        return web.json_response({"error": "The villa's system is not responding."}, status=502)
     return web.json_response({"ok": True})
 
 
@@ -6960,16 +6960,16 @@ async def visit_press_handler(request: web.Request) -> web.Response:
         return web.json_response({"error": "a press names a visit's card and one of its buttons, nothing else"}, status=400)
     record = _visit_record_of(await asyncio.to_thread(ANNOUNCED.items), body["key"])
     if record is None:
-        return web.json_response({"error": "This button is no longer offered."}, status=409)
+        return web.json_response({"error": "This action is no longer available."}, status=409)
     state = await _villa_state(request.app, record)
     if state is None:
-        return web.json_response({"error": "The villa's system was not reached."}, status=502)
+        return web.json_response({"error": "The villa's system is not responding."}, status=502)
     if (why := _visit_press_refusal(body["key"], body["command"], state)) is not None:
         return web.json_response({"error": why}, status=409)
     data = {"visit": state["attributes"]["id"], "option": body["command"], "by": _profile_label(_role_for(request)),
             "where": str(VISIT_PRESS.get("where") or "")}
     if not await _fire_event(request.app, event, data):
-        return web.json_response({"error": "The villa's system was not reached."}, status=502)
+        return web.json_response({"error": "The villa's system is not responding."}, status=502)
     return web.json_response({"ok": True})
 
 

@@ -85,7 +85,7 @@ console.log("\n  room and category lists");
 console.log("\n  report a fault, edit this device");
 {
   const fm = run(OWNER, { type: "openDevice", panel: P("light.a") }, { type: "reportFault" });
-  ck("a profile that manages faults: the Cockpit's Tickets, \"Open a ticket\" pointed at the device, the panel closed",
+  ck("a profile that manages faults: the Cockpit's Tickets, \"Open Ticket\" pointed at the device, the panel closed",
      fm.windows.cockpit && fm.cockpitTab === "tickets" && fm.landing?.target?.kind === "raise" && fm.landing.target.device === "light.a"
      && fm.nav.panel === null && fm.guestReportFor === null);
   const opened = screenReducer(fm, { type: "landed" }, OWNER);

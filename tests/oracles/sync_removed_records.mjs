@@ -38,10 +38,10 @@ ck("the tablet is told each record removed, with its kind",
   folded.removedElsewhere.map((r) => `${r.kind}:${r.id}`).sort().join(" ")
   === "completions:cp1 costs:co1 savedDocuments:d1 schedules:sc1 tickets:t1", folded.removedElsewhere);
 ck("a cost alone: the note names a cost", removedOnAnotherDevice(["costs"])
-  === "This cost was removed on another device, so this change was not saved.", removedOnAnotherDevice(["costs"]));
+  === "This cost was deleted on another device. The change was not saved.", removedOnAnotherDevice(["costs"]));
 ck("a fault alone: the note is the fault's step", removedOnAnotherDevice(["tickets"]) === REMOVED_ON_ANOTHER_DEVICE);
 ck("several kinds: the note names each once", removedOnAnotherDevice(["costs", "schedules", "costs"])
-  === "Some records (cost, task) were removed on another device, so these changes were not saved.",
+  === "Some records (cost, task) were deleted on another device. The changes were not saved.",
   removedOnAnotherDevice(["costs", "schedules", "costs"]));
 // a record NOT removed still takes the tablet's edit, and a new record is still added
 const kept = applyFmDiff(base, diffFmData(base, { ...tablet, costs: [{ ...cost, amount: 185 }, { ...cost, id: "co2" }] }));

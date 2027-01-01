@@ -38,7 +38,7 @@ export default function RecentWorkList() {
         completion: c,
         // A completion can outlive the task it answered (a schedule deleted): said plainly, never a blank title —
         // the work still happened, which is the whole point of keeping it.
-        title: completionSource(data, c).title ?? "a task since removed",
+        title: completionSource(data, c).title ?? "Deleted Task",
         cost: c.costId ? costById.get(c.costId) : undefined,
       }));
   }, [data.completions, data.schedules, data.tickets, data.costs]);
@@ -46,17 +46,17 @@ export default function RecentWorkList() {
   // how long work done is kept (owner, 2026-10-20: the record's retention, said beside the list it shortens)
   const kept = recordsKeptNote(retention, "Work");
   return (
-    <FoldedList title="Recent work" rows={rows} empty="No work done yet."
-      tip={kept ? `${kept} A task's latest completion is always kept.` : undefined}>
+    <FoldedList title="Recent Work" rows={rows} empty="No Records Available"
+      tip={kept ? `${kept} The latest completion of each task is always retained.` : undefined}>
       {({ completion: c, title, cost }) => (
         <RecordCard key={c.id} title={title}
           room={roomOf(data.schedules.find((s) => s.id === c.scheduleId) ?? {})}
           when={momentText(c.at)}
           // who did it, its who line (the "Status on top" card, owner 2026-11-05)
-          who={workedBy(c) !== "—" ? `Done by ${workedBy(c)}` : null}
+          who={workedBy(c) !== "—" ? `Performed by ${workedBy(c)}` : null}
           pills={<AgentMark record={c} />} notes={[c.note]} photoIds={c.photoIds}
           amount={cost ? formatMoney(cost.amountIdr, terms.currency) : undefined}
-          erase={{ title: "Erase this completion", detail: `${title}, ${momentText(c.at)}`,
+          erase={{ title: "Delete Completion", detail: `${title}, ${momentText(c.at)}`,
             run: (token) => removeCompletion(c.id, token) }} />
       )}
     </FoldedList>

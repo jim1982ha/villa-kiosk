@@ -67,14 +67,14 @@ console.log("  Tickets: another ticket, another page, a fold");
 {
   const s = await tickets(many(1));
   await s.press("Open Ticket");
-  ck("the tab's own Open Ticket opens an empty form", s.says("Open a ticket") && s.field("Title") === "", s.field("Title"));
+  ck("the tab's own Open Ticket opens an empty form", s.says("Open Ticket") && s.field("Title") === "", s.field("Title"));
   await s.type("Title", typed);
   await s.press("Open Ticket", 0);
   ck("  ...pressed again, the form being filled in stays", s.field("Title") === typed && !s.says(QUESTION), s.field("Title"));
   await s.press("Edit", 0);
   ck("  ...a ticket's Edit asks before it goes", s.says(QUESTION) && s.field("Title") === typed, s.field("Title"));
   const at = await tickets(many(1), { tab: "tickets", asked: 1, target: { kind: "raise", device: "switch.example_pool_pump" } });
-  ck("a device window's Open Ticket opens it pointed at that device", at.says("Open a ticket") && at.holds("Pool pump"));
+  ck("a device window's Open Ticket opens it pointed at that device", at.says("Open Ticket") && at.holds("Pool pump"));
   const edit = await tickets(many(12), { tab: "tickets", asked: 2, target: { kind: "edit", record: "t-11" } });
   ck("an issue's Edit Ticket opens that ticket's form on its page", edit.says("11–12 of 12") && edit.field("Title") === "Problem 11", edit.field("Title"));
 }
@@ -106,7 +106,7 @@ console.log("  Spend");
   const cost = (i) => ({ id: `k-${i}`, at: now(), amountIdr: 1000 * i, label: `Bill ${two(i)}`, category: "minor", photoIds: [] });
   const s = await openScreen((fm) => h(SpendTab, { deviceOptions: [], inputs: { fm, terms: {}, retention: null, readiness: [], villaName: "", openWork: {} } }),
     { record: (own) => ({ ...own, costs: many(12, 1, cost) }) });
-  const about = "What the spend is about";
+  const about = "Description";
   await s.press("Bill 01");
   await s.press("Bill 02");
   ck("nothing typed: another entry opens at once", !s.says(QUESTION) && s.field(about) === "Bill 02", s.field(about));
@@ -142,10 +142,10 @@ console.log("  Schedule");
   ck("a task's Log typed in: its Edit asks first", s.says(QUESTION) && s.field("Note") === typed, s.field("Note"));
   await s.press("Discard");
   await s.press("Cancel");
-  await s.press("Maintenance schedule");
-  await s.press("Add a task");
+  await s.press("Maintenance Schedule");
+  await s.press("Add Task");
   await s.type("Task", typed);
-  await s.press("Maintenance schedule");
+  await s.press("Maintenance Schedule");
   ck("folding the section over a new task typed in asks first", s.says(QUESTION) && s.field("Task") === typed, s.field("Task"));
 }
 
@@ -170,7 +170,7 @@ console.log("  The Cockpit's own ways to another place, pressed inside a tab");
   const day = await cockpit("schedule", (own) => ({ ...own, tickets: [ticket(1)] }));
   await day.press("Edit Pool water test");
   await day.type("Task", typed);
-  await day.press("1ticket in progress");
+  await day.press("1Ticket in Progress");
   ck("Schedule's figures ask before they go to another tab", went.length === 0 && day.says(QUESTION) && day.field("Task") === typed, went);
   await day.press("Discard");
   ck("  ...Discard: that tab", went.length === 1, went);

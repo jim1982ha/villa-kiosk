@@ -13,7 +13,7 @@ export default function WorkerName({ value, onChange, autoFocus }: {
   autoFocus?: boolean;
 }) {
   return (
-    <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Name or company" autoFocus={autoFocus}
+    <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Name or Company" autoFocus={autoFocus}
       autoComplete="off" autoCorrect="off" spellCheck={false} />
   );
 }

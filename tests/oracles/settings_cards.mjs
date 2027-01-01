@@ -427,7 +427,7 @@ console.log("\n  every card's field: its name in the one column, its control bes
   ck("  ...what a light's fields are for is each name's (i), a tap away: Type, Category, Name, Intensity, Automation",
      JSON.stringify(tipped(devices("on", "terrace"), "Terrace Lamp")) === JSON.stringify(["Type", "Category", "Name", "Intensity", "Automation"]), tipped(devices("on", "terrace"), "Terrace Lamp"));
   const group = cards(grouped()).find((c) => c.name === "Kitchen Temperature")?.card ?? "";
-  ck("  ...a group's members and its \"Add entity…\" inside its Members field", /card-field-label">Members<\/span><div class="group-members">/.test(group), group);
+  ck("  ...a group's members and its \"Add Another entity…\" inside its Members field", /card-field-label">Members<\/span><div class="group-members">/.test(group), group);
 }
 
 console.log("\n  Grouped devices: its title's counts show its groups or its suggestions:");

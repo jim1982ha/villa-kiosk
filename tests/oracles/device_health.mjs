@@ -84,7 +84,7 @@ ck("  ...the top bar's Cockpit button counts it, amber, never pulsing: the devic
    dead.button.count === 1 && dead.button.level === "warn", dead.button);
 
 // ⚠️ THE RECAP SAID "Every configured device is reporting." BESIDE THE CARD (architecture review item 8, 2026-11-14)
-ck("  ...the Recap's \"All devices reporting\" says so, a warning naming the camera: \"1 device partly unavailable.\"",
+ck("  ...the Recap's \"All Devices Reporting\" says so, a warning naming the camera: \"1 device partly unavailable.\"",
    dead.recap.state === "warn" && dead.recap.detail === "1 device partly unavailable." && dead.recap.entityIds.join() === CAM
      && dead.recap.goes[0]?.word === "device", dead.recap);
 // ⚠️ THE MONTHLY RECAP STILL COUNTED ONLY OFFLINE DEVICES (2.496.800): its "Device availability" said all was well

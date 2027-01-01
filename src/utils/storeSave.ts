@@ -55,17 +55,17 @@ export function saveProblemLine(outcome: { ok: true } | { ok: false; reason: str
   if (outcome.ok) return null;
   if (outcome.reason === "refused") {
     const message = outcome.message;
-    return message ? `The server refused this change: ${message}` : "The server refused this change, nothing was saved.";
+    return message ? `Change rejected by the server: ${message}` : "Save Failed: change rejected by the server.";
   }
   if (outcome.reason === "transport" || outcome.reason === "conflict-retries-exhausted") return UNSAVED_LINE;
   return null;
 }
 
-export const UNSAVED_LINE = "Couldn't save to the server, the change is only on this device.";
+export const UNSAVED_LINE = "Save to the server failed. The change is stored on this device only.";
 
 /** What a screen says when this device could not store its own settings (its storage is full, or turned off: a private
  *  window, a kiosk profile): they hold until the page is loaded again. It was a line in the console only. */
-export const NOT_STORED_LINE = "This device's own settings could not be stored (its storage is full or turned off): they are lost when VESTA is reloaded.";
+export const NOT_STORED_LINE = "The settings of this device could not be stored (storage full or disabled). They will be lost when VESTA is reloaded.";
 
 /** What a screen says when a write that cannot be sent again (a delete under its single-use superadmin code) did not
  *  land and was taken back: its true cause, never "refused" (architecture review O, 2026-10-27: a Wi-Fi drop said "The
@@ -73,9 +73,9 @@ export const NOT_STORED_LINE = "This device's own settings could not be stored (
 export function notDoneLine(outcome: { ok: true } | { ok: false; reason: string; message?: string }, what: string): string | null {
   if (outcome.ok) return null;
   if (outcome.reason === "refused") return saveProblemLine(outcome);
-  if (outcome.reason === "transport") return `Not ${what}: the server could not be reached, nothing was changed. Try again.`;
+  if (outcome.reason === "transport") return `Not ${what}: server not responding, no change was made. Retry.`;
   if (outcome.reason === "conflict-retries-exhausted") {
-    return `Not ${what}: another device was saving at the same moment, nothing was changed. Try again.`;
+    return `Not ${what}: another device was saving at the same time, no change was made. Retry.`;
   }
   return null;
 }

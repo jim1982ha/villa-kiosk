@@ -30,7 +30,7 @@ export default function TaskCard({ status: st, room, actions, onRemove }: {
     <RecordCard tone={toneClass(s.tone)} title={st.schedule.title}
       status={{ text: s.word, tone: pillClass(s.tone) }}
       when={st.dueAt ? `Due ${shortDate(st.dueAt)}` : undefined}
-      who={st.last ? `Last done by ${workedBy(st.last)}, on ${momentText(st.last.at)}` : null}
+      who={st.last ? `Last performed by ${workedBy(st.last)}, on ${momentText(st.last.at)}` : null}
       room={room}
       pills={<>
         <span>{everyWords(st.schedule.everyDays)}</span>
@@ -38,7 +38,7 @@ export default function TaskCard({ status: st, room, actions, onRemove }: {
         <AgentMark record={st.schedule} />
       </>}
       actions={actions}
-      bin={{ label: `Remove ${st.schedule.title}`, run: onRemove,
-        ask: { question: `Remove ${st.schedule.title}?`, message: TASK_REMOVED_KEEPS, confirmLabel: "Remove", danger: true } }} />
+      bin={{ label: `Delete ${st.schedule.title}`, run: onRemove,
+        ask: { question: `Delete ${st.schedule.title}?`, message: TASK_REMOVED_KEEPS, confirmLabel: "Delete", danger: true } }} />
   );
 }

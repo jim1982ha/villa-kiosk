@@ -195,7 +195,7 @@ function HUD({
   // the gear's menu ("Cockpit (9)"), so its first screen never said a problem was open. The same element sits in the
   // roomy screen's right-hand group and beside the phone's gear; the menu's Cockpit row is gone with it.
   // ⚠️ A GUEST READS "Report" (owner, 2026-12-06): what a guest does there is report a problem (MessagesTab).
-  const cockpitSaid = captions ? "Report a problem, villa status overview" : "Open Cockpit, villa status overview";
+  const cockpitSaid = captions ? "Report a Fault, villa status overview" : "Open Cockpit, villa status overview";
   const cockpitButton = (
     <Button on="map" icon={robot ? <Bot size={24} /> : <TriangleAlert size={24} />}
       className={`${robot ? "agent-btn" : ""}${HEALTH_CLASS[cockpit.level]}`.trim() || undefined}

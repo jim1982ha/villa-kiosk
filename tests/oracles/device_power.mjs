@@ -100,8 +100,8 @@ ck("  ...locking an unlocked one does not (securing a door is never the risk)",
 ck("  ...and a lock nobody can read offers nothing to ask about", sw("lock.f", "unavailable").ask === null);
 ck("a plain light asks nothing; the owner's 'ask before switching' makes it ask, worded by where it goes",
    sw("light.a", "on").ask === null
-   && sw("switch.gate", "off", { label: "Gate", requireConfirm: true }).ask?.question === "Turn on Gate?"
-   && sw("switch.gate", "on", { label: "Gate", requireConfirm: true }).ask?.question === "Turn off Gate?"
+   && sw("switch.gate", "off", { label: "Gate", requireConfirm: true }).ask?.question === "Turn On Gate?"
+   && sw("switch.gate", "on", { label: "Gate", requireConfirm: true }).ask?.question === "Turn Off Gate?"
    && sw("cover.g", "closed", { label: "Garage", requireConfirm: true }).ask?.question === "Open Garage?");
 ck("an unnamed device is still asked about", switchAsk({ domain: "lock", service: "unlock" }).question === "Unlock this device?");
 const { isQuickToggle } = await import("@/utils/quickAction");
@@ -119,7 +119,7 @@ ck("the list row passes deviceSwitch's ask, and its switch only requests (never 
   const { PLAIN_STATUS } = await import("@/utils/stateColors");
   const winAsk = (id, state, policy) => deviceWindowState("power", e(id, state), { entityId: id, ...policy }, PLAIN_STATUS).power.ask;
   ck("the power window's switch asks as deviceSwitch: a flagged pump by name, an unflagged light not at all",
-     winAsk("switch.pump", "on", { label: "Pump", requireConfirm: true })?.question === "Turn off Pump?"
+     winAsk("switch.pump", "on", { label: "Pump", requireConfirm: true })?.question === "Turn Off Pump?"
      && winAsk("light.a", "off", { label: "Lamp" }) === null
      && JSON.stringify(winAsk("switch.pump", "off", { label: "Pump", requireConfirm: true })) === JSON.stringify(sw("switch.pump", "off", { label: "Pump", requireConfirm: true }).ask));
 }

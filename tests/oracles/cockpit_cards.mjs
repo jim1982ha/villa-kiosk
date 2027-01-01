@@ -26,8 +26,8 @@ const name = (html) => inside(inside(html, "fm-record-strip"), "fm-record-name")
 // ⚠️ NAME ON TOP, STATE FIRST (owner, 2026-11-05): the strip names it, the card's first line says where it stands, the
 // quiet line, the words, who moved it, the bar
 ck("its name in its strip, its state the card's first line, both in its tone's colour (.strip-warn, 07-facility.css)",
-   text(name(ticket)) === "|#33 · Test lock unavailable|" && !text(body).includes("Test lock unavailable") && !strip(ticket).includes("In progress")
-   && body.startsWith('<div class="fm-record-main"><div class="fm-record-state strip-warn"><span class="fm-record-status">In progress</span></div>')
+   text(name(ticket)) === "|#33 · Test lock unavailable|" && !text(body).includes("Test lock unavailable") && !strip(ticket).includes("In Progress")
+   && body.startsWith('<div class="fm-record-main"><div class="fm-record-state strip-warn"><span class="fm-record-status">In Progress</span></div>')
    && /class="fm-record-strip strip-warn"/.test(ticket) && !/due-soon/.test(ticket), ticket);
 ck("  ...its buttons INSIDE the card, its bar along its bottom edge: its last part (owner, 2026-11-05)",
    /fm-record-main[\s\S]*<\/div><div class="fm-record-actions"><button[^>]*>Mark resolved<\/button><button[^>]*>Close<\/button><\/div><\/div><\/div>$/.test(ticket), ticket);
@@ -78,12 +78,12 @@ ck("  ...its name opens the device, no line says it again", /fm-title-link/.test
 // owner, 2026-10-22: a refresh icon, not "Next check:"; 2026-11-06: a pill (the app's), on the card's first line, at its
 // right under the strip's time, never on the quiet line
 const stateLine = (html) => inside(html, "fm-record-state");
-const PILL = /<span class="fm-entity-chip fm-chip-static fm-record-check" aria-label="Next check: within 5min \([^"]+\)"[^>]*><svg[^>]*lucide-refresh-cw[\s\S]*?<\/svg>next check within 5min<\/span><\/span><\/div>$/;
+const PILL = /<span class="fm-entity-chip fm-chip-static fm-record-check" aria-label="Next Check: within 5min \([^"]+\)"[^>]*><svg[^>]*lucide-refresh-cw[\s\S]*?<\/svg>Next check within 5min<\/span><\/span><\/div>$/;
 ck("  ...its next check a pill, the last thing of its first line (after its state), never on its quiet line",
    PILL.test(stateLine(issue)) && stateLine(issue).indexOf("fm-record-status") < stateLine(issue).indexOf("fm-record-check")
    // owner, 2026-11-21: what made it, a (?) pill just at its left (tests/oracles/fault_origin.mjs)
    && stateLine(issue).indexOf("What made this card") < stateLine(issue).indexOf("fm-record-check")
-   && !/fm-record-check|next check/.test(meta(issue)), [stateLine(issue), meta(issue)]);
+   && !/fm-record-check|next check/i.test(meta(issue)), [stateLine(issue), meta(issue)]);
 {
   // owner, 2026-11-07: an open visit's pill says until when it is monitored, as Telegram's last line, never its next look
   const { clockTime, dayShort } = await import("@/utils/dateText");
@@ -92,10 +92,10 @@ ck("  ...its next check a pill, the last thing of its first line (after its stat
     entityId: "lock.example", ticketId: "v1", stage: "fault", source: "alert", check: "minutes", openedAt: opened,
     monitoredUntil: at.toISOString(), device: { key: "lock.example", label: "Test lock", room: "Hall" } }]);
     return stateLine(draw(h(AttentionCard, { card: cockpitCard(g, CADENCE), onOpenEntity: () => {} }))); };
-  ck("an open visit's pill: \"monitoring until\" its time on the alert's day, its day and time another day; never its next look",
-     visit(until).endsWith(`</svg>monitoring until ${clockTime(until)}</span></span></div>`)
-     && visit(later).endsWith(`</svg>monitoring until ${dayShort(later)} ${clockTime(later)}</span></span></div>`)
-     && !/next check/.test(visit(until)) && /fm-record-check/.test(visit(until)), [visit(until), visit(later)]);
+  ck("an open visit's pill: \"Monitored until\" its time on the alert's day, its day and time another day; never its next look",
+     visit(until).endsWith(`</svg>Monitored until ${clockTime(until)}</span></span></div>`)
+     && visit(later).endsWith(`</svg>Monitored until ${dayShort(later)} ${clockTime(later)}</span></span></div>`)
+     && !/next check/i.test(visit(until)) && /fm-record-check/.test(visit(until)), [visit(until), visit(later)]);
 }
 {
   const facility = readFileSync(new URL("../../src/styles/07-facility.css", import.meta.url), "utf8");
@@ -108,7 +108,7 @@ ck("  ...its next check a pill, the last thing of its first line (after its stat
   const root = new URL("../../src/", import.meta.url);
   const using = readdirSync(root, { recursive: true }).filter((f) => /\.tsx?$/.test(f) && f !== "components/fm/RecordCard.tsx")
     .filter((f) => /<CheckPill\b|fm-record-check/.test(readFileSync(new URL(f, root), "utf8")));
-  const bare = draw(h(RecordCard, { title: "T", check: { pill: "next check 02:00", tip: "Next check: 02:00" } }));
+  const bare = draw(h(RecordCard, { title: "T", check: { pill: "next check 02:00", tip: "Next Check: 02:00" } }));
   ck("  ...every next check drawn by the card itself (no other file draws the pill); a card with no state still has its first line for it",
      using.length === 0 && /^<div class="fm-record-state strip-neutral"><span class="fm-record-pills"><span class="fm-entity-chip fm-chip-static fm-record-check"/.test(stateLine(bare))
      && !/fm-record-check/.test(meta(bare)), [using, bare]);
@@ -121,12 +121,12 @@ const nextCheck = (...a) => cardCheck(...a)?.text ?? null;
 const NOON = new Date(2026, 9, 21, 12, 0, 0);
 const said = (problems, cadence = CADENCE) => nextCheck(problems, cadence, NOON);
 ck("  ...each card says when its problems are read again, the Agent's numbers its own",
-   said([{ source: "live" }])?.startsWith("Checked live")
-   && said([{ source: "night", check: "nightly" }]) === "Next check: 02:00"
-   && said([{ source: "night", check: "nightly" }], { checkMinutes: 15, nightlyAt: "04:30" }) === "Next check: 04:30"
-   && said([{ source: "live", fault: { source: "night", check: "minutes" } }]) === "Next check: within 5min"   // offline: rechecked
-   && said([{ source: "night", check: "nightly" }, { source: "alert", check: "minutes" }]) === "Next check: within 5min"
-   && said([{ source: "alert" }]) === "Next check: within 5min" && said([{ source: "night" }]) === "Next check: within 5min" // older: read at every look now
+   said([{ source: "live" }])?.startsWith("Live Check")
+   && said([{ source: "night", check: "nightly" }]) === "Next Check: 02:00"
+   && said([{ source: "night", check: "nightly" }], { checkMinutes: 15, nightlyAt: "04:30" }) === "Next Check: 04:30"
+   && said([{ source: "live", fault: { source: "night", check: "minutes" } }]) === "Next Check: within 5min"   // offline: rechecked
+   && said([{ source: "night", check: "nightly" }, { source: "alert", check: "minutes" }]) === "Next Check: within 5min"
+   && said([{ source: "alert" }]) === "Next Check: within 5min" && said([{ source: "night" }]) === "Next Check: within 5min" // older: read at every look now
    && said([{ source: "owner" }]) === null && said([{ source: "chat" }]) === null
    && said([{ source: "live" }, { source: "guest" }]) === null   // a person's fault beside it: its part says live
 
@@ -152,14 +152,14 @@ ck("  ...and hovering it says when: the nightly check's next run, the Agent's ne
   const when = (problems, cadence, now) => { const d = nextCheckAt(problems, cadence, now); return d ? momentText(d) : null; };
   ck("  ...every night fault: within the Agent's look — what it writes now, an older Agent's \"day\", or none",
      [{ source: "night", check: "minutes" }, { source: "night", check: "day" }, { source: "night" }]
-       .every((p) => nextCheck([p], CADENCE, t1310) === "Next check: within 5min" && when([p], CADENCE, t1310) === "19/10/2026 13:15"));
+       .every((p) => nextCheck([p], CADENCE, t1310) === "Next Check: within 5min" && when([p], CADENCE, t1310) === "19/10/2026 13:15"));
   ck("  ...a fault written \"nightly\" keeps its nightly time; beside an every-look fault, the sooner wins",
-     nextCheck([{ source: "night", check: "nightly" }], CADENCE, t1310) === "Next check: 02:00"
-     && nextCheck([{ source: "night", check: "nightly" }, { source: "alert", check: "minutes" }], CADENCE, t1310) === "Next check: within 5min"
-     && nextCheck([{ source: "live", fault: { source: "night", check: "day" } }], CADENCE, new Date(2026, 9, 19, 1, 58)) === "Next check: within 5min");
+     nextCheck([{ source: "night", check: "nightly" }], CADENCE, t1310) === "Next Check: 02:00"
+     && nextCheck([{ source: "night", check: "nightly" }, { source: "alert", check: "minutes" }], CADENCE, t1310) === "Next Check: within 5min"
+     && nextCheck([{ source: "live", fault: { source: "night", check: "day" } }], CADENCE, new Date(2026, 9, 19, 1, 58)) === "Next Check: within 5min");
   ck("  ...a live item beside them keeps its rule: the faults decide; live alone stays live; a person's alone: by hand",
-     nextCheck([{ source: "live" }, { source: "night", check: "minutes" }], CADENCE, t1310) === "Next check: within 5min"
-     && nextCheck([{ source: "live" }], CADENCE, t1310) === "Checked live"
+     nextCheck([{ source: "live" }, { source: "night", check: "minutes" }], CADENCE, t1310) === "Next Check: within 5min"
+     && nextCheck([{ source: "live" }], CADENCE, t1310) === "Live Check"
      && nextCheck([{ source: "night", check: "day" }], null, t1310) === null);
 }
 // owner, 2026-11-06: an Inbox card whose problem is only live ("Unavailable", no VESTA fault) had no pill: the tablet
@@ -167,16 +167,16 @@ ck("  ...and hovering it says when: the nightly check's next run, the Agent's ne
 {
   const { timingRow, LIVE_CHECK } = await import("@/fm/faultTiming");
   const goes = timingRow("live", null).goes;
-  ck("  ...a problem watched live: \"checked live\", its tip when the card goes in the table's Live row's words",
-     LIVE_CHECK.pill === "checked live" && LIVE_CHECK.tip === `VESTA watches it all the time: the card goes ${goes[0].toLowerCase()}${goes.slice(1)}`
-     && goes === "As soon as the device is back to normal", LIVE_CHECK);
+  ck("  ...a problem watched live: \"Live Check\", its tip when the card goes in the table's Live row's words",
+     LIVE_CHECK.pill === "Live Check" && LIVE_CHECK.tip === `Continuously monitored by VESTA. The card is removed ${goes[0].toLowerCase()}${goes.slice(1)}`
+     && goes === "When the device returns to normal", LIVE_CHECK);
   const dev = { key: "camera.example_storage", label: "Storage Room Person Detection", room: "Storage" };
   const liveItem = { id: "unavailable:camera.example_storage", kind: "unavailable", title: dev.label, detail: "Unavailable",
     entityId: dev.key, source: "live", device: dev };
   const drawn = (items) => draw(h(AttentionCard, { card: cockpitCard(groupAttention(items)[0], CADENCE), onOpenEntity: () => {} }));
   const alone = drawn([liveItem]);
-  ck("  ...drawn: a live-only card has the pill at the right of its first line, saying \"checked live\"",
-     /<span class="fm-entity-chip fm-chip-static fm-record-check" aria-label="VESTA watches it all the time[^"]*"[^>]*><svg[^>]*lucide-refresh-cw[\s\S]*?<\/svg>checked live<\/span><\/span><\/div>$/.test(stateLine(alone)), stateLine(alone));
+  ck("  ...drawn: a live-only card has the pill at the right of its first line, saying \"Live Check\"",
+     /<span class="fm-entity-chip fm-chip-static fm-record-check" aria-label="Continuously monitored by VESTA[^"]*"[^>]*><svg[^>]*lucide-refresh-cw[\s\S]*?<\/svg>Live Check<\/span><\/span><\/div>$/.test(stateLine(alone)), stateLine(alone));
   // a live state and a fault of another problem on one card: the card's pill is the fault's (the later check, the one
   // to wait for); the live part its own "checked live" on its header, before its time
   const fault = { id: "fault:f9", kind: "fault", title: "Storage camera storage full", detail: "Fault", entityId: "sensor.example_storage_card", ticketId: "f9",
@@ -184,9 +184,9 @@ ck("  ...and hovering it says when: the nightly check's next run, the Agent's ne
   const both = cockpitCard(groupAttention([liveItem, fault])[0], CADENCE, NOON);
   const mixed = draw(h(AttentionCard, { card: both, onOpenEntity: () => {} }));
   const heads = [...mixed.matchAll(/<div class="fm-record-part-head[\s\S]*?<\/div>/g)].map((m) => m[0]);
-  ck("  ...a card of several: the card's pill its fault's next check, the live part's header its own \"checked live\" before its time",
-     both.lines.length === 2 && /next check 02:00<\/span><\/span><\/div>$/.test(stateLine(mixed))
-     && heads.filter((x) => /checked live<\/span><\/span><span class="fm-record-when">/.test(x)).length === 1
+  ck("  ...a card of several: the card's pill its fault's next check, the live part's header its own \"Live Check\" before its time",
+     both.lines.length === 2 && /Next check 02:00<\/span><\/span><\/div>$/.test(stateLine(mixed))
+     && heads.filter((x) => /Live Check<\/span><\/span><span class="fm-record-when">/.test(x)).length === 1
      && heads.filter((x) => /fm-record-check/.test(x)).length === 1, [stateLine(mixed), heads]);
   const twoLive = cockpitCard(groupAttention([liveItem, { ...liveItem, id: "alarm:camera.example_storage", kind: "alarm", detail: "Unlocked" }])[0], CADENCE);
   ck("  ...a card all live: one pill, the card's, none repeated on its parts",
@@ -201,7 +201,7 @@ ck("  ...and hovering it says when: the nightly check's next run, the Agent's ne
   ck("  ...the Agent's next look is its last look + 5 min, the same moment a minute later; a missed look rolls on",
      when(NOW) === fixed && when(new Date(2026, 9, 19, 2, 11)) === fixed && when(new Date(2026, 9, 19, 2, 13)) === fixed
      && when(new Date(2026, 9, 19, 2, 14)) === new Date(2026, 9, 19, 2, 18, 30).getTime()
-     && nextCheck([{ source: "alert", check: "minutes" }], LOOKED, NOW) === "Next check: within 5min",
+     && nextCheck([{ source: "alert", check: "minutes" }], LOOKED, NOW) === "Next Check: within 5min",
      [when(NOW), fixed]);
 }
 // owner, 2026-10-21: a door locked at 14:38:50 still a fault at 14:45 — the Agent closes it once it has stayed right for
@@ -275,7 +275,7 @@ ck("  ...and hovering it says when: the nightly check's next run, the Agent's ne
      rowTime(fresh) === "2026-10-21T06:00:00Z" && rowTime(toldCard) === "2026-10-21T06:00:00Z", [rowTime(fresh), rowTime(toldCard)]);
 }
 ck("  ...said whole, with its moment, by the pill's tooltip (the Kiosk's own: common/Tip)",
-   /aria-label="Next check: within 5min \(\d\d\/\d\d\/\d{4} \d\d:\d\d\)"/.test(issue)
+   /aria-label="Next Check: within 5min \(\d\d\/\d\d\/\d{4} \d\d:\d\d\)"/.test(issue)
    && /<Tip text=\{tip\}>/.test(readFileSync(new URL("../../src/components/fm/RecordCard.tsx", import.meta.url), "utf8"))
    && /<CheckPill \{\.\.\.check\} \/>/.test(readFileSync(new URL("../../src/components/fm/RecordCard.tsx", import.meta.url), "utf8")));
 // owner, 2026-10-15: "there should always be the room line, to respect a consistent layout"
@@ -303,7 +303,7 @@ ck("  ...a problem with no device: no chevron, nothing to tap, no buttons", !/ch
      // its "Unlocked" is no state of its header: the alert folded onto it says it (a state never repeats the words);
      // each fault nobody moved says so (owner, 2026-11-06: every card that can have a state has one)
      && parts.length === 2 && /lucide-radio/.test(head(parts[0])) && !/Unlocked/.test(head(parts[0])) && /#41 · Door unlocked/.test(parts[0])
-     && /siren/.test(head(parts[1])) && parts.every((p) => /<span class="fm-record-status">New fault<\/span>/.test(head(p)))
+     && /siren/.test(head(parts[1])) && parts.every((p) => /<span class="fm-record-status">New Fault<\/span>/.test(head(p)))
      && parts.every((p) => /fm-record-when">[^<]+</.test(head(p)) && /^<div class="fm-record-part-head strip-(danger|warn)">/.test(p))
      && parts.every((p) => !/<svg/.test(inside(p, "fm-record-part-text"))), { parts });
 }
@@ -335,10 +335,10 @@ ck("  ...a problem with no device: no chevron, nothing to tap, no buttons", !/ch
 }
 
 console.log("\n  a scheduled task — the same card:");
-const task = draw(h(RecordCard, { title: "Pool filter clean", tone: "state-due-soon", status: { text: "Due soon", tone: "due-soon" },
+const task = draw(h(RecordCard, { title: "Pool filter clean", tone: "state-due-soon", status: { text: "Due Soon", tone: "due-soon" },
   when: "due in 3 days · every 30 days", actions: h(React.Fragment, null, btn("Log"), h("button", { className: "btn icon-only", "aria-label": "Remove" })) }));
 ck("its name in its strip, its state its first line, Log and the bin its bar, its tint on the card",
-   text(name(task)) === "|Pool filter clean|" && /fm-record-main"><div class="fm-record-state strip-neutral"><span class="fm-record-status">Due soon</.test(task) && /fm-record-actions[\s\S]*Log[\s\S]*aria-label="Remove"/.test(task)
+   text(name(task)) === "|Pool filter clean|" && /fm-record-main"><div class="fm-record-state strip-neutral"><span class="fm-record-status">Due Soon</.test(task) && /fm-record-actions[\s\S]*Log[\s\S]*aria-label="Remove"/.test(task)
    && /class="fm-record-card state-due-soon"/.test(task), task.slice(0, 300));
 ck("  ...nothing to erase by holding it (its bin removes it): no hold-to-erase on it", !/fm-erasable/.test(task));
 // owner, 2026-11-04: "what is the top right pill (light grey) for … it never disappears": the hold-to-erase hint dot,
@@ -504,29 +504,29 @@ console.log("\n  a card's state is one pill, everywhere (owner, 2026-11-01, opti
      !/fm-record-who|By VESTA Agent/.test(withButtons) && JSON.stringify(cardTipLines({ room: "Hall", who: "By VESTA Agent" })) === '[{"text":"Room: Hall"},{"text":"By VESTA Agent","who":true}]'
      && moveWho(reopened, ["Reopened"], momentText(reopened.at), momentText) === "By VESTA Agent"
      && moveWho(reopened, [], undefined, momentText) === `Reopened by VESTA Agent, on ${momentText(reopened.at)}`
-     && moveWho({ ...reopened, kind: "opened", word: "Ticket opened", who: "Fab & Jm", stage: "ticket" }, ["Ticket in progress"], momentText(reopened.at), momentText) === "Opened by Fab & Jm"
+     && moveWho({ ...reopened, kind: "opened", word: "Ticket Opened", who: "Fab & Jm", stage: "ticket" }, ["Ticket in Progress"], momentText(reopened.at), momentText) === "Opened by Fab & Jm"
      && moveWho({ ...reopened, kind: "help", word: "Need help asked", who: "Owner" }, [], "x", momentText) === `Need help asked by Owner, on ${momentText(reopened.at)}`
      && moveState({ ...reopened, kind: "help", word: "Need help asked" }) === null && moveWho(null, [], "x", momentText) === null);
   ck("  ...a card with no buttons says them in the same place, no bar", strip(without) === strip(withButtons) && first(without) === first(withButtons)
      && !/fm-record-actions/.test(without), without);
-  const task = draw(h(RecordCard, { title: "Pool filter clean", status: { text: "Due soon", tone: "tone-warn" }, actions: btn("Done") }));
-  const tk = draw(h(RecordCard, { title: "Pump", status: { text: "Ticket in progress", tone: "tone-moving" }, who: "Opened by Owner", actions: btn("Close") }));
+  const task = draw(h(RecordCard, { title: "Pool filter clean", status: { text: "Due Soon", tone: "tone-warn" }, actions: btn("Done") }));
+  const tk = draw(h(RecordCard, { title: "Pump", status: { text: "Ticket in Progress", tone: "tone-moving" }, who: "Opened by Owner", actions: btn("Close") }));
   const closed = draw(h(RecordCard, { title: "Pump", status: { text: "Resolved", tone: "tone-quiet" }, who: "Done by Wayan" }));
   const times = (html, words) => html.split(words).length - 1;
   const kinds = { "an Inbox card's state": times(withButtons, "Unavailable"), "an Inbox problem's move": times(withButtons, "Reopened"),
-    "an Inbox card with no buttons": times(without, "Unavailable"), "a task's due state": times(task, "Due soon"),
-    "a ticket's stage": times(tk, "Ticket in progress"), "a closed ticket's": times(closed, "Resolved") };
+    "an Inbox card with no buttons": times(without, "Unavailable"), "a task's due state": times(task, "Due Soon"),
+    "a ticket's stage": times(tk, "Ticket in Progress"), "a closed ticket's": times(closed, "Resolved") };
   ck("  ...every kind of card says its state exactly once, its first line, in its colour as its strip (blue in progress, grey closed)",
      Object.values(kinds).every((n) => n === 1) && [withButtons, without, task, tk, closed].every((c) => text(first(c)).length > 1 && !/fm-record-status/.test(strip(c)))
      && /strip-moving/.test(strip(tk)) && /strip-neutral/.test(strip(closed)) && /strip-warn/.test(strip(task))
-     && /fm-record-state strip-moving/.test(tk) && /fm-record-state strip-neutral/.test(closed) && /fm-record-state strip-warn/.test(task) && !/Opened by Owner/.test(tk) && /aria-label="About this card"/.test(tk), kinds);
+     && /fm-record-state strip-moving/.test(tk) && /fm-record-state strip-neutral/.test(closed) && /fm-record-state strip-warn/.test(task) && !/Opened by Owner/.test(tk) && /aria-label="Record Information"/.test(tk), kinds);
   const css = readFileSync(new URL("../../src/styles/07-facility.css", import.meta.url), "utf8");
   // a ticket's title can be a sentence: "Device_2623 has been offline for over 8d 3h." (owner, 2026-11-05)
   const long = draw(h(RecordCard, { title: "A device with a long name has been offline for over 8d 3h.", number: "#91-P1", when: "05/11/2026 08:56",
-    status: { text: "Ticket in progress", tone: "tone-moving" } }));
+    status: { text: "Ticket in Progress", tone: "tone-moving" } }));
   ck("  ...a long name stays in its strip, between its chip and its time; its first line its state alone",
      /fm-record-number">#91-P1<\/span><span class="fm-record-name">A device with a long name has been offline for over 8d 3h\.<\/span><span class="fm-record-when">05\/11\/2026 08:56<\/span><\/div>/.test(long)
-     && text(first(long)) === "|Ticket in progress|", long);
+     && text(first(long)) === "|Ticket in Progress|", long);
   ck("  ...its name wraps two lines at most, then \"…\"; its chip and time never shrink and stay on the first line",
      /\.fm-record-name \{[^}]*-webkit-line-clamp: 2;[^}]*overflow: hidden;/.test(css) && !/white-space: nowrap|text-overflow/.test(/\.fm-record-name \{([^}]*)\}/.exec(css)?.[1] ?? "nowrap") && /\.fm-record-strip, \.fm-record-part-head \{[^}]*align-items: flex-start;/.test(css)
      && /:is\(\.fm-record-lead, \.fm-record-number, \.fm-record-when,[^)]*\) \{\s*flex: none; white-space: nowrap;/.test(css));

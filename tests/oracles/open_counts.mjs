@@ -48,11 +48,11 @@ async function readers(tickets, { red = false, hidden = [], role = "owner" } = {
   await draw(h(Read));
   const schedule = await cockpit("schedule"), readiness = await cockpit("readiness");
   const n = (said, words) => Number(words.exec(said)?.[1] ?? 0);
-  const check = /No open faults or tickets|(?:\d+ open faults?)?(?: · )?(?:\d+ tickets? in progress)?(?=\|)/g;
+  const check = /No Open Faults or Tickets|(?:\d+ Open Faults?)?(?: · )?(?:\d+ Tickets? in Progress)?(?=\|)/g;
   const line = [...readiness.matchAll(check)].map((m) => m[0]).find(Boolean) ?? "(no check)";
   return {
-    schedule: [n(schedule, /(\d+)\|open faults?\|/), n(schedule, /(\d+)\|tickets? in progress\|/)],
-    readiness: [n(line, /(\d+) open fault/), n(line, /(\d+) ticket/)],
+    schedule: [n(schedule, /(\d+)\|Open Faults?\|/), n(schedule, /(\d+)\|Tickets? in Progress\|/)],
+    readiness: [n(line, /(\d+) Open Fault/), n(line, /(\d+) Ticket/)],
     recap: [n(recap, /Open faults \(at recap date\): \*\*(\d+)\*\*/), n(recap, /Tickets in progress: \*\*(\d+)\*\*/)],
     tab: n(schedule, /Tickets \((\d+)\)/), bar: [button.open, button.ticketsInProgress],
     said: { readiness: line, recap: recap.split("\n").find((l) => l.startsWith("- Open faults")), bar: button.summary },
@@ -61,10 +61,10 @@ async function readers(tickets, { red = false, hidden = [], role = "owner" } = {
 
 // each case: its records, the faults and tickets every reader counts, and the cards the top bar's number counts
 const CASES = [
-  ["an open fault", [record("open", PUMP)], 1, 0, 1],
+  ["an Open Fault", [record("open", PUMP)], 1, 0, 1],
   ["a fault right again (on Watch)", [record("open", PUMP, RIGHT)], 0, 0, 0],
   ["a fault held as expected (on Watch)", [record("open", PUMP, { expected: "Expected while the villa is empty" })], 0, 0, 0],
-  ["a ticket in progress", [record("in_progress", PUMP)], 0, 1, 0],
+  ["a Ticket in Progress", [record("in_progress", PUMP)], 0, 1, 0],
   ["a ticket whose device is right again", [record("in_progress", PUMP, RIGHT)], 0, 1, 0],
   ["a ticket whose device is red", [record("in_progress", LEAK)], 0, 1, 1, { red: true }],
   ["all of them, each on its device", [record("open", PUMP), record("open", HOOD, RIGHT), record("in_progress", LEAK),
@@ -75,7 +75,7 @@ const CASES = [
     record("open", HOOD)], 3, 0, 3, { hidden: [HOOD] }],
   ["tickets naming no device and a hidden one, right again", [record("in_progress", undefined, RIGHT), record("in_progress", HOOD, RIGHT)],
     0, 2, 0, { hidden: [HOOD] }],
-  ["a status this version does not know: an open fault", [record("escalated", PUMP)], 1, 0, 1],
+  ["a status this version does not know: an Open Fault", [record("escalated", PUMP)], 1, 0, 1],
 ];
 for (const [name, tickets, faults, inProgress, cards, villa] of CASES) {
   const got = await readers(tickets, villa), want = [faults, inProgress];
@@ -94,4 +94,4 @@ for (const [name, tickets, faults, inProgress, cards, villa] of CASES) {
   const count = (may) => { const { openWork: w } = attentionFor(problems, may); return [w.faults.length, w.tickets.length].join(); };
   ck("a profile counts only what it may open", count(() => true) === "1,1" && count((id) => id !== PUMP) === "0,1" && count((id) => id !== HOOD) === "1,0");
 }
-done("✅ every screen gives the same count of open faults and tickets");
+done("✅ every screen gives the same count of Open Faults and tickets");

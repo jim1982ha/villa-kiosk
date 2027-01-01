@@ -45,7 +45,7 @@ ck("the Lights tile counts each lamp: the bottom one is on", lightsTile(entities
 ck("  ...and not the lamp the owner dismissed", !devices.hasPart(GONE));
 const ready = buildReadiness(entities, { devices, attentionItems: [], openWork: { faults: [], tickets: [] } }, entityMap);
 const lights = ready.checks.find((c) => c.id === "lights");
-ck("\"Lights off before arrival\" names the lamp still on", lights?.detail === "1 still on." && lights.entityIds.join() === BOTTOM,
+ck("\"Lights Off Before Arrival\" names the lamp still on", lights?.detail === "1 still on." && lights.entityIds.join() === BOTTOM,
    lights);
 
 // owner, 2026-12-07 ("A light is what you placed as a light"): a wall switch placed as a light, on, lit its badge and

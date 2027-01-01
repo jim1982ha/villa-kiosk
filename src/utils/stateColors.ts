@@ -14,7 +14,7 @@ export const NOT_KEPT_WORDS = "Not Retained";
  *  NO_RECORD_WORDS, painted NOT_KEPT_COLOR (owner, 2026-10-24: the presence chart's time before its stage sensor
  *  existed was the grey of "Empty", and read as an empty villa). */
 export const NO_RECORD = "\u0000no_record";
-export const NO_RECORD_WORDS = "No record yet";
+export const NO_RECORD_WORDS = "No Record";
 /** Either stretch with nothing to show: never a state of the device, never in its palette or its "last seen". */
 export const isNoHistory = (state: string): boolean => state === NOT_KEPT || state === NO_RECORD;
 

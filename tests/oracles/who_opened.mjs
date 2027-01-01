@@ -26,10 +26,10 @@ console.log("  a name corrected:");
      faultMove(t).who === "Second name" && faultOrigin(t, () => undefined) === "Opened by Second name in the Cockpit."
      && t.updates[0].who === "First name", t);
   ck("  ...its Status tells the change, who made it and when, after the step",
-     faultHistory(t).map((s) => `${s.at} ${s.note}`).join("|") === `${AT} Looking at it|${LATER} Who opened it changed from First name to Second name (by Owner)`, faultHistory(t));
+     faultHistory(t).map((s) => `${s.at} ${s.note}`).join("|") === `${AT} Looking at it|${LATER} Opened By changed from First name to Second name (by Owner)`, faultHistory(t));
   const gone = correct(t, "", "2026-12-03T08:00:00.000Z");
-  ck("  ...taken away: Not given, the card names the profile again",
-     lines(gone).at(-1) === "Who opened it changed from Second name to Not given (by Owner)" && faultMove(gone).who === "Owner", lines(gone));
+  ck("  ...taken away: Not Specified, the card names the profile again",
+     lines(gone).at(-1) === "Opened By changed from Second name to Not Specified (by Owner)" && faultMove(gone).who === "Owner", lines(gone));
   ck("  ...the same name again, or a save without one: no line", correct(opened, " First name ").whoChanges === undefined
      && applyFmCommand(doc(opened), { type: "updateTicket", id: "t1", patch: { title: "Pump 2" } }, { now: LATER, id: () => "x", by: "owner" }).tickets[0].whoChanges === undefined);
   const noted = { ...opened, updates: [...opened.updates, { at: LATER, status: "in_progress", kind: "noted", note: "Reminder sent", photoIds: [] }] };
@@ -41,7 +41,7 @@ console.log("  a name corrected:");
 {
   // two devices opening the same fault: the second step opens nothing, so no name changes without the code
   const twice = { ...opened, updates: [...opened.updates, { at: LATER, status: "in_progress", photoIds: [], by: "Owner", who: "Other" }] };
-  ck("  ...a second opening step on a ticket in progress: the name stays the first's", faultMove(twice).who === "First name", faultMove(twice));
+  ck("  ...a second opening step on a Ticket in Progress: the name stays the first's", faultMove(twice).who === "First name", faultMove(twice));
   const again = { ...twice, updates: [opened.updates[0], { at: "2026-12-01T12:00:00.000Z", status: "resolved", photoIds: [] }, twice.updates[1]] };
   ck("  ...closed and opened again: the new opener's", faultMove(again).who === "Other", faultMove(again));
 }
@@ -90,17 +90,17 @@ const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
   // 2026-12-31: "Remove 'opened by' in the pill to make it shorter. Just use 'by'"
   // "inverse Title and Device field, in edit mode"; "keep the blue header to display the title Edit ticket"
   const { momentText } = await import("@/utils/dateText");
-  const pill = `by First name, on ${momentText(AT)}`;
+  const pill = `By First name, on ${momentText(AT)}`;
   const mine = await form(opened);
   const said = text(mine);
-  ck("Edit ticket: its card's blue header holds the title and one pill, who opened it and when; then Title, then Device; no box for the name",
-     said.startsWith(`|Edit ticket|${pill}|Title|Device (search, or type one not listed)|`) && /class="fm-record-strip strip-moving"/.test(mine)
-     && !/value="First name"/.test(mine) && !said.includes("Who opened it"), said);
+  ck("Edit Ticket: its card's blue header holds the title and one pill, who opened it and when; then Title, then Device; no box for the name",
+     said.startsWith(`|Edit Ticket|${pill}|Title|Device (Search or Enter Manually)|`) && /class="fm-record-strip strip-moving"/.test(mine)
+     && !/value="First name"/.test(mine) && !said.includes("Opened By"), said);
   // the shortest name's pill is the long kind, which its name's line makes room for (07-facility.css); a date's is not
   const { default: RecordCard } = await import("@/components/fm/RecordCard");
   const wraps = async (when) => /fm-record-when long/.test(await markup(h(RecordCard, { title: "Pump", when })));
   ck("  ...its pill is the long kind, however short the name; a plain date's is not",
-     await wraps(`by X, on ${momentText(AT)}`) && !(await wraps(`Before ${momentText(AT)}`)), momentText(AT));
+     await wraps(`By X, on ${momentText(AT)}`) && !(await wraps(`Before ${momentText(AT)}`)), momentText(AT));
   // owner, 2026-12-31: "the right pill appears on the same line as the title … If the title is too long, truncate it with '...'"
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(new URL("../../src/styles/07-facility.css", import.meta.url), "utf8");
@@ -109,24 +109,24 @@ const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
      /flex: 0 1 auto; min-width: 0;/.test(named) && /line-clamp: 1/.test(named)
      && css.split("\n").filter((l) => /fm-record-strip/.test(l) && /flex-wrap: wrap/.test(l) && /when\.long/.test(l)).every((l) => /fm-record-strip:has\(\.fm-name-whole\)/.test(l)), named);
   const { who: _w, ...nameless } = opened.updates[0];
-  ck("  ...no name given: the profile that opened it", text(await form({ ...opened, updates: [nameless] })).includes(`|by Owner, on ${momentText(AT)}|`));
+  ck("  ...no name given: the profile that opened it", text(await form({ ...opened, updates: [nameless] })).includes(`|By Owner, on ${momentText(AT)}|`));
   const fault = text(await form({ ...opened, status: "open", updates: [{ ...nameless, status: "open" }] })), fresh = text(await form(undefined));
   ck("  ...a fault nobody took on: its date alone in the pill; a new ticket: its device first, as before",
-     /^\|Edit fault\|\d\d\/\d\d\/\d{4} \d\d:\d\d\|Title\|/.test(fault) && /^\|Open a ticket\|Device/.test(fresh) && !/\|by /.test(fault + fresh), [fault, fresh]);
+     /^\|Edit Fault\|\d\d\/\d\d\/\d{4} \d\d:\d\d\|Title\|/.test(fault) && /^\|Open Ticket\|Device/.test(fresh) && !/\|by /.test(fault + fresh), [fault, fresh]);
   // owner, 2026-12-31: "i don't see this field in the ticket (re)creation"; "make sure the header is also well formatted"
   const blank = await markup(h(FaultForm, { deviceOptions: [], onDone() {} }));
   ck("a new ticket: the same blue header, and who opened it asked, optional", /class="fm-record-strip strip-moving"/.test(blank)
-     && text(blank).includes("|Title|Who opened it (optional)|Details"), text(blank));
+     && text(blank).includes("|Title|Opened By (Optional)|Details"), text(blank));
   const made = (who) => applyFmCommand(doc(), { type: "addTicket", asTicket: true, who, ticket: { title: "Pump", photoIds: [] } }, { now: AT, id: () => "n", by: "owner" }).tickets.at(-1);
   ck("  ...the name given is its opener, none is the profile's", faultMove(made(" First name ")).who === "First name" && faultMove(made("")).who === "Owner", made("x"));
   const shut = { ...opened, status: "resolved", resolvedAt: LATER, updates: [...opened.updates, { at: LATER, status: "resolved", kind: "cleared", photoIds: [], by: "VESTA Agent" }] };
   const again = text(await markup(h(StageForm, { tickets: [shut], to: "in_progress", onClose() {} })));
-  ck("a closed ticket put back in progress: Reopen, its opener not asked again", again.includes("Reopen") && !again.includes("Who opened it"), again);
+  ck("a closed ticket put back in progress: Reopen, its opener not asked again", again.includes("Reopen") && !again.includes("Opened By"), again);
   const red = await markup(h(FaultForm, { editing: opened, tone: "danger", deviceOptions: [], onDone() {} }));
   ck("  ...an edited one keeps its card's colour", /strip-danger/.test(red) && !/strip-moving/.test(red));
   const stage = async (to) => text(await markup(h(StageForm, { tickets: [opened], to, onClose() {} })));
-  ck("opening a ticket asks \"Who opened it\", closing it \"Who did the work\"",
-     (await stage("in_progress")).includes("|Who opened it (optional)|") && (await stage("resolved")).includes("|Who did the work (optional)|"));
+  ck("opening a ticket asks \"Opened By\", closing it \"Performed By\"",
+     (await stage("in_progress")).includes("|Opened By (Optional)|") && (await stage("resolved")).includes("|Performed By (Optional)|"));
 
   const { default: TicketsTab } = await import("@/components/fm/TicketsTab");
   world.fm.data.tickets.push({ ...opened, deviceLabel: "Pump" });
@@ -136,7 +136,7 @@ const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
   gate.whoChanges = [{ of: gate.updates.find((u) => u.status === "in_progress")?.at ?? "", who: "Second name", was: "", at: LATER, by: "Owner", role: "owner" }];
   const alerts = text(await markup(h(TicketsTab, { onOpenEntity() {}, deviceOptions: [] })));
   ck("a corrected name is told in an alert's ticket too, after VESTA's own Status lines, once",
-     /Alert sent[\s\S]*Who opened it changed from Not given to Second name \(by Owner\) · /.test(alerts) && alerts.split("Who opened it changed").length === 2, alerts);
+     /Alert sent[\s\S]*Opened By changed from Not Specified to Second name \(by Owner\) · /.test(alerts) && alerts.split("Opened By changed").length === 2, alerts);
   delete gate.whoChanges;
   ck("  ...its card's header has the same pill, once, and not again in its (?)", text(tab).split(pill).length === 2, text(tab));
   const { cardFace, ticketCard, beganSaid } = await import("@/config/cockpitCard");
@@ -155,7 +155,7 @@ const markup = async (el) => renderToStaticMarkup(await withinVilla(world, el));
   const words = buildReadinessSnapshot({ overall: "warn", passed: 9, total: 11, checks: [] }, "Villa", "2026-12");
   const row = (kind, markdown) => markup(h(SavedDocumentRows, { kind, docs: [{ id: "d", kind, month: "2026-12", markdown, generatedAt: AT }], onOpen() {}, onRemove() {} }));
   ck("a saved snapshot's card says that day's result, quietly",
-     text(await row("readiness", words)).includes("|Ready, with things worth fixing · 9 of 11 checks passing|")
+     text(await row("readiness", words)).includes("|Ready with Observations · 9 of 11 checks passing|")
      && /strip-neutral/.test(await row("readiness", words)), text(await row("readiness", words)));
   ck("  ...a document that says none has none", snapshotResult("# Recap\n**Total**, 3 entries.") === null
      && !/fm-record-state/.test(await row("recap", "# Recap")));

@@ -87,10 +87,10 @@ export default function TicketCard({ ticket: t, actions, framed = true, stated =
       when={face.when} onHoldWhen={onRename && openedBy(t) ? () => onRename(face.when) : undefined} notes={[ticketNote(t)]} photoIds={t.photoIds}
       {...(told ? { body: <><RecordNotes notes={[ticketNote(t)]} /><div className="messages-card-body"><AnnouncementContent announcement={told} /></div></> }
         : { story: storyLines(faultHistory(t), faultBegan(t)) })}
-      pages={t.documentIds?.map((id, i, all) => (all.length > 1 ? { id, label: `Investigation report ${i + 1}`, short: `Report ${i + 1}` }
-        : { id, label: "Investigation report", short: "Report" }))}
+      pages={t.documentIds?.map((id, i, all) => (all.length > 1 ? { id, label: `Investigation Report ${i + 1}`, short: `Report ${i + 1}` }
+        : { id, label: "Investigation Report", short: "Report" }))}
       amount={cost ? formatMoney(cost.amountIdr, terms.currency) : undefined}
-      erase={erasable ? { title: "Erase this ticket", detail: t.title, run: (token) => removeTicket(t.id, token) } : undefined}
+      erase={erasable ? { title: "Delete Ticket", detail: t.title, run: (token) => removeTicket(t.id, token) } : undefined}
       // its device's room now, the stored one only with no device (owner, 2026-10-30: deviceGroups.recordCardRoom)
       room={roomLabel(recordCardRoom(recordCard(t), t.room, resolvedRooms))}
       // ⚠️ WHAT IT IS ABOUT, THEN ITS DEVICE'S LINK IN PARENTHESES (owner, 2026-12-31: "keep the link to the device in the
@@ -101,6 +101,6 @@ export default function TicketCard({ ticket: t, actions, framed = true, stated =
             <span className="fm-record-of">(<DeviceChip entityId={pill.opens} onOpenEntity={onOpenEntity} label={pill.label} />)</span></span>
         : <DeviceChip entityId={pill.opens} onOpenEntity={onOpenEntity} label={pill.label} />}
       // a guest reports a symptom from inside the villa, not a diagnosis
-      pills={t.reportedBy === "guest" ? <span className="fm-clause guest">guest report</span> : undefined} />
+      pills={t.reportedBy === "guest" ? <span className="fm-clause guest">Guest Report</span> : undefined} />
   );
 }

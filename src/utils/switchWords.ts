@@ -10,7 +10,7 @@ export const isLockSwitch = (entityId: string): boolean => domainOf(entityId) ==
 /** What a tap on its switch does: "Lock" / "Unlock…" for a lock (an unlock is asked first), else "Turn off" / "Turn on". */
 export function switchTip(entityId: string, isOn: boolean): string {
   if (isLockSwitch(entityId)) return isOn ? "Lock" : "Unlock…";
-  return isOn ? "Turn off" : "Turn on";
+  return isOn ? "Turn Off" : "Turn On";
 }
 
 /** What it says to assistive tech: a switch for a toggle; a lock is a button naming its bolt and what a tap does.

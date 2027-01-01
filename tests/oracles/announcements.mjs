@@ -129,14 +129,14 @@ ck("  ...the notice sends each to the notice model and keeps no memory of its ow
   const no = await eraseMessage(a(5), "tok3", async () => ({ ok: false, status: 403, json: async () => ({ error: "Only the owner may delete." }) }));
   const off = await eraseMessage(a(5), "tok4", async () => { throw new TypeError("Failed to fetch"); });
   const down = await eraseMessage(a(5), "tok5", async () => ({ ok: false, status: 502 }));
-  const gone = await eraseMessage(a(5), "tok6", async () => ({ ok: false, status: 404, json: async () => ({ error: "This message is no longer kept." }) }));
+  const gone = await eraseMessage(a(5), "tok6", async () => ({ ok: false, status: 404, json: async () => ({ error: "This message is no longer available." }) }));
   ck("  ...one already gone is done, never \"could not be reached\" (owner, 2026-12-18)", gone === null, gone);
   ck("  ...one that did not happen answers with its line (it answered nobody): the server's no, or out of reach",
-     no === "The server refused this change: Only the owner may delete."
-     && off === "Not deleted: the server could not be reached, nothing was changed. Try again." && down === off, { no, off, down });
+     no === "Change rejected by the server: Only the owner may delete."
+     && off === "Not deleted: server not responding, no change was made. Retry." && down === off, { no, off, down });
   const tab = src("components/cockpit/MessagesTab.tsx");
   ck("  ...a notification's and a report's card are held to erase them, as every record (RecordCard `erase`), the code asked first (never a button)",
-     /erase=\{\{ title: "Delete message", detail: a\.title, writes: erases\.length, run:/.test(tab) && /eraseMessage\(m, token, backendFetch\)/.test(tab)
+     /erase=\{\{ title: "Delete Message", detail: a\.title, writes: erases\.length, run:/.test(tab) && /eraseMessage\(m, token, backendFetch\)/.test(tab)
      && !/useSuperadminDelete/.test(tab));
   const ctx = src("messages/AnnouncementsContext.tsx");
   ck("  ...and the page's watch hands what is kept to the merge", /\(items, full, first, kept, _got, missed\) =>/.test(ctx)
@@ -335,8 +335,8 @@ ck("a photo's words: its camera and its time, the time alone when no camera is n
   ck("a visit's card draws its four photos in one row, in order, the main one first, each labelled camera + time, each a "
      + "button that opens it full size",
      card.includes('<div class="photo-row">') && JSON.stringify(tiles) === JSON.stringify([
-       ["View photo 1 of 4, Entrance lock · 18:35", ID("a"), "Entrance lock · 18:35"], ["View photo 2 of 4, Parking · 18:34", ID("b"), "Parking · 18:34"],
-       ["View photo 3 of 4, Entrance left · 18:34", ID("c"), "Entrance left · 18:34"], ["View photo 4 of 4, Main door · 18:35", ID("d"), "Main door · 18:35"]]),
+       ["View Photo 1 of 4, Entrance lock · 18:35", ID("a"), "Entrance lock · 18:35"], ["View Photo 2 of 4, Parking · 18:34", ID("b"), "Parking · 18:34"],
+       ["View Photo 3 of 4, Entrance left · 18:34", ID("c"), "Entrance left · 18:34"], ["View Photo 4 of 4, Main door · 18:35", ID("d"), "Main door · 18:35"]]),
      [tiles, card]);
   const one = draw(h(AnnouncementContent, { announcement: { ...a(9), title: "Ring", photos: [visitPhotos[1]] } }));
   // (ONE ROW ON EVERY SCREEN, the notice, the Inbox, the issue and the conversation alike: drawn over the pretend villa
@@ -422,7 +422,7 @@ ck("  ...in the column, before the passing notice (a motion notice never replace
   };
   const owner = await seenAs("owner");
   const drawn = owner?.card ? await drawAs("owner", h(OneNotice, { announcement: alert, onDismiss() {}, step: false, card: owner.card, home: owner.home, go() {} })) : "";
-  ck("a ticket's alert: its notice is its ticket's card (its name and its alert's chip), its Open lands on the ticket in the Tickets tab",
+  ck("a ticket's alert: its notice is its ticket's card (its name and its alert's chip), its Open lands on the ticket see Tickets",
      owner?.card?.ticket === "t-212" && /#212-P2/.test(inside(drawn, "fm-record-strip")) && />Open<\/button>/.test(drawn)
      && J(owner.home) === J({ tab: "tickets", target: { kind: "ticket", id: "t-212" } }), { ticket: owner?.card?.ticket, home: owner?.home });
   // owner, 2026-12-14 (the recommended answer): a Guest has no Tickets tab: the alert is an ordinary message, a bell

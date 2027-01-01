@@ -21,7 +21,7 @@ export function useEvidenceUpload(onAdded: (ids: string[]) => void) {
       try {
         added.push(await uploadEvidence(file));
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't add that photo.");
+        setError(e instanceof Error ? e.message : "Photo upload failed.");
       }
     }
     if (added.length) onAdded(added);

@@ -61,7 +61,7 @@ same("records read for the first time give the same cards as records read before
 same("...and the same life", JSON.stringify(recordLife(copy.tickets[1])), JSON.stringify(recordLife(closedTicket)));
 
 // a record changes as the store changes it: a new record, with one step more
-same("the closed ticket is in the Tickets tab's closed cards before it is reopened", JSON.parse(first).issues.tickets.some((c) => c.ticket === "t2"), true);
+same("the closed ticket is see Tickets's closed cards before it is reopened", JSON.parse(first).issues.tickets.some((c) => c.ticket === "t2"), true);
 same("...closed once, never reopened", [recordLife(closedTicket).reopened, recordLife(closedTicket).resolutions.length].join(","), "0,1");
 const reopened = { ...closedTicket, status: "in_progress", resolvedAt: undefined, confirmsBy: undefined,
   updates: [...closedTicket.updates, step(-10, "in_progress", { kind: "reopened" })] };

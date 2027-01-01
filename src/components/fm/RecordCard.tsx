@@ -211,7 +211,7 @@ export function CardTip(about: CardAbout) {
   const said = cardTipLines(about);
   if (said.length === 0) return null;
   return (
-    <InfoTip label="About this card" className="fm-record-origin"
+    <InfoTip label="Record Information" className="fm-record-origin"
       trigger={<span className="fm-entity-chip fm-chip-static fm-record-origin-pill"><CircleHelp size={13} aria-hidden="true" /></span>}>
       <div className="fm-origin-tip">
         {said.map((l) => (l.who

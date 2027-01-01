@@ -51,12 +51,12 @@ export default function EvidenceRow({
               type="button"
               className="fm-thumb-open"
               onClick={() => setViewing(i)}
-              aria-label={`View photo ${i + 1} of ${photoIds.length}`}
+              aria-label={`View Photo ${i + 1} of ${photoIds.length}`}
             >
               <img src={evidenceUrl(id)} alt="" loading="lazy" />
             </button>
             {!disabled && (
-              <Button on="photo" small icon={<X size={16} />} className="fm-thumb-x" label="Remove photo"
+              <Button on="photo" small icon={<X size={16} />} className="fm-thumb-x" label="Remove Photo"
                 onClick={() => onChange?.(photoIds.filter((p) => p !== id))} />
             )}
           </span>
@@ -66,10 +66,10 @@ export default function EvidenceRow({
             className="fm-thumb fm-thumb-add"
             onClick={() => inputRef.current?.click()}
             disabled={busy}
-            aria-label="Add photo evidence"
+            aria-label="Add Photo Evidence"
           >
             <Camera size={18} />
-            <span>{busy ? "Adding…" : "Photo"}</span>
+            <span>{busy ? "Uploading…" : "Photo"}</span>
           </button>
         )}
       </div>

@@ -115,7 +115,7 @@ export function barTipRows(
   line?: { label: string; cls: string; v: number | undefined; fmt: (v: number) => string },
 ): BarTipRow[] {
   const lineRow = line && line.v !== undefined ? [{ key: "_line", cls: line.cls, text: `${line.label} ${line.fmt(line.v)}` }] : [];
-  if (b.segs === null) return [{ key: "_none", text: "No reading" }, ...lineRow];
+  if (b.segs === null) return [{ key: "_none", text: "No Reading" }, ...lineRow];
   if (b.segs.length === 0) return lineRow;
   const nonZero = b.segs.filter((s) => Math.abs(s.v) > 1e-9);
   const shown = nonZero.length ? nonZero : b.segs.slice(0, 1);

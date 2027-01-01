@@ -34,15 +34,15 @@ import { DONE_STEP } from "@/fm/fmCommands";
 
 // A fault becomes a TICKET when someone takes it on (owner, 2026-10-14): the form speaks of the ticket.
 const STAGE_COPY: Record<FmTicketStatus, { title: string; cta: string; note: string }> = {
-  open: { title: "Reopen", cta: "Reopen", note: "Why it's being reopened (optional)" },
+  open: { title: "Reopen", cta: "Reopen", note: "Reason for Reopening (Optional)" },
   in_progress: {
-    title: "Open a ticket", cta: "Open Ticket",
-    note: "What you found / what's being done (optional)",
+    title: "Open Ticket", cta: "Open Ticket",
+    note: "Findings / Planned Actions (Optional)",
   },
   // the Tickets tab's Done (owner, 2026-10-30): its button's own word, from the one wording (deviceWork.WORK_ACTIONS)
   resolved: {
     title: WORK_ACTIONS.ticketDone.label, cta: WORK_ACTIONS.ticketDone.label,
-    note: "What was done (optional)",
+    note: "Work Performed (Optional)",
   },
 };
 
@@ -109,13 +109,13 @@ export default function StageForm({
       {closesNow && (
         <>
           <Button className="fm-bar-main fm-close-now" icon={<Check size={16} aria-hidden />} busy={closingNow}
-            disabled={closingNow} onClick={() => { void closeNow(); }}> {copy.cta} without details</Button>
-          <p className="body-text fm-close-or">or say what was done, then {copy.cta}:</p>
+            disabled={closingNow} onClick={() => { void closeNow(); }}> {copy.cta} Without Details</Button>
+          <p className="body-text fm-close-or">Or enter the work performed, then {copy.cta}:</p>
         </>
       )}
       {/* the name typed, never offered (WorkerName) */}
       {!again && <div className="named-field">
-        <span>{asksCost ? "Who did the work" : WHO_OPENED} (optional)</span>
+        <span>{asksCost ? "Performed By" : WHO_OPENED} (Optional)</span>
         <WorkerName value={who} onChange={setWho} />
       </div>}
       <NotesField
@@ -128,7 +128,7 @@ export default function StageForm({
           : "e.g. Contractor booked for Thursday morning"}
       />
       <div className="named-field">
-        <span>Photo (optional)</span>
+        <span>Photo (Optional)</span>
         {/* Kept on the FAULT as well as this step, so the before/after
             pair lives on one record instead of scattered across steps. */}
         <EvidenceRow photoIds={photoIds} onChange={setPhotoIds} />

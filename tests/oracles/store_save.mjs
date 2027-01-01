@@ -59,10 +59,10 @@ for (const status of [200, 403, 409, 413, 502, "throw"]) {
 }
 
 console.log("\n  what a screen says:");
-ck("refused, with a reason", saveProblemLine({ ok: false, reason: "refused", message: NO }) === `The server refused this change: ${NO}`);
-ck("refused, none given", saveProblemLine({ ok: false, reason: "refused" }) === "The server refused this change, nothing was saved.");
+ck("refused, with a reason", saveProblemLine({ ok: false, reason: "refused", message: NO }) === `Change rejected by the server: ${NO}`);
+ck("refused, none given", saveProblemLine({ ok: false, reason: "refused" }) === "Save Failed: change rejected by the server.");
 ck("not landed: the Facility's words", saveProblemLine({ ok: false, reason: "transport" }) === UNSAVED_LINE
-   && UNSAVED_LINE === "Couldn't save to the server, the change is only on this device."
+   && UNSAVED_LINE === "Save to the server failed. The change is stored on this device only."
    && saveProblemLine({ ok: false, reason: "conflict-retries-exhausted" }) === UNSAVED_LINE);
 ck("saved, or nothing to send: nothing", saveProblemLine({ ok: true }) === null && saveProblemLine({ ok: false, reason: "nothing-to-push" }) === null);
 
@@ -109,9 +109,9 @@ console.log("\n  Advanced Settings, the add-on refusing the change:");
   await act(() => sleep(PUSHED));                    // the push is scheduled once the edit has rendered
   ck("the refused relabel is undone on this tablet (the store's copy)", label("light.a") === "Hall" && srv.puts === 1,
      { shows: label("light.a"), puts: srv.puts });
-  ck("  ...and said, with the add-on's reason", cfg.saveProblem === `The server refused this change: ${NO}`, cfg.saveProblem);
+  ck("  ...and said, with the add-on's reason", cfg.saveProblem === `Change rejected by the server: ${NO}`, cfg.saveProblem);
   ck("  ...as one red notice of the villa view, over whatever window is open (it was a line in Advanced Settings only)",
-     JSON.stringify(said()) === JSON.stringify([`The server refused this change: ${NO}`]), said());
+     JSON.stringify(said()) === JSON.stringify([`Change rejected by the server: ${NO}`]), said());
   await act(async () => { notices[0].props.onGone(); });
   ck("  ...which its ✕ closes", cfg.saveProblem === null && said().length === 0, said());
   srv.config = { entityMap: { ...srv.config.entityMap, "light.b": { entityId: "light.b", type: "light", label: "Pool lamp" } } };
@@ -172,7 +172,7 @@ console.log("\n  what the page is asked to say (hud/AppNotice): news passes, a p
   let page;
   const Page = () => { page = useRaisedNotices(); return null; };
   await render(h(Page));
-  const LINE = "Not deleted: the server could not be reached, nothing was changed. Try again.";
+  const LINE = "Not deleted: server not responding, no change was made. Retry.";
   await act(async () => { page.raise({ text: LINE, tone: "alert" }); page.raise({ text: "Saved", tone: "info" }); page.raise({ text: LINE, tone: "alert" }); });
   ck("news said after a problem never replaces it, and the same problem said twice is one line",
      page.passing?.text === "Saved" && JSON.stringify(page.problems) === JSON.stringify([LINE]), page);
@@ -218,19 +218,19 @@ console.log("\n  what a save's answer means for a screen, decided once for both 
   }
   const no = run({ ok: false, reason: "refused", message: "Not allowed for a guest", takeBack: { tickets: 1 } }, true);
   ck("refused: what was sent taken back, said with the add-on's reason", no.verdict === "refused"
-     && JSON.stringify(no.calls) === '[["takeBack",{"tickets":1}]]' && no.line === "The server refused this change: Not allowed for a guest", no);
+     && JSON.stringify(no.calls) === '[["takeBack",{"tickets":1}]]' && no.line === "Change rejected by the server: Not allowed for a guest", no);
   const wifi = run({ ok: false, reason: "transport" });
   ck("not reached: kept on this device, said as unsaved, nothing undone", wifi.verdict === "unsent" && wifi.line === UNSAVED_LINE && wifi.calls.length === 0, wifi);
   const del = run({ ok: false, reason: "transport" }, true);
   ck("a delete under its single-use code, not reached: put back and said with its TRUE cause, never 'refused'",
      del.verdict === "undone" && JSON.stringify(del.calls) === '[["undo"]]'
-       && del.line === "Not deleted: the server could not be reached, nothing was changed. Try again." && !/refused/.test(del.line), del);
+       && del.line === "Not deleted: server not responding, no change was made. Retry." && !/rejected/.test(del.line), del);
   const clash = run({ ok: false, reason: "conflict-retries-exhausted" }, true);
   ck("  ...another tablet saving at the same moment: said so", clash.verdict === "undone"
-     && clash.line === "Not deleted: another device was saving at the same moment, nothing was changed. Try again.", clash.line);
+     && clash.line === "Not deleted: another device was saving at the same time, no change was made. Retry.", clash.line);
   const refusedDelete = run({ ok: false, reason: "refused", takeBack: {} }, true);
   ck("  ...the add-on's own no: taken back as any refusal, said as refused", refusedDelete.verdict === "refused"
-     && JSON.stringify(refusedDelete.calls) === '[["takeBack",{}]]' && /refused/.test(refusedDelete.line), refusedDelete);
+     && JSON.stringify(refusedDelete.calls) === '[["takeBack",{}]]' && /rejected/.test(refusedDelete.line), refusedDelete);
 }
 
 done("✅ one reading of the add-on's answer for both stores; a refused device-setup change is undone and said");

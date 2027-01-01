@@ -401,9 +401,9 @@ const opened = draw(h(NoteDetail, { announcement: weekly, canOpenPage: true }));
   console.log("\n  the row, the opened card and the Watch card say an alert alike (architecture review round 13):");
   // the review's case: the lock missing from the villa's system, its alert taken on, another problem of the device
   const lock = card("lock", { lines: [
-    { key: "fault:t1", text: "In progress: #100-P1 · Outdoor entrance lock is missing",
-      story: [{ at: "2026-11-01T08:00:00+08:00", note: "Ticket opened in the Cockpit" }], alertNumber: 100, closing: null },
-    { key: "night:x", text: "Battery low", story: [], closing: null }], status: [{ text: "Missing", tone: "tone-warn" }, { text: "In progress", tone: "tone-warn" }] });
+    { key: "fault:t1", text: "In Progress: #100-P1 · Outdoor entrance lock is missing",
+      story: [{ at: "2026-11-01T08:00:00+08:00", note: "Ticket Opened in the Cockpit" }], alertNumber: 100, closing: null },
+    { key: "night:x", text: "Battery low", story: [], closing: null }], status: [{ text: "Missing", tone: "tone-warn" }, { text: "In Progress", tone: "tone-warn" }] });
   const msg100 = parseVestaMessage({ seq: 40, key: "incident:100", title: "#100-P1 (existing)", to: "To: Owner",
     body: "The outdoor entrance lock is missing.", status: ["⚠️ New alert"], buttons: [] });
   const msg92 = parseVestaMessage({ seq: 41, key: "incident:92", title: "#92-P2 (cleared)", to: "To: Owner",
@@ -489,10 +489,10 @@ const opened = draw(h(NoteDetail, { announcement: weekly, canOpenPage: true }));
   ck("  ...and its time pill is its alert's, not the other problem's", !!rowTimeShown && rowTimeShown.length > 0, rowTimeShown);
 }
 ck("its words, then its page opened in the document viewer (the add-on's sandboxed page)",
-   opened.includes("Two things") && opened.includes('href="/fm-document/page-en-0001"') && opened.includes("Open the page"), opened);
+   opened.includes("Two things") && opened.includes('href="/fm-document/page-en-0001"') && opened.includes("Open Document"), opened);
 ck("  ...no page link for a profile the add-on serves no page to, nor for a report without a page",
-   !draw(h(NoteDetail, { announcement: weekly, canOpenPage: false })).includes("Open the page")
-   && !draw(h(NoteDetail, { announcement: digest, canOpenPage: true })).includes("Open the page"));
+   !draw(h(NoteDetail, { announcement: weekly, canOpenPage: false })).includes("Open Document")
+   && !draw(h(NoteDetail, { announcement: digest, canOpenPage: true })).includes("Open Document"));
 // owner, 2026-11-03: "show the button directly in the collapsed version of the card": the page sits in the card's own
 // button row, drawn folded or opened, the same for a report and for a notification carrying a page
 {
@@ -501,14 +501,14 @@ ck("  ...no page link for a profile the add-on serves no page to, nor for a repo
   const note = { ...ann(12, { title: "🔎 Pump checked", text: "See the page." }), page: "page-en-0002" };
   const foldedNote = draw(h(NoteDetail, { announcement: note, canOpenPage: true, folded: "See the page.", onToggle: () => {} }));
   ck("  ...folded, its page is in the card's button row, one tap away (a report and a notification alike)",
-     /Open the page/.test(actionsOf(foldedReport)) && /fm-card-folded/.test(foldedReport)
-     && /href="\/fm-document\/page-en-0002"[\s\S]*Open the page/.test(actionsOf(foldedNote)), [actionsOf(foldedReport), actionsOf(foldedNote)]);
+     /Open Document/.test(actionsOf(foldedReport)) && /fm-card-folded/.test(foldedReport)
+     && /href="\/fm-document\/page-en-0002"[\s\S]*Open Document/.test(actionsOf(foldedNote)), [actionsOf(foldedReport), actionsOf(foldedNote)]);
   const cardFn = parseTsx("components/cockpit/MessagesTab.tsx").statements.find((st) => st.name?.getText() === "AnnouncementCard");
   const inboxNotes = elements(cardFn, "NoteDetail");
   ck("  ...the Inbox hands every report and notification the profile's right to the page (canManage)",
      inboxNotes.length === 1 && propText(inboxNotes[0], "canOpenPage") === "canManage", inboxNotes.map((e) => propText(e, "canOpenPage")));
   ck("  ...and opened, in the same row (never a second place)",
-     /Open the page/.test(actionsOf(opened)) && opened.split("Open the page").length === 2, opened);
+     /Open Document/.test(actionsOf(opened)) && opened.split("Open Document").length === 2, opened);
 }
 const reportLine = listed(onReports.reports[0]);
 ck("  ...folded: its title in its strip and its first words", text(nameOf(reportLine)) === "|Rapport|" && reportLine.includes('<span class="fm-card-folded">Trois choses</span>'), reportLine);
@@ -905,7 +905,7 @@ ck("  ...a report under Reports, an open alert a notification, a closed one in C
        stage: "existing", asked: true })) === "notification");
   // its count is its title's (owner, 2026-11-03: no "n closed items" line under it, fault_confirm.mjs)
   ck("  ...the Closed section says what it holds",
-     ((c) => !!c && /^"Finished:/.test(String(propText(c, "tip"))))(
+     ((c) => !!c && /^"Completed records:/.test(String(propText(c, "tip"))))(
        elements(parseTsx("components/cockpit/MessagesTab.tsx"), "FoldedList").find((e) => propText(e, "title") === '"Closed"')));
 }
 
@@ -920,7 +920,7 @@ ck("  ...a report under Reports, an open alert a notification, a closed one in C
      done_.notifications.length === 0 && done_.notificationsEmpty === NOTHING_WAITING && none.notificationsEmpty === NOTHING_YET
      && NOTHING_WAITING.includes("Issues › Closed"), [done_.notificationsEmpty, none.notificationsEmpty]);
   ck("  ...the tab says the view's words", readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8")
-     .includes("{view.notificationsEmpty}") && !readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8").includes("Nothing announced yet."));
+     .includes("{view.notificationsEmpty}") && !readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8").includes("No pending notifications"));
 }
 
 // owner, 2026-11-07 (drill #138, VESTA stopped): the villa's visit showed under Notifications as a bell card, its first
@@ -932,10 +932,10 @@ ck("  ...a report under Reports, an open alert a notification, a closed one in C
   const layout = (title, lines, status) => `<b>${title}</b>\nTo: Owner &amp; FM\n<blockquote>${lines.join("\n")}</blockquote>\n\nStatus:\n<blockquote><i>${status}</i></blockquote>`;
   const photo = (n) => ({ id: `${String(n).repeat(32)}.jpg`, label: `Camera ${n}`, at: "2026-11-07T07:10:23+08:00" });
   const step1 = parseAnnouncement({ seq: 50, at: "2026-11-07T07:09:59+08:00", key: "visit:example-1",
-    message: layout("Activity while the villa is empty", ["Seen at Parking, 07:09"], "⚠️ New alert, monitoring until 07:39"), photos: [photo(1)] });
+    message: layout("Activity while the villa is empty", ["Seen at Parking, 07:09"], "⚠️ New alert, Monitored until 07:39"), photos: [photo(1)] });
   const step2 = parseAnnouncement({ seq: 51, at: "2026-11-07T07:10:23+08:00", key: "visit:example-1",
     message: layout("Garden Door opened while the villa is empty", ["Seen at Parking, 07:09", "Garden Door opened, 07:10"],
-      "⚠️ New alert, monitoring until 07:40"), photos: [photo(1), photo(2)] });
+      "⚠️ New alert, Monitored until 07:40"), photos: [photo(1), photo(2)] });
   const kept = mergeAnnouncements([step1], [step2]);
   // owner, 2026-12-14: a visit is listed under Visits alone, whole, as the alert's card it is
   const view = messagesView({ open: [], watched: [], announcements: kept, filter: "visits", selected: null });
@@ -947,7 +947,7 @@ ck("  ...a report under Reports, an open alert a notification, a closed one in C
      && view.filters.find((f) => f.id === "visits").count === 1 && !view.filters[0].count, [view.visits, notes_.notifications]);
   // architecture review, 2026-11-12: the heading said 0 with "Nothing needs attention." over this card, the top bar nothing
   const placesOf = (a) => messagePlaces({ open: [], watched: [], announcements: a });
-  ck("  ...counted once everywhere: the Visits filter's waiting count and the top bar's badge (open issues + visits waiting), not Open issues",
+  ck("  ...counted once everywhere: the Visits filter's waiting count and the top bar's badge (open issues + visits waiting), not Open Issues",
      view.openCount === 0 && placesOf(kept).waitingVisits === 1 && placesOf(kept).issues.open.length === 0,
      [view.openCount, placesOf(kept).waitingVisits]);
   const html = draw(h(AttentionCard, { card: view.visits[0].card, onOpenEntity: () => {} }));
@@ -984,9 +984,9 @@ ck("  ...a report under Reports, an open alert a notification, a closed one in C
   ck("  ...the alert's icon, no \"Other · To:\" line (owner, 2026-12-18), the visit's first send as its one time",
      openCard.lead.sources.join() === "alert" && !/Other · To: /.test(openHtml) && rowWhen(openCard) === momentText(step1.at)
      && openHtml.includes(momentText(step1.at)), [openCard.lead, rowWhen(openCard), openHtml]);
-  ck("  ...its state \"New alert\" alone, \"monitoring until 07:40\" in the pill at its right, its lines under \"Status:\"",
-     cardStrip(openCard).status.map((x) => x.text).join() === "New alert" && openCard.nextCheck?.pill === "monitoring until 07:40"
-     && openHtml.includes("monitoring until 07:40") && !openHtml.includes("New alert, monitoring")
+  ck("  ...its state \"New alert\" alone, \"Monitored until 07:40\" in the pill at its right, its lines under \"Status:\"",
+     cardStrip(openCard).status.map((x) => x.text).join() === "New alert" && openCard.nextCheck?.pill === "Monitored until 07:40"
+     && openHtml.includes("Monitored until 07:40") && !openHtml.includes("New alert, monitoring")
      && /Status<\/button>[\s\S]*Seen at Parking, 07:09[\s\S]*Garden Door opened, 07:10/.test(openHtml), openHtml);
   const done_ = parseAnnouncement({ seq: 53, at: "2026-11-07T07:12:00+08:00", key: "visit:example-1", since: step1.at,
     message: layout("Garden Door opened while the villa is empty", ["Seen at Parking, 07:09", "Garden Door opened, 07:10"],
@@ -1015,7 +1015,7 @@ ck("  ...a report under Reports, an open alert a notification, a closed one in C
   const visitWrite = (a, send) => { const o = pressOutcome(a); return o.does === "write" && o.write.kind === "visit" ? carryOut(o.write, { send }) : null; };
   const named = parseAnnouncement({ seq: 54, at: "2026-11-07T07:10:23+08:00", key: "visit:example-1", since: step1.at,
     device: "Test door", entity_id: "binary_sensor.example_door", record: "sensor.example_visit",
-    message: layout("TEST: Test door opened while the villa is empty", ["Test door opened, 07:10"], "⚠️ New alert, monitoring until 07:40"), photos: [] });
+    message: layout("TEST: Test door opened while the villa is empty", ["Test door opened, 07:10"], "⚠️ New alert, Monitored until 07:40"), photos: [] });
   const namedCard = villaAlertCards([named]).open[0];
   const namedHtml = draw(h(AttentionCard, { card: namedCard, onOpenEntity: () => {}, buttons: (l) => l.actions.map((a) => a.label).join(" · ") }));
   // architecture review 2026-11-07, card 4: its title's words are its message's first words, as VESTA's lead line is
@@ -1037,8 +1037,8 @@ ck("  ...a report under Reports, an open alert a notification, a closed one in C
   const okW = await visitWrite(acts[0], send(200)), goneW = await visitWrite(acts[3], send(409)), failW = await visitWrite(acts[1], send(502));
   ck("  ...a press goes to the add-on's visit door with the card's key and the option, nothing else; refused, the card says why",
      sent.length === 3 && sent[0][0].endsWith("visit-press") && J(sent[0][1]) === J({ key: "visit:example-1", command: "done" })
-     && sent[1][1].command === "need_help" && okW.done && okW.note === null && !goneW.done && goneW.note === "No longer offered"
-     && !failW.done && failW.note === "Not sent, try again" && visitWrite({ ...acts[0], step: { kind: "help" } }, send(200)) === null, [sent, okW, goneW, failW]);
+     && sent[1][1].command === "need_help" && okW.done && okW.note === null && !goneW.done && goneW.note === "No Longer Available"
+     && !failW.done && failW.note === "Send Failed, Retry" && visitWrite({ ...acts[0], step: { kind: "help" } }, send(200)) === null, [sent, okW, goneW, failW]);
 }
 // UI scan, 2026-11-10 (the rules: "the same name and the same Status everywhere"): over the villa an alert's notice was
 // a bell, its title and a line in the app's accent, an alarm and a doorbell alike; it is its Cockpit card's head now
@@ -1063,7 +1063,7 @@ ck("  ...a report under Reports, an open alert a notification, a closed one in C
   ck("  ...a message no issue holds yet, and a ring: no card (a notification)",
      of(told, []) === null && of(ann(70, { key: "ring:1" })) === null);
   const visit = parseAnnouncement({ seq: 81, at: "2026-11-10T07:10:23+08:00", key: "visit:example-2",
-    message: "<b>Activity while the villa is empty</b>\nTo: Owner\n<blockquote>Seen at Parking, 07:09</blockquote>\n\nStatus:\n<blockquote><i>⚠️ New alert, monitoring until 07:39</i></blockquote>" });
+    message: "<b>Activity while the villa is empty</b>\nTo: Owner\n<blockquote>Seen at Parking, 07:09</blockquote>\n\nStatus:\n<blockquote><i>⚠️ New alert, Monitored until 07:39</i></blockquote>" });
   ck("  ...the villa's own alert: its card", of(visit, [])?.key === "villa:visit:example-2", of(visit, []));
   const notice = draw(h(AnnouncementNoticeView, { announcement: told, card: its }));
   const cardHtml = draw(h(AttentionCard, { card: its, onOpenEntity() {} }));

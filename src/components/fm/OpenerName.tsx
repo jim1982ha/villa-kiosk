@@ -12,7 +12,7 @@ export default function OpenerName({ typed, setTyped, optional = false }: {
 }) {
   return (
     <div className="named-field">
-      <span>{WHO_OPENED}{optional && " (optional)"}</span>
+      <span>{WHO_OPENED}{optional && " (Optional)"}</span>
       <WorkerName value={typed} onChange={setTyped} autoFocus={!optional} />
     </div>
   );

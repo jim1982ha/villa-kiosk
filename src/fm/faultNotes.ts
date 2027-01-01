@@ -63,7 +63,7 @@ export interface FaultMove {
  *  2026-12-31: "Just use 'by'", shorter):
  *  the name given, else the profile that opened it. On its card, its alert's notice and its Edit ticket form alike. */
 export const openedPill = (o: { who: string; at: string }): string =>
-  `${o.who ? `by ${o.who},` : "opened"} on ${momentText(o.at)}`;
+  `${o.who ? `By ${o.who},` : "Opened"} on ${momentText(o.at)}`;
 
 /** Who opened ticket `t` and when: null for a fault, or a ticket whose opening was never recorded. Pure. */
 export function openedBy(t: FmTicket): { who: string; at: string; name: string } | null {
@@ -83,10 +83,10 @@ export function faultMove(t: FmTicket): FaultMove | null {
   const steps = statusSteps(t);
   const last = steps[steps.length - 1];
   const help = standingHelp(t);
-  if (help && helpIsLatest(t)) return said("help", `${NEED_HELP} asked`, help.at, help.by);
+  if (help && helpIsLatest(t)) return said("help", `${NEED_HELP} requested`, help.at, help.by);
   if (!last) {
     if (t.resolvedAt && isTicketResolved(t)) return said("closed", "Done", t.resolvedAt);
-    return stage === "ticket" ? said("opened", "Ticket opened", t.openedAt) : null;
+    return stage === "ticket" ? said("opened", "Ticket Opened", t.openedAt) : null;
   }
   // closed: told as every Closed section tells it (faultConfirm.closedTold), the action's word and who
   if (isTicketResolved(last)) { const c = closedTold(t); return said("closed", c.word, last.at, c.who); }
@@ -94,7 +94,7 @@ export function faultMove(t: FmTicket): FaultMove | null {
   const opening = last.status === "in_progress" && last.kind !== "reopened" ? openingStep(t) ?? last : last;
   const who = stepWho(t, opening) || authorWords(opening);
   if (last.kind === "reopened") return said("reopened", "Reopened", last.at, who);
-  return last.status === "in_progress" ? said("opened", "Ticket opened", last.at, who) : null;
+  return last.status === "in_progress" ? said("opened", "Ticket Opened", last.at, who) : null;
 }
 
 /** What the card's state line says of the move: a ticket its stage ("Ticket in progress", "Resolved"), a reopening or a
@@ -123,8 +123,8 @@ export function moveWho(m: FaultMove | null | undefined, strip: readonly string[
 const renamedBy = (u: FmTicketUpdate) => (authorWords(u) ? ` (renamed by ${authorWords(u)})` : "");
 
 /** The name of the field, and of its line in the Status: one wording (StageForm, FaultForm, openerChanged). */
-export const WHO_OPENED = "Who opened it";
-export const NOT_GIVEN = "Not given";
+export const WHO_OPENED = "Opened By";
+export const NOT_GIVEN = "Not Specified";
 
 /** A correction of who opened a ticket, as its Status says it (owner, 2026-12-30). */
 function openerChanged(c: FmWhoChange): string {
@@ -180,7 +180,7 @@ function stepsHistory(t: Pick<FmTicket, "updates">): StoryStep[] {
     }
     if (i !== lastTitle) return;
     if (u.kind === "reading") {
-      say(`VESTA reads: ${u.title}`, u.at);
+      say(`VESTA reading: ${u.title}`, u.at);
       return;
     }
     // an old "Now: …" step names only the new title: what it replaced is the title step before it, when there is one

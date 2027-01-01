@@ -78,9 +78,9 @@ console.log("  a lock, a cover:");
      && win("lock", e("switch.gate", "off")).pill.text === "Locked");
   ck("  ...its controls filled in the pill's colour: jammed amber", JSON.stringify(lock("jammed").fill) === JSON.stringify(stateFill("warn")));
   const cover = (state, pos, drag) => win("cover", e("cover.blind", state, pos === undefined ? {} : { current_position: pos }), undefined, PLAIN_STATUS, drag);
-  ck("a cover: Open, Partially open (40%) moving, Closed; the slider's position while dragged; none reported: as it says",
-     pill(cover("open", 100)) === "Open|active|active" && pill(cover("open", 40)) === "Partially open (40%)|transitional|transitional"
-     && pill(cover("closed", 0)) === "Closed|rest|rest" && cover("open", 100, 30).pill.text === "Partially open (30%)"
+  ck("a cover: Open, Partially Open (40%) moving, Closed; the slider's position while dragged; none reported: as it says",
+     pill(cover("open", 100)) === "Open|active|active" && pill(cover("open", 40)) === "Partially Open (40%)|transitional|transitional"
+     && pill(cover("closed", 0)) === "Closed|rest|rest" && cover("open", 100, 30).pill.text === "Partially Open (30%)"
      && pill(cover("open")) === "Open|active|active",
      [pill(cover("open", 100)), pill(cover("open", 40)), pill(cover("closed", 0))]);
 }

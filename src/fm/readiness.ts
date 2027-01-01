@@ -37,9 +37,9 @@ export const CHECK_WORDS: Record<CheckState, { word: string; tone: Tone }> = {
 /** The verdict over every check, in the tab's words — and the snapshot's, which shouted "READY, WITH FINDINGS" over
  *  a tab saying "Ready, with things worth fixing" (architecture review, 2026-10-19). */
 export const VERDICT_WORDS: Record<CheckState, string> = {
-  pass: "Ready for the next guest",
-  warn: "Ready, with things worth fixing",
-  fail: "Not ready",
+  pass: "Ready for Next Guest",
+  warn: "Ready with Observations",
+  fail: "Not Ready",
 };
 
 /** The devices a check could not read, in words: "1 not reporting" (no value), "2 unavailable" (contact lost: the summary
@@ -92,7 +92,7 @@ export interface CheckTarget {
   health?: boolean;
 }
 /** The "All devices reporting" check's words — the recap's §4 points the reader to it by name. */
-export const AVAILABILITY_CHECK_LABEL = "All devices reporting";
+export const AVAILABILITY_CHECK_LABEL = "All Devices Reporting";
 
 /** What the readiness is built from: ONE profile's view (useVillaAttention — attention.attentionFor): its devices (only
  *  those it may open, with the villa's fold and critical list) and its problems (the alarms; the faults it is shown).
@@ -185,9 +185,9 @@ export function buildReadiness(
   const sounding = alarms.filter((a) => a.kind === "alarm" && !(a.entityId && lockIds.has(a.entityId)));
   checks.push({
     id: "alarms",
-    label: sounding.length === 0 ? "No alarm" : countOf(sounding.length, "alarm"),
+    label: sounding.length === 0 ? "No Active Alarm" : countOf(sounding.length, "alarm"),
     state: sounding.length === 0 ? "pass" : "fail",
-    detail: sounding.length === 0 ? "Nothing is in alarm." : sounding.map((a) => `${a.title}: ${a.detail}`).join(" · "),
+    detail: sounding.length === 0 ? "No device is in alarm." : sounding.map((a) => `${a.title}: ${a.detail}`).join(" · "),
     entityIds: sounding.flatMap((a) => (a.entityId ? [a.entityId] : [])),
   });
   // ⚠️ HOW BAD, AS THE TOP BAR SAYS IT (architecture review "One answer per question" #3, 2026-10-19): the top bar
@@ -229,7 +229,7 @@ export function buildReadiness(
     // its words open the list, as "faults" and "tickets" do on the tickets check (owner, 2026-11-05: no button): the
     // first of them its line says
     goes: behind.length ? [{ word: (devicesDetail.match(/\bdevices?\b/) ?? ["device"])[0],
-      to: { place: "devices", list: { label: "Unavailable devices", group: { title: "Unavailable devices", icon: WifiOff, entityIds: behind }, health: true } } }] : [],
+      to: { place: "devices", list: { label: "Unavailable Devices", group: { title: "Unavailable Devices", icon: WifiOff, entityIds: behind }, health: true } } }] : [],
   });
 
 
@@ -264,14 +264,14 @@ export function buildReadiness(
     const lockAlarm = alarms.some((a) => a.kind === "alarm" && !!a.entityId && lockIds.has(a.entityId));
     checks.push({
       id: "locks",
-      label: "Doors locked",
+      label: "Doors Locked",
       state: notLocked.length === 0 ? "pass" : lockAlarm ? "fail" : "warn",
       detail: notLocked.length === 0
-        ? `All ${countOf(locks.ids.length, "lock")} secured.`
+        ? `All ${countOf(locks.ids.length, "lock")} locked.`
         : `${parts.join(", ")}.`,
       entityIds: notLocked,
       // every lock, as the summary tile opens them (summaryGroups) — not only the failing ones
-      opens: target("View doors", locksGroup(locks, entities, entityMap)),
+      opens: target("View Doors", locksGroup(locks, entities, entityMap)),
     });
   }
 
@@ -282,12 +282,12 @@ export function buildReadiness(
     const lit = lights.on.length, unproven = [...lights.on, ...lights.unknown, ...lights.lost];
     checks.push({
       id: "lights",
-      label: "Lights off before arrival",
+      label: "Lights Off Before Arrival",
       state: unproven.length === 0 ? "pass" : "warn",
       detail: unproven.length === 0 ? "All lights off."
         : `${[lit ? `${lit} still on` : "", ...unreadWords(lights)].filter(Boolean).join(", ")}.`,
       entityIds: unproven,
-      opens: target("View lights", lightsGroup(lights)),
+      opens: target("View Lights", lightsGroup(lights)),
     });
   }
 
@@ -297,13 +297,13 @@ export function buildReadiness(
     const broken = climate.unreachable;
     checks.push({
       id: "climate",
-      label: "Air conditioning reachable",
+      label: "Air Conditioning Responding",
       state: offlineState(broken),
       detail: broken.length === 0
         ? `${countOf(climate.ids.length, "unit")} responding.`
-        : `${notAnswering(broken, "not responding")}, cannot pre-cool.`,
+        : `${notAnswering(broken, "not responding")}, pre-cooling not available.`,
       entityIds: broken,
-      opens: target("View air conditioning", { title: "Air conditioning", icon: AirVent, entityIds: climate.ids.slice() }),
+      opens: target("View Air Conditioning", { title: "Air Conditioning", icon: AirVent, entityIds: climate.ids.slice() }),
     });
   }
 
@@ -314,13 +314,13 @@ export function buildReadiness(
     const down = cameras.filter((c) => isOffline(c));
     checks.push({
       id: "cameras",
-      label: "Cameras online",
+      label: "Cameras Online",
       state: offlineState(down.map((c) => c.entity_id)),
       detail: down.length === 0
         ? `${countOf(cameras.length, "camera")} online.`
         : `${notAnswering(down.map((c) => c.entity_id), "offline")}.`,
       entityIds: down.map((c) => c.entity_id),
-      opens: target("View cameras", { title: "Cameras", icon: Cctv, entityIds: cameras.map((c) => c.entity_id) }),
+      opens: target("View Cameras", { title: "Cameras", icon: Cctv, entityIds: cameras.map((c) => c.entity_id) }),
     });
   }
 
@@ -330,7 +330,7 @@ export function buildReadiness(
   // counted per device, as Open issues and Tickets draw them, for this profile (attention.openWork)
   const { faults, tickets } = view.openWork;
   const open = { faults: faults.length, tickets: tickets.length, total: faults.length + tickets.length };
-  const where = [open.faults ? "the faults in Inbox › Open issues" : "", open.tickets ? "the tickets in Tickets" : ""].filter(Boolean);
+  const where = [open.faults ? "the faults in Inbox › Open Issues" : "", open.tickets ? "the tickets in Tickets" : ""].filter(Boolean);
   // ⚠️ ITS DEVICES, EACH ONCE (owner, 2026-11-05: "show the device pills concerned by either the Ticket or Faults, the
   // same way there is device pills for All devices reporting … never duplicate"): one per device card, the device its
   // card opens, as Open issues and Tickets draw one card per device; a whole-villa fault names no device, and neither
@@ -341,13 +341,13 @@ export function buildReadiness(
     id: "tickets",
     // a fault and the ticket it became are both unresolved (owner, 2026-10-14: faults become tickets)
     label: open.total === 0
-      ? "No open faults or tickets"
+      ? "No Open Faults or Tickets"
       // ⚠️ TWO KINDS, NEVER ONE INSIDE THE OTHER (owner, 2026-11-01): "0 detected faults (1 open ticket)" read a ticket
       // as a part of the faults
-      : [open.faults ? countOf(open.faults, "open fault") : "", open.tickets ? `${countOf(open.tickets, "ticket")} in progress` : ""]
+      : [open.faults ? countOf(open.faults, "Open Fault") : "", open.tickets ? `${countOf(open.tickets, "Ticket")} in Progress` : ""]
         .filter(Boolean).join(" · "),
     state: open.total === 0 ? "pass" : "warn",   // a fault is a warning, however many (owner, 2026-10-18)
-    detail: open.total === 0 ? "Nothing to deal with." : `Check ${where.join(", or ")}.`,
+    detail: open.total === 0 ? "No action required." : `Review ${where.join(" and ")}.`,
     sources: ISSUE_SOURCES.filter((s) => found.has(s)),
     entityIds: openDevices([...faults, ...tickets]),
     goes: [
@@ -397,9 +397,9 @@ export function recordsCheck(records: readonly RecordSize[] | null): ReadinessCh
     + (r.percent >= RECORD_WARN_PERCENT ? `, ${r.percent}% full` : "")).join(" · ");
   return {
     id: "records",
-    label: over.length ? `${countOf(over.length, "record")} filling up` : "VESTA's records have room",
+    label: over.length ? `${countOf(over.length, "record")} near capacity` : "Record Storage Capacity",
     state: over.length ? "warn" : "pass",
-    detail: over.length ? `${sizes}. A record past its limit can no longer be saved.` : `Every record has room. ${sizes}.`,
+    detail: over.length ? `${sizes}. A record that exceeds its limit can no longer be saved.` : `All records are within capacity. ${sizes}.`,
     pageOnly: true,
   };
 }

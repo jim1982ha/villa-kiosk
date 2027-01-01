@@ -202,7 +202,7 @@ console.log("\n  a device goes wrong (what needs attention is never a report lat
   unavailable = [free];
   const r = read(report(free, { state: "unavailable" }));
   const card = r.issues.open.find((c) => c.entityId === free);
-  ck("its card is in Open issues in the same reading, saying Unavailable", !!card && card.status?.some((s) => s.text === "Unavailable"), card);
+  ck("its card is in Open Issues in the same reading, saying Unavailable", !!card && card.status?.some((s) => s.text === "Unavailable"), card);
   ck("  ...the only card made", remade(last, r.issues).length === 1 && says(r.issues, r.anew()), keys(remade(last, r.issues)));
   unavailable = [];
   const back = read(report(free, { state: "on" }));
@@ -258,7 +258,7 @@ console.log("\n  an alarm (smoke, a leak, a jammed lock, a critical door unlocke
   last = read(report(lock, { state: "locked" })).issues;
   const jam = read(report(lock, { state: "jammed" }));
   const made = remade(last, jam.issues);
-  ck("a jammed lock with a ticket in progress: the alarm is among the villa's problems in that report",
+  ck("a jammed lock with a Ticket in Progress: the alarm is among the villa's problems in that report",
     item(jam, lock)?.kind === "alarm", item(jam, lock));
   ck("  ...its ticket's card says it, as a reading without memory does, and only that device's cards are made",
     says(jam.issues, jam.anew()) && JSON.stringify(made).includes("Jammed") && made.length >= 1 && made.length < 8
@@ -420,8 +420,8 @@ console.log("\n  the villa's time zone (set once the villa's configuration is re
   ck("another zone, nothing else changed: the cards are read again and say their moments in it, as a reading without memory",
     there.issues !== here.issues && says(there.issues, there.anew()) && !says(there.issues, here.issues));
   const placedThere = placed(there.issues);
-  ck("  ...and the villa's own alert's card says \"monitoring until\" in it (the Inbox's placing is made again)",
-    pills(placedHere).length === 1 && pills(placedHere)[0].startsWith("monitoring until") && pills(placedThere)[0].startsWith("monitoring until")
+  ck("  ...and the villa's own alert's card says \"Monitored until\" in it (the Inbox's placing is made again)",
+    pills(placedHere).length === 1 && pills(placedHere)[0].startsWith("Monitored until") && pills(placedThere)[0].startsWith("Monitored until")
     && pills(placedThere)[0] !== pills(placedHere)[0], [pills(placedHere), pills(placedThere)]);
   // (asked again with the very same cards and messages, the zone alone other)
   setVillaTimeZone("Asia/Makassar");

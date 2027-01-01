@@ -43,8 +43,8 @@ console.log("  the sync machine says whether the store was ever read:");
 }
 
 console.log("\n  what the screens say:");
-ck("reading", fmRecordLine({ ready: false, unreachable: false }) === "Loading the maintenance record…");
-ck("the read failed", fmRecordLine({ ready: false, unreachable: true }) === "Can't reach the server. Retrying.");
+ck("reading", fmRecordLine({ ready: false, unreachable: false }) === "Loading maintenance records…");
+ck("the read failed", fmRecordLine({ ready: false, unreachable: true }) === "Server not responding. Retrying.");
 ck("read: nothing (the record itself shows)", fmRecordLine({ ready: true, unreachable: false }) === null
    && fmRecordLine({ ready: true, unreachable: true }) === null);
 
@@ -71,7 +71,7 @@ console.log("\n  the real Facility store, the add-on down on opening, then back:
   await render(h(ProfileProvider, null, h(FmDataProvider, null, h(Probe))));
   await act(() => sleep(30));
   ck("the read failed: not ready, and the screens say the add-on cannot be reached (never an empty record)",
-     fm.ready === false && fm.unreachable === true && fmRecordLine(fm) === "Can't reach the server. Retrying.",
+     fm.ready === false && fm.unreachable === true && fmRecordLine(fm) === "Server not responding. Retrying.",
      { ready: fm.ready, unreachable: fm.unreachable });
   srv.down = false;
   await act(async () => { await fm.reload(); });

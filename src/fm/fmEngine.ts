@@ -106,16 +106,16 @@ export function scheduleStatus(
  *  and "**Never recorded**" of its own, the Overview a third copy — and the tone sat apart in fm/tone. */
 export const DUE_WORDS: Record<DueState, { word: string; tone: Tone }> = {
   overdue: { word: "Overdue", tone: "danger" },
-  never: { word: "Never recorded", tone: "danger" },
-  "due-soon": { word: "Due soon", tone: "warn" },
-  ok: { word: "On schedule", tone: "ok" },
+  never: { word: "Never Recorded", tone: "danger" },
+  "due-soon": { word: "Due Soon", tone: "warn" },
+  ok: { word: "On Schedule", tone: "ok" },
 };
 
 /** How a task stands, as a sentence WITHOUT its date — "3 days overdue", "Due today", "Due in 12 days", "No completion
  *  recorded yet". The date is the reader's: a screen appends it in its locale (shortDate), a document in the fixed
  *  form (dateText.docDate). ⚠️ The sentence lived in the Schedule tab alone; the recap said "Overdue by 3d". */
 export function dueLine(st: Pick<ScheduleStatus, "state" | "dueAt">, now = Date.now()): string {
-  if (st.state === "never") return "No completion recorded yet";
+  if (st.state === "never") return "No completion recorded";
   // ⚠️ CALENDAR DAYS AT THE VILLA (architecture review, 2027-01-01): it rounded 24-hour spans, so a task due yesterday
   // evening read "Due today (by 31/12/2026)" in a recap made the next morning, and so did one due tomorrow at dawn
   const d = Math.round((localMidnight(st.dueAt ?? now) - localMidnight(now)) / DAY_MS);
@@ -222,10 +222,10 @@ function capState(minorSpend: number, cap: number, warnAt: number): SpendCapStat
 export function capNotes(b: Pick<BudgetStatus, "state">): string[] {
   switch (b.state) {
     case "exceeded":
-      return [`Cap reached. Further spend this month belongs to ${COST_CATEGORY_NAMES.major}, on whatever terms your `
-        + "own agreement sets for spend beyond it."];
+      return [`Cap reached. Further spend this month belongs to ${COST_CATEGORY_NAMES.major}, under the terms of the `
+        + "agreement for spend beyond the cap."];
     case "approaching":
-      return [`Approaching the cap, decide now whether upcoming work is ${COST_CATEGORY_NAMES.minor} or should be `
+      return [`Cap nearly reached. Determine whether upcoming work is ${COST_CATEGORY_NAMES.minor} or is to be `
         + `recorded as ${COST_CATEGORY_NAMES.major}.`];
     default:
       return [];
@@ -324,8 +324,8 @@ export const STAGE_WORDS: Record<FmStage, { word: string; tone: Tone; card: stri
   // `card`: the stage as a card's state line says it, among the Inbox's other states (owner, 2026-11-05); `unmoved`: a
   // fault nobody has moved yet (no ticket, no reopening, no Need help, no alert's Status), which said nothing, so its
   // card began with its quiet line (owner, 2026-11-06: "every card that can have a state has one")
-  fault: { word: "Open", tone: "warn", card: "Open", unmoved: "New fault" },
-  ticket: { word: "In progress", tone: "warn", card: "Ticket in progress" },
+  fault: { word: "Open", tone: "warn", card: "Open", unmoved: "New Fault" },
+  ticket: { word: "In Progress", tone: "warn", card: "Ticket in Progress" },
   closed: { word: "Resolved", tone: "ok", card: "Resolved" },
 };
 
@@ -597,7 +597,7 @@ export interface FmRetention { clearedDays: number; repairedDays: number; record
 /** The line under a list of work done or money spent: how long it is kept — null when kept for ever or not said. */
 export function recordsKeptNote(r: FmRetention | null, what: string): string | null {
   return r && r.recordsDays > 0
-    ? `${what} older than ${r.recordsDays} days is no longer kept (Advanced Settings › System).` : null;
+    ? `${what} older than ${r.recordsDays} days is not retained (Advanced Settings › System).` : null;
 }
 
 /** What the server no longer holds whole of a period: its faults closed with no action, its repairs, its work and spend

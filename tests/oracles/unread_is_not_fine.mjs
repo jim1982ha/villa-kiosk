@@ -34,7 +34,7 @@ ck("  ...one of the two: the same", is(c, "warn", "1 unavailable.", "lock.back")
 c = check({ "lock.front": "unlocked", "lock.back": "unavailable" }, "locks");
 ck("  ...beside an unlocked one: both said", is(c, "warn", "1 unlocked, 1 unavailable.", "lock.front,lock.back"), c);
 c = check({ "lock.front": "locked", "lock.back": "locked" }, "locks");
-ck("  ...both locked: passes, both counted", is(c, "pass", "All 2 locks secured.", ""), c);
+ck("  ...both locked: passes, both counted", is(c, "pass", "All 2 locks locked.", ""), c);
 c = check({ "light.a": "unavailable", "light.b": "unavailable" }, "lights");
 ck("every light unavailable: a warning, never \"All lights off\"", is(c, "warn", "2 unavailable.", "light.a,light.b"), c);
 c = check({ "light.a": "on", "light.b": "unavailable" }, "lights");
@@ -72,8 +72,8 @@ for (const [name, retention] of [["not said by the server", null], ["kept for ev
   ck(`  ...${name}: as before`, recap({ retention }).includes("**0** with work done, **0** with no action"));
 said = recap({ month: "2025-11" });
 ck("  ...past all: neither count, nor the tickets', and no \"No maintenance\" or \"No spend recorded\"", !/No maintenance recorded|No spend recorded|Faults closed this month:|Tickets closed this month/.test(said)
-   && said.includes("older than 365 days are no longer kept") && said.includes("Work older than 365 days is no longer kept")
-   && said.includes("Spend older than 365 days is no longer kept"), said);
+   && said.includes("older than 365 days are no longer kept") && said.includes("Work older than 365 days is not retained")
+   && said.includes("Spend older than 365 days is not retained"), said);
 // December begins 31 days before this 1 January (the villa's midnight): held whole on the 90th day after it began, not the 91st
 const begins = monthBounds("2026-12").start, whole = (days) => recap({ month: "2026-12", now: begins + days * DAY_MS }).includes("with no action\n");
 ck("  ...the edge: whole 90 days after the month began, no longer a day later", whole(90) && !whole(91), [whole(90), whole(91)]);

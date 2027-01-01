@@ -106,7 +106,7 @@ export type HistoryStatus = "loading" | "ready" | "failed";
  *  device group said it while still loading (2.496.188). */
 export function emptyHistoryText(status: HistoryStatus): string | null {
   if (status === "loading") return null;
-  return status === "failed" ? "Couldn't load this history." : "Not enough history yet.";
+  return status === "failed" ? "History could not be loaded." : "Insufficient History Data";
 }
 
 /** Sum of a totals series (rain, energy) — or undefined when there is

@@ -189,8 +189,8 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
       {tickets.length === 0 && (
         // THE Cockpit card, as every other (owner, 2026-10-22)
         <RecordCard lead={<Wrench size={16} className="muted" aria-hidden="true" />} title={<span className="with-tip">
-          No ticket in progress
-          <InfoTip label="About tickets">A fault in Inbox › Open issues becomes a ticket only when you press Open Ticket on its card.</InfoTip>
+          No Tickets in Progress
+          <InfoTip label="Ticket Information">A fault in Inbox › Open Issues becomes a ticket only when Open Ticket is selected on its card.</InfoTip>
         </span>} />
       )}
       {tickets.length > 0 && <div className="fm-list">{paged.page.map(ticket)}</div>}
@@ -205,8 +205,8 @@ export default function TicketsTab({ onOpenEntity, deviceOptions, landing, onLan
         </InView>
       ))}</div>}
 
-      <FoldedList title="Closed" rows={closed} empty="No ticket closed yet." show={closedShow} form={editor.inRow((t: FmTicket) => [t.id, `closed:${t.id}`])}
-        tip="Finished tickets, the latest closed first. A ticket reopened is a fault again, in Inbox › Open issues; one VESTA cleared by itself is a ticket in progress again.">
+      <FoldedList title="Closed" rows={closed} empty="No Records Available" show={closedShow} form={editor.inRow((t: FmTicket) => [t.id, `closed:${t.id}`])}
+        tip="Closed tickets, most recent first. A reopened ticket reverts to a fault in Inbox › Open Issues; a ticket cleared automatically by VESTA reverts to a ticket in progress.">
         {(t) => (
           // reopened, it is a fault again, back in Open issues, or a ticket again (closedTold) (the VESTA Agent reads it, never guesses)
           <InView key={t.id} active={isShown([t])}>

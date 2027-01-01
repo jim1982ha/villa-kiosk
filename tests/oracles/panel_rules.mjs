@@ -31,7 +31,7 @@ ck("the nearest level to 55% of three is Medium (67 is nearer than 33)", R.neare
 ck("  ...none reported, none chosen", R.nearestLevel(five, undefined) === undefined);
 
 // Cover
-ck("a cover at 40% reads Partially open (40%)", R.coverStateLabel("open", 40) === "Partially open (40%)");
+ck("a cover at 40% reads Partially Open (40%)", R.coverStateLabel("open", 40) === "Partially Open (40%)");
 ck("  ...at 100% Open, without a position Open, closed Closed, moving is HA's word",
    R.coverStateLabel("open", 100) === "Open" && R.coverStateLabel("open", undefined) === "Open" && R.coverStateLabel("closed", 0) === "Closed" && R.coverStateLabel("opening", 20) === "opening");
 
@@ -280,7 +280,7 @@ ck("the light's sliders and the cover's follow the device (useLiveDraft, one set
      !!quietSeen && quietSeen["lock.x"] === Date.parse(quiet.leftAt), quietSeen);
   const had = missingAdvice(true, seen);
   ck("  ...the window says when, to check the villa's system, and Edit if it comes back renamed; never the 3D model",
-     had.includes(`missing since ${momentText(t0 + 10 * M)}`) && /check that it is still connected there/.test(had) && /another name.*Edit/.test(had)
+     had.includes(`missing since ${momentText(t0 + 10 * M)}`) && /Verify that it is still connected/.test(had) && /another name.*Edit/.test(had)
      && !/3D model/.test(had), had);
   const hadGone = missingAdvice(false, seen);
   ck("  ...with no 3D object: when, and that it went in the villa's system; no Edit",
