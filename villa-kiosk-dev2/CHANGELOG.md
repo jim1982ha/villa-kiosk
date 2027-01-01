@@ -1,3 +1,12 @@
+## 2.496.1145
+
+- **What you type in the Cockpit is no longer lost without a question.** Opening another form, changing the page, or
+  tapping a device's name or a figure at the top of Schedule now asks "Discard what you typed?" first. Nothing is asked
+  when you typed nothing.
+- **An Edit form stays open while its list changes.** When a ticket is sorted elsewhere or moves to Closed, the page
+  follows the form you are filling in.
+- **One form open at a time in a list.** Opening a second one closes the first, and asks if you had typed in it.
+
 ## 2.496.1144
 
 - **Clear is green, detected is red.** A motion, presence, sound or vibration sensor is green while it sees nothing and red when it detects something; the camera's bar, cone and frame, and the glow of a room where someone is seen, follow. Doors, locks and switches keep their colours.
