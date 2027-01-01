@@ -1,3 +1,10 @@
+## 2.496.1146
+
+- **VESTA uses one formal wording on every screen:** short labels, one name for each thing, and messages that state what
+  happened and what to do. For example "Report a problem" is now "Report a Fault", and "Try again" is now "Retry".
+- **Nothing else changes:** the same buttons at the same places, the same settings, the same records. The Telegram alerts
+  keep their wording.
+
 ## 2.496.1145
 
 - **What you type in the Cockpit is no longer lost without a question.** Opening another form, changing the page, or
