@@ -12,7 +12,7 @@ const { cockpitCard, foldWords, cardsSayState, alertCovers } = await import("@/c
 const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
 const { devicesOf } = await import("../consistency/devices.mjs");
 const { cockpitButtonFor } = await import("../consistency/cockpitButton.mjs");
-const { ticketsByDevice, openCounts, recordWorkKey, offersTicket, overviewActions } = await import("@/fm/deviceWork");
+const { ticketsByDevice, recordWorkKey, offersTicket, overviewActions } = await import("@/fm/deviceWork");
 
 const ent = (id, state) => ({ entity_id: id, state, attributes: {}, last_changed: "2026-10-25T08:00:00Z", last_updated: "" });
 const old = new Date(Date.now() - 400 * 864e5).toISOString();
@@ -139,7 +139,8 @@ ck("  ...nothing wrong: no mark, no sign, no card", E.mark === null && E.sign ==
   const taken = [{ ...ticket("t7", id, "Old lock rattles"), status: "in_progress" }, { ...ticket("t8", id, "Old lock sticks"), status: "in_progress" }];
   const tabCards = ticketsByDevice(taken, devices.cardOfRecord);
   ck("  ...its tickets in progress: each a card of its own on the Tickets tab, as in Open issues, and counted so",
-     tabCards.length === 2 && openCounts(taken, devices.cardOfRecord).tickets === 2
+     tabCards.length === 2 && attentionFor({ devices, ...attentionOf({ devices, entities, entityMap, resolvedRooms: {},
+       fmData: { ...EMPTY_FM_DATA, tickets: taken } }) }, () => true).openWork.tickets.length === 2
        && recordWorkKey(fmData.tickets[0], devices.cardOfRecord) === att.attentionGroups.find((g) => g.title === "Old lock battery low")?.key,
      { tab: tabCards.map((c) => c.key), open: att.attentionGroups.map((g) => g.key) });
   const pill = recordDevicePill(taken[0], { devices, entityMap, entities, resolvedRooms: { [id]: "Cellar" } });

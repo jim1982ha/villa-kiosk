@@ -68,7 +68,7 @@ console.log("  the Recap's checks (owner, 2026-11-04: \"Doors locked · 1 unlock
     const entities = ent(changed);
     const problems = { devices, ...attentionOf({ devices, entities, entityMap: { "switch.pump": { entityId: "switch.pump", type: "switch" } },
       resolvedRooms: {}, fmData: fm(t) }) };
-    const r = buildReadiness(entities, fm(t), attentionFor(problems, () => true), {});
+    const r = buildReadiness(entities, attentionFor(problems, () => true), {});
     return r.checks.find((c) => c.id === "devices-online");
   };
   const before = recap(held, "2026-11-01T01:00:00.000Z"), after = recap(held, "2026-11-02T11:00:00.000Z");
@@ -81,7 +81,7 @@ console.log("  the Recap's checks (owner, 2026-11-04: \"Doors locked · 1 unlock
     const t = { ...held, entityId: "lock.door" };
     const problems = { devices, ...attentionOf({ devices, entities, entityMap: { "lock.door": { entityId: "lock.door", type: "lock" } },
       resolvedRooms: {}, fmData: fm(t) }) };
-    return buildReadiness(entities, fm(t), attentionFor(problems, () => true), {}).checks.find((c) => c.id === "locks");
+    return buildReadiness(entities, attentionFor(problems, () => true), {}).checks.find((c) => c.id === "locks");
   };
   ck("  ...the door closed Not a problem, unlocked since before: no \"1 unlocked\"; unlocked again after it: counted",
      door("unlocked", "2026-11-01T01:00:00.000Z")?.state !== "warn" && door("unlocked", "2026-11-02T11:00:00.000Z")?.detail === "1 unlocked.",

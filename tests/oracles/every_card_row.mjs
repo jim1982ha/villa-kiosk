@@ -218,9 +218,9 @@ ck("each kind that has a state says it; a ticket's, its stage, who took it its w
   // owner, 2026-11-05: Open issues red, then amber, then grey; within a colour, as grouped. ⚠️ NO TICKET THERE (owner,
   // 2026-12-14: a ticket lives in the Tickets tab alone): the card of a ticket in progress, the "handled" one, is not listed
   const { cockpitIssues } = await import("@/config/cockpitIssues");
-  const { withoutTickets } = await import("@/config/attention");
+  const { withoutTickets, attentionFor } = await import("@/config/attention");
   const groups = groupAttention(withoutTickets(items));
-  const open = cockpitIssues({ attentionItems: items, devices, raises: () => true },
+  const open = cockpitIssues(attentionFor({ attentionItems: items, devices }, () => true),
     { fmData, cadence: null, now: new Date(now), entities, entityMap, resolvedRooms }).open;
   const RANK = { danger: 0, warn: 1, lost: 2, handled: 3 };
   const tones = open.map((c) => c.tone), kept = (t) => open.filter((c) => c.tone === t).map((c) => c.key).join()

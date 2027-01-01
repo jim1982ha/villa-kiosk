@@ -13,12 +13,18 @@
 // fault from the report silently, and "a fault wrongly shown as open is a
 // question someone asks; a fault wrongly shown as resolved is one nobody ever
 // asks again."
-const { ticketStats, isTicketOpen, isTicketResolved, stageOf } = await import("@/fm/fmEngine");
-// what is OPEN is counted per device card (deviceWork.openCounts — the Tickets tab's unit, the recap's since
+const { ticketStats, isTicketResolved, stageOf } = await import("@/fm/fmEngine");
+// what is OPEN is counted per device card (attention.openWork — the Tickets tab's unit, the recap's since
 // 2.496.427); ticketStats keeps only the per-record figures (resolved, the mean). One record per device here.
-const { openCounts } = await import("@/fm/deviceWork");
-const byRecord = (id) => id;
-const open = (tickets) => openCounts(tickets.map((x, i) => ({ ...x, id: `t${i}`, entityId: `x.t${i}` })), byRecord);
+const { attentionOf, openWork } = await import("@/config/attention");
+const { EMPTY_FM_DATA } = await import("@/fm/fmTypes");
+const { devicesOf } = await import("../consistency/devices.mjs");
+const open = (tickets) => {
+  const fmData = { ...EMPTY_FM_DATA, tickets: tickets.map((x, i) => ({ ...x, id: `t${i}`, entityId: `x.t${i}`, photoIds: [] })) };
+  const { attentionItems, clearing } = attentionOf({ devices: devicesOf(), entities: {}, entityMap: {}, resolvedRooms: {}, fmData });
+  const w = openWork(attentionItems, clearing);
+  return { faults: w.faults.length, tickets: w.tickets.length };
+};
 
 let fail = 0;
 const eq = (name, got, want) => {
@@ -40,19 +46,9 @@ for (const bad of ["", "  ", "unknown", "REOPENED", "closed?", null, undefined])
   eq(`status ${JSON.stringify(bad)} → open`, [open([t(bad)]).faults, ticketStats([t(bad)]).resolved, stageOf(t(bad))], [1, 0, "fault"]);
 }
 
-console.log("\n  the two predicates agree with the tally:");
-// ⚠️ THREE OWNERS OF ONE QUESTION MUST NOT DISAGREE. isTicketOpen and
-// isTicketResolved are read by FaultsTab, the Cockpit list and readiness;
-// ticketStats is read by the report. A ticket both or neither predicate claims
-// would be counted differently by different screens.
-for (const st of ["open", "in_progress", "resolved", "", "garbage"]) {
-  const tk = t(st);
-  eq(`${JSON.stringify(st)} is open xor resolved`,
-     isTicketOpen(tk) !== isTicketResolved(tk), true);
-}
-eq("what the predicates call open is what the tally calls open",
-   open([t("open"), t("garbage"), t("resolved")]).total,
-   [t("open"), t("garbage"), t("resolved")].filter(isTicketOpen).length);
+console.log("\n  what is not resolved is what the tally calls open:");
+const mixed = [t("open"), t("garbage"), t("in_progress"), t("resolved")];
+eq("two faults and a ticket, the resolved one aside", [open(mixed), mixed.filter((x) => !isTicketResolved(x)).length], [{ faults: 2, tickets: 1 }, 3]);
 
 console.log(`\n${fail ? `❌ ${fail} failed` : "✅ no fault leaves the report by bad data"}`);
 process.exit(fail ? 1 : 0);

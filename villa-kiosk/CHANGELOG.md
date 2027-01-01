@@ -1,3 +1,12 @@
+## 2.496.1138
+
+- **The Schedule tab and the monthly Recap count the same open faults as Cockpit › Open issues.** A fault whose device
+  reads right again, or one expected for now, was still "1 open fault" there.
+- **Readiness no longer says "No open faults or tickets" while a ticket is in progress** on a device that reads right
+  again: it says "1 ticket in progress", as the Tickets tab does.
+- **A device's window shows a ticket once.** When its device turned red, the same ticket was there twice. It stays on the
+  red card, with Done, Edit Ticket and Need help. A Close form you are filling in stays open until you save or cancel it.
+
 ## 2.496.1137
 
 - On a computer, the smallest words (chart axes, counts, small labels) are a little larger: 12px, as on a phone or tablet already. The letters of a profile are 12px everywhere.

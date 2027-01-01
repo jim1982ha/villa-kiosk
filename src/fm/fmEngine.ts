@@ -256,7 +256,7 @@ export function projectedSpend(
 }
 
 /** The figures that are PER RECORD — a repair's time, the closed ones. What is OPEN is counted per DEVICE card, as
- *  the Overview and the Tickets tab draw it (deviceWork.openCounts) — the recap's "Open" line read this per record
+ *  the Overview and the Tickets tab draw it (config/attention.openWork) — the recap's "Open" line read this per record
  *  while its own readiness section and the Tickets tab counted cards (architecture review, 2026-10-19). */
 interface TicketStats {
   resolved: number;
@@ -292,10 +292,6 @@ export function isTicketResolved(t: { status?: FmTicket["status"] }): boolean {
   return t.status === "resolved";
 }
 
-export function isTicketOpen(t: { status?: FmTicket["status"] }): boolean {
-  return !isTicketResolved(t);
-}
-
 /** Where a record stands (owner, 2026-10-14): a FAULT waits on the Overview until someone takes it on, then it is a
  *  TICKET (the Tickets tab), then CLOSED. ONE answer for every screen and count.
  *  ⚠️ SEVEN SCREENS DECIDED IT EACH (architecture review, 2026-10-14): a record with a status this build does not know
@@ -308,7 +304,7 @@ export function stageOf(t: { status?: FmTicket["status"] }): FmStage {
 }
 
 /** How many records stand at each stage now (stageOf): the faults nobody has taken on, the tickets in progress, the
- *  closed ones. Per RECORD: the screens count open work per device card (deviceWork.openCounts); this is the tablet's
+ *  closed ones. Per RECORD: the screens count open work per device card (config/attention.openWork); this is the tablet's
  *  log, which counts what the store holds. ⚠️ Its "open tickets" counted every record not closed, the faults among them
  *  (architecture review round 13). */
 export function recordsByStage(records: readonly { status?: FmTicket["status"] }[]): Record<FmStage, number> {
@@ -616,7 +612,7 @@ function closeStats(lives: readonly RecordLife[], window: TicketWindow | undefin
   for (const l of lives) {
     // ⚠️ AN UNKNOWN STATUS COUNTS AS OPEN (stageOf). A bare `else` once counted ANY row whose status was missing,
     // empty or corrupt as RESOLVED — a fault silently removed from the facility report by bad data, the one
-    // direction this must never fail in. The open ones are deviceWork.openCounts', per device.
+    // direction this must never fail in. The open ones are config/attention.openWork's, per device.
     if (l.stage !== "closed") continue;
     if (window) {
       const closedAt = Date.parse(l.closing?.at ?? l.resolvedAt ?? "");

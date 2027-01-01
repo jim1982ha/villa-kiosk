@@ -43,7 +43,7 @@ ck("  ...(the device alone read the first lamp, off: the tile said \"All Off\")"
 ck("the Lights tile counts each lamp: the bottom one is on", lightsTile(entities, { has: devices.hasPart }) === "1 On",
    lightsTile(entities, { has: devices.hasPart }));
 ck("  ...and not the lamp the owner dismissed", !devices.hasPart(GONE));
-const ready = buildReadiness(entities, EMPTY_FM_DATA, { devices, attentionItems: [] }, entityMap);
+const ready = buildReadiness(entities, { devices, attentionItems: [], openWork: { faults: [], tickets: [] } }, entityMap);
 const lights = ready.checks.find((c) => c.id === "lights");
 ck("\"Lights off before arrival\" names the lamp still on", lights?.detail === "1 still on." && lights.entityIds.join() === BOTTOM,
    lights);
@@ -85,7 +85,7 @@ console.log("\n  a device is the kind the owner placed it as, on the tiles, thei
   ck("a switch placed as a lock is the Locks tile's, a switch placed as an A/C the AC tile's",
      tile(on, "locks")?.entityIds.join() === GATE && tile(on, "climate")?.entityIds.join() === AC,
      [tile(on, "locks")?.entityIds, tile(on, "climate")?.entityIds]);
-  const ready = buildReadiness(on, EMPTY_FM_DATA, { devices: own, attentionItems: [] }, map);
+  const ready = buildReadiness(on, { devices: own, attentionItems: [], openWork: { faults: [], tickets: [] } }, map);
   const check = (id) => ready.checks.find((c) => c.id === id);
   ck("the readiness report agrees: the placed light still on, the placed lock its door, the placed A/C its unit",
      check("lights")?.detail === "1 still on." && check("lights").entityIds.join() === RELAY
@@ -112,7 +112,7 @@ console.log("\n  a switch placed as a lock: its badge, its window, the Locks til
     const win = deviceWindowState("lock", entities[GATE], map[GATE], statusRule({}));
     const look = deviceLook(GATE, storeLookSource(entities, { entityMap: map, ...lookMarks(NO_MARKS) }));
     const tile = deriveTiles(entities, map, {}, { has: () => true, controls: () => true }, null, own).find((t) => t.kind === "locks");
-    const ready = buildReadiness(entities, EMPTY_FM_DATA, { devices: own, attentionItems: [] }, map).checks.find((c) => c.id === "locks");
+    const ready = buildReadiness(entities, { devices: own, attentionItems: [], openWork: { faults: [], tickets: [] } }, map).checks.find((c) => c.id === "locks");
     const gateMap = onTheMap({ sceneEntityIds: new Set([GATE]), entityMap: map, inHa: (id) => id in entities, hidden: new Set(), dismissed: new Set() });
     const onlyOn = deviceAccess({ role: "owner", entityMap: map, entities, map: gateMap, marks: NO_MARKS, onlyOn: true }).onMap(GATE);
     return { badge: look.face, pill: win.pill.text, buttons: lockButtons(win.bolt).join(),

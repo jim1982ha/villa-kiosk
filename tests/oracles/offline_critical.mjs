@@ -188,7 +188,7 @@ console.log("  a critical door UNLOCKED is red on every surface, an ordinary one
      cards.join(" | ") === "Front door: alarm Unlocked", cards);
   const button = cockpitButtonFor(view, { entities: ents, entityMap: map });
   ck("  ...the top bar's Cockpit button counts it, pulsing, as for a leak", button.count === 1 && button.level === "danger", button);
-  const recap = buildReadiness(ents, EMPTY_FM_DATA, view, map).checks.find((c) => c.id === "locks");
+  const recap = buildReadiness(ents, view, map).checks.find((c) => c.id === "locks");
   ck("  ...and the Recap's \"Doors locked\" fails (red), its words unchanged",
      recap?.state === "fail" && recap.detail === "2 unlocked.", recap);
 }

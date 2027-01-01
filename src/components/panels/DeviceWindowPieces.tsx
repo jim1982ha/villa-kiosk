@@ -13,14 +13,14 @@
 import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Pencil, TriangleAlert } from "lucide-react";
 import WorkButtons, { CardStage, WorkButton, useCardWork } from "@/components/fm/WorkButtons";
-import { deviceTickets, helpAsked, offersTicket, ticketActions, workRecord } from "@/fm/deviceWork";
-import type { FmTicket } from "@/fm/fmTypes";
+import { helpAsked, ticketActions, workRecord } from "@/fm/deviceWork";
 import { useFmData } from "@/fm/FmDataContext";
 import Button from "@/components/common/Button";
 import { usePanelActions } from "./PanelActionsContext";
-import { cardFocused, lateTaskLink, lateTasksOn, type LateTask } from "@/config/attention";
+import { lateTaskLink, type LateTask } from "@/config/attention";
+import { deviceWindow, drawnLines, type CaseLine, type DeviceWindow } from "@/config/deviceWindow";
 import { useVillaAttention } from "@/components/cockpit/useVillaAttention";
-import { cardFace, cardsSayState, foldWords, ticketSaysState, type CardView } from "@/config/cockpitCard";
+import { cardFace, foldWords } from "@/config/cockpitCard";
 import { FoldToggle } from "@/components/common/FoldedList";
 import { useVillaModel } from "@/config/VillaModel";
 import { useAnnouncements } from "@/messages/AnnouncementsContext";
@@ -40,39 +40,27 @@ export function DeviceIssues({ onOpen }: {
   onOpen?: (open: boolean) => void;
 } = {}) {
   const { faults } = usePanelActions();
-  const cards = useDeviceIssueCards();
-  const late = useDeviceLateTasks();
-  const tickets = useDeviceTickets();
+  const { lines, late } = useDeviceWindow();
   if (!faults) return null;
   // folded again for another device (its window opened from this one)
   return <>
-    {(cards.length > 0 || tickets.length > 0)
-      && <DeviceCards key={faults.ids.join("|")} cards={cards} tickets={tickets} faults={faults} onOpen={onOpen} />}
+    {lines.length > 0 && <DeviceCards key={faults.ids.join("|")} lines={lines} faults={faults} onOpen={onOpen} />}
     {late.length > 0 && <LateTaskLinks tasks={late} open={faults.openSchedule} />}
   </>;
 }
 
-/** The late tasks of the open window's device and its linked entity, as this profile's Open issues count them
- *  (attention.lateTasksOn): what its amber "!" says. */
-function useDeviceLateTasks(): LateTask[] {
+/** What the open window says of its device and its linked entity (config/deviceWindow); nothing for a profile that does not
+ *  manage Facility work. */
+function useDeviceWindow(): DeviceWindow {
   const { faults } = usePanelActions();
+  const { waitingCards } = useAnnouncements();
   const { attentionItems } = useVillaAttention();
-  const { deviceOf } = useVillaModel().devices;
-  const key = faults?.ids.join("|") ?? "";
-  return useMemo(() => (key ? lateTasksOn(attentionItems, key.split("|"), deviceOf) : []), [attentionItems, deviceOf, key]);
-}
-
-/** The open window's device's tickets in progress (deviceWork.deviceTickets), each a folded card (DeviceCards); none for a profile that does not manage Facility work. */
-function useDeviceTickets(): FmTicket[] {
-  const { faults } = usePanelActions();
   const { data } = useFmData();
-  const { cardOfRecord, deviceOf } = useVillaModel().devices;
+  const { devices } = useVillaModel();
+  const cardOf = useTicketView();
   const key = faults?.ids.join("|") ?? "";
-  return useMemo(() => {
-    if (!key) return [];
-    const ids = key.split("|");
-    return deviceTickets(data.tickets, cardOfRecord, (device) => cardFocused(device, ids, deviceOf));
-  }, [data.tickets, cardOfRecord, deviceOf, key]);
+  return useMemo(() => deviceWindow(key ? key.split("|") : [], { cards: waitingCards, records: data.tickets, cardOf, attentionItems, devices }),
+    [key, waitingCards, data.tickets, cardOf, attentionItems, devices]);
 }
 
 /** ⚠️ A LATE TASK IS A LINK (owner, 2026-12-14: one card per case, a task's on the Schedule tab; "there can be links of
@@ -91,30 +79,11 @@ function LateTaskLinks({ tasks, open }: { tasks: readonly LateTask[]; open: () =
   );
 }
 
-/** The Inbox's open issue cards of the open window's device and its linked entity; none for a profile that does not
- *  manage Facility work. DeviceIssues draws them; the footer's Open Ticket gives way to them (OpenTicketButton). */
-function useDeviceIssueCards(): CardView[] {
-  const { faults } = usePanelActions();
-  const { waitingCards } = useAnnouncements();
-  const { deviceOf } = useVillaModel().devices;
-  const key = faults?.ids.join("|") ?? "";
-  return useMemo(() => (key
-    ? waitingCards.filter((c) => cardFocused(c.entityId, key.split("|"), deviceOf)) : []),
-  [waitingCards, deviceOf, key]);
-}
-
-/** Does the window's issue line (DeviceIssues, from the same cards), folded as it is drawn, say `entityId`'s lost
- *  contact or alarm in `words` already (cockpitCard.cardsSayState)? Then the window draws no second pill of it; never for
- *  a profile that sees no issue line (no cards). */
+/** Do the window's lines, folded as they are drawn, say `entityId`'s lost contact or alarm in `words` already
+ *  (DeviceWindow.says)? Then the window draws no second pill of it; never for a profile that sees no line. */
 export function useIssueLineSays(kind: "unavailable" | "alarm", entityId: string | undefined, words: string): boolean {
-  const cards = useDeviceIssueCards();
-  const tickets = useDeviceTickets();
-  const viewOf = useTicketView();
-  const { deviceOf } = useVillaModel().devices;
-  if (!entityId) return false;
-  // ...nor when its ticket's folded line says it ("Unavailable, Ticket in progress · …")
-  return cardsSayState(cards, kind, entityId, words)
-    || tickets.map(viewOf).some((v) => cardFocused(v.entityId, [entityId], deviceOf) && ticketSaysState(v, words));
+  const { says } = useDeviceWindow();
+  return !!entityId && says(kind, entityId, words);
 }
 
 /** ⚠️ ONE LINE UNTIL ASKED (owner, 2026-12-06: "collapse the ticket/fault card (to only show 1 liner) in the device
@@ -124,17 +93,18 @@ export function useIssueLineSays(kind: "unavailable" | "alarm", entityId: string
  *  a card … the header shall be the same colour as a opened ticket"): each ticket in progress is a line of its own, in its
  *  card's strip colour (RecordCard.stripTone) with its card's icons; open, the Tickets tab's own card (TicketCard) and
  *  its buttons, its Edit opening its form there. */
-function DeviceCards({ cards, tickets, faults, onOpen }: {
-  cards: CardView[]; tickets: readonly FmTicket[]; faults: NonNullable<ReturnType<typeof usePanelActions>["faults"]>;
+function DeviceCards({ lines: all, faults, onOpen }: {
+  lines: readonly CaseLine[]; faults: NonNullable<ReturnType<typeof usePanelActions>["faults"]>;
   onOpen?: (open: boolean) => void;
 }) {
   // ONE carrier per window, as one per Inbox: a second card's question puts the first one's buttons back
   const work = useCardWork();
-  const viewOf = useTicketView();
+  const formOf = (ticket: string) => `ticket:${ticket}`;
+  const lines = drawnLines(all, (ticket) => work.staging?.key === formOf(ticket));
   /** The line open: "issues", a ticket's id; null: all folded. */
   const [shown, setShown] = useState<string | null>(null);
   // a line that went (its issue closed, its ticket finished) is not open
-  const open = shown === "issues" ? cards.length > 0 : tickets.some((t) => t.id === shown);
+  const open = lines.some((l) => l.key === shown);
   const toggle = (line: string) => work.guarded(() => setShown((s) => (s === line ? null : line)));
   // a line that went is folded for good: a new issue later does not open unasked
   useEffect(() => { if (!open) setShown(null); }, [open]);
@@ -143,18 +113,20 @@ function DeviceCards({ cards, tickets, faults, onOpen }: {
   useEffect(() => () => onOpen?.(false), [onOpen]);
   return (
     <div className="panel-issues">
-      {cards.length > 0 && (
-        <FoldToggle open={shown === "issues"} onToggle={() => toggle("issues")} className="panel-issue-fold">
-          <TriangleAlert size={16} className="cockpit-attention-warn" aria-hidden="true" />
-          <span className="panel-issue-fold-words">{foldWords(cards)}</span>
-        </FoldToggle>
-      )}
-      {shown === "issues" && cards.map((c) => (
-        <CockpitAttentionRow key={c.key} card={c} canManage work={work} onOpenEntity={faults.open}
-          onEditTicket={faults.editTicket} onRaiseTicket={faults.raiseTicket} />
-      ))}
-      {tickets.map((t) => {
-        const view = viewOf(t), face = cardFace(view), records = [workRecord(t)];
+      {lines.map((line) => {
+        if (line.kind === "issues") return (
+          <Fragment key={line.key}>
+            <FoldToggle open={shown === line.key} onToggle={() => toggle(line.key)} className="panel-issue-fold">
+              <TriangleAlert size={16} className="cockpit-attention-warn" aria-hidden="true" />
+              <span className="panel-issue-fold-words">{foldWords(line.cards)}</span>
+            </FoldToggle>
+            {shown === line.key && line.cards.map((c) => (
+              <CockpitAttentionRow key={c.key} card={c} canManage work={work} onOpenEntity={faults.open}
+                onEditTicket={faults.editTicket} onRaiseTicket={faults.raiseTicket} />
+            ))}
+          </Fragment>
+        );
+        const { ticket: t, card: view } = line, face = cardFace(view), records = [workRecord(t)];
         return (
           <Fragment key={t.id}>
             <FoldToggle open={shown === t.id} onToggle={() => toggle(t.id)}
@@ -167,9 +139,9 @@ function DeviceCards({ cards, tickets, faults, onOpen }: {
             {shown === t.id && (
               <div>
                 <TicketCard ticket={t} onOpenEntity={() => work.guarded(() => faults.showTicket(t.id))}
-                  actions={<WorkButtons actions={ticketActions(records)} cardKey={`ticket:${t.id}`} work={work} asked={helpAsked(records)}
+                  actions={<WorkButtons actions={ticketActions(records)} cardKey={formOf(t.id)} work={work} asked={helpAsked(records)}
                     onOpen={(go) => (go.to === "raiseTicket" ? faults.raiseTicket(go.id) : faults.editTicket(go.id))} />} />
-                <CardStage work={work} holds={(key) => key === `ticket:${t.id}`} />
+                <CardStage work={work} holds={(key) => key === formOf(t.id)} />
               </div>
             )}
           </Fragment>
@@ -193,14 +165,11 @@ export function EditButton({ on, style }: { on?: "photo"; style?: CSSProperties 
  *  Cockpit's cards call Open Ticket): the one WorkButton, the Cockpit's icon, words and look, opening "Open a ticket"
  *  pointed at this device, in the card's footer (none over a video: owner, 2026-12-06, "Remove the Open Ticket button").
  *  ⚠️ NOT BESIDE THE ISSUE CARD (UX review, 2026-12-06: the Gate's card said Edit Ticket and the footer Open Ticket for
- *  the one ticket in progress): it leaves the ticket to the card (DeviceIssues, drawn by the same frame) while one offers
- *  Open Ticket or Edit Ticket (deviceWork.offersTicket). */
+ *  the one ticket in progress): it leaves the ticket to the lines above (DeviceWindow.needsOpenTicket). */
 export function OpenTicketButton() {
   const { may, onReportFault } = usePanelActions();
-  const cards = useDeviceIssueCards();
-  const tickets = useDeviceTickets();
+  const { needsOpenTicket } = useDeviceWindow();
   if (!may.reportFault) return null;
-  // ...nor beside its tickets' cards (DeviceCards)
-  if (tickets.length > 0 || cards.some((c) => c.lines.some((l) => offersTicket(l.actions)))) return null;
+  if (!needsOpenTicket) return null;
   return <WorkButton kind="raiseTicket" onClick={onReportFault} />;
 }

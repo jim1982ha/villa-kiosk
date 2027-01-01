@@ -22,8 +22,8 @@ const answer = (bytes, percent) => parseRecordSizes({ records: [
   rec("The shared rooms", 100_000, 1_000_000, 10),
   rec("VESTA's messages", 2_090_000, 2_100_000, 99, true),
 ] });
-const view = { devices: noDevices, attentionItems: [] };
-const page = (sizes) => buildReadiness({}, EMPTY_FM_DATA, view, {}, sizes);
+const view = { devices: noDevices, attentionItems: [], openWork: { faults: [], tickets: [] } };
+const page = (sizes) => buildReadiness({}, view, {}, sizes);
 const check = (sizes) => page(sizes).checks.find((c) => c.id === "records");
 
 console.log("  the records' check, from both sides of 75%, amber up to full:");
@@ -66,7 +66,7 @@ ck("  ...only records that drop their oldest: no check either",
 console.log("  the page only, never the saved documents:");
 const withSizes = page(answer(LIMIT, 100)), without = page(null);
 const docs = (readiness) => ({ fm: EMPTY_FM_DATA, terms: NO_FM_TERMS, readiness, villaName: "V",
-  now: Date.parse("2026-12-17T10:00:00Z"), cardOfRecord: () => undefined });
+  now: Date.parse("2026-12-17T10:00:00Z"), openWork: view.openWork });
 // the clock's "Generated:" line aside (two builds may straddle a minute)
 const stamped = (doc) => doc.replace(/^\*\*Generated:\*\*.*$/m, "");
 const snap = (r) => stamped(DOCUMENT_KINDS.readiness.build(docs(r), "2026-12")), recap = (r) => stamped(DOCUMENT_KINDS.recap.build(docs(r), "2026-12"));

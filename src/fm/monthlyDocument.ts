@@ -14,6 +14,7 @@
 import { momentText } from "@/utils/dateText";
 import { monthKey, monthLabel } from "./fmEngine";
 import { localMonthStart } from "@/utils/localDay";
+import type { OpenWork } from "@/config/attention";
 import type { FmData, FmSavedDocument, FmTerms } from "./fmTypes";
 import { forDocuments, type ReadinessResult } from "./readiness";
 import { buildMonthlyRecap, buildReadinessSnapshot } from "./fmDocuments";
@@ -38,8 +39,8 @@ export interface DocumentInputs {
   villaName: string;
   /** The moment of the document; absent: the clock when it is made (a document is of the moment someone asked). */
   now?: number;
-  /** The device a record's card is filed under (VillaDevices.cardOfRecord) — open work counted per card, as drawn. */
-  cardOfRecord: (field: string) => string | undefined;
+  /** What is open for the profile looking, per card (attention.openWork). */
+  openWork: OpenWork;
 }
 
 interface DocumentKindInfo {
