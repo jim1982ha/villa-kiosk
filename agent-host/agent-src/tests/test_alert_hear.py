@@ -104,6 +104,21 @@ def test_a_repeat_after_not_a_problem_is_recorded_only(tmp_path):
     assert W.stage(inc, at(40 * 60)) == W.LASTING
 
 
+def test_not_a_problem_ends_when_the_problem_gets_worse(tmp_path):
+    # 2027-01-01: a mains overload closed "Not a problem" as a P2 rose to a P1 in the same run: the card stayed closed
+    store = store_of(tmp_path)
+    iid = opened(store)                                               # a P2
+    W.close(store, iid, Incident.DONE, at(5).isoformat(), by=NOT_A_PROBLEM, reply="Not a problem on Telegram (JM)")
+    for same_or_lower in ("P2", "P3", None):
+        assert W.hear(store, event(), at(10), sev=same_or_lower).verdict == W.LASTING
+    assert W.hear(store, event(), at(15), opens=lambda: False, sev="P1").verdict == W.HELD_OFF   # maintenance mode
+    assert store.incident(iid)["closed_at"]
+    h = W.hear(store, event(message="Power cut likely"), at(20), sev="P1")
+    inc = store.incident(iid)
+    assert (h.verdict, h.incident["id"]) == (W.RISEN, iid) and inc["closed_at"] is None and inc["count"] == 2
+    assert notes_of(inc)["message"] == "Power cut likely" and Notes.LASTING not in notes_of(inc)
+
+
 # ------------------------------------------------------------------------------------------- an end of its open alert
 def test_an_all_clear_of_its_open_alert_clears_and_the_desk_closes_it(tmp_path):
     store = store_of(tmp_path)

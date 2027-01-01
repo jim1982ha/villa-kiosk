@@ -241,6 +241,21 @@ def test_a_lasting_repeat_after_not_a_problem_never_reaches_the_card_as_a_new_me
     assert agent.thread.shown(1)[FM_CHAT]["mid"] == 500 and len(agent.tg.sent) == sent
 
 
+def test_not_a_problem_on_a_p2_reopens_its_card_when_it_becomes_a_p1(agent):
+    # 2027-01-01: the facility manager closed a P2 "Not a problem", the same run rose to a P1: the card stayed closed,
+    # struck through, without buttons. It opens again under its number, for the owner too, rung once
+    rule(agent, "opened", 1, 500, priority="P2", chat=FM_CHAT)
+    run(agent.on_ha_event("telegram_callback", {"id": "cb", "data": "i:1:not_a_problem", "chat_id": FM_CHAT,
+                                                "user_id": FM, "message": {"message_id": 500, "chat": {"id": FM_CHAT}},
+                                                "bot": BOT}))
+    sent = len(agent.tg.sent)
+    rule(agent, "opened", 1, 501, priority="P1", chat=FM_CHAT)
+    assert "#1-P1" in card(agent, FM_CHAT) and "Now P1" in bottom(card(agent, FM_CHAT)) and "<s>" not in card(agent, FM_CHAT)
+    shown = agent.thread.shown(1)
+    assert shown[FM_CHAT]["mid"] == 501, "the villa's own P1 message becomes the card: the phone rings once"
+    assert [s[0] for s in agent.tg.sent[sent:]].count(FM_CHAT) == 0
+
+
 @pytest.mark.parametrize("old", ["after_close", "as_it_stands", "lasting"])
 def test_an_older_desks_word_about_an_alert_closed_already_follows_the_same_rule(agent, old):
     # review of 2026-12-13's item 1: a desk a villa edited keeps its own script, which still says a late all-clear with

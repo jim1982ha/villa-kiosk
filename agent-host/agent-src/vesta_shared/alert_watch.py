@@ -32,6 +32,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from .alert_routes import PRIORITIES
 from .close_kind import Close
 from .limits import limit
 from .store import Notes, Store, alerted_states, notes_of
@@ -103,6 +104,8 @@ def all_clear(ev: dict) -> bool:
 OPEN = "open"
 #: …closed "Not a problem" while it lasts, and it still lasts: recorded, nothing more (lasted_again)
 LASTING = "lasting"
+#: …closed "Not a problem", and it is worse now: a higher priority, it reopens under its own number (risen)
+RISEN = "risen"
 #: …closed and watched still: the same problem back, it reopens under its own number (came_back)
 BACK = "back"
 #: an all-clear (or giving up) of a run closed already, within late_close_days: its close is said again
@@ -161,19 +164,27 @@ def _covered(store: Store, ev: dict) -> dict | None:
     return None
 
 
-def standing(store: Store, ev: dict, now: datetime) -> Standing:
+def higher(sev: str | None, was: str | None) -> bool:
+    """Is priority `sev` a higher one than `was`? Unknown either way: no."""
+    return sev in PRIORITIES and was in PRIORITIES and PRIORITIES.index(sev) < PRIORITIES.index(was)
+
+
+def standing(store: Store, ev: dict, now: datetime, sev: str | None = None) -> Standing:
     """Where event `ev` (the desk's normalised event: its phase, rule, device, permanent number, run) stands at `now`.
     Reads only — `file` brings the incident found under the alert's names up to date.
 
     An alert (opened): OPEN — its incident open under either name; LASTING — closed "Not a problem" and its problem
-    lasts (`lasting`), inside its watch or after it; BACK — closed and watched still; NEW.
+    lasts (`lasting`), inside its watch or after it, RISEN when its priority is now higher; BACK — closed and watched still; NEW.
     An end (resolved, abandoned): OPEN — its run's open incident, else its alert's, else (an all-clear) its rule's open
     one whose devices it all names (`_covered`); LATE — its run closed within
     late_close_days; NEW. Either way `ends` is the alert closed "Not a problem" whose problem this all-clear ends.
-    Any other phase (restated) reads only OPEN.
+    Any other phase (restated) reads only OPEN. `sev`: the alert's priority now; higher than the one closed "Not a
+    problem", it is RISEN.
 
     ⚠️ NOT A PROBLEM IS NOT BACK (owner, 2026-11-20, #201): the door left unlocked on purpose, its rule repeating every
-    30 minutes, reopened "Back" at each repeat after the press, its reminders and escalation started again."""
+    30 minutes, reopened "Back" at each repeat after the press, its reminders and escalation started again.
+    ⚠️ ...BUT THE ANSWER WAS FOR ITS PRIORITY (review, 2027-01-01): a mains overload closed "Not a problem" as a P2 went
+    on to a P1 in the same run: recorded on the closed card, no buttons, nobody asked."""
     names = [k for k in keys(ev) if k]
     end = ev.get("phase") in ENDS
     if end and (inc := of_run(store, ev.get("ha_incident"))):
@@ -194,7 +205,8 @@ def standing(store: Store, ev: dict, now: datetime) -> Standing:
         return Standing(NEW)
     accepted = _accepted(store, names)
     if accepted and lasting(accepted, now):
-        return Standing(LASTING, accepted)
+        return Standing(RISEN if higher(sev, accepted.get("severity")) else LASTING, accepted,
+                        _filed=next(k for k in names if store.incidents_of_key(k)))
     for key in names:
         back = _back(store, key, now)
         if back is not None:
@@ -452,6 +464,14 @@ def came_back(store: Store, iid: int, ev: dict, now_iso: str) -> dict:
     return p
 
 
+def risen(store: Store, iid: int, ev: dict, now_iso: str) -> dict:
+    """Closed "Not a problem", `iid`'s problem got worse (RISEN): the same run open again, what it says now on it, one
+    more time of it. Its notes as written."""
+    p = reopened(store, iid, _fields(ev, REPEAT_FIELDS), closed_at=None, reply=None)
+    store.touch_incident(iid, now_iso)
+    return p
+
+
 def not_over(store: Store, iid: int) -> dict:
     """Closed `iid` read again still there: the same run open again, Home Assistant no longer watching it (the desk does:
     ABANDONED). Its notes as written."""
@@ -460,7 +480,7 @@ def not_over(store: Store, iid: int) -> dict:
 
 # ------------------------------------------------------------------------- what a villa message means for its alert
 #: What `hear` answers, beside standing's OPEN (its open alert again: a repeat, or its rule restating what it claims —
-#: filed, its record brought up to date), LASTING (closed "Not a problem" and still lasting: recorded), BACK (closed
+#: filed, its record brought up to date), RISEN (closed "Not a problem", now at a higher priority: open again), LASTING (closed "Not a problem" and still lasting: recorded), BACK (closed
 #: and watched still: reopened as a new run) and NEW (a new alert, for the desk to open; an end or a restating of
 #: nothing known: nothing) — an end of its open alert: CLEARS (back to normal: the desk closes it) or GIVES_UP (its rule
 #: stopped watching it still there: noted, the desk takes it over); an end of one closed already: CLEARED_LATE (its
@@ -500,19 +520,19 @@ def _fields(ev: dict, names) -> dict:
     return {k: ev[k] for k in names if ev.get(k) is not None}
 
 
-def hear(store: Store, ev: dict, now: datetime, opens=None, blinks=None) -> Heard:
+def hear(store: Store, ev: dict, now: datetime, opens=None, blinks=None, sev: str | None = None) -> Heard:
     """THE meaning of villa message `ev` (the desk's normalised event: an alert, an end — resolved, abandoned — or a
     restating) for its alert at `now`, its record already brought up to date — ONE place answers "a new alert, one
     back, one still lasting, one ending, one ending after a close", as `look` does for a look at its devices.
     `opens`: the desk's gate for a new alert (a call answering whether one opens now; None: always) — asked only for an
     alert new or back. `blinks`: the desk's answer to "does this repeat of open alert `inc` bring nothing new?" (a call
-    given the alert as it stood; None: every repeat counts). The desk keeps every word, every send, the close and the
+    given the alert as it stood; None: every repeat counts). `sev`: the alert's priority now (standing). The desk keeps every word, every send, the close and the
     chase.
 
     ⚠️ ONE ANSWER, FOUR ENTRANCES (architecture review 2026-12-13, item 5): the desk's intake, all-clear, giving up and
     restating each asked `standing`, filed the incident and made their own sequence of record changes; the desk and
     this module changed together 11 times in a month."""
-    st = standing(store, ev, now)
+    st = standing(store, ev, now, sev)
     phase = ev.get("phase", "opened")
     if phase in ENDS:
         if st.verdict == OPEN:
@@ -553,6 +573,9 @@ def hear(store: Store, ev: dict, now: datetime, opens=None, blinks=None) -> Hear
                      blinked=blinked)
     if opens is not None and not opens():
         return Heard(HELD_OFF)
+    if st.verdict == RISEN:
+        inc = file(store, st, ev)
+        return Heard(RISEN, inc, risen(store, inc["id"], ev, now.isoformat()))
     if st.verdict == BACK:
         inc = file(store, st, ev)
         return Heard(BACK, inc, came_back(store, inc["id"], ev, now.isoformat()))

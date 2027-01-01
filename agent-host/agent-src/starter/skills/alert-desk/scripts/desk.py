@@ -587,7 +587,8 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
     # problem as before?") — ⚠️ THE KIOSK'S SWITCH (owner, 2026-10-29; vesta_shared.maintenance.takes_up, the gate
     # every door asks): no longer a villa helper no screen showed. Only a NEW alert is held: one already open carries on
     # as before (its promise)
-    h = W.hear(store, ev, now, opens=lambda: takes_up(sev), blinks=lambda inc: blinks(inc, ev, now, sev, route))
+    h = W.hear(store, ev, now, opens=lambda: takes_up(sev), blinks=lambda inc: blinks(inc, ev, now, sev, route),
+               sev=sev)
     if h.verdict == W.LASTING:
         return still_lasting(store, h.incident, ev, now, out, params)
     if h.verdict == W.HELD_OFF:
@@ -640,6 +641,9 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
         # P2, P3"): a repeat went to the facility manager whatever the priority, unlike the alert it repeats
         out["send"] += tell(sev, "still", incident=cur["id"], ladder=route.get("ladder", True), **about(cur, status))
         return out
+    if h.verdict == W.RISEN:
+        return reopen(store, h.incident, ev, now, sev, route, out, say("raised", priority=sev), zone, notes=h.notes,
+                      risen=True)
     if h.verdict == W.BACK:
         return reopen(store, h.incident, ev, now, sev, route, out, zone=zone, notes=h.notes)
     chases = does(sev, route) == "chase"
@@ -672,7 +676,7 @@ def _intake(store: Store, ev: dict, now: datetime, params: VillaParams | None, o
 
 def worse(was: str, sev: str) -> bool:
     """Is priority `sev` a higher one than `was`?"""
-    return was in PRIORITIES and sev in PRIORITIES and PRIORITIES.index(sev) < PRIORITIES.index(was)
+    return W.higher(sev, was)
 
 
 def rings_worse(inc: dict, was: str, sev: str) -> bool:
@@ -1008,7 +1012,7 @@ def _ladder(store: Store, iid: int, ev: dict, now: datetime, sev: str, route: di
 
 
 def reopen(store: Store, inc: dict, ev: dict, now: datetime, sev: str, route: dict, out: dict,
-           status: str | None = None, zone: str | None = None, *, notes: dict) -> dict:
+           status: str | None = None, zone: str | None = None, *, notes: dict, risen: bool = False) -> dict:
     """`inc`, closed, open again under its own number — the ONE way an incident reopens (architecture review 24: two
     hand-written copies differed on the count, the alert's text, the heading). Without `status`: it came back (an alert
     within reopen_hours) — a new run of it, counted, its text and states Home Assistant's latest, "Back again". With
@@ -1023,18 +1027,21 @@ def reopen(store: Store, inc: dict, ev: dict, now: datetime, sev: str, route: di
     read as 50 minutes clear. Either way it reopens, it is bad now: seen_again counts its clear_minutes afresh.
 
     `notes`: its notes as its reopening wrote them — alert_watch.hear (it came back), alert_watch.not_over (still
-    there)."""
+    there), alert_watch.hear again for `risen`: closed "Not a problem", its rule alerts at a higher priority — the villa's
+    own message becomes its card, as for an open alert raised (raised), its `status` saying the priority."""
     came_back_now = status is None
     # the run that ended took its notes with it (alert_watch.RUN_NOTES: its clearing, its "Not a problem", its check);
     # still there, Home Assistant no longer watches it: the desk does (seen_again)
     p = notes
+    # its priority now, not the one it closed at (review, 2027-01-01: a P2 back as a P1 kept "P2" on its card)
+    store.update_incident(inc["id"], severity=sev)
     carry_to(store, inc["id"], sev, p)
     inc = store.incident(inc["id"])
     runs = incident_runs(inc, store)
     title = problem_name(str(p.get("message") or inc["rule_id"]), runs - 1)["headline"]
     _ladder(store, inc["id"], {**p, "rule_id": inc["rule_id"], "entity_id": inc["entity_id"],
                                "message": p.get("message") or inc["rule_id"]}, now, sev, route, out, again=title,
-            note="Back again." if came_back_now else "Still there after the close.")
+            note="Back again." if came_back_now else f"Now {sev}." if risen else "Still there after the close.")
     if came_back_now:
         # one counter, the Kiosk fault's and the digest's (architecture review 25: "N times since the 1st" and "again:
         # M times in 7 days" drifted apart)
@@ -1042,7 +1049,9 @@ def reopen(store: Store, inc: dict, ev: dict, now: datetime, sev: str, route: di
         # phrase of it (status_words.again), never "Back at …, Back again: 2 times in 7 days" (round 11, card 2)
         status = Said(SW.again(runs, AGAIN_DAYS), {lang: SW.again(runs, AGAIN_DAYS, lang) for lang in SW.LANGS if lang != "en"})
         out["ha_messages"] = [R.ha_message(inc["id"], context=ev.get("_context_id"), stage="back", **about(inc, status))]
-    out["send"] += tell(sev, "back" if came_back_now else "still", incident=inc["id"], ladder=route.get("ladder", True),
+    if risen:
+        out["ha_messages"] = [R.ha_message(inc["id"], context=ev.get("_context_id"), stage="stronger", **about(inc, status))]
+    out["send"] += tell(sev, "back" if came_back_now else "stronger" if risen else "still", incident=inc["id"], ladder=route.get("ladder", True),
                         **about(inc, status))
     out["incident_id"], out["decision"] = inc["id"], "reopened"
     store.audit("alert-desk", "reopened", {"incident": inc["id"], "status": status})
