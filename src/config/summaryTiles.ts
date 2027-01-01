@@ -155,11 +155,13 @@ export function deriveTiles(
   // just the ones a readiness check happens to flag as still lit.
   const lightsG = lightsGroup(facts.lights);
   if (lightsG && facts.lights) {
-    const n = facts.lights.on.length;
+    // none on, yet some nobody can read: never "All Off" (architecture review, 2027-01-01), the doors' words and tone
+    const n = facts.lights.on.length, f = facts.lights;
+    const unread = n > 0 ? undefined : (["lost", "unknown"] as const).find((k) => f[k].length > 0);
     tiles.push({
       id: "__lights", kind: "lights", icon: lightsG.icon, label: "Lights",
-      value: onOffSummary(n, facts.lights.ids.length),
-      tone: n > 0 ? "on" : "off", category: "light",
+      value: !unread ? onOffSummary(n, f.ids.length) : f.ids.length === 1 ? LOCK_FACT_WORDS[unread] : `${f[unread].length} ${LOCK_FACT_WORDS[unread]}`,
+      tone: n > 0 ? "on" : unread ? "warn" : "off", category: "light",
       entityIds: lightsG.entityIds, title: lightsG.title, canControl: can(facts.lights.ids),
     });
   }

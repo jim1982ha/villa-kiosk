@@ -53,7 +53,7 @@ async function readers(tickets, { red = false, hidden = [], role = "owner" } = {
   return {
     schedule: [n(schedule, /(\d+)\|open faults?\|/), n(schedule, /(\d+)\|tickets? in progress\|/)],
     readiness: [n(line, /(\d+) open fault/), n(line, /(\d+) ticket/)],
-    recap: [n(recap, /Open faults: \*\*(\d+)\*\*/), n(recap, /Tickets in progress: \*\*(\d+)\*\*/)],
+    recap: [n(recap, /Open faults \(at recap date\): \*\*(\d+)\*\*/), n(recap, /Tickets in progress: \*\*(\d+)\*\*/)],
     tab: n(schedule, /Tickets \((\d+)\)/), bar: [button.open, button.ticketsInProgress],
     said: { readiness: line, recap: recap.split("\n").find((l) => l.startsWith("- Open faults")), bar: button.summary },
   };

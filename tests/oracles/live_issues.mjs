@@ -458,10 +458,10 @@ ck("lists that only grow are ONE folded, paged list (owner, 2026-10-14): Tickets
     { ...rec("k2", "sensor.pump_power", "in_progress"), openedAt: "2026-09-02T10:00:00.000Z" }];
   const counts = counted(pumpWork);
   const pumpRecap = buildMonthlyRecap({ fm: fm(pumpWork), month: "2026-09", villaName: "V", readiness: null, openWork: openOf(pumpWork) });
-  const openLine = pumpRecap.split("\n").find((l) => l.startsWith("- Open faults:")) ?? "";
+  const openLine = pumpRecap.split("\n").find((l) => l.startsWith("- Open faults (at recap date):")) ?? "";
   ck("the recap's open figures equal the Tickets tab's cards: one device, one fault card, one ticket card — never the four records",
      counts.faults === 1 && counts.tickets === 1 && W.ticketsByDevice(pumpWork, deviceOf).length === 1
-     && openLine.includes(`Open faults: **${counts.faults}**`) && openLine.includes(`Tickets in progress: **${counts.tickets}**`)
+     && openLine.includes(`Open faults (at recap date): **${counts.faults}**`) && openLine.includes(`Tickets in progress: **${counts.tickets}**`)
      && !/\*\*2\*\*/.test(openLine), openLine);
   ck("  ...and the per-record figures stay per record: nothing is resolved here, and the engine's table no longer counts open work",
      E.ticketStats(pumpWork).resolved === 0 && !("open" in E.ticketStats(pumpWork)) && !("inProgress" in E.ticketStats(pumpWork)));

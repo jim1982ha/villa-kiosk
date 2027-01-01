@@ -1,3 +1,12 @@
+## 2.496.1140
+
+- **Readiness no longer passes a door or a light nobody can read.** With both locks unavailable it said "All 0 locks
+  secured"; it now warns "2 unavailable". The Lights tile does the same: "2 Unavailable" in place of "All Off".
+- **An older month's Recap no longer shows zeros for records already deleted.** Faults closed with no action are kept
+  90 days: past that, the Recap says so and leaves the count out. The same for work and spend past their own limit.
+- **The Recap's due dates count calendar days.** A task due yesterday evening said "Due today"; it now says "1 day overdue".
+- The Recap's "Open faults" line says it is the count at the recap's date.
+
 ## 2.496.1139
 
 - **The Schedule tab and the monthly Recap count the same open faults as Cockpit › Open issues.** A fault whose device

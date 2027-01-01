@@ -16,6 +16,7 @@ import { monthKey, monthLabel } from "./fmEngine";
 import { localMonthStart } from "@/utils/localDay";
 import type { OpenWork } from "@/config/attention";
 import type { FmData, FmSavedDocument, FmTerms } from "./fmTypes";
+import type { FmRetention } from "./fmEngine";
 import { forDocuments, type ReadinessResult } from "./readiness";
 import { buildMonthlyRecap, buildReadinessSnapshot } from "./fmDocuments";
 
@@ -33,6 +34,8 @@ export interface DocumentInputs {
   fm: FmData;
   /** The owner's contract terms (cap, currency, category names). */
   terms: FmTerms;
+  /** How long the server keeps the record (useFmData.retention): an older month's recap says what is no longer held. */
+  retention: FmRetention | null;
   /** The live readiness, for the profile looking (fm/readiness — the Recap tab's own); a document prints it without the
    *  page's own checks (readiness.forDocuments). */
   readiness: ReadinessResult;
