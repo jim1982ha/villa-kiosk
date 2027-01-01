@@ -920,6 +920,8 @@ class Vesta:
         for m in found:
             if m.event_type == missed_at_start.EVENT:
                 log.info("Alert handed over while the agent was not listening: %s", m.data.get("label") or m.data.get("rule_id"))
+                for chat, mid in m.sent if m.data.get(CONTEXT_KEY) else ():
+                    self.state.note_ha_sent(str(m.data[CONTEXT_KEY]), chat, mid)
                 await self.on_critical(m.data)
             elif now - m.at > late:
                 await self._too_late(m)

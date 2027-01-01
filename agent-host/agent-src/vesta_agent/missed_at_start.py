@@ -15,6 +15,11 @@ automation written without a blueprint was caught up and every critical one was 
 ⚠️ A LOST CONNECTION TOO (same day): the villa's system restarted at 13:04:10, its alert came at 13:04:12, the agent
 listened again at 13:04:14. The agent itself had not stopped, so nothing was looked for.
 
+⚠️ THE VILLA'S OWN MESSAGE OF THAT RUN TOO (owner, 2027-01-02, #373): the villa restarted, its automation sent its message
+and handed its alert over while the agent was reconnecting. The alert was caught up, its message's number was not: the
+agent sent a second message for the same reason, and "Not a problem" struck only that one. What the run's sends
+answered is in its trace, so it is read there (`sent`) as the socket's telegram_sent would have told it.
+
 ⚠️ A PRESS OR A QUESTION DURING A RESTART WAS LOST TOO (architecture review, round 9): a Done pressed on an alert during
 an update's 20 seconds kept the card's buttons and its reminders, and a question typed then got no answer and no word.
 The bot's own event entity (the telegram_bot integration's "Update event", found by what it says it carries, never by
@@ -75,6 +80,8 @@ class Missed:
     at: datetime
     event_type: str
     data: dict = field(default_factory=dict)
+    #: (chat, message id) of what the villa itself sent on Telegram in the same run
+    sent: list[tuple[int, int]] = field(default_factory=list)
 
 
 def window(last_beat: str | None, now: datetime) -> tuple[datetime, datetime] | None:
@@ -132,13 +139,27 @@ def _handovers(reader, eid: str, since: datetime, until: datetime) -> list[Misse
             continue
         detail = reader.tool("ha_get_automation_traces",
                              {"automation_id": eid, "run_id": run["run_id"], "sections": "actions"})
-        context = None
+        context, sent, first = None, [], len(found)
         for step in (detail.get("action_trace") if isinstance(detail, dict) else None) or []:
             context = context or ((step.get("variables") or {}).get("context") or {}).get("id")
+            sent += [m for m in _sent(step.get("variables")) if m not in sent]
             result = step.get("result") or {}
             if result.get("event") == EVENT and isinstance(result.get("event_data"), dict):
                 found.append(Missed(start, EVENT, {**result["event_data"], **({CONTEXT_KEY: context} if context else {})}))
+        for m in found[first:]:
+            m.sent = sent          # the whole run's: a message sent after the handover is the incident's too
     return found
+
+
+def _sent(variables) -> list[tuple[int, int]]:
+    """(chat, message id) of each Telegram message a step's variables hold the answer of: telegram_bot's own answer,
+    {"chats": [{"chat_id", "message_id"}]}, under whatever name the automation keeps it."""
+    out = []
+    for v in (variables.values() if isinstance(variables, dict) else ()):
+        for c in (v.get("chats") if isinstance(v, dict) else None) or ():
+            if isinstance(c, dict) and isinstance(c.get("chat_id"), int) and isinstance(c.get("message_id"), int):
+                out.append((c["chat_id"], c["message_id"]))
+    return out
 
 
 def bot_entities(reader) -> list[str]:
