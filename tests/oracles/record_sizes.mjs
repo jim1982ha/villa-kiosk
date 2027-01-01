@@ -29,7 +29,7 @@ const check = (sizes) => page(sizes).checks.find((c) => c.id === "records");
 console.log("  the records' check, from both sides of 75%, amber up to full:");
 const low = check(answer(1_100_000, 27));
 ck("well under 75%: passes, says every record has room, each with its size next to its limit",
-   low?.state === "pass" && low.label === "VESTA's records have room" && low.detail.startsWith("Every record has room.")
+   low?.state === "pass" && low.label === "Record Storage Capacity" && low.detail.startsWith("All records are within capacity.")
    && low.detail.includes("The Facility record: 1.1 MB of 4 MB") && low.detail.includes("The shared rooms: 0.1 MB of 1 MB"),
    low);
 ck("  ...a record that drops its oldest, at 99%, is neither counted (the check passes) nor named",
@@ -38,11 +38,11 @@ const under75 = check(answer(LIMIT * 0.75 - 1, 74));
 ck("one byte under 75% (74): still passes", under75?.state === "pass", under75);
 const at75 = check(answer(LIMIT * 0.75, 75));
 ck("at 75%: amber, the record marked with how full it is, every other record still listed with its size and limit",
-   at75?.state === "warn" && at75.label === "1 record filling up"
+   at75?.state === "warn" && at75.label === "1 record near capacity"
    && at75.detail.includes("The Facility record: 3 MB of 4 MB, 75% full")
    && at75.detail.includes("The shared rooms: 0.1 MB of 1 MB") && !at75.detail.includes("10% full"), at75);
 ck("  ...and says a record past its limit can no longer be saved",
-   at75?.detail.endsWith("A record past its limit can no longer be saved."), at75?.detail);
+   at75?.detail.endsWith("A record that exceeds its limit can no longer be saved."), at75?.detail);
 const at95 = check(answer(LIMIT * 0.95, 95)), full = check(answer(LIMIT, 100));
 ck("at 95% and at 100%: still amber, never a fail (no guest sees it): the verdict stays amber",
    at95?.state === "warn" && at95.detail.includes("95% full") && full?.state === "warn" && full.detail.includes("100% full")

@@ -19,7 +19,7 @@ const inbox = (role, start, onOpenEntity = () => {}) => h(MessagesTab, { onOpenE
   onRaiseTicket() {}, onEditTicket() {}, onReportProblem() {}, landing: start ? { tab: "messages", filter: start, asked: 1 } : null, onLanded() {} });
 /** The Inbox's filter buttons, each its words and its count badge ("Notifications 2"), as a reader sees them. */
 const filters = (html) => {
-  const line = html.slice(html.indexOf('aria-label="Show"'), html.indexOf("</div>", html.indexOf('aria-label="Show"')));
+  const line = html.slice(html.indexOf('aria-label="Display"'), html.indexOf("</div>", html.indexOf('aria-label="Display"')));
   return [...line.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => text(m[1]).replace(/\|/g, " ").trim());
 };
 
@@ -72,7 +72,7 @@ console.log("\n  B1: Visits, the villa's rings and visits alone, each with Watch
   };
   /** Each Inbox card: its title words, and the camera its Watch … live names (the camera it opens), "" without one. */
   const cards = (html) => html.split('<div class="messages-card">').slice(1).map((c) => {
-    const live = /<button[^>]*>(?:(?!<\/button>)[\s\S])*Watch ([^<]*) live<\/button>/.exec(c);
+    const live = /<button[^>]*>(?:(?!<\/button>)[\s\S])*Live View: ([^<]*)<\/button>/.exec(c);
     return { card: text(c), camera: live ? live[1] : "" };
   });
 

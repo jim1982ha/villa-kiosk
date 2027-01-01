@@ -55,32 +55,32 @@ function CompletionForm({
   const amountIdr = parseAmount(amount);
 
   return (
-    <FmForm title={`Log: ${schedule?.title ?? ""}`} onCancel={onCancel}>
+    <FmForm title={`Record Completion: ${schedule?.title ?? ""}`} onCancel={onCancel}>
 
       {/* the name typed, never offered (WorkerName); `by` is the signed-in profile, stamped by the store */}
       <div className="named-field">
-        <span>Done by</span>
+        <span>Performed By</span>
         <WorkerName value={who} onChange={setWho} />
       </div>
 
       <NotesField
-        label="Note (optional)"
+        label="Note (Optional)"
         value={note}
         onChange={setNote}
-        placeholder="What was done, anything found or worth flagging for next time"
+        placeholder="Work performed, findings, points to follow up"
       />
 
       {/* A completion's cost is always the capped kind (CostFields). */}
       <CostFields amount={amount} onAmount={setAmount} optional />
 
       <div className="named-field">
-        <span>Photo evidence</span>
+        <span>Photo Evidence</span>
         <EvidenceRow photoIds={photoIds} onChange={setPhotoIds} />
       </div>
 
       <FormActions
         error={saveError} onCancel={onCancel}
-        saveLabel="Save completion"
+        saveLabel="Save Completion"
         onSave={async () => {
             setSaveError(null);
             const refused = await onSave(

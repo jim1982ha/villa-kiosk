@@ -85,7 +85,7 @@ console.log("  a merged temperature + humidity sensor, its battery and signal on
   ck("its badge and its humidity open the same window", fromTemp.html === fromHum.html);
   ck("  ...both values", w.includes("|21.5°C|") && w.includes("|64%|Cellar humidity|"), w);
   ck("  ...and both readings on one graph (one range, both named on it)", count(w, /last 24 hours/gi) === 1
-     && before(w, "Last 24 hours", "Cellar temperature|┄| Cellar humidity"), w);
+     && before(w, "Last 24 Hours", "Cellar temperature|┄| Cellar humidity"), w);
   const parts = deviceReadings(TEMP, folding, facts.partsOf, entities);
   ck("  ...its battery and signal under Also on this device, the humidity not a second time",
      parts.join() === [BATTERY, HUM, SIGNAL].join() && also(w).startsWith("Also on this device (2)"), { parts, also: also(w) });
@@ -99,7 +99,7 @@ console.log("  a merged plug (its switch and its power meter), its energy meter 
   ck("  ...its power reading", w.includes("|120|W|Pool pump power|"), w);
   const power = w.indexOf("|120|W|Pool pump power|");
   ck("  ...the switch's day, then the power with its own graph under it", count(w, /last 24 hours/gi) === 2
-     && w.indexOf("Last 24 hours") < power && w.indexOf("Last 24 hours", power) > power, w);
+     && w.indexOf("Last 24 Hours") < power && w.indexOf("Last 24 Hours", power) > power, w);
   ck("  ...its energy under Also on this device, the power not a second time",
      also(w).startsWith("Also on this device (1)"), also(w));
 }

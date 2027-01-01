@@ -828,11 +828,11 @@ export function unreadBadges(atOpening: { unread: number; unreadReports: number;
 }
 
 /** Notifications listing nothing, and nothing anywhere else either. */
-export const NOTHING_YET = "Nothing announced yet.";
+export const NOTHING_YET = "No Records Available";
 /** ⚠️ "NOTHING ANNOUNCED YET" WAS NOT TRUE (owner, 2026-10-30: the doorbell had rung twice, both rings answered and so
  *  under Issues › Closed, while Notifications said nothing had been announced): what Notifications says when what was
  *  announced is finished, and where it went. */
-export const NOTHING_WAITING = "Nothing waiting. Finished items are under Issues › Closed, rings and visits under Visits.";
+export const NOTHING_WAITING = "No pending notifications. Completed items are listed under Issues › Closed, doorbell rings and visits under Visits.";
 
 export function messagesView({ open, watched, closed: closedFaults = [], announcements, villa = announcements, ticketAlerts = [], filter, selected }: {
   open: readonly CardView[];
@@ -925,7 +925,7 @@ export function cockpitButtonOf(places: Pick<InboxPlaces, "issues" | "waitingVis
     : open + visits > 0 ? "warn" : "ok";
   const summary = [
     open > 0 ? countOf(open, "open issue") : "",
-    visits > 0 ? `${countOf(visits, "visit")} waiting` : "",
+    visits > 0 ? `${countOf(visits, "visit")} pending` : "",
     ticketsInProgress > 0 ? `${countOf(ticketsInProgress, "ticket")} in progress` : "",
   ].filter(Boolean).join(" · ");
   return { open, visits, count: open + visits, ticketsInProgress, level, summary };

@@ -46,7 +46,7 @@ export const SOURCE_ICON: Record<IssueSource, IconType> = {
  *  that goes offline and reads its faults again every few minutes, so "night" named only one of its runs. The moon stays
  *  (owner: "keep the night icon so that user knows it has been created by the nightly check"). */
 export const SOURCE_WORDS: Record<IssueSource, string> = {
-  live: "Live", alert: "Alert", night: "Maintenance check", chat: "Chat",
+  live: "Live", alert: "Alert", night: "Maintenance Check", chat: "Chat",
   // a profile's source is its name, from the one role table (architecture review round 8, 2026-10-30)
   owner: ROLE_LABELS.owner, fm: ROLE_LABELS.ops, person: "Person", guest: ROLE_LABELS.guest, schedule: "Schedule",
 };
@@ -141,7 +141,7 @@ const SOURCE_TIP_WIDTH = 320;
  *  common/InfoTip, its icon the button). */
 export function IconTip({ k, icon }: { k: TimingKey; icon: ReactNode }) {
   return (
-    <InfoTip label={`${timingWords(k)}: what it means`} trigger={icon} width={SOURCE_TIP_WIDTH}>
+    <InfoTip label={`${timingWords(k)}: Description`} trigger={icon} width={SOURCE_TIP_WIDTH}>
       <SourceTip k={k} />
     </InfoTip>
   );

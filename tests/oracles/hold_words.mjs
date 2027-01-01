@@ -51,7 +51,7 @@ const tapHoldOf = (words) => {
 console.log("\n  each button with a tap and a hold, as defined once:");
 const defined = [["Home", holds.HOME], ["Rooms", holds.ROOMS], ["a floor of the Rooms ring", holds.FLOOR],
   ["a hidden family's button", holds.family("Light", true)], ["a shown family's button", holds.family("Light", false)],
-  ["Ask VESTA", holds.ASK_VESTA]];
+  ["Enter a Question", holds.ASK_VESTA]];
 for (const [who, c] of defined) {
   const tip = tapHoldOf(holds.holdTip(c)), hint = tapHoldOf(holds.holdHint(c));
   ck(`${who}: its tip and its screen-reader words both say what a tap and a hold do, in the same words`,
@@ -66,7 +66,7 @@ const view = await villaView("owner");
 const home = view.buttons.find((b) => attr(b, "aria-label") === "Go to this device's default overview view");
 const rooms = view.buttons.find((b) => /^Rooms\b/.test(attr(b, "aria-label") ?? ""));
 const familyButtons = view.buttons.filter((b) => / devices on the map$/.test(attr(b, "aria-label") ?? ""));
-const asks = view.buttons.filter((b) => /^Ask VESTA/.test(attr(b, "aria-label") ?? ""));
+const asks = view.buttons.filter((b) => /^Enter a Question/.test(attr(b, "aria-label") ?? ""));
 ck("the home icon, Rooms and the family buttons are drawn", !!home && !!rooms && familyButtons.length > 0,
    { home: !!home, rooms: !!rooms, families: familyButtons.length });
 for (const [who, b] of [["the home icon", home], ["Rooms", rooms], ...familyButtons.map((f) => [attr(f, "aria-label"), f])]) {
@@ -81,14 +81,14 @@ ck("  ...the home icon wears no dot of its own (the Quick tips name the buttons 
    !!home && !/has-hold-action/.test(attr(home, "class") ?? ""), home);
 // on Node the page cannot record: Ask VESTA opens the conversation, with no hold to teach
 const askTalks = asks.some((b) => tapHoldOf(attr(b, "aria-label")) !== null);
-ck("Ask VESTA where the page cannot record says no hold", asks.every((b) => attr(b, "aria-label") === "Ask VESTA"),
+ck("Enter a Question where the page cannot record says no hold", asks.every((b) => attr(b, "aria-label") === "Enter a Question"),
    asks.map((b) => attr(b, "aria-label")));
 
 console.log("\n  the Quick tips name the buttons with a hold this screen draws:");
 const tipsLine = (html) => /Press and hold (.+?) to do more\./.exec(text(html).replace(/\|/g, ""))?.[1] ?? null;
 const named = (line) => line?.split(/, | or /) ?? [];
 const drawn = [...(home ? ["Home"] : []), "Rooms", ...(familyButtons.length ? ["a family button"] : []),
-  ...(askTalks ? ["Ask VESTA"] : [])];
+  ...(askTalks ? ["Enter a Question"] : [])];
 const ownerTips = await drawAs("owner", h(FirstRunTips, { onClose() {}, places: { has3d: !!home, families: familyButtons.length } }));
 const ownerLine = tipsLine(ownerTips);
 ck("the owner's Quick tips: one line naming exactly the buttons with a hold drawn, in their order",

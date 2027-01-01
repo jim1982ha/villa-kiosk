@@ -60,12 +60,12 @@ ck("a resolved fault with confirmsBy is being confirmed, the soonest verdict fir
 const line = (id, list = conf) => confirmLine(list.find((c) => c.ticket.id === id));
 // ⚠️ OPEN › CLEARED (ON THE WATCH LIST) › CLOSED (owner, 2026-10-31): it said "VESTA confirms by 15:06", read as a next
 // check, and a Cockpit Close said "Closed on …" on a card that was not closed
-const closesAt = (min) => `VESTA closes this at ${clockTime(NOW + min * 60_000)} if all is still well; if the problem is back before then, it reopens as the same problem.`;
-ck("  ...its line: \"Done on 23/10/2026 14:56 (JM) · VESTA closes this at 15:06 if all is still well; …\" (the villa's clock)",
+const closesAt = (min) => `VESTA closes this record at ${clockTime(NOW + min * 60_000)} if the condition remains normal. If the issue recurs before that time, the same record is reopened.`;
+ck("  ...its line: \"Done on 23/10/2026 14:56 (JM) · VESTA closes this record at 15:06 if all is still well; …\" (the villa's clock)",
    line("w1") === `Done${on(-2)} (JM) · ${closesAt(8)}` && clockTime(NOW + 8 * 60_000).includes("06"),
    line("w1"));
-ck("  ...a Close in the Cockpit says what was pressed, No action needed (never Closed: it is not closed yet), and the profile",
-   line("w2") === `No action needed${on(-1)} (Owner) · ${closesAt(9)}`,
+ck("  ...a Close in the Cockpit says what was pressed, No Action Needed (never Closed: it is not closed yet), and the profile",
+   line("w2") === `No Action Needed${on(-1)} (Owner) · ${closesAt(9)}`,
    line("w2"));
 {
   // ⚠️ EVERY CLOSE ALIKE (owner, 2026-10-25): an alert the VESTA Agent cleared itself is watched too, said "Cleared"
@@ -77,7 +77,7 @@ ck("  ...a Close in the Cockpit says what was pressed, No action needed (never C
      && confirmLine(c[0]) === `Cleared${on(-1)} · ${closesAt(60)}`, c.map(confirmLine));
 }
 ck("  ...its moment past: at the Agent's next look, never a time gone by",
-   line("w3") === `Done${on(-2)} (JM) · VESTA closes this at its next look if all is still well.`,
+   line("w3") === `Done${on(-2)} (JM) · VESTA closes this record at its next check if the condition remains normal.`,
    line("w3"));
 {
   // its pill says what happens then (owner, 2026-10-31): "Closes 15:06", then "Closes within 5min" once past
@@ -105,7 +105,7 @@ ck("the open issues, their count and the Cockpit button hold only the active fau
 ck("  ...and the map's fault marks (the amber \"!\") only its device",
    [...deviceIssues(att.attentionGroups).amber].join() === "binary_sensor.leak");
 
-console.log("\n  in the Open issues list, last, uncounted, marked:");
+console.log("\n  in the Open Issues list, last, uncounted, marked:");
 const cards = confirmingCards(conf, { devices, entities, entityMap: {}, resolvedRooms: { "lock.door": "Hall" }, may: () => true });
 // ⚠️ one about to be watched has its state too (owner, 2026-11-07, #136-P1 with none): the Agent's next look, no moment
 ck("one card per fault, titled by its device, its fault's title its line (its alert's name its chip), the confirm line under it, no buttons; one about to be watched, its next look its pill",
@@ -118,7 +118,7 @@ ck("one card per fault, titled by its device, its fault's title its line (its al
   // owner, 2026-11-02: two LED Strip cards on Watch, "the same issue being reported in 2 distinct cards"
   const twice = confirmingFaults({ ...EMPTY_FM_DATA, tickets: [watched, doneOn("w6", "lock.door", at(20))] }, CADENCE, NOW);
   const one = confirmingCards(twice, { devices, entities, entityMap: {}, resolvedRooms: { "lock.door": "Hall" }, may: () => true });
-  ck("one card per device on Watch, as in Open issues: its watched faults are its lines, its pill the last to close",
+  ck("one card per device on Watch, as in Open Issues: its watched faults are its lines, its pill the last to close",
      one.length === 1 && one[0].lines.length === 2 && one[0].nextCheck.when === `Closes ${clockTime(NOW + 20 * 60_000)}`, one.map((c) => [c.key, c.lines.length]));
 }
 ck("  ...only the faults whose device the profile may open (as the open issues)",
@@ -132,7 +132,7 @@ ck("  ...drawn by the open issues' own card: marked frame, a check, its device i
    && /<span class="fm-record-name"><button[^>]*>door<\/button><\/span><span class="fm-record-when">/.test(inside(drawn, "fm-record-strip")) && !/fm-record-meta/.test(drawn)
    && /hidden=""><span class="announcement-story-line">Done on Telegram \(JM\)\. · /.test(drawn)
    // its alert's name the strip's chip, never its words again (architecture review, 2026-11-05)
-   && /<span class="fm-record-number">#65<\/span>/.test(drawn) && /Door unlocked/.test(drawn) && !/#65 ·/.test(drawn) && !/fm-record-who/.test(drawn) && drawn.split("(JM)").length === 2 && /aria-label="About this card"/.test(drawn)
+   && /<span class="fm-record-number">#65<\/span>/.test(drawn) && /Door unlocked/.test(drawn) && !/#65 ·/.test(drawn) && !/fm-record-who/.test(drawn) && drawn.split("(JM)").length === 2 && /aria-label="Record Information"/.test(drawn)
    && cardFace(cards[1]).parts[0].who === `Done${on(-2)} (JM)`, drawn.slice(0, 900));
 // owner, 2026-11-05 ("Status on top", then "state first"): a Watch card's first line says when it closes, with its (i);
 // in between, blue, under a blue strip (owner, 2026-11-22, colour code: it was the brand's green)
@@ -156,13 +156,13 @@ ck("  ...and a fault only a person closes has no next check: nothing checks it",
   const tab = tree.statements.find((s) => s.name?.getText() === "MessagesTab");
   const sections = elements(tab, "ListSection");
   const named = (t) => sections.find((e) => propText(e, "title") === `"${t}"`);
-  const issuesSec = named("Open issues"), notesSec = named("Notifications");
+  const issuesSec = named("Open Issues"), notesSec = named("Notifications");
   const folded = (t) => elements(tab, "FoldedList").find((e) => propText(e, "title") === `"${t}"`);
-  const watch = folded("Watch"), closedSec = folded("Closed");
+  const watch = folded("Monitored"), closedSec = folded("Closed");
   const within = (n, outer) => !!n && !!outer && n.getStart() >= outer.getStart() && n.getEnd() <= outer.getEnd();
   // ⚠️ FOLDED BY DEFAULT (owner, 2026-10-25: "collapse all the cards in the watchlist … by default"); a section of its
   // own named Watch, below Notifications, at the same level, then Closed (owner, 2026-10-28)
-  ck("  ...Messages draws them in the Watch section, after Open issues AND Notifications, then Closed; never among the open issues",
+  ck("  ...Messages draws them in the Watch section, after Open Issues AND Notifications, then Closed; never among the open issues",
      !!watch && !!closedSec && !!issuesSec && !!notesSec && propText(watch, "rows") === "view.watched"
      && /issuesPaged\.page\.map\(card\)/.test(issuesSec?.getText() ?? "") && watch.getStart() > notesSec.getEnd() && notesSec.getStart() > issuesSec.getEnd()
      && closedSec.getStart() > watch.getEnd(),
@@ -176,17 +176,17 @@ ck("  ...and a fault only a person closes has no next check: nothing checks it",
      && /card 1/.test(drawn(true)), drawn(false));
   const tabSrc = readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8");
   ck("  ...Watch and Closed are drawn with the issues, always, empty or not (owner, 2026-10-28)",
-     /\{showsIssues && \(\s*<>\s*<FoldedList title="Watch"/.test(tabSrc)
-     && ((html) => /Closed/.test(html) && /Nothing closed yet\./.test(html))(draw(h(FoldedList, { title: "Closed", rows: [], open: true,
-       onToggle: () => {}, empty: "Nothing closed yet.", children: () => null }))));
+     /\{showsIssues && \(\s*<>\s*<FoldedList title="Monitored"/.test(tabSrc)
+     && ((html) => /Closed/.test(html) && /No Records Available/.test(html))(draw(h(FoldedList, { title: "Closed", rows: [], open: true,
+       onToggle: () => {}, empty: "No Records Available", children: () => null }))));
   // ⚠️ ONE FOLDED LIST (architecture review 19 #2, 2026-11-03): Tickets' Closed and Schedule's Recent work vanished when
   // empty, under a grey line and Closed with no (i), while the Inbox's said "Nothing closed yet." under its section name
   const closedTickets = elements(parseTsx("components/fm/TicketsTab.tsx"), "FoldedList")
     .concat(elements(parseTsx("components/fm/RecentWorkList.tsx"), "FoldedList"));
-  ck("  ...Tickets' Closed and Schedule's Recent work are the same folded list, each with its empty line, Closed with its (i)",
+  ck("  ...Tickets' Closed and Schedule's Recent Work are the same folded list, each with its empty line, Closed with its (i)",
      closedTickets.length === 2 && closedTickets.every((e) => propText(e, "empty") !== null)
      && propText(closedTickets[0], "tip") !== null, closedTickets.length);
-  ck("  ...Watch and Closed start folded; Open issues, Notifications, Reports and Visits open",
+  ck("  ...Watch and Closed start folded; Open Issues, Notifications, Reports and Visits open",
      /useState\(\{ issues: true, notes: true, reports: true, visits: true, watch: false, closed: false \}\)/.test(readFileSync(new URL("../../src/components/cockpit/MessagesTab.tsx", import.meta.url), "utf8")));
   // owner, 2026-11-03: "remove all the redundant sub-text mentioning how many items are included in each section" ("1
   // watched item" under Watch (1)): a section whose title shows its count says it nowhere else
@@ -199,7 +199,7 @@ ck("  ...and a fault only a person closes has no next check: nothing checks it",
   // and Notifications and Reports titled with theirs too (architecture review 19 #4: they kept "12 notifications")
   const counted = [...elements(tab, "Pager"), ...elements(parseTsx("components/common/FoldedList.tsx"), "Pager")];
   // Open issues paged too (owner, 2026-12-06: "long lists are pages of ten"): its own Pager, titled with its count
-  ck("  ...Open issues, Notifications, Reports, Visits, Watch, Closed, Tickets' Closed and Recent work, each titled with its count, pass the pager no count's word",
+  ck("  ...Open Issues, Notifications, Reports, Visits, Watch, Closed, Tickets' Closed and Recent Work, each titled with its count, pass the pager no count's word",
      counted.length === 5 && counted.every((e) => propText(e, "unit") == null)
      && ["Notifications", "Reports", "Visits"].every((t) => /^view\.\w+\.length$/.test(propText(named(t), "count") ?? "")),
      counted.map((e) => propText(e, "unit")));
@@ -327,7 +327,7 @@ console.log("\n  one place at every moment (architecture review round 16: faultS
   const shut = closedCards({ ...EMPTY_FM_DATA, tickets: [lasting] }, CADENCE, new Date(T0 + 8_000),
     { devices: devs, entities: ents, entityMap: {}, resolvedRooms: {}, may: () => true });
   const reopen = shut[0]?.lines[0].actions ?? [];
-  ck("  ...its Closed card has Reopen, on that record: an open fault again",
+  ck("  ...its Closed card has Reopen, on that record: an Open Fault again",
      reopen.length === 1 && reopen[0].label === "Reopen" && reopen[0].ids.join() === "k1" && reopen[0].step.to === "open", reopen);
   // owner, 2026-11-04: "i don't want you to do this for all closed items": a plain close (Done, the watch over) has none
   const plain = closedCards({ ...EMPTY_FM_DATA, tickets: [written] }, CADENCE, new Date(T0 + 60 * 60_000 + 2 * LOOK + 1_000),
@@ -368,7 +368,7 @@ console.log("\n  a closed record told once, on both Closed sections (architectur
   const [m, v, c] = [told(mine), told(vestas), told(cleared)];
   // ⚠️ A CLOSED TICKET IS TICKETS › CLOSED'S ALONE (owner, 2026-12-14: a ticket lives in the Tickets tab alone)
   ck("a closed ticket told on Tickets › Closed alone, by the action pressed and who; a fault never taken on on Inbox › Closed, in the same words",
-     m.inbox === undefined && m.tickets === `Resolved | No action needed by Owner, on ${momentText(T0)}`
+     m.inbox === undefined && m.tickets === `Resolved | No Action Needed by Owner, on ${momentText(T0)}`
      && v.inbox === undefined && v.tickets === `Resolved | Done by JM, on ${momentText(T0)}`
      && c.inbox === c.tickets && c.inbox === `Cleared | On ${momentText(T0)}`, [m, v, c]);
   ck("  ...and the same Reopen rule: a person's own ticket (nothing checks it again), never one VESTA checks",
@@ -380,7 +380,7 @@ console.log("\n  a closed record told once, on both Closed sections (architectur
   const lost = { ...mine, id: "l1", source: "vesta_agent", confirmsBy: iso(T0 + 86_400_000), updates: [opened, { ...taken, who: "First name" },
     { at: iso(T0), status: "resolved", kind: "cleared", note: "Cleared: the check no longer sees it.", photoIds: [], by: "VESTA Agent" }] };
   const press = closedActions(workRecord(lost), closedTold(lost).reopen)[0];
-  ck("a ticket VESTA closed by itself: Reopen, a ticket in progress again", press?.label === "Reopen" && press.step.to === "in_progress", press);
+  ck("a ticket VESTA closed by itself: Reopen, a Ticket in Progress again", press?.label === "Reopen" && press.step.to === "in_progress", press);
   const back = applyFmCommand({ ...EMPTY_FM_DATA, tickets: [lost] }, { type: "advanceTickets", ids: ["l1"], to: press.step.to, step: { photoIds: [] } },
     { now: iso(T0 + 60_000), id: () => "n", by: "ops" }).tickets[0];
   const { recordLife } = await import("@/fm/fmEngine");
@@ -389,7 +389,7 @@ console.log("\n  a closed record told once, on both Closed sections (architectur
     { now: doneAt, id: () => "n2", by: "ops" }).tickets[0];
   ck("  ...closed again, its time in the monthly recap counts from its opening", recordLife(ended).ticketMs === Date.parse(doneAt) - Date.parse(taken.at), recordLife(ended).ticketMs);
   ck("  ...its buttons back, its opener and dates kept, a person's reopening for the VESTA Agent, no longer closing",
-     ticketActions([workRecord(back)]).map((a) => a.label).join() === "Close,Edit,No action needed,Need help"
+     ticketActions([workRecord(back)]).map((a) => a.label).join() === "Close,Edit,No Action Needed,Need help"
      && openedBy(back).who === "First name" && openedBy(back).at === taken.at && back.openedAt === lost.openedAt
      && back.updates.at(-1).kind === "reopened" && back.confirmsBy === undefined && back.resolvedAt === undefined, back);
 }
@@ -402,7 +402,7 @@ ck("the watch ended right (the Agent took confirmsBy away): it goes, still resol
    !confirmingFaults(right, CADENCE, NOW + 9 * 60_000).some((c) => c.ticket.id === "w1") && fmAttention(right).unresolved.map((t) => t.id).join() === "a1");
 const reopened = { ...data, tickets: data.tickets.map((t) => (t.id !== "w1" ? t : without({ ...t, status: "open", resolvedAt: undefined,
   updates: [...t.updates, { at: at(9), status: "open", kind: "reopened", note: "Still there after the close.", photoIds: [], by: "VESTA Agent" }] }))) };
-ck("  ...still bad (reopened): an open fault again, counted, off the watched cards",
+ck("  ...still bad (reopened): an Open Fault again, counted, off the watched cards",
    !confirmingFaults(reopened, CADENCE, NOW).some((c) => c.ticket.id === "w1")
    && fmAttention(reopened).unresolved.map((t) => t.id).sort().join() === "a1,w1");
 ck("  ...the field left on a reopened fault (before the Agent's repair) never makes it a confirming one",
@@ -535,7 +535,7 @@ console.log("\n  a reopen in the Kiosk takes the watch away (architecture review
   const card = held.cards.watched.find((c) => c.entityId === "sensor.pump_power");
   ck("  ...on Watch with VESTA's words, \"Expected\" in its pill, its alert's number kept, no buttons",
      !!card && card.lines[0].closing === WORDS && card.nextCheck?.pill === "Expected"
-     && /nobody is asked/.test(card.nextCheck?.tip ?? "") && card.lines[0].alertNumber === 167 && card.lines[0].actions.length === 0, card);
+     && /no action is requested/.test(card.nextCheck?.tip ?? "") && card.lines[0].alertNumber === 167 && card.lines[0].actions.length === 0, card);
   ck("  ...without the field: an open issue, as before",
      openKeys(plainFault).split(",").includes("sensor.pump_power") && !plainFault.cards.watched.some((c) => c.entityId === "sensor.pump_power"), openKeys(plainFault));
   ck("  ...the VESTA Agent offline (no cadence): an open issue, a hold nobody ends never stays on Watch",

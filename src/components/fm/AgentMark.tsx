@@ -14,10 +14,10 @@ export default function AgentMark({ record }: { record: FmProvenance }) {
   if (!agentOwned(record)) return null;
   return (
     <Tip text={record.updatedAt
-      ? `Created or last changed by the VESTA Agent, ${momentText(record.updatedAt)}`
-      : "Created or last changed by the VESTA Agent"}>
+      ? `Created or last modified by the VESTA Agent, ${momentText(record.updatedAt)}`
+      : "Created or last modified by the VESTA Agent"}>
       <span className="fm-clause agent">
-        by VESTA Agent
+        By VESTA Agent
       </span>
     </Tip>
   );

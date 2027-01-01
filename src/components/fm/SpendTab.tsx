@@ -106,17 +106,17 @@ export default function SpendTab(
   });
 
   const form = (
-    <FmForm title={editingId ? "Edit spend entry" : "Record maintenance spend"}>
+    <FmForm title={editingId ? "Edit Spend Entry" : "Record Maintenance Spend"}>
       <div className="named-field">
         <span className="with-tip">Device
-          <InfoTip label="About the device">Search, or type one not listed; leave it blank for a whole-villa expense.</InfoTip></span>
+          <InfoTip label="Device Information">Search or enter a device manually. Leave blank for an expense of the entire villa.</InfoTip></span>
         <DeviceSearchPicker
           {...device.pickerProps}
           options={deviceOptions}
         />
       </div>
       <label className="named-field">
-        <span>What the spend is about</span>
+        <span>Description</span>
         <input value={label} onChange={(e) => setLabel(e.target.value)}
           placeholder="e.g. Gas top-up and filter clean" />
       </label>
@@ -124,22 +124,22 @@ export default function SpendTab(
           person reading this in six months is not the person who typed
           the one-line label. */}
       <NotesField
-        label="Notes (optional)"
+        label="Notes (Optional)"
         value={note}
         onChange={setNote}
-        placeholder="e.g. Second refill this quarter, check for a leak"
+        placeholder="e.g. Second refill this quarter, leak inspection required"
       />
       <CostFields amount={amount} onAmount={setAmount} category={category} onCategory={setCategory}
         replacing={editingId ?? undefined} />
 
       <div className="named-field">
-        <span>Receipt / photo</span>
+        <span>Receipt / Photo</span>
         <EvidenceRow photoIds={photoIds} onChange={setPhotoIds} />
       </div>
 
       <FormActions
         error={formError} onCancel={editor.close} disabled={!label.trim() || amountIdr <= 0}
-        saveLabel={editingId ? "Save changes" : "Save"}
+        saveLabel={editingId ? "Save Changes" : "Save"}
         onSave={async () => {
             const fields = {
               amountIdr, label: label.trim(), category, photoIds,
@@ -177,11 +177,11 @@ export default function SpendTab(
         {/* the month these totals are, a quiet first line (owner, 2026-12-06): the Month that chooses it is at the bottom */}
         <p className="fine-print fm-cap-month">{monthLabel(month)}</p>
         <div className="fm-cap-totals">
-          <div className="fm-cap-total"><span className="muted">{COST_CATEGORY_NAMES.minor}{b.cap > 0 ? ` · cap ${money(b.cap)}` : ""}</span><strong>{money(b.minorSpend)}</strong></div>
+          <div className="fm-cap-total"><span className="muted">{COST_CATEGORY_NAMES.minor}{b.cap > 0 ? ` · Cap ${money(b.cap)}` : ""}</span><strong>{money(b.minorSpend)}</strong></div>
           <div className="fm-cap-total"><span className="muted">{COST_CATEGORY_NAMES.major}</span><strong>{money(b.majorSpend)}</strong></div>
           <div className="fm-cap-total"><span className="muted">Total</span><strong>{money(b.totalSpend)}</strong></div>
           {editor.addButton && (
-            <Button icon={<Plus size={16} />} className="fm-cap-record" onClick={() => editor.add()}> Record spend</Button>
+            <Button icon={<Plus size={16} />} className="fm-cap-record" onClick={() => editor.add()}> Record Spend</Button>
           )}
         </div>
         {b.cap > 0 && (
@@ -204,7 +204,7 @@ export default function SpendTab(
           // the whole point of attaching one is that somebody can later check it
           <RecordCard key={c.id} title={c.label} when={momentText(c.at)} notes={[c.note]} photoIds={c.photoIds}
             amount={money(c.amountIdr)} onOpen={() => openEditor(c)}
-            erase={{ title: "Erase this spend entry", detail: `${c.label}, ${money(c.amountIdr)}`,
+            erase={{ title: "Delete Spend Entry", detail: `${c.label}, ${money(c.amountIdr)}`,
               run: (token) => removeCost(c.id, token) }}
             // its device first on its quiet line, a link, as a ticket's (DeviceChip; the "Status on top" card): it was a
             // chip beside its title, the one card left that way
@@ -223,15 +223,15 @@ export default function SpendTab(
       {/* ⚠️ THE MONTHLY RECAP, A SECTION OF ITS OWN UNDER THE SPEND (owner, 2026-11-05): its title, then the Month on the
           same line as its recap's buttons (owner, 2026-10-14), its preview, its saved copies. The Month still chooses
           what this whole tab shows, the money card and the list above included, and the recap is of that month. */}
-      <div className="section-title">Monthly recap</div>
+      <div className="section-title">Monthly Recap</div>
       {/* ⚠️ THE RECAP'S THREE BUTTONS ARE ONE GROUP (owner, 2026-10-14: Download .md fell alone onto a second line): they
           never part; on a narrow screen the group goes under the Month as a whole. "Save", not "Save recap": beside
           "Generate recap" it says the same, and the three fit one line on the iPad. */}
       <div className="fm-statement-row">
         <span className="fm-inline-label with-tip">Month
-          <InfoTip label="About the recap">
-            The month's recap, to attach to the owner's monthly statement: maintenance performed against the schedule,
-            spend against the monthly cap, faults and response times. Revenue, commissions and payout are out of scope.
+          <InfoTip label="Recap Information">
+            Monthly recap for attachment to the owner's monthly statement: maintenance performed against the schedule,
+            spend against the monthly cap, faults and response times. Revenue, commissions and payout are excluded.
             {kept ? ` ${kept}` : ""}
           </InfoTip></span>
         <div style={{ minWidth: 130 }}>
@@ -240,7 +240,7 @@ export default function SpendTab(
         </div>
         <div className="fm-statement-buttons">
           <Button icon={<Sparkles size={16} />}
-            onClick={recap.generate}> {recap.markdown ? "Regenerate recap" : "Generate recap"}</Button>
+            onClick={recap.generate}> {recap.markdown ? "Regenerate Recap" : "Generate Recap"}</Button>
           {/* only with a recap to save or download (owner, 2026-10-22: never greyed out beside nothing) */}
           <DocumentButtons markdown={recap.markdown} saved={recap.saved} saveLabel="Save" onSave={() => void recap.save()} onDownload={recap.download} />
         </div>

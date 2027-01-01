@@ -40,8 +40,8 @@ export default function CostFields({ amount, onAmount, category = "minor", onCat
   return (
     <>
       <label className="named-field">
-        <span className="with-tip">Cost{terms.currency ? ` (${terms.currency})` : ""}{optional ? ", optional" : ""}
-          {optional && <InfoTip label="About the cost">Leave it blank if nothing was spent.</InfoTip>}</span>
+        <span className="with-tip">Cost{terms.currency ? ` (${terms.currency})` : ""}{optional ? " (Optional)" : ""}
+          {optional && <InfoTip label="Cost Information">Leave blank if no cost was incurred.</InfoTip>}</span>
         <input value={amount} inputMode="decimal" onChange={(e) => onAmount(e.target.value)} placeholder="0" />
       </label>
       {onCategory && (!optional || value > 0) && (
@@ -50,8 +50,8 @@ export default function CostFields({ amount, onAmount, category = "minor", onCat
           {/* Neutral words: which contract clause or account a category maps
               to is one villa's arrangement (hard-rules.py, 3b). */}
           <Dropdown<Category> value={category} onChange={onCategory} ariaLabel="Category" options={[
-            { value: "minor", label: `${COST_CATEGORY_NAMES.minor}${terms.monthlyCap > 0 ? ", counts against the monthly cap" : ""}` },
-            { value: "major", label: `${COST_CATEGORY_NAMES.major}${terms.monthlyCap > 0 ? ", outside the cap" : ""}` },
+            { value: "minor", label: `${COST_CATEGORY_NAMES.minor}${terms.monthlyCap > 0 ? ", included in the monthly cap" : ""}` },
+            { value: "major", label: `${COST_CATEGORY_NAMES.major}${terms.monthlyCap > 0 ? ", excluded from the cap" : ""}` },
           ]} />
         </label>
       )}
@@ -61,7 +61,7 @@ export default function CostFields({ amount, onAmount, category = "minor", onCat
           statement's), "approaching" included: the decision a cap forces is made before the money is spent. */}
       {category === "minor" && value > 0 && p.cap > 0 && (
         <div className={`fm-banner ${p.over ? "warn" : ""}`}>
-          {p.month === monthKey(Date.now()) ? "This month" : monthLabel(p.month)} would come to {money(p.minorSpend)} of {money(p.cap)}.
+          Projected total, {p.month === monthKey(Date.now()) ? "current month" : monthLabel(p.month)}: {money(p.minorSpend)} of {money(p.cap)}.
           {capNotes(p).map((note) => ` ${note}`).join("")}
         </div>
       )}

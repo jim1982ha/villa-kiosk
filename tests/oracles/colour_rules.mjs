@@ -399,7 +399,7 @@ console.log("\n  one amber for every problem, urgency by a pulse (owner, 2026-11
     attributes: { device_class: "door" } }, "binary_sensor", statusRule({ critical: true, hidden: false }));
   ck("  ...a leak's pill and a critical device's silent pill are amber, the urgent pill",
      leak.status === "warn" && silent.status === "warn" && leak.pill === silent.pill, { leak: leak.pill, silent: silent.pill });
-  ck("only an alarm or a critical device silent is urgent (pulses), on either corner of its badge; an open fault does not",
+  ck("only an alarm or a critical device silent is urgent (pulses), on either corner of its badge; an Open Fault does not",
      isUrgent({ mark: "alarm", linkPill: null }) && isUrgent({ mark: "critical", linkPill: null })
      && isUrgent({ mark: null, linkPill: "alarm" }) && !isUrgent({ mark: "fault", linkPill: "fault" })
      && !isUrgent({ mark: "lost", linkPill: "on" }) && URGENT_MARKS.size === 2);

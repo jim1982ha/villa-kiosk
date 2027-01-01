@@ -105,7 +105,7 @@ function IssueLink({ card, onOpen }: { card: CardView; onOpen?: () => void }) {
 /** ⚠️ A VISIT'S WATCH LIVE (owner, 2026-12-06, option B1): the camera that took the visit's main photo, opened in the
  *  camera window as from any camera list; its words name that camera, "Watch Living Room live" (owner, 2026-12-18). */
 function WatchLive({ camera, onOpenEntity }: { camera: VisitCamera; onOpenEntity: (id: string) => void }) {
-  return <Button icon={<Video size={14} aria-hidden />} onClick={() => onOpenEntity(camera.id)}>{`Watch ${camera.name} live`}</Button>;
+  return <Button icon={<Video size={14} aria-hidden />} onClick={() => onOpenEntity(camera.id)}>{`Live View: ${camera.name}`}</Button>;
 }
 
 /** The camera a Watch live opens: its id and the name a person reads. */
@@ -275,26 +275,26 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
           its right a guest's "Report a problem" (Open Ticket is the Tickets tab's, owner 2026-11-02): two groups, so a
           narrow phone wraps the button whole under the filters, never squeezing them */}
       <div className="messages-toolbar">
-        <SegmentedGroup layout="natural" shares ariaLabel="Show" active={filter} onChange={pickFilter}
+        <SegmentedGroup layout="natural" shares ariaLabel="Display" active={filter} onChange={pickFilter}
           options={view.filters.map((f) => ({ key: f.id, label: withCount(f.label, f.count), count: badges[f.id] }))} />
         {/* only while the issues are listed, as when it sat over Open issues */}
         {showsIssues && !canManage && canReport && (
           <div className="messages-toolbar-actions">
-            <Button icon={<Plus size={16} />} onClick={onReportProblem}> Report a problem</Button>
+            <Button icon={<Plus size={16} />} onClick={onReportProblem}> Report a Fault</Button>
           </div>
         )}
       </div>
       {showsIssues && (
-        <ListSection title="Open issues" count={view.openCount} open={folds.issues} onToggle={() => issuesPaged.guarded(() => fold("issues"))}
+        <ListSection title="Open Issues" count={view.openCount} open={folds.issues} onToggle={() => issuesPaged.guarded(() => fold("issues"))}
           tip={canManage ? <FaultTiming /> : undefined}>
           {issuesPaged.page.map(card)}
           {/* ⚠️ NEVER "NOTHING" OVER A TICKET IN PROGRESS (review of 2026-12-14: the top bar said "1 thing needs attention"):
               the tickets are the Tickets tab's, said with a link to it (none for a profile without that tab:
               config/cockpitIssues) */}
           {view.openCount === 0 ? <EmptyLine>{inProgress > 0
-            ? <>Nothing else needs attention. {countOf(inProgress, "ticket")} in progress{canManage
-              ? <>, <TextLink onGo={() => work.guarded(() => onOpenTab("tickets"))}>in the Tickets tab</TextLink></> : ""}.</>
-            : "Nothing needs attention."}</EmptyLine> : <Pager paged={issuesPaged} />}
+            ? <>No other open issues. {countOf(inProgress, "ticket")} in progress{canManage
+              ? <>, <TextLink onGo={() => work.guarded(() => onOpenTab("tickets"))}>see Tickets</TextLink></> : ""}.</>
+            : "No Open Issues"}</EmptyLine> : <Pager paged={issuesPaged} />}
         </ListSection>
       )}
       {showsNotes && (
@@ -310,7 +310,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
       {showsVisits && (
         <ListSection title="Visits" count={view.visits.length} open={folds.visits} onToggle={() => visitsPaged.guarded(() => fold("visits"))}>
           {visitsPaged.page.map(card)}
-          {view.visits.length === 0 ? <EmptyLine>No ring or visit yet.</EmptyLine> : <Pager paged={visitsPaged} />}
+          {view.visits.length === 0 ? <EmptyLine>No Records Available</EmptyLine> : <Pager paged={visitsPaged} />}
         </ListSection>
       )}
       {/* VESTA's reports (ticket 20 of "One inbox"): the daily digest, the weekly and monthly reports, the night check */}
@@ -318,7 +318,7 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
         <ListSection title="Reports" count={view.reports.length} open={folds.reports} onToggle={() => fold("reports")}>
           {reportsPaged.page.map(card)}
           {view.reports.length === 0
-            ? <EmptyLine>No report yet.</EmptyLine>
+            ? <EmptyLine>No Records Available</EmptyLine>
             : <Pager paged={reportsPaged} />}
         </ListSection>
       )}
@@ -327,15 +327,15 @@ export default function MessagesTab({ onOpenEntity, doors, onRaiseTicket, onEdit
       {/* a problem's later life, with the issues and always there, empty or not (owner, 2026-10-28) */}
       {showsIssues && (
         <>
-          <FoldedList title="Watch" rows={view.watched} open={folds.watch} form={form} show={sectionShow(brought?.watch)}
-            onToggle={() => fold("watch")} empty="Nothing is being watched."
-            tip="Problems right again, cleared problems VESTA still watches, and alerts VESTA holds because they are expected: VESTA closes each at the time on its card if all is still well, and asks about a held alert once it is no longer expected; a problem back before then is open again as the same problem.">
+          <FoldedList title="Monitored" rows={view.watched} open={folds.watch} form={form} show={sectionShow(brought?.watch)}
+            onToggle={() => fold("watch")} empty="No Records Available"
+            tip="Issues that returned to normal, cleared issues still monitored by VESTA, and alerts on hold because they are expected. VESTA closes each record at the time stated on its card if the condition remains normal, and requests action on a held alert once it is no longer expected. An issue that recurs before that time is reopened under the same record.">
             {card}
           </FoldedList>
           {/* what is finished (placeOf, closedCards): faults and alerts that ended, requests answered or over; folded, last */}
           <FoldedList title="Closed" rows={view.closed} open={folds.closed} form={form} show={sectionShow(brought?.closed)}
-            onToggle={() => fold("closed")} empty="Nothing closed yet."
-            tip="Finished: faults and alerts that ended, and messages that asked something and were answered or are over (a request approved, refused or expired). Rings and visits are under Visits.">
+            onToggle={() => fold("closed")} empty="No Records Available"
+            tip="Completed records: faults and alerts that ended, and requests that were approved, refused or expired. Doorbell rings and visits are listed under Visits.">
             {card}
           </FoldedList>
         </>
@@ -374,13 +374,13 @@ export function NoteDetail({ announcement: a, canOpenPage = false, folded, onTog
       folded={folded} onOpen={onToggle}
       lead={isReport(a) ? <FileText size={18} aria-hidden="true" /> : <Bell size={18} aria-hidden="true" />}
       when={a.at ? momentText(a.at) : undefined}
-      erase={{ title: "Delete message", detail: a.title, writes: erases.length, run: async (token) => {
+      erase={{ title: "Delete Message", detail: a.title, writes: erases.length, run: async (token) => {
         let line: string | null = null;
         for (const m of erases) line = (await eraseMessage(m, token, backendFetch)) ?? line;
         return line;
       } }}
       body={<div className="messages-card-body"><AnnouncementContent announcement={a} /></div>}
-      pages={a.page && canOpenPage ? [{ id: a.page, label: "Open the page", short: "Page" }] : undefined}
+      pages={a.page && canOpenPage ? [{ id: a.page, label: "Open Document", short: "Document" }] : undefined}
       actions={a.buttons.length > 0 || more ? <RecordButtons record={a} more={more} /> : undefined} />
   );
 }

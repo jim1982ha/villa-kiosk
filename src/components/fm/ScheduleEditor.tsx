@@ -62,7 +62,7 @@ export function useScheduleForm() {
   };
 
   const form = (
-    <FmForm title={editingId ? "Edit task" : "New maintenance task"}>
+    <FmForm title={editingId ? "Edit Task" : "New Maintenance Task"}>
 
       <label className="named-field">
         <span>Task</span>
@@ -71,26 +71,26 @@ export function useScheduleForm() {
       </label>
 
       <div className="named-field">
-        <span>How often</span>
-        <SegmentedGroup ariaLabel="How often" active={SCHEDULE_PRESETS.some((p) => p.days === days) ? String(days) : null}
+        <span>Frequency</span>
+        <SegmentedGroup ariaLabel="Frequency" active={SCHEDULE_PRESETS.some((p) => p.days === days) ? String(days) : null}
           onChange={(everyDays) => setDraft({ ...draft, everyDays })}
           options={SCHEDULE_PRESETS.map((p) => ({ key: String(p.days), label: p.label }))} />
       </div>
 
       <label className="named-field" style={{ maxWidth: 200 }}>
-        <span>Interval in days</span>
+        <span>Interval (Days)</span>
         <input value={draft.everyDays} inputMode="numeric"
           onChange={(e) => setDraft({ ...draft, everyDays: e.target.value })} />
       </label>
 
       <label className="named-field" style={{ maxWidth: 260 }}>
-        <span>Room (optional)</span>
+        <span>Room (Optional)</span>
         <Dropdown value={draft.room} ariaLabel="Room" onChange={(room) => setDraft({ ...draft, room })}
-          options={[{ value: "", label: "Whole villa" }, ...rooms.map((r) => ({ value: r, label: r }))]} />
+          options={[{ value: "", label: "Entire Villa" }, ...rooms.map((r) => ({ value: r, label: r }))]} />
       </label>
 
       <label className="named-field" style={{ maxWidth: 260 }}>
-        <span>Contract reference (optional)</span>
+        <span>Contract Reference (Optional)</span>
         <input value={draft.clause} onChange={(e) => setDraft({ ...draft, clause: e.target.value })}
           placeholder="e.g. 3.7(i)" />
       </label>
@@ -99,7 +99,7 @@ export function useScheduleForm() {
         <ProblemLine>{write.problem}</ProblemLine>
       )}
       <FormActions error={formError} onCancel={editor.close} onSave={save} disabled={!valid}
-        saveLabel={editingId ? "Save changes" : "Add task"} />
+        saveLabel={editingId ? "Save Changes" : "Add Task"} />
     </FmForm>
   );
 
@@ -120,11 +120,11 @@ export default function ScheduleEditor({ form: { editor, task, startAdd, form } 
       {/* the description and "Add a task" on one line (owner, 2026-10-14) */}
       <div className="fm-desc-row">
         {!editor.adding && task === null && (
-          <Button icon={<Plus size={16} />} onClick={startAdd}> Add a task</Button>
+          <Button icon={<Plus size={16} />} onClick={startAdd}> Add Task</Button>
         )}
-        <InfoTip label="About the tasks">
-          Each task repeats at the interval you set. It becomes overdue when its interval has passed since it was last
-          done. Each task has one card on the board above, with its Log, Pause and Edit.
+        <InfoTip label="Task Information">
+          Each task recurs at its defined interval. It becomes overdue once the interval since its last completion has
+          elapsed. Each task has one card in the list above, with the actions Log, Pause and Edit.
         </InfoTip>
       </div>
 
@@ -138,9 +138,9 @@ export default function ScheduleEditor({ form: { editor, task, startAdd, form } 
           tasks: one task has its own delete on its card (no "Delete all 1 tasks?"). */}
       {data.schedules.length > 1 && (
         <div className="row" style={{ justifyContent: "flex-end" }}>
-          <AskFirstButton icon={<Trash2 size={16} />} ask={{ question: `Delete all ${data.schedules.length} tasks?`,
-            message: TASK_REMOVED_KEEPS, confirmLabel: "Delete all", danger: true }}
-            onConfirm={removeAllSchedules}> Delete all</AskFirstButton>
+          <AskFirstButton icon={<Trash2 size={16} />} ask={{ question: `Delete All ${data.schedules.length} Tasks?`,
+            message: TASK_REMOVED_KEEPS, confirmLabel: "Delete All", danger: true }}
+            onConfirm={removeAllSchedules}> Delete All</AskFirstButton>
         </div>
       )}
     </div>

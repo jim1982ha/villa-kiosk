@@ -75,11 +75,11 @@ for (const [t, what, want] of [[records[0], "a record naming several entities", 
   const g = view.attentionGroups.find((x) => x.items.some((i) => i.ticketId === "t5"));
   const card = hiddenDevices.recordCard(t), pill = recordDevicePill(t, { devices: hiddenDevices, entityMap, entities: all });
   const recap = buildReadiness(all, view, entityMap).checks.find((c) => c.id === "tickets");
-  ck("a hidden device's record: its Open issues card in the device's room, opening nothing; the Tickets card the same card, room and pill",
+  ck("a hidden device's record: its Open Issues card in the device's room, opening nothing; the Tickets card the same card, room and pill",
      g?.key === card.key && g.entityId === undefined && g.room === "Garden" && recordCardRoom(card, undefined, { "lock.example_shed": "Garden" }) === "Garden"
        && pill.opens === undefined && pill.label === "Shed lock", { g, card, pill });
-  ck("  ...and the Recap counts it as an open fault naming no device",
-     recap?.label === "1 open fault" && recap.entityIds.length === 0 && recap.goes[0]?.to.ids.length === 0, recap);
+  ck("  ...and the Recap counts it as an Open Fault naming no device",
+     recap?.label === "1 Open Fault" && recap.entityIds.length === 0 && recap.goes[0]?.to.ids.length === 0, recap);
 }
 
 // owner, 2026-12-18: "why does the room is `other` here, since the camera are in the outdoor room, right?" — a card about

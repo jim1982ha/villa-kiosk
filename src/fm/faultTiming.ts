@@ -44,51 +44,51 @@ interface SourceRow {
 }
 
 /** When a person's problem opens: a ticket in progress with Open Ticket, else a fault (Done or Need help on a card). */
-const PERSON_OPENS = `At once: a ticket in progress with ${OPEN_TICKET}, a fault with Done or Need help on a card`;
+const PERSON_OPENS = `Immediately: a ticket in progress with ${OPEN_TICKET}, a fault with Done or Need help on a card`;
 
 const ROWS: Record<IssueSource, Omit<SourceRow, "source">> = {
-  live: { what: "What the map shows right now: unavailable, missing, unlocked, too hot… Nobody is told", opens: "At once",
-    goes: "As soon as the device is back to normal" },
+  live: { what: "Current state displayed on the map: unavailable, missing, unlocked, high temperature… No notification is sent", opens: "Immediately",
+    goes: "When the device returns to normal" },
   alert: { what: "A VESTA alert from one of the villa's VESTA automations, numbered as on Telegram (#5)",
-    opens: "As soon as the alert is raised",
-    goes: "Within minutes of it being back to normal" },
+    opens: "When the alert is raised",
+    goes: "Within minutes of the return to normal" },
   night: { what: "The VESTA Agent's maintenance check: a device offline or deleted, a battery, a silent sensor, energy "
       + "use, Wi-Fi drops, run time",
     // worded from the Agent's cadence (nightOpens / nightGoes); these are the sentences without its numbers
-    opens: "Within minutes for a device that goes offline; at the nightly check for everything else",
+    opens: "Within minutes for an offline device; at the nightly check for all other cases",
     // ⚠️ NO COPY OF WHICH PROBLEMS ARE READ AGAIN WHEN (architecture review, 2026-10-15): each card's Next check says
     // it, from the fault itself — the (i) names the clocks, never which problem uses which
-    goes: "When the VESTA Agent no longer finds it. Each card's Next check says when it looks again" },
+    goes: "When the VESTA Agent no longer detects it. Each card's Next Check states the time of the next control" },
   chat: { what: "From a Telegram chat with the VESTA Agent (\"Create this fault\")",
-    opens: "When someone presses Create this fault", goes: "When someone resolves or closes it" },
+    opens: "When Create this fault is selected", goes: "When resolved or closed by a user" },
   // ⚠️ A PERSON RAISES A FAULT OR OPENS A TICKET (owner, 2026-11-01): Done or Need help on a card with no record raises
   // a FAULT stamped with the profile (WorkButtons); only Open Ticket makes a ticket. These rows said "A ticket … already
   // in progress" for both.
-  owner: { what: `A problem the ${ROLE_LABELS.owner} raised in VESTA`, opens: PERSON_OPENS,
-    goes: "When someone resolves or closes it" },
-  fm: { what: `A problem the ${ROLE_LABELS.ops} raised in VESTA`, opens: PERSON_OPENS,
-    goes: "When someone resolves or closes it" },
-  person: { what: "A problem raised in VESTA", opens: PERSON_OPENS, goes: "When someone resolves or closes it" },
-  guest: { what: "A problem a guest reported (Report a problem)", opens: "At once, as a fault",
-    goes: "When someone closes it" },
-  schedule: { what: "Maintenance overdue (Schedule tab)", opens: "When its due date passes",
+  owner: { what: `Fault or ticket raised in VESTA by the ${ROLE_LABELS.owner}`, opens: PERSON_OPENS,
+    goes: "When resolved or closed by a user" },
+  fm: { what: `Fault or ticket raised in VESTA by the ${ROLE_LABELS.ops}`, opens: PERSON_OPENS,
+    goes: "When resolved or closed by a user" },
+  person: { what: "Fault or ticket raised in VESTA", opens: PERSON_OPENS, goes: "When resolved or closed by a user" },
+  guest: { what: "Fault reported by a guest (Report a Fault)", opens: "Immediately, as a fault",
+    goes: "When closed by a user" },
+  schedule: { what: "Overdue maintenance task (Schedule tab)", opens: "When the due date has passed",
     goes: "When the work is recorded" },
 };
 
-const REFRESH = `This list is read again every ${fmtDuration(STORE_ACTIVE_MS)} while it is open (every `
-  + `${fmtDuration(STORE_HEARTBEAT_MS)} otherwise), and as soon as you come back to the app.`;
-const TICKET = "A fault becomes a ticket only when someone presses Open Ticket on its card in Inbox › Open issues; it then moves to Tickets.";
+const REFRESH = `This list is refreshed every ${fmtDuration(STORE_ACTIVE_MS)} while it is open (every `
+  + `${fmtDuration(STORE_HEARTBEAT_MS)} otherwise), and on return to the application.`;
+const TICKET = "A fault becomes a ticket only when Open Ticket is selected on its card in Inbox › Open Issues; it is then listed under Tickets.";
 
 /** How often the Agent looks, in its own numbers when it said them. */
 function agentClock(c: AgentCadence | null): string {
-  if (!c) return "it checks regularly, and runs its nightly check at the time set in the VESTA Agent";
-  return `it checks every ${fmtDuration(c.checkMinutes * 60_000)}, and its nightly check runs at ${c.nightlyAt}`;
+  if (!c) return "checks run at regular intervals, and the nightly check runs at the time defined in the VESTA Agent";
+  return `checks run every ${fmtDuration(c.checkMinutes * 60_000)}, and the nightly check runs at ${c.nightlyAt}`;
 }
 
 /** When a maintenance-check problem appears (owner, 2026-10-19: the (i) said "Nightly check" while a device that goes
  *  offline gets its fault within minutes, from the Agent's 5-minute look) — the nightly time in its own numbers. */
 function nightOpens(c: AgentCadence | null): string {
-  return c ? `Within minutes for a device that goes offline; at the nightly check (${c.nightlyAt}) for everything else`
+  return c ? `Within minutes for an offline device; at the nightly check (${c.nightlyAt}) for all other cases`
     : ROWS.night.opens;
 }
 
@@ -97,7 +97,7 @@ function nightOpens(c: AgentCadence | null): string {
  *  CLOCKS, NEVER WHICH PROBLEM USES WHICH (owner, 2026-10-19: that list is the Agent's skill's, and a copy here would
  *  drift). */
 function nightGoes(c: AgentCadence | null): string {
-  if (!c) return `${ROWS.night.goes}: every few minutes, or at its nightly check`;
+  if (!c) return `${ROWS.night.goes}: every few minutes, or at the nightly check`;
   return `${ROWS.night.goes}: ${withinLook(c)}, or at the nightly check (${c.nightlyAt})`;
 }
 
@@ -110,18 +110,18 @@ interface SourceGroup { title: string; rows: readonly SourceRow[] }
  *  owner's life of a problem, Open › Cleared (on the Watch list) › Closed (2026-10-31): it said "Being confirmed". */
 interface ConfirmingRow { words: string; what: string; opens: string; goes: string }
 export function confirmingRow(c: AgentCadence | null): ConfirmingRow {
-  const look = c ? withinLook(c) : "at its next look";
+  const look = c ? withinLook(c) : "at the next check";
   return {
-    words: "On watch",
-    what: "A problem cleared (Done on Telegram, Close here, or VESTA's own clearing) that the VESTA Agent still watches. In the Watch section, not counted",
-    opens: "When a problem is cleared",
-    goes: `VESTA closes it at the time on its refresh pill ("Closes"), ${look} once that time is past, if all is still well. Back before then: open again, as the same problem`,
+    words: "Monitored",
+    what: "Cleared issue (Done on Telegram, Close in the Cockpit, or automatic clearing by VESTA) still monitored by the VESTA Agent. Listed under Monitored, not counted",
+    opens: "When an issue is cleared",
+    goes: `Closed by VESTA at the time stated on the card ("Closes"), ${look} once that time has passed, if the condition remains normal. If the issue recurs before that time, the same record is reopened`,
   };
 }
 
 /** The table's three columns after the source, in their one wording: its head (FaultTiming) and each line of an icon's
  *  own tip (sourceIcons IconTip) — owner, 2026-11-06: "each card shows the specific icon's tooltip". */
-export const TIMING_HEADS = { what: "What it is", opens: "Appears", goes: "Goes" } as const;
+export const TIMING_HEADS = { what: "Description", opens: "Opened", goes: "Closed" } as const;
 
 /** What a tip can explain: a problem's source, or the check of a cleared problem on the Watch list. */
 export type TimingKey = IssueSource | "watch";
@@ -148,7 +148,7 @@ export function faultTiming(agent: boolean, cadence: AgentCadence | null = null)
     groups,
     confirming: agent ? confirmingRow(cadence) : null,
     note: agent
-      ? `${TICKET} The VESTA Agent closes the faults it raised, and a ticket opened on one of them, when the problem goes away; ${agentClock(cadence)}. `
+      ? `${TICKET} The VESTA Agent closes the faults it raised, and a ticket opened on one of them, when the condition returns to normal; ${agentClock(cadence)}. `
         + REFRESH
       : `${TICKET} ${REFRESH}`,
   };
@@ -239,8 +239,8 @@ export function checkPill(problems: readonly CheckedProblem[], cadence: AgentCad
   if (watching) return watching;
   const next = soonest(problems, cadence, now);
   if (!next) return null;
-  const text = `Next check: ${next.words}`, at = momentText(next.at);
-  return { text, at, when: next.words, pill: `next check ${next.words}`, tip: `${text} (${at})` };
+  const text = `Next Check: ${next.words}`, at = momentText(next.at);
+  return { text, at, when: next.words, pill: `Next check ${next.words}`, tip: `${text} (${at})` };
 }
 
 /** ⚠️ AN OPEN VISIT SAYS UNTIL WHEN IT IS MONITORED (owner, 2026-11-07): its pill read "next check within 5min" while
@@ -252,9 +252,9 @@ function monitoringPill(problems: readonly CheckedProblem[]): CheckSaid | null {
     .filter((p) => p.monitoredUntil && !Number.isNaN(Date.parse(p.monitoredUntil)))
     .sort((a, b) => Date.parse(b.monitoredUntil!) - Date.parse(a.monitoredUntil!))[0];
   if (!until) return null;
-  const when = `monitoring until ${statusMoment(until.monitoredUntil!, until.openedAt ?? null)}`, at = momentText(until.monitoredUntil!);
+  const when = `Monitored until ${statusMoment(until.monitoredUntil!, until.openedAt ?? null)}`, at = momentText(until.monitoredUntil!);
   return { text: `${when.charAt(0).toUpperCase()}${when.slice(1)}`, at, when, pill: when,
-    tip: `Closes at ${at} if nothing more is seen; each new sign moves it later.` };
+    tip: `Closes at ${at} if no further activity is detected; each new detection extends this time.` };
 }
 
 /** A problem that is only what the map shows now (no fault on it): this tablet reads it again all the time. */
@@ -264,8 +264,8 @@ export const watchedLive = (p: CheckedProblem): boolean => p.source === "live" &
  *  fault had no pill): the tablet re-reads live states continuously, so its pill says "checked live", its tip when the
  *  card goes in the Live row's own words (ROWS.live.goes, the table's). */
 export const LIVE_CHECK: CheckSaid = {
-  text: "Checked live", at: null, when: "checked live", pill: "checked live",
-  tip: `VESTA watches it all the time: the card goes ${ROWS.live.goes.charAt(0).toLowerCase()}${ROWS.live.goes.slice(1)}`,
+  text: "Live Check", at: null, when: "Live Check", pill: "Live Check",
+  tip: `Continuously monitored by VESTA. The card is removed ${ROWS.live.goes.charAt(0).toLowerCase()}${ROWS.live.goes.slice(1)}`,
 };
 
 /** A card's pill: its faults' next check when one has a time (a card with a live state AND a VESTA fault says the

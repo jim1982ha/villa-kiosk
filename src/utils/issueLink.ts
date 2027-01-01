@@ -24,4 +24,4 @@ export function withoutIssueAsked(href: string): string {
 
 /** The words said when the alert asked has no card anywhere this profile looks (erased since, or one it is not shown):
  *  a card under Watch, Closed or Visits is opened there (messagesModel.caseHome). */
-export const issueNotOpen = (n: number): string => `Alert #${n} is not listed here any more.`;
+export const issueNotOpen = (n: number): string => `Alert #${n} is no longer available.`;

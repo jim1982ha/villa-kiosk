@@ -52,9 +52,9 @@ export default function PhotoLightbox({
   const view = (
     <div ref={dialogRef} className="fm-lightbox" onClick={onClose} role="dialog" aria-modal="true"
       aria-label={`Photo ${index + 1} of ${count}`}>
-      <Button on="photo" icon={<X size={20} />} className="fm-lightbox-close" label="Close photo" onClick={onClose} />
+      <Button on="photo" icon={<X size={20} />} className="fm-lightbox-close" label="Close Photo" onClick={onClose} />
       {count > 1 && (
-        <Button on="photo" icon={<ChevronLeft size={26} />} className="fm-lightbox-nav prev" label="Previous photo"
+        <Button on="photo" icon={<ChevronLeft size={26} />} className="fm-lightbox-nav prev" label="Previous Photo"
           onClick={(e) => { e.stopPropagation(); step(-1); }} />
       )}
       {/* Stops the backdrop's close handler: tapping the photo itself should
@@ -63,7 +63,7 @@ export default function PhotoLightbox({
         onClick={(e) => e.stopPropagation()} />
       {photo.label && <div className="fm-lightbox-label">{photo.label}</div>}
       {count > 1 && (
-        <Button on="photo" icon={<ChevronRight size={26} />} className="fm-lightbox-nav next" label="Next photo"
+        <Button on="photo" icon={<ChevronRight size={26} />} className="fm-lightbox-nav next" label="Next Photo"
           onClick={(e) => { e.stopPropagation(); step(1); }} />
       )}
       {count > 1 && <div className="fm-lightbox-count">{index + 1} / {count}</div>}

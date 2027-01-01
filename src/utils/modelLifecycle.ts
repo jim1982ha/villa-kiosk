@@ -89,7 +89,7 @@ export type ModelState =
  *  the villa's 28 MB model that a laptop opens in 4 s, and was told to export the model again): a model under the
  *  size limit that is still unpacking is a device too slow for it, and no upload helps. */
 export function tooHeavyTitle(state: Extract<ModelState, { kind: "too-heavy" }>): string {
-  return state.slow ? "This device is too slow to show the 3D villa." : "This 3D model is too heavy to load.";
+  return state.slow ? "Device Performance Insufficient for the 3D Model" : "3D Model Size Exceeds the Limit";
 }
 
 /** The "too heavy" screen's line: the model's size against the limit, or how
@@ -97,10 +97,10 @@ export function tooHeavyTitle(state: Extract<ModelState, { kind: "too-heavy" }>)
 export function tooHeavyLine(state: Extract<ModelState, { kind: "too-heavy" }>): string {
   const size = state.bytes !== null ? fmtBytes(state.bytes) : null;
   if (state.slow) {
-    return `It was still unpacking the villa's model${size ? ` (${size})` : ""} after ${fmtDuration(MODEL_UNPACK_LIMIT_MS)}. `
-      + "It opens on a faster device.";
+    return `The villa's model${size ? ` (${size})` : ""} was not fully processed after ${fmtDuration(MODEL_UNPACK_LIMIT_MS)}. `
+      + "Use a device with higher performance.";
   }
-  return `It is ${size ?? "too big"}. VESTA loads models up to ${fmtBytes(MODEL_TOO_HEAVY_BYTES)}.`;
+  return `Model size: ${size ?? "above the limit"}. Maximum supported size: ${fmtBytes(MODEL_TOO_HEAVY_BYTES)}.`;
 }
 
 export interface ModelSnapshot {
@@ -318,7 +318,7 @@ export function createModelLifecycle(deps: ModelLifecycleDeps): ModelLifecycle {
         const status = bytes!.status;
         code = `MODEL_FETCH_HTTP_${status}`;
         const message = `Central model not found at ${url} (HTTP ${status}).\n`
-          + "Re-upload it from Settings › Advanced Settings (Owner profile).";
+          + "Upload it again from Settings › Advanced Settings (Owner profile).";
         state({ kind: "error", code, message, addon: true });
         return { ok: false, reason: "error", code, error: new Error(message) };
       }

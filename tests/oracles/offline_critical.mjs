@@ -184,12 +184,12 @@ console.log("  a critical door UNLOCKED is red on every surface, an ordinary one
   const view = attentionFor({ devices, attentionItems: attentionOf({ devices, entities: ents, entityMap: map, resolvedRooms: {},
     fmData: EMPTY_FM_DATA }).attentionItems }, () => true);
   const cards = view.attentionGroups.map((g) => `${g.title}: ${g.items.map((i) => `${i.kind} ${i.detail}`).join()}`);
-  ck("  ...ONE Open issues card, \"Front door\", its line \"Unlocked\" an alarm; none for the ordinary door",
+  ck("  ...ONE Open Issues card, \"Front door\", its line \"Unlocked\" an alarm; none for the ordinary door",
      cards.join(" | ") === "Front door: alarm Unlocked", cards);
   const button = cockpitButtonFor(view, { entities: ents, entityMap: map });
   ck("  ...the top bar's Cockpit button counts it, pulsing, as for a leak", button.count === 1 && button.level === "danger", button);
   const recap = buildReadiness(ents, view, map).checks.find((c) => c.id === "locks");
-  ck("  ...and the Recap's \"Doors locked\" fails (red), its words unchanged",
+  ck("  ...and the Recap's \"Doors Locked\" fails (red), its words unchanged",
      recap?.state === "fail" && recap.detail === "2 unlocked.", recap);
 }
 

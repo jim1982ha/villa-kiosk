@@ -83,7 +83,7 @@ export function deviceSearchRows(options: readonly DeviceOption[], query: string
 }
 
 function roomHint(room: string | undefined): string {
-  return room?.trim() || "no room set";
+  return room?.trim() || "No Room Assigned";
 }
 
 /** A device as the shared picker's row: its name with the offline flag, then its id and room. */
@@ -92,7 +92,7 @@ function rowOf(o: DeviceOption): SearchRow {
     key: o.entityId,
     label: <span className="fm-picker-label">
       {o.label}
-      {o.offline && <span className="fm-picker-flag offline">offline</span>}
+      {o.offline && <span className="fm-picker-flag offline">Offline</span>}
     </span>,
     // The entity_id is shown, not just the friendly label: a row reading "Hallway" tells an operator nothing they can
     // act on, while "sensor.hallway_temperature" names it exactly. The room comes second, the weaker hint of the two.
@@ -129,13 +129,13 @@ export default function DeviceSearchPicker({
         rows={(query) => deviceSearchRows(options, query, src).map(rowOf)}
         onPick={(id) => { const o = byId.get(id); if (o) onSelect(o); }}
         onOpenChange={setOpen}
-        placeholder={placeholder ?? "Search devices, or type a description…"}
-        none={(q) => `No device matches "${q}", it will be saved as free text.`}
-        clear={!!value && { label: "Clear device", run: onClear }}
+        placeholder={placeholder ?? "Search devices or enter a description…"}
+        none={(q) => `No matching device for "${q}". The entry will be saved as free text.`}
+        clear={!!value && { label: "Clear Device", run: onClear }}
       />
       {!matchedEntityId && value.trim() && !open && (
         <div className="fine-print under">
-          No matching device, this will be saved as free text.
+          No matching device. The entry will be saved as free text.
         </div>
       )}
     </>

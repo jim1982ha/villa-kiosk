@@ -34,20 +34,20 @@ export function scheduleToDraft(s: FmSchedule): ScheduleDraft {
  *  whole number of days rounds DOWN (twice a week -> 3, not 4) so a genuinely
  *  late task can never read as compliant. */
 export const SCHEDULE_PRESETS: { label: string; days: number }[] = [
-  { label: "Twice a week", days: 3 },
+  { label: "Twice Weekly", days: 3 },
   { label: "Weekly", days: 7 },
-  { label: "Twice a month", days: 15 },
+  { label: "Twice Monthly", days: 15 },
   { label: "Monthly", days: 30 },
-  { label: "Every 3 months", days: 90 },
-  { label: "Every 6 months", days: 180 },
-  { label: "Every 12 months", days: 365 },
+  { label: "Every 3 Months", days: 90 },
+  { label: "Every 6 Months", days: 180 },
+  { label: "Every 12 Months", days: 365 },
 ];
 
 /** A task's interval as a person reads it: the words it was picked with ("Monthly"), else its days ("Every 10 days").
  *  ⚠️ ONE SET OF WORDS (UI scan, 2026-11-10): the form's chip said "Monthly", the task's card and the monthly document
  *  "every 30 days". */
 export function everyWords(days: number): string {
-  return SCHEDULE_PRESETS.find((p) => p.days === days)?.label ?? (days === 1 ? "Every day" : `Every ${days} days`);
+  return SCHEDULE_PRESETS.find((p) => p.days === days)?.label ?? (days === 1 ? "Daily" : `Every ${days} Days`);
 }
 
 /** The interval in whole days, or null when what was typed is not one. */
@@ -69,7 +69,7 @@ type ScheduleWrite =
  *  which never carries `enabled`, so a paused task stays paused. */
 export function scheduleWrite(draft: ScheduleDraft, editingId: string | null): ScheduleWrite {
   const title = draft.title.trim();
-  if (!title) return { ok: false, problem: "Name the task." };
+  if (!title) return { ok: false, problem: "Enter the task name." };
   const everyDays = draftDays(draft.everyDays);
   if (everyDays === null) return { ok: false, problem: "Enter the interval as a whole number of days (1 to 3650)." };
   const fields: Fields = { title, clause: draft.clause.trim() || undefined, everyDays, room: draft.room || undefined };
@@ -77,4 +77,4 @@ export function scheduleWrite(draft: ScheduleDraft, editingId: string | null): S
 }
 
 /** What is kept when a task is removed, one or all (fmCommands removeSchedule, removeAllSchedules): said where it is asked. */
-export const TASK_REMOVED_KEEPS = "Completions already logged are kept.";
+export const TASK_REMOVED_KEEPS = "Recorded completions are retained.";

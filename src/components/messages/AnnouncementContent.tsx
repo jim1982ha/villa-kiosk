@@ -48,7 +48,7 @@ export function PhotoRow({ photos, lead = false, beside = true }: {
     return (
       <figure key={p.id} className={`photo-tile${big && i === 0 && !lead ? " photo-tile-strongest" : ""}`}>
         <button type="button" className="photo-tile-open"
-          aria-label={`View photo ${i + 1} of ${shown.length}${caption ? `, ${caption}` : ""}`}
+          aria-label={`View Photo ${i + 1} of ${shown.length}${caption ? `, ${caption}` : ""}`}
           onClick={(e) => { e.stopPropagation(); setViewing(i); }}>
           <img src={announcementPhotoUrl(p.id)} alt="" onError={() => setRefused((was) => new Set(was).add(p.id))} />
         </button>
@@ -72,7 +72,7 @@ export function PhotoRow({ photos, lead = false, beside = true }: {
  *  VESTA message shows (the Inbox's report, the conversation's answer: architecture review 2026-10-29 #4), and every
  *  card's (RecordCard `pages`: a ticket's investigation too, architecture review 19 #3). The caller offers it only to a
  *  profile the add-on serves pages to. */
-export function PageLink({ page, label = "Open the page" }: {
+export function PageLink({ page, label = "Open Document" }: {
   page: string;
   /** What it opens, when more than "the page" is known (a ticket's "Investigation report"). */
   label?: ReactNode;

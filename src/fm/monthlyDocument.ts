@@ -67,11 +67,11 @@ const byMonth = (doc: Pick<FmSavedDocument, "month">) => monthLabel(doc.month);
 
 export const DOCUMENT_KINDS: Record<DocumentKind, DocumentKindInfo> = {
   recap: {
-    noun: "recap", plural: "recaps", fileWord: "operations", about: "month", title: byMonth,
+    noun: "Recap", plural: "Recaps", fileWord: "operations", about: "month", title: byMonth,
     build: (i, month) => buildMonthlyRecap({ ...i, readiness: forDocuments(i.readiness), month }),
   },
   readiness: {
-    noun: "snapshot", plural: "snapshots", fileWord: "readiness", about: "moment",
+    noun: "Snapshot", plural: "Snapshots", fileWord: "readiness", about: "moment",
     title: (doc) => momentText(doc.generatedAt),
     build: (i, month) => buildReadinessSnapshot(forDocuments(i.readiness), i.villaName, month),
   },

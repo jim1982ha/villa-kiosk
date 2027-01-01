@@ -76,8 +76,8 @@ export default function GuestReportModal({
   };
 
   return (
-    <Window kind="content" label="Report a problem" onClose={onClose} className="guest-report">
-      <WindowHeader title={<><Wrench size={18} /> Report a problem</>} />
+    <Window kind="content" label="Report a Fault" onClose={onClose} className="guest-report">
+      <WindowHeader title={<><Wrench size={18} /> Report a Fault</>} />
 
       {sent ? (
         // A confirmation, not a silent close: the guest has no way to check
@@ -86,11 +86,11 @@ export default function GuestReportModal({
         <>
           <div className="modal-body guest-report-done">
             <Check size={28} />
-            <h3>Thank you, that&apos;s been reported.</h3>
+            <h3>Report Submitted Successfully</h3>
             <p className="muted body-text">
               {queued
-                ? "This device will send it on its own as soon as it reaches the villa's system. You don't need to do anything else."
-                : "Whoever looks after this villa can see it now. You don't need to do anything else."}
+                ? "The report is stored on this device and will be sent automatically once the villa's system is available. No further action is required."
+                : "The report is available to the villa's management. No further action is required."}
             </p>
           </div>
           <ModalFooter onClose={onClose} />
@@ -109,7 +109,7 @@ export default function GuestReportModal({
               </div>
             )}
             <label className="named-field">
-              <span>What&apos;s wrong?</span>
+              <span>Fault Description</span>
               {/* One line, same as the operator form's summary: this becomes
                   the fault's headline in the work queue. Anything longer
                   belongs in the details below, where it won't be truncated
@@ -118,18 +118,18 @@ export default function GuestReportModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={deviceLabel
-                  ? "e.g. Makes a loud rattling noise"
-                  : "e.g. The tap in the downstairs bathroom drips"}
+                  ? "e.g. Loud rattling noise"
+                  : "e.g. Dripping tap, downstairs bathroom"}
               />
             </label>
             <NotesField
-              label="Anything else worth knowing? (optional)"
+              label="Additional Details (Optional)"
               value={note}
               onChange={setNote}
-              placeholder="When it started, how often it happens, anything you've already tried…"
+              placeholder="Start time, frequency, actions already taken…"
             />
             <div className="named-field">
-              <span>Photo (optional)</span>
+              <span>Photo (Optional)</span>
               {/* No thumbnail: evidence photos are readable by the owner and
                   facility manager only (a deliberate access decision), so a
                   guest cannot be shown the picture back. A count and a way
@@ -137,12 +137,12 @@ export default function GuestReportModal({
               <div className="fm-chiprow">
                 {/* a button, as the operator's strip's (EvidenceRow): a label around a hidden input took no key */}
                 <Button icon={<Camera size={16} aria-hidden />} disabled={photos.busy}
-                  onClick={() => photoInput.current?.click()}> {photos.busy ? "Adding…" : photoIds.length ? "Add another" : "Add a photo"}</Button>
+                  onClick={() => photoInput.current?.click()}> {photos.busy ? "Uploading…" : photoIds.length ? "Add Another" : "Add Photo"}</Button>
                 <input ref={photoInput} type="file" accept="image/*" multiple hidden
                   onChange={(e) => { const el = e.target; void photos.add(el.files).then(() => { el.value = ""; }); }} />
                 {photoIds.length > 0 && (
                   <Button onClick={() => setPhotoIds([])}>
-                    {photoIds.length} attached, remove
+                    {photoIds.length} Attached, Remove
                   </Button>
                 )}
               </div>
@@ -152,7 +152,7 @@ export default function GuestReportModal({
           {/* The shared footer (common/ModalFooter): Cancel and the answer, the same pair as Settings'
               (common/Answers), one press at a time; a refusal is its line above the footer. */}
           <ModalFooter onClose={onClose} error={sendError}
-            answer={{ label: "Send report", busy: "Sending…", disabled: !title.trim() || photos.busy, onPress: send }} />
+            answer={{ label: "Submit Report", busy: "Submitting…", disabled: !title.trim() || photos.busy, onPress: send }} />
         </>
       )}
     </Window>

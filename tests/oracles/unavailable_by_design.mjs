@@ -223,7 +223,7 @@ ck("  ...asleep the whole window: it holds the last report over the SAME window 
 beforeRows = [{ entity_id: DOOR, state: "unavailable", last_changed: "2026-10-11T00:00:00Z" }];
 const { NOT_KEPT } = await import("@/utils/stateColors");
 const gone = await loadOne(asleepPort, { kind: "stateWindow", id: DOOR, hours: 24 }, TO);
-ck("  ...asleep the whole window, no report kept before it: \"No longer kept\" across, never \"Not enough history yet\"",
+ck("  ...asleep the whole window, no report kept before it: \"Not Retained\" across, never \"Not enough history yet\"",
    gone.data.map((p) => p.state).join() === NOT_KEPT && gone.data[0].t === FROM, gone);
 windowRows = recordedRows;
 ck("  ...no report before it: the band starts at its first report",

@@ -18,8 +18,8 @@ import VoiceOrb from "./VoiceOrb";
 
 /** What the button says (its title, for a reader too) in each phase of its own press. */
 const SAYS = {
-  listening: "VESTA is listening: let go to send",
-  sending: "Sending your question to VESTA",
+  listening: "Recording: release to send",
+  sending: "Sending question to VESTA",
 } as const;
 
 export default function TalkButton({ place, onOpen, onTap, className, idle, caption, children }: {
@@ -99,7 +99,7 @@ function ListeningOverScreen() {
   return createPortal(
     <div className="talk-orb-overlay" role="status" aria-live="assertive">
       <VoiceOrb size="full" />
-      <p className="talk-orb-says">VESTA is listening</p>
-      <p className="talk-orb-hint">Let go to send</p>
+      <p className="talk-orb-says">Recording</p>
+      <p className="talk-orb-hint">Release to send</p>
     </div>, document.body);
 }

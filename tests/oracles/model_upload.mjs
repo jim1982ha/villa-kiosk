@@ -24,7 +24,7 @@ const good = await planModelUpload([glb(model([{ extensions: { EXT_texture_webp:
 ck("every texture with its image (its own or the WebP one's): the upload goes ahead", good.ok, good);
 const bad = await planModelUpload([glb(model([{ extensions: { EXT_texture_webp: { source: 0 } } }, { extensions: {} }]))]);
 ck("  ...a texture with no image: nothing is uploaded, and the material it is for is named",
-   !bad.ok && /cover/.test(bad.message) && /Nothing was uploaded/.test(bad.message) && !/wall/.test(bad.message), bad);
+   !bad.ok && /cover/.test(bad.message) && /No file was uploaded/.test(bad.message) && !/wall/.test(bad.message), bad);
 
 // owner, 2026-11-13: a landed upload came as a green band over the Villa tab; it is said on the button now
 const { uploadProgress } = await import("@/components/settings/useGlbUpload");

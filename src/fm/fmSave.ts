@@ -42,9 +42,9 @@ export interface FmSaveOutcome { result: FmWriteResult; done: boolean; note: str
 /** `once`: the write carried a single-use superadmin code, so one that did not land is never queued, whatever stopped it;
  *  its cause is the screen's own line (storeSave notDoneLine). */
 export function fmSaveOutcome(r: FmWriteResult, once = false): FmSaveOutcome {
-  if (once && r === "refused") return { result: r, done: false, note: "Nothing was saved. What you typed is still here.", queued: false };
-  if (r === "refused") return { result: r, done: false, note: "The server refused this, nothing was saved. What you typed is still here.", queued: false };
-  if (r === "offline") return { result: r, done: true, note: "Saved on this device, it will be sent automatically when the server can be reached.", queued: true };
+  if (once && r === "refused") return { result: r, done: false, note: "Save Failed. The entered data is retained in the form.", queued: false };
+  if (r === "refused") return { result: r, done: false, note: "Save Failed: rejected by the server. The entered data is retained in the form.", queued: false };
+  if (r === "offline") return { result: r, done: true, note: "Saved on this device. The record will be sent automatically once the server is available.", queued: true };
   return { result: r, done: true, note: null, queued: false };
 }
 
@@ -53,28 +53,28 @@ export function fmSaveOutcome(r: FmWriteResult, once = false): FmSaveOutcome {
 export function heldLine(labels: string[]): string | null {
   if (!labels.length) return null;
   // a profile's name as it is written everywhere ("Facility Manager", capital M: owner, 2026-10-30), never lower-cased
-  return `Work by the ${labels.join(" and the ")} is waiting on this device: it is sent as soon as someone allowed to send it signs in here.`;
+  return `Entries by the ${labels.join(" and the ")} are pending on this device. They will be sent when an authorized user signs in.`;
 }
 
 /** What this device says when a fault it changed had just been changed on another device, and a field both changed kept
  *  the other device's value (fmApi foldOthers `changedOnBoth`). */
-export const CHANGED_ON_ANOTHER_DEVICE = "This fault was just changed on another device.";
+export const CHANGED_ON_ANOTHER_DEVICE = "This fault was modified on another device.";
 
 /** What this device says when a fault it changed had been removed on another device meanwhile: its step is not applied,
  *  and the fault stays removed (fmApi foldOthers `removedElsewhere`). */
-export const REMOVED_ON_ANOTHER_DEVICE = "This fault was removed on another device, so this step was not saved.";
+export const REMOVED_ON_ANOTHER_DEVICE = "This fault was deleted on another device. The step was not saved.";
 
 /** The same, for any kind of record (architecture review K, 2026-10-24: a cost or a schedule erased on the phone came
  *  back): "This cost was removed on another device, so this change was not saved." */
-const RECORD_WORD: Record<string, string> = { tickets: "fault", costs: "cost", schedules: "task", completions: "logged work",
+const RECORD_WORD: Record<string, string> = { tickets: "fault", costs: "cost", schedules: "task", completions: "completion",
   savedDocuments: "document" };
 export function removedOnAnotherDevice(kinds: string[]): string {
   const ks = [...new Set(kinds)];
   if (ks.length === 1 && ks[0] === "tickets") return REMOVED_ON_ANOTHER_DEVICE;
   const words = ks.map((k) => RECORD_WORD[k] ?? "record");
   return ks.length === 1
-    ? `This ${words[0]} was removed on another device, so this change was not saved.`
-    : `Some records (${words.join(", ")}) were removed on another device, so these changes were not saved.`;
+    ? `This ${words[0]} was deleted on another device. The change was not saved.`
+    : `Some records (${words.join(", ")}) were deleted on another device. The changes were not saved.`;
 }
 
 /**
@@ -84,5 +84,5 @@ export function removedOnAnotherDevice(kinds: string[]): string {
  */
 export function fmRecordLine(s: { ready: boolean; unreachable: boolean }): string | null {
   if (s.ready) return null;
-  return s.unreachable ? "Can't reach the server. Retrying." : "Loading the maintenance record…";
+  return s.unreachable ? "Server not responding. Retrying." : "Loading maintenance records…";
 }

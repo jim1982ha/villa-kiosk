@@ -26,7 +26,7 @@ ck("a siren's card offers no \"Confirm before toggling\", and a stored one never
 ck("a tap on a siren opens its window (it always asks), whatever type it is drawn as",
    isQuickToggle({ entityId: "siren.gate", type: "switch" }, e("siren.gate", "off")) === false);
 ck("a switch flagged \"Confirm before toggling\" still asks",
-   deviceSwitch(e("switch.relay", "off"), undefined, { label: "Gate", requireConfirm: true }).ask?.question === "Turn on Gate?");
+   deviceSwitch(e("switch.relay", "off"), undefined, { label: "Gate", requireConfirm: true }).ask?.question === "Turn On Gate?");
 
 const plan = (ids, on) => bulkSwitchPlan(ids, on).map((c) => `${c.domain}.${c.service}:${c.entityIds.length}`).sort().join(" ");
 ck("\"Turn all on\" sends each its own service: lights on, locks unlocked; curtains, sirens and sensors left alone",

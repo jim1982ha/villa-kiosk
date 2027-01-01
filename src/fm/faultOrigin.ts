@@ -46,20 +46,20 @@ export function faultOrigin(t: Pick<FmTicket, "source" | "origin" | "alertNumber
     case "alert":
       if (r?.automation) return `Raised by ${automationSaid(r.automation, friendlyOf)}, which sent its alert to VESTA.`;
       if (r?.check) return `Raised by ${checkSaid(r)}.`;
-      return "Raised by an alert of the villa's system, sent to VESTA. Which automation sent it was not recorded.";
+      return "Raised by an alert of the villa's system, sent to VESTA. The originating automation was not recorded.";
     case "night":
-      if (r?.check) return `Found by ${checkSaid(r)}.`;
-      return "Found by VESTA's maintenance check. Which check found it was not recorded.";
+      if (r?.check) return `Detected by ${checkSaid(r)}.`;
+      return "Detected by VESTA's maintenance check. The specific check was not recorded.";
     case "chat":
-      return "Created by VESTA from a chat, when a person pressed \"Create this fault\".";
+      return "Created by VESTA from a chat, on selection of \"Create this fault\".";
     case "guest":
-      return "Reported by a guest with Report a problem.";
+      return "Reported by a guest through Report a Fault.";
     case "owner":
     case "fm":
     case "person": {
       const first = t.updates?.[0];
       const who = stepWho(t, first) || authorWords(first);
-      return who ? `Opened by ${who} in the Cockpit.` : "Opened by a person in the Cockpit. Who was not recorded.";
+      return who ? `Opened by ${who} in the Cockpit.` : "Opened in the Cockpit. The user was not recorded.";
     }
     default:
       return ORIGIN_UNKNOWN;
@@ -69,11 +69,11 @@ export function faultOrigin(t: Pick<FmTicket, "source" | "origin" | "alertNumber
 /** A device's live state with no record behind it (offline, no longer in the villa's system, parts not answering, an
  *  alarm reading): VESTA's own check makes it (config/attention attentionOf). Its maker only: never what did
  *  NOT make it (owner, 2026-11-21: "don't say what is NOT creating a fault card"), nor that the app shows it. */
-export const LIVE_ORIGIN = "Created by VESTA's own live device check.";
+export const LIVE_ORIGIN = "Created by VESTA's live device monitoring.";
 
 /** The villa's own alert card that VESTA has not taken over (messagesModel.villaAlertCards): sent by the villa's
  *  system itself. Pure. */
-export const VILLA_ALERT_ORIGIN = "Sent by the villa's system itself (its visit alert). Which automation sent it is not recorded on this card.";
+export const VILLA_ALERT_ORIGIN = "Sent by the villa's system itself (its visit alert). The originating automation is not recorded on this card.";
 
 /** A card line's (?) words: its sentences, or "Source not recorded." when it has none. Pure. */
 export function lineOrigin(said: readonly string[] | undefined): string[] {

@@ -18,7 +18,7 @@ import { agentSourcesShown } from "@/agent/agentView";
 import { agentOwned } from "@/fm/issueSource";
 
 /** Its title, also the (i)'s name for a screen reader. */
-const TITLE = "What the icons mean, and when each problem comes and goes";
+const TITLE = "Issue Sources: Opening and Closing Criteria";
 
 export default function FaultTiming() {
   const { status } = useAgent();

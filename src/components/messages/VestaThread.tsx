@@ -32,8 +32,8 @@ function TurnLine({ turn, canOpenPage, onListen, playing = false, onStop }: { tu
   return (
     <div data-turn={turn.key} className={`vesta-turn${turn.from === "person" ? " asked" : ""}${turn.voice ? " vesta-turn-spoken" : ""}`}>
       <div className="vesta-turn-head">
-        <b>{turn.from === "person" ? "You" : "VESTA"}</b>
-        {turn.voice && <Mic size={14} aria-label="spoken" />}
+        <b>{turn.from === "person" ? "User" : "VESTA"}</b>
+        {turn.voice && <Mic size={14} aria-label="Voice Question" />}
         {turn.at && <span className="muted">{momentText(turn.at)}</span>}
         {turn.speech && playing && onStop ? (
           // being said now: Stop in Listen's place, back to Listen once it ends or is stopped (owner, 2026-10-30)
@@ -59,7 +59,7 @@ function TurnLine({ turn, canOpenPage, onListen, playing = false, onStop }: { tu
 /** VESTA answering: its bubble with three dots, as every chat app shows "typing" (conversationModel.vestaWorking). */
 function WorkingBubble() {
   return (
-    <div className="vesta-turn vesta-working" role="status" aria-label="VESTA is answering">
+    <div className="vesta-turn vesta-working" role="status" aria-label="Response in Progress">
       <span className="vesta-working-dot" /><span className="vesta-working-dot" /><span className="vesta-working-dot" />
     </div>
   );
@@ -93,32 +93,32 @@ export default function VestaWindow({ onClose, canOpenPage }: { onClose: () => v
     <Window kind="content" label="VESTA" onClose={onClose} className="settings-modal vesta-modal">
       <WindowHeader title="VESTA">
         <Button icon={<RotateCcw size={16} aria-hidden />} disabled={sending}
-          onClick={() => void send(NEW_CONVERSATION)}> New conversation</Button>
+          onClick={() => void send(NEW_CONVERSATION)}> New Conversation</Button>
       </WindowHeader>
       <div className="modal-body vesta-thread">
       <div className="vesta-thread-lines" role="log" aria-live="polite">
-        {thread.lines.length === 0 && <EmptyLine>Ask VESTA about the villa: what is on, what happened, what to check.</EmptyLine>}
+        {thread.lines.length === 0 && <EmptyLine>Enter a question about the villa: device status, past events, items to check.</EmptyLine>}
         {thread.lines.map((t) => <TurnLine key={t.key} turn={t} canOpenPage={canOpenPage} onListen={listen}
           playing={!!t.speech && t.speech === playing} onStop={stopListening} />)}
         {working && <WorkingBubble />}
-        {unanswered(thread.lines, now) && <p className="muted body-text">No answer came. Ask again.</p>}
+        {unanswered(thread.lines, now) && <p className="muted body-text">No response received. Submit the question again.</p>}
         <div ref={end} />
       </div>
       <form className="vesta-thread-ask" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <textarea value={text} maxLength={QUESTION_MAX} rows={2} placeholder="Ask VESTA" aria-label="Your question"
+        <textarea value={text} maxLength={QUESTION_MAX} rows={2} placeholder="Enter a Question" aria-label="Question"
           onChange={(e) => setText(e.target.value)}
           // Enter sends, Shift+Enter starts a new line, as in a chat
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }} />
         {/* a spoken question from the open conversation: this button's own orb, never the big one again */}
         {talker && (
           <TalkButton place="thread" onOpen={() => undefined} onTap={() => tell(TALK_SAID.hold)}
-            idle="Hold to talk to VESTA" />
+            idle="Hold to Speak" />
         )}
         {/* one question at a time: never typed while a spoken one is still sending (talk.phase) */}
         {/* the AI not answering: the typed Ask wears the same 🚫 as the talk button (askReadiness) */}
         <Button look="main" icon={ready.type.length ? <Ban size={16} aria-hidden /> : <Send size={16} aria-hidden />}
           type="submit" tip={ready.type.length ? ready.type.join(" ") : undefined}
-          disabled={sending || talk.phase === "sending" || !text.trim()}> Ask</Button>
+          disabled={sending || talk.phase === "sending" || !text.trim()}> Submit</Button>
       </form>
       {/* what stops a question now, written where every screen shows it (askReadiness: a tablet shows no tip) */}
       {ready.notes.map((n) => <p key={n} className="muted body-text vesta-thread-blocked">{n}</p>)}
