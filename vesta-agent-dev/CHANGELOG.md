@@ -1,3 +1,10 @@
+## 0.12.628
+
+- **"Not a problem" no longer hides an alert that gets worse.** Its card opens again as soon as its priority rises, with
+  its buttons and "Now P1" (or "Now P2"), and it rings once: a P1 for you and the Facility Manager, a P2 for the Facility
+  Manager. If the priority stays the same, the card stays closed as before.
+- **An alert that comes back with another priority shows the new one.** Its card kept the priority it had when it closed.
+
 ## 0.12.627
 
 - **The weekly report counts a Sunday evening alert in its own week.** A visit late on Sunday was missing from that
