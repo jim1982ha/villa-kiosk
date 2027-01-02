@@ -1,3 +1,12 @@
+## 0.12.639
+
+- **Lists in the Create Automation window are displayed correctly:** the tick boxes are beside the device names again. The
+  switches of that window and of the Offline Test window are corrected too.
+- **Create Automation:** "Default Values" is open in every step, and the step numbers are centred in their circles.
+- **Each value in the sentence of a new automation carries the number of the step where it is set.** Press a value of a step
+  already reached to go there.
+- An open device list no longer moves when the page changes under it.
+
 ## 0.12.638
 
 - **Create Automation is now a guided workflow:** choose the purpose (Alert, Energy Report or System Check, then the use), the
