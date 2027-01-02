@@ -187,14 +187,18 @@ export function RecordGroup({ children, actions }: { children: ReactNode; action
 
 /** ⚠️ ONE WAY TO SAY WHEN VESTA LOOKS AGAIN (owner, 2026-10-23: an open issue's and a cleared fault's alike; 2026-11-01:
  *  the refresh icon, so a time on a card is plainly its next check; 2026-11-06: a pill, the app's own (Pill's look), at
- *  the right of the card's first line, under the strip's time; it was quiet text on the quiet line): its words on hover. */
+ *  the right of the card's first line, under the strip's time; it was quiet text on the quiet line). ⚠️ ON A PHONE ITS
+ *  ICON ALONE (owner, 2027-01-02: "reduce the 'next check' pill to only show the icon and let the user click on it"):
+ *  07-facility.css hides its words there, so the first line keeps its room; its card (common/InfoTip, as the (?)
+ *  beside it) says when, on a tap or under a mouse. */
 export function CheckPill({ pill, tip }: { pill: string; tip: string }) {
   return (
-    <Tip text={tip}>
-      <span className="fm-entity-chip fm-chip-static fm-record-check" aria-label={tip}>
-        <RefreshCw size={12} aria-hidden="true" />{pill}
-      </span>
-    </Tip>
+    <InfoTip label={tip} trigger={
+      <span className="fm-entity-chip fm-chip-static fm-record-check">
+        <RefreshCw size={12} aria-hidden="true" /><span className="fm-check-words">{pill}</span>
+      </span>}>
+      {tip}
+    </InfoTip>
   );
 }
 

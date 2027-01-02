@@ -1,3 +1,9 @@
+## 2.496.1151
+
+- **On a phone, a card's next check is its icon alone.** Tap it to read when the next check is. The card's first line
+  keeps the room, on one line where the screen is wide enough. A tablet and a computer keep the words, and a tap opens
+  the same details there too.
+
 ## 2.496.1150
 
 - **The bottom bar fits every screen** (2.496.1149 was not published). On phones, foldables and tablets held upright,

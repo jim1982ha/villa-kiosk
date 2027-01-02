@@ -120,6 +120,16 @@
 .fm-record-pills { position: relative; z-index: 1; }
 .fm-record-pills .info-tip > .info-trigger::before { top: 0; height: 100%; transform: translateX(-50%); }
 .fm-record-origin-pill { display: inline-flex; align-items: center; padding: 3px 6px; line-height: 1; color: var(--text-secondary); }
+/* ⚠️ A PHONE: ITS NEXT CHECK IS ITS ICON, ITS WORDS ON A TAP (owner, 2027-01-02): its words took a line of their own under
+   the card's first line. The two pills, one size, stay at the right of that line whatever its words' length */
+@media (max-width: 720px) {
+  .fm-check-words { display: none; }
+  .fm-record-state:has(> .fm-record-pills) { flex-wrap: nowrap; }
+  .fm-record-pills :is(.fm-record-check, .fm-record-origin-pill) { padding: 4px 6px; line-height: 1; }
+  .fm-record-check > svg { width: 13px; height: 13px; }
+  /* a finger's reach: up into the card's own margin, sideways to the other pill's, hardly down (the device's link) */
+  :is(.fm-record-state, .fm-record-part-head) .fm-record-pills .info-tip > .info-trigger::before { top: -11px; height: calc(100% + 14px); width: calc(100% + 6px); }
+}
 .fm-origin-tip { display: flex; flex-direction: column; gap: 6px; }
 .fm-origin-tip p { margin: 0; }
 /* ...its room and who last moved it, after what made it (owner, 2026-12-07: no longer lines of the card) */
