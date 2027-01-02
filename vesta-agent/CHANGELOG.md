@@ -1,3 +1,8 @@
+## 0.12.642
+
+- **A deleted automation no longer stays listed as "unavailable".** The villa's system can be busy restarting its
+  automations just after the deletion; it is now asked again until its name is removed.
+
 ## 0.12.641
 
 - **The save window stays open with its result.** After creating, editing or deleting an automation, it shows each step, whether

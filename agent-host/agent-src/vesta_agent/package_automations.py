@@ -285,15 +285,23 @@ class PackageAutomations:
         30 days, the automation finds its label and room again. Left there when this fails: the delete itself is done."""
         if not ids:
             return
-        try:
-            said = self.ha.template("{% for s in states.automation if s.attributes.restored and s.state == 'unavailable' %}"
-                                    "{{ s.attributes.id }}|{{ s.entity_id }}\n{% endfor %}")
-            left = dict(ln.strip().rsplit("|", 1) for ln in str(said).split("\n") if "|" in ln)
-            for i in ids:
-                if i in left:
-                    self.ha.tool("ha_remove_entity", {"entity_id": left[i]})
-        except Exception as e:  # noqa: BLE001 — the file is written: whatever fails here, the delete is done and told so
-            log.warning("a deleted automation is still listed as unavailable: %s: %s", type(e).__name__, e)
+        until = self.clock.monotonic() + loaded_seconds()
+        while True:
+            try:
+                said = self.ha.template("{% for s in states.automation if s.attributes.restored and s.state == 'unavailable' %}"
+                                        "{{ s.attributes.id }}|{{ s.entity_id }}\n{% endfor %}")
+                left = dict(ln.strip().rsplit("|", 1) for ln in str(said).split("\n") if "|" in ln)
+                for i in ids:
+                    if i in left:
+                        self.ha.tool("ha_remove_entity", {"entity_id": left[i]})
+                return
+            except Exception as e:  # noqa: BLE001 — the file is written: whatever fails here, the delete is done and told so
+                # ⚠️ ASKED AGAIN: the villa's system, restarting its automations, refused this one question a second after the
+                # delete, and the name stayed (the owner's second delete, 2027-01-02)
+                if not isinstance(e, HAError) or self.clock.monotonic() >= until:
+                    log.warning("a deleted automation is still listed as unavailable: %s: %s", type(e).__name__, e)
+                    return
+            self.clock.sleep(1)
 
     def blueprint(self, path: str) -> str:
         body = self.ha.tool("ha_manage_blueprints", {"action": "get", "domain": KEY, "path": path})

@@ -91,6 +91,8 @@ class Villa:
         self.live = dict.fromkeys("123", 0)
         #: {id: name} of every automation it ever had: one no longer in a file stays listed, unavailable, until removed
         self.listed, self.keeps = {"1": "automation.pool_pump", "2": "automation.well_pump"}, None
+        #: times it refuses to say which names are left: it is restarting its automations
+        self.busy = 0
 
     def _doc(self, file):
         text = self.files[file]
@@ -120,6 +122,9 @@ class Villa:
                 self.silent -= 1
                 raise HAError("ha-mcp unreachable (ReadTimeout)")
             if "restored" in args["template"]:
+                if self.busy:
+                    self.busy -= 1
+                    raise HAError("ha_eval_template failed: SERVICE_CALL_FAILED, Command failed: {}")
                 there = {str(a["id"]) for t in self.files.values() for a in yaml.safe_load(t)["automation"]}
                 return {"success": True, "result": "\n".join(f"{i}|{e}" for i, e in self.listed.items() if i not in there)}
             if "last_changed" in args["template"]:
@@ -501,6 +506,12 @@ def test_a_deleted_automation_is_no_longer_listed_in_the_villa(desk, keeps):
     desk.villa.keeps = keeps
     assert desk.save({}, {}, gone=["2"])["ok"]                       # a name that could not be removed never fails the delete
     assert ("2" in desk.villa.listed) is bool(keeps) and "1" in desk.villa.listed
+
+
+@pytest.mark.parametrize("busy, left", [(1, False), (3, False), (999, True)])
+def test_a_villa_busy_restarting_its_automations_is_asked_again_for_the_deleted_name(desk, busy, left):
+    desk.villa.busy = busy
+    assert desk.save({}, {}, gone=["2"])["ok"] and ("2" in desk.villa.listed) is left
 
 
 def test_a_new_automation_the_villa_refuses_is_not_listed_either(desk):
